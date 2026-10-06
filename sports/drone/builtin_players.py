@@ -7,8 +7,9 @@
              the public geometry and calibration of /spec (least squares on the corners), decodes the gate numbers from
              the tag cells, keeps a map of the course, tracks the shutters' sinusoidal motion to pick a crossing window
              and plans clearances and panel detours. Its own pose is public telemetry. A new pilot every unit (it maps
-             the course again). In the duel, each copy's cruise speed is drawn from (seed, seat, heat), so two copies
-             fly different heats (the legacy oracle varied its command cadence per seat and heat).
+             the course again). In the duel, one copy cruises a little faster than the other (by d drawn from seed and
+             heat; which seat alternates with seed + heat), so two copies fly different heats and their own luck is
+             balanced between the seats (the legacy oracle varied its command cadence per seat and heat).
   Random     random valid commands (generic tests: no draw, whitelist, determinism).
 No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only: the sim image that runs the checks has no SciPy)."""
 from __future__ import annotations
@@ -665,8 +666,10 @@ class Reference:
         if st["heat"] != self.heat:
             self.heat = st["heat"]
             speed = 2.2
-            if self.duel:                   # two copies must not fly identical, tied heats
-                speed *= random.Random(f"{self.seed}/{self.seat}/{self.heat}").uniform(0.94, 1.06)
+            if self.duel:                   # two copies must not fly identical, tied heats: one copy cruises d faster,
+                d = random.Random(f"{self.seed}/{self.heat}").uniform(0.01, 0.06)    # the other d slower; the faster
+                faster = "A" if (self.seed + self.heat) % 2 == 0 else "B"          # seat alternates with seed + heat
+                speed *= 1 + d if self.seat == faster else 1 - d
             self.pilot = VisionPilot(self.spec, speed)
         rgb = image_of(view)
         if rgb is None:
