@@ -83,9 +83,32 @@ def mix(ra, rb, alpha):
     return out
 
 
+RENDER_QUALITY = os.environ.get("RENDER_QUALITY", "standard")      # standard | showcase (scripts/olympiad/showcase)
+
+
+def showcase_model(ad, simdir, sport, mode):
+    """The showcase look of this match's scene (showcase/looks.py; viewer-only), or None where there is none. The
+    showcase model must have the standard model's geometry, colours and cameras (looks.same_scene)."""
+    if RENDER_QUALITY != "showcase" or mode != "duel":
+        return None
+    sys.path.insert(0, os.environ.get("RCB_SHOWCASE", "/showcase"))
+    try:
+        import looks
+    except ImportError:
+        return None
+    if sport not in looks.SHOWCASE:
+        return None
+    m = looks.build(sport, simdir, "showcase", (ad.m.vis.global_.offwidth, ad.m.vis.global_.offheight))
+    return None if looks.same_scene(ad.m, m) else m
+
+
 class Scene:
     def __init__(self, simdir, sport, mode, opts=None):
         self.ad = adapters.get(sport, mode, simdir, **(opts or {}))
+        m = showcase_model(self.ad, simdir, sport, mode)
+        if m is not None:                       # same scene, better lights/materials: swap the adapter's model
+            self.ad.m, self.ad.d = m, mj.MjData(m)
+        self.quality = "showcase" if m is not None else "standard"
         self.m = self.ad.m
         self.renderers = {}
         self.sport, self.mode = sport, mode
@@ -103,6 +126,8 @@ class Scene:
         if overlay.get("blank"):                       # program feed: the stinger fully covers the frame
             return program_gfx.decorate_program(program_gfx.blank(size), overlay)
         self.ad.set_state(rec)
+        if self.quality == "showcase":
+            mj.mj_camlight(self.m, self.ad.d)  # light poses (some adapters only run mj_kinematics)
         r = self.renderer(size)
         r.update_scene(self.ad.d, camera=self.ad.camera(overlay.get("cam") or cam_name))
         self.ad.extras(r.scene, rec)
@@ -209,7 +234,7 @@ def main():
             if op == "scene":
                 _, key, simdir, sport, mode, *opts = req
                 scenes[key] = Scene(simdir, sport, mode, opts[0] if opts else None)
-                out = {"nq": int(scenes[key].m.nq), "cams": list(scenes[key].ad.CAMS)}
+                out = {"nq": int(scenes[key].m.nq), "cams": list(scenes[key].ad.CAMS), "quality": scenes[key].quality}
             elif op == "drop":
                 scenes.pop(req[1], None)
                 out = None
