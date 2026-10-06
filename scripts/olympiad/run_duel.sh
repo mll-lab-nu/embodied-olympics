@@ -27,6 +27,14 @@ export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-as
 # verifier's audit forfeits whatever gets through). docs/benchmarks/roboolympics-modes.md
 direct_kwargs() { case $task in *-direct-*) echo "--seat-kwarg $1:permission_mode=dontAsk --seat-kwarg $1:allowed_tools=Bash(game:*),Read,TodoWrite";; esac; }
 seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
+  if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-player}" = player ]; then   # no-code harness (direct_player.py)
+    case $2 in
+      opus)  echo "--seat $1=harbor_agents.direct_player:DirectPlayer@anthropic/claude-opus-5-5"; return;;
+      fable) echo "--seat $1=harbor_agents.direct_player:DirectPlayer@anthropic/claude-fable-5-1"; return;;
+      astra) echo "--seat $1=harbor_agents.direct_player:DirectPlayer@openrouter/openai/gpt-6-astra"; return;;
+      luna)  echo "--seat $1=harbor_agents.direct_player:DirectPlayer@openrouter/openai/gpt-6-luna"; return;;
+    esac
+  fi
   case $2 in
     opus)   echo "--seat $1=harbor_agents.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch $(direct_kwargs $1)";;
     fable)  echo "--seat $1=harbor_agents.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch $(direct_kwargs $1)";;

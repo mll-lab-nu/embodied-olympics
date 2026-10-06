@@ -58,7 +58,23 @@ codex() {   # codex <route azure|openrouter> <openrouter-style model>
     --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
-case $agent in
+# Direct (no-code) tasks run the models in direct-player (harbor_agents/direct_player.py, the no-code harness chosen
+# 2026-10-06), not in the coding agents; DIRECT_HARNESS=coding restores Claude Code / Codex with the tool allow-list.
+direct_player() {   # direct_player <model as harbor model id> <route> <env file>
+  RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=$2 RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} \
+    AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} $HARBOR run -p $task \
+    --seat A=harbor_agents.direct_player:DirectPlayer@$1 --env-file $3 -k 1 -n 1 -r 0 -o jobs --job-name $job
+}
+acct_env() { [ "$1" = 2 ] && echo .env.acct2 || echo .env; }
+if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-player}" = player ]; then
+  case $agent in
+    opus)  direct_player anthropic/claude-opus-5-5 openrouter $(acct_env ${OPUS_ACCOUNT:-1}) ;;
+    fable) direct_player anthropic/claude-fable-5-1 openrouter $(acct_env ${FABLE_ACCOUNT:-1}) ;;
+    astra) direct_player openrouter/openai/gpt-6-astra azure .env ;;
+    luna)  direct_player openrouter/openai/gpt-6-luna openrouter .env ;;
+  esac > jobs/$job.log 2>&1
+fi
+[[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-player}" = player ] && [[ $agent != oracle && $agent != nop ]] || case $agent in
   opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
   fable) claude claude-fable-5-1 ${FABLE_ACCOUNT:-1} ;;
   astra) codex azure openrouter/openai/gpt-6-astra ;;

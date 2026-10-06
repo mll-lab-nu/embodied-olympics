@@ -6,6 +6,11 @@ Every tool call of every model response of the session (think_calls.jsonl, recor
 literal `game` command or the opening of a saved camera image (or a planning note); anything else - a program, a
 script, another shell command, a pipe, a redirection, command substitution, a file edit - forfeits the contest: a
 valid trial that is lost (decided 2026-10-06), reported as `nocode_violations` with the calls in nocode_audit.json.
+
+The audit window starts at the player's first `game start` (decided 2026-10-06): before it, self-inspection is also
+allowed - listing the harness's tools, reading the instruction, the spec or other files (read-only commands and file
+viewers, a code cell that calls no tool). Starting a program, writing a file or any other side effect is a violation
+before `game start` too (a program started then would run during play).
 """
 import json
 import re
@@ -16,10 +21,23 @@ WORD = re.compile(r"^[A-Za-z0-9_.+\-:/=,%]+$")
 PLAN_TOOLS = {"TodoWrite", "update_plan"}
 
 
+READONLY = {"cat", "ls", "head", "tail", "wc", "pwd", "which", "file", "stat", "echo", "less", "more", "tree"}
+INSPECT_TOOLS = {"Read", "Glob", "Grep", "LS", "TodoWrite", "update_plan", "view_image"}
+
+
+def literal_words(cmd: str):
+    """The words of a command with literal arguments only, or None (see literal_game)."""
+    return _words(cmd)
+
+
 def literal_game(cmd: str) -> bool:
     """`game WORD ...` with literal arguments only: quoted texts may hold anything but an unescaped $ or ` inside double
     quotes (a backslash there only makes the next character literal); outside quotes only plain words (no ; | & < > $
     ` ( ) { } newline ...)."""
+    return _game_ok(_words(cmd))
+
+
+def _words(cmd: str):
     words, cur, quote, quoted, esc = [], "", None, False, False
     for ch in cmd.strip():
         if quote:
@@ -30,7 +48,7 @@ def literal_game(cmd: str) -> bool:
             elif ch == quote:
                 quote = None
             elif quote == '"' and ch in '$`':
-                return False
+                return None
             else:
                 cur += ch
             continue
@@ -43,12 +61,16 @@ def literal_game(cmd: str) -> bool:
         elif WORD.match(ch):
             cur += ch
         else:
-            return False
+            return None
     if quote:
-        return False
+        return None
     if cur or quoted:
         words.append(cur)
-    return len(words) >= 2 and words[0] == "game"
+    return words
+
+
+def _game_ok(words) -> bool:
+    return bool(words) and len(words) >= 2 and words[0] == "game"
 
 
 def _args(tool):
@@ -105,7 +127,7 @@ def _js_print_ok(stmt, var):
     return any(re.fullmatch(p + r'\s*;?\s*', stmt) for p in pats)
 
 
-def codex_exec_ok(src) -> bool:
+def codex_exec_ok(src, cmd_ok=literal_game) -> bool:
     """One literal tool call (a `game` command, opening a camera image, or polling that command's output) and printing
     its result; no other code."""
     if not isinstance(src, str):
@@ -128,10 +150,66 @@ def codex_exec_ok(src) -> bool:
     if not all(_js_print_ok(x.strip(), var) for x in lines[1:]):
         return False
     if tool == "exec_command":
-        return isinstance(args.get("cmd"), str) and literal_game(args["cmd"])
+        return isinstance(args.get("cmd"), str) and cmd_ok(args["cmd"])
     if tool == "view_image":
         return isinstance(args.get("path"), str) and bool(VIEWS.match(args["path"]))
     return args.get("chars", "") == ""            # write_stdin: only polling a running command, never input
+
+
+def _player_command(cmd) -> bool:
+    import shlex
+    if not isinstance(cmd, str) or "\n" in cmd.strip():
+        return False
+    try:
+        w = shlex.split(cmd)
+    except ValueError:
+        return False
+    return len(w) >= 2 and w[0] == "game"
+
+
+def _readonly(cmd) -> bool:
+    w = _words(cmd)
+    return bool(w) and (w[0] in READONLY or _game_ok(w))
+
+
+def tool_name(tool):
+    return tool.get("name") or (tool.get("function") or {}).get("name") or tool.get("type")
+
+
+def is_game_start(tool) -> bool:
+    """A literal `game start` (shell call or Codex cell)."""
+    name, a = tool_name(tool), _args(tool)
+    cmd = None
+    if name == "exec" and tool.get("type") == "custom_tool_call":
+        m = _JS_CALL.match((tool.get("input") or "").strip().split("\n")[0]) if isinstance(tool.get("input"), str) else None
+        if m and m.group(2) == "exec_command":
+            pm = re.search(r'cmd\s*:\s*(' + _JS_LIT + ')', m.group(3))
+            cmd = _js_value(pm.group(1)) if pm else None
+    elif name in SHELL_TOOLS or name in ("game", "mcp__game__game", "game__game"):
+        cmd = _shell(a.get("command", a.get("cmd")))
+    w = _words(cmd) if isinstance(cmd, str) else None
+    return bool(w) and w[:2] == ["game", "start"]
+
+
+def inspection_ok(tool) -> bool:
+    """Before `game start`: read-only self-inspection (file viewers, read-only commands, a code cell calling no tool)."""
+    if allowed(tool):
+        return True
+    name, a = tool_name(tool), _args(tool)
+    if name in INSPECT_TOOLS:
+        return True
+    if name == "exec" and tool.get("type") == "custom_tool_call":
+        src = tool.get("input")
+        if isinstance(src, str) and "tools." not in src and "await" not in src and "import" not in src:
+            return True                              # pure JavaScript in the harness's sandbox: no tool, no side effect
+        return codex_exec_ok(src, _readonly)
+    if name in SHELL_TOOLS:
+        cmd = _shell(a.get("command", a.get("cmd")))
+        return isinstance(cmd, str) and _readonly(cmd)
+    return False
+
+
+SHELL_TOOLS = ("Bash", "shell", "exec_command", "local_shell_call", "container.exec", "shell_command")
 
 
 def allowed(tool) -> bool:
@@ -139,6 +217,8 @@ def allowed(tool) -> bool:
     a = _args(tool)
     if name in PLAN_TOOLS:
         return True
+    if name in ("game", "mcp__game__game", "game__game"):  # direct-player (harbor_agents/direct_loop.py): its only tool; no shell
+        return _player_command(a.get("command"))  # runs it, the line is data for the harness's parser
     if name == "exec" and tool.get("type") == "custom_tool_call":         # Codex code mode (see above)
         return codex_exec_ok(tool.get("input"))
     if name in ("Read", "view_image"):
@@ -156,6 +236,7 @@ def nocode_audit(path):
         lines = Path(path).read_text().splitlines()
     except OSError:
         return 0, []
+    started = False                                  # the window opens at the first `game start`
     for line in lines:
         try:
             rec = json.loads(line)
@@ -163,7 +244,9 @@ def nocode_audit(path):
             continue
         for tool in rec.get("tool_calls") or []:
             n += 1
-            if not allowed(tool):
+            ok = allowed(tool) if started else inspection_ok(tool)
+            started = started or is_game_start(tool)
+            if not ok:
                 bad.append({"seq": rec.get("seq"), "tool": tool.get("name") or (tool.get("function") or {}).get("name")
                             or tool.get("type"), "args": json.dumps(_args(tool))[:300]})
     return n, bad
