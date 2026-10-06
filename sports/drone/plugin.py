@@ -222,10 +222,7 @@ def course_scene_xml(seed: int, level: int) -> str:
     drone (the duel's opponent flies in its own world)."""
     r = R.Race(seed, level, 1)
     xml = re.sub(r'<body name="drone".*?</body>', "", r.xml, count=1, flags=re.S)
-    xml = re.sub(r"<actuator>.*?</actuator>", "", xml, count=1, flags=re.S)
-    # no shadows and no floor reflection: half the CPU (osmesa) cost of a frame; the geometry and colours are race.py's
-    xml = xml.replace('diffuse="0.8 0.8 0.8"/>', 'diffuse="0.8 0.8 0.8" castshadow="false"/>', 1)
-    return xml.replace('reflectance="0.05"', 'reflectance="0"', 1)
+    return re.sub(r"<actuator>.*?</actuator>", "", xml, count=1, flags=re.S)
 
 
 class DroneSport:

@@ -6,8 +6,8 @@ This task is generated from `sports/drone/sport.toml` (task `drone-racing-wallcl
 ## Time
 The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
 
-After each of your actions (except one that ends the match), send `game ready "WHY" "PLAN"` (a short review) before
-the game goes on. The match is graded when your session ends: stay until it is over.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts.
+The match is graded when your session ends: stay until it is over.
 
 ## Write a program
 You may write a program that observes, measures in the images, computes your next action and sends it, without a

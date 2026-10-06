@@ -22,15 +22,15 @@ shutters; level 3: 10 gates, stronger wind, four shutters, two floor-to-ceiling 
 |---|---|---|
 | `sport.toml` | declarations | rulebook and deviations, formats, timing, `game fly` shortcut, observation whitelist, rules, tiebreaks, exploits, players, fairness, official set, tasks, capabilities |
 | `race.py` | the simulator | unchanged legacy `drone-race/4.0`: `Race` (one drone's world and judge), `Heat` (one world per seat on one clock), `Event` (rounds / heats and the duel's tiebreak chain) |
-| `plugin.py` | world, actions, referee, observation | `Drone` (MatchBase over one `race.Event`): `step`, `state_digest`, `apply`, `phase` / `resume` / `scores` / `tiebreaks`, `observe` / `cameras` / `render_state`; `FlyLayer`; `DroneSport.scene()` (the course without any drone, no shadows) and `spec()` (race.py's public geometry) |
+| `plugin.py` | world, actions, referee, observation | `Drone` (MatchBase over one `race.Event`): `step`, `state_digest`, `apply`, `phase` / `resume` / `scores` / `tiebreaks`, `observe` / `cameras` / `render_state`; `FlyLayer`; `DroneSport.scene()` (the course without any drone) and `spec()` (race.py's public geometry) |
 | `builtin_players.py` | built-in players | `Reference`: the legacy camera-only vision pilot, ported from OpenCV / SciPy to numpy; `Random` |
 | `grade.py` | reward fields | the legacy reward keys that final.json still carries |
 | `tests/test_drone.py` | exploit list | E1-E8 (from the legacy unit tests) |
 | `golden/` | golden replays | the 7 legacy recordings of the golden-data store, converted (`convert.py`; nop-B tagged: the no-show rule) |
 
 The players' images: the FPV camera's world pose at the observation (`Match.cameras`) drawn by the task's renderer
-from the course scene, which holds no drone, so neither seat ever sees the other's drone; shadows and the floor
-reflection are off (half the CPU cost of a frame). The spectators' broadcast log keeps the legacy frames (`qA`, `qB`,
+from the course scene (race.py's, with its shadows and floor reflection), which holds no drone, so neither seat
+ever sees the other's drone. The spectators' broadcast log keeps the legacy frames (`qA`, `qB`,
 `m`, `h`); the replay video shows the course and the shutters only (the scene has no drone).
 
 Run everything: `PYTHON=python3.11 tools/check drone` (stage 3 with `RO_GOLDEN_DATA` also replays the store). Generate

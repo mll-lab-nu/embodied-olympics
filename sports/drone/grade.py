@@ -5,6 +5,7 @@ value; official_config is replaced by the sport's own rule (racing: the level's 
 
 OFFICIAL_SEEDS = [1, 2, 3]
 OFFICIAL_LEVELS = [1, 2, 3]
+OFFICIAL_SLOWDOWNS = {1: [1, 2, 5, 10, 20], 2: [10, 20]}     # as the legacy tasks (racing, duel)
 TIEBREAK = ("most_heat_wins", "best_results", "last_heat_winner", "lot")
 
 
@@ -28,7 +29,8 @@ def evaluate(d):
                replay_error=int(not d.get("deterministic")), timing_invalid=0,
                sim_lag_max_s=float(lag.get("late_max_s", 0.0)), sim_lag_p99_s=float(lag.get("late_p99_s", 0.0)),
                official_config=int(int(d.get("seed") or 0) in OFFICIAL_SEEDS
-                                   and int(f.get("level") or 0) in OFFICIAL_LEVELS))
+                                   and int(f.get("level") or 0) in OFFICIAL_LEVELS
+                                   and float(d.get("slowdown") or 0) in OFFICIAL_SLOWDOWNS[len(seats)]))
     for s in seats:
         st = stats.get(s) or {}
         out[s + "_n_actions"] = int(st.get("applied", 0))

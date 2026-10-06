@@ -87,6 +87,8 @@ action_levels = ["low"]               # the velocity / yaw-rate command is the o
 plays = ["program"]
 
 [timing]
+slowdown = 10                         # RCB_SLOWDOWN default: the legacy racing task's x10 (the legacy duel used x20;
+                                      # one default per sport)
 start_timeout_s = 1800                # after the first seat started (duel: else a no-show)
 ready_timeout_s = 300                 # each review (legacy duel: 300 s; the legacy single had no limit)
 
@@ -98,7 +100,8 @@ fields = ["heat", "heat_tick", "tick", "time_s", "gates_passed", "gates_total", 
           "flight_reason", "finished", "time_limit_s", "robot", "command", "command_until_tick", "event_over",
           "results", "standing", "level", "last_heat", "heat_wins"]
 renderer = "mujoco"
-frame_budget_ms = 250                 # one 320 x 240 FPV tile (CPU, osmesa)
+frame_budget_ms = 500                 # one 320 x 240 FPV tile with shadows and the floor reflection (CPU, osmesa:
+                                      # about 200 ms on a heavily loaded host)
 columns = 1
 
 [spec]                                # the rules (also /spec); the geometry and limits come from race.py (/spec)
