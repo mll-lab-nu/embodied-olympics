@@ -71,9 +71,15 @@ renders all of them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benc
   # or: export HARBOR=/path/to/a/checkout/.venv/bin/harbor
   ```
 
-- The simulator images `ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0`,
-  `eai-olympiad-billiards:0.1.0` and `eai-olympiad-soccer:0.1.0`, pulled or built locally with
-  `scripts/build_images.sh`.
+- The simulator images `ghcr.io/mll-lab-nu/eai-olympiad:0.1.0`,
+  `eai-olympiad-billiards:0.1.0` and `eai-olympiad-soccer:0.1.0`. They are visible to members of the mll-lab-nu
+  GitHub organisation: log in once with a GitHub token that has `read:packages`, then pull
+  (or build them locally with `scripts/build_images.sh`):
+
+  ```bash
+  echo "$GITHUB_TOKEN" | docker login ghcr.io -u <your-github-user> --password-stdin
+  docker pull ghcr.io/mll-lab-nu/eai-olympiad:0.1.0
+  ```
 - For model players: copy `.env.example` to `.env` and fill in the credentials you need (never commit `.env`).
 
 ## Run one match
