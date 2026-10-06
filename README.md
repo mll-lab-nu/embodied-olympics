@@ -38,6 +38,7 @@ Code ids keep the original name "olympiad" (`scripts/olympiad/`, `eai-olympiad` 
 | drone racing (FAI F9U) | real time | `drone-racing-wallclock-program-standard` | `drone-duel-wallclock-program-standard` |
 | foosball | real time | `foosball-match-wallclock-program-standard` | `foosball-duel-wallclock-program-standard` |
 | disc golf | turn based | `discgolf-course-program-standard` | `discgolf-duel-program-standard` |
+| fencing (épée, FIE) | real time | `fencing-bout-wallclock-program-standard` | `fencing-duel-wallclock-program-standard` |
 
 The authoritative list is what `scripts/olympiad/*/spec.py` define (`python3 scripts/olympiad/generate.py check`
 renders all of them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad.md) and each task's
