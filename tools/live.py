@@ -6,8 +6,8 @@ the task's own grader (tests/) -> reward.json. No Harbor, no model, no network: 
 
     python3 tools/live.py TASK_DIR OUT_DIR oracle|nop [oracle|nop ...] [--env K=V ...] [--harbor]
 
---harbor runs the same match through Harbor instead (scripts/olympiad/run_single.sh / run_duel.sh with --agent
-oracle / nop; needs Harbor with multi-seat support, see README). Prints reward.json; exit 0 when it was written.
+--harbor runs the same match through Harbor instead (`harbor run` with the built-in agents oracle / nop per seat;
+needs Harbor with multi-seat support, see README; $HARBOR names the binary). Prints reward.json; exit 0 when it was written.
 """
 from __future__ import annotations
 
@@ -17,6 +17,7 @@ import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -100,19 +101,20 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
 
 
 def run_harbor(task: Path, out: Path, players: list[str], over: dict) -> dict:
+    """The same match through Harbor (multi-seat fork, $HARBOR or `harbor`): built-in agents oracle / nop per seat."""
     sport, t = task_entry(task)
     seats = sportlib.decl(sport)["formats"][t["format"]]["seats"]
-    repo = sportlib.REPO / "scripts" / "olympiad"
-    if len(seats) == 1:
-        cmd = [str(repo / "run_single.sh"), "--task", str(task), "--agent", players[0],
-               "--seed", over.get("RCB_SEED", "1")]
-    else:
-        cmd = [str(repo / "run_duel.sh"), "--task", str(task), "--a", players[0], "--b", players[1],
-               "--seed", over.get("DUEL_SEED", "1"), "--first", over.get("FIRST_PLAYER", "A")]
-    r = subprocess.run(cmd, capture_output=True, text=True)
+    env = {**os.environ, "RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0", **over,
+           **{f"PLAYER_MODE_{s}": "oracle" for s in seats}}
+    job = f"live-{task.name}-{'-'.join(players)}-{time.strftime('%Y%m%dT%H%M%S')}"
+    cmd = [os.environ.get("HARBOR", "harbor"), "run", "-p", str(task)]
+    for s, p in zip(seats, players):
+        cmd += ["--seat", f"{s}={p}"]
+    cmd += ["-k", "1", "-n", "1", "-r", "0", "-o", str(out / "jobs"), "--job-name", job]
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env)
     (out / "harbor.log").write_text(r.stdout + r.stderr)
-    m = re.findall(r"\{[^{}]*\"success\"[^{}]*\}", r.stdout)
-    return json.loads(m[-1]) if m else {"error": "no reward in the Harbor output", "log": str(out / "harbor.log")}
+    found = sorted((out / "jobs" / job).glob("*/verifier/reward.json"))
+    return json.loads(found[0].read_text()) if found else {"error": "no reward.json", "log": str(out / "harbor.log")}
 
 
 def main(argv):

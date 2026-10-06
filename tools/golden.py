@@ -72,7 +72,7 @@ def replay(sport: str, external: str | None = None) -> list[dict]:
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             for old in mod.cases(Path(ext)):
-                dst = Path(tmp) / "external" / old.name
+                dst = Path(tmp) / "external" / f"{old.parent.name}--{old.name}"
                 dst.mkdir(parents=True)
                 want = mod.convert(old, dst)
                 (dst / "expected.json").write_text(json.dumps({"expect": want}))
