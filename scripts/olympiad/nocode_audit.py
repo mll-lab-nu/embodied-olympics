@@ -128,6 +128,27 @@ def _js_print_ok(stmt, var):
     return any(re.fullmatch(p + r'\s*;?\s*', stmt) for p in pats)
 
 
+_JS_FORBIDDEN = re.compile(r"tools\.|ALL_TOOLS|\bawait\b|\bwhile\b|\bdo\b|\bfunction\b|\beval\b|Function\(|\bimport\b|"
+                           r"\brequire\b|\batob\b|\bbtoa\b|Buffer|Uint8Array|ArrayBuffer|DataView|charCodeAt|"
+                           r"fromCharCode|codePointAt|setTimeout|setInterval|\bMath\.|\bnew\b|\bclass\b|\byield\b")
+
+
+def _js_light_display_ok(rest, var) -> bool:
+    """Formatting the result for display without computing on it (direct-native, Codex): no further tool call, no loop
+    other than over the result's content items, no arithmetic library, no access to the image bytes except passing
+    them to image(); at most 800 characters."""
+    body = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`(?:[^`\\]|\\.)*`', '""', rest)
+    if len(rest) > 800 or _JS_FORBIDDEN.search(body):
+        return False
+    for m in re.finditer(r"\bfor\s*\(", body):
+        if not re.match(rf"for\s*\(\s*(?:const|let|var)\s+\w+\s+of\s+\(?\s*{re.escape(var)}\s*\??\.\s*content", body[m.start():]):
+            return False
+    for m in re.finditer(r"\.data\b", body):
+        if not re.search(r"image\(\s*[\w.]*$", body[:m.start()]):
+            return False
+    return True
+
+
 def _js_display_ok(rest, var) -> bool:
     """The statements after the call only display its result: text(r), text(r.output), text(JSON.stringify(r)),
     text("..." + JSON.stringify(r)), image(r.image_url[, "..."]), or the loop that shows an MCP result's content
@@ -172,10 +193,11 @@ def codex_exec_ok(src, cmd_ok=literal_game) -> bool:
         args[pm.group(1)] = _js_value(pm.group(2)); pos = pm.end()
     if not set(args) <= _JS_TOOLS[tool] or any(v is None for v in args.values()):
         return False
-    if not _js_display_ok("\n".join(lines[1:]), var):
+    rest = "\n".join(lines[1:])
+    if tool == "mcp__game__game":      # direct-native: canonical display or light formatting of the result
+        return (_js_display_ok(rest, var) or _js_light_display_ok(rest, var)) and _player_command(args.get("command"))
+    if not _js_display_ok(rest, var):
         return False
-    if tool == "mcp__game__game":
-        return _player_command(args.get("command"))
     if tool == "exec_command":
         return isinstance(args.get("cmd"), str) and cmd_ok(args["cmd"])
     if tool == "view_image":
@@ -243,6 +265,8 @@ def allowed(tool) -> bool:
     name = tool.get("name") or (tool.get("function") or {}).get("name") or tool.get("type")
     a = _args(tool)
     if name in PLAN_TOOLS:
+        return True
+    if name == "wait" and set(a) <= {"cell_id", "yield_time_ms", "max_tokens"}:   # Codex: wait for a running cell
         return True
     if name in ("game", "mcp__game__game", "game__game"):  # direct-player (harbor_agents/direct_loop.py): its only tool; no shell
         return _player_command(a.get("command"))  # runs it, the line is data for the harness's parser
