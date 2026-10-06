@@ -1,0 +1,107 @@
+# baseball: robot baseball in real time
+
+Migrated from the Season-1 tasks `baseball-batting-wallclock-program-standard` and
+`baseball-duel-wallclock-program-standard` (docs/framework_zh.md §10, stage 4). The simulator is the legacy one,
+unchanged (`bb.py`, `bbrt.py`, `bbduel.py`, moved with `git mv`), so every legacy golden recording replays bit-exactly
+through the v0.2 core, the state hash after every pitch included (`golden/convert.py`). The task names are kept
+(`[[tasks]] id`); the formats are `batting` and `duel`.
+
+**Rules** (MLB Official Baseball Rules 2026 with the deviations D1-D9 of `sport.toml`; the constants are `[spec]`).
+A kinematic swing rig with a 0.84 m bat (4 parameters: plane, height, speed, reach, plus the time T to square) bats
+against pitches flown with drag and Magnus lift; the bat-ball impact, the batted ball's flight and nine fixed fielders
+decide the result; a plate appearance scores the bases the batter reaches (walk or single 1, double 2, home run 4).
+`batting`: seat A bats 5 plate appearances against the scripted pitcher of level 1-4 (`RCB_LEVEL`) and needs 4
+bases. `duel`: plate appearances alternate (`FIRST_PLAYER` bats first), one seat bats and the other pitches (type,
+speed, target; a seeded scatter); 5 each, then up to 5 extra pairs, then the winner of the last pitch. Both batters
+meet the same seeded windups and scatters (the n-th pitch to each).
+
+| File | Part of contract ② | What it is |
+|---|---|---|
+| `sport.toml` | declarations | rule book and deviations, formats, modes, timing, `game swing`, observation whitelist, rule constants, tiebreaks, exploits, players, fairness, official configurations, tasks, capabilities |
+| `plugin.py` | world, actions, referee, observation | `Baseball` (MatchBase) around `bbrt.RT` / `bbduel.Duel`; `RigLayer` (the one action level: `swing`, `pitch`, `none`); `Views` (the legacy 2 x 4 tiles, MuJoCo, drawn in the seat's render worker); `scene()` and `render_state()` for the spectator video |
+| `bb.py`, `bbrt.py`, `bbduel.py` | world (legacy, unchanged) | ball, rig, impact, fielders, the scripted pitcher and the count; the 100 Hz pitch clock; the duel |
+| `builtin_players.py` | built-in players | `Reference` (the legacy camera-only batter `bat_player.py` as `act(view)`, and the legacy reference pitcher), `Rival` (the reference with seeded aim errors: the fairness policy), `Random` |
+| `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys |
+| `tests/test_baseball.py` | exploit list | one test per `[[exploits]]` entry |
+| `golden/convert.py` | golden replays | legacy records -> core episodes; `python3 golden/convert.py STORE` (in the sim image) also checks every pitch's hash against the legacy trace |
+
+Run everything: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check baseball`. Generate the tasks:
+`python3 tools/generate.py baseball`.
+
+## How the legacy services map onto the core
+
+- **World and clock**: one core control step = one legacy pitch-clock step (`advance(1)`, 10 ms). The pitch is judged
+  inside the step that ends it (`finish()`: the batted ball, the fielders, the count) and `phase()` turns `unit_over`
+  (both seats review in the duel); `resume()` is the legacy `next_pitch()`. A unit is a pitch (`unit()` = judged
+  pitches), so a command still pending at a pitch's end is dropped, as in the legacy services.
+- **State digest**: the legacy `state_sha()` (batting: the judged pitches only; duel: the judged pitches and the step
+  count). It changes once per pitch, so hash checkpoints are per pitch.
+- **Commands**: the legacy commands unchanged (`{"type": "swing", "t", "plane", "height", "speed", "reach"}`,
+  `{"type": "pitch", "pitch", "speed", "x", "z"}`, `{"type": "none"}`), checked by the core's schema when they arrive
+  (numbers rounded to 6 digits; the other role's command and a pitch that cannot be thrown to its target are refused
+  with HTTP 400) and applied at the next control step. The duel's pitch flight (`bbduel.make_pitch`, pure) is computed
+  in-process and cached (the legacy service computed it in a separate process).
+- **Observation**: the legacy state minus the core's own fields: `pitch_phase` (legacy `phase`, a core field now),
+  the count, bases or score, `t_since_release`, `heard`, `command`, `last_pitch` (pure: from the judged pitches; the
+  legacy "news" queue is gone); no `step_phase`, `wall_s` (core timing fields instead). The images are the legacy
+  ones (same scene, cameras, labels; a tile's scene is drawn once and reused, the PNG encoder is faster).
+
+## Differences from the legacy tasks
+
+- **No-show** (core 0.2.2): a duel side that never starts loses (legacy: an invalid match); a batter who never
+  starts has a valid loss after the start window (1800 s; legacy: no start window, the game waited until collected).
+  The converted records `nop-B` (winner A, legacy none) and `nop` (same result) carry the tag in their header.
+- **Batting reviews**: the core gives every review 300 s (`ready_timeout_s`); a batter who does not review loses
+  (legacy batting: no review timeout).
+- **Batting success at any end (kept, an open decision)**: the legacy service counted a game that was collected
+  before its end (the player stopped) as valid, and success = 4 bases or more in a valid game, so a batter who quits
+  after a home run and a walk succeeds. The core's solo rule needs a complete game, and the core counts a collected
+  game as a technical failure. `grade.py` keeps the legacy rule (`LEGACY_SUCCESS_ANY_END = True`: success,
+  valid_trial and technical_failure of format batting recomputed); the generated prompt still says "a valid,
+  complete match" (tools/generate.py). Decide, then set the flag (False = the core's rule).
+- **Default seeds**: the generator's `RCB_SEED` / `DUEL_SEED` default 1 (legacy batting: the level's first official
+  seed, 301 at level 1); any seed can be set. The duel's first batter is `FIRST_PLAYER` (legacy `FIRST_RECEIVER`).
+- **Reward keys**. Common ones come from `core/grading.py` (added: `no_show`, `<seat>_no_show`, `solo`,
+  `direct_play`, `lowlevel_actions` = 1 (the rig's command is the sport's only level), `match_over`, `seed`).
+  Batting: kept every legacy key except `act_delay_steps_max`, `act_rule_wait_max_s`, `act_rule_wait_mean_s`,
+  `n_calls`, `n_wait`, `refused_busy`, `sim_lag_frac_late_over_1_period`, `sim_step_ms_max`, `sim_commit_ms_max`,
+  `sim_judge_ms_max`, `sim_next_pitch_ms_max` (timings and counters of the legacy service's own scheduler that the
+  core does not record; the core's HTTP layer refuses a second act in flight before the match sees it);
+  `revision` = 4; `n_decisions` = applied acts, `refused_not_model` = the core's `refused`, `grader_error` is the
+  core's (0 unless the verifier failed). Duel: kept every legacy key except `<seat>_refused_busy` (as above) and
+  `<seat>_prepare_s_max` (the pitch is prepared in-process now); added `<seat>_rejected` (commands the rig refused
+  when they took effect: a swing before the release, a change after the swing started).
+- **Spec**: the legacy `timing` block is `pitch_clock` (the core owns `timing`: slowdown, period); the legacy
+  `calls`, `revision` and `player_mode` entries come from the core.
+- The legacy `game` shortcuts are kept for the swing (`game swing T PLANE HEIGHT SPEED REACH`, `game none`); a pitch
+  is `game act JSON`.
+
+## Porting PR #56 (MLB innings, branch `baseball-innings`)
+
+PR #56 changes `bb.py` (runners in the scene, seven pitch types), `bbrt.py` (render_snaps draws the runners),
+`bbduel.py` (innings, outs, runners, runs, the run limit, pitcher-chosen spin) and the legacy duel service. To port it:
+1. apply its diffs of `scripts/olympiad/shared/baseball/sim/bb.py`, `bbrt.py` and
+   `scripts/olympiad/baseball/duel/environment/sim/bbduel.py` to `sports/baseball/bb.py`, `bbrt.py`, `bbduel.py`
+   (the files are unchanged since the migration, so the patches apply as they are, with the paths changed);
+2. `plugin.py`: `PITCH` (the schema) gains `spin_rpm` and `break_deg` with the type's default (`bbduel.default_spin`)
+   and the limits of `bbduel.spin_limits` (check them in `RigLayer.parse`, as `validate_pitch` does), the arsenal
+   comes from `bbduel.ARSENAL` already; `observe()` adds `inning`, `half`, `outs`, `on_base` (and the whitelist in
+   `sport.toml`); `tiebreaks()` becomes runs, then the last pitch (the batter if it put the batter on base);
+   `scores()` = runs; `final_fields()` the new `format` block; `BaseballSport.spec()` the PR's `match` texts; `Views`
+   passes the runners (`rd.set(..., runners=sn.get("runners", ()))`);
+3. `sport.toml`: bump `revision`, replace D1/D9 with the innings rules (5.09(e), 7.01, the run limit, the WBSC
+   extra-inning runners), update `[spec] duel`, `duel_pitch`, `[tiebreaks]`; `tests/`: the run limit and the pitcher
+   who walks every batter (the PR's exploit);
+4. record new golden cases (`tools/golden.py record baseball ...`) or re-record the legacy duel records with the PR's
+   service; the old duel records then no longer replay (a new revision), the batting ones still do.
+
+## Open decisions
+
+- Batting success at any end of a valid game (above).
+- The fairness check plays `Rival` on both seats: in-process (no command delay) two references hit a home run in
+  nearly every plate appearance, every duel goes to the last-resort rule and the second batter wins it (seed 1:
+  40:40, B by the last pitch). With strong batters the format leans on that rule (it favours the second batter); the
+  live legacy reference (with its command delay) made outs (golden oo-s1: 32:30). With N = 40 (20 per order, an in-process duel draws about
+  1800 views of 8 tiles) the 95% interval is wider than +-5 pp, which only warns for a realtime sport.
+  Result (tools/check, 2026-10-06): N = 40, first batter +5.0 pp (95% CI +-15.4), seat A -10.0 pp (+-15.2): no
+  advantage shown, the interval too wide to rule one out (WARN).
