@@ -634,8 +634,8 @@ class VisionPilot:
 def fly(velocity, rate, duration=0.8):
     v = [float(x) for x in velocity]
     h = math.hypot(v[0], v[1])
-    if h > 4.0:
-        v[0], v[1] = v[0] * 4.0 / h, v[1] * 4.0 / h
+    if h > 3.99:                        # the limit is 4 m/s; stay clear of it after rounding
+        v[0], v[1] = v[0] * 3.99 / h, v[1] * 3.99 / h
     return {"type": "fly", "vx": round(v[0], 6), "vy": round(v[1], 6), "vz": round(float(np.clip(v[2], -2, 2)), 6),
             "yaw_rate": round(float(np.clip(rate, -1.5, 1.5)), 6), "duration": duration}
 
