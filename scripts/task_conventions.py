@@ -60,6 +60,7 @@ BENCHMARKS = [  # (directory prefix, label)
     ("drone-", "Embodied Agent Olympiad"),
     ("discgolf-", "Embodied Agent Olympiad"),
     ("foosball-", "Embodied Agent Olympiad"),
+    ("fencing-", "Embodied Agent Olympiad"),
 ]
 HEADER_KEYS = {"Benchmark", "Mode", "Twin", "Simulator / robot", "Family / instance", "Oracle", "Agent time budget",
                "Base image"}
