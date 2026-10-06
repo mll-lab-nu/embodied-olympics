@@ -32,6 +32,12 @@ Code ids keep the original name "olympiad" (`scripts/olympiad/`, `eai-olympiad` 
 | golf putting | turn based | `golf-putting-program-standard` | `golf-putting-duel-program-standard` |
 | billiards (8-ball) | turn based | `billiards-eightball-program-standard` | `billiards-duel-program-standard` |
 | curling | turn based | `curling-match-program-standard` | `curling-duel-program-standard` |
+| soccer (2 v 2 humanoids) | real time | `soccer-match-wallclock-program-standard` | `soccer-duel-wallclock-program-standard`; team format (4 seats, one agent per robot): `soccer-team-wallclock-program-standard` |
+| air hockey | real time | `airhockey-match-wallclock-program-standard` | `airhockey-duel-wallclock-program-standard` |
+| racing (3D cars) | real time | `racing-match-wallclock-program-standard` | `racing-duel-wallclock-program-standard`; multi-car race: `racing-race-wallclock-program-standard` |
+| drone racing (FAI F9U) | real time | `drone-racing-wallclock-program-standard` | `drone-duel-wallclock-program-standard` |
+| foosball | real time | `foosball-match-wallclock-program-standard` | `foosball-duel-wallclock-program-standard` |
+| disc golf | turn based | `discgolf-course-program-standard` | `discgolf-duel-program-standard` |
 
 The authoritative list is what `scripts/olympiad/*/spec.py` define (`python3 scripts/olympiad/generate.py check`
 renders all of them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad.md) and each task's
@@ -49,8 +55,9 @@ renders all of them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benc
   # or: export HARBOR=/path/to/a/checkout/.venv/bin/harbor
   ```
 
-- The simulator images `ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0` and
-  `eai-olympiad-billiards:0.1.0`, pulled or built locally with `scripts/build_images.sh`.
+- The simulator images `ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0`,
+  `eai-olympiad-billiards:0.1.0` and `eai-olympiad-soccer:0.1.0`, pulled or built locally with
+  `scripts/build_images.sh`.
 - For model players: copy `.env.example` to `.env` and fill in the credentials you need (never commit `.env`).
 
 ## Run one match
@@ -91,13 +98,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the process.
 | `scripts/olympiad/<sport>/` | a sport: `spec.py` (`TASKS`, `EXPERIMENT`, rulebook, deviations), its prompt module, and `<kind>/` task sources (`environment/`, `tests/`, `solution/`) |
 | `scripts/olympiad/shared/<sport>/sim/` | simulator code shared by a sport's tasks (copied byte for byte) |
 | `scripts/olympiad/common.py`, `program_prompt.py`, `turn_prompt.py`, `realtime_standard.py`, `api_errors.py` | settings, prompt structure, README layout and model-API validity rule shared by all sports |
-| `scripts/olympiad/run_single.sh`, `run_duel.sh`, `run_round.py`, `dispatch.py`, `accounts.json` | the standard run scripts and the account dispatcher |
-| `scripts/olympiad/broadcast*`, `live_board.py`, `monitor.py` | spectator broadcast, live board, run monitor |
-| `scripts/olympiad/test_*.py` | offline unit tests (dispatcher, program-play act rule, metering failover) |
+| `scripts/olympiad/run_single.sh`, `run_duel.sh`, `run_team.sh`, `run_race.sh`, `run_round.py`, `dispatch.py`, `accounts.json` | the standard run scripts and the account dispatcher |
+| `scripts/olympiad/broadcast*`, `program_harness.py`, `live_board.py`, `monitor.py` | spectator broadcast (program feed with an automatic director), live board, run monitor |
+| `scripts/olympiad/test_*.py`, `<sport>/test_*.py` | unit tests: dispatcher, program-play act rule and metering failover, broadcast (offline); each sport's own tests (run in its simulator image, see the file header) |
 | `scripts/task_conventions.py`, `scripts/eai_standard/` | task layout conventions; the standard client pins |
 | `tasks/` | generated Harbor tasks (do not edit by hand) and `dataset.toml` |
 | `harbor_agents/` | Harbor agent adapters for metered model players (Claude Code, Codex) |
-| `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU) |
+| `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU; soccer adds CPU torch) |
 | `ci_checks/` | static checks; `run_all.sh` runs them all, `check-olympiad.py` checks the sport rules |
 | `docs/` | the rules contract, protocols (PROTOCOL.md, real-time standard) and benchmark notes |
 
