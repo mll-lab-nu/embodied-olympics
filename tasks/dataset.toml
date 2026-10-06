@@ -19,11 +19,11 @@ digest = "sha256:aa845b48aec4d5854222daab875bad07aa00766f4c08ae9ada76eac461136f5
 
 [[tasks]]
 name = "robot-coding-bench/archery-duel-program-standard"
-digest = "sha256:a9279801b01f7900b55d09bf4de2a5a5e2f5e3ee1e5d52da7870efa430de2c55"
+digest = "sha256:68793fceb4bbe2395d31627bd3694d517dd5279bcd3d60c2c2ea81064da0a0f5"
 
 [[tasks]]
 name = "robot-coding-bench/archery-program-standard"
-digest = "sha256:1cca88bfdc83fe33753c608139a586ccfb0208a8a434dbbe01e46772042b82c1"
+digest = "sha256:3f2e6d7290e0138b83f5c18d579b775efb7c33de97f5a3d272b67546c8a928ff"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-batting-wallclock-program-standard"
