@@ -14,7 +14,7 @@ done
 [ -n "$a" ] && [ -n "$b" ] || { sed -n 2,3p "$0" >&2; exit 2; }
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
-export PYTHONPATH=$repo     # harbor_agents/ (the metering adapters)
+export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
 export DUEL_SEED=$seed FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
@@ -22,10 +22,10 @@ export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-as
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
 seat() {   # seat <seat> <agent>: the harbor --seat/--seat-kwarg arguments
   case $2 in
-    opus)   echo "--seat $1=harbor_agents.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
-    fable)  echo "--seat $1=harbor_agents.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
-    astra)  echo "--seat $1=harbor_agents.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    luna)   echo "--seat $1=harbor_agents.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
+    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
+    astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     oracle) echo "--seat $1=oracle";;
     *) echo "agent must be opus, fable, astra, luna or oracle" >&2; exit 2;;
   esac

@@ -33,7 +33,7 @@ class ClaudeThink(ClaudeCode):
         self._think_proxy_url = think_proxy_url
         self._direct_native = str(direct_native).lower() in ("1", "true", "yes")
         if self._direct_native:
-            from harbor_agents import direct_native as DN
+            from players.harnesses import direct_native as DN
             kwargs.update(permission_mode="dontAsk", allowed_tools=DN.CLAUDE_ALLOWED, disallowed_tools=DN.CLAUDE_DISALLOWED)
         super().__init__(*args, **kwargs)
         if self._direct_native:

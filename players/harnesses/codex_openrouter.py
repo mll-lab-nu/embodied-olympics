@@ -99,7 +99,7 @@ class CodexOpenRouter(Codex):
         config = super()._build_effective_config()
         config.pop("openai_base_url", None)
         if getattr(self, "_direct_native", False):
-            from harbor_agents import direct_native as DN
+            from players.harnesses import direct_native as DN
             config.setdefault("features", {}).update(DN.CODEX_FEATURES)
             mcp = config.setdefault("mcp_servers", {})
             mcp[DN.GAME_MCP["name"]] = {"command": DN.GAME_MCP["command"], "args": list(DN.GAME_MCP["args"]),

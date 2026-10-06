@@ -41,7 +41,7 @@ class CodexChatGPTThink(Codex):
 
     def _resolve_auth_json_path(self) -> Path | None:
         path = Path(tempfile.mkdtemp(prefix="rcb-codex-auth-")) / "auth.json"
-        subprocess.run([sys.executable, str(HERE.parent / "scripts" / "interactive" / "fake_codex_auth.py"), str(path)],
+        subprocess.run([sys.executable, str(HERE.parents[1] / "scripts" / "interactive" / "fake_codex_auth.py"), str(path)],
                        check=True, capture_output=True)
         return path
 

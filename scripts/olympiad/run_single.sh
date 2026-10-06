@@ -25,7 +25,7 @@ if [ -z "$seed" ]; then
 fi
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
-export PYTHONPATH=$repo     # harbor_agents/ (the metering adapters)
+export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 # Harbor with multi-seat support (docs/benchmarks/olympiad.md):
 #   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
 HARBOR=${HARBOR:-harbor}
@@ -44,8 +44,8 @@ if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUT
 # Direct (no-code) play (docs/benchmarks/roboolympics-modes.md): Claude Code may only run `game ...` and open images;
 # anything else is denied by the harness (dontAsk) and, if it got through, forfeited by the verifier's audit.
 # Direct (no-code) play, docs/benchmarks/roboolympics-modes.md §17: DIRECT_HARNESS=native (default, direct-native/1.0:
-# the coding agent with code execution disabled and only the `game` MCP tool; harbor_agents/direct_native.py),
-# player (direct-player, harbor_agents/direct_player.py) or allowlist (the first runs: `game` via Bash + Read).
+# the coding agent with code execution disabled and only the `game` MCP tool; players/harnesses/direct_native.py),
+# player (direct-player, players/harnesses/direct_player.py) or allowlist (the first runs: `game` via Bash + Read).
 direct_kwargs() {
   [[ $task == *-direct* ]] || return 0
   case ${DIRECT_HARNESS:-native} in
@@ -56,23 +56,23 @@ direct_kwargs() {
 claude() {   # claude <model> <account 1|2>: account 2 runs from .env.acct2 (.env with CLAUDE_CODE_OAUTH_TOKEN_2's token)
   envf=.env; [ "$2" = 2 ] && envf=.env.acct2
   RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
-    --seat A=harbor_agents.claude_think:ClaudeThink@anthropic/$1 --seat-kwarg A:version=2.1.284 \
+    --seat A=players.harnesses.claude_think:ClaudeThink@anthropic/$1 --seat-kwarg A:version=2.1.284 \
     --seat-kwarg A:disallowed_tools=WebSearch,WebFetch $(direct_kwargs A) \
     --env-file $envf -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 codex() {   # codex <route azure|openrouter> <openrouter-style model>
   RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=$1 RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} \
     AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} $HARBOR run -p $task \
-    --seat A=harbor_agents.codex_openrouter:CodexOpenRouter@$2 \
+    --seat A=players.harnesses.codex_openrouter:CodexOpenRouter@$2 \
     --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
     $(direct_kwargs A codex) --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
-# Direct (no-code) tasks run the models in direct-player (harbor_agents/direct_player.py, the no-code harness chosen
+# Direct (no-code) tasks run the models in direct-player (players/harnesses/direct_player.py, the no-code harness chosen
 # 2026-10-06), not in the coding agents; DIRECT_HARNESS=coding restores Claude Code / Codex with the tool allow-list.
 direct_player() {   # direct_player <model as harbor model id> <route> <env file>
   RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=$2 RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} \
     AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} $HARBOR run -p $task \
-    --seat A=harbor_agents.direct_player:DirectPlayer@$1 --env-file $3 -k 1 -n 1 -r 0 -o jobs --job-name $job
+    --seat A=players.harnesses.direct_player:DirectPlayer@$1 --env-file $3 -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 acct_env() { [ "$1" = 2 ] && echo .env.acct2 || echo .env; }
 if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-native}" = player ]; then
