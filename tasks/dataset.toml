@@ -1,0 +1,98 @@
+# Dataset manifest for RoboOlympics (task names keep the robot-coding-bench/ prefix of the original repository)
+# Refresh using: cd tasks && harbor add --scan .
+# Publish using: harbor publish
+
+[dataset]
+name = "robot-coding-bench/roboolympics"
+version = "0.1.0"
+description = "RoboOlympics: coding agents play physically simulated sports (MuJoCo) from camera images, in program play (standard mode, eai-standard-turn/1.0 and eai-standard-realtime/1.0)."
+authors = []
+keywords = [ "robotics", "sports", "program-play", "vision", "physics", "harbor",]
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis-duel-wallclock-program-standard"
+digest = "sha256:8ec020091c63b30e758688b73b356f023590eed83c951e04a49d24b68136d153"
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis-match-wallclock-program-standard"
+digest = "sha256:cf4917e061b7d1e22146f37fd4acee12064fe41728b04d7515f8dd68630c9dfc"
+
+[[tasks]]
+name = "robot-coding-bench/archery-duel-program-standard"
+digest = "sha256:84eb0b0fb2b7fcea0f504da570517a53f11ce27291a850846c2dcea6415774d4"
+
+[[tasks]]
+name = "robot-coding-bench/archery-program-standard"
+digest = "sha256:8c6a5d3bb1e0fd4cfbfec5cacbc48418c1b8a9ef87b79c7cdea6e3e57ff3f358"
+
+[[tasks]]
+name = "robot-coding-bench/baseball-batting-wallclock-program-standard"
+digest = "sha256:0ea6667ea05ae85840600470eb1123ad5f13d9f58d26188f2361c6016e5217c5"
+
+[[tasks]]
+name = "robot-coding-bench/baseball-duel-wallclock-program-standard"
+digest = "sha256:a9d58cc8593c3d102a2aef1eda08cecbad6a928760479325fa223901b71a81c3"
+
+[[tasks]]
+name = "robot-coding-bench/basketball-duel-program-standard"
+digest = "sha256:fea9a40270a7c2122f2ffb97573ae35d6de548f23baa7ef8606ee625671848ff"
+
+[[tasks]]
+name = "robot-coding-bench/basketball-shootout-program-standard"
+digest = "sha256:27da95d49625f61879d12a7045d083c3e1289952f1ceef6f13c9cc87dd825761"
+
+[[tasks]]
+name = "robot-coding-bench/billiards-duel-program-standard"
+digest = "sha256:781c76d9e24d2297e2a9b5c21342249a28fea920edafe839c852019a90ba08b4"
+
+[[tasks]]
+name = "robot-coding-bench/billiards-eightball-program-standard"
+digest = "sha256:b758fc22a94b59f68b19b5ee4affe042d751dd9ee1cba28098e875eb667c4c3c"
+
+[[tasks]]
+name = "robot-coding-bench/bowling-duel-program-standard"
+digest = "sha256:18f281957807056ef09442da71a7d079bb2f95c09796527d21f4f05f1c773fa7"
+
+[[tasks]]
+name = "robot-coding-bench/bowling-program-standard"
+digest = "sha256:88a93c1634993de2a1870cf990c0a3aa380e47cc8218f2462488837ee8d610be"
+
+[[tasks]]
+name = "robot-coding-bench/curling-duel-program-standard"
+digest = "sha256:6fad63c781768625e3eb466c3cd99c3337fbee37c28890ad96b4ddde634959c0"
+
+[[tasks]]
+name = "robot-coding-bench/curling-match-program-standard"
+digest = "sha256:0eaf26e63bf3d123105745206b9a7401c030a362fb4737388d585e4eeba59fa6"
+
+[[tasks]]
+name = "robot-coding-bench/darts-501-program-standard"
+digest = "sha256:32e4d7729c32151872693d954ae59dfa29f05476815c83c407e5a12d98d4a12f"
+
+[[tasks]]
+name = "robot-coding-bench/darts-duel-program-standard"
+digest = "sha256:aee3e23bc582b6d9392437bd76dc501abe04e45ebcc1d790f9187be9227d09d4"
+
+[[tasks]]
+name = "robot-coding-bench/golf-putting-duel-program-standard"
+digest = "sha256:d4968fa3ae23fc45da829c61ed2873716bda8e81c575921a0e089a9e1a13b729"
+
+[[tasks]]
+name = "robot-coding-bench/golf-putting-program-standard"
+digest = "sha256:5c6ebe87d53f60c23aec5f205566f8e74ff2d2fcb6908012ea687814748a449d"
+
+[[tasks]]
+name = "robot-coding-bench/tennis-duel-wallclock-program-standard"
+digest = "sha256:e84a3e3385b530d13fe07331470ec3214ac54ed479f26cbbc2a54cf0cb046c54"
+
+[[tasks]]
+name = "robot-coding-bench/tennis-match-wallclock-program-standard"
+digest = "sha256:7b461cdd046ca88cf9c0ccf14ac4628072b5ba1940b5169518588c58e2335b93"
+
+[[tasks]]
+name = "robot-coding-bench/badminton-duel-wallclock-program-standard"
+digest = "sha256:7a1cc8f5b6d0be7111322c305c2c9cb1bbf547db7792f9b59a43f781f98cff67"
+
+[[tasks]]
+name = "robot-coding-bench/badminton-match-wallclock-program-standard"
+digest = "sha256:0d5f2392993fba0b81b7874e7e60d482372e685a77c80ec5fc6da10893b6ecbf"

@@ -1,0 +1,25 @@
+name: static-checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+concurrency:
+  group: static-checks-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - name: Static checks on all tasks (includes generate.py check and check-olympiad.py)
+        run: bash ci_checks/run_all.sh
+      - name: Task conventions (README, task.toml, test.sh are what scripts/task_conventions.py writes)
+        run: python3 scripts/task_conventions.py --check tasks/*/
+      - name: Unit tests that need no simulator
+        run: |
+          python3 scripts/olympiad/test_dispatch.py
+          for t in tasks/*-program-standard; do python3 scripts/olympiad/test_program_play.py "$t"; done

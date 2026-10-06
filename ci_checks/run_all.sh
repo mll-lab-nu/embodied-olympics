@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Run every per-task check on the given task dirs (default: all of tasks/*), then repo-level checks.
+# Needs python3 >= 3.11 (tomllib).
+set -uo pipefail
+root="$(cd "$(dirname "$0")/.." && pwd)"; rc=0
+tasks=("$@"); [ ${#tasks[@]} -eq 0 ] && tasks=("$root"/tasks/*/)
+for t in "${tasks[@]}"; do
+  t="${t%/}"; [ -f "$t/task.toml" ] || continue
+  for c in check-task-structure check-task-fields check-dockerfile check-instruction check-verifier-isolation \
+           check-instance-copies check-standard-agent-image; do
+    bash "$root/ci_checks/$c.sh" "$t" || rc=1
+  done
+done
+bash "$root/ci_checks/check-dataset-manifest.sh" || rc=1
+bash "$root/ci_checks/check-generated-tasks.sh" || rc=1              # the generator's check mode: tasks/ is what it writes
+bash "$root/ci_checks/check-standard-client.sh" || rc=1              # agent + verifier images: the pinned client base and pins
+python3 "$root/ci_checks/check-olympiad.py" || rc=1                # RoboOlympics sports: docs/benchmarks/roboolympics-rules.md (automatic part)
+# Protocol v1.0: `legacy:` rules (image move, docs/PROTOCOL.md §7) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
+if [ $# -eq 0 ]; then python3 "$root/ci_checks/check-protocol-v1.py" || rc=1; else python3 "$root/ci_checks/check-protocol-v1.py" "$@" || rc=1; fi
+[ $rc -eq 0 ] && echo "all checks passed"; exit $rc

@@ -1,0 +1,9 @@
+RoboOlympics
+
+This repository was split out of robot_coding_bench (https://github.com/JamesKrW/robot_coding_bench, branch
+`olympiad`, commit 5563ed49fe4539cb2870617ab81b75f69d88b37d), which is released under the MIT License
+(Copyright (c) 2026 Kangrui Wang and robot_coding_bench contributors). Only the RoboOlympics part was imported, as a
+clean first commit without the earlier history. The license is unchanged (see LICENSE).
+
+Task names keep the `robot-coding-bench/` prefix and code ids keep "olympiad", so that branches of the original
+repository can still be ported by applying patches (same relative layout: scripts/olympiad/, tasks/, ci_checks/, ...).

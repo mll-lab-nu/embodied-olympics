@@ -1,0 +1,106 @@
+# RoboOlympics
+
+RoboOlympics is a benchmark in which **coding agents play physically simulated sports**. A coding agent (Claude Code,
+Codex, ...) controls a simulated robot or release mechanism in MuJoCo and sees the world **only through camera
+images**, plus its own body state and the referee's calls. It plays in **program play**: it may write its own player
+program (vision, physics fitting, strategy), run it against the live game, watch it, fix it and restart it during the
+match, and it must review after every point, shot or end. Each sport is played under its official rulebook, with every
+deviation listed.
+
+Every sport has a **single-player task** (against a scripted opponent with levels, or alone against a success line)
+and a **duel** (two agents in one world, one Harbor seat each). Real-time sports run at 1/S of real speed
+(`eai-standard-realtime/1.0`, [docs/EAI_STANDARD_REALTIME_1_0.md](docs/EAI_STANDARD_REALTIME_1_0.md)); turn-based
+sports give each player a 60-minute chess clock (`eai-standard-turn/1.0`). Matches are graded in a separate sandbox
+from declared artifacts, and are valid only if a fresh-process replay reproduces them bit-exactly.
+
+Code ids keep the original name "olympiad" (`scripts/olympiad/`, `eai-olympiad` images); task names keep the
+`robot-coding-bench/` prefix. This repository was split out of
+[robot_coding_bench](https://github.com/JamesKrW/robot_coding_bench) (branch `olympiad`); see [NOTICE](NOTICE).
+
+## Sports
+
+| sport | timing | single player | duel |
+|---|---|---|---|
+| table tennis | real time | `tabletennis-match-wallclock-program-standard` | `tabletennis-duel-wallclock-program-standard` |
+| tennis | real time | `tennis-match-wallclock-program-standard` | `tennis-duel-wallclock-program-standard` |
+| badminton | real time | `badminton-match-wallclock-program-standard` | `badminton-duel-wallclock-program-standard` |
+| baseball | real time | `baseball-batting-wallclock-program-standard` | `baseball-duel-wallclock-program-standard` |
+| darts (501) | turn based | `darts-501-program-standard` | `darts-duel-program-standard` |
+| archery | turn based | `archery-program-standard` | `archery-duel-program-standard` |
+| basketball | turn based | `basketball-shootout-program-standard` | `basketball-duel-program-standard` |
+| bowling | turn based | `bowling-program-standard` | `bowling-duel-program-standard` |
+| golf putting | turn based | `golf-putting-program-standard` | `golf-putting-duel-program-standard` |
+| billiards (8-ball) | turn based | `billiards-eightball-program-standard` | `billiards-duel-program-standard` |
+| curling | turn based | `curling-match-program-standard` | `curling-duel-program-standard` |
+
+The authoritative list is what `scripts/olympiad/*/spec.py` define (`python3 scripts/olympiad/generate.py check`
+renders all of them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad.md) and each task's
+`README.md`.
+
+## Requirements
+
+- Linux with Docker (CPU only; no GPU needed). Python >= 3.11 for the scripts (they use `tomllib`).
+- **Harbor with multi-seat support** (seats, per-seat `setup_networks`), from the fork
+  [CHIGUI0/harbor](https://github.com/CHIGUI0/harbor), branch `rcb-multiseat` (the pinned commit is
+  `3fc74678123a2eb1845938b099e9d7856f2c6f6d`, Harbor v0.23.0 plus multi-seat trials; proposed to upstream Harbor):
+
+  ```bash
+  uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
+  # or: export HARBOR=/path/to/a/checkout/.venv/bin/harbor
+  ```
+
+- The simulator images `ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0` and
+  `eai-olympiad-billiards:0.1.0`, pulled or built locally with `scripts/build_images.sh`.
+- For model players: copy `.env.example` to `.env` and fill in the credentials you need (never commit `.env`).
+
+## Run one match
+
+```bash
+scripts/olympiad/run_single.sh --task archery-program-standard --agent oracle --level 1 --seed 20260929
+```
+
+`--agent` is `oracle` (the reference player), `nop`, or a model player (`opus`, `fable`, `astra`, `luna`; see the
+header of `run_single.sh`). Real-time sports also take `--slowdown S`. A duel:
+
+```bash
+scripts/olympiad/run_duel.sh --task tabletennis-duel-wallclock-program-standard --a oracle --b oracle --slowdown 10 --seed 1 --first A
+```
+
+The job lands in `jobs/<tag>-...` (gitignored) and the script prints its `reward.json`. A whole experiment round over
+model-account lanes: `scripts/olympiad/run_round.py` (accounts in `scripts/olympiad/accounts.json`, which names
+environment variables only).
+
+## Add a sport
+
+1. Read the contract: [docs/benchmarks/roboolympics-rules.md](docs/benchmarks/roboolympics-rules.md) (MUST / SHOULD
+   rules for rules of the game, observation, action, formats, time, isolation, grading, broadcast, evidence).
+2. Follow the build guide: [olympiad-adding-a-sport.md](docs/benchmarks/olympiad-adding-a-sport.md) (real time) or
+   [olympiad-adding-a-precision-sport.md](docs/benchmarks/olympiad-adding-a-precision-sport.md) (turn based).
+   Reference implementations: table tennis and tennis (real time), billiards (turn based).
+3. Write `scripts/olympiad/<sport>/spec.py` (+ the task sources), then `python3 scripts/olympiad/generate.py`.
+4. Pass the checks: `python3 ci_checks/check-olympiad.py` (the automatic part of the rules), `bash ci_checks/run_all.sh`,
+   `python3 scripts/task_conventions.py --check tasks/<sport>-*`, `scripts/olympiad/test_program_play.py tasks/<task>`.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the process.
+
+## Repository map
+
+| path | what |
+|---|---|
+| `scripts/olympiad/generate.py` | the generator: renders every `tasks/<task>` from the sport sources; `check` compares |
+| `scripts/olympiad/<sport>/` | a sport: `spec.py` (`TASKS`, `EXPERIMENT`, rulebook, deviations), its prompt module, and `<kind>/` task sources (`environment/`, `tests/`, `solution/`) |
+| `scripts/olympiad/shared/<sport>/sim/` | simulator code shared by a sport's tasks (copied byte for byte) |
+| `scripts/olympiad/common.py`, `program_prompt.py`, `turn_prompt.py`, `realtime_standard.py`, `api_errors.py` | settings, prompt structure, README layout and model-API validity rule shared by all sports |
+| `scripts/olympiad/run_single.sh`, `run_duel.sh`, `run_round.py`, `dispatch.py`, `accounts.json` | the standard run scripts and the account dispatcher |
+| `scripts/olympiad/broadcast*`, `live_board.py`, `monitor.py` | spectator broadcast, live board, run monitor |
+| `scripts/olympiad/test_*.py` | offline unit tests (dispatcher, program-play act rule, metering failover) |
+| `scripts/task_conventions.py`, `scripts/eai_standard/` | task layout conventions; the standard client pins |
+| `tasks/` | generated Harbor tasks (do not edit by hand) and `dataset.toml` |
+| `harbor_agents/` | Harbor agent adapters for metered model players (Claude Code, Codex) |
+| `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU) |
+| `ci_checks/` | static checks; `run_all.sh` runs them all, `check-olympiad.py` checks the sport rules |
+| `docs/` | the rules contract, protocols (PROTOCOL.md, real-time standard) and benchmark notes |
+
+## License
+
+MIT, see [LICENSE](LICENSE) and [NOTICE](NOTICE).
