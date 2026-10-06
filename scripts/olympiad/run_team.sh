@@ -12,6 +12,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$a" ] && [ -n "$b" ] || { sed -n 2,3p "$0" >&2; exit 2; }
+source "$(dirname "$0")/v02_run.sh"     # task paths and per-seat accounts of v0.2 tasks
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
@@ -37,13 +38,15 @@ account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable) echo ${FABLE_ACCOU
 args=""
 for s in A1 A2 B1 B2; do
   p=$a; [ "${s:0:1}" = B ] && p=$b
-  export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p) CLAUDE_ACCOUNT_$s=$(account $p)
+  export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
+  seat_account $s $(account $p)
   args="$args $(seat $s $p)"
 done
+tdir=$(task_dir "$task"); task=$(basename "$tdir")
 job=$tag-${task%%-*}-team${slowdown:+-x$slowdown}-s$seed-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
-[ -d tasks/$task ] || { echo "no task tasks/$task" >&2; exit 2; }
+[ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
 # shellcheck disable=SC2086
-$HARBOR run -p tasks/$task $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
+$HARBOR run -p "$tdir" $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"

@@ -15,6 +15,7 @@ done
 IFS=, read -r -a P <<< "$players"
 n=${#P[@]}
 [ "$n" -ge 3 ] && [ "$n" -le 6 ] || { sed -n 2,4p "$0" >&2; exit 2; }
+source "$(dirname "$0")/v02_run.sh"     # task paths and per-seat accounts of v0.2 tasks
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
@@ -44,17 +45,19 @@ for s in A B C D E F; do
   if [ $i -lt $n ]; then
     p=${P[$i]}
     [ "$p" != nop ] || { echo "a racing car needs a player (nop only fills the unused seats)" >&2; exit 2; }
-    export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p) CLAUDE_ACCOUNT_$s=$(account $p)
+    export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
+    seat_account $s $(account $p)
   else
     p=nop
   fi
   args="$args $(seat $s $p)"
   i=$((i + 1))
 done
+tdir=$(task_dir "$task"); task=$(basename "$tdir")
 job=$tag-${task%%-*}-race${slowdown:+-x$slowdown}-s$seed-$(echo "$players" | tr , -)-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
-[ -d tasks/$task ] || { echo "no task tasks/$task" >&2; exit 2; }
+[ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
 # shellcheck disable=SC2086
-$HARBOR run -p tasks/$task $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
+$HARBOR run -p "$tdir" $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"

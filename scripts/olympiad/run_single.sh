@@ -20,8 +20,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$agent" ] && [ -n "$level" ] || { sed -n 2,3p "$0" >&2; exit 2; }
+source "$(dirname "$0")/v02_run.sh"     # task paths and per-seat accounts of v0.2 tasks
+name=$(basename "$task")
 if [ -z "$seed" ]; then
-  case $task in tabletennis-*) seed=$((level * 101));; *) echo "--seed is required for $task" >&2; exit 2;; esac
+  case $name in tabletennis-*) seed=$((level * 101));; *) echo "--seed is required for $task" >&2; exit 2;; esac
 fi
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
@@ -31,8 +33,8 @@ export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_
 HARBOR=${HARBOR:-harbor}
 export RCB_LEVEL=$level RCB_SEED=$seed
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
-sport=${task%%-*}
-task=tasks/$task
+sport=${name%%-*}
+task=$(task_dir "$task")
 [ -d "$task" ] || { echo "no task $task" >&2; exit 2; }
 job=$tag-$sport-$agent-L$level${slowdown:+-x$slowdown}-s$seed-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs

@@ -541,6 +541,8 @@ def mmss(s):
 # ---------------------------------------------------------------- score / state per sport
 def summarize(m):
     F, info, last = m.final or {}, m.info, m.last
+    if isinstance(F.get("sport_fields"), dict):     # a v0.2 match (core/service.py COMPAT): the sport's own fields win
+        F = {**F, **F["sport_fields"]}
     sp, duel = info["sport"], info["duel"]
     L, R = ("A " + info["players"]["A"], "B " + info["players"]["B"]) if duel else (info["players"]["A"], f"程序对手 L{info.get('level', '?')}")
     main, unit, det = None, "", []

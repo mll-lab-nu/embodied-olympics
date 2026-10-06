@@ -205,10 +205,12 @@ def sim_env(d, t) -> dict:
            "CLOCK_S": str(d.get("timing", {}).get("clock_s", 3600)),
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
-           "SEAT_HOSTS": hosts}
+           "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
+           "RCB_VIDEO_TIMEOUT_S": "300", "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}"}
     creds = credentials()
     for s in seats:
         env[f"PLAYER_MODE_{s}"] = f"${{PLAYER_MODE_{s}:-${{RCB_PLAYER_MODE:-model}}}}"
+        env[f"RO_SEAT_SELECT_{s}"] = f"${{RO_SEAT_SELECT_{s}:-}}"      # "VAR=SOURCE,..." (e.g. a second account)
         for k in PER_SEAT + tuple(creds):          # any of them may be set per seat as <VAR>_<SEAT>
             env[f"RO_SEAT_ENV_{k}_{s}"] = f"${{{k}_{s}:-}}"
     for k in creds:
@@ -255,7 +257,8 @@ def task_toml(d, t, tid) -> str:
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
     arts = ['"/app/output/"'] + [f'{{ source = "/data/{f}", service = "sim" }}' for f in
-                                 ("final.json", "episode.jsonl", "replay_check.json")]
+                                 ("final.json", "episode.jsonl", "replay_check.json", "replay.mp4", "video.json",
+                                  "broadcast.jsonl")]
     for s in seats:
         arts += [f'{{ source = "/data/think_usage_{s}.json", service = "sim" }}',
                  f'{{ source = "/data/think_calls_{s}.jsonl", service = "sim" }}']
@@ -265,7 +268,8 @@ def task_toml(d, t, tid) -> str:
         f'setup_networks = ["{"egress" if single else "egress_" + s.lower()}"]\n' for i, s in enumerate(seats))
     collect = ("for i in $(seq 1 90); do [ -f /data/server.pid ] && break; sleep 2; done; kill -USR1 $(cat "
                "/data/server.pid); for i in $(seq 1 600); do grep -q '\\\"graded_ready\\\": true' /data/final.json "
-               "2>/dev/null && break; sleep 1; done; cat /data/final.json | head -c 2000")
+               "2>/dev/null && break; sleep 1; done; [ x$RCB_RENDER_VIDEO = x1 ] && for i in $(seq 1 240); do [ -f "
+               "/data/video.json ] && break; sleep 1; done; cat /data/final.json | head -c 2000")
     desc = (f"{d['sport']['title']}, PROGRAM PLAY, {t['format']}, action level {t.get('action_level', 'high')} "
             f"({PROTOCOLS[d['sport']['protocol']]}): {d['sport']['summary']}. Generated from sports/"
             f"{d['sport']['name']}/sport.toml by tools/generate.py on the v0.2 core.")

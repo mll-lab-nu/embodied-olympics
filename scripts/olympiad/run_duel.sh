@@ -13,6 +13,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$a" ] && [ -n "$b" ] || { sed -n 2,3p "$0" >&2; exit 2; }
+source "$(dirname "$0")/v02_run.sh"     # task paths and per-seat accounts of v0.2 tasks
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
@@ -60,14 +61,15 @@ export THINK_OPENAI_ROUTE_A=$(route $a) THINK_OPENAI_ROUTE_B=$(route $b)
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 # Claude subscription per seat: OPUS_ACCOUNT / FABLE_ACCOUNT (1 = CLAUDE_CODE_OAUTH_TOKEN, 2 = CLAUDE_CODE_OAUTH_TOKEN_2)
 account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
-export CLAUDE_ACCOUNT_A=$(account $a) CLAUDE_ACCOUNT_B=$(account $b)
+seat_account A $(account $a); seat_account B $(account $b)
 mode() { [ "$1" = oracle ] && echo oracle || echo model; }
 export PLAYER_MODE_A=$(mode $a) PLAYER_MODE_B=$(mode $b)
+tdir=$(task_dir "$task"); task=$(basename "$tdir")
 job=$tag-${task%%-*}-duel${slowdown:+-x$slowdown}-s$seed-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 # shellcheck disable=SC2046
-[ -d tasks/$task ] || { echo "no task tasks/$task" >&2; exit 2; }
-$HARBOR run -p tasks/$task $(seat A $a) $(seat B $b) \
+[ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
+$HARBOR run -p "$tdir" $(seat A $a) $(seat B $b) \
   --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"
