@@ -1,0 +1,270 @@
+"""Protocol eai-standard-turn/1.0: turns decided by the plugin (Match.to_move), one chess clock per seat (CLOCK_S of
+wall time, running only on its own turn, service time excluded; out of time = the match is lost), and after every
+action that does not end the match its actor reviews (ready WHY PLAN) before play goes on.
+
+Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S, else incomplete) -> play -> over.
+An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
+(collect hook) loses ("abandoned"). With more than two sides a side that loses on the clock may retire while the
+others play on (Match.retire); observations may carry a query (observation parameters) that the sport validates.
+"""
+from __future__ import annotations
+
+import base64
+import os
+import threading
+import time
+import traceback
+
+from .service import Service
+from .realtime import query_of
+from .sport import FINISHED
+
+WAIT_MAX_S = 60.0
+REVIEW_MAX_CHARS = 2000
+
+
+class TurnService(Service):
+    protocol = "turn"
+    protocol_id = "eai-standard-turn/1.0"
+
+    def __init__(self, *a, **kw):
+        self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
+        super().__init__(*a, clock_s=self.clock_s, **kw)
+        self.start_deadline = self.on_turn = self.review_due = None
+        for st in self.seats.values():
+            st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
+                            n_reviews=0)
+
+    def routes(self, post):
+        fns = ({"start": self.start, "observe": self.observe, "act": self.act, "ready": self.ready, "wait": self.wait}
+               if post else {"spec": self.spec, "status": self.status})
+        out = {ep: self.guarded(ep, fn) for ep, fn in fns.items()}
+        if post:
+            out["say"] = self.say
+        return out
+
+    def guarded(self, ep, fn):
+        """Every call runs under the lock, its service time is taken off the caller's clock, final.json follows."""
+        def run(seat, body):
+            if ep == "spec":
+                return fn(seat, body)
+            st = self.seats[seat]
+            if ep == "act" and not st.act_lock().acquire(blocking=False):
+                with self.cond:
+                    st.count("refused_busy")
+                return 429, {"refused": True, "busy": True, "error": "busy: one action at a time"}
+            try:
+                with self.cond:
+                    t = time.time()
+                    try:
+                        return fn(seat, body)
+                    except Exception as exc:  # noqa: BLE001
+                        if exc.__class__.__name__ == "Refused":
+                            raise
+                        traceback.print_exc()
+                        self.failure(ep, exc)
+                        return 500, {"error": "technical failure", "detail": repr(exc)[:200]}
+                    finally:
+                        if ep not in ("wait", "status"):
+                            self.busy(seat, t)
+                            self.write_final()
+            finally:
+                if ep == "act":
+                    st.act_lock().release()
+        return run
+
+    def spec_core(self):
+        return {"clock": {"total_s": self.clock_s, "runs": "on your turn only (your actions and your reviews); the "
+                          "time the service is busy does not count; out of time = you lose the match",
+                          "start_window_s": float(os.environ.get("START_TIMEOUT_S", "1800"))},
+                "decision_rule": ("program play: your own program may act without a new model response; one action "
+                                  "in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
+                                  "a new model response before every action")}
+
+    # ------------------------------------------------------------------ clock and turns
+    def set_turn(self, seat):
+        now = time.time()
+        if self.on_turn is not None:
+            self.seats[self.on_turn].stop_turn(now)
+        self.on_turn = seat
+        if seat is not None:
+            self.seats[seat].start_turn(now)
+            self.ep.write("turn", seat=seat, clock_left_s=round(self.seats[seat].clock_left(), 1))
+        self.cond.notify_all()
+
+    def busy(self, seat, t):
+        st = self.seats[seat]
+        if self.on_turn == seat and st.turn_t0 is not None:
+            st.turn_busy += time.time() - max(t, st.turn_t0)
+
+    def on_end(self):
+        self.set_turn(None)
+
+    def lose(self, seat, why):
+        if super().lose(seat, why):              # retired; the others play on
+            self.review_due = None if self.review_due == seat else self.review_due
+            if self.on_turn == seat or self.on_turn is None or self.seats[self.on_turn].retired:
+                self.set_turn(self.m.to_move())
+            return True
+        return False
+
+    # ------------------------------------------------------------------ replies
+    def state(self, seat, query=None):
+        others = [s for s in self.cfg.seats if s != seat]
+        if self.phase == "prepare":
+            turn = "start" if not self.seats[seat].joined else "waiting for the opponent to start"
+        elif self.phase == "over":
+            turn = "over"
+        elif self.on_turn == seat:
+            turn = "review" if self.review_due == seat else "you"
+        else:
+            turn = "opponent"
+        out = {"seat": seat, "phase": self.phase, "turn": turn, "your_turn": turn in ("you", "review"),
+               "awaiting_review": self.review_due == seat, "done": self.phase == "over",
+               **self.observation(seat, query), "clock_left_s": round(self.seats[seat].clock_left(), 1)}
+        if self.retired:
+            out["retired"] = list(self.retired)
+        if len(others) == 1:
+            out["opponent_clock_left_s"] = round(self.seats[others[0]].clock_left(), 1)
+        if self.phase == "over":
+            o = self.outcome()
+            w, side = o.winner, self.cfg.side_of(seat)
+            out.update({"reason": self.reason, "won": w == side,
+                        "winner": None if w is None else ("you" if w == side else "opponent")})
+            if len(self.cfg.side_list()) > 2:
+                out["place"] = o.ranking.index(side) + 1 if side in o.ranking else None
+        return out
+
+    def status(self, seat, body=None):
+        return 200, {"state": self.state(seat)}
+
+    def gate(self, seat):
+        if self.phase == "over":
+            return 200, {"state": self.state(seat)}
+        if self.phase == "prepare":
+            return 409, {"error": "the match has not started (both players must send start)", "state": self.state(seat)}
+        return None
+
+    def start(self, seat, body):
+        st = self.seats[seat]
+        if self.phase != "prepare" or st.joined:
+            return 409, {"error": "already started", "state": self.state(seat)}
+        st.meter.check_ready()
+        st.joined = True
+        self.ep.write("start", seat=seat)
+        if all(s.joined for s in self.seats.values()):
+            self.phase, self.start_deadline = "play", None
+            self.set_turn(self.m.to_move())
+        else:
+            self.start_deadline = time.time() + float(os.environ.get("START_TIMEOUT_S", "1800"))
+        self.cond.notify_all()
+        return 200, {"started": True, "state": self.state(seat)}
+
+    def observe(self, seat, body):
+        g = self.gate(seat)
+        if g:
+            return g
+        query = query_of(body)
+        self.seats[seat].count("n_observe")
+        job, meta = self.camera_job(seat, query)
+        out = self.draw(seat, job)
+        obs = dict(meta)
+        if out is not None:
+            obs = {"image_png_b64": base64.b64encode(out["png"]).decode(), **meta}
+            if out.get("tiles"):
+                obs["tiles"] = out["tiles"]
+        return 200, {"state": self.state(seat, query), "observation": obs}
+
+    def act(self, seat, body):
+        g = self.gate(seat)
+        if g:
+            return g
+        st = self.seats[seat]
+        if self.on_turn != seat or self.review_due == seat:
+            st.count("refused_turn")
+            why = "review your last action first" if self.review_due == seat else "it is not your turn"
+            return 409, {"error": why, "state": self.state(seat)}
+        cmd = self.layer.parse(seat, body, self.m, {"clock_left_s": {s: x.clock_left() for s, x in
+                                                                     self.seats.items()}})
+        if not st.meter.decided_by_model():
+            st.count("refused_not_model")
+            return 429, {"refused": True, "error": "refused: no new model response since your previous action"}
+        st.count("n_act")
+        if st.clock_left() < 0:
+            self.lose(seat, "clock")
+            return 200, {"clock_forfeit": "your clock ran out: you lose the match", "state": self.state(seat)}
+        low, info = self.layer.lower(seat, cmd, None, self.m)
+        self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
+                      clock_used_s=round(st.clock_used(), 1))
+        info = {**(self.m.apply(seat, low) or {}), **info}
+        if self.m.phase().state == FINISHED:
+            self.end("match_over")
+        else:
+            self.review_due = seat
+        return 200, {**self.layer.reply(seat, cmd, info, self.m), "state": self.state(seat)}
+
+    def ready(self, seat, body):
+        g = self.gate(seat)
+        if g:
+            return g
+        st = self.seats[seat]
+        if self.review_due != seat:
+            st.count("refused_turn")
+            return 409, {"error": "no review is due from you now (reviews follow each of your actions)",
+                         "state": self.state(seat)}
+        why, plan = body.get("why"), body.get("plan")
+        if not (isinstance(why, str) and isinstance(plan, str) and why.strip() and plan.strip()):
+            return 400, {"error": "ready needs two non-empty texts: WHY and PLAN"}
+        if len(why) > REVIEW_MAX_CHARS or len(plan) > REVIEW_MAX_CHARS:
+            return 400, {"error": f"WHY and PLAN are limited to {REVIEW_MAX_CHARS} characters each"}
+        rv = {"seat": seat, "after_action": self.m.k, "why": why.strip(), "plan": plan.strip(),
+              "clock_used_s": round(st.clock_used(), 1)}
+        self.reviews.append(rv)
+        st.count("n_reviews")
+        self.ep.write("review", **rv)
+        self.review_due = None
+        if st.clock_left() < 0:
+            self.lose(seat, "clock")
+            return 200, {"accepted": "review recorded", "clock_forfeit": "your clock ran out: you lose the match",
+                         "state": self.state(seat)}
+        if self.m.to_move() != seat:
+            self.set_turn(self.m.to_move())
+        return 200, {"accepted": "review recorded", "state": self.state(seat)}
+
+    def wait(self, seat, body):
+        try:
+            timeout = min(WAIT_MAX_S, max(0.0, float(body.get("timeout_s", WAIT_MAX_S))))
+        except (TypeError, ValueError):
+            return 400, {"error": "timeout_s must be a number"}
+        self.seats[seat].count("n_wait")
+        deadline = time.time() + timeout
+        while self.phase != "over" and self.on_turn != seat and time.time() < deadline:
+            self.cond.wait(min(1.0, max(0.01, deadline - time.time())))
+        return 200, {"state": self.state(seat)}
+
+    # ------------------------------------------------------------------ watchdog, collect
+    def loop(self):
+        while True:
+            time.sleep(0.5)
+            with self.cond:
+                if self.finalizing:
+                    return
+                if self.phase == "prepare" and self.start_deadline and time.time() > self.start_deadline:
+                    self.ep.write("start_timeout", started={s: st.joined for s, st in self.seats.items()})
+                    self.end("incomplete")
+                elif self.phase == "play" and self.on_turn and self.seats[self.on_turn].clock_left() < 0:
+                    self.lose(self.on_turn, "clock")
+
+    def collect(self):
+        def run():
+            with self.cond:
+                if self.phase == "play" and self.on_turn:
+                    s = self.on_turn
+                    self.lose(s, "clock" if self.seats[s].clock_left() < 0 else "abandoned")
+                else:
+                    self.end("incomplete" if self.phase == "prepare" else "collected")
+        threading.Thread(target=run, daemon=True).start()
+
+    def extra_final(self):
+        return {"clock_s": self.clock_s, "clock_used_s": {s: round(st.clock_used(), 1) for s, st in self.seats.items()},
+                "started": {s: st.joined for s, st in self.seats.items()}}

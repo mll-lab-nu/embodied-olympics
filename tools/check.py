@@ -1,0 +1,260 @@
+#!/usr/bin/env python3
+"""tools/check SPORT: every check a sport must pass before its pull request (docs/framework_zh.md §8 step ④, §9).
+
+    tools/check SPORT [--stages 1,2,3,4,5] [--quick] [--all-tasks] [--harbor] [--external DIR]
+
+  1 contract   sport.toml: schema, rule-book references and deviations, formats, modes, observation whitelist,
+               tiebreaks, exploit list (each names a test that exists), players, fairness, tasks; the sport's files
+               (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player)
+  2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
+               no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
+               budget of the task renderer) and the sport's exploit tests
+  3 golden     the sport's golden matches replay identically in a fresh process (tools/golden.py); for a migrated
+               sport also the converted legacy records of the golden-data store (--external or RO_GOLDEN_DATA)
+  4 fairness   built-in players on every seat, both first orders, N seeds: no side or seat advantage > 5 pp
+  5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
+               the reference player on every seat scores success = 1, nop on every seat scores 0 (--harbor: Harbor)
+
+Wrappers (sport.toml status = "wrapper", stage-0 shells around a legacy simulator) run stages 1 (wrapper subset) and
+3 only. Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import generate  # noqa: E402
+import golden  # noqa: E402
+import live  # noqa: E402
+import sportlib  # noqa: E402
+
+FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "mujoco", "numpy",
+                   "PIL", "scipy", "builtins"}
+CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
+                       "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
+
+
+def registry() -> dict:
+    """renderers.REGISTRY, read without importing the renderers (no numpy on the host)."""
+    tree = ast.parse((sportlib.REPO / "renderers" / "__init__.py").read_text())
+    for n in tree.body:
+        if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == "REGISTRY" for t in n.targets):
+            return ast.literal_eval(n.value)
+    return {}
+
+
+class Report:
+    def __init__(self):
+        self.rows = []
+
+    def add(self, stage, name, ok, detail=""):
+        self.rows.append((stage, name, bool(ok), str(detail)))
+        print(f"  {'ok  ' if ok else 'FAIL'} [{stage}] {name}" + (f": {detail}" if detail else ""), flush=True)
+        return ok
+
+    def ok(self):
+        return all(r[2] for r in self.rows)
+
+
+# ------------------------------------------------------------------------------------------------ stage 1
+def contract(sport: str, R: Report):
+    S = "1 contract"
+    src = sportlib.SPORTS / sport
+    try:
+        d = sportlib.decl(sport)
+    except Exception as e:  # noqa: BLE001
+        return R.add(S, "sport.toml parses", False, e)
+    sp = d.get("sport", {})
+    wrapper = sp.get("status") == "wrapper"
+    R.add(S, "[sport] name = directory", sp.get("name") == sport, sp.get("name"))
+    for k in ("protocol", "revision", "image", "status"):
+        R.add(S, f"[sport] {k}", bool(sp.get(k)), sp.get(k))
+    R.add(S, "[sport] protocol", sp.get("protocol") in ("realtime", "turn"), sp.get("protocol"))
+    R.add(S, "[sport] status", sp.get("status") in ("sport", "wrapper"), sp.get("status"))
+    for f in ("plugin.py", "grade.py"):
+        R.add(S, f"file {f}", (src / f).exists())
+    shadow = sorted(p.stem for p in src.glob("*.py") if p.stem in FRAMEWORK_NAMES) + \
+        sorted(p.name for p in src.iterdir() if p.is_dir() and p.name in FRAMEWORK_NAMES)
+    R.add(S, "no module shadows the framework", not shadow, shadow or "")
+    wl = (d.get("observation") or {}).get("fields")
+    R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
+          f"{len(wl or [])} fields")
+    if wrapper:
+        leg = d.get("legacy", {})
+        R.add(S, "[legacy] sim exists", bool(leg.get("sim")) and (sportlib.REPO / leg["sim"]).is_dir(), leg.get("sim"))
+        return R.ok()
+    for k in ("title", "summary", "physics"):
+        R.add(S, f"[sport] {k}", bool(sp.get(k)))
+    rb = d.get("rulebook", {})
+    R.add(S, "[rulebook] name, version, url", all(rb.get(k) for k in ("name", "version", "url")), rb.get("name"))
+    devs = d.get("deviations", [])
+    ids = [x.get("id") for x in devs]
+    R.add(S, "[[deviations]] id, rule, text; ids unique",
+          all(x.get("id") and x.get("rule") and x.get("text") for x in devs) and len(ids) == len(set(ids)),
+          f"{len(devs)} deviation(s)")
+    fm = d.get("formats", {})
+    R.add(S, "[formats] declared", bool(fm), sorted(fm))
+    multi = False
+    for name, f in fm.items():
+        seats = f.get("seats") or []
+        R.add(S, f"[formats.{name}] seats", bool(seats) and len(set(seats)) == len(seats), seats)
+        sides = set((f.get("sides") or {s: s for s in seats}).values())
+        multi |= len(sides) > 1
+        if len(sides) > 1:
+            R.add(S, f"[formats.{name}] first orders", bool(f.get("first")), f.get("first"))
+        elif not f.get("opponent", False):
+            line = f.get("success", {})
+            R.add(S, f"[formats.{name}] success line (solo)", "score_at_least" in line or "score_at_most" in line, line)
+    md = d.get("modes", {})
+    lv, pl = md.get("action_levels", []), md.get("plays", [])
+    R.add(S, "[modes] action_levels include low", "low" in lv and set(lv) <= {"high", "low"}, lv)
+    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program", "direct"}, pl)
+    ob = d.get("observation", {})
+    reg = registry()
+    rn = ob.get("renderer", "mujoco")
+    R.add(S, "[observation] renderer is registered and real time", rn in reg and reg[rn][1] is True, rn)
+    R.add(S, "[observation] frame_budget_ms", isinstance(ob.get("frame_budget_ms"), (int, float)),
+          ob.get("frame_budget_ms"))
+    tb = d.get("tiebreaks", {})
+    if multi:
+        R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))
+        R.add(S, "[tiebreaks] last resort in the prompt", tb.get("last_resort_in_prompt") is True)
+    tests = "\n".join(p.read_text() for p in sorted((src / "tests").glob("test_*.py"))) if (src / "tests").is_dir() else ""
+    ex = d.get("exploits", [])
+    R.add(S, "[[exploits]] declared", bool(ex), f"{len(ex)} exploit(s)")
+    for e in ex:
+        R.add(S, f"exploit {e.get('id')} has its test", bool(e.get("text")) and
+              re.search(rf"^def {re.escape(e.get('test', '?'))}\(", tests, re.M) is not None, e.get("test"))
+    pls = d.get("players", {})
+    ref = pls.get("reference_class", "")
+    mod_file = src / (ref.split(":")[0] + ".py")
+    R.add(S, "[players] reference + reference_class", bool(pls.get("reference")) and mod_file.exists(), ref)
+    if mod_file.exists():
+        tree = ast.parse(mod_file.read_text())
+        imps = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        imps |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        bad = sorted(imps - CAMERA_ONLY_IMPORTS)
+        R.add(S, "reference player imports no simulator or framework (camera-only)", not bad, bad or sorted(imps))
+    fa = d.get("fairness", {})
+    R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
+          fa.get("policy") and fa.get("matches_per_order", 0) >= 20 and 0 < fa.get("max_advantage_pp", 99) <= 5
+          and fa.get("mirror") in ("exact", "statistical"), fa)
+    tk = d.get("tasks", [])
+    R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
+        t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
+        [generate.task_id(d, t) for t in tk])
+    return R.ok()
+
+
+# ------------------------------------------------------------------------------------------------ docker helpers
+def in_image(sport: str, args: list[str], timeout=3600) -> subprocess.CompletedProcess:
+    with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
+        sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
+        out = Path(tmp) / "out"
+        out.mkdir()
+        cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}", "--network", "none",
+               "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
+               "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
+               sportlib.image(sport), "python3", "-m", "core.testkit", *args]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        r.rows = json.loads((out / "res.json").read_text()) if (out / "res.json").exists() else []
+        return r
+
+
+def stage_testkit(sport, R: Report, cmd: str, stage: str, extra=()):
+    r = in_image(sport, [cmd, "/srv/sport/plugin.py", "--json", "/out/res.json", *extra])
+    if not r.rows:
+        return R.add(stage, f"core.testkit {cmd} ran", False, (r.stderr or r.stdout)[-800:])
+    for x in r.rows:
+        R.add(stage, x["name"], x["ok"], x["detail"])
+    return R.ok()
+
+
+# ------------------------------------------------------------------------------------------------ stages 3-5
+def stage_golden(sport, R: Report, external=None):
+    S = "3 golden"
+    res = golden.replay(sport, external)
+    R.add(S, "golden cases present", bool(res), f"{len(res)} case(s)")
+    for x in res:
+        R.add(S, ("external " if x.get("external") else "") + x["case"], x["ok"],
+              x.get("diff") or x.get("error") or f"{x.get('scores')} {x.get('winner')} k={x.get('k')}")
+
+
+def stage_live(sport, R: Report, all_tasks=False, harbor=False):
+    S = "5 live"
+    d = sportlib.decl(sport)
+    tasks = generate.tasks_of(sport)
+    picked, seen = [], set()
+    for tid, t in tasks:
+        if all_tasks or t["format"] not in seen:
+            picked.append((tid, t))
+            seen.add(t["format"])
+    with tempfile.TemporaryDirectory(prefix=f"live-{sport}-") as tmp:
+        root = Path(tmp) / "tasks"
+        for tid, t in picked:
+            task = generate.write_task(sport, tid, t, root)
+            instr = (task / "instruction.md").read_text()
+            tb = (d.get("tiebreaks") or {}).get("text")
+            if tb and len(d["formats"][t["format"]]["seats"]) > 1:
+                R.add(S, f"{tid}: the prompt states the tiebreaks", tb in instr)
+            seats = d["formats"][t["format"]]["seats"]
+            for who, want in (("oracle", 1), ("nop", 0)):
+                over = {"START_TIMEOUT_S": "20"} if who == "nop" else {}
+                run = live.run_harbor if harbor else live.run_offline
+                t0 = time.time()
+                rw = run(task, Path(tmp) / f"{tid}-{who}", [who] * len(seats), over)
+                got = rw.get("success")
+                detail = {k: rw.get(k) for k in ("success", "valid_trial", "deterministic", "match_over") if k in rw}
+                detail.update({k: v for k, v in rw.items() if k.endswith("_won") or k.endswith("_points")})
+                R.add(S, f"{tid}: {who} on every seat -> success {want}", got == want,
+                      f"{detail} ({time.time() - t0:.0f} s)")
+
+
+def main(argv):
+    ap = argparse.ArgumentParser(prog="tools/check")
+    ap.add_argument("sport")
+    ap.add_argument("--stages", default="1,2,3,4,5")
+    ap.add_argument("--quick", action="store_true", help="fairness with 20 matches per order")
+    ap.add_argument("--all-tasks", action="store_true")
+    ap.add_argument("--harbor", action="store_true")
+    ap.add_argument("--external")
+    a = ap.parse_args(argv)
+    if a.sport not in sportlib.names():
+        print(f"no sports/{a.sport}/sport.toml")
+        return 2
+    stages = {int(x) for x in a.stages.split(",")}
+    wrapper = sportlib.decl(a.sport)["sport"].get("status") == "wrapper"
+    if wrapper:
+        stages &= {1, 3}
+        print(f"{a.sport} is a stage-0 wrapper: stages 1 (wrapper subset) and 3 only")
+    R = Report()
+    t0 = time.time()
+    for st in sorted(stages):
+        print(f"== stage {st}", flush=True)
+        if st == 1:
+            contract(a.sport, R)
+        elif st == 2:
+            stage_testkit(a.sport, R, "tests", "2 tests")
+        elif st == 3:
+            stage_golden(a.sport, R, a.external)
+        elif st == 4:
+            stage_testkit(a.sport, R, "fairness", "4 fairness", ["--matches", "20"] if a.quick else [])
+        elif st == 5:
+            stage_live(a.sport, R, a.all_tasks, a.harbor)
+    bad = [r for r in R.rows if not r[2]]
+    print(f"tools/check {a.sport}: {len(R.rows) - len(bad)}/{len(R.rows)} passed in {time.time() - t0:.0f} s"
+          + ("" if not bad else f"; FAILED: {', '.join(r[1] for r in bad[:8])}"))
+    return 0 if not bad else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

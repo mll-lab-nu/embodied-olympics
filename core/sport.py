@@ -1,0 +1,295 @@
+"""Contract ② (docs/framework_zh.md §4.2): the one interface between the core and a sport (sports/<sport>/).
+
+A sport's plugin module exports SPORT. The core calls only the functions below and never names a sport; a sport never
+imports another sport. A sport answers four questions, one group of functions each (10 required):
+
+  world        Sport.build(cfg) -> Match   Match.step() -> events   Match.state_digest() -> hex
+  actions      Match.schema(seat)          Match.apply(seat, low_cmd) -> info
+               optional high-level plugin: Sport.action_layer(level) -> ActionLayer whose lower() turns a high-level
+               command into a low-level one (the episode log holds LOW-LEVEL commands only)
+  referee      Match.phase() -> Phase      Match.scores() -> {side: n}   Match.tiebreaks() -> [(name, rule)]
+               optional: to_move(), forfeit(), resume(), retire(), ranking()
+  observation  Match.observe(seat, query) -> dict (own body + referee information, whitelisted in sport.toml)
+               Match.cameras(seat, query) -> [camera definitions] (drawn by the task's renderer, renderers/)
+
+Optional hooks have defaults in MatchBase; none of them is required by every sport, and the core never branches on a
+sport. Stage-0 hooks (all optional): sides != seats (MatchConfig.sides, Match.entities: one act in flight per entity),
+N sides with a classification (Match.ranking) and in-match retirement (Match.retire), a delayed effect
+(ActionLayer.delay_steps), observation parameters (the `query` of observe/cameras), a team channel (core/channel.py,
+declared in sport.toml) and a scored single format without an opponent (tiebreaks() == []).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from dataclasses import asdict, dataclass, field, fields
+from typing import Any, Callable, Protocol
+
+
+@dataclass(frozen=True)
+class MatchConfig:
+    sport: str
+    format: str                       # single | duel | team | multi (the sport declares which it supports)
+    seats: tuple[str, ...]            # e.g. ("A", "B"); the HTTP addresses /<seat>/<endpoint>
+    seed: int
+    first: str | None = None          # the side that starts (serves / throws first; the rules say what that means)
+    slowdown: float | None = None     # realtime only
+    level: int | None = None          # scripted opponent level (single)
+    action_level: str = "high"        # high | low
+    play: str = "program"             # program | direct
+    params: dict = field(default_factory=dict)
+    sides: dict | None = None         # seat -> side; default: every seat is its own side
+    renderer: str | None = None       # the renderer of the players' images (renderers/; None = the default)
+
+    def side_of(self, seat: str) -> str:
+        return (self.sides or {}).get(seat, seat)
+
+    def side_list(self) -> list[str]:
+        out: list[str] = []
+        for s in self.seats:
+            if self.side_of(s) not in out:
+                out.append(self.side_of(s))
+        return out
+
+    def seats_of(self, side: str) -> list[str]:
+        return [s for s in self.seats if self.side_of(s) == side]
+
+    def to_json(self) -> dict:
+        d = asdict(self)
+        d["seats"] = list(self.seats)
+        return d
+
+    @staticmethod
+    def from_json(d: dict) -> "MatchConfig":
+        known = {f.name for f in fields(MatchConfig)}
+        return MatchConfig(**{**{k: v for k, v in d.items() if k in known}, "seats": tuple(d["seats"])})
+
+
+PLAYING, UNIT_OVER, FINISHED = "playing", "unit_over", "finished"
+
+
+@dataclass
+class Phase:
+    state: str                        # PLAYING | UNIT_OVER | FINISHED
+    review: tuple[str, ...] = ()      # seats that review before play resumes (realtime: usually all seats)
+    reason: str = ""
+
+
+class Refused(Exception):
+    """An action the core must refuse: HTTP `code` (400 bad body, 409 wrong time) with `message`."""
+
+    def __init__(self, message: str, code: int = 400):
+        super().__init__(message)
+        self.code = code
+
+
+Tiebreak = tuple[str, Callable[["Match"], "str | None"]]      # (name, rule) -> winning side or None (undecided)
+
+
+class Match(Protocol):
+    k: int                                                    # [R] control steps (realtime) / actions (turn) so far
+    dt: float                                                 # [R realtime] control step, seconds
+
+    # world
+    def step(self) -> list[dict]: ...                         # [R realtime] advance one control step; events
+    def state_digest(self) -> str: ...                        # [R] hex digest of everything that affects the score
+    # actions
+    def schema(self, seat: str) -> dict: ...                  # [R] the low-level command types and ranges (/spec)
+    def apply(self, seat: str, cmd: dict) -> dict: ...        # [R] a LOW-LEVEL command takes effect now; info
+    # referee
+    def phase(self) -> Phase: ...                             # [R]
+    def scores(self) -> dict[str, float]: ...                 # [R] by side (informational: tiebreaks decide)
+    def tiebreaks(self) -> list[Tiebreak]: ...                # [R] rulebook -> extra play -> last resort; [] = solo
+    # observation
+    def observe(self, seat: str, query: dict | None = None) -> dict: ...      # [R] own body + referee information
+    def cameras(self, seat: str, query: dict | None = None) -> list[dict]: ...  # [R] camera definitions (renderers/)
+
+
+class MatchBase:
+    """Defaults of every optional hook (a sport subclasses this and overrides what it needs)."""
+    k = 0
+    dt = 0.0
+
+    # referee
+    def resume(self) -> None:                                 # leaving a review: frozen-time work (next serve ...)
+        pass
+
+    def to_move(self):                                        # turn protocol: the seat whose turn it is
+        return None
+
+    def forfeit(self, seat, why) -> bool:                     # record a core decision inside the world (True)
+        return False
+
+    def retire(self, side, why) -> bool:                      # N sides: True = the match goes on without `side`
+        return False
+
+    def ranking(self):                                        # N sides: the classification, best first
+        return None
+
+    def unit(self) -> int:                                    # index of the current unit (acts of an old unit drop)
+        return 0
+
+    # actions
+    def schema(self, seat) -> dict:
+        return {}
+
+    def entities(self, seat) -> tuple[str, ...]:              # what a seat commands; one act in flight per entity
+        return ()
+
+    # observation
+    def cameras(self, seat, query=None) -> list[dict]:
+        return []
+
+    def render_state(self) -> dict:                           # what a renderer needs to draw the scene now
+        return {}
+
+    def camera_job(self, seat):                               # a sport that draws its own images: (job, meta)
+        return None, {}
+
+    def final_fields(self) -> dict:                           # sport fields for final.json
+        return {}
+
+    def broadcast_frame(self):                                # spectator frame (never read back)
+        return None
+
+
+class ActionLayer(Protocol):
+    level: str                                                # "high" | "low"
+    worker: str | None                                        # Sport worker kind that runs prepare(), or None
+    delay_steps: int                                          # realtime: the effect is delay_steps after lowering
+
+    def parse(self, seat: str, body: dict, match: Match, ctx: dict) -> dict: ...
+    #   validate a request body (raise Refused); ctx = core facts at the request (e.g. both chess clocks), which the
+    #   plugin may copy into the command so that replay sees them
+    def snapshot(self, seat: str, cmd: dict, match: Match, ordinal: int) -> Any: ...   # under the lock, for prepare
+    def prepare(self, job: Any) -> Any: ...                   # off the lock (in `worker` if set); expensive planning
+    def lower(self, seat: str, cmd: dict, prepared: Any, match: Match) -> tuple[dict, dict]: ...
+    #   at the effect boundary, cheap: -> (low-level command for Match.apply, info for the reply)
+    def reply(self, seat: str, cmd: dict, info: dict, match: Match) -> dict: ...
+
+
+class LowLayer:
+    """The identity layer: the request body, validated by `validate(seat, body, match, ctx) -> cmd`, is the command."""
+    level = "low"
+    worker = None
+    delay_steps = 0
+
+    def __init__(self, validate):
+        self._validate = validate
+
+    def schema(self, match, seat):                            # what /spec shows of this layer's commands
+        return match.schema(seat)
+
+    def parse(self, seat, body, match, ctx):
+        return self._validate(seat, body, match, ctx)
+
+    def snapshot(self, seat, cmd, match, ordinal):
+        return None
+
+    def prepare(self, job):
+        return None
+
+    def lower(self, seat, cmd, prepared, match):
+        return cmd, {}
+
+    def reply(self, seat, cmd, info, match):
+        return info
+
+
+def check_command(schema: dict, body: dict) -> dict:
+    """Validate a request body against a Match.schema() and return the clean command (raises Refused).
+
+    schema = {TYPE: {FIELD: {"type": "number"|"integer"|"boolean"|"enum"|"vector", "min", "max", "values", "len",
+                             "unit", "doc", "default"}}}; the command is {"type": TYPE, FIELD: value, ...}."""
+    if not isinstance(body, dict):
+        raise Refused("the action must be a JSON object")
+    kind = body.get("type")
+    if kind not in schema:
+        raise Refused(f"unknown action type {kind!r}; one of {sorted(schema)}")
+    out: dict = {"type": kind}
+    spec = schema[kind]
+    extra = sorted(set(body) - set(spec) - {"type", "entity"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for {kind}")
+    for name, f in spec.items():
+        if name not in body:
+            if "default" in f:
+                out[name] = f["default"]
+                continue
+            raise Refused(f"{kind} needs {name}")
+        out[name] = _value(name, f, body[name])
+    if "entity" in body:
+        out["entity"] = str(body["entity"])
+    return out
+
+
+def _value(name, f, v):
+    t = f.get("type", "number")
+    if t == "boolean":
+        if not isinstance(v, bool):
+            raise Refused(f"{name} must be true or false")
+        return v
+    if t == "enum":
+        if v not in f["values"]:
+            raise Refused(f"{name} must be one of {f['values']}")
+        return v
+    if t == "vector":
+        if not isinstance(v, list) or len(v) != f["len"]:
+            raise Refused(f"{name} must be a list of {f['len']} numbers")
+        return [_number(f"{name}[{i}]", f, x) for i, x in enumerate(v)]
+    x = _number(name, f, v)
+    if t == "integer":
+        if x != int(x):
+            raise Refused(f"{name} must be an integer")
+        return int(x)
+    return x
+
+
+def _number(name, f, v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+        raise Refused(f"{name} must be a finite number")
+    lo, hi = f.get("min", -math.inf), f.get("max", math.inf)
+    if not lo <= v <= hi:
+        raise Refused(f"{name} must be in [{lo}, {hi}]")
+    return round(float(v), f.get("digits", 6))
+
+
+class SchemaLayer(LowLayer):
+    """The default low level: the body is checked against Match.schema(seat); `ctx_keys` copies core facts (e.g. the
+    chess clocks) into the command so that the replay sees them."""
+
+    def __init__(self, ctx_keys: tuple[str, ...] = ()):
+        super().__init__(None)
+        self.ctx_keys = ctx_keys
+
+    def parse(self, seat, body, match, ctx):
+        cmd = check_command(match.schema(seat), body)
+        ents = tuple(match.entities(seat))
+        if ents and cmd.get("entity", ents[0]) not in ents:
+            raise Refused(f"entity must be one of {list(ents)}")
+        if ents:
+            cmd.setdefault("entity", ents[0])
+        for k in self.ctx_keys:
+            cmd[k] = ctx.get(k)
+        return cmd
+
+
+class Sport(Protocol):
+    name: str
+    protocol: str                     # "realtime" | "turn"
+    revision: str                     # bump on any change that alters play
+    source_dirs: list[str]            # whose files enter source_sha (the plugin dir; the core adds itself)
+
+    def build(self, cfg: MatchConfig) -> Match: ...
+    def action_layer(self, level: str) -> ActionLayer: ...
+    def spec(self, cfg: MatchConfig, seat: str, match: Match) -> dict: ...
+    # optional: the scene for renderers, worker processes (render / plan), built-in players
+    def scene(self, cfg: MatchConfig): ...                    # renderers.base.Scene (needed when cameras() is used)
+    def worker_init(self, kind: str, seat: str, cfg: MatchConfig) -> Any: ...
+    def worker_call(self, obj: Any, kind: str, job: Any) -> dict: ...
+    def players(self) -> dict: ...                            # {name: factory(spec, seat, seed) -> built-in player}
+
+
+def sha_json(value) -> str:
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":"), default=float).encode()).hexdigest()

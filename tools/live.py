@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Live run of a generated task with built-in players (docs/framework_zh.md §8 step ④, "实跑"): the task's own sim
+directory (the core's launcher: metering proxies + match service), its solution/ (the reference player over HTTP)
+on every `oracle` seat, nothing on a `nop` seat, then the session end (SIGUSR1, as Harbor's verifier.collect) and
+the task's own grader (tests/) -> reward.json. No Harbor, no model, no network: one container of the sport's image.
+
+    python3 tools/live.py TASK_DIR OUT_DIR oracle|nop [oracle|nop ...] [--env K=V ...] [--harbor]
+
+--harbor runs the same match through Harbor instead (`harbor run` with the built-in agents oracle / nop per seat;
+needs Harbor with multi-seat support, see README; $HARBOR names the binary). Prints reward.json; exit 0 when it was written.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+import tomllib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import generate  # noqa: E402
+import sportlib  # noqa: E402
+
+INNER = r"""
+set -u
+cd /srv
+python3 /srv/core/launch.py > /data/server.log 2>&1 &
+LP=$!
+for i in $(seq 1 120); do [ -f /data/server.pid ] && break; sleep 1; done
+pids=""
+for s in $SEATS_ORACLE; do
+  (cd /solution && SEAT=$s SIM_URL=http://127.0.0.1:8000 timeout ${PLAYER_TIMEOUT_S:-3000} python3 oracle_play.py > /data/player_$s.log 2>&1) &
+  pids="$pids $!"
+done
+for p in $pids; do wait $p; done
+[ -n "$SEATS_ORACLE" ] || sleep ${NOP_WAIT_S:-5}
+kill -USR1 $(cat /data/server.pid)
+for i in $(seq 1 900); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
+kill $LP 2>/dev/null; sleep 1
+mkdir -p /data/verifier
+cd /tests && RCB_DATA=/data RCB_LOG=/data/verifier python3 /tests/grade.py > /data/grade.log 2>&1
+"""
+
+
+def resolve(v: str, over: dict) -> str:
+    """${VAR:-default} (nested) with the overrides, else the default."""
+    while True:
+        m = re.search(r"\$\{([A-Z0-9_]+):-([^${}]*)\}", v)
+        if not m:
+            return v
+        v = v[:m.start()] + over.get(m.group(1), m.group(2)) + v[m.end():]
+
+
+def task_entry(task: Path):
+    meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
+    sport = meta["family"].rsplit("_", 1)[0]
+    for tid, t in generate.tasks_of(sport):
+        if tid == task.name:
+            return sport, t
+    raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
+
+
+def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float = 3600) -> dict:
+    sport, t = task_entry(task)
+    d = sportlib.decl(sport)
+    seats = d["formats"][t["format"]]["seats"]
+    if len(players) != len(seats):
+        raise SystemExit(f"{len(seats)} seat(s): give one player per seat")
+    over = {**{f"PLAYER_MODE_{s}": "oracle" for s in seats}, **over}
+    env = {k: resolve(v, over) for k, v in generate.sim_env(d, t).items()}
+    env.update({k: v for k, v in over.items() if not k.startswith("PLAYER_MODE_")})
+    env.update({"RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0", "HOME": "/tmp", "SEAT_HOSTS": "",   # localhost seats
+                "SEATS_ORACLE": " ".join(s for s, p in zip(seats, players) if p == "oracle")})
+    if all(p == "nop" for p in players):
+        env.setdefault("START_TIMEOUT_S", "20")
+    data = out / "data"
+    data.mkdir(parents=True, exist_ok=True)
+    for f in data.iterdir():
+        if f.is_file():
+            f.unlink()
+    (out / "inner.sh").write_text(INNER)
+    name = f"ro-live-{task.name}-{os.getpid()}"
+    cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", os.environ.get("RO_LIVE_CPUS", "4"),
+           "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
+           "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
+           "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
+    for k, v in env.items():
+        cmd += ["-e", f"{k}={v}"]
+    cmd += [d["sport"]["image"], "bash", "/inner.sh"]
+    try:
+        subprocess.run(cmd, check=False, timeout=timeout, capture_output=True)
+    except subprocess.TimeoutExpired:
+        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        raise
+    reward = data / "verifier" / "reward.json"
+    return json.loads(reward.read_text()) if reward.exists() else {"error": "no reward.json", "dir": str(data)}
+
+
+def run_harbor(task: Path, out: Path, players: list[str], over: dict) -> dict:
+    """The same match through Harbor (multi-seat fork, $HARBOR or `harbor`): built-in agents oracle / nop per seat."""
+    sport, t = task_entry(task)
+    seats = sportlib.decl(sport)["formats"][t["format"]]["seats"]
+    env = {**os.environ, "RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0", **over,
+           **{f"PLAYER_MODE_{s}": "oracle" for s in seats}}
+    job = f"live-{task.name}-{'-'.join(players)}-{time.strftime('%Y%m%dT%H%M%S')}"
+    cmd = [os.environ.get("HARBOR", "harbor"), "run", "-p", str(task)]
+    for s, p in zip(seats, players):
+        cmd += ["--seat", f"{s}={p}"]
+    cmd += ["-k", "1", "-n", "1", "-r", "0", "-o", str(out / "jobs"), "--job-name", job]
+    r = subprocess.run(cmd, capture_output=True, text=True, env=env)
+    (out / "harbor.log").write_text(r.stdout + r.stderr)
+    found = sorted((out / "jobs" / job).glob("*/verifier/reward.json"))
+    return json.loads(found[0].read_text()) if found else {"error": "no reward.json", "log": str(out / "harbor.log")}
+
+
+def main(argv):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("task")
+    ap.add_argument("out")
+    ap.add_argument("players", nargs="+", choices=("oracle", "nop"))
+    ap.add_argument("--env", action="append", default=[])
+    ap.add_argument("--harbor", action="store_true")
+    a = ap.parse_args(argv)
+    task, out = Path(a.task).resolve(), Path(a.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    over = dict(kv.split("=", 1) for kv in a.env)
+    r = (run_harbor if a.harbor else run_offline)(task, out, a.players, over)
+    print(json.dumps(r))
+    return 0 if "error" not in r else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

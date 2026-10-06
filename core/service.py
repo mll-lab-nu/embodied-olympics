@@ -1,0 +1,259 @@
+"""What both protocols share: the match, seats and sides, the episode, worker processes, observations (whitelist,
+cameras through the task's renderer, the team channel), the end of a match (fresh-process replay and its comparison)
+and final.json (common validity fields + the sport's own fields)."""
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import VERSION
+from . import spec as spec_mod
+from .channel import TeamChannel
+from .episode import Episode, source_sha
+from .observe import CameraWorker, filter_fields
+from .outcome import decide
+from .seats import Seat, validity_fields
+from .sport import MatchBase
+from .workers import ProcessWorker
+
+ROOT = Path(__file__).resolve().parent
+FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned")
+CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
+
+
+def own_hook(obj, name) -> bool:
+    """Does the sport's Match override MatchBase's default of `name`?"""
+    f = getattr(type(obj), name, None)
+    return f is not None and f is not getattr(MatchBase, name, None)
+
+
+def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
+    """The sport's part of /spec: the action layer's commands, the camera definitions with their intrinsics, the
+    rule constants of sport.toml [spec] and the tiebreak text, plus anything Sport.spec() adds."""
+    out = {}
+    schema = layer.schema(m, seat) if hasattr(layer, "schema") else {}
+    if schema:
+        out["actions"] = schema
+    cams = m.cameras(seat) if own_hook(m, "cameras") else []
+    if cams:
+        from renderers.base import CameraDef
+        out["cameras"] = [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams]
+    out.update(decl.get("spec") or {})
+    if (decl.get("tiebreaks") or {}).get("text"):
+        out["tiebreaks"] = decl["tiebreaks"]["text"]
+    f = getattr(sport, "spec", None)
+    if f is not None:
+        out.update(f(cfg, seat, m))
+    return out
+
+
+class Service:
+    protocol = ""
+
+    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
+        self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.decl = spec_mod.load(plugin)
+        self.allowed = spec_mod.whitelist(self.decl)
+        self.m = sport.build(cfg)
+        self.layer = sport.action_layer(cfg.action_level)
+        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s)) for s in cfg.seats}
+        self.cond = threading.Condition(threading.RLock())
+        self.t0 = time.monotonic()
+        self.phase, self.reason, self.forfeiting = "prepare", None, None
+        self.retired: list[str] = []
+        self.errors, self.reviews, self.replay = [], [], {}
+        self.finalizing = self.finalized = False
+        self.channel = TeamChannel(cfg, self.decl.get("team_channel"))
+        self.columns = int((self.decl.get("observation") or {}).get("columns", 2))
+        self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
+        self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
+                         "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
+        self.ep = Episode(self.data / "episode.jsonl")
+        self.ep.write("header", cfg=cfg.to_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
+                      source_sha=self.source_sha, versions=self.versions,
+                      player_modes={s: st.mode for s, st in self.seats.items()})
+        self.workers = {}
+        self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
+        self.renderer_name = cfg.renderer
+        self.camera = None                       # in-process CameraWorker (turn protocol, or no render worker)
+        for kind in getattr(sport, "workers", ()):
+            for s in cfg.seats:
+                k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
+                self.workers[kind, s] = ProcessWorker(plugin, k, s, cfg.to_json())
+
+    def extra_source_dirs(self):
+        """The renderer code is part of the match only when it draws the players' images."""
+        return []
+
+    # ------------------------------------------------------------------ helpers
+    def camera_job(self, seat, query=None):
+        """Under the lock: the job that draws `seat`'s images, and the metadata for the reply."""
+        if not self.cameras:
+            return self.m.camera_job(seat)
+        cams = self.m.cameras(seat, query)
+        if not cams:
+            return None, {}
+        return {"state": self.m.render_state(), "cams": cams, "columns": self.columns}, {}
+
+    def draw(self, seat, job):
+        """Off the lock: render a camera job (in the seat's render worker if the sport has one)."""
+        if job is None:
+            return None
+        if ("render", seat) in self.workers:
+            return self.workers["render", seat].call(job)
+        if self.cameras:
+            if self.camera is None:
+                self.camera = CameraWorker(self.sport.scene(self.cfg), self.renderer_name)
+            t = time.monotonic()
+            out = self.camera.draw(job["state"], job["cams"], job["columns"])
+            out["worker_s"] = time.monotonic() - t
+            return out
+        return self.sport.worker_call(None, "render", job)
+
+    def observation(self, seat, query=None) -> dict:
+        """With the lock held: the sport's whitelisted observation (+ the team channel's new messages)."""
+        obs, bad = filter_fields(self.m.observe(seat, query), self.allowed)
+        if bad:
+            self.errors.append({"where": "observation", "error": f"fields outside the whitelist: {bad}"})
+        msgs = self.channel.inbox(seat, self.m.k)
+        if self.channel.enabled:
+            obs["team_messages"] = msgs
+        return obs
+
+    def say(self, seat, body):
+        with self.cond:
+            if self.phase == "over":
+                return 409, {"error": "the match is over"}
+            code, out = self.channel.say(seat, body.get("text"), self.m.k, self.m.dt or 1.0)
+            if code == 200:
+                self.ep.write("team", seat=seat, k=self.m.k, text=body.get("text"))
+            return code, out
+
+    def failure(self, where, exc):
+        with self.cond:
+            self.errors.append({"where": where, "error": str(exc)[:300]})
+            self.ep.write("error", where=where, error=str(exc)[:300])
+            self.end("technical_error")
+
+    def forfeit(self, seat, why):
+        """With the lock held: a core decision, logged for the replay (and recorded in the world if it wants)."""
+        self.forfeiting = seat
+        self.ep.write("forfeit", k=self.m.k, seat=seat, why=why)
+        self.m.forfeit(seat, why)
+
+    def active_sides(self):
+        return [s for s in self.cfg.side_list() if s not in self.retired]
+
+    def lose(self, seat, why) -> bool:
+        """With the lock held: `seat` loses (review time, clock, abandonment). With more than two sides the sport may
+        let the match go on without that side (Match.retire); then True, else the match ends."""
+        side = self.cfg.side_of(seat)
+        if len(self.active_sides()) > 2 and self.m.retire(side, why):
+            self.retired.append(side)
+            for s in self.cfg.seats_of(side):
+                self.seats[s].retired = True
+            self.ep.write("retire", k=self.m.k, seat=seat, side=side, why=why)
+            self.cond.notify_all()
+            return True
+        self.end(why, seat)
+        return False
+
+    def end(self, reason, forfeiting=None):
+        with self.cond:
+            if self.finalizing:
+                return
+            if forfeiting is not None:
+                self.forfeit(forfeiting, reason)
+            self.on_end()
+            self.phase, self.reason, self.finalizing = "over", reason, True
+            self.ep.write("end", k=self.m.k, reason=reason)
+            self.cond.notify_all()
+        threading.Thread(target=self.finalize, daemon=True).start()
+
+    def on_end(self):
+        pass
+
+    def finalize(self):
+        try:
+            subprocess.run([sys.executable, "-m", "core.episode", self.plugin, str(self.data)], check=True,
+                           timeout=float(os.environ.get("RO_REPLAY_TIMEOUT_S", "600")), cwd=ROOT.parent,
+                           stdout=subprocess.DEVNULL)
+            self.replay = json.loads((self.data / "replay_check.json").read_text())
+        except Exception as exc:  # noqa: BLE001
+            self.errors.append({"where": "replay", "error": str(exc)[:300]})
+        with self.cond:
+            self.finalized = True
+            self.write_final()
+            self.cond.notify_all()
+        for w in self.workers.values():
+            w.close()
+
+    def outcome(self):
+        return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired)
+
+    def write_final(self):
+        with self.cond:
+            out = self.outcome()
+            sha, cmds = self.m.state_digest(), self.ep.commands_sha()
+            r = self.replay
+            replay_ok = bool(r and r.get("state_sha") == sha and r.get("scores") == self.m.scores()
+                             and r.get("winner") == out.winner and r.get("commands_sha") == cmds
+                             and r.get("source_sha") == self.source_sha and r.get("k") == self.m.k)
+            v = validity_fields(self.seats, self.need_meter)
+            single = len(self.cfg.side_list()) == 1
+            complete = self.reason == "match_over" or (self.reason in FORFEIT_REASONS and
+                                                       (out.winner is not None or single))
+            valid = bool(self.finalized and complete and replay_ok and not self.errors
+                         and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
+            sport = self.m.final_fields()
+            seats = {s: dict(st.stats) for s, st in self.seats.items()}
+            for s, extra in (sport.pop("seats", None) or {}).items():
+                seats.setdefault(s, {}).update(extra)
+            final = {"sport": self.sport.name, "protocol": self.protocol, "revision": self.sport.revision,
+                     "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg.to_json(),
+                     "seed": self.cfg.seed, "first": self.cfg.first, "action_level": self.cfg.action_level,
+                     "play": self.cfg.play, "format": self.cfg.format,
+                     "sides": {s: self.cfg.side_of(s) for s in self.cfg.seats}, "phase": self.phase,
+                     "reason": self.reason, "forfeiting": self.forfeiting, "retired": list(self.retired),
+                     "scores": self.m.scores(), "match_winner": out.winner, "decided_by": out.decided_by,
+                     "ranking": out.ranking, "solo": out.solo,
+                     "winner": out.winner if valid else None, "state_sha": sha, "commands_sha": cmds,
+                     "steps": self.m.k, "deterministic": replay_ok, "replay_scores": r.get("scores"),
+                     "finalized": self.finalized, "graded_ready": self.finalized, "valid_trial": valid,
+                     "technical_failure": not valid, "errors": self.errors, "seats": seats,
+                     "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
+                     "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
+                     "video": False, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
+                     "sport_fields": sport}
+            tmp = self.data / "final.json.tmp"
+            tmp.write_text(json.dumps(final, default=float))
+            tmp.replace(self.data / "final.json")
+
+    def renderer_used(self):
+        if not self.cameras:
+            return "sport"                       # the sport draws its own images (a stage-0 wrapper)
+        import renderers
+        return self.renderer_name or renderers.DEFAULT
+
+    def need_meter(self, seat) -> bool:
+        return seat.mode == "model" and seat.joined
+
+    def extra_final(self) -> dict:
+        return {}
+
+    def spec(self, seat, body=None):
+        out = {"seat": seat, "side": self.cfg.side_of(seat), "protocol": self.protocol_id,
+               "revision": self.sport.revision, "versions": self.versions, "action_level": self.cfg.action_level,
+               "play": self.cfg.play, "format": self.cfg.format, **self.spec_core(),
+               **public_spec(self.sport, self.cfg, seat, self.m, self.layer, self.decl)}
+        if self.channel.enabled:
+            out["team_channel"] = {"say": "POST /<seat>/say {'text': ...}", "max_bytes": self.channel.max_bytes,
+                                   "min_interval_s": self.channel.min_interval_s,
+                                   "teammates": [s for s in self.cfg.seats_of(self.cfg.side_of(seat)) if s != seat]}
+        return 200, out
