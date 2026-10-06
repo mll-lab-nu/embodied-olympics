@@ -65,14 +65,14 @@ class RealtimeService(Service):
                                   "one fresh completed model response per act, after both players resume")}
 
     # ------------------------------------------------------------------ replies
-    def state(self, seat):
+    def state(self, seat, query=None):
         core = {"phase": self.phase, "done": self.phase == "over", "reason": self.reason,
                 "ready": {s: st.ready for s, st in self.seats.items()},
                 "world": "running" if self.phase == "running" else "frozen", "step": self.m.k,
                 "t_sim": self.m.k * self.m.dt}
         if self.retired:
             core["retired"] = list(self.retired)
-        return {**core, **self.observation(seat)}
+        return {**core, **self.observation(seat, query)}
 
     def status(self, seat, body=None):
         with self.cond:
@@ -201,7 +201,7 @@ class RealtimeService(Service):
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:
-                now = self.state(seat)
+                now = self.state(seat, query)
                 job, meta = self.camera_job(seat, query)
                 st.count("observations")
                 obs_id = st.stats["observations"]

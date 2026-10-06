@@ -109,7 +109,7 @@ class TurnService(Service):
         return False
 
     # ------------------------------------------------------------------ replies
-    def state(self, seat):
+    def state(self, seat, query=None):
         others = [s for s in self.cfg.seats if s != seat]
         if self.phase == "prepare":
             turn = "start" if not self.seats[seat].joined else "waiting for the opponent to start"
@@ -121,7 +121,7 @@ class TurnService(Service):
             turn = "opponent"
         out = {"seat": seat, "phase": self.phase, "turn": turn, "your_turn": turn in ("you", "review"),
                "awaiting_review": self.review_due == seat, "done": self.phase == "over",
-               **self.observation(seat), "clock_left_s": round(self.seats[seat].clock_left(), 1)}
+               **self.observation(seat, query), "clock_left_s": round(self.seats[seat].clock_left(), 1)}
         if self.retired:
             out["retired"] = list(self.retired)
         if len(others) == 1:
@@ -173,7 +173,7 @@ class TurnService(Service):
             obs = {"image_png_b64": base64.b64encode(out["png"]).decode(), **meta}
             if out.get("tiles"):
                 obs["tiles"] = out["tiles"]
-        return 200, {"state": self.state(seat), "observation": obs}
+        return 200, {"state": self.state(seat, query), "observation": obs}
 
     def act(self, seat, body):
         g = self.gate(seat)

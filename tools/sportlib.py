@@ -34,8 +34,8 @@ def image(sport: str) -> str:
     return decl(sport)["sport"]["image"]
 
 
-def assemble_sim(sport: str, out: Path) -> Path:
-    """Write the simulator directory of `sport` to `out` (replaced)."""
+def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
+    """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ (checks)."""
     out = Path(out)
     if out.exists():
         shutil.rmtree(out)
@@ -59,4 +59,6 @@ def assemble_sim(sport: str, out: Path) -> Path:
         shutil.copytree(src, dst, ignore=lambda dirpath, items: [
             x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
             or (Path(dirpath) == src and x in NOT_IN_SIM)])
+    if with_tests and (src / "tests").is_dir():
+        shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out

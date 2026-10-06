@@ -80,13 +80,19 @@ class Reference:
         img = np.asarray(Image.open(io.BytesIO(base64.b64decode(obs["image_png_b64"]))).convert("RGB")).astype(int)
         img = img[tile["y"]:tile["y"] + tile["height"], tile["x"]:tile["x"] + tile["width"]]
         r, g, b = img[..., 0], img[..., 1], img[..., 2]
-        found = {k: blobs(f(r, g, b)) for k, f in COLOUR_MASKS.items()}
-        return {k: [ground_point(self.cam, u, v, 0.0 if k == "target" else self.spec["ball_radius_m"])[:2]
-                    for u, v, _n in sorted(bl, key=lambda q: -q[2])] for k, bl in found.items()}
+        found = {k: blobs(f(r, g, b)) for k, f in COLOUR_MASKS.items() if k != "target"}
+        out = {k: [ground_point(self.cam, u, v, self.spec["ball_radius_m"])[:2]
+                   for u, v, _n in sorted(bl, key=lambda q: -q[2])] for k, bl in found.items()}
+        # the target: the centroid of the whole painted disc (everything not grass and not a ball), so that balls
+        # lying on it hardly move the estimate (they hide < 1 % of it)
+        disc = ~((g > r + 12) & (g > b + 12)) & ~COLOUR_MASKS["yellow"](r, g, b) & ~COLOUR_MASKS["blue"](r, g, b)
+        ys, xs = np.nonzero(disc)
+        out["target"] = [ground_point(self.cam, xs.mean() + 0.5, ys.mean() + 0.5, 0.0)[:2]] if len(xs) > 50 else []
+        return out
 
     def act(self, view):
         seen = self.look(view)
-        if self.target is None and seen["target"]:
+        if seen["target"]:
             self.target = seen["target"][0]
         mine = seen[view["state"]["colour"]["you"]]
         if self.aims and len(mine) > len(self.mine):                 # the newest of my balls: farthest from the old
