@@ -108,6 +108,10 @@ def instruction(d, t, tid) -> str:
               if proto == "turn" else
               "The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking "
               "costs game time. At the end of every unit the world freezes for the reviews.")
+    review = ('After each of your actions (except one that ends the match), send `game ready "WHY" "PLAN"` (a short review) '
+              'before the game goes on.' if proto == "turn" else
+              'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
+              '`game ready "WHY" "PLAN"` (a short review) before the next unit starts.')
     return f"""# {d['sport']['title']}: program play ({fmt})
 
 You play {d['sport']['title'].lower()} {vs}. {d['sport']['summary'][0].upper() + d['sport']['summary'][1:]}.
@@ -116,8 +120,8 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 ## Time
 {timing}
 
-After each of your actions (except one that ends the match), send `game ready "WHY" "PLAN"` (a short review) before
-the game goes on. The match is graded when your session ends: stay until it is over.
+{review}
+The match is graded when your session ends: stay until it is over.
 
 ## Write a program
 You may write a program that observes, measures in the images, computes your next action and sends it, without a
@@ -210,6 +214,8 @@ def sim_env(d, t) -> dict:
            "OMP_NUM_THREADS": "1", "RO_PLUGIN": "/srv/sport/plugin.py", "RO_SPORT": d["sport"]["name"],
            "RO_FORMAT": t["format"], "RO_SEATS": ",".join(seats), "RO_SEED": seed,
            "RO_FIRST": "${FIRST_PLAYER:-A}", "RO_LEVEL": "${RCB_LEVEL:-}",
+           **({"RO_SLOWDOWN": "${RCB_SLOWDOWN:-" + str(d.get("timing", {}).get("slowdown", 20)) + "}"}
+              if d["sport"]["protocol"] == "realtime" else {}),
            "RO_RENDERER": "${RO_RENDERER:-" + d.get("observation", {}).get("renderer", "mujoco") + "}",
            "RCB_ACTION_LEVEL": t.get("action_level", "high"), "RCB_PLAY": t.get("play", "program"),
            "RCB_ACT_RULE": "program" if t.get("play", "program") == "program" else "per_response",
