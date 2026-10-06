@@ -51,11 +51,11 @@ digest = "sha256:03ba1d80b85febfef57563a2ef6c25a655e5b77de72c294a64da785528afc3c
 
 [[tasks]]
 name = "robot-coding-bench/bowling-duel-program-standard"
-digest = "sha256:50f19bb6a2915b96d8bbb7271ee3ea117257df24072ea1ad8364b18e171905e7"
+digest = "sha256:a95617a119f1c66cb85f0fc9bf3f832f85061ec0f18360cd858c63827fa3891b"
 
 [[tasks]]
-name = "robot-coding-bench/bowling-program-standard"
-digest = "sha256:7bc161efa85a7e79a4b3c84ae1429572b1fb6656e0128e2d0e87a2d3ff192a6e"
+name = "robot-coding-bench/bowling-single-program-standard"
+digest = "sha256:359a46cbe69dce3242a9a20f3ea6145930102f428960f94e0728ac66dcffb835"
 
 [[tasks]]
 name = "robot-coding-bench/curling-duel-program-standard"
