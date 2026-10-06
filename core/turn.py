@@ -2,7 +2,9 @@
 wall time, running only on its own turn, service time excluded; out of time = the match is lost), and after every
 action that does not end the match its actor reviews (ready WHY PLAN) before play goes on.
 
-Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S, else incomplete) -> play -> over.
+Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: a side that has not started by then
+loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
+loses) -> play -> over.
 An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
 (collect hook) loses ("abandoned"). With more than two sides a side that loses on the clock may retire while the
 others play on (Match.retire); observations may carry a query (observation parameters) that the sport validates.
@@ -31,6 +33,8 @@ class TurnService(Service):
         self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
+        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
+            self.start_deadline = time.time() + self.start_window()
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
                             n_reviews=0)
@@ -76,7 +80,8 @@ class TurnService(Service):
     def spec_core(self):
         return {"clock": {"total_s": self.clock_s, "runs": "on your turn only (your actions and your reviews); the "
                           "time the service is busy does not count; out of time = you lose the match",
-                          "start_window_s": float(os.environ.get("START_TIMEOUT_S", "1800"))},
+                          "start_window_s": self.start_window()},
+                "start": self.start_rule(),
                 "decision_rule": ("program play: your own program may act without a new model response; one action "
                                   "in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
                                   "a new model response before every action")}
@@ -103,7 +108,8 @@ class TurnService(Service):
     def lose(self, seat, why):
         if super().lose(seat, why):              # retired; the others play on
             self.review_due = None if self.review_due == seat else self.review_due
-            if self.on_turn == seat or self.on_turn is None or self.seats[self.on_turn].retired:
+            if self.phase == "play" and (self.on_turn == seat or self.on_turn is None
+                                         or self.seats[self.on_turn].retired):
                 self.set_turn(self.m.to_move())
             return True
         return False
@@ -153,14 +159,17 @@ class TurnService(Service):
         st.joined = True
         self.ep.write("start", seat=seat)
         if all(s.joined for s in self.seats.values()):
-            self.phase, self.start_deadline = "play", None
-            self.bc.event("run")
-            self.bc.frame(force=True)
-            self.set_turn(self.m.to_move())
+            self.begin()
         else:
-            self.start_deadline = time.time() + float(os.environ.get("START_TIMEOUT_S", "1800"))
+            self.start_deadline = time.time() + self.start_window()
         self.cond.notify_all()
         return 200, {"started": True, "state": self.state(seat)}
+
+    def begin(self):
+        self.phase, self.start_deadline = "play", None
+        self.bc.event("run")
+        self.bc.frame(force=True)
+        self.set_turn(self.m.to_move())
 
     def observe(self, seat, body):
         g = self.gate(seat)
@@ -254,8 +263,9 @@ class TurnService(Service):
                 if self.finalizing:
                     return
                 if self.phase == "prepare" and self.start_deadline and time.time() > self.start_deadline:
-                    self.ep.write("start_timeout", started={s: st.joined for s, st in self.seats.items()})
-                    self.end("incomplete")
+                    self.start_deadline = None
+                    if self.close_start_window():
+                        self.begin()
                 elif self.phase == "play" and self.on_turn and self.seats[self.on_turn].clock_left() < 0:
                     self.lose(self.on_turn, "clock")
 

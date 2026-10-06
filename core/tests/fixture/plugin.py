@@ -68,6 +68,8 @@ class World(MatchBase):
         return sorted(sc, key=lambda s: (s in self.out, -sc[s], s))
 
     def tiebreaks(self):
+        if len(self.cfg.side_list()) < 2:
+            return []                                     # one side: solo
         a, b = self.cfg.side_list()[:2]
         return [("score", lambda m: None if m.scores()[a] == m.scores()[b] else
                  (a if m.scores()[a] > m.scores()[b] else b)), ("first_side", lambda m: a)]
