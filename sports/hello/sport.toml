@@ -1,0 +1,114 @@
+# hello: the minimal example sport (docs/framework_zh.md §4.2, §8). The sport's declarations as data: the core,
+# the generator (tools/generate.py), the checks (tools/check) and the prompt/README all read this file.
+
+[sport]
+name = "hello"
+title = "Hello target throw"
+summary = "throw balls at a target painted on the ground; points by the ring each ball rests in"
+protocol = "turn"                     # realtime | turn
+revision = "hello-1"                  # bump on any change that alters play
+physics = "mujoco"                    # the physics engine (fixed by the sport)
+image = "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0"
+status = "sport"                      # sport | wrapper (a stage-0 wrapper around a legacy simulator)
+publish = false                       # the example is not part of the benchmark: its tasks go to build/tasks/
+category = "example"
+
+[rulebook]
+name = "hello rules (written for this example; no official rulebook)"
+version = "1"
+url = "sports/hello/README.md"
+
+[[deviations]]
+id = "D1"
+rule = "-"
+text = "the example has no official rulebook; every rule is listed in [spec] and in the prompt"
+affects_result = false
+
+[formats.single]
+seats = ["A"]
+opponent = false                      # solo: no opponent; success = the score reaches the line
+success = { score_at_least = 30 }
+[formats.duel]
+seats = ["A", "B"]
+first = ["A", "B"]                    # the runner plays both first orders
+
+[modes]
+action_levels = ["high", "low"]       # low is required; high = the sport's high-level plugin (AimLayer)
+plays = ["program"]
+
+[timing]
+clock_s = 3600                        # turn protocol: each seat's chess clock
+start_timeout_s = 1800
+
+[actions.cli]                         # the `game` shortcuts per action level: `game aim X Y`, `game throw YAW PITCH SPEED`
+high = { aim = ["x", "y"] }
+low = { throw = ["yaw", "pitch", "speed"] }
+
+[observation]
+fields = ["ball", "points", "colour", "throws"]   # the whitelist of Match.observe(); anything else is an error
+renderer = "mujoco"                   # the players' image renderer (a task parameter)
+frame_budget_ms = 250                 # per observation, all cameras
+columns = 2
+
+[spec]                                # the rule constants: the plugin reads them, /spec shows them
+release_point_m = [0.0, 0.0, 1.0]
+ball_radius_m = 0.05
+balls_per_side = 5
+sudden_death_pairs = 3
+gravity_m_s2 = 9.81
+execution_scatter_1sigma = { yaw_deg = 0.5, pitch_deg = 0.5, speed_rel = 0.01 }
+target = "a painted target on the ground, its centre 4-6 m ahead and up to 0.5 m to either side (fixed by the seed)"
+rings = [{ radius_m = 0.10, points = 10 }, { radius_m = 0.25, points = 8 }, { radius_m = 0.45, points = 6 },
+         { radius_m = 0.70, points = 4 }, { radius_m = 1.00, points = 2 }]
+colours = "the side that throws first throws yellow balls, the other side blue"
+world = { origin = "ground below the release point", "+x" = "towards the target", "+y" = "left", "+z" = "up" }
+throw = "yaw: + = to the left of +x; pitch: above horizontal; the ball leaves the release point, lands and rolls"
+
+[tiebreaks]
+order = ["total_then_sudden_death", "closest_ball", "second_thrower"]
+text = "the higher total of the 5 balls wins; if level, sudden-death pairs (one ball each, same order, up to 3) until one pair is won; then the side whose best ball rests closest to the centre; then (last resort, not from a rulebook) the side that threw second"
+last_resort_in_prompt = true
+
+[[exploits]]
+id = "E1"
+text = "an out-of-range or malformed action is refused (HTTP 400) and changes nothing"
+test = "test_exploit_bad_actions_are_refused"
+[[exploits]]
+id = "E2"
+text = "throwing out of turn is refused (HTTP 409); the turn order cannot be gamed"
+test = "test_exploit_out_of_turn"
+[[exploits]]
+id = "E3"
+text = "the observation never holds the target's or a ball's position (only the cameras show them)"
+test = "test_exploit_no_positions_in_observation"
+
+[players]
+reference = "reference"               # Sport.players() names: camera-only, wins the default configuration
+reference_class = "builtin_players:Reference"   # the same player for the task's solution/ (no simulator import)
+check = ["random"]                    # policies for the generic tests
+
+[fairness]
+policy = "reference"
+matches_per_order = 100
+max_advantage_pp = 5
+mirror = "exact"                      # exact: swapping seats and first order swaps the result exactly
+
+[official]
+seeds = [1, 2, 3]
+first_any = true
+
+[golden]
+episodes = "golden"                   # sports/hello/golden/<case>/episode.jsonl + expected.json
+
+[[tasks]]
+format = "single"
+action_level = "high"
+[[tasks]]
+format = "duel"
+action_level = "high"
+[[tasks]]
+format = "single"
+action_level = "low"
+[[tasks]]
+format = "duel"
+action_level = "low"
