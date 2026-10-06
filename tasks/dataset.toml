@@ -145,3 +145,11 @@ digest = "sha256:58b622f5a0c4efa7fcee6ae9856fe3cc71ea588f8bee4c89ffb08f403f3e410
 name = "robot-coding-bench/discgolf-duel-program-standard"
 digest = "sha256:a980352edc6705350446d94d9ca08d607ea420f8a9495bf385ee5c6258a54c44"
 
+[[tasks]]
+name = "robot-coding-bench/foosball-duel-wallclock-program-standard"
+digest = "sha256:cb6634e01d58020f437d55855adf80b4d6614389c79b71c1852977e00857511a"
+
+[[tasks]]
+name = "robot-coding-bench/foosball-match-wallclock-program-standard"
+digest = "sha256:18f189ffb563a18e8a2da305281b1f5dacf71ff837ba5db4afa908ddcb7d0001"
+
