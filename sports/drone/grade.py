@@ -38,7 +38,7 @@ def evaluate(d):
         out[s + "_meter_error"] = int(bool((d.get("meter_error") or {}).get(s)))
         out[s + "_proxy_error"] = int(bool((d.get("proxy_error") or {}).get(s)))
         out[s + "_mode_error"] = int((d.get("player_modes") or {}).get(s) not in ("model", "oracle"))
-    if len(seats) == 1:                                       # format racing-wallclock (the legacy single keys)
+    if len(seats) == 1:                                       # format racing (the legacy single keys)
         st = (ev.get("standings") or {}).get("A") or {}
         flights = [h["results"]["A"] for h in heats]
         out.update(started=int(bool((d.get("joined") or {}).get("A"))), rounds_flown=len(flights),

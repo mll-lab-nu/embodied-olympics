@@ -20,8 +20,8 @@ SPORT = load_plugin(PLUGIN)
 import race  # noqa: E402  (the plugin's directory is on sys.path now)
 from race import BOUNDS, DT, Event, Heat, Race  # noqa: E402
 
-DUEL = MatchConfig(sport="drone", format="duel-wallclock", seats=("A", "B"), seed=1, first="A", action_level="low")
-SINGLE = MatchConfig(sport="drone", format="racing-wallclock", seats=("A",), seed=123457, first="A",
+DUEL = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+SINGLE = MatchConfig(sport="drone", format="racing", seats=("A",), seed=123457, first="A",
                      action_level="low", level=3)
 FORWARD = {"velocity": [2.0, 0.0, 0.0], "yaw_rate": 0.0, "duration": 1.0}
 DOWN = {"type": "fly", "vx": 0.0, "vy": 0.0, "vz": -2.0, "yaw_rate": 0.0, "duration": 1.0}
@@ -85,7 +85,7 @@ def test_exploit_review_stalling_forfeits():
     old = {k: os.environ.get(k) for k in env}
     os.environ.update(env)
     try:
-        cfg = MatchConfig(sport="drone", format="duel-wallclock", seats=("A", "B"), seed=1, first="A",
+        cfg = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A",
                           action_level="low", slowdown=0.05)
         with tempfile.TemporaryDirectory() as tmp:
             svc = RealtimeService(SPORT, PLUGIN, cfg, Path(tmp))
@@ -158,7 +158,7 @@ def _numbers(obj, out):
 
 def test_exploit_world_state_hidden():
     from core import local
-    for cfg in (SINGLE, MatchConfig(sport="drone", format="duel-wallclock", seats=("A", "B"), seed=123457, first="A",
+    for cfg in (SINGLE, MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=123457, first="A",
                                     action_level="low")):
         m = SPORT.build(cfg)
         for _ in range(30):

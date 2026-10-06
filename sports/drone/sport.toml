@@ -1,12 +1,12 @@
 # drone: drone racing after FAI F9U (docs/framework_zh.md §4.2, §8). Migrated from the legacy tree in stage 2
 # (scripts/olympiad/drone, scripts/olympiad/shared/drone/sim): the simulator race.py is unchanged, so the legacy
-# recordings replay bit-exactly (golden/convert.py). The format ids keep the "-wallclock" of the legacy task names
+# recordings replay bit-exactly (golden/convert.py). [[tasks]] id keeps the legacy task names
 # (drone-racing-wallclock-program-standard, drone-duel-wallclock-program-standard).
 
 [sport]
 name = "drone"
 title = "Drone racing"
-summary = "fly an original simulated quadrotor through a seeded course of numbered gates by its front camera and its own telemetry, commanding world-frame velocity and yaw rate; format racing-wallclock: three qualifying rounds alone (level 1-3), format duel-wallclock: heats against another player who flies the same level-2 course at the same time in a world of its own, the first to two heat wins wins"
+summary = "fly an original simulated quadrotor through a seeded course of numbered gates by its front camera and its own telemetry, commanding world-frame velocity and yaw rate; format racing: three qualifying rounds alone (level 1-3), format duel: heats against another player who flies the same level-2 course at the same time in a world of its own, the first to two heat wins wins"
 protocol = "realtime"
 revision = "drone-race-4+core-0.2"    # bump on any change that alters play (race.py, the rules, the observation)
 physics = "mujoco (CPU, 500 Hz rigid-body quadrotor with lagged rotors, linear drag in a seeded wind, kinematic shutters)"
@@ -28,12 +28,12 @@ affects_result = true
 [[deviations]]
 id = "D2"
 rule = "C.6.3"
-text = "format racing-wallclock: exactly 3 qualifying rounds, Option 1 ranking (the best result; the 2nd and 3rd results split ties) with one lap; a round's result is its finish time, or the gates passed and the time at the last gate when it did not finish (gates as the sectors C.2 allows)"
+text = "format racing: exactly 3 qualifying rounds, Option 1 ranking (the best result; the 2nd and 3rd results split ties) with one lap; a round's result is its finish time, or the gates passed and the time at the last gate when it did not finish (gates as the sectors C.2 allows)"
 affects_result = true
 [[deviations]]
 id = "D3"
 rule = "C.6.4, C.6.5"
-text = "format duel-wallclock: a race of two pilots instead of four, flown as successive final races (C.6.5.3): the first to win two heats wins; a tied heat is re-flown, at most 5 heats; then more heat wins, the C.6.3 a order (best, second best, ... heat result), the winner of the last heat that had one, and a seeded lot"
+text = "format duel: a race of two pilots instead of four, flown as successive final races (C.6.5.3): the first to win two heats wins; a tied heat is re-flown, at most 5 heats; then more heat wins, the C.6.3 a order (best, second best, ... heat result), the winner of the last heat that had one, and a seeded lot"
 affects_result = true
 [[deviations]]
 id = "D4"
@@ -71,12 +71,12 @@ rule = "C.1"
 text = "an original 0.35 kg simulated quadrotor commanded by world-frame velocity and yaw rate through an onboard attitude controller, not an FPV pilot's stick inputs; FPV image 320 x 240; exact own-state telemetry"
 affects_result = false
 
-[formats.racing-wallclock]            # the qualifying stage, flown alone (legacy drone-racing-wallclock-program-standard)
+[formats.racing]                      # the qualifying stage, flown alone (legacy drone-racing-wallclock-program-standard)
 seats = ["A"]
 opponent = false                      # solo: success = at least one finished round (the score) in a complete event
 success = { score_at_least = 1 }
 levels = [1, 2, 3]                    # the course level (RCB_LEVEL; default 1)
-[formats.duel-wallclock]              # successive final races (legacy drone-duel-wallclock-program-standard), level 2
+[formats.duel]                        # successive final races (legacy drone-duel-wallclock-program-standard), level 2
 seats = ["A", "B"]
 first = ["A"]                         # no first mover: both drones start at once in identical worlds, so a second
                                       # first order would replay the same matches; the golden data and the official
@@ -108,8 +108,8 @@ gate_tag = "above each frame a black plate carries the gate's number in eight ce
 flight = "pass every gate in order from its front (the side facing the start) to its back; a gate counts when the drone's centre crosses the gate's plane forwards at least 0.18 m inside all four edges; a gate passed out of order, backwards or too close to an edge does not count (you may turn and fly it again); the flight's time is the moment the centre crosses the last gate, measured from the start of the round"
 flight_end = "the flight ends when the drone finishes, touches anything (gate, panel, shutter, floor, wall), leaves the arena (-2 < x < 52, |y| < 5.8, 0.15 < z < 4.8 m) or reaches the round's time limit (race_timing.max_race_s)"
 placing = "a finished flight beats an unfinished one; two finished flights by time; unfinished flights by the gates passed, then by the earlier time at the last gate passed; a flight without a gate comes last"
-racing_format = "racing-wallclock: three qualifying rounds on one course, each one flight from the start, a review after rounds 1 and 2; ranked by the best round (finish time), then the second and third best, then the gates passed; success = at least one finished round in a valid, complete event"
-duel_format = "duel-wallclock: heats on one level-2 course; both drones fly each heat at the same time, each in a world of its own (no contact, the other drone is not visible); a heat goes to the better placed drone and ends as soon as its placing is decided; a tied heat counts for nobody; the first to two heat wins wins; both players review after every heat"
+racing_format = "racing: three qualifying rounds on one course, each one flight from the start, a review after rounds 1 and 2; ranked by the best round (finish time), then the second and third best, then the gates passed; success = at least one finished round in a valid, complete event"
+duel_format = "duel: heats on one level-2 course; both drones fly each heat at the same time, each in a world of its own (no contact, the other drone is not visible); a heat goes to the better placed drone and ends as soon as its placing is decided; a tied heat counts for nobody; the first to two heat wins wins; both players review after every heat"
 action = "fly: a world-frame target velocity (vx, vy, vz) in m/s, a yaw rate in rad/s and a duration in game seconds; horizontal speed <= 4, |vz| <= 2, |yaw_rate| <= 1.5, 0.05 <= duration <= 1; it takes effect at the next 10 ms control step and replaces the one under way; after its duration the target is zero velocity and the heading is held (the drone brakes, it does not hold a position); the onboard controller tilts the drone and sets the rotor thrusts, it does not find gates or avoid obstacles"
 drone = "mass 0.35 kg; four rotors at (+-0.105, +-0.105) m, each at most 2.5 N with a 25 ms lag; linear drag 0.06 N per m/s of air speed; gravity 9.81 m/s^2; starts each round at (0, 0, 1.45) hovering and facing +x; physics 500 Hz, control 100 Hz"
 camera = "one FPV camera 0.12 m ahead of and 0.035 m above the drone's centre, looking along the body x axis (it tilts with the drone), vertical field of view 70 degrees, 320 x 240; /spec camera gives the mount, /spec cameras its world pose when /spec was read"
@@ -179,10 +179,12 @@ levels = [1, 2, 3]                    # single used 101/111/121, 202/..., 303/..
 episodes = "golden"                   # converted legacy records + the golden-data store via golden/convert.py
 
 [[tasks]]
-format = "racing-wallclock"
+id = "drone-racing-wallclock-program-standard"
+format = "racing"
 action_level = "low"
 [[tasks]]
-format = "duel-wallclock"
+id = "drone-duel-wallclock-program-standard"
+format = "duel"
 action_level = "low"
 
 [broadcast]                           # spectators: the replay video's camera (the course has no drone in the scene)

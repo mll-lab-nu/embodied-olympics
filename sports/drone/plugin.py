@@ -8,7 +8,7 @@ so the legacy recordings replay bit-exactly (golden/convert.py). The four groups
                control step = race.Heat.step() (every seat's world 10 ms, 5 physics substeps)
   actions      low only: {"type": "fly", vx, vy, vz, yaw_rate, duration} -> race.Race.act (world-frame target
                velocity and yaw rate through the onboard attitude controller), applied at the next control step
-  referee      a unit = a round (format racing-wallclock: 3 qualifying rounds, solo) or a heat (format duel-wallclock:
+  referee      a unit = a round (format racing: 3 qualifying rounds, solo) or a heat (format duel:
                the first seat with 2 heat wins, at most 5 heats, then the stated tiebreak chain of race.Event);
                phase / scores / tiebreaks; the world freezes after every unit for the reviews
   observation  observe = the seat's own telemetry and the referee's calls (no gate, panel or shutter coordinate, no

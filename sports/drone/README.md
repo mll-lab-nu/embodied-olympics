@@ -13,10 +13,10 @@ shutters; level 3: 10 gates, stronger wind, four shutters, two floor-to-ceiling 
 
 | Format (task) | Seats | Unit | Result |
 |---|---|---|---|
-| `racing-wallclock` (`drone-racing-wallclock-program-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | rounds finished (success: >= 1 in a complete event); ranked by `best_time_s`, then 2nd, 3rd, `best_gates` |
-| `duel-wallclock` (`drone-duel-wallclock-program-standard`) | A, B, level 2 | a heat (both fly at once, each in its own world) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws) |
+| `racing` (`drone-racing-wallclock-program-standard`) | A, alone, level 1-3 (`RCB_LEVEL`) | a qualifying round (3) | rounds finished (success: >= 1 in a complete event); ranked by `best_time_s`, then 2nd, 3rd, `best_gates` |
+| `duel` (`drone-duel-wallclock-program-standard`) | A, B, level 2 | a heat (both fly at once, each in its own world) | first to 2 heat wins; at most 5 heats, then the tiebreak chain (no draws) |
 
-The format ids keep the "-wallclock" of the legacy task names, so that the task names do not change.
+`[[tasks]] id` keeps the legacy task names.
 
 | File | Part of contract ② | What it is |
 |---|---|---|

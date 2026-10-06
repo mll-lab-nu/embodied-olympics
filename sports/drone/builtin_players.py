@@ -21,6 +21,7 @@ import random
 
 import numpy as np
 W, H = 320, 240
+CADENCE_S = 0.095                # the legacy oracle: a command every 0.06-0.08 s plus its HTTP round trips
 
 
 # ------------------------------------------------------------------------------------------------ image helpers
@@ -657,7 +658,7 @@ class Reference:
     def __init__(self, spec, seat, seed=0):
         self.spec, self.seat, self.seed = spec, seat, int(seed)
         self.duel = (spec.get("event_format") or {}).get("kind") == "duel"
-        self.heat, self.pilot = None, None
+        self.heat, self.pilot, self.next_t = None, None, 0.0
 
     def act(self, view):
         st = view["state"]
@@ -670,10 +671,13 @@ class Reference:
                 d = random.Random(f"{self.seed}/{self.heat}").uniform(0.01, 0.06)    # the other d slower; the faster
                 faster = "A" if (self.seed + self.heat) % 2 == 0 else "B"          # seat alternates with seed + heat
                 speed *= 1 + d if self.seat == faster else 1 - d
-            self.pilot = VisionPilot(self.spec, speed)
+            self.pilot, self.next_t = VisionPilot(self.spec, speed), 0.0
+        if st["time_s"] < self.next_t - 1e-6:   # a command every CADENCE_S game seconds at most (it lasts 0.8 s)
+            return None
         rgb = image_of(view)
         if rgb is None:
             return None
+        self.next_t = st["time_s"] + CADENCE_S
         velocity, rate = self.pilot.command(st, rgb)
         return fly(velocity, rate)
 
