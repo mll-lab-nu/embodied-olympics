@@ -1,6 +1,6 @@
 """Unit tests of the core's stage-0 hooks on the synthetic realtime fixture (core/tests/fixture) and of the outcome
 and grading rules. Standard library + numpy; run in the sim image:
-    docker run --rm -v $PWD:/w -w /w ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0 \\
+    docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 \\
         python3 core/tests/test_core.py
 """
 from __future__ import annotations
