@@ -1,6 +1,7 @@
 """The verifier (separate sandbox, no network, no simulator): reads what the sim wrote (/data/final.json,
 /data/replay_check.json), checks the fresh-process replay agrees with the live match, applies the one validity rule
-(technical failures void the trial; a player's own problems are a valid loss) and the no-code audit of direct play,
+(technical failures void the trial; a player's own problems are a valid loss, among them a side that never started
+while another did: reason no_show, no_show = 1, <seat>_no_show = 1) and the no-code audit of direct play,
 and writes reward.json = common fields + the sport's own fields (tests/sport_grade.py: evaluate(final) -> numbers).
 The task's formats and official configurations come from tests/contract.json (generated from sport.toml).
 
@@ -19,7 +20,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("RCB_DATA", "/data"))
 LOG = Path(os.environ.get("RCB_LOG", "/logs/verifier"))
-COMPLETE = ("match_over", "ready_timeout", "clock", "abandoned")
+COMPLETE = ("match_over", "ready_timeout", "clock", "abandoned", "no_show")
 
 
 def _load(name):
@@ -85,10 +86,12 @@ def grade(d, r, contract, evaluate, audits=None):
                missing_log=0, deterministic=int(replay), match_over=int(d.get("reason") == "match_over"),
                seed=int(d.get("seed") or 0), official_config=int(official(d, contract)),
                video_rendered=int(bool(d.get("video")) or (DATA / "replay.mp4").exists()), direct_play=int(direct),
-               lowlevel_actions=int(d.get("action_level") == "low"), solo=int(solo))
+               lowlevel_actions=int(d.get("action_level") == "low"), solo=int(solo),
+               no_show=int(d.get("reason") == "no_show"))
     ranking = d.get("ranking") or []
     for s in seats:
         out[s + "_won"] = int(valid and winner == side[s] and not bad[s])
+        out[s + "_no_show"] = int(d.get("reason") == "no_show" and not (d.get("joined") or {}).get(s, True))
         if len(set(side.values())) > 2:
             out[s + "_place"] = ranking.index(side[s]) + 1 if valid and side[s] in ranking else 0
         out[s + "_transient_api_errors"] = int(d["transient_api_errors"].get(s, 0))

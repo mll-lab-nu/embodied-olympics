@@ -1,5 +1,5 @@
-"""Unit tests of the core's stage-0 hooks on the synthetic realtime fixture (core/tests/fixture) and of the outcome
-and grading rules. Standard library + numpy; run in the sim image:
+"""Unit tests of the core's stage-0 hooks on the synthetic realtime fixture (core/tests/fixture), of the start window
+(no-show rule, both protocols; turn fixture core/tests/fixture_turn) and of the outcome and grading rules. Standard library + numpy; run in the sim image:
     docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 \\
         python3 core/tests/test_core.py
 """
@@ -23,9 +23,12 @@ from core.grading import grade, line_ok  # noqa: E402
 from core.outcome import decide  # noqa: E402
 from core.realtime import RealtimeService  # noqa: E402
 from core.sport import FINISHED, PLAYING, MatchConfig, Phase, Refused  # noqa: E402
+from core.turn import TurnService  # noqa: E402
 
 PLUGIN = str(Path(__file__).resolve().parent / "fixture" / "plugin.py")
 SPORT = load_plugin(PLUGIN)
+PLUGIN_TURN = str(Path(__file__).resolve().parent / "fixture_turn" / "plugin.py")
+SPORT_TURN = load_plugin(PLUGIN_TURN)
 
 
 def service(seats, sides=None, fmt="team"):
@@ -35,6 +38,29 @@ def service(seats, sides=None, fmt="team"):
     svc = RealtimeService(SPORT, PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
     threading.Thread(target=svc.loop, daemon=True).start()
     return svc, svc.routes(True)
+
+
+def turn_service(seats, sides=None, fmt="duel"):
+    for s in seats:
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture_turn", format=fmt, seats=tuple(seats), seed=1, first=seats[0], sides=sides,
+                      action_level="low")
+    svc = TurnService(SPORT_TURN, PLUGIN_TURN, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    return svc, svc.routes(True)
+
+
+def play_turn(svc, post, seat, v=0.5):
+    """One seat's turn loop: start, then on its turn act (v) and review, until the end."""
+    post["start"](seat, {})
+    while svc.phase != "over":
+        st = post["wait"](seat, {"timeout_s": 1})[1]["state"]
+        if st["done"] or not st["your_turn"]:
+            continue
+        if st["awaiting_review"]:
+            post["ready"](seat, {"why": "w", "plan": "p"})
+        else:
+            post["act"](seat, {"v": v})
 
 
 def play(svc, post, seat, review=True, act=None):
@@ -166,6 +192,151 @@ def test_observation_query_and_runtime_whitelist():
     svc.end("collected")
     fin = finish(svc)
     assert not fin["valid_trial"]
+
+
+class start_window:
+    """START_TIMEOUT_S for one test."""
+    def __init__(self, s):
+        self.s = s
+
+    def __enter__(self):
+        self.old, os.environ["START_TIMEOUT_S"] = os.environ.get("START_TIMEOUT_S"), str(self.s)
+
+    def __exit__(self, *a):
+        os.environ["START_TIMEOUT_S"] = self.old
+
+
+def graded(svc, fin):
+    return grade(fin, json.loads((svc.data / "replay_check.json").read_text()), {}, lambda d: {})
+
+
+def check_no_show(svc, fin, absent="B", winner="A"):
+    """The side that never started lost by forfeit, the trial is valid and replays; the grader agrees."""
+    assert fin["reason"] == "no_show" and fin["forfeiting"] == absent, fin
+    assert fin["match_winner"] == winner and fin["winner"] == winner and fin["decided_by"] == "forfeit:no_show"
+    assert fin["valid_trial"] and fin["deterministic"] and not fin["technical_failure"], fin["errors"]
+    assert fin["joined"][absent] is False and fin["steps"] == 0
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    assert any(r["ev"] == "forfeit" and r["seat"] == absent and r["why"] == "no_show" for r in rows)
+    out = graded(svc, fin)
+    assert out["valid_trial"] == 1 and out["success"] == 1 and out["no_show"] == 1, out
+    assert out[f"{winner}_won"] == 1 and out[f"{absent}_won"] == 0 and out[f"{absent}_no_show"] == 1
+    assert out[f"{winner}_no_show"] == 0
+
+
+def test_no_show_realtime_duel_present_side_wins():
+    with start_window(1):
+        svc, post = service(["A", "B"], fmt="duel")
+        threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # B never starts
+        fin = finish(svc)
+        assert svc.spec("A")[1]["start"]["window_s"] == 1.0
+    check_no_show(svc, fin)
+
+
+def test_no_show_turn_duel_present_side_wins():
+    with start_window(1):
+        svc, post = turn_service(["A", "B"])
+        assert post["start"]("B", {})[0] == 200                                    # A never starts
+        fin = finish(svc)
+    check_no_show(svc, fin, absent="A", winner="B")
+    assert "start" in svc.spec("B")[1]
+
+
+def test_no_show_turn_duel_late_start_refused():
+    with start_window(1):
+        svc, post = turn_service(["A", "B"])
+        post["start"]("A", {})
+        fin = finish(svc)
+        assert post["start"]("B", {})[0] == 409                                    # the window has closed
+    check_no_show(svc, fin)
+
+
+def test_no_show_nobody_started_is_invalid():
+    for make, reason in ((lambda: service(["A", "B"], fmt="duel"), "collected"),
+                         (lambda: turn_service(["A", "B"]), "incomplete")):
+        svc, post = make()
+        time.sleep(0.6)
+        svc.collect()                                                              # the session ends, nobody started
+        fin = finish(svc)
+        assert fin["reason"] == reason and fin["winner"] is None and fin["match_winner"] is None, fin
+        assert not fin["valid_trial"] and fin["forfeiting"] is None
+        out = graded(svc, fin)
+        assert out["valid_trial"] == 0 and out["success"] == 0 and out["no_show"] == 0
+
+
+def test_no_show_every_side_absent_after_the_window_is_invalid():
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    with start_window(1):                       # one home seat started: no side complete when the window closes
+        svc, post = service(list(sides), sides)
+        threading.Thread(target=post["start"], args=("A1", {}), daemon=True).start()
+        fin = finish(svc)
+    assert fin["reason"] == "incomplete" and fin["winner"] is None and not fin["valid_trial"], fin
+    with start_window(1):
+        svc, post = turn_service(list(sides), sides, fmt="team")
+        post["start"]("B2", {})
+        fin = finish(svc)
+    assert fin["reason"] == "incomplete" and fin["winner"] is None and not fin["valid_trial"], fin
+
+
+def test_no_show_team_side_with_a_missing_seat_loses():
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    with start_window(1):
+        svc, post = turn_service(list(sides), sides, fmt="team")
+        for s in ("A1", "B1", "B2"):                                               # A2 never starts
+            post["start"](s, {})
+        fin = finish(svc)
+    assert fin["reason"] == "no_show" and fin["forfeiting"] == "A2" and fin["match_winner"] == "away", fin
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+
+
+def test_no_show_single_player_unchanged():
+    """One side: no forfeit and no winner, as before core 0.2.2 (the session end closes an unstarted match)."""
+    for make, reason in ((lambda: service(["A"], fmt="single"), "collected"),
+                         (lambda: turn_service(["A"], fmt="single"), "incomplete")):
+        svc, post = make()
+        time.sleep(0.6)
+        svc.collect()
+        fin = finish(svc)
+        assert fin["reason"] == reason and fin["forfeiting"] is None and fin["winner"] is None, fin
+        out = graded(svc, fin)
+        assert out["success"] == 0 and out["no_show"] == 0 and out["A_no_show"] == 0
+
+
+def test_no_show_n_sides_absent_side_retires_others_play():
+    with start_window(1):
+        svc, post = service(["A", "B", "C"], fmt="multi")
+
+        def mover(v):
+            return lambda seat, p: p["act"](seat, {"type": "move", "v": v, "entity": "e0"})
+        fin = run_all(svc, post, ["A", "B"], A={"act": mover(0.2)}, B={"act": mover(0.1)})   # C never starts
+    assert fin["retired"] == ["C"] and fin["reason"] == "match_over", fin
+    assert fin["ranking"] == ["A", "B", "C"] and fin["valid_trial"] and fin["deterministic"], \
+        {k: fin[k] for k in ("ranking", "valid_trial", "deterministic", "finalized", "scores", "replay_scores", "steps")}
+    with start_window(1):
+        svc, post = turn_service(["A", "B", "C"], fmt="multi")
+        th = [threading.Thread(target=play_turn, args=(svc, post, s, v), daemon=True) for s, v in (("B", .9), ("C", .1))]
+        for t in th:
+            t.start()
+        fin = finish(svc)
+    assert fin["retired"] == ["A"] and fin["reason"] == "match_over", fin
+    assert fin["ranking"] == ["B", "C", "A"] and fin["match_winner"] == "B", fin
+    assert fin["valid_trial"] and fin["deterministic"], {k: fin[k] for k in ("finalized", "scores", "replay_scores")}
+    with start_window(1):                       # two of three absent: the first retires, the second forfeits
+        svc, post = turn_service(["A", "B", "C"], fmt="multi")
+        post["start"]("C", {})
+        fin = finish(svc)
+    assert fin["reason"] == "no_show" and fin["match_winner"] == "C" and fin["retired"] == ["A"], fin
+    assert fin["ranking"] == ["C", "B", "A"] and fin["valid_trial"], fin
+
+
+def test_turn_duel_plays_to_the_end():
+    svc, post = turn_service(["A", "B"])
+    th = [threading.Thread(target=play_turn, args=(svc, post, s, v), daemon=True) for s, v in (("A", .3), ("B", .6))]
+    for t in th:
+        t.start()
+    fin = finish(svc)
+    assert fin["reason"] == "match_over" and fin["match_winner"] == "B" and fin["valid_trial"], fin
+    assert fin["deterministic"], fin["errors"]
 
 
 class Stub:
