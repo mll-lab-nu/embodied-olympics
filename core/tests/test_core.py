@@ -289,15 +289,25 @@ def test_no_show_team_side_with_a_missing_seat_loses():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
-def test_no_show_single_player_unchanged():
-    """One side: no forfeit and no winner, as before core 0.2.2 (the session end closes an unstarted match)."""
+def test_no_show_single_player_valid_loss():
+    """One side: the window opens at the service start; not started when it closes = a valid loss (no_show, success
+    0). A session that ends before the window closes stays an unfinished, invalid match."""
+    for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
+        with start_window(1):
+            svc, post = make()
+            fin = finish(svc)
+        assert fin["reason"] == "no_show" and fin["forfeiting"] == "A" and fin["winner"] is None, fin
+        assert fin["valid_trial"] and fin["deterministic"] and fin["decided_by"] == "forfeit:no_show", fin["errors"]
+        out = graded(svc, fin)
+        assert out["valid_trial"] == 1 and out["success"] == 0 and out["no_show"] == 1 and out["A_no_show"] == 1
+        assert out["A_won"] == 0
     for make, reason in ((lambda: service(["A"], fmt="single"), "collected"),
                          (lambda: turn_service(["A"], fmt="single"), "incomplete")):
-        svc, post = make()
+        svc, post = make()                                                         # window 5 s: collect first
         time.sleep(0.6)
         svc.collect()
         fin = finish(svc)
-        assert fin["reason"] == reason and fin["forfeiting"] is None and fin["winner"] is None, fin
+        assert fin["reason"] == reason and fin["forfeiting"] is None and not fin["valid_trial"], fin
         out = graded(svc, fin)
         assert out["success"] == 0 and out["no_show"] == 0 and out["A_no_show"] == 0
 

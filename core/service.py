@@ -178,6 +178,10 @@ class Service:
 
     def start_rule(self) -> dict:
         """The start window as /spec states it (both protocols)."""
+        if len(self.cfg.side_list()) == 1:
+            return {"window_s": self.start_window(),
+                    "rule": "the window opens when the match service starts; if you have not started when it closes, "
+                            "you lose the match (no_show)"}
         return {"window_s": self.start_window(),
                 "rule": "the match begins when every seat has started; the window opens with the first start; a side "
                         "that has not started when it closes loses the match (no_show); if no side starts, the match "
@@ -188,8 +192,9 @@ class Service:
         0.2.2). A side is absent if any of its seats has not started. With two or more sides and at least one side
         present, every absent side loses ("no_show", a valid forfeit): with two sides the present side wins; with more,
         an absent side retires if the sport lets the others play on (Match.retire), else the match ends there. If no
-        side is present, or the format has a single side, the match is incomplete (a technical failure, no winner).
-        True = the match goes on with the present sides, who have all started."""
+        side is present the match is incomplete (a technical failure, no winner). A single-side format (whose window
+        opens when the service starts) is a valid loss ("no_show", success 0). True = the match goes on with the
+        present sides, who have all started."""
         absent = []
         for s in self.cfg.seats:
             side = self.cfg.side_of(s)
@@ -199,7 +204,10 @@ class Service:
         self.ep.write("start_timeout", started={s: st.joined for s, st in self.seats.items()}, absent=absent)
         if not absent:
             return True
-        if not present or len(self.cfg.side_list()) == 1:
+        if len(self.cfg.side_list()) == 1:          # a single player (or team) who never started: a valid loss
+            self.lose(next(s for s in self.cfg.seats if not self.seats[s].joined), "no_show")
+            return False
+        if not present:
             self.end("incomplete")
             return False
         for side in absent:

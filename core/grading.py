@@ -1,7 +1,7 @@
 """The verifier (separate sandbox, no network, no simulator): reads what the sim wrote (/data/final.json,
 /data/replay_check.json), checks the fresh-process replay agrees with the live match, applies the one validity rule
 (technical failures void the trial; a player's own problems are a valid loss, among them a side that never started
-while another did: reason no_show, no_show = 1, <seat>_no_show = 1) and the no-code audit of direct play,
+in its start window: reason no_show, no_show = 1, <seat>_no_show = 1) and the no-code audit of direct play,
 and writes reward.json = common fields + the sport's own fields (tests/sport_grade.py: evaluate(final) -> numbers).
 The task's formats and official configurations come from tests/contract.json (generated from sport.toml).
 

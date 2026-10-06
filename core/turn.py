@@ -3,7 +3,8 @@ wall time, running only on its own turn, service time excluded; out of time = th
 action that does not end the match its actor reviews (ready WHY PLAN) before play goes on.
 
 Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: a side that has not started by then
-loses, "no_show"; if none started, incomplete) -> play -> over.
+loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
+loses) -> play -> over.
 An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
 (collect hook) loses ("abandoned"). With more than two sides a side that loses on the clock may retire while the
 others play on (Match.retire); observations may carry a query (observation parameters) that the sport validates.
@@ -32,6 +33,8 @@ class TurnService(Service):
         self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
+        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
+            self.start_deadline = time.time() + self.start_window()
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
                             n_reviews=0)
