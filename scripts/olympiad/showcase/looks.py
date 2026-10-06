@@ -261,18 +261,167 @@ def showcase_tennis(spec, size):
 SHOWCASE = {"tabletennis": showcase_tabletennis, "tennis": showcase_tennis, "soccer": showcase_soccer}
 
 
-def build(sport, simdir, quality="standard", size=(1920, 1080)):
+def build(sport, simdir, quality="standard", size=(1920, 1080), decor=None):
     """The model to draw: `standard` = the scene as the match sees it (only the off-screen buffer enlarged so the
-    requested video size fits), `showcase` = the same scene with the showcase look."""
+    requested video size fits), `showcase` = the same scene with the showcase look. `decor` (showcase only, promo
+    material): a named set of surroundings OUTSIDE the play area (DECOR[sport]), added as one static, non-colliding
+    body after every scene body, so all scene ids stay the same (checked by same_scene(..., decor=True))."""
     if quality not in QUALITIES:
         raise ValueError(f"render_quality must be one of {QUALITIES}")
+    if decor and quality != "showcase":
+        raise ValueError("decor is only available with the showcase look")
     spec = standard_spec(sport, simdir)
     if quality == "showcase":
         SHOWCASE[sport](spec, size)
+        if decor:
+            if decor not in DECOR.get(sport, {}):
+                raise ValueError(f"no decor {decor!r} for {sport}; have {sorted(DECOR.get(sport, {}))}")
+            DECOR[sport][decor](spec)
     else:
         v = spec.visual.global_
         v.offwidth, v.offheight = max(v.offwidth, size[0]), max(v.offheight, size[1])
     return _post_compile(sport, simdir, spec.compile())
+
+
+# ------------------------------------------------------------------------------------------------ decor (promo only)
+# Play volumes (world frame, metres: |x| < X, |y| < Y, z < Z): no decor geom may reach into them.
+PLAY_AREA = {"tabletennis": (2.6, 3.2, 3.0), "soccer": (6.2, 4.9, 4.0)}   # soccer: incl. the benches (|y| 4.3)
+CROWD = [(0.55, 0.16, 0.16), (0.16, 0.25, 0.55), (0.75, 0.72, 0.68), (0.2, 0.2, 0.22), (0.62, 0.5, 0.2),
+         (0.3, 0.45, 0.3), (0.85, 0.85, 0.85), (0.45, 0.3, 0.45), (0.12, 0.12, 0.14), (0.7, 0.4, 0.25)]
+
+
+def _decor_body(spec):
+    return spec.worldbody.add_body(name="decor", pos=[0, 0, 0])
+
+
+def _dbox(b, name, pos, size, rgba, mat=None, euler=None):
+    g = b.add_geom(name="decor_" + name, type=mj.mjtGeom.mjGEOM_BOX, pos=list(pos), size=list(size), rgba=list(rgba),
+                   contype=0, conaffinity=0, mass=0, group=0)
+    if mat:
+        g.material = mat
+    if euler is not None:
+        g.alt.euler = list(euler)
+    return g
+
+
+def _stand(b, tag, along, lo, hi, front, out, zf, rows, rng, colour=(0.2, 0.22, 0.27, 1), density=0.85):
+    """A tiered stand with seated spectators. along='x': rows run along x from lo to hi, the front row at y=front,
+    tiers step outward (y += out * 0.8 per row); along='y' likewise with x and y swapped. A spectator is a capsule
+    torso and a sphere head in a random muted colour."""
+    for r in range(rows):
+        c = front + out * (r * 0.8 + 0.4)
+        hz = (r + 1) * 0.225
+        if along == "x":
+            _dbox(b, f"{tag}_step{r}", ((lo + hi) / 2, c, zf + hz), ((hi - lo) / 2, 0.4, hz), colour)
+        else:
+            _dbox(b, f"{tag}_step{r}", (c, (lo + hi) / 2, zf + hz), (0.4, (hi - lo) / 2, hz), colour)
+        n = int((hi - lo) / 0.55)
+        z = zf + 2 * hz
+        for i in range(n):
+            if rng.random() > density:
+                continue
+            u = lo + (i + 0.5) * (hi - lo) / n + rng.uniform(-0.08, 0.08)
+            v = c + out * rng.uniform(-0.05, 0.1)
+            x, y = (u, v) if along == "x" else (v, u)
+            col = CROWD[rng.integers(len(CROWD))]
+            h = rng.uniform(0.9, 1.08)
+            b.add_geom(name=f"decor_{tag}_p{r}_{i}", type=mj.mjtGeom.mjGEOM_CAPSULE, pos=[x, y, z + 0.42 * h],
+                       size=[0.17, 0.17 * h, 0], rgba=[*col, 1], contype=0, conaffinity=0, mass=0)
+            skin = [0.55, 0.42, 0.33, 1] if rng.random() < 0.6 else [0.35, 0.25, 0.2, 1]
+            b.add_geom(name=f"decor_{tag}_h{r}_{i}", type=mj.mjtGeom.mjGEOM_SPHERE, pos=[x, y, z + 0.82 * h],
+                       size=[0.105, 0, 0], rgba=skin, contype=0, conaffinity=0, mass=0)
+
+
+def decor_tt_arena(spec):
+    """Table-tennis hall: the dark blue court barriers around the playing area, an end wall with a lit LED band,
+    tiered stands with spectators behind the far end and both sides, and lamp rigs. Floor level z = -0.76."""
+    rng = np.random.default_rng(2026)
+    _mat(spec, "decor_led", emission=0.45, specular=0.1)
+    _mat(spec, "decor_lamp", emission=1.0)
+    b = _decor_body(spec)
+    zf = -0.76
+    navy = (0.08, 0.13, 0.32, 1)
+    for i, y in enumerate(np.arange(-3.0, 3.01, 1.5)):                      # court barriers (far end)
+        _dbox(b, f"bar_x{i}", (-2.9, y, zf + 0.35), (0.02, 0.74, 0.35), navy)
+    for s in (-1, 1):
+        for i, x in enumerate(np.arange(-2.2, 2.21, 1.5)):                  # court barriers (sides)
+            _dbox(b, f"bar_y{s}_{i}", (x, s * 3.5, zf + 0.35), (0.74, 0.02, 0.35), navy)
+    _dbox(b, "endwall", (-11.5, 0, zf + 3.5), (0.1, 10, 3.5), (0.13, 0.14, 0.18, 1))
+    for i, y in enumerate(np.arange(-8.0, 8.01, 2.0)):                      # LED band, alternating panels
+        col = (0.08, 0.25, 0.6, 1) if i % 2 else (0.65, 0.15, 0.12, 1)
+        _dbox(b, f"led{i}", (-6.35, y, zf + 0.45), (0.03, 0.98, 0.3), col, mat="decor_led")
+    _stand(b, "far", "y", -7.5, 7.5, -6.6, -1, zf, 6, rng)                   # behind the far end
+    for s in (-1, 1):
+        _stand(b, f"side{s}", "x", -6.0, 4.0, s * 6.6, s, zf, 5, rng)
+    for i, y in enumerate((-5.5, 5.5)):                                     # lamp rigs over the side stands
+        _dbox(b, f"truss{i}", (-2.0, y, 5.2), (5.0, 0.06, 0.06), (0.25, 0.25, 0.27, 1))
+        for j, x in enumerate((-6.0, -3.5, -1.0, 1.5)):
+            _dbox(b, f"lamp{i}_{j}", (x, y, 5.1), (0.3, 0.3, 0.05), (1.0, 0.97, 0.9, 1), mat="decor_lamp")
+
+
+def decor_soccer_stadium(spec):
+    """Small stadium: LED advertising boards outside the pitch boards, stands with spectators along the far
+    touchline and behind both goals, floodlight masts at the corners."""
+    rng = np.random.default_rng(2026)
+    _mat(spec, "decor_led", emission=0.45, specular=0.1)
+    _mat(spec, "decor_lamp", emission=1.0)
+    b = _decor_body(spec)
+    for i, x in enumerate(np.arange(-5.0, 5.01, 2.0)):                      # LED boards along the far touchline
+        col = (0.08, 0.25, 0.6, 1) if i % 2 else (0.7, 0.55, 0.08, 1)
+        _dbox(b, f"led_n{i}", (x, 5.2, 0.45), (0.98, 0.04, 0.45), col, mat="decor_led")
+    for s in (-1, 1):
+        for i, y in enumerate((-2.8, 2.8)):
+            _dbox(b, f"led_e{s}{i}", (s * 6.6, y, 0.45), (0.04, 0.98, 0.45), (0.85, 0.2, 0.15, 1), mat="decor_led")
+    _stand(b, "north", "x", -9.0, 9.0, 5.8, 1, 0.0, 6, rng)
+    for s in (-1, 1):
+        _stand(b, f"end{s}", "y", -6.0, 6.0, s * 7.4, s, 0.0, 5, rng)
+    for sx in (-1, 1):                                                     # floodlight masts
+        for sy in (-1, 1):
+            x, y = sx * 11.5, sy * 9.5
+            b.add_geom(name=f"decor_mast{sx}{sy}", type=mj.mjtGeom.mjGEOM_CYLINDER, pos=[x, y, 7.5],
+                       size=[0.18, 7.5, 0], rgba=[0.6, 0.62, 0.65, 1], contype=0, conaffinity=0, mass=0)
+            _dbox(b, f"flood{sx}{sy}", (x - sx * 0.3, y - sy * 0.3, 15.2), (0.9, 0.9, 0.5), (1.0, 0.98, 0.92, 1),
+                  mat="decor_lamp")
+
+
+DECOR = {"tabletennis": {"arena": decor_tt_arena}, "soccer": {"stadium": decor_soccer_stadium}}
+DECOR_LABEL = "re-rendered for presentation"
+
+
+def _half_extent(m, g):
+    t, sz = m.geom_type[g], m.geom_size[g]
+    if t == mj.mjtGeom.mjGEOM_BOX:
+        return sz.copy()
+    if t == mj.mjtGeom.mjGEOM_SPHERE:
+        return np.array([sz[0]] * 3)
+    if t == mj.mjtGeom.mjGEOM_CAPSULE:
+        return np.array([sz[0], sz[0], sz[1] + sz[0]])
+    if t == mj.mjtGeom.mjGEOM_CYLINDER:
+        return np.array([sz[0], sz[0], sz[1]])
+    return np.array([m.geom_rbound[g]] * 3)
+
+
+def decor_ok(m0, m1, sport):
+    """The decor geoms (ids >= m0.ngeom): all on the static 'decor' body (the last body), no contact, no mass, named
+    decor_*, unrotated, and outside the sport's play volume. Every m0 body/geom and all cameras are compared by
+    same_scene."""
+    bad = []
+    bid = mj.mj_name2id(m1, mj.mjtObj.mjOBJ_BODY, "decor")
+    if m1.ngeom > m0.ngeom and (bid < 0 or bid != m1.nbody - 1 or m1.body_weldid[bid] != 0
+                                or np.any(m1.body_pos[bid]) or m1.body_mass[bid] > 0):
+        bad.append("decor body")
+    X, Y, Z = PLAY_AREA[sport]
+    for g in range(m0.ngeom, m1.ngeom):
+        n = mj.mj_id2name(m1, mj.mjtObj.mjOBJ_GEOM, g) or ""
+        if not n.startswith("decor_") or m1.geom_bodyid[g] != bid or m1.geom_contype[g] or m1.geom_conaffinity[g]:
+            bad.append(f"decor geom {n or g}")
+            continue
+        p, h = m1.geom_pos[g], _half_extent(m1, g)
+        if not np.allclose(m1.geom_quat[g], [1, 0, 0, 0]):
+            h = np.array([m1.geom_rbound[g]] * 3)
+        if abs(p[0]) - h[0] < X and abs(p[1]) - h[1] < Y and p[2] - h[2] < Z:
+            bad.append(f"decor geom {n} inside the play volume")
+    return bad
 
 
 # ------------------------------------------------------------------------------------------------ invariants
@@ -286,15 +435,27 @@ SAME = ("nq", "nv", "nbody", "njnt", "ngeom", "nmesh", "ncam", "nmocap",
 TEXTURE_TOL = 0.02     # max |mean colour difference| (0..1 RGB) of a re-textured surface
 
 
-def same_scene(m0, m1):
+PER_BODY, PER_GEOM = ("body_",), ("geom_",)
+
+
+def same_scene(m0, m1, decor=None):
     """The showcase model has the standard model's geometry, colours, kinematics and cameras. Returns a list of
     differences (empty = identical). Colours: every untextured geom is drawn with exactly the same rgba; a textured
-    surface keeps its mean colour within TEXTURE_TOL."""
+    surface keeps its mean colour within TEXTURE_TOL. decor=<sport>: m1 may have extra bodies/geoms after all of m0's
+    (the decor body); m0's bodies and geoms must be unchanged and the extras must pass decor_ok()."""
     bad = []
     for name in SAME:
-        a, b = getattr(m0, name), getattr(m1, name)
-        if np.shape(a) != np.shape(b) or not np.array_equal(np.asarray(a), np.asarray(b)):
+        a, b = np.asarray(getattr(m0, name)), np.asarray(getattr(m1, name))
+        if decor and name in ("nbody", "ngeom"):
+            if int(b) < int(a):
+                bad.append(name)
+            continue
+        if decor and name.startswith(PER_BODY + PER_GEOM):
+            b = b[:len(a)]
+        if np.shape(a) != np.shape(b) or not np.array_equal(a, b):
             bad.append(name)
+    if decor:
+        bad += decor_ok(m0, m1, decor)
     if m0.vis.global_.fovy != m1.vis.global_.fovy:
         bad.append("vis.global.fovy")
     for g in range(min(m0.ngeom, m1.ngeom)):          # the colour a viewer sees of every untextured geom

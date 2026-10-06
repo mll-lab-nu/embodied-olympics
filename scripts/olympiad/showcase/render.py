@@ -127,10 +127,11 @@ def label(im, text, sub=None):
 
 # ------------------------------------------------------------------------------------------------ rendering
 class Look:
-    def __init__(self, sport, simdir, quality, size, ssaa):
+    def __init__(self, sport, simdir, quality, size, ssaa, decor=None):
         self.quality, self.size, self.ssaa = quality, size, ssaa if quality == "showcase" else 1
+        self.decor = decor if quality == "showcase" else None
         rs = (size[0] * self.ssaa, size[1] * self.ssaa)
-        self.m = looks.build(sport, simdir, quality, rs)
+        self.m = looks.build(sport, simdir, quality, rs, decor=self.decor)
         self.d = mj.MjData(self.m)
         self.r = mj.Renderer(self.m, height=rs[1], width=rs[0])
         if quality == "showcase":
@@ -151,7 +152,23 @@ class Look:
             img = np.asarray(Image.fromarray(img).resize(self.size, Image.BOX))
         if self.quality == "showcase":
             img = post(img)
+        if self.decor:
+            img = presentation_label(img)
         return img
+
+
+def presentation_label(img):
+    """Every frame with decor carries this tag (bottom right): the surroundings are not part of the match scene."""
+    im = Image.fromarray(img) if isinstance(img, np.ndarray) else img
+    d = ImageDraw.Draw(im, "RGBA")
+    s = max(12, im.size[1] // 54)
+    f = font(s)
+    t = looks.DECOR_LABEL
+    w = d.textlength(t, font=f)
+    W, H = im.size
+    d.rectangle([W - w - 30, H - s * 2 - 14, W - 12, H - 12], fill=(0, 0, 0, 150))
+    d.text((W - w - 21, H - s * 2 - 14 + s * 0.45), t, font=f, fill=(255, 255, 255, 235))
+    return np.asarray(im) if isinstance(img, np.ndarray) else im
 
 
 def writer(path, fps):
@@ -172,6 +189,8 @@ def main():
     ap.add_argument("--t0", type=float, default=0.0); ap.add_argument("--dur", type=float, default=None)
     ap.add_argument("--stills", default="", help="comma-separated clip times (s) for PNG stills")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--decor", default=None, help="promo-only surroundings outside the play area (looks.DECOR), "
+                    "showcase look only; frames get a 're-rendered for presentation' tag")
     ap.add_argument("--no-video", action="store_true")
     a = ap.parse_args()
     size = tuple(int(x) for x in a.size.split("x"))
@@ -179,15 +198,15 @@ def main():
     q, dt, sport = z["q"], float(z["dt"]), str(z["sport"])
     mocap = z["mocap"] if "mocap" in z else None
     os.makedirs(a.outdir, exist_ok=True)
-    tag = a.tag or sport
+    tag = a.tag or (f"{sport}_{a.decor}" if a.decor else sport)
     qualities = ("standard", "showcase") if a.quality == "both" else (a.quality,)
     t_build = time.time()
-    L = {qq: Look(sport, a.simdir, qq, size, a.ssaa) for qq in qualities}
+    L = {qq: Look(sport, a.simdir, qq, size, a.ssaa, a.decor) for qq in qualities}
     t_build = time.time() - t_build
-    report = dict(sport=sport, size=size, fps=a.fps, ssaa=a.ssaa, build_s=round(t_build, 2),
+    report = dict(sport=sport, decor=a.decor, size=size, fps=a.fps, ssaa=a.ssaa, build_s=round(t_build, 2),
                   gl=os.environ.get("MUJOCO_GL", "?"))
     if "showcase" in L and "standard" in L:
-        diff = looks.same_scene(L["standard"].m, L["showcase"].m)
+        diff = looks.same_scene(L["standard"].m, L["showcase"].m, decor=sport if a.decor else None)
         if diff:
             raise SystemExit(f"showcase scene differs from the standard scene in: {diff}")
         report["same_scene"] = True
@@ -195,7 +214,7 @@ def main():
     else:                                   # still check against a freshly built standard model
         ref = looks.build(sport, a.simdir, "standard", size)
         for qq, lk in L.items():
-            if lk.m is not ref and looks.same_scene(ref, lk.m):
+            if lk.m is not ref and looks.same_scene(ref, lk.m, decor=sport if lk.decor else None):
                 raise SystemExit("showcase scene differs from the standard scene")
         report["same_scene"] = True
     try:

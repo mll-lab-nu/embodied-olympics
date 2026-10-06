@@ -85,6 +85,7 @@ mats = {}
 def material(gd):
     mt, rgba = gd["mat"], gd["rgba"]
     key = (tuple(round(x, 4) for x in rgba), mt["tex"], round(mt["specular"], 3), round(mt["shininess"], 3),
+           round(mt.get("emission", 0), 3),
            round(mt["reflectance"], 3), tuple(mt["texrepeat"]))
     if key in mats:
         return mats[key]
@@ -94,6 +95,9 @@ def material(gd):
     b.inputs["Base Color"].default_value = lin(rgba) + [1]
     b.inputs["Roughness"].default_value = max(0.08, 0.85 - 0.75 * mt["shininess"] - 0.6 * mt["reflectance"])
     b.inputs["Specular IOR Level"].default_value = min(1.0, 0.25 + 0.6 * mt["specular"])
+    if mt.get("emission", 0) > 0:                          # LED boards, lamps (decor)
+        b.inputs["Emission Color"].default_value = lin(rgba) + [1]
+        b.inputs["Emission Strength"].default_value = 4.0 * mt["emission"]
     if rgba[3] < 0.999:
         b.inputs["Alpha"].default_value = rgba[3]
         m.blend_method = "BLEND"

@@ -104,13 +104,14 @@ def main():
     ap.add_argument("--fps", type=float, default=50.0); ap.add_argument("--slow", type=float, default=1.0)
     ap.add_argument("--t0", type=float, default=0.0); ap.add_argument("--dur", type=float, default=None)
     ap.add_argument("--every", type=int, default=1, help="keep every n-th video frame (previews)")
+    ap.add_argument("--decor", default=None, help="promo-only surroundings (looks.DECOR), see render.py")
     a = ap.parse_args()
     z = np.load(a.frames)
     q, dt, sport = z["q"], float(z["dt"]), str(z["sport"])
     mocap = z["mocap"] if "mocap" in z else None
     std = looks.build(sport, a.simdir, "standard", (1920, 1080))
-    m = looks.build(sport, a.simdir, "showcase", (1920, 1080))
-    if looks.same_scene(std, m):
+    m = looks.build(sport, a.simdir, "showcase", (1920, 1080), decor=a.decor)
+    if looks.same_scene(std, m, decor=sport if a.decor else None):
         raise SystemExit("showcase scene differs from the standard scene")
     d = mj.MjData(m)
     os.makedirs(a.outdir, exist_ok=True)
@@ -128,9 +129,10 @@ def main():
         v, f, shade = gm
         meshes[f"v{g}"], meshes[f"f{g}"] = v.astype(np.float32), f.astype(np.int32)
         mid = int(m.geom_matid[g])
-        mat = dict(specular=0.5, shininess=0.5, reflectance=0.0, tex=None, texrepeat=[1, 1])
+        mat = dict(specular=0.5, shininess=0.5, reflectance=0.0, emission=0.0, tex=None, texrepeat=[1, 1])
         if mid >= 0:
             mat.update(specular=float(m.mat_specular[mid]), shininess=float(m.mat_shininess[mid]),
+                       emission=float(m.mat_emission[mid]),
                        reflectance=float(m.mat_reflectance[mid]), texrepeat=[float(x) for x in m.mat_texrepeat[mid]])
             tid = int(m.mat_texid[mid, mj.mjtTextureRole.mjTEXROLE_RGB])
             if tid >= 0 and m.tex_type[tid] == mj.mjtTexture.mjTEXTURE_2D:
@@ -180,7 +182,7 @@ def main():
             px = m.tex_data[m.tex_adr[t]:m.tex_adr[t] + h * w * c].reshape(-1, w, c)
             sky = dict(top=(px[:h // 6].reshape(-1, c)[:, :3].mean(0) / 255).tolist(),
                        horizon=(px[h * 5 // 6 - h // 12: h * 5 // 6].reshape(-1, c)[:, :3].mean(0) / 255).tolist())
-    json.dump(dict(sport=sport, fps=a.fps / a.every, fovy=float(m.vis.global_.fovy), geoms=geoms, lights=lights,
+    json.dump(dict(sport=sport, decor=a.decor, fps=a.fps / a.every, fovy=float(m.vis.global_.fovy), geoms=geoms, lights=lights,
                    headlight=dict(ambient=[float(x) for x in m.vis.headlight.ambient],
                                   diffuse=[float(x) for x in m.vis.headlight.diffuse]),
                    sky=sky, cameras=cams, steps=[int(x) for x in idx]),
