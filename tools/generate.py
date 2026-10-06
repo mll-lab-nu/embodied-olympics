@@ -67,12 +67,18 @@ def shortcuts_of(d, t) -> dict:
     return d.get("actions", {}).get("cli", {}).get(t.get("action_level", "high"), {})
 
 
+def solo_seat(d, fmt) -> bool:
+    """One seat in the format (alone or against a scripted opponent): decided by the seats, not by the format's name,
+    so a single-player format may keep a legacy task name such as `match`."""
+    return len(d["formats"][fmt]["seats"]) == 1
+
+
 def rules_text(d, fmt) -> str:
     sp, f = d.get("spec", {}), d["formats"][fmt]
     lines = [f"- {d['sport']['summary']}."]
     for k, v in sp.items():
         lines.append(f"- `{k}`: {json.dumps(v) if not isinstance(v, str) else v}")
-    if fmt == "single" and not f.get("opponent", False):
+    if solo_seat(d, fmt) and not f.get("opponent", False):
         line = f.get("success", {})
         lines.append(f"- You play alone: success = a valid, complete match with a score of at least "
                      f"{line.get('score_at_least', line.get('score_at_most'))}.")
@@ -90,7 +96,9 @@ def instruction(d, t, tid) -> str:
     cli = shortcuts_of(d, t)
     shortcuts = "\n".join(f"| `game {k} {' '.join(x.upper() for x in v)}` | `POST /act {{\"type\":\"{k}\", ...}}` | "
                           f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
-    vs = "against an opponent model in the same world (seat `A` or `B`)" if fmt != "single" else "alone"
+    f = d["formats"][fmt]
+    vs = ("against an opponent model in the same world (seat `A` or `B`)" if not solo_seat(d, fmt) else
+          "against a scripted opponent (you are seat `A`)" if f.get("opponent", False) else "alone")
     timing = (f"Nothing moves while you think: the world waits for the player whose turn it is. Each player has a "
               f"chess clock of {clock // 60} minutes of real time, running only on its own turn (thinking, tool "
               f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
@@ -175,7 +183,7 @@ Deviations from the rulebook:
 {devs}
 
 ## Difficulty
-Set at run time: the seed (`RO_SEED`; it places the world and draws the execution scatter){' and the first player (`FIRST_PLAYER`; play both orders)' if t['format'] != 'single' else ''}.
+Set at run time: the seed (`RO_SEED`; it places the world and draws the execution scatter){' and the first player (`FIRST_PLAYER`; play both orders)' if not solo_seat(d, t['format']) else ''}.
 
 ## Reference solution
 `solution/solve.sh` runs the sport's reference player (`solution/{d.get('players', {}).get('module', 'builtin_players')}.py`) through the core's client
