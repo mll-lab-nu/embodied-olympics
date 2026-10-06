@@ -32,7 +32,7 @@ exhibition sport it replaces (docs/capabilities_zh.md §7).
 **Capability declaration** (docs/capabilities_zh.md, v3): `sport.toml [capabilities]` gives seven values, each 2
 (primary), 1 (secondary) or 0 (none), in this order: `a1` 3D 空间理解, `a2` 物理动力学理解, `a3` 具身与执行, `a4` 时间与延迟
 (real-time sports only: a turn-based sport declares 0, and tools/check requires it), `b1` 规则, `b2` 策略与读对手,
-`b3` 团队协作; and `physics`, the physics types tested, from the fixed vocabulary `ballistics_wind` (弹道与风),
+`b3` 团队协作; and `physics`, the physics types tested, from the fixed vocabulary `ballistics` (弹道), `wind` (风),
 `spin_bounce` (旋转与弹跳), `drag` (空气阻力), `friction_rolling` (摩擦与滚动), `collision` (碰撞), `inertia_latency` (惯性与延迟),
 `locomotion` (行走与移动), `contact` (接触); the Chinese names of docs/capabilities_zh.md map onto it as in
 `tools/capabilities.py` (`PHYSICS_ZH`). C1 实时编程 and C2 在比赛中学习 apply to every sport and are not declared. The
@@ -73,7 +73,8 @@ matrix (JSON) the site uses.
 5. **Check**: `PYTHON=python3.11 tools/check <sport>` runs (1) the `sport.toml` contract, (2) the generic tests in the
    sport's image, (3) the golden replays in a fresh process, (4) the fairness check (built-in players, both first
    orders: the first-mover and the seat advantage with their 95% confidence intervals; it fails only if an interval
-   lies entirely beyond ±5 percentage points and warns if an interval is wider than ±5 pp, i.e. too few matches; N is
+   lies entirely beyond ±5 percentage points; an interval wider than ±5 pp (too few matches) also fails for a turn-based
+   sport and only warns for a realtime one; N is
    reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
    every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass.
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
