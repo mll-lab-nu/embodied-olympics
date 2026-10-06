@@ -41,11 +41,14 @@ mkdir -p jobs
 # default and Fable on the first (the second account has no Fable allowance).
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
+# Direct (no-code) play (docs/benchmarks/roboolympics-modes.md): Claude Code may only run `game ...` and open images;
+# anything else is denied by the harness (dontAsk) and, if it got through, forfeited by the verifier's audit.
+direct_kwargs() { case $task in *-direct-*|*-direct-lowlevel-*) echo "--seat-kwarg $1:permission_mode=dontAsk --seat-kwarg $1:allowed_tools=Bash(game:*),Read,TodoWrite";; esac; }
 claude() {   # claude <model> <account 1|2>: account 2 runs from .env.acct2 (.env with CLAUDE_CODE_OAUTH_TOKEN_2's token)
   envf=.env; [ "$2" = 2 ] && envf=.env.acct2
   RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
     --seat A=harbor_agents.claude_think:ClaudeThink@anthropic/$1 --seat-kwarg A:version=2.1.284 \
-    --seat-kwarg A:disallowed_tools=WebSearch,WebFetch \
+    --seat-kwarg A:disallowed_tools=WebSearch,WebFetch $(direct_kwargs A) \
     --env-file $envf -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 codex() {   # codex <route azure|openrouter> <openrouter-style model>

@@ -11,7 +11,7 @@ keywords = [ "robotics", "sports", "program-play", "vision", "physics", "harbor"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-standard"
-digest = "sha256:aa2db228b154beaec085b1c3486c191422b2c6e896f865ccde81119e5d0333ef"
+digest = "sha256:bb82c914c14f34dcdad3e8ba5cb3e07b29885d2b78d46a1a3449fd3ad50a3114"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-standard"
@@ -168,4 +168,12 @@ digest = "sha256:a32b7f83e3d7eda70e66f576785f6f750f89d81bc411676d4e5c02cdc822386
 [[tasks]]
 name = "robot-coding-bench/fencing-duel-wallclock-program-standard"
 digest = "sha256:e1c92559d5b1754d74ed610e92e0b1351a669ced35c8f18cb12f063e4d88ba52"
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis-duel-wallclock-program-lowlevel-standard"
+digest = "sha256:e5a1cefc5e741b2ff47435e9e8bbb1f7bc83d8c5c4d5cab9000f182e6f8b741c"
+
+[[tasks]]
+name = "robot-coding-bench/tabletennis-duel-wallclock-direct-standard"
+digest = "sha256:535be9af473fd7c76da4054170bca5e36cfb231ea3691a0d616650f024b5893a"
 
