@@ -10,7 +10,7 @@ Build the two viewer-only images (NVIDIA Container Toolkit must expose graphics 
 ```sh
 docker build -f scripts/olympiad/broadcast/Dockerfile.egl -t eai-broadcast-egl:0.1.0 .
 docker build -f scripts/olympiad/broadcast/Dockerfile.egl \
-  --build-arg BASE_IMAGE=ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad-soccer:0.1.0 \
+  --build-arg BASE_IMAGE=ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0 \
   -t eai-broadcast-soccer-egl:0.1.0 .
 BROADCAST_RENDERER=egl BROADCAST_GPU=0 BROADCAST_QUALITY=1080p BROADCAST_FPS=30 \
   python3 scripts/olympiad/broadcast.py --port 8048
