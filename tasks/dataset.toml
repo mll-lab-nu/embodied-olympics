@@ -11,11 +11,11 @@ keywords = [ "robotics", "sports", "program-play", "vision", "physics", "harbor"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-standard"
-digest = "sha256:34cf1914524a23d240d603eb9f27a32fd6086ad6a9cd13a7914bec6115fff414"
+digest = "sha256:3411ca5681c1ae7ee71e51f1d3b1edc59920cd6db7b2b7c2cc3b77e25afc04f6"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-standard"
-digest = "sha256:706b9368a922b1e92b684f1810f8da7d1e1366d0b0e088f94e66efe265bb2b06"
+digest = "sha256:de8485fce08b9e7c75e45566504f64697d0e698a2273d7ec914786eadd05ecc6"
 
 [[tasks]]
 name = "robot-coding-bench/archery-duel-program-standard"
@@ -151,11 +151,11 @@ digest = "sha256:98e525136f149a19c61a25d663b9c66caa4bcb56c15c95a0f1146f3ab23fdcb
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-lowlevel-standard"
-digest = "sha256:1cde7261e0b134667644cb99df5fde602bcad6ce3fa9e3067f799eda8f946daf"
+digest = "sha256:69ffec3019b8b2786d4d9f7eb64d0c5bedcfcd6a1a418011833f0b94b1c4440c"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-direct-standard"
-digest = "sha256:25336220199822ffadf417cb766a133926f3ba1b554bc3816e94ea28e4cf8c13"
+digest = "sha256:f2051ca280a783321ca01203c6dec597c78780c6ae10e0605cc2cf844813170a"
 
 [[tasks]]
 name = "robot-coding-bench/fencing-bout-wallclock-program-standard"
@@ -167,11 +167,11 @@ digest = "sha256:43ba978bda7fa3307c20a3ea51072fc0dd4e623bc7440a85b5a16baf7bc8fa2
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:c4732a108b1ae2a23634d02fa387884aaf24b931a709eea4f9e4879bff912c32"
+digest = "sha256:8591c5bed19439dd3f9594c55c51dc18386c394fa4a44ac2feb852ef6cefe82e"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-direct-standard"
-digest = "sha256:ace604f6c80b65b0447eb778ccb3e2bf069ee3601c5e7f8d555f21831d3cf559"
+digest = "sha256:15a3eaa87a1d4d496ab4b7183910502415088a732baf0d9954033c36db324bb6"
 
 [[tasks]]
 name = "robot-coding-bench/bowling-program-standard"
