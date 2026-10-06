@@ -89,7 +89,7 @@ check = ["random"]                    # policies for the generic tests
 
 [fairness]
 policy = "reference"
-matches_per_order = 100
+matches_per_order = 400                # N = 800: 95% CI about +-3.5 pp (fail: CI beyond +-5 pp; warn: wider)
 max_advantage_pp = 5
 mirror = "exact"                      # exact: swapping seats and first order swaps the result exactly
 
@@ -112,3 +112,16 @@ action_level = "low"
 [[tasks]]
 format = "duel"
 action_level = "low"
+
+[broadcast]                           # spectators: the broadcast log every action, the replay video's camera
+camera = { name = "broadcast", pos = [3.2, -3.2, 2.2], lookat = [5.0, 0.0, 0.0], fovy_deg = 40, width = 640, height = 360 }
+
+[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+a1 = 2                                # 3D: the target and the balls only from the camera images
+a2 = 1                                # flight and rolling (one fixed physics)
+a3 = 1                                # execution under scatter
+a4 = 0                                # turn-based: no time pressure
+b1 = 1                                # the tiebreak chain
+b2 = 0
+b3 = 0
+physics = ["ballistics_wind", "friction_rolling"]

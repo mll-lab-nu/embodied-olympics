@@ -154,6 +154,8 @@ class TurnService(Service):
         self.ep.write("start", seat=seat)
         if all(s.joined for s in self.seats.values()):
             self.phase, self.start_deadline = "play", None
+            self.bc.event("run")
+            self.bc.frame(force=True)
             self.set_turn(self.m.to_move())
         else:
             self.start_deadline = time.time() + float(os.environ.get("START_TIMEOUT_S", "1800"))
@@ -197,6 +199,8 @@ class TurnService(Service):
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
                       clock_used_s=round(st.clock_used(), 1))
         info = {**(self.m.apply(seat, low) or {}), **info}
+        self.bc.frame(force=True)
+        self.bc.event("action", seat=seat, scores=self.m.scores())
         if self.m.phase().state == FINISHED:
             self.end("match_over")
         else:

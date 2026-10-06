@@ -5,6 +5,7 @@ what the golden replay and the checks run:
   <sim>/core/          the match core (one copy)
   <sim>/renderers/     the renderer plugins (the players' images)
   <sim>/metering/      think_proxy.py of players/metering (byte-identical; the core's launcher runs one per seat)
+  <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
   <sim>/sport/         the sport: sports/<sport>/ without tests/ and golden/ (status "sport"), or the legacy
                        simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
 """
@@ -45,6 +46,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
         "__pycache__", "*.pyc", "test_*.py", "README.md"))
     (out / "metering").mkdir()
     shutil.copy2(REPO / "players" / "metering" / "think_proxy.py", out / "metering" / "think_proxy.py")
+    (out / "spectator").mkdir()
+    shutil.copy2(REPO / "scripts" / "olympiad" / "broadcast" / "broadcast_log.py", out / "spectator" / "broadcast_log.py")
     d, src = decl(sport), SPORTS / sport
     dst = out / "sport"
     if d["sport"].get("status") == "wrapper":

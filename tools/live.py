@@ -40,6 +40,7 @@ for p in $pids; do wait $p; done
 [ -n "$SEATS_ORACLE" ] || sleep ${NOP_WAIT_S:-5}
 kill -USR1 $(cat /data/server.pid)
 for i in $(seq 1 900); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
+[ "$RCB_RENDER_VIDEO" = 1 ] && for i in $(seq 1 300); do [ -f /data/video.json ] && break; sleep 1; done
 kill $LP 2>/dev/null; sleep 1
 mkdir -p /data/verifier
 cd /tests && RCB_DATA=/data RCB_LOG=/data/verifier python3 /tests/grade.py > /data/grade.log 2>&1
@@ -73,7 +74,8 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     over = {**{f"PLAYER_MODE_{s}": "oracle" for s in seats}, **over}
     env = {k: resolve(v, over) for k, v in generate.sim_env(d, t).items()}
     env.update({k: v for k, v in over.items() if not k.startswith("PLAYER_MODE_")})
-    env.update({"RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0", "HOME": "/tmp", "SEAT_HOSTS": "",   # localhost seats
+    env.update({"RCB_RENDER_VIDEO": over.get("RCB_RENDER_VIDEO", "0"), "RCB_BROADCAST": over.get("RCB_BROADCAST", "0"),
+                "HOME": "/tmp", "SEAT_HOSTS": "",   # localhost seats
                 "SEATS_ORACLE": " ".join(s for s, p in zip(seats, players) if p == "oracle")})
     if all(p == "nop" for p in players):
         env.setdefault("START_TIMEOUT_S", "20")

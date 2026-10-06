@@ -18,12 +18,19 @@ from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields
 from .outcome import decide
 from .seats import Seat, validity_fields
+from .spectator import Broadcast
 from .sport import MatchBase
 from .workers import ProcessWorker
 
 ROOT = Path(__file__).resolve().parent
 FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned")
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
+# final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
+# every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
+# field has that name, and "score" is the by-side score unless the sport sets its own. A migrating sport keeps its
+# legacy field names in final_fields(); a reader that needs a sport field whose name a core field took (e.g. a
+# legacy "scores" table) reads sport_fields first (live_board does).
+COMPAT = "v0.1-toplevel-aliases"
 
 
 def own_hook(obj, name) -> bool:
@@ -86,6 +93,8 @@ class Service:
             for s in cfg.seats:
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
                 self.workers[kind, s] = ProcessWorker(plugin, k, s, cfg.to_json())
+        self.video_info: dict = {}
+        self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
 
     def extra_source_dirs(self):
         """The renderer code is part of the match only when it draws the players' images."""
@@ -173,6 +182,8 @@ class Service:
             self.on_end()
             self.phase, self.reason, self.finalizing = "over", reason, True
             self.ep.write("end", k=self.m.k, reason=reason)
+            self.bc.frame(force=True)
+            self.bc.event("end", reason=reason)
             self.cond.notify_all()
         threading.Thread(target=self.finalize, daemon=True).start()
 
@@ -193,6 +204,16 @@ class Service:
             self.cond.notify_all()
         for w in self.workers.values():
             w.close()
+        if os.environ.get("RCB_RENDER_VIDEO", "0") == "1":      # after graded-ready: spectators only, never an error
+            try:
+                subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
+                               timeout=float(os.environ.get("RCB_VIDEO_TIMEOUT_S", "300")), cwd=ROOT.parent,
+                               stdout=subprocess.DEVNULL)
+                self.video_info = json.loads((self.data / "video.json").read_text())
+            except Exception as exc:  # noqa: BLE001
+                self.video_info = {"video": False, "why": str(exc)[:200]}
+            with self.cond:
+                self.write_final()
 
     def outcome(self):
         return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired)
@@ -229,8 +250,13 @@ class Service:
                      "technical_failure": not valid, "errors": self.errors, "seats": seats,
                      "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
                      "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
-                     "video": False, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
+                     "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                      "sport_fields": sport}
+            compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
+            if "score" not in final and "score" not in compat:
+                compat["score"] = final["scores"]
+            final.update(compat)
+            final["compat"] = {"schema": COMPAT, "lifted": sorted(compat)}
             tmp = self.data / "final.json.tmp"
             tmp.write_text(json.dumps(final, default=float))
             tmp.replace(self.data / "final.json")

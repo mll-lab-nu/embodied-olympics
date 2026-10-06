@@ -219,6 +219,18 @@ def test_grading_success_rules():
     assert grade(opp, dict(rc, winner="A"), contract, lambda d: {})["success"] == 1
 
 
+def test_launch_seat_env_second_account_and_route():
+    from core.launch import PROXY, seat_env
+    env = {"KEY_ACCOUNT": "t1", "KEY_ACCOUNT_2": "t2", "THINK_OPENAI_ROUTE": "openrouter",
+           "RO_SEAT_SELECT_A": "KEY_ACCOUNT=KEY_ACCOUNT_2", "RO_SEAT_SELECT_B": "",
+           "RO_SEAT_ENV_THINK_OPENAI_ROUTE_B": "azure", "RO_SEAT_ENV_THINK_OPENAI_ROUTE_A": ""}
+    a, b = seat_env("A", env, ["A", "B"]), seat_env("B", env, ["A", "B"])
+    assert a["KEY_ACCOUNT"] == "t2" and b["KEY_ACCOUNT"] == "t1"
+    assert a["THINK_OPENAI_ROUTE"] == "openrouter" and b["THINK_OPENAI_ROUTE"] == "azure"
+    assert a["THINK_USAGE_FILE"].endswith("think_usage_A.json") and a["THINK_CLIENT_HOST"] == "seat_a"
+    assert PROXY.parts[-2:] == ("metering", "think_proxy.py")     # where tools/sportlib.py puts the proxy
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

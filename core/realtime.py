@@ -277,6 +277,7 @@ class RealtimeService(Service):
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
+                            self.bc.event("run")
                             self.cond.notify_all()
                         elif self.ready_deadline and now > self.ready_deadline:
                             self.timeout()
@@ -295,6 +296,7 @@ class RealtimeService(Service):
                         continue
                     self.apply_pending()
                     self.m.step()
+                    self.bc.frame(force=self.m.phase().state != "playing")
                     self.run_steps += 1
                     self.lates.append(max(0.0, time.monotonic() - due))
                     ph = self.m.phase()
@@ -304,6 +306,7 @@ class RealtimeService(Service):
                         self.pending.clear()
                         self.scheduled.clear()
                         self.ep.write("unit_over", k=self.m.k, unit=self.m.unit(), reason=ph.reason)
+                        self.bc.event("unit_over", unit=self.m.unit(), reason=ph.reason, scores=self.m.scores())
                         if ph.state == FINISHED:
                             self.end("match_over")
                         else:

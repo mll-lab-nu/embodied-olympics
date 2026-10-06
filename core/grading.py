@@ -84,7 +84,7 @@ def grade(d, r, contract, evaluate, audits=None):
     out = dict(success=int(success), valid_trial=int(valid), technical_failure=int(not valid), grader_error=0,
                missing_log=0, deterministic=int(replay), match_over=int(d.get("reason") == "match_over"),
                seed=int(d.get("seed") or 0), official_config=int(official(d, contract)),
-               video_rendered=int(bool(d.get("video"))), direct_play=int(direct),
+               video_rendered=int(bool(d.get("video")) or (DATA / "replay.mp4").exists()), direct_play=int(direct),
                lowlevel_actions=int(d.get("action_level") == "low"), solo=int(solo))
     ranking = d.get("ranking") or []
     for s in seats:

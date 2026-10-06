@@ -82,7 +82,9 @@ def _dispatch(match, row, forfeits, retired):
         retired.append(row["side"])
 
 
-def replay(sport, rows: list[dict]) -> dict:
+def replay(sport, rows: list[dict], observer=None) -> dict:
+    """observer(match): called with the initial state, after every turn-protocol row and after every realtime step
+    (spectator video; it must not change the match)."""
     head = next(r for r in rows if r["ev"] == "header")
     cfg = MatchConfig.from_json(head["cfg"])
     match = sport.build(cfg)
@@ -90,9 +92,13 @@ def replay(sport, rows: list[dict]) -> dict:
     end = next((r for r in rep if r["ev"] == "end"), None)
     forfeits: list[dict] = []
     retired: list[str] = []
+    seen = observer or (lambda m: None)
+    seen(match)
     if sport.protocol == "turn":
         for r in rep:
             _dispatch(match, r, forfeits, retired)
+            if r["ev"] == "cmd":
+                seen(match)
     else:
         at: dict[int, list] = {}
         for r in rep:
@@ -104,6 +110,7 @@ def replay(sport, rows: list[dict]) -> dict:
             if match.phase().state == FINISHED or match.k >= k_end:
                 break
             match.step()
+            seen(match)
         if at:
             raise ValueError(f"rows after the end of the match at steps {sorted(at)[:5]}")
     fo = forfeits[0] if forfeits else None
