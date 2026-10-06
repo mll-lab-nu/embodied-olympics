@@ -159,11 +159,11 @@ digest = "sha256:a0e8ce031a04f204635c89041a2e2757a2a63e5cea4385201353a083b87b179
 
 [[tasks]]
 name = "robot-coding-bench/fencing-bout-wallclock-program-standard"
-digest = "sha256:35a9e84a7eca5c42f2b66d622ff96a50aacafe4a5db82d8335400ff6627faea0"
+digest = "sha256:9cd5729ddc28858ee231261cda37bbf2239a0086e75efcc21613c02850e2ea85"
 
 [[tasks]]
 name = "robot-coding-bench/fencing-duel-wallclock-program-standard"
-digest = "sha256:c31d08a84dcc9ce3c575a58d369a517c2059b33f878f5c64a0c1588713ecd625"
+digest = "sha256:91765e44ca054e44465a76759f23e3d9092699bd9a4aeb73d073acdd7e51e403"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-lowlevel-standard"
