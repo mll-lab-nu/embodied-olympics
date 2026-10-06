@@ -124,4 +124,4 @@ a4 = 0                                # turn-based: no time pressure
 b1 = 1                                # the tiebreak chain
 b2 = 0
 b3 = 0
-physics = ["ballistics_wind", "friction_rolling"]
+physics = ["ballistics", "friction_rolling"]

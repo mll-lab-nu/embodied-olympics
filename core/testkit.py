@@ -280,7 +280,8 @@ def advantage(wins: int, games: int, fair: float, lim: float) -> dict:
 def fairness(plugin, matches=None):
     """Built-in players on every seat, both first orders, N seeds each: the advantage of the side that starts and of the
     first seat, each with its 95% confidence interval (advantage()); the seeds are fixed, so the check is
-    reproducible."""
+    reproducible. Turn-based sports (cheap to play) must also play enough matches: an interval wider than +-lim FAILS
+    there; realtime sports only WARN (decided 2026-10-06). An explicit `matches` (tools/check --quick) only warns."""
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     fc = decl.get("fairness") or {}
     pol, lim = fc.get("policy", "reference"), fc.get("max_advantage_pp", 5)
@@ -306,14 +307,18 @@ def fairness(plugin, matches=None):
         verdicts = {}
         for what, wins in (("first_side", first_wins), ("seat_" + seats[0], seat_wins)):
             verdicts[what] = advantage(wins, games, 1.0 / k, lim)
-        fail = any(v["fail"] for v in verdicts.values())
-        warn = any(v["wide"] for v in verdicts.values())
+        wide = any(v["wide"] for v in verdicts.values())
+        strict = sport.protocol == "turn" and matches is None
+        fail = any(v["fail"] for v in verdicts.values()) or (strict and wide)
+        warn = wide and not strict
         r = row(f"fairness:{fmt}", not fail, {"policy": pol, "N": games, "per_order": n, "max_pp": lim,
                                              **{w: {x: v[x] for x in ("advantage_pp", "ci95_pp")}
                                                 for w, v in verdicts.items()}})
         r["warn"] = warn and not fail
         if r["warn"]:
             r["detail"] += f" -- WARN: the 95% CI is wider than +-{lim} pp; play more matches ([fairness] matches_per_order)"
+        if strict and wide and not any(v["fail"] for v in verdicts.values()):
+            r["detail"] += f" -- FAIL: turn-based sport, the 95% CI is wider than +-{lim} pp; raise [fairness] matches_per_order"
         out.append(r)
     return out or [row("fairness", True, "no format with two or more sides")]
 

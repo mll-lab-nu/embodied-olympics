@@ -30,14 +30,14 @@ CAPABILITIES = {"a1": "3D 空间理解", "a2": "物理动力学理解", "a3": "�
 # C: the coding-agent abilities every sport tests; never declared per sport (docs/capabilities_zh.md v3)
 GLOBAL = {"c1": "实时编程", "c2": "在比赛中学习"}
 LEVELS = {2: "primary", 1: "secondary", 0: "none"}
-PHYSICS = ("ballistics_wind", "spin_bounce", "drag", "friction_rolling", "collision", "inertia_latency", "locomotion",
+PHYSICS = ("ballistics", "wind", "spin_bounce", "drag", "friction_rolling", "collision", "inertia_latency", "locomotion",
            "contact")
 # the vocabulary's Chinese names (docs/framework_zh.md §8 "考的物理")
-PHYSICS_NAMES_ZH = {"ballistics_wind": "弹道与风", "spin_bounce": "旋转与弹跳", "drag": "空气阻力",
+PHYSICS_NAMES_ZH = {"ballistics": "弹道", "wind": "风", "spin_bounce": "旋转与弹跳", "drag": "空气阻力",
                     "friction_rolling": "摩擦与滚动", "collision": "碰撞", "inertia_latency": "惯性与延迟",
                     "locomotion": "行走与移动", "contact": "接触"}
 # the "考的物理" names of docs/capabilities_zh.md §6 -> PHYSICS (names that are perception, not physics, map to none)
-PHYSICS_ZH = {"弹道": "ballistics_wind", "风": "ballistics_wind", "抛物线": "ballistics_wind", "投篮": "ballistics_wind",
+PHYSICS_ZH = {"弹道": "ballistics", "风": "wind", "抛物线": "ballistics", "投篮": "ballistics",
               "旋转": "spin_bounce", "弹跳": "spin_bounce", "弯曲球路": "spin_bounce",
               "高阻力飞行": "drag", "气动": "drag",
               "摩擦": "friction_rolling", "滚动摩擦": "friction_rolling", "坡面": "friction_rolling",
