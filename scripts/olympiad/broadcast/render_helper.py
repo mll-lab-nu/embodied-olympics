@@ -1,12 +1,14 @@
-"""Broadcast render helper: runs in a helper container from the eai-olympiad image (MuJoCo + OSMesa, CPU only), started
+"""Broadcast render helper: runs in a helper container from the eai-olympiad image (MuJoCo + OSMesa CPU or NVIDIA EGL), started
 and fed by scripts/olympiad/broadcast.py over stdin/stdout (length-prefixed pickles). It never talks to a match: it gets
 the copied sim directory of a match (scene files) and the broadcast-log frames the host read from the sim's
 /data/broadcast.jsonl, rebuilds the MuJoCo state (qpos + mj_forward) and draws the broadcast camera.
 
 Requests (tuples) and replies:
-  ("scene", key, simdir, sport, mode)                      -> ("ok", info)    load a match's scene
+  ("scene", key, simdir, sport, mode[, opts])              -> ("ok", info)    load a match's scene (opts: e.g. {"seed": 1})
   ("frame", key, rec_a, rec_b, alpha, overlay, (w, h), cam) -> ("ok", jpeg)    one live frame, rec_a..rec_b interpolated
   ("clip", key, [rec...], overlay, (w, h), fps, cam)        -> ("ok", mp4)     a replay clip, one record per video frame
+An overlay with "program": True gets the program feed's graphics (program_gfx.py) instead of the plain ones; its "cam"
+may be a free camera (lookat, distance, azimuth, elevation) and "blank": True skips the scene (stinger fully closed).
 """
 from __future__ import annotations
 
@@ -23,6 +25,7 @@ import numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import adapters  # noqa: E402
+import program_gfx  # noqa: E402
 
 import mujoco as mj  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
@@ -81,8 +84,8 @@ def mix(ra, rb, alpha):
 
 
 class Scene:
-    def __init__(self, simdir, sport, mode):
-        self.ad = adapters.get(sport, mode, simdir)
+    def __init__(self, simdir, sport, mode, opts=None):
+        self.ad = adapters.get(sport, mode, simdir, **(opts or {}))
         self.m = self.ad.m
         self.renderers = {}
         self.sport, self.mode = sport, mode
@@ -91,17 +94,24 @@ class Scene:
         if size not in self.renderers:
             for r in self.renderers.values():
                 r.close()
+            self.m.vis.global_.offwidth = max(self.m.vis.global_.offwidth, size[0])
+            self.m.vis.global_.offheight = max(self.m.vis.global_.offheight, size[1])
             self.renderers = {size: mj.Renderer(self.m, height=size[1], width=size[0])}
         return self.renderers[size]
 
     def draw(self, rec, size, cam_name, overlay):
+        if overlay.get("blank"):                       # program feed: the stinger fully covers the frame
+            return program_gfx.decorate_program(program_gfx.blank(size), overlay)
         self.ad.set_state(rec)
         r = self.renderer(size)
         r.update_scene(self.ad.d, camera=self.ad.camera(overlay.get("cam") or cam_name))
         self.ad.extras(r.scene, rec)
         self.ad.ball(r.scene, rec, overlay.get("trail") or [], overlay.get("halo"))
         im = Image.fromarray(r.render())
-        decorate(im, overlay)
+        if overlay.get("program"):
+            program_gfx.decorate_program(im, overlay)
+        else:
+            decorate(im, overlay)
         return im
 
     def frame(self, ra, rb, alpha, overlay, size, cam):
@@ -158,9 +168,9 @@ def decorate(im, ov):
                 stroke_width=2, stroke_fill=(0, 0, 0, 200))
 
 
-def jpeg(im, q=80):
+def jpeg(im, q=90):
     b = io.BytesIO()
-    im.save(b, "JPEG", quality=q)
+    im.save(b, "JPEG", quality=q, subsampling=0)
     return b.getvalue()
 
 
@@ -170,7 +180,7 @@ def clip(sc, recs, overlays, size, fps, cam):
     os.close(fd)
     try:
         w = imageio.get_writer(path, fps=fps, codec="libx264", macro_block_size=2, quality=None,
-                               ffmpeg_params=["-preset", "veryfast", "-crf", "26", "-pix_fmt", "yuv420p",
+                               ffmpeg_params=["-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                                               "-movflags", "+faststart", "-threads", "1"])
         for r, ov in zip(recs, overlays):
             w.append_data(np.asarray(sc.draw(r, size, cam, ov)))
@@ -197,8 +207,8 @@ def main():
         try:
             op = req[0]
             if op == "scene":
-                _, key, simdir, sport, mode = req
-                scenes[key] = Scene(simdir, sport, mode)
+                _, key, simdir, sport, mode, *opts = req
+                scenes[key] = Scene(simdir, sport, mode, opts[0] if opts else None)
                 out = {"nq": int(scenes[key].m.nq), "cams": list(scenes[key].ad.CAMS)}
             elif op == "drop":
                 scenes.pop(req[1], None)

@@ -15,6 +15,7 @@ import sys
 
 import numpy as np
 import mujoco as mj
+import audience
 
 
 def cam(lookat, dist, az, el):
@@ -51,16 +52,45 @@ class Adapter:
     QUATS = ()                # qpos slices holding a free joint's quaternion (renormalized after interpolation)
     BALL = None               # how to find the ball in a record: ("q", a, b) = q[a:b], or (key,) = record[key]
     HALO = 0.045              # radius of the halo drawn around the ball (a small ball is hard to follow on screen)
+    EQUIPMENT_GEOMS = ()      # only these sporting surfaces receive seat colors; preserve robot materials
 
     def __init__(self, simdir):
         self.cams = {}
         self.m = self.model(simdir)
         self.d = mj.MjData(self.m)
+        self.player_roots = {}
+        # Color equipment only in the spectator's copy. Exact geometry names and
+        # robot ancestry preserve handles, strings and the original arm materials.
+        for seat, root_name in (("A", "link0"), ("B", "link0_b")):
+            root = mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_BODY, root_name)
+            if root < 0:
+                continue
+            self.player_roots[seat] = root
+            color = np.asarray(audience.SEAT_RGB[seat]) / 255.0
+            for gid in range(self.m.ngeom):
+                name = mj.mj_id2name(self.m, mj.mjtObj.mjOBJ_GEOM, gid) or ""
+                base_name = name.removesuffix("_b") if seat == "B" else name
+                if base_name not in self.EQUIPMENT_GEOMS:
+                    continue
+                body = int(self.m.geom_bodyid[gid])
+                while body and body != root:
+                    body = int(self.m.body_parentid[body])
+                if body != root:
+                    continue
+                self.m.geom_rgba[gid, :3] = color
+                self.m.geom_matid[gid] = -1
 
     def camera(self, name):
+        """A named broadcast camera; "<name>_b" is <name> mirrored to the other end (y -> -y, azimuth + 180), e.g.
+        "end_b" = behind B. A tuple (lookat, distance, azimuth, elevation) is a free camera (the director's close-up)."""
+        if isinstance(name, (tuple, list)):
+            return cam(*name)
         if name not in self.cams:
-            spec = self.CAM_SPECS.get(name) or self.CAM_SPECS[self.CAMS[0]]
-            self.cams[name] = cam(*spec)
+            spec = self.CAM_SPECS.get(name)
+            if spec is None and name.endswith("_b") and name[:-2] in self.CAM_SPECS:
+                (x, y, z), dist, az, el = self.CAM_SPECS[name[:-2]]
+                spec = ([x, -y, z], dist, az + 180.0, el)
+            self.cams[name] = cam(*(spec or self.CAM_SPECS[self.CAMS[0]]))
         return self.cams[name]
 
     def set_state(self, rec):
@@ -101,6 +131,7 @@ class Adapter:
 # ---------------------------------------------------------------- table tennis
 class TableTennisSingle(Adapter):
     """tasks/tabletennis-match-*: Franka (y < 0) against the scripted opponent (a kinematic paddle, not in the scene)."""
+    EQUIPMENT_GEOMS = ("paddle_blade",)
     CAMS = ("main", "high", "end")
     CAM_SPECS = {"main": ([0.0, 0.0, 0.2], 3.7, 180.0, -16.0),       # TV side view: A (y < 0) on the left
                  "high": ([0.0, 0.0, 0.0], 4.6, 180.0, -50.0),
@@ -132,6 +163,7 @@ class TableTennisDuel(TableTennisSingle):
 class TennisSingle(Adapter):
     """tasks/tennis-match-*: the rail-mounted Franka (y < 0) against the scripted opponent; the ball is a mocap body
     ("b"), the opponent ("opp" = its x) is drawn by tn.Match._extra_geoms, as in the sim's own cameras."""
+    EQUIPMENT_GEOMS = ("racket_throat", "racket_frame")
     CAMS = ("main", "high", "end")
     CAM_SPECS = {"main": ([0.0, 0.0, 0.0], 19.5, 180.0, -24.0),
                  "high": ([0.0, 0.0, 0.0], 24.0, 180.0, -48.0),
@@ -172,6 +204,7 @@ class TennisDuel(TennisSingle):
 class BadmintonSingle(Adapter):
     """tasks/badminton-match-*: the robot (y < 0) against the scripted opponent ("opp" = its x, y); the shuttle is a
     mocap body ("sh", oriented along its velocity "shv")."""
+    EQUIPMENT_GEOMS = ("racket_frame",)
     CAMS = ("main", "high", "end")
     CAM_SPECS = {"main": ([0.0, 0.0, 1.5], 10.8, 180.0, -17.0),
                  "high": ([0.0, 0.0, 0.0], 14.0, 180.0, -45.0),
@@ -248,6 +281,8 @@ class BaseballSingle(Adapter):
         self.rd = rd
 
     def camera(self, name):
+        if isinstance(name, (tuple, list)):
+            return cam(*name)
         if name in self.cams:
             return self.cams[name]
         cid = mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_CAMERA, name)
@@ -273,11 +308,168 @@ class BaseballDuel(BaseballSingle):
     """tasks/baseball-duel-*: the same field and rig (bbduel uses bb's scene); the seats take turns batting."""
 
 
+# ---------------------------------------------------------------- soccer (RoboOlympics 2 v 2, Booster T1)
+class Soccer(Adapter):
+    """tasks/soccer-{match,duel,team}-*: four Booster T1 humanoids (A1, A2 attack +x; B1, B2) and the ball, all free
+    joints in one scene (soccer_scene.build_model(), T1 meshes from the task image's /opt/sai_t1). A frame's "q" is the
+    full qpos (ball q[0:7], the robots' roots at 7, 26, 45, 64); "look" is the host's smoothed ball point that the
+    main (side-high, ball-following) camera looks at. Other cameras arrive as free cameras from the director."""
+    CAMS = ("main", "high")
+    QUATS = ((3, 7), (10, 14), (29, 33), (48, 52), (67, 71))
+    BALL = ("q", 0, 3)
+    HALO = 0.16
+    MAIN = (7.4, 90.0, -30.0)                    # distance, azimuth (from the -y touchline), elevation
+
+    def model(self, simdir):
+        (sc,) = fresh_import(simdir, ["soccer_scene"])
+        m = sc.build_model()
+        m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, 1280), max(m.vis.global_.offheight, 720)
+        self.look = np.zeros(3)
+        return m
+
+    def set_state(self, rec):
+        super().set_state(rec)
+        lk = rec.get("look")
+        if lk is not None and len(lk) >= 3:
+            self.look = np.asarray(lk[:3], float)
+        else:
+            self.look = np.asarray([np.clip(rec["q"][0], -3.0, 3.0), np.clip(rec["q"][1], -1.2, 1.2), 0.0], float)
+
+    def camera(self, name):
+        if isinstance(name, (tuple, list)):
+            return cam(*name)
+        if name == "high":
+            return cam([0.0, 0.0, 0.0], 11.2, 90.0, -89.0)
+        return cam(self.look, *self.MAIN)
+
+
+# ---------------------------------------------------------------- 3D racing (two wheeled cars on a stadium track)
+class Racing(Adapter):
+    """tasks/racing-{match,duel}-*: two cars (A blue, B orange) on a procedural stadium track; the scene has no file,
+    race.scene_xml(seed) builds it (the seed is in the broadcast log's header, passed as a scene option). A frame's "q"
+    is the full qpos (each car's free joint at the header's qpos_layout, then wheels and steering); "look" / "az" /
+    "dist" are the host's smoothed chase camera (behind the leading car, both cars in view while they are close).
+    Other cameras: the scene's fixed "overview", "high" (the whole track from above) and the director's free cameras."""
+    CAMS = ("main", "overview", "high")
+    EL = -25.0
+    SKY = ('<asset><texture name="bc_sky" type="skybox" builtin="gradient" rgb1=".58 .72 .9" rgb2=".93 .95 .98" '
+           'width="256" height="256"/></asset>')           # spectator copy only: a sky instead of the black void
+
+    def __init__(self, simdir, seed=1):
+        self.seed = int(seed)
+        super().__init__(simdir)
+        self.QUATS = tuple((a + 3, a + 7) for a in (int(self.m.jnt_qposadr[mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_JOINT,
+                                                                                      f"root_{s}")]) for s in "AB"))
+        self.look, self.az, self.dist = np.zeros(3), 90.0, 6.0
+
+    def model(self, simdir):
+        (race,) = fresh_import(simdir, ["race"])
+        self.track = race.track(self.seed)[:2]                         # straight half length, radius
+        xml = race.scene_xml(self.seed)
+        i = xml.index(">", xml.index("<mujoco")) + 1
+        xml = xml[:i] + self.SKY + xml[i:]
+        j = xml.rindex("</worldbody>")
+        m = mj.MjModel.from_xml_string(xml[:j] + self.finish_line(race) + xml[j:])
+        m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, 1920), max(m.vis.global_.offheight, 1080)
+        m.vis.quality.shadowsize = max(m.vis.quality.shadowsize, 2048)
+        return m
+
+    def finish_line(self, race):
+        """Spectator copy only (visual, no contacts): a chequered finish line at s = 0 (x = 0 on the -y straight),
+        where race.py's last gate is."""
+        r, w, n = self.track[1], race.WIDTH, 12
+        sq = w / n / 2
+        out = []
+        for row in (0, 1):
+            for c in range(n):
+                col = "1 1 1 1" if (row + c) % 2 else ".05 .05 .05 1"
+                out.append(f'<geom type="box" pos="{(row - 0.5) * 2 * sq:.4f} {-r - w / 2 + (2 * c + 1) * sq:.4f} .0045" '
+                           f'size="{sq:.4f} {sq:.4f} .0015" rgba="{col}" contype="0" conaffinity="0"/>')
+        return "".join(out)
+
+    def set_state(self, rec):
+        super().set_state(rec)
+        lk = rec.get("look")
+        if lk is not None and len(lk) >= 3:
+            self.look = np.asarray(lk[:3], float)
+            self.az, self.dist = float(rec.get("az", 90.0)), float(rec.get("dist", 6.0))
+        else:
+            self.look, self.az, self.dist = np.asarray(rec["q"][0:3], float), 90.0, 6.0
+
+    def camera(self, name):
+        if isinstance(name, (tuple, list)):
+            return cam(*name)
+        if name == "overview":
+            c = mj.MjvCamera()
+            c.type, c.fixedcamid = mj.mjtCamera.mjCAMERA_FIXED, mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_CAMERA, "overview")
+            return c
+        if name == "high":
+            a, r = self.track
+            return cam([0.0, 0.0, 0.0], 2.05 * (a + r + 1.4), 90.0, -89.0)
+        return cam(self.look, self.dist, self.az, self.EL)
+
+
+# ---------------------------------------------------------------- air hockey (two KUKA iiwa arms)
+class AirHockey(Adapter):
+    """tasks/airhockey-{match,duel}-*: two iiwa arms (A at x < 0, B at x > 0) and the puck on one table, built with the
+    sim's own hockey.scene_xml() (robot files in the sim's scene/). A frame's "q" is the full qpos: puck x, y, yaw, then
+    A's 9 and B's 9 joints (hinges only, nothing to renormalize). The mallets get the seat colours (spectator copy
+    only). Main camera: the table from a side-high angle; "high": overhead; the director adds free cameras."""
+    CAMS = ("main", "overview", "high")
+    HALO = 0.055
+    BALL = ("q", 0, 2)
+    MALLETS = {"A": "iiwa_1/ee", "B": "iiwa_2/ee"}
+
+    def model(self, simdir):
+        (hk,) = fresh_import(simdir, ["hockey"])
+        m = mj.MjModel.from_xml_string(hk.scene_xml())
+        m.vis.global_.offwidth, m.vis.global_.offheight = max(m.vis.global_.offwidth, 1920), max(m.vis.global_.offheight, 1080)
+        for seat, name in self.MALLETS.items():
+            gid = mj.mj_name2id(m, mj.mjtObj.mjOBJ_GEOM, name)
+            if gid >= 0:
+                m.geom_rgba[gid, :3] = np.asarray(audience.SEAT_RGB[seat]) / 255.0
+                m.geom_matid[gid] = -1
+        return m
+
+    def ball_pos(self, rec):
+        q = rec.get("q") or ()
+        return None if len(q) < 2 else np.asarray([q[0], q[1], 0.012], float)
+
+    def ball(self, scn, rec, trail, halo=None):
+        """A thin glowing disc under the puck and its recent path (a sphere would hide the red puck)."""
+        r = float(halo or self.HALO)
+        p = self.ball_pos(rec)
+        if p is None:
+            return
+        add_geom(scn, mj.mjtGeom.mjGEOM_CYLINDER, [r, 0.0012, 0], [p[0], p[1], 0.0013], [1.0, 0.85, 0.2, 0.55])
+        n = len(trail)
+        for i, tr in enumerate(trail):
+            tp = self.ball_pos(tr)
+            if tp is not None:
+                add_geom(scn, mj.mjtGeom.mjGEOM_CYLINDER, [r * (0.3 + 0.35 * (i + 1) / n), 0.001, 0],
+                         [tp[0], tp[1], 0.0012], [1.0, 0.75, 0.2, 0.12 + 0.3 * (i + 1) / n])
+
+    def camera(self, name):
+        if isinstance(name, (tuple, list)):
+            return cam(*name)
+        if name == "overview":
+            c = mj.MjvCamera()
+            c.type, c.fixedcamid = mj.mjtCamera.mjCAMERA_FIXED, mj.mj_name2id(self.m, mj.mjtObj.mjOBJ_CAMERA, "overview")
+            return c
+        if name == "high":
+            return cam([0.0, 0.0, 0.0], 2.6, 90.0, -89.0)
+        return cam([0.0, 0.04, -0.03], 2.2, 90.0, -42.0)
+
+
 ADAPTERS = {("tabletennis", "single"): TableTennisSingle, ("tabletennis", "duel"): TableTennisDuel,
             ("tennis", "single"): TennisSingle, ("tennis", "duel"): TennisDuel,
             ("badminton", "single"): BadmintonSingle, ("badminton", "duel"): BadmintonDuel,
-            ("baseball", "single"): BaseballSingle, ("baseball", "duel"): BaseballDuel}
+            ("baseball", "single"): BaseballSingle, ("baseball", "duel"): BaseballDuel,
+            ("soccer", "single"): Soccer, ("soccer", "duel"): Soccer, ("soccer", "team"): Soccer,
+            ("racing", "single"): Racing, ("racing", "duel"): Racing,
+            ("airhockey", "single"): AirHockey, ("airhockey", "duel"): AirHockey}
 
 
-def get(sport, mode, simdir):
-    return ADAPTERS[(sport, mode)](simdir)
+def get(sport, mode, simdir, **opts):
+    """The adapter of a match; opts are per-match scene options (racing: the track seed from the log's header)."""
+    return ADAPTERS[(sport, mode)](simdir, **opts)

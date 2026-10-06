@@ -41,6 +41,8 @@ except Exception:  # noqa: BLE001
              "archery": "射箭", "basketball": "篮球投篮", "bowling": "保龄球", "golf": "高尔夫推杆",
              "billiards": "台球（八球）", "curling": "冰壶"}
     MODEL = {"opus": "Opus 5.5", "fable": "Fable 5.1", "astra": "Astra", "luna": "luna", "oracle": "oracle"}
+NAMES = {**NAMES, "soccer": NAMES.get("soccer", "足球（2v2）")}     # RoboOlympics soccer (2 v 2 Booster T1)
+NAMES = {**NAMES, "racing": NAMES.get("racing", "3D 赛车"), "airhockey": NAMES.get("airhockey", "空气曲棍球")}
 
 try:
     from PIL import Image
@@ -48,9 +50,10 @@ except ImportError:  # thumbnails need Pillow; without it the original image is 
     Image = None
 
 TREES = {"local": ["/data/user/rcb-oly-run", "/data/user/rcb-oly-run2", "/data/user/rcb-oly-run3", "/data/user/rcb-oly-run4",
-                   "/data/user/rcb-olympiad", "/data/user/rcb-oly-broadcast"],
+                   "/data/user/rcb-olympiad", "/data/user/rcb-oly-broadcast", "/data/user/rcb-oly-soccer",
+                   "/data/user/rcb-oly-racing-fix", "/data/user/rcb-oly-airhockey-fix"],
          "host-2.example.org": ["/data/user/rcb-olympiad", "/data/user/rcb-oly-run3", "/data/user/rcb-oly-run4"]}
-REALTIME = {"tabletennis", "tennis", "badminton", "baseball"}
+REALTIME = {"tabletennis", "tennis", "badminton", "baseball", "racing", "airhockey"}
 POLL_S, DISCOVER_S, IMG_S, IDLE_S = 3.0, 15.0, 8.0, 60.0
 BJT = 8 * 3600
 MONITOR_URL = "http://host-1.example.org:8046/"
@@ -147,7 +150,7 @@ def take_section(out, tag):
 SPORTS = "|".join(NAMES)
 RE_SINGLE = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<agent>[a-z0-9]+)-L(?P<level>\d+)(?:-x(?P<slow>[\d.]+))?"
                        rf"-s(?P<seed>\d+)-(?P<ts>\d{{8}}T\d{{6}})Z$")
-RE_DUEL = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-duel(?:-x(?P<slow>[\d.]+))?-s(?P<seed>\d+)-(?P<a>[a-z0-9]+?)A-"
+RE_DUEL = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<fmt>duel|team)(?:-x(?P<slow>[\d.]+))?-s(?P<seed>\d+)-(?P<a>[a-z0-9]+?)A-"
                      rf"(?P<b>[a-z0-9]+?)B-(?P<ts>\d{{8}}T\d{{6}})Z$")
 
 
@@ -155,7 +158,7 @@ def parse_job(job, project):
     m = RE_DUEL.match(job or "")
     if m:
         d = m.groupdict()
-        d.update(duel=True, players={"A": MODEL.get(d["a"], d["a"]), "B": MODEL.get(d["b"], d["b"])})
+        d.update(duel=True, team=d.pop("fmt") == "team", players={"A": MODEL.get(d["a"], d["a"]), "B": MODEL.get(d["b"], d["b"])})
     else:
         m = RE_SINGLE.match(job or "")
         d = m.groupdict() if m else {"sport": project.split("-")[0], "tag": "", "seed": "?", "slow": None}
@@ -213,7 +216,7 @@ def discover(hosts):
                 continue
             job = Path(tdir).parent.name
             seats = {"A": f"{proj}-player-1"} if f"{proj}-player-1" in names else {}
-            for s in "AB":
+            for s in ("A", "B", "A1", "A2", "B1", "B2"):     # duel seats; soccer team seats
                 if f"{proj}-seat_{s.lower()}-1" in names:
                     seats[s] = f"{proj}-seat_{s.lower()}-1"
             found[(h, proj)] = dict(host=h, proj=proj, trial=tdir, job=job, sim=c, seats=seats)
