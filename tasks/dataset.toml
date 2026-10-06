@@ -27,11 +27,11 @@ digest = "sha256:8f3120fde53d004556c1e29380f698b53dba656b31fb1f62576f09398292ec9
 
 [[tasks]]
 name = "robot-coding-bench/baseball-batting-wallclock-program-standard"
-digest = "sha256:f54bf8c9325a95b141391a75c41173360dad42c6772a2922e67927cb79e55dac"
+digest = "sha256:5be10e7622f927f26d5f7a75062cdcd4bf23ad69d8ad582f1e77ae1ac81bef50"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-duel-wallclock-program-standard"
-digest = "sha256:5ad1d7f473eec5a126f54e4266ed21960551045b601ef7d7acdd77419eb8c466"
+digest = "sha256:d23c7cad6f2030a6c98e79563c29afdb5ce393f2966bc3082a956ee942814153"
 
 [[tasks]]
 name = "robot-coding-bench/basketball-duel-program-standard"
