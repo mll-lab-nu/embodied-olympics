@@ -1,59 +1,103 @@
 # Contributing to RoboOlympics
 
-Every sport follows the contract in [docs/benchmarks/roboolympics-rules.md](docs/benchmarks/roboolympics-rules.md),
-which sits on top of the repository protocol ([docs/PROTOCOL.md](docs/PROTOCOL.md)) and the real-time protocol
-([docs/EAI_STANDARD_REALTIME_1_0.md](docs/EAI_STANDARD_REALTIME_1_0.md)). Reviewers follow
-[docs/REVIEWING.md](docs/REVIEWING.md) plus every rule of the contract. When the contract and a reference
-implementation disagree, report it: the contract is fixed, not the code.
+The design is [docs/framework_zh.md](docs/framework_zh.md) (v0.2): four parts (`players/`, `sports/`, `core/`,
+`tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
+them: ① the player protocol, ② the sport interface, ③ the match record. **Each kind of change touches one place**, and
+every boundary has a machine check:
 
-## Kinds of pull requests
+| You want to | Change only | Do not touch | Check |
+|---|---|---|---|
+| add a sport | `sports/<sport>/` | core, players, tools | `tools/check <sport>` |
+| add a model or a harness | `players/` (adapter + one row of `players/players.toml`) | sports, core | smoke match + no-code red-team test |
+| add a renderer | `renderers/<name>/` + one registry line | sports, core | `renderers/test_renderers.py` |
+| open a season | `seasons/<name>.toml` | all code | version freeze |
+| add a viewer or a report | `tools/` | anything that affects a match | runs on existing records |
+| change match rules (protocol, formats, validity) | `core/` in its own PR, with a version bump | the sports | every sport's golden replay |
 
-| Kind | What it may change |
-|---|---|
-| **New sport** | `scripts/olympiad/<sport>/`, `scripts/olympiad/shared/<sport>/`, the generated `tasks/<sport>-*`, `tasks/dataset.toml`, `images/olympiad-<sport>/` if it needs its own simulator image |
-| **Sport fix** | the sport's sources and its regenerated tasks; describe the behaviour it closes, with before/after runs |
-| **Shared files** | `generate.py`, `common.py`, `program_prompt.py`, `turn_prompt.py`, `realtime_standard.py`, `api_errors.py`, run scripts, `scripts/task_conventions.py`, `ci_checks/`, `docs/`, `harbor_agents/` |
+A pull request touches **one** part (`ci_checks/check-pr-scope.sh`, run with `RO_PR_BASE=<target>`); documentation
+may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docker (the simulators run in their images).
 
-A change to a shared file goes in its **own** pull request, never mixed with a sport.
+## Add a sport
 
-## Process
+1. **Copy the example**: `cp -r sports/hello sports/<sport>`; rename in `sport.toml` and `plugin.py`; delete
+   `golden/`. hello is target throwing, turn-based, single + duel, a high and a low action level, < 200 lines.
+2. **Write the five required items**:
+   - `sport.toml`, the declarations (data, not code): `[sport]` (protocol `turn` or `realtime`, revision, physics
+     engine, simulator image), `[rulebook]` + every `[[deviations]]` entry (id, rule-book article, text,
+     `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
+     `[modes]` (`low` is required), `[timing]`, `[observation]` (the **whitelist** of `observe()` fields, the players'
+     renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
+     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`.
+   - **world + referee** (`plugin.py`, a `MatchBase` subclass): `step()` (realtime), `state_digest()`, `phase()`,
+     `scores()`, `tiebreaks()`, `to_move()` (turn). Random numbers only from `core.rng.stream(cfg, name)`; the
+     referee judges physical events and never edits the physics to produce a result.
+   - **low-level actions**: `schema(seat)` + `apply(seat, cmd)`; the core validates bodies against the schema
+     (`SchemaLayer`). A high level is optional: an `ActionLayer` whose `lower()` turns it into a low-level command (the
+     episode logs low-level commands only).
+   - **observation**: `observe(seat, query)` (own body + referee information, nothing else) and `cameras(seat, query)`
+     (camera definitions; the task's renderer draws them from `Sport.scene(cfg)` and `render_state()`).
+   - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
+     simulator, and wins the default configuration. It is also the task's oracle (`solution/`).
+   Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
+   adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
+   `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
+   on an action layer, observation queries, a `[team_channel]`.
+3. **Tests**: `tests/test_*.py` with one test per `[[exploits]]` entry (e.g. "stalling gains nothing", "an
+   out-of-range command is refused"). The generic suite (determinism, no draw, mirror symmetry, whitelist, purity,
+   malformed actions, frame budget) comes from `core/testkit.py`; you do not write it.
+4. **Golden matches**: `python3 tools/golden.py record <sport> <case> --format duel --seed 1 --first A` (built-in
+   players); for a sport migrated from the legacy tree add `golden/convert.py` so that the legacy records of the
+   golden-data store (`RO_GOLDEN_DATA`) replay identically.
+5. **Check**: `PYTHON=python3.11 tools/check <sport>` runs (1) the `sport.toml` contract, (2) the generic tests in the
+   sport's image, (3) the golden replays in a fresh process, (4) the fairness check (built-in players, both first
+   orders, no side or seat advantage over 5 percentage points), (5) a live run of the generated tasks (reference on
+   every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass.
+6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
+   edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
+   `sports/<sport>/` and its generated tasks.
 
-1. **Proposal**: an issue with the sport, what it adds (a new category or capability), its official rulebook, the
-   simulator and licence, the action and observation design, the formats, the exploits considered and the compute
-   per match.
-2. **Build** on the sport's own branch (`olympiad-<sport>`), following
-   [olympiad-adding-a-sport.md](docs/benchmarks/olympiad-adding-a-sport.md) (real time) or
-   [olympiad-adding-a-precision-sport.md](docs/benchmarks/olympiad-adding-a-precision-sport.md) (turn based).
-   Commit only the sport's files.
-3. **Review** by someone other than the author, with file and line evidence for each finding.
-4. **Merge** when the checks pass and every MUST rule is met. A new sport enters as an exhibition sport and joins the
-   official programme only at the start of a season; rules, tasks and harness are frozen during a season.
+## Add a player
 
-## Before opening the pull request
+A player = a model + its harness + its play configuration (program or no-code play). Put the harness adapter in
+`players/harnesses/` (a Harbor agent class) and add one `[[player]]` row to `players/players.toml` (model, harness,
+pinned version, play modes, the structural no-code restriction for direct play, account **variable names** only,
+`config_version`); `python3 players/players.py check`. Evidence: one smoke match per play mode and, for no-code play,
+the red-team test (the gateway / tool whitelist blocks code execution; the audit `players/nocode/nocode_audit.py` finds
+nothing). Players never know a sport and never reach match state. See [players/README.md](players/README.md).
 
-```bash
-python3 scripts/olympiad/generate.py check                     # tasks/ is what the generator writes (no hand edits)
-python3 ci_checks/check-olympiad.py                             # the automatic part of the sport rules: 0 FAIL
-bash ci_checks/run_all.sh tasks/<sport>-*                       # per-task contract checks + repo-level checks
-python3 scripts/task_conventions.py --check tasks/<sport>-*     # README, task.toml, test.sh layout
-for t in tasks/<sport>-*; do python3 scripts/olympiad/test_program_play.py $t; done
-# plus the sport's own unit tests (no-draw rule, exploit review, no world state / seed leak, symmetry, replay)
-cd tasks && harbor add --scan . && cd ..                         # refresh tasks/dataset.toml
-```
+## Add a renderer
 
-Evidence in the pull request (contract §10): Harbor runs with the standard scripts, every one valid with a
-deterministic replay: the single-player default configuration, the first official seed of every level, `nop` scoring
-0; reference-against-reference duels at every duel slowdown with both first players, each with a winner; `sim_lag` at
-x1 and x10 on a loaded host; the exploit review. Model pilots are optional and only via the standard scripts; they are
-never season results.
+Implement `renderers.base.Renderer` (`render(state, cameras) -> images`) in `renderers/<name>/` and register it in
+`renderers/__init__.py`. Rules: it never changes physics or match state; it draws the same scene (geometry and camera
+poses equal to the default MuJoCo renderer's, checked before drawing); for the players' images it meets the task's
+frame budget (`renderers/budget.py`) and declares a GPU; re-rendered frames are labelled with its name. See
+[renderers/README.md](renderers/README.md).
+
+## Change the core
+
+`core/` names no sport and no harness (`ci_checks/check-core-purity.sh`), computes no physics, and changes in its own
+PR with a version bump (`core/__init__.py`), the core tests (`core/tests/test_core.py`) and every sport's golden replay
+(`tools/golden.py replay <sport>`) passing.
+
+## Legacy sports (until they migrate)
+
+The 18 sports of Season 1 still run on their own code paths: sources in `scripts/olympiad/<sport>/` and
+`scripts/olympiad/shared/<sport>/`, generated by `scripts/olympiad/generate.py`, checked by
+`ci_checks/check-olympiad.py` against [docs/benchmarks/roboolympics-rules.md](docs/benchmarks/roboolympics-rules.md).
+For a fix to a legacy sport the old process holds: change the sources, `python3 scripts/olympiad/generate.py`, then
+`python3 scripts/olympiad/generate.py check`, `python3 ci_checks/check-olympiad.py` (0 FAIL), `bash ci_checks/run_all.sh
+tasks/<sport>-*`, the sport's unit tests, Harbor evidence (reference valid with a deterministic replay, nop = 0, both
+first players). Darts and table tennis also have stage-0 wrappers in `sports/` (status `wrapper`: the duel on the
+v0.2 core, wrapping the legacy simulator, golden replays only); migrating a sport turns its wrapper or a new directory
+into a full sport and moves its tasks to `tools/generate.py` (the order is in docs/framework_zh.md §10).
 
 ## Rules for every contribution
 
 - Generated tasks are never edited by hand; change the sources and regenerate.
 - Pin everything (`FROM` digests, pip versions); no network during verification; the verifier runs in a separate
   sandbox and grades only declared artifacts.
-- Shared sim files (`think_proxy.py`, `think_clock.py`, `api_errors.py`, `broadcast_log.py`) stay byte-identical to the
-  reference sport's.
-- No credentials (only variable names, as in `.env.example` and `scripts/olympiad/accounts.json`), personal absolute
-  paths, large binaries (> 5 MB), job directories, videos or agent transcripts in the repository.
+- Shared metering files stay byte-identical (`ci_checks/check-v02-shared.sh`, rule I2).
+- No credentials (only variable names), personal absolute paths, large binaries (> 5 MB), job directories, videos or
+  agent transcripts in the repository (`ci_checks/check-no-host-paths.sh` for the v0.2 parts).
 - New Python code is formatted with `ruff format` (line length 120).
+- Before any PR: `bash ci_checks/run_all.sh` (all checks passed).
