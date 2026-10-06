@@ -1,8 +1,9 @@
-"""The no-draw decision chain (docs/framework_zh.md §5): a forfeit (a core decision), then the sport's tiebreaks in
-order (rulebook result -> rulebook tiebreak -> capped extra play -> last resort; the last one must decide). A match with
-more than two sides is decided by the sport's classification (Match.ranking, best first). A solo match (single format
-without an opponent: tiebreaks() == []) has no winner; its result is the score against the success line. A match that
-did not finish has no winner."""
+"""The no-draw decision chain (docs/framework_zh.md §5): a forfeit (a core decision: review or clock time, abandonment,
+or a side that never started, "no_show"; sides that retired before it rank last, the last to retire first), then the
+sport's tiebreaks in order (rulebook result -> rulebook tiebreak -> capped extra play -> last resort; the last one must
+decide). A match with more than two sides is decided by the sport's classification (Match.ranking, best first). A solo
+match (single format without an opponent: tiebreaks() == []) has no winner; its result is the score against the
+success line. A match that did not finish has no winner."""
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -29,7 +30,7 @@ def decide(match, forfeit_seat: str | None = None, why: str | None = None, sides
         lost = side_of(forfeit_seat)
         others = [s for s in sides if s != lost and s not in retired]
         if len(others) == 1:
-            return Outcome(others[0], f"forfeit:{why}", scores, others + [lost])
+            return Outcome(others[0], f"forfeit:{why}", scores, others + [lost] + list(reversed(retired)))
         if not others and len(sides) == 1:       # a single player who forfeits loses (to the line or the opponent)
             return Outcome(None, f"forfeit:{why}", scores, [], solo)
     if match.phase().state != FINISHED:
