@@ -107,11 +107,11 @@ digest = "sha256:3f2b2e5a96d96a066f0424c7a2b54fdd948f89572a37c1472aa8f27081ee5f5
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-standard"
-digest = "sha256:11e25394d71522f62f8d664e305a5eeba33952200cdbdfacfbb02a1b3b946f09"
+digest = "sha256:89fa2718c858d3a3180a68f44659d5b558e5d6eebceaea1cd1a6d5acb24e48e6"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-match-wallclock-program-standard"
-digest = "sha256:81551360c13f48c6ba47940638a014ee0f738fb40bf456f1f2920f5fcd8511d6"
+digest = "sha256:baddab337cbe9a24f14eec6c8b9a6ae58ae42368f81ec08c8fbf63c8ad076fa3"
 
 [[tasks]]
 name = "robot-coding-bench/racing-duel-wallclock-program-standard"
