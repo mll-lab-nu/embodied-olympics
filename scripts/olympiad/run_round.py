@@ -9,7 +9,9 @@ The sport's `EXPERIMENT` (scripts/olympiad/<sport>/spec.py) gives the tasks and 
 level, the level's r-th official seed and the r-th duel seed. Matches:
   * single player: every level x players opus, fable, astra, luna;
   * duels: every pair of the four players, both seat orders (the first player/receiver is seat A);
-  * team matches (a sport whose EXPERIMENT has `team`, e.g. soccer): every pair, both orders, two seats per model.
+  * team matches (a sport whose EXPERIMENT has `team`, e.g. soccer): every pair, both orders, two seats per model;
+  * multi-car races (a sport whose EXPERIMENT has `race`, e.g. racing): one race per round with one car per player of
+    --race-players (default --players), in that seat order (the grid rotates over the heats).
 Real-time sports run at --slowdown (default 10, the main experiment); turn-based sports have none.
 Lanes and accounts: dispatch.py with accounts.json (a lane per limiting account, `workers` matches at once per host;
 Claude accounts are probed for headroom before each match). Run the lanes of one round on several hosts by splitting
@@ -61,7 +63,7 @@ def lane_of(players):
     return DISPATCH.lane_of(players)
 
 
-def matches(r, sport, slowdown, players=PLAYERS):
+def matches(r, sport, slowdown, players=PLAYERS, race_players=None):
     ex = experiment(sport)
     single, duel = ex["single"], ex["duel"]
     sd = ["--slowdown", str(slowdown)] if single.get("slowdowns") else []
@@ -88,11 +90,20 @@ def matches(r, sport, slowdown, players=PLAYERS):
                 out.append(dict(sport=sport, kind="team", a=a, b=b, seed=tseed, lane=lane_of([a, b]),
                                 cmd=["scripts/olympiad/run_team.sh", "--task", team["task"], "--a", a, "--b", b, *tsd,
                                      "--seed", str(tseed), "--first", "A", "--tag", f"r{r}"]))
+    race = ex.get("race")                 # one agent per car (racing): players listed per seat
+    rp = list(race_players or players)
+    if race and race["cars_range"][0] <= len(rp) <= race["cars_range"][1]:
+        rsd = ["--slowdown", str(slowdown)] if race.get("slowdowns") else []
+        rseed = race["seeds"][r - 1]
+        out.append(dict(sport=sport, kind="race", players=rp, seed=rseed, lane=lane_of(rp),
+                        cmd=["scripts/olympiad/run_race.sh", "--task", race["task"], "--players", ",".join(rp), *rsd,
+                             "--seed", str(rseed), "--first", "A", "--tag", f"r{r}"]))
     return out
 
 
 def key(m):
-    return (m["kind"], m.get("player"), m.get("level"), m.get("a"), m.get("b"), m["seed"])
+    k = (m["kind"], m.get("player"), m.get("level"), m.get("a"), m.get("b"), m["seed"])
+    return k + (tuple(m["players"]),) if m["kind"] == "race" else k
 
 
 def rate_limited(job):
@@ -138,7 +149,8 @@ def _run(m, log):
     while attempt < 2:
         attempt += 1
         players = ([m["player"]] if m["kind"] == "single" else [m["a"], m["a"], m["b"], m["b"]] if m["kind"] == "team"
-                   else [m["a"], m["b"]])          # a team match holds two seats per model
+                   else list(m["players"]) if m["kind"] == "race"
+                   else [m["a"], m["b"]])          # a team match holds two seats per model; a race one per listed player
         while True:                   # every Claude player of the match needs an account with headroom
             got = DISPATCH.claude_env(players)
             if got is not None:
@@ -204,8 +216,11 @@ def main():
                     help="additional read-only result directories used with --missing (other hosts)")
     ap.add_argument("--concurrency", type=int, default=None,
                     help="cap workers per selected lane, for example 1 for a presentation")
-    ap.add_argument("--kind", choices=("single", "duel", "team"),
-                    help="only singles, only duels (Season 1 plan A) or only team matches (soccer, one agent per robot)")
+    ap.add_argument("--kind", choices=("single", "duel", "team", "race"),
+                    help="only singles, only duels (Season 1 plan A), only team matches (soccer, one agent per robot) "
+                         "or only multi-car races (racing)")
+    ap.add_argument("--race-players", default=None,
+                    help="the cars of a multi-car race, one player per seat in order (default --players)")
     ap.add_argument("--skip-no-quota", action="store_true",
                     help="skip matches whose Claude player has no quota now instead of waiting (use with --missing passes)")
     a = ap.parse_args()
@@ -213,7 +228,8 @@ def main():
     SKIP_NO_QUOTA = a.skip_no_quota
     if a.concurrency is not None and a.concurrency < 1:
         ap.error("--concurrency must be at least 1")
-    ms = [m for m in matches(a.round, a.sport, a.slowdown, a.players.split(",")) if m["lane"] in a.lanes.split(",")
+    ms = [m for m in matches(a.round, a.sport, a.slowdown, a.players.split(","),
+                             a.race_players.split(",") if a.race_players else None) if m["lane"] in a.lanes.split(",")
           and (not a.kind or m["kind"] == a.kind)]
     log = os.path.join(a.results, f"{a.sport}-round{a.round}.jsonl")
     if a.missing:

@@ -11,6 +11,8 @@
    transient errors fail the trial (> MAX_TRANSIENT_API_ERRORS), trailing 429s are unrecovered (invalid); the
    incremental reader waits for a whole line; the failover log of check 2 has no errors; the task's copy is identical
    to scripts/olympiad/api_errors.py.
+4. shared files: the task's think_proxy.py and think_clock.py are byte-identical to the reference (table tennis duel,
+   scripts/olympiad/tabletennis/duel/environment/sim/); the single-seat copy (table tennis match) is also accepted.
 Exit status 0 when every check passes. Needs only the standard library and curl-free HTTP (urllib).
 """
 import json
@@ -171,11 +173,28 @@ def check_failover(sim):
     return all(checks.values()) and api_ok
 
 
+def check_shared_files(sim):
+    here = os.path.dirname(os.path.abspath(__file__))
+    ref = os.path.join(here, "tabletennis", "duel", "environment", "sim")
+    old = os.path.join(here, "tabletennis", "match", "environment", "sim")
+    ok = True
+    for f in ("think_proxy.py", "think_clock.py"):
+        mine = open(os.path.join(sim, f), "rb").read()
+        if mine == open(os.path.join(ref, f), "rb").read():
+            print(f"  shared files: {f} identical to the reference: OK")
+        elif mine == open(os.path.join(old, f), "rb").read():
+            print(f"  shared files: {f} identical to the single-seat reference (table tennis match): OK")
+        else:
+            print(f"  shared files: {f} differs from the reference: FAIL"); ok = False
+    return ok
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 2:
         sys.exit(__doc__)
     sim = os.path.abspath(os.path.join(sys.argv[1], "environment", "sim"))
     ok = check_clock(sim)
     ok &= check_failover(sim)       # then check_api_errors on the failover's own call log
+    ok &= check_shared_files(sim)
     print("ALL OK" if ok else "SOME CHECKS FAILED")
     sys.exit(0 if ok else 1)
