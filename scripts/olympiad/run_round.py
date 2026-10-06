@@ -8,7 +8,8 @@
 The sport's `EXPERIMENT` (scripts/olympiad/<sport>/spec.py) gives the tasks and official seeds. Round r uses, for every
 level, the level's r-th official seed and the r-th duel seed. Matches:
   * single player: every level x players opus, fable, astra, luna;
-  * duels: every pair of the four players, both seat orders (the first player/receiver is seat A).
+  * duels: every pair of the four players, both seat orders (the first player/receiver is seat A);
+  * team matches (a sport whose EXPERIMENT has `team`, e.g. soccer): every pair, both orders, two seats per model.
 Real-time sports run at --slowdown (default 10, the main experiment); turn-based sports have none.
 Lanes and accounts: dispatch.py with accounts.json (a lane per limiting account, `workers` matches at once per host;
 Claude accounts are probed for headroom before each match). Run the lanes of one round on several hosts by splitting
@@ -78,6 +79,15 @@ def matches(r, sport, slowdown, players=PLAYERS):
             out.append(dict(sport=sport, kind="duel", a=a, b=b, seed=dseed, lane=lane_of([a, b]),
                             cmd=["scripts/olympiad/run_duel.sh", "--task", duel["task"], "--a", a, "--b", b, *dsd,
                                  "--seed", str(dseed), "--first", "A", "--tag", f"r{r}"]))
+    team = ex.get("team")                 # one agent per robot (soccer): team A = two agents of model a, team B of b
+    if team:
+        tsd = ["--slowdown", str(slowdown)] if team.get("slowdowns") else []
+        tseed = team["seeds"][r - 1]
+        for x, y in itertools.combinations(players, 2):
+            for a, b in ((x, y), (y, x)):
+                out.append(dict(sport=sport, kind="team", a=a, b=b, seed=tseed, lane=lane_of([a, b]),
+                                cmd=["scripts/olympiad/run_team.sh", "--task", team["task"], "--a", a, "--b", b, *tsd,
+                                     "--seed", str(tseed), "--first", "A", "--tag", f"r{r}"]))
     return out
 
 
@@ -127,7 +137,8 @@ def _run(m, log):
     attempt, waits = 0, 0
     while attempt < 2:
         attempt += 1
-        players = [m["player"]] if m["kind"] == "single" else [m["a"], m["b"]]
+        players = ([m["player"]] if m["kind"] == "single" else [m["a"], m["a"], m["b"], m["b"]] if m["kind"] == "team"
+                   else [m["a"], m["b"]])          # a team match holds two seats per model
         while True:                   # every Claude player of the match needs an account with headroom
             got = DISPATCH.claude_env(players)
             if got is not None:
@@ -193,7 +204,8 @@ def main():
                     help="additional read-only result directories used with --missing (other hosts)")
     ap.add_argument("--concurrency", type=int, default=None,
                     help="cap workers per selected lane, for example 1 for a presentation")
-    ap.add_argument("--kind", choices=("single", "duel"), help="only singles or only duels (Season 1 plan A)")
+    ap.add_argument("--kind", choices=("single", "duel", "team"),
+                    help="only singles, only duels (Season 1 plan A) or only team matches (soccer, one agent per robot)")
     ap.add_argument("--skip-no-quota", action="store_true",
                     help="skip matches whose Claude player has no quota now instead of waiting (use with --missing passes)")
     a = ap.parse_args()
