@@ -78,6 +78,12 @@ from review_editor import ReviewEditor  # noqa: E402
 import live_board as lb  # noqa: E402  (discovery, docker exec / ssh helpers, job names, match ids)
 
 IMAGE = "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0"
+# Spectator picture only (never a match's or an agent's camera): "standard" = the competition scene as is,
+# "showcase" = the same scene with better lights/materials/anti-aliasing (scripts/olympiad/showcase/looks.py;
+# table-tennis and tennis duels). Costs more CPU per frame on OSMesa; meant for demos, not the Season feed.
+RENDER_QUALITY = os.environ.get("BROADCAST_RENDER_QUALITY", "standard")
+if RENDER_QUALITY not in ("standard", "showcase"):
+    raise SystemExit("BROADCAST_RENDER_QUALITY must be standard or showcase")
 CACHE = Path(os.environ.get("BROADCAST_CACHE", Path.home() / ".cache" / "olympiad_broadcast"))
 REVIEW_EDITOR = ReviewEditor(
     os.environ.get("BROADCAST_REVIEW_CACHE", str(CACHE / "review-summaries")),
@@ -182,6 +188,7 @@ class Helper:
             ["docker", "run", "-i", "--rm", "--name", name, "--network", "none", "--cpus", str(self.cpus),
              "--memory", "3g", "--pids-limit", "64", *gl_args,
              "-e", f"LP_NUM_THREADS={max(1, int(self.cpus))}", "-e", "OMP_NUM_THREADS=1",
+             "-e", f"RENDER_QUALITY={RENDER_QUALITY}", "-v", f"{HERE / 'showcase'}:/showcase:ro",
              "-v", f"{CACHE / 'sims'}:/cache/sims:ro", "-v", f"{HERE / 'broadcast'}:/bc:ro", "-w", "/bc",
              *(["-v", f"{FONT_DIR}:/fonts:ro", "-e", "BC_FONT_DIR=/fonts"] if FONT_DIR else []),
              render_image, "nice", "-n", "10", "python3", f"/bc/{self.script}"],
