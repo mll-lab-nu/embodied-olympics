@@ -23,7 +23,7 @@ from .sport import MatchBase
 from .workers import ProcessWorker
 
 ROOT = Path(__file__).resolve().parent
-FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned")
+FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show")
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -172,6 +172,49 @@ class Service:
             return True
         self.end(why, seat)
         return False
+
+    def start_window(self) -> float:
+        return float(os.environ.get("START_TIMEOUT_S", "1800"))
+
+    def start_rule(self) -> dict:
+        """The start window as /spec states it (both protocols)."""
+        if len(self.cfg.side_list()) == 1:
+            return {"window_s": self.start_window(),
+                    "rule": "the window opens when the match service starts; if you have not started when it closes, "
+                            "you lose the match (no_show)"}
+        return {"window_s": self.start_window(),
+                "rule": "the match begins when every seat has started; the window opens with the first start; a side "
+                        "that has not started when it closes loses the match (no_show); if no side starts, the match "
+                        "does not count"}
+
+    def close_start_window(self) -> bool:
+        """With the lock held, when the start window ran out in prepare (core rule 5, docs/framework_zh.md §9; core
+        0.2.2). A side is absent if any of its seats has not started. With two or more sides and at least one side
+        present, every absent side loses ("no_show", a valid forfeit): with two sides the present side wins; with more,
+        an absent side retires if the sport lets the others play on (Match.retire), else the match ends there. If no
+        side is present the match is incomplete (a technical failure, no winner). A single-side format (whose window
+        opens when the service starts) is a valid loss ("no_show", success 0). True = the match goes on with the
+        present sides, who have all started."""
+        absent = []
+        for s in self.cfg.seats:
+            side = self.cfg.side_of(s)
+            if not self.seats[s].joined and side not in self.retired and side not in absent:
+                absent.append(side)
+        present = [x for x in self.active_sides() if x not in absent]
+        self.ep.write("start_timeout", started={s: st.joined for s, st in self.seats.items()}, absent=absent)
+        if not absent:
+            return True
+        if len(self.cfg.side_list()) == 1:          # a single player (or team) who never started: a valid loss
+            self.lose(next(s for s in self.cfg.seats if not self.seats[s].joined), "no_show")
+            return False
+        if not present:
+            self.end("incomplete")
+            return False
+        for side in absent:
+            seat = next(s for s in self.cfg.seats_of(side) if not self.seats[s].joined)
+            if not self.lose(seat, "no_show"):
+                return False
+        return True
 
     def end(self, reason, forfeiting=None):
         with self.cond:
