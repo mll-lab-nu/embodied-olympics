@@ -11,7 +11,9 @@
                budget of the task renderer) and the sport's exploit tests
   3 golden     the sport's golden matches replay identically in a fresh process (tools/golden.py); for a migrated
                sport also the converted legacy records of the golden-data store (--external or RO_GOLDEN_DATA)
-  4 fairness   built-in players on every seat, both first orders, N seeds: no side or seat advantage > 5 pp
+  4 fairness   built-in players on every seat, both first orders, N seeds: the first-mover and the seat advantage
+               with their 95% confidence intervals; FAIL if an interval lies entirely beyond +-5 pp, WARN if it is
+               wider than +-5 pp (too few matches); N is reported
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
                the reference player on every seat scores success = 1, nop on every seat scores 0 (--harbor: Harbor)
 
@@ -32,6 +34,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import capabilities  # noqa: E402
 import generate  # noqa: E402
 import golden  # noqa: E402
 import live  # noqa: E402
@@ -54,11 +57,14 @@ def registry() -> dict:
 
 class Report:
     def __init__(self):
-        self.rows = []
+        self.rows, self.warnings = [], []
 
-    def add(self, stage, name, ok, detail=""):
+    def add(self, stage, name, ok, detail="", warn=False):
         self.rows.append((stage, name, bool(ok), str(detail)))
-        print(f"  {'ok  ' if ok else 'FAIL'} [{stage}] {name}" + (f": {detail}" if detail else ""), flush=True)
+        if warn and ok:
+            self.warnings.append(name)
+        tag = ("WARN" if warn else "ok  ") if ok else "FAIL"
+        print(f"  {tag} [{stage}] {name}" + (f": {detail}" if detail else ""), flush=True)
         return ok
 
     def ok(self):
@@ -85,6 +91,9 @@ def contract(sport: str, R: Report):
     shadow = sorted(p.stem for p in src.glob("*.py") if p.stem in FRAMEWORK_NAMES) + \
         sorted(p.name for p in src.iterdir() if p.is_dir() and p.name in FRAMEWORK_NAMES)
     R.add(S, "no module shadows the framework", not shadow, shadow or "")
+    cap = capabilities.problems(d)
+    R.add(S, "[capabilities] a1..b3 in {2,1,0}, physics from the vocabulary", not cap,
+          "; ".join(cap) or {k: d["capabilities"].get(k) for k in [*capabilities.CAPABILITIES, "physics"]})
     wl = (d.get("observation") or {}).get("fields")
     R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
           f"{len(wl or [])} fields")
@@ -175,7 +184,7 @@ def stage_testkit(sport, R: Report, cmd: str, stage: str, extra=()):
     if not r.rows:
         return R.add(stage, f"core.testkit {cmd} ran", False, (r.stderr or r.stdout)[-800:])
     for x in r.rows:
-        R.add(stage, x["name"], x["ok"], x["detail"])
+        R.add(stage, x["name"], x["ok"], x["detail"], warn=x.get("warn", False))
     return R.ok()
 
 
@@ -223,7 +232,7 @@ def main(argv):
     ap = argparse.ArgumentParser(prog="tools/check")
     ap.add_argument("sport")
     ap.add_argument("--stages", default="1,2,3,4,5")
-    ap.add_argument("--quick", action="store_true", help="fairness with 20 matches per order")
+    ap.add_argument("--quick", action="store_true", help="fairness with 20 matches per order (expect a CI WARN)")
     ap.add_argument("--all-tasks", action="store_true")
     ap.add_argument("--harbor", action="store_true")
     ap.add_argument("--external")
@@ -252,7 +261,8 @@ def main(argv):
             stage_live(a.sport, R, a.all_tasks, a.harbor)
     bad = [r for r in R.rows if not r[2]]
     print(f"tools/check {a.sport}: {len(R.rows) - len(bad)}/{len(R.rows)} passed in {time.time() - t0:.0f} s"
-          + ("" if not bad else f"; FAILED: {', '.join(r[1] for r in bad[:8])}"))
+          + ("" if not bad else f"; FAILED: {', '.join(r[1] for r in bad[:8])}")
+          + (f"; warnings: {', '.join(R.warnings)}" if R.warnings else ""))
     return 0 if not bad else 1
 
 

@@ -19,6 +19,28 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
 
 ## Add a sport
 
+**Before you start: the five entry gates** (docs/framework_zh.md §8; state each one in the PR description):
+1. **Physics is credible**: the engine simulates the sport for real (swimming and figure skating fail here).
+2. **The model has real decisions**: the result is not decided by a low-level controller alone.
+3. **Playable from the cameras only**.
+4. **An official rulebook**, and a referee can judge by it.
+5. **A reference player wins, and the duel is fair**.
+
+The PR also states **what the sport adds**: a new physics type, a capability that is covered too little, or which
+exhibition sport it replaces (docs/capabilities_zh.md §7).
+
+**Capability declaration** (docs/capabilities_zh.md, v3): `sport.toml [capabilities]` gives seven values, each 2
+(primary), 1 (secondary) or 0 (none), in this order: `a1` 3D 空间理解, `a2` 物理动力学理解, `a3` 具身与执行, `a4` 时间与延迟
+(real-time sports only: a turn-based sport declares 0, and tools/check requires it), `b1` 规则, `b2` 策略与读对手,
+`b3` 团队协作; and `physics`, the physics types tested, from the fixed vocabulary `ballistics_wind` (弹道与风),
+`spin_bounce` (旋转与弹跳), `drag` (空气阻力), `friction_rolling` (摩擦与滚动), `collision` (碰撞), `inertia_latency` (惯性与延迟),
+`locomotion` (行走与移动), `contact` (接触); the Chinese names of docs/capabilities_zh.md map onto it as in
+`tools/capabilities.py` (`PHYSICS_ZH`). C1 实时编程 and C2 在比赛中学习 apply to every sport and are not declared. The
+modes are not declared either: they come from `[modes]`. **Evaluation settings (modes, slowdown) never introduce new
+abilities**: they change who does an ability and how hard it is, so a sport's capabilities are the same in every
+setting. `tools/check` stage 1 requires the section; `python3 tools/capabilities.py` prints the sport x capability
+matrix (JSON) the site uses.
+
 1. **Copy the example**: `cp -r sports/hello sports/<sport>`; rename in `sport.toml` and `plugin.py`; delete
    `golden/`. hello is target throwing, turn-based, single + duel, a high and a low action level, < 200 lines.
 2. **Write the five required items**:
@@ -50,7 +72,9 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
    golden-data store (`RO_GOLDEN_DATA`) replay identically.
 5. **Check**: `PYTHON=python3.11 tools/check <sport>` runs (1) the `sport.toml` contract, (2) the generic tests in the
    sport's image, (3) the golden replays in a fresh process, (4) the fairness check (built-in players, both first
-   orders, no side or seat advantage over 5 percentage points), (5) a live run of the generated tasks (reference on
+   orders: the first-mover and the seat advantage with their 95% confidence intervals; it fails only if an interval
+   lies entirely beyond ±5 percentage points and warns if an interval is wider than ±5 pp, i.e. too few matches; N is
+   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
    every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass.
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only

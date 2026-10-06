@@ -266,10 +266,21 @@ def tests(plugin):
     return out
 
 
+def advantage(wins: int, games: int, fair: float, lim: float) -> dict:
+    """A side's (or a seat's) advantage in percentage points with its 95% confidence interval (normal approximation of
+    the win rate). The rule (sport rule 6): FAIL only if the whole interval lies beyond +-lim (a real advantage);
+    WARN if the interval is wider than +-lim (too few matches to tell)."""
+    p = wins / games if games else fair
+    adv = 100.0 * (p - fair)
+    h = 196.0 * math.sqrt(max(p * (1 - p), 1e-9) / games) if games else 100.0
+    return {"advantage_pp": round(adv, 2), "ci95_pp": round(h, 2), "lo": adv - h, "hi": adv + h,
+            "fail": adv - h > lim or adv + h < -lim, "wide": h > lim}
+
+
 def fairness(plugin, matches=None):
-    """Built-in players on every seat, both first orders, N seeds each: the win rate of the side that starts and of
-    each seat; fail when an advantage exceeds max_advantage_pp (point estimate; the seeds are fixed, so the check is
-    reproducible)."""
+    """Built-in players on every seat, both first orders, N seeds each: the advantage of the side that starts and of the
+    first seat, each with its 95% confidence interval (advantage()); the seeds are fixed, so the check is
+    reproducible."""
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     fc = decl.get("fairness") or {}
     pol, lim = fc.get("policy", "reference"), fc.get("max_advantage_pp", 5)
@@ -292,14 +303,18 @@ def fairness(plugin, matches=None):
                 first_wins += r["winner"] == cfg.side_of(first)
                 seat_wins += r["winner"] == cfg.side_of(seats[0])
         k = len(set(MatchConfig(sport.name, fmt, tuple(seats), 1).side_list()))
-        fair = 100.0 / k
-        adv_first = 100.0 * first_wins / games - fair
-        adv_seat = 100.0 * seat_wins / games - fair
-        ci = 196.0 * math.sqrt((fair / 100) * (1 - fair / 100) / games)
-        ok = abs(adv_first) <= lim and abs(adv_seat) <= lim
-        out.append(row(f"fairness:{fmt}", ok, {"policy": pol, "matches": games, "first_side_advantage_pp":
-                                                round(adv_first, 1), "seat_advantage_pp": round(adv_seat, 1),
-                                                "ci95_pp": round(ci, 1), "max_pp": lim}))
+        verdicts = {}
+        for what, wins in (("first_side", first_wins), ("seat_" + seats[0], seat_wins)):
+            verdicts[what] = advantage(wins, games, 1.0 / k, lim)
+        fail = any(v["fail"] for v in verdicts.values())
+        warn = any(v["wide"] for v in verdicts.values())
+        r = row(f"fairness:{fmt}", not fail, {"policy": pol, "N": games, "per_order": n, "max_pp": lim,
+                                             **{w: {x: v[x] for x in ("advantage_pp", "ci95_pp")}
+                                                for w, v in verdicts.items()}})
+        r["warn"] = warn and not fail
+        if r["warn"]:
+            r["detail"] += f" -- WARN: the 95% CI is wider than +-{lim} pp; play more matches ([fairness] matches_per_order)"
+        out.append(r)
     return out or [row("fairness", True, "no format with two or more sides")]
 
 
@@ -310,7 +325,7 @@ def main(argv):
     if "--json" in argv:
         Path(argv[argv.index("--json") + 1]).write_text(json.dumps(res, indent=1))
     for r in res:
-        print(f"{'ok  ' if r['ok'] else 'FAIL'} {r['name']}: {r['detail']}")
+        print(f"{('WARN' if r.get('warn') else 'ok  ') if r['ok'] else 'FAIL'} {r['name']}: {r['detail']}")
     return 0 if all(r["ok"] for r in res) else 1
 
 

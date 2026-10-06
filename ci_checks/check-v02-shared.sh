@@ -13,4 +13,5 @@ for pair in "core/metering/think_clock.py:$ref/think_clock.py" "players/metering
 done
 python3 "$root/tools/generate.py" check || rc=1                  # v0.2 tasks are what tools/generate.py writes
 python3 "$root/players/players.py" check || rc=1                 # the players list
+python3 "$root/tools/capabilities.py" check || rc=1             # every sport's [capabilities]
 [ $rc -eq 0 ] && echo "v0.2 shared files: identical; generator and players list ok"; exit $rc
