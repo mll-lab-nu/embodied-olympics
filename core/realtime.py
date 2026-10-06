@@ -1,7 +1,9 @@
 """Protocol eai-standard-realtime/1.0: a continuous world paced at slowdown S (one control step every dt x S wall
 seconds), frozen at every unit end for the reviews of the seats the referee names (Phase.review).
 
-Phases: prepare (until every seat sent start/ready; after the first, START_TIMEOUT_S) -> running -> review (each seat
+Phases: prepare (until every seat sent start/ready; after the first, START_TIMEOUT_S: a side that has not started by
+then loses, "no_show"; if none started, the match does not count; a single side has START_TIMEOUT_S from the service
+start, else it loses) -> running -> review (each seat
 in Phase.review sends ready WHY PLAN within READY_TIMEOUT_S, else its side loses, or with more than two sides retires
 while the others go on) -> running ... -> over.
 Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
@@ -43,6 +45,8 @@ class RealtimeService(Service):
             raise ValueError("invalid slowdown")
         self.period = self.m.dt * self.slowdown
         self.ready_deadline = self.resume_at = self.anchor = self.segment_start = None
+        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
+            self.ready_deadline = time.monotonic() + self.start_window()
         self.pending: dict = {}                  # (seat, entity) -> act waiting for the next boundary
         self.scheduled: list = []                # [effect_k, seat, low] lowered acts with a delayed effect
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
@@ -60,9 +64,13 @@ class RealtimeService(Service):
     def spec_core(self):
         return {"timing": {"slowdown": self.slowdown, "control_dt": self.m.dt, "period_s": self.period,
                            "policy": "report_only", "effect_delay_steps": self.delay},
+                "start": self.start_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
                                   "one act per seat in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
                                   "one fresh completed model response per act, after both players resume")}
+
+    def start_window(self) -> float:
+        return float(os.environ.get("START_TIMEOUT_S") or os.environ.get("READY_TIMEOUT_S", "60"))
 
     # ------------------------------------------------------------------ replies
     def state(self, seat, query=None):
@@ -98,8 +106,8 @@ class RealtimeService(Service):
                 return 400, {"error": "both review fields required"}
             st.joined = st.ready = True
             if self.ready_deadline is None:
-                window = os.environ.get("START_TIMEOUT_S") if self.phase == "prepare" else None
-                self.ready_deadline = time.monotonic() + float(window or os.environ.get("READY_TIMEOUT_S", "60"))
+                self.ready_deadline = time.monotonic() + (self.start_window() if self.phase == "prepare" else
+                                                          float(os.environ.get("READY_TIMEOUT_S", "60")))
             if self.phase == "review":
                 self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan})
             self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan)
@@ -239,11 +247,14 @@ class RealtimeService(Service):
         self.scheduled.clear()
 
     def timeout(self):
-        """The ready window ran out: seats that never joined -> incomplete; a late side loses (or retires)."""
-        missing = [s for s in self.due() if not self.seats[s].ready]
-        if not all(st.joined for st in self.seats.values()):
-            self.end("incomplete")
+        """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
+        Service.close_start_window); in a review: a late side loses (or retires)."""
+        if self.phase == "prepare":
+            self.ready_deadline = None
+            if self.close_start_window():
+                self.barrier()                  # the present seats have all started: run after the lead time
             return
+        missing = [s for s in self.due() if not self.seats[s].ready]
         sides = []
         for s in missing:
             if self.cfg.side_of(s) not in sides:
