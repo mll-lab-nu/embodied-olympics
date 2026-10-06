@@ -48,6 +48,9 @@ def credentials() -> list[str]:
 
 
 def task_id(d, t) -> str:
+    """The task directory name: [[tasks]] id when given (a migrated sport keeps its legacy task name), else derived."""
+    if t.get("id"):
+        return t["id"]
     low = t.get("action_level", "high") == "low" and "high" in d.get("modes", {}).get("action_levels", ["high"])
     return f"{d['sport']['name']}-{t['format']}-{t.get('play', 'program')}{'-lowlevel' if low else ''}-standard"
 
