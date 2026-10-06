@@ -4,7 +4,7 @@
 #   * the Booster T1 robot model (MJCF + meshes) of sai-mujoco 0.1.30 (MIT, ArenaX Labs), copied to /opt/sai_t1; the
 #     package itself is removed again (the soccer scene is built from these files, no gym environment is used).
 # The task mounts its code at /srv (docker-compose: ./sim:/srv:ro). Build locally:
-#   docker build -t ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad-soccer:$(cat VERSION) images/olympiad-soccer
+#   docker build -t ghcr.io/mll-lab-nu/eai-olympiad-soccer:$(cat VERSION) images/olympiad-soccer
 FROM docker.io/library/python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7
 ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 RCB_T1_ASSETS=/opt/sai_t1

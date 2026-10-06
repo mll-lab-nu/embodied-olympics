@@ -77,7 +77,7 @@ from delivery import Delivery, PROFILES  # noqa: E402
 from review_editor import ReviewEditor  # noqa: E402
 import live_board as lb  # noqa: E402  (discovery, docker exec / ssh helpers, job names, match ids)
 
-IMAGE = "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0"
+IMAGE = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 # Spectator picture only (never a match's or an agent's camera): "standard" = the competition scene as is,
 # "showcase" = the same scene with better lights/materials/anti-aliasing (scripts/olympiad/showcase/looks.py;
 # table-tennis and tennis duels). Costs more CPU per frame on OSMesa; meant for demos, not the Season feed.
@@ -94,11 +94,11 @@ SUPPORTED = {(sp, mode) for sp in ("tabletennis", "tennis", "badminton", "baseba
 # recomputed with the task's own code in a helper container from the task's own image (see "turn-based" below)
 TURN_BASED = {"billiards"}
 SUPPORTED |= {("billiards", "duel"), ("billiards", "single")}
-BILLIARDS_IMAGE = "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad-billiards:0.1.0"
+BILLIARDS_IMAGE = "ghcr.io/mll-lab-nu/eai-olympiad-billiards:0.1.0"
 # RoboOlympics soccer (2 v 2 Booster T1): single (vs the program team), duel (one seat per team), team (four seats)
 SOCCER = {"soccer"}
 SUPPORTED |= {("soccer", m) for m in ("single", "duel", "team")}
-SOCCER_IMAGE = "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad-soccer:0.1.0"
+SOCCER_IMAGE = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
 UNIT = {"baseball": "pitch", "billiards": "shot", "soccer": "stoppage"}   # what a replay covers (a point, a pitch in baseball, a shot)
 TAIL_S, DISCOVER_S, IDLE_S, DELAY_S = 1.0, 15.0, 60.0, 2.0
 # CPU remains available on machines without the viewer-only EGL images.
