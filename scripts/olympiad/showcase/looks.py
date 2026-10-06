@@ -386,6 +386,13 @@ def decor_soccer_stadium(spec):
 
 DECOR = {"tabletennis": {"arena": decor_tt_arena}, "soccer": {"stadium": decor_soccer_stadium}}
 DECOR_LABEL = "re-rendered for presentation"
+ENGINE_NAMES = {"mujoco-showcase": "MuJoCo showcase", "cycles": "Blender Cycles", "isaac": "Isaac Sim RTX"}
+
+
+def output_label(engine, decor=None):
+    """The tag on every frame of a re-rendered (non-competition) output."""
+    t = f"re-rendered: {ENGINE_NAMES.get(engine, engine)}"
+    return t + (" | " + DECOR_LABEL if decor else "")
 
 
 def _half_extent(m, g):

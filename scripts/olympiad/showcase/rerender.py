@@ -1,18 +1,26 @@
 #!/usr/bin/env python3
-"""Re-render a finished RoboOlympics match for a demo, in one command (host side; Docker does the work).
+"""Re-render a finished RoboOlympics match with a renderer of your choice, in one command (host side; Docker does
+the work). Matches themselves always run with the standard MuJoCo rendering; this tool only redraws a recorded match.
 
     python3 scripts/olympiad/showcase/rerender.py <trial dir> --sport tabletennis|tennis|soccer --out <dir>
-        [--quality standard|showcase|both] [--engine mujoco|cycles|all] [--t0 S] [--dur S] [--fps 50]
+        [--engine mujoco,mujoco-showcase,cycles,isaac] [--decor arena|stadium] [--t0 S] [--dur S] [--fps 50]
         [--k0 K --k1 K] [--sim <sim dir>] [--gpu 0|none] [--samples 64] [--stills 1.5,6]
 
+Engines (comma-separated, default mujoco,mujoco-showcase):
+  mujoco           the competition picture (MuJoCo rasterizer, the scene as the agents' match has it)
+  mujoco-showcase  same rasterizer, better lights/materials/anti-aliasing           (GPU optional; CPU = OSMesa)
+  cycles           Blender 4.2 Cycles path tracing                                  (needs an NVIDIA GPU)
+  isaac            NVIDIA Isaac Sim 4.5 RTX path tracing (the robosuite/RoboCasa Omniverse route)  (needs an RTX GPU)
+Every engine draws the same replayed states from the same broadcast camera, and every non-standard model passes
+looks.same_scene() against the standard one (geometry, colours, cameras) before anything is drawn. Every frame of a
+non-standard output is tagged "re-rendered: <engine>"; with --decor (promo-only surroundings outside the play
+area, showcase engines only) also "re-rendered for presentation". If an engine's requirements are missing on this
+machine, the tool stops before doing any work and prints what is needed.
+
 <trial dir> is a Harbor trial directory of the match (…/<job>/<trial>/; its verifier/ holds trajectory.json /
-episode.jsonl / replay_check.json). Steps (all in containers, nothing touches the trial dir, which is read-only):
-  1. capture  (the sport's sim image, CPU): replay the match from its recorded commands with the match's own sim
-     code, check the reproduced final state hash against replay_check.json, keep the states of the window.
-  2. mujoco   (EGL on --gpu, else OSMesa): standard and/or showcase clips + side-by-side + stills (render.py).
-  3. cycles   (--engine cycles|all, needs a GPU): export_scene.py + Blender Cycles path tracing + a three-way clip.
---sim defaults to tasks/<sport>-<mode>-…/environment/sim of this checkout; its fingerprint must equal the match's
-(the capture refuses otherwise), so use the checkout (or a copy of the sim) the match ran with.
+episode.jsonl / replay_check.json). Nothing touches the trial dir. Step 1 (the sport's sim image, CPU) replays the
+match with the match's own sim code and refuses unless the final state hash equals replay_check.json.
+--sim defaults to tasks/<sport>-…/environment/sim of this checkout; its fingerprint must equal the match's.
 """
 from __future__ import annotations
 
@@ -76,13 +84,69 @@ def isaac(mounts, gpu, args):
          f"{os.getuid()}:{os.getgid()}", "/s"])                # Isaac wrote as root
 
 
+ENGINES = ("mujoco", "mujoco-showcase", "cycles", "isaac")
+REQUIREMENTS = {
+    "mujoco": "Docker and the sport's sim image ({sim}); a GPU is optional (EGL image {egl}, built from "
+              "scripts/olympiad/broadcast/Dockerfile.egl; without it OSMesa on the CPU, ~10x slower).",
+    "mujoco-showcase": "as mujoco.",
+    "cycles": "an NVIDIA GPU with the NVIDIA Container Toolkit, and the image {blender} "
+              "(docker build -t {blender} scripts/olympiad/showcase/blender; 1.8 GB). ~1-1.5 s per 1080p frame on an "
+              "RTX 4090.",
+    "isaac": "an NVIDIA RTX GPU (tested: RTX 4090, driver 580.178; Isaac Sim 4.5 needs >= 535.129) with the NVIDIA "
+             "Container Toolkit; the image {isaac} (15 GB; docker pull works without an NGC login as of 2026-10-06; "
+             "~20 GB free disk incl. caches); /usr/share/nvidia/nvoptix.bin from the driver for the denoiser. The "
+             "first start compiles shaders for ~10 min (cached in {cache}); acceptance of the NVIDIA Omniverse EULA "
+             "(passed as ACCEPT_EULA=Y).",
+}
+
+
+def image_present(name):
+    return subprocess.run(["docker", "image", "inspect", name], capture_output=True).returncode == 0
+
+
+def gpu_present(gpu):
+    if gpu is None:
+        return False
+    r = subprocess.run(["nvidia-smi", "-i", str(gpu), "--query-gpu=name", "--format=csv,noheader"],
+                       capture_output=True, text=True)
+    return r.returncode == 0 and bool(r.stdout.strip())
+
+
+def preflight(engines, sport, gpu):
+    """Stop with the documented requirements if an engine cannot run on this machine."""
+    fmt = dict(sim=IMAGES[sport], egl=EGL_IMAGE, blender=BLENDER_IMAGE, isaac=ISAAC_IMAGE, cache=ISAAC_CACHE)
+    bad = []
+    if subprocess.run(["docker", "version"], capture_output=True).returncode != 0:
+        bad.append(("all", "Docker is not available"))
+    elif not image_present(IMAGES[sport]):
+        bad.append(("capture", f"missing sim image {IMAGES[sport]}"))
+    for e in engines:
+        if e == "cycles":
+            if not gpu_present(gpu):
+                bad.append((e, "no NVIDIA GPU (--gpu)"))
+            if not image_present(BLENDER_IMAGE):
+                bad.append((e, f"missing image {BLENDER_IMAGE}"))
+        if e == "isaac":
+            if not gpu_present(gpu):
+                bad.append((e, "no NVIDIA GPU (--gpu)"))
+            if not image_present(ISAAC_IMAGE):
+                bad.append((e, f"missing image {ISAAC_IMAGE} (docker pull {ISAAC_IMAGE})"))
+    if bad:
+        msg = ["cannot run the requested engine(s) on this machine:"]
+        for e, why in bad:
+            msg.append(f"  [{e}] {why}")
+        for e in dict.fromkeys(e for e, _ in bad):
+            if e in REQUIREMENTS:
+                msg.append(f"  {e} requires: " + REQUIREMENTS[e].format(**fmt))
+        raise SystemExit("\n".join(msg))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("trial"); ap.add_argument("--sport", required=True, choices=sorted(IMAGES))
     ap.add_argument("--out", required=True)
-    ap.add_argument("--quality", default="both", choices=("standard", "showcase", "both"))
-    ap.add_argument("--engine", default="mujoco", choices=("mujoco", "cycles", "isaac", "all", "everything"),
-                    help="all = mujoco + cycles; everything = + isaac (Isaac Sim RTX path tracing)")
+    ap.add_argument("--engine", default="mujoco,mujoco-showcase",
+                    help="comma-separated: " + ", ".join(ENGINES))
     ap.add_argument("--decor", help="promo-only surroundings outside the play area (tabletennis: arena, "
                     "soccer: stadium); showcase look only, every frame tagged 're-rendered for presentation'")
     ap.add_argument("--sim"); ap.add_argument("--gpu", default="0")
@@ -99,6 +163,13 @@ def main():
     if not sim:
         raise SystemExit("no sim directory: pass --sim")
     gpu = None if a.gpu == "none" else a.gpu
+    engines = [e.strip() for e in a.engine.split(",") if e.strip()]
+    if not engines or any(e not in ENGINES for e in engines):
+        raise SystemExit(f"--engine: choose from {', '.join(ENGINES)}")
+    if a.decor and engines == ["mujoco"]:
+        raise SystemExit("--decor needs a showcase engine (mujoco-showcase, cycles or isaac): the competition "
+                         "picture never gets decor")
+    preflight(engines, a.sport, gpu)
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
     work = tempfile.mkdtemp(prefix="showcase-", dir=out)
@@ -116,13 +187,16 @@ def main():
         win = ["--t0", str(a.t0), "--fps", str(a.fps)] + (["--dur", str(a.dur)] if a.dur else [])
         dec = ["--decor", a.decor] if a.decor else []
         tag = f"{a.sport}_{a.decor}" if a.decor else a.sport
-        engines = {"all": ("mujoco", "cycles"), "everything": ("mujoco", "cycles", "isaac")}.get(a.engine, (a.engine,))
-        if "mujoco" in engines:
-            gl = [("MUJOCO_GL", "egl"), ("PYOPENGL_PLATFORM", "egl")] if gpu is not None else \
-                 [("MUJOCO_GL", "osmesa"), ("PYOPENGL_PLATFORM", "osmesa")]
-            docker(EGL_IMAGE if gpu is not None else IMAGES[a.sport], m,
-                   ["python3", "/w/render.py", "/s/frames.npz", "/s/sim", "/o", "--quality",
-                    "showcase" if a.decor else a.quality, "--stills", a.stills] + win + dec, gpu=gpu, env=gl,
+        raster = [e for e in engines if e in ("mujoco", "mujoco-showcase")]
+        if a.decor and "mujoco" in raster:              # decor never goes on the competition picture
+            raster.remove("mujoco")
+        if raster:
+            q = "both" if len(raster) == 2 else ("standard" if raster == ["mujoco"] else "showcase")
+            gl = [("MUJOCO_GL", "egl"), ("PYOPENGL_PLATFORM", "egl")] if gpu is not None and image_present(EGL_IMAGE) \
+                else [("MUJOCO_GL", "osmesa"), ("PYOPENGL_PLATFORM", "osmesa")]
+            docker(EGL_IMAGE if gl[0][1] == "egl" else IMAGES[a.sport], m,
+                   ["python3", "/w/render.py", "/s/frames.npz", "/s/sim", "/o", "--quality", q,
+                    "--stills", a.stills] + win + dec, gpu=gpu if gl[0][1] == "egl" else None, env=gl,
                    name="rcb-showcase-render")
         traced = [e for e in engines if e in ("cycles", "isaac")]
         if traced:
@@ -137,15 +211,15 @@ def main():
                        name="rcb-showcase-cycles")
             else:
                 isaac(m, gpu, ["/w/isaac/isaac_render.py", "/s/export", "/s/isaac", "--spp", str(a.samples)])
-            if a.decor:                                       # promo frames carry the tag
-                docker(IMAGES[a.sport], m, ["python3", "/w/stamp.py", f"/s/{e}"], name="rcb-showcase-stamp")
+            docker(IMAGES[a.sport], m, ["python3", "/w/stamp.py", f"/s/{e}", e] + ([a.decor] if a.decor else []),
+                   name="rcb-showcase-stamp")                 # every re-rendered frame carries the tag
             rep = "blender_report.json" if e == "cycles" else "isaac_report.json"
             docker(BLENDER_IMAGE, m, ["sh", "-c",
                                       f"ffmpeg -y -loglevel error -framerate {a.fps} -i /s/{e}/frame_%05d.png "
                                       "-c:v libx264 -preset slow -crf 18 -pix_fmt yuv420p -movflags +faststart "
                                       f"/o/{tag}_{e}.mp4 && cp /s/{e}/{rep} /o/{tag}_{e}_report.json"],
                    name="rcb-showcase-encode")
-        if "cycles" in engines and "mujoco" in engines and a.quality == "both" and not a.decor:
+        if {"mujoco", "mujoco-showcase", "cycles"} <= set(engines) and not a.decor:
             docker(IMAGES[a.sport], m, ["python3", "/w/compose.py", a.sport, f"/o/{a.sport}_standard.mp4",
                                         f"/o/{a.sport}_showcase.mp4", "/s/cycles", f"/o/{a.sport}",
                                         "--fps", str(a.fps), "--stills", a.stills], name="rcb-showcase-compose")

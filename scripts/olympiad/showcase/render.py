@@ -126,10 +126,14 @@ def label(im, text, sub=None):
 
 
 # ------------------------------------------------------------------------------------------------ rendering
+TAG_FRAMES = True          # render.py --no-tag turns the renderer tag off (internal comparisons only)
+
+
 class Look:
     def __init__(self, sport, simdir, quality, size, ssaa, decor=None):
         self.quality, self.size, self.ssaa = quality, size, ssaa if quality == "showcase" else 1
         self.decor = decor if quality == "showcase" else None
+        self.tag_frames = TAG_FRAMES
         rs = (size[0] * self.ssaa, size[1] * self.ssaa)
         self.m = looks.build(sport, simdir, quality, rs, decor=self.decor)
         self.d = mj.MjData(self.m)
@@ -152,18 +156,19 @@ class Look:
             img = np.asarray(Image.fromarray(img).resize(self.size, Image.BOX))
         if self.quality == "showcase":
             img = post(img)
-        if self.decor:
-            img = presentation_label(img)
+        if self.quality == "showcase" and self.tag_frames:
+            img = presentation_label(img, looks.output_label("mujoco-showcase", self.decor))
         return img
 
 
-def presentation_label(img):
-    """Every frame with decor carries this tag (bottom right): the surroundings are not part of the match scene."""
+def presentation_label(img, text=None):
+    """The tag every re-rendered frame carries (bottom right): which renderer drew it, and, with decor, that the
+    surroundings are for presentation and not part of the match scene."""
     im = Image.fromarray(img) if isinstance(img, np.ndarray) else img
     d = ImageDraw.Draw(im, "RGBA")
     s = max(12, im.size[1] // 54)
     f = font(s)
-    t = looks.DECOR_LABEL
+    t = text or looks.DECOR_LABEL
     w = d.textlength(t, font=f)
     W, H = im.size
     d.rectangle([W - w - 30, H - s * 2 - 14, W - 12, H - 12], fill=(0, 0, 0, 150))
@@ -189,11 +194,14 @@ def main():
     ap.add_argument("--t0", type=float, default=0.0); ap.add_argument("--dur", type=float, default=None)
     ap.add_argument("--stills", default="", help="comma-separated clip times (s) for PNG stills")
     ap.add_argument("--tag", default="")
+    ap.add_argument("--no-tag", action="store_true", help="no renderer tag on showcase frames")
     ap.add_argument("--decor", default=None, help="promo-only surroundings outside the play area (looks.DECOR), "
                     "showcase look only; frames get a 're-rendered for presentation' tag")
     ap.add_argument("--no-video", action="store_true")
     a = ap.parse_args()
     size = tuple(int(x) for x in a.size.split("x"))
+    global TAG_FRAMES
+    TAG_FRAMES = not a.no_tag
     z = np.load(a.frames)
     q, dt, sport = z["q"], float(z["dt"]), str(z["sport"])
     mocap = z["mocap"] if "mocap" in z else None
