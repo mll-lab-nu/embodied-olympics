@@ -35,9 +35,9 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
-IMAGES = {"tabletennis": "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0",
-          "tennis": "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0",
-          "soccer": "ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad-soccer:0.1.0"}
+IMAGES = {"tabletennis": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+          "tennis": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
+          "soccer": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"}
 EGL_IMAGE = os.environ.get("SHOWCASE_EGL_IMAGE", "eai-broadcast-soccer-egl:0.1.0")      # broadcast/Dockerfile.egl
 BLENDER_IMAGE = os.environ.get("SHOWCASE_BLENDER_IMAGE", "rcb-showcase-blender:4.2.23")  # showcase/blender/Dockerfile
 TASKS = {"tabletennis": "tabletennis-duel-*", "tennis": "tennis-duel-*", "soccer": "soccer-*"}

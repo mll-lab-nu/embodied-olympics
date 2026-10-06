@@ -41,7 +41,7 @@ the package `renderers` from its parent directory.
    - results record the player-image renderer; every re-rendered frame carries `label` ("re-rendered: <engine>",
      `renderers/label.stamp`).
 3. Tests in `renderers/test_renderers.py` (stdlib runner, in the sim image):
-   `docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0 python3 renderers/test_renderers.py`
+   `docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 renderers/test_renderers.py`
 
 The path tracers export the scene with `renderers/export.py` (the format of
 `scripts/olympiad/showcase/blender/export_scene.py`) and run the existing showcase scripts in their images; they need

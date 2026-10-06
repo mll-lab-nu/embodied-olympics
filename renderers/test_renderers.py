@@ -1,6 +1,6 @@
 """Unit tests of the renderer plugins (stdlib runner; MuJoCo needed):
 
-    docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0 \
+    docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 \
         python3 renderers/test_renderers.py
 """
 import copy

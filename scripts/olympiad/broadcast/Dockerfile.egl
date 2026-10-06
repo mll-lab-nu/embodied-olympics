@@ -1,7 +1,7 @@
 # Viewer-only image: never used to run or verify a match.
 # Build once per simulator image, e.g.:
 # docker build -f scripts/olympiad/broadcast/Dockerfile.egl -t eai-broadcast-egl:0.1.0 .
-ARG BASE_IMAGE=ghcr.io/embodied-agent-interface-v2-internal/eai-olympiad:0.1.0
+ARG BASE_IMAGE=ghcr.io/mll-lab-nu/eai-olympiad:0.1.0
 FROM ${BASE_IMAGE}
 RUN apt-get update -qq && apt-get install -y --no-install-recommends libegl1 libgles2 \
     && rm -rf /var/lib/apt/lists/*
