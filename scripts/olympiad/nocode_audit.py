@@ -249,7 +249,8 @@ def inspection_ok(tool) -> bool:
         return True
     if name == "exec" and tool.get("type") == "custom_tool_call":
         src = tool.get("input")
-        if isinstance(src, str) and "tools." not in src and "await" not in src and "import" not in src:
+        code = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|`(?:[^`\\]|\\.)*`', '""', src) if isinstance(src, str) else ""
+        if isinstance(src, str) and "tools." not in code and "await" not in code and "import" not in code:
             return True                              # pure JavaScript in the harness's sandbox: no tool, no side effect
         return codex_exec_ok(src, _readonly)
     if name in SHELL_TOOLS:
@@ -280,8 +281,23 @@ def allowed(tool) -> bool:
     return False
 
 
-def nocode_audit(path):
-    """(tool calls, violations [(seq, tool name, arguments excerpt)]) of the session's model responses."""
+def gate_blocked_ids(path):
+    """Item ids the gateway (direct_gate.py) blocked, from its log; empty if there is none."""
+    ids = set()
+    try:
+        for line in Path(path).read_text().splitlines():
+            e = json.loads(line)
+            if e.get("ev") == "blocked" and e.get("item_id"):
+                ids.add(e["item_id"])
+    except (OSError, ValueError):
+        pass
+    return ids
+
+
+def nocode_audit(path, skip_ids=()):
+    """(tool calls, violations [(seq, tool name, arguments excerpt)]) of the session's model responses. skip_ids: the
+    item ids the gateway blocked (they never reached the agent, so they are not judged)."""
+
     n, bad = 0, []
     try:
         lines = Path(path).read_text().splitlines()
@@ -294,6 +310,8 @@ def nocode_audit(path):
         except ValueError:
             continue
         for tool in rec.get("tool_calls") or []:
+            if tool.get("id") in skip_ids:               # blocked by the gateway (direct-native/1.1): it never ran
+                continue
             n += 1
             ok = allowed(tool) if started else inspection_ok(tool)
             started = started or is_game_start(tool)
