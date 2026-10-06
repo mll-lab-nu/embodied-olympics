@@ -43,7 +43,16 @@ if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUT
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
 # Direct (no-code) play (docs/benchmarks/roboolympics-modes.md): Claude Code may only run `game ...` and open images;
 # anything else is denied by the harness (dontAsk) and, if it got through, forfeited by the verifier's audit.
-direct_kwargs() { case $task in *-direct-*|*-direct-lowlevel-*) echo "--seat-kwarg $1:permission_mode=dontAsk --seat-kwarg $1:allowed_tools=Bash(game:*),Read,TodoWrite";; esac; }
+# Direct (no-code) play, docs/benchmarks/roboolympics-modes.md §17: DIRECT_HARNESS=native (default, direct-native/1.0:
+# the coding agent with code execution disabled and only the `game` MCP tool; harbor_agents/direct_native.py),
+# player (direct-player, harbor_agents/direct_player.py) or allowlist (the first runs: `game` via Bash + Read).
+direct_kwargs() {
+  [[ $task == *-direct* ]] || return 0
+  case ${DIRECT_HARNESS:-native} in
+    native) echo "--seat-kwarg $1:direct_native=true";;
+    allowlist) [ "${2:-claude}" = claude ] && echo "--seat-kwarg $1:permission_mode=dontAsk --seat-kwarg $1:allowed_tools=Bash(game:*),Read,TodoWrite";;
+  esac
+}
 claude() {   # claude <model> <account 1|2>: account 2 runs from .env.acct2 (.env with CLAUDE_CODE_OAUTH_TOKEN_2's token)
   envf=.env; [ "$2" = 2 ] && envf=.env.acct2
   RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
@@ -56,7 +65,7 @@ codex() {   # codex <route azure|openrouter> <openrouter-style model>
     AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} $HARBOR run -p $task \
     --seat A=harbor_agents.codex_openrouter:CodexOpenRouter@$2 \
     --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
-    --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
+    $(direct_kwargs A codex) --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 # Direct (no-code) tasks run the models in direct-player (harbor_agents/direct_player.py, the no-code harness chosen
 # 2026-10-06), not in the coding agents; DIRECT_HARNESS=coding restores Claude Code / Codex with the tool allow-list.
@@ -66,7 +75,7 @@ direct_player() {   # direct_player <model as harbor model id> <route> <env file
     --seat A=harbor_agents.direct_player:DirectPlayer@$1 --env-file $3 -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 acct_env() { [ "$1" = 2 ] && echo .env.acct2 || echo .env; }
-if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-player}" = player ]; then
+if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-native}" = player ]; then
   case $agent in
     opus)  direct_player anthropic/claude-opus-5-5 openrouter $(acct_env ${OPUS_ACCOUNT:-1}) ;;
     fable) direct_player anthropic/claude-fable-5-1 openrouter $(acct_env ${FABLE_ACCOUNT:-1}) ;;
@@ -74,7 +83,7 @@ if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-player}" = player ]; then
     luna)  direct_player openrouter/openai/gpt-6-luna openrouter .env ;;
   esac > jobs/$job.log 2>&1
 fi
-[[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-player}" = player ] && [[ $agent != oracle && $agent != nop ]] || case $agent in
+[[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-native}" = player ] && [[ $agent != oracle && $agent != nop ]] || case $agent in
   opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
   fable) claude claude-fable-5-1 ${FABLE_ACCOUNT:-1} ;;
   astra) codex azure openrouter/openai/gpt-6-astra ;;

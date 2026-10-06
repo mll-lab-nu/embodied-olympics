@@ -100,7 +100,8 @@ _JS_LIT = r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'|-?\d+(?:\.\d+)?'
 _JS_CALL = re.compile(r'^\s*const\s+(\w+)\s*=\s*await\s+tools\.(\w+)\(\{(.*)\}\)\s*;?\s*$', re.S)
 _JS_PAIR = re.compile(r'\s*(\w+)\s*:\s*(' + _JS_LIT + r')\s*(?:,|$)', re.S)
 # the parameters each allowed tool may take (all literal), and what it must be called with
-_JS_TOOLS = {"exec_command": {"cmd", "workdir", "max_output_tokens", "yield_time_ms"},
+_JS_TOOLS = {"mcp__game__game": {"command"},          # direct-native: the `game` MCP tool (game_mcp.py)
+             "exec_command": {"cmd", "workdir", "max_output_tokens", "yield_time_ms"},
              "view_image": {"path", "detail"},
              "write_stdin": {"session_id", "chars", "yield_time_ms", "max_output_tokens"}}
 
@@ -127,6 +128,30 @@ def _js_print_ok(stmt, var):
     return any(re.fullmatch(p + r'\s*;?\s*', stmt) for p in pats)
 
 
+def _js_display_ok(rest, var) -> bool:
+    """The statements after the call only display its result: text(r), text(r.output), text(JSON.stringify(r)),
+    text("..." + JSON.stringify(r)), image(r.image_url[, "..."]), or the loop that shows an MCP result's content
+    (`for (const c of (r.content || [])) { if (c.type === "image") image(c); else if (c.type === "text") text(c.text); }`)."""
+    compact = re.sub(r'"(?:[^"\\]|\\.)*"|\'(?:[^\'\\]|\\.)*\'', "L", rest)
+    compact = re.sub(r"\s+", "", compact)
+    v = re.escape(var)
+    c = r"(?P<c>\w+)"
+    simple = (rf"text\({v}\);?", rf"text\({v}\.output\);?", rf"text\(JSON\.stringify\({v}\)\);?",
+              rf"text\(L\+JSON\.stringify\({v}\)\);?", rf"image\({v}\.image_url(,L)?\);?")
+    show = r"(?:image\((?P=c)(?:\.data)?\)|text\((?P=c)(?:\.text)?\))"
+    loop = (rf"for\((?:const|let|var){c}of\(?{v}\.content(?:\|\|\[\])?\)?\)\{{"
+            rf"(?:(?:else)?if\((?P=c)\.type===?L\){show};?)+(?:else{show};?)?\}};?")
+    while compact:
+        for pat in simple + (loop,):
+            m = re.match(pat, compact)
+            if m:
+                compact = compact[m.end():]
+                break
+        else:
+            return False
+    return True
+
+
 def codex_exec_ok(src, cmd_ok=literal_game) -> bool:
     """One literal tool call (a `game` command, opening a camera image, or polling that command's output) and printing
     its result; no other code."""
@@ -147,8 +172,10 @@ def codex_exec_ok(src, cmd_ok=literal_game) -> bool:
         args[pm.group(1)] = _js_value(pm.group(2)); pos = pm.end()
     if not set(args) <= _JS_TOOLS[tool] or any(v is None for v in args.values()):
         return False
-    if not all(_js_print_ok(x.strip(), var) for x in lines[1:]):
+    if not _js_display_ok("\n".join(lines[1:]), var):
         return False
+    if tool == "mcp__game__game":
+        return _player_command(args.get("command"))
     if tool == "exec_command":
         return isinstance(args.get("cmd"), str) and cmd_ok(args["cmd"])
     if tool == "view_image":
