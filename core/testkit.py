@@ -17,6 +17,9 @@ Tests (each one result row {name, ok, detail}):
   refuses_bad        malformed or out-of-range actions are refused (HTTP 400) and change nothing
   frame_budget       the task renderer draws one observation within [observation] frame_budget_ms
   exploit:<id>       every [[exploits]] entry names a test in tests/test_*.py, and that test passes
+  solo_quit          every single-side format: a session that ends mid-match (the core's forfeit "abandoned" after
+                     some play, core 0.2.6) is a loss with no winner, and its episode replays in a fresh process to the
+                     same digest and decision
 """
 from __future__ import annotations
 
@@ -251,10 +254,47 @@ def t_exploits(sport, plugin, decl):
     return out
 
 
+class Idle:
+    """A built-in player that never acts (the realtime world runs on without it)."""
+
+    def act(self, view):
+        return None
+
+
+def t_solo_quit(sport, plugin, decl, steps=40):
+    """core 0.2.6 (core rule 6): the collect of a started single-side match writes a forfeit row "abandoned" at the
+    current step; the sport's forfeit hook and the fresh-process replay must agree on a loss without a winner."""
+    from .episode import read_rows, replay
+    out = []
+    for fmt, f in (decl.get("formats") or {}).items():
+        if len({(f.get("sides") or {}).get(s, s) for s in f["seats"]}) != 1:
+            continue
+        cfg = next(c for c in configs(decl, sport, seeds=(1,)) if c.format == fmt)
+        with tempfile.TemporaryDirectory() as tmp:
+            r = local.play(sport, cfg, {s: Idle() for s in cfg.seats}, data=tmp, render=False, plugin=plugin,
+                           max_actions=0, max_steps=steps)
+            ep = Path(tmp) / "episode.jsonl"
+            rows = [x for x in read_rows(ep) if x["ev"] != "end"]
+            rows += [{"ev": "forfeit", "k": r["k"], "seat": cfg.seats[0], "why": "abandoned"},
+                     {"ev": "end", "k": r["k"], "reason": "abandoned"}]
+            ep.write_text("".join(json.dumps(x, default=float) + "\n" for x in rows))
+            mine = replay(sport, rows)
+            p = subprocess.run([sys.executable, "-m", "core.episode", plugin, tmp], cwd=ROOT.parent,
+                               capture_output=True, text=True, timeout=1800)
+            rc = json.loads((Path(tmp) / "replay_check.json").read_text()) if p.returncode == 0 else {}
+        ok = (not r["finished"] and mine["winner"] is None and mine["decided_by"] == "forfeit:abandoned"
+              and rc.get("state_sha") == mine["state_sha"] and rc.get("winner") is None
+              and rc.get("decided_by") == "forfeit:abandoned" and rc.get("k") == r["k"])
+        out.append(row(f"solo_quit:{fmt}", ok, {"k": r["k"], "finished_before": r["finished"],
+                                                "decided_by": mine["decided_by"], "replay": rc.get("decided_by")}
+                       if rc else p.stderr[-400:]))
+    return out
+
+
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
-    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_budget, t_exploits):
+    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_budget, t_exploits, t_solo_quit):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)

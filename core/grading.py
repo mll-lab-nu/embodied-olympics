@@ -1,7 +1,9 @@
 """The verifier (separate sandbox, no network, no simulator): reads what the sim wrote (/data/final.json,
 /data/replay_check.json), checks the fresh-process replay agrees with the live match, applies the one validity rule
 (technical failures void the trial; a player's own problems are a valid loss, among them a side that never started
-in its start window: reason no_show, no_show = 1, <seat>_no_show = 1) and the no-code audit of direct play,
+in its start window: reason no_show, no_show = 1, <seat>_no_show = 1, and a single side whose session ended after
+the start and before the end of the match: reason abandoned, abandoned = 1; core 0.2.6) and the no-code audit of
+direct play,
 and writes reward.json = common fields + the sport's own fields (tests/sport_grade.py: evaluate(final) -> numbers).
 The task's formats and official configurations come from tests/contract.json (generated from sport.toml).
 
@@ -87,7 +89,7 @@ def grade(d, r, contract, evaluate, audits=None):
                seed=int(d.get("seed") or 0), official_config=int(official(d, contract)),
                video_rendered=int(bool(d.get("video")) or (DATA / "replay.mp4").exists()), direct_play=int(direct),
                lowlevel_actions=int(d.get("action_level") == "low"), solo=int(solo),
-               no_show=int(d.get("reason") == "no_show"))
+               no_show=int(d.get("reason") == "no_show"), abandoned=int(d.get("reason") == "abandoned"))
     ranking = d.get("ranking") or []
     for s in seats:
         out[s + "_won"] = int(valid and winner == side[s] and not bad[s])

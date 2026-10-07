@@ -5,7 +5,9 @@ Phases: prepare (until every seat sent start/ready; after the first, START_TIMEO
 then loses, "no_show"; if none started, the match does not count; a single side has START_TIMEOUT_S from the service
 start, else it loses) -> running -> review (each seat
 in Phase.review sends ready WHY PLAN within READY_TIMEOUT_S, else its side loses, or with more than two sides retires
-while the others go on) -> running ... -> over.
+while the others go on) -> running ... -> over. The collect (every player session has ended) before the end: a single
+side whose match has started loses ("abandoned", a valid loss, core 0.2.6); otherwise the match ends "collected"
+(unfinished, not a valid trial).
 Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
 completed model response (think_clock.py); the high action layer prepares off the world lock (in the seat's plan
 worker) and is lowered at the next control-step boundary, where the whole batch of ready acts takes effect together,
@@ -341,8 +343,12 @@ class RealtimeService(Service):
                             "run_wall_s": self.run_wall, "period_s": self.period}}
 
     def collect(self):
+        """Every player session has ended. A single side whose match has started loses ("abandoned", a valid loss;
+        Service.abandon_single, core 0.2.6). Otherwise (before the start, or two or more sides) the match ends
+        "collected": unfinished, no winner, not a valid trial."""
         with self.cond:
-            self.end("collected")
+            if not self.abandon_single():
+                self.end("collected")
 
 
 __all__ = ["RealtimeService", "Refused"]

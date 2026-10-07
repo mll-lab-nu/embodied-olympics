@@ -6,7 +6,8 @@ Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: 
 loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
 loses) -> play -> over.
 An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
-(collect hook) loses ("abandoned"). With more than two sides a side that loses on the clock may retire while the
+(collect hook) loses ("abandoned"); a single side whose match has started loses at the collect whoever is on turn
+(core 0.2.6). With more than two sides a side that loses on the clock may retire while the
 others play on (Match.retire); observations may carry a query (observation parameters) that the sport validates.
 """
 from __future__ import annotations
@@ -275,7 +276,7 @@ class TurnService(Service):
                 if self.phase == "play" and self.on_turn:
                     s = self.on_turn
                     self.lose(s, "clock" if self.seats[s].clock_left() < 0 else "abandoned")
-                else:
+                elif not self.abandon_single():           # a single side off its turn also loses (core 0.2.6)
                     self.end("incomplete" if self.phase == "prepare" else "collected")
         threading.Thread(target=run, daemon=True).start()
 
