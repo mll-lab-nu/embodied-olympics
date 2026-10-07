@@ -8,7 +8,8 @@ data in sport.toml [spec] (also what /spec shows). The four groups of contract â
   actions      low: {"type": "throw", yaw, pitch, speed} (schema); high: {"type": "aim", x, y} lowered to a throw
   referee      phase / scores / tiebreaks / to_move
   observation  observe (referee information only: no ball or target position) + cameras (definitions; the task's
-               renderer draws them from scene() and render_state())
+               renderer draws them from scene() and render_state()); optional reply images: reply_views shows the
+               ball just thrown at rest (the overhead camera) in the reply to the throw
 """
 from __future__ import annotations
 
@@ -133,6 +134,12 @@ class Hello(MatchBase):
     def cameras(self, seat, query=None):
         return CAMERAS
 
+    def reply_views(self, seat, cmd, info):
+        """Optional (core 0.2.8): the images of a throw's result in its reply. The ball is at rest now, so the
+        state is render_state() (the core's default); a sport whose state moves on inside apply() (arrows pulled,
+        the next visit) passes the state of the result per frame instead."""
+        return {"frames": [{"cameras": [CAMERAS[1]]}], "note": "your ball at rest (overhead camera)"}
+
     def render_state(self):
         q = []
         for i in range(2):
@@ -166,7 +173,7 @@ class AimLayer(SchemaLayer):
 
 
 class HelloSport:
-    name, protocol, revision, source_dirs, workers = "hello", "turn", "hello-1", [HERE], ()
+    name, protocol, revision, source_dirs, workers = "hello", "turn", "hello-2", [HERE], ()
 
     def build(self, cfg):
         return Hello(cfg)

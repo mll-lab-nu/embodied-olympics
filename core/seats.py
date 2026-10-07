@@ -21,6 +21,7 @@ class Seat:
         self.joined = self.ready = self.retired = False
         self.stats: dict = {}
         self.clock_s, self.used, self.turn_t0, self.turn_busy = clock_s, 0.0, None, 0.0
+        self.frozen, self.frozen_at = 0, None    # off-lock service in progress (images being drawn): no clock
 
     def act_lock(self, entity: str = "") -> threading.Lock:
         return self.act_locks.setdefault(entity, threading.Lock())
@@ -35,7 +36,23 @@ class Seat:
     def clock_used(self, now=None) -> float:
         if self.turn_t0 is None:
             return self.used
-        return self.used + max(0.0, (now or time.time()) - self.turn_t0 - self.turn_busy)
+        now = now or time.time()
+        if self.frozen:                          # the clock stands still while the service draws this seat's images
+            now = max(self.turn_t0, min(now, self.frozen_at))
+        return self.used + max(0.0, now - self.turn_t0 - self.turn_busy)
+
+    def freeze(self, now):
+        """Service work for this seat continues off the lock (drawing its images, core 0.2.8): stop the clock."""
+        if self.frozen == 0:
+            self.frozen_at = now
+        self.frozen += 1
+
+    def thaw(self, now):
+        self.frozen -= 1
+        if self.frozen == 0:
+            if self.turn_t0 is not None:
+                self.turn_busy += max(0.0, now - max(self.frozen_at, self.turn_t0))
+            self.frozen_at = None
 
     def clock_left(self) -> float:
         return (self.clock_s or 0.0) - self.clock_used()

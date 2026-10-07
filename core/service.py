@@ -3,6 +3,7 @@ cameras through the task's renderer, the team channel), the end of a match (fres
 and final.json (common validity fields + the sport's own fields)."""
 from __future__ import annotations
 
+import base64
 import json
 import os
 import subprocess
@@ -15,7 +16,7 @@ from . import VERSION
 from . import spec as spec_mod
 from .channel import TeamChannel
 from .episode import Episode, source_sha
-from .observe import CameraWorker, filter_fields
+from .observe import CameraWorker, filter_fields, reply_job
 from .outcome import decide
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
@@ -89,6 +90,8 @@ class Service:
         self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
         self.renderer_name = cfg.renderer
         self.camera = None                       # in-process CameraWorker (turn protocol, or no render worker)
+        self.render_lock = threading.Lock()      # in-process drawing: one at a time (it runs off the world lock)
+        self.replies = own_hook(self.m, "reply_views") and self.cameras      # reply images (core 0.2.8)
         for kind in getattr(sport, "workers", ()):
             for s in cfg.seats:
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
@@ -111,19 +114,45 @@ class Service:
         return {"state": self.m.render_state(), "cams": cams, "columns": self.columns}, {}
 
     def draw(self, seat, job):
-        """Off the lock: render a camera job (in the seat's render worker if the sport has one)."""
+        """Off the lock: render a camera job, an observation or reply images (in the seat's render worker if the
+        sport has one, where a second job of the seat queues; in-process jobs are drawn one at a time)."""
         if job is None:
             return None
         if ("render", seat) in self.workers:
-            return self.workers["render", seat].call(job)
-        if self.cameras:
-            if self.camera is None:
-                self.camera = CameraWorker(self.sport.scene(self.cfg), self.renderer_name)
-            t = time.monotonic()
-            out = self.camera.draw(job["state"], job["cams"], job["columns"])
-            out["worker_s"] = time.monotonic() - t
-            return out
-        return self.sport.worker_call(None, "render", job)
+            return self.workers["render", seat].call(job, wait=True)
+        with self.render_lock:
+            if self.cameras:
+                if self.camera is None:
+                    self.camera = CameraWorker(self.sport.scene(self.cfg), self.renderer_name)
+                t = time.monotonic()
+                out = self.camera.draw_job(job)
+                out["worker_s"] = time.monotonic() - t
+                return out
+            return self.sport.worker_call(None, "render", job)
+
+    def reply_job(self, seat, cmd, info):
+        """With the lock held, right after Match.apply(seat, cmd) returned `info`: the job that draws the images of
+        the action's result for its reply (Match.reply_views, core 0.2.8), or None."""
+        if not self.replies:
+            return None
+        return reply_job(self.m, self.m.reply_views(seat, cmd, info), self.columns)
+
+    def reply_images(self, seat, job) -> dict:
+        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe)."""
+        out = self.draw(seat, job) or {}
+        obs = {"of": "the result of this action", "render_wall_s": round(out.get("worker_s", 0.0), 3)}
+        if out.get("png"):
+            obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
+        for k in ("tiles", "note"):
+            if out.get(k):
+                obs[k] = out[k]
+        with self.cond:                          # information only (not replayed): what the seat was shown
+            st = self.seats[seat]
+            st.count("reply_images")
+            st.sample("reply_render_s", obs["render_wall_s"])
+            self.ep.write("reply_images", seat=seat, k=self.m.k, tiles=len(obs.get("tiles") or []),
+                          png_bytes=len(out.get("png") or b""), render_wall_s=obs["render_wall_s"])
+        return obs
 
     def observation(self, seat, query=None) -> dict:
         """With the lock held: the sport's whitelisted observation (+ the team channel's new messages)."""
@@ -287,7 +316,10 @@ class Service:
             self.write_final()
             self.cond.notify_all()
         for w in self.workers.values():
+            busy = w.lock.acquire(timeout=60)    # a reply image may still be drawn after the last action
             w.close()
+            if busy:
+                w.lock.release()
         if os.environ.get("RCB_RENDER_VIDEO", "0") == "1":      # after graded-ready: spectators only, never an error
             try:
                 subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,

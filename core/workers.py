@@ -61,8 +61,9 @@ class ProcessWorker:
             self.close()
             raise RuntimeError("worker startup failed")
 
-    def call(self, job):
-        if not self.lock.acquire(blocking=False):
+    def call(self, job, wait: bool = False):
+        """One job; a second one in flight is refused (BlockingIOError) unless `wait` (then it queues)."""
+        if not self.lock.acquire(blocking=wait):
             raise BlockingIOError("one request per seat and worker may be in flight")
         try:
             _send(self.proc.stdin, job)
@@ -94,7 +95,7 @@ def main(plugin, kind, seat, cfg_json):
     if kind == "camera":
         from .observe import CameraWorker
         obj = CameraWorker(sport.scene(cfg), cfg.renderer)
-        call = lambda o, k, job: o.draw(job["state"], job["cams"], job.get("columns", 2))  # noqa: E731
+        call = lambda o, k, job: o.draw_job(job)  # noqa: E731  (observation or reply images)
     else:
         obj = sport.worker_init(kind, seat, cfg)
         call = sport.worker_call

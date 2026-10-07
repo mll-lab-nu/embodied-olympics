@@ -41,8 +41,8 @@ player or a renderer: [CONTRIBUTING.md](CONTRIBUTING.md).
 | badminton | real time | `badminton-match-wallclock-program-standard` | `badminton-duel-wallclock-program-standard` |
 | baseball | real time | `baseball-batting-wallclock-program-standard` | `baseball-duel-wallclock-program-standard` |
 | darts (501) | turn based | `darts-501-program-standard` | `darts-duel-program-standard` |
-| archery | turn based | `archery-program-standard` | `archery-duel-program-standard` |
-| basketball | turn based | `basketball-shootout-program-standard` | `basketball-duel-program-standard` |
+| archery | turn based | `archery-program-standard` | — (the duel was retired on 2026-10-07: no interaction; compare single scores on the same seeds) |
+| basketball | turn based | `basketball-shootout-program-standard` | — (the duel was retired on 2026-10-07: no interaction; compare single scores on the same seeds) |
 | bowling | turn based | `bowling-program-standard` | `bowling-duel-program-standard` |
 | golf putting | turn based | `golf-putting-program-standard` | `golf-putting-duel-program-standard` |
 | billiards (8-ball) | turn based | `billiards-eightball-program-standard` | `billiards-duel-program-standard` |

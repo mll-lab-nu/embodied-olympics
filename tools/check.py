@@ -4,7 +4,7 @@
     tools/check SPORT [--stages 1,2,3,4,5] [--quick] [--all-tasks] [--harbor] [--external DIR]
 
   1 contract   sport.toml: schema, rule-book references and deviations, formats, modes, observation whitelist,
-               tiebreaks, exploit list (each names a test that exists), players, fairness, tasks; the sport's files
+               tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
                (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player)
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
@@ -155,6 +155,11 @@ def contract(sport: str, R: Report):
     R.add(S, "[observation] renderer is registered and real time", rn in reg and reg[rn][1] is True, rn)
     R.add(S, "[observation] frame_budget_ms", isinstance(ob.get("frame_budget_ms"), (int, float)),
           ob.get("frame_budget_ms"))
+    plug = src / "plugin.py"
+    hook = plug.exists() and re.search(r"^\s+def reply_views\(", plug.read_text(), re.M) is not None
+    R.add(S, "[observation] reply_images declared iff the plugin has reply_views (core 0.2.8)",
+          bool(hook) == bool(isinstance(ob.get("reply_images"), str) and ob.get("reply_images").strip()),
+          ob.get("reply_images") or ("plugin defines reply_views" if hook else "no reply images"))
     tb = d.get("tiebreaks", {})
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))
@@ -176,9 +181,12 @@ def contract(sport: str, R: Report):
         bad = sorted(imps - CAMERA_ONLY_IMPORTS)
         R.add(S, "reference player imports no simulator or framework (camera-only)", not bad, bad or sorted(imps))
     fa = d.get("fairness", {})
-    R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
-          fa.get("policy") and fa.get("matches_per_order", 0) >= 20 and 0 < fa.get("max_advantage_pp", 99) <= 5
-          and fa.get("mirror") in ("exact", "statistical"), fa)
+    if multi or fa:
+        R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
+              fa.get("policy") and fa.get("matches_per_order", 0) >= 20 and 0 < fa.get("max_advantage_pp", 99) <= 5
+              and fa.get("mirror") in ("exact", "statistical"), fa)
+    else:                               # single-side formats only: no seat or first-order advantage to measure
+        R.add(S, "[fairness] not needed (no format with two or more sides)", True)
     if (src / "presentation").is_dir():
         R.add(S, "presentation/ (spectators only) declared, data only, models in the manifest",
               *presentation_problems(src / "presentation"))

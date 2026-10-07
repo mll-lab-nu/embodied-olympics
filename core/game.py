@@ -6,7 +6,8 @@
   game start                 you are ready (preparation over); the match begins when every seat has started
   game wait [SECONDS]        turn-based: block until it is your turn; real time: let the world run SECONDS (<= 1)
   game observe [QUERY_JSON]  the state and the camera images (saved as PNG under /app/output/views/)
-  game act ACTION_JSON       one action, e.g. game act '{"type": "throw", ...}'
+  game act ACTION_JSON       one action, e.g. game act '{"type": "throw", ...}' (if the sport shows the result
+                             in images, they are saved like observe's, as reply_*.png)
   game ready "WHY" "PLAN"    your review (after each of your actions, turn-based; at each review, real time)
   game say "TEXT"            team formats: a message to your teammates (never shown to the other side)
 Sport shortcuts (generated from the sport's declaration):
@@ -50,7 +51,7 @@ def save(b64, name):
 def show(o):
     ob = o.get("observation")
     if isinstance(ob, dict) and ob.get("image_png_b64"):
-        ob["image_file"] = save(ob.pop("image_png_b64"), "obs")
+        ob["image_file"] = save(ob.pop("image_png_b64"), "reply" if ob.get("of") else "obs")
     for k in [k for k in o if k.endswith("_image_b64")]:
         if o[k]:
             o[k[:-4] + "_file"] = save(o.pop(k), k[:-10])

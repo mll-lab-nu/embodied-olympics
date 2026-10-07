@@ -13,7 +13,10 @@ Acts: one per (seat, entity) in flight (429); program play needs a live metered 
 completed model response (think_clock.py); the high action layer prepares off the world lock (in the seat's plan
 worker) and is lowered at the next control-step boundary, where the whole batch of ready acts takes effect together,
 or `delay_steps` later (the effect step is what the episode logs). Observations may carry a query (observation
-parameters, e.g. which camera) that the sport validates.
+parameters, e.g. which camera) that the sport validates. Reply images (core 0.2.8): an act that takes effect at once
+gets the images of its result (Match.reply_views), snapshotted at the effect step under the lock and drawn off the
+lock after the act's timing is taken (`wall_s_after_request` excludes it; `render_wall_s` reports it), like an
+observation; the world runs on meanwhile.
 """
 from __future__ import annotations
 
@@ -170,7 +173,14 @@ class RealtimeService(Service):
                     self.cond.wait(.5)
                 if item["result"] is None:
                     return 409, {"error": "unit ended before effect", "now": self.state(seat)}
-                return 200, {"call": "act", "took_effect": item["result"], "now": self.state(seat)}
+                out = {"call": "act", "took_effect": item["result"], "now": self.state(seat)}
+            if item.get("images") is not None:                  # drawn off the lock: the world runs on
+                try:
+                    out["observation"] = self.reply_images(seat, item["images"])
+                except Exception as exc:  # noqa: BLE001
+                    self.failure("act_images", exc)
+                    return 500, {**out, "error": "technical failure", "detail": repr(exc)[:200]}
+            return 200, out
         finally:
             lock.release()
 
@@ -196,7 +206,9 @@ class RealtimeService(Service):
                 self.scheduled.append([self.m.k + self.delay, seat, low])
                 info = {"effect_step": self.m.k + self.delay, **info}
             else:
-                info = {**self.apply_now(seat, low), **info}
+                applied = self.apply_now(seat, low)
+                item["images"] = self.reply_job(seat, low, applied)
+                info = {**applied, **info}
             if "rejected" in info:
                 st.count("rejected")
             elapsed = time.monotonic() - item["arrived"]

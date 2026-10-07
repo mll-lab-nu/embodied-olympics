@@ -18,6 +18,13 @@ N sides with a classification (Match.ranking) and in-match retirement (Match.ret
 (ActionLayer.delay_steps), observation parameters (the `query` of observe/cameras), a team channel (core/channel.py,
 declared in sport.toml) and a scored single format without an opponent (tiebreaks() == []).
 
+Reply images (core 0.2.8, optional): Match.reply_views(seat, cmd, info) names the cameras (and optionally a short
+strip of frames) that show the result of an action; the core snapshots them under the lock right after the action
+took effect, draws them off the lock with the task's renderer (the path of the observation images) and attaches them
+to the action's reply as `observation` (image_png_b64 + tiles, as /observe). In the turn protocol the core also tells
+the sport whose review is due (Match.awaiting_review), so that a sport serving images only on turn can hold them
+back from the other seats while the actor reviews.
+
 Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
 of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
 same kinematics). It is not part of the simulator directory and never reaches the players' images.
@@ -114,6 +121,8 @@ class MatchBase:
     """Defaults of every optional hook (a sport subclasses this and overrides what it needs)."""
     k = 0
     dt = 0.0
+    awaiting_review = None                                    # turn protocol, set by the core: the seat whose review
+    #                                                           is due now (None: nobody's); never part of the digest
 
     # referee
     def resume(self) -> None:                                 # leaving a review: frozen-time work (next serve ...)
@@ -150,6 +159,21 @@ class MatchBase:
 
     def camera_job(self, seat):                               # a sport that draws its own images: (job, meta)
         return None, {}
+
+    def reply_views(self, seat, cmd, info) -> dict | None:
+        """The images of an action's result for its reply (core 0.2.8), or None. Called under the lock right after
+        Match.apply(seat, cmd) returned `info` (realtime: only for an act without a delayed effect); it must not change
+        the match, and what it returns must follow from the match state and (seat, cmd, info) alone, so that a replay
+        can draw the same images (python -m core.episode PLUGIN DIR --reply N).
+          {"frames": [{"cameras": [camera definitions, as cameras()],
+                       "state": render state (optional; default: render_state() now),
+                       "label": short text (optional, e.g. "-200 ms"; shown in the tiles)}, ...],
+           "order": "frame" (default: frame after frame) | "camera" (camera after camera: one strip per camera),
+           "columns": tiles per row (default: sport.toml [observation] columns),
+           "note": one line for the player (optional)}
+        Drawn like the observation images: the task's renderer, the match scene (never a presentation scene),
+        sport.toml [observation] frame_budget_ms for the whole reply image."""
+        return None
 
     def final_fields(self) -> dict:                           # sport fields for final.json
         return {}
