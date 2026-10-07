@@ -11,11 +11,11 @@ keywords = [ "robotics", "sports", "program-play", "vision", "physics", "harbor"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-standard"
-digest = "sha256:6f15475fffadccc6b7c65a69b55a8ea8c375c17b7f0c775b87dcae888e326d35"
+digest = "sha256:2a25b2edc0668b494740e792c6e1c452eec51e9064ad5785117154f171f2b80b"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-standard"
-digest = "sha256:a81919dfe362bb5f75782480d119430048a1c4c252e8382028eb2522a4875238"
+digest = "sha256:2a6b4db84b7e732fa7a52f48727591e1e89877854f8e57fe0c83ce012e064df2"
 
 [[tasks]]
 name = "robot-coding-bench/archery-program-standard"
@@ -143,11 +143,11 @@ digest = "sha256:87e323d7856c305b28445aeea09376030be427d8eafc54f42d83b776ae3e569
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-lowlevel-standard"
-digest = "sha256:165dff1b33c5948bc8a1feb2c80151c92d2adac6d4a1280332e86b5e51eb97d8"
+digest = "sha256:9c76688ee55c8ea6850612e47de6dff8534e83ddb2e8847d9abcfd2e1ef1684a"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-direct-standard"
-digest = "sha256:9614e63cb3bdc9a8ade59850649cb4f906ccf76ff818ff8928a8c97eab49c6c9"
+digest = "sha256:73c935e2b10af150ceb9580d4e9b53ca4b11692270ff7aacd009e426fec78845"
 
 [[tasks]]
 name = "robot-coding-bench/fencing-bout-wallclock-program-standard"
@@ -159,11 +159,11 @@ digest = "sha256:b413f39f2db4d540b6fab6db0a16e72faf9c1e9bf487be966e50cf33d4027c6
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:2036c30106b8bc36831219c99169adf254fffb24c1a1ea87d7c34d1d87cd029c"
+digest = "sha256:1f64df245305a5abb2c839a473258283d78280bdf0659a487806a64d6001be43"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-direct-standard"
-digest = "sha256:388f8691aa499c05c1a0f0f2ebd40cc85fc1c49c7fa327ece4b0c087d8e596c2"
+digest = "sha256:40765a2b643c3f491182d661c139954352e4e6fd84c62df5ffc68498fad2a00b"
 
 [[tasks]]
 name = "robot-coding-bench/bowling-program-standard"
