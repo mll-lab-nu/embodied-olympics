@@ -55,6 +55,28 @@ def registry() -> dict:
     return {}
 
 
+def presentation_problems(pdir: Path) -> tuple[bool, str]:
+    """sports/<s>/presentation/ (renderers/presentation): presentation.toml with version >= 1 and robots whose models
+    the asset manifest lists; data files only (no code). Its kinematics are checked by renderers/test_renderers.py."""
+    import tomllib
+    try:
+        p = tomllib.loads((pdir / "presentation.toml").read_text()).get("presentation") or {}
+    except Exception as e:  # noqa: BLE001
+        return False, f"presentation.toml: {e}"
+    models = {}
+    for m in sportlib.REPO.glob("renderers/presentation/*.json"):
+        models.update(json.loads(m.read_text()).get("models", {}))
+    bad = [] if int(p.get("version", 0)) >= 1 and p.get("robot") else ["version >= 1 and [[presentation.robot]]"]
+    bad += [f"model {r.get('model')!r} not in the manifest nor a file in presentation/" for r in p.get("robot", [])
+            if r.get("model") not in models and not (str(r.get("model", "")).startswith("./")
+                                                     and (pdir / r["model"]).is_file())]
+    bad += [f"scene file {f} missing" for f in p.get("scenes", []) if not (pdir.parent / f).is_file()]
+    bad += [f"{r.get('model')}: bodies and body" for r in p.get("robot", []) if not (r.get("bodies") and r.get("body"))]
+    bad += [f"code file {f.name}" for f in pdir.rglob("*") if f.suffix in (".py", ".sh", ".so")]
+    bad += [] if "presentation" in sportlib.NOT_IN_SIM else ["presentation is not in tools/sportlib.NOT_IN_SIM"]
+    return not bad, "; ".join(bad) or ", ".join(f"{r['model']} on {r['bodies']}" for r in p["robot"])
+
+
 class Report:
     def __init__(self):
         self.rows, self.warnings = [], []
@@ -157,6 +179,9 @@ def contract(sport: str, R: Report):
     R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
           fa.get("policy") and fa.get("matches_per_order", 0) >= 20 and 0 < fa.get("max_advantage_pp", 99) <= 5
           and fa.get("mirror") in ("exact", "statistical"), fa)
+    if (src / "presentation").is_dir():
+        R.add(S, "presentation/ (spectators only) declared, data only, models in the manifest",
+              *presentation_problems(src / "presentation"))
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),

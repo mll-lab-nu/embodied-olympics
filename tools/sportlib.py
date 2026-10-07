@@ -6,7 +6,7 @@ what the golden replay and the checks run:
   <sim>/renderers/     the renderer plugins (the players' images)
   <sim>/metering/      think_proxy.py of players/metering (byte-identical; the core's launcher runs one per seat)
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
-  <sim>/sport/         the sport: sports/<sport>/ without tests/ and golden/ (status "sport"), or the legacy
+  <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
                        simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
 """
 from __future__ import annotations
@@ -19,7 +19,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
-NOT_IN_SIM = {"tests", "golden", "README.md"}
+NOT_IN_SIM = {"tests", "golden", "README.md", "presentation"}   # presentation/: spectator renders only
 WRAPPER_FILES = ("plugin.py", "grade.py", "sport.toml")
 
 
