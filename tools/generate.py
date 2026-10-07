@@ -120,8 +120,8 @@ def rules_text(d, fmt) -> str:
         lines.append(f"- `{k}`: {json.dumps(v) if not isinstance(v, str) else v}")
     if solo_seat(d, fmt) and not f.get("opponent", False):
         line = f.get("success", {})
-        lines.append(f"- You play alone: success = a valid, complete match with a score of at least "
-                     f"{line.get('score_at_least', line.get('score_at_most'))}.")
+        bound = ("at least", line["score_at_least"]) if "score_at_least" in line else ("at most", line.get("score_at_most"))
+        lines.append(f"- You play alone: success = a valid, complete match with a score of {bound[0]} {bound[1]}.")
     elif d.get("tiebreaks", {}).get("text"):
         lines.append(f"- Winner: {d['tiebreaks']['text']}. There are no draws.")
     for dv in d.get("deviations", []):
@@ -441,6 +441,16 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
     return "".join(out)
 
 
+def _conventions():
+    """scripts/task_conventions.py (README, task.toml and tests/test.sh in the protocol v1.0 layout)."""
+    import importlib.util
+    path = Path(__file__).resolve().parent.parent / "scripts" / "task_conventions.py"
+    spec = importlib.util.spec_from_file_location("task_conventions", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
 def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     d = sportlib.decl(sport)
     src = sportlib.SPORTS / sport
@@ -509,6 +519,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     (out / "task.toml").write_text(task_toml(d, t, tid))
     (out / "instruction.md").write_text(instruction(d, t, tid))
     (out / "README.md").write_text(readme(d, t, tid))
+    _conventions().normalize(out)          # protocol v1.0 conventions, as every generator does (CI checks them)
     return out
 
 

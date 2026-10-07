@@ -20,6 +20,9 @@ python3 "$root/ci_checks/check-olympiad.py" || rc=1                # RoboOlympic
 for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared; do
   bash "$root/ci_checks/$c.sh" || rc=1
 done
+# Protocol v1.0 task conventions (README, task.toml, tests/test.sh as scripts/task_conventions.py writes them; also a
+# step of .github/workflows/static-checks.yml, kept here so a local run catches it)
+if [ $# -eq 0 ]; then python3 "$root/scripts/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/scripts/task_conventions.py" --check "$@" || rc=1; fi
 # Protocol v1.0: `legacy:` rules (image move, docs/PROTOCOL.md §7) warn; all other rules fail. RCB_PROTOCOL_STRICT=1 fails on legacy too.
 if [ $# -eq 0 ]; then python3 "$root/ci_checks/check-protocol-v1.py" || rc=1; else python3 "$root/ci_checks/check-protocol-v1.py" "$@" || rc=1; fi
 [ $rc -eq 0 ] && echo "all checks passed"; exit $rc

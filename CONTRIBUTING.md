@@ -76,7 +76,9 @@ matrix (JSON) the site uses.
    lies entirely beyond ±5 percentage points; an interval wider than ±5 pp (too few matches) also fails for a turn-based
    sport and only warns for a realtime one; N is
    reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
-   every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass.
+   every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass. A slow sport may raise the time
+   limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
+   offline live run's players, default 3000).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.
