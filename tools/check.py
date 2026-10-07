@@ -74,7 +74,17 @@ def presentation_problems(pdir: Path) -> tuple[bool, str]:
     bad += [f"{r.get('model')}: bodies and body" for r in p.get("robot", []) if not (r.get("bodies") and r.get("body"))]
     bad += [f"code file {f.name}" for f in pdir.rglob("*") if f.suffix in (".py", ".sh", ".so")]
     bad += [] if "presentation" in sportlib.NOT_IN_SIM else ["presentation is not in tools/sportlib.NOT_IN_SIM"]
-    return not bad, "; ".join(bad) or ", ".join(f"{r['model']} on {r['bodies']}" for r in p["robot"])
+    players = p.get("players")
+    if players is not None:                      # the players' images use it: the meshes must exist and be pinned
+        lods = json.loads((sportlib.REPO / "renderers" / "presentation" / "lod.json").read_text()).get("models", {})
+        bad += [f"players = {players!r}: no level {players} of {r['model']} in renderers/presentation/lod.json"
+                for r in p.get("robot", []) if players != "full" and not str(r.get("model", "")).startswith("./")
+                and players not in lods.get(r.get("model"), {})]
+        bad += ["presentation/assets/ is written by the generator only"] if (pdir / "assets").exists() else []
+    what = ", ".join(f"{r['model']} on {r['bodies']}" for r in p.get("robot", []))
+    if players is not None:
+        what += f"; the players' images too ({players} meshes, bundled into the simulator)"
+    return not bad, "; ".join(bad) or what
 
 
 class Report:
@@ -188,7 +198,7 @@ def contract(sport: str, R: Report):
     else:                               # single-side formats only: no seat or first-order advantage to measure
         R.add(S, "[fairness] not needed (no format with two or more sides)", True)
     if (src / "presentation").is_dir():
-        R.add(S, "presentation/ (spectators only) declared, data only, models in the manifest",
+        R.add(S, "presentation/ declared (spectators only unless `players`), data only, models in the manifest",
               *presentation_problems(src / "presentation"))
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
