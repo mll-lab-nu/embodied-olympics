@@ -285,6 +285,7 @@ def sim_env(d, t) -> dict:
     env = {"RCB_DATA": "/data", "MUJOCO_GL": "osmesa", "PYOPENGL_PLATFORM": "osmesa", "OPENBLAS_NUM_THREADS": "1",
            "OMP_NUM_THREADS": "1", "RO_PLUGIN": "/srv/sport/plugin.py", "RO_SPORT": d["sport"]["name"],
            "RO_FORMAT": t["format"], "RO_SEATS": ",".join(seats), "RO_SEED": seed,
+           **({"RO_TEAM_CHANNEL": "${RO_TEAM_CHANNEL:-on}"} if d.get("team_channel") else {}),
            "RO_FIRST": "${FIRST_PLAYER:-A}", "RO_LEVEL": "${RCB_LEVEL:-}",
            **({"RO_SLOWDOWN": "${RCB_SLOWDOWN:-" + str(t.get("slowdown", d.get("timing", {}).get("slowdown", 20))) + "}"}
               if d["sport"]["protocol"] == "realtime" else {}),

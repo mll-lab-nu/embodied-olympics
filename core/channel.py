@@ -8,14 +8,21 @@ side, a core service so that no sport writes it. Declared in sport.toml:
 
 A message is stamped with the sender's game time (step k) and delivered to the other seats of the SAME side only,
 from that step on; the other side never sees it. Every message is a row of the episode (`team`, information only: it
-does not change the world, so the replay does not need it)."""
+does not change the world, so the replay does not need it).
+
+The task parameter RO_TEAM_CHANNEL=off switches a declared channel off (the no-communication setting of the
+multi-agent taxonomy: same teams, same rules, the teammates cannot talk); the default is on."""
 from __future__ import annotations
+
+import os
 
 
 class TeamChannel:
     def __init__(self, cfg, conf: dict | None):
         self.cfg, self.conf = cfg, dict(conf or {})
-        self.enabled = bool(conf) and any(len(cfg.seats_of(s)) > 1 for s in cfg.side_list())
+        self.declared = bool(conf) and any(len(cfg.seats_of(s)) > 1 for s in cfg.side_list())
+        self.switched_off = os.environ.get("RO_TEAM_CHANNEL", "on").strip().lower() == "off"
+        self.enabled = self.declared and not self.switched_off
         self.max_bytes = int(self.conf.get("max_bytes", 120))
         self.min_interval_s = float(self.conf.get("min_interval_s", 1.0))
         self.max_messages = int(self.conf.get("max_messages", 200))
@@ -25,6 +32,8 @@ class TeamChannel:
 
     def say(self, seat: str, text, k: int, dt: float) -> tuple[int, dict]:
         if not self.enabled:
+            if self.declared:
+                return 403, {"error": "the team channel is off in this task (no-communication setting)"}
             return 404, {"error": "this task has no team channel"}
         if not isinstance(text, str) or not text.strip():
             return 400, {"error": "text must be a non-empty string"}

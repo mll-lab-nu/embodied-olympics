@@ -492,5 +492,23 @@ def test_local_play_refused_action_is_a_refusal():
     assert r["winner"] in ("A", "B"), r     # the match was played out despite the refused first actions
 
 
+
+def test_team_channel_switch_off():
+    """core 0.2.5: RO_TEAM_CHANNEL=off switches a declared team channel off (403), on by default."""
+    from core.channel import TeamChannel
+    cfg = MatchConfig(sport="fixture", format="team", seats=("A1", "A2", "B1", "B2"), seed=1,
+                      sides={"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
+    conf = {"max_bytes": 64, "min_interval_s": 0.0, "max_messages": 5}
+    os.environ.pop("RO_TEAM_CHANNEL", None)
+    assert TeamChannel(cfg, conf).say("A1", "go left", 0, 0.01)[0] == 200
+    os.environ["RO_TEAM_CHANNEL"] = "off"
+    try:
+        code, body = TeamChannel(cfg, conf).say("A1", "go left", 0, 0.01)
+        assert code == 403 and "off" in body["error"], (code, body)
+    finally:
+        os.environ.pop("RO_TEAM_CHANNEL", None)
+    assert TeamChannel(cfg, None).say("A1", "x", 0, 0.01)[0] == 404      # not declared: no channel at all
+
+
 if __name__ == "__main__":
     sys.exit(main())
