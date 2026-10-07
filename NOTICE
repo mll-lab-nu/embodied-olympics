@@ -19,9 +19,3 @@ mujoco_menagerie), pinned to commit f054586a8e90465d49ee5be15335c4a0c7f57caf and
   * booster_t1 (Booster T1, derived from Booster Robotics' booster_gym description), Apache License 2.0,
     renderers/presentation/LICENSE.booster_t1.
 The presentation scenes that combine them with a sport's match scene are derived works, generated at render time.
-
-HDR skies of the spectator renders (renderers/sky/; not in this repository: fetched at build time from Poly Haven,
-https://polyhaven.com, checked by sha256 in renderers/sky/polyhaven.json, used unmodified as images), all CC0 1.0:
-  * Kloofendal 48d Partly Cloudy (Pure Sky), Greg Zaal and Jarod Guest;
-  * Kloofendal Overcast (Pure Sky), Greg Zaal;
-  * White Studio 01, Grzegorz Wronkowski.
