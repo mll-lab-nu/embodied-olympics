@@ -30,10 +30,6 @@ name = "robot-coding-bench/baseball-duel-wallclock-program-standard"
 digest = "sha256:97b41a415e269aa9d9b802a1e128fad75040bf861365a77aa17f67585224ad72"
 
 [[tasks]]
-name = "robot-coding-bench/basketball-duel-program-standard"
-digest = "sha256:c516ce8160a6a52e36aa9edb60fa1b4ddd9a4bf46b3406c37791b97a45289a8f"
-
-[[tasks]]
 name = "robot-coding-bench/basketball-shootout-program-standard"
 digest = "sha256:5cd3e2b42339929d12d37d1e8cf6e77b8554f93450eea29874fae07cbb986aab"
 
