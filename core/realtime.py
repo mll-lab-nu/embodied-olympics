@@ -5,7 +5,8 @@ Phases: prepare (until every seat sent start/ready; after the first, START_TIMEO
 then loses, "no_show"; if none started, the match does not count; a single side has START_TIMEOUT_S from the service
 start, else it loses) -> running -> review (each seat
 in Phase.review sends ready WHY PLAN within READY_TIMEOUT_S, else its side loses, or with more than two sides retires
-while the others go on) -> running ... -> over. The collect (every player session has ended) before the end: a single
+while the others go on) -> running ... -> over. The collect (every player session has ended) before the end: before
+the start a side that has not started loses at once ("no_show", core 0.2.7; if no side started, "collected"); a single
 side whose match has started loses ("abandoned", a valid loss, core 0.2.6); otherwise the match ends "collected"
 (unfinished, not a valid trial).
 Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
@@ -343,11 +344,14 @@ class RealtimeService(Service):
                             "run_wall_s": self.run_wall, "period_s": self.period}}
 
     def collect(self):
-        """Every player session has ended. A single side whose match has started loses ("abandoned", a valid loss;
-        Service.abandon_single, core 0.2.6). Otherwise (before the start, or two or more sides) the match ends
-        "collected": unfinished, no winner, not a valid trial."""
+        """Every player session has ended. Before the start every side that has not started loses ("no_show", a valid
+        loss; Service.no_show_at_collect, core 0.2.7); a single side whose match has started loses ("abandoned", a
+        valid loss; Service.abandon_single, core 0.2.6). Otherwise (two or more sides after the start, or no side
+        started) the match ends "collected": unfinished, no winner, not a valid trial."""
         with self.cond:
-            if not self.abandon_single():
+            if self.no_show_at_collect():
+                self.ready_deadline = None
+            elif not self.abandon_single():
                 self.end("collected")
 
 

@@ -4,7 +4,7 @@ action that does not end the match its actor reviews (ready WHY PLAN) before pla
 
 Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: a side that has not started by then
 loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
-loses) -> play -> over.
+loses; the collect before the start decides the same at once, core 0.2.7) -> play -> over.
 An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
 (collect hook) loses ("abandoned"); a single side whose match has started loses at the collect whoever is on turn
 (core 0.2.6). With more than two sides a side that loses on the clock may retire while the
@@ -276,6 +276,8 @@ class TurnService(Service):
                 if self.phase == "play" and self.on_turn:
                     s = self.on_turn
                     self.lose(s, "clock" if self.seats[s].clock_left() < 0 else "abandoned")
+                elif self.no_show_at_collect():           # before the start: a side not started loses (core 0.2.7)
+                    self.start_deadline = None
                 elif not self.abandon_single():           # a single side off its turn also loses (core 0.2.6)
                     self.end("incomplete" if self.phase == "prepare" else "collected")
         threading.Thread(target=run, daemon=True).start()

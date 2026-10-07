@@ -149,9 +149,12 @@ def instruction(d, t, tid) -> str:
               'before the game goes on.' if proto == "turn" else
               'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
               '`game ready "WHY" "PLAN"` (a short review) before the next unit starts.')
-    session_end = ("The match is graded when your session ends: stay until it is over. **If your session ends after "
-                   "`game start` and before the match is over, you lose the match** (a valid result, success 0)."
-                   if solo_seat(d, fmt) else "The match is graded when your session ends: stay until it is over.")
+    session_end = ("The match is graded when your session ends: stay until it is over. **If your session ends before "
+                   "the match is over, you lose the match** (a valid result, success 0), also if you never sent "
+                   "`game start`."
+                   if solo_seat(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
+                   "you never send `game start`, your side loses the match** (unless no side started), also when the "
+                   "sessions end before the start window closes.")
     direct = is_direct(t)
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
