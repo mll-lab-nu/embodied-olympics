@@ -19,6 +19,7 @@ so source_sha, the golden replays and the task directories do not change):
     hide = "all"                                 # the dressed bodies' own geoms: "all" (default) | "mesh" | "none"
                                                  # are hidden (moved to group 3), not removed
     hide_bodies = '^...$'                        # optional: hide only in these dressed bodies (default: all of them)
+    colors = { white = [0.92, 0.5, 0.42, 1] }    # optional: a model material's colour for this robot (e.g. a side colour)
     scenes = ["sim/scene/a.xml"]                 # optional: the match scene files (relative to the sport directory),
                                                  # for spectator tools when the sport has no Sport.scene()
 
@@ -183,7 +184,7 @@ def dress(match: Scene, d: str | os.PathLike) -> Scene:
                                 "density": "0", "rgba": "0.5 0.5 0.5 1"})
     parents = {c: p for p in root.iter() for c in p}
     bodies = {b.get("name"): b for b in root.iter("body") if b.get("name")}
-    credits, n_added, dressed_all = [], 0, set()
+    credits, n_added, dressed_all, meshes_added = [], 0, set(), set()
     for ri, rob in enumerate(decl["robot"]):
         if rob["model"].startswith("./"):                # a model shipped in the presentation directory itself
             xml_file = (Path(d) / rob["model"]).resolve()
@@ -220,15 +221,23 @@ def dress(match: Scene, d: str | os.PathLike) -> Scene:
                     raise ValueError(f"{DECL}: scene body {name} does not sit in its parent's frame as "
                                      f"{rob['model']}'s {mbody} does")
         # assets: the model's meshes and materials, once per robot entry
+        colors = rob.get("colors", {})
+        if set(colors) - set(parts["materials"]) or any(len(v) != 4 for v in colors.values()):
+            raise ValueError(f"{DECL}: colors names materials of {rob['model']} ({sorted(parts['materials'])}), "
+                             "each an rgba of 4 numbers")
         for mname, mat in parts["materials"].items():
-            ET.SubElement(asset_el, "material", {"name": f"ro_{tag}_{ri}_{mname}", "rgba": _f(mat["rgba"]),
+            ET.SubElement(asset_el, "material", {"name": f"ro_{tag}_{ri}_{mname}",
+                                                 "rgba": _f(colors.get(mname, mat["rgba"])),
                                                  "specular": repr(mat["specular"]),
                                                  "shininess": repr(mat["shininess"]),
                                                  "reflectance": repr(mat["reflectance"]),
                                                  "emission": repr(mat["emission"])})
-        for mname, me in parts["meshes"].items():
+        for mname, me in parts["meshes"].items():          # meshes once per model, materials per robot entry
+            if f"ro_{tag}_{mname}" in meshes_added:
+                continue
+            meshes_added.add(f"ro_{tag}_{mname}")
             rel = f"ro_presentation/{tag}/{me['file']}"
-            attrs = {"name": f"ro_{tag}_{ri}_{mname}", "file": rel, "scale": _f(me["scale"])}
+            attrs = {"name": f"ro_{tag}_{mname}", "file": rel, "scale": _f(me["scale"])}
             if np.any(np.asarray(me["refpos"]) != 0) or np.any(np.asarray(me["refquat"]) != [1, 0, 0, 0]):
                 attrs.update(refpos=_f(me["refpos"]), refquat=_f(me["refquat"]))
             ET.SubElement(asset_el, "mesh", attrs)
@@ -244,7 +253,7 @@ def dress(match: Scene, d: str | os.PathLike) -> Scene:
             kids = list(body)
             at = max([i for i, e in enumerate(kids) if e.tag in ("geom", "inertial", "joint", "freejoint")] + [-1]) + 1
             for j, g in enumerate(parts["bodies"][mbody]["geoms"]):
-                attrs = {"name": f"{VISUAL_PREFIX}{name}:{j}", "class": CLASS, "mesh": f"ro_{tag}_{ri}_{g['mesh']}",
+                attrs = {"name": f"{VISUAL_PREFIX}{name}:{j}", "class": CLASS, "mesh": f"ro_{tag}_{g['mesh']}",
                          "pos": _f(g["pos"]), "quat": _f(g["quat"])}
                 if g["material"]:
                     attrs["material"] = f"ro_{tag}_{ri}_{g['material']}"
