@@ -697,7 +697,9 @@ def test_reply_images_turn_attached_replayable_and_review_state():
     assert raw[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", raw[16:24]) == (320, 240)
     assert [t["camera"] for t in ob["tiles"]] == ["overhead"] and ob["of"] and "render_wall_s" in ob
     assert svc.m.awaiting_review == "A" and out["state"]["awaiting_review"]
-    img = reply_image(PLUGIN_HELLO, read_rows(svc.data / "episode.jsonl"), 1)
+    rows = read_rows(svc.data / "episode.jsonl")
+    assert [(r["seat"], r["tiles"]) for r in rows if r["ev"] == "reply_images"] == [("A", 1)]   # information row
+    img = reply_image(PLUGIN_HELLO, rows, 1)
     assert img["png"] == raw and img["tiles"] == ob["tiles"]          # a pure function of the recorded match
     post["ready"]("A", {"why": "w", "plan": "p"})
     assert svc.m.awaiting_review is None

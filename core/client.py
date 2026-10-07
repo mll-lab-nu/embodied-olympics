@@ -76,6 +76,9 @@ def review_of(player, reply) -> tuple[str, str]:
     return f(reply) if f else ("played as planned", "go on with the same plan")
 
 
+REPLY_IMAGES = [0]                      # acts whose reply carried images of their result (core 0.2.8)
+
+
 def play_turn(c: Seat, player) -> dict:
     c.call("start", {})
     while True:
@@ -91,6 +94,7 @@ def play_turn(c: Seat, player) -> dict:
         view = c.call("observe", {})
         body = player.act({"state": view.get("state") or {}, "observation": view.get("observation") or {}})
         reply = c.call("act", body)
+        REPLY_IMAGES[0] += bool((reply.get("observation") or {}).get("image_png_b64"))
         if (reply.get("state") or {}).get("done"):
             return reply["state"]
         if reply.get("http_status"):
@@ -128,7 +132,8 @@ def main(argv):
     c = Seat(base, seat)
     proto = spec.get("protocol", "")
     end = play_turn(c, player) if proto.startswith("eai-standard-turn") else play_realtime(c, player)
-    print(json.dumps({"final_state": {k: end.get(k) for k in ("reason", "won", "winner", "scores") if k in end}}))
+    print(json.dumps({"final_state": {k: end.get(k) for k in ("reason", "won", "winner", "scores") if k in end},
+                      "replies_with_images": REPLY_IMAGES[0]}))
 
 
 if __name__ == "__main__":

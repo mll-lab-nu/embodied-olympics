@@ -146,6 +146,12 @@ class Service:
         for k in ("tiles", "note"):
             if out.get(k):
                 obs[k] = out[k]
+        with self.cond:                          # information only (not replayed): what the seat was shown
+            st = self.seats[seat]
+            st.count("reply_images")
+            st.sample("reply_render_s", obs["render_wall_s"])
+            self.ep.write("reply_images", seat=seat, k=self.m.k, tiles=len(obs.get("tiles") or []),
+                          png_bytes=len(out.get("png") or b""), render_wall_s=obs["render_wall_s"])
         return obs
 
     def observation(self, seat, query=None) -> dict:
