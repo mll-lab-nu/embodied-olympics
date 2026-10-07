@@ -17,7 +17,9 @@ from .episode import Episode
 from .observe import CameraWorker, filter_fields
 from .outcome import decide
 from .service import own_hook, public_spec
-from .sport import FINISHED, UNIT_OVER
+from .sport import FINISHED, UNIT_OVER, Refused
+
+MAX_REFUSED = 50                # local play: a player whose actions keep being refused fails the match run
 
 DEFAULT_CLOCK_S = 3600.0
 
@@ -93,6 +95,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     clocks = {s: DEFAULT_CLOCK_S for s in cfg.seats}
     refused = {s: 0 for s in cfg.seats}
     log = (lambda ev, **row: ep.write(ev, **row)) if ep is not None else (lambda ev, **row: None)
+    refused: dict = {}
     if sport.protocol == "turn":
         n = 0
         while m.phase().state != FINISHED and n < max_actions:
@@ -100,7 +103,13 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             v = views.view(seat, {"phase": "play", "turn": "you", "your_turn": True, "done": False,
                                   "clock_left_s": clocks[seat]})
             body = players[seat].act(v)
-            cmd = layer.parse(seat, body, m, {"clock_left_s": dict(clocks)})
+            try:
+                cmd = layer.parse(seat, body, m, {"clock_left_s": dict(clocks)})
+            except Refused:                     # an invalid request is refused (HTTP 400 in a real match), not a crash
+                refused[seat] = refused.get(seat, 0) + 1
+                if refused[seat] > MAX_REFUSED:
+                    raise RuntimeError(f"seat {seat}: more than {MAX_REFUSED} refused actions in local play")
+                continue
             low, _info = layer.lower(seat, cmd, None, m)
             log("cmd", k=m.k, seat=seat, cmd=low)
             m.apply(seat, low)
@@ -125,7 +134,11 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     body = players[seat].act(v)
                     if body is None:
                         continue
-                    cmd = layer.parse(seat, body, m, {})
+                    try:
+                        cmd = layer.parse(seat, body, m, {})
+                    except Refused:             # refused as in a real match (HTTP 400): the world goes on
+                        refused[seat] = refused.get(seat, 0) + 1
+                        continue
                     job = layer.snapshot(seat, cmd, m, m.k)
                     prepared = None
                     if job is not None:

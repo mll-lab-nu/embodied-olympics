@@ -112,8 +112,11 @@ def main():
         d, r = (json.loads((DATA / f).read_text()) for f in ("final.json", "replay_check.json"))
         audits = None
         if d.get("play") == "direct":
-            na = _load("nocode_audit").nocode_audit         # the players' no-code audit (players/nocode/)
-            audits = {s: na(DATA / f"think_calls_{s}.jsonl") for s in d["cfg"]["seats"]}
+            nmod = _load("nocode_audit")                     # the players' no-code audit (players/nocode/)
+            # calls the gateway blocked never reached the agent, so they are not judged (direct-native/1.1 rule)
+            audits = {s: nmod.nocode_audit(DATA / f"think_calls_{s}.jsonl",
+                                           skip_ids=nmod.gate_blocked_ids(DATA / f"direct_gate_{s}.jsonl"))
+                      for s in d["cfg"]["seats"]}
             (LOG / "nocode_audit.json").write_text(json.dumps({s: dict(tool_calls=a[0], violations=a[1][:50])
                                                                for s, a in audits.items()}, indent=1))
         out = grade(d, r, contract, evaluate, audits)
