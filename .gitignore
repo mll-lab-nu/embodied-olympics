@@ -13,3 +13,4 @@ build/
 
 # presentation-scene model files (renderers/presentation/assets.py fetch)
 /.cache/
+/teasers/

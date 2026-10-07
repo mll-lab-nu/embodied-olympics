@@ -41,6 +41,18 @@ python3 -m renderers.presentation.assets fetch      # into $RO_ASSET_CACHE or <r
 python3 -m renderers.presentation.assets verify
 ```
 
+## HDR skies (spectators only)
+
+`renderers/sky` (not in any simulator directory; tools/sportlib leaves it out like `presentation`): three CC0
+equirectangular HDRIs from Poly Haven, pinned by sha256 in `renderers/sky/polyhaven.json` and fetched into the asset
+cache (`python3 -m renderers.sky fetch | verify | list`). `clear` and `overcast` are pure skies (no ground, no
+buildings) seen by the camera above the horizon; `studio` lights the scene and its reflections without being seen
+(the panorama shows studio equipment). Cycles: `cycles_render.py --sky FILE.hdr [--sky-strength --sky-rotation
+--sky-visible --lights-gain] [--fade R0,R1]` (off by default: the default output is unchanged). MuJoCo showcase:
+`renderers.sky.mujoco_sky.SkyShowcase(scene, sky="clear")`, the tone-mapped panorama as a skybox cube map (background
+only; not in `REGISTRY`, so no task can pick it). Every frame drawn with a sky carries the sky note in its tag.
+`python3 -m tools.teaser` (docs/teaser_spec.md) renders a 4K teaser of a recorded moment with both.
+
 Never put `renderers/` itself on `sys.path` (the `mujoco` backend package would shadow the `mujoco` library); import
 the package `renderers` from its parent directory.
 
