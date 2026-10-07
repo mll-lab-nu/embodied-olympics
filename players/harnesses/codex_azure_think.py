@@ -19,8 +19,8 @@ class CodexAzureThink(Codex):
         url = os.environ.get("RCB_THINK_PROXY_URL", "").strip()
         if not url:
             raise ValueError("RCB_THINK_PROXY_URL is required for metered Azure Codex")
-        if os.environ.get("THINK_OPENAI_ROUTE", "").strip().lower() != "azure":
-            raise ValueError("THINK_OPENAI_ROUTE must be azure; no fallback is allowed")
+        if os.environ.get("THINK_OPENAI_ROUTE", "").strip().lower() not in ("azure", "azure_sol"):
+            raise ValueError("THINK_OPENAI_ROUTE must be azure or azure_sol; no fallback is allowed")
         return url
 
     @property

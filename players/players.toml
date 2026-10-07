@@ -14,7 +14,8 @@
 #   direct_config    how no-code play is enforced structurally (players rule 2)
 #   disabled_tools   tools the harness never gets (no web search: it runs at the provider, past the network isolation)
 #   account_env      environment variable NAMES holding this player's credentials (values only in .env)
-#   route            the metering proxy's route for OpenAI-style calls (THINK_OPENAI_ROUTE), if any
+#   route            the metering proxy's route for OpenAI-style calls (THINK_OPENAI_ROUTE: openrouter | azure |
+#                    azure_sol), if any
 #   config_version   bump on any change that can alter results (results record it, rule: 4 versions per result)
 
 schema_version = "1"
@@ -57,6 +58,23 @@ direct_config = { kind = "gateway", via = "players.nocode.direct_gate", version 
 disabled_tools = ["web_search"]
 account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
 route = "azure"
+config_version = "1"
+
+# sol: GPT-6.1 SOL on a second Azure resource (an Azure OpenAI resource, Responses API), route azure_sol: the
+# metering proxy of its seat alone gets AZURE_SOL_* (run_duel.sh reads them from SOL_ENV_FILE, never from .env, so the
+# other seat's proxy never has them). Same harness, version and play configuration as astra.
+[[player]]
+id = "sol"
+model = "openrouter/openai/gpt-6.1-sol"
+harness = "codex"
+harness_version = "0.158.0"
+agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
+play = ["program", "direct"]
+agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+direct_config = { kind = "gateway", via = "players.nocode.direct_gate", version = "direct-native/1.2", kwarg = "direct_native=true" }
+disabled_tools = ["web_search"]
+account_env = ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS"]
+route = "azure_sol"
 config_version = "1"
 
 [[player]]

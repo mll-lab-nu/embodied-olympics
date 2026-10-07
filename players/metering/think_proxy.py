@@ -46,8 +46,16 @@ CHATGPT_UPSTREAM = os.environ.get("THINK_CHATGPT_UPSTREAM", "https://chatgpt.com
 # OpenAI-style requests (Codex) go to OpenRouter unless THINK_OPENAI_ROUTE=azure: then to an Azure AI Foundry resource
 # (AZURE_AI_ENDPOINT, e.g. https://<res>.services.ai.azure.com/models, key AZURE_AI_API_KEY), /v1/... -> /openai/v1/...,
 # the model's provider prefix dropped ("openai/gpt-6-astra" -> deployment "gpt-6-astra").
-AZURE = os.environ.get("THINK_OPENAI_ROUTE", "openrouter").strip().lower() == "azure"
-AZURE_BASE = os.environ.get("AZURE_AI_ENDPOINT", "").strip().rstrip("/").removesuffix("/models")
+# THINK_OPENAI_ROUTE=azure_sol is a second Azure resource with the same wire (an Azure OpenAI resource, e.g.
+# https://<res>.openai.azure.com/): its own AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY and AZURE_SOL_DEPLOYMENTS. A seat's
+# route is set per seat (THINK_OPENAI_ROUTE_<seat>, core/launch.py), and only that seat's proxy gets its variables.
+AZURE_ROUTES = {"azure": ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"),
+                "azure_sol": ("AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS")}
+ROUTE = os.environ.get("THINK_OPENAI_ROUTE", "openrouter").strip().lower()
+AZURE = ROUTE in AZURE_ROUTES
+AZURE_ROUTE = ROUTE if AZURE else "azure"
+AZURE_ENDPOINT_VAR, AZURE_KEY_VAR, AZURE_POOL_VAR = AZURE_ROUTES[AZURE_ROUTE]
+AZURE_BASE = os.environ.get(AZURE_ENDPOINT_VAR, "").strip().rstrip("/").removesuffix("/models")
 USAGE_FILE = os.environ.get("THINK_USAGE_FILE", "/data/think_usage.json")
 CALLS_FILE = os.environ.get("THINK_CALLS_FILE") or (USAGE_FILE.replace("think_usage", "think_calls").rsplit(".json", 1)[0] + ".jsonl"
                                                    if "think_usage" in os.path.basename(USAGE_FILE)
@@ -66,7 +74,7 @@ HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", 
 # stream opens with a rate-limit failure, the request is sent to the next deployment before any byte reaches the agent;
 # the proxy then stays on the deployment that worked. Switches are recorded (rec["azure_failovers"],
 # USAGE["azure_failovers"]); they are not model failures and do not count as rate_limit_retries.
-AZURE_POOL = [d.strip() for d in os.environ.get("AZURE_DEPLOYMENTS", "").split(",") if d.strip()]
+AZURE_POOL = [d.strip() for d in os.environ.get(AZURE_POOL_VAR, "").split(",") if d.strip()]
 AZURE_CURRENT = [0]
 AZURE_RATE_WORDS = ("rate limit", "rate_limit", "too_many_requests", "server_is_overloaded", '"429"')
 
@@ -336,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
         anthropic = not chatgpt and is_anthropic(self.path, self.headers)
         azure = AZURE and not chatgpt and not anthropic
         name = "CODEX_ACCESS_TOKEN" if chatgpt else ("CLAUDE_CODE_OAUTH_TOKEN" if anthropic else
-                                                      ("AZURE_AI_API_KEY" if azure else "OPENROUTER_API_KEY"))
+                                                      (AZURE_KEY_VAR if azure else "OPENROUTER_API_KEY"))
         key = os.environ.get(name, "")
         if body and azure:
             body = azure_model(body)
@@ -344,7 +352,7 @@ class Handler(BaseHTTPRequestHandler):
             body = repair(body, self.path)
         model_call = is_model_call(self.command, self.path)
         rec = {"t0": round(time.time(), 3), "client": self.client_address[0], "method": self.command,
-               "path": self.path.split("?")[0], "route": "chatgpt" if chatgpt else ("anthropic" if anthropic else ("azure" if azure else "openrouter")),
+               "path": self.path.split("?")[0], "route": "chatgpt" if chatgpt else ("anthropic" if anthropic else (AZURE_ROUTE if azure else "openrouter")),
                "user_agent": self.headers.get("User-Agent", ""), "model_call": model_call,
                "session": {h: self.headers.get(h) for h in SESSION_HEADERS if self.headers.get(h)}}
         try:
@@ -362,7 +370,7 @@ class Handler(BaseHTTPRequestHandler):
             if not key or (azure and not AZURE_BASE):
                 rec["status"] = 500
                 rec["error"] = "missing_upstream_credentials"
-                return self._json(500, {"error": {"message": f"think_proxy: {name} (and AZURE_AI_ENDPOINT) not set in the sidecar"}})
+                return self._json(500, {"error": {"message": f"think_proxy: {name} (and {AZURE_ENDPOINT_VAR}) not set in the sidecar"}})
             self._forward_upstream(body, chatgpt, anthropic, key, rec, azure)
         except Exception as exc:
             rec["error"] = type(exc).__name__
