@@ -3,18 +3,14 @@ legacy metering fields of format batting, the seat's think_usage_A.json artifact
 (baseball-batting-wallclock-program-standard, baseball-duel-wallclock-program-standard) wherever the v0.2 core
 records the value; README.md lists the keys that changed.
 
-Format batting keeps the legacy success rule (an open decision, README "Open decisions"): success = at least 4 bases
-in a VALID game, whatever ended it. The core's solo rule would also require a complete game (reason match_over), and
-the core counts a game collected before its end (the player's session ended: reason "collected") as a technical
-failure; the legacy service counted it as a valid game ("timeout"). So this grader recomputes success, valid_trial
-and technical_failure of format batting with the legacy rule (LEGACY_SUCCESS_ANY_END); set it to False to adopt the
-core's rule."""
+Format batting (a solo score) follows the core's rules (decision B2 of 2026-10-07): success = a valid, complete game
+(reason match_over) with at least 4 bases; a batter whose session ends after the start and before the end of the game
+has a valid loss (core 0.2.6, reason abandoned, success 0, whatever the bases). The legacy service's rule (a valid game
+at any end, success at 4 bases) is gone; `passed` still reports bases >= 4."""
 import json
 import os
 from pathlib import Path
 
-LEGACY_SUCCESS_ANY_END = True
-VALID_ENDS = ("match_over", "ready_timeout", "no_show", "collected")       # batting: a valid game at any of these ends
 OFFICIAL_SEEDS = {1: [301, 311, 321], 2: [302, 312, 322], 3: [303, 313, 323], 4: [304, 314, 324]}
 OFFICIAL_SLOWDOWNS = {"batting": [1, 2, 5, 10, 20], "duel": [10, 20]}
 COUNTS = ("attempts", "applied", "refused", "dropped", "observations")
@@ -88,8 +84,4 @@ def batting(d, f, a, lag, slowdown):
                sim_lag_late_p99_s=float(lag.get("late_p99_s") or 0.0),
                sim_effective_slowdown=float(lag["run_wall_s"] / lag["run_sim_s"]) if lag.get("run_sim_s") else 0.0,
                sim_run_wall_s=float(lag.get("run_wall_s") or 0.0))
-    if LEGACY_SUCCESS_ANY_END:
-        valid = bool(d.get("finalized") and det and d.get("reason") in VALID_ENDS and not errs and not meter
-                     and not proxy)
-        out.update(success=int(valid and bases >= thr), valid_trial=int(valid), technical_failure=int(not valid))
     return out

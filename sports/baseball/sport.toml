@@ -69,8 +69,8 @@ affects_result = true
 
 [formats.batting]                     # one seat against the scripted pitcher inside the world (bbrt.RT over bb.Game)
 seats = ["A"]
-opponent = false                      # a solo score: success = at least 4 bases (core/grading.py; grade.py keeps the
-success = { score_at_least = 4 }      # legacy rule that a valid game counts at any end, see README)
+opponent = false                      # a solo score: success = a valid, complete game with at least 4 bases
+success = { score_at_least = 4 }      # (core/grading.py; decision B2 of 2026-10-07, see README)
 levels = [1, 2, 3, 4]                 # the pitcher level (RCB_LEVEL; default 1)
 [formats.duel]                        # two seats (bbduel.Duel): plate appearances alternate, one bats, the other pitches
 seats = ["A", "B"]

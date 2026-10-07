@@ -53,12 +53,13 @@ Run everything: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check baseball`.
   The converted records `nop-B` (winner A, legacy none) and `nop` (same result) carry the tag in their header.
 - **Batting reviews**: the core gives every review 300 s (`ready_timeout_s`); a batter who does not review loses
   (legacy batting: no review timeout).
-- **Batting success at any end (kept, an open decision)**: the legacy service counted a game that was collected
-  before its end (the player stopped) as valid, and success = 4 bases or more in a valid game, so a batter who quits
-  after a home run and a walk succeeds. The core's solo rule needs a complete game, and the core counts a collected
-  game as a technical failure. `grade.py` keeps the legacy rule (`LEGACY_SUCCESS_ANY_END = True`: success,
-  valid_trial and technical_failure of format batting recomputed); the generated prompt still says "a valid,
-  complete match" (tools/generate.py). Decide, then set the flag (False = the core's rule).
+- **Batting success needs a complete game** (decision B2 of 2026-10-07): the legacy service counted a game that was
+  collected before its end (the player stopped) as valid, and success = 4 bases or more in a valid game, so a batter
+  who quit after a home run succeeded. Now the core's solo rule applies (`grade.py` no longer recomputes success,
+  valid_trial or technical_failure): success = a valid, complete game (reason match_over) with at least 4 bases. A
+  batter whose session ends after the start and before the end of the game has a valid loss (core 0.2.6, reason
+  `abandoned`, success 0, whatever the bases; `passed` still reports bases >= 4). The converted record `quit-60s`
+  (4 bases, legacy success 1) carries the tag in its header; its replayed result is the same.
 - **Default seeds**: the generator's `RCB_SEED` / `DUEL_SEED` default 1 (legacy batting: the level's first official
   seed, 301 at level 1); any seed can be set. The duel's first batter is `FIRST_PLAYER` (legacy `FIRST_RECEIVER`).
 - **Reward keys**. Common ones come from `core/grading.py` (added: `no_show`, `<seat>_no_show`, `solo`,
@@ -97,7 +98,6 @@ PR #56 changes `bb.py` (runners in the scene, seven pitch types), `bbrt.py` (ren
 
 ## Open decisions
 
-- Batting success at any end of a valid game (above).
 - The fairness check plays `Rival` on both seats: in-process (no command delay) two references hit a home run in
   nearly every plate appearance, every duel goes to the last-resort rule and the second batter wins it (seed 1:
   40:40, B by the last pitch). With strong batters the format leans on that rule (it favours the second batter); the
