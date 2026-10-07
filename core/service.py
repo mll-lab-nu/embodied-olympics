@@ -181,27 +181,33 @@ class Service:
         if len(self.cfg.side_list()) == 1:
             return {"window_s": self.start_window(),
                     "rule": "the window opens when the match service starts; if you have not started when it closes, "
-                            "you lose the match (no_show)"}
+                            "or your session ends before you start, you lose the match (no_show)"}
         return {"window_s": self.start_window(),
                 "rule": "the match begins when every seat has started; the window opens with the first start; a side "
-                        "that has not started when it closes loses the match (no_show); if no side starts, the match "
-                        "does not count"}
+                        "that has not started when it closes, or when every player session has ended, loses the match "
+                        "(no_show); if no side starts, the match does not count"}
 
-    def close_start_window(self) -> bool:
-        """With the lock held, when the start window ran out in prepare (core rule 5, docs/framework_zh.md §9; core
-        0.2.2). A side is absent if any of its seats has not started. With two or more sides and at least one side
-        present, every absent side loses ("no_show", a valid forfeit): with two sides the present side wins; with more,
-        an absent side retires if the sport lets the others play on (Match.retire), else the match ends there. If no
-        side is present the match is incomplete (a technical failure, no winner). A single-side format (whose window
-        opens when the service starts) is a valid loss ("no_show", success 0). True = the match goes on with the
-        present sides, who have all started."""
+    def absent_sides(self) -> list:
+        """With the lock held: the sides (not retired) of which some seat has not started, in seat order."""
         absent = []
         for s in self.cfg.seats:
             side = self.cfg.side_of(s)
             if not self.seats[s].joined and side not in self.retired and side not in absent:
                 absent.append(side)
+        return absent
+
+    def close_start_window(self, at="start_timeout") -> bool:
+        """With the lock held, when the start window ran out in prepare (core rule 5, docs/framework_zh.md §9; core
+        0.2.2), or at the collect before the start (Service.no_show_at_collect, core 0.2.7; `at` names the logged
+        row). A side is absent if any of its seats has not started. With two or more sides and at least one side
+        present, every absent side loses ("no_show", a valid forfeit): with two sides the present side wins; with more,
+        an absent side retires if the sport lets the others play on (Match.retire), else the match ends there. If no
+        side is present the match is incomplete (a technical failure, no winner). A single-side format (whose window
+        opens when the service starts) is a valid loss ("no_show", success 0). True = the match goes on with the
+        present sides, who have all started."""
+        absent = self.absent_sides()
         present = [x for x in self.active_sides() if x not in absent]
-        self.ep.write("start_timeout", started={s: st.joined for s, st in self.seats.items()}, absent=absent)
+        self.ep.write(at, started={s: st.joined for s, st in self.seats.items()}, absent=absent)
         if not absent:
             return True
         if len(self.cfg.side_list()) == 1:          # a single player (or team) who never started: a valid loss
@@ -216,6 +222,21 @@ class Service:
                 return False
         return True
 
+    def no_show_at_collect(self) -> bool:
+        """With the lock held, at the collect (every player session has ended) before the match has started: the
+        session end is a no-show, decided at once instead of when the start window closes (core rule 5,
+        docs/framework_zh.md §9; core 0.2.7). Every side that has not started loses ("no_show", a valid forfeit;
+        Service.close_start_window): a single side (alone or against a scripted opponent) has a valid loss (success 0);
+        with two sides the present side wins; with more, the absent sides retire or the match ends as at the window.
+        If no side has started (with two or more sides) nothing is decided here: the match does not count, as before
+        (the caller ends it unfinished). True = the match ended; False = not before the start, no side present, or
+        present sides would play on (more than two sides; the caller ends the match unfinished)."""
+        if self.phase != "prepare" or self.in_play():
+            return False
+        if len(self.cfg.side_list()) > 1 and not [x for x in self.active_sides() if x not in self.absent_sides()]:
+            return False
+        return not self.close_start_window("collect_before_start")
+
     def in_play(self) -> bool:
         """With the lock held: the match has started (play has begun, or every seat has started and play is about to
         begin) and is not over."""
@@ -229,7 +250,8 @@ class Service:
         valid loss (success 0), in both protocols (core rule 6, docs/framework_zh.md §9; core 0.2.6). Ending the
         session early (the player thinks it is done, gives up, hits the agent time limit or runs out of context) is the
         player's own problem; API and infrastructure failures are Harbor agent errors, rerun, not handled here. Before
-        the start the session end stays as it was (no forfeit; core rule 5). True = the side lost."""
+        the start the session end is a no-show (Service.no_show_at_collect, core rule 5, core 0.2.7). True = the side
+        lost."""
         if len(self.cfg.side_list()) != 1 or not self.in_play():
             return False
         self.lose(self.cfg.seats[0], "abandoned")

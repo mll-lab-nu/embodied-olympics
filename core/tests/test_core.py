@@ -1,5 +1,5 @@
 """Unit tests of the core's stage-0 hooks on the synthetic realtime fixture (core/tests/fixture), of the start window
-(no-show rule, both protocols; turn fixture core/tests/fixture_turn) and of the outcome and grading rules. Standard library + numpy; run in the sim image:
+(no-show rule, at the window and at a collect before the start, both protocols; turn fixture core/tests/fixture_turn) and of the outcome and grading rules. Standard library + numpy; run in the sim image:
     docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 \\
         python3 core/tests/test_core.py
 """
@@ -289,27 +289,110 @@ def test_no_show_team_side_with_a_missing_seat_loses():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
+def check_single_no_show(svc, fin):
+    """A single side that never started: a valid loss by forfeit (no_show), replayed; success 0."""
+    assert fin["reason"] == "no_show" and fin["forfeiting"] == "A" and fin["winner"] is None, fin
+    assert fin["valid_trial"] and fin["deterministic"] and fin["decided_by"] == "forfeit:no_show", fin["errors"]
+    assert fin["joined"]["A"] is False and fin["steps"] == 0, fin
+    out = graded(svc, fin)
+    assert out["valid_trial"] == 1 and out["success"] == 0 and out["no_show"] == 1 and out["A_no_show"] == 1, out
+    assert out["A_won"] == 0 and out["abandoned"] == 0, out
+
+
 def test_no_show_single_player_valid_loss():
     """One side: the window opens at the service start; not started when it closes = a valid loss (no_show, success
-    0). A session that ends before the window closes stays an unfinished, invalid match."""
+    0). A session that ends before the window closes is the same valid loss, decided at the collect (core 0.2.7)."""
     for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
         with start_window(1):
             svc, post = make()
             fin = finish(svc)
-        assert fin["reason"] == "no_show" and fin["forfeiting"] == "A" and fin["winner"] is None, fin
-        assert fin["valid_trial"] and fin["deterministic"] and fin["decided_by"] == "forfeit:no_show", fin["errors"]
-        out = graded(svc, fin)
-        assert out["valid_trial"] == 1 and out["success"] == 0 and out["no_show"] == 1 and out["A_no_show"] == 1
-        assert out["A_won"] == 0
-    for make, reason in ((lambda: service(["A"], fmt="single"), "collected"),
-                         (lambda: turn_service(["A"], fmt="single"), "incomplete")):
-        svc, post = make()                                                         # window 5 s: collect first
-        time.sleep(0.6)
+        check_single_no_show(svc, fin)
+        assert fin["elapsed_s"] >= 0.9, fin["elapsed_s"]
+
+
+# ---------------------------------------------- a session that ends before its side started (core 0.2.7, core rule 5)
+def collect_rows(svc):
+    return [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()
+            if json.loads(x)["ev"] == "collect_before_start"]
+
+
+def test_prestart_single_collected_before_the_window_is_no_show():
+    """The single side's session ends inside the start window (5 s here) without a start: no_show at once, a valid
+    loss (cores 0.2.2-0.2.6: an unfinished, invalid match, "collected" / "incomplete")."""
+    for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
+        svc, post = make()
+        time.sleep(0.3)
+        t = time.time()
         svc.collect()
         fin = finish(svc)
-        assert fin["reason"] == reason and fin["forfeiting"] is None and not fin["valid_trial"], fin
-        out = graded(svc, fin)
-        assert out["success"] == 0 and out["no_show"] == 0 and out["A_no_show"] == 0
+        check_single_no_show(svc, fin)
+        assert time.time() - t < 4, "decided at the collect, not when the window closes"
+        assert collect_rows(svc) and collect_rows(svc)[0]["absent"] == ["A"]
+
+
+def test_prestart_duel_collected_before_the_window_absent_side_loses():
+    """Two sides, one started, the other never; the sessions end inside the window: the absent side loses (no_show,
+    valid), the present side wins, as when the window closes (core rule 5)."""
+    svc, post = service(["A", "B"], fmt="duel")
+    threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # B never starts
+    t = time.time()
+    while not svc.seats["A"].joined and time.time() - t < 5:
+        time.sleep(0.01)
+    svc.collect()
+    fin = finish(svc)
+    check_no_show(svc, fin)
+    svc, post = turn_service(["A", "B"])
+    assert post["start"]("B", {})[0] == 200                                        # A never starts
+    svc.collect()
+    fin = finish(svc)
+    check_no_show(svc, fin, absent="A", winner="B")
+    assert collect_rows(svc)[0]["absent"] == ["A"]
+
+
+def test_prestart_team_side_with_a_missing_seat_loses_at_the_collect():
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    svc, post = turn_service(list(sides), sides, fmt="team")
+    for s in ("A1", "B1", "B2"):                                                   # A2 never starts
+        post["start"](s, {})
+    svc.collect()
+    fin = finish(svc)
+    assert fin["reason"] == "no_show" and fin["forfeiting"] == "A2" and fin["match_winner"] == "away", fin
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    out = graded(svc, fin)
+    assert out["A2_no_show"] == 1 and out["A1_no_show"] == 0 and out["B1_won"] == 1 and out["A1_won"] == 0, out
+
+
+def test_prestart_no_side_present_at_the_collect_does_not_count():
+    """No side complete (one home seat started): the collect leaves the match unfinished, as before core 0.2.7."""
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    for make, reason in ((lambda: service(list(sides), sides), "collected"),
+                         (lambda: turn_service(list(sides), sides, fmt="team"), "incomplete")):
+        svc, post = make()
+        threading.Thread(target=post["start"], args=("A1", {}), daemon=True).start()
+        t = time.time()
+        while not svc.seats["A1"].joined and time.time() - t < 5:
+            time.sleep(0.01)
+        svc.collect()
+        fin = finish(svc)
+        assert fin["reason"] == reason and fin["forfeiting"] is None and fin["winner"] is None, fin
+        assert not fin["valid_trial"] and graded(svc, fin)["no_show"] == 0 and not collect_rows(svc), fin
+
+
+def test_prestart_n_sides_collect():
+    """Three sides: one absent at the collect retires (the sport allows it) and the match, never begun, ends
+    unfinished; two absent: the first retires, the second forfeits and the present side wins (as at the window)."""
+    svc, post = turn_service(["A", "B", "C"], fmt="multi")
+    for s in ("B", "C"):
+        post["start"](s, {})
+    svc.collect()
+    fin = finish(svc)
+    assert fin["retired"] == ["A"] and fin["reason"] == "incomplete" and not fin["valid_trial"], fin
+    svc, post = turn_service(["A", "B", "C"], fmt="multi")
+    post["start"]("C", {})
+    svc.collect()
+    fin = finish(svc)
+    assert fin["reason"] == "no_show" and fin["match_winner"] == "C" and fin["retired"] == ["A"], fin
+    assert fin["ranking"] == ["C", "B", "A"] and fin["valid_trial"], fin
 
 
 def test_no_show_n_sides_absent_side_retires_others_play():
@@ -536,18 +619,6 @@ def test_solo_quit_realtime_single_mid_match_is_a_valid_loss():
         fin = finish(svc)
         check_abandoned(svc, fin)
         assert fin["steps"] < 90 and (when == "running" or fin["steps"] == 30), fin["steps"]
-
-
-def test_solo_quit_realtime_single_before_start_unchanged():
-    """Before the start (core rule 5): the collect leaves an unfinished, invalid match, no forfeit (the window closing
-    first is a no_show: test_no_show_single_player_valid_loss)."""
-    svc, post = service(["A"], fmt="single")
-    time.sleep(0.3)
-    svc.collect()
-    fin = finish(svc)
-    assert fin["reason"] == "collected" and fin["forfeiting"] is None and not fin["valid_trial"], fin
-    out = graded(svc, fin)
-    assert out["success"] == 0 and out["abandoned"] == 0 and out["no_show"] == 0 and out["valid_trial"] == 0
 
 
 def test_solo_quit_turn_single_on_and_off_turn_is_a_valid_loss():

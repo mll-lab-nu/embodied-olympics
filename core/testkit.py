@@ -20,6 +20,9 @@ Tests (each one result row {name, ok, detail}):
   solo_quit          every single-side format: a session that ends mid-match (the core's forfeit "abandoned" after
                      some play, core 0.2.6) is a loss with no winner, and its episode replays in a fresh process to the
                      same digest and decision
+  prestart_no_show   every format of one or two sides: a side that never started (the core's forfeit "no_show" at
+                     step 0, at the start window or at a collect before the start, core 0.2.7) replays to a loss: no
+                     winner for a single side, the other side's win in a duel
 """
 from __future__ import annotations
 
@@ -291,10 +294,34 @@ def t_solo_quit(sport, plugin, decl, steps=40):
     return out
 
 
+def t_prestart_no_show(sport, plugin, decl):
+    """core 0.2.7 (core rule 5): a side that never started loses before any play ("no_show" at step 0, when the start
+    window closes or at a collect before the start). For every format of one or two sides, the episode the core then
+    writes (header, the forfeit row of the first seat of the last side, end) must replay to that decision: a single
+    side's loss without a winner, or the other side's win."""
+    from .episode import replay
+    out = []
+    for fmt, f in (decl.get("formats") or {}).items():
+        cfg = next(c for c in configs(decl, sport, seeds=(1,)) if c.format == fmt)
+        sides = list(cfg.side_list())
+        if len(sides) > 2:
+            continue
+        seat = next(s for s in cfg.seats if cfg.side_of(s) == sides[-1])
+        rows = [{"ev": "header", "cfg": cfg.to_json(), "sport": sport.name, "protocol": sport.protocol},
+                {"ev": "forfeit", "k": 0, "seat": seat, "why": "no_show"}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        r = replay(sport, rows)
+        want = sides[0] if len(sides) == 2 else None
+        ok = r["winner"] == want and r["decided_by"] == "forfeit:no_show" and r["k"] == 0 and not r["finished"]
+        out.append(row(f"prestart_no_show:{fmt}", ok, {"absent": seat, "winner": r["winner"],
+                                                        "decided_by": r["decided_by"], "k": r["k"]}))
+    return out
+
+
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
-    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_budget, t_exploits, t_solo_quit):
+    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_budget, t_exploits, t_solo_quit,
+              t_prestart_no_show):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)

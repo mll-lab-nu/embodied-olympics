@@ -49,7 +49,8 @@ Run everything: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check baseball`.
 ## Differences from the legacy tasks
 
 - **No-show** (core 0.2.2): a duel side that never starts loses (legacy: an invalid match); a batter who never
-  starts has a valid loss after the start window (1800 s; legacy: no start window, the game waited until collected).
+  starts has a valid loss after the start window (1800 s), or at the collect if the session ends first (core 0.2.7;
+  legacy: no start window, the game waited until collected).
   The converted records `nop-B` (winner A, legacy none) and `nop` (same result) carry the tag in their header.
 - **Batting reviews**: the core gives every review 300 s (`ready_timeout_s`); a batter who does not review loses
   (legacy batting: no review timeout).
