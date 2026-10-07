@@ -7,3 +7,15 @@ clean first commit without the earlier history. The license is unchanged (see LI
 
 Task names keep the `robot-coding-bench/` prefix and code ids keep "olympiad", so that branches of the original
 repository can still be ported by applying patches (same relative layout: scripts/olympiad/, tasks/, ci_checks/, ...).
+
+Third-party models of the presentation scenes (spectator renders only; renderers/presentation/). These files are NOT
+in this repository: they are fetched at build time from MuJoCo Menagerie (https://github.com/google-deepmind/
+mujoco_menagerie), pinned to commit f054586a8e90465d49ee5be15335c4a0c7f57caf and checked by sha256
+(renderers/presentation/menagerie.json), and used unmodified (only their visual meshes, materials and poses are read):
+  * franka_emika_panda (Franka Emika Panda, derived from Franka Emika's franka_ros description), Apache License 2.0,
+    renderers/presentation/LICENSE.franka_emika_panda;
+  * kuka_iiwa_14 (KUKA LBR iiwa 14, derived from the Drake developers' iiwa14 description), BSD 3-Clause License,
+    Copyright 2012-2022 Robot Locomotion Group @ CSAIL, renderers/presentation/LICENSE.kuka_iiwa_14;
+  * booster_t1 (Booster T1, derived from Booster Robotics' booster_gym description), Apache License 2.0,
+    renderers/presentation/LICENSE.booster_t1.
+The presentation scenes that combine them with a sport's match scene are derived works, generated at render time.

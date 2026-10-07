@@ -1,11 +1,26 @@
-"""The tag on every re-rendered frame (renderer rule 5): which renderer drew it, bottom right."""
+"""The tag on every re-rendered frame (renderer rule 5): which renderer drew it, bottom right, and whether the scene was
+a presentation scene (renderer rule 6)."""
 from __future__ import annotations
 
 import numpy as np
 
 
-def label_text(engine_title: str, decor: bool = False) -> str:
-    return f"re-rendered: {engine_title}" + (" | surroundings for presentation only" if decor else "")
+PRESENTATION = "presentation meshes, spectators only"
+
+
+def label_text(engine_title: str, decor: bool = False, presentation: bool = False) -> str:
+    return (f"re-rendered: {engine_title}" + (" | surroundings for presentation only" if decor else "")
+            + (f" | {PRESENTATION}" if presentation else ""))
+
+
+def frame_label(renderer, scene) -> str | None:
+    """The tag of a spectator frame drawn by `renderer` (a Renderer instance or class) from `scene`: the renderer's
+    own label, with the presentation-scene note when the scene is one; None = the competition picture (the default
+    renderer on the match scene), which carries no tag."""
+    title = getattr(renderer, "title", None) or getattr(renderer, "name", "renderer")
+    if getattr(scene, "match", None) is not None:
+        return label_text(title, presentation=True)
+    return getattr(renderer, "label", None)
 
 
 def stamp(img: np.ndarray, text: str) -> np.ndarray:

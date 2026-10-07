@@ -9,6 +9,7 @@ import os
 import sys
 import tempfile
 import traceback
+from pathlib import Path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -215,6 +216,146 @@ def test_path_tracer_export_is_written():
                         np.sin(np.radians(el))])
         assert np.allclose(np.array(lookat) - dist * fwd, CAMS[0].pos, atol=1e-9)
     assert mj is not None
+
+
+# ------------------------------------------------------------------------------------- presentation scenes (rule 6)
+ARM = """<mujoco><compiler angle="radian"/>
+  <worldbody><light pos="0 0 3" dir="0 0 -1"/><geom name="floor" type="plane" size="2 2 .1" rgba=".3 .3 .3 1"/>
+    <body name="base" pos="0 0 0.1"><geom name="base_c" type="box" size=".1 .1 .1" rgba=".8 .2 .2 1"/>
+      <body name="upper" pos="0 0 0.2"><joint name="j1" axis="0 0 1"/>
+        <geom name="upper_c" type="capsule" fromto="0 0 0 0 0 .4" size=".04" rgba=".8 .2 .2 1"/>
+        <body name="tool" pos="0 0 0.4"><joint name="j2" axis="0 1 0"/>
+          <geom name="tool_c" type="capsule" fromto="0 0 0 .3 0 0" size=".03" rgba=".2 .8 .2 1"/></body>
+      </body></body></worldbody></mujoco>"""
+ARM_MODEL = """<mujoco><compiler meshdir="parts"/>
+  <asset><material name="blue" rgba=".1 .3 .9 1" specular=".5"/><mesh file="cube.obj" scale=".12 .12 .12"/></asset>
+  <worldbody><body name="base"><geom type="mesh" mesh="cube" material="blue" contype="0" conaffinity="0" group="2"/>
+      <geom type="box" size=".1 .1 .1" group="3"/>
+      <body name="upper" pos="0 0 UPPER_Z"><joint axis="0 0 1"/>
+        <geom type="mesh" mesh="cube" pos="0 0 .2" material="blue" contype="0" conaffinity="0" group="2"/></body>
+  </body></worldbody></mujoco>"""
+CUBE = "".join(f"v {x} {y} {z}\n" for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)) + "".join(
+    f"f {a} {b} {c}\n" for a, b, c in ((1, 3, 4), (1, 4, 2), (5, 6, 8), (5, 8, 7), (1, 2, 6), (1, 6, 5), (3, 7, 8),
+                                       (3, 8, 4), (1, 5, 7), (1, 7, 3), (2, 4, 8), (2, 8, 6)))
+
+
+def presentation_dir(tmp, upper_z="0.2"):
+    d = Path(tmp) / "presentation"
+    (d / "arm" / "parts").mkdir(parents=True, exist_ok=True)
+    (d / "arm" / "arm.xml").write_text(ARM_MODEL.replace("UPPER_Z", upper_z))
+    (d / "arm" / "parts" / "cube.obj").write_text(CUBE)
+    (d / "presentation.toml").write_text('[presentation]\nversion = 1\nlabel = "test arm"\n[[presentation.robot]]\n'
+                                         'model = "./arm/arm.xml"\nbodies = \'^(?P<n>base|upper)$\'\nbody = "{n}"\n')
+    return d
+
+
+def test_presentation_scene_keeps_the_kinematics():
+    from renderers.label import frame_label
+    from renderers.presentation import dress
+    from renderers.scene_check import pose_diff, same_kinematics, visual_geoms
+    match = Scene(xml=ARM)
+    with tempfile.TemporaryDirectory() as tmp:
+        pres = dress(match, presentation_dir(tmp))
+    assert pres.is_presentation and not match.is_presentation and pres.match is match
+    R0, R1 = load("mujoco")(match), load("mujoco")(pres)
+    m0, m1 = R0.m, R1.m
+    assert same_kinematics(m0, m1) == [] and len(visual_geoms(m1)) == 2
+    rng = np.random.default_rng(1)
+    assert pose_diff(m0, m1, [{"qpos": rng.uniform(-3, 3, m0.nq)} for _ in range(50)]) == 0.0
+    group = {m1.geom(g).name: int(m1.geom_group[g]) for g in range(m1.ngeom)}
+    assert group["base_c"] == group["upper_c"] == 3 and group["tool_c"] == 0       # only dressed bodies are hidden
+    st = {"qpos": [0.4, 0.3]}
+    a, b = R0.render(st, [CAMS[0]])[0], R1.render(st, [CAMS[0]])[0]
+    assert a.shape == b.shape and not np.array_equal(a, b)
+    S = load("mujoco-showcase")(pres)
+    assert S.label.endswith("presentation meshes, spectators only") and S.render(st, [CAMS[0]])[0].std() > 1
+    assert frame_label(R1, pres).endswith("spectators only") and frame_label(R0, match) is None
+    for R in (R0, R1, S):
+        R.close()
+
+
+def test_presentation_scene_with_other_kinematics_is_refused():
+    from renderers.presentation import dress
+    from renderers.scene_check import same_kinematics
+    match = Scene(xml=ARM)
+    with tempfile.TemporaryDirectory() as tmp:
+        pres = dress(match, presentation_dir(tmp))
+        try:
+            dress(match, presentation_dir(tmp, upper_z="0.3"))         # the model's frames are not the scene's
+            raise AssertionError("a declaration naming bodies in other frames must fail")
+        except ValueError as e:
+            assert "frame" in str(e)
+    moved = Scene(xml=pres.xml.replace('pos="0 0 0.2"', 'pos="0 0 0.25"'), assets=pres.assets, match=match)
+    try:
+        load("mujoco")(moved)
+        raise AssertionError("a presentation scene with a moved body must be refused")
+    except RuntimeError as e:
+        assert "body_pos" in str(e)
+    import mujoco as mj
+    m0 = load("mujoco")(match).m
+    hit = mj.MjModel.from_xml_string(pres.xml.replace('name="_vis:base:0"', 'name="_vis:base:0" contype="1"'),
+                                     pres.assets)
+    assert any("collides" in b for b in same_kinematics(mj.MjModel.from_xml_string(ARM), hit))
+    assert m0 is not None
+
+
+def test_players_images_never_use_a_presentation_scene():
+    from core.observe import CameraWorker
+    from renderers.presentation import dress
+    with tempfile.TemporaryDirectory() as tmp:
+        pres = dress(Scene(xml=ARM), presentation_dir(tmp))
+    try:
+        CameraWorker(pres, None)
+        raise AssertionError("the players' camera worker must refuse a presentation scene")
+    except ValueError as e:
+        assert "spectators only" in str(e)
+    assert CameraWorker(Scene(xml=ARM), None).name == "mujoco"
+
+
+def test_sport_presentations_keep_the_kinematics():
+    """Every sports/<s>/presentation: each configuration's match scene dressed, same kinematics, identical poses."""
+    import subprocess
+    from renderers.presentation import assets, declared, load_decl
+    for d in sorted(Path(ROOT, "sports").glob("*/presentation")):
+        if not declared(d):
+            continue
+        miss = [r["model"] for r in load_decl(d)["robot"] if not r["model"].startswith("./") and assets.missing(r["model"])]
+        if miss:
+            print(f"     {d.parent.name}: skipped (assets of {miss} not fetched: python3 -m renderers.presentation.assets fetch)")
+            continue
+        r = subprocess.run([sys.executable, "-c", SPORT_CHECK, d.parent.name], cwd=ROOT, capture_output=True, text=True,
+                           timeout=900)
+        assert r.returncode == 0, f"{d.parent.name}: {(r.stderr or r.stdout)[-800:]}"
+        print(f"     {r.stdout.strip()}")
+
+
+SPORT_CHECK = """
+import sys
+sys.path.insert(0, '.')
+import numpy as np
+from core import spec as spec_mod
+from core.episode import load_plugin
+from core.testkit import configs
+from renderers import load
+from renderers.presentation import dress, match_scenes
+from renderers.scene_check import pose_diff, same_kinematics, visual_geoms
+s = sys.argv[1]
+plugin = f'sports/{s}/plugin.py'
+sport, decl = load_plugin(plugin), spec_mod.load(plugin)
+scenes = {}
+for sc in ([sport.scene(c) for c in configs(decl, sport)] if hasattr(sport, 'scene') else match_scenes(f'sports/{s}')):
+    scenes.setdefault(sc.xml, sc)
+out = []
+for sc in scenes.values():
+    p = dress(sc, f'sports/{s}/presentation')
+    m0, m1 = load('mujoco')(sc).m, load('mujoco')(p).m
+    bad = same_kinematics(m0, m1)
+    rng = np.random.default_rng(0)
+    worst = pose_diff(m0, m1, [{'qpos': m0.qpos0 + 0.5 * rng.standard_normal(m0.nq)} for _ in range(30)])
+    assert not bad and worst == 0.0, (bad, worst)
+    out.append(f'{len(visual_geoms(m1))} visual geoms')
+print(f'{s}: {len(scenes)} match scene(s) dressed ({", ".join(out)}), same kinematics, identical poses')
+"""
 
 
 def main():

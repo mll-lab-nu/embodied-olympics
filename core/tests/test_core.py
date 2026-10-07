@@ -412,6 +412,53 @@ def test_launch_seat_env_second_account_and_route():
     assert PROXY.parts[-2:] == ("metering", "think_proxy.py")     # where tools/sportlib.py puts the proxy
 
 
+# ------------------------------------------------------------------ the spectator scene (core 0.2.4, renderer rule 6)
+_ARM = ('<mujoco><worldbody><light pos="0 0 3" dir="0 0 -1"/><body name="arm" pos="0 0 .2"><joint axis="0 0 1"/>'
+        '<geom name="arm_c" type="box" size=".05 .05 .2" rgba=".8 .2 .2 1"/></body></worldbody></mujoco>')
+_MODEL = ('<mujoco><asset><mesh name="m" file="tetra.obj"/></asset><worldbody>'
+          '<body name="arm"><geom type="mesh" mesh="m" rgba=".1 .3 .9 1" contype="0" conaffinity="0" group="2"/>'
+          '</body></worldbody></mujoco>')
+
+
+def test_spectator_scene_is_the_presentation_scene_and_players_keep_the_match_scene():
+    from core.observe import CameraWorker
+    from core.spectator import spectator_scene
+    from renderers.base import Scene
+
+    class Sport:
+        def scene(self, cfg):
+            return Scene(xml=_ARM)
+
+    cfg = MatchConfig(sport="x", format="single", seats=("A",), seed=1)
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin = Path(tmp) / "plugin.py"
+        sc, what = spectator_scene(Sport(), str(plugin), cfg)          # no presentation/: the match scene
+        assert what == "match" and not sc.is_presentation
+        d = Path(tmp) / "presentation"
+        d.mkdir()
+        (d / "arm.xml").write_text(_MODEL)
+        (d / "tetra.obj").write_text("v -.1 -.1 0\nv .1 -.1 0\nv 0 .1 0\nv 0 0 .4\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n")
+        (d / "presentation.toml").write_text('[presentation]\nversion = 1\n[[presentation.robot]]\n'
+                                             'model = "./arm.xml"\nbodies = "arm"\nbody = "arm"\n')
+        sc, what = spectator_scene(Sport(), str(plugin), cfg)
+        assert what == "presentation" and sc.is_presentation and "_vis:arm:0" in sc.xml
+        os.environ["RO_VIDEO_SCENE"] = "match"
+        try:
+            sc2, what2 = spectator_scene(Sport(), str(plugin), cfg)
+        finally:
+            del os.environ["RO_VIDEO_SCENE"]
+        assert what2 == "match" and not sc2.is_presentation
+        (d / "presentation.toml").write_text('[presentation]\nversion = 1\n[[presentation.robot]]\n'
+                                             'model = "not_in_the_manifest"\nbodies = "arm"\nbody = "arm"\n')
+        sc3, what3 = spectator_scene(Sport(), str(plugin), cfg)         # a broken presentation: the match scene
+        assert what3.startswith("match (presentation unavailable") and not sc3.is_presentation
+    try:
+        CameraWorker(sc, None)
+        raise AssertionError("players' images must refuse a presentation scene")
+    except ValueError:
+        pass
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0
