@@ -18,6 +18,7 @@ so source_sha, the golden replays and the task directories do not change):
     body = "link{n}"                             # ... and the model body whose visual geoms each one gets
     hide = "all"                                 # the dressed bodies' own geoms: "all" (default) | "mesh" | "none"
                                                  # are hidden (moved to group 3), not removed
+    hide_bodies = '^...$'                        # optional: hide only in these dressed bodies (default: all of them)
     scenes = ["sim/scene/a.xml"]                 # optional: the match scene files (relative to the sport directory),
                                                  # for spectator tools when the sport has no Sport.scene()
 
@@ -233,9 +234,10 @@ def dress(match: Scene, d: str | os.PathLike) -> Scene:
             ET.SubElement(asset_el, "mesh", attrs)
             out_assets[_asset_key(meshdir, rel)] = (xml_file.parent / me["file"]).read_bytes()
         hide = rob.get("hide", "all")
+        hide_pat = re.compile(rob["hide_bodies"]) if rob.get("hide_bodies") else None
         for name, mbody in dressed.items():
             body = bodies[name]
-            if hide != "none":
+            if hide != "none" and (hide_pat is None or hide_pat.fullmatch(name)):
                 for g in body.findall("geom"):
                     if hide == "all" or g.get("type") == "mesh" or (g.get("mesh") and g.get("type") is None):
                         g.set("group", HIDDEN_GROUP)
