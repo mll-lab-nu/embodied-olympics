@@ -16,9 +16,10 @@ def label_text(engine_title: str, decor: bool = False, presentation: bool = Fals
 def frame_label(renderer, scene) -> str | None:
     """The tag of a spectator frame drawn by `renderer` (a Renderer instance or class) from `scene`: the renderer's
     own label, with the presentation-scene note when the scene is one; None = the competition picture (the default
-    renderer on the match scene), which carries no tag."""
+    renderer on the match scene, or on the presentation scene a sport declares for its players' images), which
+    carries no tag."""
     title = getattr(renderer, "title", None) or getattr(renderer, "name", "renderer")
-    if getattr(scene, "match", None) is not None:
+    if getattr(scene, "match", None) is not None and not getattr(scene, "players", False):
         return label_text(title, presentation=True)
     return getattr(renderer, "label", None)
 

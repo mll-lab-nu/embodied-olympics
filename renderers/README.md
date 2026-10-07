@@ -34,12 +34,38 @@ geoms (name prefix `_vis:`, contype = conaffinity = 0, mass 0) on the same bodie
 to the hidden group 3. Every renderer checks `scene_check.same_kinematics(match, presentation)` before drawing one and
 refuses otherwise; `scene_check.pose_diff` compares body poses over recorded states (0.0 for every sport so far).
 `label.frame_label(renderer, scene)` is the frame tag ("... | presentation meshes, spectators only"). The players'
-images never use it (`core/observe.CameraWorker` refuses). The model files are not in the repository:
+images do not use it (`core/observe.CameraWorker` refuses) unless the sport declares `players` (below). The model files
+are not in the repository:
 
 ```bash
 python3 -m renderers.presentation.assets fetch      # into $RO_ASSET_CACHE or <repo>/.cache/assets (git-ignored)
 python3 -m renderers.presentation.assets verify
 ```
+
+### Players' images from the presentation scene (core 0.2.9)
+
+`players = "25k"` (or `"full"`) at the top of `[presentation]` makes the players' images use the presentation scene
+too (`Scene.players`; `presentation.players_scene(sport_dir, match)`, or `renderers.players_model(...)` for a sport that draws
+its own images; `core/observe.players_scene` for the core's camera worker). `tools/sportlib.assemble_sim` bundles the
+declaration and the models' files with those meshes (sha256-checked, licences included) into
+`<sim>/sport/presentation/` (assets under `assets/`) and copies `renderers/presentation/` (without `lod/`) into the
+simulator: the match is offline and the files are part of `source_sha`. The players' frames carry no presentation tag
+(they are the competition picture). Levels of detail (`lod.json`, files in `lod/<level>/`, committed: Franka Panda
+25k = 0.8 MB, KUKA iiwa 14 25k = 0.8 MB) are the upstream visual meshes decimated by quadric error metrics:
+
+```bash
+pip install trimesh==5.1.1 fast-simplification==0.2.0     # a developer step; rebuilding reproduces the files
+python3 -m renderers.presentation.lod build franka_emika_panda 25k
+```
+
+The sport also sets `[observation] render_threads` (llvmpipe threads per render process: `LP_NUM_THREADS` in the
+generated task; without it llvmpipe starts one thread per visible host CPU whatever the container's quota: no measurable
+loss for one render process, but the seats' render processes then compete for the quota) and `sim_cpus` (the
+sim container's CPUs). Measured (one observation, osmesa, 2026-10-07): full Menagerie
+meshes cost 1.3-6.3x the match scene (+300-470 ms for 8 tiles with two Pandas, still +250-290 ms at 8-16 threads:
+the extra vertex work barely scales with llvmpipe threads), the 25k level 1.0-2.1x (+80-95 ms at 1 thread, +40-75 ms
+at 2). One process per camera tile scales far better than threads: 8 tiles with two full Pandas, 8 CPUs: 1 process x 8
+threads 360-540 ms, 8 processes x 1 thread 140-220 ms (not implemented yet).
 
 Never put `renderers/` itself on `sys.path` (the `mujoco` backend package would shadow the `mujoco` library); import
 the package `renderers` from its parent directory.

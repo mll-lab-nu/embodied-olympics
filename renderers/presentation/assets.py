@@ -9,6 +9,13 @@ kept next to the manifest (LICENSE.<model>) and credited in NOTICE.
 
 The cache: $RO_ASSET_CACHE, else <repo>/.cache/assets (git-ignored); files at <cache>/<source>/<commit>/<path>.
 Standard library only (python >= 3.8), so the fetch runs on any host; the renderers read the cache inside the image.
+
+Levels of detail (players' images, renderer rule 6): lod.json lists decimated copies of a model's visual meshes
+(renderers/presentation/lod/<level>/<path>, committed: small, derived from the pinned files, licence unchanged; made by
+lod.py), each file pinned by sha256 like the upstream ones. `meshes` = "full" (the upstream files) or a level ("25k").
+A sport whose players' images use its presentation scene gets the model's files bundled into its simulator directory
+(`bundle`, tools/sportlib.assemble_sim): <sim>/sport/presentation/assets/<path>, checked against the same manifests,
+so a match needs neither the cache nor the network.
 """
 from __future__ import annotations
 
@@ -21,6 +28,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 MANIFESTS = ("menagerie.json",)
+LOD_MANIFEST = "lod.json"
+FULL = "full"
 _verified: set = set()
 
 
@@ -64,23 +73,68 @@ def _sha(p: Path) -> str:
     return h.hexdigest()
 
 
-def missing(name: str) -> list:
-    """The files of model `name` that are absent from the cache or do not match their checksum."""
-    man, mod = _find(name)
-    base = _base(man)
-    return [p for p, sha in mod["files"].items() if not (base / p).is_file() or _sha(base / p) != sha]
+def lods() -> dict:
+    """lod.json: {"models": {model: {level: {"files": {path: sha256}, ...}}}, ...} ({} if absent)."""
+    p = HERE / LOD_MANIFEST
+    return json.loads(p.read_text()) if p.is_file() else {}
 
 
-def model_xml(name: str) -> Path:
-    """The model's MJCF file in the cache, all its files verified (once per process)."""
+def files(name: str, meshes: str = FULL) -> dict:
+    """{path: sha256} of model `name` with the given meshes ("full" or a level of lod.json)."""
     man, mod = _find(name)
-    if name not in _verified:
-        bad = missing(name)
+    if meshes == FULL:
+        return dict(mod["files"])
+    lev = (lods().get("models", {}).get(name) or {}).get(meshes)
+    if lev is None:
+        raise KeyError(f"no level of detail {meshes!r} of {name} in {LOD_MANIFEST}")
+    return dict(lev["files"])
+
+
+def source_dir(name: str, meshes: str = FULL) -> Path:
+    """Where the files of `name` with `meshes` live on this checkout: the cache (full) or renderers/presentation/lod."""
+    man, _ = _find(name)
+    return _base(man) if meshes == FULL else HERE / "lod" / meshes
+
+
+def missing(name: str, meshes: str = FULL, root: Path | None = None) -> list:
+    """The files of model `name` that are absent (from `root`, default its source_dir) or do not match their sha256."""
+    base = Path(root) if root is not None else source_dir(name, meshes)
+    return [p for p, sha in files(name, meshes).items() if not (base / p).is_file() or _sha(base / p) != sha]
+
+
+def model_xml(name: str, meshes: str = FULL, root: Path | None = None) -> Path:
+    """The model's MJCF file, all its files verified (once per process): from `root` (a simulator's bundle) if given,
+    else from the cache (full meshes) or renderers/presentation/lod (a level of detail)."""
+    _, mod = _find(name)
+    base = Path(root) if root is not None else source_dir(name, meshes)
+    key = (name, meshes, str(base))
+    if key not in _verified:
+        bad = missing(name, meshes, base)
         if bad:
-            raise _err(f"presentation model {name}: {len(bad)} of {len(mod['files'])} files missing or not matching "
-                       f"their sha256 in {cache_root()} (run: python3 -m renderers.presentation.assets fetch {name})")
-        _verified.add(name)
-    return _base(man) / mod["xml"]
+            how = (f"python3 -m renderers.presentation.assets fetch {name}" if meshes == FULL and root is None
+                   else "regenerate the task (tools/generate.py)" if root is not None
+                   else f"python3 -m renderers.presentation.lod build {name} {meshes}")
+            raise _err(f"presentation model {name} ({meshes} meshes): {len(bad)} of {len(files(name, meshes))} files "
+                       f"missing or not matching their sha256 in {base} ({how})")
+        _verified.add(key)
+    return base / mod["xml"]
+
+
+def bundle(name: str, meshes: str, dst: Path) -> list:
+    """Copy model `name` with `meshes` (verified) and its licence into the directory `dst` (a simulator's
+    sport/presentation/assets): returns the paths written, relative to dst."""
+    import shutil
+    _, mod = _find(name)
+    src = source_dir(name, meshes)
+    model_xml(name, meshes)                       # verifies every file
+    out = []
+    for p in sorted(files(name, meshes)):
+        (Path(dst) / p).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(src / p, Path(dst) / p)
+        out.append(p)
+    lic = mod["license_file"]
+    shutil.copyfile(HERE / lic, Path(dst) / lic)
+    return out + [lic]
 
 
 def credit(name: str) -> str:
@@ -123,9 +177,10 @@ def main(argv) -> int:
         if cmd == "fetch":
             fetch(n)
         elif cmd == "verify":
-            bad = missing(n)
-            print(f"{n}: " + ("ok" if not bad else f"{len(bad)} files missing or changed"))
-            rc |= bool(bad)
+            for meshes in [FULL] + sorted(lods().get("models", {}).get(n, {})):
+                bad = missing(n, meshes)
+                print(f"{n} ({meshes}): " + ("ok" if not bad else f"{len(bad)} files missing or changed"))
+                rc |= bool(bad)
         else:
             print(__doc__)
             return 2

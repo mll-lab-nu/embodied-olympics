@@ -112,10 +112,12 @@ class Scene:
     look: dict | None = None                     # optional presentation appearance (showcase renderers only)
     match: "Scene | None" = None                 # set on a presentation scene only: the match scene it dresses
     credits: tuple = ()                          # presentation scene: what was added, with its source and licence
+    players: bool = False                        # a presentation scene the sport declares for its players' images too
 
     @property
     def is_presentation(self) -> bool:
-        """A spectator-only scene (renderers/presentation.py): never drawn for the players' images."""
+        """A presentation scene (renderers/presentation): drawn for the players' images only when `players` is set
+        (the sport declares it, renderer rule 6), else for spectators only."""
         return self.match is not None
 
     @staticmethod
