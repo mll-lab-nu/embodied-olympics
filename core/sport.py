@@ -17,6 +17,10 @@ sport. Stage-0 hooks (all optional): sides != seats (MatchConfig.sides, Match.en
 N sides with a classification (Match.ranking) and in-match retirement (Match.retire), a delayed effect
 (ActionLayer.delay_steps), observation parameters (the `query` of observe/cameras), a team channel (core/channel.py,
 declared in sport.toml) and a scored single format without an opponent (tiebreaks() == []).
+
+Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
+of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
+same kinematics). It is not part of the simulator directory and never reaches the players' images.
 """
 from __future__ import annotations
 
@@ -285,7 +289,9 @@ class Sport(Protocol):
     def action_layer(self, level: str) -> ActionLayer: ...
     def spec(self, cfg: MatchConfig, seat: str, match: Match) -> dict: ...
     # optional: the scene for renderers, worker processes (render / plan), built-in players
-    def scene(self, cfg: MatchConfig): ...                    # renderers.base.Scene (needed when cameras() is used)
+    def scene(self, cfg: MatchConfig): ...                    # renderers.base.Scene (needed when cameras() is used);
+    #                                                           the MATCH scene: players' images and the base of the
+    #                                                           spectators' presentation scene (sports/<s>/presentation)
     def worker_init(self, kind: str, seat: str, cfg: MatchConfig) -> Any: ...
     def worker_call(self, obj: Any, kind: str, job: Any) -> dict: ...
     def players(self) -> dict: ...                            # {name: factory(spec, seat, seed) -> built-in player}

@@ -12,6 +12,13 @@ episode and draws the spectator camera with the spectator renderer (RO_VIDEO_REN
 renderer; any renderer of renderers/ can re-render later from the episode). The camera: sport.toml
 [broadcast] camera (a camera definition), else the first camera of the first seat. Frames of a non-default
 renderer carry its label. python -m core.video is this module's video part: python -m core.spectator PLUGIN DIR.
+
+The spectator scene (core 0.2.4): the sport's presentation scene when it declares one (sports/<sport>/presentation/,
+renderers/presentation: the match scene with fine visual meshes on the same bodies, same kinematics) and its assets
+are present, else the match scene; RO_VIDEO_SCENE=match forces the match scene. A presentation scene is never in the
+simulator directory, so in a task it is always the match scene; re-renders from a checkout get the presentation.
+Every frame drawn from a presentation scene carries the presentation tag (renderer rule 6), whatever the renderer.
+The players' images never use it (observe.CameraWorker).
 """
 from __future__ import annotations
 
@@ -78,6 +85,20 @@ def video_camera(sport, cfg, m, decl) -> dict | None:
     return dict(cams[0]) if cams else None
 
 
+def spectator_scene(sport, plugin: str, cfg):
+    """(scene, what): the scene spectators see, what = "match" | "presentation" | "match (presentation unavailable:
+    ...)". Spectator output only: a failure here falls back to the match scene."""
+    base = sport.scene(cfg)
+    if os.environ.get("RO_VIDEO_SCENE", "presentation") == "match":
+        return base, "match"
+    try:
+        from renderers import presentation
+        scene = presentation.for_plugin(plugin, base)
+    except Exception as exc:  # noqa: BLE001  (missing assets, no tomllib, ...: the match scene)
+        return base, f"match (presentation unavailable: {exc})"
+    return (scene, "presentation") if scene is not None else (base, "match")
+
+
 def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json)."""
     from .episode import load_plugin, read_rows, replay
@@ -94,15 +115,18 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
     from renderers.base import CameraDef
     name = os.environ.get("RO_VIDEO_RENDERER") or cfg.renderer or (decl.get("observation") or {}).get("renderer") \
         or renderers.DEFAULT
-    R = renderers.load(name)(sport.scene(cfg))
+    scene, scene_what = spectator_scene(sport, plugin, cfg)
+    R = renderers.load(name)(scene)
     cd = CameraDef.from_dict(cam)
     every = max(1, int(round(1.0 / (fps * m0.dt)))) if sport.protocol == "realtime" and m0.dt else 1
     repeat = max(1, int(round(fps * hold_s))) if sport.protocol == "turn" else 1
     out = Path(data) / "replay.mp4"
     w = imageio.get_writer(str(out), fps=fps, codec="libx264", quality=7, macro_block_size=8)
     n = 0
+    from renderers.label import frame_label
+    tag = frame_label(R, scene)                    # None: the default renderer on the match scene (no tag)
     stamp = None
-    if name != renderers.DEFAULT:
+    if tag is not None:
         from renderers.label import stamp as stamp_fn
         stamp = stamp_fn
 
@@ -112,7 +136,7 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
             return
         img = R.render(match.render_state(), [cd])[0]
         if stamp is not None:
-            img = stamp(img, f"re-rendered: {name}")
+            img = stamp(img, tag)
         for _ in range(repeat):
             w.append_data(img)
             n += 1
@@ -121,7 +145,8 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
         replay(sport, rows, observer=draw)
     finally:
         w.close()
-    info = {"video": n > 0, "frames": n, "fps": fps, "renderer": name, "camera": cam["name"] if "name" in cam else ""}
+    info = {"video": n > 0, "frames": n, "fps": fps, "renderer": name, "camera": cam["name"] if "name" in cam else "",
+            "scene": scene_what, "label": tag}
     (Path(data) / "video.json").write_text(json.dumps(info))
     return info
 

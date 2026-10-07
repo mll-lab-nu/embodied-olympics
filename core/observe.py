@@ -61,6 +61,9 @@ class CameraWorker:
 
     def __init__(self, scene, renderer_name: str | None):
         import renderers
+        if getattr(scene, "match", None) is not None:
+            raise ValueError("the players' images are drawn from the match scene (Sport.scene); a presentation scene "
+                             "is for spectators only (renderer rule 6)")
         self.name = renderer_name or renderers.DEFAULT
         self.renderer = renderers.load(self.name)(scene)
 
