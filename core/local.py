@@ -150,7 +150,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     else:
                         log("cmd", k=m.k, seat=seat, cmd=low)
                         if "rejected" in (m.apply(seat, low) or {}):
-                            refused[seat] += 1
+                            refused[seat] = refused.get(seat, 0) + 1
             m.step()
     finished = m.phase().state == FINISHED
     log("end", k=m.k, reason="match_over" if finished else "unfinished")
