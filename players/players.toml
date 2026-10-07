@@ -6,6 +6,7 @@
 # Fields
 #   id               the short name the run scripts use (--agent / --a / --b)
 #   model            provider model id as Harbor takes it (empty for built-in players)
+#   deployment       the Azure deployment that serves it, when its name differs from the model's (pinned route)
 #   harness          claude-code | codex | direct-loop | builtin
 #   harness_version  the pinned harness version the adapter installs (--seat-kwarg version=...)
 #   agent_import_path  Harbor agent class (module:Class); built-in players use Harbor's own (oracle) or none (nop)
@@ -60,12 +61,15 @@ account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
 route = "azure"
 config_version = "1"
 
-# sol: GPT-6.1 SOL on a second Azure resource (an Azure OpenAI resource, Responses API), route azure_sol: the
-# metering proxy of its seat alone gets AZURE_SOL_* (run_duel.sh reads them from SOL_ENV_FILE, never from .env, so the
-# other seat's proxy never has them). Same harness, version and play configuration as astra.
+# sol: GPT-6.1 SOL on a second Azure resource (Azure AI Services, Responses API), route azure_sol: the metering proxy
+# of its seat alone gets AZURE_SOL_* (run_duel.sh reads them from SOL_ENV_FILE, never from .env, so the other seat's
+# proxy never has them). Same harness, version and play configuration as astra. Codex 0.158.0 has no metadata for
+# "gpt-6.1-sol" (it would fall back to generic metadata: other instructions, tools and limits), so the seat sends
+# Codex's slug for the family, "gpt-6-sol", and the pinned route serves it with the deployment below.
 [[player]]
 id = "sol"
-model = "openrouter/openai/gpt-6.1-sol"
+model = "openrouter/openai/gpt-6-sol"
+deployment = "gpt-6.1-sol"
 harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
@@ -75,7 +79,7 @@ direct_config = { kind = "gateway", via = "players.nocode.direct_gate", version 
 disabled_tools = ["web_search"]
 account_env = ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS"]
 route = "azure_sol"
-config_version = "1"
+config_version = "2"
 
 [[player]]
 id = "luna"

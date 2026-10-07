@@ -49,12 +49,16 @@ CHATGPT_UPSTREAM = os.environ.get("THINK_CHATGPT_UPSTREAM", "https://chatgpt.com
 # THINK_OPENAI_ROUTE=azure_sol is a second Azure resource with the same wire (an Azure OpenAI resource, e.g.
 # https://<res>.openai.azure.com/): its own AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY and AZURE_SOL_DEPLOYMENTS. A seat's
 # route is set per seat (THINK_OPENAI_ROUTE_<seat>, core/launch.py), and only that seat's proxy gets its variables.
+# On azure_sol the deployments are pinned: a request for a model that is not one of AZURE_SOL_DEPLOYMENTS goes to them
+# anyway (rec["model_alias"] keeps the name the agent sent). The agent can then use its harness's own name for the
+# model family (Codex knows "gpt-6-sol" and has its metadata) while the resource serves its deployment ("gpt-6.1-sol").
 AZURE_ROUTES = {"azure": ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"),
                 "azure_sol": ("AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS")}
 ROUTE = os.environ.get("THINK_OPENAI_ROUTE", "openrouter").strip().lower()
 AZURE = ROUTE in AZURE_ROUTES
 AZURE_ROUTE = ROUTE if AZURE else "azure"
 AZURE_ENDPOINT_VAR, AZURE_KEY_VAR, AZURE_POOL_VAR = AZURE_ROUTES[AZURE_ROUTE]
+AZURE_PINNED = AZURE_ROUTE == "azure_sol"
 AZURE_BASE = os.environ.get(AZURE_ENDPOINT_VAR, "").strip().rstrip("/").removesuffix("/models")
 USAGE_FILE = os.environ.get("THINK_USAGE_FILE", "/data/think_usage.json")
 CALLS_FILE = os.environ.get("THINK_CALLS_FILE") or (USAGE_FILE.replace("think_usage", "think_calls").rsplit(".json", 1)[0] + ".jsonl"
@@ -496,8 +500,12 @@ class Handler(BaseHTTPRequestHandler):
             data = json.loads(body)
         except ValueError:
             data = None
-        if not isinstance(data, dict) or data.get("model") not in AZURE_POOL:
-            return None                                    # not a pooled model: the ordinary path
+        if not isinstance(data, dict):
+            return None
+        if data.get("model") not in AZURE_POOL:
+            if not AZURE_PINNED:
+                return None                                # not a pooled model: the ordinary path
+            rec["model_alias"] = data.get("model")         # pinned route: served by the pool's deployment
         n = len(AZURE_POOL)
         start = AZURE_CURRENT[0]
         resp = None

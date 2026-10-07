@@ -167,6 +167,39 @@ def test_sol_pool_uses_its_own_replicas():
         ss.shutdown()
 
 
+def test_sol_route_pins_its_deployments_astra_does_not():
+    """The SOL seat sends Codex's slug for the family (gpt-6-sol, which Codex has metadata for); its pinned route serves
+    it with the resource's deployment. Astra's route forwards an unknown model unchanged, as before."""
+    sa, hits_a = fake_upstream("astra")
+    ss, hits_s = fake_upstream("sol")
+    try:
+        a, b = seat_envs(f"http://127.0.0.1:{sa.server_port}", f"http://127.0.0.1:{ss.server_port}")
+        b["AZURE_SOL_DEPLOYMENTS"] = "gpt-6.1-sol"
+        with Proxy(a) as pa, Proxy(b) as pb:
+            assert pb.call("openai/gpt-6-sol")[0] == 200 and pa.call("openai/gpt-6-astra-x")[0] == 200
+            cb, ca = pb.calls(), pa.calls()
+        assert hits_s == [("/openai/v1/responses", "sol-key", None, "gpt-6.1-sol")]
+        assert cb[0]["model_alias"] == "gpt-6-sol" and cb[0]["azure_deployment"] == "gpt-6.1-sol" and cb[0]["completed"]
+        assert hits_a[0][3] == "gpt-6-astra-x" and "model_alias" not in ca[0]
+    finally:
+        sa.shutdown(); ss.shutdown()
+
+
+def test_sol_player_config_matches_the_runner():
+    """players.toml's sol = what run_duel.sh runs: Codex's gpt-6-sol slug (not the deployment name, which Codex 0.158.0
+    has no metadata for), the deployment passed to the seat's pinned pool, the same harness settings as astra."""
+    import re
+    toml = (REPO / "players" / "players.toml").read_text()
+    blocks = {re.search(r'id = "(\w[\w-]*)"', b).group(1): b for b in toml.split("[[player]]")[1:]}
+    sol, astra = blocks["sol"], blocks["astra"]
+    assert 'model = "openrouter/openai/gpt-6-sol"' in sol and 'deployment = "gpt-6.1-sol"' in sol
+    for key in ("harness_version", "agent_import_path", "agent_kwargs"):
+        assert re.search(key + r" = .*", sol).group(0) == re.search(key + r" = .*", astra).group(0), key
+    sh = (REPO / "scripts" / "olympiad" / "run_duel.sh").read_text()
+    assert "CodexOpenRouter@openrouter/openai/gpt-6-sol " in sh and "SOL_DEPLOYMENT:-gpt-6.1-sol" in sh
+    assert '"AZURE_SOL_DEPLOYMENTS_$1=${vals[2]:-$SOL_DEPLOYMENT}"' in sh
+
+
 def test_unknown_route_stays_openrouter():
     _, b = seat_envs("http://x", "http://y")
     b["THINK_OPENAI_ROUTE"] = "openrouter"
