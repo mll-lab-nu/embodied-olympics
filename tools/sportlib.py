@@ -3,7 +3,7 @@ the assembly of a task's simulator directory, which is what the generator writes
 what the golden replay and the checks run:
 
   <sim>/core/          the match core (one copy)
-  <sim>/renderers/     the renderer plugins (the players' images)
+  <sim>/renderers/     the renderer plugins (the players' images), without renderers/presentation (spectators only)
   <sim>/metering/      think_proxy.py of players/metering (byte-identical; the core's launcher runs one per seat)
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
   <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
@@ -42,8 +42,9 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
         shutil.rmtree(out)
     out.mkdir(parents=True)
     shutil.copytree(REPO / "core", out / "core", ignore=IGNORE)
-    shutil.copytree(REPO / "renderers", out / "renderers", ignore=shutil.ignore_patterns(
-        "__pycache__", "*.pyc", "test_*.py", "README.md"))
+    shutil.copytree(REPO / "renderers", out / "renderers", ignore=lambda dirpath, items: [
+        x for x in items if x in ("__pycache__", "README.md") or x.endswith(".pyc") or x.startswith("test_")
+        or (Path(dirpath) == REPO / "renderers" and x == "presentation")])   # spectators only, like NOT_IN_SIM
     (out / "metering").mkdir()
     shutil.copy2(REPO / "players" / "metering" / "think_proxy.py", out / "metering" / "think_proxy.py")
     (out / "spectator").mkdir()

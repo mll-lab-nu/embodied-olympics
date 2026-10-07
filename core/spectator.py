@@ -91,6 +91,8 @@ def spectator_scene(sport, plugin: str, cfg):
     base = sport.scene(cfg)
     if os.environ.get("RO_VIDEO_SCENE", "presentation") == "match":
         return base, "match"
+    if not (Path(plugin).resolve().parent / "presentation" / "presentation.toml").is_file():
+        return base, "match"                       # no presentation (always so in a task: not in the simulator)
     try:
         from renderers import presentation
         scene = presentation.for_plugin(plugin, base)
