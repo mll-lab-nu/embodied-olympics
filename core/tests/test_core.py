@@ -427,5 +427,23 @@ def main():
     return 1 if bad else 0
 
 
+
+def test_local_play_refused_action_is_a_refusal():
+    """core 0.2.3: a built-in player's invalid action is refused (as HTTP 400 in a real match), not a crash."""
+    from core import local
+    cfg = MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+
+    class Flaky:
+        def __init__(self):
+            self.n = 0
+
+        def act(self, view):
+            self.n += 1
+            return {"type": "add", "v": 5.0} if self.n == 1 else {"type": "add", "v": 0.5}   # first: out of range
+
+    r = local.play(SPORT_TURN, cfg, {"A": Flaky(), "B": Flaky()}, render=False, plugin=PLUGIN_TURN)
+    assert r["winner"] in ("A", "B"), r     # the match was played out despite the refused first actions
+
+
 if __name__ == "__main__":
     sys.exit(main())
