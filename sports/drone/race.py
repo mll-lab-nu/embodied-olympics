@@ -4,7 +4,7 @@ Axes: x forward, y left, z up; body-to-world quaternion is wxyz. SI units.
 The vehicle and course are original procedural assets, not a Crazyflie digital twin.
 
 Format (FAI Sporting Code Section 4, Volume F9 Drone Sports, 2026 edition, chapter C, class F9U; see
-scripts/olympiad/drone/spec.py RULEBOOK / DEVIATIONS):
+sports/drone/sport.toml [rulebook] / [[deviations]]):
   * Race     one flight of the open course (C.2 "an open loop to be flown once"), every gate in order;
   * Heat     the drones of all seats fly the same course at the same time, each in its own collision layer
              (a separate MuJoCo world: no drone-drone contact, and no seat sees the other's drone);
