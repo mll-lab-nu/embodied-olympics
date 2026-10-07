@@ -189,6 +189,7 @@ action_level = "low"
 id = "drone-duel-wallclock-program-standard"
 format = "duel"
 action_level = "low"
+slowdown = 20                         # the legacy duel default ([timing] slowdown = 10 is the racing default)
 
 [broadcast]                           # spectators: the replay video's camera (the course has no drone in the scene)
 camera = { name = "broadcast", pos = [8.0, -15.0, 10.0], lookat = [18.0, 0.0, 1.5], fovy_deg = 65, width = 640, height = 360 }
