@@ -135,11 +135,11 @@ digest = "sha256:816576506597dcbda897b6cb25d4cf8d4385bfc689f914eca2c97fdeb424136
 
 [[tasks]]
 name = "robot-coding-bench/discgolf-course-program-standard"
-digest = "sha256:c3a83ebf0e7d21f4cf4da37f170c0f9f31bd8a22886cdbff6cdacf563c68f9bd"
+digest = "sha256:d888d79c2ca8096694ba545221d4e51ba066cf6ef849e28f6f273f319a6d6b90"
 
 [[tasks]]
 name = "robot-coding-bench/discgolf-duel-program-standard"
-digest = "sha256:4fbaf50c0a2950c7a42a7c199ccd95b9ee3e6a4ee38c10f171c93557f876d845"
+digest = "sha256:bbbef28d011810b5b1d3a381faec1caa90bddc06af3a0db6ef8c688b21b4e3e5"
 
 [[tasks]]
 name = "robot-coding-bench/foosball-duel-wallclock-program-standard"
