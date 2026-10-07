@@ -120,8 +120,8 @@ def rules_text(d, fmt) -> str:
         lines.append(f"- `{k}`: {json.dumps(v) if not isinstance(v, str) else v}")
     if solo_seat(d, fmt) and not f.get("opponent", False):
         line = f.get("success", {})
-        lines.append(f"- You play alone: success = a valid, complete match with a score of at least "
-                     f"{line.get('score_at_least', line.get('score_at_most'))}.")
+        bound = ("at least", line["score_at_least"]) if "score_at_least" in line else ("at most", line.get("score_at_most"))
+        lines.append(f"- You play alone: success = a valid, complete match with a score of {bound[0]} {bound[1]}.")
     elif d.get("tiebreaks", {}).get("text"):
         lines.append(f"- Winner: {d['tiebreaks']['text']}. There are no draws.")
     for dv in d.get("deviations", []):
