@@ -1,8 +1,11 @@
 #!/bin/bash
 # Run one configuration of a two-player Olympiad task (default tasks/tabletennis-duel-wallclock-program-standard).
-#   run_duel.sh [--task NAME] --a opus|fable|astra|luna|oracle --b opus|fable|astra|luna|oracle [--slowdown S] [--seed N] [--first A|B] [--tag TAG]
+#   run_duel.sh [--task NAME] --a opus|fable|astra|sol|luna|oracle --b opus|fable|astra|sol|luna|oracle [--slowdown S] [--seed N] [--first A|B] [--tag TAG]
 # Players as in run_single.sh: opus and fable (Claude Code 2.1.284, subscription), astra (Codex 0.158.0, medium, Azure
-# with failover; its route is set for its seat only) and luna (Codex 0.158.0, medium, OpenRouter).
+# with failover; its route is set for its seat only), sol (Codex 0.158.0, medium, GPT-6.1 SOL on a second Azure resource:
+# route azure_sol for its seat only; AZURE_SOL_ENDPOINT / AZURE_SOL_API_KEY [/ AZURE_SOL_DEPLOYMENTS] are read from
+# $SOL_ENV_FILE, default .env.sol, and passed to that seat's metering proxy only) and luna (Codex 0.158.0, medium,
+# OpenRouter).
 # Job: jobs/<tag>-duel-x<S>-s<seed>-<a>A-<b>B-<UTC time>.
 set -euo pipefail
 task=tabletennis-duel-wallclock-program-standard a= b= slowdown= seed=1 first=A tag=tt
@@ -23,6 +26,9 @@ HARBOR=${HARBOR:-harbor}
 export DUEL_SEED=$seed FIRST_RECEIVER=$first FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
+# sol's Azure deployment. Codex sends its own slug for the family, gpt-6-sol (Codex 0.158.0 has metadata for it, none for
+# gpt-6.1-sol), and the seat's pinned route azure_sol serves every request with this deployment (players.toml).
+SOL_DEPLOYMENT=${SOL_DEPLOYMENT:-gpt-6.1-sol}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
 # Direct (no-code) play: Claude Code may only run `game ...` and open images (dontAsk denies everything else; the
 # verifier's audit forfeits whatever gets through). docs/benchmarks/roboolympics-modes.md
@@ -49,13 +55,23 @@ seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
     opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch $(direct_kwargs $1)";;
     fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch $(direct_kwargs $1)";;
     astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled $(direct_kwargs $1 codex)";;
+    sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled $(direct_kwargs $1 codex)";;
     luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled $(direct_kwargs $1 codex)";;
     oracle) echo "--seat $1=oracle";;
-    *) echo "agent must be opus, fable, astra, luna or oracle" >&2; exit 2;;
+    *) echo "agent must be opus, fable, astra, sol, luna or oracle" >&2; exit 2;;
   esac
 }
-route() { [ "$1" = astra ] && echo azure || echo openrouter; }   # each seat's route for OpenAI-style (Codex) calls
+route() { case $1 in astra) echo azure;; sol) echo azure_sol;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls
 export THINK_OPENAI_ROUTE_A=$(route $a) THINK_OPENAI_ROUTE_B=$(route $b)
+# sol: the second Azure resource's credentials go to its seat only (AZURE_SOL_<VAR>_<seat>; never exported unsuffixed)
+sol_seat() {
+  local f=${SOL_ENV_FILE:-.env.sol} v vals=()
+  [ -r "$f" ] || { echo "sol needs $f (AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY)" >&2; exit 2; }
+  while IFS= read -r -d '' v; do vals+=("$v"); done < <(set -a; . "$f"; printf '%s\0' "${AZURE_SOL_ENDPOINT:-}" "${AZURE_SOL_API_KEY:-}" "${AZURE_SOL_DEPLOYMENTS:-}")
+  [ -n "${vals[0]}" ] && [ -n "${vals[1]}" ] || { echo "$f lacks AZURE_SOL_ENDPOINT or AZURE_SOL_API_KEY" >&2; exit 2; }
+  export "AZURE_SOL_ENDPOINT_$1=${vals[0]}" "AZURE_SOL_API_KEY_$1=${vals[1]}" "AZURE_SOL_DEPLOYMENTS_$1=${vals[2]:-$SOL_DEPLOYMENT}"
+}
+[ "$a" != sol ] || sol_seat A; [ "$b" != sol ] || sol_seat B
 # With a second Claude subscription configured (CLAUDE_CODE_OAUTH_TOKEN_2 in .env, and .env.acct2), Opus runs on it by
 # default and Fable on the first (the second account has no Fable allowance).
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
