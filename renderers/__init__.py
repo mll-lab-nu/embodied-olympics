@@ -30,3 +30,11 @@ def load(name: str = DEFAULT):
 
 def available() -> dict:
     return {n: {"realtime": rt, "needs_gpu": gpu, "requires": req} for n, (_, rt, gpu, req) in REGISTRY.items()}
+
+
+def players_model(sport_dir, match: Scene):
+    """For a sport that draws its own images (the renderers' interface for sports): the compiled MjModel of the
+    players' presentation scene its presentation.toml declares (`players`, renderer rule 6; the same kinematics as
+    `match` checked), or None when it declares none (draw the match model). See renderers/presentation."""
+    from .presentation import players_model as _players_model
+    return _players_model(sport_dir, match)

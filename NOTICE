@@ -19,3 +19,7 @@ mujoco_menagerie), pinned to commit f054586a8e90465d49ee5be15335c4a0c7f57caf and
   * booster_t1 (Booster T1, derived from Booster Robotics' booster_gym description), Apache License 2.0,
     renderers/presentation/LICENSE.booster_t1.
 The presentation scenes that combine them with a sport's match scene are derived works, generated at render time.
+Levels of detail (renderers/presentation/lod/, lod.json; players' images, renderer rule 6) are derived works of the
+same pinned files: their visual meshes decimated (quadric error metrics, renderers/presentation/lod.py), committed
+here and bundled into the simulator directories of the sports that declare them, under the same licences (the
+LICENSE.<model> files are copied with them).

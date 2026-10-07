@@ -40,7 +40,7 @@ class PathTracer(Renderer):
         super().__init__(scene, **opts)
         self.gpu = None if gpu in (None, "none") else str(gpu)
         self.samples, self.stamp = int(samples), bool(stamp)
-        self.label = label_text(self.title, presentation=scene.match is not None)
+        self.label = label_text(self.title, presentation=scene.match is not None and not scene.players)
         self.preflight()
         from .mujoco_showcase import ShowcaseRenderer
         self._model = ShowcaseRenderer(scene, n_cams=1).m        # raises unless it is the same scene

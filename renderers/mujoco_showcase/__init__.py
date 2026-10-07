@@ -81,7 +81,7 @@ class ShowcaseRenderer(MujocoRenderer):
 
     def __init__(self, scene: Scene, ssaa: int = 1, stamp: bool = False, **opts):
         self.ssaa, self.stamp = max(1, int(ssaa)), bool(stamp)
-        self.label = label_text(self.title, presentation=scene.match is not None)
+        self.label = label_text(self.title, presentation=scene.match is not None and not scene.players)
         super().__init__(scene, **opts)
 
     def make_spec(self):

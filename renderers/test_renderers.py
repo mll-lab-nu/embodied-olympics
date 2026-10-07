@@ -312,6 +312,52 @@ def test_players_images_never_use_a_presentation_scene():
     assert CameraWorker(Scene(xml=ARM), None).name == "mujoco"
 
 
+def test_players_presentation_scene_when_declared():
+    """renderer rule 6 (core 0.2.9): `players` in presentation.toml = the players' images use the presentation scene
+    (Scene.players), the same kinematics; the default renderer draws it untagged (the competition picture)."""
+    from core.observe import CameraWorker
+    from renderers.label import frame_label
+    from renderers.presentation import players_model, players_scene
+    from renderers.scene_check import same_kinematics
+    match = Scene(xml=ARM)
+    with tempfile.TemporaryDirectory() as tmp:
+        d = presentation_dir(tmp)
+        assert players_scene(tmp, match) is match and players_model(tmp, match) is None      # spectators only
+        t = (d / "presentation.toml").read_text()
+        (d / "presentation.toml").write_text(t.replace('version = 1\n', 'version = 2\nplayers = "full"\n'))
+        sc = players_scene(tmp, match)
+        m = players_model(tmp, match)
+    assert sc.is_presentation and sc.players and sc.match is match
+    R = CameraWorker(sc, None).renderer
+    assert same_kinematics(load("mujoco")(match).m, R.m) == [] and frame_label(R, sc) is None
+    assert m.nq == R.m.nq and m.ngeom == R.m.ngeom
+    R.close()
+
+
+def test_players_meshes_bundle_and_levels_of_detail():
+    """The players' meshes bundled into a simulator (assets.bundle) verify by sha256 against the manifests, and a
+    changed file is refused; every level of detail of lod.json is complete and pinned."""
+    from renderers.presentation import PresentationUnavailable, assets
+    levels = assets.lods().get("models", {})
+    for name, lv in levels.items():
+        for level in lv:
+            assert assets.missing(name, level) == [], f"{name} {level}: lod files missing or changed"
+    name, level = next((n, lev) for n, lv in levels.items() for lev in lv)
+    with tempfile.TemporaryDirectory() as tmp:
+        files = assets.bundle(name, level, Path(tmp))
+        assert assets._find(name)[1]["license_file"] in files
+        x = assets.model_xml(name, level, Path(tmp))
+        assert x.is_file() and x.parent.parent == Path(tmp)
+        victim = next(Path(tmp) / f for f in files if f.endswith((".obj", ".stl")))
+        victim.write_bytes(victim.read_bytes() + b"\n")
+        assets._verified.clear()
+        try:
+            assets.model_xml(name, level, Path(tmp))
+            raise AssertionError("a changed bundled file must be refused")
+        except PresentationUnavailable as e:
+            assert "sha256" in str(e)
+
+
 def test_sport_presentations_keep_the_kinematics():
     """Every sports/<s>/presentation: each configuration's match scene dressed, same kinematics, identical poses."""
     import subprocess
@@ -337,9 +383,10 @@ from core import spec as spec_mod
 from core.episode import load_plugin
 from core.testkit import configs
 from renderers import load
-from renderers.presentation import dress, match_scenes
+from renderers.presentation import dress, match_scenes, players_meshes
 from renderers.scene_check import pose_diff, same_kinematics, visual_geoms
 s = sys.argv[1]
+players = players_meshes(f'sports/{s}/presentation')
 plugin = f'sports/{s}/plugin.py'
 sport, decl = load_plugin(plugin), spec_mod.load(plugin)
 scenes = {}
@@ -354,6 +401,10 @@ for sc in scenes.values():
     worst = pose_diff(m0, m1, [{'qpos': m0.qpos0 + 0.5 * rng.standard_normal(m0.nq)} for _ in range(30)])
     assert not bad and worst == 0.0, (bad, worst)
     out.append(f'{len(visual_geoms(m1))} visual geoms')
+    if players:                                   # the players' scene (its level of detail) too
+        m2 = load('mujoco')(dress(sc, f'sports/{s}/presentation', meshes=players, players=True)).m
+        assert not same_kinematics(m0, m2) and pose_diff(m0, m2, [{'qpos': m0.qpos0}]) == 0.0
+        out.append(f'players: {players} meshes')
 print(f'{s}: {len(scenes)} match scene(s) dressed ({", ".join(out)}), same kinematics, identical poses')
 """
 

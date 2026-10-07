@@ -306,7 +306,9 @@ def sim_env(d, t) -> dict:
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
-           "RCB_VIDEO_TIMEOUT_S": "300", "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}"}
+           "RCB_VIDEO_TIMEOUT_S": "300", "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
+           **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
+              if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
     creds = credentials()
     for s in seats:
         env[f"PLAYER_MODE_{s}"] = f"${{PLAYER_MODE_{s}:-${{RCB_PLAYER_MODE:-model}}}}"
@@ -319,6 +321,12 @@ def sim_env(d, t) -> dict:
         env[k] = f"${{{k}:-}}"
     env["THINK_OPENAI_ROUTE"] = "${THINK_OPENAI_ROUTE:-openrouter}"
     return env
+
+
+def sim_cpus(d) -> int:
+    """The sim container's CPUs: sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g. fine
+    visual meshes drawn on the CPU), else 4."""
+    return int(d.get("observation", {}).get("sim_cpus", 4))
 
 
 def compose(d, t) -> str:
@@ -340,7 +348,7 @@ def compose(d, t) -> str:
                            for i, s in enumerate(seats))
         command = json.dumps(["sh", "-c", f"{gates} & exec python3 /srv/core/launch.py"])
     lines += ["  sim:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
-              "    working_dir: /srv", f"    command: {command}", "    cpus: 4", "    mem_limit: 8g",
+              "    working_dir: /srv", f"    command: {command}", f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g",
               "    pids_limit: 256", f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
     for s in seats:

@@ -2,8 +2,17 @@
 e.g. draw its robot arms with a manufacturer-grade visual model instead of their collision meshes. A presentation
 scene is the match scene plus visual-only geoms on the SAME bodies; nothing that moves or collides changes
 (scene_check.same_kinematics, checked by every renderer before it draws one), so a recorded match replays and
-re-renders with identical body poses. It is for spectator renderers only (replay videos, re-renders, stills): the
-players' images always use the match scene (core/observe.CameraWorker refuses a presentation scene).
+re-renders with identical body poses. By default it is for spectator renderers only (replay videos, re-renders,
+stills): the players' images use the match scene (core/observe.CameraWorker refuses a presentation scene).
+
+Players' images (core 0.2.9): a sport may declare `players = "<meshes>"` below; then the players' images are drawn
+from the presentation scene too, with the meshes named ("full" = the upstream files, or a level of detail of lod.json,
+e.g. "25k": decimated, a few MB, cheap on the CPU). tools/sportlib.assemble_sim then copies this directory and the
+models' files (verified by sha256, with their licences) into the simulator directory (<sim>/sport/presentation/,
+assets under assets/), so they are part of source_sha and a match needs no cache or network; `players_scene` builds
+that scene (Scene.players set: CameraWorker accepts it, after the same kinematics check), `players_model` compiles it
+for a sport that draws its own images. Changing the declaration changes the players' images: bump the sport's
+revision.
 
 Declaration: sports/<sport>/presentation/presentation.toml (outside the simulator directory: tools/sportlib.NOT_IN_SIM,
 so source_sha, the golden replays and the task directories do not change):
@@ -22,6 +31,8 @@ so source_sha, the golden replays and the task directories do not change):
     colors = { white = [0.92, 0.5, 0.42, 1] }    # optional: a model material's colour for this robot (e.g. a side colour)
     scenes = ["sim/scene/a.xml"]                 # optional: the match scene files (relative to the sport directory),
                                                  # for spectator tools when the sport has no Sport.scene()
+    players = "25k"                              # optional, top level: the players' images use this scene too, with
+                                                 # these meshes ("full" or a level of lod.json); absent = spectators only
 
 The model's visual geoms (contype = conaffinity = 0, group 0..2) are copied, with their meshes, materials and poses
 in the body frame, onto each matching scene body; a body whose parent is dressed too must sit in its parent's frame
@@ -45,6 +56,7 @@ from ..base import Scene
 from ..scene_check import VISUAL_PREFIX
 
 DECL = "presentation.toml"
+BUNDLE = "assets"                  # <sim>/sport/presentation/assets: the models' files bundled into a simulator
 CLASS = "ro_presentation"          # the default class of the added geoms (inherits nothing from a robot's childclass)
 HIDDEN_GROUP = "3"                 # renderers draw groups 0..2; the dressed bodies' own geoms move here
 FRAME_TOL = 1e-6
@@ -81,14 +93,51 @@ def load_decl(d: str | os.PathLike) -> dict:
                 raise ValueError(f"{Path(d) / DECL}: a [[presentation.robot]] needs {k!r}")
         if r.get("hide", "all") not in ("all", "mesh", "none"):
             raise ValueError(f"{Path(d) / DECL}: hide is all | mesh | none")
+    pl = p.get("players")
+    if pl is not None and (not isinstance(pl, str) or not (pl == "full" or re.fullmatch(r"\d+k", pl))):
+        raise ValueError(f"{Path(d) / DECL}: players is \"full\" or a level of detail like \"25k\"")
     return p
+
+
+def players_meshes(d: str | os.PathLike) -> str | None:
+    """The meshes the players' images use ("full" or a level of detail), None = spectators only (the default)."""
+    return load_decl(d).get("players") if declared(d) else None
+
+
+def players_scene(sport_dir: str | os.PathLike, match: Scene) -> Scene:
+    """The scene of the players' images: the presentation scene of `sport_dir` (the sport's directory, or the
+    simulator's sport/) when it declares `players`, else `match` itself."""
+    d = Path(sport_dir) / "presentation"
+    meshes = players_meshes(d)
+    return match if meshes is None else dress(match, d, meshes=meshes, players=True)
+
+
+def players_model(sport_dir: str | os.PathLike, match: Scene):
+    """For a sport that draws its own images: the compiled MjModel of the players' scene, after the same kinematics
+    check against the match scene; None when the sport does not declare `players` (draw the match model)."""
+    sc = players_scene(sport_dir, match)
+    if sc is match:
+        return None
+    import mujoco as mj
+    from ..scene_check import same_kinematics
+    m = mj.MjSpec.from_string(sc.xml, assets=dict(sc.assets or {})).compile()
+    bad = same_kinematics(mj.MjSpec.from_string(match.xml, assets=dict(match.assets or {})).compile(), m)
+    if bad:
+        raise RuntimeError(f"the players' presentation scene's kinematics differ from the match scene: {bad[:8]}")
+    return m
 
 
 def for_plugin(plugin, match: Scene) -> Scene | None:
     """The presentation scene of the sport whose plugin is `plugin`, dressing `match` (the sport's scene for the same
-    configuration); None when the sport declares none. Raises PresentationUnavailable when it cannot be built."""
+    configuration); None when the sport declares none. Raises PresentationUnavailable when it cannot be built. Inside a
+    simulator directory (a bundle, players' presentation) it is the players' scene."""
     d = directory(plugin)
-    return dress(match, d) if declared(d) else None
+    if not declared(d):
+        return None
+    meshes = players_meshes(d)
+    if meshes is not None and (d / BUNDLE).is_dir():    # inside a simulator: only the players' meshes are bundled
+        return dress(match, d, meshes=meshes, players=True)
+    return dress(match, d)
 
 
 # ------------------------------------------------------------------------------------------------ robot models
@@ -162,12 +211,18 @@ def _local_frame(el) -> tuple:
     return pos, _unitq([float(x) for x in el.get("quat", "1 0 0 0").split()])
 
 
-def dress(match: Scene, d: str | os.PathLike) -> Scene:
-    """The presentation scene declared in directory `d` for the match scene `match` (see the module docstring)."""
+def dress(match: Scene, d: str | os.PathLike, meshes: str = "full", players: bool = False) -> Scene:
+    """The presentation scene declared in directory `d` for the match scene `match` (see the module docstring), the
+    models with `meshes` ("full" or a level of detail); players: the scene of the players' images (Scene.players).
+    The models' files come from `d`/assets when it exists (a simulator's bundle), else from the cache / lod/."""
     from . import assets
     if match.engine != "mujoco":
         raise PresentationUnavailable(f"presentation scenes need an MJCF scene, not {match.engine!r}")
     decl = load_decl(d)
+    if players and decl.get("players") is None:
+        raise ValueError(f"{Path(d) / DECL}: the players' images use a presentation scene only when it declares players")
+    bundled = Path(d) / BUNDLE
+    bundle_root = bundled if bundled.is_dir() else None
     root = ET.fromstring(match.xml)
     meshdir = _meshdir(root)
     out_assets = dict(match.assets or {})
@@ -192,7 +247,9 @@ def dress(match: Scene, d: str | os.PathLike) -> Scene:
                 raise ValueError(f"{DECL}: a local model must lie inside the presentation directory")
             credit = rob.get("credit", f"{rob['model']} (shipped with the sport)")
         else:
-            xml_file, credit = assets.model_xml(rob["model"]), assets.credit(rob["model"])
+            xml_file, credit = assets.model_xml(rob["model"], meshes, bundle_root), assets.credit(rob["model"])
+            if meshes != "full":
+                credit += f", visual meshes decimated to level {meshes} (renderers/presentation/lod.json)"
         parts = model_parts(xml_file)
         tag = re.sub(r"[^A-Za-z0-9_]", "_", rob["model"])
         pat = re.compile(rob["bodies"])
@@ -263,6 +320,7 @@ def dress(match: Scene, d: str | os.PathLike) -> Scene:
                 n_added += 1
         credits.append(credit)
     xml = ET.tostring(root, encoding="unicode")
-    return Scene(engine=match.engine, xml=xml, assets=out_assets, look=match.look, match=match,
+    return Scene(engine=match.engine, xml=xml, assets=out_assets, look=match.look, match=match, players=players,
                  credits=tuple(credits) + (f"{decl.get('label', 'presentation scene')} (v{decl['version']}, "
-                                           f"{n_added} visual geoms)",))
+                                           f"{n_added} visual geoms" + (", the players' images" if players else "")
+                                           + ")",))

@@ -93,8 +93,8 @@ def main(plugin, kind, seat, cfg_json):
     sport = load_plugin(plugin)
     cfg = MatchConfig.from_json(json.loads(cfg_json))
     if kind == "camera":
-        from .observe import CameraWorker
-        obj = CameraWorker(sport.scene(cfg), cfg.renderer)
+        from .observe import CameraWorker, players_scene
+        obj = CameraWorker(players_scene(sport, plugin, cfg), cfg.renderer)
         call = lambda o, k, job: o.draw_job(job)  # noqa: E731  (observation or reply images)
     else:
         obj = sport.worker_init(kind, seat, cfg)

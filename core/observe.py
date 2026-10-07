@@ -8,12 +8,18 @@ images out as tiles of one PNG (left to right, `columns` per row), described in 
 
 Reply images (core 0.2.8): Match.reply_views(seat, cmd, info) right after an action -> reply_job() snapshots the
 frames under the lock -> CameraWorker.draw_job() draws them off the lock (the same renderer, scene and worker as the
-observation) -> one PNG of tiles, each tile also naming its frame (`frame`, `label`) when there are several."""
+observation) -> one PNG of tiles, each tile also naming its frame (`frame`, `label`) when there are several.
+
+The scene of the players' images (core 0.2.9, renderer rule 6): Sport.scene(cfg), or the presentation scene the sport
+declares for its players (sports/<sport>/presentation/presentation.toml `players`, bundled into the simulator by the
+generator; renderers/presentation.players_scene): the same kinematics, finer visual meshes. Any other presentation
+scene is refused (spectators only)."""
 from __future__ import annotations
 
 import copy
 import struct
 import zlib
+from pathlib import Path
 
 import numpy as np
 
@@ -84,14 +90,26 @@ def compose(images: list[np.ndarray], names: list[str], columns: int = 2) -> tup
     return sheet, tiles
 
 
+def players_scene(sport, plugin: str, cfg):
+    """The scene of the players' images: the sport's presentation scene when it declares `players`, else
+    Sport.scene(cfg)."""
+    scene = sport.scene(cfg)
+    d = Path(plugin).resolve().parent
+    if not (d / "presentation" / "presentation.toml").is_file():
+        return scene
+    from renderers import presentation
+    return presentation.players_scene(d, scene)
+
+
 class CameraWorker:
     """Draws a seat's camera definitions with the task's renderer (in-process or inside a render worker process)."""
 
     def __init__(self, scene, renderer_name: str | None):
         import renderers
-        if getattr(scene, "match", None) is not None:
-            raise ValueError("the players' images are drawn from the match scene (Sport.scene); a presentation scene "
-                             "is for spectators only (renderer rule 6)")
+        if getattr(scene, "match", None) is not None and not getattr(scene, "players", False):
+            raise ValueError("the players' images are drawn from the match scene (Sport.scene) or the presentation "
+                             "scene the sport declares for them; any other presentation scene is for spectators only "
+                             "(renderer rule 6)")
         self.name = renderer_name or renderers.DEFAULT
         self.renderer = renderers.load(self.name)(scene)
 

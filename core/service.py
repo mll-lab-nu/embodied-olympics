@@ -16,7 +16,7 @@ from . import VERSION
 from . import spec as spec_mod
 from .channel import TeamChannel
 from .episode import Episode, source_sha
-from .observe import CameraWorker, filter_fields, reply_job
+from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
@@ -123,7 +123,8 @@ class Service:
         with self.render_lock:
             if self.cameras:
                 if self.camera is None:
-                    self.camera = CameraWorker(self.sport.scene(self.cfg), self.renderer_name)
+                    self.camera = CameraWorker(players_scene(self.sport, self.plugin, self.cfg),
+                                               self.renderer_name)
                 t = time.monotonic()
                 out = self.camera.draw_job(job)
                 out["worker_s"] = time.monotonic() - t
