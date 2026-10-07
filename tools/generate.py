@@ -24,6 +24,9 @@ Optional declarations (absent = nothing changes in the written task):
                                   pip = ["pkg==version", ...] (installed with the client pins as constraints, then
                                   `pip check`), files = {"/image/path" = "path in sports/<sport>/"}, run = ["shell
                                   command run at build time", ...], note = "one sentence for the prompt"
+  [arm] body                      the real robot arm the sport's arms are held to (bodies/<body>/body.toml, enforced by
+                                  bodies/limits.py): the simulator directory gets them (tools/sportlib.copy_arm_limits)
+                                  and task.toml / README name the body as the robot
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
   [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
@@ -82,6 +85,11 @@ def seat_extras(d, t) -> dict:
             "files": {**(top.get("files") or {}), **(lv.get("files") or {})},
             "run": list(top.get("run", [])) + list(lv.get("run", [])),
             "note": " ".join(x for x in (top.get("note"), lv.get("note")) if x)}
+
+
+def robot_name(d) -> str:
+    """the robot named in task.toml / README: the shared body ([body] name) or the arm ([arm] body), else none"""
+    return (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or "none"
 
 
 def task_id(d, t) -> str:
@@ -253,7 +261,7 @@ def readme(d, t, tid) -> str:
 | Benchmark | RoboOlympics (v0.2 framework, `sports/{d['sport']['name']}/`) |
 | Mode | standard (`{PROTOCOLS[d['sport']['protocol']]}`) |
 | Twin | — (standard only) |
-| Simulator / robot | `{d['sport']['physics']}` / `none` |
+| Simulator / robot | `{d['sport']['physics']}` / `{robot_name(d)}` |
 | Family / instance | `{d['sport']['name']}_{t['format']}` |
 | Oracle | `full` — solution/: the sport's reference player (camera images and /spec only) |
 | Agent time budget | {agent_timeout(t)} s; tokens: protocol default (PROTOCOL §5) |
@@ -409,7 +417,7 @@ author_name = "RoboOlympics"
 category = "{d['sport'].get('category', 'robotics-sports-arena')}"
 task_type = "trajectory"
 simulator = "{d['sport']['physics']}"
-robot = "none"
+robot = "{robot_name(d)}"
 family = "{d['sport']['name']}_{t['format']}"
 mode = "standard"
 protocol = "{PROTOCOLS[d['sport']['protocol']]}"

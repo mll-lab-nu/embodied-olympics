@@ -1,0 +1,20 @@
+# KUKA LBR iiwa 14 R820: the arm of air hockey (its MJCF is the Air Hockey Challenge model of the iiwa 14, MIT). KUKA
+# publishes the axis ranges, maximum velocities and maximum torques; it publishes no joint acceleration, jerk or
+# torque-rate limits (the Sunrise controller plans its own), so those stay unset here (None in bodies/limits.py:
+# not enforced) until a manufacturer source exists. Data only.
+
+[body]
+name = "kuka_iiwa14"
+title = "KUKA LBR iiwa 14 R820"
+revision = "iiwa14-limits-1"
+kind = "arm"
+
+[limits.arm]                           # axes A1..A7 (S1, "Axis data", LBR iiwa 14 kg column); degrees converted to rad
+range_lo_rad = [-2.96706, -2.09440, -2.96706, -2.09440, -2.96706, -2.09440, -3.05433]    # -170, -120, -170, -120, -170, -120, -175 deg
+range_hi_rad = [2.96706, 2.09440, 2.96706, 2.09440, 2.96706, 2.09440, 3.05433]
+speed_rad_s = [1.48353, 1.48353, 1.74533, 1.30900, 2.26893, 2.35619, 2.35619]          # 85, 85, 100, 75, 130, 135, 135 deg/s
+torque_nm = [320.0, 320.0, 176.0, 176.0, 110.0, 40.0, 40.0]
+# accel_rad_s2, jerk_rad_s3, torque_rate_nm_s: not published by KUKA
+
+[sources]
+S1 = "KUKA Roboter GmbH, brochure 'Sensitive robotics - LBR iiwa' (EN, (c) 2017 KUKA Roboter GmbH), technical data table 'Axis data / Range of motion, Maximum torque, Maximum velocity' for the LBR iiwa 7 R800 and LBR iiwa 14 R820"
