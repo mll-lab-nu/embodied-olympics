@@ -65,15 +65,20 @@ def task_entry(task: Path):
     raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
 
 
-def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float = 3600) -> dict:
+def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float | None = None) -> dict:
     sport, t = task_entry(task)
     d = sportlib.decl(sport)
+    # a long realtime match (e.g. x20 foosball, ~4200 s) needs more than the default: sport.toml [check]
+    # live_player_timeout_s, else $PLAYER_TIMEOUT_S, else 3000; the container gets 15 minutes more
+    player_timeout = float((d.get("check") or {}).get("live_player_timeout_s") or os.environ.get("PLAYER_TIMEOUT_S") or 3000)
+    timeout = timeout or player_timeout + 900
     seats = d["formats"][t["format"]]["seats"]
     if len(players) != len(seats):
         raise SystemExit(f"{len(seats)} seat(s): give one player per seat")
     over = {**{f"PLAYER_MODE_{s}": "oracle" for s in seats}, **over}
     env = {k: resolve(v, over) for k, v in generate.sim_env(d, t).items()}
     env.update({k: v for k, v in over.items() if not k.startswith("PLAYER_MODE_")})
+    env["PLAYER_TIMEOUT_S"] = str(int(player_timeout))
     env.update({"RCB_RENDER_VIDEO": over.get("RCB_RENDER_VIDEO", "0"), "RCB_BROADCAST": over.get("RCB_BROADCAST", "0"),
                 "HOME": "/tmp", "SEAT_HOSTS": "",   # localhost seats
                 "SEATS_ORACLE": " ".join(s for s, p in zip(seats, players) if p == "oracle")})
