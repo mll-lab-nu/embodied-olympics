@@ -71,11 +71,11 @@ digest = "sha256:53412bebcb0009e9ba3140e99e1c2d3449c032c1987122f65f7b08248b99f47
 
 [[tasks]]
 name = "robot-coding-bench/golf-putting-duel-program-standard"
-digest = "sha256:514ed94f3c2eba7999efbf32d7b5982eb3ecde1c37ef17206abdcd6151ebfcf8"
+digest = "sha256:8b4e5659e4885e4c521883ebbf5ecad9d8d3bab3c2264b61cfeda043c5731a3d"
 
 [[tasks]]
 name = "robot-coding-bench/golf-putting-program-standard"
-digest = "sha256:02e7538547589697f54a9bf2ab3aed1018c7c18244cc091f902147aef7e6e9fb"
+digest = "sha256:eb8e563c9c78af1b1b17ca53aed8ed4b5b73c50fd222a72b9797e44b369a2184"
 
 [[tasks]]
 name = "robot-coding-bench/tennis-duel-wallclock-program-standard"
