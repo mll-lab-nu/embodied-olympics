@@ -18,10 +18,6 @@ name = "robot-coding-bench/tabletennis-match-wallclock-program-standard"
 digest = "sha256:baf03258aaac19ae5d3f172c9e52c402a2f34af2c46736036c20da211a8f539a"
 
 [[tasks]]
-name = "robot-coding-bench/archery-duel-program-standard"
-digest = "sha256:06b9dbde3344c5ed533ae1e09edb7e32393bdb3f6f6c449bdc93d0cee4d9bb7a"
-
-[[tasks]]
 name = "robot-coding-bench/archery-program-standard"
 digest = "sha256:527fcc0c8abedd7dfa176f4c3f081ea247ec80dba483efcb9d0f0cecf8cc34f6"
 
