@@ -14,7 +14,7 @@ from pathlib import Path
 from . import PROTOCOLS, VERSION
 from . import spec as spec_mod
 from .episode import Episode
-from .observe import CameraWorker, filter_fields
+from .observe import CameraWorker, filter_fields, players_scene
 from .outcome import decide
 from .service import own_hook, public_spec
 from .sport import FINISHED, UNIT_OVER, Refused
@@ -27,8 +27,8 @@ DEFAULT_CLOCK_S = 3600.0
 class Views:
     """The view a player gets: {"state": core fields + the whitelisted observation, "observation": images}."""
 
-    def __init__(self, sport, cfg, m, decl, render: bool):
-        self.sport, self.cfg, self.m, self.render = sport, cfg, m, render
+    def __init__(self, sport, cfg, m, decl, render: bool, plugin: str | None = None):
+        self.sport, self.cfg, self.m, self.render, self.plugin = sport, cfg, m, render, plugin
         self.allowed = spec_mod.whitelist(decl)
         self.columns = int((decl.get("observation") or {}).get("columns", 2))
         self.cam = None
@@ -50,7 +50,8 @@ class Views:
         cams = self.m.cameras(seat, query)
         if cams:
             if self.cam is None:
-                self.cam = CameraWorker(self.sport.scene(self.cfg), self.cfg.renderer)
+                scene = players_scene(self.sport, self.plugin, self.cfg) if self.plugin else self.sport.scene(self.cfg)
+                self.cam = CameraWorker(scene, self.cfg.renderer)
             img = self.cam.draw(self.m.render_state(), cams, self.columns)
             out["observation"] = {"image_png_b64": base64.b64encode(img["png"]).decode(), "tiles": img["tiles"]}
         return out
@@ -91,7 +92,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
         (Path(data) / "episode.jsonl").unlink(missing_ok=True)
         ep = Episode(Path(data) / "episode.jsonl")
     _header(ep, sport, cfg)
-    views = Views(sport, cfg, m, decl, render)
+    views = Views(sport, cfg, m, decl, render, plugin)
     clocks = {s: DEFAULT_CLOCK_S for s in cfg.seats}
     refused = {s: 0 for s in cfg.seats}
     log = (lambda ev, **row: ep.write(ev, **row)) if ep is not None else (lambda ev, **row: None)

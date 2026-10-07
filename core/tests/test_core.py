@@ -542,6 +542,50 @@ def test_spectator_scene_is_the_presentation_scene_and_players_keep_the_match_sc
         pass
 
 
+
+def test_players_scene_is_the_presentation_scene_only_when_declared():
+    """core 0.2.9, renderer rule 6: a presentation.toml with `players` = the players' images use it (CameraWorker
+    accepts it, the same kinematics checked); without, the match scene."""
+    from core.observe import CameraWorker, players_scene
+    from core.spectator import spectator_scene
+    from renderers.base import CameraDef, Scene
+    from renderers.label import frame_label
+
+    class Sport:
+        def scene(self, cfg):
+            return Scene(xml=_ARM)
+
+    cfg = MatchConfig(sport="x", format="single", seats=("A",), seed=1)
+    cam = CameraDef("c", pos=(1.2, -1.2, 0.8), lookat=(0, 0, 0.2), width=64, height=48).to_dict()
+    with tempfile.TemporaryDirectory() as tmp:
+        plugin = Path(tmp) / "plugin.py"
+        assert not players_scene(Sport(), str(plugin), cfg).is_presentation        # no presentation/
+        d = Path(tmp) / "presentation"
+        d.mkdir()
+        (d / "arm.xml").write_text(_MODEL)
+        (d / "tetra.obj").write_text("v -.1 -.1 0\nv .1 -.1 0\nv 0 .1 0\nv 0 0 .4\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n")
+        decl = '[presentation]\nversion = 2\n[[presentation.robot]]\nmodel = "./arm.xml"\nbodies = "arm"\nbody = "arm"\n'
+        (d / "presentation.toml").write_text(decl)
+        sc = players_scene(Sport(), str(plugin), cfg)
+        assert not sc.is_presentation                                             # spectators only
+        (d / "presentation.toml").write_text(decl.replace("version = 2\n", 'version = 2\nplayers = "full"\n'))
+        sc = players_scene(Sport(), str(plugin), cfg)
+        assert sc.is_presentation and sc.players and "_vis:arm:0" in sc.xml
+        w = CameraWorker(sc, None)
+        fine = w.draw({"qpos": [0.3]}, [cam])
+        plain = CameraWorker(Scene(xml=_ARM), None).draw({"qpos": [0.3]}, [cam])
+        assert fine["png"] != plain["png"] and fine["renderer"] == "mujoco"
+        assert frame_label(w.renderer, sc) is None                                # the competition picture: no tag
+        sp, what = spectator_scene(Sport(), str(plugin), cfg)
+        assert what == "presentation" and sp.is_presentation
+        (d / "presentation.toml").write_text(decl.replace("version = 2\n", 'version = 2\nplayers = "fine"\n'))
+        try:
+            players_scene(Sport(), str(plugin), cfg)
+            raise AssertionError("players must be full or a level of detail")
+        except ValueError as e:
+            assert "players" in str(e)
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

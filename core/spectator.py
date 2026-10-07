@@ -15,9 +15,11 @@ renderer carry its label. python -m core.video is this module's video part: pyth
 
 The spectator scene (core 0.2.4): the sport's presentation scene when it declares one (sports/<sport>/presentation/,
 renderers/presentation: the match scene with fine visual meshes on the same bodies, same kinematics) and its assets
-are present, else the match scene; RO_VIDEO_SCENE=match forces the match scene. A presentation scene is never in the
-simulator directory, so in a task it is always the match scene; re-renders from a checkout get the presentation.
-Every frame drawn from a presentation scene carries the presentation tag (renderer rule 6), whatever the renderer.
+are present, else the match scene; RO_VIDEO_SCENE=match forces the match scene. A presentation scene is in the
+simulator directory only when the sport declares it for its players' images (core 0.2.9: then a task's video shows
+the players' scene, untagged: it is the competition picture); otherwise a task's video is the match scene and
+re-renders from a checkout get the presentation. Every frame drawn from a spectators-only presentation scene carries
+the presentation tag (renderer rule 6), whatever the renderer.
 The players' images never use it (observe.CameraWorker).
 """
 from __future__ import annotations
@@ -92,7 +94,7 @@ def spectator_scene(sport, plugin: str, cfg):
     if os.environ.get("RO_VIDEO_SCENE", "presentation") == "match":
         return base, "match"
     if not (Path(plugin).resolve().parent / "presentation" / "presentation.toml").is_file():
-        return base, "match"                       # no presentation (always so in a task: not in the simulator)
+        return base, "match"                       # no presentation (in a task: unless declared for the players)
     try:
         from renderers import presentation
         scene = presentation.for_plugin(plugin, base)

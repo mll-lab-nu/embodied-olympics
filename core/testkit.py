@@ -41,7 +41,7 @@ from pathlib import Path
 from . import local
 from . import spec as spec_mod
 from .episode import load_plugin
-from .observe import filter_fields
+from .observe import filter_fields, players_scene
 from .service import own_hook
 from .sport import FINISHED, MatchConfig, Refused
 
@@ -159,7 +159,7 @@ def t_pure(sport, plugin, decl):
     m = sport.build(cfg)
     ps = local.make_players(sport, cfg, {s: "reference" for s in cfg.seats}, plugin=plugin)
     layer = sport.action_layer(cfg.action_level)
-    views = local.Views(sport, cfg, m, decl, True)
+    views = local.Views(sport, cfg, m, decl, True, plugin)
     bad = []
     for _ in range(4):
         if m.phase().state == FINISHED:
@@ -227,15 +227,25 @@ def t_budget(sport, plugin, decl):
     budget = obs.get("frame_budget_ms")
     cfg = next(configs(decl, sport))
     m = sport.build(cfg)
+    pres = Path(plugin).resolve().parent / "presentation"
+    players = None
+    if (pres / "presentation.toml").is_file():
+        from renderers import presentation
+        players = presentation.players_meshes(pres)
     if not own_hook(m, "cameras") or own_hook(m, "camera_job"):
-        return [row("frame_budget", True, "skipped: the sport draws its own images (a wrapper)")]
+        if players is None:
+            return [row("frame_budget", True, "skipped: the sport draws its own images (a wrapper)")]
+        return [_own_budget(sport, cfg, m, decl, plugin, budget, players)]
     from renderers import budget as B
     import renderers
     from renderers.base import CameraDef
     name = obs.get("renderer") or renderers.DEFAULT
     cams = [CameraDef.from_dict(c) for c in m.cameras(cfg.seats[0], None)]
-    ok, ms = B.check_budget(renderers.load(name), sport.scene(cfg), m.render_state(), cams, budget_ms=budget or 1e9)
-    out = [row("frame_budget", budget is not None and ok, f"{name}: {ms:.1f} ms per observation, budget {budget} ms")]
+    ok, ms = B.check_budget(renderers.load(name), players_scene(sport, plugin, cfg), m.render_state(), cams,
+                            budget_ms=budget or 1e9)
+    what = f", players' presentation scene ({players} meshes)" if players else ""
+    out = [row("frame_budget", budget is not None and ok,
+               f"{name}{what}: {ms:.1f} ms per observation, budget {budget} ms")]
     if own_hook(m, "reply_views"):
         out.append(t_reply_budget(sport, plugin, decl, cfg, name, budget))
     return out
@@ -248,7 +258,7 @@ def t_reply_budget(sport, plugin, decl, cfg, name, budget):
     m = sport.build(cfg)
     layer = sport.action_layer(cfg.action_level)
     ps = local.make_players(sport, cfg, {s: "reference" for s in cfg.seats}, plugin=plugin)
-    views = local.Views(sport, cfg, m, decl, True)
+    views = local.Views(sport, cfg, m, decl, True, plugin)
     job = None
     for _ in range(50):                       # the first action that has reply images
         if m.phase().state == FINISHED:
@@ -265,7 +275,7 @@ def t_reply_budget(sport, plugin, decl, cfg, name, budget):
             break
     if job is None:
         return row("reply_budget", False, "Match.reply_views gave no image for the first actions of the reference")
-    w = CameraWorker(sport.scene(cfg), name)
+    w = CameraWorker(players_scene(sport, plugin, cfg), name)
     w.draw_job(job)
     times = []
     for _ in range(3):
@@ -275,6 +285,39 @@ def t_reply_budget(sport, plugin, decl, cfg, name, budget):
     ms = sorted(times)[1]
     ok = budget is not None and ms <= float(budget)
     return row("reply_budget", ok, f"{name}: {ms:.1f} ms per reply image ({len(img['tiles'])} tiles), budget {budget} ms")
+
+
+def _own_budget(sport, cfg, m, decl, plugin, budget, players, n: int = 5, between: int = 30):
+    """A sport that draws its own images from its players' presentation scene: the median wall time of its own
+    observation path (Views.view) from a fresh world, `between` control steps apart early in play (a realtime world
+    may freeze between rallies: only observations whose image changed count), after a warm-up."""
+    m = sport.build(cfg)
+    views = local.Views(sport, cfg, m, decl, True, plugin)
+    seat = cfg.seats[0]
+
+    def run(k):
+        if sport.protocol == "realtime":
+            for _ in range(k):
+                if m.phase().state == FINISHED:
+                    break
+                m.step()
+    last = views.view(seat, {})["observation"].get("image_png_b64")
+    times, tries = [], 0
+    while len(times) < n and tries < 4 * n:
+        tries += 1
+        run(between)
+        t = time.perf_counter()
+        img = views.view(seat, {})["observation"].get("image_png_b64")
+        ms = (time.perf_counter() - t) * 1000.0
+        if img != last or sport.protocol != "realtime":
+            times.append(ms)
+        last = img
+    if not times:
+        return row("frame_budget", False, "no observation with a new image to time")
+    ms = sorted(times)[len(times) // 2]
+    return row("frame_budget", budget is not None and ms <= float(budget),
+               f"the sport's own images from its players' presentation scene ({players} meshes): {ms:.1f} ms per "
+               f"observation (median of {len(times)} with a new image), budget {budget} ms")
 
 
 def t_exploits(sport, plugin, decl):

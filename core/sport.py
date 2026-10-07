@@ -27,7 +27,10 @@ back from the other seats while the actor reviews.
 
 Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
 of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
-same kinematics). It is not part of the simulator directory and never reaches the players' images.
+same kinematics). It is not part of the simulator directory and never reaches the players' images, unless the sport
+declares `players` there (core 0.2.9): then the generator bundles it (and the models' files) into the simulator and
+the players' images are drawn from it (core/observe.players_scene; a sport drawing its own images uses
+renderers.players_model).
 """
 from __future__ import annotations
 
@@ -314,8 +317,9 @@ class Sport(Protocol):
     def spec(self, cfg: MatchConfig, seat: str, match: Match) -> dict: ...
     # optional: the scene for renderers, worker processes (render / plan), built-in players
     def scene(self, cfg: MatchConfig): ...                    # renderers.base.Scene (needed when cameras() is used);
-    #                                                           the MATCH scene: players' images and the base of the
-    #                                                           spectators' presentation scene (sports/<s>/presentation)
+    #                                                           the MATCH scene: the base of the presentation scene
+    #                                                           (sports/<s>/presentation) and the players' images
+    #                                                           unless that declares `players`
     def worker_init(self, kind: str, seat: str, cfg: MatchConfig) -> Any: ...
     def worker_call(self, obj: Any, kind: str, job: Any) -> dict: ...
     def players(self) -> dict: ...                            # {name: factory(spec, seat, seed) -> built-in player}

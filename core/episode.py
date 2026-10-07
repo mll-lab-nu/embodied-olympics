@@ -134,9 +134,9 @@ def read_rows(path) -> list[dict]:
 
 def reply_image(plugin: str, rows: list[dict], n: int) -> dict | None:
     """The reply image of the n-th command row (1-based), drawn from the replayed match as the live service drew it
-    (the same job, the task's renderer of the header's cfg, the match scene): {"png", "tiles", ...} or None."""
+    (the same job, the task's renderer of the header's cfg, the players' scene): {"png", "tiles", ...} or None."""
     from . import spec as spec_mod
-    from .observe import CameraWorker, reply_job
+    from .observe import CameraWorker, players_scene, reply_job
     sport = load_plugin(plugin)
     columns = int((spec_mod.load(plugin).get("observation") or {}).get("columns", 2))
     got, count = [], [0]
@@ -149,7 +149,7 @@ def reply_image(plugin: str, rows: list[dict], n: int) -> dict | None:
     if not got or got[0] is None:
         return None
     cfg = MatchConfig.from_json(next(r for r in rows if r["ev"] == "header")["cfg"])
-    return CameraWorker(sport.scene(cfg), cfg.renderer).draw_job(got[0])
+    return CameraWorker(players_scene(sport, plugin, cfg), cfg.renderer).draw_job(got[0])
 
 
 def main(argv):
