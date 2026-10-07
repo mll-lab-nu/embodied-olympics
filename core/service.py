@@ -216,6 +216,25 @@ class Service:
                 return False
         return True
 
+    def in_play(self) -> bool:
+        """With the lock held: the match has started (play has begun, or every seat has started and play is about to
+        begin) and is not over."""
+        if self.phase == "prepare":
+            return all(st.joined for st in self.seats.values())
+        return self.phase != "over"
+
+    def abandon_single(self) -> bool:
+        """With the lock held, at the collect (the verifier collects once every player session has ended): a single
+        side (alone or against a scripted opponent) whose match has started and is not over loses, "abandoned", a
+        valid loss (success 0), in both protocols (core rule 6, docs/framework_zh.md §9; core 0.2.6). Ending the
+        session early (the player thinks it is done, gives up, hits the agent time limit or runs out of context) is the
+        player's own problem; API and infrastructure failures are Harbor agent errors, rerun, not handled here. Before
+        the start the session end stays as it was (no forfeit; core rule 5). True = the side lost."""
+        if len(self.cfg.side_list()) != 1 or not self.in_play():
+            return False
+        self.lose(self.cfg.seats[0], "abandoned")
+        return True
+
     def end(self, reason, forfeiting=None):
         with self.cond:
             if self.finalizing:

@@ -510,5 +510,82 @@ def test_team_channel_switch_off():
     assert TeamChannel(cfg, None).say("A1", "x", 0, 0.01)[0] == 404      # not declared: no channel at all
 
 
+
+# ------------------------------------------------------------ a session that ends mid-match (core 0.2.6, core rule 6)
+def check_abandoned(svc, fin):
+    """A single side whose session ended after the start: a valid loss by forfeit (abandoned), replayed; success 0."""
+    assert fin["reason"] == "abandoned" and fin["forfeiting"] == "A" and fin["winner"] is None, fin
+    assert fin["decided_by"] == "forfeit:abandoned" and fin["match_winner"] is None, fin
+    assert fin["valid_trial"] and fin["deterministic"] and not fin["technical_failure"], fin["errors"]
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    assert any(r["ev"] == "forfeit" and r["seat"] == "A" and r["why"] == "abandoned" for r in rows)
+    out = graded(svc, fin)
+    assert out["valid_trial"] == 1 and out["technical_failure"] == 0 and out["success"] == 0, out
+    assert out["abandoned"] == 1 and out["no_show"] == 0 and out["A_won"] == 0 and out["A_no_show"] == 0, out
+
+
+def test_solo_quit_realtime_single_mid_match_is_a_valid_loss():
+    for when in ("running", "review"):
+        svc, post = service(["A"], fmt="single")
+        threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # never reviews
+        t = time.time()
+        while svc.phase != when and time.time() - t < 10:
+            time.sleep(0.005)
+        assert svc.phase == when, svc.phase
+        svc.collect()                                                              # the session ends mid-match
+        fin = finish(svc)
+        check_abandoned(svc, fin)
+        assert fin["steps"] < 90 and (when == "running" or fin["steps"] == 30), fin["steps"]
+
+
+def test_solo_quit_realtime_single_before_start_unchanged():
+    """Before the start (core rule 5): the collect leaves an unfinished, invalid match, no forfeit (the window closing
+    first is a no_show: test_no_show_single_player_valid_loss)."""
+    svc, post = service(["A"], fmt="single")
+    time.sleep(0.3)
+    svc.collect()
+    fin = finish(svc)
+    assert fin["reason"] == "collected" and fin["forfeiting"] is None and not fin["valid_trial"], fin
+    out = graded(svc, fin)
+    assert out["success"] == 0 and out["abandoned"] == 0 and out["no_show"] == 0 and out["valid_trial"] == 0
+
+
+def test_solo_quit_turn_single_on_and_off_turn_is_a_valid_loss():
+    for case in ("on_turn", "awaiting_review", "off_turn"):
+        svc, post = turn_service(["A"], fmt="single")
+        post["start"]("A", {})
+        if case != "on_turn":
+            assert post["act"]("A", {"v": 0.5})[0] == 200                         # one move, review pending
+        if case == "off_turn":
+            post["ready"]("A", {"why": "w", "plan": "p"})
+            with svc.cond:              # a sport whose to_move() names nobody for a while (e.g. a pending action)
+                svc.set_turn(None)
+        svc.collect()
+        fin = finish(svc)
+        check_abandoned(svc, fin)
+        assert fin["steps"] == (0 if case == "on_turn" else 1), fin["steps"]
+
+
+def test_solo_quit_realtime_duel_unchanged():
+    """Two sides: the collect before the end still leaves the match unfinished ("collected", invalid). A side that
+    stops playing while the other plays on loses at the next review it owes (ready_timeout, valid)."""
+    svc, post = service(["A", "B"], fmt="duel")
+    for s in ("A", "B"):
+        threading.Thread(target=post["start"], args=(s, {}), daemon=True).start()
+    t = time.time()
+    while svc.phase != "running" and time.time() - t < 10:
+        time.sleep(0.005)
+    svc.collect()
+    fin = finish(svc)
+    assert fin["reason"] == "collected" and fin["forfeiting"] is None and fin["winner"] is None, fin
+    assert not fin["valid_trial"] and graded(svc, fin)["abandoned"] == 0
+    svc, post = service(["A", "B"], fmt="duel")
+    threading.Thread(target=play, args=(svc, post, "A"), daemon=True).start()
+    threading.Thread(target=post["start"], args=("B", {}), daemon=True).start()   # B starts, then never reviews
+    fin = finish(svc)
+    assert fin["reason"] == "ready_timeout" and fin["forfeiting"] == "B" and fin["winner"] == "A", fin
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+
+
 if __name__ == "__main__":
     sys.exit(main())
