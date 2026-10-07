@@ -31,6 +31,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -200,6 +201,17 @@ def contract(sport: str, R: Report):
     if (src / "presentation").is_dir():
         R.add(S, "presentation/ declared (spectators only unless `players`), data only, models in the manifest",
               *presentation_problems(src / "presentation"))
+    arm = d.get("arm")
+    if arm is not None:
+        bt = sportlib.REPO / "bodies" / str(arm.get("body")) / "body.toml"
+        try:
+            lim = tomllib.loads(bt.read_text())["limits"]["arm"]
+            re.compile(arm.get("joints", ""))
+            ok = all(len(lim.get(k) or []) == 7 for k in ("speed_rad_s", "torque_nm")) and "(?P<j>" in arm["joints"]
+        except Exception as e:  # noqa: BLE001
+            ok, lim = False, e
+        R.add(S, "[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
+              f"{arm.get('body')}: {arm.get('joints')}")
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),

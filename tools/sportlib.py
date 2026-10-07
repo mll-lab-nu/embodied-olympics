@@ -8,6 +8,8 @@ what the golden replay and the checks run:
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
   <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
                        simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
+  <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
+                       real robot's joint limits and their enforcement, bodies/limits.py)
 
 A sport whose presentation.toml declares `players` (its players' images use the presentation scene, renderer rule 6)
 also gets <sim>/sport/presentation/ (the declaration and, under assets/, its models' files with the declared meshes,
@@ -105,6 +107,17 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
             or (Path(dirpath) == src and x in NOT_IN_SIM)])
     if players_meshes(sport) is not None:
         bundle_presentation(sport, out)
+    if (d.get("arm") or {}).get("body"):
+        copy_arm_limits(d["arm"]["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out
+
+
+def copy_arm_limits(body: str, dst: Path) -> Path:
+    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body; bodies/limits.py)."""
+    src = REPO / "bodies"
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(src / "limits.py", dst / "limits.py")
+    shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
+    return dst
