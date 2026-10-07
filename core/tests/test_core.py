@@ -658,7 +658,7 @@ def test_solo_quit_realtime_duel_unchanged():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
-PLUGIN_HELLO = str(ROOT / "sports" / "hello" / "plugin.py")
+PLUGIN_IMG = str(Path(__file__).resolve().parent / "fixture_images" / "plugin.py")
 _TINY = ('<mujoco><visual><headlight ambient=".5 .5 .5"/></visual><worldbody><geom type="plane" size="5 5 .1" '
          'rgba=".3 .5 .3 1"/><body mocap="true" pos="0 0 .2"><geom type="box" size=".1 .1 .1" rgba="1 0 0 1"/>'
          '</body></worldbody></mujoco>')
@@ -666,13 +666,13 @@ _CAM = {"name": "top", "pos": [0, 0, 3], "lookat": [0, 0, 0], "up": [1, 0, 0], "
         "height": 48}
 
 
-def _hello_service():
+def _img_service():
     os.environ.setdefault("MUJOCO_GL", "osmesa")
     for s in ("A", "B"):
         os.environ[f"PLAYER_MODE_{s}"] = "oracle"
-    sport = load_plugin(PLUGIN_HELLO)
-    cfg = MatchConfig(sport="hello", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
-    svc = TurnService(sport, PLUGIN_HELLO, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    sport = load_plugin(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    svc = TurnService(sport, PLUGIN_IMG, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
     threading.Thread(target=svc.loop, daemon=True).start()
     post = svc.routes(True)
     post["start"]("A", {})
@@ -680,29 +680,31 @@ def _hello_service():
     return svc, post
 
 
-THROW = {"type": "throw", "yaw": 0.0, "pitch": 30.0, "speed": 6.5}
-
-
 def test_reply_images_turn_attached_replayable_and_review_state():
-    """core 0.2.8: Match.reply_views -> the act reply carries the result's images (observe's format), drawn off the
-    lock by the task renderer; a replay draws the same PNG; the sport sees whose review is due."""
+    """core 0.2.8: Match.reply_views -> the act reply carries the result's images (observe's format, frames with
+    labels), drawn off the lock by the task renderer; a replay draws the same PNG; the sport sees whose review is due
+    (the other seat gets no images while the actor reviews, although the sport's to_move() already names it)."""
     import base64
     import struct
     from core.episode import read_rows, reply_image
-    svc, post = _hello_service()
-    code, out = post["act"]("A", dict(THROW))
+    svc, post = _img_service()
+    assert post["observe"]("A", {})[1]["observation"].get("image_png_b64")      # on turn: the camera image
+    code, out = post["act"]("A", {"v": 0.7})
     assert code == 200, out
     ob = out["observation"]
     raw = base64.b64decode(ob["image_png_b64"])
-    assert raw[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", raw[16:24]) == (320, 240)
-    assert [t["camera"] for t in ob["tiles"]] == ["overhead"] and ob["of"] and "render_wall_s" in ob
-    assert svc.m.awaiting_review == "A" and out["state"]["awaiting_review"]
+    assert raw[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", raw[16:24]) == (160, 60)
+    assert [(t["camera"], t["frame"], t["label"]) for t in ob["tiles"]] == [("top", 0, "before"), ("top", 1, "after")]
+    assert ob["of"] and ob["note"] and "render_wall_s" in ob
+    assert svc.m.awaiting_review == "A" and out["state"]["awaiting_review"] and svc.m.to_move() == "B"
+    assert "image_png_b64" not in post["observe"]("B", {})[1]["observation"]     # the review-window leak is closed
     rows = read_rows(svc.data / "episode.jsonl")
-    assert [(r["seat"], r["tiles"]) for r in rows if r["ev"] == "reply_images"] == [("A", 1)]   # information row
-    img = reply_image(PLUGIN_HELLO, rows, 1)
+    assert [(r["seat"], r["tiles"]) for r in rows if r["ev"] == "reply_images"] == [("A", 2)]   # information row
+    img = reply_image(PLUGIN_IMG, rows, 1)
     assert img["png"] == raw and img["tiles"] == ob["tiles"]          # a pure function of the recorded match
     post["ready"]("A", {"why": "w", "plan": "p"})
     assert svc.m.awaiting_review is None
+    assert post["observe"]("B", {})[1]["observation"].get("image_png_b64")      # B's turn now
     assert svc.camera is not None and not svc.camera.renderer.scene.is_presentation   # the match scene only
     svc.collect()
     finish(svc)
@@ -710,7 +712,7 @@ def test_reply_images_turn_attached_replayable_and_review_state():
 
 def test_reply_images_off_the_lock_and_off_the_clock():
     """Drawing the reply image neither blocks the other seat nor runs the actor's chess clock."""
-    svc, post = _hello_service()
+    svc, post = _img_service()
     orig = svc.draw
 
     def slow(seat, job):
@@ -718,7 +720,7 @@ def test_reply_images_off_the_lock_and_off_the_clock():
         return orig(seat, job)
     svc.draw = slow
     res = {}
-    th = threading.Thread(target=lambda: res.update(r=post["act"]("A", dict(THROW))), daemon=True)
+    th = threading.Thread(target=lambda: res.update(r=post["act"]("A", {"v": 0.5})), daemon=True)
     t0 = time.time()
     th.start()
     time.sleep(0.5)
