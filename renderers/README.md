@@ -24,6 +24,23 @@ with `intrinsics()`, `basis()`, `project(p)`, `to_dict()/from_dict()`; `Scene(en
 `needs_gpu`, `label`; `RendererUnavailable(name, why, requirements)`. `renderers/budget.py`: `frame_ms(...)` (median
 ms per observation, all cameras) and `check_budget(..., budget_ms) -> (ok, ms)`.
 
+## Presentation scenes (spectators only)
+
+A sport may dress its match scene for spectators (renderer rule 6): `sports/<sport>/presentation/presentation.toml`
+names robot models of the asset manifest (`renderers/presentation/menagerie.json`: MuJoCo Menagerie at a pinned
+commit, sha256 per file) and the scene bodies that get their visual geoms. `renderers/presentation.dress(match_scene,
+dir)` (or `for_plugin(plugin_path, match_scene)`) returns a `Scene` with `match` set: the match scene plus visual-only
+geoms (name prefix `_vis:`, contype = conaffinity = 0, mass 0) on the same bodies, the dressed bodies' own geoms moved
+to the hidden group 3. Every renderer checks `scene_check.same_kinematics(match, presentation)` before drawing one and
+refuses otherwise; `scene_check.pose_diff` compares body poses over recorded states (0.0 for every sport so far).
+`label.frame_label(renderer, scene)` is the frame tag ("... | presentation meshes, spectators only"). The players'
+images never use it (`core/observe.CameraWorker` refuses). The model files are not in the repository:
+
+```bash
+python3 -m renderers.presentation.assets fetch      # into $RO_ASSET_CACHE or <repo>/.cache/assets (git-ignored)
+python3 -m renderers.presentation.assets verify
+```
+
 Never put `renderers/` itself on `sys.path` (the `mujoco` backend package would shadow the `mujoco` library); import
 the package `renderers` from its parent directory.
 
@@ -39,7 +56,9 @@ the package `renderers` from its parent directory.
    - for player images it must meet the task's `frame_budget_ms` (`budget.check_budget`; tools/check measures it) and
      set `realtime`; a GPU requirement is declared in `needs_gpu`, with `RendererUnavailable(requirements)` when missing;
    - results record the player-image renderer; every re-rendered frame carries `label` ("re-rendered: <engine>",
-     `renderers/label.stamp`).
+     `renderers/label.stamp`), with the presentation note for a presentation scene (`label.frame_label`);
+   - a presentation scene (`Scene.match` set) is drawn only after `scene_check.same_kinematics` (inherited from the
+     `mujoco` renderer), and only for spectators.
 3. Tests in `renderers/test_renderers.py` (stdlib runner, in the sim image):
    `docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 renderers/test_renderers.py`
 

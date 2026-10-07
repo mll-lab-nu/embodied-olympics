@@ -3,6 +3,8 @@ camera definitions and one world state into images. It never changes physics or 
 copy of the model.
 
     scene   = Scene(engine="mujoco", xml=MJCF text, assets={relative path: bytes}, look=None or a presentation look)
+              a presentation scene (renderers/presentation.py, spectators only) also carries `match`, the match scene
+              it dresses: same kinematics, extra visual-only geoms (scene_check.same_kinematics)
     cameras = [CameraDef(name, pos, lookat, up, fovy_deg, width, height), ...]     (what Match.cameras(seat) returns)
     state   = {"qpos": [...], optional "mocap_pos": [...], "mocap_quat": [...]}
     images  = Renderer(scene).render(state, cameras)      -> one H x W x 3 uint8 array per camera
@@ -108,6 +110,13 @@ class Scene:
     xml: str = ""                                # MJCF text (engine "mujoco")
     assets: dict = field(default_factory=dict)   # {path as referenced by the xml (with meshdir/texturedir): bytes}
     look: dict | None = None                     # optional presentation appearance (showcase renderers only)
+    match: "Scene | None" = None                 # set on a presentation scene only: the match scene it dresses
+    credits: tuple = ()                          # presentation scene: what was added, with its source and licence
+
+    @property
+    def is_presentation(self) -> bool:
+        """A spectator-only scene (renderers/presentation.py): never drawn for the players' images."""
+        return self.match is not None
 
     @staticmethod
     def from_file(path, look=None) -> "Scene":

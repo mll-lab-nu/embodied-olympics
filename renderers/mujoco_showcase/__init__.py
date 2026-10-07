@@ -6,7 +6,10 @@ Look (Scene.look): None or {} = the generic showcase look below (shadow-casting 
 that keep every geom's colour, MSAA); {"preset": <name>} = a sport's look from scripts/olympiad/showcase/looks.py
 (SHOWCASE[name], e.g. "tabletennis"), available when this checkout's showcase tools are present.
 Options: ssaa (supersampling factor, default 1; 2 for re-renders), stamp (tag every frame with `label`, default False:
-the tag is for re-rendered outputs, not for player images)."""
+the tag is for re-rendered outputs, not for player images).
+
+A presentation scene (Scene.match set, renderers/presentation.py): its added visual geoms keep their own materials
+under any look, the kinematics check of the default renderer applies, and `label` says it is a presentation scene."""
 from __future__ import annotations
 
 import os
@@ -17,7 +20,7 @@ import numpy as np
 from ..base import RendererUnavailable, Scene
 from ..label import label_text, stamp
 from ..mujoco import MujocoRenderer, compile_spec, load_spec
-from ..scene_check import DEFAULT_RGBA, same_scene
+from ..scene_check import DEFAULT_RGBA, VISUAL_PREFIX, same_scene
 
 SHOWCASE_TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
                               "scripts", "olympiad", "showcase")
@@ -78,13 +81,18 @@ class ShowcaseRenderer(MujocoRenderer):
 
     def __init__(self, scene: Scene, ssaa: int = 1, stamp: bool = False, **opts):
         self.ssaa, self.stamp = max(1, int(ssaa)), bool(stamp)
+        self.label = label_text(self.title, presentation=scene.match is not None)
         super().__init__(scene, **opts)
 
     def make_spec(self):
         spec = load_spec(self.scene)
         size = (self._size[0] * self.ssaa, self._size[1] * self.ssaa)
         look = self.scene.look or {}
+        added = {g.name: g.material for g in spec.geoms if (g.name or "").startswith(VISUAL_PREFIX)}
         (preset_look(look["preset"]) if look.get("preset") else generic_look)(spec, size)
+        for g in spec.geoms:                           # a presentation scene's own materials win over the look
+            if g.name in added:
+                g.material = added[g.name]
         return spec
 
     def _build(self):

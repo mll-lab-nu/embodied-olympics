@@ -10,3 +10,6 @@ __pycache__/
 !.env.example
 images/mujoco/rcb_mj/
 build/
+
+# presentation-scene model files (renderers/presentation/assets.py fetch)
+/.cache/

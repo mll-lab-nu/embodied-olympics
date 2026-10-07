@@ -3,7 +3,8 @@
 The scene is compiled once from its MJCF text with spare world-body cameras added; each CameraDef is drawn by
 setting one spare camera's pose and vertical field of view exactly (cam_pos / cam_quat / cam_fovy), so the picture
 follows CameraDef.project to the pixel. The renderer keeps its own MjModel / MjData: the match's world is never
-touched."""
+touched. A presentation scene (Scene.match set; spectators only) is drawn only when its kinematics equal the match
+scene's (scene_check.same_kinematics); every renderer built on this one inherits the check."""
 from __future__ import annotations
 
 import numpy as np
@@ -41,6 +42,7 @@ def load_spec(scene: Scene):
 
 class MujocoRenderer(Renderer):
     name = "mujoco"
+    title = "MuJoCo"
     realtime = True
     needs_gpu = False
     label = None                           # the competition picture: no tag
@@ -63,6 +65,12 @@ class MujocoRenderer(Renderer):
         import mujoco as mj
         self.close()
         self.m = compile_spec(self.make_spec(), self._n, self._size)
+        if self.scene.match is not None:                # a presentation scene: same kinematics as the match scene
+            from ..scene_check import same_kinematics
+            bad = same_kinematics(compile_spec(load_spec(self.scene.match), self._n, self._size), self.m)
+            if bad:
+                raise RuntimeError(f"{self.name}: the presentation scene's kinematics differ from the match scene: "
+                                   f"{bad[:8]}")
         self.d = mj.MjData(self.m)
         self.cam_ids = [self.m.camera(f"{SPARE}{i}").id for i in range(self._n)]
         self._r = {}
