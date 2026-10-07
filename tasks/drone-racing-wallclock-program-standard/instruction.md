@@ -1,103 +1,66 @@
-# Drone racing: program play
+# Drone racing: program play (racing)
 
-You fly a racing quadrotor through a course of numbered gates, by its front camera only. The event is drone racing's
-qualifying stage: **three rounds on the same course; each round is one flight from the start through every gate in
-order, as fast as you can.** Your best round ranks you (a finished round by its time; the second and third best break
-ties); a round without a finish counts by the gates passed. The course level is `configuration.level` in `game spec`.
-The world freezes after each round until your review; then the next round starts from the start position.
+You play drone racing alone. Fly an original simulated quadrotor through a seeded course of numbered gates by its front camera and its own telemetry, commanding world-frame velocity and yaw rate; format racing: three qualifying rounds alone (level 1-3), format duel: heats against another player who flies the same level-2 course at the same time in a world of its own, the first to two heat wins wins.
+This task is generated from `sports/drone/sport.toml` (task `drone-racing-wallclock-program-standard`).
 
 ## Time
-The world runs on its own in real time, slowed by a factor S (`timing.slowdown` in `game spec`; S = 1 is real speed):
-one second of game time takes S seconds of real time. It does not wait for you: your thinking, tool calls, the model
-API and your program's computation all take real time while the game goes on. All times below are game seconds.
+The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
 
-The world is frozen only before `game start` and after each round until you send `game ready "WHY" "PLAN"` (a short
-review: why the round ended and what you will change). Your goal is a fast finished round: use each review to make the next round faster or safer.
-Frozen time does not advance the game, but it counts toward your session limit of 3 hours of real time, preparation
-included. The event is graded when your session ends: stay until it is over.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts.
+The match is graded when your session ends: stay until it is over.
 
 ## Write a program
-You may write a player program that observes, finds and tracks the drone, predicts its flight and sends commands on
-its own, without a new model response for each command. You may also act yourself. Prepare and test it before
-`game start`, run it in the background, watch its log, and stop, fix and restart it whenever needed, also during a
-round. Use the reviews to improve it. Only you send `game start` and `game ready`; actions are refused while the world
-is frozen.
+You may write a program that observes, measures in the images, computes your next action and sends it, without a
+new model response for each action. You stay in the loop: watch its log, and stop, fix and restart it whenever
+needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
-- Your container: Python 3.12 with numpy, SciPy, Pillow and OpenCV (headless); 4 CPUs, 8 GB; no internet during
-  the event. Keep your scripts, logs and notes in `/app/output/`.
+- Your container: Python 3.12 with numpy, SciPy and Pillow; no internet during the match. Keep your scripts, logs
+  and notes in `/app/output/`.
 
 ## Interface
-Use the `game` command, or, from a program, the same calls as HTTP with JSON at `http://sim:8000` (faster than starting a process):
+Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is `$SEAT`):
 
 | `game` command | HTTP | |
 | --- | --- | --- |
-| `game spec` | `GET /spec` | level, slowdown, camera calibration, geometry, action limits, format |
+| `game spec` | `GET /spec` | the actions (types, fields, ranges), the cameras with their intrinsics, the rule constants |
 | `game status` | `GET /status` | the current state, no image |
-| `game observe` | `POST /observe {}` | your FPV image (`game` saves it to a file and prints its path; HTTP: `image.data`, base64 PNG) and the state |
-| `game act VX VY VZ YAW_RATE DURATION` | `POST /act {"velocity":[VX,VY,VZ],"yaw_rate":YAW_RATE,"duration":DURATION}` | a flight command (below) |
-| `game wait DT` | `POST /wait {"dt":DT}` | wait DT seconds (0 < DT <= 1) |
-| `game start` | `POST /start {}` | start round 1 |
-| `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | hand in the review; the next round starts |
+| `game start` | `POST /start {}` | you are ready; the match begins when every seat has started |
+| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |
+| `game observe` | `POST /observe {}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
+| `game act JSON` | `POST /act JSON` | one action |
+| `game fly VX VY VZ YAW_RATE DURATION` | `POST /act {"type":"fly", ...}` | one action (`game spec` lists the fields and ranges) |
+| `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
 
-Every reply includes the current state (score, game time, whether the world is running, your robot and command) and
-the result of any shot or round since your previous call. If a round ends before an action takes effect, the action is dropped.
-
-**Observation** (`observe`): a 320 x 240 RGB image from the camera on the front of your drone, with your drone's
-state at the same instant (`tick`, `time_s`). Rendering takes time while the flight goes on. Your own state is in
-every reply: position, body-to-world quaternion (w, x, y, z), world velocity, body angular velocity and the active
-command. The referee's calls are in every reply too: the gates you have passed in this round (`gates_passed`,
-`gate_times`), the round, your earlier rounds' results (`results`, `last_heat`) and your standing. Gate, panel and
-shutter positions are not given: find them in the images. `game spec` gives the camera calibration.
-
-**Action** (`act`): a target velocity (VX, VY, VZ) in m/s in the world frame, a yaw rate in rad/s and a duration in
-seconds. Limits: horizontal speed <= 4, |VZ| <= 2, |YAW_RATE| <= 1.5, 0.05 <= DURATION <= 1; a command out of range
-is refused (HTTP 400). A command takes effect at the next 10 ms control step (the reply's `applied_tick`) and replaces
-the one under way; the reply comes when it has taken effect. When its duration has passed, the target becomes zero
-velocity and the heading is held: the drone brakes, it does not hold a position. The onboard controller tilts the
-drone and sets the four rotor thrusts to follow the target; it does not find gates, plan routes or avoid obstacles.
+Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
+action in flight.
 
 ## Rules
-- **A flight**: pass every gate in order, from its front (the side facing the start) to its back. A gate counts when
-  the centre of your drone crosses the gate's plane forwards at least 0.18 m inside all four edges of the opening (the
-  whole drone through the opening). A gate passed out of order, backwards or too close to an edge does not count; you
-  may turn round and pass the gate you missed again. The flight's time is the moment the drone's centre crosses the
-  last gate, measured from the start of the round.
-- **The flight ends** when the drone finishes, touches anything (gate, panel, shutter, floor, wall), leaves the arena
-  (-2 < x < 52, |y| < 5.8, 0.15 < z < 4.8 m), or reaches the round's time limit (`timing.max_race_s`).
-- **Placing**: a finished flight beats an unfinished one; two finished flights by time; unfinished flights by the
-  gates passed, then by the earlier time at the last gate passed; a flight without a gate comes last.
-- **Ranking**: your best round; ties are split by the second best, then the third best.
-
-**Deviations from the official rules** (FAI Sporting Code Section 4, Volume F9 Drone Sports, 2026, class F9U):
-- One flight through an open course instead of three laps of a closed circuit within 3 minutes (C.2, C.6); the time
-  limit depends on the level.
-- Any contact ends the flight; a real drone that hits a gate may fly on (C.7.3).
-- Moving shutters and wind are added; panels are obstacles to fly round (C.2: obstacles to be crossed or avoided).
-- The round starts at `game start` / `game ready`, without a start signal, and its time runs from the start for every
-  round (C.6.1, C.6.2).
+- fly an original simulated quadrotor through a seeded course of numbered gates by its front camera and its own telemetry, commanding world-frame velocity and yaw rate; format racing: three qualifying rounds alone (level 1-3), format duel: heats against another player who flies the same level-2 course at the same time in a world of its own, the first to two heat wins wins.
+- `real_time`: this sport is real time (where the generic text above says otherwise, this line holds): `game wait DT` (POST /wait {"dt": DT}, 0 < DT <= 1) lets the world run DT game seconds; `game ready "WHY" "PLAN"` is due only after each round or heat, not after each action; acts are never out of turn, one in flight at a time; in the duel the opponent flies in a world of its own (not the same world); there is no release point and no execution scatter: your command goes to the drone's attitude controller
+- `course`: numbered orange square gates spaced 3.5-4.3 m along +x, alternating left and right with changes of height and yaw; level 1: 6 gates with 1.4 m openings; level 2: 8 gates, 1.15 m, wind and two moving magenta shutters (gates 3 and 6); level 3: 10 gates, 0.85 m, stronger wind, four faster shutters (gates 2, 4, 7, 9) and two blue floor-to-ceiling panels to fly round; the course is fixed by the seed, wind and shutter phases change every round or heat
+- `gate_tag`: above each frame a black plate carries the gate's number in eight cells read left to right from the front: white = 1, black = 0; the first four cells are the number (most significant bit first), the last four its complement
+- `flight`: pass every gate in order from its front (the side facing the start) to its back; a gate counts when the drone's centre crosses the gate's plane forwards at least 0.18 m inside all four edges; a gate passed out of order, backwards or too close to an edge does not count (you may turn and fly it again); the flight's time is the moment the centre crosses the last gate, measured from the start of the round
+- `flight_end`: the flight ends when the drone finishes, touches anything (gate, panel, shutter, floor, wall), leaves the arena (-2 < x < 52, |y| < 5.8, 0.15 < z < 4.8 m) or reaches the round's time limit (race_timing.max_race_s)
+- `placing`: a finished flight beats an unfinished one; two finished flights by time; unfinished flights by the gates passed, then by the earlier time at the last gate passed; a flight without a gate comes last
+- `racing_format`: racing: three qualifying rounds on one course, each one flight from the start, a review after rounds 1 and 2; ranked by the best round (finish time), then the second and third best, then the gates passed; success = at least one finished round in a valid, complete event
+- `duel_format`: duel: heats on one level-2 course; both drones fly each heat at the same time, each in a world of its own (no contact, the other drone is not visible); a heat goes to the better placed drone and ends as soon as its placing is decided; a tied heat counts for nobody; the first to two heat wins wins; both players review after every heat
+- `action`: fly: a world-frame target velocity (vx, vy, vz) in m/s, a yaw rate in rad/s and a duration in game seconds; horizontal speed <= 4, |vz| <= 2, |yaw_rate| <= 1.5, 0.05 <= duration <= 1; it takes effect at the next 10 ms control step and replaces the one under way; after its duration the target is zero velocity and the heading is held (the drone brakes, it does not hold a position); the onboard controller tilts the drone and sets the rotor thrusts, it does not find gates or avoid obstacles
+- `drone`: mass 0.35 kg; four rotors at (+-0.105, +-0.105) m, each at most 2.5 N with a 25 ms lag; linear drag 0.06 N per m/s of air speed; gravity 9.81 m/s^2; starts each round at (0, 0, 1.45) hovering and facing +x; physics 500 Hz, control 100 Hz
+- `camera`: one FPV camera 0.12 m ahead of and 0.035 m above the drone's centre, looking along the body x axis (it tilts with the drone), vertical field of view 70 degrees, 320 x 240; /spec camera gives the mount, /spec cameras its world pose when /spec was read
+- `observation`: your own telemetry (robot: position, body-to-world quaternion w x y z, world velocity, body angular velocity; command), the referee's calls (gates passed and their times in this unit, your results, standing, last heat with the opponent's result in the duel); no gate, panel or shutter coordinates and no seed
+- `world`: {"+x": "forward along the course", "+y": "left", "+z": "up", "units": "SI"}
+- You play alone: success = a valid, complete match with a score of at least 1.
+- Deviation D1 (rulebook C.2, C.6): one flight through an open course (the C.2 'open loop to be flown once') per round or heat, not three laps of a closed circuit in 3 minutes; the time limit is 35 / 60 / 120 s for levels 1 / 2 / 3
+- Deviation D2 (rulebook C.6.3): format racing: exactly 3 qualifying rounds, Option 1 ranking (the best result; the 2nd and 3rd results split ties) with one lap; a round's result is its finish time, or the gates passed and the time at the last gate when it did not finish (gates as the sectors C.2 allows)
+- Deviation D3 (rulebook C.6.4, C.6.5): format duel: a race of two pilots instead of four, flown as successive final races (C.6.5.3): the first to win two heats wins; a tied heat is re-flown, at most 5 heats; then more heat wins, the C.6.3 a order (best, second best, ... heat result), the winner of the last heat that had one, and a seeded lot
+- Deviation D5 (rulebook C.2, C.6.2): both drones start at the same point, each in a world of its own (no mid-air collision, no restarts for collisions, C.8.2), and neither sees the other
+- Deviation D7 (rulebook C.7.2): a gate counts only when the drone's centre crosses its plane forwards at least 0.18 m inside every edge (the whole drone through the opening); a missed gate may be flown again
+- Deviation D8 (rulebook C.7.3, C.9.1): any contact (gate, panel, shutter, floor, wall) ends the flight; leaving the arena (the safety line) ends it as in C.9.1
+- Deviation D9 (rulebook C.2): added: moving shutters (levels 2, 3), wind (levels 2, 3) and floor-to-ceiling panels to fly round (level 3); the course is fixed by the seed, the wind and the shutter phases change every round
 
 ## Geometry and physics
-SI units; x forward along the course, y left, z up. Your drone starts each round at (0, 0, 1.45), hovering and facing
-+x.
-- **Drone**: mass 0.35 kg; four rotors at (+-0.105, +-0.105) m from the centre, each at most 2.5 N with a 25 ms lag;
-  linear drag 0.06 N per m/s of air speed; gravity 9.81 m/s^2. Its body is about 0.29 m across the rotors; the rotor
-  discs do not collide. Physics at 500 Hz, control at 100 Hz.
-- **Camera**: 0.12 m in front of and 0.035 m above the centre, looking forward along the body, vertical field of view
-  70 degrees, square pixels, principal point at the image centre; it tilts with the drone.
-- **Gates**: orange square frames 0.09 m wide and 0.09 m deep around a square opening; spaced 3.5-4.3 m along x,
-  alternating left and right with changes of height (centre 1.0 m up to `gates.centre_height_range_m`) and yaw (up to
-  `gates.max_abs_yaw_rad`). Level 1: 6 gates with 1.4 m openings; level 2: 8 gates, 1.15 m; level 3: 10 gates,
-  0.85 m. Above each frame a black plate carries the gate's number in eight cells, read left to right from the front:
-  white = 1, black = 0; the first four cells are the number (most significant bit first), the last four its complement.
-  Cell pitch 0.12 m, cell size 0.09 m, centres 0.13 m above the outer frame top and 0.034 m in front of the frame's
-  front face (`gates.tag`).
-- **Shutters** (levels 2 and 3): magenta panels, 0.06 m thick, as tall as the gate frame, whose centre plane is 0.12 m in
-  front of a gate; each slides from side to side along the gate, centred on it, sinusoidally with its own period and
-  phase, new every round. Level 2: gates 3 and 6, 0.75 m wide, amplitude 1.15 m, periods 5.2-6.4 s; level 3: gates
-  2, 4, 7 and 9, 0.60 m wide, amplitude 0.85 m, periods 3.6-5.0 s (`moving_obstacles`).
-- **Panels** (level 3): two solid blue panels between gates 3 and 4 and between gates 7 and 8, 1 m wide and 0.08 m
-  thick, parallel to the y-z plane, from the floor to above the ceiling: fly round them (`obstacles`).
-- **Wind** (levels 2 and 3): a smooth gusting wind, new every round, that acts through the drag; it is not measured
-  for you. Bounds in `wind`.
+Everything you need is in `game spec`: the world frame, the release point, the cameras (pose, field of view, size,
+`focal_px`, `principal_point_px`; pinhole: u = cx + f * x_right / depth, v = cy - f * y_up / depth) and the
+execution scatter. The physics engine is mujoco (CPU, 500 Hz rigid-body quadrotor with lagged rotors, linear drag in a seeded wind, kinematic shutters).

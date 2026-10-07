@@ -165,7 +165,15 @@ def contract(sport: str, R: Report):
 
 
 # ------------------------------------------------------------------------------------------------ docker helpers
-def in_image(sport: str, args: list[str], timeout=3600) -> subprocess.CompletedProcess:
+def stage_timeout(sport: str) -> float:
+    """Seconds one in-image stage may take: sport.toml [check] stage_timeout_s (a slow sport's fairness run), else
+    $RO_CHECK_TIMEOUT_S, else 3600."""
+    t = (sportlib.decl(sport).get("check") or {}).get("stage_timeout_s")
+    return float(t or os.environ.get("RO_CHECK_TIMEOUT_S") or 3600)
+
+
+def in_image(sport: str, args: list[str], timeout=None) -> subprocess.CompletedProcess:
+    timeout = timeout or stage_timeout(sport)
     with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
         out = Path(tmp) / "out"
