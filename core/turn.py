@@ -9,6 +9,9 @@ An action or review out of turn: 409; one action in flight per seat: 429; a seat
 (collect hook) loses ("abandoned"); a single side whose match has started loses at the collect whoever is on turn
 (core 0.2.6). With more than two sides a side that loses on the clock may retire while the
 others play on (Match.retire); observations may carry a query (observation parameters) that the sport validates.
+Images (core 0.2.8): the observation's cameras and an action's reply images (Match.reply_views) are snapshotted under
+the lock and drawn after it is released, so drawing never blocks the other seats; the seat's clock stands still
+while its images are drawn. The core tells the sport whose review is due (Match.awaiting_review).
 """
 from __future__ import annotations
 
@@ -48,8 +51,20 @@ class TurnService(Service):
             out["say"] = self.say
         return out
 
+    @property
+    def review_due(self):
+        return self._review_due
+
+    @review_due.setter
+    def review_due(self, seat):
+        """The seat whose review is due; the sport sees it as Match.awaiting_review (core 0.2.8)."""
+        self._review_due = seat
+        self.m.awaiting_review = seat
+
     def guarded(self, ep, fn):
-        """Every call runs under the lock, its service time is taken off the caller's clock, final.json follows."""
+        """Every call runs under the lock, its service time is taken off the caller's clock, final.json follows. A
+        handler may return (code, reply, job): the job (images) is drawn after the lock is released, with the
+        caller's clock stopped, and attached to the reply as `observation`."""
         def run(seat, body):
             if ep == "spec":
                 return fn(seat, body)
@@ -62,7 +77,7 @@ class TurnService(Service):
                 with self.cond:
                     t = time.time()
                     try:
-                        return fn(seat, body)
+                        res = fn(seat, body)
                     except Exception as exc:  # noqa: BLE001
                         if exc.__class__.__name__ == "Refused":
                             raise
@@ -73,10 +88,42 @@ class TurnService(Service):
                         if ep not in ("wait", "status"):
                             self.busy(seat, t)
                             self.write_final()
+                    if len(res) == 2 or res[2] is None:
+                        return res[:2]
+                    st.freeze(time.time())
+                return self.finish_images(ep, seat, *res)
             finally:
                 if ep == "act":
                     st.act_lock().release()
         return run
+
+    def finish_images(self, ep, seat, code, out, job):
+        """Off the lock: draw `job` and attach it (observe: the camera images; act: the result of the action)."""
+        st = self.seats[seat]
+        try:
+            obs = self.reply_images(seat, job) if ep == "act" else self.observe_images(seat, job, out["observation"])
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            with self.cond:
+                st.thaw(time.time())
+            self.failure(f"{ep}_images", exc)
+            with self.cond:
+                self.write_final()
+            return 500, {**out, "error": "technical failure", "detail": repr(exc)[:200]}
+        with self.cond:
+            st.thaw(time.time())
+            self.write_final()
+        out["observation"] = obs
+        return code, out
+
+    def observe_images(self, seat, job, meta) -> dict:
+        out = self.draw(seat, job)
+        obs = dict(meta)
+        if out is not None:
+            obs = {"image_png_b64": base64.b64encode(out["png"]).decode(), **meta}
+            if out.get("tiles"):
+                obs["tiles"] = out["tiles"]
+        return obs
 
     def spec_core(self):
         return {"clock": {"total_s": self.clock_s, "runs": "on your turn only (your actions and your reviews); the "
@@ -179,13 +226,7 @@ class TurnService(Service):
         query = query_of(body)
         self.seats[seat].count("n_observe")
         job, meta = self.camera_job(seat, query)
-        out = self.draw(seat, job)
-        obs = dict(meta)
-        if out is not None:
-            obs = {"image_png_b64": base64.b64encode(out["png"]).decode(), **meta}
-            if out.get("tiles"):
-                obs["tiles"] = out["tiles"]
-        return 200, {"state": self.state(seat, query), "observation": obs}
+        return 200, {"state": self.state(seat, query), "observation": dict(meta)}, job     # drawn off the lock
 
     def act(self, seat, body):
         g = self.gate(seat)
@@ -208,14 +249,16 @@ class TurnService(Service):
         low, info = self.layer.lower(seat, cmd, None, self.m)
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
                       clock_used_s=round(st.clock_used(), 1))
-        info = {**(self.m.apply(seat, low) or {}), **info}
+        applied = self.m.apply(seat, low) or {}
+        job = self.reply_job(seat, low, applied)              # the result's images: snapshot now, drawn off the lock
+        info = {**applied, **info}
         self.bc.frame(force=True)
         self.bc.event("action", seat=seat, scores=self.m.scores())
         if self.m.phase().state == FINISHED:
             self.end("match_over")
         else:
             self.review_due = seat
-        return 200, {**self.layer.reply(seat, cmd, info, self.m), "state": self.state(seat)}
+        return 200, {**self.layer.reply(seat, cmd, info, self.m), "state": self.state(seat)}, job
 
     def ready(self, seat, body):
         g = self.gate(seat)

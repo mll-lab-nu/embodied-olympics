@@ -155,6 +155,11 @@ def contract(sport: str, R: Report):
     R.add(S, "[observation] renderer is registered and real time", rn in reg and reg[rn][1] is True, rn)
     R.add(S, "[observation] frame_budget_ms", isinstance(ob.get("frame_budget_ms"), (int, float)),
           ob.get("frame_budget_ms"))
+    plug = src / "plugin.py"
+    hook = plug.exists() and re.search(r"^\s+def reply_views\(", plug.read_text(), re.M) is not None
+    R.add(S, "[observation] reply_images declared iff the plugin has reply_views (core 0.2.8)",
+          bool(hook) == bool(isinstance(ob.get("reply_images"), str) and ob.get("reply_images").strip()),
+          ob.get("reply_images") or ("plugin defines reply_views" if hook else "no reply images"))
     tb = d.get("tiebreaks", {})
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))

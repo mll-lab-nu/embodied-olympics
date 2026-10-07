@@ -166,6 +166,10 @@ def instruction(d, t, tid) -> str:
     rows = d.get("actions", {}).get("direct", {}).get(t.get("action_level", "high")) if direct else None
     act_rows = ("\n".join(f"| `{c}` | `{h}` | {w} |" for c, h, w in rows) if rows else
                 "| `game act JSON` | `POST /act JSON` | one action |\n" + shortcuts)
+    ri = d.get("observation", {}).get("reply_images")
+    reply_images = (f"The reply to an action also carries images of its result, in the format of `game observe` "
+                    f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
+                    f"{ri}.\n\n" if ri else "")
     wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
                 if direct and proto == "realtime" else
                 '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
@@ -195,7 +199,7 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 {act_rows}
 | `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |
 
-Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
+{reply_images}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
 action in flight.
 
 ## Rules

@@ -10,6 +10,8 @@ episode.jsonl is append-only, one JSON object per line. Rows the replay reads (e
   {"ev": "end", "k": K, "reason": R}
 Replay (python -m core.episode PLUGIN DIR) rebuilds the match from the header, re-applies the rows at their steps and
 writes DIR/replay_check.json: state_sha, scores, winner, ranking, k, commands_sha, source_sha.
+Reply images are a pure function of the replayed match (core 0.2.8): python -m core.episode PLUGIN DIR --reply N
+draws the reply image of the N-th command row (1-based) into DIR/reply_N.png (+ reply_N.json: the tiles).
 """
 from __future__ import annotations
 
@@ -69,9 +71,11 @@ class Episode:
             return sha_json(self.commands)
 
 
-def _dispatch(match, row, forfeits, retired):
+def _dispatch(match, row, forfeits, retired, on_cmd=None):
     if row["ev"] == "cmd":
-        match.apply(row["seat"], row["cmd"])
+        info = match.apply(row["seat"], row["cmd"]) or {}
+        if on_cmd is not None:
+            on_cmd(match, row, info)
     elif row["ev"] == "resume":
         match.resume()
     elif row["ev"] == "forfeit":
@@ -82,9 +86,10 @@ def _dispatch(match, row, forfeits, retired):
         retired.append(row["side"])
 
 
-def replay(sport, rows: list[dict], observer=None) -> dict:
+def replay(sport, rows: list[dict], observer=None, on_cmd=None) -> dict:
     """observer(match): called with the initial state, after every turn-protocol row and after every realtime step
-    (spectator video; it must not change the match)."""
+    (spectator video; it must not change the match). on_cmd(match, row, info): right after each command row took
+    effect, with what Match.apply returned (reply images; it must not change the match either)."""
     head = next(r for r in rows if r["ev"] == "header")
     cfg = MatchConfig.from_json(head["cfg"])
     match = sport.build(cfg)
@@ -96,7 +101,7 @@ def replay(sport, rows: list[dict], observer=None) -> dict:
     seen(match)
     if sport.protocol == "turn":
         for r in rep:
-            _dispatch(match, r, forfeits, retired)
+            _dispatch(match, r, forfeits, retired, on_cmd)
             if r["ev"] == "cmd":
                 seen(match)
     else:
@@ -106,7 +111,7 @@ def replay(sport, rows: list[dict], observer=None) -> dict:
         k_end = int(end["k"]) if end else max(at, default=0)
         while True:
             for r in at.pop(match.k, []):
-                _dispatch(match, r, forfeits, retired)
+                _dispatch(match, r, forfeits, retired, on_cmd)
             if match.phase().state == FINISHED or match.k >= k_end:
                 break
             match.step()
@@ -127,8 +132,38 @@ def read_rows(path) -> list[dict]:
     return [json.loads(x) for x in Path(path).read_text().splitlines() if x.strip()]
 
 
+def reply_image(plugin: str, rows: list[dict], n: int) -> dict | None:
+    """The reply image of the n-th command row (1-based), drawn from the replayed match as the live service drew it
+    (the same job, the task's renderer of the header's cfg, the match scene): {"png", "tiles", ...} or None."""
+    from . import spec as spec_mod
+    from .observe import CameraWorker, reply_job
+    sport = load_plugin(plugin)
+    columns = int((spec_mod.load(plugin).get("observation") or {}).get("columns", 2))
+    got, count = [], [0]
+
+    def on_cmd(match, row, info):
+        count[0] += 1
+        if count[0] == n and hasattr(match, "reply_views"):
+            got.append(reply_job(match, match.reply_views(row["seat"], row["cmd"], info), columns))
+    replay(sport, rows, on_cmd=on_cmd)
+    if not got or got[0] is None:
+        return None
+    cfg = MatchConfig.from_json(next(r for r in rows if r["ev"] == "header")["cfg"])
+    return CameraWorker(sport.scene(cfg), cfg.renderer).draw_job(got[0])
+
+
 def main(argv):
     plugin, d = argv[0], Path(argv[1])
+    if "--reply" in argv:
+        n = int(argv[argv.index("--reply") + 1])
+        img = reply_image(plugin, read_rows(d / "episode.jsonl"), n)
+        if img is None:
+            print(json.dumps({"reply": n, "image": False}))
+            return
+        (d / f"reply_{n}.png").write_bytes(img["png"])
+        (d / f"reply_{n}.json").write_text(json.dumps({k: v for k, v in img.items() if k != "png"}))
+        print(json.dumps({"reply": n, "image": str(d / f"reply_{n}.png"), "tiles": len(img["tiles"])}))
+        return
     sport = load_plugin(plugin)
     out = replay(sport, read_rows(d / "episode.jsonl"))
     (d / "replay_check.json").write_text(json.dumps(out, default=float))

@@ -4,9 +4,14 @@ referee's information, and nothing else. The sport declares the fields of Match.
 
 The camera images: Match.cameras(seat, query) returns camera definitions, the task's renderer (renderers/, chosen by
 the task parameter `renderer`) draws them from the sport's scene and Match.render_state(), and the core lays the
-images out as tiles of one PNG (left to right, `columns` per row), described in the reply (`tiles`)."""
+images out as tiles of one PNG (left to right, `columns` per row), described in the reply (`tiles`).
+
+Reply images (core 0.2.8): Match.reply_views(seat, cmd, info) right after an action -> reply_job() snapshots the
+frames under the lock -> CameraWorker.draw_job() draws them off the lock (the same renderer, scene and worker as the
+observation) -> one PNG of tiles, each tile also naming its frame (`frame`, `label`) when there are several."""
 from __future__ import annotations
 
+import copy
 import struct
 import zlib
 
@@ -36,6 +41,29 @@ def png(img: np.ndarray) -> bytes:
 
     return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0))
             + chunk(b"IDAT", zlib.compress(raw, 6)) + chunk(b"IEND", b""))
+
+
+def reply_job(m, spec: dict | None, columns: int) -> dict | None:
+    """Under the lock: Match.reply_views()'s answer -> a self-contained draw job (deep copies: the match may move on
+    while the job is drawn off the lock). A frame without a state gets render_state() now."""
+    if not spec or not spec.get("frames"):
+        return None
+    order = spec.get("order", "frame")
+    if order not in ("frame", "camera"):
+        raise ValueError(f"reply_views: order must be 'frame' or 'camera', not {order!r}")
+    now = None
+    frames = []
+    for f in spec["frames"]:
+        st = f.get("state")
+        if st is None:
+            now = m.render_state() if now is None else now
+            st = now
+        cams = list(f.get("cameras") or [])
+        if not cams:
+            raise ValueError("reply_views: every frame needs at least one camera")
+        frames.append({"state": st, "cams": cams, "label": f.get("label")})
+    return copy.deepcopy({"frames": frames, "order": order, "columns": int(spec.get("columns") or columns),
+                          "note": spec.get("note")})
 
 
 def compose(images: list[np.ndarray], names: list[str], columns: int = 2) -> tuple[np.ndarray, list[dict]]:
@@ -73,3 +101,36 @@ class CameraWorker:
         images = self.renderer.render(state, defs)
         sheet, tiles = compose(images, [c.name for c in defs], columns)
         return {"png": png(sheet), "tiles": tiles, "renderer": self.name}
+
+    def draw_frames(self, job: dict) -> dict:
+        """A reply job (reply_job()): every frame's cameras drawn from that frame's state, laid out frame after
+        frame or camera after camera; a tile names its camera, and its frame (index, label) when there are several."""
+        from renderers.base import CameraDef
+        frames = job["frames"]
+        drawn = []                                  # per frame: [(name, image)]
+        for f in frames:
+            defs = [CameraDef.from_dict(c) for c in f["cams"]]
+            drawn.append(list(zip([c.name for c in defs], self.renderer.render(f["state"], defs))))
+        cells = []                                  # (frame index, camera name, image)
+        if job.get("order") == "camera":
+            for j in range(max(len(d) for d in drawn)):
+                cells += [(i, d[j][0], d[j][1]) for i, d in enumerate(drawn) if j < len(d)]
+        else:
+            cells = [(i, name, img) for i, d in enumerate(drawn) for name, img in d]
+        sheet, tiles = compose([c[2] for c in cells], [c[1] for c in cells], int(job.get("columns", 2)))
+        many = len(frames) > 1
+        for t, (i, _, _) in zip(tiles, cells):
+            if many:
+                t["frame"] = i
+            if frames[i].get("label"):
+                t["label"] = frames[i]["label"]
+        out = {"png": png(sheet), "tiles": tiles, "renderer": self.name}
+        if job.get("note"):
+            out["note"] = job["note"]
+        return out
+
+    def draw_job(self, job: dict) -> dict:
+        """Any job of the core's camera worker: a reply job (frames) or an observation (state + cameras)."""
+        if "frames" in job:
+            return self.draw_frames(job)
+        return self.draw(job["state"], job["cams"], job.get("columns", 2))

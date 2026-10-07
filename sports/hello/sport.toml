@@ -6,7 +6,7 @@ name = "hello"
 title = "Hello target throw"
 summary = "throw balls at a target painted on the ground; points by the ring each ball rests in"
 protocol = "turn"                     # realtime | turn
-revision = "hello-1"                  # bump on any change that alters play
+revision = "hello-2"                  # bump on any change that alters play
 physics = "mujoco"                    # the physics engine (fixed by the sport)
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"                      # sport | wrapper (a stage-0 wrapper around a legacy simulator)
@@ -47,8 +47,9 @@ low = { throw = ["yaw", "pitch", "speed"] }
 [observation]
 fields = ["ball", "points", "colour", "throws"]   # the whitelist of Match.observe(); anything else is an error
 renderer = "mujoco"                   # the players' image renderer (a task parameter)
-frame_budget_ms = 250                 # per observation, all cameras
+frame_budget_ms = 250                 # per observation, all cameras (also the reply image of an action)
 columns = 2
+reply_images = "the reply to each throw shows your ball at rest (the overhead camera)"   # Match.reply_views (optional)
 
 [spec]                                # the rule constants: the plugin reads them, /spec shows them
 release_point_m = [0.0, 0.0, 1.0]

@@ -63,7 +63,9 @@ matrix (JSON) the site uses.
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
-   on an action layer, observation queries, a `[team_channel]`.
+   on an action layer, observation queries, a `[team_channel]`, reply images (`reply_views(seat, cmd, info)`: the
+   cameras, or a short strip of frames, that show an action's result in its reply; declare them in
+   `[observation] reply_images`; `sports/hello` shows the overhead view of the ball at rest).
 3. **Tests**: `tests/test_*.py` with one test per `[[exploits]]` entry (e.g. "stalling gains nothing", "an
    out-of-range command is refused"). The generic suite (determinism, no draw, mirror symmetry, whitelist, purity,
    malformed actions, frame budget) comes from `core/testkit.py`; you do not write it.

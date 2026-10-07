@@ -13,7 +13,7 @@ alternating (the first side throws yellow, the other blue); the higher total win
 | File | Part of contract ② | What it is |
 |---|---|---|
 | `sport.toml` | declarations | rule book and deviations, formats, modes, timing, `game` shortcuts, observation whitelist and renderer, rule constants, tiebreaks, exploit list, players, fairness, golden, tasks |
-| `plugin.py` (195 lines) | world, actions, referee, observation | `Hello` (MatchBase): `state_digest`, `schema`/`apply`, `phase`/`scores`/`tiebreaks`/`to_move`, `observe`/`cameras`/`render_state`; `AimLayer` (the high level: `lower` an aim point to a throw); `HelloSport.scene()` for the renderers |
+| `plugin.py` (202 lines) | world, actions, referee, observation | `Hello` (MatchBase): `state_digest`, `schema`/`apply`, `phase`/`scores`/`tiebreaks`/`to_move`, `observe`/`cameras`/`render_state`, the optional `reply_views` (the reply to a throw shows the ball at rest); `AimLayer` (the high level: `lower` an aim point to a throw); `HelloSport.scene()` for the renderers |
 | `builtin_players.py` | built-in players | `Reference` (camera-only: finds the target disc and its own balls in the overhead image, corrects by its last errors), `Random` (check policy) |
 | `grade.py` | reward fields | `evaluate(final)` -> numbers (the common fields come from core/grading.py) |
 | `tests/test_hello.py` | exploit list | one test per `[[exploits]]` entry |

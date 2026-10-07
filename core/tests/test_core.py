@@ -658,5 +658,126 @@ def test_solo_quit_realtime_duel_unchanged():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
+PLUGIN_HELLO = str(ROOT / "sports" / "hello" / "plugin.py")
+_TINY = ('<mujoco><visual><headlight ambient=".5 .5 .5"/></visual><worldbody><geom type="plane" size="5 5 .1" '
+         'rgba=".3 .5 .3 1"/><body mocap="true" pos="0 0 .2"><geom type="box" size=".1 .1 .1" rgba="1 0 0 1"/>'
+         '</body></worldbody></mujoco>')
+_CAM = {"name": "top", "pos": [0, 0, 3], "lookat": [0, 0, 0], "up": [1, 0, 0], "fovy_deg": 60, "width": 64,
+        "height": 48}
+
+
+def _hello_service():
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    sport = load_plugin(PLUGIN_HELLO)
+    cfg = MatchConfig(sport="hello", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    svc = TurnService(sport, PLUGIN_HELLO, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    post["start"]("A", {})
+    post["start"]("B", {})
+    return svc, post
+
+
+THROW = {"type": "throw", "yaw": 0.0, "pitch": 30.0, "speed": 6.5}
+
+
+def test_reply_images_turn_attached_replayable_and_review_state():
+    """core 0.2.8: Match.reply_views -> the act reply carries the result's images (observe's format), drawn off the
+    lock by the task renderer; a replay draws the same PNG; the sport sees whose review is due."""
+    import base64
+    import struct
+    from core.episode import read_rows, reply_image
+    svc, post = _hello_service()
+    code, out = post["act"]("A", dict(THROW))
+    assert code == 200, out
+    ob = out["observation"]
+    raw = base64.b64decode(ob["image_png_b64"])
+    assert raw[:8] == b"\x89PNG\r\n\x1a\n" and struct.unpack(">II", raw[16:24]) == (320, 240)
+    assert [t["camera"] for t in ob["tiles"]] == ["overhead"] and ob["of"] and "render_wall_s" in ob
+    assert svc.m.awaiting_review == "A" and out["state"]["awaiting_review"]
+    img = reply_image(PLUGIN_HELLO, read_rows(svc.data / "episode.jsonl"), 1)
+    assert img["png"] == raw and img["tiles"] == ob["tiles"]          # a pure function of the recorded match
+    post["ready"]("A", {"why": "w", "plan": "p"})
+    assert svc.m.awaiting_review is None
+    assert svc.camera is not None and not svc.camera.renderer.scene.is_presentation   # the match scene only
+    svc.collect()
+    finish(svc)
+
+
+def test_reply_images_off_the_lock_and_off_the_clock():
+    """Drawing the reply image neither blocks the other seat nor runs the actor's chess clock."""
+    svc, post = _hello_service()
+    orig = svc.draw
+
+    def slow(seat, job):
+        time.sleep(1.5)
+        return orig(seat, job)
+    svc.draw = slow
+    res = {}
+    th = threading.Thread(target=lambda: res.update(r=post["act"]("A", dict(THROW))), daemon=True)
+    t0 = time.time()
+    th.start()
+    time.sleep(0.5)
+    t = time.time()
+    code, st = svc.routes(False)["status"]("B", {})
+    assert code == 200 and time.time() - t < 0.3, "the other seat was blocked by the drawing"
+    assert svc.seats["A"].frozen == 1
+    th.join()
+    assert time.time() - t0 >= 1.5 and res["r"][0] == 200 and res["r"][1]["observation"].get("image_png_b64")
+    used = svc.seats["A"].clock_used()
+    assert used < 0.5, f"the drawing ran the actor's clock: {used:.2f} s"
+    svc.collect()
+    finish(svc)
+
+
+def test_reply_images_realtime():
+    """Realtime: an act that takes effect at once carries its result's images (frames, camera order, labels), drawn
+    after the act's timing was taken; the match stays deterministic."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    from renderers.base import Scene
+    World = type(SPORT.build(MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)))
+
+    class ImgWorld(World):
+        def cameras(self, seat, query=None):
+            return [_CAM]
+
+        def render_state(self):
+            return {"qpos": [], "mocap_pos": [[self.pos["A.e0"] * 0.01, 0.0, 0.2]], "mocap_quat": [[1, 0, 0, 0]]}
+
+        def reply_views(self, seat, cmd, info):
+            later = {"qpos": [], "mocap_pos": [[0.5, 0.0, 0.2]], "mocap_quat": [[1, 0, 0, 0]]}
+            return {"frames": [{"cameras": [_CAM, dict(_CAM, name="top2")], "label": "now"},
+                               {"cameras": [_CAM, dict(_CAM, name="top2")], "state": later, "label": "later"}],
+                    "order": "camera", "columns": 2, "note": "two frames"}
+
+    class ImgSport(type(SPORT)):
+        def build(self, cfg):
+            return ImgWorld(cfg)
+
+        def scene(self, cfg):
+            return Scene(xml=_TINY)
+
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    svc = RealtimeService(ImgSport(), PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    for s in ("A", "B"):
+        threading.Thread(target=post["start"], args=(s, {}), daemon=True).start()
+    while svc.phase != "running":
+        time.sleep(0.01)
+    code, out = post["act"]("A", {"type": "move", "v": 0.5, "entity": "e0"})
+    assert code == 200, out
+    ob = out["observation"]
+    assert [(t["camera"], t["frame"], t["label"]) for t in ob["tiles"]] == [
+        ("top", 0, "now"), ("top", 1, "later"), ("top2", 0, "now"), ("top2", 1, "later")], ob["tiles"]
+    assert ob["note"] == "two frames" and ob["image_png_b64"] and "wall_s_after_request" in out["took_effect"]
+    fin = run_all(svc, post, ["A", "B"])
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+
+
 if __name__ == "__main__":
     sys.exit(main())

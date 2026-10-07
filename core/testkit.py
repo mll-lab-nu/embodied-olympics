@@ -13,9 +13,10 @@ Tests (each one result row {name, ok, detail}):
                      a player sees exactly the same observations
   whitelist          no observation field outside sport.toml [observation] fields in any match; the core drops an
                      injected field and records the error
-  observe_is_pure    observe / cameras / render_state never change the state digest
+  observe_is_pure    observe / cameras / render_state / reply_views never change the state digest
   refuses_bad        malformed or out-of-range actions are refused (HTTP 400) and change nothing
-  frame_budget       the task renderer draws one observation within [observation] frame_budget_ms
+  frame_budget       the task renderer draws one observation within [observation] frame_budget_ms; a sport with
+                     reply images (Match.reply_views) also draws the first action's reply image within it
   exploit:<id>       every [[exploits]] entry names a test in tests/test_*.py, and that test passes
   solo_quit          every single-side format: a session that ends mid-match (the core's forfeit "abandoned" after
                      some play, core 0.2.6) is a loss with no winner, and its episode replays in a fresh process to the
@@ -174,7 +175,11 @@ def t_pure(sport, plugin, decl):
             bad.append("observe/cameras/render_state changed the digest")
         if sport.protocol == "turn":
             low, _ = layer.lower(seat, layer.parse(seat, ps[seat].act(v), m, {"clock_left_s": {}}), None, m)
-            m.apply(seat, low)
+            info = m.apply(seat, low) or {}
+            d1 = m.state_digest()
+            m.reply_views(seat, low, info)
+            if m.state_digest() != d1:
+                bad.append("reply_views changed the digest")
         else:
             m.step()
     return [row("observe_is_pure", not bad, bad or "digest unchanged by observations")]
@@ -230,7 +235,46 @@ def t_budget(sport, plugin, decl):
     name = obs.get("renderer") or renderers.DEFAULT
     cams = [CameraDef.from_dict(c) for c in m.cameras(cfg.seats[0], None)]
     ok, ms = B.check_budget(renderers.load(name), sport.scene(cfg), m.render_state(), cams, budget_ms=budget or 1e9)
-    return [row("frame_budget", budget is not None and ok, f"{name}: {ms:.1f} ms per observation, budget {budget} ms")]
+    out = [row("frame_budget", budget is not None and ok, f"{name}: {ms:.1f} ms per observation, budget {budget} ms")]
+    if own_hook(m, "reply_views"):
+        out.append(t_reply_budget(sport, plugin, decl, cfg, name, budget))
+    return out
+
+
+def t_reply_budget(sport, plugin, decl, cfg, name, budget):
+    """The first action's reply image (Match.reply_views, core 0.2.8), drawn as the service draws it (the core's
+    camera worker), within [observation] frame_budget_ms (median of 3 after one warm-up)."""
+    from .observe import CameraWorker, reply_job
+    m = sport.build(cfg)
+    layer = sport.action_layer(cfg.action_level)
+    ps = local.make_players(sport, cfg, {s: "reference" for s in cfg.seats}, plugin=plugin)
+    views = local.Views(sport, cfg, m, decl, True)
+    job = None
+    for _ in range(50):                       # the first action that has reply images
+        if m.phase().state == FINISHED:
+            break
+        seat = m.to_move() or cfg.seats[0]
+        if sport.protocol != "turn":
+            m.step()
+            continue
+        low, _ = layer.lower(seat, layer.parse(seat, ps[seat].act(views.view(seat, {})), m, {"clock_left_s": {}}),
+                             None, m)
+        info = m.apply(seat, low) or {}
+        job = reply_job(m, m.reply_views(seat, low, info), int((decl.get("observation") or {}).get("columns", 2)))
+        if job is not None:
+            break
+    if job is None:
+        return row("reply_budget", False, "Match.reply_views gave no image for the first actions of the reference")
+    w = CameraWorker(sport.scene(cfg), name)
+    w.draw_job(job)
+    times = []
+    for _ in range(3):
+        t = time.perf_counter()
+        img = w.draw_job(job)
+        times.append((time.perf_counter() - t) * 1000.0)
+    ms = sorted(times)[1]
+    ok = budget is not None and ms <= float(budget)
+    return row("reply_budget", ok, f"{name}: {ms:.1f} ms per reply image ({len(img['tiles'])} tiles), budget {budget} ms")
 
 
 def t_exploits(sport, plugin, decl):
