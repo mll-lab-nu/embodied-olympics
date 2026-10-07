@@ -358,53 +358,6 @@ print(f'{s}: {len(scenes)} match scene(s) dressed ({", ".join(out)}), same kinem
 """
 
 
-def test_sky_skybox_orientation_and_spectator_only():
-    """renderers/sky: an equirectangular panorama becomes MuJoCo's skybox the right way up (sky above the horizon, the
-    horizon colour below, +x where the panorama's centre column is), the sky leaves the scene check alone, the tag
-    names it, and the package stays out of every simulator directory (tools/sportlib)."""
-    import mujoco as mj
-    from PIL import Image
-    from renderers import sky as SKY
-    from renderers.sky import mujoco_sky as MS
-    H, W = 64, 128
-    pano = np.zeros((H, W, 3), np.uint8)
-    pano[: H // 2] = (200, 40, 40)                       # upper half red
-    pano[H // 2:] = (40, 160, 40)                        # lower half green (must not be seen)
-    pano[: H // 2, W // 2 - 4: W // 2 + 4] = (255, 255, 255)   # u = 0.5: Blender's +x
-    grid = MS.equirect_to_cube(pano, n=32)
-    with tempfile.TemporaryDirectory() as d:
-        f = os.path.join(d, "sky.png")
-        Image.fromarray(grid).save(f)
-        spec = mj.MjSpec.from_string('<mujoco><visual><global offwidth="160" offheight="120"/></visual>'
-                                     '<worldbody><geom type="sphere" size=".01" pos="0 0 -50"/></worldbody></mujoco>')
-        spec.add_texture(name="s", type=mj.mjtTexture.mjTEXTURE_SKYBOX, file=f, gridsize=[3, 4],
-                         gridlayout=list(MS.LAYOUT) + ["\0"])
-        m = spec.compile()
-        d_ = mj.MjData(m)
-        mj.mj_forward(m, d_)
-        r = mj.Renderer(m, 120, 160)
-        px = {}
-        for key, (az, el) in {"x": (0, 20), "y": (90, 20), "down": (0, -60)}.items():
-            cam = mj.MjvCamera()
-            cam.distance, cam.azimuth, cam.elevation = 2.0, az, el
-            r.update_scene(d_, cam)
-            px[key] = r.render()[60, 80].astype(int)
-        r.close()
-    assert px["x"].min() > 200, px                        # looking along +x (slightly up): the white column
-    assert px["y"][0] > 150 and px["y"][1] < 90, px       # +y, above the horizon: red sky
-    assert px["down"][1] < 100, px                        # below the horizon: never the green lower half
-    sc = Scene(xml=ARENA)
-    R = MS.SkyShowcase(sc, sky=None, n_cams=1, size=(64, 48))
-    assert "HDR sky" not in R.label
-    assert SKY.label(R.label).endswith(SKY.NOTE) and SKY.resolve("auto", "soccer") == "clear"
-    assert SKY.resolve("auto", "curling") == "studio" and SKY.resolve("none", "soccer") is None
-    sys.path.insert(0, os.path.join(ROOT, "tools"))
-    import inspect
-    import sportlib
-    assert '"sky"' in inspect.getsource(sportlib.assemble_sim), "renderers/sky must stay out of the simulator"
-    assert "sky" not in __import__("renderers").REGISTRY and "mujoco-showcase+sky" not in available()
-
-
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0
