@@ -96,6 +96,7 @@ class Refused(Exception):
     def __init__(self, message: str, code: int = 400):
         super().__init__(message)
         self.code = code
+        self.cause = ""                                       # parse_action: the hidden exception (logs only)
 
 
 Tiebreak = tuple[str, Callable[["Match"], "str | None"]]      # (name, rule) -> winning side or None (undecided)
@@ -278,12 +279,137 @@ def _value(name, f, v):
 
 
 def _number(name, f, v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or (isinstance(v, int) and v.bit_length() > 60) or \
+            not math.isfinite(v):
         raise Refused(f"{name} must be a finite number")
     lo, hi = f.get("min", -math.inf), f.get("max", math.inf)
     if not lo <= v <= hi:
         raise Refused(f"{name} must be in [{lo}, {hi}]")
     return round(float(v), f.get("digits", 6))
+
+
+# ------------------------------------------------------------------ request validation (core 0.2.11)
+# Every request body is checked before an endpoint reads it (check_body), and every act body against the action
+# layer's published schema before the layer parses it (check_action). A body that fails, or that makes the layer's
+# parse raise ANY exception, is the player's own error: refused (HTTP 400, counted), never a technical failure.
+BODY_MAX_DEPTH = 10            # nesting of lists / objects (the body object is depth 1)
+BODY_MAX_ITEMS = 4096          # elements of one list, keys of one object
+BODY_MAX_STR = 8192            # characters of one string (keys included)
+BODY_MAX_ABS = 1e15            # |number|: no action of any sport needs more (and a huge integer overflows a float)
+TYPE_MAX_STR = 64              # characters of the action type
+
+
+def check_body(value, depth: int = 1) -> None:
+    """Generic sanity of a decoded JSON request body (raises Refused): finite, bounded numbers; bounded strings, list
+    lengths and nesting."""
+    if depth > BODY_MAX_DEPTH:
+        raise Refused(f"the request is nested deeper than {BODY_MAX_DEPTH} levels")
+    if value is None or isinstance(value, bool):
+        return
+    if isinstance(value, str):
+        if len(value) > BODY_MAX_STR:
+            raise Refused(f"strings are limited to {BODY_MAX_STR} characters")
+        return
+    if isinstance(value, int):
+        if value.bit_length() > 60 or abs(value) > BODY_MAX_ABS:
+            raise Refused(f"numbers are limited to +-{BODY_MAX_ABS:g}")
+        return
+    if isinstance(value, float):
+        if not math.isfinite(value) or abs(value) > BODY_MAX_ABS:
+            raise Refused(f"numbers must be finite and within +-{BODY_MAX_ABS:g}")
+        return
+    if isinstance(value, (list, dict)):
+        if len(value) > BODY_MAX_ITEMS:
+            raise Refused(f"lists and objects are limited to {BODY_MAX_ITEMS} items")
+        for k in value if isinstance(value, dict) else ():
+            if not isinstance(k, str) or len(k) > BODY_MAX_STR:
+                raise Refused("object keys must be strings")
+        for x in value.values() if isinstance(value, dict) else value:
+            check_body(x, depth + 1)
+        return
+    raise Refused("unsupported JSON value")
+
+
+def _is_num(v) -> bool:
+    return not isinstance(v, bool) and isinstance(v, (int, float))
+
+
+def _lens(spec_len) -> set | None:
+    """A field's declared length: an int, or a text such as "1 or 2" (None: not declared)."""
+    if isinstance(spec_len, int) and not isinstance(spec_len, bool):
+        return {spec_len}
+    if isinstance(spec_len, str):
+        return {int(x) for x in spec_len.replace(",", " ").split() if x.isdigit()} or None
+    return None
+
+
+def _check_field(kind: str, name: str, f, v) -> None:
+    """The shape of one declared field (ranges and meaning stay with the layer's parse)."""
+    if not isinstance(f, dict):
+        return
+    t, where = f.get("type", "number"), f"{kind}.{name}"
+    if t in ("number", "integer"):
+        if not _is_num(v):
+            raise Refused(f"{where} must be a number")
+    elif t == "boolean":
+        if not isinstance(v, bool):
+            raise Refused(f"{where} must be true or false")
+    elif t == "enum":
+        if isinstance(v, (list, dict)):
+            raise Refused(f"{where} must be one of {f.get('values')}")
+    elif t == "vector":
+        lens = _lens(f.get("len"))
+        if not isinstance(v, list) or (lens and len(v) not in lens) or not all(_is_num(x) for x in v):
+            raise Refused(f"{where} must be a list of {f.get('len', 'some')} numbers")
+    elif t == "rows":
+        lens, top = _lens(f.get("len")), f.get("max_rows")
+        if not isinstance(v, list) or (isinstance(top, int) and len(v) > top) or not all(
+                isinstance(r, list) and (not lens or len(r) in lens) and all(_is_num(x) for x in r) for r in v):
+            raise Refused(f"{where} must be a list of rows of {f.get('len', 'some')} numbers"
+                          + (f", at most {top} rows" if isinstance(top, int) else ""))
+    elif t == "list":
+        if not isinstance(v, list):
+            raise Refused(f"{where} must be a list")
+    elif t == "object":
+        if not isinstance(v, dict):
+            raise Refused(f"{where} must be an object")
+        keys = f.get("keys")
+        if isinstance(keys, (list, tuple)) and set(v) - set(keys):
+            raise Refused(f"{where}: unknown key(s) {sorted(set(v) - set(keys))[:8]}; the keys are {list(keys)}")
+
+
+def check_action(schema, body) -> None:
+    """An act body against the action layer's published schema, before the layer parses it (raises Refused). The
+    type, if given, must be a short string; for a type the schema names, each declared field that is present must
+    have its shape (number, boolean, scalar enum value, vector / rows lengths, list, object keys). Unknown types and
+    fields, ranges and defaults stay with the layer's parse (a layer may take an implicit type)."""
+    if not isinstance(body, dict):
+        raise Refused("the action must be a JSON object")
+    kind = body.get("type")
+    if kind is not None and (not isinstance(kind, str) or len(kind) > TYPE_MAX_STR):
+        raise Refused(f"type must be a string of at most {TYPE_MAX_STR} characters")
+    spec = schema.get(kind) if isinstance(schema, dict) and kind is not None else None
+    if isinstance(spec, dict):
+        for name, f in spec.items():
+            if name in body:
+                _check_field(kind, name, f, body[name])
+
+
+def parse_action(layer, seat: str, body, match, ctx: dict):
+    """What the core runs for every act (and core.local for built-in players): check_body, check_action against the
+    layer's schema (what /spec shows), then layer.parse. ANY exception on the way is the player's own error: Refused
+    (HTTP 400); a malformed action never ends a match as a technical failure. The exception's text is not shown to
+    the player; the caller may log it (`Refused.cause`)."""
+    try:
+        check_body(body)
+        check_action(layer.schema(match, seat) if hasattr(layer, "schema") else {}, body)
+        return layer.parse(seat, body, match, ctx)
+    except Refused:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        err = Refused("invalid action: the action layer could not read it (see /spec for the command schema)")
+        err.cause = f"{type(exc).__name__}: {str(exc)[:200]}"
+        raise err from exc
 
 
 class SchemaLayer(LowLayer):

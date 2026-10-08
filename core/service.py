@@ -18,6 +18,7 @@ from .channel import TeamChannel
 from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
+from .sport import Refused
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
 from .sport import MatchBase
@@ -173,6 +174,31 @@ class Service:
             if code == 200:
                 self.ep.write("team", seat=seat, k=self.m.k, text=body.get("text"))
             return code, out
+
+    def refused_invalid(self, seat, exc):
+        """With the lock held: a malformed action (core.sport.parse_action) -- the player's own error, counted and
+        logged (not replayed), never a technical failure."""
+        st = self.seats[seat]
+        st.count("refused_invalid")
+        if "refused" in st.stats:
+            st.count("refused")
+        self.ep.write("refused_invalid", seat=seat, k=self.m.k, error=str(exc)[:200], cause=exc.cause or None)
+
+    def query_guard(self, seat, query, fn):
+        """With the lock held: run fn (it reads the sport's observation / cameras with the player's query). With a
+        query, any exception is the player's error (Refused, HTTP 400; the sport refuses what it cannot read);
+        without one it is a technical failure as before."""
+        if query is None:
+            return fn()
+        try:
+            return fn()
+        except Refused:
+            raise
+        except Exception as exc:  # noqa: BLE001
+            err = Refused("invalid observation query (see /spec)")
+            err.cause = f"{type(exc).__name__}: {str(exc)[:200]}"
+            self.ep.write("refused_query", seat=seat, k=self.m.k, cause=err.cause)
+            raise err from exc
 
     def failure(self, where, exc):
         with self.cond:

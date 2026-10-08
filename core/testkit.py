@@ -15,6 +15,9 @@ Tests (each one result row {name, ok, detail}):
                      injected field and records the error
   observe_is_pure    observe / cameras / render_state / reply_views never change the state digest
   refuses_bad        malformed or out-of-range actions are refused (HTTP 400) and change nothing
+  fuzz_actions       every format and action level: hostile bodies (huge integers, NaN / inf, wrong types, nested
+                     junk, oversize strings and lists) through the core's parse_action are refused, raise nothing but
+                     Refused and change nothing; junk observation queries change nothing (core 0.2.11)
   frame_budget       the task renderer draws one observation within [observation] frame_budget_ms; a sport with
                      reply images (Match.reply_views) also draws the first action's reply image within it
   exploit:<id>       every [[exploits]] entry names a test in tests/test_*.py, and that test passes
@@ -43,7 +46,7 @@ from . import spec as spec_mod
 from .episode import load_plugin
 from .observe import filter_fields, players_scene
 from .service import own_hook
-from .sport import FINISHED, MatchConfig, Refused
+from .sport import FINISHED, MatchConfig, Refused, check_body, parse_action
 
 ROOT = Path(__file__).resolve().parent
 
@@ -219,6 +222,78 @@ def t_refuses(sport, plugin, decl):
                 pass
         out.append(row(f"refuses_bad:{level}", not leaked and m.state_digest() == d0,
                        [str(b) for b in leaked][:3] or "every malformed action refused, nothing changed"))
+    return out
+
+
+FUZZ_ALWAYS_BAD = {                     # the core refuses these in any field of any action (core 0.2.11)
+    "inf": float("inf"), "-inf": float("-inf"), "nan": float("nan"), "hugeint": 10 ** 400, "-hugeint": -10 ** 400,
+    "int2^70": 2 ** 70, "1e300": 1e300, "deep": json.loads("[" * 30 + "]" * 30), "longstr": "x" * 20000,
+    "longlist": [0.1] * 5000}
+FUZZ_WRONG_TYPE = {"null": None, "true": True, "str": "x", "list": [1, 2, 3], "nested": [[1], [2]], "dict": {"a": 1},
+                   "empty_list": [], "dict_nested": {"a": {"b": [1, {"c": None}]}}}
+FUZZ_QUERIES = ({"camera": float("inf")}, {"camera": {"a": 1}}, {"camera": 10 ** 400}, {"aim": "x"}, {"aim": [1]},
+                {"x": [[1]]}, {"view": None}, {"camera": "x" * 5000})
+
+
+def fuzz_bodies(schema: dict):
+    """(name, body, must_refuse): malformed act bodies for every action type and field of a layer's schema."""
+    for junk in ([], "x", 5, None, [{"type": "x"}]):
+        yield f"body={junk!r}", junk, True
+    for v in (None, [], {}, ["x"], 10 ** 400, float("nan"), "x" * 5000, True, 3):
+        yield f"type={str(v)[:12]}", {"type": v}, v is not None
+    for kind, fields in (schema or {}).items():
+        fields = fields if isinstance(fields, dict) else {}
+        good = {}
+        for k, f in fields.items():
+            f = f if isinstance(f, dict) else {}
+            if f.get("type", "number") in ("number", "integer"):
+                lo, hi = f.get("min", 0), f.get("max", 0)
+                good[k] = (lo + hi) / 2 if all(isinstance(x, (int, float)) for x in (lo, hi)) else 0
+            elif "default" in f:
+                good[k] = f["default"]
+        for k in [*fields, "type", "entity", "unexpected_field"]:
+            for name, v in FUZZ_ALWAYS_BAD.items():
+                yield f"{kind}.{k}={name}", {"type": kind, **good, k: v}, True
+            for name, v in FUZZ_WRONG_TYPE.items():
+                yield f"{kind}.{k}={name}", {"type": kind, **good, k: v}, k == "type" and v is not None
+
+
+def t_fuzz(sport, plugin, decl):
+    """Malformed actions and observation queries, through the core's own path (core.sport.parse_action, the same
+    function the HTTP service runs): every always-bad body is refused, nothing raises anything but Refused, nothing
+    changes the state digest. Every format and action level."""
+    out, seen = [], set()
+    for cfg in configs(decl, sport, seeds=(1,)):
+        if (cfg.format, cfg.action_level) in seen:
+            continue
+        seen.add((cfg.format, cfg.action_level))
+        m = sport.build(cfg)
+        layer = sport.action_layer(cfg.action_level)
+        seat = m.to_move() or cfg.seats[0]
+        schema = layer.schema(m, seat) if hasattr(layer, "schema") else {}
+        d0, bad, n = m.state_digest(), [], 0
+        for name, body, must in fuzz_bodies(schema):
+            n += 1
+            try:
+                parse_action(layer, seat, body, m, {"clock_left_s": {s: 600.0 for s in cfg.seats}})
+                if must:
+                    bad.append(f"{name}: accepted")
+            except Refused:
+                pass
+            except Exception as exc:  # noqa: BLE001
+                bad.append(f"{name}: {type(exc).__name__} escaped parse_action")
+        for q in FUZZ_QUERIES:            # the core: check_body, then any exception with a query is a refusal
+            n += 1
+            try:
+                check_body({"query": q})
+                m.observe(seat, q)
+                m.cameras(seat, q)
+            except Exception:  # noqa: BLE001
+                pass
+        if m.state_digest() != d0:
+            bad.append("the state digest changed")
+        out.append(row(f"fuzz_actions:{cfg.format}:{cfg.action_level}", not bad,
+                       bad[:4] or f"{n} malformed bodies and queries refused, nothing changed"))
     return out
 
 
@@ -407,8 +482,8 @@ def t_prestart_no_show(sport, plugin, decl):
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
-    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_budget, t_exploits, t_solo_quit,
-              t_prestart_no_show):
+    for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
+              t_solo_quit, t_prestart_no_show):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)

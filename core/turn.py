@@ -23,7 +23,7 @@ import traceback
 
 from .service import Service
 from .realtime import query_of
-from .sport import FINISHED
+from .sport import FINISHED, Refused, parse_action
 
 WAIT_MAX_S = 60.0
 REVIEW_MAX_CHARS = 2000
@@ -41,7 +41,7 @@ class TurnService(Service):
             self.start_deadline = time.time() + self.start_window()
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
-                            n_reviews=0)
+                            refused_invalid=0, n_reviews=0)
 
     def routes(self, post):
         fns = ({"start": self.start, "observe": self.observe, "act": self.act, "ready": self.ready, "wait": self.wait}
@@ -83,7 +83,7 @@ class TurnService(Service):
                             raise
                         traceback.print_exc()
                         self.failure(ep, exc)
-                        return 500, {"error": "technical failure", "detail": repr(exc)[:200]}
+                        return 500, {"error": "technical failure"}      # details: the logs, never the player
                     finally:
                         if ep not in ("wait", "status"):
                             self.busy(seat, t)
@@ -109,7 +109,7 @@ class TurnService(Service):
             self.failure(f"{ep}_images", exc)
             with self.cond:
                 self.write_final()
-            return 500, {**out, "error": "technical failure", "detail": repr(exc)[:200]}
+            return 500, {**out, "error": "technical failure"}
         with self.cond:
             st.thaw(time.time())
             self.write_final()
@@ -225,8 +225,9 @@ class TurnService(Service):
             return g
         query = query_of(body)
         self.seats[seat].count("n_observe")
-        job, meta = self.camera_job(seat, query)
-        return 200, {"state": self.state(seat, query), "observation": dict(meta)}, job     # drawn off the lock
+        (job, meta), now = self.query_guard(seat, query, lambda: (self.camera_job(seat, query),
+                                                                   self.state(seat, query)))
+        return 200, {"state": now, "observation": dict(meta)}, job     # drawn off the lock
 
     def act(self, seat, body):
         g = self.gate(seat)
@@ -237,8 +238,12 @@ class TurnService(Service):
             st.count("refused_turn")
             why = "review your last action first" if self.review_due == seat else "it is not your turn"
             return 409, {"error": why, "state": self.state(seat)}
-        cmd = self.layer.parse(seat, body, self.m, {"clock_left_s": {s: x.clock_left() for s, x in
-                                                                     self.seats.items()}})
+        try:
+            cmd = parse_action(self.layer, seat, body, self.m, {"clock_left_s": {s: x.clock_left() for s, x in
+                                                                                 self.seats.items()}})
+        except Refused as exc:                  # a malformed action: the player's own error, never a failure
+            self.refused_invalid(seat, exc)
+            raise
         if not st.meter.decided_by_model():
             st.count("refused_not_model")
             return 429, {"refused": True, "error": "refused: no new model response since your previous action"}
@@ -291,7 +296,7 @@ class TurnService(Service):
     def wait(self, seat, body):
         try:
             timeout = min(WAIT_MAX_S, max(0.0, float(body.get("timeout_s", WAIT_MAX_S))))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             return 400, {"error": "timeout_s must be a number"}
         self.seats[seat].count("n_wait")
         deadline = time.time() + timeout

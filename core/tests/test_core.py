@@ -827,5 +827,171 @@ def test_reply_images_realtime():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
+# ------------------------------------------------------------------ core 0.2.11: malformed requests never void a match
+HOSTILE_RAW = [b'{"type": "add", "v": 1' + b"0" * 400 + b"}", b'{"type": "add", "v": NaN}',
+               b'{"type": "add", "v": Infinity}', b'{"type": "add", "v": 1e400}', b'{"type": []}', b'{"type": {}}',
+               b'{"type": null}', b'{"type": "add", "v": [1, [2, [3]]]}', b'{"type": "add", "v": {"a": 1}}',
+               b"[" * 5000 + b"]" * 5000, b'{"type": "' + b"x" * 20000 + b'"}', b"not json", b"\xff\xfe",
+               b'{"type": "add", "v": "0.5"}', b"[1, 2]", b'"x"', b'{"type": "add", "v": 0.5, "x": ' +
+               b"[" * 50 + b"]" * 50 + b"}"]
+
+
+def _http(svc, seats):
+    from core.http import make_server
+    srv = make_server(svc, seats, {}, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, srv.server_address[1]
+
+
+def _post(port, path, raw, timeout=10):
+    time.sleep(0.06)                          # under the 20 requests per second and seat (core/http.py)
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=raw, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        return e.code, json.loads(e.read() or b"{}")
+
+
+def test_turn_malformed_actions_are_refusals_over_http():
+    """core 0.2.11 (anti-cheat G3): a hostile act body (huge integer, NaN / inf, an unhashable type, nested junk,
+    oversize strings, broken JSON) is the player's own 400; the match goes on and stays a valid trial."""
+    svc, post = turn_service(["A", "B"])
+    srv, port = _http(svc, ("A", "B"))
+    try:
+        for s in ("A", "B"):
+            assert post["start"](s, {})[0] == 200
+        assert svc.on_turn == "A"
+        for raw in HOSTILE_RAW:
+            code, out = _post(port, "/A/act", raw)
+            assert 400 <= code < 500, (raw[:40], code, out)
+            assert "detail" not in out and "Error" not in json.dumps(out), out
+        for raw in (b'{"timeout_s": 1' + b"0" * 400 + b"}", b'{"timeout_s": [1]}', b'{"query": {"a": 1e999}}'):
+            code, out = _post(port, "/A/wait", raw)
+            assert 400 <= code < 500, (raw[:40], code, out)
+        code, out = _post(port, "/A/observe", b'{"query": {"a": [1' + b"0" * 400 + b"]}}")
+        assert code == 400, (code, out)
+        assert svc.phase == "play" and not svc.errors, (svc.phase, svc.errors)
+        assert svc.seats["A"].stats["refused_invalid"] >= 6, svc.seats["A"].stats
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    th = [threading.Thread(target=play_turn, args=(svc, post, s, v), daemon=True) for s, v in (("A", .3), ("B", .6))]
+    for t in th:
+        t.start()
+    fin = finish(svc)
+    assert fin["reason"] == "match_over" and fin["valid_trial"] and fin["deterministic"], fin
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    assert any(r["ev"] == "refused_invalid" for r in rows)
+
+
+def test_parse_exceptions_are_refusals_and_world_errors_stay_failures():
+    """Any exception of the action layer's parse is a refusal (no exception text to the player); an exception of
+    the world after the action was accepted is still a technical failure, and the 500 reply carries no detail."""
+    from core.sport import parse_action
+    svc, post = turn_service(["A", "B"])
+    inner = svc.layer
+
+    class Crashy:
+        level, worker, delay_steps = "low", None, 0
+
+        def schema(self, m, seat):
+            return inner.schema(m, seat)
+
+        def parse(self, seat, body, m, ctx):
+            if body.get("v") == 0.25:
+                raise ZeroDivisionError("secret internal detail")
+            return inner.parse(seat, body, m, ctx)
+
+        def __getattr__(self, k):
+            return getattr(inner, k)
+
+    svc.layer = Crashy()
+    try:
+        parse_action(svc.layer, "A", {"type": "add", "v": 0.25}, svc.m, {})
+        raise AssertionError("not refused")
+    except Refused as exc:
+        assert "secret" not in str(exc) and "ZeroDivisionError" in exc.cause
+    srv, port = _http(svc, ("A", "B"))
+    try:
+        for s in ("A", "B"):
+            post["start"](s, {})
+        code, out = _post(port, "/A/act", b'{"type": "add", "v": 0.25}')
+        assert code == 400 and "secret" not in json.dumps(out), (code, out)
+        assert svc.phase == "play" and not svc.errors
+        world_apply = svc.m.apply
+
+        def boom(seat, cmd):
+            raise RuntimeError("secret world detail")
+        svc.m.apply = boom
+        code, out = _post(port, "/A/act", b'{"type": "add", "v": 0.5}')
+        assert code == 500 and out.get("error") == "technical failure" and "detail" not in out, (code, out)
+        assert "secret" not in json.dumps(out)
+        svc.m.apply = world_apply
+        assert svc.reason == "technical_error" and svc.errors
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_realtime_malformed_actions_are_refusals_over_http():
+    """The realtime protocol: hostile act / wait / observe / ready / say bodies are 400s, the world runs on."""
+    svc, post = service(["A", "B"], fmt="duel")
+    srv, port = _http(svc, ("A", "B"))
+    try:
+        for s in ("A", "B"):                  # both seats start and review as usual; A also sends hostile bodies
+            threading.Thread(target=play, args=(svc, post, s), daemon=True).start()
+        t = time.time()
+        while svc.phase != "running" and time.time() - t < 10:
+            time.sleep(0.01)
+        assert svc.phase == "running"
+        for raw in [*HOSTILE_RAW, b'{"type": "move", "v": 0.5, "entity": "' + b"e" * 9000 + b'"}']:
+            code, out = _post(port, "/A/act", raw)
+            assert 400 <= code < 500, (raw[:40], code, out)
+            assert "detail" not in out, out
+        for ep, raw in (("wait", b'{"dt": 1' + b"0" * 400 + b"}"), ("wait", b'{"dt": [1]}'),
+                        ("observe", b'{"query": {"q": 1e999}}'), ("observe", b'{"query": [1]}'),
+                        ("say", b'{"text": ["x"]}'), ("ready", b'{"why": 1' + b"0" * 400 + b"}")):
+            code, out = _post(port, f"/A/{ep}", raw)
+            assert 400 <= code < 500, (ep, raw[:40], code, out)
+        assert svc.reason != "technical_error" and not svc.errors, (svc.reason, svc.errors)
+        assert svc.seats["A"].stats["refused_invalid"] >= 6 and svc.seats["A"].stats["refused"] >= 6
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    fin = finish(svc)
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+
+
+def test_check_body_and_check_action_limits():
+    from core.sport import check_action, check_body
+    for bad in (10 ** 400, 2 ** 70, float("nan"), float("inf"), 1e300, "x" * 9000, [0] * 5000,
+                json.loads("[" * 20 + "]" * 20), {"k" * 9000: 1}):
+        try:
+            check_body({"v": bad})
+            raise AssertionError(f"accepted {str(bad)[:20]}")
+        except Refused:
+            pass
+    check_body({"type": "x", "q": [[0.1] * 8] * 600, "s": "ok", "n": None, "b": True, "i": -3})
+    schema = {"go": {"v": {"type": "vector", "len": 3}, "r": {"type": "vector", "len": "1 or 2"},
+                     "rows": {"type": "rows", "len": 2, "max_rows": 3}, "o": {"type": "object", "keys": ["a"]},
+                     "e": {"type": "enum", "values": ["x"]}, "b": {"type": "boolean"}, "n": {"type": "number"}}}
+    check_action(schema, {"type": "go", "v": [1, 2, 3], "r": [1], "rows": [[1, 2]], "o": {"a": 1}, "e": "x",
+                          "b": False, "n": 2})
+    check_action(schema, {"rods": {}})                    # an implicit type stays with the layer
+    for body in ({"type": []}, {"type": 3}, {"type": "x" * 65}, {"type": "go", "v": [1, 2]},
+                 {"type": "go", "v": [1, 2, "3"]}, {"type": "go", "r": [1, 2, 3]}, {"type": "go", "rows": [[1]]},
+                 {"type": "go", "rows": [[1, 2]] * 4}, {"type": "go", "o": {"z": 1}}, {"type": "go", "e": ["x"]},
+                 {"type": "go", "b": 1}, {"type": "go", "n": "1"}, {"type": "go", "n": True}, [1]):
+        try:
+            check_action(schema, body)
+            raise AssertionError(f"accepted {body}")
+        except Refused:
+            pass
+
+
 if __name__ == "__main__":
     sys.exit(main())

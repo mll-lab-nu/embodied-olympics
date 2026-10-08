@@ -5,11 +5,13 @@ from __future__ import annotations
 
 import json
 import socket
+import sys
 import threading
 import time
+import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from .sport import Refused
+from .sport import Refused, check_body
 
 
 def seat_allowed(seat, addr, hosts):
@@ -50,26 +52,37 @@ def make_server(service, seats, hosts, port=8000):
             if len(bits) != 2 or bits[0] not in seats or not seat_allowed(bits[0], self.client_address[0], hosts):
                 return self.send(403, {"error": "seat not authorized"})
             seat, ep = bits
-            body = {}
-            try:
+            try:                                # the request itself: any problem is the caller's (400), never a failure
+                body = {}
                 if post:
                     n = int(self.headers.get("Content-Length", "0"))
                     if not 0 <= n <= 65536:
-                        raise ValueError("request too large")
+                        raise Refused("request too large (at most 64 KiB)")
                     body = json.loads(self.rfile.read(n) or b"{}")
                     if not isinstance(body, dict):
-                        raise ValueError("JSON object required")
+                        raise Refused("JSON object required")
+                    check_body(body)
+            except Refused as exc:
+                return self.send(exc.code, {"error": str(exc)})
+            except Exception:  # noqa: BLE001
+                return self.send(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
+            try:
                 fn = service.routes(post).get(ep)
                 code, out = (404, {"error": "unknown endpoint"}) if fn is None else fn(seat, body)
             except Refused as exc:
                 code, out = exc.code, {"error": str(exc)}
-            except (ValueError, TypeError, KeyError) as exc:
-                code, out = 400, {"error": str(exc)}
-            except BlockingIOError as exc:
+                if exc.cause:
+                    print(f"refused {seat}/{ep}: {exc.cause}", file=sys.stderr, flush=True)
+            except (ValueError, TypeError, KeyError, OverflowError) as exc:
+                code, out = 400, {"error": "invalid request"}
+                print(f"invalid request {seat}/{ep}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr,
+                      flush=True)
+            except BlockingIOError as exc:                              # core/workers.py: our own text
                 code, out = 429, {"error": str(exc)}
             except Exception as exc:  # noqa: BLE001
+                traceback.print_exc()
                 service.failure(ep, exc)
-                code, out = 500, {"error": "technical failure", "detail": str(exc)[:200]}
+                code, out = 500, {"error": "technical failure"}         # the details stay in the logs (G9)
             self.send(code, out)
 
         def do_GET(self):
