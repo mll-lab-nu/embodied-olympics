@@ -15,6 +15,7 @@ bash "$root/ci_checks/check-dataset-manifest.sh" || rc=1
 bash "$root/ci_checks/check-generated-tasks.sh" || rc=1              # the generator's check mode: tasks/ is what it writes
 bash "$root/ci_checks/check-standard-client.sh" || rc=1              # agent + verifier images: the pinned client base and pins
 python3 "$root/ci_checks/check-olympiad.py" || rc=1                # RoboOlympics sports: docs/benchmarks/roboolympics-rules.md (automatic part)
+bash "$root/ci_checks/check-model-lock.sh" || rc=1               # every model seat a run script starts has THINK_MODEL_<seat>
 # v0.2 framework (docs/framework_zh.md §9): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
 # paths or secrets in the v0.2 parts, shared metering copies + the v0.2 generator's check mode + the players list
 for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared; do

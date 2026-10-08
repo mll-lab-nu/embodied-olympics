@@ -7,6 +7,8 @@
 #   id               the short name the run scripts use (--agent / --a / --b)
 #   model            provider model id as Harbor takes it (empty for built-in players)
 #   deployment       the Azure deployment that serves it, when its name differs from the model's (pinned route)
+#                    model (+ deployment) = the seat's model lock THINK_MODEL_<seat>, which every run script sets
+#                    (players.py think-model <id>; README.md "Model lock")
 #   harness          claude-code | codex | direct-loop | builtin
 #   harness_version  the pinned harness version the adapter installs (--seat-kwarg version=...)
 #   agent_import_path  Harbor agent class (module:Class); built-in players use Harbor's own (oracle) or none (nop)
