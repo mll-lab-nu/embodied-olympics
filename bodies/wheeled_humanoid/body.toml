@@ -9,8 +9,10 @@ title = "wheeled humanoid (Rainbow Robotics RB-Y1 M)"
 revision = "wh-3"                      # bump on any change that alters play (wh-2: stereo head camera, fixed neck yaw;
                                        # wh-3: the real limits enforced by bodies/servo.py, 2026-10-08)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
-meshes = { standard = "meshes", fine = "meshes_fine" }   # standard: about 50 k faces (simulation, players' cameras,
+meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: about 50 k faces (simulation, players' cameras,
                                        # in-task videos); fine: the Menagerie meshes, 162 k faces (display renders)
+# "25k": the players' level of detail (25 k faces, in git; bodies/lod.py from meshes_fine/,
+# user decision D1 2026-10-08): mount(..., lod="25k") draws the players' images with the real robot's appearance
 license = "Apache-2.0 (LICENSE; MuJoCo Menagerie rainbow_robotics_rby1, derived from Rainbow Robotics' RB-Y1 URDF)"
 mass_kg = 135.1                        # the Menagerie model's masses (datasheet RBY1-M: 170 kg, of which the battery
                                        # and mecanum base 90 kg; the base is planar-jointed, so only its mass matters)

@@ -25,7 +25,9 @@ here and bundled into the simulator directories of the sports that declare them,
 LICENSE.<model> files are copied with them).
 
 Robot library (bodies/, bodies/README.md): third-party robot models, each with its own licence file next to it. The
-fine meshes (meshes_fine/) are not in git: each robot's tools/make_model.py fetches or regenerates them.
+fine meshes (meshes_fine/) are not in git: each robot's tools/make_model.py fetches or regenerates them. Each robot's
+meshes_25k/ (the players' level of detail, about 25 k triangles; bodies/lod.py, lod.json with every file's sha256)
+holds derived works of its upstream meshes, decimated and committed under the same licence as the robot.
 - bodies/wheeled_humanoid: the Rainbow Robotics RB-Y1 M model and meshes of MuJoCo Menagerie
   (https://github.com/google-deepmind/mujoco_menagerie/tree/main/rainbow_robotics_rby1, commit
   f054586a8e90465d49ee5be15335c4a0c7f57caf), Apache License 2.0 (bodies/wheeled_humanoid/LICENSE), derived by

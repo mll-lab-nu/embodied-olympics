@@ -10,9 +10,11 @@ name = "galaxea_r1pro"
 title = "wheeled humanoid (Galaxea R1 Pro)"
 revision = "r1p-2"                     # bump on any change that alters play (r1p-2: the SDK limits, bodies/servo.py)
 model = "model.xml"                    # tools/make_model.py from Galaxea's URDF (provenance, changes)
-meshes = { standard = "meshes", fine = "meshes_fine" }   # standard: 43 k faces (simulation, players' cameras, videos),
+meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 43 k faces (simulation, players' cameras, videos),
                                        # checked in; fine: the URDF's meshes, 473 k faces, 23 MB: NOT checked in
                                        # (tools/make_model.py writes them; without them lod "fine" uses "standard")
+# "25k": the players' level of detail (27 k faces, in git; bodies/lod.py from meshes_fine/,
+# user decision D1 2026-10-08): mount(..., lod="25k") draws the players' images with the real robot's appearance
 license = "Apache-2.0 (LICENSE; OpenGalaxea/GalaxeaManipSim, Copyright 2025 Galaxea: the R1 Pro URDF and meshes)"
 mass_kg = 90.5                         # the URDF's masses without the grippers (datasheet: 96 kg with battery, S1)
 height_m = 1.70                        # standing, torso straight (datasheet 1,700 mm, S1; the model's head top ~1.70 m)

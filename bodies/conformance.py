@@ -387,21 +387,18 @@ def check_arm_limiter(name, R: Report):
 
 
 # ------------------------------------------------------------------------------------------------ 5 appearance
-def check_appearance(B, R: Report):
+def _compare(B, lod_a, lod_b):
+    """two mesh levels of the robot at 3 random poses: (max body offset, max vertex-box offset, max centroid offset,
+    {mesh: box offset > 1 cm}, number of mesh geoms)"""
     mj = _mj()
-    fine = HERE / B.name / B.decl["body"]["meshes"]["fine"]
-    if not fine.is_dir() or not any(fine.iterdir()):
-        R.add("5 appearance meshes = simulation kinematics", "SKIP",
-              f"{fine.relative_to(HERE.parent)} absent (not in git; tools/make_model.py writes it)")
-        return
     kw = {"fixed_base": True} if _legged(B) else {}
-    ms = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", lod="standard", **kw))
-    mf = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", lod="fine", **kw))
+    ms = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", lod=lod_a, **kw))
+    mf = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", lod=lod_b, **kw))
     ds, df = mj.MjData(ms), mj.MjData(mf)
     rs, rf = B.rig(ms, "", hand="paddle"), B.rig(mf, "", hand="paddle")
     rng = np.random.default_rng(11)
     worst_body, worst_c, worst_box, dev = 0.0, 0.0, 0.0, {}
-    names = [ms.geom(g).name for g in range(ms.ngeom) if ms.geom_type[g] == mj.mjtGeom.mjGEOM_MESH]
+    n = sum(ms.geom_type[g] == mj.mjtGeom.mjGEOM_MESH for g in range(ms.ngeom))
     for _ in range(3):
         u = _random_u(rs, rng)
         rs.place(ds, u); rf.place(df, u)
@@ -410,26 +407,64 @@ def check_appearance(B, R: Report):
         for g in range(ms.ngeom):
             if ms.geom_type[g] != mj.mjtGeom.mjGEOM_MESH:
                 continue
-            g2 = g if ms.geom(g).name == "" else mj.mj_name2id(mf, mj.mjtObj.mjOBJ_GEOM, ms.geom(g).name)
-            vs, vf = _world_verts(ms, ds, g), _world_verts(mf, df, g2)
+            vs, vf = _world_verts(ms, ds, g), _world_verts(mf, df, g)
             worst_c = max(worst_c, float(np.linalg.norm(vs.mean(0) - vf.mean(0))))
             e = float(np.max(np.abs(np.r_[vs.min(0) - vf.min(0), vs.max(0) - vf.max(0)])))
             worst_box = max(worst_box, e)
             if e > 0.01:
                 k = ms.mesh(ms.geom_dataid[g]).name
                 dev[k] = max(dev.get(k, 0.0), e)
-    R.add("5 appearance meshes = simulation kinematics", "PASS" if worst_body < 1e-9 else "FAIL",
-          f"{len(names)} mesh geoms on identical bodies (max body offset {worst_body:.0e} m at 3 random poses)")
-    R.add("5 appearance vs simulation mesh geometry (recorded)", "WARN" if dev else "PASS",
-          ("geoms whose fine and standard meshes differ by more than 1 cm: " + ", ".join(
-              f"{k} {v * 1000:.0f} mm" for k, v in sorted(dev.items(), key=lambda x: -x[1]))) if dev else
-          f"vertex boxes within {worst_box * 1000:.1f} mm, centroids within {worst_c * 1000:.1f} mm (decimation)")
+    return worst_body, worst_box, worst_c, dev, n
+
+
+def _dev_text(dev, worst_box, worst_c, what):
+    if not dev:
+        return f"vertex boxes within {worst_box * 1000:.1f} mm, centroids within {worst_c * 1000:.1f} mm"
+    return f"geoms whose {what} differ by more than 1 cm: " + ", ".join(
+        f"{k} {v * 1000:.0f} mm" for k, v in sorted(dev.items(), key=lambda x: -x[1]))
+
+
+def check_appearance(B, R: Report):
+    """5 the players' level (meshes_25k/, in git) and the fine meshes (meshes_fine/, not in git) on the simulation's
+    kinematics"""
+    import json
+    d = HERE / B.name
+    lv = d / B.decl["body"]["meshes"].get("25k", "meshes_25k")
+    probs = []
+    if not (lv / "lod.json").exists():
+        probs.append("no meshes_25k/lod.json (python -m bodies.lod build)")
+    else:
+        man = json.loads((lv / "lod.json").read_text())
+        probs += [f"{f}: sha256 differs from lod.json" for f, e in man["files"].items()
+                  if not (lv / f).exists() or assembly._sha(lv / f) != e["sha256"]]
+    R.add("5 players' level of detail committed (25k)", "FAIL" if probs else "PASS",
+          "; ".join(probs) or f"{man['triangles']} triangles in {len(man['files'])} files (from {man['source_triangles']})")
+    if probs:
+        return
+    wb, box, c, dev, n = _compare(B, "standard", "25k")
+    R.add("5 appearance meshes (25k) = simulation kinematics", "PASS" if wb < 1e-9 else "FAIL",
+          f"{n} mesh geoms on identical bodies (max body offset {wb:.0e} m at 3 random poses)")
+    R.add("5 25k vs simulation mesh geometry (recorded)", "WARN" if dev else "PASS",
+          _dev_text(dev, box, c, "players' (25k) and simulation meshes"))
+    fine = d / B.decl["body"]["meshes"]["fine"]
+    if not fine.is_dir() or not any(fine.iterdir()):
+        R.add("5 fine meshes", "SKIP", f"{fine.relative_to(HERE.parent)} absent (not in git; tools/make_model.py)")
+        return
+    wb, box, c, dev, n = _compare(B, "25k", "fine")
+    R.add("5 25k vs fine meshes (decimation error)", "PASS" if wb < 1e-9 and not dev else "WARN",
+          _dev_text(dev, box, c, "25k and fine meshes"))
+    wb, box, c, dev, n = _compare(B, "standard", "fine")
+    R.add("5 fine vs simulation mesh geometry (recorded)", "WARN" if dev else "PASS",
+          _dev_text(dev, box, c, "fine and simulation meshes"))
 
 
 def _world_verts(m, d, g):
+    """the world positions of the vertices a mesh geom's triangles use (an unreferenced vertex is not drawn)"""
     mid = m.geom_dataid[g]
     a, n = m.mesh_vertadr[mid], m.mesh_vertnum[mid]
-    v = m.mesh_vert[a:a + n]
+    fa, fn = m.mesh_faceadr[mid], m.mesh_facenum[mid]
+    used = np.unique(m.mesh_face[fa:fa + fn].reshape(-1))
+    v = m.mesh_vert[a:a + n][used[used < n]]
     return d.geom_xpos[g] + v @ d.geom_xmat[g].reshape(3, 3).T
 
 

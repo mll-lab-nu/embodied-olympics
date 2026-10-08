@@ -8,7 +8,9 @@ title = "legged humanoid (Unitree G1, 29 DOF)"
 revision = "g1-2"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # g1-2: walking command at the real joystick limits, motor curves, bodies/servo.py)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
-meshes = { standard = "meshes", fine = "meshes_fine" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
+meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
+# "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
+# user decision D1 2026-10-08): mount(..., lod="25k") draws the players' images with the real robot's appearance
 license = "BSD-3-Clause (LICENSE: MuJoCo Menagerie unitree_g1, derived from Unitree's g1_description; policy/LICENSE.unitree_rl_gym: the walking policy)"
 mass_kg = 33.3                         # the model (datasheet "about 35 kg" with battery)
 height_m = 1.32                        # standing (datasheet 1,320 mm)

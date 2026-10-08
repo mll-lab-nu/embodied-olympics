@@ -12,9 +12,11 @@ revision = "mp-2"                      # bump on any change that alters play (mp
 status = "test-use"                    # TEST USE ONLY (bodies/tianji_marvin_pro/README.md): the licence of the vendor
                                        # model needs Tianji's written confirmation before any public release
 model = "model.xml"                    # tools/make_model.py from the vendor URDF (provenance, changes)
-meshes = { standard = "meshes", fine = "meshes_fine" }   # standard: 61 k faces (simulation, players' cameras, videos);
+meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 61 k faces (simulation, players' cameras, videos);
                                        # fine: the URDF's STL meshes, 474 k faces, 23 MB: NOT in git (regenerate with
                                        # tools/make_model.py; body.py falls back to standard when they are missing)
+# "25k": the players' level of detail (30 k faces, in git; bodies/lod.py from meshes_fine/,
+# user decision D1 2026-10-08): mount(..., lod="25k") draws the players' images with the real robot's appearance
 license = "MIT (LICENSE; KLMmotion/marvin_pro_robotwin, the vendor-affiliated Tianji Kernel Mind fork of RoboTwin; the repository's MIT licence, Copyright 2025 Tianxing Chen, covers the Marvin Pro URDF and meshes it publishes)"
 mass_kg = 41.3                         # the URDF's masses (stand 18.8 kg, each arm 11.2 kg; datasheet: system about
                                        # 80 kg with the computer and power supply, S1; the stand is fixed, only the arms'

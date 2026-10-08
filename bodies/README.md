@@ -15,6 +15,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `sources.py` | 声明规则（只用标准库）：每个限位必须有来源；servo、一致性测试和 CI 共用 |
 | `assembly.py` | 装配配置：机器人 + 附件 + 控制库 → 带版本哈希的配置 |
 | `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
+| `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
@@ -26,8 +27,10 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 
 每个有模型的机器人目录：`body.toml`（自由度、限位及来源、伺服增益、静止姿态、挂载点）、`body.py`（`mount` 装进场景、
 `rig` 驱动、`robot_only_xml` 导出单独机器人）、`model.xml`（生成的，不要手改）、`meshes/`（仿真用网格，在 git 里）、
-`LICENSE`、`tools/make_model.py`（来源与改动记录，也负责生成 `meshes_fine/`）。**精细网格 `meshes_fine/` 不进 git**
-（`.gitignore`）；没有它时 `lod="fine"` 自动退回 `meshes/`。
+`LICENSE`、`tools/make_model.py`（来源与改动记录，也负责生成 `meshes_fine/`）。网格有三个级别：`meshes/`（仿真，
+在 git 里）、**`meshes_25k/`（选手画面用的约 2.5 万面级别，在 git 里**，2026-10-08 决定 D1；`python -m bodies.lod build
+<robot>` 从精细网格抽稀生成，`lod.json` 记录工具版本、面数和每个文件的 sha256，可复现；`mount(..., lod="25k")`）、
+`meshes_fine/`（上游原始网格，**不进 git**，`.gitignore`；没有它时 `lod="fine"` 自动退回 `meshes/`）。
 
 ## 2. 三个概念（加一个"装配配置"）
 
@@ -153,13 +156,13 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
    `sync`、`begin_step`、`apply`、`check`、`tool`）。在 `__init__.py` 的 `BODIES` 登记。
 4. **一致性测试**：`python -m bodies.conformance <name>` 全部 PASS（在运动镜像里跑，需要 mujoco）：
    1 限位有来源、许可、来源工具；2 两台机器人同场编译，导出模型与挂载后运动学一致；3 伺服到达目标（腿式：在真机
-   指令上限内行走不倒）；4 激进参考下设定点和力矩都在限位内、`check()` 拒绝超限行；5 外观网格与仿真运动学一致
-   （精细网格缺失则跳过）；6 确定性重放；7 装配哈希稳定；8 可选控制库能在它上面运行（报告）。
+   指令上限内行走不倒）；4 激进参考下设定点和力矩都在限位内、`check()` 拒绝超限行；5 选手画面级别 `meshes_25k/` 已提交且与 `lod.json` 一致，
+   它和精细网格都与仿真运动学一致（精细网格缺失则只比较 25k）；6 确定性重放；7 装配哈希稳定；8 可选控制库能在它上面运行（报告）。
 5. `ci_checks/run_all.sh` 通过（包括 `check-robot-limits.py`）。
 
 2026-10-08 的结果：五个机器人和三个机械臂条目全部 PASS。记录下来的差异（WARN，不影响运动学）：几个机器人的
-精细网格和仿真网格形状不同（例如 RB-Y1 的 `LINK_2_0`、`LINK_3_0`、`m_base_5` 差 15–18 cm：抽稀后的仿真网格少了
-一部分外形；外观渲染与碰撞外形不完全一致）；KUKA 新的加速度下 `limits.JerkLimiter`（击剑用的原语）的速度会超
+精细网格和抽稀网格（仿真级别、25k 级别）形状不同（例如 RB-Y1 的 `LINK_2_0`、`LINK_3_0`、`m_base_5` 差 15–18 cm：
+上游 OBJ 里有几片孤立的大三角形，抽稀时被去掉；其余是细小特征被合并）；KUKA 新的加速度下 `limits.JerkLimiter`（击剑用的原语）的速度会超
 0.7%，`SetpointGenerator` 不会。
 
 ## 7. 维护者

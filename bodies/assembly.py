@@ -30,7 +30,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SHARED = ("limits.py", "servo.py")                             # the trusted limit / servo path
-ROBOT_FILES = ("body.toml", "model.xml", "*.py", "meshes/*", "policy/*.npz")   # what a robot's behaviour depends on
+ROBOT_FILES = ("body.toml", "model.xml", "*.py", "meshes/*", "meshes_25k/*", "policy/*.npz")   # behaviour, players' images
 FILE_NAME = "configuration.json"
 
 
