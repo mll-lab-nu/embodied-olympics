@@ -15,6 +15,10 @@ from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelCon
 class CodexAzureThink(Codex):
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="azure")
 
+    def __init__(self, *args, **kwargs):
+        kwargs["web_search"] = "disabled"         # anti-cheat: no provider-run web search in any mode
+        super().__init__(*args, **kwargs)
+
     def _think_url(self) -> str:
         url = os.environ.get("RCB_THINK_PROXY_URL", "").strip()
         if not url:
@@ -38,6 +42,7 @@ class CodexAzureThink(Codex):
         config = super()._build_effective_config()
         config.pop("openai_base_url", None)
         config["model_provider"] = "azure"
+        config["web_search"] = "disabled"
         config["model_providers"] = {
             "azure": {
                 "name": "Azure (simulator meter)",

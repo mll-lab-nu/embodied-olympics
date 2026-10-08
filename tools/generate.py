@@ -54,7 +54,7 @@ PINS = REPO / "scripts" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
             "f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f")
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
-PER_SEAT = ("THINK_OPENAI_ROUTE",)
+PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL")      # THINK_MODEL_<seat>: the seat's model lock (think_proxy)
 
 
 def credentials() -> list[str]:

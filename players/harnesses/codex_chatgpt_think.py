@@ -37,6 +37,7 @@ class CodexChatGPTThink(Codex):
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL.
         self._think_proxy_url = think_proxy_url
+        kwargs["web_search"] = "disabled"         # anti-cheat: no provider-run web search in any mode
         super().__init__(*args, **kwargs)
 
     def _resolve_auth_json_path(self) -> Path | None:
@@ -49,6 +50,7 @@ class CodexChatGPTThink(Codex):
         config = super()._build_effective_config(None)
         config.pop("openai_base_url", None)
         config["model_provider"] = "chatgpt_think"
+        config["web_search"] = "disabled"
         config.setdefault("model_providers", {})["chatgpt_think"] = {
             "name": "ChatGPT subscription via the think proxy",
             "base_url": f"{_think_url(self._think_proxy_url)}/backend-api/codex",

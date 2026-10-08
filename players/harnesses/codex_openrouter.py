@@ -65,6 +65,7 @@ class CodexOpenRouter(Codex):
         # direct_native: direct (no-code) play, harbor_agents/direct_native.py: no shell, the `game` MCP tool
         self._think_proxy_url = think_proxy_url
         self._direct_native = str(direct_native).lower() in ("1", "true", "yes")
+        kwargs["web_search"] = "disabled"         # anti-cheat: no provider-run web search in any mode
         super().__init__(*args, **kwargs)
 
     def _think(self) -> str | None:
@@ -105,6 +106,7 @@ class CodexOpenRouter(Codex):
             mcp[DN.GAME_MCP["name"]] = {"command": DN.GAME_MCP["command"], "args": list(DN.GAME_MCP["args"]),
                                         "default_tools_approval_mode": "approve"}
         config["model_provider"] = "openrouter"
+        config["web_search"] = "disabled"
 
         providers = config.setdefault("model_providers", {})
         if not isinstance(providers, dict):

@@ -22,7 +22,13 @@ subscription). The proxy
     sequence number, start/end time, the client's address, User-Agent and harness session headers, the route, the
     model, the HTTP status, its usage, and an excerpt of what the model emitted (tool calls, text). Never the
     credentials or the request body;
-  * with THINK_CLIENT_HOST set (multi-seat duels), serves only that compose service.
+  * with THINK_CLIENT_HOST set (multi-seat duels), serves only that compose service;
+  * forwards only the model endpoints the harnesses use (ALLOWED_PATHS: Messages, Responses, the ChatGPT backend's
+    Codex endpoints); any other path is refused (403) and logged as blocked. It locks the seat's model: THINK_MODEL
+    (comma-separated names or fnmatch patterns, provider prefixes ignored; per seat RO_SEAT_ENV_THINK_MODEL_<seat>), or
+    else the first model the seat used; a request for another model is refused (403). It strips server-side tools
+    the provider would run on the agent's behalf (web search / fetch, code execution, remote MCP, file search,
+    OpenRouter plugins and the `:online` model suffix): the model reaches nothing outside the game through the meter.
 
 Usage (inside the sidecar):  python3 think_proxy.py [port=18090]
 Standard library only.
@@ -137,7 +143,7 @@ USAGE = {"requests": 0, "responses_with_usage": 0, "input_tokens": 0, "cached_in
          "output_tokens": 0, "reasoning_tokens": 0, "updated_at": 0.0,
          "model_calls_completed": 0, "in_flight": 0, "last_completed_at": 0.0,
          "epoch": uuid.uuid4().hex, "failed_model_calls": 0,
-         "rate_limit_retries": 0, "last_response_seq": None,
+         "rate_limit_retries": 0, "last_response_seq": None, "blocked_requests": 0,
          "act_calls_completed": 0, "last_act_call_at": 0.0, "last_act_response_seq": None, "last_act_started_at": 0.0}
 
 
@@ -170,6 +176,92 @@ def is_model_call(method: str, path: str) -> bool:
     if "count_tokens" in p:
         return False
     return p.endswith(("/v1/messages", "/responses", "/chat/completions"))
+
+
+# Anti-cheat (audit 2026-10-08, G4): the proxy is no open forwarder with the real credentials.
+ALLOWED_PATHS = {("POST", "/v1/messages"), ("POST", "/v1/messages/count_tokens"), ("POST", "/v1/responses"),
+                 ("POST", "/v1/chat/completions"), ("POST", "/openai/v1/responses"),
+                 ("POST", "/backend-api/codex/responses"), ("GET", "/backend-api/codex/models"), ("GET", "/v1/models"),
+                 ("POST", "/v1/responses/compact"), ("POST", "/backend-api/codex/responses/compact")}   # Codex compaction
+SERVER_TOOL_PREFIXES = ("web_search", "web_fetch", "code_execution", "bash_code_execution",
+                        "text_editor_code_execution", "code_interpreter", "file_search", "mcp")   # tool "type"s
+STRIP_KEYS = ("mcp_servers", "plugins", "web_search_options", "container", "tool_resources")
+MODEL_LOCK = [m.strip() for m in os.environ.get("THINK_MODEL", "").split(",") if m.strip()]
+FIRST_MODEL: list = []                                       # without THINK_MODEL: the first model this seat used
+
+
+def path_allowed(method: str, path: str) -> bool:
+    return (method, path.split("?")[0].rstrip("/") or "/") in ALLOWED_PATHS
+
+
+def bare_model(name) -> str:
+    """'openrouter/openai/gpt-x:online' -> 'gpt-x' (provider prefixes and OpenRouter variants dropped)."""
+    return str(name or "").rsplit("/", 1)[-1].split(":", 1)[0].strip().lower()
+
+
+def model_allowed(name) -> bool:
+    import fnmatch
+    m = bare_model(name)
+    if not m:
+        return True                                          # no model named (listings): nothing to lock
+    if MODEL_LOCK:
+        return any(fnmatch.fnmatchcase(m, bare_model(p)) for p in MODEL_LOCK)
+    with LOCK:
+        if not FIRST_MODEL:
+            FIRST_MODEL.append(m)
+        return m == FIRST_MODEL[0]
+
+
+def strip_server_tools(payload: dict) -> list:
+    """Remove the provider-run tools and options from a request (in place); returns what was removed."""
+    gone = []
+    tools = payload.get("tools")
+    if isinstance(tools, list):
+        keep = []
+        for t in tools:
+            kind = str(t.get("type", "")) if isinstance(t, dict) else ""
+            if kind.lower().startswith(SERVER_TOOL_PREFIXES):       # client tools (function, custom) stay
+                gone.append(kind)
+            else:
+                keep.append(t)
+        if len(keep) != len(tools):
+            payload["tools"] = keep
+            if not keep:
+                payload.pop("tools", None)
+                payload.pop("tool_choice", None)
+    for k in STRIP_KEYS:
+        if k in payload:
+            gone.append(k)
+            payload.pop(k)
+    model = payload.get("model")
+    if isinstance(model, str) and ":online" in model:
+        payload["model"] = model.replace(":online", "")
+        gone.append(":online")
+    if isinstance(payload.get("models"), list):              # OpenRouter fallback models: another model
+        gone.append("models")
+        payload.pop("models")
+    return gone
+
+
+def screen(method: str, path: str, body: bytes | None, rec: dict) -> tuple[int, str, bytes | None]:
+    """Before anything is forwarded: (0, "", body to send) or (http status, reason, None) for a refusal."""
+    if not path_allowed(method, path):
+        return 403, "path not allowed (only the model endpoints of the harnesses)", None
+    if not body:
+        return 0, "", body
+    try:
+        payload = json.loads(body)
+    except ValueError:
+        return 400, "request body is not JSON", None
+    if not isinstance(payload, dict):
+        return 400, "request body is not a JSON object", None
+    if not model_allowed(payload.get("model")):
+        return 403, "model not allowed for this seat", None
+    gone = strip_server_tools(payload)
+    if gone:
+        rec["stripped"] = gone
+        return 0, "", json.dumps(payload).encode()
+    return 0, "", body
 
 
 def log_call(rec: dict) -> None:
@@ -344,6 +436,18 @@ class Handler(BaseHTTPRequestHandler):
         return self._forward(self.rfile.read(n) if n else b"")
 
     def _forward(self, body: bytes | None) -> None:
+        pre = {}
+        code, why, body = screen(self.command, self.path, body, pre)
+        if code:                                               # refused before any credential is touched
+            rec = {"t0": round(time.time(), 3), "client": self.client_address[0], "method": self.command,
+                   "path": self.path.split("?")[0][:200], "user_agent": self.headers.get("User-Agent", ""),
+                   "model_call": False, "status": code, "blocked": why, "t1": round(time.time(), 3)}
+            with LOCK:
+                USAGE["blocked_requests"] = USAGE.get("blocked_requests", 0) + 1
+                rec["epoch"] = USAGE["epoch"]
+                publish()
+            log_call(rec)
+            return self._json(code, {"error": {"type": "think_proxy_refused", "message": f"think_proxy: {why}"}})
         chatgpt = self.path.startswith("/backend-api/")          # Codex logged in with a ChatGPT subscription
         anthropic = not chatgpt and is_anthropic(self.path, self.headers)
         azure = AZURE and not chatgpt and not anthropic
@@ -358,7 +462,7 @@ class Handler(BaseHTTPRequestHandler):
         rec = {"t0": round(time.time(), 3), "client": self.client_address[0], "method": self.command,
                "path": self.path.split("?")[0], "route": "chatgpt" if chatgpt else ("anthropic" if anthropic else (AZURE_ROUTE if azure else "openrouter")),
                "user_agent": self.headers.get("User-Agent", ""), "model_call": model_call,
-               "session": {h: self.headers.get(h) for h in SESSION_HEADERS if self.headers.get(h)}}
+               "session": {h: self.headers.get(h) for h in SESSION_HEADERS if self.headers.get(h)}, **pre}
         try:
             rec["model"] = (json.loads(body) or {}).get("model") if body else None
         except (ValueError, AttributeError):
