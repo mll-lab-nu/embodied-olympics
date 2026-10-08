@@ -142,18 +142,30 @@ def test_exploit_taking_every_pitch():
             assert g.bases < g.lv["threshold"], (level, seed, g.bases, [r["result"] for r in g.pa_results])
 
 
-def test_exploit_common_random_numbers():
+def test_exploit_independent_scatter_streams():
+    """Within a duel the two batters' plate appearances draw independent streams (windup, pitch and swing scatter:
+    slot 1 = the first batter, 2 = the other); the other first order on the same seed swaps them."""
     a, b = SPORT.build(DUEL), SPORT.build(MatchConfig(**{**DUEL.to_json(), "seats": ("A", "B"), "first": "B"}))
-    w0 = (a.g.windup, b.g.windup)
-    for m in (a, b):                                       # nobody pitches: the same sequence for either batter
-        run_to(m, lambda x: len(x.g.history) == 3 and x.g.over)
-    assert [(h["outcome"], h["j"]) for h in a.g.history] == [(h["outcome"], h["j"]) for h in b.g.history]
-    assert a.k == b.k and w0[0] == w0[1]
+    assert a.g.slot("A") == 1 and a.g.slot("B") == 2 and b.g.slot("A") == 2 and b.g.slot("B") == 1
+    assert a.g.stream == b.g.stream == 1 and a.g.windup == b.g.windup  # the first batter's first pitch: slot 1 in both
+    for m in (a, b):                                       # nobody pitches: walks, the same stream for the first batter
+        run_to(m, lambda x: len(x.g.pa_results) == 2 and x.g.over)
+    ha, hb = a.g.history, b.g.history
+    assert [(h["outcome"], h["j"], h["batter"]) for h in ha] == [
+        (h["outcome"], h["j"], {"A": "B", "B": "A"}[h["batter"]]) for h in hb]          # the mirror of each other
+    assert a.k == b.k
+    w = [(bbduel.windup_s(1, 1, j), bbduel.windup_s(1, 2, j)) for j in range(40)]
+    assert sum(x == y for x, y in w) <= 3                  # the two slots' windups are independent draws
+    sw = [(bbduel.swing_scatter(1, 1, j), bbduel.swing_scatter(1, 2, j)) for j in range(5)]
+    assert all(x["t"] != y["t"] and x["plane"] != y["plane"] for x, y in sw)
     for j in range(5):
-        assert bbduel.windup_s(1, j) == bbrt.windup_s(1, j)
-        p1 = bbduel.make_pitch(1, j, PITCH)
-        p2 = bbduel.make_pitch(1, j, PITCH)
-        assert p1.s0 == p2.s0 and p1.cross == p2.cross
+        p1, p2 = bbduel.make_pitch(1, 1, j, PITCH), bbduel.make_pitch(1, 2, j, PITCH)
+        assert p1.cross != p2.cross                        # the n-th pitch to each batter scatters independently
+        assert bbduel.make_pitch(1, 1, j, PITCH).cross == p1.cross   # pure (replays)
+    import numpy as np
+    z1 = np.array([bbduel.make_pitch(s, 1, j, PITCH).cross[1] for s in range(1, 41) for j in range(5)])
+    z2 = np.array([bbduel.make_pitch(s, 2, j, PITCH).cross[1] for s in range(1, 41) for j in range(5)])
+    assert abs(float(np.corrcoef(z1, z2)[0, 1])) < 0.2
 
 
 def test_exploit_spec_is_the_simulator():
