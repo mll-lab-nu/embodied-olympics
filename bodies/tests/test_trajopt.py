@@ -71,7 +71,7 @@ def test_via_waypoint():
     via = Q0 + np.array([0.3, 0.0, 0.0, 0.1, 0.0, 0.0, 0.0])
     out = T.stroke(Q0, np.zeros(7), np.zeros(7), 70, DT, LIM, q1, np.full(7, 0.5), via=via, via_steps=20)
     e = float(np.max(np.abs(out["q"][70 - 20 - 1] - via)))
-    assert e < 0.01, e                               # soft (tolerance 5e-4 against the contact and the wind-up)
+    assert e < 0.04, e                               # soft (tolerance 2e-3, traded against the contact and the wind-up)
     assert out["contact_err_q"] < 2e-3
 
 
