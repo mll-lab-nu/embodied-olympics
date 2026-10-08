@@ -23,7 +23,10 @@ the other half's n-th pitch (as pitcher or batter) knew its own coming deviation
 `duel-2` the draws are keyed by (seed, kind, slot, j): j = the batter's pitch number, slot 1 when the first batter
 bats, 2 when the other one does, so within a game the two streams are independent, and the pair of games with the
 first batter swapped swaps them (over the pair both players meet the same draws). The batting format is unchanged.
-Exploit probe and fairness: `docs/benchmarks/rng-duels-20261008.md`.
+Exploit probe and fairness: `docs/benchmarks/rng-duels-20261008.md` (a scripted player that aims against the other
+half's n-th deviation hits its pitch target to 0.005 cm under duel-1 and misses by 5.3 cm instead of 3.8 cm under
+duel-2). Fairness under duel-2 (`rival` on both seats, seeds 1-20 x both first batters, N = 40): first batter
+-5.0 pp (95% CI +-15.4), seat A 0.0 pp (+-15.5): pass (WARN: wider than +-5 pp, as every realtime sport at N = 40).
 
 | File | Part of contract ② | What it is |
 |---|---|---|
