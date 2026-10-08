@@ -17,7 +17,7 @@ from .episode import Episode
 from .observe import CameraWorker, filter_fields, players_scene
 from .outcome import decide
 from .service import own_hook, public_spec
-from .sport import FINISHED, UNIT_OVER, Refused
+from .sport import FINISHED, UNIT_OVER, Refused, parse_action
 
 MAX_REFUSED = 50                # local play: a player whose actions keep being refused fails the match run
 
@@ -105,7 +105,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                                   "clock_left_s": clocks[seat]})
             body = players[seat].act(v)
             try:
-                cmd = layer.parse(seat, body, m, {"clock_left_s": dict(clocks)})
+                cmd = parse_action(layer, seat, body, m, {"clock_left_s": dict(clocks)})
             except Refused:                     # an invalid request is refused (HTTP 400 in a real match), not a crash
                 refused[seat] = refused.get(seat, 0) + 1
                 if refused[seat] > MAX_REFUSED:
@@ -136,7 +136,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     if body is None:
                         continue
                     try:
-                        cmd = layer.parse(seat, body, m, {})
+                        cmd = parse_action(layer, seat, body, m, {})
                     except Refused:             # refused as in a real match (HTTP 400): the world goes on
                         refused[seat] = refused.get(seat, 0) + 1
                         continue

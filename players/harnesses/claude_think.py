@@ -25,6 +25,12 @@ def _think_url(override: str | None = None) -> str | None:
     return url or None
 
 
+def with_web_tools_off(disallowed: str | None) -> str:
+    """The --disallowedTools list with WebSearch and WebFetch added (kept once)."""
+    names = [t.strip() for t in str(disallowed or "").replace(" ", ",").split(",") if t.strip()]
+    return ",".join(names + [t for t in ("WebSearch", "WebFetch") if t not in names])
+
+
 class ClaudeThink(ClaudeCode):
     def __init__(self, *args, think_proxy_url: str | None = None, direct_native: bool | str = False, **kwargs):
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
@@ -35,6 +41,8 @@ class ClaudeThink(ClaudeCode):
         if self._direct_native:
             from players.harnesses import direct_native as DN
             kwargs.update(permission_mode="dontAsk", allowed_tools=DN.CLAUDE_ALLOWED, disallowed_tools=DN.CLAUDE_DISALLOWED)
+        else:                                     # program play too: no provider-run web tools (anti-cheat G4)
+            kwargs["disallowed_tools"] = with_web_tools_off(kwargs.get("disallowed_tools"))
         super().__init__(*args, **kwargs)
         if self._direct_native:
             from harbor.models.task.config import MCPServerConfig

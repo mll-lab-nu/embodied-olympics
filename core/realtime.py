@@ -22,13 +22,14 @@ from __future__ import annotations
 
 import base64
 import json
+import math
 import os
 import time
 
 import numpy as np
 
 from .service import Service
-from .sport import FINISHED, UNIT_OVER, Refused
+from .sport import FINISHED, UNIT_OVER, Refused, parse_action
 
 
 def query_of(body) -> dict | None:
@@ -58,8 +59,8 @@ class RealtimeService(Service):
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
         for st in self.seats.values():
-            st.stats.update(attempts=0, applied=0, refused=0, dropped=0, observations=0, plan_s=[], act_s=[],
-                            obs_age_s=[])
+            st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
+                            act_s=[], obs_age_s=[])
 
     def routes(self, post):
         if post:
@@ -133,7 +134,12 @@ class RealtimeService(Service):
 
     def act(self, seat, body):
         st = self.seats[seat]
-        cmd = self.layer.parse(seat, body, self.m, {})
+        try:
+            cmd = parse_action(self.layer, seat, body, self.m, {})
+        except Refused as exc:                  # a malformed action: the player's own error, never a failure
+            with self.cond:
+                self.refused_invalid(seat, exc)
+            raise
         entity = str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""
         arrived = time.monotonic()
         lock = st.act_lock(entity)
@@ -179,7 +185,7 @@ class RealtimeService(Service):
                     out["observation"] = self.reply_images(seat, item["images"])
                 except Exception as exc:  # noqa: BLE001
                     self.failure("act_images", exc)
-                    return 500, {**out, "error": "technical failure", "detail": repr(exc)[:200]}
+                    return 500, {**out, "error": "technical failure"}
             return 200, out
         finally:
             lock.release()
@@ -224,8 +230,8 @@ class RealtimeService(Service):
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:
-                now = self.state(seat, query)
-                job, meta = self.camera_job(seat, query)
+                now, (job, meta) = self.query_guard(seat, query, lambda: (self.state(seat, query),
+                                                                          self.camera_job(seat, query)))
                 st.count("observations")
                 obs_id = st.stats["observations"]
             meta = dict(meta)
@@ -244,7 +250,10 @@ class RealtimeService(Service):
             st.view_lock.release()
 
     def wait(self, seat, body):
-        d = float(body.get("dt", 0))
+        try:
+            d = float(body.get("dt", 0))
+        except (TypeError, ValueError, OverflowError):
+            d = math.nan
         if not np.isfinite(d) or not 0 < d <= 1:
             return 400, {"error": "dt must be 0..1 game seconds"}
         with self.cond:
