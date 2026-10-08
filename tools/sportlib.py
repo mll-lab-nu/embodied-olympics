@@ -10,6 +10,10 @@ what the golden replay and the checks run:
                        simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
   <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
                        real robot's joint limits and their enforcement, bodies/limits.py)
+  <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
+                       robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
+                       (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
+                       configuration.json (the assembled configuration's id and hash, bodies/assembly.py)
 
 A sport whose presentation.toml declares `players` (its players' images use the presentation scene, renderer rule 6)
 also gets <sim>/sport/presentation/ (the declaration and, under assets/, its models' files with the declared meshes,
@@ -27,6 +31,7 @@ REPO = Path(__file__).resolve().parents[1]
 SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation"}   # presentation/: spectator renders only
+BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
 WRAPPER_FILES = ("plugin.py", "grade.py", "sport.toml")
 
 
@@ -109,6 +114,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
         bundle_presentation(sport, out)
     if (d.get("arm") or {}).get("body"):
         copy_arm_limits(d["arm"]["body"], out / "bodies")
+    if d.get("body"):
+        copy_body(d["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out
@@ -121,3 +128,47 @@ def copy_arm_limits(body: str, dst: Path) -> Path:
     shutil.copy2(src / "limits.py", dst / "limits.py")
     shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
     return dst
+
+
+def copy_body(spec: dict, dst: Path) -> Path:
+    """A robot of the robot library as a sport's simulator needs it (sport.toml [body]: name, hand, other_hand, arm,
+    controllers; bodies/README.md), and configuration.json: the assembled configuration (bodies/assembly.py)."""
+    src = REPO / "bodies"
+    name = spec["name"]
+    dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
+    for f in ("__init__.py", "limits.py", "servo.py", "sources.py", "assembly.py"):
+        shutil.copy2(src / f, dst / f)
+    shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
+    shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [
+        x for x in items if x in BODY_NOT_IN_SIM or x.endswith(".pyc")])
+    ctl = list(spec.get("controllers", []))
+    if ctl:
+        (dst / "control").mkdir(exist_ok=True)
+        shutil.copy2(src / "control" / "__init__.py", dst / "control" / "__init__.py")
+        for c in ctl:
+            shutil.copy2(src / "control" / f"{c}.py", dst / "control" / f"{c}.py")
+    asm = _assembly()
+    cfg = asm.assemble(name, spec.get("hand"), spec.get("other_hand"), ctl, spec.get("arm", "right"), root=dst)
+    cfg.write(dst / asm.FILE_NAME)
+    return dst
+
+
+def configuration_id(d: dict) -> str | None:
+    """The assembled configuration's id of a sport declaring [body] (task.toml metadata), else None."""
+    b = d.get("body")
+    if not b:
+        return None
+    return _assembly().assemble(b["name"], b.get("hand"), b.get("other_hand"), b.get("controllers", []),
+                        b.get("arm", "right")).id
+
+
+def _assembly():
+    """bodies/assembly.py (stdlib only), loaded by path: the tools do not import bodies/ as a package."""
+    import importlib.util
+    import sys
+    if "_ro_assembly" not in sys.modules:
+        spec = importlib.util.spec_from_file_location("_ro_assembly", REPO / "bodies" / "assembly.py")
+        mod = importlib.util.module_from_spec(spec)
+        sys.modules["_ro_assembly"] = mod
+        spec.loader.exec_module(mod)
+    return sys.modules["_ro_assembly"]

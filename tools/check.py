@@ -212,11 +212,39 @@ def contract(sport: str, R: Report):
             ok, lim = False, e
         R.add(S, "[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
               f"{arm.get('body')}: {arm.get('joints')}")
+    bd = d.get("body")
+    if bd is not None:                  # a robot of the robot library (bodies/README.md)
+        R.add(S, "[body] a library robot, its attachments and control libraries exist; a test-use robot is not "
+                 "published", *body_problems(bd, d))
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
         [generate.task_id(d, t) for t in tk])
     return R.ok()
+
+
+def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
+    """sport.toml [body] against bodies/: name in the library (bodies/__init__.py BODIES), hand / other_hand in
+    bodies/hands/hands.toml, controllers in bodies/control/, and a robot whose body.toml says status = "test-use" only
+    in sports with publish = false."""
+    root = sportlib.REPO / "bodies"
+    tree = ast.parse((root / "__init__.py").read_text())
+    reg = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                and any(getattr(t, "id", "") == "BODIES" for t in n.targets)), ())
+    bad = []
+    name = bd.get("name")
+    if name not in reg:
+        bad.append(f"{name!r} not in the library {list(reg)}")
+    hands = tomllib.loads((root / "hands" / "hands.toml").read_text())
+    bad += [f"{k} {bd[k]!r} not in bodies/hands/hands.toml" for k in ("hand", "other_hand") if bd.get(k)
+            and bd[k] not in hands]
+    bad += [f"controller {c!r}: no bodies/control/{c}.py" for c in bd.get("controllers", [])
+            if not (root / "control" / f"{c}.py").exists()]
+    if name in reg:
+        status = tomllib.loads((root / name / "body.toml").read_text())["body"].get("status", "library")
+        if status == "test-use" and d["sport"].get("publish", False):
+            bad.append(f"{name} is for test use only (body.toml status; its licence is not cleared): publish = false")
+    return not bad, "; ".join(bad) or f"{name} + {bd.get('hand')} + {bd.get('controllers', [])}"
 
 
 # ------------------------------------------------------------------------------------------------ docker helpers

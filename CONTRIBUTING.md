@@ -13,6 +13,7 @@ every boundary has a machine check:
 | open a season | `seasons/<name>.toml` | all code | version freeze |
 | add a viewer or a report | `tools/` | anything that affects a match | runs on existing records |
 | change match rules (protocol, formats, validity) | `core/` in its own PR, with a version bump | the sports | every sport's golden replay |
+| add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python -m bodies.conformance <robot>`, `ci_checks/check-robot-limits.py` |
 
 A pull request touches **one** part (`ci_checks/check-pr-scope.sh`, run with `RO_PR_BASE=<target>`); documentation
 may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docker (the simulators run in their images).
@@ -84,6 +85,25 @@ matrix (JSON) the site uses.
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.
+
+## Add or change a robot (the robot library, `bodies/`)
+
+Robots are a shared resource library, not a fifth part: `bodies/README.md` (机器人资源库) has the three concepts (the
+robot's base model with its real limits; optional control libraries; modes declared by the sport), how a sport uses a
+robot and an attachment (`sport.toml [body]`, or `[arm] body` for the limits-only arms), and the admission rules:
+
+1. Source and licence: the model and meshes are redistributable (a licence file in the robot's directory, a line in
+   `NOTICE`); `tools/make_model.py` records where they come from and every change; fine meshes stay out of git. A robot
+   whose licence is not cleared is `status = "test-use"` and may not be used by a published sport.
+2. Real limits with sources (binding, 2026-10-08): every limit in `body.toml` has a source in `[limits.<group>.source]`
+   (the SDK / controller value over the URDF's; an unpublished value is `ESTIMATE:` with its method, or `NOT
+   PUBLISHED:` with the reason it is not limited). Change a number: bump the robot's `revision`.
+3. One limit / servo path: the robot's servo is built in `bodies/servo.py`; nothing else writes its actuators, and a
+   sport drives it through its rig. `ci_checks/check-robot-limits.py` fails a sport that bypasses or loosens it.
+4. Conformance: `python -m bodies.conformance <robot>` passes in a sport image (limits declared, servo reaches
+   targets, limits enforced, appearance meshes, deterministic replay, the assembled configuration's hash).
+
+A sport that adopts a new robot revision re-records its goldens in its own PR.
 
 ## Add a player
 

@@ -23,3 +23,28 @@ Levels of detail (renderers/presentation/lod/, lod.json; players' images, render
 same pinned files: their visual meshes decimated (quadric error metrics, renderers/presentation/lod.py), committed
 here and bundled into the simulator directories of the sports that declare them, under the same licences (the
 LICENSE.<model> files are copied with them).
+
+Robot library (bodies/, bodies/README.md): third-party robot models, each with its own licence file next to it. The
+fine meshes (meshes_fine/) are not in git: each robot's tools/make_model.py fetches or regenerates them.
+- bodies/wheeled_humanoid: the Rainbow Robotics RB-Y1 M model and meshes of MuJoCo Menagerie
+  (https://github.com/google-deepmind/mujoco_menagerie/tree/main/rainbow_robotics_rby1, commit
+  f054586a8e90465d49ee5be15335c4a0c7f57caf), Apache License 2.0 (bodies/wheeled_humanoid/LICENSE), derived by
+  Menagerie from Rainbow Robotics' RB-Y1 URDF. meshes/ and model.xml are modified
+  (bodies/wheeled_humanoid/tools/make_model.py lists every change).
+- bodies/unitree_g1: the Unitree G1 (29 DOF, rev 1.0) model and meshes of MuJoCo Menagerie
+  (https://github.com/google-deepmind/mujoco_menagerie/tree/main/unitree_g1, commit
+  f054586a8e90465d49ee5be15335c4a0c7f57caf), BSD 3-Clause License (bodies/unitree_g1/LICENSE), derived by Menagerie
+  from Unitree's g1_description. meshes/ and model.xml are modified (bodies/unitree_g1/tools/make_model.py).
+- bodies/unitree_g1/policy, bodies/unitree_h1/policy: Unitree's pretrained G1 and H1-2 walking policies
+  (deploy/pre_train/{g1,h1_2}/motion.pt, unchanged; motion.npz holds their weights as arrays, tools/export_policy.py)
+  and deploy configs of unitree_rl_gym (https://github.com/unitreerobotics/unitree_rl_gym, commit
+  276801e46c5d433564f24658bac64f254b7d2d4b), BSD 3-Clause License (policy/LICENSE.unitree_rl_gym).
+- bodies/unitree_h1: the Unitree H1-2 model and meshes of unitree_rl_gym resources/robots/h1_2 (same commit), BSD
+  3-Clause License (bodies/unitree_h1/LICENSE); meshes/ and model.xml are modified (bodies/unitree_h1/tools/make_model.py).
+- bodies/galaxea_r1pro: Galaxea's R1 Pro URDF and meshes of OpenGalaxea/GalaxeaManipSim (commit
+  abe7f5161eeaa150e6eaffdf443af5df7f23f356), Apache License 2.0, Copyright 2025 Galaxea (bodies/galaxea_r1pro/LICENSE);
+  converted to MJCF and decimated (bodies/galaxea_r1pro/tools/make_model.py).
+- bodies/tianji_marvin_pro (TEST USE ONLY): the Tianji Marvin Pro URDF and meshes of KLMmotion/marvin_pro_robotwin
+  (commit 1e30f003984ddb82d2994474b015f0933c131d94), MIT License (bodies/tianji_marvin_pro/LICENSE); converted and
+  decimated (bodies/tianji_marvin_pro/tools/make_model.py). Written confirmation from Guangdong TianJi Intelligent
+  Systems is needed before any public release that includes it.
