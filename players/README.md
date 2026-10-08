@@ -14,7 +14,7 @@ channel) and §9 (选手规则 1–4). A player knows no sport and never sees ma
 | `players.py` | loader and checker: `python3 players/players.py check` / `list` (python >= 3.11) |
 | `harnesses/` | the Harbor agent adapters: `claude_think.py` (Claude Code), `codex_openrouter.py`, `codex_azure_think.py`, `codex_chatgpt_think.py` (Codex), `direct_native.py` (no-code configuration of both native harnesses), `direct_player.py` + `direct_loop.py` + `direct_game_mcp.py` (our minimal no-code loop), `or_proxy.py` |
 | `nocode/` | the structural no-code restriction and its audit: `game_mcp.py` (the `game` MCP tool in seat images), `direct_gate.py` (the Codex gateway in front of the metering proxy), `nocode_audit.py` (the verifier's post-match audit) |
-| `metering/think_proxy.py` | the metering proxy (it speaks each harness's provider API, so it lives here; the core keeps only `think_clock.py` / `api_errors.py`) |
+| `metering/think_proxy.py` | the metering proxy (it speaks each harness's provider API, so it lives here; the core keeps only `think_clock.py` / `api_errors.py`). Anti-cheat screen (2026-10-08): only the harnesses' model endpoints are forwarded, the seat's model is locked (`THINK_MODEL_<seat>`, else the first model used), provider-run tools (web search / fetch, code execution, remote MCP, OpenRouter plugins and `:online`) are stripped; refusals are logged as `blocked` in `think_calls_<seat>.jsonl`. Tests: `python3 players/metering/test_think_proxy.py` (fake upstream) |
 
 `think_proxy.py` is a byte-identical copy of the reference sport's
 (`scripts/olympiad/tabletennis/duel/environment/sim/think_proxy.py`); a CI check keeps them identical. The
