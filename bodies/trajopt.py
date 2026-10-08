@@ -166,7 +166,7 @@ def ramp_time(v, lim: AL.ArmLimits, margin=0.95):
 
 
 def stroke(q0, v0, a0, n, dt, lim: AL.ArmLimits, q1, v1, n_follow=30, via=None, via_steps=12, lo=None, hi=None,
-           margin=0.95, ramp_pad=1.3, iters=400, tol_q=2e-4, tol_v=2e-2):
+           margin=0.95, ramp_pad=1.3, iters=400, tol_q=2e-4, tol_v=2e-2, via_tol=2e-3):
     """The striking motion (see the module text): rows for steps 1..n + n_follow. Returns plan()'s dict plus
     n_stroke (the stroke's steps from the wind-up rest; 0 = direct), scale (the share of v1 delivered: the contact
     velocity projected on v1, over |v1|^2), contact_err_q (rad). The contact position has
@@ -177,7 +177,7 @@ def stroke(q0, v0, a0, n, dt, lim: AL.ArmLimits, q1, v1, n_follow=30, via=None, 
     n_str = int(math.ceil(float(np.max(ramp_time(v1, lim, margin))) * ramp_pad / dt)) + 2
     base = [Waypoint(n, q=q1, v=v1, tol_q=tol_q, tol_v=tol_v)]
     if via is not None and n > via_steps + 2:
-        base.append(Waypoint(n - via_steps, q=np.asarray(via, float), tol_q=5e-4))
+        base.append(Waypoint(n - via_steps, q=np.asarray(via, float), tol_q=via_tol))
         n_str = max(n_str, via_steps + 6)
     if n_follow > 0:
         base.append(Waypoint(n + n_follow, v=np.zeros_like(v1), a=np.zeros_like(v1), tol_v=1e-2, tol_a=0.2))
