@@ -349,6 +349,34 @@ def test_prestart_duel_collected_before_the_window_absent_side_loses():
     assert collect_rows(svc)[0]["absent"] == ["A"]
 
 
+def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
+    """core 0.2.12: the generic check prestart_no_show (core/testkit.py) asks for the forfeit's decision at step 0,
+    not for an unfinished world. A sport whose forfeit hook ends its world (the game over, the winner set) is
+    decided the same way (the forfeit comes first in core.outcome.decide); cores 0.2.7-0.2.11 failed it."""
+    from core import testkit
+    cfg = MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    game = type(SPORT_TURN.build(cfg))
+    decl = {"formats": {"single": {"seats": ["A"]}, "duel": {"seats": ["A", "B"], "first": ["A", "B"]}},
+            "modes": {"action_levels": ["low"]}}
+    plain = testkit.t_prestart_no_show(SPORT_TURN, PLUGIN_TURN, decl)
+    phase = game.phase
+
+    def forfeit(self, seat, why):
+        self.ended = why
+        return True
+    game.forfeit = forfeit
+    game.phase = lambda self: Phase(FINISHED, reason=self.ended) if getattr(self, "ended", None) else phase(self)
+    try:
+        ended = testkit.t_prestart_no_show(SPORT_TURN, PLUGIN_TURN, decl)
+    finally:
+        del game.forfeit
+        game.phase = phase
+    for rows, finished in ((plain, False), (ended, True)):
+        assert [r["name"] for r in rows] == ["prestart_no_show:single", "prestart_no_show:duel"], rows
+        assert all(r["ok"] for r in rows), rows
+        assert all(json.loads(r["detail"])["finished"] is finished for r in rows), rows
+
+
 def test_prestart_team_side_with_a_missing_seat_loses_at_the_collect():
     sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
     svc, post = turn_service(list(sides), sides, fmt="team")

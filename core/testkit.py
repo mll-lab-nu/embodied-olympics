@@ -26,7 +26,8 @@ Tests (each one result row {name, ok, detail}):
                      same digest and decision
   prestart_no_show   every format of one or two sides: a side that never started (the core's forfeit "no_show" at
                      step 0, at the start window or at a collect before the start, core 0.2.7) replays to a loss: no
-                     winner for a single side, the other side's win in a duel
+                     winner for a single side, the other side's win in a duel, with no play (k = 0); the sport's
+                     forfeit hook may end its world (core 0.2.12: the core decides a forfeit first, whatever the phase)
 """
 from __future__ import annotations
 
@@ -460,7 +461,10 @@ def t_prestart_no_show(sport, plugin, decl):
     """core 0.2.7 (core rule 5): a side that never started loses before any play ("no_show" at step 0, when the start
     window closes or at a collect before the start). For every format of one or two sides, the episode the core then
     writes (header, the forfeit row of the first seat of the last side, end) must replay to that decision: a single
-    side's loss without a winner, or the other side's win."""
+    side's loss without a winner, or the other side's win, at step 0. Whether the world then reports itself finished
+    is the sport's own business (Match.forfeit records the decision inside the world; a sport may end it there,
+    game over, winner set): the core decides a forfeit before it looks at the phase (core.outcome.decide), and the
+    service's validity reads the end reason, not the phase (core 0.2.12)."""
     from .episode import replay
     out = []
     for fmt, f in (decl.get("formats") or {}).items():
@@ -473,9 +477,10 @@ def t_prestart_no_show(sport, plugin, decl):
                 {"ev": "forfeit", "k": 0, "seat": seat, "why": "no_show"}, {"ev": "end", "k": 0, "reason": "no_show"}]
         r = replay(sport, rows)
         want = sides[0] if len(sides) == 2 else None
-        ok = r["winner"] == want and r["decided_by"] == "forfeit:no_show" and r["k"] == 0 and not r["finished"]
-        out.append(row(f"prestart_no_show:{fmt}", ok, {"absent": seat, "winner": r["winner"],
-                                                        "decided_by": r["decided_by"], "k": r["k"]}))
+        ok = r["winner"] == want and r["decided_by"] == "forfeit:no_show" and r["k"] == 0
+        out.append(row(f"prestart_no_show:{fmt}", ok, {"absent": seat, "winner": r["winner"], "want": want,
+                                                        "decided_by": r["decided_by"], "k": r["k"],
+                                                        "finished": r["finished"]}))
     return out
 
 
