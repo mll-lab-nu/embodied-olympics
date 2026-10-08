@@ -40,6 +40,7 @@ for s in A1 A2 B1 B2; do
   p=$a; [ "${s:0:1}" = B ] && p=$b
   export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
   seat_account $s $(account $p)
+  seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
   args="$args $(seat $s $p)"
 done
 tdir=$(task_dir "$task"); task=$(basename "$tdir")

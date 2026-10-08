@@ -50,6 +50,7 @@ for s in A B C D E F; do
   else
     p=nop
   fi
+  seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
   args="$args $(seat $s $p)"
   i=$((i + 1))
 done

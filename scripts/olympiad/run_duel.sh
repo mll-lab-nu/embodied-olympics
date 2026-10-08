@@ -63,6 +63,7 @@ seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
 }
 route() { case $1 in astra) echo azure;; sol) echo azure_sol;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls
 export THINK_OPENAI_ROUTE_A=$(route $a) THINK_OPENAI_ROUTE_B=$(route $b)
+seat_model A $a; seat_model B $b     # each seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
 # sol: the second Azure resource's credentials go to its seat only (AZURE_SOL_<VAR>_<seat>; never exported unsuffixed)
 sol_seat() {
   local f=${SOL_ENV_FILE:-.env.sol} v vals=()

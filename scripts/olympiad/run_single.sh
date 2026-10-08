@@ -34,6 +34,7 @@ HARBOR=${HARBOR:-harbor}
 export RCB_LEVEL=$level RCB_SEED=$seed
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 sport=${name%%-*}
+seat_model A $agent     # the seat's model lock THINK_MODEL_A (players.toml; v02_run.sh)
 task=$(task_dir "$task")
 [ -d "$task" ] || { echo "no task $task" >&2; exit 2; }
 job=$tag-$sport-$agent-L$level${slowdown:+-x$slowdown}-s$seed-$(date -u +%Y%m%dT%H%M%SZ)
