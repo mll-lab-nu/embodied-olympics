@@ -46,7 +46,7 @@ from bodies.unitree_g1 import body as G1B  # noqa: E402  (the G1's joint names a
 
 import run_policy as RP  # noqa: E402
 
-REVISION = "athletics-3"
+REVISION = "athletics-4"
 BODY = load_body("unitree_g1")
 CONTROL_DT = float(BODY.dt)                    # 10 ms: one control step (one command boundary)
 SUB = int(BODY.substeps)                       # 10 physics steps of 1 ms
@@ -300,6 +300,8 @@ class Runner:
         self.runp = RP.RunPolicy()                  # the high level's run (None: not running)
         self.run_cmd = None
         self.run_rejected = 0
+        self.takeover = []                          # high level: the groups the player's own plan drives (run: not)
+        self.last_plan = {"run": -10 ** 9, "player": -10 ** 9}   # the arbiter's plan interval, per source
 
     def target(self):
         return self.arb.target()
@@ -393,6 +395,8 @@ class World:
             r.runp.reset()
             r.run_cmd = None
             r.run_rejected = 0
+            r.takeover = []
+            r.last_plan = {"run": -10 ** 9, "player": -10 ** 9}
             r.st = dict(status="marks", time=None, reason=None, down_since=None, set_xy=None, start_move=None,
                         knocked=[], cleared=0, progress=0.0, front=None, finish_k=None)
         d.time = 0.0
@@ -450,10 +454,21 @@ class World:
         if t == "withdraw":
             return {"withdrawn": self.withdraw(side)}
         if t == "plan":
-            why = r.arb.plan(d, cmd["groups"], cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
-            return {"rejected": why} if why else {"rows": len(cmd["q"])}
+            args = (cmd["groups"], cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
+            if self.level != "high":
+                why = r.arb.plan(d, *args)
+                return {"rejected": why} if why else {"rows": len(cmd["q"])}
+            why = self._plan_as(r, "player", *args)       # high: the player takes these groups from the run
+            if why:
+                return {"rejected": why}
+            r.takeover = [g for g in GROUPS if g in r.takeover or g in cmd["groups"]]
+            self.event("takeover", side=side, groups=list(cmd["groups"]), rows=len(cmd["q"]))
+            return {"rows": len(cmd["q"]), "player_groups": list(r.takeover)}
         if t == "run":
             r.run_cmd = RP.clip_cmd(cmd["vx"], cmd["vy"], cmd["wz"])
+            if r.takeover:                                # a run hands every taken group back to the running policy
+                self.event("handback", side=side, groups=list(r.takeover), why="run")
+                r.takeover = []
             return {"run": [round(float(v), 4) for v in r.run_cmd]}
         raise ValueError(t)
 
@@ -489,16 +504,34 @@ class World:
         self.k += 1
         self._referee()
 
+    def _plan_as(self, r, who, groups, Q, QD=None, TAU=None, kp=None, kd=None):
+        """The arbiter's plan for one source at the high level (the running policy or the player): each source keeps
+        its own plan interval (the arbiter's min_plan_interval_steps), so the run's plans do not block the player's."""
+        a = r.arb
+        a.last_plan_step = r.last_plan[who]
+        why = a.plan(self.d, groups, Q, QD, TAU, kp, kd)
+        r.last_plan[who] = a.last_plan_step
+        return why
+
     def _run_step(self, r):
-        """The high level's run: one policy step from the robot's sensors, its targets as a two-row plan."""
+        """The high level's run: one policy step from the robot's sensors, its targets as a two-row plan for the
+        groups the player has not taken (a taken group comes back when the player's plan has run out)."""
         d, a = self.d, r.arb
+        back = [g for g in r.takeover if g not in a.plans or a.plans[g]["i"] >= len(a.plans[g]["Q"])]
+        if back:
+            r.takeover = [g for g in r.takeover if g not in back]
+            self.event("handback", side=r.side, groups=back, why="plan done")
         sd = d.sensordata
         quat = sd[r.s["orientation_pelvis"]:r.s["orientation_pelvis"] + 4]
         gyro = sd[r.s["gyro_pelvis"]:r.s["gyro_pelvis"] + 3]
         tgt = r.runp.step(quat, gyro, d.qpos[r.jq], d.qvel[r.jv], r.run_cmd)
-        rows = RP.plan_rows(tgt, a.target(), a.lo, a.hi, a.speed * CONTROL_DT * 0.999)
-        why = a.plan(d, ["legs", "waist", "arms"], np.array(rows), kp=np.minimum(RP.KP, a.kp_max),
-                     kd=np.minimum(RP.KD, a.kd_max))
+        free = [g for g in GROUPS if g not in r.takeover]
+        if not free:
+            return
+        ix = np.concatenate([GROUPS[g] for g in free])
+        rows = np.array(RP.plan_rows(tgt, a.target(), a.lo, a.hi, a.speed * CONTROL_DT * 0.999))[:, ix]
+        why = self._plan_as(r, "run", free, rows, kp=np.minimum(RP.KP, a.kp_max)[ix],
+                            kd=np.minimum(RP.KD, a.kd_max)[ix])
         if why:
             r.run_rejected += 1
 
@@ -696,6 +729,8 @@ class World:
             out["plans"] = plans
         if self.level == "high":
             out["run_command"] = None if r.run_cmd is None else [round(float(v), 4) for v in r.runp.cmd]
+            out["control"] = {g: "player" if g in r.takeover else "run" if r.run_cmd is not None else "stand"
+                              for g in GROUPS}
         return out
 
     def state_sha(self) -> str:
@@ -708,7 +743,7 @@ class World:
             a = r.arb
             mem.append([a.q_a, a.q_b, a.kp, a.kd, a.ff, a.cmd, a.cmd_req, r.rig.policy.state(), a.owner, a.step_i,
                         a.k_walk, {g: P["i"] for g, P in a.plans.items()}, a.act.tau, a.settle, a.ho,
-                        r.runp.memory(), r.run_cmd, r.run_rejected])
+                        r.runp.memory(), r.run_cmd, r.run_rejected, r.takeover, r.last_plan])
         h.update(json.dumps([self.k, self.race, self.results, [r.st for r in self.runners.values()],
                              [r.side for r in self.runners.values()], mem], sort_keys=True, default=_jd).encode())
         return h.hexdigest()

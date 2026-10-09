@@ -8,9 +8,12 @@ arbiter (bodies/control/arbiter.py). Two action levels (§6.3; sport.toml [modes
         no walking policy: the gait, the start, steering and the hurdles are the player's own skill
   high  Agent as Athlete (100 m): {"type": "run", "vx", "vy", "wz"}: the platform's running policy (run_policy.py);
         the player sees, reacts to the gun, chooses the speed (above about 4 m/s the robot falls) and keeps its
-        lane. The 110 m hurdles has no high level yet (no hurdle skill: README)
-Both: {"type": "withdraw"}. The world's commands (Match.apply, the log) are plan / run / withdraw; each level's layer
-admits only its own (the high level's `run` is the robot's own walking command, as soccer's walk).
+        lane. Mixed: the player may also send its own `plan` (the low level's command, the same checks) for any
+        joint groups at any time (a start posture, a hurdle step): those groups leave the running policy until the
+        plan's rows run out or the next `run`, then the policy drives them again. The 110 m hurdles has no high
+        level yet (no reference hurdle clearance: README)
+Both: {"type": "withdraw"}. The world's commands (Match.apply, the log) are plan / run / withdraw; the low level's
+layer admits plan / withdraw (no run: the gait is the player's), the high level's run / plan / withdraw.
 
 The four groups of contract ②:
   world        AthleticsMatch.step() = World.advance() (one 10 ms control step); state_digest() = World.state_sha()
@@ -92,7 +95,8 @@ SCHEMA_LOW = {
     },
     "withdraw": {},
 }
-SCHEMA_HIGH = {**RUN_CONTRACT.request_schema(), "withdraw": {}}   # the skill API's request = the high level's act
+SCHEMA_RUN = {**RUN_CONTRACT.request_schema(), "withdraw": {}}    # the skill API's request = the high level's act
+SCHEMA_HIGH = {**SCHEMA_RUN, "plan": SCHEMA_LOW["plan"]}           # + the player's own plans (taking groups over)
 
 
 def _num(name, x):
@@ -112,7 +116,8 @@ def validate_plan(body) -> dict:
             raise Refused("withdraw takes no fields")
         return {"type": "withdraw"}
     if kind != "plan":
-        raise Refused(f"unknown action type {kind!r}; one of ['plan', 'withdraw'] (low level)")
+        raise Refused(f"unknown action type {kind!r}; one of ['plan', 'withdraw'] (low level: no run, the gait is "
+                      "yours)")
     extra = sorted(set(body) - {"type", "groups", "q", "qd", "tau", "kp", "kd", "entity"})
     if extra:
         raise Refused(f"unknown field(s) {extra} for plan")
@@ -369,7 +374,8 @@ class PlanLayer(LowLayer):
 
 class RunLayer(LowLayer):
     """High level (Agent as Athlete): the skill API's `run` (skill_api.py), executed by the platform's running policy
-    in the world (run_policy.py; the world applies and logs the command, as soccer's walk)."""
+    in the world (run_policy.py; the world applies and logs the command, as soccer's walk), and the player's own
+    `plan` for any joint groups (validate_plan: the low level's checks), which takes them over from the run."""
     level = "high"
 
     def __init__(self):
@@ -379,7 +385,9 @@ class RunLayer(LowLayer):
     def _parse(seat, body, match, ctx):
         if match.event != "100m":
             raise Refused("the high level has no hurdle skill: the 110 m hurdles is offered at the low level only")
-        return check_command(SCHEMA_HIGH, body)
+        if isinstance(body, dict) and body.get("type") == "plan":
+            return validate_plan(body)                 # the player's own plan: the low level's checks
+        return check_command(SCHEMA_RUN, body)
 
     def schema(self, match, seat):
         return SCHEMA_HIGH
@@ -429,10 +437,28 @@ class Athletics:
                        "mount": "the G1's head camera (head_left: 8 cm ahead of and 39 cm above torso_link, 2.5 cm to "
                                 "the left), fixed to the torso (after the waist joints)"},
         }
+        plan_info = {
+            "row_dt_s": float(LL["row_dt_s"]), "max_rows": MAX_ROWS,
+            "law": "every 1 ms: tau = kp (q_row - q) + kd (qd_row - qd) + tau_row through the motor curves; each "
+                   "row held for its 10 ms step; the last row held when the rows run out",
+            "checks": "rows within the joint ranges (HTTP 400 otherwise); row to row and from the group's current "
+                      "target (robot.q_target) within speed limit x 10 ms (else the plan is rejected at its "
+                      "effect step: logged, nothing changes)",
+            "default_kp": r4(np.r_[LIM["walk_kp"], LIM["servo_kp"][12:]]),
+            "default_kd": r4(np.r_[LIM["walk_kd"], LIM["servo_kd"][12:]]),
+            "kp_max": r4(LIM["kp_max"]), "kd_max": r4(LIM["kd_max"]),
+            "gravity": "a group that is not planned holds its target with gravity compensation; a planned group "
+                       "gets none (send tau)"}
+        plan_act = ('{"type": "plan", "groups": ["legs", "waist", "arms"] (any of them, in order), "q": [[...], '
+                    '...] (rows of joint targets, 10 ms each), "qd", "tau" (optional, q\'s shape), "kp", "kd" '
+                    '(optional, one per column)}')
         if m.level == "high":
             out["act"] = ('{"type": "run", "vx": m/s, "vy": m/s, "wz": rad/s} (the running policy\'s velocity '
                           'command in the robot frame, held until the next; 0 <= vx <= 5, |vy| <= 0.12, |wz| <= 0.5) | '
-                          '{"type": "withdraw"} (leave this race: did not finish); one act in flight')
+                          + plan_act + ' (your own joint targets: these groups leave the running policy until the '
+                          'rows run out or your next run) | {"type": "withdraw"} (leave this race: did not finish); '
+                          f'one act in flight; at most one of your plans per {LL["min_plan_interval_steps"]} control '
+                          'steps')
             out["skill_contract"] = RUN_CONTRACT.describe()
             out["running"] = {
                 "policy": "a G1 running policy (C1801SYQ/g1_running, Apache-2.0: sport policy/NOTICE.md), 50 Hz, all 29 "
@@ -442,24 +468,22 @@ class Athletics:
                 "start": "the first run command starts the policy from the stand at once",
                 "measured": "100 m in 27.1 s at vx 4.0, 30.2 s at 3.5, 34.5 s at 3.0 (heading held); at 5.1 the robot "
                             "falls within about 5 s; without steering it drifts out of its lane: keep it from the camera"}
+            out["takeover"] = {
+                "what": "your own plan for some joint groups replaces the running policy on those groups only (the "
+                        "policy keeps stepping and drives the rest); for example a start posture, or the legs over a "
+                        "hurdle while the policy keeps the arms and waist",
+                "back": "a taken group goes back to the running policy when your plan's rows have run out (at the "
+                        "policy's next 20 ms step, continuing from your last row) or at once with your next run",
+                "see": "robot.control: who drives each group now (run, player, stand); robot.plans: your plans' "
+                       "progress; the running policy starts from your targets (its plans obey the same speed limits)",
+                "plan": plan_info}
         else:
             out["act"] = ('{"type": "plan", "groups": ["legs", "waist", "arms"] (any of them, in order), "q": [[...], '
                           '...] (rows of joint targets, 10 ms each), "qd", "tau" (optional, q\'s shape), "kp", "kd" '
                           '(optional, one per column)} | {"type": "withdraw"}; one act in flight; at most one plan '
                           f'per {LL["min_plan_interval_steps"]} control steps')
-            out["plan"] = {
-                "row_dt_s": float(LL["row_dt_s"]), "max_rows": MAX_ROWS,
-                "law": "every 1 ms: tau = kp (q_row - q) + kd (qd_row - qd) + tau_row through the motor curves; each "
-                       "row held for its 10 ms step; the last row held when the rows run out",
-                "checks": "rows within the joint ranges (HTTP 400 otherwise); row to row and from the group's current "
-                          "target (robot.q_target) within speed limit x 10 ms (else the plan is rejected at its "
-                          "effect step: logged, nothing changes)",
-                "default_kp": r4(np.r_[LIM["walk_kp"], LIM["servo_kp"][12:]]),
-                "default_kd": r4(np.r_[LIM["walk_kd"], LIM["servo_kd"][12:]]),
-                "kp_max": r4(LIM["kp_max"]), "kd_max": r4(LIM["kd_max"]),
-                "gravity": "a group that is not planned holds its target with gravity compensation; a planned group "
-                           "gets none (send tau)",
-                "no_walking_policy": "the low level has no walking or running controller: the gait is yours"}
+            out["plan"] = {**plan_info,
+                           "no_walking_policy": "the low level has no walking or running controller: the gait is yours"}
             out["robot_model"] = ("/opt/robot/g1_robot.xml (+ meshes/): the robot alone on a flat floor with the "
                                   "match's physics options, motors taking joint torques, its IMU sensors and head camera")
             lo = DECL["modes"]["low"]

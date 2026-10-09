@@ -13,9 +13,9 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 
 | | High: Agent as Athlete | Low: Agent as Robotics Engineer |
 |---|---|---|
-| command | `run {vx, vy, wz}`, executed by the platform's **G1 running policy** (`run_policy.py`; C1801SYQ/g1_running, Apache-2.0, `policy/NOTICE.md`): 50 Hz from the robot's own sensors, its targets through the arbiter's `plan` like any player's | `plan {groups, q, qd?, tau?, kp?, kd?}`: rows of joint targets for the leg / waist / arm groups, 10 ms each, up to 300 |
+| command | `run {vx, vy, wz}`, executed by the platform's **G1 running policy** (`run_policy.py`; C1801SYQ/g1_running, Apache-2.0, `policy/NOTICE.md`): 50 Hz from the robot's own sensors, its targets through the arbiter's `plan` like any player's; **and** the player's own `plan` for any groups (below) | `plan {groups, q, qd?, tau?, kp?, kd?}`: rows of joint targets for the leg / waist / arm groups, 10 ms each, up to 300 |
 | the platform gives | the gait (any speed up to about 4 m/s; faster commands fall) | the robot model (`/opt/robot/g1_robot.xml` + meshes), the plan interface, standing on the stand gains until the first plan |
-| the player does | react to the gun (anticipation against the false-start rule), choose the speed, keep the lane from the camera | all of that **plus the gait** (no walking or running policy), and deliver `run` at `/app/output/skill/run.py` |
+| the player does | react to the gun (anticipation against the false-start rule), choose the speed, keep the lane from the camera; optionally its own joint plans (a start posture, a hurdle step) | all of that **plus the gait** (no walking or running policy), and deliver `run` at `/app/output/skill/run.py` |
 | events | 100 m (the 110 m hurdles has no high level yet: below) | 100 m and 110 m hurdles |
 
 | task | format | level |
@@ -26,6 +26,17 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.20 m hurdles; success = a valid finish within 300 s |
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
+
+### The high level's joint-plan takeover (revision athletics-4; owner's decision 2026-10-09)
+
+At the high level the player may also send the low level's `plan` (the same validation, the same arbiter checks:
+ranges, speed limits, continuity from `robot.q_target`, gain caps; at most one of the player's plans per 20 ms, kept
+apart from the running policy's own 20 ms plans). The planned groups leave the running policy (it keeps stepping and
+drives the rest). A taken group goes back to the policy when the plan's rows have run out (at the policy's next
+20 ms step, from the plan's last targets) or at once with the next `run`. `robot.control` shows who drives each group
+(`run`, `player`, `stand`); the world logs `takeover` / `handback` events. This makes the high level "a bit lower
+level": running stays the platform's skill, while a start posture or a hurdle step can be the player's own
+engineering. The 110 m hurdles still has no high level: it needs a reference hurdle clearance first (stage 5).
 
 ### The low level's deliverable and its evaluation (§6.3.7, rule 10; skilleval/)
 
@@ -65,8 +76,9 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for
   the 100 m (owner's decision 2026-10-08/09; a docs PR follows).
-- **Review time**: two model players at the low level forfeited at the 600 s review limit (ready_timeout_s) while
-  developing a gait; whether the low level should get longer reviews is the sport owner's decision.
+- **Review time**: two model players at the low level forfeited at the 600 s review limit while developing a gait;
+  the review limit is now 1800 s ([timing] ready_timeout_s, owner 2026-10-09). It is one knob for the sport, so the
+  high-level tasks get 1800 s too (a review ends as soon as the player sends `ready`).
 - **The event as a format**: no task parameters reach the match, so the event is the format name (`100m`, `110mh`,
   `*-duel`; hyphen, not underscore: tools/live.py finds the sport as `family.rsplit("_", 1)[0]`).
 

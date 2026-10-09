@@ -76,8 +76,10 @@ def test_exploit_bad_commands_are_refused():
         assert refused(low, m, body), f"low accepted {str(body)[:90]}"
     bad_high = [{"type": "run", "vx": 5.5, "vy": 0.0, "wz": 0.0}, {"type": "run", "vx": 0.5, "wz": 2.0},
                 {"type": "run", "vx": 1.0, "vy": 0.3}, {"type": "run", "vx": -0.5},
-                {"type": "run", "vx": "fast"}, {"type": "plan", "groups": ["legs"], "q": [legs]},
-                {"type": "run", "vx": 0.5, "speed": 1}]
+                {"type": "run", "vx": "fast"}, {"type": "run", "vx": 0.5, "speed": 1},
+                {"type": "plan", "groups": ["legs"], "q": [[hi[0] + 0.1] + legs[1:]]},       # the low level's checks
+                {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [2000.0] * 12},
+                {"type": "plan", "groups": ["arms", "legs"], "q": [target(m)[15:] + legs]}, {"type": "walk"}]
     for body in bad_high:
         assert refused(high, m, body), f"high accepted {str(body)[:90]}"
     mh = SPORT.build(cfg("110mh", level="high"))                 # no hurdle skill: no high level over hurdles
@@ -204,7 +206,7 @@ def test_exploit_no_ground_truth_in_observation():
                 assert f"{float(v):.5f}" not in text or abs(v) < 1e-3, (lv, side, v)
         assert "seed" not in text and "progress" not in repr(obs["you"]) and "opponent" not in repr(obs["events"])
         keys = {"q", "dq", "tau", "q_target", "imu_pelvis", "imu_torso", "owner"}
-        allowed = keys | {"plans"} | ({"run_command"} if lv == "high" else set())
+        allowed = keys | {"plans"} | ({"run_command", "control"} if lv == "high" else set())
         assert keys <= set(obs["robot"]) <= allowed, (lv, sorted(obs["robot"]))
 
 
@@ -293,7 +295,7 @@ def test_exploit_levels_are_separate():
     for body in ({"type": "run", "vx": 0.5, "vy": 0.0, "wz": 0.0}, {"type": "walk", "v": [0.5, 0, 0]},
                  {"type": "release", "groups": ["legs"]}):
         assert refused(low, m, body)
-    assert refused(high, m, {"type": "plan", "groups": ["legs"], "q": [target(m)[:12]]})
+    assert high.parse("A", {"type": "plan", "groups": ["legs"], "q": [target(m)[:12]]}, m, {})["type"] == "plan"
     run_to(m, m.w.gun_k + 5)                       # a low-level robot: its legs never go to the walking policy
     legs = target(m)[:12]
     act(m, "A", {"type": "plan", "groups": ["legs"], "q": [legs] * 3})
@@ -345,3 +347,63 @@ def test_b9_platform_runs_100m_within_the_real_limits():
     st = status(m)
     assert st["status"] == "finished" and st["time"] < 30.0, st
     assert r.run_rejected == 0
+
+
+STAND_KP = [float(x) for x in np.resize(LIM["stand_kp"], 12)]       # the stand gains of both legs
+
+
+def control(m, side="A"):
+    return m.w.body_state(side)["control"]
+
+
+def test_high_level_plans_take_groups_over_and_hand_back():
+    """Mixed high level: the player's own plan takes its groups from the running policy (a start posture before the
+    gun, the legs for a moment while running); they come back when the rows run out or at the next run; the robot
+    keeps running; the player's plans are not blocked by the run's own 20 ms plans (each source its own interval)."""
+    m = SPORT.build(cfg(level="high"))
+    w = m.w
+    r = w.runner("A")
+    a = r.arb
+    run_to(m, w.gun_k - 60)                         # set: the player holds its own stance with the legs (no run yet)
+    legs = target(m)[:12]
+    assert "rows" in act(m, "A", {"type": "plan", "groups": ["legs"], "q": [legs] * 100,
+                                  "kp": STAND_KP, "kd": [10.0] * 12}, "high")
+    assert control(m)["legs"] == "player" and control(m)["arms"] == "stand"
+    run_to(m, w.gun_k)
+    assert act(m, "A", {"type": "run", "vx": 2.0, "vy": 0.0, "wz": 0.0}, "high")["run"][0] == 2.0
+    assert control(m) == {"legs": "run", "waist": "run", "arms": "run"}       # the run took the legs back at once
+    run_to(m, w.gun_k + 300)
+    for k in (0, 1):                                # odd and even steps: the run's plans do not block the player's
+        run_to(m, m.k + 1 + k)
+        res = act(m, "A", {"type": "plan", "groups": ["arms"], "q": [target(m)[15:]] * 4}, "high")
+        assert "rows" in res, res
+    run_to(m, m.k + 2)                              # (the player's own interval: one plan per 20 ms)
+    legs = target(m)[:12]                           # the legs for 20 ms (two rows), then the policy again
+    assert "rows" in act(m, "A", {"type": "plan", "groups": ["legs"], "q": [legs] * 2}, "high")
+    assert control(m)["legs"] == "player"
+    run_to(m, m.k + 10)
+    assert control(m) == {"legs": "run", "waist": "run", "arms": "run"}
+    ev = [e["ev"] for e in w.events if e["ev"] in ("takeover", "handback")]
+    assert ev[:5] == ["takeover", "handback", "takeover", "takeover", "takeover"] and ev[-1] == "handback", ev
+    x0 = w.d.qpos[r.rq]
+    run_to(m, m.k + 300)                            # 3 s more: still running, no fall, no refused run plan
+    assert w.d.qpos[r.rq + 2] > 0.6 and w.d.qpos[r.rq] - x0 > 3.0 and status(m)["status"] == "running"
+    assert r.run_rejected == 0
+
+
+def test_high_level_plans_pass_the_low_level_checks():
+    """A high-level plan goes through the same checks as a low-level one: out of range -> 400; a speed jump from the
+    current target -> rejected at its effect step, nothing changes (the running policy keeps its groups)."""
+    m = SPORT.build(cfg(level="high"))
+    high = SPORT.action_layer("high")
+    w = m.w
+    run_to(m, w.gun_k)
+    act(m, "A", {"type": "run", "vx": 1.0, "vy": 0.0, "wz": 0.0}, "high")
+    run_to(m, w.gun_k + 101)
+    legs = target(m)[:12]
+    hi = [float(x) for x in LIM["hi"][:12]]
+    assert refused(high, m, {"type": "plan", "groups": ["legs"], "q": [[hi[0] + 0.1] + legs[1:]]})
+    jump = [legs[0] + 0.5] + legs[1:]
+    res = act(m, "A", {"type": "plan", "groups": ["legs"], "q": [jump] * 5}, "high")
+    assert "rejected" in res and "continuity" in res["rejected"], res
+    assert control(m)["legs"] == "run" and not [e for e in w.events if e["ev"] == "takeover"]
