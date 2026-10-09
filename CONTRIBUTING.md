@@ -82,9 +82,10 @@ matrix (JSON) the site uses.
    reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
    every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
-   offline live run's players, default 3000). A sport with the two modes also runs (6): the post-match evaluator on
-   our implementation, the low level's reference skill and boundary baseline, the B9 test and the isolation probe
-   (next section).
+   offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
+   (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
+   two modes also runs (6): the post-match evaluator on our implementation, the low level's reference skill and
+   boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.

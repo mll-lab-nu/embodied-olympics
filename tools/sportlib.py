@@ -58,6 +58,14 @@ def stage_timeout(sport: str) -> float:
     return float(t or os.environ.get("RO_CHECK_TIMEOUT_S") or 3600)
 
 
+def post_match_timeouts(d: dict) -> tuple[int, int]:
+    """A task's limits after the match, sport.toml [timing] replay_timeout_s and video_timeout_s: the seconds the sim
+    may take for the fresh-process replay (core/service.py finalize; a replay that does not finish voids the trial),
+    then for the spectator video (defaults 600, 300); the task's collect and tools/live.py wait for both."""
+    tm = d.get("timing", {})
+    return int(tm.get("replay_timeout_s", 600)), int(tm.get("video_timeout_s", 300))
+
+
 def players_meshes(sport: str) -> str | None:
     """The meshes of the sport's players' presentation scene ("full" or a level of detail), None = spectators only."""
     p = SPORTS / sport / "presentation" / "presentation.toml"
