@@ -34,6 +34,10 @@ Optional declarations (absent = nothing changes in the written task):
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
   [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
                                   instead of `game act JSON` and the shortcuts (the commands the `game` MCP tool takes)
+  [modes.high] / [modes.low]      the two modes (skilleval/README.md): a high task's prompt names the skill API; a low
+                                  task's prompt gets the engineering task (implement the skill API: deliverable,
+                                  toolkit, practice requests, the post-match evaluation) and its task.toml the
+                                  deliverable and the evaluation command
 Direct play (play = "direct", direct-native/1.2): the seat image gets players/nocode/game_mcp.py as
 /usr/local/bin/game-mcp; the sim runs players/nocode/direct_gate.py in front of each seat's metering proxy (the seat's
 think_proxy_url is the gate, port 18290 + i; the proxy then accepts only local clients) and logs the gate's blocks
@@ -94,6 +98,15 @@ def robot_configuration(d) -> str:
     """task.toml's robot_configuration line for a sport declaring [body] (bodies/assembly.py), else nothing"""
     cid = sportlib.configuration_id(d)
     return f'\nrobot_configuration = "{cid}"' if cid else ""
+
+
+def skill_lines(d, t) -> str:
+    """task.toml lines of a low task of a two-mode sport: the deliverable and how it is evaluated after the match."""
+    lo = (d.get("modes") or {}).get("low")
+    if t.get("action_level", "high") != "low" or not isinstance(lo, dict):
+        return ""
+    return (f'\nskill_deliverable = "{lo["deliverable"]["path"]}"\nskill_evaluation = "python3 tools/skill_eval.py '
+            f'{d["sport"]["name"]} <the trial\'s artifact app/output/skill>"')
 
 
 def robot_name(d) -> str:
@@ -176,7 +189,7 @@ def instruction(d, t, tid) -> str:
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
-    play_section = (DIRECT_SECTION if direct else PROGRAM_SECTION).format(container=container)
+    play_section = (DIRECT_SECTION if direct else PROGRAM_SECTION).format(container=container) + modes_section(d, t)
     head = ("Use the `game` command (the HTTP calls it makes are listed for reference only):" if direct else
             "Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
@@ -227,6 +240,38 @@ Everything you need is in `game spec`: the world frame, the release point, the c
 `focal_px`, `principal_point_px`; pinhole: u = cx + f * x_right / depth, v = cy - f * y_up / depth) and the
 execution scatter. The physics engine is {d['sport']['physics']}.
 """
+
+
+def modes_section(d, t) -> str:
+    """The two modes (sport.toml [modes.high] / [modes.low]); "" for a sport that does not declare them."""
+    md = d.get("modes") or {}
+    hi, lo, level = md.get("high"), md.get("low"), t.get("action_level", "high")
+    if level == "high" and isinstance(hi, dict):
+        names = ", ".join(f"`{s}`" for s in hi["skills"])
+        return (f"\n\nYour actions are the sport's skill API ({names}): the platform executes each one; `game spec` "
+                "(`skill_contract`) says exactly what it delivers.")
+    if level != "low" or not isinstance(lo, dict):
+        return ""
+    dl, cs = lo["deliverable"], lo["cases"]
+    fn = Path(dl["path"]).stem
+    tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
+    opt = "; optional: " + "; ".join(f"`{x}`" for x in dl["optional"]) if dl.get("optional") else ""
+    return f"""
+
+## Your engineering task (low level)
+At this level you are the robotics engineer: the platform does not give you the skill {', '.join(f'`{s}`' for s in lo['implements'])} (the high
+level's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
+and your own commands.
+
+- Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
+- Deliverable: `{dl['path']}` (plus any files it needs in `{str(Path(dl['path']).parent)}/`) with
+  `{dl['signature']}`{opt}. It may use {dl['allowed']}. It must be deterministic; time limits per call: {tl}.
+- Toolkit: `{lo['toolkit_path']}` lists everything you are given ({', '.join(lo['tools'])}); not given: {', '.join(lo['forbidden'])}.
+- Practice requests: `{cs['practice_path']}` (public; the evaluation uses hidden requests of the same kind).
+- After the match the platform takes your FINAL `{str(Path(dl['path']).parent)}/` and evaluates it in a separate isolated
+  container (no network, its own process): the API test (hidden requests: the success rate under the contract) and
+  the competition test (our fixed reference strategy calls your `{fn}`). The match itself is graded as before; improve
+  your skill and your strategy after every review."""
 
 
 PROGRAM_SECTION = """## Write a program
@@ -440,7 +485,7 @@ action_level = "{t.get('action_level', 'high')}"
 oracle = "full"
 oracle_evidence = "solution/: the sport's reference player (camera images and /spec only); tools/check runs it live and it wins the default configuration"
 parameters = "{'RCB_SEED' if single else 'DUEL_SEED, FIRST_PLAYER'}, RO_RENDERER (the players' image renderer)"
-expert_time_estimate_hours = 0.5
+expert_time_estimate_hours = 0.5{skill_lines(d, t)}
 {seat_rows}
 [verifier]
 timeout_sec = 900.0
@@ -471,6 +516,7 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
                    "COPY game_mcp.py /usr/local/bin/game-mcp\nRUN chmod +x /usr/local/bin/game-mcp\n")
     for dst, rel in sorted(ex["files"].items()):
         ctx = Path("seat_files") / dst.lstrip("/")
+        (player / ctx).parent.mkdir(parents=True, exist_ok=True)
         (shutil.copytree if (src / rel).is_dir() else shutil.copy2)(src / rel, player / ctx)
         out.append(f"COPY {ctx.as_posix()} {dst}\n")
     if ex["pip"]:

@@ -6,6 +6,7 @@ the success line; duel: 5 balls each, alternating, the higher total wins (tiebre
 data in sport.toml [spec] (also what /spec shows). The four groups of contract ② (core/sport.py), and nothing else:
   world        Hello (resting balls; each throw is simulated alone in a fresh MuJoCo data: balls never touch)
   actions      low: {"type": "throw", yaw, pitch, speed} (schema); high: {"type": "aim", x, y} lowered to a throw
+               (the skill API `aim`: its contract is skill_api.py, the two modes are sport.toml [modes.high] / [modes.low])
   referee      phase / scores / tiebreaks / to_move
   observation  observe (referee information only: no ball or target position) + cameras (definitions; the task's
                renderer draws them from scene() and render_state()); optional reply images: reply_views shows the
@@ -22,15 +23,17 @@ import numpy as np
 from core.rng import stream
 from core.spec import load
 from core.sport import FINISHED, PLAYING, MatchBase, Phase, SchemaLayer, check_command, sha_json
+from skill_api import AIM as AIM_CONTRACT
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-S = load(HERE)["spec"]
+DECL = load(HERE)
+S = DECL["spec"]
 RELEASE, R_BALL, BALLS, EXTRA = S["release_point_m"], S["ball_radius_m"], S["balls_per_side"], S["sudden_death_pairs"]
 RINGS, SCATTER = [(r["radius_m"], r["points"]) for r in S["rings"]], S["execution_scatter_1sigma"]
 NUM = {"type": "number"}
 SCHEMA = {"throw": {"yaw": {**NUM, "min": -20, "max": 20}, "pitch": {**NUM, "min": 0, "max": 60},
                     "speed": {**NUM, "min": 1, "max": 12}}}
-AIM = {"aim": {"x": {**NUM, "min": 1, "max": 9}, "y": {**NUM, "min": -3, "max": 3}}}
+AIM = AIM_CONTRACT.request_schema()                                    # the skill API's request = the high level's act
 FRICTION = 'friction="0.9 0.05 0.1" condim="6"'
 GROUND = f'<geom type="plane" size="20 20 .1" {FRICTION} rgba="0.33 0.5 0.3 1"/>'
 FLIGHT = mujoco.MjModel.from_xml_string(
@@ -173,13 +176,23 @@ class AimLayer(SchemaLayer):
 
 
 class HelloSport:
-    name, protocol, revision, source_dirs, workers = "hello", "turn", "hello-2", [HERE], ()
+    name, protocol, revision, source_dirs, workers = "hello", "turn", DECL["sport"]["revision"], [HERE], ()
 
     def build(self, cfg):
         return Hello(cfg)
 
     def action_layer(self, level):
         return AimLayer() if level == "high" else SchemaLayer()
+
+    def spec(self, cfg, seat, match):
+        """/spec: the skill API's contract at both levels; at the low level also the deliverable and the toolkit
+        (sport.toml [modes.low]: implement aim yourself, evaluated after the match)."""
+        if cfg.action_level != "low":
+            return {"skill_contract": AIM_CONTRACT.describe()}
+        lo = DECL["modes"]["low"]
+        return {"skill_contract": AIM_CONTRACT.describe(lo["deliverable"]),
+                "toolkit": {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
+                            "tools": lo["tools"], "forbidden": lo["forbidden"]}}
 
     def scene(self, cfg):
         from renderers.base import Scene

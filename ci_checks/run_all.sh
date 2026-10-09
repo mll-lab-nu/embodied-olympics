@@ -17,6 +17,7 @@ bash "$root/ci_checks/check-standard-client.sh" || rc=1              # agent + v
 python3 "$root/ci_checks/check-olympiad.py" || rc=1                # RoboOlympics sports: docs/benchmarks/roboolympics-rules.md (automatic part)
 bash "$root/ci_checks/check-model-lock.sh" || rc=1               # every model seat a run script starts has THINK_MODEL_<seat>
 python3 "$root/ci_checks/check-robot-limits.py" || rc=1            # robot library: limits with sources, one limit / servo path (bodies/README.md)
+python3 "$root/ci_checks/check-skilleval.py" || rc=1               # two modes: [modes.high] / [modes.low], toolkit sha256, hidden requests (skilleval/README.md)
 # v0.2 framework (docs/framework_zh.md §9): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
 # paths or secrets in the v0.2 parts, shared metering copies + the v0.2 generator's check mode + the players list
 for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared; do

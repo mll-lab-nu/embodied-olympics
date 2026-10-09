@@ -6,7 +6,7 @@ name = "hello"
 title = "Hello target throw"
 summary = "throw balls at a target painted on the ground; points by the ring each ball rests in"
 protocol = "turn"                     # realtime | turn
-revision = "hello-2"                  # bump on any change that alters play
+revision = "hello-3"                  # bump on any change that alters play (hello-3: the two modes, the low-level toolkit)
 physics = "mujoco"                    # the physics engine (fixed by the sport)
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"                      # sport | wrapper (a stage-0 wrapper around a legacy simulator)
@@ -32,9 +32,42 @@ success = { score_at_least = 30 }
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
-[modes]
+[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low is required; high = the sport's high-level plugin (AimLayer)
 plays = ["program"]
+b9_test = "test_b9_feasible_under_the_launcher_ranges"   # robot and mode rule 2 (tests/test_hello.py)
+
+[modes.high]                          # Agent as Athlete: the platform provides the skill API
+skills = ["aim"]                      # the high level's act {type: aim, x, y}
+contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerance, success (skilleval/contract.py)
+implementation = "plugin.py:AimLayer" # our implementation: the reference row of the low level's API test
+
+[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+implements = ["aim"]
+machine = "ball launcher: one throw = yaw, pitch, speed set-points (ranges = the throw schema), no joints"
+toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
+tools = ["throw_interface", "flight_model"]
+forbidden = ["aim"]                   # the core skill: never given at the low level
+evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+reference = "lowlevel/reference"      # our aim from the toolkit only (rule 4)
+boundary = "lowlevel/boundary"        # the toolkit used without developing the skill (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/aim.py"
+signature = "aim(x, y, *, state, spec) -> {'type': 'throw', 'yaw': deg, 'pitch': deg, 'speed': m/s}"
+optional = []
+allowed = "the Python standard library, numpy, the toolkit under /opt/ro (lib/flight.py) and files inside /app/output/skill; module-level memory between calls of one run; no network, no other files, no other processes"
+memory = "per_run"                    # one process for all requests of a run (per_case: a fresh process per request)
+time_limits_s = { load = 30, aim = 2 }
+[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
+practice_path = "/opt/ro/practice.jsonl"
+
+[seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/flight.py" = "seat/lib/flight.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 
 [timing]
 clock_s = 3600                        # turn protocol: each seat's chess clock
@@ -82,6 +115,19 @@ test = "test_exploit_out_of_turn"
 id = "E3"
 text = "the observation never holds the target's or a ball's position (only the cameras show them)"
 test = "test_exploit_no_positions_in_observation"
+
+[[exploits]]
+id = "E4"
+text = "the low-level toolkit is what its manifest says (seat/toolkit.toml: sha256 of every file, the seat ships exactly them); the flight model reproduces the simulator's flight and imports nothing of it"
+test = "test_exploit_toolkit_is_the_manifest"
+[[exploits]]
+id = "E5"
+text = "the API test's hidden requests stay on the simulator side: the seat gets only the public practice requests (request and our error; no state, no seed), hidden and public are disjoint"
+test = "test_exploit_hidden_cases_stay_in_the_simulator"
+[[exploits]]
+id = "E6"
+text = "the deliverable skill runs in its own process (python -I, a scrubbed environment, its own directory, time limits): it cannot import the simulator or the evaluator, its prints do not reach the protocol, a call that raises or overruns gives no command and is counted"
+test = "test_exploit_skill_runs_isolated"
 
 [players]
 reference = "reference"               # Sport.players() names: camera-only, wins the default configuration

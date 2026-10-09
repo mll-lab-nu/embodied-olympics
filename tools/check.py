@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """tools/check SPORT: every check a sport must pass before its pull request (docs/framework_zh.md §8 step ④, §9).
 
-    tools/check SPORT [--stages 1,2,3,4,5] [--quick] [--all-tasks] [--harbor] [--external DIR]
+    tools/check SPORT [--stages 1,2,3,4,5,6] [--quick] [--all-tasks] [--harbor] [--external DIR]
 
   1 contract   sport.toml: schema, rule-book references and deviations, formats, modes, observation whitelist,
                tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
-               (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player)
+               (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player);
+               the two modes when declared ([modes.high] / [modes.low], skilleval/declare.py: skill API and contract,
+               toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases)
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
                budget of the task renderer) and the sport's exploit tests
@@ -16,6 +18,11 @@
                wider than +-5 pp (too few matches); N is reported
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
                the reference player on every seat scores success = 1, nop on every seat scores 0 (--harbor: Harbor)
+  6 modes      only with [modes.low] (docs/framework_zh.md §6.3.7, §9 robot and mode rules 4, 5, 10): the post-match
+               evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
+               feasible, the contract's request schema = the high level's act schema), on the reference skill (API
+               test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
+               the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
 
 Wrappers (sport.toml status = "wrapper", stage-0 shells around a legacy simulator) run stages 1 (wrapper subset) and
 3 only. Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
@@ -39,10 +46,14 @@ import capabilities  # noqa: E402
 import generate  # noqa: E402
 import golden  # noqa: E402
 import live  # noqa: E402
+import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
 
-FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "mujoco", "numpy",
-                   "PIL", "scipy", "builtins"}
+sys.path.insert(0, str(sportlib.REPO / "skilleval"))
+import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
+
+FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies",
+                   "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
                        "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
 
@@ -216,6 +227,8 @@ def contract(sport: str, R: Report):
     if bd is not None:                  # a robot of the robot library (bodies/README.md)
         R.add(S, "[body] a library robot, its attachments and control libraries exist; a test-use robot is not "
                  "published", *body_problems(bd, d))
+    for name, ok, det in skilleval_declare.check(sport, d, src):
+        R.add(S, name, ok, det)
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
@@ -255,7 +268,7 @@ def stage_timeout(sport: str) -> float:
     return float(t or os.environ.get("RO_CHECK_TIMEOUT_S") or 3600)
 
 
-def in_image(sport: str, args: list[str], timeout=None) -> subprocess.CompletedProcess:
+def in_image(sport: str, args: list[str], timeout=None, module: str = "core.testkit") -> subprocess.CompletedProcess:
     timeout = timeout or stage_timeout(sport)
     with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
@@ -264,7 +277,7 @@ def in_image(sport: str, args: list[str], timeout=None) -> subprocess.CompletedP
         cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}", "--network", "none",
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
                "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
-               sportlib.image(sport), "python3", "-m", "core.testkit", *args]
+               sportlib.image(sport), "python3", "-m", module, *args]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         r.rows = json.loads((out / "res.json").read_text()) if (out / "res.json").exists() else []
         return r
@@ -319,10 +332,42 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False):
                       f"{detail} ({time.time() - t0:.0f} s)")
 
 
+def stage_modes(sport, R: Report):
+    """Stage 6: the post-match evaluator on our implementation, the reference skill, the boundary baseline and the
+    isolation probe, each in its own isolated container (tools/skill_eval.py)."""
+    S = "6 modes"
+    lo = (sportlib.decl(sport).get("modes") or {}).get("low")
+    if not isinstance(lo, dict):
+        return R.add(S, "no [modes.low]: no skill to evaluate", True)
+    th = lo.get("thresholds") or {}
+    rmin, bmax = th.get("reference_min", 1.0), th.get("boundary_max", 0.0)
+    b9 = (sportlib.decl(sport).get("modes") or {}).get("b9_test")
+    r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
+    R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
+          (r.rows[0]["detail"] if r.rows else (r.stderr or r.stdout)[-600:]))
+    pr = skill_eval.run(sport, "probe")
+    R.add(S, "isolation probe: the skill reads no simulator file or hidden request, writes nothing, has no network",
+          bool(pr.get("valid")), skill_eval.summary(pr))
+    for who in ("platform", "reference", "boundary"):
+        r = skill_eval.run(sport, who, checks=who == "platform")
+        rate = (r.get("api_test") or {}).get("success_rate", 0.0)
+        R.add(S, f"{who}: the evaluator ran (API test + competition test)", bool(r.get("valid")), skill_eval.summary(r))
+        if who == "platform":
+            R.add(S, f"platform: every hidden request feasible (API test >= reference_min {rmin})", rate >= rmin, rate)
+            for c in r.get("checks", []):
+                R.add(S, f"platform: {c['name']}", c["ok"], "" if c["ok"] else c["detail"])
+        elif who == "reference":
+            R.add(S, f"reference skill (toolkit only): API test >= {rmin} (rule 4)", rate >= rmin, rate)
+            R.add(S, "reference skill: deterministic (rule 10)",
+                  (r.get("determinism") or {}).get("deterministic") is True, r.get("determinism"))
+        else:
+            R.add(S, f"boundary baseline: API test <= {bmax} (core-skill boundary, rule 5)", rate <= bmax, rate)
+
+
 def main(argv):
     ap = argparse.ArgumentParser(prog="tools/check")
     ap.add_argument("sport")
-    ap.add_argument("--stages", default="1,2,3,4,5")
+    ap.add_argument("--stages", default="1,2,3,4,5,6")
     ap.add_argument("--quick", action="store_true", help="fairness with 20 matches per order (expect a CI WARN)")
     ap.add_argument("--all-tasks", action="store_true")
     ap.add_argument("--harbor", action="store_true")
@@ -350,6 +395,8 @@ def main(argv):
             stage_testkit(a.sport, R, "fairness", "4 fairness", ["--matches", "20"] if a.quick else [])
         elif st == 5:
             stage_live(a.sport, R, a.all_tasks, a.harbor)
+        elif st == 6:
+            stage_modes(a.sport, R)
     bad = [r for r in R.rows if not r[2]]
     print(f"tools/check {a.sport}: {len(R.rows) - len(bad)}/{len(R.rows)} passed in {time.time() - t0:.0f} s"
           + ("" if not bad else f"; FAILED: {', '.join(r[1] for r in bad[:8])}")

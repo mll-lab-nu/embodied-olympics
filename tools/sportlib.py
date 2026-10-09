@@ -8,6 +8,9 @@ what the golden replay and the checks run:
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
   <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
                        simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
+  <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (skilleval/README.md): the two-mode library
+                       (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
+                       stay out of a task's simulator directory (only the checks and the evaluator get them)
   <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
                        real robot's joint limits and their enforcement, bodies/limits.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
@@ -82,8 +85,19 @@ def bundle_presentation(sport: str, sim: Path) -> list[str]:
     return out
 
 
-def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
-    """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ (checks)."""
+def two_modes(d: dict) -> bool:
+    m = d.get("modes") or {}
+    return isinstance(m.get("high"), dict) or isinstance(m.get("low"), dict)
+
+
+def hidden_cases(d: dict) -> str | None:
+    """The API test's hidden requests ([modes.low.cases] hidden, a path in the sport), None without a low mode."""
+    return (((d.get("modes") or {}).get("low") or {}).get("cases") or {}).get("hidden")
+
+
+def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool | None = None) -> Path:
+    """Write the simulator directory of `sport` to `out` (replaced); with_tests: also the sport's tests/ (checks);
+    hidden: also the API test's hidden requests (default: with the tests; never in a generated task)."""
     out = Path(out)
     if out.exists():
         shutil.rmtree(out)
@@ -110,6 +124,11 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False) -> Path:
         shutil.copytree(src, dst, ignore=lambda dirpath, items: [
             x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
             or (Path(dirpath) == src and x in NOT_IN_SIM)])
+    if two_modes(d):
+        shutil.copytree(REPO / "skilleval", out / "skilleval", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
+        hc = hidden_cases(d)
+        if hc and not (with_tests if hidden is None else hidden):
+            (dst / hc).unlink(missing_ok=True)
     if players_meshes(sport) is not None:
         bundle_presentation(sport, out)
     if (d.get("arm") or {}).get("body"):
