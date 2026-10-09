@@ -1117,5 +1117,29 @@ def test_realtime_resume_time_is_not_game_time():
     assert fin["sim_lag"]["late_max_s"] < 0.25, fin["sim_lag"]
 
 
+def test_entity_refused_from_a_seat_without_entities():
+    """An act may name an entity only if the seat has entities (Match.entities); otherwise the core refuses it (400),
+    in both protocols and in local play (parse_action). Cores <= 0.2.12 passed it on, and in real time every new
+    entity string was a new act slot: one act in flight per (seat, entity), one pending act per (seat, entity)."""
+    from core.sport import SchemaLayer, parse_action
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)
+    world = SPORT.build(cfg)
+
+    class OneBody(type(world)):                           # the realtime fixture's world without entities
+        def entities(self, seat):
+            return ()
+    game = SPORT_TURN.build(MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=1, first="A"))
+    assert parse_action(SchemaLayer(), "A", {"type": "move", "v": 0.5, "entity": "e1"}, world, {})["entity"] == "e1"
+    for layer, m, body in ((SchemaLayer(), OneBody(cfg), {"type": "move", "v": 0.5}),
+                           (SPORT_TURN.action_layer("low"), game, {"v": 0.5})):
+        for entity in ("x1", "x2", 7):
+            try:
+                parse_action(layer, "A", {**body, "entity": entity}, m, {})
+                raise AssertionError(f"{type(m).__name__} accepted entity {entity!r}")
+            except Refused as e:
+                assert e.code == 400 and "entit" in str(e), e
+        assert "entity" not in parse_action(layer, "A", body, m, {})
+
+
 if __name__ == "__main__":
     sys.exit(main())

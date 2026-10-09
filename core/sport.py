@@ -399,10 +399,13 @@ def parse_action(layer, seat: str, body, match, ctx: dict):
     """What the core runs for every act (and core.local for built-in players): check_body, check_action against the
     layer's schema (what /spec shows), then layer.parse. ANY exception on the way is the player's own error: Refused
     (HTTP 400); a malformed action never ends a match as a technical failure. The exception's text is not shown to
-    the player; the caller may log it (`Refused.cause`)."""
+    the player; the caller may log it (`Refused.cause`). A seat without entities (Match.entities) may not name one
+    (core 0.2.13): realtime acts are one in flight per (seat, entity)."""
     try:
         check_body(body)
         check_action(layer.schema(match, seat) if hasattr(layer, "schema") else {}, body)
+        if "entity" in body and not match.entities(seat):
+            raise Refused("unknown field entity: this seat commands no entities")
         return layer.parse(seat, body, match, ctx)
     except Refused:
         raise
