@@ -674,7 +674,7 @@ def check_selfcollision(B, R: Report):
     kw = {"fixed_base": True} if _legged(B) else {}
     on = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", **kw))
     off = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", self_collision=False, **kw))
-    pairs = [i for i in range(on.npair) if (mj.mj_id2name(on, mj.mjtObj.mjOBJ_PAIR, i) or "").startswith("selfcol_")]
+    pairs = [i for i in range(on.npair) if SC.is_tag(mj.mj_id2name(on, mj.mjtObj.mjOBJ_PAIR, i), "selfcol")]
     d = mj.MjData(on)
     r = B.rig(on, "", hand="paddle")
     r.place(d, r.rest)
@@ -707,7 +707,8 @@ def check_selfcollision(B, R: Report):
     ok = pen_on < 0.015 and pen_off >= 0.03 and rec["events"] >= 1 and rec["peak_force_n"] > 0
     R.add("9 self-collision blocks the arm", "PASS" if ok else "FAIL",
           f"target {best * 100:.1f} cm inside the body: off {pen_off * 100:.1f} cm, on {pen_on * 100:.2f} cm; "
-          f"recorded {rec['events']} events, peak {rec['peak_force_n']:.0f} N (10 ms mean {rec['peak_force_10ms_n']:.0f} N), "
+          f"recorded {rec['events']} events, peak {rec['peak_force_n']:.0f} N "
+          f"(10 ms mean {rec['peak_force_10ms_n']:.0f} N), "
           f"warnings {rec['warnings']}, "
           f"worst {rec['worst_pairs'][:1]}")
 

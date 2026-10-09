@@ -250,6 +250,11 @@ def plan(root: ET.Element, decl: dict, prefix: str = "", suffix: str = "", world
     return out
 
 
+def is_tag(name: str | None, tag: str) -> bool:
+    """A pair name of this robot: <tag>_<i> exactly (robot A's tag "selfcol" must not take robot B's "selfcol_b_3")."""
+    return bool(name) and re.fullmatch(re.escape(tag) + r"_\d+", name) is not None
+
+
 def info(p: Plan | None) -> dict:
     """What a body's mount() returns about its self-collision (p None: switched off)."""
     if p is None:
@@ -362,8 +367,7 @@ class Monitor:
         keys, names = [], {}
         gn = lambda g: mj.mj_id2name(model, mj.mjtObj.mjOBJ_GEOM, g)
         for i in range(model.npair):
-            n = mj.mj_id2name(model, mj.mjtObj.mjOBJ_PAIR, i) or ""
-            if n.startswith(tag + "_"):
+            if is_tag(mj.mj_id2name(model, mj.mjtObj.mjOBJ_PAIR, i), tag):
                 a, b = int(model.pair_geom1[i]), int(model.pair_geom2[i])
                 k = min(a, b) * ng + max(a, b)
                 keys.append(k)
@@ -495,7 +499,7 @@ def check_model(m, tag, rest_qpos, sample, n_random=200, seed=0, structural=0.95
     import numpy as np
     import mujoco as mj
     d = mj.MjData(m)
-    pairs = [i for i in range(m.npair) if (mj.mj_id2name(m, mj.mjtObj.mjOBJ_PAIR, i) or "").startswith(tag + "_")]
+    pairs = [i for i in range(m.npair) if is_tag(mj.mj_id2name(m, mj.mjtObj.mjOBJ_PAIR, i), tag)]
     gname = lambda g: mj.mj_id2name(m, mj.mjtObj.mjOBJ_GEOM, int(g))
     dist = lambda i, cut: mj.mj_geomDistance(m, d, int(m.pair_geom1[i]), int(m.pair_geom2[i]), cut, None)
     probs = []
