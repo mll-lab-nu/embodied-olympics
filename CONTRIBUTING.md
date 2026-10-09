@@ -14,7 +14,7 @@ every boundary has a machine check:
 | add a viewer or a report | `tools/` | anything that affects a match | runs on existing records |
 | change match rules (protocol, formats, validity) | `core/` in its own PR, with a version bump | the sports | every sport's golden replay |
 | add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python -m bodies.conformance <robot>`, `ci_checks/check-robot-limits.py` |
-| give a sport the two modes (high / low) | `sports/<sport>/` (uses the shared `modes/` library) | core, `modes/` | `tools/check <sport>` (stages 1 and 6), `ci_checks/check-modes.py` |
+| give a sport the two modes (high / low) | `sports/<sport>/` (uses the shared `skilleval/` library) | core, `skilleval/` | `tools/check <sport>` (stages 1 and 6), `ci_checks/check-skilleval.py` |
 
 A pull request touches **one** part (`ci_checks/check-pr-scope.sh`, run with `RO_PR_BASE=<target>`); documentation
 may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docker (the simulators run in their images).
@@ -96,15 +96,15 @@ matrix (JSON) the site uses.
 the same API from the robot model, the joint interface with the real limits and a disclosed toolkit, delivers it at a
 fixed path under `/app/output/skill/`, plays the match as usual, and after the match the final implementation is
 evaluated in an isolated container (API test on hidden requests + competition test with our fixed reference
-strategy). A sport declares both in `sport.toml [modes.high]` / `[modes.low]` and builds on the shared `modes/`
-library ([modes/README.md](modes/README.md)); `sports/hello` is the minimal complete example (skill `aim(x, y)`).
+strategy). A sport declares both in `sport.toml [modes.high]` / `[modes.low]` and builds on the shared `skilleval/`
+library ([skilleval/README.md](skilleval/README.md)); `sports/hello` is the minimal complete example (skill `aim(x, y)`).
 Checklist: robot from `bodies/` (or a declared machine), real limits through the shared servo, a B9 test, the skill
 contract, the toolkit manifest, reference solutions for both modes, a boundary baseline that scores about 0, the
 evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skill_eval.py <sport> reference|boundary|platform
 --record`.*
 
 两档的定义在 [docs/framework_zh.md §6.3](docs/framework_zh.md) 和第 9 节"机器人与模式规则"；共同的部分在共享库
-[`modes/`](modes/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
+[`skilleval/`](skilleval/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
 一次出手，底层由选手用发射器的飞行模型自己实现）。按下面的清单做，每一项都有自动检查：
 
 1. **选机器人**：从 `bodies/` 选一个（`sport.toml [body]`，固定基座的机械臂用 `[arm] body`），装配配置（机器人 + 手或工具 +
@@ -116,13 +116,13 @@ evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skil
 3. **B9 可行性测试**：`[modes] b9_test` 指向 `tests/` 里的一个测试：在真实限位下，上界选手（知道真实状态）完成这项运动的
    基本动作（球拍类：合法发球上界可回 ≥ 90%）；至少要证明 API 测试的每个请求都可行。`tools/check` 第 6 步在运动镜像里运行它。
 4. **技能 API 合同**：一个合同模块（hello：`skill_api.py`）导出 `CONTRACTS = {"<技能>": SkillContract(...)}`
-   （`modes/contract.py`）：请求字段和范围、返回什么、怎么测、容差、成功条件、为什么每个请求都可行。高层动作的 schema
+   （`skilleval/contract.py`）：请求字段和范围、返回什么、怎么测、容差、成功条件、为什么每个请求都可行。高层动作的 schema
    **由合同生成**（单一来源），`[modes.high]` 写 `skills`、`contract`、`implementation`（我们的实现，`文件.py:名字`）。
    运动的 `Sport.spec()` 把 `skill_contract` 放进 `/spec`。
-5. **工具包清单**：`seat/toolkit.toml`（格式见 `modes/toolkit.py`）列出底层给的一切：每个工具（模型、库、策略、控制器、
+5. **工具包清单**：`seat/toolkit.toml`（格式见 `skilleval/toolkit.py`）列出底层给的一切：每个工具（模型、库、策略、控制器、
    接口）的座位路径、源文件、sha256、版本、API、许可证；`[limits]`；`[forbidden]`（核心技能，以及不进座位的模块，如平台的
    实现）；`[boundary]`。`[seat.low] files` 把清单里的文件、清单本身（`toolkit_path`）和练习集原样装进座位；
-   `python3 -m modes.toolkit check sports/<运动>/seat/toolkit.toml --fix` 刷新 sha256。清单是任务版本的一部分：改了就升
+   `python3 -m skilleval.toolkit check sports/<运动>/seat/toolkit.toml --fix` 刷新 sha256。清单是任务版本的一部分：改了就升
    `[toolkit] version` 和运动的 `revision`，重跑参考解。
 6. **交付约定**（规则 10）：`[modes.low.deliverable]` 写 `path`（`/app/output/skill/<技能>.py`）、`signature`
    （`<技能>(..., *, state, spec)`）、可选函数、`allowed`（能用什么）、`time_limits_s`（`load` 和每个函数）、`memory`
@@ -133,20 +133,20 @@ evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skil
 8. **边界基线 ≈ 0**（规则 5）：`lowlevel/boundary/` 是只用工具、不开发技能的最简实现（乒乓：IK 把拍子挡在球路上；hello：
    对准方向、固定出手速度），API 测试 ≤ `thresholds.boundary_max`（= 清单 `[boundary] threshold`）。做不到就收紧合同的
    成功条件，不拿掉工具。
-9. **隐藏请求**：从我们参考选手的真实比赛里采样，只留真实限位下可行的（平台的实现能完成）；`modes.cases.split` 按 id 的哈希
+9. **隐藏请求**：从我们参考选手的真实比赛里采样，只留真实限位下可行的（平台的实现能完成）；`skilleval.cases.split` 按 id 的哈希
    分成 `hidden`（只在模拟器一侧：生成的任务里没有，座位里更没有）和 `public`（练习集，只含请求，经 `[seat.low] files` 放到
    `practice_path`）。hello：`python3 sports/hello/lowlevel/evaluator.py make-cases`（在运动镜像里）。
 10. **评测钩子**：`[modes.low] evaluator` 模块提供 `skill_spec()`（技能每次调用收到的 `spec`，即底层座位的 `/spec`）、
     `platform()`（我们的实现，同样的函数）、`api_case(case, skill)`（执行一个请求，返回测量值），可选
-    `competition_match(skill, seed)`、`COMPETITION_SEEDS`、`fallback`。回合制项目的比赛测试直接用 `modes.layer.SkillLayer`
+    `competition_match(skill, seed)`、`COMPETITION_SEEDS`、`fallback`。回合制项目的比赛测试直接用 `skilleval.layer.SkillLayer`
     （固定参考策略的高层动作由选手的实现降成底层命令）；实时项目在 `competition_match` 里写自己的循环，用同一个
     `skill.call(...)` 接口。
-11. **检查**：`tools/check <运动>`：第 1 步查声明（`modes/declare.py`），第 6 步在隔离容器里跑平台实现（每个隐藏请求可行、
+11. **检查**：`tools/check <运动>`：第 1 步查声明（`skilleval/declare.py`），第 6 步在隔离容器里跑平台实现（每个隐藏请求可行、
     合同 = 高层 schema）、参考解、边界基线、B9 测试和隔离探针。`python3 tools/skill_eval.py <运动> platform|reference|boundary
     --record` 把参考行写进 `lowlevel/reference_results.json`（每份报告都附上它）。赛后评某次试次：
     `python3 tools/skill_eval.py <运动> <试次>/artifacts/app/output/skill --out DIR`。
 
-模式开关不引入新的能力（`[capabilities]` 两档相同）。改 `modes/` 本身是另一个 PR（它被所有两档运动共用，改后跑每个两档运动
+模式开关不引入新的能力（`[capabilities]` 两档相同）。改 `skilleval/` 本身是另一个 PR（它被所有两档运动共用，改后跑每个两档运动
 的第 6 步）。
 
 ## Add or change a robot (the robot library, `bodies/`)

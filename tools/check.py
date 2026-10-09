@@ -6,7 +6,7 @@
   1 contract   sport.toml: schema, rule-book references and deviations, formats, modes, observation whitelist,
                tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
                (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player);
-               the two modes when declared ([modes.high] / [modes.low], modes/declare.py: skill API and contract,
+               the two modes when declared ([modes.high] / [modes.low], skilleval/declare.py: skill API and contract,
                toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases)
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
@@ -49,10 +49,10 @@ import live  # noqa: E402
 import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
 
-sys.path.insert(0, str(sportlib.REPO / "modes"))
-import declare as modes_declare  # noqa: E402  (modes/declare.py: standard library only)
+sys.path.insert(0, str(sportlib.REPO / "skilleval"))
+import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
 
-FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "modes", "bodies",
+FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
                        "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
@@ -227,7 +227,7 @@ def contract(sport: str, R: Report):
     if bd is not None:                  # a robot of the robot library (bodies/README.md)
         R.add(S, "[body] a library robot, its attachments and control libraries exist; a test-use robot is not "
                  "published", *body_problems(bd, d))
-    for name, ok, det in modes_declare.check(sport, d, src):
+    for name, ok, det in skilleval_declare.check(sport, d, src):
         R.add(S, name, ok, det)
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
@@ -342,7 +342,7 @@ def stage_modes(sport, R: Report):
     th = lo.get("thresholds") or {}
     rmin, bmax = th.get("reference_min", 1.0), th.get("boundary_max", 0.0)
     b9 = (sportlib.decl(sport).get("modes") or {}).get("b9_test")
-    r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="modes.runtest")
+    r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
     R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
           (r.rows[0]["detail"] if r.rows else (r.stderr or r.stdout)[-600:]))
     pr = skill_eval.run(sport, "probe")

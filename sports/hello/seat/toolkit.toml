@@ -1,8 +1,8 @@
 # Toolkit manifest: hello x the ball launcher (a declared machine, no library robot), LOW level ("Agent as Robotics
-# Engineer", docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: modes/toolkit.py). Everything the
+# Engineer", docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the
 # low-level seat gets is listed here, the same for every player; the platform's aim (plugin.py AimLayer) is not.
 # The seat has this file as /opt/ro/toolkit.toml. Changing it changes the task: bump [toolkit] version and the sport's
-# revision, refresh the sha256 (python3 -m modes.toolkit check sports/hello/seat/toolkit.toml --fix) and re-run the
+# revision, refresh the sha256 (python3 -m skilleval.toolkit check sports/hello/seat/toolkit.toml --fix) and re-run the
 # evaluations (tools/check hello --stages 6).
 
 [toolkit]

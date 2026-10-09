@@ -1,13 +1,13 @@
-"""hello's skill API (docs/framework_zh.md §6.3; modes/README.md): one skill, `aim`, the same in both modes.
+"""hello's skill API (docs/framework_zh.md §6.3; skilleval/README.md): one skill, `aim`, the same in both modes.
 
   high  Agent as Athlete: the act {type: aim, x, y} IS the skill; the platform implements it (plugin.AimLayer)
   low   Agent as Robotics Engineer: the player implements aim(x, y, *, state, spec) itself, from the toolkit only
         (seat/toolkit.toml: the launcher's throw interface and its flight model), at /app/output/skill/aim.py
 
 This file is the contract's single source: the request ranges (the high level's act schema is built from them,
-plugin.AIM), what is measured, the tolerance and what counts as success (modes/contract.py). Standard library only."""
+plugin.AIM), what is measured, the tolerance and what counts as success (skilleval/contract.py). Standard library only."""
 
-from modes.contract import SkillContract, Tolerance
+from skilleval.contract import SkillContract, Tolerance
 
 AIM = SkillContract(
     name="aim",

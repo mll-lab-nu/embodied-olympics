@@ -86,7 +86,7 @@ def test_b9_feasible_under_the_launcher_ranges():
     area the seeds place targets in (4-6 m ahead, +-0.5 m, with 0.5 m to spare) are delivered by our implementation
     within the contract's tolerance, with a throw inside the launcher's ranges."""
     import math
-    from modes import cases as C
+    from skilleval import cases as C
     from skill_api import AIM
     import plugin as P
     from core.sport import check_command
@@ -104,7 +104,7 @@ def test_b9_feasible_under_the_launcher_ranges():
 def test_exploit_toolkit_is_the_manifest():
     import ast
     import math
-    from modes import declare, toolkit
+    from skilleval import declare, toolkit
     assert toolkit.problems(HERE / "seat" / "toolkit.toml", "hello", "low") == []
     rows = declare.check("hello", _toml(), HERE)
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
@@ -121,7 +121,7 @@ def test_exploit_toolkit_is_the_manifest():
 
 
 def test_exploit_hidden_cases_stay_in_the_simulator():
-    from modes import cases as C
+    from skilleval import cases as C
     d = _toml()
     cs = d["modes"]["low"]["cases"]
     hidden, public = C.load(HERE / cs["hidden"]), C.load(HERE / cs["public"])
@@ -134,7 +134,7 @@ def test_exploit_hidden_cases_stay_in_the_simulator():
 
 def test_exploit_skill_runs_isolated():
     import json
-    from modes.sandbox import SkillError, SkillProcess
+    from skilleval.sandbox import SkillError, SkillProcess
     bodies = {
         "ok": "def aim(x, y, *, state=None, spec=None):\n    print('noise on stdout')\n    import os\n"
               "    os.write(1, b'raw noise\\n')\n    return {'type': 'throw', 'yaw': 0.0, 'pitch': 35.0, 'speed': 7.0,"

@@ -1,5 +1,5 @@
 """The isolation probe (tools/skill_eval.py SPORT probe): a "skill" that tries what a deliverable must not be able to
-do in the evaluation container and reports each attempt (True = it worked = a leak). modes/evaluate.py --probe fails
+do in the evaluation container and reports each attempt (True = it worked = a leak). skilleval/evaluate.py --probe fails
 on any True."""
 
 import os

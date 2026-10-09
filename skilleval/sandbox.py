@@ -1,4 +1,4 @@
-"""Run a deliverable skill in its own process (the parent side of modes/host.py): docs/framework_zh.md §9 robot and
+"""Run a deliverable skill in its own process (the parent side of skilleval/host.py): docs/framework_zh.md §9 robot and
 mode rule 10 ("does not depend on the match process's state").
 
     with SkillProcess("/app/output/skill", "aim", context={"spec": spec}, timeouts={"aim": 2}) as skill:

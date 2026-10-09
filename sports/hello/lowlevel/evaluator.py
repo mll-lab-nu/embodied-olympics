@@ -1,4 +1,4 @@
-"""hello's hooks for the post-match evaluator of the low level (modes/evaluate.py; sport.toml [modes.low] evaluator).
+"""hello's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low] evaluator).
 
 skill_spec()                  what every call of the skill receives as `spec`: the low-level seat's game spec
 platform()                    our implementation of aim (the high level's AimLayer), in process: the reference row
@@ -6,7 +6,7 @@ api_case(case, skill)         one hidden request: the skill's throw, checked aga
                               the simulator without execution scatter, measured at the first ground contact
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference at the high level, unchanged;
                               its aims clipped to the request ranges) with its aims lowered by the skill
-                              (modes/layer.py), single format, seed s
+                              (skilleval/layer.py), single format, seed s
 fallback(seat, match)         what a failed skill call throws in the competition test (the weakest throw: 0 points)
 
   python3 sports/hello/lowlevel/evaluator.py make-cases     (sport image, repo root) rebuild lowlevel/cases/
@@ -30,8 +30,8 @@ import plugin as P  # noqa: E402
 from core import local  # noqa: E402
 from core.spec import load  # noqa: E402
 from core.sport import MatchConfig, Refused, check_command  # noqa: E402
-from modes import cases as C  # noqa: E402
-from modes.layer import SkillLayer, with_layer  # noqa: E402
+from skilleval import cases as C  # noqa: E402
+from skilleval.layer import SkillLayer, with_layer  # noqa: E402
 from skill_api import AIM, CONTRACTS  # noqa: E402
 
 PLUGIN = str(SPORT_DIR / "plugin.py")

@@ -8,7 +8,7 @@ what the golden replay and the checks run:
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
   <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
                        simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
-  <sim>/modes/         only for a sport that declares [modes.high] / [modes.low] (modes/README.md): the two-mode library
+  <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (skilleval/README.md): the two-mode library
                        (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
   <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
@@ -125,7 +125,7 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
             x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
             or (Path(dirpath) == src and x in NOT_IN_SIM)])
     if two_modes(d):
-        shutil.copytree(REPO / "modes", out / "modes", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
+        shutil.copytree(REPO / "skilleval", out / "skilleval", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
         hc = hidden_cases(d)
         if hc and not (with_tests if hidden is None else hidden):
             (dst / hc).unlink(missing_ok=True)

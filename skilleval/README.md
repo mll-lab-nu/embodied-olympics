@@ -1,4 +1,4 @@
-# modes/ — 两档的共享库
+# skilleval/ — 两档的技能评测共享库
 
 两档的定义见 [docs/framework_zh.md §6.3](../docs/framework_zh.md) 和第 9 节的机器人与模式规则：
 
@@ -7,11 +7,13 @@
   放在 `/app/output/skill/` 下的固定路径；比赛流程不变；赛后平台把最终实现放进隔离容器，跑 API 测试（隐藏请求）和比赛测试
   （我们固定的参考策略装在选手的实现上）。
 
-`modes/` 是框架定义、各项运动共用的库，和 `bodies/` 一样**不是框架的第五部分**：核心不知道它，运动和工具用它。它不出现任何
-运动名（`ci_checks/check-modes.py`）。怎样给一项运动加两档，见 [CONTRIBUTING.md「如何给一项运动加两档」](../CONTRIBUTING.md)；
+名字的意思：这里是**技能评测的机制**（合同基类、工具包清单、隐藏请求、沙箱、评测器）；技能 API 本身（合同、平台实现、钩子）留在各项运动里。`sport.toml` 里的节名仍是 `[modes.high]` / `[modes.low]`，它描述的是两档。
+
+`skilleval/` 是框架定义、各项运动共用的库，和 `bodies/` 一样**不是框架的第五部分**：核心不知道它，运动和工具用它。它不出现任何
+运动名（`ci_checks/check-skilleval.py`）。怎样给一项运动加两档，见 [CONTRIBUTING.md「如何给一项运动加两档」](../CONTRIBUTING.md)；
 最小的完整例子是 [`sports/hello`](../sports/hello/README.md)。
 
-*English summary: `modes/` is the shared library of the two modes (high = the platform provides the sport's skill API;
+*English summary: `skilleval/` is the shared library of the two modes (high = the platform provides the sport's skill API;
 low = the agent implements the same API from the robot model, the joint interface with real limits and a disclosed
 toolkit, evaluated after the match in an isolated container). A sport declares both in `sport.toml [modes.high]` /
 `[modes.low]`; the files below give every sport the same contract base, toolkit manifest, hidden-request handling,
@@ -21,8 +23,8 @@ sandbox and post-match evaluator.*
 
 | 文件 | 做什么 | 谁用 |
 |---|---|---|
-| `declare.py` | `sport.toml` 里 `[modes.high]` / `[modes.low]` 的格式和交叉检查（只用标准库，不 import 运动） | `tools/check` 第 1 步、`ci_checks/check-modes.py` |
-| `toolkit.py` | 工具包清单 `seat/toolkit.toml` 的格式和 sha256 检查：`python3 -m modes.toolkit check <清单> [--fix]` | 同上；运动作者 |
+| `declare.py` | `sport.toml` 里 `[modes.high]` / `[modes.low]` 的格式和交叉检查（只用标准库，不 import 运动） | `tools/check` 第 1 步、`ci_checks/check-skilleval.py` |
+| `toolkit.py` | 工具包清单 `seat/toolkit.toml` 的格式和 sha256 检查：`python3 -m skilleval.toolkit check <清单> [--fix]` | 同上；运动作者 |
 | `contract.py` | `SkillContract`：请求字段和范围（就是高层动作的 schema）、怎么测、容差、单个请求的成功、汇总指标 | 运动的合同模块、模拟器（`/spec` 的 `skill_contract`）、评测器 |
 | `cases.py` | API 测试的请求：按 id 的哈希分成隐藏集和公开练习集；练习集只给请求本身 | 运动生成案例；`declare.py` 检查 |
 | `host.py` / `sandbox.py` | 在单独进程里运行选手的技能：`python -I`、清空的环境变量、自己的目录、资源和时间限制；容器里以 root 启动时降成 `nobody` | 评测器 |
@@ -39,7 +41,7 @@ sandbox and post-match evaluator.*
 sports/<运动>/
   sport.toml              [modes] b9_test；[modes.high] skills / contract / implementation；
                           [modes.low] implements / toolkit / tools / forbidden / evaluator / reference / boundary /
-                          thresholds / deliverable / cases（字段说明：modes/declare.py 的文档字符串）；[seat.low] files
+                          thresholds / deliverable / cases（字段说明：skilleval/declare.py 的文档字符串）；[seat.low] files
   <合同模块>.py            CONTRACTS = {"<技能>": SkillContract(...)}；高层动作的 schema 由它生成（单一来源）
   seat/toolkit.toml       工具包清单（属于运动，不属于机器人）
   seat/lib/...            清单里的库（例：IK 库、飞行模型）

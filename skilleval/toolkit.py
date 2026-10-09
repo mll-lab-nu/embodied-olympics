@@ -18,7 +18,7 @@ sha256 of a file is its bytes'; of a directory, sha256 over its sorted "relative
 (__pycache__ and *.pyc skipped). Changing the toolkit changes the task: bump [toolkit] version and the sport's
 revision, re-run the reference and boundary evaluations (tools/check SPORT --stages 6).
 
-    python3 -m modes.toolkit check sports/<sport>/seat/toolkit.toml [--fix]
+    python3 -m skilleval.toolkit check sports/<sport>/seat/toolkit.toml [--fix]
 """
 
 from __future__ import annotations

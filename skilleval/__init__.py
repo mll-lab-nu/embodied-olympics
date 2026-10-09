@@ -1,4 +1,4 @@
-"""modes/: the shared library of the two modes (docs/framework_zh.md §6.3, §9 robot and mode rules; modes/README.md).
+"""skilleval/: the shared library of the two modes (docs/framework_zh.md §6.3, §9 robot and mode rules; skilleval/README.md).
 
 High = Agent as Athlete (the platform provides the sport's skill API); Low = Agent as Robotics Engineer (the agent
 implements the SAME skill API from the robot model, the joint interface with the real limits and a disclosed toolkit).
@@ -14,6 +14,6 @@ A sport declares both in sport.toml [modes.high] / [modes.low]; this library giv
   evaluate.py  the post-match evaluator (API test on hidden requests + competition test through the sport's hooks)
 
 Not a part of the framework (like bodies/): the core never imports it; sports and tools do. No sport is named here
-(ci_checks/check-modes.py)."""
+(ci_checks/check-skilleval.py)."""
 
 VERSION = "1.0.0"

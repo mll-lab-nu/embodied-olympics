@@ -1,7 +1,7 @@
 """Run named test functions of a sport's tests/test_*.py in its image (tools/check stage 6: the [modes] b9_test,
 robot and mode rule 2; the generic suite of core/testkit.py runs only the exploit tests).
 
-    python3 -m modes.runtest /srv/sport/plugin.py TEST_NAME [...] --json OUT"""
+    python3 -m skilleval.runtest /srv/sport/plugin.py TEST_NAME [...] --json OUT"""
 
 from __future__ import annotations
 

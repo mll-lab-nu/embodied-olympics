@@ -11,7 +11,7 @@ player's matches, kept only if feasible under the real limits), then:
 
 sport.toml [modes.low.cases] names both files and the seat path of the public one; [seat.low] files ships the public
 file to the seat; the hidden file never leaves the simulator side: tools/sportlib.assemble_sim leaves it out of the
-generated task (only the checks and the evaluator get it) and modes/declare.py fails a seat that would ship it.
+generated task (only the checks and the evaluator get it) and skilleval/declare.py fails a seat that would ship it.
 """
 
 from __future__ import annotations

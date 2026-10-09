@@ -1,5 +1,5 @@
 """The two-mode declaration of a sport (sport.toml [modes.high] / [modes.low]) and its cross-checks, without importing
-the sport (standard library only): tools/check stage 1 and ci_checks/check-modes.py run it on every sport.
+the sport (standard library only): tools/check stage 1 and ci_checks/check-skilleval.py run it on every sport.
 
     [modes]
     action_levels = ["high", "low"]
@@ -14,11 +14,11 @@ the sport (standard library only): tools/check stage 1 and ci_checks/check-modes
     [modes.low]                             # Agent as Robotics Engineer: the agent implements the same skill API
     implements = ["aim"]                    # skills of [modes.high] the deliverable implements
     machine = "..."                         # only without a library robot ([body] / [arm]): the declared machine
-    toolkit = "seat/toolkit.toml"           # the manifest (modes/toolkit.py), shipped to the seat at toolkit_path
+    toolkit = "seat/toolkit.toml"           # the manifest (skilleval/toolkit.py), shipped to the seat at toolkit_path
     toolkit_path = "/opt/ro/toolkit.toml"
     tools = ["flight_model", "launcher"]    # = the manifest's [[tools]] names
     forbidden = ["aim"]                     # skills never given at this level (in the manifest's [forbidden] skills)
-    evaluator = "skill.py"                  # the sport's evaluator hooks (modes/evaluate.py)
+    evaluator = "skill.py"                  # the sport's evaluator hooks (skilleval/evaluate.py)
     reference = "lowlevel/reference"        # our skill from the toolkit only (rule 4); holds the deliverable's file
     boundary = "lowlevel/boundary"          # the boundary baseline (rule 5) = the manifest's [boundary] baseline
     thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
@@ -30,7 +30,7 @@ the sport (standard library only): tools/check stage 1 and ci_checks/check-modes
     time_limits_s = { load = 30, aim = 2 }
     [modes.low.cases]
     hidden = "lowlevel/cases/hidden.jsonl"  # simulator side only (never in the seat, not in generated tasks)
-    public = "lowlevel/cases/public.jsonl"  # the practice subset (modes/cases.py practice_view)
+    public = "lowlevel/cases/public.jsonl"  # the practice subset (skilleval/cases.py practice_view)
     practice_path = "/opt/ro/practice.jsonl"   # where the seat has it ([seat.low] files)
 """
 
@@ -137,7 +137,7 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         row("[modes.low] toolkit manifest exists", False, lo.get("toolkit"))
         return rows
     bad = toolkit_mod.problems(man, sport, "low")
-    row("toolkit manifest: schema and sha256 (modes/toolkit.py)", not bad, "; ".join(bad) or lo["toolkit"])
+    row("toolkit manifest: schema and sha256 (skilleval/toolkit.py)", not bad, "; ".join(bad) or lo["toolkit"])
     m = toolkit_mod.load(man)
     tool_names = [t.get("name") for t in m.get("tools", [])]
     row(
@@ -200,7 +200,7 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
     ev = sport_dir / str(lo.get("evaluator", ""))
     ok = ev.is_file() and {"api_case", "platform", "skill_spec"} <= _defs(ev)[0]
     row(
-        "[modes.low] evaluator module has api_case, platform, skill_spec (modes/evaluate.py hooks)",
+        "[modes.low] evaluator module has api_case, platform, skill_spec (skilleval/evaluate.py hooks)",
         ok,
         lo.get("evaluator"),
     )
@@ -248,7 +248,7 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
 
 
 def main(argv):
-    """python3 modes/declare.py SPORT_DIR ...: print the rows, exit 1 on a failure."""
+    """python3 skilleval/declare.py SPORT_DIR ...: print the rows, exit 1 on a failure."""
     import tomllib
 
     rc = 0

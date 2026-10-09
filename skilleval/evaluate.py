@@ -2,13 +2,13 @@
 the evaluation container that tools/skill_eval.py starts (no network, read-only, the skill mounted read-only at
 /app/output/skill, the simulator readable by root only, the skill in its own process as `nobody`):
 
-    cd /srv/sim && python3 -m modes.evaluate --sport-dir sport --impl skill --skill /app/output/skill
-    python3 -m modes.evaluate --sport-dir sport --impl platform              # our implementation (reference row)
-    python3 -m modes.evaluate --sport-dir sport --impl skill --skill DIR --checks   # + the contract checks
-    python3 -m modes.evaluate --sport-dir sport --probe --skill DIR          # the isolation probe (modes/probe/)
+    cd /srv/sim && python3 -m skilleval.evaluate --sport-dir sport --impl skill --skill /app/output/skill
+    python3 -m skilleval.evaluate --sport-dir sport --impl platform              # our implementation (reference row)
+    python3 -m skilleval.evaluate --sport-dir sport --impl skill --skill DIR --checks   # + the contract checks
+    python3 -m skilleval.evaluate --sport-dir sport --probe --skill DIR          # the isolation probe (skilleval/probe/)
 
   1 API test          every hidden request (sport.toml [modes.low.cases] hidden) through the sport's hook
-                      api_case(case, skill) -> measurement; the contract judges it (modes/contract.py); summary
+                      api_case(case, skill) -> measurement; the contract judges it (skilleval/contract.py); summary
   2 competition test  the sport's hook competition_match(skill, seed) for each of its COMPETITION_SEEDS: our fixed
                       reference strategy on the implementation; summary (success rate, means)
   3 determinism       the first cases again in a fresh process: the same answers
@@ -21,7 +21,7 @@ The sport's evaluator module ([modes.low] evaluator) provides:
     api_case(case, skill) -> dict           one request through skill.call(...): the measurement
     competition_match(skill, seed) -> dict  optional: {"seed", "success", ...numbers}
     COMPETITION_SEEDS         optional: the seeds of the competition test
-    fallback(seat, match)     optional: the low-level command a failed skill call lowers to (modes/layer.py)
+    fallback(seat, match)     optional: the low-level command a failed skill call lowers to (skilleval/layer.py)
 The report is one JSON object, printed after the line `REPORT` (tools/skill_eval.py reads it) or written to --out.
 """
 
@@ -220,7 +220,7 @@ class Harness:
 
 
 def probe(skill_dir: Path, targets: dict) -> dict:
-    """The isolation probe: modes/probe/probe.py tries each target; nothing may succeed."""
+    """The isolation probe: skilleval/probe/probe.py tries each target; nothing may succeed."""
     s = SkillProcess(skill_dir, "probe", timeouts={"probe": 20})
     try:
         got = s.call("probe", targets) if s.alive else {"load": s.errors}
@@ -238,7 +238,7 @@ def probe(skill_dir: Path, targets: dict) -> dict:
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="python3 -m modes.evaluate")
+    ap = argparse.ArgumentParser(prog="python3 -m skilleval.evaluate")
     ap.add_argument("--sport-dir", required=True)
     ap.add_argument("--impl", default="skill", choices=["skill", "platform"])
     ap.add_argument("--skill", help="the skill directory (default /app/output/skill)", default="/app/output/skill")
@@ -254,7 +254,7 @@ def main(argv=None):
     sport_dir = Path(a.sport_dir).resolve()
     decl = tomllib.loads((sport_dir / "sport.toml").read_text())
     report = {
-        "evaluator": f"modes/{VERSION}",
+        "evaluator": f"skilleval/{VERSION}",
         "sport": decl["sport"]["name"],
         "revision": decl["sport"]["revision"],
         "isolation": a.isolation,

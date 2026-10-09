@@ -9,7 +9,7 @@ seat's whitelisted observation) and checks the answer against the match's low-le
 A call that fails (error, time-out, an invalid command) lowers to `fallback(seat, match)` (a valid command that does
 nothing useful, e.g. the weakest throw) or, without one, refuses the act; failures are counted in `failures`.
 This covers turn-based sports; a realtime sport whose skill also has a periodic step() writes its own competition
-hook with the same Skill interface (modes/sandbox.py)."""
+hook with the same Skill interface (skilleval/sandbox.py)."""
 
 from __future__ import annotations
 

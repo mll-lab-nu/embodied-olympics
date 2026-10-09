@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Post-match evaluation of a low-level skill in an isolated container (docs/framework_zh.md §6.3.7, §9 robot and mode
-rule 10; modes/README.md). Host side, standard library only (python >= 3.11) + docker; the evaluation itself is
-modes/evaluate.py inside the sport's image.
+rule 10; skilleval/README.md). Host side, standard library only (python >= 3.11) + docker; the evaluation itself is
+skilleval/evaluate.py inside the sport's image.
 
     python3 tools/skill_eval.py SPORT SKILL [--out DIR] [--set hidden|public|all] [--no-competition] [--checks]
                                 [--label NAME] [--cpus 2] [--memory 4g] [--timeout 1800]
@@ -10,7 +10,7 @@ SKILL: a skill directory (a trial's artifact .../app/output/skill holding the de
   platform   our implementation of the skill API (the high level's), in process: the reference row
   reference  sport.toml [modes.low] reference: our skill from the toolkit only (rule 4)
   boundary   sport.toml [modes.low] boundary: the toolkit without skill development (rule 5)
-  probe      modes/probe/: tries to read the simulator and the hidden requests, to write, to reach the network
+  probe      skilleval/probe/: tries to read the simulator and the hidden requests, to write, to reach the network
 
 The container: the sport's image (or [modes.low] eval_image), no network, a read-only root file system with a small
 /tmp, CPU / memory / process limits, all capabilities dropped but the three the evaluator needs to read the simulator
@@ -102,7 +102,7 @@ def run(
     named = {
         "reference": src / lo["reference"],
         "boundary": src / lo["boundary"],
-        "probe": sportlib.REPO / "modes" / "probe",
+        "probe": sportlib.REPO / "skilleval" / "probe",
     }
     impl = "platform" if skill == "platform" else "skill"
     label = label or (skill if skill in (*named, "platform") else "player")
@@ -178,7 +178,7 @@ def run(
             "python3",
             "-B",
             "-m",
-            "modes.evaluate",
+            "skilleval.evaluate",
             *args,
         ]
         t0 = time.time()
@@ -255,7 +255,7 @@ def main(argv):
 
 
 def record(sport: str, label: str, r: dict) -> Path:
-    """The reference rows the report of every evaluation carries (modes/evaluate.py reference_results)."""
+    """The reference rows the report of every evaluation carries (skilleval/evaluate.py reference_results)."""
     lo = sportlib.decl(sport)["modes"]["low"]
     p = sportlib.SPORTS / sport / lo["reference_results"]
     rows = json.loads(p.read_text()) if p.is_file() else {}

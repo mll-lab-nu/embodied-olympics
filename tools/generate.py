@@ -34,7 +34,7 @@ Optional declarations (absent = nothing changes in the written task):
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
   [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
                                   instead of `game act JSON` and the shortcuts (the commands the `game` MCP tool takes)
-  [modes.high] / [modes.low]      the two modes (modes/README.md): a high task's prompt names the skill API; a low
+  [modes.high] / [modes.low]      the two modes (skilleval/README.md): a high task's prompt names the skill API; a low
                                   task's prompt gets the engineering task (implement the skill API: deliverable,
                                   toolkit, practice requests, the post-match evaluation) and its task.toml the
                                   deliverable and the evaluation command

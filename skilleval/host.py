@@ -1,4 +1,4 @@
-"""The child process that hosts a deliverable skill (modes/sandbox.py starts it as `python3 -I -c <this file> DIR
+"""The child process that hosts a deliverable skill (skilleval/sandbox.py starts it as `python3 -I -c <this file> DIR
 MODULE`, so nothing of the evaluator is on its path). Standard library only.
 
 It imports DIR/MODULE.py (DIR first on sys.path: the skill may import its own files), says which public functions it
