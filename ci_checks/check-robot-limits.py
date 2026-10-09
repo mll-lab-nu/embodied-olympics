@@ -228,7 +228,9 @@ def main() -> int:
         arm = (d.get("arm") or {}).get("body")
         if not sc:
             hit = [r for r, pat in HINTS.items() if r in robots and r not in bodies and re.search(pat, st.read_text())]
-            body = arm or (hit[0] if hit else None)
+            scenes = [x.read_text() for x in st.parent.rglob("*.xml")]
+            carries = any(re.search(r'<body name="[A-Za-z_]*link7', x) for x in scenes)   # a Panda in its own scene
+            body = arm or (hit[0] if hit and carries else None)
             if body and tomllib.loads((BODIES / body / "body.toml").read_text()).get("self_collision"):
                 W(f"sports/{sport}: its arm ({body}) declares [self_collision] but sport.toml has no [self_collision] "
                   "scenes: its scenes carry no generated self-collision pairs yet")
