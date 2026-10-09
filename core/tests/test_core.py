@@ -1092,5 +1092,30 @@ def test_replay_video_appears_only_when_complete():
     assert info["video"] and (data / "replay.mp4").stat().st_size and not (data / "replay.part.mp4").exists(), info
 
 
+def test_realtime_resume_time_is_not_game_time():
+    """The world's clock restarts when Match.resume() has returned: a resume that takes 0.5 s (a sport setting up the
+    next unit) no longer makes the loop run the missed control steps back to back. Cores <= 0.2.12 anchored the clock
+    before resume(): the unit's first steps ran at once to catch up, the first one 0.5 s late."""
+    World = type(SPORT.build(MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)))
+
+    class SlowResume(World):
+        def resume(self):
+            time.sleep(0.5)
+            super().resume()
+
+    class SlowSport(type(SPORT)):
+        def build(self, cfg):
+            return SlowResume(cfg)
+
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    svc = RealtimeService(SlowSport(), PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    fin = run_all(svc, svc.routes(True), ["A", "B"])
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert fin["sim_lag"]["late_max_s"] < 0.25, fin["sim_lag"]
+
+
 if __name__ == "__main__":
     sys.exit(main())
