@@ -20,6 +20,12 @@ torque_rate_nm_s = [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
 # and the mirror image towards q_min; not applied by bodies/limits.py yet
 velocity_offset_rad_s = [0.6599, 0.2517, 0.2000, 0.3533, 0.5757, 0.4878, 0.4628]
 deceleration_rad_s2 = [6.0, 2.585, 3.5, 4.0, 17.0, 5.5, 17.0]
+[limits.arm.source]                    # per quantity (bodies/servo.py source_problems; numbers unchanged)
+speed_rad_s = "S1 (cross-checked with S3)"
+accel_rad_s2 = "S1 (S2 kMaxJointAcceleration)"
+jerk_rad_s3 = "S1 (S2 kMaxJointJerk)"
+torque_nm = "S1, S3"
+torque_rate_nm_s = "S1 (S2 kMaxTorqueRate)"
 
 [limits.cartesian]                     # S1, Cartesian-space interfaces only
 translation = { speed_m_s = 3.0, accel_m_s2 = 9.0, jerk_m_s3 = 4500.0 }

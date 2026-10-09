@@ -22,6 +22,12 @@ torque_rate_nm_s = [1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0, 1000.0]
 # S1: in joint-space control the range, velocity, acceleration and jerk limits are "necessary conditions" on the
 # commanded joint trajectory (violating one aborts the motion); the torque and torque-rate limits are "recommended";
 # in torque control the torque rate is a necessary condition.
+[limits.arm.source]                    # per quantity (bodies/sources.py; the numbers above unchanged)
+speed_rad_s = "S1 (S2 kMaxJointVelocity, S3)"
+accel_rad_s2 = "S1 (S2 kMaxJointAcceleration)"
+jerk_rad_s3 = "S1 (S2 kMaxJointJerk)"
+torque_nm = "S1, S3"
+torque_rate_nm_s = "S1 (S2 kMaxTorqueRate)"
 
 [limits.cartesian]                     # S1, for Cartesian-space interfaces only: they do not bind joint-space control
 translation = { speed_m_s = 1.7, accel_m_s2 = 13.0, jerk_m_s3 = 6500.0 }

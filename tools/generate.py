@@ -24,6 +24,9 @@ Optional declarations (absent = nothing changes in the written task):
                                   pip = ["pkg==version", ...] (installed with the client pins as constraints, then
                                   `pip check`), files = {"/image/path" = "path in sports/<sport>/"}, run = ["shell
                                   command run at build time", ...], note = "one sentence for the prompt"
+  [body] name, hand, controllers  a robot of the robot library (bodies/README.md) with its attachment and the control
+                                  libraries the sport imports: the simulator directory gets them with configuration.json
+                                  (tools/sportlib.copy_body); task.toml names the robot and the configuration id
   [arm] body                      the real robot arm the sport's arms are held to (bodies/<body>/body.toml, enforced by
                                   bodies/limits.py): the simulator directory gets them (tools/sportlib.copy_arm_limits)
                                   and task.toml / README name the body as the robot
@@ -85,6 +88,12 @@ def seat_extras(d, t) -> dict:
             "files": {**(top.get("files") or {}), **(lv.get("files") or {})},
             "run": list(top.get("run", [])) + list(lv.get("run", [])),
             "note": " ".join(x for x in (top.get("note"), lv.get("note")) if x)}
+
+
+def robot_configuration(d) -> str:
+    """task.toml's robot_configuration line for a sport declaring [body] (bodies/assembly.py), else nothing"""
+    cid = sportlib.configuration_id(d)
+    return f'\nrobot_configuration = "{cid}"' if cid else ""
 
 
 def robot_name(d) -> str:
@@ -422,7 +431,7 @@ author_name = "RoboOlympics"
 category = "{d['sport'].get('category', 'robotics-sports-arena')}"
 task_type = "trajectory"
 simulator = "{d['sport']['physics']}"
-robot = "{robot_name(d)}"
+robot = "{robot_name(d)}"{robot_configuration(d)}
 family = "{d['sport']['name']}_{t['format']}"
 mode = "standard"
 protocol = "{PROTOCOLS[d['sport']['protocol']]}"
