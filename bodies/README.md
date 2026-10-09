@@ -17,7 +17,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `assembly.py` | 装配配置：机器人 + 附件 + 控制库 → 带版本哈希的配置 |
 | `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
 | `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
-| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件） |
+| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
 | `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略和踢球 `kick.py` |
@@ -124,6 +124,10 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
   `ci_checks/check-robot-limits.py` L4（声明，标准库）、L5（几何，CI 装 mujoco）、S4（运动自己的场景里的生成块和声明一致）。
 - **运动自己场景里的机械臂**（Franka）：`sport.toml [self_collision]` 写 `body` 和每个场景的名字映射（前缀、后缀、属于基座的
   世界几何体），`python -m bodies.selfcollision scene sports/<运动>` 把接触对写进场景文件的生成块；CI 的 S4 核对。
+- **避开自碰撞的 IK**：`bodies/control/kinematics.py` 的 `solve()` 在模型带自碰撞对时默认让被求解关节带动的每一对至少相距
+  `self_min_dist`（2 cm）：5 cm 内的对给一行距离约束（最近点、分离法向、`mj_jac` 点雅可比），步长按最小改动投影到约束上，
+  再在真实距离上做线搜索（不让任何一对近于 5 mm，长步长不会穿过细连杆）；够不到的目标留下位置误差，而不是让手臂穿过胸口。
+  `avoid_self_collision=False` 是原来的求解器（逐位一致）。测试 `python -m bodies.control.test_selfcollision_ik`（G1、H1-2）。
 - 关掉：`mount(..., self_collision=False)`、`robot_only_xml(..., self_collision=False)`（对比实验用；正式比赛不允许）。
 
 CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
