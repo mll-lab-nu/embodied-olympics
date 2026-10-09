@@ -12,7 +12,8 @@ what the golden replay and the checks run:
                        (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
   <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
-                       real robot's joint limits and their enforcement, bodies/limits.py)
+                       real robot's joint limits and their enforcement, bodies/limits.py), and [arm] files (shared
+                       bodies/ modules the sport imports, e.g. trajopt.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
                        robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
                        (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
@@ -132,7 +133,7 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     if players_meshes(sport) is not None:
         bundle_presentation(sport, out)
     if (d.get("arm") or {}).get("body"):
-        copy_arm_limits(d["arm"]["body"], out / "bodies")
+        copy_arm_limits(d["arm"]["body"], out / "bodies", d["arm"].get("files", ()))
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
@@ -140,12 +141,15 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     return out
 
 
-def copy_arm_limits(body: str, dst: Path) -> Path:
-    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body; bodies/limits.py)."""
+def copy_arm_limits(body: str, dst: Path, files=()) -> Path:
+    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body; bodies/limits.py), plus the
+    shared bodies/ modules the sport imports ([arm] files, e.g. trajopt.py: the limits-aware stroke planner)."""
     src = REPO / "bodies"
     (dst / body).mkdir(parents=True, exist_ok=True)
     shutil.copy2(src / "limits.py", dst / "limits.py")
     shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
+    for f in files:
+        shutil.copy2(src / f, dst / f)
     return dst
 
 

@@ -29,7 +29,8 @@ Optional declarations (absent = nothing changes in the written task):
                                   (tools/sportlib.copy_body); task.toml names the robot and the configuration id
   [arm] body                      the real robot arm the sport's arms are held to (bodies/<body>/body.toml, enforced by
                                   bodies/limits.py): the simulator directory gets them (tools/sportlib.copy_arm_limits)
-                                  and task.toml / README name the body as the robot
+                                  and task.toml / README name the body as the robot; [arm] files = shared bodies/
+                                  modules the simulator imports too (e.g. ["trajopt.py"])
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
   [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
