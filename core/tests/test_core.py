@@ -1045,5 +1045,18 @@ def test_game_shortcuts_send_entity_and_enum_values_as_text():
     assert parse_action(SchemaLayer(), "A", sent[0], Robots(), {}) == sent[0]
 
 
+def test_fairness_plays_and_counts_the_sides_of_a_team_format():
+    """The fairness check plays a team format with its sides and judges it against one over the number of sides. The
+    turn fixture's built-in player always adds 0.5, so the first side wins every match by the last tiebreak: +50 pp
+    for the first side, 0 for seat A1 (whose side starts half the matches). Cores <= 0.2.12 played one side per seat
+    (A1 won every match) and judged against 1/4: -25 pp and +75 pp."""
+    from core import testkit
+    rows = testkit.fairness(PLUGIN_TURN, matches=2)
+    assert [r["name"] for r in rows] == ["fairness:team"], rows
+    got = json.loads(rows[0]["detail"])
+    assert got["N"] == 4 and got["first_side"]["advantage_pp"] == 50 and got["seat_A1"]["advantage_pp"] == 0, got
+    assert not rows[0]["ok"]
+
+
 if __name__ == "__main__":
     sys.exit(main())

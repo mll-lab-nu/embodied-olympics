@@ -514,8 +514,10 @@ def advantage(wins: int, games: int, fair: float, lim: float) -> dict:
 def fairness(plugin, matches=None):
     """Built-in players on every seat, both first orders, N seeds each: the advantage of the side that starts and of the
     first seat, each with its 95% confidence interval (advantage()); the seeds are fixed, so the check is
-    reproducible. Turn-based sports (cheap to play) must also play enough matches: an interval wider than +-lim FAILS
-    there; realtime sports only WARN (decided 2026-10-06). An explicit `matches` (tools/check --quick) only warns."""
+    reproducible. A format plays with its declared sides, and the fair share is one over their number (core 0.2.13:
+    a team format is two sides, not one side per seat). Turn-based sports (cheap to play) must also play enough
+    matches: an interval wider than +-lim FAILS there; realtime sports only WARN (decided 2026-10-06). An explicit
+    `matches` (tools/check --quick) only warns."""
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     fc = decl.get("fairness") or {}
     pol, lim = fc.get("policy", "reference"), fc.get("max_advantage_pp", 5)
@@ -531,13 +533,13 @@ def fairness(plugin, matches=None):
         for first in firsts:
             for seed in range(1, n + 1):
                 cfg = MatchConfig(sport=sport.name, format=fmt, seats=tuple(seats), seed=seed, first=first,
-                                  action_level=level)
+                                  action_level=level, sides=f.get("sides"))
                 r = local.play(sport, cfg, local.make_players(sport, cfg, {s: pol for s in seats}, plugin=plugin),
                                plugin=plugin)
                 games += 1
                 first_wins += r["winner"] == cfg.side_of(first)
                 seat_wins += r["winner"] == cfg.side_of(seats[0])
-        k = len(set(MatchConfig(sport.name, fmt, tuple(seats), 1).side_list()))
+        k = len(set(MatchConfig(sport.name, fmt, tuple(seats), 1, sides=f.get("sides")).side_list()))
         verdicts = {}
         for what, wins in (("first_side", first_wins), ("seat_" + seats[0], seat_wins)):
             verdicts[what] = advantage(wins, games, 1.0 / k, lim)
