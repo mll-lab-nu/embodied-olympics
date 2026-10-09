@@ -296,7 +296,8 @@ def put_scene_block(text: str, block: str) -> str:
         return text[:a] + block.lstrip("\n") + text[b:]
     i = text.rfind("</contact>")
     if i >= 0:
-        return text[:i] + block.strip(" ") + "\n  " + text[i:]
+        i = text.rfind("\n", 0, i) + 1                 # the start of the </contact> line
+        return text[:i] + block + "\n" + text[i:]
     j = text.rfind("</mujoco>")
     return text[:j] + "  <contact>\n" + block + "\n  </contact>\n" + text[j:]
 
