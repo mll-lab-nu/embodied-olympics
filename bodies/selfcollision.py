@@ -356,7 +356,7 @@ class Monitor:
     def __init__(self, model, tag: str, warn_force_n: float | None = None):
         import numpy as np
         import mujoco as mj
-        self.np, self.mj, self.m = np, mj, model
+        self.m = model                           # no module attributes: a sport may pickle its simulator with it
         self.tag, self.warn = tag, warn_force_n
         ng = model.ngeom
         keys, names = [], {}
@@ -399,13 +399,14 @@ class Monitor:
         n = d.ncon
         if self.keys.size == 0 or (n == 0 and not self.open):
             return
-        np = self.np
+        import numpy as np
+        import mujoco as mj
         now: dict[int, float] = {}
         if n:
             g = d.contact.geom[:n]
             k = np.minimum(g[:, 0], g[:, 1]).astype(np.int64) * self.m.ngeom + np.maximum(g[:, 0], g[:, 1])
             for i in np.nonzero(np.isin(k, self.keys))[0]:
-                self.mj.mj_contactForce(self.m, d, int(i), self._f)
+                mj.mj_contactForce(self.m, d, int(i), self._f)
                 f = abs(float(self._f[0]))
                 kk = int(k[i])
                 now[kk] = now.get(kk, 0.0) + f
