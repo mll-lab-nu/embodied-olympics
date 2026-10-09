@@ -193,7 +193,10 @@ class ActionLayer(Protocol):
 
     def parse(self, seat: str, body: dict, match: Match, ctx: dict) -> dict: ...
     #   validate a request body (raise Refused); ctx = core facts at the request (e.g. both chess clocks), which the
-    #   plugin may copy into the command so that replay sees them
+    #   plugin may copy into the command so that replay sees them. Realtime: parse runs off the world lock and
+    #   Match.apply later, at the effect step, where the core checks again only that the unit (Match.unit) is the same,
+    #   so apply re-checks whatever else may have changed meanwhile (the phase, whose turn, a body's state) and returns
+    #   {"rejected": why} (counted) for a command that no longer holds
     def snapshot(self, seat: str, cmd: dict, match: Match, ordinal: int) -> Any: ...   # under the lock, for prepare
     def prepare(self, job: Any) -> Any: ...                   # off the lock (in `worker` if set); expensive planning
     def lower(self, seat: str, cmd: dict, prepared: Any, match: Match) -> tuple[dict, dict]: ...
