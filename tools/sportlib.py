@@ -13,6 +13,8 @@ what the golden replay and the checks run:
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
   <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
                        real robot's joint limits and their enforcement, bodies/limits.py)
+  <sim>/bodies/        only for a sport that declares [legs] body (a limits-only legged robot): bodies/<body>/body.toml
+                       and the limit / servo path (limits.py, servo.py, sources.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
                        robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
                        (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
@@ -133,6 +135,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         bundle_presentation(sport, out)
     if (d.get("arm") or {}).get("body"):
         copy_arm_limits(d["arm"]["body"], out / "bodies")
+    if (d.get("legs") or {}).get("body"):
+        copy_leg_limits(d["legs"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
@@ -145,6 +149,18 @@ def copy_arm_limits(body: str, dst: Path) -> Path:
     src = REPO / "bodies"
     (dst / body).mkdir(parents=True, exist_ok=True)
     shutil.copy2(src / "limits.py", dst / "limits.py")
+    shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
+    return dst
+
+
+def copy_leg_limits(body: str, dst: Path) -> Path:
+    """The leg limits of a limits-only legged robot (sport.toml [legs] body; bodies/__init__.py LEGS) as a sport's
+    simulator needs them: bodies/<body>/body.toml and the limit / servo path (servo.py Actuators + WalkCommand, which
+    imports limits.py; sources.py)."""
+    src = REPO / "bodies"
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    for f in ("limits.py", "servo.py", "sources.py"):
+        shutil.copy2(src / f, dst / f)
     shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
     return dst
 

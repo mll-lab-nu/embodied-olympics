@@ -24,6 +24,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
+| `booster_t1/` | **Booster T1** 只有限位的腿式条目（`body.toml`，登记在 `LEGS`）：足球场景自带模型（sai-mujoco 下半身）和行走策略；运动在 `sport.toml` 写 `[legs] body = "booster_t1"`，腿经 `servo.Actuators`（`[motors]` 电机曲线 + 力矩上限）和 `servo.WalkCommand` 执行 |
 
 每个有模型的机器人目录：`body.toml`（自由度、限位及来源、伺服增益、静止姿态、挂载点）、`body.py`（`mount` 装进场景、
 `rig` 驱动、`robot_only_xml` 导出单独机器人）、`model.xml`（生成的，不要手改）、`meshes/`（仿真用网格，在 git 里）、
@@ -66,6 +67,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 | Unitree H1-2（h1-2） | 同 G1 | **[0.8, 0.5, 1.57]** | **电机扭矩-转速曲线（估）**：Unitree 没有公开 H1-2 的电机分配，按 G1 公开曲线的形状估计（X2 = URDF 速度 / 0.9，X1 = 0.6 X2，Y = URDF 力矩），所有 27 个关节 |
 | Marvin Pro（mp-2） | 180°/s；**加速度 450 / 900 °/s²（SDK，已执行）**；加加速度 50 ×（估）；力矩 URDF | 无底座（任何底座运动被拒绝） | URDF 力矩 |
 | Franka Panda / FR3 | 厂商全套（速度、加速度、加加速度、力矩、力矩变化率） | — | 击剑的伺服 |
+| Booster T1（t1-1，只有限位） | 腿：URDF 速度和力矩（45 / 30 / 30 / 60 / 24 / 15 N·m）；加速度、加加速度：NOT PUBLISHED | 行走指令 [1, 1, 1]（策略训练范围），变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线（估）**：URDF 速度的 80% 以前满力矩，到 URDF 速度降到 0；URDF 力矩 |
 | KUKA iiwa 14（iiwa14-limits-2） | 速度 KUKA；**加速度 = 10 × 速度（Air Hockey Challenge）**；加加速度 50 ×（估）；力矩变化率 NOT PUBLISHED | — | — |
 
 ## 4. 限位与伺服：唯一路径，不能绕过
@@ -85,7 +87,8 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 不改变的：碰撞、外力造成的真实运动（审计 D9：记录，不阻止）；MJCF 的关节范围。
 
 CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
-里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body` 或 `[body] name`）都导入并使用这条路径，不自定义
+里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body`、`[legs] body` 或 `[body] name`；`[legs]` 要用
+`servo.Actuators` 和 `servo.WalkCommand`）都导入并使用这条路径，不自定义
 同名限位器、不给 `limits` / `servo` 模块或 rig 的伺服打补丁、不用 `scaled(k>1)` 放宽限位。场景里有库中机器人却没有
 引用库的运动只给警告（目前：乒乓、网球、羽毛球、篮球、空气曲棍球——审计 G1，留给各运动的 PR）。
 

@@ -30,6 +30,8 @@ Optional declarations (absent = nothing changes in the written task):
   [arm] body                      the real robot arm the sport's arms are held to (bodies/<body>/body.toml, enforced by
                                   bodies/limits.py): the simulator directory gets them (tools/sportlib.copy_arm_limits)
                                   and task.toml / README name the body as the robot
+  [legs] body                     a limits-only legged robot (bodies/__init__.py LEGS; the sport's scene carries the
+                                  model): its body.toml and the limit / servo path (tools/sportlib.copy_leg_limits)
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
   [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
@@ -110,8 +112,10 @@ def skill_lines(d, t) -> str:
 
 
 def robot_name(d) -> str:
-    """the robot named in task.toml / README: the shared body ([body] name) or the arm ([arm] body), else none"""
-    return (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or "none"
+    """the robot named in task.toml / README: the shared body ([body] name), the arm ([arm] body) or the legs ([legs]
+    body), else none"""
+    return (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body") or (d.get("legs") or {}).get("body") \
+        or "none"
 
 
 def task_id(d, t) -> str:

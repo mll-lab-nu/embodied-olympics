@@ -79,15 +79,15 @@ digest = "sha256:44741d366c4f47899dd2af14cde35d412288c38be6079e3497c8162f0f93fd0
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-standard"
-digest = "sha256:0bfdffc485c6200f9874d930125b591d596c320055493798121a2fef0e313aba"
+digest = "sha256:61dace5bd08fd371a3d8f85c108002c999fce10b57c2437e21b9d9ef1e081bf6"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-match-wallclock-program-standard"
-digest = "sha256:f7f128ac0b1ad32d82f9fe471795b2aab4ffa5973eb37f10fcec10030f62d9aa"
+digest = "sha256:16ea6ec9821d6a615248be5250178bf8f80662f2f9f4d13993b2b8e841ce19a6"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-team-wallclock-program-standard"
-digest = "sha256:e1324d11aa4b6668cc761d233e2227226ed390494f82131e5baeaca19bafe43a"
+digest = "sha256:6b7fa6f571f2ba18470855d6f778a4ac7c012745a09ef35b1d2c9000eddc1793"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-standard"
