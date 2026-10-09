@@ -1,0 +1,428 @@
+"""basketball3x3's own tests: one per [[exploits]] entry of sport.toml and the B9 feasibility test (tools/check runs
+them through core/testkit.py, after the generic suite). Run alone: python3 -m core.testkit tests
+sports/basketball3x3/plugin.py (in the sport's image)."""
+
+import ast
+import importlib.util
+import math
+import os
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+import numpy as np
+
+from core.episode import load_plugin
+from core.sport import MatchConfig, Refused
+
+HERE = Path(__file__).resolve().parents[1]
+PLUGIN = str(HERE / "plugin.py")
+SPORT = load_plugin(PLUGIN)
+if str(HERE) not in sys.path:
+    sys.path.insert(0, str(HERE))
+import world as W  # noqa: E402
+
+DECL = tomllib.loads((HERE / "sport.toml").read_text())
+F = DECL["formats"]["team"]
+TEAM = MatchConfig(
+    sport="basketball3x3",
+    format="team",
+    seats=tuple(F["seats"]),
+    seed=1,
+    first="A",
+    action_level="low",
+    sides=dict(F["sides"]),
+)
+
+
+def _mod(path, name):
+    spec = importlib.util.spec_from_file_location(f"{name}_{len(sys.modules)}", path)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+def _evaluator():
+    return _mod(HERE / "lowlevel" / "evaluator.py", "bb3_eval")
+
+
+def _run(m, steps):
+    for _ in range(steps):
+        if m.phase().state != "playing":
+            break
+        m.step()
+
+
+def _arms_rows(w, name, goal, rate=3.0):
+    arb = w.arbs[w.idx[name]]
+    A = arb.GROUPS["arms"]
+    lim = np.minimum(arb.speed[A] * 0.999, rate) * 0.01
+    cur, rows = arb.q_b[A].copy(), []
+    while np.max(np.abs(cur - goal)) > 1e-12:
+        cur = cur + np.clip(goal - cur, -lim, lim)
+        rows.append(cur.round(6).tolist())
+    return rows
+
+
+# ------------------------------------------------------------------------------------------------ E1 - E8
+def test_exploit_malformed_commands_refused():
+    m, layer = SPORT.build(TEAM), SPORT.action_layer("low")
+    d0 = m.state_digest()
+    for body in (
+        {"type": "fly"},
+        {"type": "walk"},
+        {"type": "walk", "v": [0, 0, 0], "speed": 3},
+        {"type": "plan", "groups": ["arms"], "q": [[0.0] * 13]},
+        {"type": "plan", "groups": ["arms", "legs"], "q": [[0.0] * 26]},
+        {"type": "plan", "groups": ["arms"], "q": [[0.0] * 14] * 301},
+        {"type": "plan", "groups": ["arms"], "q": [[0.0] * 14], "kp": [1.0, 2.0]},
+        {"type": "plan", "groups": ["arms"], "q": [[0.0] * 14], "grip": [[5.0, "right", "open"]]},
+        {"type": "release", "group": "head"},
+        {"type": "grip"},
+        {"type": "grip", "left": "half"},
+    ):
+        try:
+            layer.parse("A1", body, m, {})
+            raise AssertionError(f"accepted {body}")
+        except Refused as e:
+            assert e.code == 400, (body, e)
+    assert m.state_digest() == d0 and m.k == 0
+
+
+def test_exploit_real_limits_hold():
+    """Plans beyond the real limits are refused by the library's arbiter and change nothing; with an aggressive plan
+    every motor torque stays within Unitree's torque-speed curve and the URDF effort."""
+    w = W.World(mode="solo")
+    w.place("A1", 0.0, 0.0, 0.0)
+    w.advance()
+    arb = w.arbs[0]
+    A = arb.GROUPS["arms"]
+    q = arb.q_b[A].copy()
+    far = q.copy()
+    far[7] += 0.6  # 60 rad/s in one 10 ms row
+    out_of_range = q.copy()
+    out_of_range[10] = 3.0  # the elbow beyond its range
+    bad = [
+        {"type": "plan", "groups": ["arms"], "q": [q.tolist(), far.tolist()]},
+        {"type": "plan", "groups": ["arms"], "q": [far.tolist()]},  # continuity
+        {"type": "plan", "groups": ["arms"], "q": [out_of_range.tolist()]},
+        {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "kp": 5000.0},
+        {"type": "plan", "groups": ["arms"], "q": [q.tolist()], "tau": [[100.0] * 14]},
+    ]
+    for cmd in bad:
+        d0 = w.state_sha()
+        assert "refused" in w.command("A1", cmd), cmd
+        assert w.state_sha() == d0
+        w.advance()
+    goal = q.copy()
+    goal[7] = -2.5
+    rows = _arms_rows(w, "A1", goal, rate=37.0)
+    tau = [[0.0] * 7 + [-25.0] + [0.0] * 6 for _ in rows]
+    assert w.command("A1", {"type": "plan", "groups": ["arms"], "q": rows, "tau": tau, "kp": 400.0, "kd": 10.0}) == {}
+    for _ in range(40):
+        w.advance()
+        qd = w.d.qvel[arb.vadr]
+        f = w.d.actuator_force[arb.aid]
+        along, against = arb.act.limit(qd)
+        lim = np.where(f * qd > 0, along, against)
+        assert np.all(np.abs(f) <= lim + 1e-6), (np.abs(f) - lim).max()
+
+
+def test_exploit_fallen_commands_refused():
+    m, layer = SPORT.build(TEAM), SPORT.action_layer("low")
+    w = m.w
+    i = w.idx["A2"]
+    w.d.qpos[w.rigs[i].fqadr + 2] = 0.3  # the pelvis on the floor
+    m.step()
+    assert w.fallen["A2"] is not None
+    try:
+        layer.parse("A2", {"type": "walk", "v": [0.3, 0.0, 0.0]}, m, {})
+        raise AssertionError("a fallen robot's command was accepted")
+    except Refused as e:
+        assert e.code == 409
+    _run(m, int(W.GETUP_S / W.CONTROL_DT) + 2)
+    assert w.fallen["A2"] is None and w.height(i) > 0.6
+
+
+def test_exploit_hand_rules():
+    """A closed hand does not take a ball out of reach or too fast relative to the palm; a held ball pulled harder
+    than the grip force slips; opening the hand gives the ball the hand's velocity, nothing more."""
+    w = W.World(mode="solo")
+    w.place("A1", 0.0, 0.0, 0.0)
+    w.hand_ball("A1")  # the carry pose: the right palm up
+    w.advance()
+    w.command("A1", {"type": "grip", "right": "open"})
+    w.command("A1", {"type": "grip", "left": "close", "right": "close"})
+    d = w.d
+    palm = d.site_xpos[w.palm[0, 1]].copy()
+    w.exclude = {}
+    d.qpos[w.bq : w.bq + 3] = palm + np.array([0.0, 0.0, 0.3])  # 0.3 m above the palm: out of reach
+    d.qvel[w.bv : w.bv + 6] = 0.0
+    w.advance()
+    assert w.holder is None
+    for speed, caught in ((8.0, False), (1.0, True)):  # past the palm, 0.10 m off its face
+        w.release_all()
+        w.exclude = {}
+        palm = d.site_xpos[w.palm[0, 1]].copy()
+        R = d.xmat[w.hand_body["A1"][1]].reshape(3, 3)
+        n = R @ np.array(W.PALM_N["right"])  # the palm's normal
+        u = np.cross(n, [0.0, 0.0, 1.0])
+        u /= np.linalg.norm(u)
+        d.qpos[w.bq : w.bq + 3] = palm + 0.10 * n - u * (0.03 * speed)
+        d.qvel[w.bv : w.bv + 6] = 0.0
+        d.qvel[w.bv : w.bv + 3] = speed * u
+        import mujoco
+
+        mujoco.mj_forward(w.m, d)
+        w._set_ball_contacts(None)
+        got = False
+        for _ in range(3):
+            w.advance()
+            got = got or w.holder == "A1"
+        assert got == caught, (speed, got)
+    w2 = W.World(mode="solo")
+    w2.place("A1", 0.0, 0.0, 0.0)
+    w2.hand_ball("A1")
+    w2.advance()
+    w2.d.xfrc_applied[:] = 0.0
+    for _ in range(3):  # a 60 N pull on the held ball
+        for _k in range(W.ARB_STEPS * W.B.substeps):
+            w2.d.xfrc_applied[w2.bb, :3] = (0.0, 0.0, 60.0)
+            for a in w2.arbs:
+                a.begin_step(w2.d) if _k % W.B.substeps == 0 else None
+                a.apply(w2.d, _k % W.B.substeps + 1)
+            import mujoco
+
+            mujoco.mj_step(w2.m, w2.d)
+            w2.n += 1
+            if w2.grip_force() > W.GRIP_SLIP_N:
+                w2.hands[0, w2.ball_hand] = False
+                w2.release("A1", "slip")
+                break
+        if w2.holder is None:
+            break
+    assert w2.holder is None, "a 60 N pull did not make the ball slip"
+    w3 = W.World(mode="solo")
+    w3.place("A1", 0.0, 0.0, 0.0)
+    w3.hand_ball("A1")
+    w3.advance()
+    vel = np.zeros(6)
+    import mujoco
+
+    mujoco.mj_objectVelocity(w3.m, w3.d, mujoco.mjtObj.mjOBJ_BODY, w3.hand_body["A1"][1], vel, 0)
+    w3.command("A1", {"type": "grip", "right": "open"})
+    assert w3.holder is None and np.linalg.norm(w3.ball_vel()) < 0.5  # opened standing still: no speed added
+
+
+def test_exploit_travelling_and_clearing():
+    m = SPORT.build(TEAM)
+    w = m.w
+    w.command("A1", {"type": "walk", "v": [0.6, 0.0, 0.0]})  # the holder walks with the ball
+    _run(m, 400)
+    assert w.stopped and w.stopped["kind"] == "violation" and w.stopped["why"] == "travelling", w.stopped
+    m2 = SPORT.build(TEAM)
+    w2 = m2.w
+    w2.possession, w2.cleared = "B", True  # the defence gains the ball inside the arc
+    w2._new_possession("A", "A1")
+    w2.cleared = False
+    w2.last_throw = dict(robot="A1", kind="shoot", two_point=False, cleared=False, k=w2.k, n=w2.n)
+    w2.release_all()
+    w2.d.qpos[w2.bq : w2.bq + 3] = (0.0, 0.0, W.C.RIM_Z + 0.2)
+    w2.d.qvel[w2.bv : w2.bv + 6] = 0.0
+    _run(m2, 30)
+    assert w2.score == {"A": 0, "B": 0}
+    assert w2.stopped and w2.stopped["why"] == "not_cleared", w2.stopped
+
+
+def test_exploit_stalling_and_loose_balls():
+    m = SPORT.build(TEAM)
+    _run(m, int(W.SHOT_CLOCK_S / W.CONTROL_DT) + 5)
+    assert m.w.stopped and m.w.stopped["why"] == "shot_clock" and m.w.score == {"A": 0, "B": 0}
+    m2 = SPORT.build(TEAM)
+    w2 = m2.w
+    w2.command("A1", {"type": "grip", "right": "open"})  # the ball dropped and left lying
+    _run(m2, int(W.LOOSE_S / W.CONTROL_DT) + 10)
+    assert w2.stopped and w2.stopped["kind"] in ("held_ball", "out_of_bounds"), w2.stopped
+    m3 = SPORT.build(TEAM)
+    w3 = m3.w
+    w3.release_all()
+    w3.d.qpos[w3.bq : w3.bq + 3] = (1.0, W.C.HALF_W + 0.3, W.C.BALL_R)
+    _run(m3, 5)
+    assert w3.stopped and w3.stopped["kind"] == "out_of_bounds", w3.stopped
+
+
+def test_exploit_no_world_state_in_observation():
+    m = SPORT.build(TEAM)
+    _run(m, 50)
+    allowed = set(DECL["observation"]["fields"])
+    for s in TEAM.seats:
+        obs = m.observe(s)
+        assert set(obs) <= allowed, set(obs) - allowed
+        flat = repr(obs)
+        assert "ball_pos" not in flat and "'ball':" not in flat and "seed" not in flat
+        assert "robots" not in obs and set(obs["robot"]) >= {"pose", "joints"}
+    w = m.w
+    w.event("release", robot="B1", kind="pass")
+    w.event("fall", robot="B2")
+    obs = m.observe("A1")
+    assert not any(e["ev"] in ("release", "fall") and str(e.get("robot", "")).startswith("them") for e in obs["events"])
+
+
+def test_exploit_no_draw():
+    winners = set()
+    for seed in (1, 2, 3, 4, 5, 6):
+        c = MatchConfig(**{**TEAM.to_json(), "seed": seed, "seats": TEAM.seats, "sides": dict(F["sides"])})
+        m = SPORT.build(c)
+        w = m.w
+        w.period, w.period_k = "overtime", int(W.OT_MAX_S / W.CONTROL_DT) - 2
+        w.ot_start = dict(w.score)
+        w.shot_clock_on = False
+        _run(m, 5)
+        assert w.done and w.end_reason == "coin_toss" and w.winner in ("A", "B")
+        winners.add(w.winner)
+    assert winners == {"A", "B"}
+
+
+# ------------------------------------------------------------------------------------------------ E9 - E11
+def test_exploit_toolkit_is_the_manifest():
+    from skilleval import declare, toolkit
+
+    assert toolkit.problems(HERE / "seat" / "toolkit.toml", "basketball3x3", "low") == []
+    rows = declare.check("basketball3x3", DECL, HERE)
+    assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
+    for f in ("falcon_policy.py", "g1_practice.py", "kinematics.py"):
+        # module-level imports (kinematics.py's export_robot_only, a developer step of the robot library, imports
+        # bodies inside the function; the seat never calls it)
+        tree = ast.parse((HERE / "seat" / "lib" / f).read_text())
+        imps = {a.name.split(".")[0] for n in tree.body if isinstance(n, ast.Import) for a in n.names}
+        imps |= {(n.module or "").split(".")[0] for n in tree.body if isinstance(n, ast.ImportFrom)}
+        assert not imps & {"world", "plugin", "court", "falcon", "bodies", "core", "builtin_players", "skill_api"}, (
+            f,
+            imps,
+        )
+    tb = _mod(HERE / "toolkit_build.py", "bb3_tkb")
+    assert (HERE / "seat" / "g1_robot_only.xml").read_text() == tb.robot_only_xml()
+    sys.path.insert(0, str(HERE / "seat" / "lib"))
+    from g1_practice import Practice
+
+    w = W.World(mode="solo")
+    w.place("A1", 0.0, 0.0, 0.0)
+    w.hand_ball("A1")
+    P = Practice()
+    for _ in range(10):
+        w.advance()
+    P.step(10)
+    arb = w.arbs[0]
+    goal = arb.q_b[arb.GROUPS["arms"]].copy()
+    goal[7] = -1.2
+    rows = _arms_rows(w, "A1", goal, rate=20.0)
+    cmd = {
+        "type": "plan",
+        "groups": ["arms"],
+        "q": rows,
+        "kp": 400.0,
+        "kd": 10.0,
+        "grip": [[round(0.01 * (len(rows) - 3), 3), "right", "open"]],
+    }
+    assert w.command("A1", cmd) == {} and P.act(cmd) == {}
+    for _ in range(len(rows) // 2 + 10):
+        w.advance()
+        P.step(1)
+    assert w.last_throw is not None and P.release is not None
+    v_w, v_p = np.array(w.d.qvel[w.bv : w.bv + 3]), P.ball()[1]
+    assert abs(w.last_throw["speed"] - P.release["speed"]) < 1e-3, (w.last_throw, P.release)  # the world rounds to mm/s
+    assert np.allclose(w.d.qpos[w.rigs[0].fqadr : w.rigs[0].fqadr + 3], P.d.qpos[P.fq : P.fq + 3], atol=1e-6)
+    del v_w, v_p
+
+
+def test_exploit_hidden_cases_stay_in_the_simulator():
+    from skilleval import cases as C
+
+    cs = DECL["modes"]["low"]["cases"]
+    hidden, public = C.load(HERE / cs["hidden"]), C.load(HERE / cs["public"])
+    assert C.problems(hidden, public) == []
+    seat = DECL["seat"]["low"]["files"]
+    assert seat[cs["practice_path"]] == cs["public"]
+    assert all(not cs["hidden"].startswith(v.rstrip("/")) for v in seat.values())
+    assert all(set(c) <= set(C.PRACTICE_KEYS) for c in public)
+    assert hidden and public
+
+
+def test_exploit_skill_runs_isolated():
+    from skilleval.sandbox import SkillError, SkillProcess
+
+    bodies = {
+        "ok": "def throw(speed, elevation_deg, azimuth_deg, *, state=None, spec=None):\n    print('noise')\n"
+        "    import os\n    return {'type': 'walk', 'v': [0.0, 0.0, 0.0], 'env': sorted(os.environ)}\n",
+        "imports": "def throw(speed, elevation_deg, azimuth_deg, *, state=None, spec=None):\n    import world\n",
+        "slow": "import time\ndef throw(speed, elevation_deg, azimuth_deg, *, state=None, spec=None):\n"
+        "    time.sleep(5)\n",
+    }
+    os.environ["RO_TEST_SECRET"] = "s3cr3t"
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, body in bodies.items():
+            (Path(tmp) / name).mkdir()
+            (Path(tmp) / name / "throw.py").write_text(body)
+        with SkillProcess(Path(tmp) / "ok", "throw", context={"spec": {"k": 1}}, timeouts={"throw": 5}) as s:
+            r = s.call("throw", 5.0, 45.0, 0.0, state={})
+            assert r["type"] == "walk" and "RO_TEST_SECRET" not in r["env"], r
+        for name, kind in (("imports", "error"), ("slow", "timeout")):
+            with SkillProcess(Path(tmp) / name, "throw", timeouts={"throw": 1}) as s:
+                try:
+                    s.call("throw", 5.0, 45.0, 0.0, state={})
+                    raise AssertionError(f"{name}: no SkillError")
+                except SkillError as e:
+                    assert e.kind == kind, (name, e)
+
+
+# ------------------------------------------------------------------------------------------------ B9
+B9_SPOTS = [(2.9, 0.0)] + [
+    (r * math.cos(a), r * math.sin(a)) for r in (2.0, 2.4, 2.8) for a in (-0.9, -0.45, 0.0, 0.45, 0.9)
+]
+B9_MIN = 0.9
+
+
+def _shoot(x, y, elevation, dv, ev, bp, spec):
+    """One shot of the upper-bound shooter from (x, y): our throw with the request from the true ring position."""
+    from skilleval.sandbox import InProcessSkill
+
+    w = W.World(mode="solo")
+    w.place("A1", x, y, math.atan2(-y, -x))
+    w.hand_ball("A1")
+    for _ in range(10):
+        w.advance()
+    st = ev._state(w, "A1")
+    req = bp.shot_request(st, spec, bp.Ballistics(spec), angles=(elevation,))
+    if req is None:
+        return False
+    skill = InProcessSkill(ev.platform(), context={"spec": spec})
+    layer, m = SPORT.action_layer("low"), ev._Solo(w)
+    ev._send(w, layer, m, "A1", skill.call("throw", req[0] + dv, req[1], req[2], state=st))
+    for _ in range(int(4.0 / W.CONTROL_DT)):
+        w.advance()
+        if w.holder == "A1":
+            ev._send(w, layer, m, "A1", skill.call("step", state=ev._state(w, "A1")))
+        if any(e["ev"] == "basket" for e in w.events):
+            return True
+        if w.last_throw is not None and w.ball_pos()[2] < W.C.BALL_R + 0.02:
+            return False
+    return False
+
+
+def test_b9_shots_feasible_under_the_real_limits():
+    """Robot and mode rule 2 (B9): the upper-bound shooter (the true ring position, our throw from the toolkit, a
+    search over the elevation and a small speed correction) makes a basket from at least 90 % of 16 legal spots
+    (the check-ball spot; 1-point and 2-point spots 2.0, 2.4 and 2.8 m from the ring across the court) under the real
+    limits of bodies/unitree_g1. (Closer than about 1.8 m the G1's underhand release, 0.8 m above the floor, cannot
+    bring the ball down into a 1.83 m ring: the court's scale, D1, puts the spots of a game beyond that.)"""
+    ev = _evaluator()
+    import builtin_players as bp
+
+    spec = ev.skill_spec()
+    made = []
+    for x, y in B9_SPOTS:
+        ok = any(_shoot(x, y, e, dv, ev, bp, spec) for e in (60.0, 56.0, 52.0, 48.0) for dv in (0.0, 0.08, -0.08))
+        made.append(ok)
+    rate = sum(made) / len(made)
+    assert rate >= B9_MIN, (rate, list(zip(B9_SPOTS, made)))

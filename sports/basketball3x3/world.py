@@ -1,0 +1,1037 @@
+"""The basketball3x3 world (low level): six Unitree G1 of the robot library (bodies/unitree_g1, 3 v 3) on the scaled
+FIBA 3x3 half court (court.py), one ball, the referee.
+
+Every robot is driven only through the library's joint-group arbiter (bodies/control/arbiter.py) with FALCON as its
+walking tool (falcon.py): the player's low-level commands are walking commands (FALCON), plans of joint targets for
+the legs / waist / arms (the arbiter's plan interface: the real joint ranges and speed limits, gain caps), releases
+of a group, and the hands (the Dex3-1 grip, D18). Every motor torque goes through the library's output stage
+(bodies/servo.py: Unitree's motor torque-speed curves and the URDF effort). There are no arm skills: a throw, a
+dribble, a catch, a pickup are the player's own joint trajectories; the ball, the hoop, the floor, the hands and every
+contact are MuJoCo physics.
+
+One world step (CONTROL_DT = 20 ms) = 2 control steps of the arbiter (10 ms: one plan row each) x 10 physics steps of
+1 ms. Commands take effect at a world step. Per physics step: every robot's PD (the arbiter), the hands' scheduled
+grip events (a plan's `grip` list, 1 ms resolution), the ball's drag / Magnus / rolling force, mj_step, the
+made-basket test, contacts, catches (a closed hand reaching a slow enough ball) and slips (the ball pulled out of a
+hand by more than the hand's grip force). After the step: falls, the referee.
+
+The referee (FIBA 3x3 Rules 2024 with the deviations of sport.toml): field goals 1 point inside the arc, 2 outside
+(the shooter's pelvis at the release); the ball cleared beyond the arc after a change of possession; shot clock;
+travelling (D19); out of bounds; pushing fouls; held ball; game time, the winning score, overtime. Every stoppage
+freezes the world for the reviews; play resumes with a check ball at the top of the arc.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import xml.etree.ElementTree as ET
+
+import mujoco
+import numpy as np
+
+import court as C
+from bodies import load_body
+from falcon import FalconArbiter
+
+TEAMS = ("A", "B")
+OTHER = {"A": "B", "B": "A"}
+TEAM_ROBOTS = {"A": ("A1", "A2", "A3"), "B": ("B1", "B2", "B3")}
+ROBOTS = TEAM_ROBOTS["A"] + TEAM_ROBOTS["B"]
+TEAM_RGBA = {"A": (0.12, 0.32, 0.92, 1.0), "B": (0.88, 0.12, 0.12, 1.0)}
+PHYS_DT = 0.001
+ARB_STEPS = 2  # arbiter control steps (10 ms) per world step
+CONTROL_DT = 0.02
+MODES = {"3v3": ROBOTS, "solo": ("A1",)}
+
+GAME_S, WIN_SCORE = 240.0, 11  # FIBA 3x3: 10 minutes or 21 points; here 4 minutes or 11 points (D2)
+OT_TARGET, OT_MAX_S = 2, 120.0  # overtime: the first team to score 2 points wins
+SHOT_CLOCK_S = 24.0
+FALL_Z, GETUP_S = 0.45, 3.0  # a fallen robot (pelvis below, or the body on the floor) is stood up after 3 s (D20)
+TRAVEL_M = 1.0  # D19: a holder's pelvis more than this from where its hold began
+LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball
+LODGED_S = 2.0  # a ball resting above 1.0 m (on the ring or the board)
+PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15
+CHECK = dict(
+    holder_r=(2.70, 3.00),  # the holder's spot: this far from the ring's centre (outside the arc, 2.53 m) ...
+    holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
+    holder_yaw=0.35,  # its facing: towards the ring +- this (rad)
+    guard_ahead=0.95,  # the holder's defender stands this far in front of it, towards the ring
+    mates=((1.20, 2.40), (1.20, -2.40)),  # the wings, outside the arc
+    guards=((1.10, 1.00), (1.10, -1.00)),
+    jitter=0.10,
+)
+HEAD_PITCH = (
+    0.30  # rad: the head camera's tilt (a mount parameter of bodies/unitree_g1: the hoop and the floor in view)
+)
+
+# the hand (D18): the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) stands for the G1's grip.
+# Its fingers are not simulated: a hand is open or closed, and a closed hand holds the ball by a point constraint.
+HAND_BOX = (0.066, 0.034, 0.053)  # half sizes of the hand's collision box (the Dex3-1: 175 x 88 x 77 mm; massless,
+HAND_POS = {"left": (0.107, -0.0115, 0.01), "right": (0.107, 0.0115, 0.01)}  # it only adds contact geometry where the
+PALM = {"left": (0.107, -0.045, 0.01), "right": (0.107, 0.045, 0.01)}  # library's rubber hand has none)
+PALM_N = {"left": (0.0, -1.0, 0.0), "right": (0.0, 1.0, 0.0)}  # the palm's normal in the wrist-yaw link's frame
+HOLD_GAP = 0.005  # the held ball's surface this far from the palm
+REACH_M = C.BALL_R + 0.05  # a closed hand takes a ball whose centre is this close to its palm point ...
+CATCH_VREL = 3.0  # ... moving at most this fast relative to the palm (ESTIMATE: Dex3-1 fingers close in about 0.05 s)
+GRIP_SLIP_N = 30.0  # the ball slips out when holding it takes more force (ESTIMATE from Dex3-1's finger torques)
+GRIP_SETTLE_S = 0.10  # a caught ball is drawn into the palm over this time
+EXCLUDE_S = 0.2  # after a release the ball ignores the releasing robot for this long
+FALL_BODIES = (
+    "pelvis",
+    "torso_link",
+    "left_hip_pitch_link",
+    "left_hip_roll_link",
+    "left_hip_yaw_link",
+    "left_knee_link",
+    "right_hip_pitch_link",
+    "right_hip_roll_link",
+    "right_hip_yaw_link",
+    "right_knee_link",
+    "left_shoulder_pitch_link",
+    "left_shoulder_roll_link",
+    "left_shoulder_yaw_link",
+    "left_elbow_link",
+    "right_shoulder_pitch_link",
+    "right_shoulder_roll_link",
+    "right_shoulder_yaw_link",
+    "right_elbow_link",
+)
+# the check-ball holder's right arm: the forearm forward at waist height, the ball in the right palm (palm up)
+CARRY_R = (-0.6, -0.15, 0.0, 0.9, 1.48, 0.0, 0.0)
+SHOT_CONE_DEG, SHOT_MAX_D = 35.0, 5.0  # statistics: an upward release towards the ring within this cone is a shot
+GROUPS = ("legs", "waist", "arms")
+GRIP_STATES = ("open", "close")
+
+B = load_body("unitree_g1")
+
+
+def wrap(a):
+    return (a + math.pi) % (2 * math.pi) - math.pi
+
+
+def yaw_of(q):
+    w, x, y, z = q
+    return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+
+def jdefault(o):
+    return o.tolist() if hasattr(o, "tolist") else str(o)
+
+
+def scene_xml(robots=ROBOTS, lod="standard") -> str:
+    """The MJCF of the court with `robots` (library G1s, prefix "<name>_"): each hand gets a massless collision box
+    and its palm site (the Dex3-1 stand-in, D18); the ball's grip constraints; the ball's explicit contact pairs. The
+    robots' contact bits are set on the compiled model (contact_bits)."""
+    if len(robots) > 6:
+        raise ValueError("at most 6 robots (contact bits)")
+    root = ET.fromstring(
+        f'<mujoco model="basketball3x3"><compiler angle="radian" autolimits="true"/>'
+        f'<option timestep="{PHYS_DT:g}" integrator="implicitfast"/><visual>{C.VISUAL}</visual>'
+        "<default/><asset/><worldbody/></mujoco>"
+    )
+    wb = root.find("worldbody")
+    ET.SubElement(wb, "light", pos="1.5 0 6", dir="0 0 -1", diffuse="0.5 0.5 0.5", castshadow="false")
+    ET.SubElement(
+        wb,
+        "geom",
+        name="floor",
+        type="plane",
+        size="8 8 1",
+        contype=str(C.FLOOR_BIT),
+        conaffinity=str(C.ROBOT_MASK),
+        condim="3",
+        rgba=C.WOOD,
+    )
+    for e in ET.fromstring(f"<w>{C.world_xml()}</w>"):
+        wb.append(e)
+    for k, r in enumerate(robots):
+        x = 2.0 + 0.6 * k
+        B.mount(root, f"{r}_", (x, 3.5, 0.0), 0.0, hand=None, lod=lod, accent=TEAM_RGBA[r[0]], head_pitch=HEAD_PITCH)
+    bodies = {b.get("name"): b for b in wb.iter("body")}
+    for r in robots:
+        for side in ("left", "right"):
+            wy = bodies[f"{r}_{side}_wrist_yaw_link"]
+            ET.SubElement(
+                wy,
+                "geom",
+                name=f"{r}_{side}_hand",
+                type="box",
+                size=" ".join(map(str, HAND_BOX)),
+                pos=" ".join(map(str, HAND_POS[side])),
+                contype="0",
+                conaffinity="0",
+                mass="0",
+                rgba="0 0 0 0",
+                group="3",
+            )
+            ET.SubElement(
+                wy, "site", name=f"{r}_{side}_palm", pos=" ".join(map(str, PALM[side])), size="0.01", group="5"
+            )
+    root.append(ET.fromstring(f"<contact>{C.contact_xml()}</contact>"))
+    root.append(ET.fromstring(f"<equality>{C.equality_xml(robots)}</equality>"))
+    act = root.find("actuator")
+    root.remove(act)
+    root.append(act)
+    return ET.tostring(root, encoding="unicode")
+
+
+def contact_bits(m, robots=ROBOTS):
+    """Robot k's collision geoms (the library's, its hand boxes) get contact bit k: they touch the other robots, the
+    floor and the ball, never their own robot (the library's convention, contype 4 / conaffinity 0, keeps robots apart
+    from each other; basketball needs their contacts). The kick's strike boxes are switched off."""
+    for k, r in enumerate(robots):
+        bit = 1 << k
+        root_b = m.body(f"{r}_pelvis").id
+        for g in range(m.ngeom):
+            b = int(m.geom_bodyid[g])
+            while b > 0 and b != root_b:
+                b = int(m.body_parentid[b])
+            if b != root_b:
+                continue
+            name = m.geom(g).name
+            hand = name in (f"{r}_left_hand", f"{r}_right_hand")
+            if m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0 and not hand:
+                continue  # visual
+            strike = m.geom_contype[g] == 8 and not hand
+            m.geom_contype[g] = 0 if strike else bit
+            m.geom_conaffinity[g] = 0 if strike else (C.ROBOT_MASK & ~bit) | C.BALL_BIT
+
+
+class World:
+    def __init__(self, seed=1, first="A", stream=None, mode="3v3", lod="standard"):
+        """stream(name) -> numpy Generator (core.rng.stream bound to the match config); mode: a key of MODES ("solo":
+        one robot, no referee: the skill tests)."""
+        self.seed, self.first, self.mode = int(seed), first, mode
+        self.robots = MODES[mode]
+        self.team_robots = {t: tuple(r for r in self.robots if r[0] == t) for t in TEAMS}
+        self.game = mode == "3v3"
+        self.game_s, self.win_score = GAME_S, WIN_SCORE
+        if stream is None:
+            from core.rng import stream as _s
+
+            stream = lambda name: _s(self.seed, name)  # noqa: E731
+        self.stream = stream
+        self.xml = scene_xml(self.robots, lod)
+        self.m = m = mujoco.MjModel.from_xml_string(self.xml)
+        contact_bits(m, self.robots)
+        self.d = mujoco.MjData(m)
+        self.idx = {r: i for i, r in enumerate(self.robots)}
+        self.rigs = [B.rig(m, f"{r}_", hand=None) for r in self.robots]
+        bj = m.joint("ball")
+        self.bq, self.bv = int(m.jnt_qposadr[bj.id]), int(m.jnt_dofadr[bj.id])
+        self.bb, self.bg = m.body("ball").id, m.geom("ball").id
+        self.grip_eq = {r: (m.equality(f"{r}_grip_left").id, m.equality(f"{r}_grip_right").id) for r in self.robots}
+        self.hand_body = {
+            r: (m.body(f"{r}_left_wrist_yaw_link").id, m.body(f"{r}_right_wrist_yaw_link").id) for r in self.robots
+        }
+        self.palm = np.array([[m.site(f"{r}_left_palm").id, m.site(f"{r}_right_palm").id] for r in self.robots])
+        self.hold_anchor = [
+            np.array(PALM["left"]) + np.array(PALM_N["left"]) * (C.BALL_R + HOLD_GAP),
+            np.array(PALM["right"]) + np.array(PALM_N["right"]) * (C.BALL_R + HOLD_GAP),
+        ]
+        self.rim_geoms = {m.geom(f"rim{i}").id for i in range(C.RIM_SEGMENTS)}
+        self.oob_geoms = {m.geom(n).id for n in ("pole", "pole_arm")}
+        self.floor = m.geom("floor").id
+        self.geom_robot, self.fall_geom = {}, {}
+        for i, r in enumerate(self.robots):
+            pre = f"{r}_"
+            fall_ids = {m.body(pre + b).id for b in FALL_BODIES}
+            for g in range(m.ngeom):
+                if m.geom_contype[g] == (1 << i):
+                    self.geom_robot[g] = r
+                    if int(m.geom_bodyid[g]) in fall_ids:
+                        self.fall_geom[g] = i
+        A = math.pi * C.BALL_R**2
+        self.k_drag = 0.5 * C.AIR_RHO * C.BALL_CD * A
+        self.k_magnus = C.MAGNUS_K * 0.5 * C.AIR_RHO * A * C.BALL_R
+        self.rr_force = C.BALL_KG * C.ROLL_DECEL * 5.0 / 3.0
+        self.reset()
+
+    # ------------------------------------------------------------------ state
+    def reset(self):
+        self.k = 0  # world steps
+        self.n = 0  # physics steps
+        self.period, self.period_k = "regulation", 0
+        self.score = {"A": 0, "B": 0}
+        self.acts, self.events, self.stops = [], [], []
+        self.stopped, self.done, self.winner, self.end_reason = None, False, None, None
+        self.fallen = {r: None for r in self.robots}
+        self.hands = np.zeros((len(self.robots), 2), bool)  # closed?
+        self.grip_events = {r: [] for r in self.robots}  # (physics step, hand index, closed?)
+        self.holder, self.ball_hand = None, None
+        self.grip_k, self.grip_from = None, None
+        self.exclude, self.excl = {}, None
+        self.rel = None  # the last release: robot, k, touched (a dribble's bounce)
+        self.last_throw, self.last_touch = None, None
+        self.possession, self.cleared = None, True
+        self.shot_clock_k, self.shot_clock_on = 0, True
+        self.rim_touched = False
+        self.hold_xy = None
+        self.loose_k = self.lodged_k = 0
+        self.contacts = []
+        self.review_hist = []
+        self.refusals = {r: 0 for r in self.robots}
+        self.stats = {
+            r: dict(
+                points=0,
+                fga=0,
+                fgm=0,
+                two_pa=0,
+                two_pm=0,
+                passes=0,
+                catches=0,
+                steals=0,
+                blocks=0,
+                rebounds=0,
+                turnovers=0,
+                fouls=0,
+                falls=0,
+                dribbles=0,
+                slips=0,
+                distance_m=0.0,
+            )
+            for r in self.robots
+        }
+        self.ot_start = None
+        mujoco.mj_resetData(self.m, self.d)
+        self.arbs = [None] * len(self.robots)
+        for i, r in enumerate(self.robots):
+            self.place(r, 2.0 + 0.6 * i, 3.0, 0.0, fresh=True)
+        if self.game:
+            self._check_ball(self.first, "start")
+            self.event("tipoff", team=self.first)
+        mujoco.mj_forward(self.m, self.d)
+
+    def place(self, name, x, y, yaw, fresh=False):
+        """Robot `name` standing at (x, y) facing yaw: the arms at rest, FALCON fresh on the legs and the waist."""
+        i = self.idx[name]
+        rig = self.rigs[i]
+        rig.place(self.d, rig.rest, pos=(x, y, 0.793), yaw=yaw)
+        mujoco.mj_kinematics(self.m, self.d)
+        if fresh or self.arbs[i] is None:
+            self.arbs[i] = FalconArbiter(rig)
+        self.arbs[i].reset(self.d)
+        self.hands[i] = False
+        self.grip_events[name] = []
+        self.fallen[name] = None
+
+    def _check_ball(self, team, why):
+        """The check ball (FIBA 3x3 Art. 9 and D5): `team`'s robot 1 holds the ball on a seeded spot just outside the
+        arc (2.7-3.0 m from the ring, within 0.6 rad of the top, facing the ring +- 0.35 rad), its mates on the wings
+        outside the arc; the defence in front (its robot 1 0.95 m in front of the holder); positions jittered by the
+        seed."""
+        rng = self.stream(f"check{len(self.stops)}")
+        j = CHECK["jitter"]
+        o, dfn = self.team_robots[team], self.team_robots[OTHER[team]]
+        r0 = float(rng.uniform(*CHECK["holder_r"]))
+        a0 = float(rng.uniform(-CHECK["holder_angle"], CHECK["holder_angle"]))
+        hx, hy = r0 * math.cos(a0), r0 * math.sin(a0)
+        f = (r0 - CHECK["guard_ahead"]) / r0
+        spots = list(zip(o[1:], CHECK["mates"])) + [(dfn[0], (hx * f, hy * f))] + list(zip(dfn[1:], CHECK["guards"]))
+        self.place(o[0], hx, hy, math.atan2(-hy, -hx) + float(rng.uniform(-CHECK["holder_yaw"], CHECK["holder_yaw"])))
+        for r, (x, y) in spots:
+            x, y = x + j * float(rng.uniform(-1, 1)), y + j * float(rng.uniform(-1, 1))
+            face = math.atan2(-y, -x) if r[0] == team else math.atan2(hy - y, hx - x)
+            self.place(r, x, y, face)
+        self.release_all()
+        self.hand_ball(o[0])
+        self.possession, self.cleared = team, True
+        self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
+        self.last_throw, self.last_touch = None, o[0]
+        self.loose_k = self.lodged_k = 0
+        mujoco.mj_forward(self.m, self.d)
+
+    def hand_ball(self, name):
+        """Robot `name` holds the ball in its closed right hand, the right arm in the carry pose (the check ball)."""
+        m, d = self.m, self.d
+        i = self.idx[name]
+        arb = self.arbs[i]
+        arms = d.qpos[arb.qadr[arb.GROUPS["arms"]]].copy()
+        arms[7:14] = CARRY_R
+        d.qpos[arb.qadr[arb.GROUPS["arms"]]] = arms
+        d.qvel[arb.vadr[arb.GROUPS["arms"]]] = 0.0
+        arb.hold_arms(d, arms)
+        self.rigs[i].sync(d)
+        mujoco.mj_kinematics(m, d)
+        b = self.hand_body[name][1]
+        d.qpos[self.bq : self.bq + 3] = d.xpos[b] + d.xmat[b].reshape(3, 3) @ self.hold_anchor[1]
+        d.qpos[self.bq + 3 : self.bq + 7] = (1, 0, 0, 0)
+        d.qvel[self.bv : self.bv + 6] = 0.0
+        self.hands[i, 1] = True
+        self.possession = name[0]
+        self._attach(name, 1, instant=True)
+        mujoco.mj_forward(m, d)
+
+    # ------------------------------------------------------------------ the ball and the hands
+    def ball_pos(self):
+        return self.d.qpos[self.bq : self.bq + 3].copy()
+
+    def ball_vel(self):
+        return self.d.qvel[self.bv : self.bv + 3].copy()
+
+    def _set_ball_contacts(self, holder):
+        """While `holder` holds the ball (and for EXCLUDE_S after a release) the ball ignores that robot."""
+        m = self.m
+        if holder is None:
+            m.geom_contype[self.bg] = C.BALL_BIT
+            m.geom_conaffinity[self.bg] = C.ROBOT_MASK
+        else:
+            m.geom_contype[self.bg] = 0
+            m.geom_conaffinity[self.bg] = C.ROBOT_MASK & ~(1 << self.idx[holder])
+
+    def _attach(self, name, hand, instant=False):
+        """Hand `hand` (0 left, 1 right) of `name` takes the ball, anchored where the ball is (then drawn into the
+        palm over GRIP_SETTLE_S)."""
+        m, d = self.m, self.d
+        mujoco.mj_kinematics(m, d)
+        c = self.ball_pos()
+        b = self.hand_body[name][hand]
+        anchor = d.xmat[b].reshape(3, 3).T @ (c - d.xpos[b])
+        for h in (0, 1):
+            e = self.grip_eq[name][h]
+            if h == hand:
+                m.eq_data[e, 0:3] = anchor
+                m.eq_data[e, 3:6] = 0.0
+                d.eq_active[e] = 1
+            else:
+                d.eq_active[e] = 0
+        i = self.idx[name]
+        regrip = self.rel is not None and self.rel["robot"] == name and not self.rel["touched"]
+        self.holder, self.ball_hand, self.grip_k = name, hand, self.k
+        self.grip_from = anchor.copy()
+        self._set_ball_contacts(name)
+        if self.rim_touched:
+            self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
+        if self.possession != name[0]:
+            self._new_possession(name[0], name)
+        if not regrip or self.hold_xy is None:  # a new hold (not a toss caught back untouched): travel from here
+            self.hold_xy = self.xy(i)
+        self.last_touch = name
+        self.loose_k = 0
+        self.rel = None
+        if instant:
+            self.grip_from = self.hold_anchor[hand].copy()
+            self._settle_grip(1.0)
+            mujoco.mj_kinematics(m, d)
+            d.qpos[self.bq : self.bq + 3] = d.xpos[b] + d.xmat[b].reshape(3, 3) @ self.hold_anchor[hand]
+            d.qvel[self.bv : self.bv + 6] = 0.0
+
+    def _settle_grip(self, u):
+        name = self.holder
+        if name is None:
+            return
+        h = self.ball_hand
+        self.m.eq_data[self.grip_eq[name][h], 0:3] = self.grip_from + u * (self.hold_anchor[h] - self.grip_from)
+
+    def release(self, name, how):
+        """`name` lets go of the ball (its hand opens, it slips, the robot falls): the ball keeps the velocity the
+        hand gave it."""
+        if self.holder != name:
+            return
+        for e in self.grip_eq[name]:
+            self.d.eq_active[e] = 0
+        hand = self.ball_hand
+        self.holder, self.ball_hand = None, None
+        self.exclude[name] = self.k + int(round(EXCLUDE_S / CONTROL_DT))
+        self.excl = (name, self.exclude[name])
+        self._set_ball_contacts(name)
+        self.rel = dict(robot=name, k=self.k, touched=False)
+        self.loose_k = 0
+        if how not in ("open", "slip"):
+            return
+        i = self.idx[name]
+        v, p = self.ball_vel(), self.xy(i)
+        sp = float(np.linalg.norm(v))
+        vh = math.hypot(v[0], v[1])
+        heading = math.atan2(v[1], v[0])
+        bp = self.ball_pos()
+        to_ring = math.atan2(-bp[1], -bp[0])
+        if v[2] < -0.3:
+            kind = "dribble"
+        elif (
+            v[2] > 0.3
+            and vh > 0.3
+            and abs(wrap(heading - to_ring)) < math.radians(SHOT_CONE_DEG)
+            and float(np.hypot(*bp[:2])) < SHOT_MAX_D
+        ):
+            kind = "shoot"
+        else:
+            kind = "pass"
+        info = dict(
+            robot=name,
+            kind=kind,
+            k=self.k,
+            n=self.n,
+            speed=round(sp, 3),
+            angle_deg=round(math.degrees(math.atan2(v[2], vh)), 2),
+            heading_deg=round(math.degrees(heading), 2),
+            release_height=round(float(bp[2]), 3),
+            at=[round(float(x), 3) for x in p],
+            two_point=C.is_two_point(*p),
+            cleared=self.cleared,
+            hand=("left", "right")[hand],
+            slipped=how == "slip",
+        )
+        self.last_throw = info
+        self.rim_touched = False
+        st = self.stats[name]
+        if kind == "shoot":
+            st["fga"] += 1
+            st["two_pa"] += int(info["two_point"])
+        elif kind == "pass":
+            st["passes"] += 1
+        else:
+            st["dribbles"] += 1
+        if how == "slip":
+            st["slips"] += 1
+        self.event("release", **{k: v for k, v in info.items() if k not in ("k", "n")})
+
+    def release_all(self):
+        for r in self.robots:
+            for e in self.grip_eq[r]:
+                self.d.eq_active[e] = 0
+        self.holder, self.ball_hand = None, None
+        self.exclude, self.excl, self.rel = {}, None, None
+        self._set_ball_contacts(None)
+
+    def _set_hand(self, i, h, closed):
+        name = self.robots[i]
+        if self.holder == name and self.ball_hand == h and not closed:
+            other = 1 - h
+            if (
+                self.hands[i, other]
+                and np.linalg.norm(self.d.site_xpos[self.palm[i, other]] - self.ball_pos()) <= REACH_M
+            ):
+                self.hands[i, h] = False
+                self._attach(name, other)  # hand to hand
+                self.event("catch", robot=name, hand=("left", "right")[other], **{"from": "hand"})
+                return
+            self.hands[i, h] = False
+            self.release(name, "open")
+            return
+        self.hands[i, h] = closed
+
+    def _grip_catch(self):
+        """Every physics step: a closed hand within reach of a loose ball moving slowly enough relative to the palm
+        takes it (the nearest such hand)."""
+        if self.holder is not None or not self.hands.any():
+            return
+        m, d = self.m, self.d
+        bp = d.qpos[self.bq : self.bq + 3]
+        bv = d.qvel[self.bv : self.bv + 3]
+        best = None
+        vel = np.zeros(6)
+        for i, name in enumerate(self.robots):
+            if not self.hands[i].any() or self.fallen[name] is not None or self.exclude.get(name, -1) >= self.k:
+                continue
+            for h in (0, 1):
+                if not self.hands[i, h]:
+                    continue
+                dist = float(np.linalg.norm(d.site_xpos[self.palm[i, h]] - bp))
+                if dist > REACH_M or (best is not None and dist >= best[0]):
+                    continue
+                mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_SITE, int(self.palm[i, h]), vel, 0)
+                if float(np.linalg.norm(bv - vel[3:])) <= CATCH_VREL:
+                    best = (dist, i, h)
+        if best is None:
+            return
+        _, i, h = best
+        name = self.robots[i]
+        low = float(bp[2]) < C.BALL_R + 0.03
+        self._attach(name, h)
+        self.stats[name]["catches"] += 1
+        self.event("catch", robot=name, hand=("left", "right")[h], **{"from": "floor" if low else "air"})
+
+    def grip_force(self) -> float:
+        """The force (N) the holding hand's constraint exerts on the ball now."""
+        if self.holder is None:
+            return 0.0
+        d = self.d
+        e = self.grip_eq[self.holder][self.ball_hand]
+        sel = (d.efc_type[: d.nefc] == mujoco.mjtConstraint.mjCNSTR_EQUALITY) & (d.efc_id[: d.nefc] == e)
+        return float(np.linalg.norm(d.efc_force[: d.nefc][sel]))
+
+    # ------------------------------------------------------------------ robots
+    def xy(self, i):
+        rig = self.rigs[i]
+        return self.d.qpos[rig.fqadr : rig.fqadr + 2].copy()
+
+    def yaw(self, i):
+        rig = self.rigs[i]
+        return yaw_of(self.d.qpos[rig.fqadr + 3 : rig.fqadr + 7])
+
+    def height(self, i):
+        return float(self.d.qpos[self.rigs[i].fqadr + 2])
+
+    # ------------------------------------------------------------------ commands
+    def command(self, name, cmd) -> dict:
+        """A robot's low-level command, taking effect at this world step. Returns {} or {"refused": reason} (a plan
+        the arbiter refuses: its checks are the real limits)."""
+        if self.stopped or self.done:
+            raise RuntimeError("the world is stopped")
+        self.acts.append((self.k, name, cmd))
+        return self._apply(name, cmd)
+
+    def why_not(self, name, cmd):
+        """Why a command cannot be carried out now (None if it can): the robot's own state only."""
+        f = self.fallen[name]
+        if f is not None:
+            left = max(0.0, GETUP_S - (self.k - f) * CONTROL_DT)
+            return f"robot {name[1]} has fallen; it is stood up in {left:.2f} s"
+        return None
+
+    def _apply(self, name, cmd):
+        i, t = self.idx[name], cmd["type"]
+        arb, d = self.arbs[i], self.d
+        why = None
+        if t == "walk":
+            why = arb.walk(d, cmd["v"], cmd.get("waist"))
+        elif t == "plan":
+            groups = list(cmd["groups"])
+            why = arb.plan(d, groups, cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
+            if why is None:
+                n0 = self.n
+                self.grip_events[name] = [e for e in self.grip_events[name] if e[0] < n0]
+                for tt, hand, state in cmd.get("grip") or []:
+                    at = n0 + int(round(float(tt) / PHYS_DT))
+                    for h in (0, 1) if hand == "both" else ((0,) if hand == "left" else (1,)):
+                        self.grip_events[name].append((at, h, state == "close"))
+                self.grip_events[name].sort()
+        elif t == "release":
+            why = arb.release(d, cmd["group"])
+        elif t == "grip":
+            self.grip_events[name] = []
+            for h, side in enumerate(("left", "right")):
+                if side in cmd:
+                    self._set_hand(i, h, cmd[side] == "close")
+        else:
+            why = f"unknown command {t!r}"
+        if why:
+            self.refusals[name] += 1
+            self.event("refused", robot=name, cmd=t, why=why)
+            return {"refused": why}
+        return {}
+
+    # ------------------------------------------------------------------ physics
+    def _ball_forces(self):
+        d, b = self.d, self.bb
+        d.xfrc_applied[b, :] = 0.0
+        if self.holder is not None:
+            return
+        v = d.qvel[self.bv : self.bv + 3]
+        w = d.qvel[self.bv + 3 : self.bv + 6]
+        sp = float(np.linalg.norm(v))
+        f = -self.k_drag * sp * v + self.k_magnus * np.cross(w, v)
+        if d.qpos[self.bq + 2] < C.BALL_R + 0.005:
+            vh = float(math.hypot(v[0], v[1]))
+            if vh > 1e-6:
+                f[:2] -= self.rr_force * min(1.0, vh / 0.05) * v[:2] / vh
+        d.xfrc_applied[b, :3] = f
+
+    def advance(self):
+        if self.stopped or self.done:
+            raise RuntimeError("the world is stopped")
+        m, d = self.m, self.d
+        nr = len(self.robots)
+        if self.holder is not None and self.grip_k is not None:
+            self._settle_grip(min(1.0, (self.k - self.grip_k + 1) * CONTROL_DT / GRIP_SETTLE_S))
+        touched = set()
+        floor_hit = set()
+        xy0 = [self.xy(i) for i in range(nr)]
+        bg, fl = self.bg, self.floor
+        sub = B.substeps
+        for _ in range(ARB_STEPS):
+            for a in self.arbs:
+                a.begin_step(d)
+            for j in range(1, sub + 1):
+                for a in self.arbs:
+                    a.apply(d, j)
+                self._grip_events()
+                self._ball_forces()
+                z0 = d.qpos[self.bq + 2]
+                p0 = self.ball_pos()
+                mujoco.mj_step(m, d)
+                self.n += 1
+                self._basket_test(p0, z0)
+                for c in range(d.ncon):
+                    con = d.contact[c]
+                    g1, g2 = int(con.geom1), int(con.geom2)
+                    touched.add((g1, g2))
+                    if self.rel is not None and (g1 == bg or g2 == bg):
+                        self.rel["touched"] = True
+                    if g1 == fl and g2 in self.fall_geom:
+                        floor_hit.add(self.fall_geom[g2])
+                    elif g2 == fl and g1 in self.fall_geom:
+                        floor_hit.add(self.fall_geom[g1])
+                if self.done or self.stopped:
+                    break
+                self._grip_catch()
+                if (
+                    self.holder is not None
+                    and (self.k - self.grip_k) * CONTROL_DT >= GRIP_SETTLE_S
+                    and self.grip_force() > GRIP_SLIP_N
+                ):
+                    h = self.holder
+                    self.hands[self.idx[h], self.ball_hand] = False
+                    self.release(h, "slip")
+                    self.event("slip", robot=h)
+            if self.done or self.stopped:
+                break
+        self.floor_hits = floor_hit
+        for i in range(nr):
+            self.stats[self.robots[i]]["distance_m"] += float(np.hypot(*(self.xy(i) - xy0[i])))
+        self.k += 1
+        self.period_k += 1
+        if not (self.stopped or self.done):
+            self._after_step(touched)
+        self.snap()
+
+    def _grip_events(self):
+        n = self.n
+        for i, name in enumerate(self.robots):
+            ev = self.grip_events[name]
+            while ev and ev[0][0] <= n:
+                _, h, closed = ev.pop(0)
+                if self.fallen[name] is None:
+                    self._set_hand(i, h, closed)
+
+    def snap(self):
+        if self.stopped or self.done or self.k % 5 == 0:
+            self.review_hist = [dict(k=self.k, qpos=self.d.qpos.copy())]
+
+    # ------------------------------------------------------------------ the referee
+    def t(self):
+        return self.k * CONTROL_DT
+
+    def clock(self):
+        return self.period_k * CONTROL_DT
+
+    def shot_clock(self):
+        return max(0.0, SHOT_CLOCK_S - self.shot_clock_k * CONTROL_DT)
+
+    def event(self, ev, **kw):
+        self.events.append({**dict(ev=ev, k=self.k, t=round(self.t(), 3), clock=round(self.clock(), 2)), **kw})
+
+    def _new_possession(self, team, by=None):
+        old = self.possession
+        self.possession = team
+        self.shot_clock_k, self.shot_clock_on = 0, True
+        if old != team:
+            gained_outside = by is not None and C.is_two_point(*self.xy(self.idx[by]))
+            self.cleared = bool(gained_outside) if old is not None else True
+            if by is not None and old is not None:
+                lt = self.last_throw
+                if lt and lt["kind"] == "shoot" and lt["robot"][0] == old:
+                    self.stats[by]["rebounds"] += 1
+                else:
+                    self.stats[by]["steals"] += 1
+            self.event("possession", team=team, robot=by, cleared=self.cleared)
+
+    def _basket_test(self, p0, z0):
+        """A made basket: the ball's centre passes down through the ring's plane inside the ring (the solo world only
+        records it: the skill and feasibility tests)."""
+        if self.holder is not None or self.stopped or self.done:
+            return
+        p1 = self.ball_pos()
+        if not (z0 >= C.RIM_Z > p1[2]):
+            return
+        f = (z0 - C.RIM_Z) / max(z0 - p1[2], 1e-9)
+        x, y = p0[0] + f * (p1[0] - p0[0]), p0[1] + f * (p1[1] - p0[1])
+        if math.hypot(x, y) >= C.RIM_R:
+            return
+        lt = self.last_throw
+        if lt is None:
+            return
+        if not self.game:
+            self.event("basket", robot=lt["robot"], solo=True)
+            return
+        team, shooter = lt["robot"][0], lt["robot"]
+        if not lt["cleared"]:
+            self.event("basket_not_counted", robot=shooter, why="not cleared")
+            self._stop("violation", restart=OTHER[team], why="not_cleared", robot=shooter)
+            return
+        pts = 2 if lt["two_point"] else 1
+        self.score[team] += pts
+        self.stats[shooter]["points"] += pts
+        if lt["kind"] == "shoot":
+            self.stats[shooter]["fgm"] += 1
+            self.stats[shooter]["two_pm"] += int(lt["two_point"])
+        self.event("basket", robot=shooter, team=team, points=pts, score=dict(self.score), shot=lt["kind"])
+        if self.period == "overtime":
+            if self.score[team] - self.ot_start[team] >= OT_TARGET:
+                self._finish("overtime", winner=team)
+                return
+        elif self.score[team] >= self.win_score:
+            self._finish("score_limit", winner=team)
+            return
+        self._stop("basket", restart=OTHER[team], robot=shooter, points=pts)
+
+    def _after_step(self, touched):
+        # falls and get-ups (every mode)
+        for i, name in enumerate(self.robots):
+            if self.fallen[name] is None and (self.height(i) < FALL_Z or i in self.floor_hits):
+                self._fall(i)
+                if self.stopped:
+                    return
+            elif self.fallen[name] is not None and (self.k - self.fallen[name]) * CONTROL_DT >= GETUP_S:
+                x, y = self.xy(i)
+                self.place(
+                    name,
+                    float(np.clip(x, C.BASE_X + 0.3, C.TOP_X - 0.3)),
+                    float(np.clip(y, -C.HALF_W + 0.3, C.HALF_W - 0.3)),
+                    self.yaw(i),
+                )
+                mujoco.mj_forward(self.m, self.d)
+                self.event("get_up", robot=name)
+        if self.holder is None and self.excl and self.k >= self.excl[1]:
+            self._set_ball_contacts(None)
+            self.excl = None
+        if not self.game:
+            return
+        robots_touched = set()
+        for g1, g2 in touched:
+            for a, b in ((g1, g2), (g2, g1)):
+                if a == self.bg:
+                    if b in self.geom_robot:
+                        robots_touched.add(self.geom_robot[b])
+                    elif b in self.rim_geoms:
+                        if not self.rim_touched:
+                            self.rim_touched = True
+                            self.shot_clock_on = False
+                            self.event("rim")
+                    elif b in self.oob_geoms:
+                        return self._out_of_bounds("stanchion")
+                    elif b == self.floor:
+                        bp = self.ball_pos()
+                        if not C.in_court(bp[0], bp[1]):
+                            return self._out_of_bounds("floor")
+            ra, rb = self.geom_robot.get(g1), self.geom_robot.get(g2)
+            if ra and rb and ra != rb:
+                self.contacts.append((self.k, ra, rb))
+        for r in sorted(robots_touched):
+            if self.exclude.get(r, -1) >= self.k:
+                continue
+            lt = self.last_throw
+            if lt and lt["kind"] == "shoot" and r[0] != lt["robot"][0] and self.last_touch == lt["robot"]:
+                self.stats[r]["blocks"] += 1
+                self.event("blocked", robot=r)
+            self.last_touch = r
+        k0 = self.k - int(PUSH_WINDOW_S / CONTROL_DT) - 1
+        self.contacts = [c for c in self.contacts if c[0] >= k0]
+        bp, bv = self.ball_pos(), self.ball_vel()
+        if self.holder is None and not C.in_court(bp[0], bp[1], -0.3) and bp[2] < 0.5:
+            return self._out_of_bounds("left the court")
+        if self.holder and not C.in_court(*self.xy(self.idx[self.holder])):
+            self.last_touch = self.holder
+            return self._out_of_bounds("the ball carrier stepped out")
+        if self.holder is not None:
+            h = self.idx[self.holder]
+            if not self.cleared and self.possession == self.holder[0] and C.is_two_point(*self.xy(h)):
+                self.cleared = True
+                self.event("cleared", team=self.possession)
+            if self.hold_xy is not None and np.hypot(*(self.xy(h) - self.hold_xy)) > TRAVEL_M:
+                self.stats[self.holder]["turnovers"] += 1
+                return self._stop("violation", restart=OTHER[self.holder[0]], why="travelling", robot=self.holder)
+            self.loose_k = 0
+        else:
+            self.loose_k += 1
+            if self.loose_k * CONTROL_DT >= LOOSE_S:
+                return self._stop(
+                    "held_ball", restart=OTHER[self.possession] if self.possession else self.first, why="loose ball"
+                )
+        if self.holder is None and bp[2] > 1.0 and np.linalg.norm(bv) < 0.05:
+            self.lodged_k += 1
+            if self.lodged_k * CONTROL_DT >= LODGED_S:
+                return self._stop(
+                    "held_ball", restart=OTHER[self.possession] if self.possession else self.first, why="ball lodged"
+                )
+        else:
+            self.lodged_k = 0
+        if self.shot_clock_on and self.possession is not None:
+            self.shot_clock_k += 1
+            if self.shot_clock() <= 0:
+                return self._stop("violation", restart=OTHER[self.possession], why="shot_clock")
+        if self.period == "regulation" and self.clock() >= self.game_s:
+            if self.score["A"] != self.score["B"]:
+                return self._finish("regulation", winner=max(TEAMS, key=lambda t: self.score[t]))
+            return self._stop("end_of_regulation", restart=OTHER[self.first])
+        if self.period == "overtime" and self.clock() >= OT_MAX_S:
+            a = self.score["A"] - self.ot_start["A"]
+            b = self.score["B"] - self.ot_start["B"]
+            if a != b:
+                return self._finish("overtime", winner="A" if a > b else "B")
+            coin = "A" if self.stream("coin_toss").uniform() < 0.5 else "B"
+            return self._finish("coin_toss", winner=coin)
+
+    def _fall(self, i):
+        name = self.robots[i]
+        self.fallen[name] = self.k
+        self.stats[name]["falls"] += 1
+        self.hands[i] = False
+        self.grip_events[name] = []
+        if self.holder == name:
+            self.release(name, "fall")
+        self.arbs[i].limp(self.d)
+        self.event("fall", robot=name)
+        if not self.game:
+            return
+        # pushing: an opponent in contact within the window that moved towards the fallen robot faster
+        foes = {b for k, a, b in self.contacts if a == name and b[0] != name[0]}
+        foes |= {a for k, a, b in self.contacts if b == name and a[0] != name[0]}
+        best = None
+        for f in sorted(foes):
+            j = self.idx[f]
+            dvec = self.xy(i) - self.xy(j)
+            nn = dvec / max(np.linalg.norm(dvec), 1e-6)
+            vf = float(self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
+            vv = float(-self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
+            if vf - vv > PUSH_MIN_V and (best is None or vf - vv > best[0]):
+                best = (vf - vv, f)
+        if best:
+            f = best[1]
+            self.stats[f]["fouls"] += 1
+            self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name)
+
+    def _out_of_bounds(self, why):
+        last = self.last_touch
+        team = OTHER[last[0]] if last else (OTHER[self.possession] if self.possession else self.first)
+        if last:
+            self.stats[last]["turnovers"] += int(last[0] == self.possession)
+        self._stop("out_of_bounds", restart=team, why=why, robot=last)
+
+    def _stop(self, kind, restart, **info):
+        self.release_all()
+        self.stopped = dict(kind=kind, restart=restart, score=dict(self.score), k=self.k, **info)
+        self.stops.append(dict(self.stopped))
+        self.event("stoppage", **{k: v for k, v in self.stopped.items() if k != "k"})
+
+    def _finish(self, how, winner):
+        self.release_all()
+        self.done, self.winner, self.end_reason = True, winner, how
+        self.stops.append(dict(kind="end", how=how, winner=winner, score=dict(self.score), k=self.k))
+        self.event("end", how=how, winner=winner, score=dict(self.score))
+
+    def resume(self):
+        st = self.stopped
+        self.stopped = None
+        if st["kind"] == "end_of_regulation":
+            self.period, self.period_k = "overtime", 0
+            self.ot_start = dict(self.score)
+            self.event("overtime")
+        self._check_ball(st["restart"], st["kind"])
+
+    # ------------------------------------------------------------------ digests and reports
+    def state_sha(self):
+        h = hashlib.sha256()
+        for a in (
+            self.d.qpos,
+            self.d.qvel,
+            self.d.act,
+            np.array([self.d.time, self.k, self.n, self.score["A"], self.score["B"]]),
+            self.hands.astype(float),
+        ):
+            h.update(np.ascontiguousarray(a, dtype=np.float64).tobytes())
+        for a in self.arbs:
+            h.update(np.ascontiguousarray(a.memory(), dtype=np.float64).tobytes())
+        return h.hexdigest()
+
+    def acts_sha(self):
+        return hashlib.sha256(json.dumps(self.acts, sort_keys=True, default=jdefault).encode()).hexdigest()
+
+    def summary(self):
+        return dict(
+            score=dict(self.score),
+            winner=self.winner,
+            end_reason=self.end_reason,
+            steps=self.k,
+            stops=self.stops,
+            stats=self.stats,
+            owners={r: self.arbs[i].events[-20:] for i, r in enumerate(self.robots)},
+        )
+
+    def self_state(self, name):
+        """What a robot knows about itself: its joints and IMU (the G1's LowState), its exact pose (D-localisation),
+        its hands, who controls each joint group, the plan in force."""
+        i = self.idx[name]
+        d, rig, arb = self.d, self.rigs[i], self.arbs[i]
+        qa = rig.fqadr
+        quat = d.qpos[qa + 3 : qa + 7]
+        w, x, y, z = quat
+        roll = math.atan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y))
+        pitch = math.asin(max(-1.0, min(1.0, 2 * (w * y - z * x))))
+        yaw = yaw_of(quat)
+        R4 = lambda a: [round(float(v), 4) for v in a]  # noqa: E731
+        R3 = lambda a: [round(float(v), 3) for v in a]  # noqa: E731
+        f = self.fallen[name]
+        Rp = d.xmat[rig.base_body].reshape(3, 3)
+        plans = {g: dict(rows=len(p["Q"]), done=int(p["i"])) for g, p in arb.plans.items()}
+        return dict(
+            robot=int(name[1]),
+            pose=dict(
+                x=round(float(d.qpos[qa]), 4),
+                y=round(float(d.qpos[qa + 1]), 4),
+                z=round(float(d.qpos[qa + 2]), 4),
+                yaw=round(yaw, 4),
+                quat=R4(quat),
+            ),
+            velocity=dict(
+                linear=R3(d.qvel[rig.fvadr : rig.fvadr + 3]), angular_body=R3(d.qvel[rig.fvadr + 3 : rig.fvadr + 6])
+            ),
+            imu=dict(gravity=R4(-Rp[2, :]), roll=round(roll, 4), pitch=round(pitch, 4), yaw=round(yaw, 4)),
+            joints=dict(
+                q=R4(d.qpos[arb.qadr]), dq=R3(d.qvel[arb.vadr]), tau=R3(d.actuator_force[arb.aid]), target=R4(arb.q_b)
+            ),
+            owners=dict(arb.owner),
+            plans=plans,
+            walk=dict(
+                command=R3(arb.cmd), requested=R3(arb.cmd_req), waist=R3(arb.waist_cmd), settling=arb.settle is not None
+            ),
+            palms=dict(left=R3(d.site_xpos[self.palm[i, 0]]), right=R3(d.site_xpos[self.palm[i, 1]])),
+            pelvis_height=round(self.height(i), 4),
+            fallen=f is not None,
+            getup_in_s=None if f is None else round(max(0.0, GETUP_S - (self.k - f) * CONTROL_DT), 2),
+            has_ball=self.holder == name,
+            ball_hand=None if self.holder != name else ("left", "right")[self.ball_hand],
+            hands=dict(left="closed" if self.hands[i, 0] else "open", right="closed" if self.hands[i, 1] else "open"),
+            grip_events=len(self.grip_events[name]),
+        )
+
+    def referee(self, team):
+        o = OTHER[team]
+        lt = self.last_throw
+        last = (
+            None
+            if not lt or lt["robot"][0] != team
+            else {k: v for k, v in lt.items() if k not in ("robot", "k", "n")} | {"robot": int(lt["robot"][1])}
+        )
+        return dict(
+            score=dict(us=self.score[team], them=self.score[o]),
+            period=self.period,
+            clock_s=round(self.clock(), 2),
+            game_s=self.game_s if self.period == "regulation" else OT_MAX_S,
+            shot_clock_s=round(self.shot_clock(), 2),
+            possession=None if self.possession is None else ("us" if self.possession == team else "them"),
+            cleared=self.cleared if self.possession == team else None,
+            win_score=self.win_score,
+            overtime=None
+            if self.ot_start is None
+            else dict(
+                target=OT_TARGET, us=self.score[team] - self.ot_start[team], them=self.score[o] - self.ot_start[o]
+            ),
+            last_release=last,
+            done=self.done,
+        )
+
+    def truth(self):
+        """Privileged state for tests and the skill evaluation (never in an observation)."""
+        return dict(
+            ball=self.ball_pos(),
+            ball_v=self.ball_vel(),
+            holder=self.holder,
+            robots={
+                r: dict(xy=self.xy(i), yaw=self.yaw(i), fallen=self.fallen[r] is not None)
+                for i, r in enumerate(self.robots)
+            },
+        )

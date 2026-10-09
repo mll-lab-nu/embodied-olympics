@@ -1,0 +1,180 @@
+"""Builds the low level's robot files in seat/ from the robot library (a developer step; tests/test_basketball3x3.py
+checks that the committed files are what this writes):
+
+  seat/g1_robot_only.xml   the match's robot alone: the library's Unitree G1 (bodies/unitree_g1 model.xml through
+                           body.robot_only_xml, floating base, no world) with the hands of this sport (the Dex3-1
+                           stand-in's collision box and palm site, world.HAND_* / PALM*), without the mesh geoms (the
+                           visual meshes and the collision meshes of the links: the robot alone touches only the floor,
+                           with its feet's spheres); every joint, inertia, armature and friction of the match's robot
+  seat/lib/g1_spec.json    the numbers of the robot's low-level interface in the match: joint order and groups, joint
+                           ranges, the speed limits a plan's rows are checked against, the URDF torque limits, Unitree's
+                           motor torque-speed curves, the hold servo's gains, the gain caps of a plan, the plan rules,
+                           FALCON's gains, the hand (D18), the carry pose
+
+    python3 sports/basketball3x3/toolkit_build.py          (repository root, Python with mujoco)
+"""
+
+from __future__ import annotations
+
+import json
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parents[1] if (HERE.parents[1] / "bodies").is_dir() else HERE.parent
+for p in (str(ROOT), str(HERE)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import world as W  # noqa: E402
+
+MODEL = HERE / "seat" / "g1_robot_only.xml"
+SPEC = HERE / "seat" / "lib" / "g1_spec.json"
+
+
+def robot_only_xml() -> str:
+    B = W.B
+    root = ET.fromstring(
+        B.robot_only_xml(
+            hand=None,
+            fixed_base=False,
+            header=(
+                " The Unitree G1 of RoboOlympics basketball3x3 (low level) alone: the robot library's model "
+                "(bodies/unitree_g1/model.xml, from MuJoCo Menagerie unitree_g1, BSD-3-Clause) with this sport's hands "
+                "(a massless collision box and a palm site per hand: the Dex3-1 stand-in, sport.toml D18), without the mesh "
+                "geoms. Floating base; no world. Built by sports/basketball3x3/toolkit_build.py. "
+            ),
+        )
+    )
+    root.set("model", "g1_basketball3x3_robot_only")
+    asset = root.find("asset")
+    for mesh in list(asset.findall("mesh")):
+        asset.remove(mesh)
+    for parent in root.iter():
+        for g in list(parent.findall("geom")):
+            if g.get("mesh"):
+                parent.remove(g)
+    bodies = {b.get("name"): b for b in root.iter("body")}
+    for side in ("left", "right"):
+        wy = bodies[f"{side}_wrist_yaw_link"]
+        ET.SubElement(
+            wy,
+            "geom",
+            name=f"{side}_hand",
+            type="box",
+            size=" ".join(map(str, W.HAND_BOX)),
+            pos=" ".join(map(str, W.HAND_POS[side])),
+            contype="2",
+            conaffinity="0",
+            mass="0",
+            rgba="0.3 0.3 0.3 0.4",
+            group="3",
+        )
+        ET.SubElement(wy, "site", name=f"{side}_palm", pos=" ".join(map(str, W.PALM[side])), size="0.01", group="5")
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="unicode") + "\n"
+
+
+def spec() -> dict:
+    """The robot's low-level numbers, from the match's own objects (a solo world)."""
+    w = W.World(mode="solo")
+    arb = w.arbs[0]
+    D = W.B.decl
+    G = {g: [int(x) for x in ix] for g, ix in arb.GROUPS.items()}
+    env = arb.act.env
+    LL = D["lowlevel"]
+    import falcon_policy as FP
+
+    return {
+        "robot": "Unitree G1 29 DOF (bodies/unitree_g1 revision " + W.B.revision + ")",
+        "joints": list(arb.JOINTS),
+        "groups": G,
+        "range_rad": [[float(a), float(b)] for a, b in zip(arb.lo, arb.hi)],
+        "speed_limit_rad_s": [float(x) for x in arb.speed],
+        "torque_limit_nm": [float(x) for x in arb.tau_max],
+        "motor_curve": {
+            "X1_rad_s": [float(x) for x in env[0]],
+            "X2_rad_s": [float(x) for x in env[1]],
+            "Y1_nm": [float(x) for x in env[2]],
+            "Y2_nm": [float(x) for x in env[3]],
+            "law": "a torque along the joint's motion is at most Y1 below X1 rad/s, falling linearly to 0 "
+            "at X2; a torque against the motion at most Y2; both at most torque_limit_nm "
+            "(bodies/servo.py Actuators, Unitree's actuator model)",
+        },
+        "hold_gains": {
+            "kp": [float(x) for x in arb.servo_kp],
+            "kd": [float(x) for x in arb.servo_kd],
+            "law": "a held group (owner hold): tau = kp (q_target - q) - kd qd + the gravity and Coriolis "
+            "torques of the robot's model (qfrc_bias); the legs are never held by the robot in "
+            "a match (FALCON or your plan)",
+        },
+        "plan": {
+            "row_dt_s": float(W.B.dt),
+            "max_rows": int(LL["max_rows"]),
+            "one_plan_per_s": float(LL["min_plan_interval_steps"]) * float(W.B.dt),
+            "kp_max": [float(x) for x in arb.kp_max],
+            "kd_max": [float(x) for x in arb.kd_max],
+            "law": "row i is the target of the i-th 10 ms control step from the plan's start (zero-order hold): "
+            "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row at every 1 ms physics step (qd_row 0 "
+            "and tau_row 0 unless given; no gravity compensation), then the motor curve; refused unless "
+            "every row is inside the joint ranges, consecutive rows differ by at most the speed limit x "
+            "10 ms, the first row is within that of the group's current target (or, for a group taken "
+            "from FALCON or a hold, of where its joints are), tau_row within the torque limits and the "
+            "gains within [0, kp_max] / [0, kd_max]; when the rows run out the group holds the last row "
+            "(same gains)",
+        },
+        "falcon": {
+            "kp": [float(x) for x in FP.KP],
+            "kd": [float(x) for x in FP.KD],
+            "default": [float(x) for x in FP.DEFAULT],
+            "rate_hz": 50,
+            "action_scale": FP.ACTION_SCALE,
+            "command_max": [float(x) for x in W.B.decl["limits"]["walk"]["command_max"]],
+            "command_accel": [float(x) for x in W.B.decl["limits"]["walk"]["command_accel"]],
+            "trained": FP.TRAINED.tolist(),
+            "waist_max": FP.WAIST_MAX.tolist(),
+            "heading_k": FP.HEADING_K,
+        },
+        "physics": {
+            "timestep_s": W.PHYS_DT,
+            "integrator": "implicitfast",
+            "control_dt_s": float(W.B.dt),
+            "world_step_s": W.CONTROL_DT,
+        },
+        "hand": {
+            "reach_m": W.REACH_M,
+            "catch_relative_speed_max": W.CATCH_VREL,
+            "slip_force_n": W.GRIP_SLIP_N,
+            "settle_s": W.GRIP_SETTLE_S,
+            "hold_gap_m": W.HOLD_GAP,
+            "palm_normal": W.PALM_N,
+            "palm": W.PALM,
+        },
+        "handover": {k: v for k, v in LL["handover"].items()},
+        "ball": {
+            "radius_m": W.C.BALL_R,
+            "mass_kg": W.C.BALL_KG,
+            "air_density": W.C.AIR_RHO,
+            "drag_coefficient": W.C.BALL_CD,
+            "magnus_k": W.C.MAGNUS_K,
+            "rolling_deceleration_mps2": W.C.ROLL_DECEL,
+            "floor_solref": W.C.SOLREF_FLOOR,
+            "floor_friction": [0.7, 0.7, 0.005, 0.0003, 0.0003],
+            "geom_friction": [0.8, 0.01, 0.002],
+            "condim": 6,
+        },
+        "fall_pelvis_z_m": W.FALL_Z,
+        "carry_right_arm": list(W.CARRY_R),
+        "standing_pelvis_z": 0.793,
+    }
+
+
+def main():
+    MODEL.write_text(robot_only_xml())
+    SPEC.write_text(json.dumps(spec(), indent=1) + "\n")
+    print("wrote", MODEL, SPEC)
+
+
+if __name__ == "__main__":
+    main()

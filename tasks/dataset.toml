@@ -149,3 +149,7 @@ digest = "sha256:d525888c9c485ee95a99dea40ae75035da7501c5ede98478afc896da42809e6
 name = "robot-coding-bench/bowling-program-standard"
 digest = "sha256:969481a5e96f29820e51a75619a964d5d5a7fc934221afc8fb00823e00475486"
 
+[[tasks]]
+name = "robot-coding-bench/basketball3x3-team-program-standard"
+digest = "sha256:924a20d6dfc2f4a4e2915b44bc27995c98011885d2ca4712c5cc6971b5b94418"
+

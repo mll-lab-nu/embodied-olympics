@@ -1,0 +1,91 @@
+# basketball3x3 (low level)
+
+FIBA 3x3 basketball for six simulated Unitree G1 humanoids of the robot library (`bodies/unitree_g1`), one coding agent
+per robot (the `team` format: seats A1-A3 against B1-B3, teammates talk only through the core's team channel). Only the
+**low level** is published ("Agent as Robotics Engineer", docs/framework_zh.md §6.3): a player gets its robot's model,
+the joint interface with the real limits and a public toolkit, and develops the sport's skills itself. Its throw
+(`/app/output/skill/throw.py`) is also evaluated after the match.
+
+## The robot and its control (B0: the real limits)
+
+* **Robot**: `bodies/unitree_g1` (g1-2, 29 DOF, 33.3 kg) mounted by the library (`B.mount`), no attachment. Robot k's
+  collision geoms get contact bit k on the compiled model (`world.contact_bits`: robots touch each other, the floor and
+  the ball; the library's convention keeps robots apart).
+* **One limit / servo path**: every robot is driven only through the library's joint-group arbiter
+  (`bodies/control/arbiter.py`); every motor torque goes through `bodies/servo.py` `Actuators` (Unitree's motor
+  torque-speed curves, the URDF effort). The arbiter refuses plans outside the joint ranges, faster than the speed
+  limits (row to row and from the group's current target) or above the gain caps (`tests` E2).
+* **Walking and balance: FALCON** (Zhang et al., *FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation*, arXiv
+  2505.06776, L4DC 2026; github.com/LeCAR-Lab/FALCON, MIT): the released G1-29DoF policy, unchanged, run in numpy
+  (`seat/lib/falcon_policy.py`, the same file in the simulator and the seat). `falcon.py` makes it the owner "walk" of
+  the legs and the waist in the library's arbiter (only that: plans, holds, handovers and the output stage are the
+  library's). Additions over FALCON's deployment script, measured on the library's G1: a heading hold while walking
+  straight (gain 3: FALCON's 0.5 lets it drift 20° in 4 s), the history filled with the first frame after a start,
+  the walking command clipped to the intersection of the G1's real joystick range and FALCON's training range, and the
+  upper-body actor's part of the observed last action set to 0 (the arms track their own targets with no residual;
+  feeding its unapplied outputs back made a standing robot with its arms off the rest pose shuffle up to 2.5 m in 5 s,
+  with 0 it stays within 0.07 m).
+* **The hands (D18)**: the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the hand this stands
+  for, but its fingers are not simulated: the library's G1 keeps its rubber hand (the 0.71 kg is not added) with a
+  massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
+  moving at most 3 m/s relative to the palm (the fingers close in about 0.05 s at 11-23 rad/s); a held ball slips out
+  above 30 N (an estimate from the finger motors' 1.4-3.1 N m); opening the hand lets the ball go with the hand's
+  velocity (no aim or speed correction).
+
+## The low-level interface (per robot)
+
+`walk {v, waist}` (FALCON) | `plan {groups, q, qd, tau, kp, kd, grip}` (rows of joint targets at 100 Hz, hand events at
+1 ms) | `release {group}` | `grip {left, right}`; observation: the robot's own state (exact pose, IMU, joints with
+targets and torques, owners of the joint groups, palms, hands), the referee, the team's events, the head camera
+(480 x 360, 58° vertical, the D435i stand-in). /spec carries every number (`robot`: `seat/lib/g1_spec.json`).
+
+## The toolkit (`seat/toolkit.toml`, shipped to `/opt/ro`)
+
+`g1_robot_only.xml` (the match's robot alone, mesh-free: `toolkit_build.py`), `g1_spec.json` (the interface's numbers),
+`falcon_policy.py` + weights, `kinematics.py` (the library's IK library, unchanged) and `g1_practice.py`, a practice
+simulator built only from these files: the same commands executed by the same rules; with one robot it reproduces the
+match's robot to 1e-15 (`tests` E9). `Practice.sync(state)` sets it to an observed state (rehearsals).
+
+## The skill: `throw(speed, elevation_deg, azimuth_deg)` (`skill_api.py`)
+
+A shot and a pass are both throws. Measured: the ball's velocity at the release (speed within 0.10 m/s + 2 %,
+elevation and azimuth within 2°), released within 2.5 s, no fall, no slip, standing. `lowlevel/evaluator.py`: the API
+test (hidden requests from our reference players' matches, kept if our implementation delivers them), the competition
+test (our reference team with the evaluated throw against our reference team), `make-cases`.
+
+* **Reference** (`lowlevel/reference/`, also the platform's implementation): an underhand swing of the right arm. Aim
+  with FALCON's waist; a wind-up plan that holds the legs (FALCON is out of the loop from here) and turns the waist by
+  the last aim correction; the swing at shoulder speed w with the hand opening at the requested elevation; the legs
+  back to FALCON 0.1 s after the release. Calibrated in the practice simulator (`calibrate.py`: 270 swings over 9
+  waist angles x 30 shoulder speeds), then refined per request by rehearsals in the practice simulator synced to the
+  robot's state (at most five). Random requests over the contract's ranges in the match world: 36/40 within the
+  tolerances (the 4 misses: requests the calibration does not reach, which the skill declines; no fall).
+* **Boundary** (`lowlevel/boundary/`): the arm slewed straight at its speed limits to point along the elevation, the
+  hand opened when it gets there: no swing.
+* **B9** (`tests`, `test_b9_shots_feasible_under_the_real_limits`): an upper-bound shooter (the true ring position, our
+  throw, a search over the elevation and a small speed correction) makes baskets from at least 90 % of 16 legal spots
+  2.0-2.9 m from the ring. With the real limits the G1 releases this ball at up to about 7 m/s (45°), from about
+  0.8 m above the floor; closer than about 1.8 m it cannot bring the ball down into the ring.
+
+## The reference player (`builtin_players.Reference`)
+
+Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray), one command per call: the
+holder shoots at the ring through our throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60°
+down, whose flight comes down into the ring at 30° or more; the calibration table is embedded, `GRID_B64`); the others
+keep their spots with open hands; a loose ball within 2.5 m: walk to it with both hands forward, low and closed. No
+passes, no dribbles.
+
+## Known issues
+
+* **The check ball decides a lot.** Every restart puts the holder on a seeded spot just outside the arc (D5: 2.7-3.0
+  m, within 0.6 rad of the top) and the simulation is deterministic: a calibrated throw from there goes in most of the
+  time (the reference makes about 80 % of its shots), so the team with the first possession usually wins
+  reference-vs-reference games. Candidates: an execution scatter per side (e.g. the Dex3-1's opening time), FIBA's
+  check (the ball handed to the defence and back). The fairness stage was not run for this version.
+* **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
+* **The practice simulator writes its own robot model's actuators** (`ci_checks/check-robot-limits.py` warns): it is
+  the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.
+* **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
+  (six seats share them).
+* **tools/golden.py record** does not pass the format's sides (every seat would be its own side, the winner "A1"): the
+  two golden cases were recorded with the same code and the team format's sides in the MatchConfig.
