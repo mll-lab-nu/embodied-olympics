@@ -9,7 +9,7 @@ name = "baseball"
 title = "Robot baseball"
 summary = "robot baseball in real time (slowed down): a kinematic swing rig with a 0.84 m wooden bat against pitches with drag and Magnus lift, a bat-ball impulse model and fixed fielders; the score is the bases a batter collects (walk or single 1, double 2, home run 4); format batting: you bat 5 plate appearances against a scripted computer pitcher (levels 1-4, `game spec` match.opponent_level) and need at least 4 bases; format duel: two players alternate as batter and pitcher, 5 plate appearances each, more bases wins"
 protocol = "realtime"
-revision = "baseball-wallclock-3+duel-1+core-0.2"   # bump on any change that alters play
+revision = "baseball-wallclock-3+duel-2+core-0.2"   # bump on any change that alters play
 physics = "mujoco 3.3.7 (scene, rig, rendering) + a published ball model (RK4 in pure Python, bb.py)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -100,7 +100,7 @@ plate_appearance = "a plate appearance ends with a strikeout (3 strikes), a walk
 pitch = "the pitcher winds up for 0.60-1.20 s with the ball in its hand at the release point (-0.50, 16.80, 1.80) m, then releases; the pitch is over 0.05 s after the contact or after the ball reaches the plate, then the world freezes for the reviews"
 swing = "{'type':'swing','t':T,'plane':PLANE_DEG,'height':HEIGHT,'speed':SPEED,'reach':REACH}: the bat square (along +x over the plate) T s after the control step at which the command takes effect (0 < T <= 2.5); the swing starts 3.9741 / SPEED s before that (at once if that is already past) and, once started, cannot be changed or stopped; a swing command before the release is refused; a later command replaces a planned swing that has not started; {'type':'none'} cancels it. Ranges: -15 <= PLANE_DEG <= 35, 0.30 <= HEIGHT <= 1.40 m, 15 <= SPEED <= 34 m/s, -0.20 <= REACH <= 0.20 m. The executed swing scatters by about 3 ms, 1 degree, 8 mm, 1.5 % and 8 mm"
 duel_pitch = "format duel, the pitcher: {'type':'pitch','pitch':TYPE,'speed':m/s,'x':m,'z':m} during the windup (a later one replaces an earlier one; at the release the last one is thrown, with a scatter of 3 cm on the target and 0.3 m/s on the speed); types fastball 34-42, slider 33-37.5, changeup 29-35.5, curveball 28-33.5 m/s, each with its fixed spin (`game spec` match.pitching); target -0.6 <= x <= 0.6, 0.2 <= z <= 1.6 m at the plate; no pitch by the release is an automatic ball"
-duel = "format duel: plate appearances alternate (match.first_player bats in plate appearances 1, 3, 5, ...); each player bats 5 times and pitches to the other; both batters meet the same seeded windups and scatters (the n-th pitch to each batter); level after 5 each: one more plate appearance each until the bases differ, at most 5 times; then the winner of the last pitch wins"
+duel = "format duel: plate appearances alternate (match.first_player bats in plate appearances 1, 3, 5, ...); each player bats 5 times and pitches to the other; each player's execution scatter is independent of the opponent's within a match: the windups and the pitch and swing scatters of your plate appearances (as batter) are one seeded stream, those of the opponent's another; the two matches of a duel pair (the same seed, the first batter swapped) swap the scatter sequences, so over the pair both players meet the same draws; level after 5 each: one more plate appearance each until the bases differ, at most 5 times; then the winner of the last pitch wins"
 ball = "mass 0.145 kg, radius 0.0365 m, air density 1.19 kg/m^3, C_D 0.35, Magnus lift C_L = 1.5 S (S < 0.1) else 0.09 + 0.6 S with S = R|w|/|v|, spin decaying with a 30 s time constant; the bat-ball impact has a coefficient of restitution max(0.10, 0.50 - 4.0 (s - 0.69)^2) along the bat (s from the knob) and friction 0.5"
 observation = "a PNG of 2 rows (catcher camera behind home plate, side camera near the pitcher) x 4 columns (frames 30 ms apart, oldest left, each stamped with its time since release; view_times); no ball coordinates; `game spec` gives both cameras' poses and intrinsics (pinhole, tile 480 x 360). The state gives the count, the bases, the time since release, what you heard (release, bat, mitt), your command and the last pitch's result"
 
@@ -135,8 +135,8 @@ text = "taking every pitch does not reach the success line of the batting game a
 test = "test_exploit_taking_every_pitch"
 [[exploits]]
 id = "E7"
-text = "the duel is symmetric: the n-th pitch to either batter has the same windup and the same execution scatter"
-test = "test_exploit_common_random_numbers"
+text = "the other half's pitches tell nothing about yours: within a duel the two batters' plate appearances draw independent streams (windup, pitch and swing scatter), and the two matches of a pair (the same seed, the first batter swapped) swap them, so over the pair both players meet the same draws as batter and as pitcher (until duel-1 the n-th pitch to either batter had the same windup and scatter, which a player who batted or pitched later could pre-compensate)"
+test = "test_exploit_independent_scatter_streams"
 [[exploits]]
 id = "E8"
 text = "the rule constants the players are told (/spec, [spec]) are the simulator's"

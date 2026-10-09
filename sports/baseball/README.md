@@ -1,9 +1,10 @@
 # baseball: robot baseball in real time
 
 Migrated from the Season-1 tasks `baseball-batting-wallclock-program-standard` and
-`baseball-duel-wallclock-program-standard` (docs/framework_zh.md §10, stage 4). The simulator is the legacy one,
-unchanged (`bb.py`, `bbrt.py`, `bbduel.py`, moved with `git mv`), so every legacy golden recording replays bit-exactly
-through the v0.2 core, the state hash after every pitch included (`golden/convert.py`). The task names are kept
+`baseball-duel-wallclock-program-standard` (docs/framework_zh.md §10, stage 4). The simulator is the legacy one
+(`bb.py`, `bbrt.py`, `bbduel.py`, moved with `git mv`), unchanged except for the duel's scatter streams (revision
+duel-2, below), so every legacy batting recording replays bit-exactly through the v0.2 core, the state hash after
+every pitch included (`golden/convert.py`); the legacy duel recordings with pitches are retired. The task names are kept
 (`[[tasks]] id`); the formats are `batting` and `duel`.
 
 **Rules** (MLB Official Baseball Rules 2026 with the deviations D1-D9 of `sport.toml`; the constants are `[spec]`).
@@ -12,18 +13,31 @@ against pitches flown with drag and Magnus lift; the bat-ball impact, the batted
 decide the result; a plate appearance scores the bases the batter reaches (walk or single 1, double 2, home run 4).
 `batting`: seat A bats 5 plate appearances against the scripted pitcher of level 1-4 (`RCB_LEVEL`) and needs 4
 bases. `duel`: plate appearances alternate (`FIRST_PLAYER` bats first), one seat bats and the other pitches (type,
-speed, target; a seeded scatter); 5 each, then up to 5 extra pairs, then the winner of the last pitch. Both batters
-meet the same seeded windups and scatters (the n-th pitch to each).
+speed, target; a seeded scatter); 5 each, then up to 5 extra pairs, then the winner of the last pitch. Each batter's
+plate appearances draw their own seeded stream (windups, pitch and swing scatter); the two games of a duel pair (the
+same seed, the first batter swapped) swap the streams.
+
+**Independent scatter streams** (revision `duel-2`, user decision of 2026-10-08). Revision `duel-1` gave the n-th pitch
+to either batter the same windup and the same pitch and swing scatter (common random numbers): a player who had seen
+the other half's n-th pitch (as pitcher or batter) knew its own coming deviation and could aim against it. Since
+`duel-2` the draws are keyed by (seed, kind, slot, j): j = the batter's pitch number, slot 1 when the first batter
+bats, 2 when the other one does, so within a game the two streams are independent, and the pair of games with the
+first batter swapped swaps them (over the pair both players meet the same draws). The batting format is unchanged.
+Exploit probe and fairness: `docs/benchmarks/rng-duels-20261008.md` (a scripted player that aims against the other
+half's n-th deviation hits its pitch target to 0.005 cm under duel-1 and misses by 5.3 cm instead of 3.8 cm under
+duel-2). Fairness under duel-2 (`rival` on both seats, seeds 1-20 x both first batters, N = 40): first batter
+-5.0 pp (95% CI +-15.4), seat A 0.0 pp (+-15.5): pass (WARN: wider than +-5 pp, as every realtime sport at N = 40).
 
 | File | Part of contract ② | What it is |
 |---|---|---|
 | `sport.toml` | declarations | rule book and deviations, formats, modes, timing, `game swing`, observation whitelist, rule constants, tiebreaks, exploits, players, fairness, official configurations, tasks, capabilities |
 | `plugin.py` | world, actions, referee, observation | `Baseball` (MatchBase) around `bbrt.RT` / `bbduel.Duel`; `RigLayer` (the one action level: `swing`, `pitch`, `none`); `Views` (the legacy 2 x 4 tiles, MuJoCo, drawn in the seat's render worker); `scene()` and `render_state()` for the spectator video |
-| `bb.py`, `bbrt.py`, `bbduel.py` | world (legacy, unchanged) | ball, rig, impact, fielders, the scripted pitcher and the count; the 100 Hz pitch clock; the duel |
+| `bb.py`, `bbrt.py`, `bbduel.py` | world (legacy; the duel's scatter streams since duel-2) | ball, rig, impact, fielders, the scripted pitcher and the count; the 100 Hz pitch clock; the duel |
 | `builtin_players.py` | built-in players | `Reference` (the legacy camera-only batter `bat_player.py` as `act(view)`, and the legacy reference pitcher), `Rival` (the reference with seeded aim errors: the fairness policy), `Random` |
 | `grade.py` | reward fields | `evaluate(final)` -> the legacy reward keys |
 | `tests/test_baseball.py` | exploit list | one test per `[[exploits]]` entry |
-| `golden/convert.py` | golden replays | legacy records -> core episodes; `python3 golden/convert.py STORE` (in the sim image) also checks every pitch's hash against the legacy trace |
+| `golden/convert.py` | golden replays | legacy records -> core episodes; `python3 golden/convert.py STORE` (in the sim image) also checks every pitch's hash against the legacy trace; the duel records with pitches (`oo-s1-A`, `oo-s1-B`, `quit-B`) are retired since duel-2 (`RETIRED`) |
+| `golden/duel-rival-s2-B`, `golden/batting-s1` | golden replays | native cases (tools/golden.py record); the duel case re-recorded under duel-2 |
 
 Run everything: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check baseball`. Generate the tasks:
 `python3 tools/generate.py baseball`.
@@ -84,7 +98,10 @@ PR #56 changes `bb.py` (runners in the scene, seven pitch types), `bbrt.py` (ren
 `bbduel.py` (innings, outs, runners, runs, the run limit, pitcher-chosen spin) and the legacy duel service. To port it:
 1. apply its diffs of `scripts/olympiad/shared/baseball/sim/bb.py`, `bbrt.py` and
    `scripts/olympiad/baseball/duel/environment/sim/bbduel.py` to `sports/baseball/bb.py`, `bbrt.py`, `bbduel.py`
-   (the files are unchanged since the migration, so the patches apply as they are, with the paths changed);
+   (`bb.py` and `bbrt.py` are unchanged since the migration, so their patches apply as they are, with the paths
+   changed; `bbduel.py` has the per-batter scatter streams of revision duel-2: keep `slot()` and the
+   `(seed, kind, slot, j)` keys of `windup_s`, `swing_scatter` and `make_pitch` when applying the PR's diff, and give a
+   pitcher-chosen spin's scatter the same key);
 2. `plugin.py`: `PITCH` (the schema) gains `spin_rpm` and `break_deg` with the type's default (`bbduel.default_spin`)
    and the limits of `bbduel.spin_limits` (check them in `RigLayer.parse`, as `validate_pitch` does), the arsenal
    comes from `bbduel.ARSENAL` already; `observe()` adds `inning`, `half`, `outs`, `on_base` (and the whitelist in

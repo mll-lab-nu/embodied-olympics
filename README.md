@@ -43,8 +43,8 @@ player or a renderer: [CONTRIBUTING.md](CONTRIBUTING.md).
 | darts (501) | turn based | `darts-501-program-standard` | `darts-duel-program-standard` |
 | archery | turn based | `archery-program-standard` | — (the duel was retired on 2026-10-07: no interaction; compare single scores on the same seeds) |
 | basketball | turn based | `basketball-shootout-program-standard` | — (the duel was retired on 2026-10-07: no interaction; compare single scores on the same seeds) |
-| bowling | turn based | `bowling-program-standard` | `bowling-duel-program-standard` |
-| golf putting | turn based | `golf-putting-program-standard` | `golf-putting-duel-program-standard` |
+| bowling | turn based | `bowling-program-standard` | — (the duel was retired on 2026-10-08: no interaction; compare single scores on the same seeds) |
+| golf putting | turn based | `golf-putting-program-standard` | — (the duel was retired on 2026-10-08: no interaction; compare single scores on the same seeds) |
 | billiards (8-ball) | turn based | `billiards-eightball-program-standard` | `billiards-duel-program-standard` |
 | curling | turn based | `curling-match-program-standard` | `curling-duel-program-standard` |
 | soccer (2 v 2 humanoids) | real time | `soccer-match-wallclock-program-standard` | `soccer-duel-wallclock-program-standard`; team format (4 seats, one agent per robot): `soccer-team-wallclock-program-standard` |
@@ -52,7 +52,7 @@ player or a renderer: [CONTRIBUTING.md](CONTRIBUTING.md).
 | racing (3D cars) | real time | `racing-match-wallclock-program-standard` | `racing-duel-wallclock-program-standard`; multi-car race: `racing-race-wallclock-program-standard` |
 | drone racing (FAI F9U) | real time | `drone-racing-wallclock-program-standard` | `drone-duel-wallclock-program-standard` |
 | foosball | real time | `foosball-match-wallclock-program-standard` | `foosball-duel-wallclock-program-standard` |
-| disc golf | turn based | `discgolf-course-program-standard` | `discgolf-duel-program-standard` |
+| disc golf | turn based | `discgolf-course-program-standard` | — (the duel was retired on 2026-10-08: no interaction; compare single scores on the same seeds) |
 | fencing (épée, FIE) | real time | `fencing-bout-wallclock-program-standard` | `fencing-duel-wallclock-program-standard` |
 
 The authoritative list is what `scripts/olympiad/*/spec.py` define (`python3 scripts/olympiad/generate.py check`

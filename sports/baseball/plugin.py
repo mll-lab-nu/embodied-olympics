@@ -1,6 +1,6 @@
 """baseball: robot baseball in real time (docs/framework_zh.md §4.2). Migrated from the Season-1 tasks
 baseball-batting-wallclock-program-standard and baseball-duel-wallclock-program-standard (docs §10 stage 4). The four
-groups of contract ②, on the unchanged legacy simulator (bb.py: ball flight, swing rig, bat-ball impact, fielders,
+groups of contract ②, on the legacy simulator (bb.py: ball flight, swing rig, bat-ball impact, fielders,
 the scripted pitcher, the count; bbrt.py: the 100 Hz pitch clock of the batting game; bbduel.py: the pitcher-against-
 batter duel on the same clock):
   world + referee  format batting = bbrt.RT (seat A bats 5 plate appearances against the scripted pitcher of level
@@ -18,7 +18,9 @@ batter duel on the same clock):
                    (bb.Renderer, MuJoCo) in the seat's render worker
 
 The state digest is the legacy state_sha() (bb.Game: the judged pitches; bbduel.Duel: the judged pitches and the step
-count), so it changes once per pitch and the legacy golden records replay bit-exactly (golden/convert.py).
+count), so it changes once per pitch and the legacy golden records replay bit-exactly (golden/convert.py; the duel
+records with pitches are retired since revision duel-2, which gives each batter's plate appearances their own scatter
+stream, bbduel.Duel.slot).
 """
 from __future__ import annotations
 
@@ -41,7 +43,7 @@ import bbrt  # noqa: E402
 
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 
-REVISION = "baseball-wallclock-3+duel-1+core-0.2"
+REVISION = "baseball-wallclock-3+duel-2+core-0.2"
 SEATS2 = bbduel.SIDES
 DT = bbrt.DT
 ON_BASE = ("walk", "single", "double", "home run")       # plate-appearance results that win the pitch for the batter
@@ -149,7 +151,7 @@ class Baseball(MatchBase):
                 if seat != g.pitcher:
                     return {"accepted": False, "rejected": "you are batting: swing or none"}
                 try:
-                    p = pitch_for(g.seed, g.j, cmd)
+                    p = pitch_for(g.seed, g.stream, g.j, cmd)
                 except ValueError as exc:
                     return {"accepted": False, "rejected": str(exc)}
                 info = g.apply(seat, cmd, p)
@@ -282,13 +284,13 @@ def _mat2quat(R):
 _PITCHES: dict = {}
 
 
-def pitch_for(seed, j, cmd) -> bb.Pitch:
+def pitch_for(seed, slot, j, cmd) -> bb.Pitch:
     """bbduel.make_pitch (the commanded pitch with its seeded execution scatter, a pure function), cached: the action
     layer checks that a pitch can be thrown when the command arrives, the world throws the same pitch at the release."""
-    key = (int(seed), int(j), cmd["pitch"], float(cmd["speed"]), float(cmd["x"]), float(cmd["z"]))
+    key = (int(seed), int(slot), int(j), cmd["pitch"], float(cmd["speed"]), float(cmd["x"]), float(cmd["z"]))
     p = _PITCHES.get(key)
     if p is None:
-        p = bbduel.make_pitch(int(seed), int(j), cmd)
+        p = bbduel.make_pitch(int(seed), int(slot), int(j), cmd)
         if len(_PITCHES) > 256:
             _PITCHES.clear()
         _PITCHES[key] = p
@@ -344,7 +346,7 @@ class RigLayer:
                 if not lo <= cmd["speed"] <= hi:
                     raise Refused(f"a {cmd['pitch']} is thrown at {lo:g}-{hi:g} m/s")
                 try:
-                    pitch_for(match.g.seed, match.g.j, cmd)
+                    pitch_for(match.g.seed, match.g.stream, match.g.j, cmd)
                 except ValueError as exc:
                     raise Refused(str(exc)) from None
         return cmd
