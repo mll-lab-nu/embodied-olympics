@@ -326,7 +326,7 @@ class G1Rig:
         self.mode = "walk"
         self.kicker = None
         self.k = 0
-        self.fwrists = None
+        self.farms = None
         if not self.fixed_base:
             lids = [jid(j) for j in LEGS]
             self.lqadr = np.array([model.jnt_qposadr[i] for i in lids])
@@ -342,7 +342,6 @@ class G1Rig:
                 fids = [jid(j) for j in LEGS + TORSO + [f"{s}_{a}_joint" for s in ("left", "right") for a in ARM]]
                 self.fq, self.fv = model.jnt_qposadr[fids], model.jnt_dofadr[fids]
                 self.farms = [upper.index(f"{s}_{a}_joint") for s in ("left", "right") for a in ARM]
-                self.fwrists = np.array(self.farms)[self.policy.WRISTS]
             else:
                 self.policy = WalkPolicy(D)
                 self.lkp, self.lkd = np.array(W["kp"], float), np.array(W["kd"], float)
@@ -438,9 +437,9 @@ class G1Rig:
             self.sync(d)
         a, b = np.asarray(u_prev, float), np.asarray(u_next, float)
         extra = None                              # FALCON's balance residual of the wrists, as a target offset
-        if self.fwrists is not None and self.mode == "walk":
+        if self.farms is not None and self.mode == "walk":
             extra = np.zeros(len(self.kp))
-            extra[self.fwrists] = self.kp[self.fwrists] * self.policy.wrist_offsets()
+            extra[self.farms] = self.policy.wrist_torque(self.kp[self.farms])
         self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt, extra)
         if not self.fixed_base:
             kp, kd = (self.kicker.kp, self.kicker.kd) if self.mode == "kick" else (self.lkp, self.lkd)

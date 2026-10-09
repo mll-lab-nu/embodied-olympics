@@ -19,12 +19,13 @@ observation is the last 5 frames (oldest first) of 115 numbers, its terms sorted
     [37:40]   waist yaw, roll, pitch command (rad)    [40:69]   q - default (29 joints, Unitree's motor order)
     [69:98]   joint speeds x 0.05                     [98:101]  gravity (0, 0, -1) in the pelvis frame
     [101:115] arm joint targets (rad; left arm 7, right arm 7)
-Targets: default + 0.25 x action. On the rig (body.py G1Rig) the legs follow FALCON's 12 leg targets on its PD gains
-(body.toml [walk.falcon] kp, kd); the waist and the arms stay the sport's (u, the upper-body servo): FALCON gets the
-arm targets and the waist's yaw as its commands (roll and pitch go in as 0: training never commanded them, their
-input weights are untrained), its waist targets are not used, and of its arm actor's output (a residual that FALCON
-adds to the arm targets) only the wrists' part is kept, clipped to wrist_residual_max_rad (without it that output runs
-away within seconds and the standing robot slides off; measured on this model).
+Targets: default + 0.25 x action. On the rig (body.py G1Rig) and under the arbiter (bodies/control/arbiter.py) the
+legs follow FALCON's 12 leg targets on its PD gains (body.toml [walk.falcon] kp, kd); the waist and the arms stay the
+sport's (the rig's u, the arbiter's plans or holds): FALCON gets the arm targets and the waist's yaw as its commands
+(roll and pitch go in as 0: training never commanded them, their input weights are untrained), its waist targets are
+not used, and of its arm actor's output (a residual that FALCON adds to the arm targets) only the wrists' part is
+kept, clipped to wrist_residual_max_rad (without it that output runs away within seconds and the standing robot slides
+off; measured on this model).
 
 As in its training: a walking speed |(vx, vy)| below 0.2 m/s is 0; here a yaw rate below 0.2 rad/s with no speed is 0
 too, then the robot stands (stepping flag 0). Its yaw-rate input was a heading controller there, 0.5 (heading target -
@@ -152,8 +153,16 @@ class Falcon:
         return self.targets
 
     def wrist_offsets(self):
-        """The arm actor's residual on the six wrist joints (rad), clipped: the rig adds it to their targets."""
+        """The arm actor's residual on the six wrist joints (rad), clipped: added to their targets."""
         return np.clip(self.scale * self.action[N_LOWER:][self.WRISTS], -self.wrist_max, self.wrist_max)
+
+    def wrist_torque(self, kp):
+        """The residual as extra PD torque on the 14 arm joints (left, right) at their gains kp: kp x wrist_offsets()
+        on the wrists, 0 elsewhere (= the wrists' targets moved by the offsets). The rig and the arbiter add it while
+        FALCON has the legs."""
+        t = np.zeros(N_ARM)
+        t[self.WRISTS] = np.asarray(kp, float)[self.WRISTS] * self.wrist_offsets()
+        return t
 
     def state(self):
         """The policy's memory (last action, history, heading target): for hashing and copying."""

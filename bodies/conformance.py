@@ -16,7 +16,9 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   3b walkers      a legged robot's optional walking policies (body.walkers after the default; the G1's FALCON): the
                   port reproduces the reference outputs stored with its weights, the robot stands still for 10 s,
                   walks at the real command limits without falling and along the command (at least 40 % of the
-                  limit on the requested axis), and replays bit-identically
+                  limit on the requested axis), and replays bit-identically; the same under the arbiter
+                  (bodies/control/arbiter.py), plus a fast two-arm swing plan while walking and the legs planned and
+                  handed back to the walker without falling
   4 limits        enforced: under aggressive references (steps across the range, the base driven back and forth)
                   every servo setpoint stays within the declared speed / acceleration limits (and its jerk within the
                   jerk limit), every motor torque within its torque limit and, where declared, its torque-speed curve;
@@ -277,6 +279,82 @@ def check_walkers(B, R: Report):
         check_walk(B, R, walker=w)
         a, b = _run(B, walker=w), _run(B, walker=w)
         R.add(f"3b {w}: deterministic replay", "PASS" if a == b else "FAIL", f"3 s, state hash {a[:16]} twice")
+        (rows, a), (_, b) = _walker_arbiter(B, w), _walker_arbiter(B, w)
+        for check, ok, detail in rows:
+            R.add(f"3b {w} + arbiter: {check}", "PASS" if ok else "FAIL", detail)
+        R.add(f"3b {w} + arbiter: deterministic replay", "PASS" if a == b else "FAIL", f"state hash {a[:16]} twice")
+
+
+def _walker_arbiter(B, walker, seconds=4.0):
+    """An optional walker under the arbiter: 10 s standing; requests beyond the command limits on each axis; a fast
+    two-arm swing plan (shoulder pitches +-1.4 rad in 0.25 s and back, with velocities, arm kp 400) while walking at
+    0.4 m/s; then the legs planned (held where they are) and handed back. Returns ([(check, ok, detail)], hash)."""
+    from bodies.control.arbiter import CODE, minjerk
+    m, d, r, arb, run = _arbiter(B, walker)
+    up = 0.45 * B.decl["body"]["height_m"]
+    h, rows = hashlib.sha256(), []
+
+    def record():
+        for a in (d.qpos, d.qvel, arb.memory()):
+            h.update(a.tobytes())
+
+    def place():                                              # standing at the mount, the arbiter reset
+        r.place(d, r.rest)
+        _mj().mj_forward(m, d)
+        arb.reset(d)
+
+    p0 = d.xpos[r.base_body].copy()
+    zmin = run(int(10.0 / r.dt))
+    drift = float(np.linalg.norm((d.xpos[r.base_body] - p0)[:2]))
+    rows.append(("stands still", zmin > up and drift < 0.1, f"10 s, arms held: drift {drift * 100:.1f} cm, "
+                 f"pelvis >= {zmin:.2f} m"))
+    record()
+    lim = arb.cmd_max
+    out, ok = [], True
+    for req in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 2.0)):
+        place()
+        arb.walk(d, req)
+        p0, yaws, cm, zmin = d.xpos[r.base_body].copy(), [r.base_pose(d)[2]], np.zeros(3), 9.0
+        for _ in range(int(seconds / r.dt)):
+            zmin = min(zmin, run(1))
+            cm = np.maximum(cm, np.abs(arb.cmd))
+            yaws.append(r.base_pose(d)[2])
+        speed = np.r_[(d.xpos[r.base_body] - p0)[:2], np.unwrap(yaws)[-1] - yaws[0]] / seconds
+        axis = int(np.flatnonzero(req)[0])
+        ok &= bool(np.all(cm <= lim + 1e-9) and zmin > up and speed[axis] >= 0.4 * lim[axis])
+        out.append(f"request {req} -> command max {np.round(cm, 2).tolist()}, mean speed "
+                   f"{np.round(speed, 2).tolist()}, pelvis >= {zmin:.2f} m")
+        record()
+    rows.append(("walks within the real command limits", ok, "; ".join(out)))
+    place()
+    arb.walk(d, (0.4, 0.0, 0.0))
+    zmin = run(150)
+    A = arb.GROUPS["arms"]
+    q0 = arb.target()[A]
+    swing = np.zeros(len(A))
+    swing[[0, 7]] = -1.4, 1.4                                 # the shoulder pitches, one arm forward, one back
+    s = [minjerk((k + 1) / 25) for k in range(25)]
+    Q = np.array([q0 + sg * swing * c for sg in (1, -1, 1, -1) for c in (s + s[::-1][1:] + [0.0])])
+    why = arb.plan(d, "arms", Q, QD=np.diff(np.vstack([q0, Q]), axis=0) / r.dt, kp=400.0)
+    zmin = min(zmin, run(300))
+    walked = all(o[0] == CODE["walk"] for o in arb.owner_log)
+    rows.append(("two-arm swing plan while walking", why is None and walked and zmin > up,
+                 f"{len(Q)} rows {'accepted' if why is None else 'refused: ' + why}; legs walking throughout: "
+                 f"{walked}; pelvis >= {zmin:.2f} m"))
+    record()
+    arb.walk(d, (0.0, 0.0, 0.0))
+    zmin = run(100)
+    Lg = arb.GROUPS["legs"]
+    why = arb.plan(d, "legs", np.repeat(d.qpos[arb.qadr[Lg]][None], 30, axis=0))
+    zmin = min(zmin, run(30))
+    arb.release(d, "legs")
+    zmin = min(zmin, run(250))
+    ev = [e[2] for e in arb.events]
+    rows.append(("legs planned and handed back", why is None and "walk_reinit" in ev and arb.owner["legs"] == "walk"
+                 and zmin > up, f"events {sorted(set(ev))}, pelvis >= {zmin:.2f} m"))
+    record()
+    h.update(repr(arb.events).encode())
+    return rows, h.hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------ 4 limits
@@ -545,6 +623,32 @@ def check_replay(B, R: Report):
 
 
 # ------------------------------------------------------------------------------------------------ 8 control libraries
+def _arbiter(B, walker=None):
+    """A legged robot (a table-tennis robot: paddle on the right) placed standing, on the arbiter: (m, d, rig, arbiter,
+    run); run(n) runs n control steps and returns the lowest pelvis height."""
+    from bodies.control.arbiter import Arbiter
+    mj = _mj()
+    root = ET.fromstring(WORLD)
+    B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand="paddle")
+    m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+    d = mj.MjData(m)
+    r = B.rig(m, "", hand="paddle", **_walker(walker))
+    r.place(d, r.rest); mj.mj_forward(m, d)
+    arb = Arbiter(r)
+    arb.reset(d)
+
+    def run(n):
+        zmin = 9.0
+        for _ in range(n):
+            arb.begin_step(d)
+            for j in range(1, r.substeps + 1):
+                arb.apply(d, j)
+                mj.mj_step(m, d)
+            zmin = min(zmin, float(d.xpos[r.base_body][2]))
+        return zmin
+    return m, d, r, arb, run
+
+
 def check_control(B, R: Report):
     """8 the optional control libraries run on the robot (not an admission requirement: reported)."""
     mj = _mj()
@@ -560,25 +664,12 @@ def check_control(B, R: Report):
             solved += best[1] < 2e-3
         R.add("8 wholebody planner IK on the robot", "PASS" if solved else "WARN", f"{solved}/4 tool poses solved")
         return
-    from bodies.control.arbiter import Arbiter
     from bodies.control import kinematics as KIN
-    root = ET.fromstring(WORLD)
-    B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand="paddle")          # a table-tennis robot: paddle on the right
-    m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
-    d = mj.MjData(m)
-    r = B.rig(m, "", hand="paddle")
-    r.place(d, r.rest); mj.mj_forward(m, d)
-    arb = Arbiter(r)
-    arb.reset(d)
+    m, d, r, arb, steps = _arbiter(B)
     zmin = [9.0]
 
     def run(n):
-        for _ in range(n):
-            arb.begin_step(d)
-            for j in range(1, r.substeps + 1):
-                arb.apply(d, j)
-                mj.mj_step(m, d)
-            zmin[0] = min(zmin[0], float(d.xpos[r.base_body][2]))
+        zmin[0] = min(zmin[0], steps(n))
 
     probs = []
     arb.walk(d, (0.5, 0.0, 0.0)); run(150)
