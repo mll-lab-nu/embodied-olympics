@@ -1058,5 +1058,39 @@ def test_fairness_plays_and_counts_the_sides_of_a_team_format():
     assert not rows[0]["ok"]
 
 
+def test_replay_video_appears_only_when_complete():
+    """The replay video is written to replay.part.mp4 and renamed once its writer has closed: a render that stops early
+    (killed at RCB_VIDEO_TIMEOUT_S) leaves no replay.mp4 for the grader to count as rendered. Cores <= 0.2.12 wrote
+    replay.mp4 in place."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    from core import episode, local, spectator
+    sport = load_plugin(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+
+    class Mover:
+        def act(self, view):
+            return {"type": "add", "v": 0.5}
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    local.play(sport, cfg, {"A": Mover(), "B": Mover()}, data=data, render=False, plugin=PLUGIN_IMG)
+    replay = episode.replay
+
+    def stopped(sport, rows, observer):                  # the render stops after its first frame
+        def first(match):
+            observer(match)
+            raise TimeoutError
+        return replay(sport, rows, observer=first)
+    episode.replay = stopped
+    try:
+        spectator.render_video(PLUGIN_IMG, data)
+        raise AssertionError("the render went on")
+    except TimeoutError:
+        pass
+    finally:
+        episode.replay = replay
+    assert (data / "replay.part.mp4").exists() and not (data / "replay.mp4").exists()
+    info = spectator.render_video(PLUGIN_IMG, data)
+    assert info["video"] and (data / "replay.mp4").stat().st_size and not (data / "replay.part.mp4").exists(), info
+
+
 if __name__ == "__main__":
     sys.exit(main())
