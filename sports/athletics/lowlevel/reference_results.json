@@ -1,0 +1,127 @@
+{
+ "boundary": {
+  "api_test": {
+   "fell_total": 0,
+   "measured": 53,
+   "n": 53,
+   "pass_vx_err": 0.0,
+   "pass_vy_err": 1.0,
+   "pass_wz_err": 0.9623,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_mean": {
+    "max": 0.0,
+    "mean": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "success": 0,
+   "success_rate": 0.0,
+   "vx_err": {
+    "max": 4.0,
+    "mean": 2.49057,
+    "median": 2.0,
+    "p90": 4.0
+   },
+   "vy_err": {
+    "max": 0.0608,
+    "mean": 0.01923,
+    "median": 0.0144,
+    "p90": 0.04236
+   },
+   "wz_err": {
+    "max": 0.2357,
+    "mean": 0.05207,
+    "median": 0.0238,
+    "p90": 0.13894
+   }
+  },
+  "competition_test": {
+   "best_time_s": null,
+   "mean_progress_m": 0.0,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_time_s": null,
+   "n": 4,
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "date": "2026-10-09",
+  "determinism": {
+   "calls": 2000,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "athletics-3",
+  "skill_sha256": "67057e77d3fbd236e2572268a71e11e9eda6c37488d0db45c934ff4010be46ea",
+  "toolkit": {
+   "id": "athletics-g1-low",
+   "version": "2.0.0"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "fell_total": 0,
+   "measured": 53,
+   "n": 53,
+   "pass_vx_err": 1.0,
+   "pass_vy_err": 1.0,
+   "pass_wz_err": 1.0,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_mean": {
+    "max": 3.9263,
+    "mean": 2.51802,
+    "median": 2.1048,
+    "p90": 3.9063
+   },
+   "success": 53,
+   "success_rate": 1.0,
+   "vx_err": {
+    "max": 0.1689,
+    "mean": 0.08139,
+    "median": 0.0897,
+    "p90": 0.1048
+   },
+   "vy_err": {
+    "max": 0.0557,
+    "mean": 0.02514,
+    "median": 0.0269,
+    "p90": 0.03848
+   },
+   "wz_err": {
+    "max": 0.1858,
+    "mean": 0.0378,
+    "median": 0.022,
+    "p90": 0.09158
+   }
+  },
+  "competition_test": {
+   "best_time_s": 27.107,
+   "mean_progress_m": 99.9765,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_time_s": 27.13,
+   "n": 4,
+   "success": 4,
+   "success_rate": 1.0
+  },
+  "date": "2026-10-09",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "revision": "athletics-3",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "athletics-g1-low",
+   "version": "2.0.0"
+  }
+ }
+}

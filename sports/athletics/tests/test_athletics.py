@@ -1,0 +1,347 @@
+"""athletics' own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py, after
+the generic suite). Run alone: python3 -m core.testkit tests sports/athletics/plugin.py (in the sport's image).
+Some tests move a robot by setting its state directly: they test the referee's judgement of a position, not a gait."""
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from core.episode import load_plugin
+from core.sport import MatchConfig, Refused
+
+PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
+SPORT = load_plugin(PLUGIN)
+T = __import__("track")
+P = __import__("plugin")
+HURDLE_TOP = T.HURDLE_H
+LIM = P.LIM
+
+
+def cfg(fmt="100m", seed=1, first="A", level="low"):
+    seats = ("A",) if "duel" not in fmt else ("A", "B")
+    return MatchConfig(sport="athletics", format=fmt, seats=seats, seed=seed, first=first, action_level=level)
+
+
+def act(m, seat, body, level="low"):
+    return m.apply(seat, SPORT.action_layer(level).parse(seat, body, m, {}))
+
+
+def run_to(m, k):
+    while m.k < k and m.phase().state == "playing":
+        m.step()
+
+
+def status(m, side="A"):
+    return m.w.runner(side).st
+
+
+def target(m, side="A"):
+    return [float(x) for x in m.w.runner(side).arb.target()]
+
+
+def limp(m, seat="A", rows=30):
+    """A legs plan at zero gains (the legs give way: the robot falls)."""
+    q = target(m, seat)[:12]
+    return act(m, seat, {"type": "plan", "groups": ["legs"], "q": [q] * rows, "kp": [0.0] * 12, "kd": [0.5] * 12})
+
+
+def refused(layer, m, body):
+    try:
+        layer.parse("A", body, m, {})
+    except Refused as e:
+        assert e.code == 400
+        return True
+    return False
+
+
+def test_exploit_bad_commands_are_refused():
+    m = SPORT.build(cfg())
+    low, high = SPORT.action_layer("low"), SPORT.action_layer("high")
+    d0 = m.state_digest()
+    legs = target(m)[:12]
+    hi = [float(x) for x in LIM["hi"][:12]]
+    bad_low = [{"type": "plan"}, {"type": "plan", "groups": ["legs"]}, {"type": "plan", "groups": ["arms", "legs"],
+               "q": [target(m)[15:] + legs]}, {"type": "plan", "groups": ["feet"], "q": [legs]},
+               {"type": "plan", "groups": ["legs"], "q": [legs[:11]]},
+               {"type": "plan", "groups": ["legs"], "q": [[hi[0] + 0.1] + legs[1:]]},
+               {"type": "plan", "groups": ["legs"], "q": [[float("nan")] + legs[1:]]},
+               {"type": "plan", "groups": ["legs"], "q": [legs], "kp": [2000.0] * 12},
+               {"type": "plan", "groups": ["legs"], "q": [legs], "kd": [-1.0] * 12},
+               {"type": "plan", "groups": ["legs"], "q": [legs] * (P.MAX_ROWS + 1)},
+               {"type": "plan", "groups": ["legs"], "q": [legs], "speed": 3},
+               {"type": "plan", "groups": ["legs"], "q": [legs], "tau": [[1e4] * 12]},
+               {"type": "run", "vx": 0.5, "vy": 0.0, "wz": 0.0}, {"type": "release", "group": "legs"}, "plan"]
+    for body in bad_low:
+        assert refused(low, m, body), f"low accepted {str(body)[:90]}"
+    bad_high = [{"type": "run", "vx": 5.5, "vy": 0.0, "wz": 0.0}, {"type": "run", "vx": 0.5, "wz": 2.0},
+                {"type": "run", "vx": 1.0, "vy": 0.3}, {"type": "run", "vx": -0.5},
+                {"type": "run", "vx": "fast"}, {"type": "plan", "groups": ["legs"], "q": [legs]},
+                {"type": "run", "vx": 0.5, "speed": 1}]
+    for body in bad_high:
+        assert refused(high, m, body), f"high accepted {str(body)[:90]}"
+    mh = SPORT.build(cfg("110mh", level="high"))                 # no hurdle skill: no high level over hurdles
+    assert refused(high, mh, {"type": "run", "vx": 0.5})
+    assert m.state_digest() == d0 and m.k == 0
+    good = low.parse("A", {"type": "plan", "groups": ["legs", "arms"], "q": [legs + target(m)[15:]] * 300,
+                           "kp": [100.0] * 26}, m, {})
+    assert len(good["q"]) == 300 and "kd" not in good
+    lo4 = [round(float(a), 4) for a in LIM["lo"][:12]]            # the ranges as /spec publishes them
+    edge = low.parse("A", {"type": "plan", "groups": ["legs"], "q": [lo4]}, m, {})
+    assert all(a <= x for x, a in zip(edge["q"][0], LIM["lo"][:12]))
+    # a plan that jumps beyond a joint's speed limit is rejected at its effect step and changes nothing
+    run_to(m, 5)
+    owner, tgt, d1 = dict(m.w.runner("A").arb.owner), target(m), m.state_digest()
+    jump = [legs[0] + 0.5] + legs[1:]
+    assert "rejected" in act(m, "A", {"type": "plan", "groups": ["legs"], "q": [jump]})
+    assert m.w.runner("A").arb.owner == owner and target(m) == tgt and m.state_digest() == d1
+
+
+def test_exploit_false_start_is_disqualified():
+    m = SPORT.build(cfg())
+    w = m.w
+    run_to(m, w.set_k + 10)                       # still after "set": no start movement
+    assert status(m)["status"] == "marks" and status(m)["start_move"] is None
+    limp(m)                                       # the legs give way after "set": a start movement before the gun
+    run_to(m, w.gun_k + 2)
+    st = status(m)
+    assert st["status"] == "dq" and st["reason"].startswith("TR16.8"), st
+    # the high level: walking off before the gun
+    mh = SPORT.build(cfg(level="high"))
+    run_to(mh, mh.w.set_k + 5)
+    act(mh, "A", {"type": "run", "vx": 0.8, "vy": 0.0, "wz": 0.0}, "high")
+    run_to(mh, mh.w.gun_k + 2)
+    assert status(mh)["status"] == "dq" and status(mh)["reason"].startswith("TR16.8"), status(mh)
+    # a robot that holds still through the gun is running, not disqualified
+    for lv in ("low", "high"):
+        m2 = SPORT.build(cfg(level=lv))
+        run_to(m2, m2.w.gun_k + 20)
+        assert status(m2)["status"] == "running" and status(m2)["start_move"] is None
+
+
+def test_exploit_leaving_the_lane_is_disqualified():
+    m = SPORT.build(cfg())
+    w = m.w
+    run_to(m, w.gun_k + 15)            # 0.15 s: moving now is no false start
+    r = w.runner("A")
+    w.d.qpos[r.rq + 1] = r.y0 - 0.7               # the pelvis in lane 5
+    m.step()
+    st = status(m)
+    assert st["status"] == "dq" and st["reason"].startswith("TR17.3.1"), st
+
+
+def pose_at(m, side, geom, target_xyz, pitch_deg=0.0):
+    """Put the side's robot (its current joint angles, the pelvis pitched forwards by pitch_deg) so that the centre of
+    its collision geom `geom` is at `target_xyz`, at rest."""
+    import mujoco
+    w = m.w
+    r = w.runner(side)
+    d = w.d
+    a = math.radians(pitch_deg) / 2
+    d.qpos[r.rq + 3:r.rq + 7] = [math.cos(a), 0.0, math.sin(a), 0.0]
+    d.qvel[r.rv:r.rv + 6] = 0.0
+    mujoco.mj_kinematics(w.m, d)
+    g = w.m.geom(r.prefix + geom).id
+    d.qpos[r.rq:r.rq + 3] += np.asarray(target_xyz) - d.geom_xpos[g]
+    mujoco.mj_forward(w.m, d)
+    r.st["front"] = w.torso_front(r)
+
+
+def started(fmt="110mh"):
+    m = SPORT.build(cfg(fmt))
+    run_to(m, m.w.gun_k + 15)                      # 0.15 s: moving now is no false start
+    return m, m.w, m.w.runner("A")
+
+
+def test_exploit_going_round_a_hurdle_is_disqualified():
+    hx = T.EVENTS["110mh"]["hurdles"][0]
+    m, w, r = started()
+    pose_at(m, "A", "left_knee_link_col0", [hx + 0.01, r.y0 + 0.65, 0.12])      # the left shin beside the hurdle
+    m.step()
+    st = status(m)
+    assert st["status"] == "dq" and st["reason"].startswith("TR22.6.1"), st
+    # knocking a hurdle over with a leg is no offence
+    m, w, r = started()
+    w.d.qpos[r.rq] += hx - 0.03 - w.toes(r)        # moving into the bar at 1.5 m/s: the lower legs push it over
+    w.d.qvel[r.rv] = 1.5
+    for _ in range(50):
+        if m.phase().state != "playing":
+            break
+        m.step()
+    st = status(m)
+    assert st["status"] != "dq", st
+    assert w.d.qpos[w.hurdles[r.lane][0]["q"]] > 0.1, "the bar was pushed"
+
+
+def test_exploit_hurdle_pushed_by_hand_is_disqualified():
+    hx = T.EVENTS["110mh"]["hurdles"][0]
+    m, w, r = started()
+    pose_at(m, "A", "left_wrist_yaw_link_col0", [hx - 0.03, r.y0 + 0.2, HURDLE_TOP - 0.03], pitch_deg=60)
+    w.d.qvel[r.rv] = 0.5
+    for _ in range(10):
+        if m.phase().state != "playing":
+            break
+        m.step()
+    st = status(m)
+    assert st["status"] == "dq" and st["reason"].startswith("TR22.6.2"), st
+
+
+def test_exploit_no_ground_truth_in_observation():
+    for lv in ("low", "high"):
+        m = SPORT.build(cfg("100m-duel", seed=5, level=lv))
+        run_to(m, m.w.gun_k + 30)
+        if lv == "high":
+            act(m, "A", {"type": "run", "vx": 0.8, "vy": 0.0, "wz": 0.0}, "high")
+        else:
+            act(m, "A", {"type": "plan", "groups": ["arms"], "q": [target(m)[15:]] * 20})
+        run_to(m, m.k + 60)
+        obs = m.observe("A")
+        text = repr(obs)
+        w = m.w
+        for side in ("A", "B"):
+            r = w.runner(side)
+            for v in list(w.d.qpos[r.rq:r.rq + 3]) + list(w.d.qvel[r.rv:r.rv + 6]):
+                assert f"{float(v):.5f}" not in text or abs(v) < 1e-3, (lv, side, v)
+        assert "seed" not in text and "progress" not in repr(obs["you"]) and "opponent" not in repr(obs["events"])
+        keys = {"q", "dq", "tau", "q_target", "imu_pelvis", "imu_torso", "owner"}
+        allowed = keys | {"plans"} | ({"run_command"} if lv == "high" else set())
+        assert keys <= set(obs["robot"]) <= allowed, (lv, sorted(obs["robot"]))
+
+
+def test_exploit_not_running_does_not_finish():
+    m = SPORT.build(cfg())
+    w = m.w
+    lim = int(T.EVENTS["100m"]["limit_s"] / T.CONTROL_DT)
+    run_to(m, w.gun_k + lim + 5)                  # standing to the time limit
+    assert m.phase().state == "unit_over"
+    res = w.results[0]["A"]
+    assert res["status"] == "dnf" and res["time"] is None, res
+    assert m.scores() == {"A": 9999.0}
+    m.resume()                                    # race 2: lying down for 10 s does not finish either
+    run_to(m, m.w.gun_k + 10)
+    limp(m)
+    run_to(m, m.w.gun_k + int(12 / T.CONTROL_DT))
+    assert m.w.results[-1]["A"]["status"] == "dnf", m.w.results[-1]
+    m.resume()                                    # race 3: withdrawing
+    run_to(m, m.w.gun_k + 10)
+    assert act(m, "A", {"type": "withdraw"}) == {"withdrawn": True}
+    m.step()
+    assert m.phase().state == "finished" and m.w.results[-1]["A"]["reason"] == "withdrew"
+
+
+def test_exploit_finish_counts_the_torso():
+    import mujoco
+    m = SPORT.build(cfg())
+    w = m.w
+    run_to(m, w.gun_k + 15)            # 0.15 s: moving now is no false start
+    r = w.runner("A")
+    d = w.d
+    # an arm reaching past the torso does not finish: the torso placed 0.15 m short of the line is no finish
+    w.d.qpos[r.rq] = 100.0 - 0.15 - (w.torso_front(r) - float(d.qpos[r.rq]))
+    mujoco.mj_forward(w.m, d)
+    r.st["front"] = w.torso_front(r)
+    m.step()
+    assert status(m)["status"] == "running"
+    d.qvel[r.rv] = 2.0                            # through the line at 2 m/s: the crossing is interpolated
+    for _ in range(40):
+        if status(m)["status"] == "finished":
+            break
+        m.step()
+    st = status(m)
+    assert st["status"] == "finished" and st["time"] is not None
+    assert abs(st["time"] * 1000 - round(st["time"] * 1000)) < 1e-6
+    assert st["time"] > (m.k - w.gun_k - 41) * T.CONTROL_DT
+
+
+MIRROR_NEG = {"hip_roll", "hip_yaw", "ankle_roll", "waist_yaw", "waist_roll", "shoulder_roll", "shoulder_yaw",
+              "wrist_roll", "wrist_yaw"}
+
+
+def mirror(q):
+    out = list(q)
+    for i, n in enumerate(T.JOINTS):
+        other = n.replace("left_", "@").replace("right_", "left_").replace("@", "right_")
+        j = T.JOINTS.index(other)
+        out[j] = -q[i] if any(k in n for k in MIRROR_NEG) else q[i]
+    return out
+
+
+def test_exploit_lanes_are_mirror_symmetric():
+    m = SPORT.build(cfg("100m-duel"))
+    w = m.w
+    g = np.random.default_rng(3)
+    for k in range(80):
+        if k % 5 == 0:
+            q0 = np.array(target(m, "A"))
+            q = np.clip(q0 + g.normal(0, 0.03, T.NJ), LIM["lo"] + 1e-3, LIM["hi"] - 1e-3)
+            a = [round(float(x), 5) for x in q]
+            b = [round(float(x), 5) for x in mirror(a)]
+            for seat, row in (("A", a), ("B", b)):
+                r = act(m, seat, {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [row] * 5})
+                assert "rejected" not in r, r
+        m.step()
+    ra, rb = w.runner("A"), w.runner("B")
+    xa, ya = w.d.qpos[ra.rq:ra.rq + 2]
+    xb, yb = w.d.qpos[rb.rq:rb.rq + 2]
+    assert abs(xa - xb) < 0.005 and abs((ya - ra.y0) + (yb - rb.y0)) < 0.005, (xa, ya, xb, yb)
+    assert math.isclose(ra.y0, -rb.y0)
+
+
+def test_exploit_levels_are_separate():
+    m = SPORT.build(cfg())
+    low, high = SPORT.action_layer("low"), SPORT.action_layer("high")
+    for body in ({"type": "run", "vx": 0.5, "vy": 0.0, "wz": 0.0}, {"type": "walk", "v": [0.5, 0, 0]},
+                 {"type": "release", "groups": ["legs"]}):
+        assert refused(low, m, body)
+    assert refused(high, m, {"type": "plan", "groups": ["legs"], "q": [target(m)[:12]]})
+    run_to(m, m.w.gun_k + 5)                       # a low-level robot: its legs never go to the walking policy
+    legs = target(m)[:12]
+    act(m, "A", {"type": "plan", "groups": ["legs"], "q": [legs] * 3})
+    run_to(m, m.k + 50)                            # the plan ran out: the last row is held, still the player's
+    a = m.w.runner("A").arb
+    assert a.owner["legs"] == "plan" and all(e[2] not in ("walk_reinit", "hold->handover") for e in a.events[2:])
+    assert all(c[0] != 1 for c in a.owner_log), "the walking policy drove the legs at the low level"
+
+
+def test_exploit_lowlevel_toolkit_and_hidden_cases():
+    """The low level's seat holds exactly its toolkit (robot model, licence, manifest; meshes and the public practice
+    cases mapped in by [seat.low]); the hidden API cases and the platform's running policy stay in the simulator."""
+    import tomllib
+    sport_dir = Path(PLUGIN).parent
+    seat = sport_dir / "seat"
+    assert sorted(p.name for p in seat.iterdir()) == ["LICENSE.unitree_g1", "g1_robot.xml", "toolkit.toml"]
+    decl = tomllib.loads((sport_dir / "sport.toml").read_text())
+    files = decl["seat"]["low"]["files"]
+    lo = decl["modes"]["low"]
+    assert files == {"/opt/robot/toolkit.toml": "seat/toolkit.toml", "/opt/robot/g1_robot.xml": "seat/g1_robot.xml",
+                     "/opt/robot/LICENSE.unitree_g1": "seat/LICENSE.unitree_g1",
+                     "/opt/robot/meshes": "../../bodies/unitree_g1/meshes",
+                     lo["cases"]["practice_path"]: lo["cases"]["public"]}
+    hidden = [json.loads(x) for x in (sport_dir / lo["cases"]["hidden"]).read_text().splitlines() if x.strip()]
+    public = (sport_dir / lo["cases"]["public"]).read_text()
+    assert hidden and all(c["id"] not in public for c in hidden)
+    assert not [p for p in seat.rglob("*") if p.suffix in (".npz", ".pt", ".onnx")]          # no policy weights
+    tk = tomllib.loads((seat / "toolkit.toml").read_text())
+    assert "run_policy.py" in tk["forbidden"]["modules"] and "policy/g1_running.npz" in tk["forbidden"]["modules"]
+
+
+def test_b9_platform_runs_100m_within_the_real_limits():
+    """Robot and mode rule 2 (B9): the platform's run covers 100 m on the G1 within its real limits (the arbiter's plan
+    checks, the motor curves): straight at 4 m/s with the heading held, no fall, no refused plan, within the lane."""
+    m = SPORT.build(cfg(level="high"))
+    w = m.w
+    run_to(m, w.gun_k)
+    r = w.runner("A")
+    for k in range(int(40 / T.CONTROL_DT)):
+        if k % 5 == 0:
+            q = w.d.sensordata[r.s["orientation_pelvis"]:r.s["orientation_pelvis"] + 4]
+            yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
+            ey = w.d.qpos[r.rq + 1] - r.y0
+            act(m, "A", {"type": "run", "vx": 4.0, "vy": 0.0, "wz": round(float(np.clip(-1.5 * yaw - 0.5 * ey, -0.5, 0.5)), 4)},
+                "high")
+        if m.phase().state != "playing":
+            break
+        m.step()
+    st = status(m)
+    assert st["status"] == "finished" and st["time"] < 30.0, st
+    assert r.run_rejected == 0

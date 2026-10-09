@@ -1,0 +1,11 @@
+{
+ "expect": {
+  "state_sha": "812351e4988f648483fbcc040740fcde87e6d4555dfd62376804a8bdf00a8439",
+  "scores": {
+   "A": 27.015
+  },
+  "winner": null,
+  "k": 9237
+ },
+ "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'athletics', 'format': '100m', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'high'}"
+}

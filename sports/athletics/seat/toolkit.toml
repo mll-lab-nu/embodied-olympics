@@ -1,0 +1,61 @@
+# Toolkit manifest: athletics x the Unitree G1 (bodies/unitree_g1 + arbiter), LOW level ("Agent as Robotics Engineer",
+# docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the
+# low-level seat gets is listed here, the same for every player; the platform's run (run_policy.py and its weights
+# policy/) is not. The seat has this file as /opt/robot/toolkit.toml. Changing it changes the task: bump [toolkit]
+# version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit check
+# sports/athletics/seat/toolkit.toml --fix) and re-run the evaluations (tools/check athletics --stages 6).
+
+[toolkit]
+id = "athletics-g1-low"
+version = "2.0.0"
+sport = "athletics"
+level = "low"
+configuration = "unitree_g1@g1-2+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
+definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
+
+[[tools]]
+name = "robot_model"
+kind = "model"
+file = "/opt/robot/g1_robot.xml"
+source = "seat/g1_robot.xml"
+sha256 = "7fa8716ba627ce78fc52625260657329a4bdbe344862096d0f1e963b8214735d"
+api = ["MJCF of the robot alone on a flat floor (track.seat_model_xml): the match's physics options (1 ms, implicitfast), the 29 joints in the Unitree SDK order, torque motors (ctrl = joint torque), the pelvis and torso IMU sensors, the head cameras, the foot contact spheres and the left-right leg collision pairs"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1: /opt/robot/LICENSE.unitree_g1)"
+notes = "nothing of the track, the hurdles or the referee; the motors' torque-speed curves and the arbiter's checks are the simulator's (game spec robot / plan)"
+
+[[tools]]
+name = "robot_meshes"
+kind = "data"
+file = "/opt/robot/meshes"
+source = "../../bodies/unitree_g1/meshes"
+sha256 = "70bb8e3a8c8c1ca5fb34db9fdb4edf3431fc24187ba887346d551fd908069124"
+api = ["the meshes robot_model loads (STL)"]
+license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1)"
+
+[[tools]]
+name = "robot_licence"
+kind = "data"
+file = "/opt/robot/LICENSE.unitree_g1"
+source = "seat/LICENSE.unitree_g1"
+sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
+api = ["the licence of the robot model"]
+
+[[tools]]
+name = "plan_interface"
+kind = "interface"
+api = ["act {type: plan, groups (some of legs, waist, arms, in order), q: 1..300 rows of joint targets, one per 10 ms control step, optional qd, tau (q's shape), kp, kd (one per column, capped)}: the robot's PD every 1 ms through the motor curves; rows within the joint ranges (else HTTP 400) and within the speed limits row to row and from the current target (else rejected at the effect step); at most one plan per 20 ms; a planned group gets no gravity compensation", "act {type: withdraw}"]
+rate = "one plan per 20 ms at most (50 Hz)"
+notes = "no walking or running controller: until the first plan the robot stands on the stand gains (gravity support)"
+
+[limits]
+source = "bodies/unitree_g1/body.toml (the G1's joint ranges, speed and torque limits, Unitree's motor torque-speed curves; gain caps [lowlevel])"
+enforced_by = "bodies/servo.py through bodies/control/arbiter.py (every plan row is checked; every torque goes through the motor curves)"
+
+[forbidden]
+skills = ["run: our implementation (run_policy.py, the high level's running policy and its weights policy/g1_running.npz) - the player implements run itself", "any walking or running policy (Unitree's unitree_rl_gym policy of bodies/unitree_g1 included)"]
+modules = ["plugin.py", "run_policy.py", "policy/g1_running.npz", "lowlevel/evaluator.py"]
+develop = "run(vx, vy, wz): a gait that holds the commanded forward speed, sideways speed and turn rate from a standing start, without falling, built from these tools (a controller you design, or a policy you train during the match on the CPU)"
+
+[boundary]
+baseline = "lowlevel/boundary"        # never plans: the robot stands
+threshold = 0.05                      # its API-test success rate must stay at or below this (rule 5)
