@@ -1,8 +1,9 @@
 # Franka Emika Panda (Franka Robotics "FER", Franka Emika Robot): the 7-joint arm of the Franka sports (fencing,
-# table tennis, tennis, badminton, basketball). Their MJCFs are MuJoCo Menagerie franka_emika_panda (panda_nohand;
-# Apache-2.0): the Panda's kinematics, joint ranges and masses, so the Panda's limits apply (not the FR3's). Data only:
-# bodies/limits.py reads it. Every number is the manufacturer's (S1, cross-checked against S2 and S3); none is
-# derived. Hands / tools are the sports' own for now (the unified body's bodies/hands/ may take them over).
+# table tennis, tennis, badminton; basketball's kinematic Panda gave way to a declared shooting machine in
+# basketball-5). Their MJCFs are MuJoCo Menagerie franka_emika_panda (panda_nohand; Apache-2.0): the Panda's
+# kinematics, joint ranges and masses, so the Panda's limits apply (not the FR3's). Data only: bodies/limits.py reads
+# it. Every number is the manufacturer's (S1, cross-checked against S2 and S3); none is derived. Hands / tools are the
+# sports' own for now (the unified body's bodies/hands/ may take them over).
 
 [body]
 name = "franka_panda"
