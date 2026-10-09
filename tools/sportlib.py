@@ -135,6 +135,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         copy_arm_limits(d["arm"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
+    if (d.get("self_collision") or {}).get("body"):
+        copy_self_collision(d["self_collision"]["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out
@@ -146,6 +148,15 @@ def copy_arm_limits(body: str, dst: Path) -> Path:
     (dst / body).mkdir(parents=True, exist_ok=True)
     shutil.copy2(src / "limits.py", dst / "limits.py")
     shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
+    return dst
+
+
+def copy_self_collision(body: str, dst: Path) -> Path:
+    """What a sport whose own scene carries a library arm needs to record its self-collisions (sport.toml
+    [self_collision]: bodies/selfcollision.py Monitor, and the arm's body.toml for its warn_force_n)."""
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO / "bodies" / "selfcollision.py", dst / "selfcollision.py")
+    shutil.copy2(REPO / "bodies" / body / "body.toml", dst / body / "body.toml")
     return dst
 
 

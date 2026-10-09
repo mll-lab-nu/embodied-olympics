@@ -456,6 +456,14 @@ class Monitor:
                                  "peak_force_10ms_n": round(v[2], 3)} for k, v in worst]}
 
 
+def monitors(model, tags: dict, body: str) -> dict:
+    """One Monitor per seat ({seat: pair tag}) for a sport whose scene carries the library arm `body` (its
+    body.toml [self_collision] warn_force_n): for the sports' own simulators (sport.toml [self_collision])."""
+    import tomllib
+    warn = tomllib.loads((HERE / body / "body.toml").read_text())["self_collision"].get("warn_force_n")
+    return {seat: Monitor(model, tag, warn) for seat, tag in tags.items()}
+
+
 # ------------------------------------------------------------------------------------------------ the check
 def rig_sampler(rig, m, rest_qpos):
     """Random legal poses of a library robot: the controlled vector u (lift, waist, the hand arm) uniform inside the
