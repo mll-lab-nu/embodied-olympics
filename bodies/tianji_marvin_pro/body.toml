@@ -8,7 +8,8 @@
 [body]
 name = "tianji_marvin_pro"
 title = "Tianji Marvin Pro (stationary dual-arm, two Marvin M6 arms)"
-revision = "mp-2"                      # bump on any change that alters play (mp-2: the SDK accelerations enforced)
+revision = "mp-3"                      # bump on any change that alters play (mp-2: the SDK accelerations enforced)
+                                       # mp-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
 status = "test-use"                    # TEST USE ONLY (bodies/tianji_marvin_pro/README.md): the licence of the vendor
                                        # model needs Tianji's written confirmation before any public release
 model = "model.xml"                    # tools/make_model.py from the vendor URDF (provenance, changes)
@@ -91,6 +92,27 @@ cameras = ["head_left", "head_right"]  # the head camera (Intel RealSense D435, 
                                        # vertical field of view, on the front of the stand's head block, 1.37 m high
 head_pitch_rad = 0.5                   # default tilt down; a sport may tilt (head_pitch) and turn (head_yaw) it (the
                                        # real head is rigid)
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Self-collision (real limits B0, 2026-10-09: the real arm cannot pass through its own body, so the simulated one
+# cannot either). bodies/selfcollision.py turns this into MuJoCo <pair>s at mount(): parts by body name (without the
+# prefix; a body matching nothing takes its parent's part, one below an arm is that arm's tool), the rules say which
+# parts touch, the exclusions say which pairs do not and why. Automatic exclusions (not listed): geoms of one rigid
+# group (a link, its mount, its tool) and of two rigid groups joined by one joint (the joint's housing).
+# Recorded during play (rig.self_collisions()): events, time in contact, peak force; above warn_force_n a warning.
+# No penalty yet (the sports decide). Check: python -m bodies.selfcollision check <robot> (CI: check-robot-limits).
+[self_collision]
+parts.left_arm = "link_left_arm_[0-6]"
+parts.right_arm = "link_right_arm_[0-6]"
+parts.body = "base|head"
+rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false }
+warn_force_n = 20.0                    # a self-collision event above this peak normal force is a warning
+[self_collision.source]
+warn_force_n = "ESTIMATE: no vendor publishes a self-contact threshold for this robot; the Franka's collision threshold (20 N, bodies/franka_panda S4) for every body, so one rule reads the same everywhere"
+[[self_collision.exclude]]
+bodies = ["base", "link_(left|right)_arm_1"]
+reason = "shoulder housing: arm_1 is the shoulder's second link (arm_0, its parent, hangs on the stand: excluded automatically); the stand chest's fitted box reaches over both shoulders, so it and arm_1 overlap at the ready pose (0.6 / 1.3 cm) and in 80% of legal poses; the upper arm (arm_2) onwards stays enabled"
 
 [sources]
 S1 = "TianJi Marvin Pro product page (distributor RoboticsCenter): 14 DOF (7 per arm), about 80 kg, arms M6 (6 kg, 696 mm) or M6 Lite (5 kg, 615 mm), max joint speed 180 deg/s, repeatability +-0.03 mm, 1 kHz EtherCAT, position / impedance / hybrid force control, cameras: 1 RealSense D435 + 2 SH5WG RGB + 2 wrist, vertical workspace 0.6-1.8 m, AC mains, no battery: https://www.roboticscenter.ai/store/product/tianji-marvin-pro"

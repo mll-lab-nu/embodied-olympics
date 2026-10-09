@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import selfcollision as SC
 from .. import servo as SV
 
 HERE = Path(__file__).resolve().parent
@@ -157,10 +158,12 @@ class G1Body:
         return L["leg"]["torque_nm"][LEGS.index(j) % 6]
 
     def mount(self, scene: ET.Element, prefix: str, pos, yaw: float, hand: str | None = "paddle", arm: str = "right",
-              lod: str = "standard", accent=None, head_pitch=None, fixed_base: bool = False, **_) -> dict:
+              lod: str = "standard", accent=None, head_pitch=None, fixed_base: bool = False,
+              self_collision: bool = True, **_) -> dict:
         """Add one G1 to a scene's XML tree. pos: the point on the floor under the pelvis; yaw: its facing (the robot's
         forward axis = world x rotated by yaw). The pelvis starts at the policy's stand height."""
         t = self._template(prefix, hand, arm, lod, accent, head_pitch, fixed_base)
+        sc = SC.plan(t, self.decl["self_collision"], prefix=prefix) if self_collision else None   # selfcollision.py
         for sec in ("default", "asset"):
             dst = scene.find(sec)
             if dst is None:
@@ -173,13 +176,15 @@ class G1Body:
         pelvis.set("pos", _fmt(p))
         pelvis.set("quat", _fmt(quat_z(yaw)))
         scene.find("worldbody").append(pelvis)
+        if sc is not None:                        # the robot's self-collision pairs (body.toml [self_collision])
+            SC.add_pairs(scene, sc)
         act = scene.find("actuator")
         if act is None:
             act = ET.SubElement(scene, "actuator")
         for j in self.joints(arm, fixed_base):
             lim = self._effort(j)
             ET.SubElement(act, "motor", name=f"{prefix}m_{j}", joint=prefix + j, ctrlrange=f"{-lim!r} {lim!r}")
-        return {"prefix": prefix, "base": prefix + "pelvis", "hand": prefix + "hand" if hand else None,
+        return {**SC.info(sc), "prefix": prefix, "base": prefix + "pelvis", "hand": prefix + "hand" if hand else None,
                 "tool_site": prefix + "hand_" + self.hands[hand]["site"] if hand else None,
                 "contact_geoms": [prefix + "hand_" + g for g in self.hands[hand].get("contact", [])] if hand else [],
                 "feet": [prefix + "left_foot_strike", prefix + "right_foot_strike"], "arm": arm,
@@ -191,7 +196,8 @@ class G1Body:
         return f"{arm}_elbow_link"
 
     def robot_only_xml(self, hand="paddle", arm="right", lod="standard", meshdir: str | None = None,
-                       option: dict | None = None, header: str = "", fixed_base="planar") -> str:
+                       option: dict | None = None, header: str = "", fixed_base="planar",
+                       self_collision: bool = True) -> str:
         """The robot alone: by default the planar copy (the planner's model, a low-level player's model)."""
         root = ET.Element("mujoco", model=f"{self.name}_{hand}_robot_only")
         if header:
@@ -200,7 +206,8 @@ class G1Body:
         ET.SubElement(root, "option", **(option or {"timestep": "0.001", "integrator": "implicitfast"}))
         for sec in ("default", "asset", "worldbody"):
             ET.SubElement(root, sec)
-        self.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=hand, arm=arm, lod=lod, fixed_base=fixed_base)
+        self.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=hand, arm=arm, lod=lod, fixed_base=fixed_base,
+                   self_collision=self_collision)
         if meshdir:
             for m in root.find("asset").findall("mesh"):
                 m.set("file", Path(m.get("file")).name)
@@ -342,6 +349,7 @@ class G1Rig:
         self.servo, self.legs_act, self.ACC = SV.legged_layout(model, self, D, body.dt / body.substeps, upper_keys,
                                                                leg_keys, Pl if self.planar else None)
         self.walk = SV.WalkCommand(L["walk"], body.dt)
+        self.selfcol = SC.Monitor(model, prefix + "selfcol", D["self_collision"].get("warn_force_n"))   # recorded only
 
     # u <-> joints
     def joint_targets(self, u):
@@ -416,6 +424,7 @@ class G1Rig:
         """Physics substep j: the upper body through its servo (bodies/servo.py: setpoints within the limits, PD +
         bias + inertia feed-forward, the motor curves) and the legs' PD through their output stage (the motor
         curves). u_prev2 is accepted for the old signature."""
+        self.selfcol.update(d)                    # self-collision contacts of the last physics step (recorded)
         if not self.servo.ready:
             self.sync(d)
         a, b = np.asarray(u_prev, float), np.asarray(u_next, float)
@@ -426,6 +435,11 @@ class G1Rig:
             if self.mode == "kick":
                 lt = lt + self.kicker.ff
             self.legs_act.write(d, lt)
+
+    def self_collisions(self) -> dict:
+        """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):
+        events, warnings, time in contact, peak force, impulse, the worst pairs. For the match record."""
+        return self.selfcol.summary()
 
     def check(self, u, u_prev, u_prev2=None):
         """A target row against the limits (bodies/servo.py check_row): ranges (the walking command within the real

@@ -6,8 +6,9 @@
 [body]
 name = "wheeled_humanoid"
 title = "wheeled humanoid (Rainbow Robotics RB-Y1 M)"
-revision = "wh-3"                      # bump on any change that alters play (wh-2: stereo head camera, fixed neck yaw;
+revision = "wh-4"                      # bump on any change that alters play (wh-2: stereo head camera, fixed neck yaw;
                                        # wh-3: the real limits enforced by bodies/servo.py, 2026-10-08)
+                                       # wh-4: self-collision, [self_collision]; the free arm's rest roll 0.40 (bodies/selfcollision.py, 2026-10-09)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: about 50 k faces (simulation, players' cameras,
                                        # in-task videos); fine: the Menagerie meshes, 162 k faces (display renders)
@@ -108,13 +109,36 @@ lift = 0.635                           # a forehand ready pose with a hand on th
 waist = 0.206                          # the side, the forearm across, the tool hanging below the wrist about 0.4 m
 arm = [0.057, -1.318, -0.19, -1.382, -2.355, 1.552, 0.123]   # ahead of the base centre; every joint >= 0.37 rad
                                        # from its limits (tools: the planner's IK with random seeds)
-other_arm = [0.35, 0.30, 0.0, -1.70, 0.0, 0.0, 0.0]    # the free arm, elbow bent in front of the body
+other_arm = [0.35, 0.40, 0.0, -1.70, 0.0, 0.0, 0.0]    # the free arm, elbow bent in front of the body (wh-4:
+                                       # shoulder roll 0.30 -> 0.40: the upper arm's collision capsule cleared the chest's
+                                       # by -0.4 cm, 1.2 cm now, [self_collision])
 
 [mounts]                               # what a sport can attach and where
 wrist = "the body <arm>_mount: the URDF tool frame (0.1087 m along -z of link_<arm>_arm_6), +z away from the wrist"
 cameras = ["head_left", "head_right"]  # a stereo pair on the head, 12 cm apart (a ZED 2i class camera: 120 mm baseline), 70 degree vertical field of view, looking forward
 head_pitch_rad = 0.0                   # default; a sport may tilt (head_pitch) and turn (head_yaw) the fixed neck; the
                                        # RB-Y1's neck joints (head_0, head_1) are fixed in this model: not commandable
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Self-collision (real limits B0, 2026-10-09: the real arm cannot pass through its own body, so the simulated one
+# cannot either). bodies/selfcollision.py turns this into MuJoCo <pair>s at mount(): parts by body name (without the
+# prefix; a body matching nothing takes its parent's part, one below an arm is that arm's tool), the rules say which
+# parts touch, the exclusions say which pairs do not and why. Automatic exclusions (not listed): geoms of one rigid
+# group (a link, its mount, its tool) and of two rigid groups joined by one joint (the joint's housing).
+# Recorded during play (rig.self_collisions()): events, time in contact, peak force; above warn_force_n a warning.
+# No penalty yet (the sports decide). Check: python -m bodies.selfcollision check <robot> (CI: check-robot-limits).
+[self_collision]
+parts.left_arm = "link_left_arm_[0-6]"
+parts.right_arm = "link_right_arm_[0-6]"
+parts.body = "base|wheel_(fr|fl|rr|rl)_link|link_torso_[0-5]|NECK_0|link_head_[12]"
+rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false }
+warn_force_n = 20.0                    # a self-collision event above this peak normal force is a warning
+[self_collision.source]
+warn_force_n = "ESTIMATE: no vendor publishes a self-contact threshold for this robot; the Franka's collision threshold (20 N, bodies/franka_panda S4) for every body, so one rule reads the same everywhere"
+[[self_collision.exclude]]
+bodies = ["link_torso_5", "link_(left|right)_arm_1"]
+reason = "shoulder housing: arm_1 (the second shoulder link) turns inside the chest's shoulder socket; the chest's fitted collision capsule (r 0.149 m) covers the socket, so the two overlap by up to 3 cm in 29% of legal poses whatever the arm does (the render meshes overlap 1.8 cm at the mount too: a model artefact, not a collision); the upper arm (arm_2) onwards stays enabled"
 
 [sources]
 S1 = "Rainbow Robotics, RB-Y1 product page, technical specifications: https://rainbow-robotics.com/en/products/rb-y1/ (base speed 1.5 m/s; arm 7 DOF x 2, payload 3 kg, reach 600 mm to wrist + hand; 600 x 690 x 1,400 mm; RBY1-M 170 kg)"

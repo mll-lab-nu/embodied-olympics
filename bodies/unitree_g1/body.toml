@@ -5,8 +5,9 @@
 [body]
 name = "unitree_g1"
 title = "legged humanoid (Unitree G1, 29 DOF)"
-revision = "g1-2"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "g1-3"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # g1-2: walking command at the real joystick limits, motor curves, bodies/servo.py)
+                                       # g1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -160,6 +161,26 @@ stable_omega_rad_s = 2.0               # the robot is confirmed stable: over the
 stable_com_speed_m_s = 0.20            # period) pelvis tilt, angular rate and CoM speed stayed under these (marching in
 stable_window = 40                     # place sways up to 0.07 rad, 1.4 rad/s, 0.13 m/s); the agent's command applies
 timeout_steps = 200                    # from then on; not confirmed in 2 s: logged (stable_timeout), let through
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Self-collision (real limits B0, 2026-10-09: the real arm cannot pass through its own body, so the simulated one
+# cannot either). bodies/selfcollision.py turns this into MuJoCo <pair>s at mount(): parts by body name (without the
+# prefix; a body matching nothing takes its parent's part, one below an arm is that arm's tool), the rules say which
+# parts touch, the exclusions say which pairs do not and why. Automatic exclusions (not listed): geoms of one rigid
+# group (a link, its mount, its tool) and of two rigid groups joined by one joint (the joint's housing).
+# Recorded during play (rig.self_collisions()): events, time in contact, peak force; above warn_force_n a warning.
+# No penalty yet (the sports decide). Check: python -m bodies.selfcollision check <robot> (CI: check-robot-limits).
+[self_collision]
+parts.left_arm = "left_(shoulder_(pitch|roll|yaw)|elbow|wrist_(roll|pitch|yaw))_link"
+parts.right_arm = "right_(shoulder_(pitch|roll|yaw)|elbow|wrist_(roll|pitch|yaw))_link"
+parts.body = "pelvis|waist_(yaw|roll)_link|torso_link|(left|right)_(hip_(pitch|roll|yaw)|knee|ankle_(pitch|roll))_link"
+rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false }
+warn_force_n = 20.0                    # a self-collision event above this peak normal force is a warning
+exclude = []                           # none beyond the automatic ones: the Menagerie collision meshes clear each other
+                                       # at the stand pose and in every random legal pose class (check: 0 structural)
+[self_collision.source]
+warn_force_n = "ESTIMATE: no vendor publishes a self-contact threshold for this robot; the Franka's collision threshold (20 N, bodies/franka_panda S4) for every body, so one rule reads the same everywhere"
 
 [sources]
 S1 = "Unitree Robotics, G1 product page, specifications: https://www.unitree.com/g1/ (1,320 mm, about 35 kg, 23 DOF base model / 29-43 DOF EDU, knee 90 N m, arm load about 2 kg, arm span about 0.45 m, depth camera + 3D LiDAR)"

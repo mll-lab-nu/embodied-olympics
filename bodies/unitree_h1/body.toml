@@ -5,8 +5,9 @@
 [body]
 name = "unitree_h1"
 title = "legged humanoid (Unitree H1-2, 27 DOF)"
-revision = "h1-2"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "h1-3"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # h1-2: walking command at the real joystick limits, motor curves (estimate), bodies/servo.py)
+                                       # h1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
 model = "model.xml"                    # tools/make_model.py from Unitree's h1_2.xml (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 58 k faces (2.9 MB); fine: Unitree's meshes
                                        # (787 k faces, 38 MB: not in git, tools/make_model.py regenerates them)
@@ -170,6 +171,27 @@ stable_omega_rad_s = 2.0
 stable_com_speed_m_s = 0.20
 stable_window = 40
 timeout_steps = 200
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Self-collision (real limits B0, 2026-10-09: the real arm cannot pass through its own body, so the simulated one
+# cannot either). bodies/selfcollision.py turns this into MuJoCo <pair>s at mount(): parts by body name (without the
+# prefix; a body matching nothing takes its parent's part, one below an arm is that arm's tool), the rules say which
+# parts touch, the exclusions say which pairs do not and why. Automatic exclusions (not listed): geoms of one rigid
+# group (a link, its mount, its tool) and of two rigid groups joined by one joint (the joint's housing).
+# Recorded during play (rig.self_collisions()): events, time in contact, peak force; above warn_force_n a warning.
+# No penalty yet (the sports decide). Check: python -m bodies.selfcollision check <robot> (CI: check-robot-limits).
+[self_collision]
+parts.left_arm = "left_(shoulder_(pitch|roll|yaw)|elbow_(pitch|roll)|wrist_(pitch|yaw))_link|L_.*"
+parts.right_arm = "right_(shoulder_(pitch|roll|yaw)|elbow_(pitch|roll)|wrist_(pitch|yaw))_link|R_.*"
+parts.body = "pelvis|torso_link|(left|right)_(hip_(yaw|pitch|roll)|knee|ankle_(pitch|roll))_link"
+rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false }
+warn_force_n = 20.0                    # a self-collision event above this peak normal force is a warning
+[self_collision.source]
+warn_force_n = "ESTIMATE: no vendor publishes a self-contact threshold for this robot; the Franka's collision threshold (20 N, bodies/franka_panda S4) for every body, so one rule reads the same everywhere"
+[[self_collision.exclude]]
+bodies = ["torso_link", "(left|right)_shoulder_roll_link"]
+reason = "shoulder housing: the roll link is the shoulder's second link (the pitch link, its parent, is excluded automatically); at the zero arm pose the walking policy was trained with, its collision mesh touches the torso's (distance 0.0 mm), so every standing robot would log a permanent self-contact; the hulls meet inside the shoulder's housing (up to 4.6 cm in 7% of legal poses). The upper arm (shoulder yaw link) onwards stays enabled and still stops the arm at the chest"
 
 [sources]
 S1 = "Unitree Robotics, H1 product page, specifications (H1 and H1-2): https://www.unitree.com/h1/ (H1-2: about 178 cm, about 70 kg; 6 DOF per leg, 7 DOF per arm; knee about 360 N m, ankle about 75 x 2 N m, waist about 220 N m, shoulder / elbow about 120 N m, wrist about 30 N m peak; arm load peak about 21 kg, rated about 7 kg; moving speed < 2 m/s; 3D LiDAR + depth camera; 15 Ah 0.864 kWh battery)"
