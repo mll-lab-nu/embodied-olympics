@@ -19,7 +19,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略和踢球 `kick.py` |
+| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON 行走策略（`falcon.py`，MIT，见 §5 第 6 条）和踢球 `kick.py` |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
@@ -142,6 +142,18 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
    2 s 内没有确认稳定就放行玩家的行走指令（记录，不拒绝）。组可以任意组合，例如 G1 乒乓：腿交给行走策略
    （`walk`），玩家规划腰和手臂（`plan(d, ["waist", "arms"], Q)`）。所有腿式机器人共用这套代码、摇杆上限和电机曲线；
    它是运动的动作层可选用的共享代码，不是机器人必须实现的生命周期。
+
+6. G1 的行走策略可以换：默认是 Unitree 的策略（只管腿）；可选 **FALCON**（LeCAR-Lab，MIT，arXiv:2505.06776：在
+   IsaacGym 里用整台 29 自由度 G1 训练，训练时手臂在做动作、手上受外力；`falcon.py`，权重 `policy/falcon_g1_29dof.npz`，
+   来源、增益和参数在 `body.toml [walk.falcon]`）。运动自己选：`rig = B.rig(model, "A_", hand="paddle", walker="falcon")`。
+   `u`、`begin_step` / `apply` / `check` / `kick` 不变，所有力矩照样过伺服的输出级（电机曲线、力矩上限）。不同的地方：
+   - 腿用 FALCON 的 PD 增益；腰和手臂仍归运动（`u`），FALCON 把手臂目标和腰的 yaw 当作指令（训练里腰的 roll / pitch
+     指令恒为 0，这里也给 0）；两只手腕的 PD 目标叠加 FALCON 的平衡残差（最多 0.05 rad，每 20 ms 更新，不经过设定点
+     生成器；没有它，站着的机器人几秒内就滑走）。
+   - 行走指令先截到摇杆上限，再截到 FALCON 的训练范围 ±1（偏航最多 1 rad/s）；速度低于 0.2 m/s 算 0，再没有转向（< 0.2 rad/s）就站着不踏步。
+   - 手臂在整个关节范围内按速度上限乱挥时，FALCON 比 Unitree 的策略更容易倒（±0.6 rad 内挥动两者都不倒）；仲裁器
+     （`control/arbiter.py`）暂时只支持 Unitree 的策略。一致性测试 3b 检查它（输出与 ONNX 一致、站稳、按指令行走、确定性）。
+   改用 FALCON 的运动在自己的 PR 里重录金标准。
 
 ## 6. 怎么加一个机器人（准入）
 

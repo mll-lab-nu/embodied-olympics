@@ -76,6 +76,9 @@ class Arbiter:
         import mujoco as mj
         if rig.fixed_base:
             raise ValueError("the arbiter needs a floating-base legged robot (with legs)")
+        if getattr(rig, "walker", "unitree") != "unitree":
+            raise ValueError(f"the arbiter hands the legs to Unitree's walking policy; walker={rig.walker!r} is not "
+                             "supported yet")
         self.mj, self.rig, self.m = mj, rig, rig.m
         D = rig.B.decl
         self.D = D

@@ -41,6 +41,12 @@ holds derived works of its upstream meshes, decimated and committed under the sa
   (deploy/pre_train/{g1,h1_2}/motion.pt, unchanged; motion.npz holds their weights as arrays, tools/export_policy.py)
   and deploy configs of unitree_rl_gym (https://github.com/unitreerobotics/unitree_rl_gym, commit
   276801e46c5d433564f24658bac64f254b7d2d4b), BSD 3-Clause License (policy/LICENSE.unitree_rl_gym).
+- bodies/unitree_g1/policy/falcon_g1_29dof.npz: the weights of FALCON's released G1 policy
+  (sim2real/models/falcon/g1_29dof.onnx of LeCAR-Lab/FALCON, https://github.com/LeCAR-Lab/FALCON, commit
+  a967a6d8494f57777cf8d266a644ac8e45833301; unchanged, as arrays, bodies/unitree_g1/tools/export_falcon.py), MIT
+  License, Copyright (c) 2025 Yuanhang Zhang (policy/LICENSE.falcon); bodies/unitree_g1/falcon.py re-implements its
+  forward pass and the observation of FALCON's deployment code (Y. Zhang et al., "FALCON: Learning Force-Adaptive
+  Humanoid Loco-Manipulation", arXiv:2505.06776).
 - bodies/unitree_h1: the Unitree H1-2 model and meshes of unitree_rl_gym resources/robots/h1_2 (same commit), BSD
   3-Clause License (bodies/unitree_h1/LICENSE); meshes/ and model.xml are modified (bodies/unitree_h1/tools/make_model.py).
 - bodies/galaxea_r1pro: Galaxea's R1 Pro URDF and meshes of OpenGalaxea/GalaxeaManipSim (commit

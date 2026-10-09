@@ -13,6 +13,10 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   3 servo         the servo reaches targets: random joint targets inside the ranges, given as a step (the setpoint
                   generator plans the way), are reached within 0.01 rad; a planar base reaches its goal within 1 cm;
                   a legged robot walks at the real walking command limits without falling
+  3b walkers      a legged robot's optional walking policies (body.walkers after the default; the G1's FALCON): the
+                  port reproduces the reference outputs stored with its weights, the robot stands still for 10 s,
+                  walks at the real command limits without falling and along the command (at least 40 % of the
+                  limit on the requested axis), and replays bit-identically
   4 limits        enforced: under aggressive references (steps across the range, the base driven back and forth)
                   every servo setpoint stays within the declared speed / acceleration limits (and its jerk within the
                   jerk limit), every motor torque within its torque limit and, where declared, its torque-speed curve;
@@ -205,16 +209,17 @@ def check_servo(B, R: Report):
         R.add("3 base reaches its goal", "PASS" if e < 0.01 else "FAIL", f"1 m move, error {e * 1000:.1f} mm")
     if _legged(B):
         check_walk(B, R)
+        check_walkers(B, R)
 
 
-def check_walk(B, R: Report, seconds=4.0):
+def check_walk(B, R: Report, seconds=4.0, walker=None):
     """the floating-base robot walks: requested beyond the real limits, it gets the limits; it stays up"""
     mj = _mj()
     root = ET.fromstring(WORLD)
     B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=None)
     m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
     d = mj.MjData(m)
-    r = B.rig(m, "", hand=None)
+    r = B.rig(m, "", hand=None, **_walker(walker))
     out = []
     ok = True
     for req in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 2.0)):
@@ -222,19 +227,56 @@ def check_walk(B, R: Report, seconds=4.0):
         u = r.rest.copy(); u[0:3] = req
         p0, yaw0 = d.xpos[r.base_body].copy(), r.base_pose(d)[2]
         n = int(seconds / r.dt)
-        zmin, cmds = 9.0, []
+        zmin, cmds, yaws = 9.0, [], [yaw0]
         for k in range(n):
             _step(r, m, d, u, u)
             zmin = min(zmin, float(d.xpos[r.base_body][2]))
             cmds.append(r.cmd.copy())
+            yaws.append(r.base_pose(d)[2])
         cm = np.max(np.abs(cmds), axis=0)
         lim = np.asarray(B.decl["limits"]["walk"]["command_max"], float)
         dv = (d.xpos[r.base_body] - p0)[:2] / seconds
-        dyaw = (r.base_pose(d)[2] - yaw0) / seconds
+        dyaw = (np.unwrap(yaws)[-1] - yaw0) / seconds
         ok &= bool(np.all(cm <= lim + 1e-9)) and zmin > 0.45 * B.decl["body"]["height_m"]
+        if walker:                                # an optional walker also follows the command: along the requested
+            axis = int(np.flatnonzero(req)[0])    # axis, at least 40 % of the limit
+            ok &= bool(np.r_[dv, dyaw][axis] >= 0.4 * lim[axis])
         out.append(f"request {req} -> command max {np.round(cm, 2).tolist()}, mean speed "
                    f"{np.round(dv, 2).tolist()} m/s, {dyaw:.2f} rad/s, pelvis >= {zmin:.2f} m")
-    R.add("3 walks within the real command limits", "PASS" if ok else "FAIL", "; ".join(out))
+    R.add("3 walks within the real command limits" + (f" ({walker})" if walker else ""), "PASS" if ok else "FAIL",
+          "; ".join(out))
+
+
+def _walker(walker):
+    return {"walker": walker} if walker else {}
+
+
+def check_walkers(B, R: Report):
+    """3b the optional walking policies of a legged robot (B.walkers[1:]): parity, standing, walking, replay"""
+    mj = _mj()
+    for w in getattr(B, "walkers", ())[1:]:
+        root = ET.fromstring(WORLD)
+        B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand="paddle")
+        m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+        d = mj.MjData(m)
+        r = B.rig(m, "", hand="paddle", walker=w)
+        if hasattr(r.policy, "parity"):
+            e = r.policy.parity()
+            R.add(f"3b {w}: port = reference outputs", "PASS" if e < 1e-4 else "FAIL", f"max |difference| {e:.1e}")
+        r.place(d, r.rest)
+        mj.mj_forward(m, d)
+        p0, zmin = d.xpos[r.base_body].copy(), 9.0
+        for _ in range(int(10.0 / r.dt)):
+            _step(r, m, d, r.rest, r.rest)
+            zmin = min(zmin, float(d.xpos[r.base_body][2]))
+        drift = float(np.linalg.norm((d.xpos[r.base_body] - p0)[:2]))
+        ok = zmin > 0.45 * B.decl["body"]["height_m"] and drift < 0.1
+        R.add(f"3b {w}: stands still", "PASS" if ok else "FAIL", f"10 s with the paddle: drift {drift * 100:.1f} cm, "
+              f"pelvis >= {zmin:.2f} m; legs' motor curves clipped in {r.legs_act.stats['envelope_clipped']} of "
+              f"{r.legs_act.stats['steps']} steps")
+        check_walk(B, R, walker=w)
+        a, b = _run(B, walker=w), _run(B, walker=w)
+        R.add(f"3b {w}: deterministic replay", "PASS" if a == b else "FAIL", f"3 s, state hash {a[:16]} twice")
 
 
 # ------------------------------------------------------------------------------------------------ 4 limits
@@ -469,7 +511,7 @@ def _world_verts(m, d, g):
 
 
 # ------------------------------------------------------------------------------------------------ 6 replay
-def _run(B, seconds=3.0):
+def _run(B, seconds=3.0, walker=None):
     mj = _mj()
     if _legged(B):
         root = ET.fromstring(WORLD)
@@ -478,7 +520,7 @@ def _run(B, seconds=3.0):
         d = mj.MjData(m)
     else:
         m, d = _robot_only(B)
-    r = B.rig(m, "", hand="paddle")
+    r = B.rig(m, "", hand="paddle", **_walker(walker))
     r.place(d, r.rest); mj.mj_forward(m, d)
     rng = np.random.default_rng(42)
     u = r.rest.copy()
