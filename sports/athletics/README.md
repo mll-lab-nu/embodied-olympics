@@ -75,7 +75,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 - **110 m hurdles high level: none yet.** The running policy hits the first 0.20 m hurdle and falls (at 3 and
   4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for
-  the 100 m (owner's decision 2026-10-08/09; a docs PR follows).
+  the 100 m (owner's decision 2026-10-08/09; docs PR #57).
 - **Review time**: two model players at the low level forfeited at the 600 s review limit while developing a gait;
   the review limit is now 1800 s ([timing] ready_timeout_s, owner 2026-10-09). It is one knob for the sport, so the
   high-level tasks get 1800 s too (a review ends as soon as the player sends `ready`).
