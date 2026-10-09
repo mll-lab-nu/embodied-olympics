@@ -25,6 +25,7 @@ checked against their sha256 in renderers/presentation/*.json, with their licenc
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tomllib
@@ -48,6 +49,13 @@ def decl(sport: str) -> dict:
 
 def image(sport: str) -> str:
     return decl(sport)["sport"]["image"]
+
+
+def stage_timeout(sport: str) -> float:
+    """Seconds one in-image stage may take (tools/check; tools/golden.py per recording or replay): sport.toml [check]
+    stage_timeout_s (a slow sport's fairness run), else $RO_CHECK_TIMEOUT_S, else 3600."""
+    t = (decl(sport).get("check") or {}).get("stage_timeout_s")
+    return float(t or os.environ.get("RO_CHECK_TIMEOUT_S") or 3600)
 
 
 def players_meshes(sport: str) -> str | None:
