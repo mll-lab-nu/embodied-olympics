@@ -1021,5 +1021,29 @@ def test_check_body_and_check_action_limits():
             pass
 
 
+# ------------------------------------------------------------------ core 0.2.13
+def test_game_shortcuts_send_entity_and_enum_values_as_text():
+    """The `game` shortcuts send `entity` as written and a value that is not a number (an enum value, true / false) as
+    such; the core checks the body. Cores <= 0.2.12 sent robot 1 as entity "1.0" (refused) and exited with the usage
+    text on an enum value."""
+    from core.sport import MatchBase, SchemaLayer, parse_action
+    cli = {"kick": ["kick", "entity", "power", "foot", "chip"]}
+    game = {"__name__": "game"}
+    exec(compile((ROOT / "core" / "game.py").read_text().replace("@@COMMANDS@@", json.dumps(cli)), "game", "exec"), game)
+    sent = []
+    game.update(call=lambda ep, body=None: sent.append(body) or {}, show=lambda out: None)
+    game["main"](["kick", "1", "0.5", "left", "true"])
+    assert sent == [{"type": "kick", "entity": "1", "power": 0.5, "foot": "left", "chip": True}], sent
+
+    class Robots(MatchBase):
+        def schema(self, seat):
+            return {"kick": {"power": {"type": "number", "min": 0, "max": 1},
+                             "foot": {"type": "enum", "values": ["left", "right"]}, "chip": {"type": "boolean"}}}
+
+        def entities(self, seat):
+            return ("1", "2")
+    assert parse_action(SchemaLayer(), "A", sent[0], Robots(), {}) == sent[0]
+
+
 if __name__ == "__main__":
     sys.exit(main())
