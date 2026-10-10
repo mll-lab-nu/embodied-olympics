@@ -28,6 +28,11 @@ Robot library (bodies/, bodies/README.md): third-party robot models, each with i
 fine meshes (meshes_fine/) are not in git: each robot's tools/make_model.py fetches or regenerates them. Each robot's
 meshes_25k/ (the players' level of detail, about 25 k triangles; bodies/lod.py, lod.json with every file's sha256)
 holds derived works of its upstream meshes, decimated and committed under the same licence as the robot.
+  * bodies/abb_irb1100 (ABB IRB 1100-4/0.58 on a two-axis gantry) has no upstream model: model.xml and its meshes are
+    original work of this repository (MIT), written from ABB's published product specification (3HAC064993-001:
+    dimensions, ranges, speeds) and Google DeepMind's published description of its table-tennis robot; no ABB CAD
+    data and no third-party model are included (bodies/abb_irb1100/LICENSE). "ABB" and "IRB" name the real robot the
+    approximation stands for.
 - bodies/wheeled_humanoid: the Rainbow Robotics RB-Y1 M model and meshes of MuJoCo Menagerie
   (https://github.com/google-deepmind/mujoco_menagerie/tree/main/rainbow_robotics_rby1, commit
   f054586a8e90465d49ee5be15335c4a0c7f57caf), Apache License 2.0 (bodies/wheeled_humanoid/LICENSE), derived by

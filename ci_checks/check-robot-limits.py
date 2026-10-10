@@ -52,7 +52,7 @@ import sources  # noqa: E402  (bodies/sources.py: stdlib only)
 
 HINTS = {"franka_panda": r"\bPanda\b|Franka", "kuka_iiwa14": r"iiwa|KUKA", "wheeled_humanoid": r"RB-Y1",
          "unitree_g1": r"Unitree G1", "unitree_h1": r"Unitree H1", "galaxea_r1pro": r"R1 Pro",
-         "tianji_marvin_pro": r"Marvin"}
+         "tianji_marvin_pro": r"Marvin", "abb_irb1100": r"IRB ?1100"}
 
 
 def registry(name: str):

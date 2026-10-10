@@ -25,6 +25,7 @@ REQUIRED = {  # per kind of limit group: what must be declared (a value, or a so
     "joints": ("speed_rad_s", "accel_rad_s2", "jerk_rad_s3", "torque_nm"),
     "base": ("speed_m_s", "accel_m_s2", "jerk_m_s3", "yaw_rate_rad_s", "yaw_accel_rad_s2", "yaw_jerk_rad_s3"),
     "walk": ("command_max", "command_accel"),
+    "gantry": ("speed_m_s", "accel_m_s2", "jerk_m_s3"),     # linear axes, each limited on its own (per axis)
 }
 
 
@@ -40,7 +41,8 @@ def source_problems(decl: dict) -> list[str]:
             continue
         if "kind" not in L and not any(q in QUANTITIES for q in L):
             continue                             # not a limit group of joints or a base (e.g. [limits.cartesian])
-        kind = L.get("kind") or ("base" if g == "base" else "walk" if g == "walk" else "joints")
+        kind = L.get("kind") or ("base" if g == "base" else "walk" if g == "walk" else "gantry" if g == "gantry"
+                                 else "joints")
         if kind == "absent":                     # the robot has no such part (e.g. a fixed stand's base)
             continue
         src = L.get("source")

@@ -98,9 +98,11 @@ def _step(r, m, d, u_prev, u_next, check_out=None):
 
 
 def _joint_coords(r):
-    """the commanded joint coordinates of u (those that move a joint), without a planar base"""
+    """the commanded joint coordinates of u (those that move a joint), without a planar base: u[3:12], and u[0:3]
+    where they are joints of their own (a gantry's linear axes: no planar base servo)"""
     moves = np.any(np.abs(r.M) > 0, axis=0)
-    return [k for k in range(3, 12) if moves[k]]
+    first = 3 if r.servo.base is not None else 0
+    return [k for k in range(first, 12) if moves[k]]
 
 
 # ------------------------------------------------------------------------------------------------ 1 declared
@@ -685,7 +687,8 @@ def check_selfcollision(B, R: Report):
     best, target = 0.0, None
     for _ in range(400):                      # a legal target pose with the hand arm deep inside the body
         q = sample(rng)
-        q[r.qadr[-7:]] = q0[r.qadr[-7:]]       # the other arm at rest: only the hand arm (u) moves
+        other = getattr(r, "other_qadr", r.qadr[-7:])   # a one-armed robot has none
+        q[other] = q0[other]                   # the other arm at rest: only the hand arm (u) moves
         d.qpos[:] = q
         mj.mj_kinematics(on, d)
         x = _pair_depth(on, d, pairs)
