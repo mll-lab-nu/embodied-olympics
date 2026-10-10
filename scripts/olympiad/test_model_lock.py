@@ -61,7 +61,8 @@ def lock_admits(lock: str, model: str) -> bool:
 
 
 def scratch_repo(tmp: Path) -> Path:
-    """The run scripts, players/ and empty task directories, so a runner finds everything and writes only here."""
+    """The run scripts, players/ and the task directories with only their task.toml (run_race.sh reads the seats), so
+    a runner finds everything and writes only here."""
     repo = tmp / "repo"
     (repo / "scripts" / "olympiad").mkdir(parents=True)
     for f in RUNNERS:
@@ -71,6 +72,7 @@ def scratch_repo(tmp: Path) -> Path:
         shutil.copy2(ROOT / "players" / f, repo / "players" / f)
     for t in ROOT.glob("tasks/*/task.toml"):
         (repo / "tasks" / t.parent.name).mkdir(parents=True)
+        shutil.copy2(t, repo / "tasks" / t.parent.name / "task.toml")
     harbor = tmp / "fake_harbor"
     harbor.write_text(FAKE_HARBOR)
     harbor.chmod(0o755)
@@ -179,12 +181,15 @@ def main() -> int:
 
     def run_race_sets_the_lock():
         n = 0
-        for players in (["opus", "astra", "luna"], ["fable", "opus", "luna", "astra", "oracle"],
-                        ["luna", "luna", "astra", "fable", "opus", "oracle"]):
+        for players in (["opus", "astra", "luna", "fable"], ["fable", "opus", "luna", "oracle"],
+                        ["luna", "luna", "astra", "oracle"]):        # the race task's seats: A-D
             rc, calls = run(tmp, repo, "run_race.sh", "--players", ",".join(players))
             assert rc == 0 and len(calls) == 1, (players, rc, calls)
-            check_call(calls[0], dict(zip("ABCDEF", players)), toml)
+            check_call(calls[0], dict(zip("ABCD", players)), toml)
             n += 1
+        for players in (["opus", "astra", "luna"], ["opus", "astra", "luna", "fable", "oracle"]):
+            rc, calls = run(tmp, repo, "run_race.sh", "--players", ",".join(players))
+            assert rc != 0 and not calls, (players, rc, calls)    # one player per seat, or no race
         return n
 
     def run_team_sets_the_lock():
@@ -198,9 +203,9 @@ def main() -> int:
 
     def unknown_player_stops_before_harbor():
         for script, args in (("run_duel.sh", ["--a", "opus", "--b", "gpt-unknown"]),
-                             ("run_single.sh", ["--agent", "gpt-unknown", "--level", "1"]),
+                             ("run_single.sh", ["--agent", "gpt-unknown", "--level", "1", "--seed", "1"]),
                              ("run_team.sh", ["--a", "gpt-unknown", "--b", "opus"]),
-                             ("run_race.sh", ["--players", "opus,astra,gpt-unknown"])):
+                             ("run_race.sh", ["--players", "opus,astra,luna,gpt-unknown"])):
             rc, calls = run(tmp, repo, script, *args)
             assert rc != 0 and not calls, (script, rc, calls)
 

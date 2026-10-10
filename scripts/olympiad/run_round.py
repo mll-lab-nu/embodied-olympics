@@ -2,17 +2,23 @@
 """One round of a sport's Olympiad experiments (one seed for everything), scheduled over model-account lanes.
 
     python3 scripts/olympiad/run_round.py <round 1|2|3> [--sport tabletennis] [--results DIR] [--dry] [--missing]
-                                          [--lanes opus,fable,astra,luna] [--slowdown S]
-                                          [--players opus,fable,astra,luna]
+                                          [--lanes opus,fable,astra,luna] [--slowdown S] [--kind duel] [--level L]
+                                          [--players opus,fable,astra,luna] [--action-level high|low]
 
-The sport's `EXPERIMENT` (scripts/olympiad/<sport>/spec.py) gives the tasks and official seeds. Round r uses, for every
-level, the level's r-th official seed and the r-th duel seed. Matches:
-  * single player: every level x players opus, fable, astra, luna;
-  * duels: every pair of the four players, both seat orders (the first player/receiver is seat A);
-  * team matches (a sport whose EXPERIMENT has `team`, e.g. soccer): every pair, both orders, two seats per model;
-  * multi-car races (a sport whose EXPERIMENT has `race`, e.g. racing): one race per round with one car per player of
-    --race-players (default --players), in that seat order (the grid rotates over the heats).
-Real-time sports run at --slowdown (default 10, the main experiment); turn-based sports have none.
+The plan comes from the sport's declarations (plan.py: sports/<sport>/sport.toml [[tasks]], [formats], [official],
+[timing], and the generated tasks/<id>/, whose verifier decides which seeds are official). Round r uses, for every
+format and level, the r-th official seed in sport.toml order. Matches:
+  * single player (a one-seat format: against the scripted opponent, or a solo score): every level x every player;
+  * duels: every pair of players, both seat orders (the first player/receiver is seat A);
+  * team matches (a format of two sides with several seats each, e.g. soccer `team`): every pair, both orders, two
+    seats per model;
+  * multi-car races (a format of more than two sides, e.g. racing `race`): one race per round with one car per player
+    of --race-players (default --players), in that seat order; only when there is one player per seat of the task.
+The task of a format is the sport's first [[tasks]] entry of that kind (or of --action-level). Real-time sports run at
+each task's own default slowdown ([[tasks]] slowdown, else [timing] slowdown) unless --slowdown is given; a slowdown
+at which no seed is official stops the plan. Turn-based sports have none.
+Players: --players (default: the model players of the dispatcher's lanes, accounts.json, in players/players.toml
+order). Built-in players (players.toml harness = builtin: oracle, nop) play on lane `builtin`, without an account.
 Lanes and accounts: dispatch.py with accounts.json (a lane per limiting account, `workers` matches at once per host;
 Claude accounts are probed for headroom before each match). Run the lanes of one round on several hosts by splitting
 --lanes. A match that ends as a technical failure (or without a
@@ -23,7 +29,6 @@ refused with HTTP 429 (an account limit) waits 30 minutes and is run again witho
 """
 import argparse
 import ast
-import importlib.util
 import itertools
 import json
 import os
@@ -34,14 +39,20 @@ import sys
 import threading
 import time
 
-sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+sys.path[:0] = [str(HERE), str(ROOT / "players")]
 import dispatch  # noqa: E402
+import plan  # noqa: E402  (sport.toml + tasks/: the one source of tasks, levels, seeds, slowdowns)
+import players as player_list  # noqa: E402  (players/players.toml)
 
-ROOT = pathlib.Path(__file__).resolve().parents[2]
-PLAYERS = ["opus", "fable", "astra", "luna"]
 LOCK = threading.Lock()
 DISPATCH = dispatch.Dispatcher(log=lambda *a, **k: _log(*a, **k))
-LANES = DISPATCH.lanes()
+ROSTER = player_list.load()
+BUILTIN = {p["id"] for p in ROSTER if p.get("harness") == "builtin"}
+_LANED = {p for v in DISPATCH.cfg["lanes"].values() for p in v["players"]}
+PLAYERS = [p["id"] for p in ROSTER if p["id"] in _LANED]          # the default players: those with an account lane
+LANES = {**DISPATCH.lanes(), "builtin": 2}                         # built-in players: no account, 2 matches at once
 
 
 def _log(*a, **k):
@@ -49,55 +60,70 @@ def _log(*a, **k):
         print(*a, **k)
 
 
-def experiment(sport):
-    """The sport's EXPERIMENT dict (its spec.py, imported with the sport directory and scripts/olympiad on the path)."""
-    here = ROOT / "scripts/olympiad"
-    sys.path[:0] = [str(here / sport), str(here)]
-    spec = importlib.util.spec_from_file_location(f"olympiad_{sport}_spec", here / sport / "spec.py")
-    m = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(m)
-    return m.EXPERIMENT
+def builtin(p):
+    """A built-in player (players/players.toml harness = builtin: oracle, nop) needs no model account."""
+    return p in BUILTIN
 
 
 def lane_of(players):
-    return DISPATCH.lane_of(players)
+    """The lane of a match: the account lane of its model players (dispatch.py), `builtin` when it has none."""
+    models = [p for p in players if not builtin(p)]
+    return DISPATCH.lane_of(models) if models else "builtin"
 
 
-def matches(r, sport, slowdown, players=PLAYERS, race_players=None):
-    ex = experiment(sport)
-    single, duel = ex["single"], ex["duel"]
-    sd = ["--slowdown", str(slowdown)] if single.get("slowdowns") else []
-    dsd = ["--slowdown", str(slowdown)] if duel.get("slowdowns") else []
+def _pairs(players):
+    """Every pair of players in both seat orders (a player against itself once)."""
     out = []
-    for level, seeds in sorted(single["seeds"].items()):
-        seed = seeds[r - 1]
-        for p in players:
-            out.append(dict(sport=sport, kind="single", player=p, level=level, seed=seed, lane=lane_of([p]),
-                            cmd=["scripts/olympiad/run_single.sh", "--task", single["task"], "--agent", p,
-                                 "--level", str(level), *sd, "--seed", str(seed), "--tag", f"r{r}"]))
-    dseed = duel["seeds"][r - 1]
     for x, y in itertools.combinations(players, 2):
-        for a, b in ((x, y), (y, x)):
-            out.append(dict(sport=sport, kind="duel", a=a, b=b, seed=dseed, lane=lane_of([a, b]),
-                            cmd=["scripts/olympiad/run_duel.sh", "--task", duel["task"], "--a", a, "--b", b, *dsd,
-                                 "--seed", str(dseed), "--first", "A", "--tag", f"r{r}"]))
-    team = ex.get("team")                 # one agent per robot (soccer): team A = two agents of model a, team B of b
-    if team:
-        tsd = ["--slowdown", str(slowdown)] if team.get("slowdowns") else []
-        tseed = team["seeds"][r - 1]
-        for x, y in itertools.combinations(players, 2):
-            for a, b in ((x, y), (y, x)):
-                out.append(dict(sport=sport, kind="team", a=a, b=b, seed=tseed, lane=lane_of([a, b]),
-                                cmd=["scripts/olympiad/run_team.sh", "--task", team["task"], "--a", a, "--b", b, *tsd,
-                                     "--seed", str(tseed), "--first", "A", "--tag", f"r{r}"]))
-    race = ex.get("race")                 # one agent per car (racing): players listed per seat
+        out += [(x, y)] if x == y else [(x, y), (y, x)]
+    return out
+
+
+def matches(r, sport, slowdown=None, players=None, race_players=None, action_level=None, levels=None):
+    """Round r of a sport (plan.py: tasks, levels, slowdowns and official seeds from sport.toml and the tasks).
+    slowdown None = each task's default (real-time sports; turn-based sports have none)."""
+    players = list(players or PLAYERS)
+    if sport not in plan.sports():
+        raise ValueError(f"{sport}: not a published sport (sports/*/sport.toml)")
+    out = []
+
+    def common(t):
+        slow = (slowdown or t["slowdown"]) if t["slowdown"] is not None else None
+        return slow, (["--slowdown", f"{slow:g}"] if slow is not None else [])
+
+    t = plan.task(sport, "single", action_level)
+    if t:
+        slow, sd = common(t)
+        for level in t["levels"]:
+            if levels and level not in levels:
+                continue
+            seed = plan.round_seed(t, r, level, slow)
+            lv = ["--level", str(level)] if level is not None else []
+            for p in players:
+                out.append(dict(sport=sport, kind="single", task=t["id"], player=p, level=level, seed=seed,
+                                slowdown=slow, lane=lane_of([p]),
+                                cmd=["scripts/olympiad/run_single.sh", "--task", t["id"], "--agent", p, *lv, *sd,
+                                     "--seed", str(seed), "--tag", f"r{r}"]))
+    for kind, script in (("duel", "run_duel.sh"), ("team", "run_team.sh")):
+        t = plan.task(sport, kind, action_level)     # team: one agent per robot, two seats per model (soccer)
+        if not t:
+            continue
+        slow, sd = common(t)
+        seed = plan.round_seed(t, r, None, slow)
+        for a, b in _pairs(players):
+            out.append(dict(sport=sport, kind=kind, task=t["id"], a=a, b=b, seed=seed, slowdown=slow,
+                            lane=lane_of([a, b]),
+                            cmd=[f"scripts/olympiad/{script}", "--task", t["id"], "--a", a, "--b", b, *sd,
+                                 "--seed", str(seed), "--first", "A", "--tag", f"r{r}"]))
+    t = plan.task(sport, "race", action_level)       # one agent per car, in seat order
     rp = list(race_players or players)
-    if race and race["cars_range"][0] <= len(rp) <= race["cars_range"][1]:
-        rsd = ["--slowdown", str(slowdown)] if race.get("slowdowns") else []
-        rseed = race["seeds"][r - 1]
-        out.append(dict(sport=sport, kind="race", players=rp, seed=rseed, lane=lane_of(rp),
-                        cmd=["scripts/olympiad/run_race.sh", "--task", race["task"], "--players", ",".join(rp), *rsd,
-                             "--seed", str(rseed), "--first", "A", "--tag", f"r{r}"]))
+    if t and len(rp) == len(t["seats"]):
+        slow, sd = common(t)
+        seed = plan.round_seed(t, r, None, slow)
+        out.append(dict(sport=sport, kind="race", task=t["id"], players=rp, seed=seed, slowdown=slow,
+                        lane=lane_of(rp),
+                        cmd=["scripts/olympiad/run_race.sh", "--task", t["id"], "--players", ",".join(rp), *sd,
+                             "--seed", str(seed), "--first", "A", "--tag", f"r{r}"]))
     return out
 
 
@@ -209,8 +235,13 @@ def main():
     ap.add_argument("--dry", action="store_true")
     ap.add_argument("--missing", action="store_true")
     ap.add_argument("--lanes", default=",".join(LANES), help="run only these lanes")
-    ap.add_argument("--sport", default="tabletennis")
-    ap.add_argument("--slowdown", type=int, default=10, help="real-time sports only")
+    ap.add_argument("--sport", default="tabletennis", choices=plan.sports())
+    ap.add_argument("--slowdown", type=float, default=None,
+                    help="real-time sports only (default: each task's own, sport.toml [[tasks]] / [timing] slowdown)")
+    ap.add_argument("--level", type=int, action="append", default=None,
+                    help="single player: only this level (repeatable; default every level of the format)")
+    ap.add_argument("--action-level", choices=("high", "low"), default=None,
+                    help="the tasks of this action level (default: the sport's first task of each format kind)")
     ap.add_argument("--players", default=",".join(PLAYERS), help="the players of this sport (singles and their duels)")
     ap.add_argument("--completed-results", action="append", default=[],
                     help="additional read-only result directories used with --missing (other hosts)")
@@ -229,8 +260,8 @@ def main():
     if a.concurrency is not None and a.concurrency < 1:
         ap.error("--concurrency must be at least 1")
     ms = [m for m in matches(a.round, a.sport, a.slowdown, a.players.split(","),
-                             a.race_players.split(",") if a.race_players else None) if m["lane"] in a.lanes.split(",")
-          and (not a.kind or m["kind"] == a.kind)]
+                             a.race_players.split(",") if a.race_players else None, a.action_level, a.level)
+          if m["lane"] in a.lanes.split(",") and (not a.kind or m["kind"] == a.kind)]
     log = os.path.join(a.results, f"{a.sport}-round{a.round}.jsonl")
     if a.missing:
         done = set()
