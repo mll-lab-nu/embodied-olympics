@@ -9,7 +9,7 @@ protocol = "turn"                     # realtime | turn
 revision = "hello-3"                  # bump on any change that alters play (hello-3: the two modes, the low-level toolkit)
 physics = "mujoco"                    # the physics engine (fixed by the sport)
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
-status = "sport"                      # sport | wrapper (a stage-0 wrapper around a legacy simulator)
+status = "sport"                      # the only status (the stage-0 "wrapper" status was retired on 2026-10-10)
 publish = false                       # the example is not part of the benchmark: its tasks go to build/tasks/
 category = "example"
 
