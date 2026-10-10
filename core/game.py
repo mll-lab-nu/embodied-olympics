@@ -60,6 +60,19 @@ def show(o):
     print(json.dumps(o, indent=1))
 
 
+def arg(name, x):
+    """A shortcut's argument as the act body carries it: `entity` as written (an id), true / false as booleans, a
+    number as a number, anything else (an enum value) as written; the core checks every field against the schema."""
+    if name == "entity":
+        return x
+    if x in ("true", "false"):
+        return x == "true"
+    try:
+        return float(x)
+    except ValueError:
+        return x
+
+
 def main(a):
     turn = call("spec").get("protocol", "").startswith("eai-standard-turn") if a[:1] == ["wait"] else None
     if a == ["spec"]:
@@ -88,11 +101,7 @@ def main(a):
         show(call("say", {"text": a[1]}))
     elif a and a[0] in COMMANDS and len(a) == len(COMMANDS[a[0]]):
         kind, *names = COMMANDS[a[0]]
-        try:
-            body = {"type": kind, **{n: float(x) for n, x in zip(names, a[1:])}}
-        except ValueError:
-            sys.exit(__doc__)
-        show(call("act", body))
+        show(call("act", {"type": kind, **{n: arg(n, x) for n, x in zip(names, a[1:])}}))
     else:
         sys.exit(__doc__)
 
