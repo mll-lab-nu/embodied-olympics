@@ -16,4 +16,4 @@ A sport declares both in sport.toml [modes.high] / [modes.low]; this library giv
 Not a part of the framework (like bodies/): the core never imports it; sports and tools do. No sport is named here
 (ci_checks/check-skilleval.py)."""
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
