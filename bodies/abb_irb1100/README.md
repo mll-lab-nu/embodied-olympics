@@ -24,8 +24,8 @@ The **ABB IRB 1100-4/0.58 on a two-axis gantry**: the robot of Google DeepMind's
 | Checks | `python -m bodies.conformance abb_irb1100`; `python -m bodies.selfcollision check abb_irb1100` |
 
 Not modelled: the real robot's internal cabling and its exact outer shape (simple solids); ABB's QuickMove motion
-planner (the arm reaches the accelerations above in every pose, while the real one is faster with light loads and
-slower near its worst-case inertia); ABB's collision detection (a model-based torque supervision with a sensitivity
+planner (the accelerations above are ABB's worst case, the arm stretched with its full load, enforced in every pose:
+the real arm is faster in most poses with a 0.14 kg paddle); ABB's collision detection (a model-based torque supervision with a sensitivity
 in per cent, no force threshold published: the self-collision warning uses the library's 20 N).
 
 Table tennis on this body (B9, the serve-receivability test): `docs/benchmarks/abb-irb1100-tt-b9-20261010.md`.
