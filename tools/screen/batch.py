@@ -87,6 +87,9 @@ def main(argv=None):
     ap.add_argument("--opt", action="append", default=[])
     ap.add_argument("--fresh-sim", action="store_true")
     ap.add_argument("--image", default=None)
+    ap.add_argument("--format", default=None, help="the format (default: the hooks' FORMAT); duel: both seats play")
+    ap.add_argument("--firsts", default="", help="format duel: first movers to play, e.g. A,B (the fairness check)")
+    ap.add_argument("--every", type=int, default=None, help="observation period without a delay (play.py --every)")
     a = ap.parse_args(argv)
     data = Path(a.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -94,12 +97,15 @@ def main(argv=None):
     image = a.image or sportlib.image(a.sport)
     levels = ints(a.levels) or [None]
     todo = []
+    firsts = [f for f in a.firsts.split(",") if f] or [None]
     for s in ints(a.seeds):
         for lv in levels:
-            for v in a.variants.split(","):
-                d = data / "runs" / v / (f"L{lv}_s{s}" if lv is not None else f"s{s}")
-                if not (d / "result.json").exists() and not (d / "run.log").exists():
-                    todo.append((v, lv, s, d))
+            for fi in firsts:
+                for v in a.variants.split(","):
+                    tag = (f"L{lv}_" if lv is not None else "") + (f"F{fi}_" if fi else "") + f"s{s}"
+                    d = data / "runs" / v / tag
+                    if not (d / "result.json").exists() and not (d / "run.log").exists():
+                        todo.append((v, lv, s, d, fi))
     print(f"{len(todo)} matches to run ({a.sport}, image {image}, sim {(data / 'sim' / 'STAMP').read_text().strip()})",
           flush=True)
     running: list = []
@@ -112,14 +118,20 @@ def main(argv=None):
             pass
         cap = jobs if load1() <= a.max_load else min(2, jobs)
         while todo and len(running) < cap:
-            v, lv, s, d = todo.pop(0)
+            v, lv, s, d, fi = todo.pop(0)
             d.mkdir(parents=True, exist_ok=True)
-            name = f"screen-{a.sport}-{v.replace('_', '')}-L{lv}-s{s}"
+            name = f"screen-{a.sport}-{v.replace('_', '')}-L{lv}-" + (f"F{fi}-" if fi else "") + f"s{s}"
             args = ["--hooks", "/code/hooks/hooks.py", "--variant", v, "--seed", str(s), "--out", "/out"]
             if lv is not None:
                 args += ["--level", str(lv)]
             if a.delay is not None:
                 args += ["--delay", str(a.delay)]
+            if a.format:
+                args += ["--format", a.format]
+            if fi:
+                args += ["--first", fi]
+            if a.every is not None:
+                args += ["--every", str(a.every)]
             for o in a.opt:
                 args += ["--opt", o]
             cmd = ["docker", "run", "--rm", "--name", name, "--cpus", str(a.cpus), "--network", "none",

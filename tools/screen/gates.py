@@ -60,7 +60,8 @@ def load(data: Path) -> dict:
             tot = sum(v for v in sc.values() if isinstance(v, (int, float)))
             ps = a / tot if tot else 0.0
         won = s.get("won", r.get("winner") == "A")
-        out.setdefault((r["variant"], r.get("level")), {})[int(r["seed"])] = (float(ps), bool(won), r)
+        key = int(r["seed"]) if not r.get("first") else (int(r["seed"]), r["first"])   # duel: both first movers
+        out.setdefault((r["variant"], r.get("level")), {})[key] = (float(ps), bool(won), r)
     return out
 
 
@@ -192,6 +193,18 @@ def main(argv=None):
                                  "diffs": {f"{k[0]}@L{k[1]}": v for k, v in per.items()}}
         w(f"| {cap} | **verdict** | " + " | ".join("pass" if lv_ok[lv] else "—" for lv in levels) +
           f" |  → {'KEPT' if keep else 'NOT KEPT'} ({passed}/{len(levels)})")
+    duels = [x[2] for k, xs in R.items() for x in xs.values() if x[2].get("format") == "duel"]
+    if duels:
+        n = len(duels)
+        fw = sum(1 for r in duels if r.get("winner") == r.get("first"))
+        aw = sum(1 for r in duels if r.get("winner") == "A")
+        w(f"\n## Fairness (format duel, the same policy on both seats, both first movers; N = {n})\n\n"
+          "| advantage | wins | advantage (pp) [95 % CI] |\n|---|---|---|")
+        for what, k in (("first mover", fw), ("seat A", aw)):
+            lo, hi = wilson(k, n)
+            J.setdefault("fairness", {})[what] = {"wins": k, "n": n, "pp": 100 * (k / n - 0.5),
+                                                  "ci_pp": [100 * (lo - 0.5), 100 * (hi - 0.5)]}
+            w(f"| {what} | {k}/{n} | {100 * (k / n - 0.5):+.1f} [{100 * (lo - 0.5):+.1f}, {100 * (hi - 0.5):+.1f}] |")
     text = "\n".join(L) + "\n"
     if a.out:
         Path(a.out).write_text(text)
