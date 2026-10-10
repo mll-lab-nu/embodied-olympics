@@ -126,6 +126,7 @@ environment variables only).
 | `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU; soccer adds CPU torch) |
 | `ci_checks/` | static checks; `run_all.sh` runs them all, `check-olympiad.py` checks the sport rules |
 | `docs/` | the rules contract, protocols (PROTOCOL.md, real-time standard) and benchmark notes |
+| `prototypes/` (not on main) | research prototypes moved off main on 2026-10-10, kept on branch `archive/prototypes`: the table-tennis serve study (`tabletennis_serve/`: serve lab, serve library builder, real-limits and receive studies, fairness runs, results) and the tennis player-serve study (`tennis/`: serve duels, grids, fairness runs, pro statistics, results) |
 
 ## License
 
