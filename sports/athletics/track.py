@@ -46,7 +46,7 @@ from bodies.unitree_g1 import body as G1B  # noqa: E402  (the G1's joint names a
 
 import run_policy as RP  # noqa: E402
 
-REVISION = "athletics-4"
+REVISION = "athletics-5"
 BODY = load_body("unitree_g1")
 CONTROL_DT = float(BODY.dt)                    # 10 ms: one control step (one command boundary)
 SUB = int(BODY.substeps)                       # 10 physics steps of 1 ms
@@ -56,8 +56,8 @@ START_W = 0.05                                # the start line (x in [-0.05, 0])
 TOE_GAP = 0.02                                # the robot's toes are placed this far behind the start line
 
 EVENTS = {
-    "100m": {"distance": 100.0, "hurdles": [], "limit_s": 240.0, "title": "100 m"},
-    "110mh": {"distance": 110.0, "hurdles": [round(13.72 + 9.14 * i, 2) for i in range(10)], "limit_s": 300.0,
+    "100m": {"distance": 100.0, "hurdles": [], "limit_s": 120.0, "title": "100 m"},
+    "110mh": {"distance": 110.0, "hurdles": [round(13.72 + 9.14 * i, 2) for i in range(10)], "limit_s": 150.0,
               "title": "110 m hurdles"},
 }
 

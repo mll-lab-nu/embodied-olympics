@@ -227,8 +227,9 @@ def test_exploit_not_running_does_not_finish():
     m.resume()                                    # race 3: withdrawing
     run_to(m, m.w.gun_k + 10)
     assert act(m, "A", {"type": "withdraw"}) == {"withdrawn": True}
-    m.step()
-    assert m.phase().state == "finished" and m.w.results[-1]["A"]["reason"] == "withdrew"
+    m.step()                                      # (race 3 of six alone: the meeting goes on to race 4)
+    assert m.phase().state == "unit_over" and m.w.results[-1]["A"]["reason"] == "withdrew"
+    assert m.w.results[-1]["A"]["status"] != "finished" and m.scores() == {"A": 9999.0}
 
 
 def test_exploit_finish_counts_the_torso():

@@ -20,12 +20,40 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 
 | task | format | level |
 |---|---|---|
-| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; success = a valid finish within 240 s (best of three races) |
+| `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; success = a valid finish within 120 s (best of six races) |
 | `athletics-100m-duel-wallclock-program-standard` | `100m-duel` | high: A and B in lanes 4 and 5; the first to win two races |
 | `athletics-100m-wallclock-program-lowlevel-standard` | `100m` | low |
-| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.20 m hurdles; success = a valid finish within 300 s |
+| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.20 m hurdles; success = a valid finish within 150 s (best of six races) |
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
+
+### Real time, races and limits (revision athletics-5; owner's decisions 2026-10-10)
+
+- **Slowdown 20** ([timing] slowdown, was 10). A low-level player's gait is a closed loop over HTTP: at slowdown 20 its
+  observe + act loop (about 200 ms of wall time) sees a fresh observation every 1-2 control steps, at 10 every 1-3.
+  The platform's running policy driven as a live low-level player (camera lane keeping, 4 m/s) finished 3/3 races at
+  slowdown 20 (27.15-27.18 s) and 1/3 at 10 (2026-10-09).
+- **Reviews of 300 s** ([timing] ready_timeout_s, was 1800), as in the other real-time sports.
+- **Race time limits 120 s (100 m) and 150 s (110 m hurdles)** (were 240 / 300 s): at slowdown 20 a race at the limit
+  takes 40-50 minutes of wall time; the running policy runs the 100 m in about 27 s.
+- **Six races alone** (race 1 to race 6, the best valid time counts; was three): each race is followed by a review in
+  which the player may change, test and restart its program. **The duel keeps three races** (heat, semi-final, final;
+  the first to win two): a six-race duel would double a long match, and the duel is decided by race wins, not by one
+  best attempt.
+- **Agent budgets** ([[tasks]] agent_timeout_s): races x (limit + 4.2 s start sequence) x 20 + a 300 s review per
+  race + the 1800 s start limit fits the duels (10200 s, 12000 s); alone it would be 18504 s (100 m) and 22104 s
+  (110 m hurdles), over the tasks' 4 h cap, so the single formats get 14400 s: a player that would spend every race at
+  the time limit has to finish sooner or withdraw the remaining races within its time.
+- **The low level's evaluation keeps real-time timing** (`lowlevel/evaluator.py`): a call every 20 ms, each given the
+  observation of the control step before its plan takes effect (the server's next-step effect). A skill must therefore
+  continue its plan from the last plan it sent, not from the observed `q_target` (the platform's run does so). The
+  competition test's reference strategy runs at 3.0 m/s (4/4 races for the platform under this timing; 2/4 at 3.5 and
+  4.0).
+- Evidence (Codex gpt-6-astra, ChatGPT subscription, six-race test copies, 2026-10-09): the 100 m high level finished
+  at slowdown 20 (best 27.40 s, improving race by race from a lane departure through 34.27, 30.05 and 27.74 s) and at
+  slowdown 1 (27.31 s); the 100 m low level finished once at slowdown 20 (94.62 s, its own evolved periodic gait with
+  IMU feedback) and never at slowdown 1 (8.7 m at best: 20 requests/s and the next-step effect make a 50 Hz loop
+  impossible); no run cleared the first hurdle at either level.
 
 ### The high level's joint-plan takeover (revision athletics-4; owner's decision 2026-10-09)
 
@@ -76,18 +104,23 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for
   the 100 m (owner's decision 2026-10-08/09; docs PR #57).
-- **Review time**: two model players at the low level forfeited at the 600 s review limit while developing a gait;
-  the review limit is now 1800 s ([timing] ready_timeout_s, owner 2026-10-09). It is one knob for the sport, so the
-  high-level tasks get 1800 s too (a review ends as soon as the player sends `ready`).
+- **Review time**: 300 s since athletics-5 (owner 2026-10-10; it was 1800 s in athletics-4 after two low-level model
+  players forfeited at 600 s while developing a gait). Six races give a low-level player six reviews to revise its gait.
 - **The event as a format**: no task parameters reach the match, so the event is the format name (`100m`, `110mh`,
   `*-duel`; hyphen, not underscore: tools/live.py finds the sport as `family.rsplit("_", 1)[0]`).
 
-## Measurements (2026-10-09, eai-olympiad:0.1.0, mujoco 3.3.7)
+## Measurements (2026-10-09/10, eai-olympiad:0.1.0, mujoco 3.3.7)
+
+- Low-level evaluation with real-time timing (athletics-5, 2026-10-10): 80 cases (54 hidden, 26 public; 20 each at
+  1, 2, 3, 4 m/s). Platform row: API test 54/54, competition test 4/4 (vx 3.0); boundary row: 0/54, 0/4. The platform's
+  run had to continue each plan from the last row it sent: planned from the observed (one step old) q_target, its plans
+  failed the continuity check and the robot fell even at 1 m/s.
 
 - One control step (10 ms, one robot on the arbiter): about 0.84 ms.
 - The running policy on this G1 with the motor curves, heading held: 100 m in 34.48 s (vx 3.0), 30.22 s (3.5),
   27.14 s (4.0), no fall, within 0.41 m of the lane centre; at 5.1 it falls within about 5 s (peak 4.55 m/s).
-- High-level `Reference` (camera + IMU), seeds 1-3 x three races: 9/9 finished, 27.01-27.12 s, reaction 0.31-0.32 s.
+- High-level `Reference` (camera + IMU), seeds 1-3 x three races (athletics-4): 9/9 finished, 27.01-27.12 s, reaction
+  0.31-0.32 s.
 - The previous high level (Unitree's walking policy, revision athletics-2): Codex gpt-6-astra 157.4 s (success 1),
   our reference 159.0 s.
 - A hurdle tips over at about 17 N at the bar's centre (designed: 17.4 N).

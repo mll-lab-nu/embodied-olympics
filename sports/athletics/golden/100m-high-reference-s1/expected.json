@@ -1,11 +1,11 @@
 {
  "expect": {
-  "state_sha": "f2c309f8cd4650fefda7f499dd19efe7b1b6976dde6d361116b35c898db62153",
+  "state_sha": "d38518f4ab496f621f5aade1f45bb9f1eef940e3d4b5218711cddf882c5f4d9c",
   "scores": {
    "A": 27.015
   },
   "winner": null,
-  "k": 9237
+  "k": 16232
  },
  "source": "core/local.py, players {'A': 'reference'}, cfg {'sport': 'athletics', 'format': '100m', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'high'}"
 }

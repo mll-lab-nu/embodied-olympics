@@ -96,13 +96,17 @@ class PlatformRun:
 
     def __init__(self):
         self.p = RunPolicy()
+        self.last = None                        # the last row it sent: where its next plan starts
 
     def run(self, vx, vy, wz, *, state=None, spec=None):
         rob = state["robot"]
         lo, hi = (np.array(v, float) for v in zip(*spec["robot"]["joint_range_rad"]))
         step = np.array(spec["robot"]["speed_limit_rad_s"], float) * 0.01 * 0.999
         tgt = self.p.step(rob["imu_pelvis"]["quat_wxyz"], rob["imu_pelvis"]["gyro"], rob["q"], rob["dq"], (vx, vy, wz))
-        rows = plan_rows(tgt, rob["q_target"], lo, hi, step)
+        # in real time the observation is a control step or two old when the plan takes effect: its q_target may be
+        # behind the plan under way, so the rows continue from the last row sent (the arbiter's continuity check)
+        rows = plan_rows(tgt, rob["q_target"] if self.last is None else self.last, lo, hi, step)
+        self.last = rows[-1]
         return {"type": "plan", "groups": ["legs", "waist", "arms"], "q": [[round(float(x), 6) for x in r] for r in rows],
                 "kp": [round(float(x), 4) for x in KP], "kd": [round(float(x), 4) for x in KD]}
 

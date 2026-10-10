@@ -25,9 +25,12 @@ RUN = SkillContract(
                "doc": "turn rate (left +)"},
     },
     returns="one low-level command of this level ({type: plan, groups, q, ...} or None: keep the plan under way); "
-    "called every 20 ms (2 control steps) with the command in force and the latest observation state",
+    "called every 20 ms (2 control steps) with the command in force and an observation state one control step old",
     measured=f"from a standing start (the robot on the stand gains, as before the gun) the request is held for "
-    f"{CASE_S:g} s, run(...) called every 20 ms; from {SETTLE_S:g} s to the end: the pelvis' mean forward and "
+    f"{CASE_S:g} s, run(...) called every 20 ms with the real-time match's timing: each call gets the observation "
+    "of the control step before its plan takes effect (the real-time server's next-step effect, slowdown 20), so a plan should "
+    "continue from the last plan you sent, not from the observed q_target; "
+    f"from {SETTLE_S:g} s to the end: the pelvis' mean forward and "
     "sideways speed in its own heading frame and its mean yaw rate (the simulator's state); vx_err, vy_err, wz_err = "
     "their distances from the request; fell = the pelvis below 0.45 m at any time; refused = plans refused or "
     "rejected (ranges, speed limits, continuity)",

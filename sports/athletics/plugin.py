@@ -1,6 +1,6 @@
 """athletics: the straight sprints for humanoid robots (docs/framework_zh.md §4.2, §6.3, §8). Two events on one world
 (track.World), chosen by the format: `100m` / `110mh` (one seat alone against the success line) and `100m-duel` /
-`110mh-duel` (two seats in lanes 4 and 5). Each meeting is three races; each race is one unit, reviewed by every seat.
+`110mh-duel` (two seats in lanes 4 and 5). A single meeting is six races, a duel meeting three; each race is one unit, reviewed by every seat.
 
 Robot: the robot library's Unitree G1 (bodies/unitree_g1, 29 joints, real limits) through the library's joint-group
 arbiter (bodies/control/arbiter.py). Two action levels (§6.3; sport.toml [modes]):
@@ -44,7 +44,13 @@ from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, LowLayer, MatchBase, Phase, Refused, check_command  # noqa: E402
 from skill_api import RUN as RUN_CONTRACT  # noqa: E402
 
-ROUNDS = ("heat", "semi-final", "final")
+ROUNDS_SINGLE = tuple(f"race {i}" for i in range(1, 7))   # alone: six attempts, the best valid time counts (owner
+                                                            # 2026-10-10: more reviews to revise the program)
+ROUNDS_DUEL = ("heat", "semi-final", "final")              # the duel: the first to win two races
+
+
+def rounds_of(sides) -> tuple:
+    return ROUNDS_DUEL if len(sides) == 2 else ROUNDS_SINGLE
 NO_RESULT = 9999.0                                  # a solo meeting's score without a valid time
 RANGE_SLACK = 1e-4                                  # a value this close outside its range is clipped, not refused
 BD = T.BODY.decl
@@ -189,9 +195,10 @@ class AthleticsMatch(MatchBase):
         first = cfg.first if cfg.first in self.sides else self.sides[0]
         order = [first] + [s for s in self.sides if s != first]
         lanes = {s: SPEC["lanes"][i] for i, s in enumerate(order)}
+        self.rounds = rounds_of(self.sides)
         holds = [round(float(stream(cfg, f"gun/{r}").uniform(*T.GUN_HOLD_S)) / T.CONTROL_DT) * T.CONTROL_DT
-                 for r in range(len(ROUNDS))]
-        self.w = T.World(self.event, lanes, int(cfg.seed), len(ROUNDS), holds, self.level)
+                 for r in range(len(self.rounds))]
+        self.w = T.World(self.event, lanes, int(cfg.seed), len(self.rounds), holds, self.level)
         if len(self.sides) == 2:                     # race 3's lanes: a draw fixed by the seed (TR 20.4 draws lanes)
             if stream(cfg, "lanes/3").uniform() < 0.5:
                 a, b = order
@@ -291,7 +298,7 @@ class AthleticsMatch(MatchBase):
         clock = w.clock()
         if w.stopped or w.done:
             clock = None
-        return {"event": self.event, "race": w.race + 1, "races": len(ROUNDS), "round": ROUNDS[w.race],
+        return {"event": self.event, "race": w.race + 1, "races": len(self.rounds), "round": self.rounds[w.race],
                 "lane": r.lane, "race_phase": w.command_phase(), "clock_s": None if clock is None else round(clock, 3),
                 "race_t_s": round(w.race_t(), 3), "you": mine, "robot": w.body_state(me),
                 "events": self.events_for(me), "results": self.results_for(me)}
@@ -322,7 +329,7 @@ class AthleticsMatch(MatchBase):
         out = []
         for i, res in enumerate(self.w.results):
             order = self.w.race_order(res)
-            out.append({"race": i + 1, "round": ROUNDS[i],
+            out.append({"race": i + 1, "round": self.rounds[i],
                         "places": [self.who(me, s) for s in order],
                         **{self.who(me, s): dict(v) for s, v in res.items()}})
         return out
@@ -352,7 +359,7 @@ class AthleticsMatch(MatchBase):
 
     def final_fields(self):
         w = self.w
-        return {"event": self.event, "action_level": self.level, "rounds": list(ROUNDS[:len(w.results)]),
+        return {"event": self.event, "action_level": self.level, "rounds": list(self.rounds[:len(w.results)]),
                 "results": w.results, "lane_plan": w.lane_plan,
                 "race_wins": w.race_wins() if len(self.sides) == 2 else None,
                 "best_time": {s: self.best_time(s) for s in self.sides},
@@ -419,7 +426,7 @@ class Athletics:
         out = {
             "event": m.event, "event_title": ev["title"], "distance_m": ev["distance"],
             "hurdles_m": ev["hurdles"], "hurdle_height_m": T.HURDLE_H, "race_time_limit_s": ev["limit_s"],
-            "races": list(ROUNDS), "your_lanes": [p[me] for p in m.w.lane_plan],
+            "races": list(m.rounds), "your_lanes": [p[me] for p in m.w.lane_plan],
             "opponent": "another player in the next lane" if len(m.sides) == 2 else None,
             "robot": {"name": "Unitree G1 (29 DOF)", "library": f"bodies/unitree_g1 revision {T.BODY.revision}",
                       "mass_kg": round(LIM["mass"], 2), "height_m": BD["body"]["height_m"],
