@@ -32,11 +32,11 @@ import sportlib  # noqa: E402
 KEYS = ("state_sha", "scores", "winner", "k")
 
 
-def docker(img, sim, case, cmd, name):
+def docker(sport, sim, case, cmd, name):
     return subprocess.run(["docker", "run", "--rm", "--name", name, "--network", "none", "-v", f"{sim}:/srv:ro",
                            "-v", f"{case}:/ep", "-w", "/srv", "-e", "MUJOCO_GL=osmesa", "-e", "PYOPENGL_PLATFORM=osmesa",
-                           "--user", f"{os.getuid()}:{os.getgid()}", img, "sh", "-c", cmd],
-                          capture_output=True, text=True, timeout=1800)
+                           "--user", f"{os.getuid()}:{os.getgid()}", sportlib.image(sport), "sh", "-c", cmd],
+                          capture_output=True, text=True, timeout=sportlib.stage_timeout(sport))
 
 
 def replay_case(sport, sim, src: Path, work: Path) -> dict:
@@ -49,7 +49,7 @@ def replay_case(sport, sim, src: Path, work: Path) -> dict:
         with gzip.open(src / "episode.jsonl.gz", "rb") as f:
             (case / "episode.jsonl").write_bytes(f.read())
     want = json.loads((src / "expected.json").read_text())["expect"]
-    r = docker(sportlib.image(sport), sim, case, "python3 -m core.episode /srv/sport/plugin.py /ep",
+    r = docker(sport, sim, case, "python3 -m core.episode /srv/sport/plugin.py /ep",
                f"golden-{sport}-{src.name}-{os.getpid()}")
     if r.returncode != 0:
         return {"case": src.name, "ok": False, "error": (r.stderr or r.stdout)[-600:]}
@@ -82,12 +82,12 @@ def replay(sport: str, external: str | None = None) -> list[dict]:
 
 def record(sport, case, fmt, seed, first, level, players):
     """Record a golden case with built-in players in-process (core/local.py), then replay it once to fix expected."""
-    d = sportlib.decl(sport)
-    seats = d["formats"][fmt]["seats"]
+    f = sportlib.decl(sport)["formats"][fmt]
+    seats = f["seats"]
     names = dict(zip(seats, (players.split(",") if players else ["reference"] * len(seats))))
     dst = sportlib.SPORTS / sport / "golden" / case
     dst.mkdir(parents=True, exist_ok=True)
-    cfg = dict(sport=sport, format=fmt, seats=seats, seed=seed, first=first, action_level=level)
+    cfg = dict(sport=sport, format=fmt, seats=seats, seed=seed, first=first, action_level=level, sides=f.get("sides"))
     code = ("import json, sys\nsys.path.insert(0, '/srv')\nfrom core.episode import load_plugin\n"
             "from core.sport import MatchConfig\nfrom core import local\nP = '/srv/sport/plugin.py'\n"
             f"S = load_plugin(P)\ncfg = MatchConfig.from_json({cfg!r})\n"
@@ -98,12 +98,12 @@ def record(sport, case, fmt, seed, first, level, players):
         work = Path(tmp) / "rec"
         work.mkdir()
         (work / "record.py").write_text(code)
-        r = docker(sportlib.image(sport), sim, work, "python3 /ep/record.py", f"golden-rec-{sport}-{os.getpid()}")
+        r = docker(sport, sim, work, "python3 /ep/record.py", f"golden-rec-{sport}-{os.getpid()}")
         if r.returncode != 0:
             raise SystemExit(r.stderr[-2000:])
         live = json.loads(r.stdout.strip().splitlines()[-1])
         shutil.copy2(work / "episode.jsonl", dst / "episode.jsonl")
-        r = docker(sportlib.image(sport), sim, work, "python3 -m core.episode /srv/sport/plugin.py /ep",
+        r = docker(sport, sim, work, "python3 -m core.episode /srv/sport/plugin.py /ep",
                    f"golden-rep-{sport}-{os.getpid()}")
         got = json.loads((work / "replay_check.json").read_text())
     if got["state_sha"] != live["digest"] or got["scores"] != live["scores"] or got["winner"] != live["winner"]:

@@ -32,6 +32,8 @@ Optional declarations (absent = nothing changes in the written task):
                                   and task.toml / README name the body as the robot
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
+  [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
+           video_timeout_s        spectator video (default 300 s); the verifier's collect waits for both
   [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
                                   instead of `game act JSON` and the shortcuts (the commands the `game` MCP tool takes)
   [modes.high] / [modes.low]      the two modes (skilleval/README.md): a high task's prompt names the skill API; a low
@@ -201,7 +203,7 @@ def instruction(d, t, tid) -> str:
                     f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
                     f"{ri}.\n\n" if ri else "")
     wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
-                if direct and proto == "realtime" else
+                if proto == "realtime" else
                 '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
     return f"""# {d['sport']['title']}: {'direct' if direct else 'program'} play ({fmt})
 
@@ -230,7 +232,7 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 | `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |
 
 {reply_images}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
-action in flight.
+action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
 
 ## Rules
 {rules_text(d, fmt)}
@@ -334,7 +336,7 @@ Deviations from the rulebook:
 {devs}
 
 ## Difficulty
-Set at run time: the seed (`RO_SEED`; it places the world and draws the execution scatter){' and the first player (`FIRST_PLAYER`; play both orders)' if not solo_seat(d, t['format']) else ''}.
+Set at run time: the seed (`RO_SEED`; it draws the match's random conditions){' and the first player (`FIRST_PLAYER`; play both orders)' if not solo_seat(d, t['format']) else ''}.
 
 ## Reference solution
 `solution/solve.sh` runs the sport's reference player (`solution/{d.get('players', {}).get('module', 'builtin_players')}.py`) through the core's client
@@ -350,13 +352,15 @@ fields (`success`, `valid_trial`, `deterministic`, `<seat>_won`, ...) and the sp
 # ------------------------------------------------------------------------------------------------ files
 def sim_env(d, t) -> dict:
     """The sim service's environment of a task (compose values; ${VAR:-default} = chosen at run time)."""
-    seats = d["formats"][t["format"]]["seats"]
+    seats, sides = d["formats"][t["format"]]["seats"], d["formats"][t["format"]].get("sides")
     single = len(seats) == 1
     hosts = "A=player" if single else ",".join(f"{s}=seat_{s.lower()}" for s in seats)
     seed = "${RCB_SEED:-1}" if single else "${DUEL_SEED:-1}"
+    replay, video = sportlib.post_match_timeouts(d)
     env = {"RCB_DATA": "/data", "MUJOCO_GL": "osmesa", "PYOPENGL_PLATFORM": "osmesa", "OPENBLAS_NUM_THREADS": "1",
            "OMP_NUM_THREADS": "1", "RO_PLUGIN": "/srv/sport/plugin.py", "RO_SPORT": d["sport"]["name"],
            "RO_FORMAT": t["format"], "RO_SEATS": ",".join(seats), "RO_SEED": seed,
+           **({"RO_SIDES": ",".join(f"{s}={x}" for s, x in sides.items())} if sides else {}),
            **({"RO_TEAM_CHANNEL": "${RO_TEAM_CHANNEL:-on}"} if d.get("team_channel") else {}),
            "RO_FIRST": "${FIRST_PLAYER:-A}", "RO_LEVEL": "${RCB_LEVEL:-}",
            **({"RO_SLOWDOWN": "${RCB_SLOWDOWN:-" + str(t.get("slowdown", d.get("timing", {}).get("slowdown", 20))) + "}"}
@@ -368,7 +372,8 @@ def sim_env(d, t) -> dict:
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
-           "RCB_VIDEO_TIMEOUT_S": "300", "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
+           "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
+           "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
               if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
     creds = credentials()
@@ -452,10 +457,12 @@ def task_toml(d, t, tid) -> str:
         f'\n[[seats]]\nname = "{s}"\nservice = "{"player" if single else "seat_" + s.lower()}"\n'
         f'agent_kwargs = {{ think_proxy_url = "http://sim:{port + i}/v1" }}\n'
         f'setup_networks = ["{"egress" if single else "egress_" + s.lower()}"]\n' for i, s in enumerate(seats))
+    replay, video = sportlib.post_match_timeouts(d)  # the collect waits for the sim (90 x 2 s), the replay, the video
     collect = ("for i in $(seq 1 90); do [ -f /data/server.pid ] && break; sleep 2; done; kill -USR1 $(cat "
-               "/data/server.pid); for i in $(seq 1 600); do grep -q '\\\"graded_ready\\\": true' /data/final.json "
-               "2>/dev/null && break; sleep 1; done; [ x$RCB_RENDER_VIDEO = x1 ] && for i in $(seq 1 240); do [ -f "
-               "/data/video.json ] && break; sleep 1; done; cat /data/final.json | head -c 2000")
+               f"/data/server.pid); for i in $(seq 1 {replay}); do grep -q '\\\"graded_ready\\\": true' "
+               "/data/final.json 2>/dev/null && break; sleep 1; done; [ x$RCB_RENDER_VIDEO = x1 ] && for i in "
+               f"$(seq 1 {video}); do [ -f /data/video.json ] && break; sleep 1; done; cat /data/final.json "
+               "| head -c 2000")
     desc = (f"{d['sport']['title']}, {'DIRECT (NO-CODE) PLAY' if is_direct(t) else 'PROGRAM PLAY'}, {t['format']}, action level {t.get('action_level', 'high')} "
             f"({PROTOCOLS[d['sport']['protocol']]}): {d['sport']['summary']}. Generated from sports/"
             f"{d['sport']['name']}/sport.toml by tools/generate.py on the v0.2 core.")
@@ -495,7 +502,7 @@ network_mode = "no-network"
 [[verifier.collect]]
 service = "sim"
 command = "{collect}"
-timeout_sec = 700
+timeout_sec = {180 + replay + video}
 
 [agent]
 timeout_sec = {agent_timeout(t)}.0
