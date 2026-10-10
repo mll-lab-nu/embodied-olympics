@@ -39,8 +39,8 @@ done
 for p in $pids; do wait $p; done
 [ -n "$SEATS_ORACLE" ] || sleep ${NOP_WAIT_S:-5}
 kill -USR1 $(cat /data/server.pid)
-for i in $(seq 1 900); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
-[ "$RCB_RENDER_VIDEO" = 1 ] && for i in $(seq 1 300); do [ -f /data/video.json ] && break; sleep 1; done
+for i in $(seq 1 $RO_REPLAY_TIMEOUT_S); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
+[ "$RCB_RENDER_VIDEO" = 1 ] && for i in $(seq 1 $RCB_VIDEO_TIMEOUT_S); do [ -f /data/video.json ] && break; sleep 1; done
 kill $LP 2>/dev/null; sleep 1
 mkdir -p /data/verifier
 cd /tests && RCB_DATA=/data RCB_LOG=/data/verifier python3 /tests/grade.py > /data/grade.log 2>&1
@@ -69,9 +69,11 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     sport, t = task_entry(task)
     d = sportlib.decl(sport)
     # a long realtime match (e.g. x20 foosball, ~4200 s) needs more than the default: sport.toml [check]
-    # live_player_timeout_s, else $PLAYER_TIMEOUT_S, else 3000; the container gets 15 minutes more
+    # live_player_timeout_s, else $PLAYER_TIMEOUT_S, else 3000; the container also gets the inner script's other waits:
+    # the sim's start (120 s), the replay and the video (the sim's limits, sportlib.post_match_timeouts)
     player_timeout = float((d.get("check") or {}).get("live_player_timeout_s") or os.environ.get("PLAYER_TIMEOUT_S") or 3000)
-    timeout = timeout or player_timeout + 900
+    replay, video = sportlib.post_match_timeouts(d)
+    timeout = timeout or player_timeout + 120 + replay + video
     seats = d["formats"][t["format"]]["seats"]
     if len(players) != len(seats):
         raise SystemExit(f"{len(seats)} seat(s): give one player per seat")

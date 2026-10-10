@@ -14,8 +14,8 @@ A sport writes one SkillContract per skill (its [modes.high] contract module exp
         must_be_zero=("refused",))
 
 Field kinds (the core's schema format, so that the high level's act schema can BE the contract's request schema):
-number (min, max) and vector (len, min, max for every component); contract-only keys the core ignores: `box`
-(per-component [[lo, hi], ...]), `nonzero` (a direction), `max_norm`.
+number (min, max), vector (len, min, max for every component) and enum (values: the value is one of them);
+contract-only keys the core ignores: `box` (per-component [[lo, hi], ...]), `nonzero` (a direction), `max_norm`.
 
 A measurement (the sport's evaluator hook measures one request) is a dict of numbers: the tolerance metrics, the
 counters of must_be_zero, `measured` (False: nothing to measure, e.g. no command) and anything else to report.
@@ -187,4 +187,8 @@ def _field_problem(name: str, f: dict, v) -> str | None:
         if _num(f.get("max_norm")) and norm > f["max_norm"]:
             return f"|{name}| must be at most {f['max_norm']}"
         return None
-    return f"{name}: field type {t!r} is not supported by a skill contract (number, vector)"
+    if t == "enum":
+        if v not in f.get("values", []):
+            return f"{name} must be one of {f.get('values', [])}"
+        return None
+    return f"{name}: field type {t!r} is not supported by a skill contract (number, vector, enum)"
