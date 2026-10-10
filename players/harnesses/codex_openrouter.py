@@ -59,12 +59,11 @@ class CodexOpenRouter(Codex):
 
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="openrouter")
 
-    def __init__(self, *args, think_proxy_url: str | None = None, direct_native: bool | str = False, **kwargs):
+    def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
-        # default: RCB_THINK_PROXY_URL.
-        # direct_native: direct (no-code) play, harbor_agents/direct_native.py: no shell, the `game` MCP tool
+        # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
+        # archive/direct-play.)
         self._think_proxy_url = think_proxy_url
-        self._direct_native = str(direct_native).lower() in ("1", "true", "yes")
         kwargs["web_search"] = "disabled"         # anti-cheat: no provider-run web search in any mode
         super().__init__(*args, **kwargs)
 
@@ -99,12 +98,6 @@ class CodexOpenRouter(Codex):
         """Register OpenRouter explicitly so Codex stays on HTTPS Responses."""
         config = super()._build_effective_config()
         config.pop("openai_base_url", None)
-        if getattr(self, "_direct_native", False):
-            from players.harnesses import direct_native as DN
-            config.setdefault("features", {}).update(DN.CODEX_FEATURES)
-            mcp = config.setdefault("mcp_servers", {})
-            mcp[DN.GAME_MCP["name"]] = {"command": DN.GAME_MCP["command"], "args": list(DN.GAME_MCP["args"]),
-                                        "default_tools_approval_mode": "approve"}
         config["model_provider"] = "openrouter"
         config["web_search"] = "disabled"
 

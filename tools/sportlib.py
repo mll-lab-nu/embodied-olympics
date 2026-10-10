@@ -6,8 +6,7 @@ what the golden replay and the checks run:
   <sim>/renderers/     the renderer plugins (the players' images), without renderers/presentation (spectators only)
   <sim>/metering/      think_proxy.py of players/metering (byte-identical; the core's launcher runs one per seat)
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
-  <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
-                       simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
+  <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/, presentation/ and README.md
   <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (skilleval/README.md): the two-mode library
                        (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
@@ -40,7 +39,6 @@ SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation"}   # presentation/: spectator renders only
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
-WRAPPER_FILES = ("plugin.py", "grade.py", "sport.toml")
 
 
 def names() -> list[str]:
@@ -132,18 +130,9 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     shutil.copy2(REPO / "scripts" / "olympiad" / "broadcast" / "broadcast_log.py", out / "spectator" / "broadcast_log.py")
     d, src = decl(sport), SPORTS / sport
     dst = out / "sport"
-    if d["sport"].get("status") == "wrapper":
-        legacy = REPO / d["legacy"]["sim"]
-        drop = re.compile(d["legacy"].get("drop", "^$"))
-        shutil.copytree(legacy, dst, ignore=lambda dirpath, items: [
-            x for x in items if x == "__pycache__" or (Path(dirpath) == legacy and drop.match(x))])
-        for f in WRAPPER_FILES:
-            if (src / f).exists():
-                shutil.copy2(src / f, dst / f)
-    else:
-        shutil.copytree(src, dst, ignore=lambda dirpath, items: [
-            x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
-            or (Path(dirpath) == src and x in NOT_IN_SIM)])
+    shutil.copytree(src, dst, ignore=lambda dirpath, items: [
+        x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
+        or (Path(dirpath) == src and x in NOT_IN_SIM)])
     if two_modes(d):
         shutil.copytree(REPO / "skilleval", out / "skilleval", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
         hc = hidden_cases(d)
