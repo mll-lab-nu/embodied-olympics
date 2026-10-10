@@ -151,5 +151,5 @@ digest = "sha256:969481a5e96f29820e51a75619a964d5d5a7fc934221afc8fb00823e0047548
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-team-program-standard"
-digest = "sha256:924a20d6dfc2f4a4e2915b44bc27995c98011885d2ca4712c5cc6971b5b94418"
+digest = "sha256:4e4c31710f360d43c54af6a206e452dfead522b60f7e550e4a58de58ff70fc6e"
 

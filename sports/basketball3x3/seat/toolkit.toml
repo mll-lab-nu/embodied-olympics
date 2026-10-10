@@ -8,7 +8,7 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "1.0.0"
+version = "1.0.1"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
 sport = "basketball3x3"
 level = "low"
 configuration = "unitree_g1@g1-2 (no attachment) + arbiter, FALCON on the legs and the waist; the hands: a massless Dex3-1-sized collision box per hand (sport.toml D18)"
@@ -98,5 +98,8 @@ modules = ["lowlevel/evaluator.py", "lowlevel/reference/throw.py"]
 develop = "throw(speed, elevation_deg, azimuth_deg): the robot releases the ball it holds with this velocity (speed, elevation above the horizontal, azimuth relative to its heading at the call) within 2.5 s, standing, without falling, the ball not slipping; and, for the match, whatever else the player needs (catching, dribbling, moving with the ball, defending) from the same interface"
 
 [boundary]
-baseline = "lowlevel/boundary"        # the IK carries the ball to where the release would be and opens the hand: no swing
-threshold = 0.05                      # its API-test success rate must stay at or below this (rule 5)
+# The platform's own check of this task, NOT a limit on your throw: the simplest use of these tools without developing
+# a skill (our baseline, not in your seat) must succeed on at most `threshold` of the API test's hidden requests, so
+# that the API test measures the skill you develop. Your throw should succeed on as many requests as it can.
+baseline = "lowlevel/boundary"        # our baseline: the IK carries the ball to where the release would be and opens the hand, no swing
+threshold = 0.05                      # the BASELINE's API-test success rate must stay at or below this (rule 5); yours has no ceiling
