@@ -13,10 +13,10 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   3 servo         the servo reaches targets: random joint targets inside the ranges, given as a step (the setpoint
                   generator plans the way), are reached within 0.01 rad; a planar base reaches its goal within 1 cm;
                   a legged robot walks at the real walking command limits without falling
-  3b walkers      a legged robot's optional walking policies (body.walkers after the default; the G1's FALCON): the
-                  port reproduces the reference outputs stored with its weights, the robot stands still for 10 s,
-                  walks at the real command limits without falling and along the command (at least 40 % of the
-                  limit on the requested axis), and replays bit-identically; the same under the arbiter
+  3b walkers      a legged robot's optional walking policies (body.walkers after the default; the G1's FALCON and
+                  AGILE), each: the port reproduces the reference outputs stored with its weights, the robot stands
+                  still for 10 s, walks at the real command limits without falling and along the command (at least
+                  40 % of the limit on the requested axis), and replays bit-identically; the same under the arbiter
                   (bodies/control/arbiter.py), plus a fast two-arm swing plan while walking and the legs planned and
                   handed back to the walker without falling
   4 limits        enforced: under aggressive references (steps across the range, the base driven back and forth)

@@ -5,7 +5,7 @@ from the body: its LEGS, TORSO and ARM); the kick skill only where the body has 
 
     from bodies.control.arbiter import Arbiter
     arb = Arbiter(rig)              # rig: a floating-base legged rig (body.rig(model, prefix, hand=None); the G1's
-                                    # walker="falcon" too, see FALCON below)
+                                    # walker="falcon" / "agile" too, see FALCON and AGILE below)
     arb.reset(d)                    # after placing the robot: legs to the walking policy, waist and arms held
     arb.walk(d, (vx, vy, wz))       # the walking policy tool (the rig's policy): a velocity command; if the legs are
                                     # not the policy's, a handover starts (stand, confirm stable, re-initialise)
@@ -40,6 +40,11 @@ owners, plans and handovers. As on the rig, FALCON reads all 29 joints and this 
 the legs, its wrist residual (falcon.py wrist_torque: at most 0.05 rad x the wrists' kp) is added to the wrists'
 torque, held or planned, as on the rig (without it the standing robot slides 6.4 m in 10 s). A handover blends to its
 stance and re-initialises it (observation history, last action, heading target).
+
+AGILE (the G1's other optional walking policy, rig(..., walker="agile"), bodies/unitree_g1/agile.py): the same code
+path as FALCON (it reads all 29 joints' measured state; it ignores the arm and waist targets), on its own gains
+([walk.agile]), with no residual: it has no arm output (standing 60 s with the arms held: 4.5 cm drift, almost all in
+the first 5 s). A handover blends to its stance and re-initialises it (term histories, last action).
 
 Parameters (user decisions 2026-10-08, D3 / D4; body.toml [lowlevel]): one plan per 20 ms, rows held for their 10 ms
 step (zero-order hold), at most 300 rows, gain caps (estimates); the kick skill hands the legs back without a blend,
@@ -119,8 +124,10 @@ class Arbiter:
         self.H = H
         self.stand_kp = np.array(H["stand_kp"] * 2, float)
         self.stand_kd = np.array(H["stand_kd"] * 2, float)
-        self.falcon = getattr(rig, "walker", "unitree") == "falcon"    # the G1's optional FALCON (falcon.py)
-        self.walk_kp, self.walk_kd = rig.lkp, rig.lkd       # the walking policy's PD ([walk] / [walk.falcon])
+        walker = getattr(rig, "walker", "unitree")      # the G1's optional FALCON / AGILE (falcon.py, agile.py)
+        self.whole_body = walker != "unitree"           # the walker reads all the joints (and the arm / waist targets)
+        self.residual = walker == "falcon"              # FALCON's wrist residual (AGILE has none)
+        self.walk_kp, self.walk_kd = rig.lkp, rig.lkd       # the walking policy's PD ([walk], [walk.falcon], ...)
         self.cmd_max = np.array(L["walk"]["command_max"], float)
         self.cmd_step = np.array(L["walk"]["command_accel"], float) * self.dt
         C = D["controller"]
@@ -425,7 +432,8 @@ class Arbiter:
         self.cmd = self.cmd + np.clip(req - self.cmd, -self.cmd_step, self.cmd_step)
         if self.k_walk % 2 == 0:
             j, v = rig.fqadr, rig.fvadr
-            if self.falcon:                     # all 29 joints, this step's arm targets and waist yaw (falcon.py)
+            if self.whole_body:                 # all 29 joints, this step's arm targets and waist yaw (falcon.py;
+                                                # agile.py reads the joints only)
                 G = self.GROUPS
                 t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
                                     self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])[:12]
@@ -483,7 +491,7 @@ class Arbiter:
             self.qd_des[L] = 0.0
             self.kp[L], self.kd[L] = self.stand_kp, self.stand_kd
             self.ff[L] = self._support_ff(d)
-        if self.falcon:                         # FALCON's wrist residual while it has the legs, as on the rig
+        if self.residual:                       # FALCON's wrist residual while it has the legs, as on the rig
             A = self.GROUPS["arms"]
             self.wrist_ff[A] = self.rig.policy.wrist_torque(self.kp[A]) if self.owner["legs"] == "walk" else 0.0
         self.owner_log.append((CODE[self.owner["legs"]], CODE[self.owner["waist"]], CODE[self.owner["arms"]]))

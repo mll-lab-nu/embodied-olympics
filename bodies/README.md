@@ -19,7 +19,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON 行走策略（`falcon.py`，MIT，见 §5 第 6 条）和踢球 `kick.py` |
+| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
@@ -145,8 +145,11 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
 
 6. G1 的行走策略可以换：默认是 Unitree 的策略（只管腿）；可选 **FALCON**（LeCAR-Lab，MIT，arXiv:2505.06776：在
    IsaacGym 里用整台 29 自由度 G1 训练，训练时手臂在做动作、手上受外力；`falcon.py`，权重 `policy/falcon_g1_29dof.npz`，
-   来源、增益和参数在 `body.toml [walk.falcon]`）。运动自己选：`rig = B.rig(model, "A_", hand="paddle", walker="falcon")`。
-   `u`、`begin_step` / `apply` / `check` / `kick` 不变，所有力矩照样过伺服的输出级（电机曲线、力矩上限）。不同的地方：
+   来源、增益和参数在 `body.toml [walk.falcon]`）或 **AGILE**（NVIDIA WBC-AGILE，Apache-2.0，arXiv:2603.20147：在 Isaac
+   Lab 里训练，只管腿，训练时站着的机器人手臂和腰 yaw 随机动；`agile.py`，权重 `policy/agile_g1_velocity_height.npz`，
+   来源、增益和参数在 `body.toml [walk.agile]`）。运动自己选：`rig = B.rig(model, "A_", hand="paddle", walker="falcon")`
+   （或 `walker="agile"`）。`u`、`begin_step` / `apply` / `check` / `kick` 不变，所有力矩照样过伺服的输出级（电机曲线、
+   力矩上限）。FALCON 不同的地方：
    - 腿用 FALCON 的 PD 增益；腰和手臂仍归运动（`u`），FALCON 把手臂目标和腰的 yaw 当作指令（训练里腰的 roll / pitch
      指令恒为 0，这里也给 0）；两只手腕的 PD 目标叠加 FALCON 的平衡残差（最多 0.05 rad，每 20 ms 更新，不经过设定点
      生成器；没有它，站着的机器人几秒内就滑走）。
@@ -155,9 +158,22 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
    - 仲裁器（`control/arbiter.py`）也支持：`Arbiter(B.rig(..., walker="falcon"))`，腿归 FALCON（`walk`），腰和手臂照常
      `plan` / hold，FALCON 看当步的手臂目标和腰的 yaw；手腕残差照样叠加（计划中的手腕也加）；交还腿时渐变到 FALCON 的
      站姿并重置它的观测历史。
-   - 一致性测试 3b 检查它：输出与 ONNX 一致、站稳、按指令行走、确定性；在仲裁器下再查站稳、按指令行走、边走边快速挥
-     两臂、腿计划后交还、确定性。
-   改用 FALCON 的运动在自己的 PR 里重录金标准。
+   - AGILE：腿用它的 PD 增益（与 FALCON 相同）；腰和手臂仍归运动（`u`），AGILE 只读 29 个关节的实测位置和速度，不看
+     手臂目标，也没有残差（不需要：站 60 s 漂 4.5 cm，几乎都在前 5 s）；指令先截到摇杆上限，再截到训练范围（vx −0.5…1.5、
+     vy ±0.5、偏航 ±1 rad/s），范数低于 0.1 算 0，高度指令 0.72 m（训练的行走高度）；重置后第一帧填满观测历史（同训练）。
+     训练里走路时手臂和腰都在零位，所以带着别的手臂姿势（包括库的 rest 姿势）走路已在训练之外（实测照样走得稳）。
+     仲裁器里走和 FALCON 同一条代码路径。
+   - 一致性测试 3b 对每个可选策略各查一遍：输出与 ONNX 一致、站稳、按指令行走、确定性；在仲裁器下再查站稳、按指令行走、
+     边走边快速挥两臂、腿计划后交还、确定性。
+   - 两者比较（仲裁器下，G1 不带手；括号里是左手拿 0.5 kg 的棍、手臂在持杆姿势）：站 60 s 漂移 FALCON 2.2 cm（27 cm，
+     偏航 1.7 rad）、AGILE 4.5 cm（3.8 cm）；vx 0.8 → 0.77（0.79，同时侧移 0.08 m/s、偏航 0.22 rad/s）对 0.79（0.81）；
+     vy ±0.3 → 0.23 / −0.25（0.15 / −0.34）对 ±0.31（0.31 / −0.27）；偏航 ±1 → 1.00 / −0.94（0.60 / −1.01）对 ±0.97
+     （0.95 / −0.96）；快速挥两臂（两肩 ±1.4 rad，0.25 s）后保持，之后 3 s 漂移最多 0.02（0.42）对 0.01（0.006）m/s；
+     手臂在整个关节范围内按速度上限乱挥（站 20 次 + 走 20 次）摔倒 8/40（15/40）对 0/40（2/40）。AGILE 的弱点：原地
+     转向低于约 0.7 rad/s 基本转不动（0.35 rad/s 时第一秒后只剩 0.03–0.05 rad/s；边走边转时 0.2 m/s 以上正常），站立
+     时骨盆 0.67–0.70 m，比 FALCON（0.74 m）低约 5 cm（Unitree 的策略 0.78 m）。默认仍是 Unitree 的策略，main 上的
+     行为不变。
+   改用 FALCON / AGILE 的运动在自己的 PR 里重录金标准。
 
 ## 6. 怎么加一个机器人（准入）
 

@@ -11,7 +11,7 @@ model = "model.xml"                    # tools/make_model.py from the Menagerie 
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
 # user decision D1 2026-10-08): mount(..., lod="25k") draws the players' images with the real robot's appearance
-license = "BSD-3-Clause (LICENSE: MuJoCo Menagerie unitree_g1, derived from Unitree's g1_description; policy/LICENSE.unitree_rl_gym: the walking policy); MIT (policy/LICENSE.falcon: the optional FALCON walking policy)"
+license = "BSD-3-Clause (LICENSE: MuJoCo Menagerie unitree_g1, derived from Unitree's g1_description; policy/LICENSE.unitree_rl_gym: the walking policy); MIT (policy/LICENSE.falcon: the optional FALCON walking policy); Apache-2.0 (policy/LICENSE.agile: the optional AGILE walking policy)"
 mass_kg = 33.3                         # the model (datasheet "about 35 kg" with battery)
 height_m = 1.32                        # standing (datasheet 1,320 mm)
 kind = "legged"                        # the base is not a joint: it moves by walking (the policy) or kicking
@@ -69,6 +69,22 @@ turn_min_rad_s = 0.2                   # ours: with no speed, a smaller yaw rate
 heading_gain = 0.5                     # training: yaw rate = 0.5 (heading target - heading), clipped (S8 env code)
 heading_error_max_rad = 1.0            # ours: the heading target stays this close to the heading
 wrist_residual_max_rad = 0.05          # ours: the arm actor's residual, added to the wrists' targets only, clipped
+# AGILE (S9; Apache-2.0, policy/LICENSE.agile): another optional walking policy, a sport opts in with
+# rig(..., walker="agile") (agile.py). NVIDIA's velocity-height policy, trained in Isaac Lab on the 29-DOF G1 (legs
+# only; the arms and the waist yaw moved at random while it stood, held at 0 while it walked). The weights and
+# constants of the released LEAPP bundle's ONNX graph (onnx_sha256), unchanged, with the bundle's joint order and a
+# parity fixture (tools/export_agile.py).
+[walk.agile]
+weights = "policy/agile_g1_velocity_height.npz"
+onnx_sha256 = "f9a8dfcb8cb8bb2816b92cf893650c53dea30bb041f4919a85f1cf73acbb29fc"
+rate_hz = 50                           # the bundle's pipeline frequency (S9)
+history = 5                            # frames of each observation term, kept by the graph (agile.py)
+kp = [100, 100, 100, 200, 20, 20, 100, 100, 100, 200, 20, 20]    # the legs' PD: the graph's gain outputs (S9; the
+kd = [2.5, 2.5, 2.5, 5.0, 0.2, 0.1, 2.5, 2.5, 2.5, 5.0, 0.2, 0.1] # export checks them); waist, arms: [controller]
+base_height_m = 0.72                   # the height command: training's walking height (DEFAULT_PELVIS_HEIGHT, S9)
+command_min = [-0.5, -0.5, -1.0]       # the training range (vx, vy, wz; S9); [limits.walk] clips the command first
+command_max = [1.5, 0.5, 1.0]
+command_min_norm = 0.1                 # training: a command (vx, vy, wz) of norm below 0.1 is 0 (S9 min_vel_norm)
 
 [limits.walk]                          # the walking command u[0:3] (bodies/servo.py WalkCommand): vx, vy, wz
 command_max = [0.8, 0.5, 1.57]         # what Unitree's own deployment accepts from the joystick (audit G8, approved)
@@ -192,3 +208,4 @@ S5 = "Unitree unitree_rl_gym (BSD-3-Clause), deploy/pre_train/g1/motion.pt, depl
 S6 = "Unitree unitree_rl_lab, source/unitree_rl_lab/unitree_rl_lab/assets/robots/unitree_actuators.py (UnitreeActuator torque-speed curves) and unitree.py (UNITREE_G1_29DOF_CFG joint-to-motor assignment), commit 4960b84732b0c2ec593dccbfe963fda1bcd7b1e3"
 S7 = "Unitree unitree_sdk2 (BSD-3-Clause), commit 63096d0: LowCmd (q, dq, kp, kd, tau per motor) is sent to the motors unchanged: no joint position, velocity or acceleration limiting in the SDK, https://github.com/unitreerobotics/unitree_sdk2"
 S8 = "LeCAR-Lab FALCON (MIT, Copyright (c) 2025 Yuanhang Zhang), commit a967a6d8494f57777cf8d266a644ac8e45833301: sim2real/models/falcon/g1_29dof.onnx (the policy), sim2real/config/g1/g1_29dof_falcon.yaml (gains, default angles, scales, base height), humanoidverse/config/env/decoupled_locomotion_stand_height_waist_wbc_ma_diff_force.yaml and humanoidverse/envs/decoupled_locomotion/decoupled_locomotion_stand_height_waist_wbc_ma.py (command ranges, the 0.2 m/s speed threshold, the heading controller); Y. Zhang et al., FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation, arXiv:2505.06776: https://github.com/LeCAR-Lab/FALCON"
+S9 = "NVIDIA WBC-AGILE (Apache-2.0, Copyright (c) NVIDIA CORPORATION & AFFILIATES), commit 6830cf995714e81c91ce63247e8e016d36e28f14: agile/data/policy/velocity_height_g1/leapp/Velocity-Height-G1-History-v0/ (Velocity-Height-G1-History-v0.onnx: the policy with its observation, history and gains in the graph; .yaml: joint order, quaternion order, 50 Hz, feedback), agile/rl_env/tasks/locomotion_height/g1/velocity_height_env_cfg.py (observation terms, command ranges, 200 Hz physics, random upper-body motion while standing), agile/rl_env/mdp/actions/random_actions.py (the upper body at its default pose while walking), agile/rl_env/mdp/commands/commands_cfg.py (min_vel_norm 0.1), agile/rl_env/assets/robots/unitree_g1.py (DEFAULT_PELVIS_HEIGHT 0.72); H. Zhao et al., AGILE: A Comprehensive Workflow for Humanoid Loco-Manipulation Learning, arXiv:2603.20147: https://github.com/nvidia-isaac/WBC-AGILE"

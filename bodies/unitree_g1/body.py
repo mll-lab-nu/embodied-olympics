@@ -4,7 +4,7 @@ vector u.
     from bodies import load_body
     B = load_body("unitree_g1")
     B.mount(scene_root, prefix="A_", pos=(0, -1.6, -0.76), yaw=pi / 2, hand="paddle")   # into a scene's XML tree
-    rig = B.rig(model, prefix="A_", hand="paddle")      # after compiling (walker="falcon": FALCON walks, falcon.py)
+    rig = B.rig(model, prefix="A_", hand="paddle")      # after compiling (walker="falcon" / "agile": optional policies)
     rig.begin_step(d, u)                                # every 10 ms control step (the policy runs every 20 ms)
     rig.apply(d, u_prev, u, j, u_prev2)                 # every physics substep
     rig.kick(d, foot="right", speed=3.0)                # a kick (kick.py); the walking policy resumes after it
@@ -67,7 +67,8 @@ def quat_z(yaw):
 
 class G1Body:
     kind = "legged"
-    walkers = ("unitree", "falcon")              # rig(..., walker=): Unitree's policy (the default) or FALCON (falcon.py)
+    walkers = ("unitree", "falcon", "agile")     # rig(..., walker=): Unitree's policy (the default), FALCON (falcon.py)
+                                                 # or AGILE (agile.py)
 
     def __init__(self):
         self.decl = _toml(HERE / "body.toml")
@@ -327,6 +328,7 @@ class G1Rig:
         self.kicker = None
         self.k = 0
         self.farms = None
+        self.residual = False                     # FALCON's wrist residual (falcon.py); AGILE has none
         if not self.fixed_base:
             lids = [jid(j) for j in LEGS]
             self.lqadr = np.array([model.jnt_qposadr[i] for i in lids])
@@ -335,13 +337,17 @@ class G1Rig:
             self.ltau = model.actuator_ctrlrange[self.laid, 1].copy()
             fj = next(j for j in range(model.njnt) if model.jnt_bodyid[j] == self.base_body)
             self.fqadr, self.fvadr = int(model.jnt_qposadr[fj]), int(model.jnt_dofadr[fj])
-            if walker == "falcon":                # the optional FALCON policy (falcon.py, body.toml [walk.falcon])
-                from .falcon import Falcon
-                self.policy = Falcon(D)
+            if walker != "unitree":               # the optional FALCON / AGILE policy (falcon.py, agile.py; body.toml
+                if walker == "falcon":            # [walk.falcon], [walk.agile]): they read all 29 joints
+                    from .falcon import Falcon as Policy
+                else:
+                    from .agile import Agile as Policy
+                self.policy = Policy(D)
                 self.lkp, self.lkd = self.policy.kp, self.policy.kd
                 fids = [jid(j) for j in LEGS + TORSO + [f"{s}_{a}_joint" for s in ("left", "right") for a in ARM]]
                 self.fq, self.fv = model.jnt_qposadr[fids], model.jnt_dofadr[fids]
                 self.farms = [upper.index(f"{s}_{a}_joint") for s in ("left", "right") for a in ARM]
+                self.residual = walker == "falcon"
             else:
                 self.policy = WalkPolicy(D)
                 self.lkp, self.lkd = np.array(W["kp"], float), np.array(W["kd"], float)
@@ -420,7 +426,8 @@ class G1Rig:
                 self.k = 0
         if self.mode == "walk" and self.k % 2 == 0:
             j, v = self.fqadr, self.fvadr
-            if self.walker == "falcon":           # all 29 joints, u's arm targets and waist yaw (falcon.py)
+            if self.walker != "unitree":          # all 29 joints, u's arm targets and waist yaw (falcon.py; agile.py
+                                                  # reads the joints only)
                 up = self.joint_targets(u)
                 self.leg_targets = self.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.fq],
                                                     d.qvel[self.fv], self.cmd, up[self.farms], up[0])[:12]
@@ -437,7 +444,7 @@ class G1Rig:
             self.sync(d)
         a, b = np.asarray(u_prev, float), np.asarray(u_next, float)
         extra = None                              # FALCON's balance residual of the wrists, as a target offset
-        if self.farms is not None and self.mode == "walk":
+        if self.residual and self.mode == "walk":
             extra = np.zeros(len(self.kp))
             extra[self.farms] = self.policy.wrist_torque(self.kp[self.farms])
         self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt, extra)
