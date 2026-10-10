@@ -195,6 +195,14 @@ class RealtimeService(Service):
         return self.m.apply(seat, low) or {}
 
     def apply_pending(self):
+        tick = getattr(self.layer, "tick", None)       # a layer's per-step command (the skill in the loop's step(),
+        if tick is not None:                            # skilleval/inloop.py): applied and logged like any other
+            for seat in self.cfg.seats:
+                if self.seats[seat].retired:
+                    continue
+                low = tick(seat, self.m)
+                if low is not None and "rejected" in self.apply_now(seat, low):
+                    self.seats[seat].count("rejected")
         due = [x for x in self.scheduled if x[0] <= self.m.k]
         self.scheduled = [x for x in self.scheduled if x[0] > self.m.k]
         for _, seat, low in due:
