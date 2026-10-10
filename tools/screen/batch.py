@@ -84,6 +84,8 @@ def main(argv=None):
     ap.add_argument("--cpus", type=float, default=2)
     ap.add_argument("--max-load", type=float, default=40.0)
     ap.add_argument("--delay", type=int, default=None)
+    ap.add_argument("--action-level", default=None, help="the action level (default: the hooks' ACTION_LEVEL)")
+    ap.add_argument("--name-prefix", default="screen", help="container names: <prefix>-<sport>-<variant>-L<l>-s<seed>")
     ap.add_argument("--opt", action="append", default=[])
     ap.add_argument("--fresh-sim", action="store_true")
     ap.add_argument("--image", default=None)
@@ -114,12 +116,14 @@ def main(argv=None):
         while todo and len(running) < cap:
             v, lv, s, d = todo.pop(0)
             d.mkdir(parents=True, exist_ok=True)
-            name = f"screen-{a.sport}-{v.replace('_', '')}-L{lv}-s{s}"
+            name = f"{a.name_prefix}-{a.sport}-{v.replace('_', '')}-L{lv}-s{s}"
             args = ["--hooks", "/code/hooks/hooks.py", "--variant", v, "--seed", str(s), "--out", "/out"]
             if lv is not None:
                 args += ["--level", str(lv)]
             if a.delay is not None:
                 args += ["--delay", str(a.delay)]
+            if a.action_level:
+                args += ["--action-level", a.action_level]
             for o in a.opt:
                 args += ["--opt", o]
             cmd = ["docker", "run", "--rm", "--name", name, "--cpus", str(a.cpus), "--network", "none",
