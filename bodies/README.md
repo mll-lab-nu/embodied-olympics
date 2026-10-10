@@ -24,6 +24,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
+| `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
 
 每个有模型的机器人目录：`body.toml`（自由度、限位及来源、伺服增益、静止姿态、挂载点）、`body.py`（`mount` 装进场景、
@@ -67,6 +68,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 | Unitree H1-2（h1-2） | 同 G1 | **[0.8, 0.5, 1.57]** | **电机扭矩-转速曲线（估）**：Unitree 没有公开 H1-2 的电机分配，按 G1 公开曲线的形状估计（X2 = URDF 速度 / 0.9，X1 = 0.6 X2，Y = URDF 力矩），所有 27 个关节 |
 | Marvin Pro（mp-2） | 180°/s；**加速度 450 / 900 °/s²（SDK，已执行）**；加加速度 50 ×（估）；力矩 URDF | 无底座（任何底座运动被拒绝） | URDF 力矩 |
 | Franka Panda / FR3 | 厂商全套（速度、加速度、加加速度、力矩、力矩变化率） | — | 击剑的伺服 |
+| ABB IRB 1100 + 龙门（abb-1） | 速度 ABB（460/360/280/560/420/750 °/s）；**加速度：轴 1–3 由 ABB 的 0 类停止数据推算（30.9 / 20.3 / 22.2 rad/s²），轴 4–6 估计**；加加速度 50 ×（估）；力矩 DeepMind 仿真的值 | **龙门逐轴**：2 m/s（DeepMind），8 m/s²、200 m/s³（估，同乒乓 Franka 导轨），驱动力 4102 / 1499 N（DeepMind 仿真） | 力矩 / 驱动力上限 |
 | KUKA iiwa 14（iiwa14-limits-2） | 速度 KUKA；**加速度 = 10 × 速度（Air Hockey Challenge）**；加加速度 50 ×（估）；力矩变化率 NOT PUBLISHED | — | — |
 
 ## 4. 限位与伺服：唯一路径，不能绕过
@@ -110,6 +112,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
   | R1 Pro（r1p-3） | 189 | 胸（torso_link4）× 肩 link2；肩支架 × 同侧 link2 | 肩部壳体：link2 在支架里转，拟合的盒子 / 胶囊在 52–66% 的合法姿态里重叠到 1.9 cm；上臂 link3 起照常碰 |
   | Marvin Pro（mp-3，仅测试） | 121 | 支架（base）× 肩 arm_1 | 支架胸部的盒子盖住两肩，站姿就重叠 0.6 / 1.3 cm，80% 的合法姿态重叠 |
   | Franka Panda（panda-limits-2） | 每个运动的场景 | 无 | 只有自动的（父子、法兰 × 工具、link0 × 基座） |
+  | ABB IRB 1100 + 龙门（abb-1） | 74 | 无（`same_arm` 关） | 手臂连杆 1–6 和拍子对龙门（框架、横梁、滑台）和手臂底座、拍子对手臂；连杆对连杆不查：ABB 的轴范围就是机械设计，近似几何体在肘、腕处比真机粗，会挡住真机能到的姿态 |
 
   RB-Y1 的另一只手（`[rest] other_arm`）肩 roll 0.30 → 0.40：原来上臂的碰撞胶囊在站姿就嵌进胸部 0.4 cm，现在离 1.2 cm。
 - **后果**：物理上挡住（接触参数：MuJoCo 默认的 condim 3、摩擦 1，solref 0.005 1——外壳是硬的，默认 0.02 会让推到力矩上限的

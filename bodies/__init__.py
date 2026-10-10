@@ -27,7 +27,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 # library robots with a model, a rig and a servo (load_body); "status" in each body.toml says what they may be used for
-BODIES = ("wheeled_humanoid", "unitree_g1", "unitree_h1", "galaxea_r1pro", "tianji_marvin_pro")
+BODIES = ("wheeled_humanoid", "unitree_g1", "unitree_h1", "galaxea_r1pro", "tianji_marvin_pro", "abb_irb1100")
 ARMS = ("franka_panda", "franka_fr3", "kuka_iiwa14")          # limits-only entries (bodies/limits.py)
 ROBOTS = BODIES + ARMS
 CONTROLLERS = ("wholebody", "arbiter", "kinematics")            # bodies/control/: optional, a sport imports them
