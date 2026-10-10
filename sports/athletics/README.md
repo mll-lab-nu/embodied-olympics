@@ -136,6 +136,17 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 
 ## Measurements (2026-10-09/10, eai-olympiad:0.1.0, mujoco 3.3.7)
 
+- Low-level built-in `Reference` over HTTP (`tools/live.py`, the generated `-lowlevel` tasks' oracle, slowdown 20,
+  seed 1, 2026-10-10). athletics-6: `100m` six races 6/6 finished, 34.690-34.778 s (success 1); `100m-duel` (oracle on
+  both seats) 2 races, all four robots finished, 34.669-34.738 s (success 1). athletics-5: `100m` 5/6 (34.727-34.814
+  s; race 6 left its lane at 4.9 m), duel 2 races 4/4 (34.702-34.754 s). Every plan accepted (0 rejected); 2 control
+  steps between plans, 3 for 0-4 % of them (more in later races and with other jobs on the machine), each plan
+  computed from the state of its own effect step's start (the wait's reply). The `nop` player: success 0. At 4.0 m/s
+  the live oracle left its lane in 3/3 races (27-30 m), so the low level runs at 3.0. The competition-test timing
+  (`lowlevel/evaluator.py`, seeds 1-4) with the same Reference: 4/4 at 3.0 (34.63-34.73 s), 3.5 (31.17-31.36 s) and
+  4.0 (30.57-30.64 s, athletics-5). In-process (`core/local.py`, seeds 1-3 x six races, 3.0 m/s): 0/18, every race a
+  lane DQ at 4.9-17 m (seed 7: 1/6 finished).
+
 - The `Reference` estimates its lane from the lane lines projected onto the ground (head camera model, torso IMU, the
   fixed 0.35 rad head pitch, the lines' known 1.22 m spacing; the offset tracked from the centred start, the far rows
   when the arms hide the near ones) and steers to the lane centre 1.5 m ahead with the torso's (the camera's) heading,
