@@ -51,11 +51,11 @@ digest = "sha256:281de24246d3d0659400f8a5576f50e5cdaf39fdc0d61832aecea7dfc226f31
 
 [[tasks]]
 name = "robot-coding-bench/darts-501-program-standard"
-digest = "sha256:515683b994a78e04e4fafbc14a81931c64de9097259307a4d2216af5b500bf6d"
+digest = "sha256:8ca39f25ab7c044e8dc79bd84f356e3019c0301914741a4b427a031a32708717"
 
 [[tasks]]
 name = "robot-coding-bench/darts-duel-program-standard"
-digest = "sha256:672618dd1248d0eda6f277a0802a7f80e9e85cc2c39d23ed1244e945f35f2da4"
+digest = "sha256:21b8661bbf87eb4c97dad70dad48020f92e9ec0aa16c903a6bbdf5de915faafa"
 
 [[tasks]]
 name = "robot-coding-bench/golf-putting-program-standard"
@@ -155,5 +155,5 @@ digest = "sha256:140e1966b7e1929e9f01eafb670ce5303f8fcfcb98a5d011ed524cdff62d975
 
 [[tasks]]
 name = "robot-coding-bench/bowling-program-standard"
-digest = "sha256:07ee11717bde7bce0ef7e99587021138fdca6fb2cca4579092d530f579321760"
+digest = "sha256:4fd203135475752b2ec4641cfa369418acc0a006f4120a4e80315446ce7a0799"
 
