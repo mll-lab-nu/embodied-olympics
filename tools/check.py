@@ -24,8 +24,7 @@
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
                the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
 
-Wrappers (sport.toml status = "wrapper", stage-0 shells around a legacy simulator) run stages 1 (wrapper subset) and
-3 only. Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
+Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
 """
 from __future__ import annotations
 
@@ -124,12 +123,11 @@ def contract(sport: str, R: Report):
     except Exception as e:  # noqa: BLE001
         return R.add(S, "sport.toml parses", False, e)
     sp = d.get("sport", {})
-    wrapper = sp.get("status") == "wrapper"
     R.add(S, "[sport] name = directory", sp.get("name") == sport, sp.get("name"))
     for k in ("protocol", "revision", "image", "status"):
         R.add(S, f"[sport] {k}", bool(sp.get(k)), sp.get(k))
     R.add(S, "[sport] protocol", sp.get("protocol") in ("realtime", "turn"), sp.get("protocol"))
-    R.add(S, "[sport] status", sp.get("status") in ("sport", "wrapper"), sp.get("status"))
+    R.add(S, "[sport] status", sp.get("status") == "sport", sp.get("status"))   # "wrapper" (stage-0 legacy shells) retired 2026-10-10
     for f in ("plugin.py", "grade.py"):
         R.add(S, f"file {f}", (src / f).exists())
     shadow = sorted(p.stem for p in src.glob("*.py") if p.stem in FRAMEWORK_NAMES) + \
@@ -141,10 +139,6 @@ def contract(sport: str, R: Report):
     wl = (d.get("observation") or {}).get("fields")
     R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
           f"{len(wl or [])} fields")
-    if wrapper:
-        leg = d.get("legacy", {})
-        R.add(S, "[legacy] sim exists", bool(leg.get("sim")) and (sportlib.REPO / leg["sim"]).is_dir(), leg.get("sim"))
-        return R.ok()
     for k in ("title", "summary", "physics"):
         R.add(S, f"[sport] {k}", bool(sp.get(k)))
     rb = d.get("rulebook", {})
@@ -170,7 +164,7 @@ def contract(sport: str, R: Report):
     md = d.get("modes", {})
     lv, pl = md.get("action_levels", []), md.get("plays", [])
     R.add(S, "[modes] action_levels include low", "low" in lv and set(lv) <= {"high", "low"}, lv)
-    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program", "direct"}, pl)
+    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program"}, pl)   # direct play: archive/direct-play
     ob = d.get("observation", {})
     reg = registry()
     rn = ob.get("renderer", "mujoco")
@@ -387,10 +381,6 @@ def main(argv):
         print(f"no sports/{a.sport}/sport.toml")
         return 2
     stages = {int(x) for x in a.stages.split(",")}
-    wrapper = sportlib.decl(a.sport)["sport"].get("status") == "wrapper"
-    if wrapper:
-        stages &= {1, 3}
-        print(f"{a.sport} is a stage-0 wrapper: stages 1 (wrapper subset) and 3 only")
     R = Report()
     t0 = time.time()
     for st in sorted(stages):

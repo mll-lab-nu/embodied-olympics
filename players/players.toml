@@ -9,12 +9,12 @@
 #   deployment       the Azure deployment that serves it, when its name differs from the model's (pinned route)
 #                    model (+ deployment) = the seat's model lock THINK_MODEL_<seat>, which every run script sets
 #                    (players.py think-model <id>; README.md "Model lock")
-#   harness          claude-code | codex | direct-loop | builtin
+#   harness          claude-code | codex | builtin
 #   harness_version  the pinned harness version the adapter installs (--seat-kwarg version=...)
 #   agent_import_path  Harbor agent class (module:Class); built-in players use Harbor's own (oracle) or none (nop)
-#   play             the play modes this player supports: program (writes and runs code) | direct (no code)
+#   play             the play modes this player supports: program (writes and runs code); direct (no-code)
+#                    play was removed on 2026-10-10 (branch archive/direct-play)
 #   agent_kwargs     the fixed --seat-kwarg values of program play
-#   direct_config    how no-code play is enforced structurally (players rule 2)
 #   disabled_tools   tools the harness never gets (no web search: it runs at the provider, past the network isolation)
 #   account_env      environment variable NAMES holding this player's credentials (values only in .env)
 #   route            the metering proxy's route for OpenAI-style calls (THINK_OPENAI_ROUTE: openrouter | azure |
@@ -29,9 +29,8 @@ model = "anthropic/claude-opus-5-5"
 harness = "claude-code"
 harness_version = "2.1.284"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
-play = ["program", "direct"]
+play = ["program"]
 agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch" }
-direct_config = { kind = "tool-whitelist", via = "players.harnesses.direct_native", version = "direct-native/1.2", allowed_tools = "mcp__game__game", kwarg = "direct_native=true" }
 disabled_tools = ["WebSearch", "WebFetch"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_2"]
 config_version = "1"
@@ -42,9 +41,8 @@ model = "anthropic/claude-fable-5-1"
 harness = "claude-code"
 harness_version = "2.1.284"
 agent_import_path = "players.harnesses.claude_think:ClaudeThink"
-play = ["program", "direct"]
+play = ["program"]
 agent_kwargs = { version = "2.1.284", disallowed_tools = "WebSearch,WebFetch" }
-direct_config = { kind = "tool-whitelist", via = "players.harnesses.direct_native", version = "direct-native/1.2", allowed_tools = "mcp__game__game", kwarg = "direct_native=true" }
 disabled_tools = ["WebSearch", "WebFetch"]
 account_env = ["CLAUDE_CODE_OAUTH_TOKEN"]
 config_version = "1"
@@ -55,9 +53,8 @@ model = "openrouter/openai/gpt-6-astra"
 harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
-play = ["program", "direct"]
+play = ["program"]
 agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
-direct_config = { kind = "gateway", via = "players.nocode.direct_gate", version = "direct-native/1.2", kwarg = "direct_native=true" }
 disabled_tools = ["web_search"]
 account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
 route = "azure"
@@ -75,9 +72,8 @@ deployment = "gpt-6.1-sol"
 harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
-play = ["program", "direct"]
+play = ["program"]
 agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
-direct_config = { kind = "gateway", via = "players.nocode.direct_gate", version = "direct-native/1.2", kwarg = "direct_native=true" }
 disabled_tools = ["web_search"]
 account_env = ["AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS"]
 route = "azure_sol"
@@ -89,26 +85,11 @@ model = "openrouter/openai/gpt-6-luna"
 harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_openrouter:CodexOpenRouter"
-play = ["program", "direct"]
+play = ["program"]
 agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
-direct_config = { kind = "gateway", via = "players.nocode.direct_gate", version = "direct-native/1.2", kwarg = "direct_native=true" }
 disabled_tools = ["web_search"]
 account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
-config_version = "1"
-
-# The alternative no-code configuration (docs/benchmarks/roboolympics-modes.md §17, DIRECT_HARNESS=player): our own
-# minimal loop (observe -> one model call -> one action); any of the models above.
-[[player]]
-id = "direct-loop"
-model = "*"
-harness = "direct-loop"
-harness_version = "direct-player/1"
-agent_import_path = "players.harnesses.direct_player:DirectPlayer"
-play = ["direct"]
-direct_config = { kind = "own-loop", via = "players.harnesses.direct_loop" }
-disabled_tools = []
-account_env = []
 config_version = "1"
 
 # Built-in players (no model): the sport's reference player (solution/) and a seat that never calls.
@@ -127,7 +108,7 @@ id = "nop"
 model = ""
 harness = "builtin"
 agent_import_path = "nop"
-play = ["program", "direct"]
+play = ["program"]
 disabled_tools = []
 account_env = []
 config_version = "1"

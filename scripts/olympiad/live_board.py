@@ -33,16 +33,9 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-try:
-    sys.path.insert(0, str(HERE))
-    from monitor import MODEL, NAMES  # noqa: E402  (labels shared with the progress monitor on :8046)
-except Exception:  # noqa: BLE001
-    NAMES = {"tabletennis": "乒乓球", "tennis": "网球", "badminton": "羽毛球", "baseball": "棒球", "darts": "飞镖",
-             "archery": "射箭", "basketball": "篮球投篮", "bowling": "保龄球", "golf": "高尔夫推杆",
-             "billiards": "台球（八球）", "curling": "冰壶"}
-    MODEL = {"opus": "Opus 5.5", "fable": "Fable 5.1", "astra": "Astra", "luna": "luna", "oracle": "oracle"}
-NAMES = {**NAMES, "soccer": NAMES.get("soccer", "足球（2v2）")}     # RoboOlympics soccer (2 v 2 Booster T1)
-NAMES = {**NAMES, "racing": NAMES.get("racing", "3D 赛车"), "airhockey": NAMES.get("airhockey", "空气曲棍球")}
+sys.path.insert(0, str(HERE))
+# labels shared with the progress monitor on :8046; the sports and their protocols: sports/<sport>/sport.toml (plan.py)
+from monitor import MODEL, NAMES, plan  # noqa: E402
 
 try:
     from PIL import Image
@@ -53,7 +46,7 @@ TREES = {"local": ["/data/user/rcb-oly-run", "/data/user/rcb-oly-run2", "/data/u
                    "/data/user/rcb-olympiad", "/data/user/rcb-oly-broadcast", "/data/user/rcb-oly-soccer",
                    "/data/user/rcb-oly-racing-fix", "/data/user/rcb-oly-airhockey-fix"],
          "host-2.example.org": ["/data/user/rcb-olympiad", "/data/user/rcb-oly-run3", "/data/user/rcb-oly-run4"]}
-REALTIME = {"tabletennis", "tennis", "badminton", "baseball", "racing", "airhockey"}
+REALTIME = {s for s in NAMES if plan.realtime(s)}         # [sport] protocol = "realtime"
 POLL_S, DISCOVER_S, IMG_S, IDLE_S = 3.0, 15.0, 8.0, 60.0
 BJT = 8 * 3600
 MONITOR_URL = "http://host-1.example.org:8046/"
@@ -148,7 +141,7 @@ def take_section(out, tag):
 
 # ---------------------------------------------------------------- job names
 SPORTS = "|".join(NAMES)
-RE_SINGLE = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<agent>[a-z0-9]+)-L(?P<level>\d+)(?:-x(?P<slow>[\d.]+))?"
+RE_SINGLE = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<agent>[a-z0-9]+)(?:-L(?P<level>\d+))?(?:-x(?P<slow>[\d.]+))?"
                        rf"-s(?P<seed>\d+)-(?P<ts>\d{{8}}T\d{{6}})Z$")
 RE_DUEL = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<fmt>duel|team)(?:-x(?P<slow>[\d.]+))?-s(?P<seed>\d+)-(?P<a>[a-z0-9]+?)A-"
                      rf"(?P<b>[a-z0-9]+?)B-(?P<ts>\d{{8}}T\d{{6}})Z$")
@@ -167,7 +160,7 @@ def parse_job(job, project):
     if d.get("ts"):
         d["start"] = calendar.timegm(time.strptime(d["ts"], "%Y%m%dT%H%M%S"))
     d["sport_cn"] = NAMES.get(d["sport"], d["sport"])
-    cfg = [] if d["duel"] else [f"对程序对手 L{d.get('level', '?')}"]
+    cfg = [] if d["duel"] else [f"对程序对手 L{d['level']}" if d.get("level") else "单人"]
     if d.get("slow"):
         cfg.append(f"慢放 ×{d['slow']}")
     cfg.append(f"种子 {d.get('seed')}")

@@ -1,0 +1,137 @@
+"""The run tools' match plan is the sports' declarations (python >= 3.11; no simulator, no Harbor, no model).
+
+For every published sport (sports/*/sport.toml, tasks/) and round 1-3, run_round.matches() and monitor.planned() give a
+non-empty plan, and every planned match agrees with the two sources:
+  * sport.toml: the task is a [[tasks]] entry of the format's kind, the seed is in [official] seeds, the level is one
+    of the format's levels (or [official] levels for a format with a scripted opponent), the slowdown is the task's
+    default ([[tasks]] slowdown, else [timing] slowdown) for a real-time sport and absent for a turn-based one;
+  * tasks/<id>/: the task directory exists, its docker-compose.yaml defaults RO_SLOWDOWN to the same slowdown and takes
+    the seed from the variable the run script sets (RCB_SEED for one seat, DUEL_SEED for several), its task.toml has the
+    seats the run script fills, and its own verifier marks the configuration official (official_config = 1);
+  * the three rounds of a task and level use three different seeds;
+  * the run script command carries the same task, seed, level and slowdown.
+Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`.
+
+    python3 scripts/olympiad/test_run_plan.py
+"""
+import re
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import monitor  # noqa: E402
+import plan  # noqa: E402
+import run_round  # noqa: E402
+
+ROOT = HERE.parents[1]
+SCRIPT = {"single": "run_single.sh", "duel": "run_duel.sh", "team": "run_team.sh", "race": "run_race.sh"}
+
+
+def arg(cmd, name):
+    return cmd[cmd.index(name) + 1] if name in cmd else None
+
+
+def compose_default(task_dir, var):
+    m = re.search(rf'{var}: "\$\{{(\w+):-([^}}"]*)\}}"', (task_dir / "environment/docker-compose.yaml").read_text())
+    return (m.group(1), m.group(2)) if m else (None, None)
+
+
+def task_seats(task_dir):
+    toml = (task_dir / "task.toml").read_text()
+    return re.findall(r'^\[\[seats\]\]\s*\nname = "([^"]+)"', toml, re.M)
+
+
+def check_match(sport, r, m, d, errors):
+    where = f"{sport} round {r} {m['kind']} {m.get('player') or m.get('a') or m.get('players')}"
+    t = next((x for x in plan.tasks(sport) if x["id"] == m["task"]), None)
+    if t is None:
+        errors.append(f"{where}: task {m['task']} is not a [[tasks]] entry of sports/{sport}/sport.toml")
+        return
+    tdir = ROOT / "tasks" / t["id"]
+    if not (tdir / "task.toml").is_file():
+        errors.append(f"{where}: no tasks/{t['id']}/task.toml")
+        return
+    if t["kind"] != m["kind"]:
+        errors.append(f"{where}: task {t['id']} is a {t['kind']} format")
+    off = d.get("official") or {}
+    if m["seed"] not in off.get("seeds", [1, 2, 3]):
+        errors.append(f"{where}: seed {m['seed']} not in [official] seeds {off.get('seeds')}")
+    fmt = d["formats"][t["format"]]
+    levels = fmt.get("levels") or (off.get("levels") if len(fmt["seats"]) == 1 and fmt.get("opponent") else None)
+    if m["kind"] == "single" and (m["level"] not in levels if levels else m["level"] is not None):
+        errors.append(f"{where}: level {m['level']}, the format's levels are {levels}")
+    rt = d["sport"]["protocol"] == "realtime"
+    want = None
+    if rt:
+        tt = next(x for x in d["tasks"] if plan.generate.task_id(d, x) == t["id"])
+        want = tt.get("slowdown", (d.get("timing") or {}).get("slowdown", 20))
+    if m["slowdown"] != want:
+        errors.append(f"{where}: slowdown {m['slowdown']}, sport.toml says {want}")
+    var, default = compose_default(tdir, "RO_SLOWDOWN")
+    if rt and (var != "RCB_SLOWDOWN" or float(default) != float(want)):
+        errors.append(f"{where}: tasks/{t['id']} defaults RO_SLOWDOWN to {var}:-{default}, the plan to {want}")
+    if not rt and var:
+        errors.append(f"{where}: a turn-based task with RO_SLOWDOWN")
+    seed_var = compose_default(tdir, "RO_SEED")[0]
+    if seed_var != ("RCB_SEED" if m["kind"] == "single" else "DUEL_SEED"):
+        errors.append(f"{where}: tasks/{t['id']} takes the seed from {seed_var}, {SCRIPT[m['kind']]} sets another")
+    if task_seats(tdir) != list(fmt["seats"]):
+        errors.append(f"{where}: tasks/{t['id']} seats {task_seats(tdir)} != the format's {fmt['seats']}")
+    if not plan.official(t, m["seed"], m.get("level"), m["slowdown"]) and not any(
+            plan.official(t, m["seed"], lv, m["slowdown"]) for lv in off.get("levels", [])):
+        errors.append(f"{where}: the task's verifier does not mark seed {m['seed']} level {m.get('level')} official")
+    cmd = m["cmd"]
+    if Path(cmd[0]).name != SCRIPT[m["kind"]] or not (ROOT / cmd[0]).is_file():
+        errors.append(f"{where}: command {cmd[0]}")
+    if arg(cmd, "--task") != t["id"] or arg(cmd, "--seed") != str(m["seed"]) or arg(cmd, "--tag") != f"r{r}":
+        errors.append(f"{where}: command {' '.join(cmd)}")
+    if (arg(cmd, "--level") or None) != (str(m["level"]) if m.get("level") is not None else None):
+        errors.append(f"{where}: command level {arg(cmd, '--level')} != {m.get('level')}")
+    if (float(arg(cmd, "--slowdown")) if arg(cmd, "--slowdown") else None) != m["slowdown"]:
+        errors.append(f"{where}: command slowdown {arg(cmd, '--slowdown')} != {m['slowdown']}")
+
+
+def main():
+    errors, rows = [], []
+    sports = plan.sports()
+    assert sports, "no published sport"
+    declared = sorted(p.parent.name for p in (ROOT / "sports").glob("*/sport.toml")
+                      if plan.decl(p.parent.name)["sport"].get("publish"))
+    assert sports == declared, (sports, declared)
+    players = run_round.PLAYERS
+    assert players and all(p in {x["id"] for x in run_round.ROSTER} for p in players), players
+    for sport in sports:
+        d = plan.decl(sport)
+        seeds = {}
+        for r in plan.ROUNDS:
+            ms = run_round.matches(r, sport, None, players, players[:len(plan.task(sport, "race")["seats"])]
+                                   if plan.task(sport, "race") else None)
+            mon = monitor.planned(sport, r)
+            if not ms or not mon:
+                errors.append(f"{sport} round {r}: empty plan (run_round {len(ms)}, monitor {len(mon)})")
+            if any(x not in ms for x in mon):
+                errors.append(f"{sport} round {r}: monitor plans a match run_round does not")
+            for m in ms:
+                check_match(sport, r, m, d, errors)
+                seeds.setdefault((m["task"], m.get("level")), {})[r] = m["seed"]
+        for (tid, lv), by_round in seeds.items():
+            if len(set(by_round.values())) != len(plan.ROUNDS):
+                errors.append(f"{tid} level {lv}: rounds 1-3 seeds {by_round} are not three different seeds")
+        rows.append(f"{sport:12s} " + ", ".join(f"{tid.split('-', 1)[1]} L{lv if lv is not None else '-'} "
+                                                f"{[by_round[r] for r in plan.ROUNDS]}"
+                                                for (tid, lv), by_round in sorted(seeds.items(), key=str)))
+    # built-in players need no account lane
+    oracle = run_round.matches(1, "darts", None, ["oracle"])
+    assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
+    assert run_round.matches(1, "darts", None, ["oracle", "oracle"])[-1]["kind"] == "duel"
+    for e in errors:
+        print("FAIL", e)
+    if errors:
+        sys.exit(1)
+    print("\n".join(rows))
+    print(f"PASS: the round 1-3 plans of {len(sports)} sports agree with sport.toml and tasks/")
+
+
+if __name__ == "__main__":
+    main()

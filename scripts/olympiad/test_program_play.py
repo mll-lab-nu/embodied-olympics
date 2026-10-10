@@ -1,6 +1,10 @@
-"""Offline checks of a program-play task's sim code: the act rule (think_clock.py) and the Azure failover (think_proxy.py).
+"""Offline checks of a program-play task's metering code: the act rule (think_clock.py) and the Azure failover
+(think_proxy.py).
 
-    python3 scripts/olympiad/test_program_play.py tasks/<task>
+    python3 scripts/olympiad/test_program_play.py tasks/<task>    the task's copies (environment/sim/core/metering/
+                                                                  think_clock.py + api_errors.py, environment/sim/
+                                                                  metering/think_proxy.py, as tools/generate.py writes them)
+    python3 scripts/olympiad/test_program_play.py                 the sources (core/metering/, players/metering/)
 
 1. act rule: with a fake meter file, RCB_ACT_RULE=program accepts every act, per_response refuses without a new
    response, and a missing meter raises MeterError.
@@ -9,10 +13,9 @@
    third, 2 recorded switches, 0 failed calls, 0 rate-limit retries; the second request goes straight to the third.
 3. API errors (api_errors.py, the model-API validity rule): a recovered stream error is transient (valid), 6
    transient errors fail the trial (> MAX_TRANSIENT_API_ERRORS), trailing 429s are unrecovered (invalid); the
-   incremental reader waits for a whole line; the failover log of check 2 has no errors; the task's copy is identical
-   to scripts/olympiad/api_errors.py.
-4. shared files: the task's think_proxy.py and think_clock.py are byte-identical to the reference (table tennis duel,
-   scripts/olympiad/tabletennis/duel/environment/sim/); the single-seat copy (table tennis match) is also accepted.
+   incremental reader waits for a whole line; the failover log of check 2 has no errors.
+4. shared files: the task's think_clock.py, api_errors.py and think_proxy.py are byte-identical to the sources
+   (core/metering/think_clock.py, core/metering/api_errors.py, players/metering/think_proxy.py).
 Exit status 0 when every check passes. Needs only the standard library and curl-free HTTP (urllib).
 """
 import json
@@ -32,8 +35,13 @@ def free_port():
     return p
 
 
-def check_clock(sim):
-    sys.path.insert(0, sim)
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SOURCES = {"think_clock.py": os.path.join(ROOT, "core", "metering"), "api_errors.py": os.path.join(ROOT, "core", "metering"),
+           "think_proxy.py": os.path.join(ROOT, "players", "metering")}
+
+
+def check_clock(meter):
+    sys.path.insert(0, meter)
     os.environ["RCB_PLAYER_MODE"] = "model"
     os.environ["WALLCLOCK_RULE_WAIT_S"] = "0.05"
     import think_clock
@@ -81,8 +89,8 @@ class Upstream(BaseHTTPRequestHandler):
                                                        "usage": {"input_tokens": 10, "output_tokens": 2, "total_tokens": 12}}})
 
 
-def check_api_errors(sim, calls_file=None):
-    sys.path.insert(0, sim)
+def check_api_errors(meter, calls_file=None):
+    sys.path.insert(0, meter)
     import api_errors as ae
     t = [0.0]
 
@@ -129,20 +137,17 @@ def check_api_errors(sim, calls_file=None):
         r = ae.classify_file(calls_file)
         clean = (r["transient_api_errors"], r["unrecovered_api_errors"], r["api_failure"]) == (0, 0, False)
         print("  api errors: Azure failover log has no errors:", "OK" if clean else f"FAIL {r}"); good &= clean
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "api_errors.py")
-    same = open(here, "rb").read() == open(os.path.join(sim, "api_errors.py"), "rb").read()
-    print("  api errors: task copy identical to scripts/olympiad/api_errors.py:", "OK" if same else "FAIL"); good &= same
     return good
 
 
-def check_failover(sim):
+def check_failover(meter, proxy_dir):
     up, px = free_port(), free_port()
     srv = ThreadingHTTPServer(("127.0.0.1", up), Upstream)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     tmp = tempfile.mkdtemp()
     env = dict(os.environ, THINK_OPENAI_ROUTE="azure", AZURE_AI_ENDPOINT=f"http://127.0.0.1:{up}", AZURE_AI_API_KEY="dummy",
                AZURE_DEPLOYMENTS="dep-a,dep-b,dep-c", THINK_USAGE_FILE=f"{tmp}/usage.json", THINK_CALLS_FILE=f"{tmp}/calls.jsonl")
-    proc = subprocess.Popen([sys.executable, os.path.join(sim, "think_proxy.py"), str(px)], env=env,
+    proc = subprocess.Popen([sys.executable, os.path.join(proxy_dir, "think_proxy.py"), str(px)], env=env,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         for _ in range(50):
@@ -169,35 +174,32 @@ def check_failover(sim):
     }
     for k, v in checks.items():
         print(f"  failover: {k}:", "OK" if v else "FAIL")
-    api_ok = check_api_errors(sim, f"{tmp}/calls.jsonl")
+    api_ok = check_api_errors(meter, f"{tmp}/calls.jsonl")
     return all(checks.values()) and api_ok
 
 
-def check_shared_files(sim):
-    here = os.path.dirname(os.path.abspath(__file__))
-    ref = os.path.join(here, "tabletennis", "duel", "environment", "sim")
-    old = os.path.join(here, "tabletennis", "match", "environment", "sim")
+def check_shared_files(dirs):
     ok = True
-    for f in ("think_proxy.py", "think_clock.py"):
-        mine = open(os.path.join(sim, f), "rb").read()
-        if mine == open(os.path.join(ref, f), "rb").read():
-            print(f"  shared files: {f} identical to the reference: OK")
-        elif mine == open(os.path.join(old, f), "rb").read():
-            print(f"  shared files: {f} identical to the single-seat reference (table tennis match): OK")
-        else:
-            print(f"  shared files: {f} differs from the reference: FAIL"); ok = False
+    for f, src in SOURCES.items():
+        same = open(os.path.join(dirs[f], f), "rb").read() == open(os.path.join(src, f), "rb").read()
+        print(f"  shared files: {f} identical to {os.path.relpath(os.path.join(src, f), ROOT)}:", "OK" if same else "FAIL")
+        ok &= same
     return ok
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) > 2:
         sys.exit(__doc__)
-    sim = os.path.abspath(os.path.join(sys.argv[1], "environment", "sim"))
-    if os.path.isdir(os.path.join(sim, "core")):     # generated by tools/generate.py (framework v0.2): the core's
-        print("ALL OK (v0.2 task: skipped here; tools/check and core/tests cover it)")   # metering is tested there
-        sys.exit(0)
-    ok = check_clock(sim)
-    ok &= check_failover(sim)       # then check_api_errors on the failover's own call log
-    ok &= check_shared_files(sim)
+    if len(sys.argv) == 2:                           # a generated task (tools/generate.py, framework v0.2)
+        sim = os.path.abspath(os.path.join(sys.argv[1], "environment", "sim"))
+        if not os.path.isdir(os.path.join(sim, "core", "metering")):
+            sys.exit(f"{sim}: no core/metering/ (not a task written by tools/generate.py)")
+        dirs = {"think_clock.py": os.path.join(sim, "core", "metering"), "api_errors.py": os.path.join(sim, "core", "metering"),
+                "think_proxy.py": os.path.join(sim, "metering")}
+    else:
+        dirs = SOURCES
+    ok = check_clock(dirs["think_clock.py"])
+    ok &= check_failover(dirs["api_errors.py"], dirs["think_proxy.py"])   # then check_api_errors on its call log
+    ok &= check_shared_files(dirs)
     print("ALL OK" if ok else "SOME CHECKS FAILED")
     sys.exit(0 if ok else 1)

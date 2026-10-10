@@ -12,7 +12,8 @@ DIR/runs/<variant>/L<level>_s<seed>/result.json   one match (skipped when it exi
                  means a match is running or failed: delete the directory to run it again)
 
 Containers are named screen-<sport>-<variant>-L<level>-s<seed> (no network, one user, read-only code). When the
-host's 1-minute load average exceeds --max-load, at most 2 run at once. Matches are started seed-major (every variant
+host's 1-minute load average exceeds --max-load, at most 2 run at once; a number in DIR/JOBS overrides --jobs while
+the batch runs. Matches are started seed-major (every variant
 of a seed before the next seed), so a partial batch stays paired.
 """
 from __future__ import annotations
@@ -104,7 +105,12 @@ def main(argv=None):
     running: list = []
     t0, done = time.time(), 0
     while todo or running:
-        cap = a.jobs if load1() <= a.max_load else min(2, a.jobs)
+        jobs = a.jobs
+        try:                                       # DIR/JOBS (a number) changes the limit while the batch runs
+            jobs = int((data / "JOBS").read_text().split()[0])
+        except (OSError, ValueError, IndexError):
+            pass
+        cap = jobs if load1() <= a.max_load else min(2, jobs)
         while todo and len(running) < cap:
             v, lv, s, d = todo.pop(0)
             d.mkdir(parents=True, exist_ok=True)

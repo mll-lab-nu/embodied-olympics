@@ -8,15 +8,11 @@ import ast, sys
 from pathlib import Path
 root = Path(sys.argv[1])
 sports = sorted(p.parent for p in root.glob("sports/*/sport.toml"))
-names = {p.name for p in sports} | {p.parent.name for p in root.glob("scripts/olympiad/*/spec.py")}
+names = {p.name for p in sports}
 banned_top = {"sports", "players", "tools", "scripts", "harbor_agents", "tasks", "ci_checks"}
 bad = []
 for sd in sports:
     own = {p.stem for p in sd.rglob("*.py")}
-    import tomllib
-    decl = tomllib.loads((sd / "sport.toml").read_text())
-    if decl.get("sport", {}).get("status") == "wrapper":     # a wrapper imports the legacy simulator it wraps
-        own |= {p.stem for p in (root / decl["legacy"]["sim"]).glob("*.py")}
     for p in sorted(sd.rglob("*.py")):
         tree = ast.parse(p.read_text())
         for n in ast.walk(tree):

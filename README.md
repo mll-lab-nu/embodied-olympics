@@ -22,12 +22,12 @@ Code ids keep the original name "olympiad" (`scripts/olympiad/`, `eai-olympiad` 
 | Part | What it holds |
 |---|---|
 | `core/` | the match core: player protocol (HTTP envelope, `game` CLI, client), realtime and turn protocols (clock, slowdown, freeze and review, seats and sides), episode log + fresh-process replay, outcome and validity, reward fields, metering hookup, the generic test suite (`testkit.py`); names no sport and no harness |
-| `sports/<sport>/` | a sport against contract ②: `sport.toml` (declarations), `plugin.py` (world, actions, referee, observation), built-in players, `grade.py`, tests, golden matches. `sports/hello/` is the example and template; `sports/darts`, `sports/tabletennis` are stage-0 wrappers of the legacy duels |
-| `players/` | harness adapters (`players/harnesses/`, formerly `harbor_agents/`, whose old import paths still work), the no-code restriction and audit (`players/nocode/`), the metering proxy, the players list `players/players.toml` |
+| `sports/<sport>/` | a sport against contract ②: `sport.toml` (declarations), `plugin.py` (world, actions, referee, observation), built-in players, `grade.py`, tests, golden matches. `sports/hello/` is the example and template; every sport of Season 1 is migrated |
+| `players/` | harness adapters (`players/harnesses/`, formerly `harbor_agents/`, whose old import paths still work), the verifier's no-code audit (`players/nocode/`; direct, no-code play itself is on branch `archive/direct-play`), the metering proxy, the players list `players/players.toml` |
 | `renderers/` | renderer plugins (scene + camera definitions + state -> images): MuJoCo (default), MuJoCo showcase, Cycles, Isaac |
 | `tools/` | `generate.py` (sport.toml -> task dirs), `check` (all checks of a sport), `golden.py`, `live.py` (offline reference/nop runs) |
 | `seasons/` | season definitions (frozen versions) |
-| `scripts/olympiad/`, `tasks/` | the legacy sports (Season 1) on their own code paths until they migrate (`scripts/olympiad/generate.py`), and all generated tasks |
+| `scripts/olympiad/`, `tasks/` | the run, dispatch and broadcast tools (below), and all generated tasks |
 
 Check a sport: `PYTHON=python3.11 tools/check hello`. Everything: `bash ci_checks/run_all.sh`. How to add a sport, a
 player or a renderer: [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -55,8 +55,8 @@ player or a renderer: [CONTRIBUTING.md](CONTRIBUTING.md).
 | disc golf | turn based | `discgolf-course-program-standard` | — (the duel was retired on 2026-10-08: no interaction; compare single scores on the same seeds) |
 | fencing (épée, FIE) | real time | `fencing-bout-wallclock-program-standard` | `fencing-duel-wallclock-program-standard` |
 
-The authoritative list is what `scripts/olympiad/*/spec.py` define (`python3 scripts/olympiad/generate.py check`
-renders all of them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad.md) and each task's
+The authoritative list is the `[[tasks]]` of `sports/*/sport.toml` (`python3 tools/generate.py check` renders all of
+them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad.md) and each task's
 `README.md`.
 
 ## Requirements
@@ -113,19 +113,18 @@ environment variables only).
 
 | path | what |
 |---|---|
-| `scripts/olympiad/generate.py` | the generator: renders every `tasks/<task>` from the sport sources; `check` compares |
-| `scripts/olympiad/<sport>/` | a sport: `spec.py` (`TASKS`, `EXPERIMENT`, rulebook, deviations), its prompt module, and `<kind>/` task sources (`environment/`, `tests/`, `solution/`) |
-| `scripts/olympiad/shared/<sport>/sim/` | simulator code shared by a sport's tasks (copied byte for byte) |
-| `scripts/olympiad/common.py`, `program_prompt.py`, `turn_prompt.py`, `realtime_standard.py`, `api_errors.py` | settings, prompt structure, README layout and model-API validity rule shared by all sports |
+| `sports/<sport>/`, `tools/generate.py` | a sport (`sport.toml`, plugin, simulator, grader, tests, golden matches) and the generator that renders every `tasks/<task>` from it; `check` compares |
+| `scripts/olympiad/api_errors.py` | the model-API validity rule for `regrade_transient.py` (byte-identical to `core/metering/api_errors.py`) |
 | `scripts/olympiad/run_single.sh`, `run_duel.sh`, `run_team.sh`, `run_race.sh`, `run_round.py`, `dispatch.py`, `accounts.json` | the standard run scripts and the account dispatcher |
-| `scripts/olympiad/broadcast*`, `program_harness.py`, `live_board.py`, `monitor.py` | spectator broadcast (program feed with an automatic director), live board, run monitor |
-| `scripts/olympiad/test_*.py`, `<sport>/test_*.py` | unit tests: dispatcher, program-play act rule and metering failover, broadcast (offline); each sport's own tests (run in its simulator image, see the file header) |
+| `scripts/olympiad/broadcast*`, `showcase/`, `program_harness.py`, `live_board.py`, `monitor.py` | spectator broadcast (program feed with an automatic director), live board, run monitor |
+| `scripts/olympiad/test_*.py`, `sports/<sport>/tests/` | unit tests: dispatcher, model lock, program-play act rule and metering failover, SOL route, broadcast (offline; CI runs them, see `.github/workflows/static-checks.yml`); each sport's own tests (`tools/check <sport>`, in its simulator image) |
 | `scripts/task_conventions.py`, `scripts/eai_standard/` | task layout conventions; the standard client pins |
 | `tasks/` | generated Harbor tasks (do not edit by hand) and `dataset.toml` |
-| `harbor_agents/` | Harbor agent adapters for metered model players (Claude Code, Codex) |
+| `players/harnesses/` (old import path `harbor_agents/`, shims) | Harbor agent adapters for metered model players (Claude Code, Codex) |
 | `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU; soccer adds CPU torch) |
-| `ci_checks/` | static checks; `run_all.sh` runs them all, `check-olympiad.py` checks the sport rules |
+| `ci_checks/` | static checks; `run_all.sh` runs them all (the sport rules: `tools/check <sport>`) |
 | `docs/` | the rules contract, protocols (PROTOCOL.md, real-time standard) and benchmark notes |
+| `prototypes/` (not on main) | research prototypes moved off main on 2026-10-10, kept on branch `archive/prototypes`: the table-tennis serve study (`tabletennis_serve/`: serve lab, serve library builder, real-limits and receive studies, fairness runs, results) and the tennis player-serve study (`tennis/`: serve duels, grids, fairness runs, pro statistics, results) |
 
 ## License
 

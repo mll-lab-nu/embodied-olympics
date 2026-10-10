@@ -30,33 +30,14 @@ export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-as
 # gpt-6.1-sol), and the seat's pinned route azure_sol serves every request with this deployment (players.toml).
 SOL_DEPLOYMENT=${SOL_DEPLOYMENT:-gpt-6.1-sol}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
-# Direct (no-code) play: Claude Code may only run `game ...` and open images (dontAsk denies everything else; the
-# verifier's audit forfeits whatever gets through). docs/benchmarks/roboolympics-modes.md
-# Direct (no-code) play, docs/benchmarks/roboolympics-modes.md §17: DIRECT_HARNESS=native (default, direct-native/1.0:
-# the coding agent with code execution disabled and only the `game` MCP tool; players/harnesses/direct_native.py),
-# player (direct-player, players/harnesses/direct_player.py) or allowlist (the first runs: `game` via Bash + Read).
-direct_kwargs() {
-  [[ $task == *-direct* ]] || return 0
-  case ${DIRECT_HARNESS:-native} in
-    native) echo "--seat-kwarg $1:direct_native=true";;
-    allowlist) [ "${2:-claude}" = claude ] && echo "--seat-kwarg $1:permission_mode=dontAsk --seat-kwarg $1:allowed_tools=Bash(game:*),Read,TodoWrite";;
-  esac
-}
+# Direct (no-code) play and its harness switches (DIRECT_HARNESS) are on branch archive/direct-play.
 seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
-  if [[ $task == *-direct* ]] && [ "${DIRECT_HARNESS:-native}" = player ]; then   # no-code harness (direct_player.py)
-    case $2 in
-      opus)  echo "--seat $1=players.harnesses.direct_player:DirectPlayer@anthropic/claude-opus-5-5"; return;;
-      fable) echo "--seat $1=players.harnesses.direct_player:DirectPlayer@anthropic/claude-fable-5-1"; return;;
-      astra) echo "--seat $1=players.harnesses.direct_player:DirectPlayer@openrouter/openai/gpt-6-astra"; return;;
-      luna)  echo "--seat $1=players.harnesses.direct_player:DirectPlayer@openrouter/openai/gpt-6-luna"; return;;
-    esac
-  fi
   case $2 in
-    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch $(direct_kwargs $1)";;
-    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch $(direct_kwargs $1)";;
-    astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled $(direct_kwargs $1 codex)";;
-    sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled $(direct_kwargs $1 codex)";;
-    luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled $(direct_kwargs $1 codex)";;
+    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
+    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
+    astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     oracle) echo "--seat $1=oracle";;
     *) echo "agent must be opus, fable, astra, sol, luna or oracle" >&2; exit 2;;
   esac
