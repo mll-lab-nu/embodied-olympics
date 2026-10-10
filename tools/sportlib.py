@@ -38,7 +38,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[1]
 SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
-NOT_IN_SIM = {"tests", "golden", "README.md", "presentation"}   # presentation/: spectator renders only
+NOT_IN_SIM = {"tests", "golden", "README.md", "presentation", "screen"}   # presentation/: spectator renders only; screen/: the screening hooks (tools/screen)
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
 WRAPPER_FILES = ("plugin.py", "grade.py", "sport.toml")
 
