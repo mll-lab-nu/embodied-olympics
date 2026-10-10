@@ -219,6 +219,7 @@ def contract(sport: str, R: Report):
             lim = tomllib.loads(bt.read_text())["limits"]["arm"]
             re.compile(arm.get("joints", ""))
             ok = all(len(lim.get(k) or []) == 7 for k in ("speed_rad_s", "torque_nm")) and "(?P<j>" in arm["joints"]
+            ok = ok and all((sportlib.REPO / "bodies" / str(f)).is_file() for f in arm.get("files", []))
         except Exception as e:  # noqa: BLE001
             ok, lim = False, e
         R.add(S, "[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
