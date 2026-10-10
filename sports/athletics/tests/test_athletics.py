@@ -321,8 +321,8 @@ def test_exploit_lowlevel_toolkit_and_hidden_cases():
                      "/opt/robot/meshes": "../../bodies/unitree_g1/meshes",
                      lo["cases"]["practice_path"]: lo["cases"]["public"]}
     hidden = [json.loads(x) for x in (sport_dir / lo["cases"]["hidden"]).read_text().splitlines() if x.strip()]
-    public = (sport_dir / lo["cases"]["public"]).read_text()
-    assert hidden and all(c["id"] not in public for c in hidden)
+    public = {json.loads(x)["id"] for x in (sport_dir / lo["cases"]["public"]).read_text().splitlines() if x.strip()}
+    assert hidden and all(c["id"] not in public for c in hidden)   # by id (s1004-k800 is not s1004-k8000)
     assert not [p for p in seat.rglob("*") if p.suffix in (".npz", ".pt", ".onnx")]          # no policy weights
     tk = tomllib.loads((seat / "toolkit.toml").read_text())
     assert "run_policy.py" in tk["forbidden"]["modules"] and "policy/g1_running.npz" in tk["forbidden"]["modules"]
