@@ -338,11 +338,12 @@ def stage_modes(sport, R: Report):
     r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
     R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
           (r.rows[0]["detail"] if r.rows else (r.stderr or r.stdout)[-600:]))
-    pr = skill_eval.run(sport, "probe")
+    t = sportlib.stage_timeout(sport)                   # each evaluation container, like every in-image stage
+    pr = skill_eval.run(sport, "probe", timeout=t)
     R.add(S, "isolation probe: the skill reads no simulator file or hidden request, writes nothing, has no network",
           bool(pr.get("valid")), skill_eval.summary(pr))
     for who in ("platform", "reference", "boundary"):
-        r = skill_eval.run(sport, who, checks=who == "platform")
+        r = skill_eval.run(sport, who, checks=who == "platform", timeout=t)
         rate = (r.get("api_test") or {}).get("success_rate", 0.0)
         R.add(S, f"{who}: the evaluator ran (API test + competition test)", bool(r.get("valid")), skill_eval.summary(r))
         if who == "platform":
