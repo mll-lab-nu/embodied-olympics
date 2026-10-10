@@ -34,20 +34,16 @@ Optional declarations (absent = nothing changes in the written task):
   [legs] body                     a limits-only legged robot (bodies/__init__.py LEGS; the sport's scene carries the
                                   model): its body.toml and the limit / servo path (tools/sportlib.copy_leg_limits)
   [[tasks]] slowdown              realtime: the task's default slowdown (else [timing] slowdown)
-  [[tasks]] agent_timeout_s       the agent's time budget (default 7200; direct play 10800)
+  [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
            video_timeout_s        spectator video (default 300 s); the verifier's collect waits for both
-  [actions.direct.<level>]        direct play: rows = [["game command", "HTTP call", "what it does"], ...] listed
-                                  instead of `game act JSON` and the shortcuts (the commands the `game` MCP tool takes)
   [modes.high] / [modes.low]      the two modes (skilleval/README.md): a high task's prompt names the skill API; a low
                                   task's prompt gets the engineering task (implement the skill API: deliverable,
                                   toolkit, practice requests, the post-match evaluation) and its task.toml the
                                   deliverable and the evaluation command
-Direct play (play = "direct", direct-native/1.2): the seat image gets players/nocode/game_mcp.py as
-/usr/local/bin/game-mcp; the sim runs players/nocode/direct_gate.py in front of each seat's metering proxy (the seat's
-think_proxy_url is the gate, port 18290 + i; the proxy then accepts only local clients) and logs the gate's blocks
-(/data/direct_gate_<seat>.jsonl, an artifact); the prompt's "Write a program" becomes "Play directly"; the verifier's
-no-code audit (players/nocode/nocode_audit.py) is in tests/ for every task.
+Play mode: program play only (play = "program"). Direct (no-code) play was removed from main on 2026-10-10 and kept on
+branch archive/direct-play; the verifier's no-code audit (players/nocode/nocode_audit.py) is still in tests/ for every
+task (core/grading.py applies it only to play = "direct").
 """
 from __future__ import annotations
 
@@ -77,16 +73,8 @@ def credentials() -> list[str]:
     return sorted({v for p in plist for v in p.get("account_env", [])})
 
 
-GATE_PORT = 18290                                  # direct play: seat i's gate (the proxy stays on 18090 + i)
-DIRECT_TIMEOUT_S = 10800
-
-
-def is_direct(t) -> bool:
-    return t.get("play", "program") == "direct"
-
-
 def agent_timeout(t) -> int:
-    return int(t.get("agent_timeout_s", DIRECT_TIMEOUT_S if is_direct(t) else 7200))
+    return int(t.get("agent_timeout_s", 7200))
 
 
 def seat_extras(d, t) -> dict:
@@ -192,17 +180,13 @@ def instruction(d, t, tid) -> str:
                    if solo_seat(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
                    "you never send `game start`, your side loses the match** (unless no side started), also when the "
                    "sessions end before the start window closes.")
-    direct = is_direct(t)
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
-    play_section = (DIRECT_SECTION if direct else PROGRAM_SECTION).format(container=container) + modes_section(d, t)
-    head = ("Use the `game` command (the HTTP calls it makes are listed for reference only):" if direct else
-            "Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
+    play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t)
+    head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
-    rows = d.get("actions", {}).get("direct", {}).get(t.get("action_level", "high")) if direct else None
-    act_rows = ("\n".join(f"| `{c}` | `{h}` | {w} |" for c, h, w in rows) if rows else
-                "| `game act JSON` | `POST /act JSON` | one action |\n" + shortcuts)
+    act_rows = "| `game act JSON` | `POST /act JSON` | one action |\n" + shortcuts
     ri = d.get("observation", {}).get("reply_images")
     reply_images = (f"The reply to an action also carries images of its result, in the format of `game observe` "
                     f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
@@ -210,7 +194,7 @@ def instruction(d, t, tid) -> str:
     wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
                 if proto == "realtime" else
                 '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
-    return f"""# {d['sport']['title']}: {'direct' if direct else 'program'} play ({fmt})
+    return f"""# {d['sport']['title']}: program play ({fmt})
 
 You play {d['sport']['title'].lower()} {vs}. {d['sport']['summary'][0].upper() + d['sport']['summary'][1:]}.
 This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid}`).
@@ -290,25 +274,6 @@ needed. Only you send `game start` and `game ready`.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
 - Your container: {container}; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`."""
-# direct play (direct-native/1.2): the legacy direct prompt's section (scripts/olympiad/program_prompt.py DIRECT)
-DIRECT_SECTION = """## Play directly
-In this task you play without a program: you look at the camera images and choose every action yourself. Your only
-tools are the `game` commands below, one per tool call with literal arguments, and opening the image files that
-`game observe` saves. Writing, starting or running any program or script, any other shell command, pipes,
-redirections, variables or command substitution forfeit the match: every tool call is recorded and checked.
-Every `game act` must come from a new response of yours (a second act without a new completed response is refused,
-HTTP 429). Only you send `game start` and `game ready`; actions are refused while the world is frozen. The world runs
-slower than in program play so that you can look and decide between calls.
-
-- Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
-- One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
-- `game observe` saves the camera images in `/app/output/views/`; keep your notes in your own messages.
-- If your harness runs tool calls as code cells, every cell must be exactly this, with your one `game` command as the
-  string; any other cell is blocked before it runs:
-  ```
-  const r = await tools.mcp__game__game({{command: "game observe"}});
-  for (const c of r.content) {{ if (c.type === "image") image(c); else text(c.text); }}
-  ```"""
 
 
 def readme(d, t, tid) -> str:
@@ -387,8 +352,6 @@ def sim_env(d, t) -> dict:
         env[f"RO_SEAT_SELECT_{s}"] = f"${{RO_SEAT_SELECT_{s}:-}}"      # "VAR=SOURCE,..." (e.g. a second account)
         for k in PER_SEAT + tuple(creds):          # any of them may be set per seat as <VAR>_<SEAT>
             env[f"RO_SEAT_ENV_{k}_{s}"] = f"${{{k}_{s}:-}}"
-        if is_direct(t):                           # direct play: only the seat's gate (local) reaches its proxy
-            env[f"RO_SEAT_ENV_THINK_CLIENT_HOST_{s}"] = "localhost"
     for k in creds:
         env[k] = f"${{{k}:-}}"
     env["THINK_OPENAI_ROUTE"] = "${THINK_OPENAI_ROUTE:-openrouter}"
@@ -416,11 +379,6 @@ def compose(d, t) -> str:
     if single:
         lines.append("    volumes: [agent_output:/app/output]")
     command = "python3 /srv/core/launch.py"
-    if is_direct(t):                               # direct-native/1.2: a gate in front of each seat's metering proxy
-        gates = " & ".join(f"python3 /srv/metering/direct_gate.py {GATE_PORT + i} http://127.0.0.1:{18090 + i} "
-                           f"/data/direct_gate_{s}.jsonl {'player' if single else 'seat_' + s.lower()}"
-                           for i, s in enumerate(seats))
-        command = json.dumps(["sh", "-c", f"{gates} & exec python3 /srv/core/launch.py"])
     lines += ["  sim:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
               "    working_dir: /srv", f"    command: {command}", f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g",
               "    pids_limit: 256", "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
@@ -455,9 +413,7 @@ def task_toml(d, t, tid) -> str:
     for s in seats:
         arts += [f'{{ source = "/data/think_usage_{s}.json", service = "sim" }}',
                  f'{{ source = "/data/think_calls_{s}.jsonl", service = "sim" }}']
-        if is_direct(t):
-            arts.append(f'{{ source = "/data/direct_gate_{s}.jsonl", service = "sim" }}')
-    port = GATE_PORT if is_direct(t) else 18090
+    port = 18090
     seat_rows = "".join(
         f'\n[[seats]]\nname = "{s}"\nservice = "{"player" if single else "seat_" + s.lower()}"\n'
         f'agent_kwargs = {{ think_proxy_url = "http://sim:{port + i}/v1" }}\n'
@@ -468,7 +424,7 @@ def task_toml(d, t, tid) -> str:
                "/data/final.json 2>/dev/null && break; sleep 1; done; [ x$RCB_RENDER_VIDEO = x1 ] && for i in "
                f"$(seq 1 {video}); do [ -f /data/video.json ] && break; sleep 1; done; cat /data/final.json "
                "| head -c 2000")
-    desc = (f"{d['sport']['title']}, {'DIRECT (NO-CODE) PLAY' if is_direct(t) else 'PROGRAM PLAY'}, {t['format']}, action level {t.get('action_level', 'high')} "
+    desc = (f"{d['sport']['title']}, PROGRAM PLAY, {t['format']}, action level {t.get('action_level', 'high')} "
             f"({PROTOCOLS[d['sport']['protocol']]}): {d['sport']['summary']}. Generated from sports/"
             f"{d['sport']['name']}/sport.toml by tools/generate.py on the v0.2 core.")
     return f"""schema_version = "1.3"
@@ -520,12 +476,8 @@ memory_mb = 1024
 
 
 def seat_layers(src: Path, d, t, player: Path) -> str:
-    """The player image's extra layers ([seat], [seat.<level>], direct play's game MCP tool); "" if there are none."""
+    """The player image's extra layers ([seat], [seat.<level>]); "" if there are none."""
     ex, out = seat_extras(d, t), []
-    if is_direct(t):
-        shutil.copy2(REPO / "players" / "nocode" / "game_mcp.py", player / "game_mcp.py")
-        out.append("# direct play (direct-native/1.2): the `game` MCP tool (players/nocode/game_mcp.py)\n"
-                   "COPY game_mcp.py /usr/local/bin/game-mcp\nRUN chmod +x /usr/local/bin/game-mcp\n")
     for dst, rel in sorted(ex["files"].items()):
         ctx = Path("seat_files") / dst.lstrip("/")
         (player / ctx).parent.mkdir(parents=True, exist_ok=True)
@@ -534,8 +486,8 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
     if ex["pip"]:
         out.append(f"RUN pip install --no-cache-dir -c /opt/client-requirements.txt {' '.join(ex['pip'])} && pip check\n")
     out += [f"RUN {cmd}\n" for cmd in ex["run"]]
-    if out and not is_direct(t) or len(out) > 1:
-        out.insert(1 if is_direct(t) else 0, f"# sport.toml [seat] / [seat.{t.get('action_level', 'high')}]: the "
+    if out:
+        out.insert(0, f"# sport.toml [seat] / [seat.{t.get('action_level', 'high')}]: the "
                    "player image's extras for this task\n")
     return "".join(out)
 
@@ -577,8 +529,6 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
-    if is_direct(t):                               # the gate in front of the metering proxies (compose command)
-        shutil.copy2(REPO / "players" / "nocode" / "direct_gate.py", env / "sim" / "metering" / "direct_gate.py")
     if not single:
         (env / "Dockerfile").write_text("# `main` idles in this multi-seat task: the players run in the seat "
                                         f"containers (docker-compose.yaml).\nFROM {PY_IMAGE}\nWORKDIR /app\n")

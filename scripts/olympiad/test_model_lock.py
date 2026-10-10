@@ -83,7 +83,7 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
     out = tmp / "harbor_calls.jsonl"
     out.unlink(missing_ok=True)
     env = {k: v for k, v in os.environ.items()
-           if not k.startswith(("THINK_", "PLAYER_MODE_", "RCB_", "OPUS_ACCOUNT", "FABLE_ACCOUNT", "DIRECT_HARNESS"))}
+           if not k.startswith(("THINK_", "PLAYER_MODE_", "RCB_", "OPUS_ACCOUNT", "FABLE_ACCOUNT"))}
     env.update(HARBOR=str(tmp / "fake_harbor"), FAKE_HARBOR_OUT=str(out), SOL_ENV_FILE=str(tmp / "sol.env"),
                **(extra_env or {}))
     # an inherited lock must not leak into a seat: the runner sets every seat itself
@@ -158,9 +158,7 @@ def main() -> int:
 
     def run_single_sets_the_lock():
         n = 0
-        cases = [("tabletennis-match-wallclock-program-standard", {}), ("archery-program-standard", {}),
-                 ("tabletennis-match-wallclock-direct-standard", {}),
-                 ("tabletennis-match-wallclock-direct-standard", {"DIRECT_HARNESS": "player"})]
+        cases = [("tabletennis-match-wallclock-program-standard", {}), ("archery-program-standard", {})]
         for (task, extra), agent in itertools.product(cases, SINGLE_PLAYERS):
             rc, calls = run(tmp, repo, "run_single.sh", "--task", task, "--agent", agent, "--level", "1",
                             "--seed", "1", extra_env=extra)
@@ -171,20 +169,13 @@ def main() -> int:
 
     def run_duel_sets_the_lock():
         n = 0
-        for task in ("tabletennis-duel-wallclock-program-standard", "darts-duel-program-standard",
-                     "tabletennis-duel-wallclock-direct-standard"):
+        for task in ("tabletennis-duel-wallclock-program-standard", "darts-duel-program-standard"):
             for a, b in itertools.product(DUEL_PLAYERS, DUEL_PLAYERS):
-                if task.endswith("direct-standard") and "oracle" in (a, b):
-                    continue
                 rc, calls = run(tmp, repo, "run_duel.sh", "--task", task, "--a", a, "--b", b)
                 assert rc == 0 and len(calls) == 1, (task, a, b, rc, calls)
                 check_call(calls[0], {"A": a, "B": b}, toml)
                 n += 1
-        rc, calls = run(tmp, repo, "run_duel.sh", "--task", "tabletennis-duel-wallclock-direct-standard",
-                        "--a", "opus", "--b", "luna", extra_env={"DIRECT_HARNESS": "player"})
-        assert rc == 0 and len(calls) == 1, (rc, calls)
-        check_call(calls[0], {"A": "opus", "B": "luna"}, toml)
-        return n + 1
+        return n
 
     def run_race_sets_the_lock():
         n = 0

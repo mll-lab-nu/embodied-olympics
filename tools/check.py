@@ -170,7 +170,7 @@ def contract(sport: str, R: Report):
     md = d.get("modes", {})
     lv, pl = md.get("action_levels", []), md.get("plays", [])
     R.add(S, "[modes] action_levels include low", "low" in lv and set(lv) <= {"high", "low"}, lv)
-    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program", "direct"}, pl)
+    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program"}, pl)   # direct play: archive/direct-play
     ob = d.get("observation", {})
     reg = registry()
     rn = ob.get("renderer", "mujoco")

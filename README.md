@@ -23,7 +23,7 @@ Code ids keep the original name "olympiad" (`scripts/olympiad/`, `eai-olympiad` 
 |---|---|
 | `core/` | the match core: player protocol (HTTP envelope, `game` CLI, client), realtime and turn protocols (clock, slowdown, freeze and review, seats and sides), episode log + fresh-process replay, outcome and validity, reward fields, metering hookup, the generic test suite (`testkit.py`); names no sport and no harness |
 | `sports/<sport>/` | a sport against contract ②: `sport.toml` (declarations), `plugin.py` (world, actions, referee, observation), built-in players, `grade.py`, tests, golden matches. `sports/hello/` is the example and template; `sports/darts`, `sports/tabletennis` are stage-0 wrappers of the legacy duels |
-| `players/` | harness adapters (`players/harnesses/`, formerly `harbor_agents/`, whose old import paths still work), the no-code restriction and audit (`players/nocode/`), the metering proxy, the players list `players/players.toml` |
+| `players/` | harness adapters (`players/harnesses/`, formerly `harbor_agents/`, whose old import paths still work), the verifier's no-code audit (`players/nocode/`; direct, no-code play itself is on branch `archive/direct-play`), the metering proxy, the players list `players/players.toml` |
 | `renderers/` | renderer plugins (scene + camera definitions + state -> images): MuJoCo (default), MuJoCo showcase, Cycles, Isaac |
 | `tools/` | `generate.py` (sport.toml -> task dirs), `check` (all checks of a sport), `golden.py`, `live.py` (offline reference/nop runs) |
 | `seasons/` | season definitions (frozen versions) |

@@ -175,12 +175,11 @@ A sport that adopts a new robot revision re-records its goldens in its own PR.
 
 ## Add a player
 
-A player = a model + its harness + its play configuration (program or no-code play). Put the harness adapter in
-`players/harnesses/` (a Harbor agent class) and add one `[[player]]` row to `players/players.toml` (model, harness,
-pinned version, play modes, the structural no-code restriction for direct play, account **variable names** only,
-`config_version`); `python3 players/players.py check`. Evidence: one smoke match per play mode and, for no-code play,
-the red-team test (the gateway / tool whitelist blocks code execution; the audit `players/nocode/nocode_audit.py` finds
-nothing). Players never know a sport and never reach match state. See [players/README.md](players/README.md).
+A player = a model + its harness + its play configuration (program play; direct, no-code play was removed from main on
+2026-10-10 and is kept on branch `archive/direct-play`). Put the harness adapter in `players/harnesses/` (a Harbor
+agent class) and add one `[[player]]` row to `players/players.toml` (model, harness, pinned version, play modes,
+account **variable names** only, `config_version`); `python3 players/players.py check`. Evidence: one smoke match.
+Players never know a sport and never reach match state. See [players/README.md](players/README.md).
 
 ## Add a renderer
 
