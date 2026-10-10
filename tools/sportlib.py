@@ -151,6 +151,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         copy_arm_limits(d["arm"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
+    if (d.get("self_collision") or {}).get("body"):
+        copy_self_collision(d["self_collision"]["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out
@@ -165,13 +167,22 @@ def copy_arm_limits(body: str, dst: Path) -> Path:
     return dst
 
 
+def copy_self_collision(body: str, dst: Path) -> Path:
+    """What a sport whose own scene carries a library arm needs to record its self-collisions (sport.toml
+    [self_collision]: bodies/selfcollision.py Monitor, and the arm's body.toml for its warn_force_n)."""
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO / "bodies" / "selfcollision.py", dst / "selfcollision.py")
+    shutil.copy2(REPO / "bodies" / body / "body.toml", dst / body / "body.toml")
+    return dst
+
+
 def copy_body(spec: dict, dst: Path) -> Path:
     """A robot of the robot library as a sport's simulator needs it (sport.toml [body]: name, hand, other_hand, arm,
     controllers; bodies/README.md), and configuration.json: the assembled configuration (bodies/assembly.py)."""
     src = REPO / "bodies"
     name = spec["name"]
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
-    for f in ("__init__.py", "limits.py", "servo.py", "sources.py", "assembly.py"):
+    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py"):
         shutil.copy2(src / f, dst / f)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
     shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [

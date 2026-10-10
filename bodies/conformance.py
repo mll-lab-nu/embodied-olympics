@@ -24,6 +24,11 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   6 replay        a 3 s run of targets (and walking) replays bit-identically in a fresh MjData and a fresh rig
   7 assembly      the assembled configuration's hash is stable (twice the same; the same in a copy of the files as
                   tools/sportlib.copy_body makes it), and changes with the attachment and the controllers
+  9 self-collision  the declaration (body.toml [self_collision]) fits the model: no enabled pair penetrates at the
+                  rest pose, none overlaps in (nearly) every random legal pose, no exclusion is unused
+                  (bodies/selfcollision.py check_body); and the contacts block: the hand arm driven at its speed
+                  limits to a pose inside the body stops at the body (penetration < 1.5 cm; >= 3 cm with
+                  self-collision off), and the rig's monitor records the event and its force
 """
 from __future__ import annotations
 
@@ -180,7 +185,8 @@ def _limits_u(r):
 def check_servo(B, R: Report):
     mj = _mj()
     kw = {"fixed_base": True} if _legged(B) else {}
-    m, d = _robot_only(B, **kw)
+    m, d = _robot_only(B, self_collision=False, **kw)   # the servo alone: random targets may lie inside the body,
+    #                                                     where the arm now stops (check 9 tests the contacts)
     r = B.rig(m, "", hand="paddle")
     rng = np.random.default_rng(7)
     jix, lim = _limits_u(r)
@@ -610,7 +616,7 @@ def check_assembly(name, R: Report):
     with tempfile.TemporaryDirectory() as t:                 # a copy as tools/sportlib.copy_body makes it
         dst = Path(t) / "bodies"
         dst.mkdir()
-        for f in ("__init__.py", "limits.py", "servo.py", "sources.py", "assembly.py"):
+        for f in ("__init__.py", "sources.py", "assembly.py", *assembly.SHARED):   # SHARED: the hashed shared files
             shutil.copy2(HERE / f, dst / f)
         shutil.copytree(HERE / "hands", dst / "hands", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(HERE / name, dst / name, ignore=shutil.ignore_patterns(
@@ -627,6 +633,87 @@ def check_assembly(name, R: Report):
     return a.id
 
 
+# ------------------------------------------------------------------------------------------------ 9 self-collision
+def _pair_depth(m, d, pairs):
+    """the deepest penetration (m, >= 0) among the model's pairs at d's positions"""
+    mj = _mj()
+    worst = 0.0
+    for i in pairs:
+        x = mj.mj_geomDistance(m, d, int(m.pair_geom1[i]), int(m.pair_geom2[i]), 0.01, None)
+        worst = max(worst, -x)
+    return worst
+
+
+def _drive(B, m, u0, u1, seconds_hold=1.0, probe=None):
+    """the hand arm from u0 to u1 at its speed limits (a linear ramp), then held; probe(d) every control step"""
+    mj = _mj()
+    d = mj.MjData(m)
+    r = B.rig(m, "", hand="paddle")
+    r.place(d, u0)
+    mj.mj_forward(m, d)
+    span = np.abs(np.asarray(u1) - np.asarray(u0))[3:] / r.VEL[3:]
+    n = int(math.ceil(float(np.max(span)) / r.dt * 1.25)) + 1
+    rows = [u0 + (u1 - u0) * min(1.0, k / n) for k in range(n + 1)] + [u1] * int(seconds_hold / r.dt)
+    worst = 0.0
+    for a, b in zip(rows[:-1], rows[1:]):
+        _step(r, m, d, a, b)
+        if probe is not None:
+            worst = max(worst, probe(d))
+    return r, d, worst
+
+
+def check_selfcollision(B, R: Report):
+    from bodies import selfcollision as SC
+    mj = _mj()
+    fails, warns, rep = SC.check_body(B.name)
+    rp = rep.get("paddle", {})
+    R.add("9 self-collision declared, clear at rest", "FAIL" if fails else "PASS", "; ".join(fails) or
+          f"{rp.get('pairs')} pairs with the paddle, rest clearance {rp.get('rest_closest', [0, 0])[1] * 100:.1f} cm, "
+          f"{rp.get('random_poses_with_self_contact')}/{rp.get('random_poses')} random legal poses in self-contact")
+    if warns:
+        R.add("9 self-collision with draft hands", "WARN", "; ".join(warns[:2]) + (" ..." if len(warns) > 2 else ""))
+    kw = {"fixed_base": True} if _legged(B) else {}
+    on = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", **kw))
+    off = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", self_collision=False, **kw))
+    pairs = [i for i in range(on.npair) if SC.is_tag(mj.mj_id2name(on, mj.mjtObj.mjOBJ_PAIR, i), "selfcol")]
+    d = mj.MjData(on)
+    r = B.rig(on, "", hand="paddle")
+    r.place(d, r.rest)
+    q0 = d.qpos.copy()
+    sample = SC.rig_sampler(r, on, q0)
+    rng = np.random.default_rng(9)
+    best, target = 0.0, None
+    for _ in range(400):                      # a legal target pose with the hand arm deep inside the body
+        q = sample(rng)
+        q[r.qadr[-7:]] = q0[r.qadr[-7:]]       # the other arm at rest: only the hand arm (u) moves
+        d.qpos[:] = q
+        mj.mj_kinematics(on, d)
+        x = _pair_depth(on, d, pairs)
+        if x > best:
+            best, target = x, r.u_of(d)
+        if best > 0.08:
+            break
+    u0 = np.array(r.rest, float)
+    target[0:3] = u0[0:3]
+    dq = mj.MjData(on)
+
+    def depth_on_model(dd):                   # the penetration the same positions have in the self-collision model
+        dq.qpos[:] = dd.qpos
+        mj.mj_kinematics(on, dq)
+        return _pair_depth(on, dq, pairs)
+
+    _, _, pen_off = _drive(B, off, u0, target, probe=depth_on_model)
+    r_on, _, pen_on = _drive(B, on, u0, target, probe=depth_on_model)
+    rec = r_on.self_collisions()
+    ok = pen_on < 0.015 and pen_off >= 0.03 and rec["events"] >= 1 and rec["peak_force_n"] > 0
+    R.add("9 self-collision blocks the arm", "PASS" if ok else "FAIL",
+          f"target {best * 100:.1f} cm inside the body: off {pen_off * 100:.1f} cm, on {pen_on * 100:.2f} cm; "
+          f"recorded {rec['events']} events, peak {rec['peak_force_n']:.0f} N "
+          f"(10 ms mean {rec['peak_force_10ms_n']:.0f} N), "
+          f"warnings {rec['warnings']}, "
+          f"worst {rec['worst_pairs'][:1]}")
+
+
 # ------------------------------------------------------------------------------------------------ main
 def run(name) -> Report:
     R = Report(name)
@@ -637,7 +724,8 @@ def run(name) -> Report:
         check_arm_limiter(name, R)
     else:
         B = load_body(name)
-        for fn in (check_scene, check_servo, check_limits, check_appearance, check_replay, check_control):
+        for fn in (check_scene, check_servo, check_limits, check_appearance, check_replay, check_control,
+                   check_selfcollision):
             try:
                 fn(B, R)
             except Exception as e:  # noqa: BLE001
