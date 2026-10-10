@@ -91,15 +91,15 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 | `track.py` | world | the track, the hinged hurdles, one library G1 per lane (mount, rig, arbiter, the run skill), the referee |
 | `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes` |
 | `lowlevel/` | evaluation | `evaluator.py` (skilleval hooks, `make-cases`), `cases/`, `boundary/`, `reference/` |
-| `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low: placeholder), `Stand`, `Random` |
+| `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low: placeholder until it drives the reference skill), `Stand`, `Random` |
 | `grade.py`, `tests/` | reward fields, exploit list | `evaluate(final)`; one test per `[[exploits]]` entry and the B9 test |
 
 ## Status and open items
 
-- **Low-level reference solution (rule 4): open.** `lowlevel/reference/run.py` is a placeholder; tools/check stage 6
-  fails until it is replaced. Plan: a running policy we train ourselves from the toolkit's robot model in MuJoCo
-  (Playground, GPU; the same model and limits a player gets), exported to numpy. The low-level `Reference` built-in
-  player stays a placeholder too (stage 5 of the `-lowlevel` tasks fails).
+- **Low-level reference solution (rule 4): done (2026-10-10).** `lowlevel/reference/` is a running policy we trained
+  ourselves from the toolkit's robot model (MuJoCo Playground, brax PPO; `run.py` documents it), exported to numpy:
+  API test 50/52 (0.96), competition test 4/4 (best 34.63 s). Open: the low-level `Reference` built-in player still
+  withdraws after the gun instead of driving that skill (stage 5 of the `-lowlevel` tasks).
 - **110 m hurdles high level: none yet.** The running policy hits the first 0.20 m hurdle and falls (at 3 and
   4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for
@@ -111,15 +111,22 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 
 ## Measurements (2026-10-09/10, eai-olympiad:0.1.0, mujoco 3.3.7)
 
-- The high-level `Reference` estimates its lane from the lane lines projected onto the ground (head camera model, torso
-  IMU, the fixed 0.35 rad head pitch, the lines' known 1.22 m spacing; the offset tracked from the centred start) and
-  steers to the lane centre 1.5 m ahead: best of six races 27.069 / 27.055 / 27.045 s (seeds 1-3, 2026-10-10). In the
-  competition test, where the skill's plans lag one control step, it uses the lane lines' image bearing instead: the
-  platform keeps its lane 4/4 at 3.0 m/s that way, 1/4 (3.0), 0/4 (3.5), 1/4 (4.0) with the ground projection.
+- The `Reference` estimates its lane from the lane lines projected onto the ground (head camera model, torso IMU, the
+  fixed 0.35 rad head pitch, the lines' known 1.22 m spacing; the offset tracked from the centred start, the far rows
+  when the arms hide the near ones) and steers to the lane centre 1.5 m ahead with the torso's (the camera's) heading,
+  an integral term on the offset and, above 3 m/s, damping of the offset's rate; the same method in the high level and
+  the competition test (2026-10-10). High level (no lag, vx 4.0), seeds 1-7 x six races: 42/42 finished, best of six
+  27.05-27.16 s (before, with the pelvis heading: 38/42, 27.05-27.09 s). Competition test (plans one step late),
+  seeds 1-4: platform 4/4 at 3.0 and 4.0 m/s (about 86 % per race over vx 3.9-4.1), our reference skill 4/4.
+  The lines' image bearing (the previous competition-test method) fails with our skill: its torso twists about
+  +-0.45 rad each stride, and the image centre column falls on the next lane's line.
 - Low-level evaluation with real-time timing (athletics-5, 2026-10-10): 80 cases (52 hidden, 28 public; 20 each at
-  1, 2, 3, 4 m/s). Platform row: API test 52/52, competition test 4/4 (vx 3.0); boundary row: 0/52, 0/4. The platform's
-  run had to continue each plan from the last row it sent: planned from the observed (one step old) q_target, its plans
-  failed the continuity check and the robot fell even at 1 m/s.
+  1, 2, 3, 4 m/s). Platform row: API test 52/52, competition test 4/4 (vx 3.0, best 34.67 s); our reference: 50/52
+  (two drift or turn-rate misses at 3-4 m/s), 4/4 (best 34.63 s); boundary row: 0/52, 0/4. The platform's run had to
+  continue each plan from the last row it sent: planned from the observed (one step old) q_target, its plans failed
+  the continuity check and the robot fell even at 1 m/s. Our policy's training (hurdle_train/): the first runs topped
+  out near 3.1 m/s whatever the command; a tighter speed tracking with commands to 4.5 m/s made it stand still at high
+  commands; a bonus on the forward speed up to the command (commands to 4.25) brought it to about 3.5 m/s at 4.
 
 - One control step (10 ms, one robot on the arbiter): about 0.84 ms.
 - The running policy on this G1 with the motor curves, heading held: 100 m in 34.48 s (vx 3.0), 30.22 s (3.5),

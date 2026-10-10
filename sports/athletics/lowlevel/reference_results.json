@@ -102,12 +102,12 @@
    }
   },
   "competition_test": {
-   "best_time_s": 34.671,
-   "mean_progress_m": 99.9882,
+   "best_time_s": 34.673,
+   "mean_progress_m": 99.9895,
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 34.828,
+   "mean_time_s": 34.708,
    "n": 4,
    "success": 4,
    "success_rate": 1.0
@@ -119,6 +119,69 @@
   },
   "revision": "athletics-5",
   "skill_sha256": null,
+  "toolkit": {
+   "id": "athletics-g1-low",
+   "version": "2.0.0"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "fell_total": 0,
+   "measured": 52,
+   "n": 52,
+   "pass_vx_err": 1.0,
+   "pass_vy_err": 0.9615,
+   "pass_wz_err": 0.9808,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_mean": {
+    "max": 3.413,
+    "mean": 2.37544,
+    "median": 2.4818,
+    "p90": 3.40456
+   },
+   "success": 50,
+   "success_rate": 0.9615,
+   "vx_err": {
+    "max": 0.6239,
+    "mean": 0.17469,
+    "median": 0.0214,
+    "p90": 0.60005
+   },
+   "vy_err": {
+    "max": 0.1139,
+    "mean": 0.02791,
+    "median": 0.01785,
+    "p90": 0.07015
+   },
+   "wz_err": {
+    "max": 0.3562,
+    "mean": 0.06182,
+    "median": 0.0568,
+    "p90": 0.10551
+   }
+  },
+  "competition_test": {
+   "best_time_s": 34.634,
+   "mean_progress_m": 99.986,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_time_s": 34.677,
+   "n": 4,
+   "success": 4,
+   "success_rate": 1.0
+  },
+  "date": "2026-10-10",
+  "determinism": {
+   "calls": 2000,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "athletics-5",
+  "skill_sha256": "bcc0cadca36242b769fca51f60c28def771060064ebfee014d59f99e3de929f5",
   "toolkit": {
    "id": "athletics-g1-low",
    "version": "2.0.0"

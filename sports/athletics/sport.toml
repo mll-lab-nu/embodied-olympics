@@ -109,7 +109,7 @@ forbidden = ["run"]                   # the core skill: never given at the low l
 evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test); both with the
                                       # real-time timing (owner 2026-10-10): a call every 20 ms, each given the
                                       # observation of the control step before its plan takes effect
-reference = "lowlevel/reference"      # OPEN: our run from the toolkit only (rule 4; README)
+reference = "lowlevel/reference"      # our running policy trained from the toolkit only (rule 4; run.py, README)
 boundary = "lowlevel/boundary"        # never plans: the robot stands (rule 5)
 reference_results = "lowlevel/reference_results.json"
 thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
@@ -214,8 +214,8 @@ text = "the low level's seat holds exactly its toolkit (robot model, licence, ma
 test = "test_exploit_lowlevel_toolkit_and_hidden_cases"
 
 [players]
-reference = "reference"               # high: camera lane keeping on the running policy; low: PLACEHOLDER (no joint-level
-                                      # reference solution yet: README)
+reference = "reference"               # high: camera lane keeping on the running policy; low: PLACEHOLDER (the built-in
+                                      # player does not drive the reference skill yet: README)
 reference_class = "builtin_players:Reference"
 check = []                            # no extra policy: every in-process meeting runs its races to the time limit
 
