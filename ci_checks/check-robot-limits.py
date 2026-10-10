@@ -28,7 +28,8 @@ Sports (every sports/<sport>/sport.toml that references a library robot: [arm] b
   S4  a sport whose scenes carry a library arm with [self_collision] (sport.toml [self_collision]: body and
       [[self_collision.scenes]]: scene file, robots = [{prefix, suffix, world_geoms}], geoms) has in each scene exactly
       the pairs bodies/selfcollision.py plans from the declaration (the generated block: `python3 -m
-      bodies.selfcollision scene sports/<s>` writes it); a sport whose arm declares it but lists no scenes only warns
+      bodies.selfcollision scene sports/<s>` writes it), and no scene switches contacts off (<flag contact="disable"/>);
+      a sport whose arm declares it but lists no scenes only warns
 Warnings (not failures): a [body] sport that writes `.ctrl[` itself (allowed for its own non-robot actuators: make
 sure none is the robot's), and sports whose scene carries a library robot without referencing the library (the
 audit's G1: their arms are not yet on the shared path).
@@ -242,6 +243,11 @@ def main() -> int:
             for f, plans in SCN.sport_scenes(st.parent):
                 want = [(f"{p.tag}_{i}", g1, g2) for p in plans for i, (g1, g2, *_r) in enumerate(p.pairs)]
                 have = SCN.scene_pairs(f.read_text())
+                opt = ET.fromstring(f.read_text()).find("option")
+                flag = opt.find("flag") if opt is not None else None
+                if flag is not None and flag.get("contact") == "disable":
+                    F(f"S4 {f.relative_to(ROOT)}: <flag contact=\"disable\"/> switches every contact off, the "
+                      "self-collision pairs included")
                 if have != want:
                     F(f"S4 {f.relative_to(ROOT)}: its self-collision pairs ({len(have)}) are not what "
                       f"bodies/selfcollision.py plans ({len(want)}): python3 -m bodies.selfcollision scene "

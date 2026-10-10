@@ -185,7 +185,8 @@ def _limits_u(r):
 def check_servo(B, R: Report):
     mj = _mj()
     kw = {"fixed_base": True} if _legged(B) else {}
-    m, d = _robot_only(B, **kw)
+    m, d = _robot_only(B, self_collision=False, **kw)   # the servo alone: random targets may lie inside the body,
+    #                                                     where the arm now stops (check 9 tests the contacts)
     r = B.rig(m, "", hand="paddle")
     rng = np.random.default_rng(7)
     jix, lim = _limits_u(r)
@@ -615,7 +616,7 @@ def check_assembly(name, R: Report):
     with tempfile.TemporaryDirectory() as t:                 # a copy as tools/sportlib.copy_body makes it
         dst = Path(t) / "bodies"
         dst.mkdir()
-        for f in ("__init__.py", "limits.py", "servo.py", "sources.py", "assembly.py"):
+        for f in ("__init__.py", "sources.py", "assembly.py", *assembly.SHARED):   # SHARED: the hashed shared files
             shutil.copy2(HERE / f, dst / f)
         shutil.copytree(HERE / "hands", dst / "hands", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(HERE / name, dst / name, ignore=shutil.ignore_patterns(
