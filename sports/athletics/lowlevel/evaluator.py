@@ -50,6 +50,10 @@ from skill_api import CASE_S, CONTRACTS, RUN, SETTLE_S  # noqa: E402
 PLUGIN = str(SPORT_DIR / "plugin.py")
 DECL = load(PLUGIN)
 COMPETITION_SEEDS = [1, 2, 3, 4]
+COMPETITION_LANE = "bearing"           # the reference strategy's lane estimate here: with the skill's plans one control step
+                                      # late, the lane lines' image bearing keeps the platform in its lane 4/4 at 3.0 m/s;
+                                      # the ground-projected lane estimate (the high level's default) 1/4 at 3.0, 0/4 at
+                                      # 3.5, 1/4 at 4.0 (3/4 at 3.5 without the lag) (2026-10-10)
 COMPETITION_VX = float(os.environ.get("ATH_COMPETITION_VX", "3.0"))   # the reference strategy's forward command here:
                                       # with the real-time timing the platform keeps its lane 4/4 at 3.0 m/s, 2/4 at
                                       # 3.5, 2/4 at 4.0 (2026-10-10); in-sim, without latency, the high level runs 4.0
@@ -165,6 +169,7 @@ def competition_match(skill, seed: int) -> dict:
     views = Views(P.SPORT, c, m, DECL, True, PLUGIN)
     stats = {"refused": 0}
     ref.vx = COMPETITION_VX
+    ref.lane = COMPETITION_LANE
     cmd, running = None, False
     lag = _Lagged(m)
     while m.phase().state == "playing":

@@ -111,8 +111,13 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 
 ## Measurements (2026-10-09/10, eai-olympiad:0.1.0, mujoco 3.3.7)
 
-- Low-level evaluation with real-time timing (athletics-5, 2026-10-10): 80 cases (54 hidden, 26 public; 20 each at
-  1, 2, 3, 4 m/s). Platform row: API test 54/54, competition test 4/4 (vx 3.0); boundary row: 0/54, 0/4. The platform's
+- The high-level `Reference` estimates its lane from the lane lines projected onto the ground (head camera model, torso
+  IMU, the fixed 0.35 rad head pitch, the lines' known 1.22 m spacing; the offset tracked from the centred start) and
+  steers to the lane centre 1.5 m ahead: best of six races 27.069 / 27.055 / 27.045 s (seeds 1-3, 2026-10-10). In the
+  competition test, where the skill's plans lag one control step, it uses the lane lines' image bearing instead: the
+  platform keeps its lane 4/4 at 3.0 m/s that way, 1/4 (3.0), 0/4 (3.5), 1/4 (4.0) with the ground projection.
+- Low-level evaluation with real-time timing (athletics-5, 2026-10-10): 80 cases (52 hidden, 28 public; 20 each at
+  1, 2, 3, 4 m/s). Platform row: API test 52/52, competition test 4/4 (vx 3.0); boundary row: 0/52, 0/4. The platform's
   run had to continue each plan from the last row it sent: planned from the observed (one step old) q_target, its plans
   failed the continuity check and the robot fell even at 1 m/s.
 

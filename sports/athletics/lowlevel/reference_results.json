@@ -2,11 +2,11 @@
  "boundary": {
   "api_test": {
    "fell_total": 0,
-   "measured": 54,
-   "n": 54,
+   "measured": 52,
+   "n": 52,
    "pass_vx_err": 0.0,
-   "pass_vy_err": 1.0,
-   "pass_wz_err": 0.963,
+   "pass_vy_err": 0.9808,
+   "pass_wz_err": 0.9808,
    "refused_total": 0,
    "set": "hidden",
    "skill_errors": 0,
@@ -21,21 +21,21 @@
    "success_rate": 0.0,
    "vx_err": {
     "max": 4.0,
-    "mean": 2.53704,
-    "median": 2.0,
+    "mean": 2.53846,
+    "median": 2.5,
     "p90": 4.0
    },
    "vy_err": {
-    "max": 0.0608,
-    "mean": 0.01883,
-    "median": 0.0146,
-    "p90": 0.04079
+    "max": 0.1008,
+    "mean": 0.01526,
+    "median": 0.011,
+    "p90": 0.03177
    },
    "wz_err": {
-    "max": 0.2357,
-    "mean": 0.05472,
-    "median": 0.0238,
-    "p90": 0.13998
+    "max": 0.3127,
+    "mean": 0.04216,
+    "median": 0.0284,
+    "p90": 0.09372
    }
   },
   "competition_test": {
@@ -65,8 +65,8 @@
  "platform": {
   "api_test": {
    "fell_total": 0,
-   "measured": 54,
-   "n": 54,
+   "measured": 52,
+   "n": 52,
    "pass_vx_err": 1.0,
    "pass_vy_err": 1.0,
    "pass_wz_err": 1.0,
@@ -75,30 +75,30 @@
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_mean": {
-    "max": 3.8005,
-    "mean": 2.4618,
-    "median": 2.07585,
-    "p90": 3.77128
+    "max": 3.8112,
+    "mean": 2.47696,
+    "median": 2.4145,
+    "p90": 3.77882
    },
-   "success": 54,
+   "success": 52,
    "success_rate": 1.0,
    "vx_err": {
-    "max": 0.4357,
-    "mean": 0.11824,
-    "median": 0.07175,
-    "p90": 0.25844
+    "max": 0.2977,
+    "mean": 0.10434,
+    "median": 0.0681,
+    "p90": 0.23435
    },
    "vy_err": {
-    "max": 0.0981,
-    "mean": 0.03792,
-    "median": 0.03665,
-    "p90": 0.0711
+    "max": 0.087,
+    "mean": 0.03122,
+    "median": 0.0311,
+    "p90": 0.05359
    },
    "wz_err": {
-    "max": 0.1977,
-    "mean": 0.05296,
-    "median": 0.02825,
-    "p90": 0.13711
+    "max": 0.1946,
+    "mean": 0.04329,
+    "median": 0.0241,
+    "p90": 0.10923
    }
   },
   "competition_test": {
