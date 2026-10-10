@@ -5,9 +5,10 @@
 [body]
 name = "unitree_g1"
 title = "legged humanoid (Unitree G1, 29 DOF)"
-revision = "g1-3"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
+revision = "g1-4"                      # bump on any change that alters play (model.xml, policy, limits, controllers;
                                        # g1-2: walking command at the real joystick limits, motor curves, bodies/servo.py)
                                        # g1-3: self-collision, [self_collision] (bodies/selfcollision.py, 2026-10-09)
+                                       # g1-4: legs x legs, shin x foot (self-collision); the strike boxes out of it
 model = "model.xml"                    # tools/make_model.py from the Menagerie model (provenance, changes)
 meshes = { standard = "meshes", fine = "meshes_fine", "25k" = "meshes_25k" }   # standard: 63 k faces; fine: the Menagerie meshes (419 k)
 # "25k": the players' level of detail (31 k faces, in git; bodies/lod.py from meshes_fine/,
@@ -174,8 +175,13 @@ timeout_steps = 200                    # from then on; not confirmed in 2 s: log
 [self_collision]
 parts.left_arm = "left_(shoulder_(pitch|roll|yaw)|elbow|wrist_(roll|pitch|yaw))_link"
 parts.right_arm = "right_(shoulder_(pitch|roll|yaw)|elbow|wrist_(roll|pitch|yaw))_link"
-parts.body = "pelvis|waist_(yaw|roll)_link|torso_link|(left|right)_(hip_(pitch|roll|yaw)|knee|ankle_(pitch|roll))_link"
-rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false }
+parts.body = "pelvis|waist_(yaw|roll)_link|torso_link"
+parts.left_leg = "left_(hip_(pitch|roll|yaw)|knee|ankle_(pitch|roll))_link"
+parts.right_leg = "right_(hip_(pitch|roll|yaw)|knee|ankle_(pitch|roll))_link"
+rules = { arm_body = true, arm_arm = true, tool_own_arm = true, same_arm = false, leg_leg = true, same_leg = true }
+                                       # leg_leg / same_leg (audit, Changhe 2026-10-10): the walking policy's sidesteps
+                                       # crossed the legs by up to 52 mm; shin x foot of one leg (the ankle between)
+ignore_geoms = "(left|right)_foot_strike"   # the kick's strike boxes (contype 8): sensing volumes, not the shell
 warn_force_n = 20.0                    # a self-collision event above this peak normal force is a warning
 exclude = []                           # none beyond the automatic ones: the Menagerie collision meshes clear each other
                                        # at the stand pose and in every random legal pose class (check: 0 structural)

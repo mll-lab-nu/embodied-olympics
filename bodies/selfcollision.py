@@ -10,9 +10,11 @@ What collides (body.toml [self_collision], the rules below):
             one hanging below an arm without matching is the arm's TOOL (the hand on the wrist mount: paddle, racket,
             epee). The bodies a fixed-base arm stands on (its pedestal, gantry carriage, rail cart: the ancestors of the
             robot's matched bodies) are `body`.
-  rules     every arm geom x every body geom (arm_body); left arm x right arm, tools included (arm_arm); a tool x
-            the links of its own arm (tool_own_arm); with same_arm = true also link x link of the same arm (a single
-            arm such as the Franka, whose links fold onto each other).
+  rules     every arm geom x every body geom (arm_body; legs count as body here); left arm x right arm, tools
+            included (arm_arm); a tool x the links of its own arm (tool_own_arm); with same_arm = true also link x
+            link of the same arm (a single arm such as the Franka, whose links fold onto each other). Legs (parts
+            `left_leg`, `right_leg`): leg_leg = true, left leg x right leg; same_leg = true, link x link of one leg
+            (shin x foot). ignore_geoms (a regular expression on geom names) leaves out sensing volumes.
   excluded  automatically: two geoms of one rigid group (bodies welded together: a link, its mount and its tool) and
             of two rigid groups joined by one joint (a link and its parent: the joint's housing overlaps by design,
             MuJoCo's own parent filter); by declaration: [[self_collision.exclude]] entries (two body-name patterns
@@ -175,7 +177,9 @@ def plan(root: ET.Element, decl: dict, prefix: str = "", suffix: str = "", world
     def adjacent(wa, wb_):
         return wa is wb_ or weld_parent.get(wa) is wb_ or weld_parent.get(wb_) is wa
 
-    # the geoms that take part
+    # the geoms that take part (not those of [self_collision] ignore_geoms: sensing volumes, e.g. a kick's strike box)
+    ignore = re.compile(decl["ignore_geoms"]) if decl.get("ignore_geoms") else None
+    kind = lambda p: "arm" if p.endswith("arm") else "leg" if p.endswith("leg") else "body"
     geoms = []                                  # (name, body element or None for the world, part, tool, weld)
     for b, i in info.items():
         if i["part"] is None:
@@ -184,6 +188,8 @@ def plan(root: ET.Element, decl: dict, prefix: str = "", suffix: str = "", world
         for g in b.findall("geom"):
             attrs = _resolved(g, g.get("class") or i["cls"], table)
             if not select(attrs):
+                continue
+            if ignore is not None and g.get("name") is not None and ignore.fullmatch(norm(g.get("name")) or ""):
                 continue
             if g.get("name") is None:
                 if not name_unnamed:
@@ -210,9 +216,8 @@ def plan(root: ET.Element, decl: dict, prefix: str = "", suffix: str = "", world
             g2, b2, p2, t2, w2 = geoms[y]
             if b1 is b2 and b1 is not None:
                 continue
-            if p1 == "body" and p2 == "body":
-                continue
-            if p1 != "body" and p2 != "body":
+            k1, k2 = kind(p1), kind(p2)
+            if k1 == "arm" and k2 == "arm":
                 if p1 != p2:
                     rule = "arm_arm"
                 elif t1 != t2:
@@ -221,8 +226,14 @@ def plan(root: ET.Element, decl: dict, prefix: str = "", suffix: str = "", world
                     rule = "same_arm"
                 else:
                     continue
-            else:
+            elif k1 == "arm" or k2 == "arm":           # an arm (or its tool) with the body or a leg
                 rule = "tool_body" if (t1 or t2) else "arm_body"
+            elif k1 == "leg" and k2 == "leg":
+                rule = "leg_leg" if p1 != p2 else "same_leg"
+                if not rules.get(rule, False):
+                    continue
+            else:                                       # body x body, leg x body: not tested
+                continue
             if not rules.get(rule if rule != "tool_body" else "arm_body", True):
                 continue
             if adjacent(w1, w2):
@@ -473,13 +484,16 @@ def monitors(model, tags: dict, body: str) -> dict:
 def rig_sampler(rig, m, rest_qpos):
     """Random legal poses of a library robot: the controlled vector u (lift, waist, the hand arm) uniform inside the
     rig's ranges (rig.LO / rig.HI; the base and the walking command at rest), the other arm's joints uniform inside
-    their MJCF ranges; everything else (legs, base) as at rest."""
+    their MJCF ranges; a legged robot's legs uniform in their ranges (its pelvis where it stands); the base at rest."""
     import numpy as np
     o = getattr(rig, "o", 0)
     other = rig.qadr[-7:]
     jr = {int(m.jnt_qposadr[j]): m.jnt_range[j] for j in range(m.njnt)}
     lo_o = np.array([jr[int(a)][0] for a in other])
     hi_o = np.array([jr[int(a)][1] for a in other])
+    legs = rig.lqadr if not getattr(rig, "fixed_base", True) else []   # a legged robot's legs: uniform too
+    lo_l = np.array([jr[int(a)][0] for a in legs])
+    hi_l = np.array([jr[int(a)][1] for a in legs])
 
     def sample(rng):
         u = np.array(rig.rest, float)
@@ -488,6 +502,8 @@ def rig_sampler(rig, m, rest_qpos):
         t = rig.joint_targets(u)
         q[rig.qadr[o:]] = t[o:]
         q[other] = rng.uniform(lo_o, hi_o)
+        if len(legs):
+            q[legs] = rng.uniform(lo_l, hi_l)
         return q
     return sample
 
