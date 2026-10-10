@@ -614,6 +614,41 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
             assert "players" in str(e)
 
 
+# ------------------------------------------------------------------ core 0.2.14
+def test_layer_tick_is_applied_logged_and_replayed():
+    """An action layer's tick(seat, match) (the skill in the loop's step(), skilleval/inloop.py) runs every control
+    step before the actions: its command is applied, logged as a command row and the episode replays without the
+    layer (core/local.py and core/realtime.py share the rule)."""
+    from core import local
+    from core.episode import read_rows, replay
+
+    class Tick(SPORT.action_layer("low").__class__):
+        def tick(self, seat, match):
+            return {"type": "move", "entity": "e0", "v": 0.25 if (match.k // 10) % 2 else -0.5} \
+                if match.k % 10 == 0 else None
+
+    class WithTick:
+        def __getattr__(self, k):
+            return getattr(SPORT, k)
+
+        def action_layer(self, level):
+            return Tick(0)
+
+    class Idle:
+        def act(self, view):
+            return None
+
+    cfg = MatchConfig(sport="fixture", format="solo", seats=("A",), seed=1, slowdown=1.0)
+    d = Path(tempfile.mkdtemp(prefix="core-test-"))
+    r = local.play(WithTick(), cfg, {"A": Idle()}, data=d, render=False)
+    rows = read_rows(d / "episode.jsonl")
+    cmds = [x for x in rows if x["ev"] == "cmd"]
+    assert len(cmds) == 9 and all(c["cmd"]["entity"] == "e0" for c in cmds), cmds[:3]
+    assert r["scores"]["A"] != 0
+    rep = replay(SPORT, rows)
+    assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"], (rep, r)
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0
