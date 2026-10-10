@@ -17,7 +17,8 @@ A sport declares in sport.toml
 tools/generate.py then copies the robot (without its fine meshes and provenance tools), the attachments, the limit
 / servo path and the declared control libraries into the task's simulator directory, with configuration.json (the
 assembled configuration's id and hash). The fixed-base arms (franka_panda, franka_fr3, kuka_iiwa14: limits only, each
-sport's scene carries the arm's MJCF) are declared with [arm] body instead.
+sport's scene carries the arm's MJCF) are declared with [arm] body instead; the limits-only legged robots (booster_t1:
+the sport's scene carries the model and its walking policy; bodies/servo.py Actuators + WalkCommand) with [legs] body.
 """
 from __future__ import annotations
 
@@ -29,7 +30,9 @@ HERE = Path(__file__).resolve().parent
 # library robots with a model, a rig and a servo (load_body); "status" in each body.toml says what they may be used for
 BODIES = ("wheeled_humanoid", "unitree_g1", "unitree_h1", "galaxea_r1pro", "tianji_marvin_pro", "abb_irb1100")
 ARMS = ("franka_panda", "franka_fr3", "kuka_iiwa14")          # limits-only entries (bodies/limits.py)
-ROBOTS = BODIES + ARMS
+LEGS = ("booster_t1",)                  # limits-only legged entries (bodies/servo.py Actuators + WalkCommand; the
+                                        # sport's scene carries the model and the walking policy): sport.toml [legs] body
+ROBOTS = BODIES + ARMS + LEGS
 CONTROLLERS = ("wholebody", "arbiter", "kinematics")            # bodies/control/: optional, a sport imports them
 
 

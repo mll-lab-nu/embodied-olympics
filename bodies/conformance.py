@@ -49,7 +49,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from bodies import ARMS, BODIES, assembly, load_body  # noqa: E402
+from bodies import ARMS, BODIES, LEGS, assembly, load_body  # noqa: E402
 from bodies import limits as AL  # noqa: E402
 from bodies import sources  # noqa: E402
 
@@ -114,9 +114,9 @@ def check_declared(name, R: Report):
                 for v in (L.get("source") or {}).values())
     R.add("1 limits declared with sources", "FAIL" if probs else "PASS",
           "; ".join(probs) or f"{len(decl.get('sources', {}))} sources, {n_est} labelled estimates")
-    lic = (d / "LICENSE").exists() or decl["body"].get("kind") == "arm"
+    lic = (d / "LICENSE").exists() or decl["body"].get("kind") in ("arm", "legs")
     R.add("1 licence file", "PASS" if lic else "FAIL", "LICENSE" if (d / "LICENSE").exists() else
-          "arm entry: limits only (the sports' scenes carry the model under their own NOTICE)")
+          "limits-only entry (the sports' scenes carry the model under their own NOTICE)")
     if name in BODIES:
         R.add("1 provenance tool", "PASS" if (d / "tools" / "make_model.py").exists() else "FAIL", "tools/make_model.py")
     st = decl["body"].get("status", "library")
@@ -394,6 +394,45 @@ def check_arm_limiter(name, R: Report):
                   "servo.SetpointGenerator keeps that margin"))
 
 
+def check_leg_output(name, R: Report):
+    """4c the limits-only legged entries (LEGS): the library's output stage (servo.Actuators with the body's [motors]
+    curves) never lets a motor drive a joint along its motion beyond the curve or exceed the torque, on random torques
+    and joint speeds in a toy model of one leg; servo.WalkCommand keeps the range and the rate"""
+    from bodies import servo as SV
+    mj = _mj()
+    decl = tomllib.loads((HERE / name / "body.toml").read_text())
+    L, W = decl["limits"]["leg"], decl["limits"]["walk"]
+    keys = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"]
+    joints = "".join(f'<body pos="0 0 {0.1 * (i + 1)}"><joint name="j{i}" axis="0 1 0"/><geom size="0.02" mass="1"/>'
+                     for i in range(6)) + "</body>" * 6
+    motors = "".join(f'<motor joint="j{i}" ctrlrange="-1000 1000"/>' for i in range(6))
+    m = mj.MjModel.from_xml_string(f"<mujoco><worldbody>{joints}</worldbody><actuator>{motors}</actuator></mujoco>")
+    d = mj.MjData(m)
+    tau_max = np.asarray(L["torque_nm"], float)
+    act = SV.Actuators(m, np.arange(6), np.arange(6), tau_max, 0.001, envelope=SV.unitree_envelope(decl, keys))
+    X1, X2, Y1, Y2 = SV.unitree_envelope(decl, keys)
+    rng = np.random.default_rng(7)
+    worst = 0.0
+    for _ in range(2000):
+        d.qvel[:] = rng.uniform(-1.2, 1.2, 6) * np.asarray(L["speed_rad_s"], float)
+        t = act.write(d, rng.uniform(-2, 2, 6) * tau_max)
+        a = np.abs(d.qvel)
+        along = np.minimum(Y1 * np.clip((X2 - a) / (X2 - X1), 0, 1), tau_max)
+        lim = np.where(t * d.qvel > 0, along, np.minimum(Y2, tau_max))
+        worst = max(worst, float(np.max(np.abs(t) - lim)))
+    ok = worst <= 1e-9 and np.all(X2 <= np.asarray(L["speed_rad_s"], float) + 1e-9)
+    R.add("4c Actuators within the motor curves and torques", "PASS" if ok else "FAIL",
+          f"worst excess {worst:.1e} N m; curves end at the URDF speeds")
+    wc = SV.WalkCommand(W, 0.02)
+    prev, bad = np.zeros(3), 0
+    for _ in range(500):
+        c = wc(rng.uniform(-3, 3, 3)).copy()
+        bad += int(np.any(np.abs(c) > np.asarray(W["command_max"]) + 1e-12) or
+                   np.any(np.abs(c - prev) > np.asarray(W["command_accel"]) * 0.02 + 1e-12))
+        prev = c
+    R.add("4c WalkCommand within the range and the rate", "PASS" if not bad else "FAIL", f"{bad} violations in 500")
+
+
 # ------------------------------------------------------------------------------------------------ 5 appearance
 def _compare(B, lod_a, lod_b):
     """two mesh levels of the robot at 3 random poses: (max body offset, max vertex-box offset, max centroid offset,
@@ -601,7 +640,7 @@ def check_control(B, R: Report):
 
 # ------------------------------------------------------------------------------------------------ 7 assembly
 def check_assembly(name, R: Report):
-    is_arm = name in ARMS
+    is_arm = name in ARMS or name in LEGS                   # limits-only entries: no attachment, no controllers
     hand = None if is_arm else "paddle"
     ctl = [] if is_arm else (["wholebody"] if not tomllib.loads((HERE / name / "body.toml").read_text())["body"].get(
         "kind") == "legged" else ["arbiter", "kinematics"])
@@ -725,6 +764,8 @@ def run(name) -> Report:
     check_declared(name, R)
     if name in ARMS:
         check_arm_limiter(name, R)
+    elif name in LEGS:
+        check_leg_output(name, R)
     else:
         B = load_body(name)
         for fn in (check_scene, check_servo, check_limits, check_appearance, check_replay, check_control,
@@ -740,7 +781,7 @@ def run(name) -> Report:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("robots", nargs="*", default=list(BODIES) + list(ARMS))
+    ap.add_argument("robots", nargs="*", default=list(BODIES) + list(ARMS) + list(LEGS))
     ap.add_argument("--json")
     a = ap.parse_args(argv)
     reps = [run(n) for n in a.robots]

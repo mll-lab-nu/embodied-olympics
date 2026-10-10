@@ -224,6 +224,21 @@ def contract(sport: str, R: Report):
             ok, lim = False, e
         R.add(S, "[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
               f"{arm.get('body')}: {arm.get('joints')}")
+    legs = d.get("legs")
+    if legs is not None:                # a limits-only legged robot (bodies/__init__.py LEGS)
+        name = str(legs.get("body"))
+        tree = ast.parse((sportlib.REPO / "bodies" / "__init__.py").read_text())
+        reg = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                    and any(getattr(t, "id", "") == "LEGS" for t in n.targets)), ())
+        try:
+            lim = tomllib.loads((sportlib.REPO / "bodies" / name / "body.toml").read_text())
+            L, W = lim["limits"]["leg"], lim["limits"]["walk"]
+            ok = name in reg and len(L["speed_rad_s"]) == len(L["torque_nm"]) == 6 and len(W["command_max"]) == 3 \
+                and len(W["command_accel"]) == 3 and set(lim["motors"]["assign"]) >= {
+                    "hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"}
+        except Exception as e:  # noqa: BLE001
+            ok, lim = False, e
+        R.add(S, "[legs] body in bodies LEGS with body.toml [limits.leg], [limits.walk] and [motors]", ok, name)
     bd = d.get("body")
     if bd is not None:                  # a robot of the robot library (bodies/README.md)
         R.add(S, "[body] a library robot, its attachments and control libraries exist; a test-use robot is not "

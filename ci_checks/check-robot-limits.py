@@ -18,10 +18,11 @@ Library (every robot of bodies/):
       (nearly) every random legal pose (a mount overlap must be an exclusion with a reason), no exclusion is unused
       (python3 -m bodies.selfcollision check)
 
-Sports (every sports/<sport>/sport.toml that references a library robot: [arm] body or [body] name):
+Sports (every sports/<sport>/sport.toml that references a library robot: [arm] body, [legs] body or [body] name):
   S1  the robot is in the library (bodies/<name>/body.toml)
   S2  the sport's code imports the library's limit path (bodies.limits / bodies.servo, or load_body for [body]) and
-      uses it: [arm] JerkLimiter and TorqueRateLimiter (or servo.Servo); [body] the robot's rig (`.rig(`) or the servo
+      uses it: [arm] JerkLimiter and TorqueRateLimiter (or servo.Servo); [legs] servo.Actuators (the legs' motors) and
+      servo.WalkCommand (the walking command); [body] the robot's rig (`.rig(`) or the servo
   S3  no bypass: the sport defines no class of the same name as a trusted limiter (bodies/sources.py TRUSTED), does
       not assign to attributes of the limits / servo modules or of a rig's servo, and does not loosen the limits
       (`.scaled(k)` with k > 1)
@@ -52,18 +53,24 @@ import sources  # noqa: E402  (bodies/sources.py: stdlib only)
 
 HINTS = {"franka_panda": r"\bPanda\b|Franka", "kuka_iiwa14": r"iiwa|KUKA", "wheeled_humanoid": r"RB-Y1",
          "unitree_g1": r"Unitree G1", "unitree_h1": r"Unitree H1", "galaxea_r1pro": r"R1 Pro",
-         "tianji_marvin_pro": r"Marvin", "abb_irb1100": r"IRB ?1100"}
+         "tianji_marvin_pro": r"Marvin", "abb_irb1100": r"IRB ?1100", "booster_t1": r"Booster T1"}
 
 
 def registry(name: str):
     tree = ast.parse((BODIES / "__init__.py").read_text())
     for n in tree.body:
         if isinstance(n, ast.Assign) and any(getattr(t, "id", "") == name for t in n.targets):
-            v = n.value
-            if isinstance(v, ast.BinOp):            # ROBOTS = BODIES + ARMS
-                return registry(v.left.id) + registry(v.right.id)
-            return tuple(ast.literal_eval(v))
+            return _names(n.value)
     return ()
+
+
+def _names(v):
+    """a registry tuple, or a sum of registry names (ROBOTS = BODIES + ARMS + LEGS)"""
+    if isinstance(v, ast.BinOp):
+        return _names(v.left) + _names(v.right)
+    if isinstance(v, ast.Name):
+        return registry(v.id)
+    return tuple(ast.literal_eval(v))
 
 
 def code_of(d: Path) -> dict[Path, str]:
@@ -170,7 +177,8 @@ def main() -> int:
         sport = st.parent.name
         d = tomllib.loads(st.read_text())
         arm, body = (d.get("arm") or {}).get("body"), (d.get("body") or {}).get("name")
-        if not arm and not body:
+        legs = (d.get("legs") or {}).get("body")
+        if not arm and not body and not legs:
             text = st.read_text()
             hit = [r for r, pat in HINTS.items() if re.search(pat, text)]
             if hit:
@@ -178,7 +186,7 @@ def main() -> int:
                   "([arm] body / [body]): its limits are not on the shared path yet")
             continue
         users.append(sport)
-        name = arm or body
+        name = arm or legs or body
         if name not in robots:
             F(f"S1 sports/{sport}: {name!r} is not a library robot {list(robots)}")
             continue
@@ -191,6 +199,9 @@ def main() -> int:
         if arm and not (("JerkLimiter" in allc and "TorqueRateLimiter" in allc) or "Servo(" in allc):
             F(f"S2 sports/{sport}: [arm] {name}: the arm's setpoints and torques do not go through "
               "JerkLimiter + TorqueRateLimiter (or servo.Servo)")
+        if legs and not ("Actuators(" in allc and "WalkCommand(" in allc):
+            F(f"S2 sports/{sport}: [legs] {name}: the legs' motors and walking command do not go through "
+              "servo.Actuators and servo.WalkCommand")
         if body and not (".rig(" in allc or "Servo(" in allc):
             F(f"S2 sports/{sport}: [body] {name}: the robot is not driven through its rig (rig.apply) or servo.Servo")
         for p, s in code.items():
