@@ -1,5 +1,5 @@
-"""Unit tests of skilleval/ on a synthetic sport (skilleval/tests/fixture). Standard library only
-(python >= 3.11):
+"""Unit tests of skilleval/ on a synthetic sport (skilleval/tests/fixture: one seat commanding two robots). Standard
+library only (python >= 3.11):
 
     python3 skilleval/tests/test_skilleval.py
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import sys
 import traceback
+from dataclasses import replace
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -17,6 +18,7 @@ from core.sport import Refused, check_command  # noqa: E402
 from skilleval.evaluate import Harness  # noqa: E402
 
 FIXTURE = Path(__file__).resolve().parent / "fixture"
+CASES = [{"id": "c1", "request": {"arm": "left", "t": 0.5}}, {"id": "c2", "request": {"arm": "both", "t": 1.0}}]
 
 
 def test_contract_enum_field():
@@ -34,6 +36,18 @@ def test_contract_enum_field():
             core_ok = False
         assert (why is None) == core_ok == (v in arm["values"]), (v, why)
         assert why in (None, "arm must be one of ['left', 'right', 'both']"), why
+
+
+def test_checks_ignore_only_the_core_entity():
+    """Stage 6: the act of a seat that commands several robots carries the core's entity beside the skill's fields;
+    the contract check leaves out that field and nothing else."""
+    h = Harness(FIXTURE, "platform", None)
+    same, valid = h.checks(CASES)
+    assert same["ok"] and "entity" not in same["detail"]["high"], same
+    assert valid["ok"], valid
+    c = h.contracts["swing"]
+    h.contracts = {"swing": replace(c, args={**c.args, "t": {**c.args["t"], "max": 2.0}})}
+    assert not h.checks(CASES)[0]["ok"]
 
 
 def main():
