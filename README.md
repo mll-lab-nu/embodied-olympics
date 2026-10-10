@@ -101,16 +101,13 @@ environment variables only).
 
 ## Add a sport
 
-1. Read the contract: [docs/benchmarks/roboolympics-rules.md](docs/benchmarks/roboolympics-rules.md) (MUST / SHOULD
-   rules for rules of the game, observation, action, formats, time, isolation, grading, broadcast, evidence).
-2. Follow the build guide: [olympiad-adding-a-sport.md](docs/benchmarks/olympiad-adding-a-sport.md) (real time) or
-   [olympiad-adding-a-precision-sport.md](docs/benchmarks/olympiad-adding-a-precision-sport.md) (turn based).
-   Reference implementations: table tennis and tennis (real time), billiards (turn based).
-3. Write `scripts/olympiad/<sport>/spec.py` (+ the task sources), then `python3 scripts/olympiad/generate.py`.
-4. Pass the checks: `python3 ci_checks/check-olympiad.py` (the automatic part of the rules), `bash ci_checks/run_all.sh`,
-   `python3 scripts/task_conventions.py --check tasks/<sport>-*`, `scripts/olympiad/test_program_play.py tasks/<task>`.
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the process.
+1. Read the construction and screening process: [docs/construction_zh.md](docs/construction_zh.md). A sport goes
+   through six steps (define the sport, choose the robot and venue, design the interface, model-free validation,
+   model trial runs, freeze), each ending with a check.
+2. Build it as described in [docs/framework_zh.md](docs/framework_zh.md) §8 and [CONTRIBUTING.md](CONTRIBUTING.md)
+   ("Add a sport"; copy `sports/hello`), and pass `tools/check <sport>`.
+3. Open one pull request per sport, with its screening report in `docs/screening/<sport>.md`
+   ([docs/screening/README.md](docs/screening/README.md)).
 
 ## Repository map
 
