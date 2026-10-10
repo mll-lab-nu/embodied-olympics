@@ -2,11 +2,11 @@
  "boundary": {
   "api_test": {
    "fell_total": 0,
-   "measured": 52,
-   "n": 52,
+   "measured": 54,
+   "n": 54,
    "pass_vx_err": 0.0,
-   "pass_vy_err": 0.9808,
-   "pass_wz_err": 0.9808,
+   "pass_vy_err": 1.0,
+   "pass_wz_err": 1.0,
    "refused_total": 0,
    "set": "hidden",
    "skill_errors": 0,
@@ -21,21 +21,21 @@
    "success_rate": 0.0,
    "vx_err": {
     "max": 4.0,
-    "mean": 2.53846,
-    "median": 2.5,
+    "mean": 2.40741,
+    "median": 2.0,
     "p90": 4.0
    },
    "vy_err": {
-    "max": 0.1008,
-    "mean": 0.01526,
-    "median": 0.011,
-    "p90": 0.03177
+    "max": 0.0,
+    "mean": 0.0,
+    "median": 0.0,
+    "p90": 0.0
    },
    "wz_err": {
-    "max": 0.3127,
-    "mean": 0.04216,
-    "median": 0.0284,
-    "p90": 0.09372
+    "max": 0.2058,
+    "mean": 0.04759,
+    "median": 0.0357,
+    "p90": 0.10919
    }
   },
   "competition_test": {
@@ -55,18 +55,18 @@
    "checked": 5,
    "deterministic": true
   },
-  "revision": "athletics-5",
+  "revision": "athletics-6",
   "skill_sha256": "67057e77d3fbd236e2572268a71e11e9eda6c37488d0db45c934ff4010be46ea",
   "toolkit": {
    "id": "athletics-g1-low",
-   "version": "2.0.0"
+   "version": "2.1.0"
   }
  },
  "platform": {
   "api_test": {
    "fell_total": 0,
-   "measured": 52,
-   "n": 52,
+   "measured": 54,
+   "n": 54,
    "pass_vx_err": 1.0,
    "pass_vy_err": 1.0,
    "pass_wz_err": 1.0,
@@ -75,30 +75,30 @@
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_mean": {
-    "max": 3.8112,
-    "mean": 2.47696,
-    "median": 2.4145,
-    "p90": 3.77882
+    "max": 3.8237,
+    "mean": 2.36151,
+    "median": 2.07405,
+    "p90": 3.77233
    },
-   "success": 52,
+   "success": 54,
    "success_rate": 1.0,
    "vx_err": {
-    "max": 0.2977,
-    "mean": 0.10434,
-    "median": 0.0681,
-    "p90": 0.23435
+    "max": 0.3102,
+    "mean": 0.08829,
+    "median": 0.0614,
+    "p90": 0.24363
    },
    "vy_err": {
-    "max": 0.087,
-    "mean": 0.03122,
-    "median": 0.0311,
-    "p90": 0.05359
+    "max": 0.0751,
+    "mean": 0.03176,
+    "median": 0.0316,
+    "p90": 0.04724
    },
    "wz_err": {
-    "max": 0.1946,
-    "mean": 0.04329,
-    "median": 0.0241,
-    "p90": 0.10923
+    "max": 0.1591,
+    "mean": 0.04933,
+    "median": 0.0267,
+    "p90": 0.11761
    }
   },
   "competition_test": {
@@ -117,50 +117,50 @@
    "checked": 0,
    "deterministic": true
   },
-  "revision": "athletics-5",
+  "revision": "athletics-6",
   "skill_sha256": null,
   "toolkit": {
    "id": "athletics-g1-low",
-   "version": "2.0.0"
+   "version": "2.1.0"
   }
  },
  "reference": {
   "api_test": {
    "fell_total": 0,
-   "measured": 52,
-   "n": 52,
+   "measured": 54,
+   "n": 54,
    "pass_vx_err": 1.0,
-   "pass_vy_err": 0.9615,
-   "pass_wz_err": 0.9808,
+   "pass_vy_err": 0.963,
+   "pass_wz_err": 0.9815,
    "refused_total": 0,
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "speed_mean": {
-    "max": 3.413,
-    "mean": 2.37544,
-    "median": 2.4818,
-    "p90": 3.40456
+    "max": 3.4077,
+    "mean": 2.26352,
+    "median": 1.9865,
+    "p90": 3.3991
    },
-   "success": 50,
-   "success_rate": 0.9615,
+   "success": 51,
+   "success_rate": 0.9444,
    "vx_err": {
-    "max": 0.6239,
-    "mean": 0.17469,
-    "median": 0.0214,
-    "p90": 0.60005
+    "max": 0.6268,
+    "mean": 0.1604,
+    "median": 0.0224,
+    "p90": 0.60202
    },
    "vy_err": {
-    "max": 0.1139,
-    "mean": 0.02791,
-    "median": 0.01785,
-    "p90": 0.07015
+    "max": 0.1104,
+    "mean": 0.02896,
+    "median": 0.01835,
+    "p90": 0.07957
    },
    "wz_err": {
-    "max": 0.3562,
-    "mean": 0.06182,
-    "median": 0.0568,
-    "p90": 0.10551
+    "max": 0.2326,
+    "mean": 0.05246,
+    "median": 0.04845,
+    "p90": 0.10617
    }
   },
   "competition_test": {
@@ -180,11 +180,11 @@
    "checked": 5,
    "deterministic": true
   },
-  "revision": "athletics-5",
+  "revision": "athletics-6",
   "skill_sha256": "bcc0cadca36242b769fca51f60c28def771060064ebfee014d59f99e3de929f5",
   "toolkit": {
    "id": "athletics-g1-low",
-   "version": "2.0.0"
+   "version": "2.1.0"
   }
  }
 }

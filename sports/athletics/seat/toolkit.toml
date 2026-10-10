@@ -7,10 +7,10 @@
 
 [toolkit]
 id = "athletics-g1-low"
-version = "2.0.0"
+version = "2.1.0"
 sport = "athletics"
 level = "low"
-configuration = "unitree_g1@g1-2+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
+configuration = "unitree_g1@g1-4+bare+arbiter (bodies/assembly.py: the library's G1, no hand, the joint-group arbiter)"
 definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
 
 [[tools]]
@@ -18,7 +18,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/robot/g1_robot.xml"
 source = "seat/g1_robot.xml"
-sha256 = "7fa8716ba627ce78fc52625260657329a4bdbe344862096d0f1e963b8214735d"
+sha256 = "a8b125dc2381ae857089e84eafd0cf9954f01eb59669e77060ecb541110edc2c"
 api = ["MJCF of the robot alone on a flat floor (track.seat_model_xml): the match's physics options (1 ms, implicitfast), the 29 joints in the Unitree SDK order, torque motors (ctrl = joint torque), the pelvis and torso IMU sensors, the head cameras, the foot contact spheres and the left-right leg collision pairs"]
 license = "BSD-3-Clause (MuJoCo Menagerie unitree_g1: /opt/robot/LICENSE.unitree_g1)"
 notes = "nothing of the track, the hurdles or the referee; the motors' torque-speed curves and the arbiter's checks are the simulator's (game spec robot / plan)"

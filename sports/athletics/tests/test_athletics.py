@@ -158,7 +158,7 @@ def started(fmt="110mh"):
 def test_exploit_going_round_a_hurdle_is_disqualified():
     hx = T.EVENTS["110mh"]["hurdles"][0]
     m, w, r = started()
-    pose_at(m, "A", "left_knee_link_col0", [hx + 0.01, r.y0 + 0.65, 0.12])      # the left shin beside the hurdle
+    pose_at(m, "A", "left_knee_link_sc0", [hx + 0.01, r.y0 + 0.65, 0.12])      # the left shin beside the hurdle
     m.step()
     st = status(m)
     assert st["status"] == "dq" and st["reason"].startswith("TR22.6.1"), st
@@ -178,7 +178,7 @@ def test_exploit_going_round_a_hurdle_is_disqualified():
 def test_exploit_hurdle_pushed_by_hand_is_disqualified():
     hx = T.EVENTS["110mh"]["hurdles"][0]
     m, w, r = started()
-    pose_at(m, "A", "left_wrist_yaw_link_col0", [hx - 0.03, r.y0 + 0.2, HURDLE_TOP - 0.03], pitch_deg=60)
+    pose_at(m, "A", "left_wrist_yaw_link_sc0", [hx - 0.03, r.y0 + 0.2, HURDLE_TOP - 0.03], pitch_deg=60)
     w.d.qvel[r.rv] = 0.5
     for _ in range(10):
         if m.phase().state != "playing":

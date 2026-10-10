@@ -46,7 +46,7 @@ from bodies.unitree_g1 import body as G1B  # noqa: E402  (the G1's joint names a
 
 import run_policy as RP  # noqa: E402
 
-REVISION = "athletics-5"
+REVISION = "athletics-6"
 BODY = load_body("unitree_g1")
 CONTROL_DT = float(BODY.dt)                    # 10 ms: one control step (one command boundary)
 SUB = int(BODY.substeps)                       # 10 physics steps of 1 ms
@@ -80,7 +80,6 @@ FALL_Z = 0.40                                 # pelvis below this: the robot is 
 DOWN_LIMIT_S = 10.0                           # down this long: did not finish
 ARM_LINKS = ("elbow_link", "wrist_roll_link", "wrist_pitch_link", "wrist_yaw_link")
 LEG_LINKS = ("hip_roll_link", "hip_yaw_link", "knee_link", "ankle_pitch_link", "ankle_roll_link")
-SELF_PAIRS = ("hip_yaw_link", "knee_link", "ankle_pitch_link")   # left x right leg collisions (D10)
 
 LANE_RGBA = {1: (0.95, 0.75, 0.10, 1), 2: (0.20, 0.65, 0.30, 1), 3: (0.85, 0.35, 0.80, 1), 4: (0.15, 0.45, 0.95, 1),
              5: (0.90, 0.20, 0.15, 1), 6: (0.10, 0.75, 0.80, 1), 7: (0.95, 0.55, 0.15, 1), 8: (0.55, 0.55, 0.60, 1)}
@@ -226,41 +225,23 @@ def _track_spec(event: str, lanes: tuple[int, ...]) -> mujoco.MjSpec:
     return spec
 
 
-def _name_collision_geoms(root, p):
-    """Name the library model's (unnamed) collision geoms <prefix><body>_col<i> (for the contact pairs and the
-    referee); the foot strike boxes keep their names."""
-    for b in root.iter("body"):
-        name = b.get("name") or ""
-        if not name.startswith(p):
-            continue
-        i = 0
-        for g in b.findall("geom"):
-            if g.get("class") in (p + "g1_collision", p + "g1_foot") and g.get("name") is None:
-                g.set("name", f"{name}_col{i}")
-                i += 1
-
-
 def scene_xml(event: str, lanes: tuple[int, ...], lod: str = LOD) -> str:
     """The match scene: the track and one library G1 per lane (bodies/unitree_g1 mount: prefix L<n>_, the lane's
-    colour on the torso), its IMU sensors, the left-right leg collision pairs."""
+    colour on the torso, the library's self-collision pairs, legs x legs among them), its IMU sensors."""
     root = ET.fromstring(_track_spec(event, lanes).to_xml())
     for sec in ("default", "asset", "actuator", "sensor", "contact"):
         if root.find(sec) is None:
             ET.SubElement(root, sec)
-    sens, con = root.find("sensor"), root.find("contact")
+    sens = root.find("sensor")
     for n in lanes:
         p = prefix(n)
         BODY.mount(root, p, (0.0, lane_y(n), 0.0), 0.0, hand=None, lod=lod, accent=LANE_RGBA[n],
                    head_pitch=HEAD_PITCH_RAD)
-        _name_collision_geoms(root, p)
         for where in ("pelvis", "torso"):
             s = f"{p}imu_in_{where}"
             ET.SubElement(sens, "framequat", name=f"{p}orientation_{where}", objtype="site", objname=s)
             ET.SubElement(sens, "gyro", name=f"{p}gyro_{where}", site=s)
             ET.SubElement(sens, "accelerometer", name=f"{p}accelerometer_{where}", site=s)
-        for a in SELF_PAIRS:
-            for b in SELF_PAIRS:
-                ET.SubElement(con, "pair", geom1=f"{p}left_{a}_col0", geom2=f"{p}right_{b}_col0")
     return ET.tostring(root, encoding="unicode")
 
 
@@ -286,7 +267,7 @@ class Runner:
                                      "orientation_torso", "gyro_torso", "accelerometer_torso")}
         body_of = lambda g: m.body(int(m.geom_bodyid[g])).name  # noqa: E731
         names = {g: m.geom(g).name for g in range(m.ngeom)}
-        col = [g for g, nm in names.items() if nm.startswith(p) and ("_col" in nm or nm.endswith("_foot_strike"))]
+        col = [g for g, nm in names.items() if nm.startswith(p) and ("_sc" in nm or nm.endswith("_foot_strike"))]
         self.geoms = set(col)
         self.hand = {g for g in col if any(body_of(g).endswith(s) for s in ARM_LINKS)}
         self.legs = sorted(g for g in col if any(body_of(g).endswith(s) for s in LEG_LINKS))
@@ -770,7 +751,7 @@ def _jd(o):
 
 def seat_model_xml() -> str:
     """The robot's own model for the low-level player's container (seat/g1_robot.xml): the library G1 standing on a
-    flat floor (the match's mount: no hand, the head camera's tilt, its IMU sensors and leg collision pairs), with the
+    flat floor (the match's mount: no hand, the head camera's tilt, its IMU sensors and the library's self-collision), with the
     match's physics options; its motors take joint torques. Nothing of the track, the hurdles or the referee.
     Regenerate: python3 track.py seat > seat/g1_robot.xml (in the sport's image)."""
     root = ET.fromstring('<mujoco model="g1_athletics_robot_only"><compiler angle="radian" autolimits="true"/>'
@@ -782,16 +763,12 @@ def seat_model_xml() -> str:
     for m_ in root.find("asset").findall("mesh"):
         m_.set("file", os.path.basename(m_.get("file")))
     root.find("compiler").set("meshdir", "meshes")
-    _name_collision_geoms(root, p)
-    sens, con = root.find("sensor"), root.find("contact")
+    sens = root.find("sensor")
     for where in ("pelvis", "torso"):
         s = f"imu_in_{where}"
         ET.SubElement(sens, "framequat", name=f"orientation_{where}", objtype="site", objname=s)
         ET.SubElement(sens, "gyro", name=f"gyro_{where}", site=s)
         ET.SubElement(sens, "accelerometer", name=f"accelerometer_{where}", site=s)
-    for a in SELF_PAIRS:
-        for b in SELF_PAIRS:
-            ET.SubElement(con, "pair", geom1=f"left_{a}_col0", geom2=f"right_{b}_col0")
     ET.indent(root, space="  ")
     return ET.tostring(root, encoding="unicode") + "\n"
 

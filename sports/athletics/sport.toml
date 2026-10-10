@@ -9,8 +9,8 @@ name = "athletics"
 title = "Athletics: 100 m and 110 m hurdles (humanoid robots)"
 summary = "the straight sprints for humanoid robots under the World Athletics rules: a simulated Unitree G1 humanoid (29 joints, real motor limits) in its own lane of a straight 8-lane track runs 100 m, or 110 m over ten hurdles; at the high level (100 m) your command is the velocity of the platform's G1 running policy (up to about 4 m/s before the robot falls), so you react to the gun, choose the speed and keep your lane from the camera, and you may take any joint groups over with your own joint-target plans at any time (a start posture, say), which hand back to the running policy when they run out; at the low level there is no walking or running controller: your commands are plans of joint position targets (10 ms rows, gains, feed-forward torques), so standing up to the gun, the start, the gait, steering and clearing a hurdle are your own program; you see the track only through the robot's head camera and know the robot only from its joint encoders, motor torques and two IMUs (no position, no velocity); the starter's commands (on your marks, set, the gun) come in the observation, a start movement less than 0.100 s after the gun is a false start; a meeting alone is six races (your best valid time counts), a duel three races; after each race the world freezes and you may revise your program before the next; format `100m` / `110mh`: alone, success = a valid finish within the time limit; `100m-duel` / `110mh-duel`: against another player in the next lane, the first to win two races wins"
 protocol = "realtime"
-revision = "athletics-5"
-physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; Unitree G1 humanoids of the robot library (Menagerie meshes, foot contact spheres, left-right leg collision pairs), joint PD through Unitree's motor torque-speed curves; hinged hurdles that tip over when hit)"
+revision = "athletics-6"                # athletics-6: the library G1 g1-4 (self-collision: arms x torso, legs x legs, shin x foot), after merging main (2026-10-10)
+physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; Unitree G1 humanoids of the robot library (Menagerie meshes, foot contact spheres, the library's self-collision), joint PD through Unitree's motor torque-speed curves; hinged hurdles that tip over when hit)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = true
@@ -69,7 +69,7 @@ affects_result = true
 [[deviations]]
 id = "D10"
 rule = "TR 17 (aid), the athlete"
-text = "the athlete is a Unitree G1 humanoid robot (the robot library's model: 29 joints, Unitree's motor torque-speed curves); the player commands it through the library's arbiter (high: the velocity command of the platform's running policy, whose targets pass the same plan checks; low: plans of joint targets) and sees only its sensors and head camera; nobody may touch the robot; the robot model's collision geometry has no self-collision except between the two legs"
+text = "the athlete is a Unitree G1 humanoid robot (the robot library's model: 29 joints, Unitree's motor torque-speed curves); the player commands it through the library's arbiter (high: the velocity command of the platform's running policy, whose targets pass the same plan checks; low: plans of joint targets) and sees only its sensors and head camera; nobody may touch the robot; the robot collides with itself as the library model declares (bodies/unitree_g1 [self_collision], g1-4: arms x torso, legs x legs, shin x foot)"
 affects_result = false
 
 [formats.100m]                        # alone: the best valid time of six races against the time limit
@@ -134,7 +134,7 @@ files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/g1_robot.
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/g1_robot.xml'); assert (m.nq, m.nu, m.ncam) == (36, 29, 2)\""]
-note = "Your robot's own model is /opt/robot/g1_robot.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, leg collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
+note = "Your robot's own model is /opt/robot/g1_robot.xml (MJCF, meshes in /opt/robot/meshes: the G1 on a flat floor with its foot contact spheres, self-collision pairs, IMU sensors and head camera, the match's physics options, actuators as torque motors: ctrl = joint torque, so apply the PD law yourself; nothing of the track, hurdles or referee), with MuJoCo at the simulator's version; no walking or running policy. The toolkit manifest is /opt/robot/toolkit.toml; practice requests for your run skill: /opt/robot/practice.jsonl"
 
 [timing]
 slowdown = 20                         # RCB_SLOWDOWN: one 10 ms control step every 0.2 wall seconds (owner 2026-10-10:

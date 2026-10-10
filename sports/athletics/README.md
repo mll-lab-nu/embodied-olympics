@@ -27,6 +27,14 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
 
+### Revision athletics-6 (2026-10-10): the library G1 g1-4
+
+After merging main: the robot library's G1 (g1-4) carries its own self-collision (bodies/unitree_g1 [self_collision]:
+arms x torso, legs x legs, shin x foot; 476 pairs, collision geoms named `<body>_sc<i>`), which replaces this sport's
+own left-right leg pairs (D10 updated). The low-level toolkit (2.1.0) ships the regenerated `seat/g1_robot.xml`; the
+goldens, the API-test cases (`make-cases`: 54 hidden, 26 public; 43 hidden kept) and the evaluation rows were
+re-recorded: platform 54/54, competition 4/4; our reference 51/54 (0.94), 4/4; boundary 0/54, 0/4.
+
 ### Real time, races and limits (revision athletics-5; owner's decisions 2026-10-10)
 
 - **Slowdown 20** ([timing] slowdown, was 10). A low-level player's gait is a closed loop over HTTP: at slowdown 20 its
@@ -98,7 +106,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 
 - **Low-level reference solution (rule 4): done (2026-10-10).** `lowlevel/reference/` is a running policy we trained
   ourselves from the toolkit's robot model (MuJoCo Playground, brax PPO; `run.py` documents it), exported to numpy:
-  API test 50/52 (0.96), competition test 4/4 (best 34.63 s). Open: the low-level `Reference` built-in player still
+  API test 50/52 (0.96), competition test 4/4 (best 34.63 s); 51/54 (0.94) on athletics-6's cases. Open: the low-level `Reference` built-in player still
   withdraws after the gun instead of driving that skill (stage 5 of the `-lowlevel` tasks).
 - **110 m hurdles high level: none yet.** The running policy hits the first 0.20 m hurdle and falls (at 3 and
   4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.

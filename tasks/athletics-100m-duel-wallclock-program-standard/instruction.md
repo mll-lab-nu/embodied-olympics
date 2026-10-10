@@ -29,14 +29,14 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 | `game spec` | `GET /spec` | the actions (types, fields, ranges), the cameras with their intrinsics, the rule constants |
 | `game status` | `GET /status` | the current state, no image |
 | `game start` | `POST /start {}` | you are ready; the match begins when every seat has started |
-| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |
+| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |
 | `game observe` | `POST /observe {}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
 | `game act JSON` | `POST /act JSON` | one action |
 
 | `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
 
 Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
-action in flight.
+action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
 
 ## Rules
 - the straight sprints for humanoid robots under the World Athletics rules: a simulated Unitree G1 humanoid (29 joints, real motor limits) in its own lane of a straight 8-lane track runs 100 m, or 110 m over ten hurdles; at the high level (100 m) your command is the velocity of the platform's G1 running policy (up to about 4 m/s before the robot falls), so you react to the gun, choose the speed and keep your lane from the camera, and you may take any joint groups over with your own joint-target plans at any time (a start posture, say), which hand back to the running policy when they run out; at the low level there is no walking or running controller: your commands are plans of joint position targets (10 ms rows, gains, feed-forward torques), so standing up to the gun, the start, the gait, steering and clearing a hurdle are your own program; you see the track only through the robot's head camera and know the robot only from its joint encoders, motor torques and two IMUs (no position, no velocity); the starter's commands (on your marks, set, the gun) come in the observation, a start movement less than 0.100 s after the gun is a false start; a meeting alone is six races (your best valid time counts), a duel three races; after each race the world freezes and you may revise your program before the next; format `100m` / `110mh`: alone, success = a valid finish within the time limit; `100m-duel` / `110mh-duel`: against another player in the next lane, the first to win two races wins.
@@ -64,4 +64,4 @@ action in flight.
 ## Geometry and physics
 Everything you need is in `game spec`: the world frame, the release point, the cameras (pose, field of view, size,
 `focal_px`, `principal_point_px`; pinhole: u = cx + f * x_right / depth, v = cy - f * y_up / depth) and the
-execution scatter. The physics engine is MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; Unitree G1 humanoids of the robot library (Menagerie meshes, foot contact spheres, left-right leg collision pairs), joint PD through Unitree's motor torque-speed curves; hinged hurdles that tip over when hit).
+execution scatter. The physics engine is MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; Unitree G1 humanoids of the robot library (Menagerie meshes, foot contact spheres, the library's self-collision), joint PD through Unitree's motor torque-speed curves; hinged hurdles that tip over when hit).
