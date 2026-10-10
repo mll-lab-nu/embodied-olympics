@@ -1,6 +1,7 @@
 """A synthetic turn-protocol game for the core's tests: the sides move in turn (the first side first), each move adds
 v in [0, 1] to the mover's side score; the match ends when every side still in has made TURNS moves. Two sides are
-decided by score, then the first side; more sides are ranked by score (retired sides last). No physics, no images."""
+decided by score, then the first side; more sides are ranked by score (retired sides last). The built-in player adds
+0.5 on every turn (the fairness check, core/testkit.py). No physics, no images."""
 import os
 
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, Phase, Refused, sha_json
@@ -77,6 +78,14 @@ def validate(seat, body, match, ctx):
     return {"type": "add", "v": v}
 
 
+class Steady:
+    def __init__(self, spec, seat, seed):
+        pass
+
+    def act(self, view):
+        return {"type": "add", "v": 0.5}
+
+
 class Fixture:
     name, protocol, revision, workers = "fixture_turn", "turn", "fixture-turn-1", ()
     source_dirs = [os.path.dirname(os.path.abspath(__file__))]
@@ -86,6 +95,9 @@ class Fixture:
 
     def action_layer(self, level):
         return LowLayer(validate)
+
+    def players(self):
+        return {"reference": Steady}
 
 
 SPORT = Fixture()

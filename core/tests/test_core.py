@@ -1021,5 +1021,125 @@ def test_check_body_and_check_action_limits():
             pass
 
 
+# ------------------------------------------------------------------ core 0.2.13
+def test_game_shortcuts_send_entity_and_enum_values_as_text():
+    """The `game` shortcuts send `entity` as written and a value that is not a number (an enum value, true / false) as
+    such; the core checks the body. Cores <= 0.2.12 sent robot 1 as entity "1.0" (refused) and exited with the usage
+    text on an enum value."""
+    from core.sport import MatchBase, SchemaLayer, parse_action
+    cli = {"kick": ["kick", "entity", "power", "foot", "chip"]}
+    game = {"__name__": "game"}
+    exec(compile((ROOT / "core" / "game.py").read_text().replace("@@COMMANDS@@", json.dumps(cli)), "game", "exec"), game)
+    sent = []
+    game.update(call=lambda ep, body=None: sent.append(body) or {}, show=lambda out: None)
+    game["main"](["kick", "1", "0.5", "left", "true"])
+    assert sent == [{"type": "kick", "entity": "1", "power": 0.5, "foot": "left", "chip": True}], sent
+
+    class Robots(MatchBase):
+        def schema(self, seat):
+            return {"kick": {"power": {"type": "number", "min": 0, "max": 1},
+                             "foot": {"type": "enum", "values": ["left", "right"]}, "chip": {"type": "boolean"}}}
+
+        def entities(self, seat):
+            return ("1", "2")
+    assert parse_action(SchemaLayer(), "A", sent[0], Robots(), {}) == sent[0]
+
+
+def test_fairness_plays_and_counts_the_sides_of_a_team_format():
+    """The fairness check plays a team format with its sides and judges it against one over the number of sides. The
+    turn fixture's built-in player always adds 0.5, so the first side wins every match by the last tiebreak: +50 pp
+    for the first side, 0 for seat A1 (whose side starts half the matches). Cores <= 0.2.12 played one side per seat
+    (A1 won every match) and judged against 1/4: -25 pp and +75 pp."""
+    from core import testkit
+    rows = testkit.fairness(PLUGIN_TURN, matches=2)
+    assert [r["name"] for r in rows] == ["fairness:team"], rows
+    got = json.loads(rows[0]["detail"])
+    assert got["N"] == 4 and got["first_side"]["advantage_pp"] == 50 and got["seat_A1"]["advantage_pp"] == 0, got
+    assert not rows[0]["ok"]
+
+
+def test_replay_video_appears_only_when_complete():
+    """The replay video is written to replay.part.mp4 and renamed once its writer has closed: a render that stops early
+    (killed at RCB_VIDEO_TIMEOUT_S) leaves no replay.mp4 for the grader to count as rendered. Cores <= 0.2.12 wrote
+    replay.mp4 in place."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    from core import episode, local, spectator
+    sport = load_plugin(PLUGIN_IMG)
+    cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+
+    class Mover:
+        def act(self, view):
+            return {"type": "add", "v": 0.5}
+    data = Path(tempfile.mkdtemp(prefix="core-test-"))
+    local.play(sport, cfg, {"A": Mover(), "B": Mover()}, data=data, render=False, plugin=PLUGIN_IMG)
+    replay = episode.replay
+
+    def stopped(sport, rows, observer):                  # the render stops after its first frame
+        def first(match):
+            observer(match)
+            raise TimeoutError
+        return replay(sport, rows, observer=first)
+    episode.replay = stopped
+    try:
+        spectator.render_video(PLUGIN_IMG, data)
+        raise AssertionError("the render went on")
+    except TimeoutError:
+        pass
+    finally:
+        episode.replay = replay
+    assert (data / "replay.part.mp4").exists() and not (data / "replay.mp4").exists()
+    info = spectator.render_video(PLUGIN_IMG, data)
+    assert info["video"] and (data / "replay.mp4").stat().st_size and not (data / "replay.part.mp4").exists(), info
+
+
+def test_realtime_resume_time_is_not_game_time():
+    """The world's clock restarts when Match.resume() has returned: a resume that takes 0.5 s (a sport setting up the
+    next unit) no longer makes the loop run the missed control steps back to back. Cores <= 0.2.12 anchored the clock
+    before resume(): the unit's first steps ran at once to catch up, the first one 0.5 s late."""
+    World = type(SPORT.build(MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)))
+
+    class SlowResume(World):
+        def resume(self):
+            time.sleep(0.5)
+            super().resume()
+
+    class SlowSport(type(SPORT)):
+        def build(self, cfg):
+            return SlowResume(cfg)
+
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    svc = RealtimeService(SlowSport(), PLUGIN, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    fin = run_all(svc, svc.routes(True), ["A", "B"])
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert fin["sim_lag"]["late_max_s"] < 0.25, fin["sim_lag"]
+
+
+def test_entity_refused_from_a_seat_without_entities():
+    """An act may name an entity only if the seat has entities (Match.entities); otherwise the core refuses it (400),
+    in both protocols and in local play (parse_action). Cores <= 0.2.12 passed it on, and in real time every new
+    entity string was a new act slot: one act in flight per (seat, entity), one pending act per (seat, entity)."""
+    from core.sport import SchemaLayer, parse_action
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1)
+    world = SPORT.build(cfg)
+
+    class OneBody(type(world)):                           # the realtime fixture's world without entities
+        def entities(self, seat):
+            return ()
+    game = SPORT_TURN.build(MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=1, first="A"))
+    assert parse_action(SchemaLayer(), "A", {"type": "move", "v": 0.5, "entity": "e1"}, world, {})["entity"] == "e1"
+    for layer, m, body in ((SchemaLayer(), OneBody(cfg), {"type": "move", "v": 0.5}),
+                           (SPORT_TURN.action_layer("low"), game, {"v": 0.5})):
+        for entity in ("x1", "x2", 7):
+            try:
+                parse_action(layer, "A", {**body, "entity": entity}, m, {})
+                raise AssertionError(f"{type(m).__name__} accepted entity {entity!r}")
+            except Refused as e:
+                assert e.code == 400 and "entit" in str(e), e
+        assert "entity" not in parse_action(layer, "A", body, m, {})
+
+
 if __name__ == "__main__":
     sys.exit(main())
