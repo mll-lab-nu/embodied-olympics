@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Live monitor of the Olympiad experiments: what has been played, what is running, what is left.
 
-    python3 scripts/olympiad/monitor.py [--port 8046] [--hosts host-2.example.org]
+    python3 scripts/olympiad/monitor.py [--port 8046] [--hosts host-2.example.org] [--results DIR]
 
 Every 60 s it copies the result files (<results>/<sport>-round<r>.jsonl) of the other hosts into a local mirror and
-lists the matches running on every host (their run_single.sh / run_duel.sh processes). The page (Chinese) is rebuilt on
-each request: progress per sport and round against the plan, the matches running now, and the latest results.
-The plan: rounds 1-3; table tennis, tennis, billiards and curling with all four models, the other sports with Astra and
-luna (see PLAN). Nothing here changes an experiment.
+lists the matches running on every host (their run_single.sh / run_duel.sh / run_team.sh / run_race.sh processes). The
+page (Chinese) is rebuilt on each request: progress per sport and round against the plan, the matches running now, and
+the latest results. The plan (planned()): rounds 1-3 of run_round.py, i.e. of the sports' declarations (plan.py:
+sports/<sport>/sport.toml and tasks/), for every published sport with run_round's default players; a sport with a
+head-to-head format plays its duels, a sport of solo formats only (a score, no interaction) its singles (Season 1,
+plan A). A sport whose plan cannot be made shows the error on the page. Nothing here changes an experiment.
 """
 import argparse
 import calendar
@@ -25,16 +27,20 @@ HERE = pathlib.Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 import run_round  # noqa: E402
 
-ALL4 = ["opus", "fable", "astra", "luna"]
-# Season 1 (decided 2026-10-04, plan A): every sport with all four players; the seven head-to-head sports play a
-# round robin of duels (both seat orders), the four scoring sports (no interaction between players) play singles only.
-PLAN = {s: ALL4 for s in ("tabletennis", "tennis", "badminton", "baseball", "darts", "billiards", "curling",
-                          "archery", "basketball", "bowling", "golf")}
-SCORING = {"archery", "basketball", "bowling", "golf"}   # singles only; the others: duels only
-NAMES = {"tabletennis": "乒乓球", "tennis": "网球", "badminton": "羽毛球", "baseball": "棒球", "darts": "飞镖",
-         "archery": "射箭", "basketball": "篮球投篮", "bowling": "保龄球", "golf": "高尔夫推杆", "billiards": "台球（八球）",
-         "curling": "冰壶"}
-MODEL = {"opus": "Opus 5.5", "fable": "Fable 5.1", "astra": "Astra", "luna": "luna", "oracle": "oracle"}
+plan = run_round.plan
+# Season 1 (decided 2026-10-04, plan A): every sport with all the players; the head-to-head sports play a round robin of
+# duels (both seat orders), the scoring sports (no interaction between players) play singles only.
+SPORTS = plan.sports()                                   # sports/*/sport.toml, published (tasks/)
+PLAN = {s: list(run_round.PLAYERS) for s in SPORTS}
+SCORING = {s for s in SPORTS if all(t["kind"] == "single" for t in plan.tasks(s))}   # singles only; the others: duels
+# Chinese labels for the page (display only; a sport without one shows its sport.toml title)
+LABELS = {"tabletennis": "乒乓球", "tennis": "网球", "badminton": "羽毛球", "baseball": "棒球", "darts": "飞镖",
+          "archery": "射箭", "basketball": "篮球投篮", "bowling": "保龄球", "golf": "高尔夫推杆", "billiards": "台球（八球）",
+          "curling": "冰壶", "soccer": "足球（2v2）", "racing": "3D 赛车", "airhockey": "空气曲棍球", "fencing": "击剑",
+          "foosball": "桌上足球", "drone": "无人机竞速", "discgolf": "飞盘高尔夫"}
+NAMES = {s: LABELS.get(s) or plan.decl(s)["sport"].get("title", s) for s in SPORTS}
+MODEL = {"opus": "Opus 5.5", "fable": "Fable 5.1", "astra": "Astra", "sol": "SOL", "luna": "luna", "oracle": "oracle",
+         "nop": "nop"}
 ROUNDS = (1, 2, 3)
 RESULTS = pathlib.Path("/data/user/olympiad_results")
 MIRROR = pathlib.Path("/data/user/olympiad_results_mirror")
@@ -47,15 +53,13 @@ def bj(ts, fmt):
 
 
 def planned(sport, r):
-    try:
-        kind = "single" if sport in SCORING else "duel"
-        return [m for m in run_round.matches(r, sport, 10, PLAN[sport]) if m["kind"] == kind]
-    except Exception:  # noqa: BLE001  (a sport without an EXPERIMENT yet)
-        return []
+    """The matches of a sport and round in the plan (run_round.matches at each task's default slowdown); raises when
+    the plan cannot be made (the page shows the error instead of an empty plan)."""
+    kind = "single" if sport in SCORING else "duel"
+    return [m for m in run_round.matches(r, sport, None, PLAN[sport]) if m["kind"] == kind]
 
 
-def key(m):
-    return (m["kind"], m.get("player"), m.get("level"), m.get("a"), m.get("b"), m["seed"])
+key = run_round.key
 
 
 def records(sport, r):
@@ -85,7 +89,7 @@ def poll(hosts):
                                capture_output=True, text=True, timeout=60)
             if p.returncode:
                 errs.append(f"{h}: rsync {p.stderr.strip()[:200]}")
-        cmd = "ps -eo etimes,args | grep -E 'run_(single|duel)\\.sh --task' | grep -v grep"
+        cmd = "ps -eo etimes,args | grep -E 'run_(single|duel|team|race)\\.sh --task' | grep -v grep"
         for h in ["local"] + hosts:
             try:
                 out = subprocess.run(cmd if h == "local" else ["ssh", "-o", "BatchMode=yes", f"user@{h}", cmd],
@@ -100,14 +104,18 @@ def poll(hosts):
 
 
 def parse_run(line):
-    m = re.match(r"(\d+)\s+/bin/bash scripts/olympiad/run_(single|duel)\.sh (.*)", line)
+    m = re.match(r"(\d+)\s+/bin/bash scripts/olympiad/run_(single|duel|team|race)\.sh (.*)", line)
     if not m:
         return None
     secs, kind, args = int(m.group(1)), m.group(2), m.group(3).split()
     a = {args[i][2:]: args[i + 1] for i in range(0, len(args) - 1) if args[i].startswith("--")}
     sport = a.get("task", "").split("-")[0]
-    who = MODEL.get(a.get("agent"), a.get("agent")) if kind == "single" else f"{MODEL.get(a.get('a'))} 对 {MODEL.get(a.get('b'))}"
-    cfg = (f"L{a.get('level')}" if kind == "single" else "对打") + (f" ×{a['slowdown']}" if "slowdown" in a else "") + f" 种子 {a.get('seed')}"
+    who = (MODEL.get(a.get("agent"), a.get("agent")) if kind == "single"
+           else " / ".join(MODEL.get(p, p) for p in a.get("players", "").split(",")) if kind == "race"
+           else f"{MODEL.get(a.get('a'), a.get('a'))} 对 {MODEL.get(a.get('b'), a.get('b'))}")
+    cfg = ((f"L{a['level']}" if "level" in a else "单人") if kind == "single" else
+           {"duel": "对打", "team": "团体", "race": "多车赛"}[kind]) + \
+        (f" ×{a['slowdown']}" if "slowdown" in a else "") + f" 种子 {a.get('seed')}"
     return dict(sport=NAMES.get(sport, sport), who=who, cfg=cfg, tag=a.get("tag", ""), minutes=secs // 60)
 
 
@@ -133,8 +141,11 @@ def score(rec):
 
 def who(rec):
     if rec["kind"] == "single":
-        return f"{MODEL.get(rec.get('player'), rec.get('player'))} L{rec.get('level')}"
-    return f"{MODEL.get(rec.get('a'))}(A) 对 {MODEL.get(rec.get('b'))}(B)"
+        lv = f" L{rec['level']}" if rec.get("level") is not None else ""
+        return f"{MODEL.get(rec.get('player'), rec.get('player'))}{lv}"
+    if rec["kind"] == "race":
+        return " / ".join(MODEL.get(p, p) for p in rec.get("players", []))
+    return f"{MODEL.get(rec.get('a'), rec.get('a'))}(A) 对 {MODEL.get(rec.get('b'), rec.get('b'))}(B)"
 
 
 CSS = """
@@ -163,21 +174,26 @@ def page():
                 run_rows.append((host, r))
     prog_rows, total = [], dict(plan=0, valid=0, failed=0)
     latest = []
+    plan_errors = []
     for sport in PLAN:
         for r in ROUNDS:
-            plan = planned(sport, r)
-            if not plan:
+            try:
+                ms = planned(sport, r)
+            except Exception as e:  # noqa: BLE001  (shown on the page, never an empty plan in silence)
+                plan_errors.append(f"{NAMES[sport]} 第 {r} 轮计划出错：{type(e).__name__}: {e}")
+                continue
+            if not ms:
                 continue
             recs = records(sport, r)
             latest += [dict(rec, sport=sport, round=r) for rec in recs]
             valid = {key(x) for x in recs if (x.get("reward") or {}).get("valid_trial") == 1}
             tried = {key(x) for x in recs}
-            n, v = len(plan), sum(key(m) in valid for m in plan)
-            f = sum(key(m) in tried and key(m) not in valid for m in plan)
+            n, v = len(ms), sum(key(m) in valid for m in ms)
+            f = sum(key(m) in tried and key(m) not in valid for m in ms)
             total["plan"] += n; total["valid"] += v; total["failed"] += f
             if r > 1 and not tried:
                 continue
-            prog_rows.append((NAMES[sport], r, n, v, f, ", ".join(MODEL[p] for p in PLAN[sport])))
+            prog_rows.append((NAMES[sport], r, n, v, f, ", ".join(MODEL.get(p, p) for p in PLAN[sport])))
     latest.sort(key=lambda x: x.get("job", "")[-16:], reverse=True)
     h = [f"<!doctype html><html lang=zh><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
          f"<meta http-equiv=refresh content=60><title>RoboOlympics Live</title><style>{CSS}</style></head><body><main>",
@@ -185,8 +201,8 @@ def page():
          f"<p class=mut>每 60 秒刷新；数据更新于 {bj(STATE['updated'] or now, '%Y-%m-%d %H:%M:%S')}（北京时间）。"
          f"计划共 {total['plan']} 场（3 轮），已完成有效 {total['valid']} 场，失败待重跑 {total['failed']} 场，"
          f"正在进行 {len(run_rows)} 场。</p>"]
-    if STATE["errors"]:
-        h.append("<p class=tbad>" + "；".join(html.escape(e) for e in STATE["errors"]) + "</p>")
+    if STATE["errors"] or plan_errors:
+        h.append("<p class=tbad>" + "；".join(html.escape(e) for e in STATE["errors"] + plan_errors) + "</p>")
     h.append("<h2>正在进行</h2><div class=wrap><table><tr><th>机器</th><th>项目</th><th>选手</th><th>配置</th><th>已进行</th></tr>")
     for host, r in sorted(run_rows, key=lambda x: -x[1]["minutes"]):
         h.append(f"<tr><td>{host}</td><td>{r['sport']}</td><td>{html.escape(r['who'])}</td><td>{r['cfg']}"
@@ -211,7 +227,7 @@ def page():
         ts = bj(calendar.timegm(time.strptime(t.group(1), "%Y%m%dT%H%M%S")), "%m-%d %H:%M") if t else "—"
         ok = w.get("valid_trial") == 1
         why = "" if ok else ("模型额度用完" if w.get("proxy_error") else ("技术故障" if w else "没有结果"))
-        h.append(f"<tr><td>{ts}</td><td>{NAMES[x['sport']]}</td><td>{x['round']}</td><td>{html.escape(who(x))}</td>"
+        h.append(f"<tr><td>{ts}</td><td>{NAMES.get(x['sport'], x['sport'])}</td><td>{x['round']}</td><td>{html.escape(who(x))}</td>"
                  f"<td>{x.get('seed')}</td><td>{html.escape(score(x)) if ok else '—'}</td>"
                  f"<td class={'tok' if ok else 'tbad'}>{'有效' if ok else '无效 · ' + why}</td>"
                  f"<td>{x.get('minutes')} 分钟</td><td class=mut>{x['host']}</td></tr>")
@@ -234,11 +250,15 @@ class H(BaseHTTPRequestHandler):
 
 
 def main():
+    global RESULTS, MIRROR
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8046)
     ap.add_argument("--hosts", default="host-2.example.org")
+    ap.add_argument("--results", default=str(RESULTS), help="this host's result files (run_round.py --results)")
+    ap.add_argument("--mirror", default=str(MIRROR), help="the local copy of the other hosts' result files")
     a = ap.parse_args()
-    threading.Thread(target=poll, args=(a.hosts.split(","),), daemon=True).start()
+    RESULTS, MIRROR = pathlib.Path(a.results), pathlib.Path(a.mirror)
+    threading.Thread(target=poll, args=([h for h in a.hosts.split(",") if h],), daemon=True).start()
     ThreadingHTTPServer(("0.0.0.0", a.port), H).serve_forever()
 
 

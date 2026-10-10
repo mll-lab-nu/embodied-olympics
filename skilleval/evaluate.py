@@ -12,7 +12,8 @@ the evaluation container that tools/skill_eval.py starts (no network, read-only,
   2 competition test  the sport's hook competition_match(skill, seed) for each of its COMPETITION_SEEDS: our fixed
                       reference strategy on the implementation; summary (success rate, means)
   3 determinism       the first cases again in a fresh process: the same answers
-  4 checks (--checks) the contract's request schema = the high level's act schema; every case's request is valid
+  4 checks (--checks) the contract's request schema = the high level's act schema (the core's `entity` aside);
+                      every case's request is valid
 
 The sport's evaluator module ([modes.low] evaluator) provides:
     CONTRACTS                 {skill: SkillContract} (usually the [modes.high] contract module's)
@@ -63,6 +64,12 @@ def tree_sha(path: Path) -> str | None:
         if f.is_file() and "__pycache__" not in f.parts:
             h.update(f"{f.relative_to(path).as_posix()}\0".encode() + hashlib.sha256(f.read_bytes()).digest())
     return h.hexdigest()
+
+
+def skill_fields(act):
+    """An act type of the high level's schema without the core's `entity` (core/sport.py check_command: which of the
+    seat's robots the act is for, one of Match.entities): what the contract's request schema must equal."""
+    return {k: v for k, v in act.items() if k != "entity"} if isinstance(act, dict) else act
 
 
 class Harness:
@@ -206,12 +213,12 @@ class Harness:
         m = plugin.build(cfg)
         high = plugin.action_layer("high").schema(m, seats[0])
         for name, c in self.contracts.items():
-            want = c.request_schema()[name]
+            want, got = c.request_schema()[name], skill_fields(high.get(name))
             out.append(
                 {
-                    "name": f"contract {name}: request schema = the high level's act schema",
-                    "ok": high.get(name) == want,
-                    "detail": {"contract": want, "high": high.get(name)},
+                    "name": f"contract {name}: request schema = the high level's act schema (the core's entity aside)",
+                    "ok": got == want,
+                    "detail": {"contract": want, "high": got},
                 }
             )
         bad = [c["id"] for c in cases if self.contracts[c.get("skill", self.fn)].valid_request(c["request"])]

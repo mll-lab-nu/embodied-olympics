@@ -15,11 +15,24 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - name: Static checks on all tasks (includes generate.py check and check-olympiad.py)
+      - name: MuJoCo for the robot library's self-collision check (check-robot-limits.py L5); Pillow for the broadcast tests
+        run: python3 -m pip install --quiet mujoco==3.3.7 numpy pillow==12.3.0
+      - name: Static checks on all tasks (includes tools/generate.py check)
         run: bash ci_checks/run_all.sh
       - name: Task conventions (README, task.toml, test.sh are what scripts/task_conventions.py writes)
         run: python3 scripts/task_conventions.py --check tasks/*/
       - name: Unit tests that need no simulator
+        env:
+          BILLIARDS_HELPER_TEST: "0"     # the billiards helper part needs the billiards sim image
         run: |
+          set -e
           python3 scripts/olympiad/test_dispatch.py
-          for t in tasks/*-program-standard; do python3 scripts/olympiad/test_program_play.py "$t"; done
+          python3 scripts/olympiad/test_program_play.py          # the metering sources (core/metering, players/metering)
+          for t in tasks/*/; do python3 scripts/olympiad/test_program_play.py "$t"; done   # every task's copies
+          python3 scripts/olympiad/test_sol_route.py
+          python3 scripts/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
+          python3 scripts/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
+          python3 players/metering/test_think_proxy.py
+          for t in airhockey audience billiards delivery program quality racing soccer; do
+            python3 scripts/olympiad/test_broadcast_$t.py
+          done

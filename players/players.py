@@ -19,8 +19,8 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARNESSES = ("claude-code", "codex", "direct-loop", "builtin")
-PLAYS = ("program", "direct")
+HARNESSES = ("claude-code", "codex", "builtin")
+PLAYS = ("program",)                   # direct (no-code) play: branch archive/direct-play
 REQUIRED = ("id", "model", "harness", "agent_import_path", "play", "config_version")
 BUILTIN_PATHS = ("oracle", "nop")
 SECRET = re.compile(r"(sk-[A-Za-z0-9_-]{16,}|sk-ant-|ghp_[A-Za-z0-9]{20,}|eyJ[A-Za-z0-9_-]{20,}|/home/|/data/|/Users/)")
@@ -100,9 +100,7 @@ def validate(players: list[dict] | None = None, text: str | None = None) -> list
                 errs.append(f"{who}: {ip!r}: no class {ip.split(':')[1]} in {module_file(ip).relative_to(ROOT)}")
             if not p.get("harness_version"):
                 errs.append(f"{who}: harness_version is required (pinned) for a model player")
-            if "direct" in p.get("play", []) and not p.get("direct_config"):
-                errs.append(f"{who}: direct play needs direct_config (the structural no-code guarantee)")
-        if p.get("harness") not in ("builtin", "direct-loop") and p.get("model") not in (None, "", "*") \
+        if p.get("harness") != "builtin" and p.get("model") not in (None, "", "*") \
                 and not think_model(p):                # the run scripts lock every model seat to it
             errs.append(f"{who}: empty model lock (THINK_MODEL)")
         for name in p.get("account_env", []):

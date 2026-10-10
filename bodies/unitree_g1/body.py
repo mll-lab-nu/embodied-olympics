@@ -4,7 +4,7 @@ vector u.
     from bodies import load_body
     B = load_body("unitree_g1")
     B.mount(scene_root, prefix="A_", pos=(0, -1.6, -0.76), yaw=pi / 2, hand="paddle")   # into a scene's XML tree
-    rig = B.rig(model, prefix="A_", hand="paddle")      # after compiling
+    rig = B.rig(model, prefix="A_", hand="paddle")      # after compiling (walker="falcon" / "agile": optional policies)
     rig.begin_step(d, u)                                # every 10 ms control step (the policy runs every 20 ms)
     rig.apply(d, u_prev, u, j, u_prev2)                 # every physics substep
     rig.kick(d, foot="right", speed=3.0)                # a kick (kick.py); the walking policy resumes after it
@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import selfcollision as SC
 from .. import servo as SV
 
 HERE = Path(__file__).resolve().parent
@@ -67,6 +68,8 @@ def quat_z(yaw):
 
 class G1Body:
     kind = "legged"
+    walkers = ("unitree", "falcon", "agile")     # rig(..., walker=): Unitree's policy (the default), FALCON (falcon.py)
+                                                 # or AGILE (agile.py)
 
     def __init__(self):
         self.decl = _toml(HERE / "body.toml")
@@ -157,10 +160,12 @@ class G1Body:
         return L["leg"]["torque_nm"][LEGS.index(j) % 6]
 
     def mount(self, scene: ET.Element, prefix: str, pos, yaw: float, hand: str | None = "paddle", arm: str = "right",
-              lod: str = "standard", accent=None, head_pitch=None, fixed_base: bool = False, **_) -> dict:
+              lod: str = "standard", accent=None, head_pitch=None, fixed_base: bool = False,
+              self_collision: bool = True, **_) -> dict:
         """Add one G1 to a scene's XML tree. pos: the point on the floor under the pelvis; yaw: its facing (the robot's
         forward axis = world x rotated by yaw). The pelvis starts at the policy's stand height."""
         t = self._template(prefix, hand, arm, lod, accent, head_pitch, fixed_base)
+        sc = SC.plan(t, self.decl["self_collision"], prefix=prefix) if self_collision else None   # selfcollision.py
         for sec in ("default", "asset"):
             dst = scene.find(sec)
             if dst is None:
@@ -173,13 +178,15 @@ class G1Body:
         pelvis.set("pos", _fmt(p))
         pelvis.set("quat", _fmt(quat_z(yaw)))
         scene.find("worldbody").append(pelvis)
+        if sc is not None:                        # the robot's self-collision pairs (body.toml [self_collision])
+            SC.add_pairs(scene, sc)
         act = scene.find("actuator")
         if act is None:
             act = ET.SubElement(scene, "actuator")
         for j in self.joints(arm, fixed_base):
             lim = self._effort(j)
             ET.SubElement(act, "motor", name=f"{prefix}m_{j}", joint=prefix + j, ctrlrange=f"{-lim!r} {lim!r}")
-        return {"prefix": prefix, "base": prefix + "pelvis", "hand": prefix + "hand" if hand else None,
+        return {**SC.info(sc), "prefix": prefix, "base": prefix + "pelvis", "hand": prefix + "hand" if hand else None,
                 "tool_site": prefix + "hand_" + self.hands[hand]["site"] if hand else None,
                 "contact_geoms": [prefix + "hand_" + g for g in self.hands[hand].get("contact", [])] if hand else [],
                 "feet": [prefix + "left_foot_strike", prefix + "right_foot_strike"], "arm": arm,
@@ -191,7 +198,8 @@ class G1Body:
         return f"{arm}_elbow_link"
 
     def robot_only_xml(self, hand="paddle", arm="right", lod="standard", meshdir: str | None = None,
-                       option: dict | None = None, header: str = "", fixed_base="planar") -> str:
+                       option: dict | None = None, header: str = "", fixed_base="planar",
+                       self_collision: bool = True) -> str:
         """The robot alone: by default the planar copy (the planner's model, a low-level player's model)."""
         root = ET.Element("mujoco", model=f"{self.name}_{hand}_robot_only")
         if header:
@@ -200,15 +208,16 @@ class G1Body:
         ET.SubElement(root, "option", **(option or {"timestep": "0.001", "integrator": "implicitfast"}))
         for sec in ("default", "asset", "worldbody"):
             ET.SubElement(root, sec)
-        self.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=hand, arm=arm, lod=lod, fixed_base=fixed_base)
+        self.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=hand, arm=arm, lod=lod, fixed_base=fixed_base,
+                   self_collision=self_collision)
         if meshdir:
             for m in root.find("asset").findall("mesh"):
                 m.set("file", Path(m.get("file")).name)
         ET.indent(root, space="  ")
         return ET.tostring(root, encoding="unicode") + "\n"
 
-    def rig(self, model, prefix="", arm="right", hand="paddle", rest=None):
-        return G1Rig(self, model, prefix, arm, hand, rest)
+    def rig(self, model, prefix="", arm="right", hand="paddle", rest=None, walker="unitree"):
+        return G1Rig(self, model, prefix, arm, hand, rest, walker)
 
 
 class WalkPolicy:
@@ -268,9 +277,11 @@ class G1Rig:
     """One mounted G1 in a compiled model: upper-body addresses, limits and servo (as the wheeled humanoid's Rig), plus
     the legs: the walking policy, the kick, their PD."""
 
-    def __init__(self, body: G1Body, model, prefix="", arm="right", hand="paddle", rest=None):
+    def __init__(self, body: G1Body, model, prefix="", arm="right", hand="paddle", rest=None, walker="unitree"):
         import mujoco as mj
-        self.mj, self.B, self.m, self.prefix, self.arm = mj, body, model, prefix, arm
+        if walker not in body.walkers:
+            raise ValueError(f"unknown walker {walker!r}; one of {list(body.walkers)}")
+        self.mj, self.B, self.m, self.prefix, self.arm, self.walker = mj, body, model, prefix, arm, walker
         D = body.decl
         jid = lambda n: mj.mj_name2id(model, mj.mjtObj.mjOBJ_JOINT, prefix + n)
         self.fixed_base = jid("left_hip_pitch_joint") < 0
@@ -323,6 +334,8 @@ class G1Rig:
         self.mode = "walk"
         self.kicker = None
         self.k = 0
+        self.farms = None
+        self.residual = False                     # FALCON's wrist residual (falcon.py); AGILE has none
         if not self.fixed_base:
             lids = [jid(j) for j in LEGS]
             self.lqadr = np.array([model.jnt_qposadr[i] for i in lids])
@@ -331,8 +344,20 @@ class G1Rig:
             self.ltau = model.actuator_ctrlrange[self.laid, 1].copy()
             fj = next(j for j in range(model.njnt) if model.jnt_bodyid[j] == self.base_body)
             self.fqadr, self.fvadr = int(model.jnt_qposadr[fj]), int(model.jnt_dofadr[fj])
-            self.policy = WalkPolicy(D)
-            self.lkp, self.lkd = np.array(W["kp"], float), np.array(W["kd"], float)
+            if walker != "unitree":               # the optional FALCON / AGILE policy (falcon.py, agile.py; body.toml
+                if walker == "falcon":            # [walk.falcon], [walk.agile]): they read all 29 joints
+                    from .falcon import Falcon as Policy
+                else:
+                    from .agile import Agile as Policy
+                self.policy = Policy(D)
+                self.lkp, self.lkd = self.policy.kp, self.policy.kd
+                fids = [jid(j) for j in LEGS + TORSO + [f"{s}_{a}_joint" for s in ("left", "right") for a in ARM]]
+                self.fq, self.fv = model.jnt_qposadr[fids], model.jnt_dofadr[fids]
+                self.farms = [upper.index(f"{s}_{a}_joint") for s in ("left", "right") for a in ARM]
+                self.residual = walker == "falcon"
+            else:
+                self.policy = WalkPolicy(D)
+                self.lkp, self.lkd = np.array(W["kp"], float), np.array(W["kd"], float)
             self.leg_targets = self.policy.default.copy()
         # the servos (bodies/servo.py): the upper body's commanded joints (setpoints at the speed limits, the motor
         # curves at the output), the legs' output stage (the motor curves), the walking command (the real joystick
@@ -342,6 +367,7 @@ class G1Rig:
         self.servo, self.legs_act, self.ACC = SV.legged_layout(model, self, D, body.dt / body.substeps, upper_keys,
                                                                leg_keys, Pl if self.planar else None)
         self.walk = SV.WalkCommand(L["walk"], body.dt)
+        self.selfcol = SC.Monitor(model, prefix + "selfcol", D["self_collision"].get("warn_force_n"))   # recorded only
 
     # u <-> joints
     def joint_targets(self, u):
@@ -408,24 +434,40 @@ class G1Rig:
                 self.k = 0
         if self.mode == "walk" and self.k % 2 == 0:
             j, v = self.fqadr, self.fvadr
-            self.leg_targets = self.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.lqadr],
-                                                d.qvel[self.lvadr], self.cmd, self.k * self.dt)
+            if self.walker != "unitree":          # all 29 joints, u's arm targets and waist yaw (falcon.py; agile.py
+                                                  # reads the joints only)
+                up = self.joint_targets(u)
+                self.leg_targets = self.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.fq],
+                                                    d.qvel[self.fv], self.cmd, up[self.farms], up[0])[:12]
+            else:
+                self.leg_targets = self.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.lqadr],
+                                                    d.qvel[self.lvadr], self.cmd, self.k * self.dt)
         self.k += 1
 
     def apply(self, d, u_prev, u_next, j, u_prev2=None):
         """Physics substep j: the upper body through its servo (bodies/servo.py: setpoints within the limits, PD +
         bias + inertia feed-forward, the motor curves) and the legs' PD through their output stage (the motor
         curves). u_prev2 is accepted for the old signature."""
+        self.selfcol.update(d)                    # self-collision contacts of the last physics step (recorded)
         if not self.servo.ready:
             self.sync(d)
         a, b = np.asarray(u_prev, float), np.asarray(u_next, float)
-        self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt)
+        extra = None                              # FALCON's balance residual of the wrists, as a target offset
+        if self.residual and self.mode == "walk":
+            extra = np.zeros(len(self.kp))
+            extra[self.farms] = self.policy.wrist_torque(self.kp[self.farms])
+        self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt, extra)
         if not self.fixed_base:
             kp, kd = (self.kicker.kp, self.kicker.kd) if self.mode == "kick" else (self.lkp, self.lkd)
             lt = kp * (self.leg_targets - d.qpos[self.lqadr]) - kd * d.qvel[self.lvadr]
             if self.mode == "kick":
                 lt = lt + self.kicker.ff
             self.legs_act.write(d, lt)
+
+    def self_collisions(self) -> dict:
+        """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):
+        events, warnings, time in contact, peak force, impulse, the worst pairs. For the match record."""
+        return self.selfcol.summary()
 
     def check(self, u, u_prev, u_prev2=None):
         """A target row against the limits (bodies/servo.py check_row): ranges (the walking command within the real

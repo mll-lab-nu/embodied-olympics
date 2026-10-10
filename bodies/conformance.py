@@ -13,6 +13,12 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   3 servo         the servo reaches targets: random joint targets inside the ranges, given as a step (the setpoint
                   generator plans the way), are reached within 0.01 rad; a planar base reaches its goal within 1 cm;
                   a legged robot walks at the real walking command limits without falling
+  3b walkers      a legged robot's optional walking policies (body.walkers after the default; the G1's FALCON and
+                  AGILE), each: the port reproduces the reference outputs stored with its weights, the robot stands
+                  still for 10 s, walks at the real command limits without falling and along the command (at least
+                  40 % of the limit on the requested axis), and replays bit-identically; the same under the arbiter
+                  (bodies/control/arbiter.py), plus a fast two-arm swing plan while walking and the legs planned and
+                  handed back to the walker without falling
   4 limits        enforced: under aggressive references (steps across the range, the base driven back and forth)
                   every servo setpoint stays within the declared speed / acceleration limits (and its jerk within the
                   jerk limit), every motor torque within its torque limit and, where declared, its torque-speed curve;
@@ -24,6 +30,11 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   6 replay        a 3 s run of targets (and walking) replays bit-identically in a fresh MjData and a fresh rig
   7 assembly      the assembled configuration's hash is stable (twice the same; the same in a copy of the files as
                   tools/sportlib.copy_body makes it), and changes with the attachment and the controllers
+  9 self-collision  the declaration (body.toml [self_collision]) fits the model: no enabled pair penetrates at the
+                  rest pose, none overlaps in (nearly) every random legal pose, no exclusion is unused
+                  (bodies/selfcollision.py check_body); and the contacts block: the hand arm driven at its speed
+                  limits to a pose inside the body stops at the body (penetration < 1.5 cm; >= 3 cm with
+                  self-collision off), and the rig's monitor records the event and its force
 """
 from __future__ import annotations
 
@@ -44,7 +55,7 @@ import numpy as np
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 
-from bodies import ARMS, BODIES, assembly, load_body  # noqa: E402
+from bodies import ARMS, BODIES, LEGS, assembly, load_body  # noqa: E402
 from bodies import limits as AL  # noqa: E402
 from bodies import sources  # noqa: E402
 
@@ -93,9 +104,11 @@ def _step(r, m, d, u_prev, u_next, check_out=None):
 
 
 def _joint_coords(r):
-    """the commanded joint coordinates of u (those that move a joint), without a planar base"""
+    """the commanded joint coordinates of u (those that move a joint), without a planar base: u[3:12], and u[0:3]
+    where they are joints of their own (a gantry's linear axes: no planar base servo)"""
     moves = np.any(np.abs(r.M) > 0, axis=0)
-    return [k for k in range(3, 12) if moves[k]]
+    first = 3 if r.servo.base is not None else 0
+    return [k for k in range(first, 12) if moves[k]]
 
 
 # ------------------------------------------------------------------------------------------------ 1 declared
@@ -107,9 +120,9 @@ def check_declared(name, R: Report):
                 for v in (L.get("source") or {}).values())
     R.add("1 limits declared with sources", "FAIL" if probs else "PASS",
           "; ".join(probs) or f"{len(decl.get('sources', {}))} sources, {n_est} labelled estimates")
-    lic = (d / "LICENSE").exists() or decl["body"].get("kind") == "arm"
+    lic = (d / "LICENSE").exists() or decl["body"].get("kind") in ("arm", "legs")
     R.add("1 licence file", "PASS" if lic else "FAIL", "LICENSE" if (d / "LICENSE").exists() else
-          "arm entry: limits only (the sports' scenes carry the model under their own NOTICE)")
+          "limits-only entry (the sports' scenes carry the model under their own NOTICE)")
     if name in BODIES:
         R.add("1 provenance tool", "PASS" if (d / "tools" / "make_model.py").exists() else "FAIL", "tools/make_model.py")
     st = decl["body"].get("status", "library")
@@ -180,7 +193,8 @@ def _limits_u(r):
 def check_servo(B, R: Report):
     mj = _mj()
     kw = {"fixed_base": True} if _legged(B) else {}
-    m, d = _robot_only(B, **kw)
+    m, d = _robot_only(B, self_collision=False, **kw)   # the servo alone: random targets may lie inside the body,
+    #                                                     where the arm now stops (check 9 tests the contacts)
     r = B.rig(m, "", hand="paddle")
     rng = np.random.default_rng(7)
     jix, lim = _limits_u(r)
@@ -205,16 +219,17 @@ def check_servo(B, R: Report):
         R.add("3 base reaches its goal", "PASS" if e < 0.01 else "FAIL", f"1 m move, error {e * 1000:.1f} mm")
     if _legged(B):
         check_walk(B, R)
+        check_walkers(B, R)
 
 
-def check_walk(B, R: Report, seconds=4.0):
+def check_walk(B, R: Report, seconds=4.0, walker=None):
     """the floating-base robot walks: requested beyond the real limits, it gets the limits; it stays up"""
     mj = _mj()
     root = ET.fromstring(WORLD)
     B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=None)
     m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
     d = mj.MjData(m)
-    r = B.rig(m, "", hand=None)
+    r = B.rig(m, "", hand=None, **_walker(walker))
     out = []
     ok = True
     for req in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 2.0)):
@@ -222,19 +237,132 @@ def check_walk(B, R: Report, seconds=4.0):
         u = r.rest.copy(); u[0:3] = req
         p0, yaw0 = d.xpos[r.base_body].copy(), r.base_pose(d)[2]
         n = int(seconds / r.dt)
-        zmin, cmds = 9.0, []
+        zmin, cmds, yaws = 9.0, [], [yaw0]
         for k in range(n):
             _step(r, m, d, u, u)
             zmin = min(zmin, float(d.xpos[r.base_body][2]))
             cmds.append(r.cmd.copy())
+            yaws.append(r.base_pose(d)[2])
         cm = np.max(np.abs(cmds), axis=0)
         lim = np.asarray(B.decl["limits"]["walk"]["command_max"], float)
         dv = (d.xpos[r.base_body] - p0)[:2] / seconds
-        dyaw = (r.base_pose(d)[2] - yaw0) / seconds
+        dyaw = (np.unwrap(yaws)[-1] - yaw0) / seconds
         ok &= bool(np.all(cm <= lim + 1e-9)) and zmin > 0.45 * B.decl["body"]["height_m"]
+        if walker:                                # an optional walker also follows the command: along the requested
+            axis = int(np.flatnonzero(req)[0])    # axis, at least 40 % of the limit
+            ok &= bool(np.r_[dv, dyaw][axis] >= 0.4 * lim[axis])
         out.append(f"request {req} -> command max {np.round(cm, 2).tolist()}, mean speed "
                    f"{np.round(dv, 2).tolist()} m/s, {dyaw:.2f} rad/s, pelvis >= {zmin:.2f} m")
-    R.add("3 walks within the real command limits", "PASS" if ok else "FAIL", "; ".join(out))
+    R.add("3 walks within the real command limits" + (f" ({walker})" if walker else ""), "PASS" if ok else "FAIL",
+          "; ".join(out))
+
+
+def _walker(walker):
+    return {"walker": walker} if walker else {}
+
+
+def check_walkers(B, R: Report):
+    """3b the optional walking policies of a legged robot (B.walkers[1:]): parity, standing, walking, replay"""
+    mj = _mj()
+    for w in getattr(B, "walkers", ())[1:]:
+        root = ET.fromstring(WORLD)
+        B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand="paddle")
+        m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+        d = mj.MjData(m)
+        r = B.rig(m, "", hand="paddle", walker=w)
+        if hasattr(r.policy, "parity"):
+            e = r.policy.parity()
+            R.add(f"3b {w}: port = reference outputs", "PASS" if e < 1e-4 else "FAIL", f"max |difference| {e:.1e}")
+        r.place(d, r.rest)
+        mj.mj_forward(m, d)
+        p0, zmin = d.xpos[r.base_body].copy(), 9.0
+        for _ in range(int(10.0 / r.dt)):
+            _step(r, m, d, r.rest, r.rest)
+            zmin = min(zmin, float(d.xpos[r.base_body][2]))
+        drift = float(np.linalg.norm((d.xpos[r.base_body] - p0)[:2]))
+        ok = zmin > 0.45 * B.decl["body"]["height_m"] and drift < 0.1
+        R.add(f"3b {w}: stands still", "PASS" if ok else "FAIL", f"10 s with the paddle: drift {drift * 100:.1f} cm, "
+              f"pelvis >= {zmin:.2f} m; legs' motor curves clipped in {r.legs_act.stats['envelope_clipped']} of "
+              f"{r.legs_act.stats['steps']} steps")
+        check_walk(B, R, walker=w)
+        a, b = _run(B, walker=w), _run(B, walker=w)
+        R.add(f"3b {w}: deterministic replay", "PASS" if a == b else "FAIL", f"3 s, state hash {a[:16]} twice")
+        (rows, a), (_, b) = _walker_arbiter(B, w), _walker_arbiter(B, w)
+        for check, ok, detail in rows:
+            R.add(f"3b {w} + arbiter: {check}", "PASS" if ok else "FAIL", detail)
+        R.add(f"3b {w} + arbiter: deterministic replay", "PASS" if a == b else "FAIL", f"state hash {a[:16]} twice")
+
+
+def _walker_arbiter(B, walker, seconds=4.0):
+    """An optional walker under the arbiter: 10 s standing; requests beyond the command limits on each axis; a fast
+    two-arm swing plan (shoulder pitches +-1.4 rad in 0.25 s and back, with velocities, arm kp 400) while walking at
+    0.4 m/s; then the legs planned (held where they are) and handed back. Returns ([(check, ok, detail)], hash)."""
+    from bodies.control.arbiter import CODE, minjerk
+    m, d, r, arb, run = _arbiter(B, walker)
+    up = 0.45 * B.decl["body"]["height_m"]
+    h, rows = hashlib.sha256(), []
+
+    def record():
+        for a in (d.qpos, d.qvel, arb.memory()):
+            h.update(a.tobytes())
+
+    def place():                                              # standing at the mount, the arbiter reset
+        r.place(d, r.rest)
+        _mj().mj_forward(m, d)
+        arb.reset(d)
+
+    p0 = d.xpos[r.base_body].copy()
+    zmin = run(int(10.0 / r.dt))
+    drift = float(np.linalg.norm((d.xpos[r.base_body] - p0)[:2]))
+    rows.append(("stands still", zmin > up and drift < 0.1, f"10 s, arms held: drift {drift * 100:.1f} cm, "
+                 f"pelvis >= {zmin:.2f} m"))
+    record()
+    lim = arb.cmd_max
+    out, ok = [], True
+    for req in ((1.0, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 2.0)):
+        place()
+        arb.walk(d, req)
+        p0, yaws, cm, zmin = d.xpos[r.base_body].copy(), [r.base_pose(d)[2]], np.zeros(3), 9.0
+        for _ in range(int(seconds / r.dt)):
+            zmin = min(zmin, run(1))
+            cm = np.maximum(cm, np.abs(arb.cmd))
+            yaws.append(r.base_pose(d)[2])
+        speed = np.r_[(d.xpos[r.base_body] - p0)[:2], np.unwrap(yaws)[-1] - yaws[0]] / seconds
+        axis = int(np.flatnonzero(req)[0])
+        ok &= bool(np.all(cm <= lim + 1e-9) and zmin > up and speed[axis] >= 0.4 * lim[axis])
+        out.append(f"request {req} -> command max {np.round(cm, 2).tolist()}, mean speed "
+                   f"{np.round(speed, 2).tolist()}, pelvis >= {zmin:.2f} m")
+        record()
+    rows.append(("walks within the real command limits", ok, "; ".join(out)))
+    place()
+    arb.walk(d, (0.4, 0.0, 0.0))
+    zmin = run(150)
+    A = arb.GROUPS["arms"]
+    q0 = arb.target()[A]
+    swing = np.zeros(len(A))
+    swing[[0, 7]] = -1.4, 1.4                                 # the shoulder pitches, one arm forward, one back
+    s = [minjerk((k + 1) / 25) for k in range(25)]
+    Q = np.array([q0 + sg * swing * c for sg in (1, -1, 1, -1) for c in (s + s[::-1][1:] + [0.0])])
+    why = arb.plan(d, "arms", Q, QD=np.diff(np.vstack([q0, Q]), axis=0) / r.dt, kp=400.0)
+    zmin = min(zmin, run(300))
+    walked = all(o[0] == CODE["walk"] for o in arb.owner_log)
+    rows.append(("two-arm swing plan while walking", why is None and walked and zmin > up,
+                 f"{len(Q)} rows {'accepted' if why is None else 'refused: ' + why}; legs walking throughout: "
+                 f"{walked}; pelvis >= {zmin:.2f} m"))
+    record()
+    arb.walk(d, (0.0, 0.0, 0.0))
+    zmin = run(100)
+    Lg = arb.GROUPS["legs"]
+    why = arb.plan(d, "legs", np.repeat(d.qpos[arb.qadr[Lg]][None], 30, axis=0))
+    zmin = min(zmin, run(30))
+    arb.release(d, "legs")
+    zmin = min(zmin, run(250))
+    ev = [e[2] for e in arb.events]
+    rows.append(("legs planned and handed back", why is None and "walk_reinit" in ev and arb.owner["legs"] == "walk"
+                 and zmin > up, f"events {sorted(set(ev))}, pelvis >= {zmin:.2f} m"))
+    record()
+    h.update(repr(arb.events).encode())
+    return rows, h.hexdigest()
 
 
 # ------------------------------------------------------------------------------------------------ 4 limits
@@ -386,6 +514,45 @@ def check_arm_limiter(name, R: Report):
                   "servo.SetpointGenerator keeps that margin"))
 
 
+def check_leg_output(name, R: Report):
+    """4c the limits-only legged entries (LEGS): the library's output stage (servo.Actuators with the body's [motors]
+    curves) never lets a motor drive a joint along its motion beyond the curve or exceed the torque, on random torques
+    and joint speeds in a toy model of one leg; servo.WalkCommand keeps the range and the rate"""
+    from bodies import servo as SV
+    mj = _mj()
+    decl = tomllib.loads((HERE / name / "body.toml").read_text())
+    L, W = decl["limits"]["leg"], decl["limits"]["walk"]
+    keys = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"]
+    joints = "".join(f'<body pos="0 0 {0.1 * (i + 1)}"><joint name="j{i}" axis="0 1 0"/><geom size="0.02" mass="1"/>'
+                     for i in range(6)) + "</body>" * 6
+    motors = "".join(f'<motor joint="j{i}" ctrlrange="-1000 1000"/>' for i in range(6))
+    m = mj.MjModel.from_xml_string(f"<mujoco><worldbody>{joints}</worldbody><actuator>{motors}</actuator></mujoco>")
+    d = mj.MjData(m)
+    tau_max = np.asarray(L["torque_nm"], float)
+    act = SV.Actuators(m, np.arange(6), np.arange(6), tau_max, 0.001, envelope=SV.unitree_envelope(decl, keys))
+    X1, X2, Y1, Y2 = SV.unitree_envelope(decl, keys)
+    rng = np.random.default_rng(7)
+    worst = 0.0
+    for _ in range(2000):
+        d.qvel[:] = rng.uniform(-1.2, 1.2, 6) * np.asarray(L["speed_rad_s"], float)
+        t = act.write(d, rng.uniform(-2, 2, 6) * tau_max)
+        a = np.abs(d.qvel)
+        along = np.minimum(Y1 * np.clip((X2 - a) / (X2 - X1), 0, 1), tau_max)
+        lim = np.where(t * d.qvel > 0, along, np.minimum(Y2, tau_max))
+        worst = max(worst, float(np.max(np.abs(t) - lim)))
+    ok = worst <= 1e-9 and np.all(X2 <= np.asarray(L["speed_rad_s"], float) + 1e-9)
+    R.add("4c Actuators within the motor curves and torques", "PASS" if ok else "FAIL",
+          f"worst excess {worst:.1e} N m; curves end at the URDF speeds")
+    wc = SV.WalkCommand(W, 0.02)
+    prev, bad = np.zeros(3), 0
+    for _ in range(500):
+        c = wc(rng.uniform(-3, 3, 3)).copy()
+        bad += int(np.any(np.abs(c) > np.asarray(W["command_max"]) + 1e-12) or
+                   np.any(np.abs(c - prev) > np.asarray(W["command_accel"]) * 0.02 + 1e-12))
+        prev = c
+    R.add("4c WalkCommand within the range and the rate", "PASS" if not bad else "FAIL", f"{bad} violations in 500")
+
+
 # ------------------------------------------------------------------------------------------------ 5 appearance
 def _compare(B, lod_a, lod_b):
     """two mesh levels of the robot at 3 random poses: (max body offset, max vertex-box offset, max centroid offset,
@@ -469,7 +636,7 @@ def _world_verts(m, d, g):
 
 
 # ------------------------------------------------------------------------------------------------ 6 replay
-def _run(B, seconds=3.0):
+def _run(B, seconds=3.0, walker=None):
     mj = _mj()
     if _legged(B):
         root = ET.fromstring(WORLD)
@@ -478,7 +645,7 @@ def _run(B, seconds=3.0):
         d = mj.MjData(m)
     else:
         m, d = _robot_only(B)
-    r = B.rig(m, "", hand="paddle")
+    r = B.rig(m, "", hand="paddle", **_walker(walker))
     r.place(d, r.rest); mj.mj_forward(m, d)
     rng = np.random.default_rng(42)
     u = r.rest.copy()
@@ -503,6 +670,32 @@ def check_replay(B, R: Report):
 
 
 # ------------------------------------------------------------------------------------------------ 8 control libraries
+def _arbiter(B, walker=None):
+    """A legged robot (a table-tennis robot: paddle on the right) placed standing, on the arbiter: (m, d, rig, arbiter,
+    run); run(n) runs n control steps and returns the lowest pelvis height."""
+    from bodies.control.arbiter import Arbiter
+    mj = _mj()
+    root = ET.fromstring(WORLD)
+    B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand="paddle")
+    m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+    d = mj.MjData(m)
+    r = B.rig(m, "", hand="paddle", **_walker(walker))
+    r.place(d, r.rest); mj.mj_forward(m, d)
+    arb = Arbiter(r)
+    arb.reset(d)
+
+    def run(n):
+        zmin = 9.0
+        for _ in range(n):
+            arb.begin_step(d)
+            for j in range(1, r.substeps + 1):
+                arb.apply(d, j)
+                mj.mj_step(m, d)
+            zmin = min(zmin, float(d.xpos[r.base_body][2]))
+        return zmin
+    return m, d, r, arb, run
+
+
 def check_control(B, R: Report):
     """8 the optional control libraries run on the robot (not an admission requirement: reported)."""
     mj = _mj()
@@ -518,25 +711,12 @@ def check_control(B, R: Report):
             solved += best[1] < 2e-3
         R.add("8 wholebody planner IK on the robot", "PASS" if solved else "WARN", f"{solved}/4 tool poses solved")
         return
-    from bodies.control.arbiter import Arbiter
     from bodies.control import kinematics as KIN
-    root = ET.fromstring(WORLD)
-    B.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand="paddle")          # a table-tennis robot: paddle on the right
-    m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
-    d = mj.MjData(m)
-    r = B.rig(m, "", hand="paddle")
-    r.place(d, r.rest); mj.mj_forward(m, d)
-    arb = Arbiter(r)
-    arb.reset(d)
+    m, d, r, arb, steps = _arbiter(B)
     zmin = [9.0]
 
     def run(n):
-        for _ in range(n):
-            arb.begin_step(d)
-            for j in range(1, r.substeps + 1):
-                arb.apply(d, j)
-                mj.mj_step(m, d)
-            zmin[0] = min(zmin[0], float(d.xpos[r.base_body][2]))
+        zmin[0] = min(zmin[0], steps(n))
 
     probs = []
     arb.walk(d, (0.5, 0.0, 0.0)); run(150)
@@ -593,7 +773,7 @@ def check_control(B, R: Report):
 
 # ------------------------------------------------------------------------------------------------ 7 assembly
 def check_assembly(name, R: Report):
-    is_arm = name in ARMS
+    is_arm = name in ARMS or name in LEGS                   # limits-only entries: no attachment, no controllers
     hand = None if is_arm else "paddle"
     ctl = [] if is_arm else (["wholebody"] if not tomllib.loads((HERE / name / "body.toml").read_text())["body"].get(
         "kind") == "legged" else ["arbiter", "kinematics"])
@@ -610,7 +790,7 @@ def check_assembly(name, R: Report):
     with tempfile.TemporaryDirectory() as t:                 # a copy as tools/sportlib.copy_body makes it
         dst = Path(t) / "bodies"
         dst.mkdir()
-        for f in ("__init__.py", "limits.py", "servo.py", "sources.py", "assembly.py"):
+        for f in ("__init__.py", "sources.py", "assembly.py", *assembly.SHARED):   # SHARED: the hashed shared files
             shutil.copy2(HERE / f, dst / f)
         shutil.copytree(HERE / "hands", dst / "hands", ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(HERE / name, dst / name, ignore=shutil.ignore_patterns(
@@ -627,6 +807,88 @@ def check_assembly(name, R: Report):
     return a.id
 
 
+# ------------------------------------------------------------------------------------------------ 9 self-collision
+def _pair_depth(m, d, pairs):
+    """the deepest penetration (m, >= 0) among the model's pairs at d's positions"""
+    mj = _mj()
+    worst = 0.0
+    for i in pairs:
+        x = mj.mj_geomDistance(m, d, int(m.pair_geom1[i]), int(m.pair_geom2[i]), 0.01, None)
+        worst = max(worst, -x)
+    return worst
+
+
+def _drive(B, m, u0, u1, seconds_hold=1.0, probe=None):
+    """the hand arm from u0 to u1 at its speed limits (a linear ramp), then held; probe(d) every control step"""
+    mj = _mj()
+    d = mj.MjData(m)
+    r = B.rig(m, "", hand="paddle")
+    r.place(d, u0)
+    mj.mj_forward(m, d)
+    span = np.abs(np.asarray(u1) - np.asarray(u0))[3:] / r.VEL[3:]
+    n = int(math.ceil(float(np.max(span)) / r.dt * 1.25)) + 1
+    rows = [u0 + (u1 - u0) * min(1.0, k / n) for k in range(n + 1)] + [u1] * int(seconds_hold / r.dt)
+    worst = 0.0
+    for a, b in zip(rows[:-1], rows[1:]):
+        _step(r, m, d, a, b)
+        if probe is not None:
+            worst = max(worst, probe(d))
+    return r, d, worst
+
+
+def check_selfcollision(B, R: Report):
+    from bodies import selfcollision as SC
+    mj = _mj()
+    fails, warns, rep = SC.check_body(B.name)
+    rp = rep.get("paddle", {})
+    R.add("9 self-collision declared, clear at rest", "FAIL" if fails else "PASS", "; ".join(fails) or
+          f"{rp.get('pairs')} pairs with the paddle, rest clearance {rp.get('rest_closest', [0, 0])[1] * 100:.1f} cm, "
+          f"{rp.get('random_poses_with_self_contact')}/{rp.get('random_poses')} random legal poses in self-contact")
+    if warns:
+        R.add("9 self-collision with draft hands", "WARN", "; ".join(warns[:2]) + (" ..." if len(warns) > 2 else ""))
+    kw = {"fixed_base": True} if _legged(B) else {}
+    on = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", **kw))
+    off = mj.MjModel.from_xml_string(B.robot_only_xml(hand="paddle", self_collision=False, **kw))
+    pairs = [i for i in range(on.npair) if SC.is_tag(mj.mj_id2name(on, mj.mjtObj.mjOBJ_PAIR, i), "selfcol")]
+    d = mj.MjData(on)
+    r = B.rig(on, "", hand="paddle")
+    r.place(d, r.rest)
+    q0 = d.qpos.copy()
+    sample = SC.rig_sampler(r, on, q0)
+    rng = np.random.default_rng(9)
+    best, target = 0.0, None
+    for _ in range(400):                      # a legal target pose with the hand arm deep inside the body
+        q = sample(rng)
+        other = getattr(r, "other_qadr", r.qadr[-7:])   # a one-armed robot has none
+        q[other] = q0[other]                   # the other arm at rest: only the hand arm (u) moves
+        d.qpos[:] = q
+        mj.mj_kinematics(on, d)
+        x = _pair_depth(on, d, pairs)
+        if x > best:
+            best, target = x, r.u_of(d)
+        if best > 0.08:
+            break
+    u0 = np.array(r.rest, float)
+    target[0:3] = u0[0:3]
+    dq = mj.MjData(on)
+
+    def depth_on_model(dd):                   # the penetration the same positions have in the self-collision model
+        dq.qpos[:] = dd.qpos
+        mj.mj_kinematics(on, dq)
+        return _pair_depth(on, dq, pairs)
+
+    _, _, pen_off = _drive(B, off, u0, target, probe=depth_on_model)
+    r_on, _, pen_on = _drive(B, on, u0, target, probe=depth_on_model)
+    rec = r_on.self_collisions()
+    ok = pen_on < 0.015 and pen_off >= 0.03 and rec["events"] >= 1 and rec["peak_force_n"] > 0
+    R.add("9 self-collision blocks the arm", "PASS" if ok else "FAIL",
+          f"target {best * 100:.1f} cm inside the body: off {pen_off * 100:.1f} cm, on {pen_on * 100:.2f} cm; "
+          f"recorded {rec['events']} events, peak {rec['peak_force_n']:.0f} N "
+          f"(10 ms mean {rec['peak_force_10ms_n']:.0f} N), "
+          f"warnings {rec['warnings']}, "
+          f"worst {rec['worst_pairs'][:1]}")
+
+
 # ------------------------------------------------------------------------------------------------ main
 def run(name) -> Report:
     R = Report(name)
@@ -635,9 +897,12 @@ def run(name) -> Report:
     check_declared(name, R)
     if name in ARMS:
         check_arm_limiter(name, R)
+    elif name in LEGS:
+        check_leg_output(name, R)
     else:
         B = load_body(name)
-        for fn in (check_scene, check_servo, check_limits, check_appearance, check_replay, check_control):
+        for fn in (check_scene, check_servo, check_limits, check_appearance, check_replay, check_control,
+                   check_selfcollision):
             try:
                 fn(B, R)
             except Exception as e:  # noqa: BLE001
@@ -649,7 +914,7 @@ def run(name) -> Report:
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    ap.add_argument("robots", nargs="*", default=list(BODIES) + list(ARMS))
+    ap.add_argument("robots", nargs="*", default=list(BODIES) + list(ARMS) + list(LEGS))
     ap.add_argument("--json")
     a = ap.parse_args(argv)
     reps = [run(n) for n in a.robots]

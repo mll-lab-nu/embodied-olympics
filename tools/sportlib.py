@@ -6,13 +6,16 @@ what the golden replay and the checks run:
   <sim>/renderers/     the renderer plugins (the players' images), without renderers/presentation (spectators only)
   <sim>/metering/      think_proxy.py of players/metering (byte-identical; the core's launcher runs one per seat)
   <sim>/spectator/     broadcast_log.py of scripts/olympiad/broadcast (byte-identical; the spectator broadcast log)
-  <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/ and presentation/ (status "sport"), or the legacy
-                       simulator files of [legacy] sim plus plugin.py, grade.py, sport.toml (status "wrapper")
+  <sim>/sport/         the sport: sports/<sport>/ without tests/, golden/, presentation/ and README.md
   <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (skilleval/README.md): the two-mode library
                        (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
-  <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
-                       real robot's joint limits and their enforcement, bodies/limits.py)
+  <sim>/bodies/        only for a sport that declares [arm] body: bodies/<body>/body.toml (the real robot's joint
+                       limits) and their enforcement, bodies/limits.py (and servo.py, sources.py if the sport's code
+                       imports bodies/servo.py), and [arm] files (shared bodies/ modules the sport imports, e.g.
+                       trajopt.py)
+  <sim>/bodies/        only for a sport that declares [legs] body (a limits-only legged robot): bodies/<body>/body.toml
+                       and the limit / servo path (limits.py, servo.py, sources.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
                        robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
                        (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
@@ -25,6 +28,7 @@ checked against their sha256 in renderers/presentation/*.json, with their licenc
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import tomllib
@@ -35,7 +39,6 @@ SPORTS = REPO / "sports"
 IGNORE = shutil.ignore_patterns("__pycache__", "*.pyc")
 NOT_IN_SIM = {"tests", "golden", "README.md", "presentation"}   # presentation/: spectator renders only
 BODY_NOT_IN_SIM = {"meshes_fine", "tools", "README.md", "__pycache__", "motion.pt", ".gitignore"}  # motion.pt: as .npz
-WRAPPER_FILES = ("plugin.py", "grade.py", "sport.toml")
 
 
 def names() -> list[str]:
@@ -48,6 +51,21 @@ def decl(sport: str) -> dict:
 
 def image(sport: str) -> str:
     return decl(sport)["sport"]["image"]
+
+
+def stage_timeout(sport: str) -> float:
+    """Seconds one in-image stage may take (tools/check; tools/golden.py per recording or replay): sport.toml [check]
+    stage_timeout_s (a slow sport's fairness run), else $RO_CHECK_TIMEOUT_S, else 3600."""
+    t = (decl(sport).get("check") or {}).get("stage_timeout_s")
+    return float(t or os.environ.get("RO_CHECK_TIMEOUT_S") or 3600)
+
+
+def post_match_timeouts(d: dict) -> tuple[int, int]:
+    """A task's limits after the match, sport.toml [timing] replay_timeout_s and video_timeout_s: the seconds the sim
+    may take for the fresh-process replay (core/service.py finalize; a replay that does not finish voids the trial),
+    then for the spectator video (defaults 600, 300); the task's collect and tools/live.py wait for both."""
+    tm = d.get("timing", {})
+    return int(tm.get("replay_timeout_s", 600)), int(tm.get("video_timeout_s", 300))
 
 
 def players_meshes(sport: str) -> str | None:
@@ -112,18 +130,9 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     shutil.copy2(REPO / "scripts" / "olympiad" / "broadcast" / "broadcast_log.py", out / "spectator" / "broadcast_log.py")
     d, src = decl(sport), SPORTS / sport
     dst = out / "sport"
-    if d["sport"].get("status") == "wrapper":
-        legacy = REPO / d["legacy"]["sim"]
-        drop = re.compile(d["legacy"].get("drop", "^$"))
-        shutil.copytree(legacy, dst, ignore=lambda dirpath, items: [
-            x for x in items if x == "__pycache__" or (Path(dirpath) == legacy and drop.match(x))])
-        for f in WRAPPER_FILES:
-            if (src / f).exists():
-                shutil.copy2(src / f, dst / f)
-    else:
-        shutil.copytree(src, dst, ignore=lambda dirpath, items: [
-            x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
-            or (Path(dirpath) == src and x in NOT_IN_SIM)])
+    shutil.copytree(src, dst, ignore=lambda dirpath, items: [
+        x for x in items if x in ("__pycache__",) or x.endswith(".pyc")
+        or (Path(dirpath) == src and x in NOT_IN_SIM)])
     if two_modes(d):
         shutil.copytree(REPO / "skilleval", out / "skilleval", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "README.md"))
         hc = hidden_cases(d)
@@ -132,19 +141,55 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     if players_meshes(sport) is not None:
         bundle_presentation(sport, out)
     if (d.get("arm") or {}).get("body"):
-        copy_arm_limits(d["arm"]["body"], out / "bodies")
+        copy_arm_limits(d["arm"]["body"], out / "bodies", d["arm"].get("files", ()), servo=uses_servo(src))
+    if (d.get("legs") or {}).get("body"):
+        copy_leg_limits(d["legs"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
+    if (d.get("self_collision") or {}).get("body"):
+        copy_self_collision(d["self_collision"]["body"], out / "bodies")
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out
 
 
-def copy_arm_limits(body: str, dst: Path) -> Path:
-    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body; bodies/limits.py)."""
+def uses_servo(src: Path) -> bool:
+    """Whether a sport's code imports the library's servo module (bodies/servo.py) besides bodies/limits.py."""
+    pat = re.compile(r"from bodies import [^\n]*\bservo\b|import bodies\.servo|from bodies\.servo import")
+    return any(pat.search(f.read_text()) for f in src.rglob("*.py") if "tests" not in f.parts)
+
+
+def copy_arm_limits(body: str, dst: Path, files=(), servo: bool = False) -> Path:
+    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body): its body.toml and
+    bodies/limits.py; with servo (the sport's code imports bodies/servo.py), also servo.py and the stdlib-only
+    sources.py it imports; plus the shared bodies/ modules the sport imports ([arm] files, e.g. trajopt.py)."""
     src = REPO / "bodies"
     (dst / body).mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src / "limits.py", dst / "limits.py")
+    for f in ("limits.py",) + (("servo.py", "sources.py") if servo else ()):
+        shutil.copy2(src / f, dst / f)
+    shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
+    for f in files:
+        shutil.copy2(src / f, dst / f)
+    return dst
+
+
+def copy_self_collision(body: str, dst: Path) -> Path:
+    """What a sport whose own scene carries a library arm needs to record its self-collisions (sport.toml
+    [self_collision]: bodies/selfcollision.py Monitor, and the arm's body.toml for its warn_force_n)."""
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    shutil.copy2(REPO / "bodies" / "selfcollision.py", dst / "selfcollision.py")
+    shutil.copy2(REPO / "bodies" / body / "body.toml", dst / body / "body.toml")
+    return dst
+
+
+def copy_leg_limits(body: str, dst: Path) -> Path:
+    """The leg limits of a limits-only legged robot (sport.toml [legs] body; bodies/__init__.py LEGS) as a sport's
+    simulator needs them: bodies/<body>/body.toml and the limit / servo path (servo.py Actuators + WalkCommand, which
+    imports limits.py; sources.py)."""
+    src = REPO / "bodies"
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    for f in ("limits.py", "servo.py", "sources.py"):
+        shutil.copy2(src / f, dst / f)
     shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
     return dst
 
@@ -155,7 +200,7 @@ def copy_body(spec: dict, dst: Path) -> Path:
     src = REPO / "bodies"
     name = spec["name"]
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
-    for f in ("__init__.py", "limits.py", "servo.py", "sources.py", "assembly.py"):
+    for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py"):
         shutil.copy2(src / f, dst / f)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
     shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [

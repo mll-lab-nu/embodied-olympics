@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Core rule 1 (docs/framework_zh.md §9): core/ names no sport and no harness. Sport names: every sports/<sport>/ and
-# every legacy sport (scripts/olympiad/<sport>/spec.py, also written apart: "table tennis", "air hockey", ...);
+# the names written apart ("table tennis", "air hockey", ...);
 # harness names: the `harness` values of players/players.toml and the harness words below.
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -8,7 +8,7 @@ python3 - "$root" <<'PY'
 import re, sys, tomllib
 from pathlib import Path
 root = Path(sys.argv[1])
-sports = {p.parent.name for p in root.glob("sports/*/sport.toml")} | {p.parent.name for p in root.glob("scripts/olympiad/*/spec.py")}
+sports = {p.parent.name for p in root.glob("sports/*/sport.toml")}
 words = set(sports)
 for s in sports:                                       # tabletennis -> "table tennis", "table-tennis", "table_tennis"
     for a, b in (("table", "tennis"), ("air", "hockey"), ("disc", "golf")):

@@ -29,6 +29,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .. import selfcollision as SC
 from .. import servo as SV
 
 HERE = Path(__file__).resolve().parent
@@ -136,11 +137,12 @@ class Body:
     # ------------------------------------------------------------------ assembly into a scene
     def mount(self, scene: ET.Element, prefix: str, pos, yaw: float, hand: str | None = "paddle", arm: str = "right",
               lod: str = "standard", accent=None, head_pitch=None, exclude_world: bool = True,
-              other_hand: str | None = None, head_yaw: float = 0.0) -> dict:
+              other_hand: str | None = None, head_yaw: float = 0.0, self_collision: bool = True) -> dict:
         """Add one robot to a scene's XML tree (in place). pos: the base origin (on the floor), yaw: its facing (the
         robot's forward axis = world x rotated by yaw); hand on `arm`, optionally other_hand on the other arm (its
         names start with "hand2_"). Returns the names a sport needs."""
         t = self._template(prefix, hand, arm, lod, accent, head_pitch, other_hand, head_yaw)
+        sc = SC.plan(t, self.decl["self_collision"], prefix=prefix) if self_collision else None   # selfcollision.py
         for sec in ("default", "asset"):
             dst = scene.find(sec)
             if dst is None:
@@ -151,6 +153,8 @@ class Body:
         base.set("pos", _fmt(pos))
         base.set("quat", _fmt(quat_z(yaw)))
         scene.find("worldbody").append(base)
+        if sc is not None:                        # the robot's self-collision pairs (body.toml [self_collision])
+            SC.add_pairs(scene, sc)
         con = scene.find("contact")
         if con is None:
             con = ET.SubElement(scene, "contact")
@@ -161,7 +165,7 @@ class Body:
             act = ET.SubElement(scene, "actuator")
         for j, lim in self._actuated(arm).items():
             ET.SubElement(act, "motor", name=f"{prefix}m_{j}", joint=prefix + j, ctrlrange=f"{-lim!r} {lim!r}")
-        return {"prefix": prefix, "base": prefix + "base", "hand": prefix + "hand" if hand else None,
+        return {**SC.info(sc), "prefix": prefix, "base": prefix + "base", "hand": prefix + "hand" if hand else None,
                 "tool_site": prefix + "hand_" + self.hands[hand]["site"] if hand else None,
                 "contact_geoms": [prefix + "hand_" + g for g in self.hands[hand].get("contact", [])] if hand else [],
                 "arm": arm, "cameras": [prefix + c for c in self.decl["mounts"]["cameras"]],
@@ -180,7 +184,7 @@ class Body:
         return out
 
     def robot_only_xml(self, hand="paddle", arm="right", lod="standard", meshdir: str | None = None,
-                       option: dict | None = None, header: str = "") -> str:
+                       option: dict | None = None, header: str = "", self_collision: bool = True) -> str:
         """The robot alone, mounted at the origin facing +x (MJCF): the body, its hand, its motors; nothing of any
         world. meshdir: write mesh files relative to it (else absolute paths)."""
         root = ET.Element("mujoco", model=f"{self.name}_{hand}_robot_only")
@@ -190,7 +194,8 @@ class Body:
         ET.SubElement(root, "option", **(option or {"timestep": "0.001", "integrator": "implicitfast"}))
         for sec in ("default", "asset", "worldbody"):
             ET.SubElement(root, sec)
-        self.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=hand, arm=arm, lod=lod, exclude_world=False)
+        self.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=hand, arm=arm, lod=lod, exclude_world=False,
+                   self_collision=self_collision)
         if meshdir:
             for m in root.find("asset").findall("mesh"):
                 m.set("file", Path(m.get("file")).name)
@@ -263,6 +268,7 @@ class Rig:
             self.STEP = self.VEL * body.dt
         self.servo, self.ACC, self.base_lim = SV.wheeled_layout(model, self, D, body.dt / body.substeps)
 
+        self.selfcol = SC.Monitor(model, prefix + "selfcol", D["self_collision"].get("warn_force_n"))   # recorded only
     def base_lim_axes(self):
         Lb = self.B.decl["limits"]["base"]
         return Lb.get("kind") != "absent" and Lb.get("mode") == "axes"
@@ -296,10 +302,16 @@ class Rig:
         """Physics substep j (1..substeps) of the control step from target u_prev to u_next: the targets, linearly
         interpolated, through the robot's servo (bodies/servo.py: jerk-limited setpoints at the body.toml limits, PD +
         gravity/Coriolis + inertia feed-forward, the output stage). u_prev2 is accepted for the old signature."""
+        self.selfcol.update(d)                    # self-collision contacts of the last physics step (recorded)
         if not self.servo.ready:
             self.sync(d)
         a, b = np.asarray(u_prev, float), np.asarray(u_next, float)
         self.servo.track(d, a + (b - a) * (j / self.substeps), (b - a) / self.dt)
+
+    def self_collisions(self) -> dict:
+        """The self-collision record since the rig was built or reset (bodies/selfcollision.py Monitor.summary):
+        events, warnings, time in contact, peak force, impulse, the worst pairs. For the match record."""
+        return self.selfcol.summary()
 
     def check(self, u, u_prev, u_prev2=None):
         """A target row against the limits (bodies/servo.py check_row: ranges, per-step speeds; with u_prev2 also the

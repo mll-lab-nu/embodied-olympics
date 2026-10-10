@@ -27,14 +27,14 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 | `game spec` | `GET /spec` | the actions (types, fields, ranges), the cameras with their intrinsics, the rule constants |
 | `game status` | `GET /status` | the current state, no image |
 | `game start` | `POST /start {}` | you are ready; the match begins when every seat has started |
-| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |
+| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |
 | `game observe` | `POST /observe {}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
 | `game act JSON` | `POST /act JSON` | one action |
 | `game fly VX VY VZ YAW_RATE DURATION` | `POST /act {"type":"fly", ...}` | one action (`game spec` lists the fields and ranges) |
 | `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
 
 Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
-action in flight.
+action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
 
 ## Rules
 - fly an original simulated quadrotor through a seeded course of numbered gates by its front camera and its own telemetry, commanding world-frame velocity and yaw rate; format racing: three qualifying rounds alone (level 1-3), format duel: heats against another player who flies the same level-2 course at the same time in a world of its own, the first to two heat wins wins.

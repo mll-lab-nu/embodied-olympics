@@ -12,6 +12,8 @@ episode and draws the spectator camera with the spectator renderer (RO_VIDEO_REN
 renderer; any renderer of renderers/ can re-render later from the episode). The camera: sport.toml
 [broadcast] camera (a camera definition), else the first camera of the first seat. Frames of a non-default
 renderer carry its label. python -m core.video is this module's video part: python -m core.spectator PLUGIN DIR.
+The video is written as replay.part.mp4 and renamed when complete (core 0.2.13): replay.mp4 exists only after a
+finished render, which is what the grader's video_rendered reads.
 
 The spectator scene (core 0.2.4): the sport's presentation scene when it declares one (sports/<sport>/presentation/,
 renderers/presentation: the match scene with fine visual meshes on the same bodies, same kinematics) and its assets
@@ -125,7 +127,8 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
     every = max(1, int(round(1.0 / (fps * m0.dt)))) if sport.protocol == "realtime" and m0.dt else 1
     repeat = max(1, int(round(fps * hold_s))) if sport.protocol == "turn" else 1
     out = Path(data) / "replay.mp4"
-    w = imageio.get_writer(str(out), fps=fps, codec="libx264", quality=7, macro_block_size=8)
+    part = out.with_suffix(".part.mp4")            # renamed once complete: a killed render leaves no replay.mp4
+    w = imageio.get_writer(str(part), fps=fps, codec="libx264", quality=7, macro_block_size=8)
     n = 0
     from renderers.label import frame_label
     tag = frame_label(R, scene)                    # None: the default renderer on the match scene (no tag)
@@ -149,6 +152,7 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
         replay(sport, rows, observer=draw)
     finally:
         w.close()
+    part.replace(out)
     info = {"video": n > 0, "frames": n, "fps": fps, "renderer": name, "camera": cam["name"] if "name" in cam else "",
             "scene": scene_what, "label": tag}
     (Path(data) / "video.json").write_text(json.dumps(info))

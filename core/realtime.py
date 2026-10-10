@@ -302,13 +302,13 @@ class RealtimeService(Service):
                     now = time.monotonic()
                     if self.phase in ("prepare", "review"):
                         if self.resume_at is not None and now >= self.resume_at:
-                            epoch = time.time()
-                            for st in self.seats.values():
-                                st.meter.begin_segment(epoch)
-                                st.ready = False
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
                                 self.m.resume()
+                            now, epoch = time.monotonic(), time.time()      # the run starts when resume() returns
+                            for st in self.seats.values():
+                                st.meter.begin_segment(epoch)
+                                st.ready = False
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)

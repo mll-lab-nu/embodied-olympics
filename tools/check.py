@@ -24,8 +24,7 @@
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
                the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
 
-Wrappers (sport.toml status = "wrapper", stage-0 shells around a legacy simulator) run stages 1 (wrapper subset) and
-3 only. Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
+Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
 """
 from __future__ import annotations
 
@@ -124,12 +123,11 @@ def contract(sport: str, R: Report):
     except Exception as e:  # noqa: BLE001
         return R.add(S, "sport.toml parses", False, e)
     sp = d.get("sport", {})
-    wrapper = sp.get("status") == "wrapper"
     R.add(S, "[sport] name = directory", sp.get("name") == sport, sp.get("name"))
     for k in ("protocol", "revision", "image", "status"):
         R.add(S, f"[sport] {k}", bool(sp.get(k)), sp.get(k))
     R.add(S, "[sport] protocol", sp.get("protocol") in ("realtime", "turn"), sp.get("protocol"))
-    R.add(S, "[sport] status", sp.get("status") in ("sport", "wrapper"), sp.get("status"))
+    R.add(S, "[sport] status", sp.get("status") == "sport", sp.get("status"))   # "wrapper" (stage-0 legacy shells) retired 2026-10-10
     for f in ("plugin.py", "grade.py"):
         R.add(S, f"file {f}", (src / f).exists())
     shadow = sorted(p.stem for p in src.glob("*.py") if p.stem in FRAMEWORK_NAMES) + \
@@ -141,10 +139,6 @@ def contract(sport: str, R: Report):
     wl = (d.get("observation") or {}).get("fields")
     R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
           f"{len(wl or [])} fields")
-    if wrapper:
-        leg = d.get("legacy", {})
-        R.add(S, "[legacy] sim exists", bool(leg.get("sim")) and (sportlib.REPO / leg["sim"]).is_dir(), leg.get("sim"))
-        return R.ok()
     for k in ("title", "summary", "physics"):
         R.add(S, f"[sport] {k}", bool(sp.get(k)))
     rb = d.get("rulebook", {})
@@ -170,7 +164,7 @@ def contract(sport: str, R: Report):
     md = d.get("modes", {})
     lv, pl = md.get("action_levels", []), md.get("plays", [])
     R.add(S, "[modes] action_levels include low", "low" in lv and set(lv) <= {"high", "low"}, lv)
-    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program", "direct"}, pl)
+    R.add(S, "[modes] plays", bool(pl) and set(pl) <= {"program"}, pl)   # direct play: archive/direct-play
     ob = d.get("observation", {})
     reg = registry()
     rn = ob.get("renderer", "mujoco")
@@ -219,10 +213,26 @@ def contract(sport: str, R: Report):
             lim = tomllib.loads(bt.read_text())["limits"]["arm"]
             re.compile(arm.get("joints", ""))
             ok = all(len(lim.get(k) or []) == 7 for k in ("speed_rad_s", "torque_nm")) and "(?P<j>" in arm["joints"]
+            ok = ok and all((sportlib.REPO / "bodies" / str(f)).is_file() for f in arm.get("files", []))
         except Exception as e:  # noqa: BLE001
             ok, lim = False, e
         R.add(S, "[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
               f"{arm.get('body')}: {arm.get('joints')}")
+    legs = d.get("legs")
+    if legs is not None:                # a limits-only legged robot (bodies/__init__.py LEGS)
+        name = str(legs.get("body"))
+        tree = ast.parse((sportlib.REPO / "bodies" / "__init__.py").read_text())
+        reg = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
+                    and any(getattr(t, "id", "") == "LEGS" for t in n.targets)), ())
+        try:
+            lim = tomllib.loads((sportlib.REPO / "bodies" / name / "body.toml").read_text())
+            L, W = lim["limits"]["leg"], lim["limits"]["walk"]
+            ok = name in reg and len(L["speed_rad_s"]) == len(L["torque_nm"]) == 6 and len(W["command_max"]) == 3 \
+                and len(W["command_accel"]) == 3 and set(lim["motors"]["assign"]) >= {
+                    "hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"}
+        except Exception as e:  # noqa: BLE001
+            ok, lim = False, e
+        R.add(S, "[legs] body in bodies LEGS with body.toml [limits.leg], [limits.walk] and [motors]", ok, name)
     bd = d.get("body")
     if bd is not None:                  # a robot of the robot library (bodies/README.md)
         R.add(S, "[body] a library robot, its attachments and control libraries exist; a test-use robot is not "
@@ -261,15 +271,8 @@ def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
 
 
 # ------------------------------------------------------------------------------------------------ docker helpers
-def stage_timeout(sport: str) -> float:
-    """Seconds one in-image stage may take: sport.toml [check] stage_timeout_s (a slow sport's fairness run), else
-    $RO_CHECK_TIMEOUT_S, else 3600."""
-    t = (sportlib.decl(sport).get("check") or {}).get("stage_timeout_s")
-    return float(t or os.environ.get("RO_CHECK_TIMEOUT_S") or 3600)
-
-
 def in_image(sport: str, args: list[str], timeout=None, module: str = "core.testkit") -> subprocess.CompletedProcess:
-    timeout = timeout or stage_timeout(sport)
+    timeout = timeout or sportlib.stage_timeout(sport)
     with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
         out = Path(tmp) / "out"
@@ -345,11 +348,12 @@ def stage_modes(sport, R: Report):
     r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
     R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
           (r.rows[0]["detail"] if r.rows else (r.stderr or r.stdout)[-600:]))
-    pr = skill_eval.run(sport, "probe")
+    t = sportlib.stage_timeout(sport)                   # each evaluation container, like every in-image stage
+    pr = skill_eval.run(sport, "probe", timeout=t)
     R.add(S, "isolation probe: the skill reads no simulator file or hidden request, writes nothing, has no network",
           bool(pr.get("valid")), skill_eval.summary(pr))
     for who in ("platform", "reference", "boundary"):
-        r = skill_eval.run(sport, who, checks=who == "platform")
+        r = skill_eval.run(sport, who, checks=who == "platform", timeout=t)
         rate = (r.get("api_test") or {}).get("success_rate", 0.0)
         R.add(S, f"{who}: the evaluator ran (API test + competition test)", bool(r.get("valid")), skill_eval.summary(r))
         if who == "platform":
@@ -377,10 +381,6 @@ def main(argv):
         print(f"no sports/{a.sport}/sport.toml")
         return 2
     stages = {int(x) for x in a.stages.split(",")}
-    wrapper = sportlib.decl(a.sport)["sport"].get("status") == "wrapper"
-    if wrapper:
-        stages &= {1, 3}
-        print(f"{a.sport} is a stage-0 wrapper: stages 1 (wrapper subset) and 3 only")
     R = Report()
     t0 = time.time()
     for st in sorted(stages):
