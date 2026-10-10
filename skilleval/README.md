@@ -25,13 +25,14 @@ sandbox and post-match evaluator.*
 |---|---|---|
 | `declare.py` | `sport.toml` 里 `[modes.high]` / `[modes.low]` 的格式和交叉检查（只用标准库，不 import 运动） | `tools/check` 第 1 步、`ci_checks/check-skilleval.py` |
 | `toolkit.py` | 工具包清单 `seat/toolkit.toml` 的格式和 sha256 检查：`python3 -m skilleval.toolkit check <清单> [--fix]` | 同上；运动作者 |
-| `contract.py` | `SkillContract`：请求字段和范围（就是高层动作的 schema）、怎么测、容差、单个请求的成功、汇总指标 | 运动的合同模块、模拟器（`/spec` 的 `skill_contract`）、评测器 |
+| `contract.py` | `SkillContract`：请求字段和范围（就是高层动作的 schema，核心的格式：number、vector、enum）、怎么测、容差、单个请求的成功、汇总指标 | 运动的合同模块、模拟器（`/spec` 的 `skill_contract`）、评测器 |
 | `cases.py` | API 测试的请求：按 id 的哈希分成隐藏集和公开练习集；练习集只给请求本身 | 运动生成案例；`declare.py` 检查 |
 | `host.py` / `sandbox.py` | 在单独进程里运行选手的技能：`python -I`、清空的环境变量、自己的目录、资源和时间限制；容器里以 root 启动时降成 `nobody` | 评测器 |
 | `layer.py` | `SkillLayer`：高层动作由某个技能实现来降成底层命令（比赛测试：固定参考策略 + 选手的实现；回合制项目直接可用） | 运动的评测钩子 |
 | `evaluate.py` | 赛后评测器（在评测容器里运行）：API 测试、比赛测试、确定性检查、合同检查、隔离探针 | `tools/skill_eval.py` |
 | `runtest.py` | 在运动镜像里运行指定的测试函数（`[modes] b9_test`） | `tools/check` 第 6 步 |
 | `probe/probe.py` | 隔离探针：试着读模拟器和隐藏请求、写文件、连网，什么都不应该成功 | `tools/check` 第 6 步 |
+| `tests/` | 单元测试，用一个合成的运动（`tests/fixture`），只要标准库：`python3 skilleval/tests/test_skilleval.py` | 改 `skilleval/` 的 PR |
 
 主机一侧的启动器是 `tools/skill_eval.py`（工具部分：起容器、收报告），`tools/check` 的第 6 步用它。
 

@@ -1,0 +1,13 @@
+# skilleval's test fixture (skilleval/tests/test_skilleval.py): one skill, swing. Only what skilleval/evaluate.py reads.
+[sport]
+name = "fixture"
+revision = "fixture-1"
+
+[formats.team]
+seats = ["A"]
+
+[modes.low]
+evaluator = "evaluator.py"
+
+[modes.low.deliverable]
+path = "/app/output/skill/swing.py"
