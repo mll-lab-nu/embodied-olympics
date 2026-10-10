@@ -21,6 +21,10 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
 
 ## Add a sport
 
+> **Before a sport enters a release** it goes through the construction and screening process
+> ([docs/construction_zh.md](docs/construction_zh.md)): six steps, each ending with a check. Open **one pull request per
+> sport**, with its screening report in `docs/screening/<sport>.md` ([docs/screening/README.md](docs/screening/README.md)).
+
 **Before you start: the five entry gates** (docs/framework_zh.md §8; state each one in the PR description):
 1. **Physics is credible**: the engine simulates the sport for real (swimming and figure skating fail here).
 2. **The model has real decisions**: the result is not decided by a low-level controller alone.
