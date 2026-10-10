@@ -69,8 +69,8 @@ requires `proxy_error` to be false. Trials graded before this rule can be re-gra
 
 ## Prompt
 
-The agent's instruction follows one structure for every real-time sport, built from
-`scripts/olympiad/program_prompt.py` with the sport's own sections (table tennis: `scripts/olympiad/tt_prompt.py`).
+The agent's instruction follows one structure for every real-time sport, written by `tools/generate.py` with the
+sport's own sections from its `sports/<sport>/sport.toml` (until 2026-10-10: `scripts/olympiad/program_prompt.py`).
 The sections are Task, Time, Write a program, Interface, Rules, Geometry and physics.
 
 ## Turn-based sports: `eai-standard-turn/1.0`
@@ -84,4 +84,4 @@ one action in flight, metering proxy, offline seat, run-time configuration, veri
 | Time | Nothing moves between shots. Each player has a chess clock (`clock.total_s` in `/spec`) that runs only on its own turn, reviews included; a player whose clock runs out loses. No slowdown. |
 | Turns | After each of the player's shots the service waits for `ready` (the review) before the game goes on. In a duel the players alternate as the sport's rules say; the service refuses an action out of turn (HTTP 409). |
 | Configuration | Single player: `RCB_LEVEL` (when the sport has opponent levels), `RCB_SEED`. Duel: `DUEL_SEED`, `FIRST_PLAYER`. |
-| Prompt | `scripts/olympiad/turn_prompt.py`: the same six sections as the real-time prompt, with a Time section for the waiting world. |
+| Prompt | written by `tools/generate.py` (formerly `scripts/olympiad/turn_prompt.py`): the same six sections as the real-time prompt, with a Time section for the waiting world. |

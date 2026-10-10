@@ -46,7 +46,7 @@ def main() -> int:
             hc = sportlib.hidden_cases(d)
             if hc and (sim / "sport" / hc).exists():
                 bad.append(f"M2 {sd.name}: the generated simulator directory holds the hidden requests {hc}")
-    names = {p.name for p in sports} | {p.parent.name for p in (ROOT / "scripts" / "olympiad").glob("*/spec.py")}
+    names = {p.name for p in sports}
     words = names | {"table tennis", "air hockey", "disc golf", "table-tennis", "air-hockey"}
     pat = re.compile(
         r"(?<![A-Za-z_])(" + "|".join(sorted(map(re.escape, words), key=len, reverse=True)) + r")(?![A-Za-z_])", re.I

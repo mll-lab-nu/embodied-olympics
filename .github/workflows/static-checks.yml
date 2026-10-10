@@ -17,7 +17,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: MuJoCo for the robot library's self-collision check (check-robot-limits.py L5)
         run: python3 -m pip install --quiet mujoco==3.3.7 numpy
-      - name: Static checks on all tasks (includes generate.py check and check-olympiad.py)
+      - name: Static checks on all tasks (includes tools/generate.py check)
         run: bash ci_checks/run_all.sh
       - name: Task conventions (README, task.toml, test.sh are what scripts/task_conventions.py writes)
         run: python3 scripts/task_conventions.py --check tasks/*/

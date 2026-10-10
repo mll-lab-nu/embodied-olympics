@@ -16,13 +16,11 @@ channel) and §9 (选手规则 1–4). A player knows no sport and never sees ma
 | `nocode/` | `nocode_audit.py`, the verifier's post-match no-code audit: every task ships it in `tests/`, `core/grading.py` applies it only to direct play (archived; the `game` MCP tool and the Codex gateway are on branch `archive/direct-play`) |
 | `metering/think_proxy.py` | the metering proxy (it speaks each harness's provider API, so it lives here; the core keeps only `think_clock.py` / `api_errors.py`). Anti-cheat screen (2026-10-08): only the harnesses' model endpoints are forwarded, the seat's model is locked (`THINK_MODEL_<seat>`, set by every run script, see [Model lock](#model-lock); the first model used only as a safety net), provider-run tools (web search / fetch, code execution, remote MCP, OpenRouter plugins and `:online`) are stripped; refusals are logged as `blocked` in `think_calls_<seat>.jsonl`. Tests: `python3 players/metering/test_think_proxy.py` (fake upstream) |
 
-`think_proxy.py` is a byte-identical copy of the reference sport's
-(`scripts/olympiad/tabletennis/duel/environment/sim/think_proxy.py`); a CI check keeps them identical. The
-generator copies `nocode/*.py` into tasks byte for byte (`scripts/olympiad/modes.py`).
+`metering/think_proxy.py` is the source: `tools/generate.py` copies it into every task byte for byte
+(`tools/generate.py check` keeps the copies identical), as it copies `nocode/nocode_audit.py` into every task's `tests/`.
 
-Old paths keep working: `harbor_agents/<module>.py` and `scripts/olympiad/{game_mcp,direct_gate,nocode_audit}.py`
-are shims that alias the moved modules (same module object), so `harbor_agents.claude_think:ClaudeThink` and
-`import nocode_audit` behave exactly as before.
+Old paths keep working: `harbor_agents/<module>.py` are shims that alias the moved adapters (same module object), so
+`harbor_agents.claude_think:ClaudeThink` behaves exactly as `players.harnesses.claude_think:ClaudeThink`.
 
 ## Model lock
 

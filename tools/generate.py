@@ -7,8 +7,7 @@ x the core -> self-contained Harbor task directories. Only this writes generated
     python3 tools/generate.py --out DIR SPORT      write into DIR (the checks' build directory)
 
 Where: tasks/<id>/ for a sport with publish = true, build/tasks/<id>/ (gitignored) for publish = false (the
-example sport). Sports with status "wrapper" are not generated here (the legacy generator, scripts/olympiad/,
-still owns their tasks). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
+example sport). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
 has a high level). No sport name appears in this file; python >= 3.11, stdlib only.
 
 A task directory:
