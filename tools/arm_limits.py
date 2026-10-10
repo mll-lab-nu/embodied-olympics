@@ -34,12 +34,12 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sportlib  # noqa: E402
 
-# sports measured before they declare [arm] (phase 1 of the arm-limits work): body + the arm-joint pattern
+# sports measured before they declare [arm] (phase 1 of the arm-limits work): body + the arm-joint pattern (basketball
+# left the table with basketball-5: its shooter is a declared shooting machine, the kinematic Panda arm is gone)
 ARMS = {
     "tabletennis": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$"),
     "tennis": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$"),
     "badminton": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$"),
-    "basketball": ("franka_panda", r"^joint(?P<j>[1-7])(?P<arm>_b)?$", 20),  # a kinematic arm: poses per 10 ms step
     "airhockey": ("kuka_iiwa14", r"^iiwa_(?P<arm>[12])/joint_(?P<j>[1-7])$"),
 }
 

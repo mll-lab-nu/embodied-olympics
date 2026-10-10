@@ -4,15 +4,17 @@ the handovers, the real limits. Works on any rig of bodies/unitree_g1 and bodies
 from the body: its LEGS, TORSO and ARM); the kick skill only where the body has one (the G1's kick.py).
 
     from bodies.control.arbiter import Arbiter
-    arb = Arbiter(rig)              # rig: a floating-base legged rig (body.rig(model, prefix, hand=None))
+    arb = Arbiter(rig)              # rig: a floating-base legged rig (body.rig(model, prefix, hand=None); the G1's
+                                    # walker="falcon" / "agile" too, see FALCON and AGILE below)
     arb.reset(d)                    # after placing the robot: legs to the walking policy, waist and arms held
-    arb.walk(d, (vx, vy, wz))       # the walking policy tool (Unitree's policy): a velocity command; if the legs are
+    arb.walk(d, (vx, vy, wz))       # the walking policy tool (the rig's policy): a velocity command; if the legs are
                                     # not the policy's, a handover starts (stand, confirm stable, re-initialise)
     arb.plan(d, "legs", Q, QD=None, TAU=None, kp=None, kd=None)   # the low-level interface: rows of joint targets for
                                     # the next control steps, executed by the body's PD; None (accepted) or the reason
     arb.release(d, "legs")          # give a group back: legs -> the walking policy (handover), waist / arms -> hold
     arb.kick(d, **kw)               # the high-level kick skill (kick.py): only when the toolkit provides it
     arb.begin_step(d); for j in 1..10: arb.apply(d, j); mj_step   # every 10 ms control step, 1 ms physics
+    arb.memory()                    # the arbiter's state for a state hash
 
 Joint groups and owners. The joints in the body's order: legs (left 6, right 6), waist / torso (the G1's
 yaw, roll, pitch; the H1-2's one torso yaw), arms (left 7, right 7): 29 on the G1, 27 on the H1-2. Each group has exactly one owner at every control step:
@@ -31,6 +33,18 @@ yaw, roll, pitch; the H1-2's one torso yaw), arms (left 7, right 7): 29 on the G
   hold      the body holds the group's current target (waist / arms by default: the servo with gravity compensation)
 Every control step the owners are logged (owner_log) and every change is an event (events): the controlling source
 of every joint at every step is on record.
+
+FALCON (the G1's optional walking policy, rig(..., walker="falcon"), bodies/unitree_g1/falcon.py): the same groups,
+owners, plans and handovers. As on the rig, FALCON reads all 29 joints and this step's arm targets and waist yaw target
+(held or planned) and drives the legs on its own gains ([walk.falcon]); its waist output is not used. While it has
+the legs, its wrist residual (falcon.py wrist_torque: at most 0.05 rad x the wrists' kp) is added to the wrists'
+torque, held or planned, as on the rig (without it the standing robot slides 6.4 m in 10 s). A handover blends to its
+stance and re-initialises it (observation history, last action, heading target).
+
+AGILE (the G1's other optional walking policy, rig(..., walker="agile"), bodies/unitree_g1/agile.py): the same code
+path as FALCON (it reads all 29 joints' measured state; it ignores the arm and waist targets), on its own gains
+([walk.agile]), with no residual: it has no arm output (standing 60 s with the arms held: 4.5 cm drift, almost all in
+the first 5 s). A handover blends to its stance and re-initialises it (term histories, last action).
 
 Parameters (user decisions 2026-10-08, D3 / D4; body.toml [lowlevel]): one plan per 20 ms, rows held for their 10 ms
 step (zero-order hold), at most 300 rows, gain caps (estimates); the kick skill hands the legs back without a blend,
@@ -110,8 +124,10 @@ class Arbiter:
         self.H = H
         self.stand_kp = np.array(H["stand_kp"] * 2, float)
         self.stand_kd = np.array(H["stand_kd"] * 2, float)
-        W = D["walk"]
-        self.walk_kp, self.walk_kd = np.array(W["kp"], float), np.array(W["kd"], float)
+        walker = getattr(rig, "walker", "unitree")      # the G1's optional FALCON / AGILE (falcon.py, agile.py)
+        self.whole_body = walker != "unitree"           # the walker reads all the joints (and the arm / waist targets)
+        self.residual = walker == "falcon"              # FALCON's wrist residual (AGILE has none)
+        self.walk_kp, self.walk_kd = rig.lkp, rig.lkd       # the walking policy's PD ([walk], [walk.falcon], ...)
         self.cmd_max = np.array(L["walk"]["command_max"], float)
         self.cmd_step = np.array(L["walk"]["command_accel"], float) * self.dt
         C = D["controller"]
@@ -119,7 +135,7 @@ class Arbiter:
         self.servo_kd = np.r_[np.zeros(nl), C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]]
         # the rest pose (waist, both arms) in this order: the rig's upper-body targets at its rest u, by joint name
         up = dict(zip(rig.joints[rig.o:], rig.joint_targets(rig.rest)[rig.o:]))
-        self.rest = np.r_[W["default_angles"], [up.get(j, 0.0) for j in JOINTS[nl:]]].astype(float)
+        self.rest = np.r_[rig.policy.default, [up.get(j, 0.0) for j in JOINTS[nl:]]].astype(float)
         lsite = lambda nm: mj.mj_name2id(m, mj.mjtObj.mjOBJ_SITE, pre + nm)
         self.foot_site = {"left": lsite("left_foot"), "right": lsite("right_foot")}
         self.foot_body = {s: int(m.site_bodyid[self.foot_site[s]]) for s in ("left", "right")}
@@ -146,6 +162,7 @@ class Arbiter:
         self.q_b = self.rest.copy()
         self.qd_des = np.zeros(self.n)
         self.ff = np.zeros(self.n)
+        self.wrist_ff = np.zeros(self.n)  # FALCON's wrist residual as torque, while it has the legs (falcon.py)
         self.kp = np.r_[self.walk_kp, self.servo_kp[12:]]
         self.kd = np.r_[self.walk_kd, self.servo_kd[12:]]
         self.bias_mask = np.r_[np.zeros(len(self.GROUPS['legs']), bool), np.ones(self.n - len(self.GROUPS['legs']), bool)]
@@ -415,8 +432,14 @@ class Arbiter:
         self.cmd = self.cmd + np.clip(req - self.cmd, -self.cmd_step, self.cmd_step)
         if self.k_walk % 2 == 0:
             j, v = rig.fqadr, rig.fvadr
-            t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[rig.lqadr], d.qvel[rig.lvadr],
-                                self.cmd, self.k_walk * self.dt)
+            if self.whole_body:                 # all 29 joints, this step's arm targets and waist yaw (falcon.py;
+                                                # agile.py reads the joints only)
+                G = self.GROUPS
+                t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[self.qadr], d.qvel[self.vadr],
+                                    self.cmd, self.q_b[G["arms"]], self.q_b[G["waist"][0]])[:12]
+            else:
+                t = rig.policy.step(d.qpos[j + 3:j + 7], d.qvel[v + 3:v + 6], d.qpos[rig.lqadr], d.qvel[rig.lvadr],
+                                    self.cmd, self.k_walk * self.dt)
             self.q_b[L] = t
         self.q_a[L] = self.q_b[L]
         self.qd_des[L] = 0.0
@@ -424,6 +447,28 @@ class Arbiter:
 
     # ------------------------------------------------------------------ the control step
     def begin_step(self, d):
+        # the planned and held groups' targets first (FALCON reads this step's arm and waist targets), then the legs'
+        for g, ix in self.GROUPS.items():
+            if self.owner[g] != "plan":
+                if g != "legs":
+                    self.q_a[ix] = self.q_b[ix]
+                    self.qd_des[ix] = 0.0
+                continue
+            P = self.plans[g]
+            self.kp[ix], self.kd[ix] = P["kp"], P["kd"]
+            self.bias_mask[ix] = False
+            if P["i"] < len(P["Q"]):
+                i = P["i"]
+                self.q_b[ix] = P["Q"][i]
+                self.q_a[ix] = self.q_b[ix]                # zero-order hold over the step (as Unitree's LowCmd)
+                self.qd_des[ix] = P["QD"][i] if P["QD"] is not None else 0.0
+                self.ff[ix] = P["TAU"][i] if P["TAU"] is not None else 0.0
+                P["i"] += 1
+                if P["i"] == len(P["Q"]):
+                    self._event(g, "plan_exhausted", f"{len(P['Q'])} rows done; holding the last")
+            else:
+                self.q_a[ix] = self.q_b[ix]
+                self.qd_des[ix] = 0.0
         L = self.GROUPS["legs"]
         o = self.owner["legs"]
         if o == "walk":
@@ -446,27 +491,9 @@ class Arbiter:
             self.qd_des[L] = 0.0
             self.kp[L], self.kd[L] = self.stand_kp, self.stand_kd
             self.ff[L] = self._support_ff(d)
-        for g, ix in self.GROUPS.items():
-            if self.owner[g] != "plan":
-                if g != "legs":
-                    self.q_a[ix] = self.q_b[ix]
-                    self.qd_des[ix] = 0.0
-                continue
-            P = self.plans[g]
-            self.kp[ix], self.kd[ix] = P["kp"], P["kd"]
-            self.bias_mask[ix] = False
-            if P["i"] < len(P["Q"]):
-                i = P["i"]
-                self.q_b[ix] = P["Q"][i]
-                self.q_a[ix] = self.q_b[ix]                # zero-order hold over the step (as Unitree's LowCmd)
-                self.qd_des[ix] = P["QD"][i] if P["QD"] is not None else 0.0
-                self.ff[ix] = P["TAU"][i] if P["TAU"] is not None else 0.0
-                P["i"] += 1
-                if P["i"] == len(P["Q"]):
-                    self._event(g, "plan_exhausted", f"{len(P['Q'])} rows done; holding the last")
-            else:
-                self.q_a[ix] = self.q_b[ix]
-                self.qd_des[ix] = 0.0
+        if self.residual:                       # FALCON's wrist residual while it has the legs, as on the rig
+            A = self.GROUPS["arms"]
+            self.wrist_ff[A] = self.rig.policy.wrist_torque(self.kp[A]) if self.owner["legs"] == "walk" else 0.0
         self.owner_log.append((CODE[self.owner["legs"]], CODE[self.owner["waist"]], CODE[self.owner["arms"]]))
         self.step_i += 1
 
@@ -481,12 +508,18 @@ class Arbiter:
         q, qd = d.qpos[self.qadr], d.qvel[self.vadr]
         s = j / self.substeps
         q_des = self.q_a + (self.q_b - self.q_a) * s
-        tau = self.kp * (q_des - q) + self.kd * (self.qd_des - qd) + self.ff
+        tau = self.kp * (q_des - q) + self.kd * (self.qd_des - qd) + self.ff + self.wrist_ff
         tau = tau + np.where(self.bias_mask, d.qfrc_bias[self.vadr], 0.0)
         self.act.env = self._env if self.use_envelope else None
         self.act.write(d, tau)
 
     # ------------------------------------------------------------------ the record
+    def memory(self):
+        """The arbiter's state for a state hash: the walking policy's memory, the owners, the command and the targets,
+        gains and feed-forward torques in force (FALCON's wrist residual included)."""
+        return np.r_[self.rig.memory(), [CODE[self.owner[g]] for g in self.GROUPS], self.cmd, self.cmd_req, self.q_a,
+                     self.q_b, self.qd_des, self.kp, self.kd, self.ff, self.wrist_ff, self.step_i, self.k_walk]
+
     def switches(self):
         """Changes of the legs' controlling source (handover counted with the source it hands to)."""
         seq = [OWNERS[c[0]] for c in self.owner_log]

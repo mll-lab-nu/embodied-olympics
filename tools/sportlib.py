@@ -11,8 +11,12 @@ what the golden replay and the checks run:
   <sim>/skilleval/     only for a sport that declares [modes.high] / [modes.low] (skilleval/README.md): the two-mode library
                        (contract, cases, sandbox, evaluator); the API test's hidden requests ([modes.low.cases] hidden)
                        stay out of a task's simulator directory (only the checks and the evaluator get them)
-  <sim>/bodies/        only for a sport that declares [arm] body: bodies/limits.py and bodies/<body>/body.toml (the
-                       real robot's joint limits and their enforcement, bodies/limits.py)
+  <sim>/bodies/        only for a sport that declares [arm] body: bodies/<body>/body.toml (the real robot's joint
+                       limits) and their enforcement, bodies/limits.py (and servo.py, sources.py if the sport's code
+                       imports bodies/servo.py), and [arm] files (shared bodies/ modules the sport imports, e.g.
+                       trajopt.py)
+  <sim>/bodies/        only for a sport that declares [legs] body (a limits-only legged robot): bodies/<body>/body.toml
+                       and the limit / servo path (limits.py, servo.py, sources.py)
   <sim>/bodies/        only for a sport that declares [body] (a robot of the robot library, bodies/README.md): the
                        robot without its fine meshes and provenance tools, bodies/hands/, the limit / servo path
                        (limits.py, servo.py, sources.py), assembly.py, the control libraries of [body] controllers, and
@@ -148,7 +152,9 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     if players_meshes(sport) is not None:
         bundle_presentation(sport, out)
     if (d.get("arm") or {}).get("body"):
-        copy_arm_limits(d["arm"]["body"], out / "bodies")
+        copy_arm_limits(d["arm"]["body"], out / "bodies", d["arm"].get("files", ()), servo=uses_servo(src))
+    if (d.get("legs") or {}).get("body"):
+        copy_leg_limits(d["legs"]["body"], out / "bodies")
     if d.get("body"):
         copy_body(d["body"], out / "bodies")
     if (d.get("self_collision") or {}).get("body"):
@@ -158,12 +164,23 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
     return out
 
 
-def copy_arm_limits(body: str, dst: Path) -> Path:
-    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body; bodies/limits.py)."""
+def uses_servo(src: Path) -> bool:
+    """Whether a sport's code imports the library's servo module (bodies/servo.py) besides bodies/limits.py."""
+    pat = re.compile(r"from bodies import [^\n]*\bservo\b|import bodies\.servo|from bodies\.servo import")
+    return any(pat.search(f.read_text()) for f in src.rglob("*.py") if "tests" not in f.parts)
+
+
+def copy_arm_limits(body: str, dst: Path, files=(), servo: bool = False) -> Path:
+    """The arm limits of `body` as a sport's simulator needs them (sport.toml [arm] body): its body.toml and
+    bodies/limits.py; with servo (the sport's code imports bodies/servo.py), also servo.py and the stdlib-only
+    sources.py it imports; plus the shared bodies/ modules the sport imports ([arm] files, e.g. trajopt.py)."""
     src = REPO / "bodies"
     (dst / body).mkdir(parents=True, exist_ok=True)
-    shutil.copy2(src / "limits.py", dst / "limits.py")
+    for f in ("limits.py",) + (("servo.py", "sources.py") if servo else ()):
+        shutil.copy2(src / f, dst / f)
     shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
+    for f in files:
+        shutil.copy2(src / f, dst / f)
     return dst
 
 
@@ -173,6 +190,18 @@ def copy_self_collision(body: str, dst: Path) -> Path:
     (dst / body).mkdir(parents=True, exist_ok=True)
     shutil.copy2(REPO / "bodies" / "selfcollision.py", dst / "selfcollision.py")
     shutil.copy2(REPO / "bodies" / body / "body.toml", dst / body / "body.toml")
+    return dst
+
+
+def copy_leg_limits(body: str, dst: Path) -> Path:
+    """The leg limits of a limits-only legged robot (sport.toml [legs] body; bodies/__init__.py LEGS) as a sport's
+    simulator needs them: bodies/<body>/body.toml and the limit / servo path (servo.py Actuators + WalkCommand, which
+    imports limits.py; sources.py)."""
+    src = REPO / "bodies"
+    (dst / body).mkdir(parents=True, exist_ok=True)
+    for f in ("limits.py", "servo.py", "sources.py"):
+        shutil.copy2(src / f, dst / f)
+    shutil.copy2(src / body / "body.toml", dst / body / "body.toml")
     return dst
 
 

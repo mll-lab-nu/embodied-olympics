@@ -17,14 +17,16 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `assembly.py` | 装配配置：机器人 + 附件 + 控制库 → 带版本哈希的配置 |
 | `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
 | `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
-| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件） |
+| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
-| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略和踢球 `kick.py` |
+| `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
 | `galaxea_r1pro/` | **Galaxea R1 Pro**（轮式人形；GalaxeaManipSim，Apache-2.0） |
 | `tianji_marvin_pro/` | **天机 Marvin Pro**（固定底座双臂）——**仅供测试**，见 §8 |
+| `abb_irb1100/` | **ABB IRB 1100-4/0.58 + 两轴龙门**（DeepMind 乒乓机器人的配置）；没有许可干净的上游模型，**按 ABB 公开尺寸自建的近似模型**（运动学精确、简单几何、质量估计），见 `abb_irb1100/README.md` |
 | `franka_panda/`、`franka_fr3/`、`kuka_iiwa14/` | 只有限位的机械臂条目（`body.toml`）：各运动场景自带模型（击剑用 Panda） |
+| `booster_t1/` | **Booster T1** 只有限位的腿式条目（`body.toml`，登记在 `LEGS`）：足球场景自带模型（sai-mujoco 下半身）和行走策略；运动在 `sport.toml` 写 `[legs] body = "booster_t1"`，腿经 `servo.Actuators`（`[motors]` 电机曲线 + 力矩上限）和 `servo.WalkCommand` 执行 |
 
 每个有模型的机器人目录：`body.toml`（自由度、限位及来源、伺服增益、静止姿态、挂载点）、`body.py`（`mount` 装进场景、
 `rig` 驱动、`robot_only_xml` 导出单独机器人）、`model.xml`（生成的，不要手改）、`meshes/`（仿真用网格，在 git 里）、
@@ -67,6 +69,8 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 | Unitree H1-2（h1-2） | 同 G1 | **[0.8, 0.5, 1.57]** | **电机扭矩-转速曲线（估）**：Unitree 没有公开 H1-2 的电机分配，按 G1 公开曲线的形状估计（X2 = URDF 速度 / 0.9，X1 = 0.6 X2，Y = URDF 力矩），所有 27 个关节 |
 | Marvin Pro（mp-2） | 180°/s；**加速度 450 / 900 °/s²（SDK，已执行）**；加加速度 50 ×（估）；力矩 URDF | 无底座（任何底座运动被拒绝） | URDF 力矩 |
 | Franka Panda / FR3 | 厂商全套（速度、加速度、加加速度、力矩、力矩变化率） | — | 击剑的伺服 |
+| ABB IRB 1100 + 龙门（abb-1） | 速度 ABB（460/360/280/560/420/750 °/s）；**加速度：轴 1–3 由 ABB 的 0 类停止数据推算（30.9 / 20.3 / 22.2 rad/s²），轴 4–6 估计**；加加速度 50 ×（估）；力矩 DeepMind 仿真的值 | **龙门逐轴**：2 m/s（DeepMind），8 m/s²、200 m/s³（估，同乒乓 Franka 导轨），驱动力 4102 / 1499 N（DeepMind 仿真） | 力矩 / 驱动力上限 |
+| Booster T1（t1-1，只有限位） | 腿：URDF 速度和力矩（45 / 30 / 30 / 60 / 24 / 15 N·m）；加速度、加加速度：NOT PUBLISHED | 行走指令 [1, 1, 1]（策略训练范围），变化率 [2, 2, 4] /s（估） | **电机扭矩-转速曲线（估）**：URDF 速度的 80% 以前满力矩，到 URDF 速度降到 0；URDF 力矩 |
 | KUKA iiwa 14（iiwa14-limits-2） | 速度 KUKA；**加速度 = 10 × 速度（Air Hockey Challenge）**；加加速度 50 ×（估）；力矩变化率 NOT PUBLISHED | — | — |
 
 ## 4. 限位与伺服：唯一路径，不能绕过
@@ -110,6 +114,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
   | R1 Pro（r1p-3） | 189 | 胸（torso_link4）× 肩 link2；肩支架 × 同侧 link2 | 肩部壳体：link2 在支架里转，拟合的盒子 / 胶囊在 52–66% 的合法姿态里重叠到 1.9 cm；上臂 link3 起照常碰 |
   | Marvin Pro（mp-3，仅测试） | 121 | 支架（base）× 肩 arm_1 | 支架胸部的盒子盖住两肩，站姿就重叠 0.6 / 1.3 cm，80% 的合法姿态重叠 |
   | Franka Panda（panda-limits-2） | 每个运动的场景 | 无 | 只有自动的（父子、法兰 × 工具、link0 × 基座） |
+  | ABB IRB 1100 + 龙门（abb-1） | 74 | 无（`same_arm` 关） | 手臂连杆 1–6 和拍子对龙门（框架、横梁、滑台）和手臂底座、拍子对手臂；连杆对连杆不查：ABB 的轴范围就是机械设计，近似几何体在肘、腕处比真机粗，会挡住真机能到的姿态 |
 
   RB-Y1 的另一只手（`[rest] other_arm`）肩 roll 0.30 → 0.40：原来上臂的碰撞胶囊在站姿就嵌进胸部 0.4 cm，现在离 1.2 cm。
 - **后果**：物理上挡住（接触参数：MuJoCo 默认的 condim 3、摩擦 1，solref 0.005 1——外壳是硬的，默认 0.02 会让推到力矩上限的
@@ -124,10 +129,15 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
   `ci_checks/check-robot-limits.py` L4（声明，标准库）、L5（几何，CI 装 mujoco）、S4（运动自己的场景里的生成块和声明一致）。
 - **运动自己场景里的机械臂**（Franka）：`sport.toml [self_collision]` 写 `body` 和每个场景的名字映射（前缀、后缀、属于基座的
   世界几何体），`python -m bodies.selfcollision scene sports/<运动>` 把接触对写进场景文件的生成块；CI 的 S4 核对。
+- **避开自碰撞的 IK**：`bodies/control/kinematics.py` 的 `solve()` 在模型带自碰撞对时默认让被求解关节带动的每一对至少相距
+  `self_min_dist`（2 cm）：5 cm 内的对给一行距离约束（最近点、分离法向、`mj_jac` 点雅可比），步长按最小改动投影到约束上，
+  再在真实距离上做线搜索（不让任何一对近于 5 mm，长步长不会穿过细连杆）；够不到的目标留下位置误差，而不是让手臂穿过胸口。
+  `avoid_self_collision=False` 是原来的求解器（逐位一致）。测试 `python -m bodies.control.test_selfcollision_ik`（G1、H1-2）。
 - 关掉：`mount(..., self_collision=False)`、`robot_only_xml(..., self_collision=False)`（对比实验用；正式比赛不允许）。
 
 CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
-里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body` 或 `[body] name`）都导入并使用这条路径，不自定义
+里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body`、`[legs] body` 或 `[body] name`；`[legs]` 要用
+`servo.Actuators` 和 `servo.WalkCommand`）都导入并使用这条路径，不自定义
 同名限位器、不给 `limits` / `servo` 模块或 rig 的伺服打补丁、不用 `scaled(k>1)` 放宽限位。场景里有库中机器人却没有
 引用库的运动只给警告（目前：乒乓、网球、羽毛球、篮球、空气曲棍球——审计 G1，留给各运动的 PR）。
 
@@ -184,6 +194,38 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
    2 s 内没有确认稳定就放行玩家的行走指令（记录，不拒绝）。组可以任意组合，例如 G1 乒乓：腿交给行走策略
    （`walk`），玩家规划腰和手臂（`plan(d, ["waist", "arms"], Q)`）。所有腿式机器人共用这套代码、摇杆上限和电机曲线；
    它是运动的动作层可选用的共享代码，不是机器人必须实现的生命周期。
+
+6. G1 的行走策略可以换：默认是 Unitree 的策略（只管腿）；可选 **FALCON**（LeCAR-Lab，MIT，arXiv:2505.06776：在
+   IsaacGym 里用整台 29 自由度 G1 训练，训练时手臂在做动作、手上受外力；`falcon.py`，权重 `policy/falcon_g1_29dof.npz`，
+   来源、增益和参数在 `body.toml [walk.falcon]`）或 **AGILE**（NVIDIA WBC-AGILE，Apache-2.0，arXiv:2603.20147：在 Isaac
+   Lab 里训练，只管腿，训练时站着的机器人手臂和腰 yaw 随机动；`agile.py`，权重 `policy/agile_g1_velocity_height.npz`，
+   来源、增益和参数在 `body.toml [walk.agile]`）。运动自己选：`rig = B.rig(model, "A_", hand="paddle", walker="falcon")`
+   （或 `walker="agile"`）。`u`、`begin_step` / `apply` / `check` / `kick` 不变，所有力矩照样过伺服的输出级（电机曲线、
+   力矩上限）。FALCON 不同的地方：
+   - 腿用 FALCON 的 PD 增益；腰和手臂仍归运动（`u`），FALCON 把手臂目标和腰的 yaw 当作指令（训练里腰的 roll / pitch
+     指令恒为 0，这里也给 0）；两只手腕的 PD 目标叠加 FALCON 的平衡残差（最多 0.05 rad，每 20 ms 更新，不经过设定点
+     生成器；没有它，站着的机器人几秒内就滑走）。
+   - 行走指令先截到摇杆上限，再截到 FALCON 的训练范围 ±1（偏航最多 1 rad/s）；速度低于 0.2 m/s 算 0，再没有转向（< 0.2 rad/s）就站着不踏步。
+   - 手臂在整个关节范围内按速度上限乱挥时，FALCON 比 Unitree 的策略更容易倒（±0.6 rad 内挥动两者都不倒）。
+   - 仲裁器（`control/arbiter.py`）也支持：`Arbiter(B.rig(..., walker="falcon"))`，腿归 FALCON（`walk`），腰和手臂照常
+     `plan` / hold，FALCON 看当步的手臂目标和腰的 yaw；手腕残差照样叠加（计划中的手腕也加）；交还腿时渐变到 FALCON 的
+     站姿并重置它的观测历史。
+   - AGILE：腿用它的 PD 增益（与 FALCON 相同）；腰和手臂仍归运动（`u`），AGILE 只读 29 个关节的实测位置和速度，不看
+     手臂目标，也没有残差（不需要：站 60 s 漂 4.5 cm，几乎都在前 5 s）；指令先截到摇杆上限，再截到训练范围（vx −0.5…1.5、
+     vy ±0.5、偏航 ±1 rad/s），范数低于 0.1 算 0，高度指令 0.72 m（训练的行走高度）；重置后第一帧填满观测历史（同训练）。
+     训练里走路时手臂和腰都在零位，所以带着别的手臂姿势（包括库的 rest 姿势）走路已在训练之外（实测照样走得稳）。
+     仲裁器里走和 FALCON 同一条代码路径。
+   - 一致性测试 3b 对每个可选策略各查一遍：输出与 ONNX 一致、站稳、按指令行走、确定性；在仲裁器下再查站稳、按指令行走、
+     边走边快速挥两臂、腿计划后交还、确定性。
+   - 两者比较（仲裁器下，G1 不带手；括号里是左手拿 0.5 kg 的棍、手臂在持杆姿势）：站 60 s 漂移 FALCON 2.2 cm（27 cm，
+     偏航 1.7 rad）、AGILE 4.5 cm（3.8 cm）；vx 0.8 → 0.77（0.79，同时侧移 0.08 m/s、偏航 0.22 rad/s）对 0.79（0.81）；
+     vy ±0.3 → 0.23 / −0.25（0.15 / −0.34）对 ±0.31（0.31 / −0.27）；偏航 ±1 → 1.00 / −0.94（0.60 / −1.01）对 ±0.97
+     （0.95 / −0.96）；快速挥两臂（两肩 ±1.4 rad，0.25 s）后保持，之后 3 s 漂移最多 0.02（0.42）对 0.01（0.006）m/s；
+     手臂在整个关节范围内按速度上限乱挥（站 20 次 + 走 20 次）摔倒 8/40（15/40）对 0/40（2/40）。AGILE 的弱点：原地
+     转向低于约 0.7 rad/s 基本转不动（0.35 rad/s 时第一秒后只剩 0.03–0.05 rad/s；边走边转时 0.2 m/s 以上正常），站立
+     时骨盆 0.67–0.70 m，比 FALCON（0.74 m）低约 5 cm（Unitree 的策略 0.78 m）。默认仍是 Unitree 的策略，main 上的
+     行为不变。
+   改用 FALCON / AGILE 的运动在自己的 PR 里重录金标准。
 
 ## 6. 怎么加一个机器人（准入）
 
