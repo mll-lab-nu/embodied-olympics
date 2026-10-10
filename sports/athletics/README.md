@@ -84,8 +84,8 @@ fresh process per request) in the isolated evaluation container:
   public ones are the seat's `/opt/robot/practice.jsonl`): from a standing start the request is held for 8 s; from 3 s
   on, the mean forward speed within 0.15 m/s + 15 %, the sideways speed within 0.10 m/s, the turn rate within
   0.15 rad/s + 30 %, no fall, no refused plan.
-- **Competition test**: our fixed high-level `Reference` (camera + IMU lane keeping, vx 4.0) drives the skill's `run`
-  in a 100 m race (seeds 1-4).
+- **Competition test**: our fixed high-level `Reference` (camera + IMU lane keeping, at 3.0 m/s here) drives the
+  skill's `run` in a 100 m race (seeds 1-4).
 
 Rows (`lowlevel/reference_results.json`): **platform** (our running policy through the plan interface), **boundary**
 (`lowlevel/boundary`: never plans, the robot stands), **reference** (`lowlevel/reference`: open, below).
@@ -99,15 +99,32 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 | `track.py` | world | the track, the hinged hurdles, one library G1 per lane (mount, rig, arbiter, the run skill), the referee |
 | `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes` |
 | `lowlevel/` | evaluation | `evaluator.py` (skilleval hooks, `make-cases`), `cases/`, `boundary/`, `reference/` |
-| `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low: placeholder until it drives the reference skill), `Stand`, `Random` |
+| `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low, 100 m: the same lane keeping drives the reference skill `lowlevel/reference`; low, 110 m hurdles: placeholder), `Stand`, `Random` |
+| `reference_player.py` | the tasks' oracle | `builtin_players.py` with the reference skill packed in (`python3 builtin_players.py pack`; generated, checked by a test): the one file `tools/generate.py` copies into `solution/` |
 | `grade.py`, `tests/` | reward fields, exploit list | `evaluate(final)`; one test per `[[exploits]]` entry and the B9 test |
 
 ## Status and open items
 
 - **Low-level reference solution (rule 4): done (2026-10-10).** `lowlevel/reference/` is a running policy we trained
   ourselves from the toolkit's robot model (MuJoCo Playground, brax PPO; `run.py` documents it), exported to numpy:
-  API test 50/52 (0.96), competition test 4/4 (best 34.63 s); 51/54 (0.94) on athletics-6's cases. Open: the low-level `Reference` built-in player still
-  withdraws after the gun instead of driving that skill (stage 5 of the `-lowlevel` tasks).
+  API test 50/52 (0.96), competition test 4/4 (best 34.63 s); 51/54 (0.94) on athletics-6's cases.
+- **Low-level built-in `Reference` (100 m): drives that skill (2026-10-10).** The high level's lane keeping decides
+  `run(3.0, 0, wz)` from the head camera and the IMUs; the skill turns the latest command into a plan every 20 ms of
+  game time (`builtin_players.py`). Over HTTP (the `-lowlevel` tasks' oracle, `solution/reference_player.py`) it runs
+  each race in its own loop: act (the plan takes effect at the next control step), wait one step (the reply is that
+  step's state), act again, so every plan comes from the state one step before its effect, as in the competition
+  test; every third plan an observation with the head camera between the act and the next step (the lane keeping,
+  every 60 ms). `core/client.py`'s own loop acts every 50 ms of game time at best, too slow for a joint-level gait.
+  The skill reaches the oracle packed into `reference_player.py`, because `tools/generate.py` copies only the
+  `reference_class` module into `solution/` (sport-local; no shared tool changed). **In-process it does not race:**
+  `core/local.py` gives a built-in player an act every 5 control steps (all its callers: generic tests, fairness,
+  golden records), so each act sends 5 rows from 3 calls of the skill on one observation (the later calls' joint
+  positions extrapolated by their speeds), and with observations up to 40 ms stale the gait drifts out of its lane
+  within 3-30 m (DQ, seed 1, at 3.0 m/s; 3-5 m without the extrapolation, also with the steering off). A plan every
+  2 steps in-process needs the core to act a player more often (a per-player act interval in `core/local.py`, a
+  core PR of its own); with an act every 2 steps (`local.play(..., every=2)`) the same code finished in 34.675 s.
+- **110 m hurdles low level:** the built-in `Reference` is still the placeholder (withdraws 1 s after the gun): no
+  hurdle skill yet.
 - **110 m hurdles high level: none yet.** The running policy hits the first 0.20 m hurdle and falls (at 3 and
   4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for

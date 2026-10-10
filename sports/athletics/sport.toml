@@ -214,9 +214,14 @@ text = "the low level's seat holds exactly its toolkit (robot model, licence, ma
 test = "test_exploit_lowlevel_toolkit_and_hidden_cases"
 
 [players]
-reference = "reference"               # high: camera lane keeping on the running policy; low: PLACEHOLDER (the built-in
-                                      # player does not drive the reference skill yet: README)
-reference_class = "builtin_players:Reference"
+reference = "reference"               # high: camera lane keeping on the running policy at 4 m/s; low, 100 m: the same
+                                      # lane keeping drives our reference skill (lowlevel/reference) at 3.0 m/s (live
+                                      # at 4.0 it left its lane), a plan every 20 ms over HTTP in its own observe / act
+                                      # loop; in-process (core/local.py: an act every 5 control steps) one 5-row plan
+                                      # per act, too stale for the gait (it mostly leaves its lane within 3-40 m);
+                                      # low, 110 m hurdles: placeholder, withdraws 1 s after the gun (no hurdle skill)
+reference_class = "reference_player:Reference"   # = builtin_players.py + the skill packed in: the oracle's one file
+module = "reference_player"
 check = []                            # no extra policy: every in-process meeting runs its races to the time limit
 
 [fairness]

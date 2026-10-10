@@ -9,18 +9,30 @@
              camera's) heading (pure pursuit), holds the pelvis heading, is damped by the pelvis gyro and integrates
              the offset (for a gait that turns by itself); no sideways command. lowlevel/evaluator.py's competition
              test drives a skill's run the same way.
-             low level: PLACEHOLDER (sport rule 9 is open at the low level): there is no joint-level reference gait
-             made only from the low level's tools, so it stands (the stand gains hold the robot) and withdraws 1 s after
-             the gun (did not finish).
+             low level (100 m): the same lane keeping decides run(vx = LOW_VX, 0, wz) and our reference skill
+             (lowlevel/reference/run.py + policy.npz, a fresh module instance per race) turns the latest command
+             into a plan every 20 ms of game time, as lowlevel/evaluator.py's competition test does. Over HTTP (the
+             task's oracle) act() runs the race in its own loop (act, wait one control step, act: each plan from the
+             state one step before its effect; the head camera every IMAGE_EVERY plans), since core/client.py's
+             loop acts every 50 ms of game time at best. In-process (core/local.py: an act every 5 control steps)
+             each act sends 5 rows from 3 calls of the skill on that one observation: too stale for this gait,
+             which leaves its lane within a few metres (README). 110 m hurdles: PLACEHOLDER (no hurdle skill yet):
+             it stands and withdraws 1 s after the gun (did not finish).
+             The task's oracle is reference_player.py: this file with the skill packed in (`pack`), because
+             tools/generate.py copies only that one file into solution/.
   Stand      never commands: the robot stands on the stand gains (no false start, no result).
   Random     high: random walking commands; low: random small joint plans around the current targets (generic tests:
              refusals, determinism, no draw).
-No simulator import: this file runs in the player's container as the task's oracle (numpy and PIL only)."""
+No simulator import: this file runs in the player's container as the task's oracle (numpy and PIL only; over HTTP the
+client module that runs it, ro_client, from sys.modules)."""
 from __future__ import annotations
 
 import base64
 import io
+import json
 import math
+import os
+import sys
 
 import numpy as np
 
@@ -34,6 +46,82 @@ CAM_LEFT = 0.025                                  # the head camera is 2.5 cm le
 LOOKAHEAD = 1.5                                   # m: the steering's aim point ahead (the rows' ground distance, about)
 GROUND_ROWS = tuple(0.56 + 0.02 * i for i in range(17))   # image rows (fractions of the height) used for the lines
 UPPER_ROWS = tuple(0.10 + 0.02 * i for i in range(23))    # farther rows, used when an arm hides all of GROUND_ROWS
+
+
+LOW_VX = 3.0                                      # the low level's forward command (lowlevel/reference's skill)
+SKILL_EVERY = 2                                   # control steps per call of the skill (one plan per 20 ms)
+CONTROL_DT = 0.01
+LOCAL_EVERY = 5                                   # core/local.py's act interval (control steps)
+IMAGE_EVERY = 3                                   # over HTTP: the head camera every 3 plans (60 ms), as the high level
+
+
+class _Skill:
+    """One run of the low level's reference skill (lowlevel/reference/run.py, its policy.npz next to it): a fresh
+    module instance (its own module-level memory), called as skilleval calls a deliverable."""
+
+    def __init__(self):
+        path = os.path.join(_skill_dir(), "run.py")
+        self.ns = {"__file__": path, "__name__": "athletics_reference_skill"}
+        with open(path) as f:
+            exec(compile(f.read(), path, "exec"), self.ns)   # noqa: S102 (our own file)
+
+    def run(self, cmd, state, spec):
+        return self.ns["run"](cmd["vx"], cmd["vy"], cmd["wz"], state=state, spec=spec)
+
+    def continue_from(self, row):
+        self.ns["M"]["row"] = np.array(row, float)   # run.py: each plan continues from the last row sent
+
+
+def _skill_dir():
+    """lowlevel/reference next to this file (the sport's directory), or, in the task's oracle (reference_player.py, the
+    one file tools/generate.py copies into solution/), the copy packed into PACKED, unpacked once into a temporary
+    directory."""
+    packed = globals().get("PACKED")
+    if not packed:
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "lowlevel", "reference")
+    d = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"athletics-reference-skill-{os.getpid()}")
+    if not os.path.exists(os.path.join(d, "policy.npz")):
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "run.py"), "w") as f:
+            f.write(packed["run.py"])
+        arrays = {k: np.frombuffer(base64.b85decode("".join(b)), dtype=t).reshape(shape)
+                  for k, (t, shape, b) in packed["policy.npz"].items()}
+        np.savez(os.path.join(d, "policy.npz"), **arrays)
+    return d
+
+
+def pack() -> str:
+    """reference_player.py (sport.toml [players] reference_class, the task's oracle): this file with the low level's
+    reference skill (lowlevel/reference: run.py and policy.npz; the layers' weights as float32, exactly their values)
+    appended as PACKED. `python3 builtin_players.py pack` rewrites it; tests/test_athletics.py checks it is current."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    ref = os.path.join(here, "lowlevel", "reference")
+    with open(os.path.join(ref, "run.py")) as f:
+        run_src = f.read()
+    pol = np.load(os.path.join(ref, "policy.npz"))
+    arrays = {}
+    for k in pol.files:
+        a = pol[k]
+        if a.dtype == np.float64 and k[:1] in ("w", "b") and np.array_equal(a.astype(np.float32), a):
+            a = a.astype(np.float32)             # x @ w + b in run.py stays float64: the same numbers
+        b = base64.b85encode(np.ascontiguousarray(a).tobytes()).decode()
+        arrays[k] = (a.dtype.str, list(a.shape), [b[i:i + 116] for i in range(0, len(b), 116)])
+    with open(os.path.abspath(__file__)) as f:
+        src = f.read()
+    out = [src.rstrip("\n"), "", "", "# " + "-" * 115,
+           "# Packed by `python3 builtin_players.py pack` (do not edit): the low level's reference skill.",
+           "PACKED = {", f"    \"run.py\": {run_src!r},", "    \"policy.npz\": {"]
+    for k, (t, shape, chunks) in arrays.items():
+        out.append(f"        {k!r}: ({t!r}, {shape!r}, [")
+        out += [f"            {c!r}," for c in chunks]
+        out.append("        ]),")
+    out += ["    },", "}", ""]
+    return "\n".join(out)
+
+
+def _running(now):
+    return (now.get("world", "running") == "running" and not now.get("done") and now.get("race_phase") == "running"
+            and (now.get("you") or {}).get("status") == "running")
 
 
 def _quat_R(q):
@@ -122,18 +210,34 @@ class Reference:
         self.hist = []                               # (race clock, offset) of the last RATE_N commands
         self.t = None                                # the race clock at the last command
         self.pitch = float(spec["camera"].get("pitch_down_rad", 0.35))
+        self.seat = seat
+        if not self.high:
+            self.vx = LOW_VX
+        self.live = "timing" in spec                 # over HTTP (/spec carries the protocol's timing), not in-process
+        self.skill, self.step, self.cmd = None, None, None
+        self.act_every = LOCAL_EVERY                 # in-process: the control steps between its acts (core/local.py)
+        self.stats = []                              # the low level's races: plans, steps between plans, rejections
 
     def act(self, view):
         st = view["state"]
         if st.get("race") != self.race:
             self.race, self.last, self.offset, self.integ, self.t = st.get("race"), None, None, 0.0, None
             self.hist = []
+            self.skill, self.step = None, None
         if st.get("race_phase") != "running" or (st.get("you") or {}).get("status") != "running":
             return None
-        if not self.high or self.hurdles:            # the low level's placeholder
-            if (st.get("clock_s") or 0) >= 1.0:
-                return {"type": "withdraw"}
-            return None
+        if self.hurdles:                             # no hurdle skill at either level yet: the placeholder
+            return {"type": "withdraw"} if (st.get("clock_s") or 0) >= 1.0 else None
+        if self.high:
+            self.last = self.steer(view)
+            return self.last
+        if self.live:                                # over HTTP: its own observe / act loop for the race
+            return self.race_live(view)
+        return self.plan_local(view)
+
+    def steer(self, view):
+        """The run command (vx, 0, wz) toward the lane's centre from the head camera and the IMUs."""
+        st = view["state"]
         img = _image(view)
         rob = st.get("robot") or {}
         imu = rob.get("imu_pelvis") or {}
@@ -164,13 +268,81 @@ class Reference:
                 ts = h[:, 0] - h[:, 0].mean()
                 if (ts * ts).sum() > 1e-9:
                     wz -= k_rate * float((ts * (h[:, 1] - h[:, 1].mean())).sum() / (ts * ts).sum())
-        cmd = {"type": "run", "vx": self.vx, "vy": 0.0, "wz": round(float(np.clip(wz, -WZ_MAX, WZ_MAX)), 4)}
-        self.last = cmd
-        return cmd
+        return {"type": "run", "vx": self.vx, "vy": 0.0, "wz": round(float(np.clip(wz, -WZ_MAX, WZ_MAX)), 4)}
+
+    # ------------------------------------------------------------------ the low level: the reference skill's run
+    def plan_local(self, view):
+        """In-process (core/local.py: an act every 5 control steps, a fresh observation, effect at once): the lane
+        keeping's run command from this view, then the skill's calls for the steps until the next act, 20 ms of game
+        time apart on this observation (the rows of a later call are planned from a 20-40 ms old state)."""
+        st = view["state"]
+        k = st.get("step")
+        gap = self.act_every if self.step is None or k is None else max(int(k) - int(self.step), 1)
+        self.step = k
+        if self.skill is None:
+            self.skill = _Skill()
+        self.cmd = self.steer(view)
+        t0 = float(st.get("race_t_s") or 0.0)
+        rows, plan = [], None
+        rob = st.get("robot") or {}
+        q, dq = np.asarray(rob.get("q"), float), np.asarray(rob.get("dq"), float)
+        for i in range(-(-gap // SKILL_EVERY)):
+            dt = i * SKILL_EVERY * CONTROL_DT
+            s_i = dict(st, race_t_s=round(t0 + dt, 3))
+            if i:                                    # the joints' positions now, extrapolated by their speeds
+                s_i["robot"] = dict(rob, q=list(q + dq * dt))
+            p = self.skill.run(self.cmd, s_i, self.spec)
+            plan = plan or p
+            rows += p["q"]
+        rows = rows[:gap]
+        self.skill.continue_from(rows[-1])           # the next plan continues from the last row sent
+        return {**plan, "q": rows}
+
+    def race_live(self, view):
+        """Over HTTP (the task's oracle): the race in its own loop, as a player's program runs it: a plan every 20 ms
+        of game time, each from the state one control step before its effect (act: the plan takes effect at the next
+        step; wait one step: its reply is the state of that step; act again), and every IMAGE_EVERY plans the head
+        camera (an observation between an act and the next step) for the lane keeping. Returns None when the race is
+        over for this robot; the client's loop then reviews."""
+        cl = sys.modules.get("ro_client") or sys.modules.get("core.client")   # the client that runs this player
+        c = cl.Seat(os.environ.get("SIM_URL", "http://sim:8000"), self.seat)
+        skill = _Skill()
+        self.cmd = self.steer(view)
+        now = view["state"]
+        n, last_k, gaps, rejected, ages = 0, None, [], 0, []
+        while _running(now):
+            r = c.call("act", skill.run(self.cmd, now, self.spec))
+            if r.get("http_status"):
+                if r["http_status"] == 409:          # the race (the world) has stopped
+                    break
+                rejected += 1
+            eff = r.get("took_effect") or {}
+            rejected += "rejected" in eff
+            k = eff.get("step")
+            if k is not None:
+                gaps += [k - last_k] if last_k is not None else []
+                ages.append(k - int(now.get("step", k)))
+                last_k = k
+            n += 1
+            if n % IMAGE_EVERY == 0:                  # the camera for the lane keeping, while this plan runs
+                v = c.call("observe", {})
+                if not _running(v.get("now") or {}):
+                    break
+                self.cmd = self.steer({"state": v["now"], "observation": v.get("observation") or {}})
+            now = c.call("wait", {"dt": CONTROL_DT}).get("now") or {}
+        self.stats.append({"race": self.race, "plans": n, "rejected": rejected,
+                           "steps_between_plans": {str(g): gaps.count(g) for g in sorted(set(gaps))},
+                           "state_age_steps": {str(g): ages.count(g) for g in sorted(set(ages))}})
+        print(json.dumps({"reference_low_race": self.stats[-1]}), file=sys.stderr, flush=True)
+        return None
 
     def review(self, reply):
-        return ("ran at 4 m/s, steering to the centre of the lane seen in the head camera", "the same"
-                ) if self.high else ("placeholder: stood and withdrew after the gun", "the same")
+        if self.high:
+            return "ran at 4 m/s, steering to the centre of the lane seen in the head camera", "the same"
+        if self.hurdles:
+            return "placeholder: stood and withdrew after the gun (no hurdle skill yet)", "the same"
+        return (f"ran the low level's reference skill (lowlevel/reference) at {self.vx} m/s, a plan every 20 ms, "
+                "steering to the centre of the lane seen in the head camera", "the same")
 
 
 class Random:
@@ -206,3 +378,8 @@ class Random:
 
     def review(self, reply):
         return "random commands", "more random commands"
+
+
+if __name__ == "__main__" and sys.argv[1:] == ["pack"]:
+    with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference_player.py"), "w") as f:
+        f.write(pack())

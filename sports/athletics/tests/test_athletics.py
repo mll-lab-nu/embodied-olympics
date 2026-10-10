@@ -408,3 +408,38 @@ def test_high_level_plans_pass_the_low_level_checks():
     res = act(m, "A", {"type": "plan", "groups": ["legs"], "q": [jump] * 5}, "high")
     assert "rejected" in res and "continuity" in res["rejected"], res
     assert control(m)["legs"] == "run" and not [e for e in w.events if e["ev"] == "takeover"]
+
+
+def test_reference_player_pack_is_current():
+    """The task's oracle (sport.toml [players] reference_class = reference_player.py, the one file tools/generate.py
+    copies into solution/) is builtin_players.py with the low level's reference skill packed in, as of now."""
+    import builtin_players as BP
+    packed = (Path(PLUGIN).parent / "reference_player.py").read_text()
+    assert packed == BP.pack(), "reference_player.py is stale: python3 builtin_players.py pack"
+
+
+def test_low_level_reference_drives_the_reference_skill():
+    """The low-level Reference with the live loop's timing (a plan every 2 control steps from the state one step
+    before its effect; no camera here, so no lane keeping: 1.5 s only): its plans are accepted and it runs from the
+    gun (the skill ramps its command up at 1.5 m/s per s)."""
+    import builtin_players as BP
+    from core import local
+    c = cfg("100m", seed=2)
+    m = SPORT.build(c)
+    ref = BP.Reference(local.seat_spec(SPORT, c, "A", plugin=PLUGIN), "A", 2)
+    ref.act_every = 2
+    layer = SPORT.action_layer("low")
+    prev, rejected, plans = None, 0, 0
+    while m.k < m.w.gun_k + 150 and not m.w.stopped:
+        obs = m.observe("A")
+        if prev is not None and m.k % 2 == 0:
+            view = {"state": {"step": m.k - 1, "world": "running", **prev}, "observation": {}}
+            body = ref.act(view)
+            if body is not None:
+                plans += 1
+                rejected += "rejected" in (m.apply("A", layer.parse("A", body, m, {})) or {})
+        prev = obs
+        m.step()
+    st = status(m)
+    assert plans >= 70 and rejected == 0, (plans, rejected)
+    assert st["status"] == "running" and st["progress"] > 0.5, st
