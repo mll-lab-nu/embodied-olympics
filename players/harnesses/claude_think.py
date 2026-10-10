@@ -32,22 +32,13 @@ def with_web_tools_off(disallowed: str | None) -> str:
 
 
 class ClaudeThink(ClaudeCode):
-    def __init__(self, *args, think_proxy_url: str | None = None, direct_native: bool | str = False, **kwargs):
+    def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
-        # default: RCB_THINK_PROXY_URL.
-        # direct_native: direct (no-code) play, harbor_agents/direct_native.py: only the `game` MCP tool
+        # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
+        # archive/direct-play.)
         self._think_proxy_url = think_proxy_url
-        self._direct_native = str(direct_native).lower() in ("1", "true", "yes")
-        if self._direct_native:
-            from players.harnesses import direct_native as DN
-            kwargs.update(permission_mode="dontAsk", allowed_tools=DN.CLAUDE_ALLOWED, disallowed_tools=DN.CLAUDE_DISALLOWED)
-        else:                                     # program play too: no provider-run web tools (anti-cheat G4)
-            kwargs["disallowed_tools"] = with_web_tools_off(kwargs.get("disallowed_tools"))
+        kwargs["disallowed_tools"] = with_web_tools_off(kwargs.get("disallowed_tools"))   # no provider-run web tools (anti-cheat G4)
         super().__init__(*args, **kwargs)
-        if self._direct_native:
-            from harbor.models.task.config import MCPServerConfig
-            self.mcp_servers = [s for s in self.mcp_servers if s.name != DN.GAME_MCP["name"]] + [
-                MCPServerConfig(transport="stdio", **DN.GAME_MCP)]
 
     def _resolve_auth_env(self) -> dict[str, str]:
         env = super()._resolve_auth_env()

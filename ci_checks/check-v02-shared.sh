@@ -1,13 +1,12 @@
 #!/usr/bin/env bash
-# The metering files of the v0.2 parts stay byte-identical to the legacy reference copies (rule I2 of
-# docs/benchmarks/roboolympics-rules.md): core/metering/think_clock.py and players/metering/think_proxy.py = table
-# tennis duel's, core/metering/api_errors.py = scripts/olympiad/api_errors.py. The generators and the players list
-# check themselves.
+# The model-API error rule has two copies that stay byte-identical (rule I2 of docs/benchmarks/roboolympics-rules.md):
+# core/metering/api_errors.py (copied into every task) = scripts/olympiad/api_errors.py (regrade_transient.py). The
+# generator, the players list and the capabilities check themselves. (The legacy reference copies of think_clock.py
+# and think_proxy.py under scripts/olympiad/tabletennis/ were removed on 2026-10-10: core/metering/think_clock.py and
+# players/metering/think_proxy.py are the sources, and tools/generate.py check keeps every task's copy identical.)
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; rc=0
-ref="$root/scripts/olympiad/tabletennis/duel/environment/sim"
-for pair in "core/metering/think_clock.py:$ref/think_clock.py" "players/metering/think_proxy.py:$ref/think_proxy.py" \
-            "core/metering/api_errors.py:$root/scripts/olympiad/api_errors.py"; do
+for pair in "core/metering/api_errors.py:$root/scripts/olympiad/api_errors.py"; do
   a="$root/${pair%%:*}"; b="${pair#*:}"
   cmp -s "$a" "$b" || { echo "FAIL [v0.2 shared] ${pair%%:*} differs from ${b#$root/}"; rc=1; }
 done
