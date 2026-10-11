@@ -93,16 +93,20 @@ def fmt_ci(x: dict | None) -> str:
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("sport")
-    ap.add_argument("--data", required=True)
+    ap.add_argument("--data", required=True, help="a batch directory, or several separated by commas")
     ap.add_argument("--out", default=None)
     ap.add_argument("--json", default=None)
     ap.add_argument("--boot", type=int, default=10000)
     ap.add_argument("--necessity-max", type=float, default=0.05)
+    ap.add_argument("--min-seeds", type=int, default=20, help="seeds per level a baseline cell needs (user rule: 20)")
     ap.add_argument("--keep-min", type=int, default=None)
     ap.add_argument("--levels", default=None, help="comma list (default: the hooks' LEVELS)")
     a = ap.parse_args(argv)
     H = hooks_decl(a.sport)
-    R = load(Path(a.data))
+    R = {}
+    for dd in a.data.split(","):              # several batch directories of the same revision
+        for key, val in load(Path(dd)).items():
+            R.setdefault(key, {}).update(val)
     levels = [int(x) for x in a.levels.split(",")] if a.levels else H.get("LEVELS", [None])
     ref = H.get("REFERENCE", "reference")
     rng = random.Random(0)
@@ -119,6 +123,20 @@ def main(argv=None):
         J["reference"][lv] = {"wins": k, "n": n, "ci": [lo, hi], "point_share": ps}
         w(f"| L{lv} | {k}/{n} | {k / max(1, n):.2f} [{lo:.2f}, {hi:.2f}] | {ps:.3f} |")
 
+    rt = H.get("REFERENCE_TRUTH")
+    if rt:
+        w(f"\n## Opponent calibration: the truth-perception reference `{rt}` (wins the lowest level, falls with the level) "
+          "and the camera reference (camera-only can win)\n\n| level | truth: wins (point share) | camera: wins (point share) |"
+          "\n|---|---|---|")
+        for lv in levels:
+            xt, xc = R.get((rt, lv), {}), R.get((ref, lv), {})
+            kt, nt = sum(v[1] for v in xt.values()), len(xt)
+            kc, nc = sum(v[1] for v in xc.values()), len(xc)
+            pt = sum(v[0] for v in xt.values()) / nt if nt else float("nan")
+            pc = sum(v[0] for v in xc.values()) / nc if nc else float("nan")
+            J.setdefault("calibration", {})[lv] = {"truth": [kt, nt, pt], "camera": [kc, nc, pc]}
+            w(f"| L{lv} | {kt}/{nt} ({pt:.2f}) | {kc}/{nc} ({pc:.2f}) |")
+
     noise = {}
     for rep in H.get("REPLICAS", []):
         w(f"\n## Noise floor (replica `{rep}` − reference, point share)\n\n| level | difference [95 % CI] |\n|---|---|")
@@ -129,23 +147,50 @@ def main(argv=None):
             w(f"| L{lv} | {fmt_ci(p)} |")
     nf = {lv: max(v) if v else 0.0 for lv, v in noise.items()}
 
-    w("\n## Simple baselines (gate: lose the majority at every level)\n\n| baseline | " +
-      " | ".join(f"L{lv} wins" for lv in levels) + " | pass |\n|---|" + "---|" * (len(levels) + 1))
+    truth_of = H.get("TRUTH_OF", {})           # baseline -> its truth-perception variant (baselines that perceive)
+    min_seeds = a.min_seeds
+    top = max(levels) if levels and levels[0] is not None else None
+    w("\n## Simple baselines (the user's rule of 2026-10-11: each baseline with true perception first, >= %d seeds per "
+      "level; it passes a level when it loses the majority there; a baseline that wins a level with true perception is "
+      "re-run with the camera for that level and passes if it loses with the camera (\"this level mainly tests "
+      "perception\"); at the highest formal level (L%s) it must lose with true perception)\n\n| baseline | "
+      % (min_seeds, top) + " | ".join(f"L{lv} wins" for lv in levels) + " | pass |\n|---|" + "---|" * (len(levels) + 1))
     all_ok = True
+
+    def cell(var, lv):
+        x = R.get((var, lv), {})
+        k, n = sum(v[1] for v in x.values()), len(x)
+        ps = sum(v[0] for v in x.values()) / n if n else float("nan")
+        return k, n, ps
+
     for b in H.get("BASELINES", []):
         cells, ok = [], True
+        tv = truth_of.get(b, b)                # a baseline that does not perceive is its own truth version
         for lv in levels:
-            x = R.get((b, lv), {})
-            k, n = sum(v[1] for v in x.values()), len(x)
+            k, n, ps = cell(tv, lv)
             lo, hi = wilson(k, n)
-            good = n > 0 and k < n / 2
+            rec = {"truth_variant": tv, "wins": k, "n": n, "ci": [lo, hi], "point_share": ps}
+            enough = n >= min_seeds
+            if n == 0:
+                good, note = False, " (no runs)"
+            elif k < n / 2:
+                good, note = enough, "" if enough else f" (n<{min_seeds})"
+            elif lv == top:
+                good, note = False, " **FAIL** (wins the top level with true perception)"
+            else:
+                kc, nc, psc = cell(b, lv)
+                rec.update(camera={"wins": kc, "n": nc, "point_share": psc})
+                good = nc >= min_seeds and kc < nc / 2
+                note = (f"; camera {kc}/{nc} ({psc:.2f}) - this level mainly tests perception" if good else
+                        f"; camera {kc}/{nc} **FAIL**")
+            rec["pass"] = good
             ok &= good
-            ps = sum(v[0] for v in x.values()) / n if n else float("nan")
-            J["baselines"].setdefault(b, {})[lv] = {"wins": k, "n": n, "ci": [lo, hi], "point_share": ps, "pass": good}
-            cells.append(f"{k}/{n} ({ps:.2f}){'' if good else ' **FAIL**'}")
+            J["baselines"].setdefault(b, {})[lv] = rec
+            tag = "" if tv == b else " truth"
+            cells.append(f"{k}/{n}{tag} ({ps:.2f}){note}")
         all_ok &= ok
         w(f"| {b} | " + " | ".join(cells) + f" | {'yes' if ok else 'NO'} |")
-    w("\n(cells: wins/matches (mean point share))")
+    w("\n(cells: wins/matches (mean point share); `truth` = the baseline with the ball's true position)")
     J["baselines_pass"] = all_ok
 
     w("\n## Skill necessity (gate: point share <= %.2f, no win)\n\n| program | " % a.necessity_max +

@@ -143,6 +143,8 @@ def main(argv=None):
             views.render = True if wants is None else bool(wants(players[seat], m, seat))
             v = views.view(seat, {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt,
                                   "done": False})
+            if hasattr(H, "augment_view"):        # e.g. a truth-perception variant: the true state added (screening only)
+                H.augment_view(v, m, seat, players[seat])
             body = players[seat].act(v)
             if body is None:
                 continue
