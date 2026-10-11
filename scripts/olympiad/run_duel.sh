@@ -1,12 +1,12 @@
 #!/bin/bash
 # Run one configuration of a two-player Olympiad task (default tasks/tabletennis-duel-wallclock-program-standard).
-#   run_duel.sh [--task NAME] --a opus|fable|astra|sol|luna|oracle --b opus|fable|astra|sol|luna|oracle [--slowdown S] [--seed N] [--first A|B] [--tag TAG]
+#   run_duel.sh [--task NAME] --a opus|fable|astra|sol|luna|oracle --b opus|fable|astra|sol|luna|oracle [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
 # Players as in run_single.sh: opus and fable (Claude Code 2.1.284, subscription), astra (Codex 0.158.0, medium, Azure
 # with failover; its route is set for its seat only), sol (Codex 0.158.0, medium, GPT-6.1 SOL on a second Azure resource:
 # route azure_sol for its seat only; AZURE_SOL_ENDPOINT / AZURE_SOL_API_KEY [/ AZURE_SOL_DEPLOYMENTS] are read from
 # $SOL_ENV_FILE, default .env.sol, and passed to that seat's metering proxy only) and luna (Codex 0.158.0, medium,
 # OpenRouter).
-# Job: jobs/<tag>-duel-x<S>-s<seed>-<a>A-<b>B-<UTC time>.
+# Job: jobs/<tag>-duel-x<S>-s<seed, or hI for hidden:I>-<a>A-<b>B-<UTC time>.
 set -euo pipefail
 task=tabletennis-duel-wallclock-program-standard a= b= slowdown= seed=1 first=A tag=tt
 while [ $# -gt 0 ]; do
@@ -23,7 +23,8 @@ export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_
 # Harbor with multi-seat support (docs/benchmarks/olympiad.md):
 #   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
 HARBOR=${HARBOR:-harbor}
-export DUEL_SEED=$seed FIRST_RECEIVER=$first FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
+run_seed DUEL_SEED "$seed" "$task"     # a number, or hidden:I (v02_run.sh)
+export FIRST_RECEIVER=$first FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 # sol's Azure deployment. Codex sends its own slug for the family, gpt-6-sol (Codex 0.158.0 has metadata for it, none for
@@ -63,7 +64,7 @@ seat_account A $(account $a); seat_account B $(account $b)
 mode() { [ "$1" = oracle ] && echo oracle || echo model; }
 export PLAYER_MODE_A=$(mode $a) PLAYER_MODE_B=$(mode $b)
 tdir=$(task_dir "$task"); task=$(basename "$tdir")
-job=$tag-${task%%-*}-duel${slowdown:+-x$slowdown}-s$seed-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
+job=$tag-${task%%-*}-duel${slowdown:+-x$slowdown}-s$seed_tag-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 # shellcheck disable=SC2046
 [ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }

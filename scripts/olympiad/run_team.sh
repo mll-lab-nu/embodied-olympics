@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run one configuration of the four-seat soccer task (one agent per robot: seats A1, A2 vs B1, B2).
-#   run_team.sh [--task NAME] --a opus|fable|astra|luna|oracle --b opus|fable|astra|luna|oracle [--slowdown S] [--seed N] [--first A|B] [--tag TAG]
+#   run_team.sh [--task NAME] --a opus|fable|astra|luna|oracle --b opus|fable|astra|luna|oracle [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
 # Team A's two seats are played by two agents of model --a, team B's by two of model --b (a team = the same model).
 # Players as in run_duel.sh. Job: jobs/<tag>-<sport>-team-x<S>-s<seed>-<a>A-<b>B-<UTC time>.
 set -euo pipefail
@@ -17,7 +17,8 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
-export DUEL_SEED=$seed FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
+run_seed DUEL_SEED "$seed" "$task"     # a number, or hidden:I (v02_run.sh)
+export FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
@@ -44,7 +45,7 @@ for s in A1 A2 B1 B2; do
   args="$args $(seat $s $p)"
 done
 tdir=$(task_dir "$task"); task=$(basename "$tdir")
-job=$tag-${task%%-*}-team${slowdown:+-x$slowdown}-s$seed-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
+job=$tag-${task%%-*}-team${slowdown:+-x$slowdown}-s$seed_tag-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 [ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
 # shellcheck disable=SC2086
