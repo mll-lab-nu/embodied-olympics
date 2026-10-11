@@ -1,7 +1,8 @@
 """A small test world for the SSL robot (developer tool and tests; the sport's world is sports/soccer_ssl/sim/):
-a carpet, a golf ball and robots, with the proposal's ball and carpet parameters (soccer_ssl_proposal_zh.md 4.1:
-sliding friction 0.35, rolling deceleration 0.45 m/s^2 -> rolling friction 0.00138 m, condim 6, elliptic cone,
-impratio 10, 1 ms step).
+a carpet, a golf ball and robots, with exactly the sport's ball and carpet (sports/soccer_ssl/sim/ball.py, field.py
+on ssl-world, 2026-10-11): 1 ms, implicitfast, elliptic cone, impratio 10; ball r 0.0215, 0.046 kg, condim 6,
+priority 1, friction [0.35, 0.005, 0.00138], solref [-20000, -60]; carpet condim 3, friction [1, 0.005, 0.0001],
+default solref.
 
     from bodies.ssl_robot.tools.lab import Lab
     lab = Lab([("blue_0", "blue", 0, (0, 0, 0))], ball=(0.2, 0, None))
@@ -20,10 +21,12 @@ if str(ROOT) not in sys.path:
 
 from bodies.ssl_robot import body as SSL  # noqa: E402
 
-BALL = dict(radius=SSL.BALL_R, mass=0.046, mu_slide=0.35, mu_roll=0.00138, mu_spin=0.005)
+BALL = dict(radius=SSL.BALL_R, mass=0.046, friction=[0.35, 0.005, 0.00138], solref=[-20000.0, -60.0], condim=6,
+            priority=1)
+CARPET = dict(friction=[1.0, 0.005, 0.0001], condim=3)
 
 
-def scene(robots, ball=(0.3, 0.0), floor_solref=(0.02, 1.0), ball_kw=None):
+def scene(robots, ball=(0.3, 0.0), ball_kw=None, decl=None):
     import mujoco as mj
     B = dict(BALL, **(ball_kw or {}))
     spec = mj.MjSpec()
@@ -31,17 +34,16 @@ def scene(robots, ball=(0.3, 0.0), floor_solref=(0.02, 1.0), ball_kw=None):
     spec.option.integrator = mj.mjtIntegrator.mjINT_IMPLICITFAST
     spec.option.cone = mj.mjtCone.mjCONE_ELLIPTIC
     spec.option.impratio = 10
-    fr = [B["mu_slide"], B["mu_spin"], B["mu_roll"]]
     f = spec.worldbody.add_geom(name="carpet", type=mj.mjtGeom.mjGEOM_PLANE, size=[6, 6, 0.1], rgba=[0.1, 0.4, 0.1, 1])
-    f.friction, f.condim, f.solref = fr, 6, list(floor_solref)
-    hs = [SSL.mount(spec, n, t, k, pose=p) for n, t, k, p in robots]
+    f.friction, f.condim = CARPET["friction"], CARPET["condim"]
+    hs = [SSL.mount(spec, n, t, k, pose=p, decl=decl) for n, t, k, p in robots]
     bh = None
     if ball is not None:
         bb = spec.worldbody.add_body(name="ball", pos=[ball[0], ball[1], B["radius"]])
-        bb.add_freejoint(name="ball")
+        bb.add_freejoint(name="ball_free")
         g = bb.add_geom(name="ball", type=mj.mjtGeom.mjGEOM_SPHERE, size=[B["radius"], 0, 0], mass=B["mass"],
                         rgba=[1.0, 0.45, 0.0, 1.0])
-        g.friction, g.condim, g.solref = fr, 6, list(floor_solref)
+        g.friction, g.condim, g.solref, g.priority = B["friction"], B["condim"], B["solref"], B["priority"]
         bh = "ball"
     return spec, hs, bh
 

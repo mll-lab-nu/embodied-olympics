@@ -32,11 +32,12 @@ from pathlib import Path
 import numpy as np
 
 from .. import servo as SV
+from .assist import Assist
 from .kicker import Kicker
 from .trajectory import Plan2D
 
 HERE = Path(__file__).resolve().parent
-BALL_R = 0.02135              # the league's ball: diameter at most 42.67 mm (S7 2.2; the interface contract)
+BALL_R = 0.0215               # the sport's ball (sports/soccer_ssl/sim/ball.py: 43 mm, the rules' 0.043 m, S7 2.2)
 TEAM_RGBA = {"blue": (0.0, 0.25, 1.0, 1.0), "yellow": (1.0, 0.9, 0.0, 1.0)}
 DOT_RGBA = {"P": (1.0, 0.0, 1.0, 1.0), "G": (0.0, 1.0, 0.0, 1.0)}        # pink (magenta), green: S7 figure 6
 HULL_RGBA = (0.12, 0.12, 0.12, 1.0)   # the robot top must be black or dark grey, matte (S7 3.2.5)
@@ -181,7 +182,7 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
         spec.add_mesh(name=p + "mesh_" + key, uservert=verts)
         g = body.add_geom(name=p + "hull_" + key, type=mj.mjtGeom.mjGEOM_MESH, meshname=p + "mesh_" + key,
                           material=mat("hull", HULL_RGBA), mass=0.0, density=0.0)
-        g.priority = 1                                        # the hull's contact parameters win (README)
+        g.priority = 2                                        # above the ball's 1: the hull owns the contact (README)
         g.friction = [0.3, 0.005, 0.0001]
         g.solref = [-20000.0, -50.0]                          # restitution about 0.6 with the ball (S10)
         g.condim = 3
@@ -192,7 +193,8 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
                        size=[(xs - Lg["x_cav"]) / 2, w - 0.001, (G["shovel_height"] - G["ground_clearance"]) / 2],
                        pos=[(xs + Lg["x_cav"]) / 2, 0.0, (G["shovel_height"] + G["ground_clearance"]) / 2],
                        material=mat("metal", (0.55, 0.55, 0.58, 1.0)), mass=0.0, density=0.0)
-    sh.priority, sh.friction, sh.solref, sh.condim = 1, [0.3, 0.005, 0.0001], [-20000.0, -50.0], 3
+    sh.priority, sh.friction, sh.condim = 2, [0.3, 0.005, 0.0001], 3
+    sh.solref = list(D.get("dribbler_model", {}).get("shovel_solref", [0.004, 1.0]))   # the plunger's dampers (S1 2.2)
     # the vision pattern (S7 3.2.5): visual only
     top = H + 0.0005
     pats = []
@@ -236,7 +238,7 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
     rg = rol.add_geom(name=p + "roller", type=mj.mjtGeom.mjGEOM_CYLINDER, size=[Lg["r_bar"], G["bar_half_length"], 0],
                       quat=[math.cos(math.pi / 4), math.sin(math.pi / 4), 0, 0],
                       material=mat("tpu", (0.85, 0.85, 0.8, 1.0)), mass=m_bar)
-    rg.priority = 2                                           # the bar's TPU decides the ball-bar contact
+    rg.priority = 3                                           # the bar's TPU decides the ball-bar contact
     rg.friction = list(D_.get("bar_friction", [1.0, 0.005, 0.0001]))
     rg.solref = list(D_.get("bar_solref", [0.004, 1.0]))
     rg.solimp = list(D_.get("bar_solimp", [0.9, 0.95, 0.001, 0.5, 2.0]))
@@ -281,6 +283,16 @@ def rig(model, data, handles: Handles, limits: dict | None = None, seed: int = 0
     return Rig(model, data, handles, limits, seed)
 
 
+class RatePlanarBase(SV.PlanarBase):
+    """bodies/servo.py PlanarBase, unchanged (the same limits and laws), with its two tracking gains scaled to a
+    100 Hz step. The library's gains (limits.JerkLimiter KP 60 /s, KV 300 /s) are tuned for 1 kHz: at 10 ms the
+    velocity loop's gain x step is 3 and the acceleration chatters between its limits (measured: 19 sign flips of
+    the yaw acceleration in a 2.5 rad turn, 2 cm overshoot, no settling). KV = 50 /s keeps KV x dt = 0.5 (the
+    ratio KP / KV = 1 / 5 as in the library): no chatter, no overshoot, the same time to the goal (2.01 s for
+    1.7 m and 2.5 rad, against 2.04 s for the 1 kHz generator). The limits are clipped exactly as before."""
+    KP, KV = 10.0, 50.0
+
+
 class Rig:
     """One robot in a compiled model: the base servo, the kicker, the dribbler; commands in the world frame."""
 
@@ -308,18 +320,44 @@ class Rig:
         aid = [mj.mj_name2id(model, mj.mjtObj.mjOBJ_ACTUATOR, h.actuators[k]) for k in ("x", "y", "yaw")]
         self.base_lim = SV.BaseLimits.of(L["base"])
         tau = [L["base"]["drive_force_n"], L["base"]["drive_force_n"], L["base"]["drive_torque_nm"]]
-        act = SV.Actuators(model, aid, self.vadr, tau, self.pdt)
-        self.servo = SV.Servo(model, self.qadr, self.vadr, act, np.eye(3), np.zeros(3), np.asarray(C["kp_base"]),
-                              np.asarray(C["kd_base"]), self.pdt, None, jix=(), base=self.base_lim, bix=(0, 1, 2))
+        # the setpoint generator (bodies/servo.py PlanarBase: speed, acceleration, jerk on the norm in the robot's
+        # frame) runs at setpoint_dt_s, the control rate, as SSL robots plan at their command rate; the 1 kHz PD in
+        # substep follows its knots by cubic Hermite interpolation (exact for its constant-jerk segments at a
+        # constant heading). Its tracking gains are scaled to that rate (RatePlanarBase). README "Speed".
+        self.sp_dt = float(C.get("setpoint_dt_s", self.dt))
+        self.n_sp = max(1, int(round(self.dt / self.sp_dt)))
+        self.pb = RatePlanarBase(self.base_lim, self.sp_dt)
+        self.kp = [float(x) for x in C["kp_base"]]
+        self.kd = [float(x) for x in C["kd_base"]]
         rj = jid(h.roller_joint)
         self.r_vadr = int(model.jnt_dofadr[rj])
         self.r_aid = mj.mj_name2id(model, mj.mjtObj.mjOBJ_ACTUATOR, h.actuators["roller"])
-        self.dribbler_act = SV.Actuators(model, [self.r_aid], [self.r_vadr], [L["dribbler"]["torque_max_nm"]], self.pdt)
+        # the one output stage of all four motors (bodies/servo.py Actuators: the only writer of d.ctrl)
+        self.out = SV.Actuators(model, aid + [self.r_aid], list(self.vadr) + [self.r_vadr],
+                                tau + [L["dribbler"]["torque_max_nm"]], self.pdt)
+        self.dribbler_act = self.out
+        Mf = np.zeros((model.nv, model.nv))
+        d0 = mj.MjData(model)
+        d0.qpos[:] = data.qpos
+        mj.mj_forward(model, d0)
+        mj.mj_fullM(model, Mf, d0.qM)
+        self.M3 = [float(Mf[i, i]) for i in self.vadr]       # the base's inertia for the acceleration feed-forward
+        self.kp_v, self.kd_v, self.M3_v = np.array(self.kp), np.array(self.kd), np.array(self.M3)
+        self._out = np.zeros(4)
+        self._iq = [int(i) for i in self.qadr]
+        self._iv = [int(i) for i in self.vadr]
         self.hinge_qadr = int(model.jnt_qposadr[jid(h.dribbler_hinge)])
         self.kp_drib = float(C["dribbler_kp"])
+        Pa = D["dribbler_assist"]
+        self.assist_on = bool(Pa.get("enabled", True))
+        Lg = layout(D["geometry"])
+        self.assist = Assist(Pa, (Lg["x_ball_rest"], 0.0), BALL_R)
+        self.assist.m, self.assist.rdofs = model, self.vadr.copy()
         self.w_max = float(L["dribbler"]["speed_max_rpm"]) * 2 * math.pi / 60
         self.w_target = 0.0
         self.body_id = mj.mj_name2id(model, mj.mjtObj.mjOBJ_BODY, h.body)
+        self._balls = [b for b in range(model.nbody) if model.body_jntnum[b] == 1 and model.body_mass[b] <= 0.1
+                       and model.jnt_type[model.body_jntadr[b]] == mj.mjtJoint.mjJNT_FREE]
         self.site_a = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, h.sites["beam_a"])
         self.site_b = mj.mj_name2id(model, mj.mjtObj.mjOBJ_SITE, h.sites["beam_b"])
         self.kicker = Kicker(L["kicker"], np.random.default_rng(seed))
@@ -329,6 +367,7 @@ class Rig:
         self._substeps_seen = 0
         self.target = None
         self.plan = None
+        self._spin = None
         self.sync(data)
 
     # ------------------------------------------------------------------ state
@@ -340,7 +379,8 @@ class Rig:
 
     def sync(self, d):
         """the setpoint generator to the measured state (start, teleport, a collision push); holds the pose"""
-        self.servo.reset(self.pose(d), self.vel(d))
+        self.pb.reset(self.pose(d), self.vel(d))
+        self._knots_reset()
         self.plan = None
         if self.target is None:
             q = self.pose(d)
@@ -386,7 +426,7 @@ class Rig:
         """the reference from the setpoint generator's current state to the target. A move to rest with no arrival
         time goes straight to PlanarBase (its own braking never overshoots); a timed move or one that ends moving
         follows a bang-bang reference (trajectory.Plan2D) at PLAN_ACCEL x the acceleration limit."""
-        q, qd, _ = self.servo.base.state()
+        q, qd, _ = self.pb.state()
         T = self.target
         dur = None if T["t"] is None else max(0.0, T["t"] - now)
         direct = T["t"] is None and not np.any(T["v_end"])
@@ -419,43 +459,116 @@ class Rig:
         return "ok" if 0.0 <= rpm <= self.w_max * 60 / (2 * math.pi) else "clipped"
 
     # ------------------------------------------------------------------ the loops
+    def _knots_reset(self):
+        q, qd, qdd = self.pb.state()
+        self.knots = [(q.copy(), qd.copy(), qdd.copy())]
+        self._substeps_seen = 0
+        self._t0 = float(self.d.time)
+        self._dirty = True
+
+    def _idle(self, st):
+        """the setpoint at rest exactly on a resting goal (no plan in motion, no spin)"""
+        if self._spin is not None or (self.plan is not None and not self.plan["direct"]):
+            return False
+        q, qd, qdd = st
+        if np.any(np.abs(qd) > 1e-9) or np.any(np.abs(qdd) > 1e-9):
+            return False
+        g = (self.target["p"][0], self.target["p"][1], self.target["yaw"]) if self.target is not None else self._hold
+        return abs(q[0] - g[0]) < 1e-9 and abs(q[1] - g[1]) < 1e-9 and abs(_wrap(q[2] - g[2])) < 1e-9
+
+    def _reference(self, t):
+        """the base's reference (r, rd) for time t (world frame)"""
+        if self.plan is not None and self.plan["direct"]:
+            p, v, yaw_goal = self.target["p"], (0.0, 0.0), self.target["yaw"]
+        elif self.plan is not None:
+            P = self.plan
+            p, v = P["plan"].at(t - P["t0"])
+            yaw_goal = self.target["yaw"]
+        else:
+            p, v, yaw_goal = self._hold[0:2], (0.0, 0.0), self._hold[2]
+        y_sp = self.pb.yaw
+        r = np.array([p[0], p[1], y_sp + _wrap(yaw_goal - y_sp)])
+        rd = np.array([v[0], v[1], 0.0])
+        if self._spin is not None:                           # tools/dribble_lab.py's turn test: spin on the spot
+            r[2], rd[2] = y_sp + self._spin * self.sp_dt, self._spin
+        return r, rd
+
     def step(self, model, data):
-        """Once per 10 ms control step, before its physics steps: re-sync after a push, re-plan the reference."""
+        """Once per 10 ms control step, before its physics steps: re-sync after a push, re-plan, and advance the
+        setpoint generator over the step (its knots; substep interpolates them)."""
         self.d = data
-        self._now = float(data.time)
-        q, qsp = self.pose(data), self.servo.base.state()[0]
-        err = float(np.linalg.norm(q[0:2] - qsp[0:2]))
+        self._now = t = float(data.time)
+        q, qsp = self.pose(data), self.knots[-1][0]
+        err = float(math.hypot(q[0] - qsp[0], q[1] - qsp[1]))
         if err > self.resync_m or abs(_wrap(q[2] - qsp[2])) > 0.2:
-            self.servo.reset(q, self.vel(data))
-            self.events.append(dict(event="base_resync", t=round(self._now, 4), err_m=round(err, 4)))
+            self.pb.reset(q, self.vel(data))
+            self.events.append(dict(event="base_resync", t=round(t, 4), err_m=round(err, 4)))
             if self.target is None:
                 self._hold = q
             if self.target is not None:                       # re-plan from where the push left the robot
-                self._replan(self._now)
+                self._replan(t)
+            self.knots = [self.pb.state()]
+        start = self.knots[-1]
+        if self._idle(start):                                # at rest on the goal: the generator would not move
+            self.knots = [start, start]
+        else:
+            self.knots = [start]
+            pb = self.pb
+            for k in range(1, self.n_sp + 1):
+                r, rd = self._reference(t + k * self.sp_dt)
+                self.knots.append(pb.step(r, rd))            # bodies/servo.py PlanarBase: the limits
+        self._t0 = t
         self._substeps_seen = 0
+        self._dirty = True
+
+    def _table(self):
+        """the setpoints at the step's physics steps (cubic Hermite between the knots) and the PD's constant part
+        u0 = kp q_sp + kd qd_sp + M qdd_sp, one row per physics step"""
+        h, n = self.sp_dt, self.substeps
+        tau = (np.arange(1, n + 1) * self.pdt)
+        K = np.array([k[0] for k in self.knots]), np.array([k[1] for k in self.knots])
+        if len(self.knots) == 1:
+            q = np.repeat(K[0][0:1], n, 0)
+            qd = np.repeat(K[1][0:1], n, 0)
+            qdd = np.zeros_like(q)
+        else:
+            k = np.minimum((tau / h).astype(int), len(self.knots) - 2)
+            s = np.clip((tau - k * h) / h, 0.0, 1.0)[:, None]
+            P0, V0, P1, V1 = K[0][k], K[1][k] * h, K[0][k + 1], K[1][k + 1] * h
+            s2, s3 = s * s, s * s * s
+            q = (2 * s3 - 3 * s2 + 1) * P0 + (s3 - 2 * s2 + s) * V0 + (-2 * s3 + 3 * s2) * P1 + (s3 - s2) * V1
+            qd = ((6 * s2 - 6 * s) * P0 + (3 * s2 - 4 * s + 1) * V0 + (-6 * s2 + 6 * s) * P1 + (3 * s2 - 2 * s) * V1) / h
+            qdd = ((12 * s - 6) * P0 + (6 * s - 4) * V0 + (-12 * s + 6) * P1 + (6 * s - 2) * V1) / (h * h)
+        self.sp_table = (q, qd, qdd)
+        self.u0 = self.kp_v * q + self.kd_v * qd + self.M3_v * qdd
 
     def substep(self, model, data):
-        """Every 1 ms physics step, before mujoco.mj_step: the base servo, the dribbler's motor, the kicker."""
-        mj = self.mj
+        """Every 1 ms physics step, before mujoco.mj_step: the base PD on the interpolated setpoint, the dribbler's
+        motor, the kicker and its break beam, the dribbler's capped grip."""
+        if self._dirty:
+            self._table()
+            self._dirty = False
+        j = min(self._substeps_seen, self.substeps - 1)
+        tau = self.u0[j] - self.kp_v * data.qpos[self.qadr] - self.kd_v * data.qvel[self.vadr] \
+            + data.qfrc_bias[self.vadr]
+        self._out[0:3] = tau
+        self._out[3] = self.kp_drib * (self.w_target - data.qvel[self.r_vadr])
+        self.out.write(data, self._out)
+        self._misc(model, data)
+
+    def _misc(self, model, data):
+        """the cheap 1 kHz parts: the capacitor, the break beam, the armed kick, the dribbler's grip"""
         t = float(data.time)
         self._now = t
-        if self.plan is not None and self.plan["direct"]:
-            p, v, yaw_goal = self.target["p"], np.zeros(2), self.target["yaw"]
-        elif self.plan is not None:
-            P = self.plan
-            p, v = P["plan"].at(t + self.pdt - P["t0"])
-            yaw_goal = self.target["yaw"]
-        else:
-            p, v, yaw_goal = self._hold[0:2], np.zeros(2), self._hold[2]
-        y_sp = self.servo.base.yaw
-        r = np.array([p[0], p[1], y_sp + _wrap(yaw_goal - y_sp)])
-        rd = np.array([v[0], v[1], 0.0])
-        self.servo.track(data, r, rd)
-        w = float(data.qvel[self.r_vadr])
-        self.dribbler_act.write(data, [self.kp_drib * (self.w_target - w)])
         k = self.kicker
         k.charge_step(self.pdt)
-        self.beam = self._beam(data)
+        if (self.w_target > 0.0 or k.armed is not None or k.pending is not None or self.assist.ball >= 0) \
+                and self._ball_near(data):
+            self.beam = self._beam(data)
+        else:
+            self.beam = (False, -1)                          # read on demand (state()) when nothing uses it
+        self.assist.step(model, data, self.body_id, data.qpos[self.qadr], data.qvel[self.vadr], self.beam,
+                         self.w_target > 0.0, self.assist_on)
         fire = None
         if k.pending is not None:
             fire, k.pending = k.pending, None
@@ -466,10 +579,23 @@ class Rig:
             elif self.beam[0]:
                 fire, k.armed = k.armed, None
         if fire is not None:
+            self.assist.release("kick")
+            self.assist.step(model, data, self.body_id, data.qpos[self.qadr], data.qvel[self.vadr], (False, -1),
+                             False, False)
             yaw = float(data.qpos[self.qadr[2]])
             info = k.fire(model, data, self.body_id, self.beam[1], yaw, fire["speed"], fire["mode"])
             self.events.append(dict(event="kicked", t=round(t, 4), **info))
         self._substeps_seen += 1
+
+    def _ball_near(self, d, r2=0.15 ** 2):
+        """a cheap pre-check of the break beam: some light free body (a ball) within 0.15 m of the centre"""
+        xp = d.xpos
+        x, y = xp[self.body_id, 0], xp[self.body_id, 1]
+        for b in self._balls:
+            dx, dy = xp[b, 0] - x, xp[b, 1] - y
+            if dx * dx + dy * dy < r2:
+                return True
+        return False
 
     def _beam(self, d):
         """the break beam: (blocked, the blocking body or -1)"""
@@ -502,7 +628,8 @@ class Rig:
             kicker_wait_max_s=round(k.wait_s(need_max), 3),
             kicker_armed=None if k.armed is None else dict(mode=k.armed["mode"], speed=k.armed["speed"],
                                                           until=round(k.armed["until"], 4)),
-            ball_in_beam=bool(self.beam[0]),
+            ball_in_beam=bool(self._beam(data)[0]),
+            dribbler_engaged=bool(self.assist.ball >= 0),
             target=None if self.target is None else dict(x=float(self.target["p"][0]), y=float(self.target["p"][1]),
                                                          yaw=self.target["yaw"], t=self.target["t"],
                                                          v_end=self.target["v_end"].tolist()),
@@ -518,16 +645,84 @@ def _wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
+class Group:
+    """Several rigs in one model, driven together (the fast path; README "Speed"): per control step every rig's
+    step (resync, plan, the setpoint generator's knots), one Hermite table for all of them; per physics step one
+    vectorised PD for all bases and dribbler motors through one bodies/servo.py Actuators (the only writer of
+    d.ctrl), then each rig's cheap 1 kHz parts (capacitor, break beam, armed kick, grip). The same arithmetic as
+    Rig.substep, robot by robot."""
+
+    def __init__(self, model, rigs):
+        self.m, self.rigs = model, list(rigs)
+        R = self.rigs
+        self.qa = np.concatenate([r.qadr for r in R])
+        self.va = np.concatenate([r.vadr for r in R])
+        self.rv = np.array([r.r_vadr for r in R])
+        self.kp = np.concatenate([r.kp_v for r in R])
+        self.kd = np.concatenate([r.kd_v for r in R])
+        self.M = np.concatenate([r.M3_v for r in R])
+        self.kdr = np.array([r.kp_drib for r in R])
+        aid = np.concatenate([r.out.aid[0:3] for r in R] + [np.array([r.r_aid for r in R])])
+        vadr = np.concatenate([self.va, self.rv])
+        tau = np.concatenate([r.out.tau_max[0:3] for r in R] + [np.array([r.out.tau_max[3] for r in R])])
+        self.out = SV.Actuators(model, aid, vadr, tau, R[0].pdt)
+        self.n = R[0].substeps
+        s = (np.arange(1, self.n + 1) * R[0].pdt / R[0].sp_dt)[:, None]
+        if R[0].n_sp != 1:
+            raise ValueError("Group needs setpoint_dt_s == control_dt_s")
+        s2, s3 = s * s, s * s * s
+        h = R[0].sp_dt
+        self.H = [(2 * s3 - 3 * s2 + 1), (s3 - 2 * s2 + s) * h, (-2 * s3 + 3 * s2), (s3 - s2) * h]
+        self.Hd = [(6 * s2 - 6 * s) / h, (3 * s2 - 4 * s + 1), (-6 * s2 + 6 * s) / h, (3 * s2 - 2 * s)]
+        self.Hdd = [(12 * s - 6) / h ** 2, (6 * s - 4) / h, (-12 * s + 6) / h ** 2, (6 * s - 2) / h]
+        self._buf = np.zeros(len(aid))
+        self.j = 0
+
+    def step(self, data):
+        for r in self.rigs:
+            r.step(self.m, data)
+            r._dirty = True
+        P0 = np.concatenate([r.knots[0][0] for r in self.rigs])
+        V0 = np.concatenate([r.knots[0][1] for r in self.rigs])
+        P1 = np.concatenate([r.knots[-1][0] for r in self.rigs])
+        V1 = np.concatenate([r.knots[-1][1] for r in self.rigs])
+        X = (P0, V0, P1, V1)
+        q = sum(c * x for c, x in zip(self.H, X))
+        qd = sum(c * x for c, x in zip(self.Hd, X))
+        qdd = sum(c * x for c, x in zip(self.Hdd, X))
+        self.table = (q, qd, qdd)
+        self.u0 = self.kp * q + self.kd * qd + self.M * qdd
+        self.wt = np.array([r.w_target for r in self.rigs])
+        self.j = 0
+
+    def substep(self, data):
+        j = min(self.j, self.n - 1)
+        nb = len(self.qa)
+        b = self._buf
+        b[0:nb] = self.u0[j] - self.kp * data.qpos[self.qa] - self.kd * data.qvel[self.va] + data.qfrc_bias[self.va]
+        b[nb:] = self.kdr * (self.wt - data.qvel[self.rv])
+        self.out.write(data, b)
+        for r in self.rigs:
+            r._misc(self.m, data)
+            r._substeps_seen += 1
+        self.j += 1
+
+
+_GROUPS: dict = {}
+
+
 def step_world(model, data, rigs, substeps: int | None = None):
-    """One control step of a world with these rigs: every rig's step, then per physics step every rig's substep and
-    mujoco.mj_step (the order sports/soccer_ssl/sim/world.py should use)."""
+    """One control step of a world with these rigs (the fast path): Group.step, then per physics step
+    Group.substep and mujoco.mj_step. The group is cached per (model, rigs)."""
     import mujoco as mj
-    n = substeps or (rigs[0].substeps if rigs else 10)
-    for r in rigs:
-        r.step(model, data)
-    for _ in range(n):
-        for r in rigs:
-            r.substep(model, data)
+    key = (id(model), tuple(id(r) for r in rigs))
+    g = _GROUPS.get(key)
+    if g is None:
+        _GROUPS.clear()
+        g = _GROUPS[key] = Group(model, rigs)
+    g.step(data)
+    for _ in range(substeps or g.n):
+        g.substep(data)
         mj.mj_step(model, data)
 
 
