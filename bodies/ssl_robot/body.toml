@@ -100,24 +100,51 @@ pattern_dot_diameter = 0.040           # S7 figure 5
 pattern_front_dot = [0.035, 0.054772]  # S7 figure 5: (forward, lateral) of the two front dots
 pattern_back_dot = [-0.054772, 0.035]  # S7 figure 5: the two back dots
 
+[dribbler_model]                       # body.py mount(): the dribbler's contact model (README "Dribbler")
+hinge_range_rad = 0.14                 # the carrier's swing from its forward stop to the shovel
+hinge_stiffness = 0.5                  # N m / rad, preloaded against the forward stop (springref)
+hinge_springref = -0.05
+hinge_damping = 0.002                  # N m s / rad
+hinge_solref_limit = [0.01, 1.0]       # the end stops (TPE dampers)
+rotor_inertia = 2e-7                   # kg m^2, the motor's rotor (the bar's own inertia comes from its geometry)
+bearing_damping = 1e-7
+bar_friction = [1.0, 0.005, 0.0001]    # TPU 60A on the ball's cover (priority 3: the bar owns the contact)
+bar_solref = [0.004, 1.0]
+bar_solimp = [0.9, 0.95, 0.001, 0.5, 2.0]
+bar_condim = 6
+shovel_solref = [0.004, 1.0]           # the kicker face / chip shovel, damped (priority 2)
+[dribbler_model.source]
+hinge_range_rad = "S3 2.1 (the dribbler swings from +5 deg to -3 deg: 8 deg = 0.14 rad)"
+hinge_stiffness = "ESTIMATE: holds the carrier on its forward stop until the ball pushes (S3 2.1 'forward dribbler position is the default')"
+hinge_springref = "ESTIMATE: the preload of that stop"
+hinge_damping = "ESTIMATE (S2: dampers absorb the impact; their properties are not published)"
+hinge_solref_limit = "ESTIMATE (S2: TPE 70A end-stop dampers)"
+rotor_inertia = "ESTIMATE: a 22 mm BLDC rotor (S11)"
+bearing_damping = "ESTIMATE: ball bearings (S1 2.3), negligible"
+bar_friction = "ESTIMATE: soft TPU (shore 60A, S3) on an ionomer golf-ball cover, about 1; 1.5 and 2.0 change nothing measured (README)"
+bar_solref = "ESTIMATE: a soft bar, critically damped"
+bar_solimp = "ESTIMATE: MuJoCo's default"
+bar_condim = "ESTIMATE: torsional and rolling friction at the bar"
+shovel_solref = "ESTIMATE (S1 2.2: the plunger has printed dampers): damped, no restitution"
+
 [dribbler_assist]                      # assist.py: the capped grip the rigid contact misses (README "Dribbler")
 enabled = true
 hold_force_n = 0.5
 stiffness_n_m = 400.0
 damping_n_s_m = 8.0
 catch_speed_m_s = 5.0
-back_speed_m_s = 2.3
-side_speed_m_s = 2.6
-turn_rate_rad_s = 9.3
+back_speed_m_s = 1.9
+side_speed_m_s = 2.3
+turn_rate_rad_s = 9.1
 zone_m = 0.03
 [dribbler_assist.source]
-hold_force_n = "DERIVED: S6 turning at 9.3 rad/s keeps the ball 0.09 m from the centre: 9.3^2 x 0.09 = 7.8 m/s^2 on 0.046 kg, plus the 3 m/s^2 runs = 0.5 N"
+hold_force_n = "DERIVED: S6 turning at 9.3 rad/s keeps the ball 0.09 m from the centre: 9.3^2 x 0.09 = 7.8 m/s^2 on 0.046 kg, plus the 3 m/s^2 runs = 0.5 N (measured: a push of 0.75 N takes the held ball, tools/dribble_lab.py steal)"
 stiffness_n_m = "ESTIMATE: the 46 g ball's held point at 15 Hz (a stiff grip, critically damped with damping_n_s_m)"
 damping_n_s_m = "ESTIMATE: critical damping of stiffness_n_m on 0.046 kg"
-catch_speed_m_s = "S9 (TIGERs' 2-DoF damped dribbler receives balls up to about 5 m/s)"
-back_speed_m_s = "S6 (TestDribble at 3 m/s^2: the ball lost at 2.3 m/s backwards)"
-side_speed_m_s = "S6 (2.6 m/s sideways)"
-turn_rate_rad_s = "S6 (9.3 rad/s turning)"
+catch_speed_m_s = "S9 (TIGERs' 2-DoF damped dribbler receives balls up to about 5 m/s; ZJUNlict 8.5, an ordinary dribbler 3: the TIGERs value)"
+back_speed_m_s = "DERIVED from S6 (ZJUNlict v2023 TestDribble at 3 m/s^2: ball lost at 2.3 m/s backwards; the more conservative of their two robots, v2019 3.9): the grip lets go at 1.9 m/s so that the same test here loses the ball (3 cm off) at 2.28 m/s (tools/dribble_lab.py, 3000 rpm)"
+side_speed_m_s = "DERIVED from S6 (2.6 m/s sideways, v2023; v2019 3.9): released at 2.3 so that the test loses the ball at 2.61 m/s"
+turn_rate_rad_s = "DERIVED from S6 (9.3 rad/s, v2023; v2019 12.9; KIKS S8 loses it at 3.5 rad/s): released at 9.1 so that the test loses the ball at 9.32 rad/s"
 zone_m = "ESTIMATE: the grip reaches 3 cm in front of the held point (the bar's damped travel and the ball's bounce)"
 
 [controller]                           # body.py Rig: bodies/servo.py Servo every physics step

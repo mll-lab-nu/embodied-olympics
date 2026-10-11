@@ -45,6 +45,8 @@ def make(cfg, ball=None, robots=None):
         lab.m.actuator_ctrlrange[r.r_aid] = (-float(cfg["torque"]), float(cfg["torque"]))
     if "assist" in cfg:
         r.assist_on = bool(cfg["assist"])
+    if "assist_p" in cfg:                 # e.g. {"side_speed_m_s": 2.3}: the grip's parameters
+        r.assist.P = dict(r.assist.P, **cfg["assist_p"])
     return lab
 
 
@@ -71,6 +73,7 @@ def translate(cfg, rpm, direction, accel=3.0, vmax=3.0, seconds=2.0):
     r2.w_target = r.w_target
     r2.dribbler_act.tau_max = r.dribbler_act.tau_max
     r2.assist_on = getattr(r, "assist_on", r2.assist_on)
+    r2.assist.P = r.assist.P
     lab.rigs[0] = r2
     d = np.asarray(direction, float)
     r2.set_base_target(d[0] * 20, d[1] * 20, 0.0)
@@ -145,6 +148,56 @@ def receive(cfg, rpm, v_in, seconds=1.5):
                 hop_m=round(zmax, 4))
 
 
+def receive_spread(cfg, rpm, v_in, n=10, seed=0, seconds=1.5):
+    """n balls at v_in from slightly different lines (lateral offset +-15 mm, direction +-10 deg): the share caught
+    and the rebounds"""
+    rng = np.random.default_rng(seed)
+    out = []
+    for _ in range(n):
+        off, ang = rng.uniform(-0.015, 0.015), math.radians(rng.uniform(-10, 10))
+        lab = make(cfg, ball=(1.0, 0.0))
+        r = lab.rigs[0]
+        r.dribble(rpm)
+        lab.run(0.2)
+        x_rest = lab.handles[0].extra["layout"]["x_ball_rest"]
+        start = np.array([x_rest, off]) + 0.5 * np.array([math.cos(ang), math.sin(ang)])
+        v = -v_in * np.array([math.cos(ang), math.sin(ang)])
+        lab.set_ball((start[0], start[1], SSL.BALL_R), vel=(v[0], v[1], 0.0),
+                     spin=(-v[1] / SSL.BALL_R, v[0] / SSL.BALL_R, 0.0))
+        touched, reb = False, 0.0
+        for _ in range(int(seconds / 0.01)):
+            lab.step()
+            rel = lab.ball_rel()
+            if rel[0] < x_rest + 0.005:
+                touched = True
+            if touched:
+                reb = max(reb, float(np.hypot(rel[0] - x_rest, rel[1])))
+        rel = lab.ball_rel()
+        out.append((bool(r.state()["ball_in_beam"] and abs(rel[0] - x_rest) < 0.01 and abs(rel[1]) < 0.02), reb))
+    return dict(v_in=v_in, caught=sum(c for c, _ in out) / n, rebound_median_m=round(float(np.median([b for _, b in out])), 3),
+                rebound_max_m=round(max(b for _, b in out), 3))
+
+
+def steal(cfg, rpm, direction=(0.0, 1.0), rate=1.0, seconds=4.0):
+    """another robot taking the ball (the rules: a dribbler must let others take it, S7 3.2.4), as a force: a
+    horizontal push on the held ball growing at `rate` N/s along `direction` (robot frame; lateral by default):
+    the push at which the ball leaves (3 cm). A robot's drive pushes with up to 15.7 N (body.toml)."""
+    lab, held = capture(cfg, rpm)
+    if held is None:
+        return dict(capture=False)
+    r = lab.rigs[0]
+    b = lab.ball
+    dvec = np.array([direction[0], direction[1], 0.0])
+    for i in range(int(seconds / 0.01)):
+        F = rate * i * 0.01
+        lab.d.xfrc_applied[b, 0:3] = F * dvec               # the robot faces +x: robot frame = world frame
+        lab.step()
+        rel = lab.ball_rel()
+        if np.linalg.norm(rel[:2] - held[:2]) > LOST_M:
+            return dict(capture=True, steal_force_n=round(F, 2))
+    return dict(capture=True, steal_force_n=None)
+
+
 def kiks(cfg, v_in=2.3, seconds=4.0):
     """KIKS (S8): 2.3 m/s head-on into a dribbler that does not turn; the robot fixed: where the ball stops"""
     lab = make(cfg, ball=(1.0, 0.0))
@@ -190,7 +243,9 @@ def main(argv=None):
         fn = dict(back=lambda: translate(cfg, a.rpm, (-1, 0)), side=lambda: translate(cfg, a.rpm, (0, 1)),
                   forward=lambda: translate(cfg, a.rpm, (1, 0)), stop=lambda: stop(cfg, a.rpm),
                   turn=lambda: rotate(cfg, a.rpm), kiks=lambda: kiks(cfg),
-                  receive=lambda: [receive(cfg, a.rpm, v) for v in (1.0, 2.0, 3.0, 4.0, 5.0)])[a.only]
+                  receive=lambda: [receive(cfg, a.rpm, v) for v in (1.0, 2.0, 3.0, 4.0, 5.0)],
+                  spread=lambda: [receive_spread(cfg, a.rpm, v) for v in (1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0)],
+                  steal=lambda: [steal(cfg, a.rpm), steal(cfg, a.rpm, (1.0, 0.0))])[a.only]
         res = dict(cfg=cfg, rpm=a.rpm, **{a.only: fn()})
     else:
         res = suite(cfg, a.rpm)
