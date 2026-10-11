@@ -452,6 +452,48 @@ def test_nonstop_foul_cool_down_per_robot():
     assert w.referee.cards_given["blue"]["yellow"] == 0 and w.referee.cards_given["blue"]["red"] == 0
 
 
+def test_stop_resumes_with_a_robot_stuck_near_the_defense_area():
+    """A robot held in the 0.2 m zone around the opponent defense area during a stop: its fouls change the next
+    command but do not restart the stop (game controller: change_gameevent.go), after the team's second such foul the
+    robot handler moves it out (the GC halts for the handlers then), and the game resumes within the stop's limit
+    (placement 1 s + STOP_MAX_S 10 s) instead of never (before the fix: 284 fouls, 500 s frozen)."""
+    from sim import referee as R
+
+    m, layer = build("duel")
+    w, ref = m.w, m.w.referee
+    rid = ("blue", 2)
+    zone_x = F.HALF_L - F.DA_DEPTH - 0.1  # 0.1 m in front of the yellow defense area: inside the 0.2 m zone
+    place(w, rid, zone_x, 0.0, 0.0)
+    ref.force("RUNNING", ball=w.ball.pos)
+    ref.stop(("FORCE_START", None), (0.0, 0.0))
+    t0, left = w.data.time, None
+    for _ in range(2000):
+        w.rigs[rid].set_base_target(zone_x, 0.0, 0.0)  # the team keeps driving it back into the zone
+        w.step()
+        if ref.state != "STOP":
+            left = w.data.time - t0
+            break
+    assert left is not None and left <= R.PLACE_DELAY_S + R.STOP_MAX_S + 0.5, left
+    ev = [e["type"] for e in ref.events]
+    assert "ROBOT_MOVED_BY_HANDLER" in ev, ev
+    assert ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA") <= 6, ev.count("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")
+
+
+def test_cards_beyond_the_robots_do_not_crash():
+    """More active cards than robots: the allowed number stops at 0, every robot is taken off after 10 s, the match
+    goes on (no forced forfeit: the rulebook's is for a team that cannot field a legal robot, by committee)."""
+    m, layer = build("duel")
+    w, ref = m.w, m.w.referee
+    ref.force("RUNNING", ball=w.ball.pos)
+    ref.red["blue"] = 6
+    for _ in range(1200):
+        w.step()
+    assert ref.allowed("blue") == 0 and not any(w.on_field[("blue", n)] for n in range(5))
+    for _ in range(300):
+        w.step()
+    assert m.observe("A")["referee"]["on_field"]["us"] == 0 and ref.stage == "FIRST_HALF"
+
+
 # ------------------------------------------------------------------------------------------------ feasibility
 def test_b9_pass_receive_and_shoot_feasible():
     """[modes] b9_test, a first probe with the platform's own skills (an upper-bound player that knows the truth; the

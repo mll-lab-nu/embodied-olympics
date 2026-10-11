@@ -37,9 +37,9 @@ contract, the observation and the tasks.
 - **Observation.** Four 800 x 600 overhead tiles (2 x 2, the quadrants as they lie), 40 ms late
   (`vision.t_capture`); your robots' own state (pose, velocity, dribbler, capacitor, armed kick, break beam, target,
   eta); the game controller's information; the unit's events. No ball or opponent coordinates.
-- **The scripted team** (match format) is called every control step with `World.truth_view("yellow")` and returns act
-  bodies; they pass the same `check_act` and `World.execute` as a player's. Until line D delivers `opponents/`, the
-  plugin uses `Placeholder` (a keeper and a ball chaser; not an official level).
+- **The scripted team** (match format) is line D's `opponents.ScriptedTeam(level, "yellow", rng)`, called every
+  control step with `World.truth_view("yellow")`; its act bodies pass the same `check_act` and `World.execute` as a
+  player's. Without `opponents/` the plugin falls back to `Placeholder` (a keeper and a ball chaser; not a level).
 
 ## Run
 
@@ -50,6 +50,6 @@ python3 tools/generate.py soccer_ssl && (cd tasks && harbor add --scan .)
 ```
 
 Known gaps (report `soccer_ssl_plugin_zh.md`): `tools/check` stage 1 looks `[body]` up in `bodies/__init__.py BODIES`
-only (ssl_robot is in `PLANAR`: a shared PR); the reference player and the scripted levels are line D's; a full
+only (ssl_robot is in `PLANAR`: a shared PR); a full
 in-process match draws about 14000 observations per seat, so stage 2 runs for hours; the two teams' identical images
 are drawn twice (a shared core PR could draw them once per step).
