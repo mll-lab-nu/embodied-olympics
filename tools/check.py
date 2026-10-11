@@ -21,13 +21,14 @@
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
                nop on every seat scores 0; the reference player on every seat scores success = 1 in a duel (the
                match is playable) and a solo format (the success line), and plays a valid match to its end against a
-               scripted opponent (end to end, no win required; --harbor: Harbor). A format against a scripted opponent
+               scripted opponent or with graded levels (end to end, no win required; --harbor: Harbor). Such a format
                also gets the reference check of 2026-10-11 (docs/screening/README.md): the sport's [reference] match
                hook with truth perception, >= 20 seeds per opponent level: the majority won at the lowest level, wins
                not rising with the level (opponent calibration); camera-only can win: the camera reference (the same
                hook, perception "camera", [reference] camera_seeds) wins the lowest level's majority, or a model's
                camera-only win is registered in [[reference.camera_wins]]; the camera reference's playability (the
-               hook's report counters, e.g. legal returns) is reported with no numeric gate. --jobs N: containers at once
+               hook's report counters, e.g. legal returns) is reported with no numeric gate. Without the hook: WARN,
+               FAIL once the sport is frozen ([official.hidden_seeds]). --jobs N: containers at once
   6 modes      only with [modes.low] (docs/framework_zh.md §6.3.7, §9 robot and mode rules 4, 5, 10): the post-match
                evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
                feasible, the contract's request schema = the high level's act schema), on the reference skill (API
@@ -347,13 +348,15 @@ def stage_golden(sport, R: Report, external=None):
 # ------------------------------------------------------------------------------------------------ stage 5 reference
 # The reference check (user rule BASEPERC, 2026-10-11; docs/construction_zh.md §2 problem 6 and step 4 "参考解";
 # docs/screening/README.md "Reference check"), in two parts:
-#   opponent calibration (formats against a scripted opponent only): the reference with TRUTH perception wins the
-#     majority of the lowest level and its wins do not rise with the level (>= 20 seeds per level); plus evidence that
+#   opponent calibration (one-side formats against a scripted opponent or with graded levels): the reference with
+#     TRUTH perception wins the majority of the lowest level and its wins do not rise with the level (>= 20 seeds per
+#     level); without the [reference] match hook: WARN, FAIL once frozen ([official.hidden_seeds]); plus evidence that
 #     camera-only can win: the camera-only reference wins the majority of the lowest level, or a model won a step-5
 #     match with cameras only (registered in sport.toml [[reference.camera_wins]]);
 #   end to end (every format): the camera-only reference's matches run normally (the live task run, and for a scripted
 #     opponent its in-process matches); their playability (e.g. legal returns) is reported, with no numeric gate.
 # A duel (two or more sides) only has to be playable: the live run of the reference on every seat is a valid match.
+# A one-side format with neither a scripted opponent nor levels keeps its success line (reference -> success 1).
 MIN_SEEDS = 20                          # per level (the user's 20-seed rule of 2026-10-11)
 CAMERA_SEEDS = 5                        # camera matches only confirm (docs/construction_zh.md step 4: 5-10 per level)
 
@@ -384,9 +387,12 @@ for s in seeds.split(","):
 
 
 def scripted(d: dict, fmt: str) -> bool:
-    """A format against the sport's scripted opponent: one side, `opponent = true`."""
+    """A format that gets the opponent calibration: one side, and either against the sport's scripted opponent
+    (`opponent = true`) or with graded levels of its own ([formats.<f>] levels, e.g. baseball batting, drone racing;
+    user decision 2026-10-11)."""
     f = d["formats"][fmt]
-    return bool(f.get("opponent")) and len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
+    return (bool(f.get("opponent")) or bool(f.get("levels"))) and \
+        len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
 
 
 def opponent_levels(d: dict, fmt: str) -> list:
@@ -485,12 +491,15 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
     levels = opponent_levels(d, fmt)
     if not (isinstance(hook, str) and re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", hook)
             and (sportlib.SPORTS / sport / (hook.split(":")[0].replace(".", "/") + ".py")).is_file()):
-        return R.add(S, f"{fmt}: opponent calibration (truth reference)", False,
+        frozen = bool((d.get("official") or {}).get("hidden_seeds"))   # transition (user, 2026-10-11): WARN until frozen
+        return R.add(S, f"{fmt}: opponent calibration (truth reference)", not frozen,
+                     ("FAIL (frozen: [official.hidden_seeds] registered): " if frozen else
+                      "WARN (transition: FAIL once the sport registers [official.hidden_seeds]): ") +
                      "declare sport.toml [reference] match = \"module:function\": a function of the sport that plays "
                      "one match of the reference against the scripted opponent, function(format, level, seed, "
                      "perception) with perception \"truth\" (true state) or \"camera\" (the camera-only reference) "
                      "-> {won, scores: [ours, theirs], report: {name: [count, of]}} (docs/screening/README.md, "
-                     "\"Reference check\")" + (f"; got {hook!r}" if hook else ""))
+                     "\"Reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
     seeds = seed_list(rd.get("seeds"), list(range(1, MIN_SEEDS + 1)))
     cseeds = seed_list(rd.get("camera_seeds"), seeds[:CAMERA_SEEDS])
     work = [("truth", lv, seeds) for lv in levels] + [("camera", levels[0], cseeds)]

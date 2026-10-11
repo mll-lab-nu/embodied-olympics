@@ -69,7 +69,7 @@ matrix (JSON) the site uses.
      (camera definitions; the task's renderer draws them from `Sport.scene(cfg)` and `render_state()`).
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
      simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
-     scripted opponent also declares `[reference] match`, a function that plays the reference with truth or camera
+     scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
      perception for the opponent calibration (docs/screening/README.md, "Reference check").
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
@@ -90,9 +90,9 @@ matrix (JSON) the site uses.
    sport and only warns for a realtime one; N is
    reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (nop on
    every seat = success 0; reference on every seat = success 1 in a duel and a solo format, a valid match to its end
-   against a scripted opponent; `--harbor` runs it through Harbor) and, for a scripted opponent, the reference check
-   (truth reference >= 20 seeds per level, camera-only evidence, camera playability reported; `[reference]`,
-   docs/screening/README.md). All must pass. A slow sport may raise the time
+   against a scripted opponent or in a one-side format with levels; `--harbor` runs it through Harbor) and, for those
+   formats, the reference check (truth reference >= 20 seeds per level, camera-only evidence, camera playability
+   reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
    (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the

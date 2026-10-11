@@ -16,6 +16,7 @@ DECL = {
         "match": {"seats": ["A"], "opponent": True, "levels": [3, 1, 2]},
         "duel": {"seats": ["A", "B"], "first": ["A", "B"]},
         "single": {"seats": ["A"], "success": {"score_at_least": 1}},
+        "batting": {"seats": ["A"], "levels": [2, 1], "success": {"score_at_least": 1}},   # graded, no opponent
         "team": {"seats": ["A1", "A2"], "sides": {"A1": "A", "A2": "A"}, "opponent": True},
     },
     "official": {"levels": [1, 2]},
@@ -43,6 +44,8 @@ class Formats(unittest.TestCase):
         self.assertTrue(check.scripted(DECL, "team"))         # two seats, one side, against the scripted opponent
         self.assertFalse(check.scripted(DECL, "duel"))
         self.assertFalse(check.scripted(DECL, "single"))      # solo: the success line, unchanged
+        self.assertTrue(check.scripted(DECL, "batting"))      # graded levels without opponent = true (2026-10-11)
+        self.assertEqual(check.opponent_levels(DECL, "batting"), [1, 2])
 
     def test_levels(self):
         self.assertEqual(check.opponent_levels(DECL, "match"), [1, 2, 3])
@@ -146,13 +149,29 @@ class StageReference(unittest.TestCase):
                     check.stage_reference("x", R, "match")
         return R.rows, calls
 
-    def test_missing_hook_fails_with_hint(self):
-        R = Rep()
-        with mock.patch.object(check.sportlib, "decl", return_value=DECL):
-            check.stage_reference("x", R, "match")
+    def missing(self, decl, fmt="match"):
+        R = check.Report()
+        with mock.patch.object(check.sportlib, "decl", return_value=decl), mock.patch("builtins.print"):
+            check.stage_reference("x", R, fmt)
         self.assertEqual(len(R.rows), 1)
-        name, ok, det = R.rows[0]
+        return R
+
+    def test_missing_hook_warns_before_freeze(self):        # transition (user, 2026-10-11)
+        for fmt in ("match", "batting"):
+            R = self.missing(DECL, fmt)
+            _, name, ok, det = R.rows[0]
+            self.assertTrue(ok)
+            self.assertEqual(R.warnings, [name])
+            self.assertIn('[reference] match = "module:function"', det)
+            self.assertIn("WARN (transition", det)
+
+    def test_missing_hook_fails_once_frozen(self):          # [official.hidden_seeds] registered (core 0.2.14)
+        decl = {**DECL, "official": {"levels": [1, 2], "hidden_seeds": "seed_commitments.json"}}
+        R = self.missing(decl)
+        _, name, ok, det = R.rows[0]
         self.assertFalse(ok)
+        self.assertEqual(R.warnings, [])
+        self.assertIn("FAIL (frozen", det)
         self.assertIn('[reference] match = "module:function"', det)
 
     def test_badminton_like(self):
