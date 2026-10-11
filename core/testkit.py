@@ -28,6 +28,10 @@ Tests (each one result row {name, ok, detail}):
                      step 0, at the start window or at a collect before the start, core 0.2.7) replays to a loss: no
                      winner for a single side, the other side's win in a duel, with no play (k = 0); the sport's
                      forfeit hook may end its world (core 0.2.12: the core decides a forfeit first, whatever the phase)
+  seed_private       information (core 0.2.14): where the sport itself shows the seed (observe, /spec, final fields);
+                     the core scrubs them in hidden-seed matches
+  continuous_score   sport.toml [score] (core 0.2.14): well formed; the values of every no_draw match are finite, within
+                     its range and not below the forfeit value; a side that never started gets the forfeit value
 """
 from __future__ import annotations
 
@@ -43,6 +47,7 @@ import traceback
 from pathlib import Path
 
 from . import local
+from . import score as score_mod
 from . import spec as spec_mod
 from .episode import load_plugin
 from .observe import filter_fields, players_scene
@@ -99,7 +104,7 @@ def t_determinism(sport, plugin, decl):
 
 def t_no_draw_and_whitelist(sport, plugin, decl, n=4):
     order = (decl.get("tiebreaks") or {}).get("order")
-    bad, leaks, played, names_ok = [], set(), 0, True
+    bad, leaks, played, names_ok, cont = [], set(), 0, True, []
     checks = (decl.get("players") or {}).get("check", ["random"])
     for cfg in configs(decl, sport, seeds=tuple(range(1, n + 1))):
         for pol in checks + ["reference"]:
@@ -107,6 +112,8 @@ def t_no_draw_and_whitelist(sport, plugin, decl, n=4):
             r = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin)
             played += 1
             leaks |= set(r["observation_leaks"])
+            if r.get("continuous"):
+                cont.append(r["continuous"]["by_side"])
             if len(cfg.side_list()) >= 2 and r["finished"] and r["winner"] is None:
                 bad.append({"cfg": cfg.to_json(), "scores": r["scores"]})
             if not r["finished"]:
@@ -119,6 +126,14 @@ def t_no_draw_and_whitelist(sport, plugin, decl, n=4):
                len(f["seats"]) > 1 for f in decl.get("formats", {}).values()),
                f"sport.toml [tiebreaks] order = {order}"),
            row("whitelist:no_leak", not leaks, sorted(leaks) or "every observation within the whitelist")]
+    sd = score_mod.declaration(decl)
+    if sd is not None:
+        vals = [v for by in cont for v in by.values()]
+        lo, hi = (sd.get("range") or [-math.inf, math.inf])
+        out.append(row("continuous_score:values", vals and all(lo <= v <= hi for v in vals)
+                       and all(sd["forfeit"] <= v for v in vals),
+                       f"{len(vals)} values in [{min(vals, default=None)}, {max(vals, default=None)}], range "
+                       f"{sd.get('range')}, forfeit {sd['forfeit']} (must be the worst)"))
     cfg = next(configs(decl, sport))
     m = sport.build(cfg)
     allowed = spec_mod.whitelist(decl)
@@ -484,11 +499,52 @@ def t_prestart_no_show(sport, plugin, decl):
     return out
 
 
+def t_continuous(sport, plugin, decl):
+    """core 0.2.14 (sport.toml [score], core/score.py): the declaration is well formed, and a side that never started
+    gets the forfeit value while the other side's value is a finite number (the definition copes with no play)."""
+    from .episode import replay
+    sd = score_mod.declaration(decl)
+    if sd is None:
+        return [row("continuous_score", True, "not declared (sport.toml [score]); tools/check warns")]
+    bad = score_mod.problems(decl, own_hook(sport.build(next(configs(decl, sport, seeds=(1,)))), "continuous_score"))
+    out = [row("continuous_score:declared", not bad, "; ".join(bad) or f"{sd['name']} (from {sd['from']})")]
+    for fmt, f in (decl.get("formats") or {}).items():
+        cfg = next(c for c in configs(decl, sport, seeds=(1,)) if c.format == fmt)
+        sides = list(cfg.side_list())
+        if len(sides) > 2:
+            continue
+        seat = next(s for s in cfg.seats if cfg.side_of(s) == sides[-1])
+        rows = [{"ev": "header", "cfg": cfg.to_json(), "sport": sport.name, "protocol": sport.protocol},
+                {"ev": "forfeit", "k": 0, "seat": seat, "why": "no_show"}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        try:
+            by = replay(sport, rows, decl=decl)["continuous"]
+            ok = by[sides[-1]] == sd["forfeit"] and all(math.isfinite(v) for v in by.values())
+        except Exception as exc:  # noqa: BLE001
+            by, ok = f"{type(exc).__name__}: {exc}"[:300], False
+        out.append(row(f"continuous_score:no_show:{fmt}", ok, {"by_side": by, "forfeit": sd["forfeit"]}))
+    return out
+
+
+def t_seed_private(sport, plugin, decl, seed=987123):
+    """core 0.2.14 (core/seeds.py): where the sport itself shows a match's seed (observation, /spec, final fields). For
+    information: in a hidden-seed match the core scrubs all three, but a sport should not show the seed at all."""
+    import re
+    cfg = next(configs(decl, sport, seeds=(seed,)))
+    m = sport.build(cfg)
+    pat = re.compile(rf"(?<![\d.]){seed}(?![\d.])|\"\w*seed\"")
+    where = [name for name, fn in (("observe", lambda: [m.observe(s, None) for s in cfg.seats]),
+                                   ("spec", lambda: local.seat_spec(sport, cfg, cfg.seats[0], m, plugin)),
+                                   ("final_fields", m.final_fields))
+             if pat.search(json.dumps(fn(), default=str))]
+    return [row("seed_private", True, f"the sport shows the seed in {where} (scrubbed in hidden-seed matches)"
+                if where else "the sport shows the seed nowhere")]
+
+
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
     for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
-              t_solo_quit, t_prestart_no_show):
+              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)

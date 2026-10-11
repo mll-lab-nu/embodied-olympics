@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from . import PROTOCOLS, VERSION
+from . import score as score_mod
 from . import spec as spec_mod
 from .episode import Episode
 from .observe import CameraWorker, filter_fields, players_scene
@@ -165,7 +166,8 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     out = decide(m, None, None, cfg.side_list(), cfg.side_of)
     res = {"scores": m.scores(), "winner": out.winner, "decided_by": out.decided_by, "ranking": out.ranking,
            "solo": out.solo, "k": m.k, "digest": m.state_digest(), "finished": finished,
-           "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields()}
+           "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields(),
+           "continuous": score_mod.compute(m, decl, cfg.side_list())}
     if data is not None:
         (Path(data) / "local_result.json").write_text(json.dumps(res, default=float))
     return res

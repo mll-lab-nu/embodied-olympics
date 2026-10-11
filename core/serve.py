@@ -1,7 +1,8 @@
 """Entry point of a generated task's sim service: python3 -m core.serve (cwd = the directory holding core/).
 
 Environment: RO_PLUGIN (path of the sport's plugin.py), RO_SPORT, RO_FORMAT, RO_SEATS (e.g. "A,B"), RO_SIDES (e.g.
-"A=home,B=home,C=away,D=away"; default: every seat its own side), RO_SEED, RO_FIRST, RO_SLOWDOWN (realtime), RO_LEVEL
+"A=home,B=home,C=away,D=away"; default: every seat its own side), RO_SEED, RO_SEED_SALT
+(a hidden official seed's salt, core 0.2.14: recorded in final.json seed_proof for the verifier), RO_FIRST, RO_SLOWDOWN (realtime), RO_LEVEL
 (single), RO_PARAMS (JSON), RO_RENDERER (the players' image renderer), RCB_ACTION_LEVEL, RCB_PLAY, RCB_DATA,
 SEAT_HOSTS. The runner's own names (DUEL_SEED, FIRST_PLAYER, ...) are mapped onto these by the task's compose file.
 """

@@ -7,7 +7,9 @@
                tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
                (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player);
                the two modes when declared ([modes.high] / [modes.low], skilleval/declare.py: skill API and contract,
-               toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases)
+               toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases);
+               core 0.2.14: [score] (the continuous score; WARN when missing, FAIL when missing in a sport with hidden
+               official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
                budget of the task renderer) and the sport's exploit tests
@@ -45,8 +47,10 @@ import capabilities  # noqa: E402
 import generate  # noqa: E402
 import golden  # noqa: E402
 import live  # noqa: E402
+import seeds as seedtool  # noqa: E402  (tools/seeds.py: hidden official seeds; puts the repository on sys.path)
 import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
+from core import score as score_mod  # noqa: E402  (core/score.py: standard library only)
 
 sys.path.insert(0, str(sportlib.REPO / "skilleval"))
 import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
@@ -176,6 +180,23 @@ def contract(sport: str, R: Report):
     R.add(S, "[observation] reply_images declared iff the plugin has reply_views (core 0.2.8)",
           bool(hook) == bool(isinstance(ob.get("reply_images"), str) and ob.get("reply_images").strip()),
           ob.get("reply_images") or ("plugin defines reply_views" if hook else "no reply images"))
+    hs = (d.get("official") or {}).get("hidden_seeds")
+    if hs:                                  # core 0.2.14: a frozen sport's hidden official seed set (tools/seeds.py)
+        try:
+            reg = seedtool.registration(sport)
+            R.add(S, "[official.hidden_seeds] = the public commitments (core/seeds.py)", True,
+                  f"{reg['counts']}, sha256 {reg['sha256'][:16]}...")
+        except Exception as e:  # noqa: BLE001
+            R.add(S, "[official.hidden_seeds] = the public commitments (core/seeds.py)", False, e)
+    has_cont = plug.exists() and re.search(r"^\s+def continuous_score\(", plug.read_text(), re.M) is not None
+    if d.get("score"):                      # core 0.2.14: the continuous score (core/score.py)
+        bad = score_mod.problems(d, has_cont)
+        R.add(S, "[score] continuous score: name, text, from, forfeit (core 0.2.14)", not bad,
+              "; ".join(bad) or f"{d['score']['name']} (from {d['score']['from']}, forfeit {d['score']['forfeit']})")
+    else:
+        R.add(S, "[score] continuous score declared (core 0.2.14)", not hs,
+              "missing: required once hidden official seeds are registered (frozen)" if hs else
+              "not declared: the leaderboards get no continuous score for this sport", warn=not hs)
     tb = d.get("tiebreaks", {})
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))

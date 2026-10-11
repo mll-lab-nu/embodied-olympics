@@ -141,8 +141,15 @@ max_advantage_pp = 5
 mirror = "exact"                      # exact: swapping seats and first order swaps the result exactly
 
 [official]
-seeds = [1, 2, 3]
+seeds = [1, 2, 3]                     # public development seeds (official only while no hidden set is registered)
 first_any = true
+
+[score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
+name = "mean_points_per_ball"
+text = "the mean points of the side's balls (0-10), sudden-death balls included"
+from = "hook"                         # share | margin | own (from scores()) | hook (Match.continuous_score())
+forfeit = 0.0                         # a side that forfeits (no_show, abandoned, clock) gets the worst value
+range = [0, 10]
 
 [golden]
 episodes = "golden"                   # sports/hello/golden/<case>/episode.jsonl + expected.json

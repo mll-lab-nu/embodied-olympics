@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run one configuration of a single-player Olympiad task (default tasks/tabletennis-match-wallclock-program-standard).
-#   run_single.sh [--task NAME] --agent opus|fable|astra|luna|oracle|nop [--level L] [--slowdown S] [--seed N] [--tag TAG]
+#   run_single.sh [--task NAME] --agent opus|fable|astra|luna|oracle|nop [--level L] [--slowdown S] [--seed N|hidden:I] [--tag TAG]
 # (--level for a format with levels, else omitted; --slowdown for real-time sports, default the task's own)
 # Without --seed: the first official seed of the task at that level and slowdown (plan.py: sport.toml [official] and
 # the task's verifier). Players:
@@ -10,7 +10,7 @@
 #          (one Astra match per key at a time)
 #   luna   Codex 0.158.0, openai/gpt-6-luna, reasoning effort medium, on OpenRouter
 # The sim's metering proxy holds the credentials and strips the provider prefix for Azure.
-# Job: jobs/<tag>-<sport>-<agent>[-L<L>][-x<S>]-s<seed>-<UTC time>; prints the job and its reward.json.
+# Job: jobs/<tag>-<sport>-<agent>[-L<L>][-x<S>]-s<seed, or hI for hidden:I>-<UTC time>; prints the job and its reward.json.
 set -euo pipefail
 task=tabletennis-match-wallclock-program-standard agent= level= slowdown= seed= tag=tt
 while [ $# -gt 0 ]; do
@@ -32,14 +32,14 @@ export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_
 # Harbor with multi-seat support (docs/benchmarks/olympiad.md):
 #   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
 HARBOR=${HARBOR:-harbor}
-export RCB_SEED=$seed
+run_seed RCB_SEED "$seed" "$(task_dir "$task")" "$level"     # a number, or hidden:I (v02_run.sh)
 if [ -n "$level" ]; then export RCB_LEVEL=$level; else unset RCB_LEVEL; fi   # a format with levels only
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 sport=${name%%-*}
 seat_model A $agent     # the seat's model lock THINK_MODEL_A (players.toml; v02_run.sh)
 task=$(task_dir "$task")
 [ -d "$task" ] || { echo "no task $task" >&2; exit 2; }
-job=$tag-$sport-$agent${level:+-L$level}${slowdown:+-x$slowdown}-s$seed-$(date -u +%Y%m%dT%H%M%SZ)
+job=$tag-$sport-$agent${level:+-L$level}${slowdown:+-x$slowdown}-s$seed_tag-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 # The task has one Harbor seat (A, service `main`): the agent is installed with internet, then plays offline.
 # With a second Claude subscription configured (CLAUDE_CODE_OAUTH_TOKEN_2 in .env, and .env.acct2), Opus runs on it by
