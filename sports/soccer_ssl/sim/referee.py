@@ -141,6 +141,7 @@ class Referee:
         self.ball = np.array([0.0, 0.0, F.BALL_R, 0.0, 0.0, 0.0])
         self.robots: dict = {}
         self._touching: set = set()
+        self.da_fouls_in_stop = {t: 0 for t in TEAMS}
         self.actions: list = []
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -154,8 +155,11 @@ class Referee:
         return F.defense_area(self.sign(team))
 
     def allowed(self, team):
-        """§5.5.1-5.5.2: robots allowed on the field (S9: at most n_per_team)."""
-        return self.max_robots - len(self.yellow[team]) - self.red[team]
+        """§5.5.1-5.5.2: robots allowed on the field (S9: at most n_per_team), never below 0: with more active cards
+        than robots the team plays on with none (the rulebook's forced forfeit, §3.1 / "Forced Forfeit", is for a team
+        that cannot provide a robot satisfying the rules and needs the technical and organizing committees, so it is
+        not applied automatically; ssl-rules 2ff4be0c chapters/robots.adoc, refereecommands.adoc)."""
+        return max(0, self.max_robots - len(self.yellow[team]) - self.red[team])
 
     def count_on_field(self, team):
         return sum(1 for (tm, _), on in self.on_field.items() if tm == team and on)
@@ -183,6 +187,7 @@ class Referee:
         self.placed = False
         self.stop_speed_done = set()
         self.da_grace_t0 = {t: self.t for t in TEAMS}
+        self.da_fouls_in_stop = {t: 0 for t in TEAMS}
         self.set_state("STOP")
         self.dribble.clear()
         self.kicker_watch = False
@@ -242,14 +247,26 @@ class Referee:
         return self.foul(kind, team, robot, **kw)
 
     def stopping_foul(self, kind, team, robot, ball_xy, counts=True, **kw):
-        """§8.4.1: stop, then a free kick for the other team where the ball was when the foul began."""
+        """§8.4.1: stop, then a free kick for the other team where the ball was when the foul began. A foul while the
+        game is already stopped changes the next command and the placement position only: no new stop, no restart of
+        the stop's timers (the game controller does the same: ssl-game-controller 45e4b3d statemachine/
+        change_gameevent.go sets NextCommand and PlacementPos for every game event and resets an action timer only for
+        DEFENDER_TOO_CLOSE_TO_KICK_POINT). Before 2026-10-11 a robot stuck in the zone around the opponent defense area
+        restarted the stop every 2 s and the game never resumed."""
         self.foul(kind, team, robot, counts=counts, **kw)
         nxt = self.next_cmd if self.state in ("STOP", "PREPARE_KICKOFF", "PREPARE_PENALTY") else None
         if nxt is not None and nxt[0] in ("KICKOFF", "PENALTY"):
             return  # a kick-off or penalty that is already due stays
         if self.state in ("PREPARE_KICKOFF", "PREPARE_PENALTY"):
             return
-        self.stop(("FREE_KICK", other(team)), F.valid_free_kick_pos(*ball_xy))
+        pos = F.valid_free_kick_pos(*ball_xy)
+        if self.state == "STOP":
+            self.next_cmd = ("FREE_KICK", other(team))
+            self.placement = tuple(float(v) for v in pos)
+            if self.placed and math.hypot(self.ball[0] - pos[0], self.ball[1] - pos[1]) > PLACEMENT_TOL:
+                self._place_ball(*pos)
+            return
+        self.stop(("FREE_KICK", other(team)), pos)
 
     # ------------------------------------------------------------------------------------------------ main step
     def update(self, snap: dict) -> list:
@@ -650,7 +667,29 @@ class Referee:
                     self.stopping_foul(
                         "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA", team, rid, (float(self.ball[0]), float(self.ball[1]))
                     )
+                    # the game controller halts the game after a team's second such foul for the robot handlers to
+                    # step in (change_gameevent.go: "Halt the game after the second attacker too close to defense
+                    # area foul by the same team"); here the referee moves the robot out of the zone (S1)
+                    self.da_fouls_in_stop[team] = self.da_fouls_in_stop.get(team, 0) + 1
+                    if self.da_fouls_in_stop[team] >= 2:
+                        self._move_out_of_da_zone(team, rid, r)
                     break
+
+    def _move_out_of_da_zone(self, team, rid, r):
+        """the robot handler takes a robot that stays too close to the opponent defense area out of the zone: in front
+        of the area, 0.15 m beyond the 0.2 m zone, at its own y (clipped), clear of the other robots."""
+        s = self.sign(team)
+        x = s * (F.HALF_L - F.DA_DEPTH - DA_KEEPOUT - F.ROBOT_R - 0.15)
+        y0 = float(np.clip(r[1], -(F.HALF_W - 0.3), F.HALF_W - 0.3))
+        others = [(q[0], q[1]) for o, q in self._robots_on() if o != rid]
+        y = y0
+        for k in range(25):
+            y = float(np.clip(y0 + (0.25 * ((k + 1) // 2)) * (1 if k % 2 else -1), -(F.HALF_W - 0.3), F.HALF_W - 0.3))
+            if all(math.hypot(x - ox, y - oy) > 2 * F.ROBOT_R + 0.05 for ox, oy in others):
+                break
+        self.actions.append(("move_robot", rid, (x, y, float(r[2]))))
+        self.event("ROBOT_MOVED_BY_HANDLER", team, rid, reason="ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA")
+        self.da_fouls_in_stop[team] = 0
 
     def _place_ball(self, x, y):
         self.actions.append(("place_ball", float(x), float(y)))
@@ -938,6 +977,9 @@ class Referee:
                 continue
             while self.count_on_field(team) > self.allowed(team):
                 cand = [rid for rid, _ in self._robots_on(team)]
+                if not cand:  # nothing left to take off (count_on_field and the robot table disagree): record it
+                    self.event("NO_ROBOT_TO_REMOVE", team)
+                    break
                 off = self.card_offender[team]
                 if off not in cand or off[1] == KEEPER:
                     field = [r for r in cand if r[1] != KEEPER] or cand
