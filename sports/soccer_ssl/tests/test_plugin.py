@@ -424,6 +424,34 @@ def test_exploit_substitution_rules():
     assert "ROBOT_SUBSTITUTED_OUT" in ev and "ROBOT_SUBSTITUTED_IN" in ev, ev
 
 
+def test_nonstop_foul_cool_down_per_robot():
+    """A robot jiggling the ball at the edge of the opponent defense area (a new contact every 0.1 s) is called once
+    per 2 s (TIGERs AutoReferee BotInDefenseAreaDetector coolDownTime 2.0 s), not at every new contact: before the fix
+    13 calls in 0.6 s (four cards in a second)."""
+    m, layer = build("duel")
+    w = m.w
+    rid = ("blue", 2)
+    for r in w.ids:
+        if r != rid:
+            w.remove_robot(r)
+    place(w, rid, 4.5 - 1.0 - 0.05, 0.3, 0.0)  # partly inside the yellow defense area (x >= 3.5), facing it
+    w.referee.force("RUNNING", ball=w.ball.pos)
+    kx, ky = w.kick_point(rid)
+    calls = []
+    for i in range(250):
+        if i % 10 == 0:
+            ball(w, kx, ky)  # touch
+        elif i % 10 == 5:
+            ball(w, kx + 0.1, ky)  # apart
+        w.step()
+        calls = [e for e in w.referee.events if e["type"] == "ATTACKER_TOUCHED_BALL_IN_DEFENSE_AREA"]
+        if i == 60:
+            assert len(calls) == 1, [e["t"] for e in calls]
+    assert 1 <= len(calls) <= 2, [e["t"] for e in calls]
+    assert all(b["t"] - a["t"] >= 2.0 - 1e-9 for a, b in zip(calls, calls[1:]))
+    assert w.referee.cards_given["blue"]["yellow"] == 0 and w.referee.cards_given["blue"]["red"] == 0
+
+
 # ------------------------------------------------------------------------------------------------ feasibility
 def test_b9_pass_receive_and_shoot_feasible():
     """[modes] b9_test, a first probe with the platform's own skills (an upper-bound player that knows the truth; the

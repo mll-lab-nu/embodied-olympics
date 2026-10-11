@@ -29,6 +29,7 @@ from .frames import TEAMS, attack_sign, other
 HALF_S = 300.0  # §4.4.1: two halves of 300 s of playing time
 STOP_SPEED = 1.5  # §5.1.1, §8.4.3.2
 STOP_BALL_DIST = 0.5  # §5.1.1: >= 0.5 m from the ball (robot's nearest side, §2.1.3)
+NONSTOP_COOLDOWN_S = 2.0  # TIGERs AutoReferee detectors' cool-down per robot (see Referee.nonstop)
 GRACE_S = 2.0  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigger interval
 DA_KEEPOUT = 0.2  # §8.4.1.1: 0.2 m from the opponent defense area in stop / free kick
 IN_PLAY_MOVE = 0.05  # §5.4, §8.2: the ball is in play after moving 0.05 m
@@ -139,6 +140,7 @@ class Referee:
         self.enforced_prepare = False
         self.ball = np.array([0.0, 0.0, F.BALL_R, 0.0, 0.0, 0.0])
         self.robots: dict = {}
+        self._touching: set = set()
         self.actions: list = []
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -214,12 +216,18 @@ class Referee:
         self.remove_deadline[team] = None  # (re)started by _card_removals while the team has too many
 
     def nonstop(self, kind, team, robot, key=None, **kw):
-        """§8.4.2: a non-stopping foul; the same one is not raised again until its condition ended or 2 s passed."""
+        """§8.4.2: a non-stopping foul. The same foul by the same robot (crash: the same pair) is not raised again
+        within NONSTOP_COOLDOWN_S of the last call, whether or not the contact was broken in between: the auto-referees
+        the game controller takes these events from do the same (TIGERs AutoReferee, commit c6254631,
+        engine/detector/BotInDefenseAreaDetector.java coolDownTime = 2.0 s "before registering a ball touch with the same
+        bot again"; BotCollisionDetector.java crashCoolDownTimeS = 2.0 s; the game controller itself counts every event
+        it accepts, ssl-game-controller statemachine/change_gameevent.go). Before 2026-10-11 the cool-down only held
+        while the contact lasted, so a robot jiggling the ball at the defense area's edge was called 13 times in 0.6 s
+        (four cards)."""
         k = (kind, key if key is not None else robot)
-        was_active = k in self._nonstop_prev_active or k in self.nonstop_active
         self.nonstop_active.add(k)
         last = self.nonstop_last.get(k)
-        if last is not None and was_active and self.t - last < GRACE_S:
+        if last is not None and self.t - last < NONSTOP_COOLDOWN_S:
             return None
         self.nonstop_last[k] = self.t
         self.nonstop_t[team].append(self.t)
@@ -287,6 +295,7 @@ class Referee:
             self.max_z_since[t] = max(self.max_z_since[t], z)
         in_play = self.state in RUNNING_STATES
         # touches
+        self._touching = set(touch)
         for rid in sorted(touch):
             if not self.on_field.get(rid, True):
                 continue
@@ -359,8 +368,12 @@ class Referee:
                 self.foul("DEFENDER_IN_DEFENSE_AREA", team, rid, counts=False)
                 self.stop(("PENALTY", other(team)), F.penalty_mark(self.sign(other(team))))
                 return True
-            # attacker touched the ball in the opponent defense area (§8.4.2.1)
-            if F.robot_touches_rect(r[0], r[1], self.opp_da(team)):
+            # attacker touched the ball in the opponent defense area (§8.4.2.1); not while robots of both teams touch
+            # the ball (TIGERs AutoReferee BotInDefenseAreaDetector: "two teams fighting for the ball, most likely being
+            # pushed by each other")
+            if F.robot_touches_rect(r[0], r[1], self.opp_da(team)) and not (
+                self._touching and {t for t, _ in self._touching} == set(TEAMS)
+            ):
                 self.nonstop("ATTACKER_TOUCHED_BALL_IN_DEFENSE_AREA", team, rid)
             # excessive dribbling (§8.4.1.8)
             sx, sy = self.dribble[rid]
@@ -500,7 +513,12 @@ class Referee:
     def _goal_invalid(self, scorer):
         if self.count_on_field(scorer) > self.allowed(scorer):
             return "TOO_MANY_ROBOTS"
-        if self.max_z_since[scorer] - F.BALL_R > GOAL_HEIGHT_MAX:  # the ball's height = its lowest point
+        # the ball's height = its lowest point above the carpet (centre z - radius), as the real auto-referee measures
+        # it: TIGERs AutoReferee (commit c6254631) GoalDetector.java keeps the maximum of TrackedBall.getHeight() =
+        # pos.z since the team's last touch, and BallState.java treats pos.z = 0 as a ball on the ground (isChipped():
+        # "pos.z() > 0"); the game controller rejects the goal when that maximum exceeds 0.15 m
+        # (ssl-game-controller 45e4b3d, statemachine/change_gameevent.go: "MaxBallHeight > 0.15")
+        if self.max_z_since[scorer] - F.BALL_R > GOAL_HEIGHT_MAX:
             return "BALL_TOO_HIGH"
         if any(self.t - t0 <= NONSTOP_GOAL_WINDOW for t0 in self.nonstop_t[scorer]):
             return "NON_STOPPING_FOUL"

@@ -277,9 +277,10 @@ DRIBBLE = SkillContract(
             "speed_max_rpm": RPM_MAX,
             "torque_max_nm": 0.031,
             "spinup_s": 0.04,
-            "with_ball": "the grip lets go at 1.9 m/s backwards, 2.3 m/s sideways, 9.1 rad/s turning (the "
-            "same test loses the ball at 2.3, 2.6, 9.3 like ZJUNlict's v2023 robot); receives balls up to "
-            "about 5 m/s; a push of about 0.75 N takes the held ball",
+            "with_ball": "accelerating at 3 m/s^2 with the ball, a robot loses it at about 2.3 m/s backwards (up "
+            "to about 2.8 m/s with the bar above 8000 rpm), 2.6 m/s sideways and 9.3 rad/s turning (ZJUNlict's "
+            "v2023 robot, 2024 TDP table 1; deviation S16: contact + adhesion capped at 0.5 N); receives balls up "
+            "to about 4-5 m/s; a push of about 0.75 N takes the held ball",
             "source": "bodies/ssl_robot/body.toml [limits.dribbler], [dribbler_assist] and README",
         },
         "control_authority": "the bar's speed loop reads its own bar speed only; receiving, dribbling and turning "

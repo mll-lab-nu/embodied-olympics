@@ -402,6 +402,7 @@ class SSLMatch(MatchBase):
             },
             "frame": {
                 "attack_sign": w.sign(team),
+                "age_s": round((w.k - k_cap) * W.CONTROL_DT, 3),
                 "note": "your commands and this observation: your team's frame (you attack +x); the images: "
                 "the world frame; team (x, y) = attack_sign * world (x, y), team theta = world theta "
                 "(+ pi when attack_sign = -1)",
@@ -599,6 +600,7 @@ class SSLSport:
         team = m.team_of_seat(seat)
         return {
             "team": team,
+            "team_color": team,
             "your_robots": list(robots_of(seat)),
             "skill_contract": K.describe(),
             "act": "one command per robot: {'type': 'move' | 'kick' | 'dribble' | 'substitute', 'entity': 'N', ...} "
