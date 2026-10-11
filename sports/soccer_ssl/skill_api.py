@@ -113,18 +113,48 @@ MOVE = SkillContract(
     name="move",
     call="move(x, y, theta, t=None, v_end=None)",
     args={
-        "x": {"type": "number", "min": -X_MAX, "max": X_MAX, "unit": "m",
-              "doc": f"target x of the robot's centre (your frame; clipped to |x| <= {REACH_X:g})"},
-        "y": {"type": "number", "min": -Y_MAX, "max": Y_MAX, "unit": "m",
-              "doc": f"target y of the robot's centre (your frame; clipped to |y| <= {REACH_Y:g})"},
-        "theta": {"type": "number", "min": -THETA_MAX, "max": THETA_MAX, "unit": "rad",
-                  "doc": "target heading (your frame, counter-clockwise from +x; the kicker points along it)"},
-        "t": {"type": "number", "min": 0.0, "max": T_MAX, "unit": "s", "default": None, "optional": True,
-              "doc": "arrival time in GAME time (state.t_sim); omit it: as fast as the limits allow"},
-        "v_end": {"type": "vector", "len": 2, "min": -BASE_SPEED, "max": BASE_SPEED, "max_norm": BASE_SPEED,
-                  "unit": "m/s", "default": None, "optional": True,
-                  "doc": "velocity at arrival (your frame; omit it: [0, 0], at rest); after arriving the robot moves "
-                         "on at it until the next move"},
+        "x": {
+            "type": "number",
+            "min": -X_MAX,
+            "max": X_MAX,
+            "unit": "m",
+            "doc": f"target x of the robot's centre (your frame; clipped to |x| <= {REACH_X:g})",
+        },
+        "y": {
+            "type": "number",
+            "min": -Y_MAX,
+            "max": Y_MAX,
+            "unit": "m",
+            "doc": f"target y of the robot's centre (your frame; clipped to |y| <= {REACH_Y:g})",
+        },
+        "theta": {
+            "type": "number",
+            "min": -THETA_MAX,
+            "max": THETA_MAX,
+            "unit": "rad",
+            "doc": "target heading (your frame, counter-clockwise from +x; the kicker points along it)",
+        },
+        "t": {
+            "type": "number",
+            "min": 0.0,
+            "max": T_MAX,
+            "unit": "s",
+            "default": None,
+            "optional": True,
+            "doc": "arrival time in GAME time (state.t_sim); omit it: as fast as the limits allow",
+        },
+        "v_end": {
+            "type": "vector",
+            "len": 2,
+            "min": -BASE_SPEED,
+            "max": BASE_SPEED,
+            "max_norm": BASE_SPEED,
+            "unit": "m/s",
+            "default": None,
+            "optional": True,
+            "doc": "velocity at arrival (your frame; omit it: [0, 0], at rest); after arriving the robot moves "
+            "on at it until the next move",
+        },
     },
     returns="the robot's base target in the world frame (Rig.set_base_target(x, y, theta, t, v_end)): a time-optimal "
     "bang-bang reference (timed or moving arrival) or the PlanarBase setpoint generator straight to the pose (at "
@@ -143,9 +173,15 @@ MOVE = SkillContract(
     replaces="a new move replaces the robot's move under way at the boundary: the new plan starts from the setpoint "
     "generator's current state (no jump in velocity)",
     notes={
-        "limits": {"speed_m_s": BASE_SPEED, "accel_m_s2": BASE_ACCEL, "braking_m_s2": BASE_ACCEL,
-                   "jerk_m_s3": 150.0, "yaw_rate_rad_s": YAW_RATE, "yaw_accel_rad_s2": 50.0,
-                   "source": "bodies/ssl_robot/body.toml [limits.base] (TIGERs 2026 ETDP 3.2; Sumatra [config])"},
+        "limits": {
+            "speed_m_s": BASE_SPEED,
+            "accel_m_s2": BASE_ACCEL,
+            "braking_m_s2": BASE_ACCEL,
+            "jerk_m_s3": 150.0,
+            "yaw_rate_rad_s": YAW_RATE,
+            "yaw_accel_rad_s2": 50.0,
+            "source": "bodies/ssl_robot/body.toml [limits.base] (TIGERs 2026 ETDP 3.2; Sumatra [config])",
+        },
         "control_authority": "reads its own robot's pose and velocity only; no ball, no other robot, no walls, no "
         "obstacle avoidance; re-plans every control step from the measured state",
         "feedback": "reply: status ok | late | clipped, eta (game time of the planned arrival), target (your frame, "
@@ -160,20 +196,34 @@ KICK = SkillContract(
     name="kick",
     call="kick(speed, mode='flat', armed_for=0)",
     args={
-        "speed": {"type": "number", "min": 0.0, "max": FLAT_MAX, "unit": "m/s",
-                  "doc": f"ball speed relative to the robot: flat = horizontal (<= {FLAT_MAX:g}), chip = 3-D at "
-                         f"{CHIP_ANGLE_DEG:g} deg (<= {CHIP_MAX:g}); 0 cancels an armed kick"},
+        "speed": {
+            "type": "number",
+            "min": 0.0,
+            "max": FLAT_MAX,
+            "unit": "m/s",
+            "doc": f"ball speed relative to the robot: flat = horizontal (<= {FLAT_MAX:g}), chip = 3-D at "
+            f"{CHIP_ANGLE_DEG:g} deg (<= {CHIP_MAX:g}); 0 cancels an armed kick",
+        },
         "mode": {"type": "enum", "values": ["flat", "chip"], "default": "flat", "doc": "flat or chip kick"},
-        "armed_for": {"type": "number", "min": 0.0, "max": ARMED_MAX, "unit": "s", "default": 0.0,
-                      "doc": "0: discharge now (effective only with the ball in the beam); > 0: armed, fires the "
-                             "moment the ball blocks the break beam within this many seconds"},
+        "armed_for": {
+            "type": "number",
+            "min": 0.0,
+            "max": ARMED_MAX,
+            "unit": "s",
+            "default": 0.0,
+            "doc": "0: discharge now (effective only with the ball in the beam); > 0: armed, fires the "
+            "moment the ball blocks the break beam within this many seconds",
+        },
     },
     returns="the kicker's command (Rig.kick(speed, mode, armed_for)): an impulse on the ball when the break beam is "
     "blocked, along the robot's heading",
     measured="the ball's velocity right after the discharge relative to the robot",
     tolerances=(
-        Tolerance("speed_err_rel", 0.09, text="within 3 sigma of the speed scatter (sigma = 3.0 % of the speed, "
-                  "ZJUNlict 2024)"),
+        Tolerance(
+            "speed_err_rel",
+            0.09,
+            text="within 3 sigma of the speed scatter (sigma = 3.0 % of the speed, " "ZJUNlict 2024)",
+        ),
         Tolerance("dir_err_deg", 3.0, text="within 3 sigma of the direction scatter (sigma = 1 deg, ESTIMATE)"),
     ),
     must_be_zero=("refused",),
@@ -181,10 +231,16 @@ KICK = SkillContract(
     "full charge and uses 25 % x (v / v_max)^2; full in 2 s, refilled 0.5 s after a maximum kick)",
     replaces="a new kick replaces an armed or pending one",
     notes={
-        "limits": {"flat_speed_max_m_s": FLAT_MAX, "chip_speed_max_m_s": CHIP_MAX, "chip_angle_deg": CHIP_ANGLE_DEG,
-                   "speed_sigma_rel": 0.03, "direction_sigma_deg": 1.0, "charge_full_s": 2.0,
-                   "recharge_after_max_s": 0.5,
-                   "source": "bodies/ssl_robot/body.toml [limits.kicker] (TIGERs 2020 ETDP; ZJUNlict 2024 TDP)"},
+        "limits": {
+            "flat_speed_max_m_s": FLAT_MAX,
+            "chip_speed_max_m_s": CHIP_MAX,
+            "chip_angle_deg": CHIP_ANGLE_DEG,
+            "speed_sigma_rel": 0.03,
+            "direction_sigma_deg": 1.0,
+            "charge_full_s": 2.0,
+            "recharge_after_max_s": 0.5,
+            "source": "bodies/ssl_robot/body.toml [limits.kicker] (TIGERs 2020 ETDP; ZJUNlict 2024 TDP)",
+        },
         "control_authority": "reads its own break beam and capacitor only; fires along the robot's heading; no "
         "aiming, no ball prediction",
         "feedback": "reply: status ok | clipped | kicker_not_ready (wait_s) | disarmed; events kicked (t, mode, "
@@ -200,8 +256,15 @@ KICK = SkillContract(
 DRIBBLE = SkillContract(
     name="dribble",
     call="dribble(rpm)",
-    args={"rpm": {"type": "number", "min": 0.0, "max": RPM_MAX, "unit": "rpm",
-                  "doc": "the dribbling bar's speed setpoint (backspin on the ball); 0 = off"}},
+    args={
+        "rpm": {
+            "type": "number",
+            "min": 0.0,
+            "max": RPM_MAX,
+            "unit": "rpm",
+            "doc": "the dribbling bar's speed setpoint (backspin on the ball); 0 = off",
+        }
+    },
     returns="the bar motor's speed setpoint (Rig.dribble(rpm))",
     measured="the bar's speed (state.robots[N].dribbler_rpm) after the motor's spin-up (about 0.04 s to 17000 rpm "
     "unloaded; a held ball slows it: the loop is saturated at the motor's torque)",
@@ -210,11 +273,15 @@ DRIBBLE = SkillContract(
     feasible="every setpoint in range (17000 rpm is the motor's rated speed, gear 1:1)",
     replaces="a new speed replaces the previous one",
     notes={
-        "limits": {"speed_max_rpm": RPM_MAX, "torque_max_nm": 0.031, "spinup_s": 0.04,
-                   "with_ball": "the grip lets go at 1.9 m/s backwards, 2.3 m/s sideways, 9.1 rad/s turning (the "
-                   "same test loses the ball at 2.3, 2.6, 9.3 like ZJUNlict's v2023 robot); receives balls up to "
-                   "about 5 m/s; a push of about 0.75 N takes the held ball",
-                   "source": "bodies/ssl_robot/body.toml [limits.dribbler], [dribbler_assist] and README"},
+        "limits": {
+            "speed_max_rpm": RPM_MAX,
+            "torque_max_nm": 0.031,
+            "spinup_s": 0.04,
+            "with_ball": "the grip lets go at 1.9 m/s backwards, 2.3 m/s sideways, 9.1 rad/s turning (the "
+            "same test loses the ball at 2.3, 2.6, 9.3 like ZJUNlict's v2023 robot); receives balls up to "
+            "about 5 m/s; a push of about 0.75 N takes the held ball",
+            "source": "bodies/ssl_robot/body.toml [limits.dribbler], [dribbler_assist] and README",
+        },
         "control_authority": "the bar's speed loop reads its own bar speed only; receiving, dribbling and turning "
         "with the ball are move + dribble, composed by the player",
         "feedback": "reply: status ok | clipped; state.robots[N]: dribbler_rpm, dribbler_target_rpm, ball_in_beam",
@@ -228,8 +295,13 @@ CONTRACTS = {"move": MOVE, "kick": KICK, "dribble": DRIBBLE}
 # ------------------------------------------------------------------------------------- the robot handler (no skill)
 SUBSTITUTE = {
     "call": "substitute(to)",
-    "args": {"to": {"type": "enum", "values": ["off", "on"],
-                    "doc": "off: take the robot off the field; on: put an off-field robot back on"}},
+    "args": {
+        "to": {
+            "type": "enum",
+            "values": ["off", "on"],
+            "doc": "off: take the robot off the field; on: put an off-field robot back on",
+        }
+    },
     "rules": "rulebook §5.5.1, §9.2, deviation S11. OFF: while your team has more robots on the field than it is "
     "allowed (within 10 s after a yellow or red card) any of your robots may be named and is taken off at the next "
     "control step; otherwise only a robot in your substitution area (at least partly in the field margin within 1 m "
@@ -243,9 +315,14 @@ SUBSTITUTE = {
 
 BATCH = {
     "call": "batch(commands)",
-    "args": {"commands": {"type": "list", "max_items": BATCH_MAX,
-                          "doc": "up to 5 commands (move / kick / dribble / substitute), each with its own entity; "
-                                 "every robot at most once per skill"}},
+    "args": {
+        "commands": {
+            "type": "list",
+            "max_items": BATCH_MAX,
+            "doc": "up to 5 commands (move / kick / dribble / substitute), each with its own entity; "
+            "every robot at most once per skill",
+        }
+    },
     "rules": "every command is checked as if sent alone; one bad command refuses the whole batch (HTTP 400 / 409); "
     "all take effect at the same boundary; the reply lists each command's status in order",
 }
@@ -257,7 +334,8 @@ def describe() -> dict:
     out["substitute"] = dict(SUBSTITUTE)
     out["batch"] = dict(BATCH)
     out["entity"] = "the robot's number as a string, '0'-'4' (0 = keeper); one act per robot in flight"
-    out["frame"] = ("your team's frame (you attack +x); the images are world-frame: team (x, y) = attack_sign (x, y) "
-                    "world")
+    out["frame"] = (
+        "your team's frame (you attack +x); the images are world-frame: team (x, y) = attack_sign (x, y) " "world"
+    )
     out["time"] = "a command takes effect at the next 10 ms control step boundary; t is game time (state.t_sim)"
     return out

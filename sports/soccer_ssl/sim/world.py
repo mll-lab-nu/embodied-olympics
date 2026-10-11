@@ -49,7 +49,7 @@ VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4
 # own robot events a player may see (bodies/ssl_robot Rig events) and the fields of each (the rest is truth: the
 # kick's real speed and direction error, the ball's velocity)
 OWN_EVENT_FIELDS = {
-    "kicked": ("t", "mode", "speed_cmd", "ball"),
+    "kicked": ("t", "mode", "speed_cmd", "ball"),  # ball: whether the ball blocked the beam (own sensor)
     "kick_expired": ("t", "mode"),
     "kicker_not_ready": ("t", "wait_s", "charge"),
     "kick_clipped": ("t", "mode", "speed"),
@@ -156,9 +156,9 @@ class _Base:
         else:
             b = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, hget(handles, "body", hget(handles, "name")))
             j = int(model.body_jntadr[b])
-            assert j >= 0 and model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE, (
-                "robot base: no base_joints, no free joint"
-            )
+            assert (
+                j >= 0 and model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE
+            ), "robot base: no base_joints, no free joint"
             self.qa, self.va = int(model.jnt_qposadr[j]), int(model.jnt_dofadr[j])
             self.kind = "free"
 
@@ -620,8 +620,13 @@ class World:
         if tg:
             tx, ty, tyaw = to_team(s, tg["x"], tg["y"], tg["yaw"])
             ve = vec_to_team(s, *tg["v_end"]) if tg.get("v_end") is not None else (0.0, 0.0)
-            out["target"] = dict(x=round(tx, 4), y=round(ty, 4), theta=round(tyaw, 4), t=tg.get("t"),
-                                 v_end=[round(float(ve[0]), 4), round(float(ve[1]), 4)])
+            out["target"] = dict(
+                x=round(tx, 4),
+                y=round(ty, 4),
+                theta=round(tyaw, 4),
+                t=tg.get("t"),
+                v_end=[round(float(ve[0]), 4), round(float(ve[1]), 4)],
+            )
         if st.get("eta") is not None:
             out["eta"] = st["eta"]
         return out
@@ -640,7 +645,10 @@ class World:
             name = e.get("event")
             if name not in OWN_EVENT_FIELDS:
                 return None
-            return dict(kind=name, robot=num, **{k: e[k] for k in OWN_EVENT_FIELDS[name] if k in e})
+            out = dict(kind=name, robot=num, **{k: e[k] for k in OWN_EVENT_FIELDS[name] if k in e})
+            if "ball" in out:
+                out["ball_in_beam"] = out.pop("ball")
+            return out
         return None
 
     def truth_view(self, team) -> dict:
