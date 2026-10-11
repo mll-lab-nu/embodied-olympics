@@ -83,7 +83,7 @@ def make_server(service, seats, hosts, port=8000):
                 traceback.print_exc()
                 service.failure(ep, exc)
                 code, out = 500, {"error": "technical failure"}         # the details stay in the logs (G9)
-            self.send(code, out)
+            self.send(code, service.public(out) if hasattr(service, "public") else out)   # no hidden seed
 
         def do_GET(self):
             self.dispatch(False)

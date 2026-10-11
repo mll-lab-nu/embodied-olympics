@@ -19,7 +19,7 @@ python3 "$root/ci_checks/check-skilleval.py" || rc=1               # two modes: 
 # v0.2 framework (docs/framework_zh.md §9): core purity, sport isolation, one part per PR (needs RO_PR_BASE), no host
 # paths or secrets in the v0.2 parts, shared metering copies + the generator's check mode (tools/generate.py check:
 # tasks/ is what it writes) + the players list
-for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared; do
+for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared check-hidden-seeds; do
   bash "$root/ci_checks/$c.sh" || rc=1
 done
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as scripts/task_conventions.py writes them; also a

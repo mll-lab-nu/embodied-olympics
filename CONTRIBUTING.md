@@ -30,7 +30,9 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
 2. **The model has real decisions**: the result is not decided by a low-level controller alone.
 3. **Playable from the cameras only**.
 4. **An official rulebook**, and a referee can judge by it.
-5. **A reference player wins, and the duel is fair**.
+5. **A reference player wins, and the duel is fair**: against a scripted opponent, the reference with truth
+   perception wins the lowest level and camera-only play can win (the camera reference, or a model in step 5); the
+   camera reference plays every format end to end (docs/screening/README.md, "Reference check").
 
 The PR also states **what the sport adds**: a new physics type, a capability that is covered too little, or which
 exhibition sport it replaces (docs/capabilities_zh.md §7).
@@ -55,7 +57,8 @@ matrix (JSON) the site uses.
      `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
      `[modes]` (`low` is required), `[timing]`, `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
-     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`.
+     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
+     `[score]`, the continuous score (below, "Freeze a sport").
    - **world + referee** (`plugin.py`, a `MatchBase` subclass): `step()` (realtime), `state_digest()`, `phase()`,
      `scores()`, `tiebreaks()`, `to_move()` (turn). Random numbers only from `core.rng.stream(cfg, name)`; the
      referee judges physical events and never edits the physics to produce a result.
@@ -65,7 +68,9 @@ matrix (JSON) the site uses.
    - **observation**: `observe(seat, query)` (own body + referee information, nothing else) and `cameras(seat, query)`
      (camera definitions; the task's renderer draws them from `Sport.scene(cfg)` and `render_state()`).
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
-     simulator, and wins the default configuration. It is also the task's oracle (`solution/`).
+     simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
+     scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
+     perception for the opponent calibration (docs/screening/README.md, "Reference check").
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
@@ -83,8 +88,11 @@ matrix (JSON) the site uses.
    orders: the first-mover and the seat advantage with their 95% confidence intervals; it fails only if an interval
    lies entirely beyond ±5 percentage points; an interval wider than ±5 pp (too few matches) also fails for a turn-based
    sport and only warns for a realtime one; N is
-   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
-   every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass. A slow sport may raise the time
+   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (nop on
+   every seat = success 0; reference on every seat = success 1 in a duel and a solo format, a valid match to its end
+   against a scripted opponent or in a one-side format with levels; `--harbor` runs it through Harbor) and, for those
+   formats, the reference check (truth reference >= 20 seeds per level, camera-only evidence, camera playability
+   reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
    (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
@@ -93,6 +101,64 @@ matrix (JSON) the site uses.
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.
+
+### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
+
+Step ⑥ of the construction process (docs/construction_zh.md, "冻结"): before the official matches of a season, the sport
+owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 explains the design).
+
+1. **Declare the continuous score** in `sport.toml [score]`. **One principle for every sport**: one number per side,
+   **higher is better, in the same direction as winning**, and a **fixed `forfeit` value** (the worst value the
+   definition allows) for a side that forfeits (no_show, abandoned, clock, review time) or retires, so that nobody keeps
+   a good number by walking away. Within it the owner picks one of four kinds:
+   ```toml
+   [score]
+   name = "point_share"                  # an id: [a-z][a-z0-9_]*
+   text = "points won / points played"   # the definition in one sentence (README, site)
+   from = "share"                        # share | margin | own (from Match.scores()) | hook (Match.continuous_score())
+   forfeit = 0.0                         # the fixed value of a side that forfeits: the worst one
+   range = [0, 1]                        # optional; the generic tests check the values against it
+   ```
+   `share` = own score / every side's score (0.5 if nothing was scored), `margin` = own score minus the best other
+   score, `own` = own score; for anything else implement `Match.continuous_score() -> {side: number}` and declare
+   `from = "hook"` (`sports/hello` is the example: the mean points per ball). Suggested choices:
+
+   | sport | what `scores()` counts | suggested `[score]` |
+   |---|---|---|
+   | table tennis | points of the game (single: with `opponent`) | `share` (point share), `forfeit = 0`, `range = [0, 1]` |
+   | badminton | points | `share` |
+   | tennis | points | `share` (a `hook` on points if `scores()` counts games or sets) |
+   | soccer | goals | `margin` (goal difference), a fixed `forfeit` floor (e.g. the rulebook's 0:3 forfeit score, -3) |
+   | darts | **legs** | `hook`: the mean score per dart, `forfeit = 0` |
+   | air hockey, foosball, fencing, curling | points / goals | `share` or `margin` |
+   | billiards | **balls left (lower is better)** | `hook` (e.g. the share of own balls pocketed); never `share` |
+   | archery, basketball | total score / makes (single) | `own` (or a `hook` per arrow / per shot) |
+   | golf putting, disc golf, bowling, baseball single, drone, racing | strokes and the like, not always higher-is-better | a `hook` that makes higher better (e.g. minus the strokes) |
+
+   `tools/check` stage 1 checks the declaration (a sport with hidden seeds must have one); the generic test
+   `continuous_score` checks the values (finite, within `range`, never below `forfeit`; a no-show gets `forfeit`).
+2. **Generate the hidden seed set.** The set is partitioned by **format x level**: one cell per level of a single format
+   with levels (`match/L1`, `match/L2`, ...) and one per other format (`duel`, `team`, ...), each with its own seeds.
+   - **Where the private file lives**: only on the official run host, **host-1**, in a restricted directory, e.g.
+     `/data/user/secrets/seeds/` (directory mode 0700, files 0600; set `RO_SEEDS_DIR` to it). **The user holds it and
+     keeps the backup**; it never goes into the repository, a job directory, a chat or an e-mail. Without it no official
+     match can be run, and the registration cannot be changed without a new sport revision.
+   - **Who generates it**: on host-1, `RO_SEEDS_DIR=/data/user/secrets/seeds python3 tools/seeds.py new <sport>
+     --count N` (N seeds per cell, e.g. 20; `--counts match/L3=40` for single cells; `--from FILE` keeps seeds
+     generated earlier, `{"<format>": [seeds] | {"<level>": [seeds]}}`, with fresh salts). A collaborator who owns a
+     sport asks the user to run it (or runs it there) and commits only what it writes into the repository:
+     `sports/<sport>/seed_commitments.json` and `sport.toml [official.hidden_seeds]` (`sha256`, `counts`).
+     `python3 tools/seeds.py check <sport>` checks the three agree.
+   - **Collaborators develop with the public seeds** (`[official] seeds`): they never need the private set. Official
+     matches are run on host-1 with `--seed hidden:I` (the run scripts resolve it in the match's cell:
+     `tools/seeds.py resolve`); `scripts/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell.
+   - **Nothing shows a hidden seed**: the sim gets it through its environment only; the episode, `final.json`,
+     `replay_check.json`, the broadcast log, `reward.json` (`seed = -1`) and the players' replies carry the commitment
+     and the index (`hidden_seed_index`), never the seed or its salt. An offline replay of such an episode works only
+     on the host with the private set (`RO_SEED`, `RO_SEED_SALT` from `tools/seeds.py resolve`).
+3. **Regenerate and check**: `python3 tools/generate.py <sport>` (the verifier's `contract.json` gets the commitments),
+   `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash ci_checks/check-hidden-seeds.sh`. From now on only the
+   hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
 
 ## 如何给一项运动加两档（Add the two modes to a sport）
 
