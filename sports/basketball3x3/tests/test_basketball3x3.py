@@ -302,11 +302,25 @@ def test_exploit_toolkit_is_the_manifest():
             imps,
         )
     tb = _mod(HERE / "toolkit_build.py", "bb3_tkb")
-    assert (HERE / "seat" / "g1_robot_only.xml").read_text() == tb.robot_only_xml()
+    text, meshes = tb.robot_only_xml()
+    assert (HERE / "seat" / "g1_robot_only.xml").read_text() == text
+    assert sorted(f.name for f in (HERE / "seat" / "meshes").iterdir()) == sorted(f.name for f in meshes)
+    assert all((HERE / "seat" / "meshes" / f.name).read_bytes() == f.read_bytes() for f in meshes)
+    lic = HERE / "seat" / "LICENSES"
+    assert (lic / "LICENSE.unitree_g1").read_bytes() == (tb.ROOT / "bodies" / "unitree_g1" / "LICENSE").read_bytes()
+    for f in ("LICENSE.FALCON", "NOTICE.FALCON.md"):
+        assert (lic / f).read_bytes() == (HERE / "seat" / "lib" / f).read_bytes(), f
     sys.path.insert(0, str(HERE / "seat" / "lib"))
     from g1_practice import Practice
 
     w = W.World(mode="solo")
+    # the same self-collision pairs as the match's robot (the geoms' names without the robot's prefix)
+    pairs = lambda m, pre: sorted(
+        (m.geom(int(m.pair_geom1[i])).name.removeprefix(pre), m.geom(int(m.pair_geom2[i])).name.removeprefix(pre))
+        for i in range(m.npair)
+        if m.pair(i).name.startswith(pre + "selfcol")
+    )
+    assert pairs(w.m, "A1_") == pairs(Practice().m, "") != []
     w.place("A1", 0.0, 0.0, 0.0)
     w.hand_ball("A1")
     P = Practice()
@@ -374,6 +388,39 @@ def test_exploit_skill_runs_isolated():
                     raise AssertionError(f"{name}: no SkillError")
                 except SkillError as e:
                     assert e.kind == kind, (name, e)
+
+
+def test_exploit_robots_are_solid():
+    # two robots walking into each other touch and do not pass through (low-2 filtered every robot x robot body pair)
+    m = SPORT.build(TEAM)
+    w = m.w
+    w.place("A2", 0.0, 2.0, 0.0)
+    w.place("B2", 0.9, 2.0, math.pi)
+    w.command("A2", {"type": "walk", "v": [0.6, 0.0, 0.0]})
+    touched = False
+    for _ in range(150):
+        if m.phase().state != "playing":
+            break
+        m.step()
+        touched = touched or any({a, b} == {"A2", "B2"} for _, a, b in w.contacts)
+    gap = w.xy(w.idx["B2"])[0] - w.xy(w.idx["A2"])[0]
+    assert touched and gap > 0.2, (touched, gap)
+    # an arm driven across the chest stops at the torso: the self-collision pairs, the hand's box included
+    m = SPORT.build(TEAM)
+    w = m.w
+    pairs = [(w.m.geom(int(w.m.pair_geom1[i])).name, w.m.geom(int(w.m.pair_geom2[i])).name) for i in range(w.m.npair)]
+    assert any("A2_right_hand" in p and "A2_torso_link_sc0" in p for p in pairs)
+    arb = w.arbs[w.idx["A2"]]
+    names = [arb.JOINTS[j] for j in arb.GROUPS["arms"]]
+    goal = arb.q_b[arb.GROUPS["arms"]].copy()
+    for j, v in (("right_shoulder_roll_joint", 1.2), ("right_shoulder_pitch_joint", -0.3), ("right_elbow_joint", 0.0)):
+        goal[names.index(j)] = v
+    rows = _arms_rows(w, "A2", goal)
+    r = w.command("A2", {"type": "plan", "groups": ["arms"], "q": rows + [rows[-1]] * 50, "kp": 120, "kd": 3})
+    assert not r.get("refused"), r
+    _run(m, len(rows) // 2 + 30)
+    sc = w.rigs[w.idx["A2"]].self_collisions()
+    assert sc["events"] > 0 and sc["max_depth_m"] < 0.01, sc
 
 
 # ------------------------------------------------------------------------------------------------ B9

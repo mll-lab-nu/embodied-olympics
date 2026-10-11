@@ -12,16 +12,27 @@ pilots/g1_modes/export_model.py from body.robot_only_xml(fixed_base=False)). It 
     tau_g = K.bias()                     # gravity + Coriolis torques at the joints (qfrc_bias), for feed-forward
     q_new, err = K.solve([{"site": "left_foot", "pos": p_l, "R": R_l}, {"site": "right_foot", "pos": p_r, "R": R_r}],
                          base_pos, base_quat, q0, joints=K.groups["legs"])  # damped least squares, base held fixed
+    K.min_self_distance()                # the closest self-collision pair (m, < 0: penetrating) at the last pose
 
-Why our own numpy IK and not mink / pinocchio / ikpy: the simulator image already has mujoco and numpy and nothing
-else; mink needs a QP solver stack (qpsolvers + daqp / osqp), pinocchio a large compiled package and a URDF that would
-have to match the MJCF; a damped-least-squares solver on MuJoCo's own Jacobians is ~60 lines, uses exactly the
-simulated model, and is bit-for-bit reproducible. The same algorithm runs inside the platform's kick skill (kick.py),
-so the low-level player gets the same quality of IK as the high-level skill, not a better one.
+Self-collision (bodies/selfcollision.py, real limits B0): a robot model from the library carries its self-collision
+pairs (MuJoCo <pair>s named <prefix>selfcol_<i>: arm x body, left x right arm, tool x body). When the model has them,
+solve() keeps every pair the solved joints move at least `self_min_dist` apart (default 2 cm): each iteration, the
+pairs closer than `self_act_dist` (5 cm) give a distance row J_d = n . (J(p2) - J(p1)) (closest points and the
+separating normal from mj_geomDistance, oriented from the first geom's side to the second's; point Jacobians from
+mj_jac), and the step is corrected by the smallest change that keeps every such row at or above the minimum (an
+active-set projection, damped, a few passes); then a line search on the true distances (halving the step) refuses
+any step that brings a pair closer than self_min_dist / 4, so a long step cannot tunnel through a thin link. The
+target is reached only as far as the body allows: a target behind the body leaves a position error instead of an
+arm through the chest. `avoid_self_collision=False` gives the plain solver (bit-identical to before). Deterministic.
 """
 from __future__ import annotations
 
 import numpy as np
+
+DIST_CUT = 0.1   # mj_geomDistance's distmax for the self-collision pairs. MuJoCo 3.3's mesh distance depends on it:
+                 # with distmax <= 0.05 it misses a few deep intersections (returns distmax), with distmax >= 0.2 it
+                 # returns 0.0 for some pairs centimetres apart; at 0.1 neither happened on 31,040 G1 / H1-2 pair
+                 # distances at random arm poses. A reading <= 0 is an intersection (deep hulls read 0.0).
 
 LAYOUTS = {   # legs (left 6, right 6), waist / torso, left arm, right arm: the order of bodies/control/arbiter.py
     "unitree_g1": (("hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"),
@@ -67,6 +78,9 @@ class Kinematics:
         self.fq, self.fv = int(m.jnt_qposadr[fj]), int(m.jnt_dofadr[fj])
         self.prefix = prefix
         self.mass = float(m.body_subtreemass[self.base])
+        tag = prefix + "selfcol_"                  # the library's self-collision pairs (bodies/selfcollision.py)
+        self.pairs = [(int(m.pair_geom1[i]), int(m.pair_geom2[i])) for i in range(m.npair)
+                      if (mj.mj_id2name(m, mj.mjtObj.mjOBJ_PAIR, i) or "").startswith(tag)]
 
     # ------------------------------------------------------------------ state
     def set_state(self, base_pos, base_quat, q, base_linvel=None, base_angvel=None, dq=None):
@@ -130,11 +144,14 @@ class Kinematics:
 
     # ------------------------------------------------------------------ inverse kinematics
     def solve(self, targets, base_pos, base_quat, q0, joints=None, iters=10, damping=1e-3, max_step=0.15,
-              lo=None, hi=None):
+              lo=None, hi=None, avoid_self_collision=None, self_min_dist=0.02, self_act_dist=0.05):
         """Damped-least-squares IK with the base held at (base_pos, base_quat). targets: dicts {site, pos, R (3x3 or
         None: position only), rot_w (1.0)}. Each target moves only the joints of its own chain among `joints`
         (columns where its Jacobian is non-zero), with its step scaled to at most max_step rad per iteration;
-        joints stay within [lo, hi] (default the model's ranges). Returns (q, position errors per target)."""
+        joints stay within [lo, hi] (default the model's ranges). avoid_self_collision (default: on when the model
+        has self-collision pairs): every pair stays >= self_min_dist apart (see the module docstring); a pair already
+        closer at q0 is pushed apart. Returns (q, position errors per target; with the avoidance, measured at the
+        returned q)."""
         mj, m, d = self.mj, self.m, self.d
         joints = np.arange(self.nj) if joints is None else np.asarray(joints)
         lo = self.lo if lo is None else np.asarray(lo, float)
@@ -144,6 +161,8 @@ class Kinematics:
         d.qpos[self.fq + 3:self.fq + 7] = base_quat
         jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
         errs = [0.0] * len(targets)
+        avoid = bool(self.pairs) if avoid_self_collision is None else bool(avoid_self_collision and self.pairs)
+        moving = self._moving_pairs(joints) if avoid else []
         for _ in range(iters):
             d.qpos[self.qadr] = q
             mj.mj_kinematics(m, d)
@@ -170,8 +189,138 @@ class Kinematics:
                     dq *= max_step / n
                 dq_all[joints[chain]] += dq
                 errs[k] = float(np.linalg.norm(ep))
+            if avoid:                              # the step kept apart (linearised), then checked on the geometry
+                dq_all[joints] = self._keep_apart(dq_all[joints], joints, self_min_dist, self_act_dist, damping,
+                                                  max_step)
+                q = self._line_search(q, dq_all, lo, hi, moving, self_min_dist)
+                continue
             q = np.clip(q + dq_all, lo, hi)
+        if avoid:                                  # the errors at the returned pose
+            d.qpos[self.qadr] = q
+            mj.mj_kinematics(m, d)
+            errs = [float(np.linalg.norm(np.asarray(t["pos"], float) - d.site_xpos[self._sid(t["site"])]))
+                    for t in targets]
         return q, errs
+
+    # ------------------------------------------------------------------ self-collision
+    def _pair_rows(self, joints, act):
+        """(rows J_d over `joints`, distances) of the self-collision pairs closer than act at the current pose."""
+        mj, m, d = self.mj, self.m, self.d
+        ft = np.zeros(6)
+        jp1, jp2 = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+        cols = self.vadr[joints]
+        rows, dists = [], []
+        for g1, g2 in self.pairs:
+            dist = mj.mj_geomDistance(m, d, g1, g2, DIST_CUT, ft)
+            if dist >= act:
+                continue
+            p1, p2 = ft[:3].copy(), ft[3:].copy()
+            c = d.geom_xpos[g2] - d.geom_xpos[g1]     # geom origins: inside each shape (a mesh is centred on its mass)
+            gap = p2 - p1
+            if dist > 1e-6 and float(np.linalg.norm(gap)) > 1e-9:
+                # MuJoCo 3.3 may give a mesh pair's fromto in the other geom order: of two disjoint convex shapes the
+                # separating direction always points from the first's interior towards the second's
+                if gap @ c < 0:
+                    p1, p2, gap = p2, p1, -gap
+                n = gap / float(np.linalg.norm(gap))
+            else:                                   # touching or intersecting: push the origins apart
+                if float(np.linalg.norm(c)) < 1e-9:
+                    continue
+                n = c / float(np.linalg.norm(c))
+                mid = 0.5 * (p1 + p2) if float(np.linalg.norm(gap)) > 0 else 0.5 * (d.geom_xpos[g1] + d.geom_xpos[g2])
+                p1 = p2 = mid
+            b1, b2 = int(m.geom_bodyid[g1]), int(m.geom_bodyid[g2])
+            mj.mj_jac(m, d, jp1, None, p1, b1)
+            mj.mj_jac(m, d, jp2, None, p2, b2)
+            row = n @ (jp2[:, cols] - jp1[:, cols])
+            if np.abs(row).max() < 1e-9:            # neither geom moves with these joints
+                continue
+            rows.append(row)
+            dists.append(dist)
+        return np.array(rows), np.array(dists)
+
+    def _moving_pairs(self, joints):
+        """the pairs with a geom moved by `joints` (one geom's body below a solved joint, the other's not, or both on
+        different chains)"""
+        m = self.m
+        jb = {int(m.jnt_bodyid[j]) for j in range(m.njnt) if m.jnt_dofadr[j] in set(self.vadr[joints].tolist())}
+
+        def movers(b):
+            out = set()
+            while b > 0:
+                if b in jb:
+                    out.add(b)
+                b = int(m.body_parentid[b])
+            return out
+        return [(g1, g2) for g1, g2 in self.pairs
+                if movers(int(m.geom_bodyid[g1])) != movers(int(m.geom_bodyid[g2]))]
+
+    def _min_dist(self, pairs, cut):
+        mj, m, d = self.mj, self.m, self.d
+        best = cut
+        for g1, g2 in pairs:
+            best = min(best, mj.mj_geomDistance(m, d, g1, g2, DIST_CUT, None))
+        return best
+
+    def _line_search(self, q, dq, lo, hi, pairs, dmin, halvings=5):
+        """q + s dq for the largest s in 1, 1/2, ... that brings no pair closer than a quarter of dmin (or, already
+        closer, no closer than it is): the linearised step can tunnel through a thin link, and MuJoCo's distance of
+        two intersecting hulls can read 0; else q unchanged. (The margin up to dmin is the projection's job.)"""
+        mj, m, d = self.mj, self.m, self.d
+        d.qpos[self.qadr] = q
+        mj.mj_kinematics(m, d)
+        floor = min(0.25 * dmin, self._min_dist(pairs, dmin)) - 1e-4
+        s = 1.0
+        for _ in range(halvings + 1):
+            qt = np.clip(q + s * dq, lo, hi)
+            d.qpos[self.qadr] = qt
+            mj.mj_kinematics(m, d)
+            if self._min_dist(pairs, dmin) >= floor:
+                mj.mj_comPos(m, d)
+                return qt
+            s *= 0.5
+        d.qpos[self.qadr] = q
+        mj.mj_kinematics(m, d)
+        mj.mj_comPos(m, d)
+        return q
+
+    def _keep_apart(self, dq, joints, dmin, act, damping, max_step, passes=4):
+        """The smallest change of the step dq that keeps every close pair's linearised distance >= dmin."""
+        A, dist = self._pair_rows(joints, act)
+        if not len(A):
+            return dq
+        b = dmin - dist                             # J_d dq >= dmin - dist
+        dq = dq.copy()
+        for _ in range(passes):
+            viol = A @ dq < b - 1e-6
+            if not viol.any():
+                break
+            Av = A[viol]
+            dq += Av.T @ np.linalg.solve(Av @ Av.T + damping * np.eye(len(Av)), b[viol] - Av @ dq)
+        n = np.abs(dq).max()
+        if n > max_step:
+            dq *= max_step / n
+        return dq
+
+    def min_self_distance(self, q=None, base_pos=None, base_quat=None):
+        """(distance, (geom1, geom2)) of the closest self-collision pair (m; <= 0: intersecting, MuJoCo reads two
+        deeply intersecting hulls as 0) at the set state, or
+        at joints q (and base) if given. (inf, None) without pairs."""
+        mj, m, d = self.mj, self.m, self.d
+        if q is not None:
+            if base_pos is not None:
+                d.qpos[self.fq:self.fq + 3] = base_pos
+            if base_quat is not None:
+                d.qpos[self.fq + 3:self.fq + 7] = base_quat
+            d.qpos[self.qadr] = q
+            mj.mj_kinematics(m, d)
+        best = (float("inf"), None)
+        for g1, g2 in self.pairs:
+            x = mj.mj_geomDistance(m, d, g1, g2, DIST_CUT, None)
+            if x < best[0]:
+                gn = lambda g: mj.mj_id2name(m, mj.mjtObj.mjOBJ_GEOM, g)
+                best = (float(x), (gn(g1), gn(g2)))
+        return best
 
 
 G1Kinematics = Kinematics                      # the pilot's name

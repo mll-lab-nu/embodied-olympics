@@ -8,9 +8,15 @@ the joint interface with the real limits and a public toolkit, and develops the 
 
 ## The robot and its control (B0: the real limits)
 
-* **Robot**: `bodies/unitree_g1` (g1-2, 29 DOF, 33.3 kg) mounted by the library (`B.mount`), no attachment. Robot k's
-  collision geoms get contact bit k on the compiled model (`world.contact_bits`: robots touch each other, the floor and
-  the ball; the library's convention keeps robots apart).
+* **Robot**: `bodies/unitree_g1` (g1-4, 29 DOF, 33.3 kg) mounted by the library (`B.mount`), no attachment. Robot k's
+  collision geoms get contact bit k on the compiled model, and its bodies the matching `body_contype` /
+  `body_conaffinity` (MuJoCo's broad phase filters body pairs by them; low-1 and low-2 set only the geoms' bits, so two
+  robots passed through each other: the #58 pre-review's B1) (`world.contact_bits`: robots touch each other, the floor
+  and the ball; the library's convention keeps robots apart). Test E12: two robots walking into each other touch.
+* **Self-collision** (#44, real limits B0): each robot carries the library's self-collision pairs
+  (`bodies/selfcollision.py`, body.toml `[self_collision]`: arm x body, left x right arm, leg x leg, shin x foot), with
+  this sport's hand boxes (`world.self_collision_plan`); recorded per robot (`World.summary()["self_collisions"]`), not
+  penalised. An arm driven across the chest stops at the torso (1.8 mm deep; without the pairs 8.5 cm, pre-review S5).
 * **One limit / servo path**: every robot is driven only through the library's joint-group arbiter
   (`bodies/control/arbiter.py`); every motor torque goes through `bodies/servo.py` `Actuators` (Unitree's motor
   torque-speed curves, the URDF effort). The arbiter refuses plans outside the joint ranges, faster than the speed
@@ -41,10 +47,12 @@ targets and torques, owners of the joint groups, palms, hands), the referee, the
 
 ## The toolkit (`seat/toolkit.toml`, shipped to `/opt/ro`)
 
-`g1_robot_only.xml` (the match's robot alone, mesh-free: `toolkit_build.py`), `g1_spec.json` (the interface's numbers),
-`falcon_policy.py` + weights, `kinematics.py` (the library's IK library, unchanged) and `g1_practice.py`, a practice
-simulator built only from these files: the same commands executed by the same rules; with one robot it reproduces the
-match's robot to 1e-15 (`tests` E9). `Practice.sync(state)` sets it to an observed state (rehearsals).
+`g1_robot_only.xml` (the match's robot alone: `toolkit_build.py`; its collision meshes in `meshes/`, the match's
+self-collision pairs, no visual meshes), `g1_spec.json` (the interface's numbers), `falcon_policy.py` + weights,
+`kinematics.py` (the library's IK library, unchanged: it keeps the arms out of the body when the model has
+self-collision pairs) and `g1_practice.py`, a practice simulator built only from these files: the same commands executed
+by the same rules; with one robot it reproduces the match's robot to 1e-15 (`tests` E9). `Practice.sync(state)` sets it
+to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3-Clause, FALCON's MIT and its notice.
 
 ## The skill: `throw(speed, elevation_deg, azimuth_deg)` (`skill_api.py`)
 
@@ -77,6 +85,8 @@ passes, no dribbles.
 
 ## Known issues
 
+* **Not published yet** (`publish = false`): the sport goes through the screening process (docs/screening/README.md)
+  after the #58 pre-review; the restart rule, an execution scatter, the court scale and a high level are open decisions.
 * **The check ball decides a lot.** Every restart puts the holder on a seeded spot just outside the arc (D5: 2.7-3.0
   m, within 0.6 rad of the top) and the simulation is deterministic: a calibrated throw from there goes in most of the
   time (the reference makes about 80 % of its shots), so the team with the first possession usually wins
@@ -87,5 +97,3 @@ passes, no dribbles.
   the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.
 * **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
   (six seats share them).
-* **tools/golden.py record** does not pass the format's sides (every seat would be its own side, the winner "A1"): the
-  two golden cases were recorded with the same code and the team format's sides in the MatchConfig.

@@ -33,6 +33,7 @@ import numpy as np
 
 import court as C
 from bodies import load_body
+from bodies import selfcollision as SC
 from falcon import FalconArbiter
 
 TEAMS = ("A", "B")
@@ -148,7 +149,8 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
         wb.append(e)
     for k, r in enumerate(robots):
         x = 2.0 + 0.6 * k
-        B.mount(root, f"{r}_", (x, 3.5, 0.0), 0.0, hand=None, lod=lod, accent=TEAM_RGBA[r[0]], head_pitch=HEAD_PITCH)
+        B.mount(root, f"{r}_", (x, 3.5, 0.0), 0.0, hand=None, lod=lod, accent=TEAM_RGBA[r[0]], head_pitch=HEAD_PITCH,
+                self_collision=False)  # the pairs below, once the hands' boxes are on
     bodies = {b.get("name"): b for b in wb.iter("body")}
     for r in robots:
         for side in ("left", "right"):
@@ -170,6 +172,8 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
                 wy, "site", name=f"{r}_{side}_palm", pos=" ".join(map(str, PALM[side])), size="0.01", group="5"
             )
     root.append(ET.fromstring(f"<contact>{C.contact_xml()}</contact>"))
+    for r in robots:  # self-collision (bodies/selfcollision.py, body.toml [self_collision]), the hands' boxes included
+        SC.add_pairs(root, self_collision_plan(root, f"{r}_"))
     root.append(ET.fromstring(f"<equality>{C.equality_xml(robots)}</equality>"))
     act = root.find("actuator")
     root.remove(act)
@@ -177,10 +181,24 @@ def scene_xml(robots=ROBOTS, lod="standard") -> str:
     return ET.tostring(root, encoding="unicode")
 
 
+def self_collision_plan(root, prefix):
+    """The robot's self-collision pairs in an MJCF tree (the library's declaration): its collision geoms and the
+    hands' boxes (contype 0 in the XML, their bits come from contact_bits), arm x body, arm x arm, leg x leg."""
+    hands = (f"{prefix}left_hand", f"{prefix}right_hand")
+    return SC.plan(
+        root,
+        B.decl["self_collision"],
+        prefix=prefix,
+        select=lambda a: SC.is_collision_geom(a) or a.get("name") in hands,
+    )
+
+
 def contact_bits(m, robots=ROBOTS):
     """Robot k's collision geoms (the library's, its hand boxes) get contact bit k: they touch the other robots, the
-    floor and the ball, never their own robot (the library's convention, contype 4 / conaffinity 0, keeps robots apart
-    from each other; basketball needs their contacts). The kick's strike boxes are switched off."""
+    floor and the ball, never their own robot through the bits (its self-collision: the explicit pairs of scene_xml).
+    The library's convention, contype 4 / conaffinity 0, keeps robots apart from each other; basketball needs their
+    contacts. The kick's strike boxes are switched off."""
+    moved = set()
     for k, r in enumerate(robots):
         bit = 1 << k
         root_b = m.body(f"{r}_pelvis").id
@@ -197,6 +215,13 @@ def contact_bits(m, robots=ROBOTS):
             strike = m.geom_contype[g] == 8 and not hand
             m.geom_contype[g] = 0 if strike else bit
             m.geom_conaffinity[g] = 0 if strike else (C.ROBOT_MASK & ~bit) | C.BALL_BIT
+            moved.add(int(m.geom_bodyid[g]))
+    # MuJoCo's broad phase also filters body pairs by body_contype / body_conaffinity, which the compiler set from the
+    # XML's geoms (the library's 4 / 0: robot x robot always filtered out); the robots' bodies follow their new bits
+    for b in moved:
+        gs = m.geom_bodyid == b
+        m.body_contype[b] = int(np.bitwise_or.reduce(m.geom_contype[gs]))
+        m.body_conaffinity[b] = int(np.bitwise_or.reduce(m.geom_conaffinity[gs]))
 
 
 class World:
@@ -654,6 +679,8 @@ class World:
                 p0 = self.ball_pos()
                 mujoco.mj_step(m, d)
                 self.n += 1
+                for rig in self.rigs:  # self-collision contacts (recorded: bodies/selfcollision.py Monitor)
+                    rig.selfcol.update(d)
                 self._basket_test(p0, z0)
                 for c in range(d.ncon):
                     con = d.contact[c]
@@ -949,6 +976,7 @@ class World:
             stops=self.stops,
             stats=self.stats,
             owners={r: self.arbs[i].events[-20:] for i, r in enumerate(self.robots)},
+            self_collisions={r: self.rigs[i].self_collisions() for i, r in enumerate(self.robots)},
         )
 
     def self_state(self, name):

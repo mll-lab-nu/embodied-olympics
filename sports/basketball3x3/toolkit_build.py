@@ -3,9 +3,12 @@ checks that the committed files are what this writes):
 
   seat/g1_robot_only.xml   the match's robot alone: the library's Unitree G1 (bodies/unitree_g1 model.xml through
                            body.robot_only_xml, floating base, no world) with the hands of this sport (the Dex3-1
-                           stand-in's collision box and palm site, world.HAND_* / PALM*), without the mesh geoms (the
-                           visual meshes and the collision meshes of the links: the robot alone touches only the floor,
-                           with its feet's spheres); every joint, inertia, armature and friction of the match's robot
+                           stand-in's collision box and palm site, world.HAND_* / PALM*) and the match's self-collision
+                           pairs (world.self_collision_plan: the hands' boxes included), without the visual meshes;
+                           every joint, inertia, armature, friction and collision geom of the match's robot
+  seat/meshes/             the collision meshes it uses (the library's standard level of detail, unchanged)
+  seat/LICENSES/           the licences of what the seat gets: the G1 model and meshes (MuJoCo Menagerie unitree_g1,
+                           BSD-3-Clause, bodies/unitree_g1/LICENSE) and FALCON (MIT, seat/lib/LICENSE.FALCON + notice)
   seat/lib/g1_spec.json    the numbers of the robot's low-level interface in the match: joint order and groups, joint
                            ranges, the speed limits a plan's rows are checked against, the URDF torque limits, Unitree's
                            motor torque-speed curves, the hold servo's gains, the gain caps of a plan, the plan rules,
@@ -17,6 +20,7 @@ checks that the committed files are what this writes):
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -30,31 +34,45 @@ for p in (str(ROOT), str(HERE)):
 import world as W  # noqa: E402
 
 MODEL = HERE / "seat" / "g1_robot_only.xml"
+MESHES = HERE / "seat" / "meshes"
+LICENSES = HERE / "seat" / "LICENSES"
 SPEC = HERE / "seat" / "lib" / "g1_spec.json"
 
 
-def robot_only_xml() -> str:
+def robot_only_xml() -> tuple[str, list[Path]]:
+    """The model's text and the mesh files it needs (in seat/meshes/)."""
     B = W.B
     root = ET.fromstring(
         B.robot_only_xml(
             hand=None,
             fixed_base=False,
+            self_collision=False,  # the pairs below, once the hands' boxes are on (as in the match)
+            meshdir="meshes",
             header=(
                 " The Unitree G1 of RoboOlympics basketball3x3 (low level) alone: the robot library's model "
                 "(bodies/unitree_g1/model.xml, from MuJoCo Menagerie unitree_g1, BSD-3-Clause) with this sport's hands "
-                "(a massless collision box and a palm site per hand: the Dex3-1 stand-in, sport.toml D18), without the mesh "
-                "geoms. Floating base; no world. Built by sports/basketball3x3/toolkit_build.py. "
+                "(a massless collision box and a palm site per hand: the Dex3-1 stand-in, sport.toml D18) and the "
+                "match's self-collision pairs, without the visual meshes (the collision meshes: meshes/). Floating "
+                "base; no world. Built by sports/basketball3x3/toolkit_build.py. "
             ),
         )
     )
     root.set("model", "g1_basketball3x3_robot_only")
-    asset = root.find("asset")
-    for mesh in list(asset.findall("mesh")):
-        asset.remove(mesh)
+    src = ROOT / "bodies" / "unitree_g1" / B.decl["body"]["meshes"]["standard"]
+    files = {m.get("name"): src / m.get("file") for m in root.find("asset").findall("mesh")}
+    used = set()
     for parent in root.iter():
         for g in list(parent.findall("geom")):
-            if g.get("mesh"):
+            if not g.get("mesh"):
+                continue
+            if g.get("class") == "g1_visual":
                 parent.remove(g)
+            else:
+                used.add(g.get("mesh"))
+    asset = root.find("asset")
+    for mesh in list(asset.findall("mesh")):
+        if mesh.get("name") not in used:
+            asset.remove(mesh)
     bodies = {b.get("name"): b for b in root.iter("body")}
     for side in ("left", "right"):
         wy = bodies[f"{side}_wrist_yaw_link"]
@@ -72,8 +90,9 @@ def robot_only_xml() -> str:
             group="3",
         )
         ET.SubElement(wy, "site", name=f"{side}_palm", pos=" ".join(map(str, W.PALM[side])), size="0.01", group="5")
+    W.SC.add_pairs(root, W.self_collision_plan(root, ""))
     ET.indent(root, space="  ")
-    return ET.tostring(root, encoding="unicode") + "\n"
+    return ET.tostring(root, encoding="unicode") + "\n", sorted(files[n] for n in used)
 
 
 def spec() -> dict:
@@ -171,9 +190,19 @@ def spec() -> dict:
 
 
 def main():
-    MODEL.write_text(robot_only_xml())
+    text, meshes = robot_only_xml()
+    MODEL.write_text(text)
+    shutil.rmtree(MESHES, ignore_errors=True)
+    MESHES.mkdir()
+    for f in meshes:
+        shutil.copyfile(f, MESHES / f.name)
+    shutil.rmtree(LICENSES, ignore_errors=True)
+    LICENSES.mkdir()
+    shutil.copyfile(ROOT / "bodies" / "unitree_g1" / "LICENSE", LICENSES / "LICENSE.unitree_g1")
+    for f in ("LICENSE.FALCON", "NOTICE.FALCON.md"):
+        shutil.copyfile(HERE / "seat" / "lib" / f, LICENSES / f)
     SPEC.write_text(json.dumps(spec(), indent=1) + "\n")
-    print("wrote", MODEL, SPEC)
+    print("wrote", MODEL, f"{MESHES} ({len(meshes)} meshes)", LICENSES, SPEC)
 
 
 if __name__ == "__main__":

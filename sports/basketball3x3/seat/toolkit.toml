@@ -8,10 +8,11 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "1.0.1"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "1.0.2"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+                                             # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
 sport = "basketball3x3"
 level = "low"
-configuration = "unitree_g1@g1-2 (no attachment) + arbiter, FALCON on the legs and the waist; the hands: a massless Dex3-1-sized collision box per hand (sport.toml D18)"
+configuration = "unitree_g1@g1-4 (no attachment) + arbiter, FALCON on the legs and the waist; the hands: a massless Dex3-1-sized collision box per hand (sport.toml D18)"
 definition = "RoboOlympics two-mode definition, 2026-10-08 (docs/framework_zh.md §6.3)"
 optional = true                              # every tool but the joint interface is optional
 
@@ -33,17 +34,34 @@ servo = "tau = kp (q_row - q) + kd (qd_row - qd) + tau_row (plans), the hold gai
 name = "robot_model"
 kind = "model"
 file = "/opt/ro/g1_robot_only.xml"
-source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its meshes + the hands
-sha256 = "5e74b8843bffa4834bbbb79cb8e6484eb37e60caf32abc10cb7a80c8c559815e"
-api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); no mesh geoms"]
-license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
+source = "seat/g1_robot_only.xml"           # toolkit_build.py: the library's G1 model without its visual meshes + the hands + the self-collision pairs
+sha256 = "ee0d7ce7a7bfdf3c83d4ee2dbbd290bb0ba98bb777a453f2f6b13567d48023c0"
+api = ["MJCF of the G1 alone (floating base, no world): the library's joints, inertias, armature, friction, feet; the hands' boxes and sites left_palm / right_palm; motors m_<joint> (the URDF effort as ctrlrange); the links' collision meshes (meshes/, beside it) and the match's self-collision pairs (selfcol_<i>: arm x body, arm x arm, leg x leg, the hands' boxes included); no visual meshes"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
+
+[[tools]]
+name = "robot_meshes"
+kind = "model"
+file = "/opt/ro/meshes"
+source = "seat/meshes"
+sha256 = "1e6ad07b6f0a4054c7532bd2f06a17e4dc45ac5671f0a82f165d65b74409bbd6"
+api = ["the 24 collision meshes (STL) the robot model uses: the library's standard level of detail, unchanged"]
+license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (/opt/ro/LICENSES/LICENSE.unitree_g1)"
+
+[[tools]]
+name = "licenses"
+kind = "data"
+file = "/opt/ro/LICENSES"
+source = "seat/LICENSES"
+sha256 = "1f2a3870f1a03326336302b875e47e30d46cf860f306cdee6fc6821dcc354af3"
+api = ["LICENSE.unitree_g1 (BSD-3-Clause: the robot model and its meshes, from MuJoCo Menagerie unitree_g1)", "LICENSE.FALCON (MIT) and NOTICE.FALCON.md (the weights' source and conversion)"]
 
 [[tools]]
 name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "480e1303186ec77b32984abb8c6c8e372bcb8efc0cd65f18b51991dc28a3e24a"
+sha256 = "4223fa77096edb8695d38b032a82510c4d47555853bcf6945834991e092aee5d"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -55,7 +73,7 @@ sha256 = "7e742bca570fcd4a2df8fa456e34ad8169399b6c0b19c6da4b3b2c68c5b19dbe"
 version = "1.0.0"
 api = ["Policy(path) (obs (n, 575) -> actions (n, 29))", "Walker(policy).step(cmd, waist, q, qd, omega, R, arms_ref) -> 15 lower-body targets", "clip_command(cmd, cmd_max)", "KP, KD, DEFAULT, constants"]
 source_of = "FALCON (Zhang et al., arXiv 2505.06776), github.com/LeCAR-Lab/FALCON commit a967a6d, sim2real/models/falcon/g1_29dof.onnx, run unchanged in numpy; the same file the simulator runs (falcon.py)"
-license = "MIT (LICENSE.FALCON beside the weights in the repository)"
+license = "MIT (/opt/ro/LICENSES/LICENSE.FALCON)"
 
 [[tools]]
 name = "falcon_weights"
@@ -64,17 +82,17 @@ file = "/opt/ro/lib/falcon_g1_29dof.npz"
 source = "seat/lib/falcon_g1_29dof.npz"
 sha256 = "f6ef24211ea092013f21f2404634535200b929d696ee436a647d9c438fe244d6"
 api = ["the released FALCON G1 weights (two MLPs 575 -> 512 -> 256 -> 128 -> 15 / 14), float32"]
-license = "MIT, Copyright (c) 2025 Yuanhang Zhang"
+license = "MIT, Copyright (c) 2025 Yuanhang Zhang (/opt/ro/LICENSES/LICENSE.FALCON, NOTICE.FALCON.md)"
 
 [[tools]]
 name = "ik_library"
 kind = "library"
 file = "/opt/ro/lib/kinematics.py"
 source = "seat/lib/kinematics.py"
-sha256 = "2209795c3f35285eb58cbb002b07e1c87f90940fd1c95e563bfae545dad9cd32"
-version = "1.0.0"
-api = ["Kinematics(xml_path).set_state(base_pos, base_quat, q, ...)", "site_pose(site), body_pose(body), com(), com_velocity(), site_velocity(site), site_jacobian(site, joints)", "bias(joints): gravity and Coriolis torques", "solve(targets, base_pos, base_quat, q0, joints=...) -> (q, err): damped least squares"]
-source_of = "the robot library's bodies/control/kinematics.py, unchanged (the low-level IK library of the legged robots)"
+sha256 = "22ec714424c36c391a3b5658fa33c7f5bd8a0125308d33d2b881e5695a9974a9"
+version = "1.1.0"
+api = ["Kinematics(xml_path).set_state(base_pos, base_quat, q, ...)", "site_pose(site), body_pose(body), com(), com_velocity(), site_velocity(site), site_jacobian(site, joints)", "bias(joints): gravity and Coriolis torques", "solve(targets, base_pos, base_quat, q0, joints=...) -> (q, err): damped least squares; with the model's self-collision pairs it keeps the arms out of the body (avoid_self_collision)", "min_self_distance()"]
+source_of = "the robot library's bodies/control/kinematics.py, unchanged (the low-level IK library of the legged robots; 1.1.0: the library's version with self-collision avoidance, #44)"
 license = "the repository's"
 
 [[tools]]
@@ -82,14 +100,14 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "23243774937700beef1c9fdf9c844c18ab3236e67814c0e505543b98866f63cc"
+sha256 = "84e50b1fff6855480aa2e6cd747fe38cde7e31e99516583b892bdac2d25683a3"
 version = "1.0.0"
 api = ["Practice(): your G1 standing on a floor with the ball in its right hand", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
 notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"
 license = "the repository's"
 
 [limits]
-source = "bodies/unitree_g1/body.toml (g1-2): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and gain caps ([lowlevel]), the real joystick range of the walking command ([limits.walk])"
+source = "bodies/unitree_g1/body.toml (g1-4): the joint ranges of the model, the URDF speed and torque limits, Unitree's motor torque-speed curves, the arbiter's plan rules and gain caps ([lowlevel]), the real joystick range of the walking command ([limits.walk])"
 enforced_by = "bodies/control/arbiter.py (the plan checks) and bodies/servo.py (Actuators: the motor curves and the URDF effort; WalkCommand's limits through the arbiter): the shared limit / servo path of the robot library"
 
 [forbidden]

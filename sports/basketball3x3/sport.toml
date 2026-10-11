@@ -11,11 +11,11 @@ name = "basketball3x3"
 title = "Robot basketball 3x3 (low level)"
 summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
 protocol = "realtime"
-revision = "basketball3x3-low-2+core-0.2"   # = plugin.REVISION; bump on any change that alters play
-physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-2, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; ring, backboard, floor, hand and robot contacts)"
+revision = "basketball3x3-low-3+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision)
+physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; ring, backboard, floor, hand and robot x robot contacts; each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = true
+publish = false                       # until its screening report passes (docs/screening/README.md; the #58 pre-review)
 category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the robot, its control library
@@ -87,6 +87,11 @@ id = "D20"
 rule = "Art. 1, 4 (fallen player)"
 text = "a robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen: its joints go limp (no stiffness, light damping), it drops the ball, its commands are refused (409), and it is stood up where it lies 3 s later, FALCON fresh on its legs"
 affects_result = true
+[[deviations]]
+id = "D21"
+rule = "time-outs"
+text = "no time-outs: the only pauses are the world's freezes at the stoppages (D2), the same for both teams"
+affects_result = false
 
 [formats.team]                        # one player per robot, sides = the teams
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
@@ -107,7 +112,7 @@ b9_test = "test_b9_shots_feasible_under_the_real_limits"   # robot and mode rule
 implements = ["throw"]
 toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
-tools = ["joint_interface", "robot_model", "robot_spec", "falcon_policy", "falcon_weights", "ik_library", "practice_simulator"]
+tools = ["joint_interface", "robot_model", "robot_meshes", "licenses", "robot_spec", "falcon_policy", "falcon_weights", "ik_library", "practice_simulator"]
 forbidden = ["throw"]                 # the core skill: never given at this level
 evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our throw from the toolkit only: calibrated in the practice simulator (rule 4)
@@ -127,7 +132,7 @@ public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our 
 practice_path = "/opt/ro/practice.jsonl"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
-files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/lib/g1_spec.json" = "seat/lib/g1_spec.json", "/opt/ro/lib/falcon_policy.py" = "seat/lib/falcon_policy.py", "/opt/ro/lib/falcon_g1_29dof.npz" = "seat/lib/falcon_g1_29dof.npz", "/opt/ro/lib/kinematics.py" = "seat/lib/kinematics.py", "/opt/ro/lib/g1_practice.py" = "seat/lib/g1_practice.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/lib/g1_spec.json" = "seat/lib/g1_spec.json", "/opt/ro/lib/falcon_policy.py" = "seat/lib/falcon_policy.py", "/opt/ro/lib/falcon_g1_29dof.npz" = "seat/lib/falcon_g1_29dof.npz", "/opt/ro/lib/kinematics.py" = "seat/lib/kinematics.py", "/opt/ro/lib/g1_practice.py" = "seat/lib/g1_practice.py", "/opt/ro/meshes" = "seat/meshes", "/opt/ro/LICENSES" = "seat/LICENSES", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the simulator has 2.2.6: the practice simulator agrees to floating-point precision, not bit for bit)
 
 [timing]
@@ -203,6 +208,10 @@ test = "test_exploit_hidden_cases_stay_in_the_simulator"
 id = "E11"
 text = "the deliverable skill runs in its own process (python -I, a scrubbed environment, its own directory, time limits): it cannot import the simulator or the evaluator, a call that raises or overruns gives no command and is counted"
 test = "test_exploit_skill_runs_isolated"
+[[exploits]]
+id = "E12"
+text = "robots are solid: two robots walking into each other touch and stop or push instead of passing through each other; an arm driven into its own torso is stopped by the self-collision pairs (bodies/selfcollision.py), with the hand's box"
+test = "test_exploit_robots_are_solid"
 
 [players]
 reference = "reference"

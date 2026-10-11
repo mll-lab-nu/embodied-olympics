@@ -2,16 +2,16 @@
  "boundary": {
   "api_test": {
    "azimuth_err_deg": {
-    "max": 179.946,
-    "mean": 178.90725,
-    "median": 179.147,
-    "p90": 179.6939
+    "max": 179.733,
+    "mean": 178.1474,
+    "median": 178.4985,
+    "p90": 179.549
    },
    "elevation_err_deg": {
-    "max": 14.77,
-    "mean": 9.22346,
-    "median": 8.83,
-    "p90": 13.018
+    "max": 14.52,
+    "mean": 9.03269,
+    "median": 8.585,
+    "p90": 12.76
    },
    "fell_total": 0,
    "measured": 52,
@@ -22,10 +22,10 @@
    "pass_speed_err_mps": 0.0,
    "refused_total": 0,
    "release_height_m": {
-    "max": 1.025,
-    "mean": 1.02313,
-    "median": 1.024,
-    "p90": 1.025
+    "max": 1.026,
+    "mean": 1.0245,
+    "median": 1.025,
+    "p90": 1.026
    },
    "release_s": {
     "max": 0.66,
@@ -38,10 +38,10 @@
    "skill_timeouts": 0,
    "slipped_total": 0,
    "speed_err_mps": {
-    "max": 2.498,
-    "mean": 2.30585,
-    "median": 2.2885,
-    "p90": 2.4251
+    "max": 2.435,
+    "mean": 2.24606,
+    "median": 2.229,
+    "p90": 2.3663
    },
    "success": 0,
    "success_rate": 0.0,
@@ -57,32 +57,32 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-09",
+  "date": "2026-10-11",
   "determinism": {
    "calls": 295,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-2+core-0.2",
+  "revision": "basketball3x3-low-3+core-0.2",
   "skill_sha256": "f27460348e206f70e8e7fa97921419cfd3a2a980a525e20c8b4d10a37d7eb69f",
   "toolkit": {
    "id": "basketball3x3-g1-low",
-   "version": "1.0.1"
+   "version": "1.0.2"
   }
  },
  "platform": {
   "api_test": {
    "azimuth_err_deg": {
     "max": 0.597,
-    "mean": 0.23725,
-    "median": 0.2025,
-    "p90": 0.4481
+    "mean": 0.22921,
+    "median": 0.2,
+    "p90": 0.4399
    },
    "elevation_err_deg": {
     "max": 0.98,
-    "mean": 0.30981,
-    "median": 0.29,
-    "p90": 0.549
+    "mean": 0.31,
+    "median": 0.3,
+    "p90": 0.539
    },
    "fell_total": 0,
    "measured": 52,
@@ -94,9 +94,9 @@
    "refused_total": 0,
    "release_height_m": {
     "max": 0.847,
-    "mean": 0.82962,
+    "mean": 0.8295,
     "median": 0.831,
-    "p90": 0.8459
+    "p90": 0.845
    },
    "release_s": {
     "max": 1.482,
@@ -110,9 +110,9 @@
    "slipped_total": 0,
    "speed_err_mps": {
     "max": 0.078,
-    "mean": 0.02317,
+    "mean": 0.02225,
     "median": 0.018,
-    "p90": 0.0458
+    "p90": 0.0439
    },
    "success": 52,
    "success_rate": 1.0,
@@ -128,31 +128,31 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-09",
+  "date": "2026-10-11",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-2+core-0.2",
+  "revision": "basketball3x3-low-3+core-0.2",
   "skill_sha256": null,
   "toolkit": {
    "id": "basketball3x3-g1-low",
-   "version": "1.0.1"
+   "version": "1.0.2"
   }
  },
  "reference": {
   "api_test": {
    "azimuth_err_deg": {
     "max": 0.597,
-    "mean": 0.23725,
-    "median": 0.2025,
-    "p90": 0.4481
+    "mean": 0.22921,
+    "median": 0.2,
+    "p90": 0.4399
    },
    "elevation_err_deg": {
     "max": 0.98,
-    "mean": 0.30981,
-    "median": 0.29,
-    "p90": 0.549
+    "mean": 0.31,
+    "median": 0.3,
+    "p90": 0.539
    },
    "fell_total": 0,
    "measured": 52,
@@ -164,9 +164,9 @@
    "refused_total": 0,
    "release_height_m": {
     "max": 0.847,
-    "mean": 0.82962,
+    "mean": 0.8295,
     "median": 0.831,
-    "p90": 0.8459
+    "p90": 0.845
    },
    "release_s": {
     "max": 1.482,
@@ -180,9 +180,9 @@
    "slipped_total": 0,
    "speed_err_mps": {
     "max": 0.078,
-    "mean": 0.02317,
+    "mean": 0.02225,
     "median": 0.018,
-    "p90": 0.0458
+    "p90": 0.0439
    },
    "success": 52,
    "success_rate": 1.0,
@@ -198,17 +198,17 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-09",
+  "date": "2026-10-11",
   "determinism": {
    "calls": 479,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-2+core-0.2",
+  "revision": "basketball3x3-low-3+core-0.2",
   "skill_sha256": "20fff27050453b5adba065575f5e533a1809de307c0ca256fbaf79fddc0d953c",
   "toolkit": {
    "id": "basketball3x3-g1-low",
-   "version": "1.0.1"
+   "version": "1.0.2"
   }
  }
 }

@@ -19,7 +19,6 @@ to the left when facing +x, z up. Both teams attack this one basket, so the fram
 from __future__ import annotations
 
 import math
-import os
 
 
 SCALE = 0.6  # the hoop and the ball
@@ -45,7 +44,7 @@ LINE_W = 0.05 * COURT_SCALE
 # hoop (FIBA: ring 3.05 m high, inner diameter 0.45 m; backboard 1.80 x 1.05 m, lower edge 2.90 m; the board's front
 # 0.151 m behind the ring's inner edge; the stanchion's padding at least 2 m behind the baseline)
 RIM_Z = 3.05 * SCALE  # 1.83
-RING_X = float(os.environ.get("BB_RING_X", "1.25"))  # the ring's inner diameter: 1.25 x the scaled FIBA one (D1)
+RING_X = 1.25  # the ring's inner diameter: 1.25 x the scaled FIBA one (D1)
 RIM_R = 0.225 * SCALE * RING_X  # inner radius 0.135 x RING_X
 RIM_TUBE = 0.009  # ring tube radius (FIBA 16-20 mm diameter, x 0.6)
 RIM_SEGMENTS = 24

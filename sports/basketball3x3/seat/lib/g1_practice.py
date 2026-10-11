@@ -19,11 +19,12 @@ Commands (as in the match; a refused command returns {"refused": reason} and cha
     release  {"group": "legs" | "waist" | "arms"}: the legs and the waist back to FALCON, the arms held
     grip     {"left": "open" | "close", "right": "open" | "close"}
 
-Differences from the match (documented, small): the robot's link meshes are not in the model, so nothing but the feet
-and the hands' boxes touches anything (in the match the links touch other robots and, in a fall, the floor: a fall
-here is only the pelvis below fall_pelvis_z_m); the ball's flight here has the match's drag, Magnus and rolling forces
-but no hoop. The joint-level execution (the PD law, the motor curves, the plan checks, FALCON, the handover of the legs
-back to FALCON, the hand) follows g1_spec.json, the same numbers the match uses.
+Differences from the match (documented, small): the robot's links touch only the robot itself here (its self-collision
+pairs, as in the match: an arm is stopped by the torso, the hip or the other arm); with the floor and the ball only the
+feet and the hands' boxes touch (in the match the links also touch the ball, other robots and, in a fall, the floor: a
+fall here is only the pelvis below fall_pelvis_z_m); the ball's flight here has the match's drag, Magnus and rolling
+forces but no hoop. The joint-level execution (the PD law, the motor curves, the plan checks, FALCON, the handover of
+the legs back to FALCON, the hand) follows g1_spec.json, the same numbers the match uses.
 """
 
 from __future__ import annotations
@@ -54,6 +55,9 @@ class Practice:
     def __init__(self, model=MODEL, ball="right", spec=SPEC):
         self.S = S = spec
         root = ET.parse(str(model)).getroot()
+        comp = root.find("compiler")
+        if comp is not None and comp.get("meshdir") and not Path(comp.get("meshdir")).is_absolute():
+            comp.set("meshdir", str(Path(model).resolve().parent / comp.get("meshdir")))  # the collision meshes
         wb = root.find("worldbody")
         ET.SubElement(wb, "geom", name="floor", type="plane", size="20 20 0.1", contype="1", conaffinity="1")
         b = S["ball"]
@@ -479,6 +483,27 @@ class Practice:
     def _control_step(self):
         d, L, W = self.d, self.G["legs"], self.G["waist"]
         self.q_a = self.q_b.copy()
+        # the planned and held groups' targets first (FALCON reads this step's arm targets), then the legs' (as the
+        # match's arbiter, bodies/control/arbiter.py begin_step)
+        for g, ix in self.G.items():
+            if self.owner[g] != "plan":
+                if g not in ("legs",) and not (g == "waist" and self.owner[g] == "walk"):
+                    self.q_a[ix] = self.q_b[ix]
+                    self.qd_des[ix] = 0.0
+                continue
+            P = self.plans[g]
+            self.kp[ix], self.kd[ix] = P["kp"], P["kd"]
+            self.bias[ix] = False
+            if P["i"] < len(P["Q"]):
+                i = P["i"]
+                self.q_b[ix] = P["Q"][i]
+                self.q_a[ix] = self.q_b[ix]
+                self.qd_des[ix] = P["QD"][i] if P["QD"] is not None else 0.0
+                self.ff[ix] = P["TAU"][i] if P["TAU"] is not None else 0.0
+                P["i"] += 1
+            else:
+                self.q_a[ix] = self.q_b[ix]
+                self.qd_des[ix] = 0.0
         o = self.owner["legs"]
         if o == "handover":
             ho = self.ho
@@ -540,25 +565,6 @@ class Practice:
                 self.kp[W], self.kd[W], self.ff[W] = self.fkp[W], self.fkd[W], 0.0
                 self.bias[W] = False
                 self.qd_des[W] = 0.0
-        for g, ix in self.G.items():
-            if self.owner[g] != "plan":
-                if g not in ("legs",) and not (g == "waist" and self.owner[g] == "walk"):
-                    self.q_a[ix] = self.q_b[ix]
-                    self.qd_des[ix] = 0.0
-                continue
-            P = self.plans[g]
-            self.kp[ix], self.kd[ix] = P["kp"], P["kd"]
-            self.bias[ix] = False
-            if P["i"] < len(P["Q"]):
-                i = P["i"]
-                self.q_b[ix] = P["Q"][i]
-                self.q_a[ix] = self.q_b[ix]
-                self.qd_des[ix] = P["QD"][i] if P["QD"] is not None else 0.0
-                self.ff[ix] = P["TAU"][i] if P["TAU"] is not None else 0.0
-                P["i"] += 1
-            else:
-                self.q_a[ix] = self.q_b[ix]
-                self.qd_des[ix] = 0.0
         self.step_i += 1
 
     def _torque(self, j):
