@@ -19,7 +19,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
 | `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1） |
-| `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
+| `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
 | `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |

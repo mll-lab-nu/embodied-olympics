@@ -47,7 +47,8 @@ status = "draft"
 sports = ["fencing"]
 contact = ["blade", "tip"]
 site = "tip"
-note = "an epee: bell guard, a 0.90 m blade along +z, the point (tip) at its end"
+note = "an epee: bell guard, a 0.90 m blade along +z, the point (tip) at its end; 0.455 kg, centre of mass 0.231 m from the mount (a standard-parts epee, Leon Paul catalogue; epee.xml)"
+mass_source = "Leon Paul catalogue (leonpaulusa.com, 2026-10-11): FIE maraging blade 150-183 g, electric guard 86-133 g, grip 42-62 g, pommel up to 200 g, 'an epee made with all standard parts and a traditional blade weighs 454 g'; FIE m.14 (< 770 g)"
 
 [gripper]
 file = "gripper.xml"
