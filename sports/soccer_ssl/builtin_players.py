@@ -330,7 +330,7 @@ def geometric_beam(r: "Bot", ball) -> bool:
     the view: the scripted opponents read the truth, which has no robot sensors)."""
     dx, dy = ball[0] - r.p[0], ball[1] - r.p[1]
     d = math.hypot(dx, dy)
-    return d < 0.118 and abs(wrap(math.atan2(dy, dx) - r.yaw)) < 0.45
+    return d < 0.102 and abs(wrap(math.atan2(dy, dx) - r.yaw)) < 0.3
 
 
 def ref_from_view(R: dict) -> Ref:
@@ -435,6 +435,7 @@ class TeamBase:
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
         self.kick_lead = 0.08            # s from an observation to the kick taking effect (vision + command delay)
+        self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
         self.v: TeamView | None = None
 
@@ -576,7 +577,9 @@ class TeamBase:
         self.sent_drib[n] = rpm
         self.cmds.append((n, "dribble", dict(rpm=rpm)))
 
-    def kick(self, n, speed, mode="flat", armed_for=0.15):
+    def kick(self, n, speed, mode="flat", armed_for=None):
+        if armed_for is None:
+            armed_for = self.kick_window
         self.last_kick[n] = self.v.t
         self.cmds.append((n, "kick", dict(speed=round(float(speed), 3), mode=mode, armed_for=armed_for)))
         self.stats["kicks"] += 1
@@ -628,7 +631,8 @@ class TeamBase:
                 continue
             dx, dy = b[0] - r.p[0], b[1] - r.p[1]
             d = math.hypot(dx, dy)
-            if d < 0.14 and abs(wrap(math.atan2(dy, dx) - r.yaw)) < 0.7:
+            if d < 0.14 and abs(wrap(math.atan2(dy, dx) - r.yaw)) < 0.7 and \
+                    math.hypot(self.v.ball_v[0] - r.v[0], self.v.ball_v[1] - r.v[1]) < 1.0:
                 return k
         return None
 
@@ -1044,7 +1048,7 @@ class Reference(TeamBase):
                 self.stats["pass_other"] = self.stats.get("pass_other", 0) + 1
                 self.log.append((round(v.t, 2), "pass_other", carrier))
                 self.pass_ = None
-            elif opp_ctrl is not None or v.t > pr["deadline"]:
+            elif (opp_ctrl is not None and v.t - pr["t"] > 0.3) or v.t > pr["deadline"]:
                 self.stats["pass_lost"] += 1
                 why = "opp" if opp_ctrl is not None else ("other" if carrier is not None else "timeout")
                 self.log.append((round(v.t, 2), "pass_lost", pr["recv"], why, [round(c, 2) for c in v.ball]))
@@ -1262,7 +1266,7 @@ class Reference(TeamBase):
         here = self.spot_value(b, exclude_carrier=True)
         press = min((dist(o.p, b) for o in v.opp.values() if o.on), default=9.0)
         dg = dist(b, OPP_GOAL)
-        if shot is not None and shot["margin"] > 0.04 and dg < 5.0:
+        if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
         best = risky = None
@@ -1286,7 +1290,8 @@ class Reference(TeamBase):
         if best is not None and (best["val"] > here + 0.1 or pressed or dd > 0.4):
             return dict(num=n, kind="pass", target=best["target"], speed=best["speed"], mode=best["mode"],
                         recv=best["recv"], T=best["T"], t=v.t, margin=best["margin"], redirect=best.get("redirect"))
-        if shot is not None and ((dg < 3.0 and shot["margin"] > -0.08) or (dg < 4.2 and shot["margin"] > -0.02)):
+        if shot is not None and ((dg < 2.2 and shot["margin"] > -0.15) or (dg < 3.0 and shot["margin"] > -0.08)
+                                 or (dg < 4.2 and shot["margin"] > -0.02)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
         # a solo run: nobody but the keeper between the ball and the goal and nobody close: knock the ball 1.2 m
@@ -1463,7 +1468,7 @@ class Reference(TeamBase):
             if math.isinf(P.t_of_s(L)):
                 continue
             tt = self.turn_time(n, tgt) if n is not None else 0.0
-            m = lane_margin(P, L, opps, react=0.1 - tt, start=0.3, tail=0.0) if self.read_opp else \
+            m = lane_margin(P, L, opps, react=0.1 - 0.5 * tt, start=0.3, tail=0.0) if self.read_opp else \
                 0.3 - 0.05 * L
             m -= 0.04 * L  # the kick's 1 deg direction error matters more from afar
             if best is None or m > best["margin"]:
