@@ -54,6 +54,7 @@ rig.take_events()                    # [{"event": "kicked" | "kick_expired" | "k
 | Ball coverage | <= 19.8 % (the chip shovel stops the ball) | TIGERs 2020; rules 3.2.4 (20 %) |
 | Break beam | across the opening 70 mm ahead of the centre at the ball's centre height (est.) | TIGERs 2020 2.3 |
 | Vision pattern | centre 50 mm (blue / yellow), four 40 mm dots (pink / green) by id | rules 3.2.5, figures 5-6 |
+| Side colour | a 40 mm band (0.085-0.125 m) all round but a +-15 deg camera window in front: 25 % of the side area; blue team dark navy, yellow team pale cream (one dark, one bright, not the pattern's saturated colours); visual only | rules 3.2.3 (>= 20 %, visible from all sides) |
 
 ## Dribbler
 
