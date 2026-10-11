@@ -71,8 +71,8 @@ class Scripted(BP.Reference):
     def play(self):
         v = self.v
         sc = self.P["scheme"]
-        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t or self.has_ball(k)]
-        carrier = next((k for k in self.field_ids() if self.has_ball(k)), None)
+        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
+        carrier = next((k for k in ids if self.has_ball(k)), None)
         for k in self.field_ids():
             if k not in ids:
                 self.move(k, v.own[k].p, v.own[k].yaw)
@@ -182,10 +182,11 @@ class Scripted(BP.Reference):
         nxt_ours = v.ref.next_ours if v.ref.state == "STOP" else v.ref.ours
         b = v.ball
         if nxt_ours:
-            spots = [BP.clamp_play((b[0] + 1.5, 1.6)), BP.clamp_play((b[0] + 1.5, -1.6)),
+            spots = [(min(2.9, b[0] + 1.5), 1.6), (min(2.9, b[0] + 1.5), -1.6),
                      BP.clamp_play((b[0] - 1.5, 0.0)), (max(-3.0, b[0] - 2.5), 0.0)]
         else:
             spots = self.defend_spots(len(ids))
+        spots = [BP.push_out_of_opp_da(BP.push_out_of_own_da(q), 0.45) for q in spots]
         return BP.assign(ids, spots[: len(ids)], v)
 
 

@@ -433,6 +433,8 @@ class TeamBase:
         self.locked_until: dict = {}     # number -> time: the set-piece kicker keeps off the ball (§8.2 double touch)
         self.hold_start: dict = {}       # number -> ball position when this robot got the ball (§8.4.1.8: 1 m)
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
+        self.last_kick: dict = {}
+        self.kick_lead = 0.08            # s from an observation to the kick taking effect (vision + command delay)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
         self.v: TeamView | None = None
 
@@ -476,17 +478,19 @@ class TeamBase:
         if da and n != KEEPER:
             p = push_out_of_own_da(p)
         if da:
-            p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else DA_KEEPOUT - ROBOT_R + 0.08)
+            p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else 0.45)
         p = clamp_field(p)
         if ball_clear is None and (st in ("STOP", "PREPARE_KICKOFF", "PREPARE_PENALTY") or
                                    (st in ("KICKOFF", "FREE_KICK") and self.v.ref.ours is False)):
-            ball_clear = STOP_DIST + 0.12
+            ball_clear = STOP_DIST + 0.25
         if avoid:
             p = self._detour(n, r.p, p, ball_obstacle, ball_clear)
             if da and n != KEEPER:
                 p = push_out_of_own_da(p)
             if da:
-                p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else DA_KEEPOUT - ROBOT_R + 0.08)
+                p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else 0.45)
+        if da and st != "RUNNING":
+            p = self._around_opp_da(r.p, p)
         vmax = self.vmax if vmax is None else vmax
         if st == "STOP":
             vmax = min(vmax, self.STOP_V)
@@ -526,6 +530,22 @@ class TeamBase:
             a["t"] = round(tt, 3)
         self.cmds.append((n, "move", a))
 
+    @staticmethod
+    def _around_opp_da(a, b, keep=0.42):
+        """a stop or a set piece: robots keep 0.2 m from the opponent defense area (§8.4.1.1); a straight path that
+        passes closer goes by the area's near corner first."""
+        L = dist(a, b)
+        k = max(1, int(L / 0.1))
+        for i in range(1, k):
+            q = (a[0] + (b[0] - a[0]) * i / k, a[1] + (b[1] - a[1]) * i / k)
+            if opp_da_dist(q) < keep:
+                side = 1.0 if (b[1] if abs(b[1]) > 0.3 else a[1]) >= 0 else -1.0
+                c = (HALF_L - DA_DEPTH - keep - 0.05, side * (DA_HALF_W + keep + 0.05))
+                if dist(a, c) > 0.15:
+                    return c
+                return b
+        return b
+
     def dribble(self, n, rpm):
         if self.sent_drib.get(n) == rpm:
             return
@@ -533,6 +553,7 @@ class TeamBase:
         self.cmds.append((n, "dribble", dict(rpm=rpm)))
 
     def kick(self, n, speed, mode="flat", armed_for=0.15):
+        self.last_kick[n] = self.v.t
         self.cmds.append((n, "kick", dict(speed=round(float(speed), 3), mode=mode, armed_for=armed_for)))
         self.stats["kicks"] += 1
 
@@ -641,7 +662,7 @@ class TeamBase:
                 tgt = (holder.p[0] + ox * 0.4, holder.p[1] + oy * 0.4)
                 self.move(n, tgt, math.atan2(-oy, -ox), vmax=vmax)
             else:
-                self.move(n, tgt, math.atan2(-oy, -ox), vmax=min(vmax or self.vmax, 0.9), avoid=False)
+                self.move(n, tgt, math.atan2(-oy, -ox), vmax=min(vmax or self.vmax, 0.6), avoid=False)
             return
         tgt = (b[0] - math.cos(th) * 0.075, b[1] - math.sin(th) * 0.075)
         self.move(n, tgt, th, vmax=min(vmax or self.vmax, 2.0) if d < 0.6 else vmax, avoid=d > 0.4)
@@ -656,10 +677,14 @@ class TeamBase:
         D = max(dist(r.p, target), 0.5)
         if tol is None:
             tol = max(0.02, min(0.07, math.atan2(0.12, D)))
-        if abs(err) < tol and self.kick_ready(n, speed) and (r.beam or r.engaged):
+        # the kick fires when the command takes effect (the observation's age plus the command's delay, ~0.05-0.1 s
+        # later): the heading then, not now, must be right, and a robot still turning fast is not ready
+        err_then = wrap(ang - (r.yaw + r.w * self.kick_lead))
+        if abs(err) < tol and abs(err_then) < tol and abs(r.w) < 1.5 and self.kick_ready(n, speed) \
+                and (r.beam or r.engaged) and self.v.t - self.last_kick.get(n, -9.0) > 0.3:
             if mode == "flat":  # the kick adds the robot's own velocity: stay under 6.5 m/s (§8.4.2.2)
                 fwd = r.v[0] * math.cos(r.yaw) + r.v[1] * math.sin(r.yaw)
-                speed = min(speed, 6.3 - max(0.0, fwd))
+                speed = min(speed, KICK_SAFE - max(0.0, fwd))
             self.kick(n, speed, mode)
             self.hold_start.pop(n, None)
             return True
@@ -738,7 +763,7 @@ class TeamBase:
         spots.append((max(gx + 1.35, b[0] - 2.5), 0.0))
         return assign(ids, spots, self.v)
 
-    def _keep_clear(self, p, d=0.78):
+    def _keep_clear(self, p, d=0.9):
         b = self.v.ball
         if dist(p, b) < d:
             ux, uy = unit(p[0] - b[0], p[1] - b[1])
@@ -850,7 +875,7 @@ class TeamBase:
         """their kick-off / free kick: everyone keeps 0.5 m from the ball (§8.4.3.1) until it is in play."""
         pos = self.formation()
         for n, p in pos.items():
-            p = self._keep_clear(p, 0.8)
+            p = self._keep_clear(p, 0.9)
             self.move(n, p, math.atan2(self.v.ball[1] - p[1], self.v.ball[0] - p[0]))
             self.dribble(n, 0)
         self.keeper()
@@ -979,11 +1004,11 @@ class Reference(TeamBase):
     # ------------------------------------------------------------------------------------------------ in play
     def play(self):
         v = self.v
-        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t or self.has_ball(k)]
+        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
         locked = [k for k in self.field_ids() if k not in ids]
         P = self.path()
         opp_ctrl = self.opp_with_ball()
-        carrier = next((k for k in self.field_ids() if self.has_ball(k)), None)
+        carrier = next((k for k in ids if self.has_ball(k)), None)
         # pass bookkeeping
         if self.pass_ is not None:
             pr = self.pass_
@@ -1063,6 +1088,9 @@ class Reference(TeamBase):
                     self.move(k, q, math.atan2(b[1] - q[1], b[0] - q[0]), avoid=False)
                 self.dribble(k, 3000)
                 continue
+            if dist(p, b) < 0.4:  # off-ball robots keep off the ball (two at it for 1 s: ball holding, §8.4.1.3)
+                ux, uy = unit(p[0] - b[0], p[1] - b[1])
+                p = (b[0] + ux * 0.4, b[1] + uy * 0.4)
             th = math.atan2(b[1] - p[1], b[0] - p[0])
             self.move(k, p, th)
             self.dribble(k, 3000 if not defending else 0)
@@ -1145,7 +1173,7 @@ class Reference(TeamBase):
             if self.debug:
                 self.log.append((round(v.t, 2), "decide", n, pl["kind"], [round(c, 2) for c in b], round(dd, 2),
                                  round(pl.get("margin", 0.0), 2)))
-        if dd > 0.62 and (r.beam or r.engaged):
+        if dd > 0.5 and (r.beam or r.engaged):
             # about to break the 1 m dribbling limit (§8.4.1.8): release now along the heading unless it points at
             # the own goal (then just let the ball go: dribbler off)
             fx = math.cos(r.yaw)
@@ -1169,7 +1197,7 @@ class Reference(TeamBase):
         if pl["kind"] == "carry":
             tgt = pl["target"]
             ang = math.atan2(tgt[1] - r.p[1], tgt[0] - r.p[0])
-            if dd > 0.6 or dist(r.p, tgt) < 0.05:
+            if dd > 0.4 or dist(r.p, tgt) < 0.05:
                 self.plan = None
                 self.move(n, r.p, ang, avoid=False)
             else:
@@ -1211,14 +1239,16 @@ class Reference(TeamBase):
             for k in self.field_ids():
                 if k == n:
                     continue
-                o = self._pass_option(n, k, v.own[k].p)
-                if o is None:
-                    continue
-                if self.read_opp and o["margin"] < 0.05:
-                    continue
-                val = o["value"] + (0.4 if self.read_opp else 0.0) * min(o["margin"], 0.5)
-                if best is None or val > best["val"]:
-                    best = dict(o, val=val, recv=k)
+                for q in self.pass_points(k):
+                    o = self._pass_option(n, k, q)
+                    if o is None:
+                        continue
+                    if self.read_opp and o["margin"] < 0.05:
+                        continue
+                    val = o["value"] + (0.4 if self.read_opp else 0.0) * min(o["margin"], 0.5) \
+                        - 0.05 * dist(q, v.own[k].p)
+                    if best is None or val > best["val"]:
+                        best = dict(o, val=val, recv=k)
         pressed = press < 0.7
         if best is not None and (best["val"] > here + 0.1 or pressed or dd > 0.4):
             return dict(num=n, kind="pass", target=best["target"], speed=best["speed"], mode=best["mode"],
@@ -1226,7 +1256,7 @@ class Reference(TeamBase):
         if shot is not None and dg < 3.0 and shot["margin"] > -0.05:
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
-        if dd < 0.35 and not pressed:
+        if dd < 0.25 and not pressed:
             return dict(num=n, kind="carry", target=self.carry_target(n), speed=0.0, mode="flat", t=v.t)
         if pressed and dd < 0.45:
             # shield: turn the robot between the presser and the ball and wait for a lane to open
@@ -1292,6 +1322,18 @@ class Reference(TeamBase):
         self.turn_and_kick(n, (0.0, math.copysign(2.0, b[1] if b[1] else 1.0)), 5.0, "chip")
 
     # ------------------------------------------------------------------------------------------------ evaluation
+    def pass_points(self, k):
+        """where teammate k can take a pass: where it stands, or a lead pass into the space around it (up to 1 m
+        away, the receiver starts running when the pass is lined up)."""
+        r = self.v.own[k]
+        pts = [r.p]
+        for i in range(8):
+            a = i * math.pi / 4
+            q = (r.p[0] + 0.9 * math.cos(a), r.p[1] + 0.9 * math.sin(a))
+            if in_field(q, 0.25) and opp_da_dist(q) > 0.3 and own_da_dist(q) > 0.3:
+                pts.append(q)
+        return pts
+
     def turn_time(self, n, q):
         """seconds robot n needs to turn (with the ball) to face q: about 5 rad/s plus the kick's latency."""
         r = self.v.own[n]
@@ -1464,7 +1506,8 @@ class Reference(TeamBase):
         rb = min(1.1, max(0.5, dball - 1.6))
         spots.append(push_out_of_own_da((b[0] + ux * rb, b[1] + uy * rb)))
         if self.read_opp:
-            danger = sorted((o for k, o in v.opp.items() if o.on and dist(o.p, b) > 0.5),
+            danger = sorted((o for k, o in v.opp.items() if o.on and dist(o.p, b) > 0.5 and opp_da_dist(o.p) > 0.4
+                             and o.p[0] < max(1.0, b[0] + 1.0)),
                             key=lambda o: dist(o.p, (gx, 0.0)))
             for o in danger[: max(0, n - 1)]:
                 mx, my = unit(b[0] - o.p[0], b[1] - o.p[1])
@@ -1484,6 +1527,7 @@ class Reference(TeamBase):
             spots = self.attack_spots(len(ids), None)
         else:
             spots = self.defend_spots(len(ids))
+        spots = [push_out_of_opp_da(push_out_of_own_da(q), 0.45) for q in spots]
         return assign(ids, spots, v)
 
     def set_piece_aim(self, n, kickoff=False):
