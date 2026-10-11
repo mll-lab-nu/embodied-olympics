@@ -62,6 +62,8 @@ class Scripted(BP.Reference):
         while len(self.hist) > 1 and view.t - self.hist[1][0] >= self.delay - 1e-6:
             self.hist.popleft()
         _, b, bv, opp = self.hist[0]
+        if any(r.on and BP.dist(r.p, view.ball) < 0.25 for r in view.own.values()):
+            b, bv = view.ball, view.ball_v  # a ball at an own robot's dribbler is felt at once (its own sensors)
         v2 = replace(view, ball=b, ball_v=bv, opp=opp)
         for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
             if r.on:
@@ -132,8 +134,9 @@ class Scripted(BP.Reference):
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
             second = BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35))
             zx = max(-3.2, min(-0.6, b[0] - 1.4))
-            zones = [(zx, 1.2), (zx, -1.2)]
-            spots = [second] + zones
+            side = 1.0 if b[1] >= 0 else -1.0
+            zones = [(zx, side * 1.0)]  # one zone player on the ball's side
+            spots = [second] + zones + [self.outlet()]
             pos = BP.assign(rest, spots[: max(len(rest), 1)], v)
             for k, p in pos.items():
                 if loose and p in zones and mine[k][0] < theirs - 0.05 and BP.dist(mine[k][1], p) < 1.4:
@@ -141,12 +144,15 @@ class Scripted(BP.Reference):
                 else:
                     jobs[k] = p
         else:  # man_mark
+            n_mark = max(0, len(rest) - 1)  # all but one mark; the last one is the outlet
             marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
-                           key=lambda r: r.p[0])[: len(rest)]  # the most advanced attackers (lowest x here)
+                           key=lambda r: r.p[0])[:n_mark]  # the most advanced attackers (lowest x here)
             spots = []
             for r in marks:
                 mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * 0.4, r.p[1] + my * 0.4)))
+            if len(rest) > len(spots):
+                spots.append(self.outlet())
             while len(spots) < len(rest):
                 spots.append((max(-3.3, b[0] - 2.0), 0.0))
             pos = BP.assign(rest, spots, v)
@@ -159,6 +165,42 @@ class Scripted(BP.Reference):
                 self.move(k, job, math.atan2(b[1] - job[1], b[0] - job[0]))
                 self.dribble(k, 3000)
         self.keeper()
+
+    def outlet(self):
+        """the robot left forward while defending: on the far side, ahead of the ball, where a quick pass after
+        winning the ball finds it alone (it punishes an attack that commits everybody to the ball)."""
+        b = self.v.ball
+        side = -1.0 if b[1] >= 0 else 1.0
+        x = max(0.5, min(3.0, b[0] + 3.2))
+        q = (x, side * 1.6)
+        # away from the nearest opponent
+        o = min((r for r in self.v.opp.values() if r.on), key=lambda r: BP.dist(r.p, q), default=None)
+        if o is not None and BP.dist(o.p, q) < 0.8:
+            q = (q[0], q[1] - math.copysign(0.7, o.p[1] - q[1]))
+        return BP.clamp_play(q, 0.3)
+
+    def decide(self, n, dd):
+        """the reference's decision, plus the counter-attack habit: right after winning the ball with two or more
+        opponents around it, the ball goes to the outlet (the robot left forward) if its lane is anywhere near open."""
+        v = self.v
+        b = v.ball
+        crowd = sum(1 for o in v.opp.values() if o.on and BP.dist(o.p, b) < 1.0)
+        if self.P["scheme"] != "chase" and crowd >= 2 and self.passing:
+            best = None
+            for k in self.field_ids():
+                if k == n:
+                    continue
+                q = v.own[k].p
+                if q[0] < b[0] + 1.0:
+                    continue
+                o = self._pass_option(n, k, q)
+                if o is not None and o["margin"] > -0.15 and (best is None or q[0] > best[1]["target"][0]):
+                    best = (k, o)
+            if best is not None:
+                k, o = best
+                return dict(num=n, kind="pass", target=o["target"], speed=o["speed"], mode=o["mode"], recv=k,
+                            T=o["T"], t=v.t, margin=o["margin"], redirect=o.get("redirect"))
+        return super().decide(n, dd)
 
     def attack_l1(self, n):
         """L1 with the ball: shoot from the attacking half, else kick it towards the goal (no passes)."""

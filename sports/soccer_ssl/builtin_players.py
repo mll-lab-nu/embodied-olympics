@@ -633,7 +633,7 @@ class TeamBase:
                 t, q = it
                 d = P.d
                 c = (q[0] + d[0] * KICK_REACH * 0.9, q[1] + d[1] * KICK_REACH * 0.9)
-                if dist(r.p, b) < 0.5 and (b[0] - r.p[0]) * d[0] + (b[1] - r.p[1]) * d[1] < 0:
+                if dist(r.p, b) < 0.5 and (b[0] - r.p[0]) * d[0] + (b[1] - r.p[1]) * d[1] > 0:
                     c = (b[0] + d[0] * 0.3, b[1] + d[1] * 0.3)  # chasing a ball rolling away: catch up
                     self.move(n, c, math.atan2(b[1] - r.p[1], b[0] - r.p[0]), vmax=vmax, avoid=True)
                     return
@@ -702,7 +702,7 @@ class TeamBase:
                 self.stats["losses"] = self.stats.get("losses", 0) + 1
             return 0.0
         if h is None:
-            h = self.hold_start[n] = [self.v.ball, self.v.t]
+            h = self.hold_start[n] = [self.v.ball, self.v.t, self.v.t]
             self.stats["gains"] = self.stats.get("gains", 0) + 1
         h[1] = self.v.t
         return dist(h[0], self.v.ball)
@@ -722,7 +722,7 @@ class TeamBase:
                 x = gx + 0.12
                 y = b[1] + bv[1] * (x - b[0]) / bv[0]
                 y = max(-GOAL_HALF_W, min(GOAL_HALF_W, y))
-                self.move(n, (x, y), 0.0, da=False, avoid=False)
+                self.move(n, (x, y), 0.0, da=False, avoid=False, vmax=V_MAX)
                 self.dribble(n, 3000)
                 return
         # the ball resting in the own defense area: the keeper clears it
@@ -742,7 +742,7 @@ class TeamBase:
         x, y = gx + ax * rad, ay * rad * 1.0
         x = max(gx + 0.1, x)
         y = max(-GOAL_HALF_W + 0.05, min(GOAL_HALF_W - 0.05, y + (b[1] * 0.1)))
-        self.move(n, (x, y), math.atan2(b[1] - y, b[0] - x), da=False, avoid=False)
+        self.move(n, (x, y), math.atan2(b[1] - y, b[0] - x), da=False, avoid=False, vmax=V_MAX)
         self.dribble(n, 0)
 
     # ------------------------------------------------------------------------------------------------ referee states
@@ -1234,7 +1234,7 @@ class Reference(TeamBase):
         if shot is not None and shot["margin"] > 0.04 and dg < 5.0:
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
-        best = None
+        best = risky = None
         if self.passing:
             for k in self.field_ids():
                 if k == n:
@@ -1244,6 +1244,8 @@ class Reference(TeamBase):
                     if o is None:
                         continue
                     if self.read_opp and o["margin"] < 0.05:
+                        if o["margin"] > -0.2 and (risky is None or o["margin"] > risky["margin"]):
+                            risky = dict(o, val=o["value"], recv=k)
                         continue
                     val = o["value"] + (0.4 if self.read_opp else 0.0) * min(o["margin"], 0.5) \
                         - 0.05 * dist(q, v.own[k].p)
@@ -1253,12 +1255,18 @@ class Reference(TeamBase):
         if best is not None and (best["val"] > here + 0.1 or pressed or dd > 0.4):
             return dict(num=n, kind="pass", target=best["target"], speed=best["speed"], mode=best["mode"],
                         recv=best["recv"], T=best["T"], t=v.t, margin=best["margin"], redirect=best.get("redirect"))
-        if shot is not None and dg < 3.0 and shot["margin"] > -0.05:
+        if shot is not None and ((dg < 3.0 and shot["margin"] > -0.08) or (dg < 4.2 and shot["margin"] > -0.02)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
         if dd < 0.25 and not pressed:
             return dict(num=n, kind="carry", target=self.carry_target(n), speed=0.0, mode="flat", t=v.t)
-        if pressed and dd < 0.45:
+        h = self.hold_start.get(n)
+        held = v.t - h[2] if h is not None else 0.0
+        if pressed and risky is not None and (held > 0.3 or press < 0.35):
+            # under pressure a risky pass beats losing the ball where it is
+            return dict(num=n, kind="pass", target=risky["target"], speed=risky["speed"], mode=risky["mode"],
+                        recv=risky["recv"], T=risky["T"], t=v.t, margin=risky["margin"], redirect=risky.get("redirect"))
+        if pressed and dd < 0.45 and held < 0.6:
             # shield: turn the robot between the presser and the ball and wait for a lane to open
             o = min((o for o in v.opp.values() if o.on), key=lambda o: dist(o.p, b))
             r = v.own[n]
@@ -1832,7 +1840,8 @@ def detect_tiles(img, tiles, cams):
         if cam is None:
             continue
         x0, y0 = int(t.get("x", 0)), int(t.get("y", 0))
-        w, h = int(t.get("w", cam["width"])), int(t.get("h", cam["height"]))
+        w = int(t.get("w", t.get("width", cam["width"])))
+        h = int(t.get("h", t.get("height", cam["height"])))
         det = detect_tile(img[y0:y0 + h, x0:x0 + w], cam)
         for r in det["robots"]:
             same = [o for o in robots if o["team"] == r["team"] and math.hypot(o["x"] - r["x"], o["y"] - r["y"]) < 0.1]

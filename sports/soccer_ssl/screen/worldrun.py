@@ -152,6 +152,7 @@ class ScriptedSide:
         from opponents import ScriptedTeam  # noqa: PLC0415
 
         self.t = ScriptedTeam(level, team=team, rng=np.random.default_rng(seed))
+        self.t.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.color = team
 
     def tick(self, w):
