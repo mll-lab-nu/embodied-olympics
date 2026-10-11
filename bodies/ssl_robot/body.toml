@@ -100,12 +100,33 @@ pattern_dot_diameter = 0.040           # S7 figure 5
 pattern_front_dot = [0.035, 0.054772]  # S7 figure 5: (forward, lateral) of the two front dots
 pattern_back_dot = [-0.054772, 0.035]  # S7 figure 5: the two back dots
 
+[dribbler_assist]                      # assist.py: the capped grip the rigid contact misses (README "Dribbler")
+enabled = true
+hold_force_n = 0.5
+stiffness_n_m = 400.0
+damping_n_s_m = 8.0
+catch_speed_m_s = 5.0
+back_speed_m_s = 2.3
+side_speed_m_s = 2.6
+turn_rate_rad_s = 9.3
+zone_m = 0.03
+[dribbler_assist.source]
+hold_force_n = "DERIVED: S6 turning at 9.3 rad/s keeps the ball 0.09 m from the centre: 9.3^2 x 0.09 = 7.8 m/s^2 on 0.046 kg, plus the 3 m/s^2 runs = 0.5 N"
+stiffness_n_m = "ESTIMATE: the 46 g ball's held point at 15 Hz (a stiff grip, critically damped with damping_n_s_m)"
+damping_n_s_m = "ESTIMATE: critical damping of stiffness_n_m on 0.046 kg"
+catch_speed_m_s = "S9 (TIGERs' 2-DoF damped dribbler receives balls up to about 5 m/s)"
+back_speed_m_s = "S6 (TestDribble at 3 m/s^2: the ball lost at 2.3 m/s backwards)"
+side_speed_m_s = "S6 (2.6 m/s sideways)"
+turn_rate_rad_s = "S6 (9.3 rad/s turning)"
+zone_m = "ESTIMATE: the grip reaches 3 cm in front of the held point (the bar's damped travel and the ball's bounce)"
+
 [controller]                           # body.py Rig: bodies/servo.py Servo every physics step
 kp_base = [10300.0, 10300.0, 41.0]     # x, y: 2.62 kg at 10 Hz; yaw: 0.0104 kg m^2 at 10 Hz (ESTIMATE, tuning)
 kd_base = [330.0, 330.0, 1.3]          # critically damped
 resync_m = 0.02                        # the setpoint restarts from the measured state when a collision pushes the robot
                                        # this far off it (the real robot replans from its state estimate every frame)
 control_dt_s = 0.01
+setpoint_dt_s = 0.01                   # PlanarBase's rate (the 1 kHz PD interpolates it; README "Speed")
 physics_dt_s = 0.001
 dribbler_kp = 0.0002                   # N m per rad/s: the speed loop's P gain (S3 2.2: "a high-gain P-only setting");
                                        # the highest stable at the 1 kHz loop: kp dt / I < 1 with I = 5e-7 kg m^2
