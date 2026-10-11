@@ -1,9 +1,9 @@
 #!/bin/bash
 # Run one configuration of a multi-car race (default tasks/racing-race-wallclock-program-standard): one agent per car.
-#   run_race.sh [--task NAME] --players P1,P2,... (one per car in seat order A, B, ...) [--slowdown S] [--seed N] [--first A] [--tag TAG]
+#   run_race.sh [--task NAME] --players P1,P2,... (one per car in seat order A, B, ...) [--slowdown S] [--seed N|hidden:I] [--first A] [--tag TAG]
 # Each player is opus, fable, astra, luna or oracle (as in run_duel.sh); one player per seat of the task (its task.toml
 # [[seats]]: the format's seats in sport.toml, e.g. racing `race` = A-D, 4 cars).
-# Job: jobs/<tag>-<sport>-race-x<S>-s<seed>-<p1>-<p2>-...-<UTC time>.
+# Job: jobs/<tag>-<sport>-race-x<S>-s<seed, or hI for hidden:I>-<p1>-<p2>-...-<UTC time>.
 set -euo pipefail
 task=racing-race-wallclock-program-standard players= slowdown= seed=1 first=A tag=race
 while [ $# -gt 0 ]; do
@@ -24,7 +24,8 @@ read -r -a SEATS <<< "$(task_seats "$tdir")"
 [ "$n" -eq "${#SEATS[@]}" ] || { echo "$task has ${#SEATS[@]} seats (${SEATS[*]}): give one player per seat" >&2; exit 2; }
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
-export DUEL_SEED=$seed FIRST_PLAYER=$first THINK_OPENAI_ROUTE=azure
+run_seed DUEL_SEED "$seed" "$tdir"     # a number, or hidden:I (v02_run.sh)
+export FIRST_PLAYER=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
@@ -52,7 +53,7 @@ for s in "${SEATS[@]}"; do
   args="$args $(seat $s $p)"
   i=$((i + 1))
 done
-job=$tag-${task%%-*}-race${slowdown:+-x$slowdown}-s$seed-$(echo "$players" | tr , -)-$(date -u +%Y%m%dT%H%M%SZ)
+job=$tag-${task%%-*}-race${slowdown:+-x$slowdown}-s$seed_tag-$(echo "$players" | tr , -)-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 # shellcheck disable=SC2086
 $HARBOR run -p "$tdir" $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1

@@ -36,6 +36,11 @@ Optional declarations (absent = nothing changes in the written task):
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
            video_timeout_s        spectator video (default 300 s); the verifier's collect waits for both
+  [official.hidden_seeds]         sha256 + counts per cell (format x level) of the sport's hidden official seed set (core 0.2.14,
+                                  core/seeds.py, tools/seeds.py): contract.json gets them with the public commitments
+                                  (sports/<sport>/seed_commitments.json, checked against the sha256); the sim service
+                                  takes the seed's salt from RCB_SEED_SALT
+  [score]                         the continuous score (core 0.2.14, core/score.py): contract.json and the README
   [modes.high] / [modes.low]      the two modes (skilleval/README.md): a high task's prompt names the skill API; a low
                                   task's prompt gets the engineering task (implement the skill API: deliverable,
                                   toolkit, practice requests, the post-match evaluation) and its task.toml the
@@ -275,6 +280,26 @@ needed. Only you send `game start` and `game ready`.
   and notes in `/app/output/`."""
 
 
+def hidden_note(d) -> str:
+    hs = (d.get("official") or {}).get("hidden_seeds")
+    if not hs:
+        return ""
+    counts = ", ".join(f"{c}: {n}" for c, n in hs["counts"].items())
+    return (f"Official matches use the sport's hidden seed set (seeds per format x level: {counts}; sha256 "
+            f"`{hs['sha256']}`; `sports/" + d["sport"]["name"] + "/seed_commitments.json`): the runner gives the sim "
+            "service one seed of the match's cell and its salt (`RCB_SEED_SALT`), the players never see them, no "
+            "record shows them (seed -1), and the verifier counts a match as official only when its commitment is in "
+            "the registered cell (`hidden_seed`, `hidden_seed_index`).\n")
+
+
+def score_note(d) -> str:
+    sc = d.get("score")
+    if not sc:
+        return ""
+    return (f"Continuous score `{sc['name']}` (larger is better; `<seat>_continuous_score`, and `continuous_score` "
+            f"for a single-side format): {sc['text']}; a side that forfeits gets {sc['forfeit']}.\n")
+
+
 def readme(d, t, tid) -> str:
     rb = d.get("rulebook", {})
     devs = "\n".join(f"| {x['id']} | {x['rule']} | {x['text']} |" for x in d.get("deviations", [])) or "| - | - | - |"
@@ -306,7 +331,7 @@ Deviations from the rulebook:
 
 ## Difficulty
 Set at run time: the seed (`RO_SEED`; it draws the match's random conditions){' and the first player (`FIRST_PLAYER`; play both orders)' if not solo_seat(d, t['format']) else ''}.
-
+{hidden_note(d)}{score_note(d)}
 ## Reference solution
 `solution/solve.sh` runs the sport's reference player (`solution/{d.get('players', {}).get('module', 'builtin_players')}.py`) through the core's client
 (`solution/ro_client.py`): camera images and `/spec` only.
@@ -319,6 +344,23 @@ fields (`success`, `valid_trial`, `deterministic`, `<seat>_won`, ...) and the sp
 
 
 # ------------------------------------------------------------------------------------------------ files
+def official(d) -> dict:
+    """The task's official configurations (contract.json): sport.toml [official]; a registered hidden seed set
+    ([official.hidden_seeds] sha256 + count) gets its public commitments (sports/<sport>/seed_commitments.json), which
+    must hash to the registered sha256 (core/seeds.py): sha256, counts and commitments per cell (format x level)."""
+    off = json.loads(json.dumps(d.get("official", {"seeds": [1, 2, 3], "first_any": True})))
+    hs = off.get("hidden_seeds")
+    if hs:
+        sys.path.insert(0, str(REPO))
+        from core import seeds
+        name = d["sport"]["name"]
+        pub = json.loads((sportlib.SPORTS / name / seeds.COMMITMENTS).read_text())
+        hs = {"sha256": hs["sha256"], "counts": dict(hs["counts"]), "cells": pub.get("cells")}
+        seeds.registered(name, hs)              # ValueError: the public commitments are not the registered set
+        off["hidden_seeds"] = hs
+    return off
+
+
 def sim_env(d, t) -> dict:
     """The sim service's environment of a task (compose values; ${VAR:-default} = chosen at run time)."""
     seats, sides = d["formats"][t["format"]]["seats"], d["formats"][t["format"]].get("sides")
@@ -329,6 +371,8 @@ def sim_env(d, t) -> dict:
     env = {"RCB_DATA": "/data", "MUJOCO_GL": "osmesa", "PYOPENGL_PLATFORM": "osmesa", "OPENBLAS_NUM_THREADS": "1",
            "OMP_NUM_THREADS": "1", "RO_PLUGIN": "/srv/sport/plugin.py", "RO_SPORT": d["sport"]["name"],
            "RO_FORMAT": t["format"], "RO_SEATS": ",".join(seats), "RO_SEED": seed,
+           "RO_SEED_SALT": "${RCB_SEED_SALT:-}",          # a hidden official seed's salt (core/seeds.py; sim only)
+           "RO_SEED_INDEX": "${RCB_SEED_INDEX:-}",        # and its index in the match's cell (information)
            **({"RO_SIDES": ",".join(f"{s}={x}" for s, x in sides.items())} if sides else {}),
            **({"RO_TEAM_CHANNEL": "${RO_TEAM_CHANNEL:-on}"} if d.get("team_channel") else {}),
            "RO_FIRST": "${FIRST_PLAYER:-A}", "RO_LEVEL": "${RCB_LEVEL:-}",
@@ -537,8 +581,11 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     shutil.copy2(REPO / "core" / "grading.py", tests / "grade.py")
     shutil.copy2(src / d["sport"].get("grade", "grade.py"), tests / "sport_grade.py")
     shutil.copy2(REPO / "players" / "nocode" / "nocode_audit.py", tests / "nocode_audit.py")
-    contract = {"sport": d["sport"]["name"], "protocol": d["sport"]["protocol"], "task": tid,
-                "formats": d["formats"], "official": d.get("official", {"seeds": [1, 2, 3], "first_any": True})}
+    shutil.copy2(REPO / "core" / "seeds.py", tests / "seeds.py")
+    contract = {"sport": d["sport"]["name"], "protocol": d["sport"]["protocol"], "task": tid, "format": t["format"],
+                "formats": d["formats"], "official": official(d)}
+    if d.get("score"):
+        contract["score"] = d["score"]
     (tests / "contract.json").write_text(json.dumps(contract, indent=1, sort_keys=True) + "\n")
     (tests / "test.sh").write_text("#!/bin/bash\n# Verifier (separate sandbox): the sim sidecar's artifacts were "
                                    "uploaded to /data by Harbor.\nmkdir -p /logs/verifier\nrm -rf /logs/verifier/*\n"
@@ -548,7 +595,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "# Separate verifier sandbox: grades the sim service's artifacts; needs nothing but Python.\n"
         f"FROM {PY_IMAGE}\nCOPY test.sh /tests/test.sh\nCOPY grade.py /tests/grade.py\n"
         "COPY sport_grade.py /tests/sport_grade.py\nCOPY contract.json /tests/contract.json\n"
-        "COPY nocode_audit.py /tests/nocode_audit.py\nRUN chmod +x /tests/test.sh\n")
+        "COPY nocode_audit.py /tests/nocode_audit.py\nCOPY seeds.py /tests/seeds.py\nRUN chmod +x /tests/test.sh\n")
     sol = out / "solution"
     sol.mkdir()
     ref = d.get("players", {}).get("reference_class", "builtin_players:Reference")

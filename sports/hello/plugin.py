@@ -154,6 +154,15 @@ class Hello(MatchBase):
     def final_fields(self):
         return {"target": list(self.target), "order": self.order, "throws": self.throws}
 
+    def continuous_score(self):
+        """Optional (core 0.2.14, sport.toml [score] from = "hook"): the mean points per ball of each side, 0-10
+        (0 when a side threw nothing). The template of a continuous score the scores alone do not give."""
+        out = {}
+        for s in self.sides:
+            mine = [t["points"] for t in self.throws if t["side"] == s]
+            out[s] = sum(mine) / len(mine) if mine else 0.0
+        return out
+
 
 class AimLayer(SchemaLayer):
     """The high level (the template of a `lower` plugin): aim at a ground point; lowered to the throw of pitch 35 deg

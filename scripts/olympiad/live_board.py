@@ -142,8 +142,8 @@ def take_section(out, tag):
 # ---------------------------------------------------------------- job names
 SPORTS = "|".join(NAMES)
 RE_SINGLE = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<agent>[a-z0-9]+)(?:-L(?P<level>\d+))?(?:-x(?P<slow>[\d.]+))?"
-                       rf"-s(?P<seed>\d+)-(?P<ts>\d{{8}}T\d{{6}})Z$")
-RE_DUEL = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<fmt>duel|team)(?:-x(?P<slow>[\d.]+))?-s(?P<seed>\d+)-(?P<a>[a-z0-9]+?)A-"
+                       rf"-s(?P<seed>h?\d+)-(?P<ts>\d{{8}}T\d{{6}})Z$")
+RE_DUEL = re.compile(rf"^(?P<tag>.+?)-(?P<sport>{SPORTS})-(?P<fmt>duel|team)(?:-x(?P<slow>[\d.]+))?-s(?P<seed>h?\d+)-(?P<a>[a-z0-9]+?)A-"
                      rf"(?P<b>[a-z0-9]+?)B-(?P<ts>\d{{8}}T\d{{6}})Z$")
 
 
