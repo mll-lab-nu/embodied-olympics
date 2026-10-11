@@ -98,13 +98,19 @@ def camera_defs(layout: str = DEFAULT_LAYOUT, size=None, field_handles=None) -> 
 
 # ------------------------------------------------------------------------------------------------- scene
 def add_cameras(spec, field_handles=None, layout: str = DEFAULT_LAYOUT, size=None, lights: bool = True,
-                msaa: bool = False) -> list[str]:
+                msaa: bool = False, venue_lighting: bool = True) -> list[str]:
     """Add the layout's fixed overhead cameras to a mujoco.MjSpec (world body) and make the off-screen buffer big
     enough for them. lights=True: when the scene has no light yet, one shadowless overhead light (a lit hall; shadows
     off: the venue lights are many and diffuse, and a shadow pass costs about 3 x the render time). msaa=False turns
     MuJoCo's 4 x multisampling of the off-screen buffer off (visual.quality.offsamples = 0): about 3 x faster on
     OSMesa, and the robots' ids, positions and headings are read as well without it
-    (docs/screening/soccer_ssl/render/README.md). Returns the camera names."""
+    (docs/screening/soccer_ssl/render/README.md). venue_lighting=True makes the scene's own lights directional and
+    shadowless and the carpet matte (specular 0; field_handles["field"]["carpet"], default geom "carpet"): an SSL hall
+    is lit evenly, and a spot light's falloff and the carpet's highlights darken the id dots in the corners (the
+    detector of docs/.../detect.py then reads 56 % of the ids instead of 100 %) and blow the PNG up from 30 to 512 KB.
+    It also draws every plane as one cell (size[2], MuJoCo's render-only grid spacing of a plane): the grid only
+    serves spot-light shading and costs about 12 ms per 4-camera observation on B's field. Visual only: no contact
+    or physics parameter changes. Returns the camera names."""
     defs = camera_defs(layout, size, field_handles)
     spec.visual.quality.offsamples = 4 if msaa else 0
     g = spec.visual.global_
@@ -113,7 +119,26 @@ def add_cameras(spec, field_handles=None, layout: str = DEFAULT_LAYOUT, size=Non
     for d in defs:
         # straight down with image right = +x and image up = +y: the MuJoCo camera frame (x right, y up, looking
         # along -z) is the world frame itself -> identity orientation
-        spec.worldbody.add_camera(name=d["name"], pos=d["pos"], quat=[1.0, 0.0, 0.0, 0.0], fovy=d["fovy_deg"])
+        # resolution: the tile size travels with the model (render() reads cam_resolution when size is None)
+        spec.worldbody.add_camera(name=d["name"], pos=d["pos"], quat=[1.0, 0.0, 0.0, 0.0], fovy=d["fovy_deg"],
+                                  resolution=[d["width"], d["height"]])
+    if venue_lighting:
+        import mujoco as mj
+        for lt in spec.lights:
+            lt.type = mj.mjtLightType.mjLIGHT_DIRECTIONAL
+            lt.castshadow = False
+        for geom in spec.geoms:
+            if geom.type == mj.mjtGeom.mjGEOM_PLANE and geom.size[0] > 0 and geom.size[1] > 0:
+                geom.size = [geom.size[0], geom.size[1], 2.0 * max(geom.size[0], geom.size[1])]
+        fh = field_handles.get("field", field_handles) if isinstance(field_handles, dict) else {}
+        carpet = fh.get("carpet", "carpet") if isinstance(fh, dict) else "carpet"
+        try:
+            cg = spec.geom(carpet)
+        except (KeyError, ValueError):
+            cg = None
+        if cg is not None and not cg.material:
+            spec.add_material(name="ssl_cam_matte_carpet", rgba=list(cg.rgba), specular=0.0, shininess=0.0)
+            cg.material = "ssl_cam_matte_carpet"
     if lights and not list(spec.lights):               # the field's own lights win
         spec.visual.headlight.ambient = [0.35, 0.35, 0.35]
         spec.visual.headlight.diffuse = [0.35, 0.35, 0.35]
@@ -145,10 +170,13 @@ def _option():
 
 def render(model, data, names, size=None) -> list[np.ndarray]:
     """One H x W x 3 uint8 picture per named camera of the current state in `data` (read only). size = (w, h) of every
-    tile, or None for the off-screen buffer size set by add_cameras."""
+    tile, or None for the size add_cameras gave the cameras (the model's cam_resolution)."""
     import mujoco as mj
     if size is None:
-        size = (int(model.vis.global_.offwidth), int(model.vis.global_.offheight))
+        sizes = {tuple(int(v) for v in model.cam_resolution[model.camera(n).id]) for n in names}
+        if len(sizes) != 1:
+            raise ValueError(f"cameras {names} have different sizes {sorted(sizes)}: pass size")
+        size = sizes.pop()
     w, h = int(size[0]), int(size[1])
     if w > model.vis.global_.offwidth or h > model.vis.global_.offheight:
         raise ValueError(f"tile {w} x {h} exceeds the off-screen buffer {model.vis.global_.offwidth} x "
