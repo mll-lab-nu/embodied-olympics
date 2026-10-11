@@ -1,6 +1,7 @@
 """Helpers of the soccer_ssl tests (not a test module). The tests drive robots through their rig with world-frame
 targets (a target moving at the wanted speed: any rig with position targets follows it) and set the referee's state
 directly with Referee.force(); they read only the referee's events."""
+
 from __future__ import annotations
 
 import math
@@ -94,6 +95,7 @@ def run_all(module_globals):
         except Exception as e:  # noqa: BLE001
             bad += 1
             import traceback
+
             traceback.print_exc()
             print(f"FAIL {k} ({time.time() - t0:.1f} s): {e!r}", flush=True)
     print(f"{len(names) - bad if not only else 'selected'} passed, {bad} failed")

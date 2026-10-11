@@ -18,6 +18,7 @@ bounds, §2.1.3):
 
 Coordinates: world frame of frames.py (origin at the centre, x along the length).
 """
+
 from __future__ import annotations
 
 import math
@@ -30,23 +31,23 @@ from . import ball as B
 FIELD_LENGTH, FIELD_WIDTH = 9.0, 6.0
 HALF_L, HALF_W = FIELD_LENGTH / 2, FIELD_WIDTH / 2
 LINE_W = 0.01
-MARGIN = 0.3                        # field line -> wall (inner face), Division B
-WALL_X, WALL_Y = HALF_L + MARGIN, HALF_W + MARGIN   # 4.8, 3.3
+MARGIN = 0.3  # field line -> wall (inner face), Division B
+WALL_X, WALL_Y = HALF_L + MARGIN, HALF_W + MARGIN  # 4.8, 3.3
 WALL_H, WALL_T = 0.10, 0.05
-CARPET_X, CARPET_Y = HALF_L + 0.7, HALF_W + 0.7     # 5.2, 3.7 (10.4 x 7.4)
+CARPET_X, CARPET_Y = HALF_L + 0.7, HALF_W + 0.7  # 5.2, 3.7 (10.4 x 7.4)
 CENTER_R = 0.5
 DA_DEPTH, DA_WIDTH = 1.0, 2.0
 PENALTY_DIST = 6.0
 GOAL_W, GOAL_D, GOAL_H, GOAL_T = 1.0, 0.18, 0.16, 0.02
-GOAL_X0 = HALF_L + LINE_W / 2       # 4.505: the goal walls touch the line from outside
-FOAM_T = 0.005                      # the inner foam layer (inside the 0.02 m walls)
-ROBOT_R = 0.09                      # §2.1.3: distances from a robot use an assumed radius of 0.09 m
+GOAL_X0 = HALF_L + LINE_W / 2  # 4.505: the goal walls touch the line from outside
+FOAM_T = 0.005  # the inner foam layer (inside the 0.02 m walls)
+ROBOT_R = 0.09  # §2.1.3: distances from a robot use an assumed radius of 0.09 m
 BALL_R = B.RADIUS
 
 # The ball has fully crossed a field line when its centre is beyond the line's outer edge by a radius (§6, "fully
 # crossing the field line"; lines belong to the field, §2.1.3).
-OUT_X = HALF_L + LINE_W / 2 + BALL_R      # 4.5265
-OUT_Y = HALF_W + LINE_W / 2 + BALL_R      # 3.0265
+OUT_X = HALF_L + LINE_W / 2 + BALL_R  # 4.5265
+OUT_Y = HALF_W + LINE_W / 2 + BALL_R  # 3.0265
 
 
 def defense_area(side: int):
@@ -133,14 +134,18 @@ def throw_in_pos(x_cross: float, y_cross: float):
 
 def goal_kick_pos(x_cross: float, y_cross: float):
     """§6.2.1: 0.2 m from the closest touch line and 1 m from the goal line."""
-    return valid_free_kick_pos(math.copysign(HALF_L - PLACE_OFF_GOALKICK, x_cross),
-                               math.copysign(HALF_W - PLACE_OFF_LINE, y_cross if y_cross != 0 else 1.0))
+    return valid_free_kick_pos(
+        math.copysign(HALF_L - PLACE_OFF_GOALKICK, x_cross),
+        math.copysign(HALF_W - PLACE_OFF_LINE, y_cross if y_cross != 0 else 1.0),
+    )
 
 
 def corner_kick_pos(x_cross: float, y_cross: float):
     """§6.2.2: 0.2 m from the closest touch line and 0.2 m from the goal line."""
-    return valid_free_kick_pos(math.copysign(HALF_L - PLACE_OFF_LINE, x_cross),
-                               math.copysign(HALF_W - PLACE_OFF_LINE, y_cross if y_cross != 0 else 1.0))
+    return valid_free_kick_pos(
+        math.copysign(HALF_L - PLACE_OFF_LINE, x_cross),
+        math.copysign(HALF_W - PLACE_OFF_LINE, y_cross if y_cross != 0 else 1.0),
+    )
 
 
 # ------------------------------------------------------------------------------------------------ the MjSpec
@@ -168,19 +173,22 @@ def default_body():
             if root not in sys.path:
                 sys.path.insert(0, root)
             try:
-                from bodies.ssl_robot import body as robot_body   # noqa: PLC0415
+                from bodies.ssl_robot import body as robot_body  # noqa: PLC0415
+
                 return robot_body
             except ImportError:
                 pass
     from . import stub_robot
+
     return stub_robot
 
 
 def _box(parent, name, center, half, rgba, collide=True, priority=0, solref=None, friction=None, group=0):
     import mujoco
 
-    kw = dict(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=list(center), size=list(half), rgba=list(rgba),
-              group=group)
+    kw = dict(
+        name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=list(center), size=list(half), rgba=list(rgba), group=group
+    )
     if not collide:
         kw.update(contype=0, conaffinity=0)
     if priority:
@@ -202,8 +210,16 @@ def _lines(wb):
         length = math.hypot(x1 - x0, y1 - y0)
         import mujoco
 
-        g = wb.add_geom(name=name, type=mujoco.mjtGeom.mjGEOM_BOX, pos=[cx, cy, z], size=[length / 2 + h, h, hz],
-                        rgba=list(WHITE), contype=0, conaffinity=0, group=1)
+        g = wb.add_geom(
+            name=name,
+            type=mujoco.mjtGeom.mjGEOM_BOX,
+            pos=[cx, cy, z],
+            size=[length / 2 + h, h, hz],
+            rgba=list(WHITE),
+            contype=0,
+            conaffinity=0,
+            group=1,
+        )
         g.quat = [math.cos(math.atan2(y1 - y0, x1 - x0) / 2), 0, 0, math.sin(math.atan2(y1 - y0, x1 - x0) / 2)]
         names.append(name)
 
@@ -216,14 +232,19 @@ def _lines(wb):
     n = 48
     for i in range(n):
         a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
-        seg(f"line_circle_{i}", CENTER_R * math.cos(a0), CENTER_R * math.sin(a0), CENTER_R * math.cos(a1),
-            CENTER_R * math.sin(a1))
+        seg(
+            f"line_circle_{i}",
+            CENTER_R * math.cos(a0),
+            CENTER_R * math.sin(a0),
+            CENTER_R * math.cos(a1),
+            CENTER_R * math.sin(a1),
+        )
     for s, tag in ((1, "pos"), (-1, "neg")):
         xf = s * (HALF_L - DA_DEPTH)
         seg(f"line_da_front_{tag}", xf, -DA_WIDTH / 2, xf, DA_WIDTH / 2)
         seg(f"line_da_left_{tag}", xf, DA_WIDTH / 2, s * HALF_L, DA_WIDTH / 2)
         seg(f"line_da_right_{tag}", xf, -DA_WIDTH / 2, s * HALF_L, -DA_WIDTH / 2)
-        px, _ = penalty_mark(-s)          # the mark from which the goal at s * 4.5 is attacked
+        px, _ = penalty_mark(-s)  # the mark from which the goal at s * 4.5 is attacked
         seg(f"line_penalty_mark_{tag}", px - 0.01, 0, px + 0.01, 0)
     return names
 
@@ -232,27 +253,57 @@ def _walls_and_goals(wb):
     walls, goals, foam = [], [], []
     t, hh = WALL_T / 2, WALL_H / 2
     lx, ly = WALL_X + WALL_T, WALL_Y + WALL_T
-    for name, c, hs in (("wall_pos_x", (WALL_X + t, 0, hh), (t, ly, hh)), ("wall_neg_x", (-WALL_X - t, 0, hh), (t, ly, hh)),
-                        ("wall_pos_y", (0, WALL_Y + t, hh), (lx, t, hh)), ("wall_neg_y", (0, -WALL_Y - t, hh), (lx, t, hh))):
+    for name, c, hs in (
+        ("wall_pos_x", (WALL_X + t, 0, hh), (t, ly, hh)),
+        ("wall_neg_x", (-WALL_X - t, 0, hh), (t, ly, hh)),
+        ("wall_pos_y", (0, WALL_Y + t, hh), (lx, t, hh)),
+        ("wall_neg_y", (0, -WALL_Y - t, hh), (lx, t, hh)),
+    ):
         _box(wb, name, c, hs, BLACK)
         walls.append(name)
     gh = GOAL_H / 2
-    side_len = WALL_X - GOAL_X0                    # the side walls run from the goal line to the outside wall
+    side_len = WALL_X - GOAL_X0  # the side walls run from the goal line to the outside wall
     for s, tag in ((1, "pos"), (-1, "neg")):
         for ys, ytag in ((1, "l"), (-1, "r")):
             # structural black wall behind a white foam layer facing the goal mouth
             yb = ys * (GOAL_W / 2 + FOAM_T + (GOAL_T - FOAM_T) / 2)
-            _box(wb, f"goal_{tag}_side_{ytag}", (s * (GOAL_X0 + side_len / 2), yb, gh),
-                 (side_len / 2, (GOAL_T - FOAM_T) / 2, gh), BLACK)
+            _box(
+                wb,
+                f"goal_{tag}_side_{ytag}",
+                (s * (GOAL_X0 + side_len / 2), yb, gh),
+                (side_len / 2, (GOAL_T - FOAM_T) / 2, gh),
+                BLACK,
+            )
             goals.append(f"goal_{tag}_side_{ytag}")
-            _box(wb, f"goal_{tag}_foam_side_{ytag}", (s * (GOAL_X0 + GOAL_D / 2), ys * (GOAL_W / 2 + FOAM_T / 2), gh),
-                 (GOAL_D / 2, FOAM_T / 2, gh), WHITE, priority=2, solref=(-5000.0, -300.0), friction=(B.MU_SLIDE, 0.005, 0.0001))
+            _box(
+                wb,
+                f"goal_{tag}_foam_side_{ytag}",
+                (s * (GOAL_X0 + GOAL_D / 2), ys * (GOAL_W / 2 + FOAM_T / 2), gh),
+                (GOAL_D / 2, FOAM_T / 2, gh),
+                WHITE,
+                priority=2,
+                solref=(-5000.0, -300.0),
+                friction=(B.MU_SLIDE, 0.005, 0.0001),
+            )
             foam.append(f"goal_{tag}_foam_side_{ytag}")
-        _box(wb, f"goal_{tag}_back", (s * (GOAL_X0 + GOAL_D + FOAM_T + (GOAL_T - FOAM_T) / 2), 0, gh),
-             ((GOAL_T - FOAM_T) / 2, GOAL_W / 2 + GOAL_T, gh), BLACK)
+        _box(
+            wb,
+            f"goal_{tag}_back",
+            (s * (GOAL_X0 + GOAL_D + FOAM_T + (GOAL_T - FOAM_T) / 2), 0, gh),
+            ((GOAL_T - FOAM_T) / 2, GOAL_W / 2 + GOAL_T, gh),
+            BLACK,
+        )
         goals.append(f"goal_{tag}_back")
-        _box(wb, f"goal_{tag}_foam_back", (s * (GOAL_X0 + GOAL_D + FOAM_T / 2), 0, gh), (FOAM_T / 2, GOAL_W / 2, gh),
-             WHITE, priority=2, solref=(-5000.0, -300.0), friction=(B.MU_SLIDE, 0.005, 0.0001))
+        _box(
+            wb,
+            f"goal_{tag}_foam_back",
+            (s * (GOAL_X0 + GOAL_D + FOAM_T / 2), 0, gh),
+            (FOAM_T / 2, GOAL_W / 2, gh),
+            WHITE,
+            priority=2,
+            solref=(-5000.0, -300.0),
+            friction=(B.MU_SLIDE, 0.005, 0.0001),
+        )
         foam.append(f"goal_{tag}_foam_back")
     return walls, goals, foam
 
@@ -270,27 +321,55 @@ def build_scene(n_per_team: int = 5, seed: int = 0, body=None, poses=None, lod: 
     spec = mujoco.MjSpec()
     spec.modelname = "soccer_ssl"
     o = spec.option
-    o.timestep = 0.001                                  # interfaces v1 §2: 1 ms physics steps
+    o.timestep = 0.001  # interfaces v1 §2: 1 ms physics steps
     o.integrator = mujoco.mjtIntegrator.mjINT_IMPLICITFAST
-    o.cone = mujoco.mjtCone.mjCONE_ELLIPTIC             # ball.py: rolling without residual slip
+    o.cone = mujoco.mjtCone.mjCONE_ELLIPTIC  # ball.py: rolling without residual slip
     o.impratio = 10
     spec.visual.global_.offwidth, spec.visual.global_.offheight = 1920, 1080
     wb = spec.worldbody
-    wb.add_geom(name="venue_floor", type=mujoco.mjtGeom.mjGEOM_PLANE, pos=[0, 0, -0.002], size=[12, 9, 0.1],
-                rgba=list(VENUE), contype=0, conaffinity=0, group=1)
-    wb.add_geom(name="carpet", type=mujoco.mjtGeom.mjGEOM_PLANE, size=[CARPET_X, CARPET_Y, 0.1], rgba=list(GREEN),
-                condim=3, friction=[1.0, 0.005, 0.0001])
+    wb.add_geom(
+        name="venue_floor",
+        type=mujoco.mjtGeom.mjGEOM_PLANE,
+        pos=[0, 0, -0.002],
+        size=[12, 9, 0.1],
+        rgba=list(VENUE),
+        contype=0,
+        conaffinity=0,
+        group=1,
+    )
+    wb.add_geom(
+        name="carpet",
+        type=mujoco.mjtGeom.mjGEOM_PLANE,
+        size=[CARPET_X, CARPET_Y, 0.1],
+        rgba=list(GREEN),
+        condim=3,
+        friction=[1.0, 0.005, 0.0001],
+    )
     wb.add_light(name="light_main", pos=[0, 0, 6], dir=[0, 0, -1], diffuse=[0.8, 0.8, 0.8], castshadow=False)
     lines = _lines(wb)
     walls, goals, foam = _walls_and_goals(wb)
     ball_h = B.add_ball(spec)
     if poses is None:
         from .world import kickoff_formation
+
         poses = kickoff_formation(n_per_team, seed, half=1, kicking="blue")
     robots = {}
     for (team, number), pose in sorted(poses.items()):
         robots[(team, number)] = body.mount(spec, f"{team}{number}", team, number, tuple(pose), lod=lod)
-    field = dict(carpet="carpet", lines=lines, walls=walls, goals=goals, goal_foam=foam, half_length=HALF_L,
-                 half_width=HALF_W, wall_x=WALL_X, wall_y=WALL_Y, goal_width=GOAL_W, goal_depth=GOAL_D,
-                 goal_height=GOAL_H, defense_area=(DA_DEPTH, DA_WIDTH), center_radius=CENTER_R)
+    field = dict(
+        carpet="carpet",
+        lines=lines,
+        walls=walls,
+        goals=goals,
+        goal_foam=foam,
+        half_length=HALF_L,
+        half_width=HALF_W,
+        wall_x=WALL_X,
+        wall_y=WALL_Y,
+        goal_width=GOAL_W,
+        goal_depth=GOAL_D,
+        goal_height=GOAL_H,
+        defense_area=(DA_DEPTH, DA_WIDTH),
+        center_radius=CENTER_R,
+    )
     return spec, dict(field=field, ball=ball_h, robots=robots, body=body)

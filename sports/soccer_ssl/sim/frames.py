@@ -7,6 +7,7 @@ Blue (team A) attacks +x in the first half; the teams change ends at half time (
 Team frame: the team attacks +x; yaw counter-clockwise from +x. For a team attacking -x the team frame is the world
 frame turned half a turn about z (x -> -x, y -> -y, yaw -> yaw + pi), so both teams see the field the same way.
 """
+
 from __future__ import annotations
 
 import math

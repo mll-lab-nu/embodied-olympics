@@ -15,6 +15,7 @@ Game states (rulebook appendix B "Game States"): STOP, PREPARE_KICKOFF, KICKOFF,
 RUNNING; stages FIRST_HALF, SECOND_HALF, SHOOTOUT, POST_GAME. There is no HALT (no humans enter the field) and no
 timeout or ball placement by robots (S3, S4).
 """
+
 from __future__ import annotations
 
 import math
@@ -25,47 +26,47 @@ from . import field as F
 from .frames import TEAMS, attack_sign, other
 
 # ------------------------------------------------------------------------------------------- rule constants
-HALF_S = 300.0                 # §4.4.1: two halves of 300 s of playing time
-STOP_SPEED = 1.5               # §5.1.1, §8.4.3.2
-STOP_BALL_DIST = 0.5           # §5.1.1: >= 0.5 m from the ball (robot's nearest side, §2.1.3)
-GRACE_S = 2.0                  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigger interval
-DA_KEEPOUT = 0.2               # §8.4.1.1: 0.2 m from the opponent defense area in stop / free kick
-IN_PLAY_MOVE = 0.05            # §5.4, §8.2: the ball is in play after moving 0.05 m
-KICKOFF_TIMEOUT_S = 10.0       # §5.4: in play 10 s after a kick-off
-FREE_KICK_TIMEOUT_S = 10.0     # §5.4: Division B
-PENALTY_TIMEOUT_S = 10.0       # §5.3.5
-NO_PROGRESS_S = 10.0           # §8.1 Division B
-NO_PROGRESS_MOVE = 0.1         # GC engine/process_noprogress.go distanceTolerance
-KEEPER_HELD_S = 10.0           # §8.4.1.7 Division B
-DRIBBLE_MAX = 1.0              # §8.4.1.8
-BALL_SPEED_MAX = 6.5           # §8.4.2.2 (3D)
-CRASH_DV = 1.5                 # §8.4.2.3
-CRASH_DRAWN = 0.3              # §8.4.2.3
-GOAL_HEIGHT_MAX = 0.15         # §7
-NONSTOP_GOAL_WINDOW = 2.0      # §7: no non-stopping foul in the last 2 s
-EARLY_END_GOALS = 10           # §4.4.3
-FOULS_PER_YELLOW = 3           # §8.4
-YELLOW_S = 120.0               # §5.5.1 (playing time)
-CARD_REMOVE_S = 10.0           # §5.5.1, appendix "Overview of Timings"
-PENALTY_BEHIND = 1.0           # §5.3.5: other robots 1 m behind the ball
-SHOOTOUT_KICKS = 5             # §10
-PREP_S = 2.0                   # GC config PreparationTimeBeforeResume (2 s) and §5.2 "not earlier than 2 s"
-BALL_STEADY = 0.2              # GC engine/common.go ballSteadyThreshold (m/s)
-PLACEMENT_TOL = 0.15           # GC config BallPlacementTolerance / §5.2
+HALF_S = 300.0  # §4.4.1: two halves of 300 s of playing time
+STOP_SPEED = 1.5  # §5.1.1, §8.4.3.2
+STOP_BALL_DIST = 0.5  # §5.1.1: >= 0.5 m from the ball (robot's nearest side, §2.1.3)
+GRACE_S = 2.0  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigger interval
+DA_KEEPOUT = 0.2  # §8.4.1.1: 0.2 m from the opponent defense area in stop / free kick
+IN_PLAY_MOVE = 0.05  # §5.4, §8.2: the ball is in play after moving 0.05 m
+KICKOFF_TIMEOUT_S = 10.0  # §5.4: in play 10 s after a kick-off
+FREE_KICK_TIMEOUT_S = 10.0  # §5.4: Division B
+PENALTY_TIMEOUT_S = 10.0  # §5.3.5
+NO_PROGRESS_S = 10.0  # §8.1 Division B
+NO_PROGRESS_MOVE = 0.1  # GC engine/process_noprogress.go distanceTolerance
+KEEPER_HELD_S = 10.0  # §8.4.1.7 Division B
+DRIBBLE_MAX = 1.0  # §8.4.1.8
+BALL_SPEED_MAX = 6.5  # §8.4.2.2 (3D)
+CRASH_DV = 1.5  # §8.4.2.3
+CRASH_DRAWN = 0.3  # §8.4.2.3
+GOAL_HEIGHT_MAX = 0.15  # §7
+NONSTOP_GOAL_WINDOW = 2.0  # §7: no non-stopping foul in the last 2 s
+EARLY_END_GOALS = 10  # §4.4.3
+FOULS_PER_YELLOW = 3  # §8.4
+YELLOW_S = 120.0  # §5.5.1 (playing time)
+CARD_REMOVE_S = 10.0  # §5.5.1, appendix "Overview of Timings"
+PENALTY_BEHIND = 1.0  # §5.3.5: other robots 1 m behind the ball
+SHOOTOUT_KICKS = 5  # §10
+PREP_S = 2.0  # GC config PreparationTimeBeforeResume (2 s) and §5.2 "not earlier than 2 s"
+BALL_STEADY = 0.2  # GC engine/common.go ballSteadyThreshold (m/s)
+PLACEMENT_TOL = 0.15  # GC config BallPlacementTolerance / §5.2
 # measurable definitions and platform timings (S1, S3, S11; ESTIMATE where marked)
-PLACE_DELAY_S = 1.0            # S3: the referee places the ball 1 s after the stop (a boundary crossing shows by then)
-STOP_MAX_S = 10.0              # S1: the game continues at the latest 10 s after the placement (GC waits for a human)
-PREPARE_MAX_S = 10.0           # S1: GC config PrepareTimeout 10 s; then robots out of position are moved (one foul)
-DRIBBLE_SEP = 0.03             # S1: "observable separation": a 3 cm gap at the assumed 0.09 m radius (ESTIMATE)
-CRASH_REARM_S = 0.1            # S1: a new collision needs 0.1 s without contact between the pair (ESTIMATE)
-PUSH_DIST = 0.3                # S1: proposal §2.3 S1, both robots travel > 0.3 m towards the pushed one (ESTIMATE)
-PUSH_GAP_S = 0.1               # S1: contact gaps up to 0.1 s keep one pushing episode (ESTIMATE)
+PLACE_DELAY_S = 1.0  # S3: the referee places the ball 1 s after the stop (a boundary crossing shows by then)
+STOP_MAX_S = 10.0  # S1: the game continues at the latest 10 s after the placement (GC waits for a human)
+PREPARE_MAX_S = 10.0  # S1: GC config PrepareTimeout 10 s; then robots out of position are moved (one foul)
+DRIBBLE_SEP = 0.03  # S1: "observable separation": a 3 cm gap at the assumed 0.09 m radius (ESTIMATE)
+CRASH_REARM_S = 0.1  # S1: a new collision needs 0.1 s without contact between the pair (ESTIMATE)
+PUSH_DIST = 0.3  # S1: proposal §2.3 S1, both robots travel > 0.3 m towards the pushed one (ESTIMATE)
+PUSH_GAP_S = 0.1  # S1: contact gaps up to 0.1 s keep one pushing episode (ESTIMATE)
 HOLD_DIST, HOLD_S = 0.15, 1.0  # S1: ball holding: >= 2 robots of a team within 0.15 m of the ball for 1 s (ESTIMATE)
-PENALTY_BACK_TOL = 0.05        # S1: "the ball has to only move towards the goal": 5 cm back is a violation (ESTIMATE)
-SHOOTOUT_MAX_ROUNDS = 10       # S5: §10 note ("after 10 shoot-outs") -> then a seeded coin toss
-KEEPER = 0                     # interfaces v1 §3: robot 0 is the keeper (§4.3.6)
+PENALTY_BACK_TOL = 0.05  # S1: "the ball has to only move towards the goal": 5 cm back is a violation (ESTIMATE)
+SHOOTOUT_MAX_ROUNDS = 10  # S5: §10 note ("after 10 shoot-outs") -> then a seeded coin toss
+KEEPER = 0  # interfaces v1 §3: robot 0 is the keeper (§4.3.6)
 
-RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")   # §4.4.1: the clock runs
+RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")  # §4.4.1: the clock runs
 STOPPING = True
 
 
@@ -74,10 +75,18 @@ def _rid(team, number):
 
 
 class Referee:
-    def __init__(self, n_per_team: int = 5, first_kickoff: str = "blue", seed: int = 0, half_s: float = HALF_S,
-                 max_robots: int | None = None, rng=None, shootout_kicker: int = 1):
+    def __init__(
+        self,
+        n_per_team: int = 5,
+        first_kickoff: str = "blue",
+        seed: int = 0,
+        half_s: float = HALF_S,
+        max_robots: int | None = None,
+        rng=None,
+        shootout_kicker: int = 1,
+    ):
         self.n = n_per_team
-        self.max_robots = max_robots if max_robots is not None else n_per_team    # S9
+        self.max_robots = max_robots if max_robots is not None else n_per_team  # S9
         self.first_kickoff = first_kickoff
         self.half_s = half_s
         self.rng = rng if rng is not None else np.random.default_rng(seed)
@@ -85,7 +94,7 @@ class Referee:
         self.stage, self.half = "FIRST_HALF", 1
         self.state, self.for_team = "PREPARE_KICKOFF", first_kickoff
         self.state_t0 = 0.0
-        self.next_cmd = None               # (command, team) after a STOP: FREE_KICK / KICKOFF / PENALTY / FORCE_START
+        self.next_cmd = None  # (command, team) after a STOP: FREE_KICK / KICKOFF / PENALTY / FORCE_START
         self.placement = (0.0, 0.0)
         self.placed = True
         self.ready_since = None
@@ -93,7 +102,7 @@ class Referee:
         self.play_time = 0.0
         self.score = {t: 0 for t in TEAMS}
         self.fouls = {t: 0 for t in TEAMS}
-        self.yellow = {t: [] for t in TEAMS}       # playing-time expiry of each active yellow card
+        self.yellow = {t: [] for t in TEAMS}  # playing-time expiry of each active yellow card
         self.red = {t: 0 for t in TEAMS}
         self.cards_given = {t: {"yellow": 0, "red": 0} for t in TEAMS}
         self.remove_deadline = {t: None for t in TEAMS}
@@ -103,26 +112,27 @@ class Referee:
         self.winner = None
         # touches and the ball
         self.prev_touch: set = set()
-        self.last_touch = None             # (rid, t, ball xy)
+        self.last_touch = None  # (rid, t, ball xy)
         self.team_touch_t = {t: -1e9 for t in TEAMS}
         self.max_z_since = {t: 0.0 for t in TEAMS}
         self.prev_speed = 0.0
         self.crossed_half_since_touch = False
-        self.dribble = {}                  # rid -> start ball xy
+        self.dribble = {}  # rid -> start ball xy
         self.kicker = None
-        self.kicker_watch = False          # double touch watch (§8.2)
+        self.kicker_watch = False  # double touch watch (§8.2)
         self.restart_pos = None
         self.restart_t0 = 0.0
-        self.nonstop_last = {}             # (type, key) -> t of the last trigger
+        self.nonstop_last = {}  # (type, key) -> t of the last trigger
         self.nonstop_active = set()
         self.nonstop_t = {t: [] for t in TEAMS}
         self.stop_speed_done = set()
         self.da_grace_t0 = {t: 0.0 for t in TEAMS}
-        self.ootp_last = {}                # fouls while ball out of play: (type, team) -> t
+        self.ootp_last = {}  # fouls while ball out of play: (type, team) -> t
         self.progress_ref = None
         self.keeper_hold = {t: None for t in TEAMS}
-        self.crash_last = {}               # pair -> last t in contact
-        self.push = {}                     # (a, b) -> dict(t0, last, pa0, pb0)
+        self.crash_last = {}  # pair -> last t in contact
+        self.push = {}  # (a, b) -> dict(t0, last, pa0, pb0)
+        self.push_last = {}  # pusher -> t of its last pushing foul
         self.holding = {t: None for t in TEAMS}
         self.penalty = None
         self.shootout = None
@@ -201,7 +211,7 @@ class Referee:
         self.cards_given[team][color] += 1
         self.event(f"{color.upper()}_CARD", team, offender, reason=reason, allowed=self.allowed(team))
         self.card_offender[team] = offender
-        self.remove_deadline[team] = None          # (re)started by _card_removals while the team has too many
+        self.remove_deadline[team] = None  # (re)started by _card_removals while the team has too many
 
     def nonstop(self, kind, team, robot, key=None, **kw):
         """§8.4.2: a non-stopping foul; the same one is not raised again until its condition ended or 2 s passed."""
@@ -228,7 +238,7 @@ class Referee:
         self.foul(kind, team, robot, counts=counts, **kw)
         nxt = self.next_cmd if self.state in ("STOP", "PREPARE_KICKOFF", "PREPARE_PENALTY") else None
         if nxt is not None and nxt[0] in ("KICKOFF", "PENALTY"):
-            return                     # a kick-off or penalty that is already due stays
+            return  # a kick-off or penalty that is already due stays
         if self.state in ("PREPARE_KICKOFF", "PREPARE_PENALTY"):
             return
         self.stop(("FREE_KICK", other(team)), F.valid_free_kick_pos(*ball_xy))
@@ -248,7 +258,7 @@ class Referee:
         self._nonstop_prev_active, self.nonstop_active = getattr(self, "nonstop_active", set()), set()
         sub_t, ball = snap["sub_t"], snap["ball"]
         touches = [set(s) for s in snap["touches"]]
-        for (tk, rid) in snap.get("kicks", []):           # a kick touches the ball at its sub-step
+        for tk, rid in snap.get("kicks", []):  # a kick touches the ball at its sub-step
             k = int(np.searchsorted(sub_t, tk - 1e-9, side="left")) if len(sub_t) else 0
             touches[min(max(k, 0), len(touches) - 1)].add(rid)
         dt = float(snap.get("dt", 0.01))
@@ -286,8 +296,12 @@ class Referee:
                 return True
         self.prev_touch = touch
         # ball speed (§8.4.2.2): the robot that touched the ball within the last 50 ms accelerated it
-        if in_play and speed > BALL_SPEED_MAX >= self.prev_speed and self.last_touch is not None \
-                and self.t - self.last_touch[1] <= 0.05:
+        if (
+            in_play
+            and speed > BALL_SPEED_MAX >= self.prev_speed
+            and self.last_touch is not None
+            and self.t - self.last_touch[1] <= 0.05
+        ):
             rid = self.last_touch[0]
             self.nonstop("BOT_KICKED_BALL_TOO_FAST", rid[0], rid, speed=round(speed, 3))
             if self.penalty is not None:
@@ -316,7 +330,7 @@ class Referee:
         team = rid[0]
         self.team_touch_t[team] = self.t
         self.max_z_since[team] = z
-        self.last_touch = (rid, self.t, (x, y))       # the latest contact: where the ball was kicked from
+        self.last_touch = (rid, self.t, (x, y))  # the latest contact: where the ball was kicked from
         self.crossed_half_since_touch = False
         if rid not in self.dribble:
             self.dribble[rid] = (x, y)
@@ -333,8 +347,10 @@ class Referee:
             if self.kicker_watch:
                 if rid != self.kicker:
                     self.kicker_watch = False
-                elif self.restart_pos is not None and math.hypot(x - self.restart_pos[0],
-                                                                 y - self.restart_pos[1]) > IN_PLAY_MOVE:
+                elif (
+                    self.restart_pos is not None
+                    and math.hypot(x - self.restart_pos[0], y - self.restart_pos[1]) > IN_PLAY_MOVE
+                ):
                     self.event("ATTACKER_DOUBLE_TOUCHED_BALL", team, rid, foul=False)
                     self.stop(("FREE_KICK", other(team)), F.valid_free_kick_pos(x, y))
                     return True
@@ -349,8 +365,14 @@ class Referee:
             # excessive dribbling (§8.4.1.8)
             sx, sy = self.dribble[rid]
             if math.hypot(x - sx, y - sy) > DRIBBLE_MAX:
-                self.stopping_foul("BOT_DRIBBLED_BALL_TOO_FAR", team, rid, (sx, sy),
-                                   start=[round(sx, 3), round(sy, 3)], end=[round(x, 3), round(y, 3)])
+                self.stopping_foul(
+                    "BOT_DRIBBLED_BALL_TOO_FAR",
+                    team,
+                    rid,
+                    (sx, sy),
+                    start=[round(sx, 3), round(sy, 3)],
+                    end=[round(x, 3), round(y, 3)],
+                )
                 return True
         return False
 
@@ -376,8 +398,14 @@ class Referee:
             offenders = [a, b]
         else:
             f = a if sa > sb else b
-            self.nonstop("BOT_CRASH_UNIQUE", f[0], f, key=(a, b), victim=f"{(b if f == a else a)[0]}"
-                         f"{(b if f == a else a)[1]}", **detail)
+            self.nonstop(
+                "BOT_CRASH_UNIQUE",
+                f[0],
+                f,
+                key=(a, b),
+                victim=f"{(b if f == a else a)[0]}{(b if f == a else a)[1]}",
+                **detail,
+            )
             offenders = [f]
         if self.penalty is not None and self.state == "PENALTY":
             for o in offenders:
@@ -387,7 +415,7 @@ class Referee:
         """S1: rid a pushes rid b when, during one contact episode (directly or through the ball, gaps <= 0.1 s), both
         travel more than 0.3 m in the direction from a to b (§8.4.1.2: "both robots travel towards the opponent")."""
         live = set()
-        for (a, b) in pairs:
+        for a, b in pairs:
             if a[0] != b[0]:
                 live.add(tuple(sorted((a, b))))
         tl = sorted(touch)
@@ -421,13 +449,15 @@ class Referee:
                 pusher, victim = a, b
             elif -da > PUSH_DIST and -db > PUSH_DIST:
                 pusher, victim = b, a
+            if pusher is not None and self.t - self.push_last.get(pusher, -1e9) < GRACE_S:
+                pusher = None  # S1: the same robot is not called again within 2 s
             if pusher is not None:
                 del self.push[key]
+                self.push_last[pusher] = self.t
                 if self.penalty is not None:
                     self._penalty_violation(pusher[0], "BOT_PUSHED_BOT")
                     return self.penalty is None
-                self.stopping_foul("BOT_PUSHED_BOT", pusher[0], pusher, (bx, by),
-                                   victim=f"{victim[0]}{victim[1]}")
+                self.stopping_foul("BOT_PUSHED_BOT", pusher[0], pusher, (bx, by), victim=f"{victim[0]}{victim[1]}")
                 return self.state == "STOP"
         return False
 
@@ -442,10 +472,15 @@ class Referee:
             why = self._goal_invalid(scorer)
             if why is None:
                 self.score[scorer] += 1
-                self.event("GOAL", scorer, lt[0] if lt else None, score=dict(self.score),
-                           kicked_by=f"{lt[0][0]}{lt[0][1]}" if lt else None)
+                self.event(
+                    "GOAL",
+                    scorer,
+                    lt[0] if lt else None,
+                    score=dict(self.score),
+                    kicked_by=f"{lt[0][0]}{lt[0][1]}" if lt else None,
+                )
                 if max(self.score.values()) >= EARLY_END_GOALS and abs(self.score["blue"] - self.score["yellow"]) > 1:
-                    self._end_match("EARLY_TERMINATION")       # §4.4.3
+                    self._end_match("EARLY_TERMINATION")  # §4.4.3
                     return True
                 self.stop(("KICKOFF", other(scorer)), (0.0, 0.0))
                 return True
@@ -453,15 +488,19 @@ class Referee:
             # §7: an invalid goal continues as if the ball crossed the goal line outside the goal
         if abs(x) > F.OUT_X:
             return self._goal_line(x, y)
-        self.event("BALL_LEFT_FIELD_TOUCH_LINE", lt[0][0] if lt else None, lt[0] if lt else None,
-                   location=[round(x, 3), round(y, 3)])
-        self._after_out(F.throw_in_pos(x, y))                                   # §6.1.1
+        self.event(
+            "BALL_LEFT_FIELD_TOUCH_LINE",
+            lt[0][0] if lt else None,
+            lt[0] if lt else None,
+            location=[round(x, 3), round(y, 3)],
+        )
+        self._after_out(F.throw_in_pos(x, y))  # §6.1.1
         return True
 
     def _goal_invalid(self, scorer):
         if self.count_on_field(scorer) > self.allowed(scorer):
             return "TOO_MANY_ROBOTS"
-        if self.max_z_since[scorer] - F.BALL_R > GOAL_HEIGHT_MAX:     # the ball's height = its lowest point
+        if self.max_z_since[scorer] - F.BALL_R > GOAL_HEIGHT_MAX:  # the ball's height = its lowest point
             return "BALL_TOO_HIGH"
         if any(self.t - t0 <= NONSTOP_GOAL_WINDOW for t0 in self.nonstop_t[scorer]):
             return "NON_STOPPING_FOUL"
@@ -469,13 +508,13 @@ class Referee:
 
     def _goal_line(self, x, y) -> bool:
         lt = self.last_touch
-        if lt is None:                       # nobody touched the ball since the restart: neutral restart
+        if lt is None:  # nobody touched the ball since the restart: neutral restart
             self.event("BALL_LEFT_FIELD_GOAL_LINE", location=[round(x, 3), round(y, 3)])
             self._after_out(F.goal_kick_pos(x, y), team=None)
             return True
         toucher = lt[0][0]
         s = self.sign(toucher)
-        own_line = (x * s) < 0               # the toucher's own goal line
+        own_line = (x * s) < 0  # the toucher's own goal line
         if not own_line and self.crossed_half_since_touch and lt[2][0] * s < 0:
             # §6.2.3 aimless kick (Division B): touched, crossed the halfway line, out over the opponent goal line
             self.event("AIMLESS_KICK", toucher, lt[0], kick_location=[round(lt[2][0], 3), round(lt[2][1], 3)])
@@ -483,9 +522,9 @@ class Referee:
             return True
         self.event("BALL_LEFT_FIELD_GOAL_LINE", toucher, lt[0], location=[round(x, 3), round(y, 3)])
         if own_line:
-            self._after_out(F.corner_kick_pos(x, y))        # §6.2.2
+            self._after_out(F.corner_kick_pos(x, y))  # §6.2.2
         else:
-            self._after_out(F.goal_kick_pos(x, y))          # §6.2.1
+            self._after_out(F.goal_kick_pos(x, y))  # §6.2.1
         return True
 
     def _after_out(self, pos, team="last"):
@@ -567,8 +606,9 @@ class Referee:
                 self.ready_since = self.t
         else:
             self.ready_since = None
-        go = (self.ready_since is not None and self.t - self.ready_since >= PREP_S) or \
-             (self.t - self.placed_t >= STOP_MAX_S)
+        go = (self.ready_since is not None and self.t - self.ready_since >= PREP_S) or (
+            self.t - self.placed_t >= STOP_MAX_S
+        )
         if go:
             if math.hypot(bx - self.placement[0], by - self.placement[1]) > PLACEMENT_TOL:
                 self._place_ball(*self.placement)
@@ -589,8 +629,9 @@ class Referee:
             for rid, r in self._robots_on(team):
                 if F.dist_to_rect(r[0], r[1], self.opp_da(team)) < DA_KEEPOUT + F.ROBOT_R:
                     self.da_grace_t0[team] = self.t
-                    self.stopping_foul("ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA", team, rid,
-                                       (float(self.ball[0]), float(self.ball[1])))
+                    self.stopping_foul(
+                        "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA", team, rid, (float(self.ball[0]), float(self.ball[1]))
+                    )
                     break
 
     def _place_ball(self, x, y):
@@ -646,7 +687,10 @@ class Referee:
             else:
                 self.keeper_hold[team] = None
         # §8.1 no progress in game
-        if self.progress_ref is None or math.hypot(bx - self.progress_ref[0], by - self.progress_ref[1]) > NO_PROGRESS_MOVE:
+        if (
+            self.progress_ref is None
+            or math.hypot(bx - self.progress_ref[0], by - self.progress_ref[1]) > NO_PROGRESS_MOVE
+        ):
             self.progress_ref = (bx, by, self.t)
         elif self.t - self.progress_ref[2] > NO_PROGRESS_S:
             self.event("NO_PROGRESS_IN_GAME", location=[round(bx, 3), round(by, 3)])
@@ -691,7 +735,7 @@ class Referee:
             if self.ready_since is None:
                 self.ready_since = self.t
             if self.t - self.ready_since >= PREP_S:
-                self._begin_restart("KICKOFF", self.for_team)       # NORMAL_START
+                self._begin_restart("KICKOFF", self.for_team)  # NORMAL_START
             return
         self.ready_since = None
         if self.t - self.state_t0 >= PREPARE_MAX_S:
@@ -701,13 +745,18 @@ class Referee:
     def _enforce_positions(self, bad, why):
         """S1: after PREPARE_MAX_S the referee moves robots that are still out of position to legal spots (the human
         referee's 'robots need to be moved or removed manually', §8.3.4) and counts one foul per team."""
-        from .world import kickoff_formation, penalty_formation   # noqa: PLC0415
+        from .world import kickoff_formation, penalty_formation  # noqa: PLC0415
+
         teams = sorted({rid[0] for rid in bad})
         if why == "kickoff":
             spots = kickoff_formation(self.n, None, half=min(self.half, 2), kicking=self.for_team)
         else:
-            spots = penalty_formation(self.n, half=min(self.half, 2), kicking=self.penalty["team"],
-                                      ball=(float(self.ball[0]), float(self.ball[1])))
+            spots = penalty_formation(
+                self.n,
+                half=min(self.half, 2),
+                kicking=self.penalty["team"],
+                ball=(float(self.ball[0]), float(self.ball[1])),
+            )
         occupied = [(r[0], r[1]) for rid, r in self._robots_on() if rid not in bad]
         for rid in bad:
             x, y, yaw = spots[rid]
@@ -719,8 +768,13 @@ class Referee:
             occupied.append((x, y))
             self.actions.append(("move_robot", rid, (x, y, yaw)))
         for team in teams:
-            self.foul("ROBOTS_OUT_OF_POSITION", team, None, procedure=why,
-                      robots=[f"{r[0]}{r[1]}" for r in bad if r[0] == team])
+            self.foul(
+                "ROBOTS_OUT_OF_POSITION",
+                team,
+                None,
+                procedure=why,
+                robots=[f"{r[0]}{r[1]}" for r in bad if r[0] == team],
+            )
 
     # ------------------------------------------------------------------------------------------------ penalty
     def _penalty_check(self, bx, by):
@@ -765,8 +819,14 @@ class Referee:
 
     def _start_penalty(self, bx, by):
         p = self.penalty
-        p.update(t0=self.t, start=(bx, by), progress=bx * self.sign(p["team"]), keeper_touch=None, in_play=False,
-                 kicker=p.get("kicker"))
+        p.update(
+            t0=self.t,
+            start=(bx, by),
+            progress=bx * self.sign(p["team"]),
+            keeper_touch=None,
+            in_play=False,
+            kicker=p.get("kicker"),
+        )
         self._begin_restart("PENALTY", p["team"])
         self.restart_t0 = self.t
 
@@ -778,7 +838,7 @@ class Referee:
                 p["kicker"] = rid
             if rid != p["kicker"]:
                 return self._penalty_result(False, "ATTACKER_INTERFERED")
-            sx, sy = self.dribble[rid]                 # §5.3.5: excessive dribbling still applies
+            sx, sy = self.dribble[rid]  # §5.3.5: excessive dribbling still applies
             if math.hypot(x - sx, y - sy) > DRIBBLE_MAX:
                 self.foul("BOT_DRIBBLED_BALL_TOO_FAR", kt, rid, start=[round(sx, 3), round(sy, 3)])
                 return self._penalty_result(False, "BOT_DRIBBLED_BALL_TOO_FAR")
@@ -787,7 +847,7 @@ class Referee:
             if p["keeper_touch"] is None:
                 p["keeper_touch"] = np.array(self._prev_ball_v if hasattr(self, "_prev_ball_v") else self.ball[3:5])
             return False
-        return self._penalty_result(True, "DEFENDER_INTERFERED")    # a defending field robot fouls: goal
+        return self._penalty_result(True, "DEFENDER_INTERFERED")  # a defending field robot fouls: goal
 
     def _penalty_violation(self, team, why):
         if self.penalty is None or self.state != "PENALTY":
@@ -797,7 +857,7 @@ class Referee:
     def _penalty_ball_left(self, x, y, z) -> bool:
         g = F.in_goal(x, y, z)
         if g != 0 and g == self.sign(self.penalty["team"]):
-            return self._penalty_result(True, "GOAL")            # §5.3.5: the height limit does not apply
+            return self._penalty_result(True, "GOAL")  # §5.3.5: the height limit does not apply
         return self._penalty_result(False, "BALL_LEFT_FIELD")
 
     def _penalty_step(self, bx, by, bz):
@@ -811,7 +871,7 @@ class Referee:
                 self._penalty_result(False, "KEEPER_SAVED")
                 return
         elif bx * s < p["progress"] - PENALTY_BACK_TOL:
-            self._penalty_result(False, "BALL_MOVED_BACKWARDS")   # §5.3.5 "only towards the opponent goal" (S1)
+            self._penalty_result(False, "BALL_MOVED_BACKWARDS")  # §5.3.5 "only towards the opponent goal" (S1)
             return
         p["progress"] = max(p["progress"], bx * s)
         self._prev_ball_v = np.array(v)
@@ -889,8 +949,9 @@ class Referee:
         if self.stage == "FIRST_HALF":
             self.event("HALF_TIME", score=dict(self.score))
             self.stage, self.half, self.play_time = "SECOND_HALF", 2, 0.0
-            self.yellow = {t: [e - self.half_s for e in v] for t, v in self.yellow.items()}   # playing time carries over
-            from .world import kickoff_formation   # noqa: PLC0415
+            self.yellow = {t: [e - self.half_s for e in v] for t, v in self.yellow.items()}  # playing time carries over
+            from .world import kickoff_formation  # noqa: PLC0415
+
             kick = other(self.first_kickoff)
             for rid, pose in kickoff_formation(self.n, None, half=2, kicking=kick).items():
                 if self.on_field.get(rid, True):
@@ -916,16 +977,25 @@ class Referee:
             self.winner = "blue" if sa > sb else "yellow" if sb > sa else so.get("coin")
         else:
             self.winner = "blue" if a > b else "yellow"
-        self.event("MATCH_END", how=how, score=dict(self.score), winner=self.winner,
-                   shootout=None if so is None else dict(so["goals"]))
+        self.event(
+            "MATCH_END",
+            how=how,
+            score=dict(self.score),
+            winner=self.winner,
+            shootout=None if so is None else dict(so["goals"]),
+        )
 
     # ------------------------------------------------------------------------------------------------ shoot-out
     def _start_shootout(self):
         """§10 (S5: no overtime): alternate penalty kicks, 5 each, then sudden death; each team shoots at the goal it
         attacked in the second half; the team that kicked off first shoots first (the rulebook does not say)."""
         self.stage = "SHOOTOUT"
-        self.shootout = dict(order=[self.first_kickoff, other(self.first_kickoff)], kicks={t: [] for t in TEAMS},
-                             goals={t: 0 for t in TEAMS}, coin=None)
+        self.shootout = dict(
+            order=[self.first_kickoff, other(self.first_kickoff)],
+            kicks={t: [] for t in TEAMS},
+            goals={t: 0 for t in TEAMS},
+            coin=None,
+        )
         self.event("SHOOTOUT_START")
         self._next_shootout_kick()
 
@@ -933,7 +1003,8 @@ class Referee:
         so = self.shootout
         n0, n1 = (len(so["kicks"][t]) for t in so["order"])
         team = so["order"][0] if n0 == n1 else so["order"][1]
-        from .world import shootout_formation   # noqa: PLC0415
+        from .world import shootout_formation  # noqa: PLC0415
+
         poses, parked = shootout_formation(self.n, team, self.shootout_kicker[team], half=2)
         for rid, pose in poses.items():
             if not self.on_field.get(rid, True):
@@ -960,11 +1031,11 @@ class Referee:
         done = False
         if na <= SHOOTOUT_KICKS and nb <= SHOOTOUT_KICKS:
             if ga > gb + (SHOOTOUT_KICKS - nb) or gb > ga + (SHOOTOUT_KICKS - na):
-                done = True                     # one team cannot catch up
+                done = True  # one team cannot catch up
             elif na == nb == SHOOTOUT_KICKS and ga != gb:
                 done = True
         elif na == nb and ga != gb:
-            done = True                         # sudden death round decided
+            done = True  # sudden death round decided
         if not done and na == nb and na >= SHOOTOUT_MAX_ROUNDS and ga == gb:
             so["coin"] = TEAMS[int(self.rng.integers(2))]
             self.event("COIN_TOSS", so["coin"])
@@ -992,14 +1063,24 @@ class Referee:
     # ------------------------------------------------------------------------------------------------ status
     def status(self) -> dict:
         """the referee's information (what the SSL game controller sends to the teams, §2.3.2)."""
-        return dict(stage=self.stage, half=self.half, command=self.state, for_team=self.for_team,
-                    next_command=list(self.next_cmd) if self.next_cmd else None,
-                    play_time=round(self.play_time, 3), time_left=round(max(0.0, self.half_s - self.play_time), 3),
-                    score=dict(self.score), fouls=dict(self.fouls),
-                    yellow_cards={t: [round(e - self.play_time, 2) for e in v] for t, v in self.yellow.items()},
-                    red_cards=dict(self.red), allowed_robots={t: self.allowed(t) for t in TEAMS},
-                    placement=list(self.placement), keeper=KEEPER,
-                    attack_sign={t: self.sign(t) for t in TEAMS},
-                    shootout=None if self.shootout is None else dict(goals=self.shootout["goals"],
-                                                                     kicks=self.shootout["kicks"]),
-                    winner=self.winner)
+        return dict(
+            stage=self.stage,
+            half=self.half,
+            command=self.state,
+            for_team=self.for_team,
+            next_command=list(self.next_cmd) if self.next_cmd else None,
+            play_time=round(self.play_time, 3),
+            time_left=round(max(0.0, self.half_s - self.play_time), 3),
+            score=dict(self.score),
+            fouls=dict(self.fouls),
+            yellow_cards={t: [round(e - self.play_time, 2) for e in v] for t, v in self.yellow.items()},
+            red_cards=dict(self.red),
+            allowed_robots={t: self.allowed(t) for t in TEAMS},
+            placement=list(self.placement),
+            keeper=KEEPER,
+            attack_sign={t: self.sign(t) for t in TEAMS},
+            shootout=None
+            if self.shootout is None
+            else dict(goals=self.shootout["goals"], kicks=self.shootout["kicks"]),
+            winner=self.winner,
+        )

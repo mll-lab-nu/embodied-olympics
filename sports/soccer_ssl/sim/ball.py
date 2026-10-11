@@ -22,6 +22,7 @@ Parameters (every number with its source; "ESTIMATE" = no published value):
 - solid sphere inertia (2/5 m R^2): sliding turns into rolling at 5/7 of the launch speed; the real SSL ball measures
   about 0.6 (ER-Force 2016 ETDP, TIGERs 2026 ETDP §2.1, cause unknown), declared in sport.toml (S8).
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -32,10 +33,10 @@ MU_SLIDE = 0.35
 MU_TORSION = 0.005
 MU_ROLL = 0.00138
 SOLREF = (-20000.0, -60.0)
-RGBA = (1.0, 0.45, 0.0, 1.0)            # orange (rulebook §2.2)
+RGBA = (1.0, 0.45, 0.0, 1.0)  # orange (rulebook §2.2)
 G = 9.81
-ROLL_DECEL = MU_ROLL * G / (1.4 * RADIUS)   # 0.45 m/s^2
-SLIDE_DECEL = MU_SLIDE * G                  # 3.43 m/s^2
+ROLL_DECEL = MU_ROLL * G / (1.4 * RADIUS)  # 0.45 m/s^2
+SLIDE_DECEL = MU_SLIDE * G  # 3.43 m/s^2
 BALL_BODY, BALL_GEOM, BALL_JOINT = "ball", "ball", "ball_free"
 
 
@@ -45,8 +46,17 @@ def add_ball(spec, pos=(0.0, 0.0)):
 
     body = spec.worldbody.add_body(name=BALL_BODY, pos=[pos[0], pos[1], RADIUS])
     body.add_freejoint(name=BALL_JOINT)
-    body.add_geom(name=BALL_GEOM, type=mujoco.mjtGeom.mjGEOM_SPHERE, size=[RADIUS, 0, 0], mass=MASS, condim=6,
-                  priority=1, friction=[MU_SLIDE, MU_TORSION, MU_ROLL], solref=list(SOLREF), rgba=list(RGBA))
+    body.add_geom(
+        name=BALL_GEOM,
+        type=mujoco.mjtGeom.mjGEOM_SPHERE,
+        size=[RADIUS, 0, 0],
+        mass=MASS,
+        condim=6,
+        priority=1,
+        friction=[MU_SLIDE, MU_TORSION, MU_ROLL],
+        solref=list(SOLREF),
+        rgba=list(RGBA),
+    )
     return dict(body=BALL_BODY, geom=BALL_GEOM, joint=BALL_JOINT)
 
 
@@ -64,24 +74,24 @@ class BallState:
 
     @property
     def pos(self) -> np.ndarray:
-        return self.d.qpos[self.qa:self.qa + 3]
+        return self.d.qpos[self.qa : self.qa + 3]
 
     @property
     def vel(self) -> np.ndarray:
-        return self.d.qvel[self.va:self.va + 3]
+        return self.d.qvel[self.va : self.va + 3]
 
     @property
     def spin(self) -> np.ndarray:
-        return self.d.qvel[self.va + 3:self.va + 6]
+        return self.d.qvel[self.va + 3 : self.va + 6]
 
     def place(self, x: float, y: float, z: float = RADIUS, vel=(0.0, 0.0, 0.0)):
         """put the ball at (x, y, z) with linear velocity `vel` and no spin (the referee's ball placement, S3)."""
-        self.d.qpos[self.qa:self.qa + 3] = (x, y, z)
-        self.d.qpos[self.qa + 3:self.qa + 7] = (1.0, 0.0, 0.0, 0.0)
-        self.d.qvel[self.va:self.va + 3] = vel
-        self.d.qvel[self.va + 3:self.va + 6] = 0.0
+        self.d.qpos[self.qa : self.qa + 3] = (x, y, z)
+        self.d.qpos[self.qa + 3 : self.qa + 7] = (1.0, 0.0, 0.0, 0.0)
+        self.d.qvel[self.va : self.va + 3] = vel
+        self.d.qvel[self.va + 3 : self.va + 6] = 0.0
 
     def set_velocity(self, vel, spin=None):
-        self.d.qvel[self.va:self.va + 3] = vel
+        self.d.qvel[self.va : self.va + 3] = vel
         if spin is not None:
-            self.d.qvel[self.va + 3:self.va + 6] = spin
+            self.d.qvel[self.va + 3 : self.va + 6] = spin

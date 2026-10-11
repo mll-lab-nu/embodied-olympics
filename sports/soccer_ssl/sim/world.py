@@ -17,6 +17,7 @@ Robots: `field.default_body()` (bodies.ssl_robot once line A has delivered it, e
 mount(spec, name, team, number, pose, lod) -> handles and rig(model, data, handles, limits) -> Rig (interfaces v1 §3).
 The world additionally uses Rig.reset(pose, data) when the referee moves a robot (an extension requested from A).
 """
+
 from __future__ import annotations
 
 import inspect
@@ -42,8 +43,8 @@ SPORT = "soccer_ssl"
 REVISION = "soccer_ssl-world-0"
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
-PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)       # removed robots wait outside the walls (the walking area, §2.1.2)
-SUB_Y = -(F.HALF_W + F.MARGIN / 2)           # a robot put in enters in the field margin (§9.1.2)
+PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
+SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
 
 
 # ----------------------------------------------------------------------------------------------- formations
@@ -59,7 +60,9 @@ def _team_spots(n, kicking: bool):
 def kickoff_formation(n, seed, half=1, kicking="blue"):
     """{(team, number): world pose} for a kick-off; seed = None gives the nominal spots, else up to 0.1 m of seeded
     jitter on the field robots other than the kicker (proposal §2.4)."""
-    rng = RNG.stream(SimpleNamespace(sport=SPORT, seed=seed), f"formation:{half}:{kicking}") if seed is not None else None
+    rng = (
+        RNG.stream(SimpleNamespace(sport=SPORT, seed=seed), f"formation:{half}:{kicking}") if seed is not None else None
+    )
     out = {}
     for team in TEAMS:
         s = attack_sign(team, half)
@@ -74,7 +77,7 @@ def penalty_formation(n, half, kicking, ball):
     """legal spots for a penalty kick (§5.3.5): the defending keeper on its goal line, the kicker 0.35 m behind the
     ball, everybody else more than 1 m behind the ball."""
     s = attack_sign(kicking, half)
-    bx = ball[0] * s                                     # the ball in the kicking team's frame
+    bx = ball[0] * s  # the ball in the kicking team's frame
     out = {}
     slots = [(bx - 1.25, y) for y in (-2.6, -1.95, -1.3, -0.65, 0.65, 1.3, 1.95, 2.6)]
     k = 0
@@ -99,8 +102,10 @@ def shootout_formation(n, kicking, kicker_number, half=2):
     s = attack_sign(kicking, half)
     mx, _ = F.penalty_mark(s)
     defending = "yellow" if kicking == "blue" else "blue"
-    poses = {(kicking, kicker_number): to_world(s, mx * s - 0.35, 0.0, 0.0),
-             (defending, KEEPER): to_world(s, F.HALF_L - 0.05, 0.0, math.pi)}
+    poses = {
+        (kicking, kicker_number): to_world(s, mx * s - 0.35, 0.0, 0.0),
+        (defending, KEEPER): to_world(s, F.HALF_L - 0.05, 0.0, math.pi),
+    }
     parked = [(t, k) for t in TEAMS for k in range(n) if (t, k) not in poses]
     return poses, parked
 
@@ -139,14 +144,20 @@ class _Base:
         else:
             b = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, hget(handles, "body", hget(handles, "name")))
             j = int(model.body_jntadr[b])
-            assert j >= 0 and model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE, "robot base: no base_joints, no free joint"
+            assert j >= 0 and model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE, (
+                "robot base: no base_joints, no free joint"
+            )
             self.qa, self.va = int(model.jnt_qposadr[j]), int(model.jnt_dofadr[j])
             self.kind = "free"
 
     def pose_vel(self, qpos, qvel):
         if self.kind == "planar":
-            return (qpos[self.q[0]], qpos[self.q[1]], qpos[self.q[2]]), (qvel[self.v[0]], qvel[self.v[1]], qvel[self.v[2]])
-        w, x, y, z = qpos[self.qa + 3:self.qa + 7]
+            return (qpos[self.q[0]], qpos[self.q[1]], qpos[self.q[2]]), (
+                qvel[self.v[0]],
+                qvel[self.v[1]],
+                qvel[self.v[2]],
+            )
+        w, x, y, z = qpos[self.qa + 3 : self.qa + 7]
         yaw = math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
         return (qpos[self.qa], qpos[self.qa + 1], yaw), (qvel[self.va], qvel[self.va + 1], qvel[self.va + 5])
 
@@ -160,15 +171,24 @@ class _Base:
             for a in self.v:
                 data.qvel[a] = 0.0
         else:
-            data.qpos[self.qa:self.qa + 2] = (x, y)
-            data.qpos[self.qa + 3:self.qa + 7] = (math.cos(yaw / 2), 0, 0, math.sin(yaw / 2))
-            data.qvel[self.va:self.va + 6] = 0.0
+            data.qpos[self.qa : self.qa + 2] = (x, y)
+            data.qpos[self.qa + 3 : self.qa + 7] = (math.cos(yaw / 2), 0, 0, math.sin(yaw / 2))
+            data.qvel[self.va : self.va + 6] = 0.0
 
 
 # ----------------------------------------------------------------------------------------------- the world
 class World:
-    def __init__(self, seed: int = 0, level=None, n_per_team: int = 5, body=None, first_kickoff: str = "blue",
-                 half_s: float = 300.0, cameras: bool = False, lod: str = "sim"):
+    def __init__(
+        self,
+        seed: int = 0,
+        level=None,
+        n_per_team: int = 5,
+        body=None,
+        first_kickoff: str = "blue",
+        half_s: float = 300.0,
+        cameras: bool = False,
+        lod: str = "sim",
+    ):
         import mujoco
 
         self.seed, self.level, self.n = int(seed), level, int(n_per_team)
@@ -179,7 +199,8 @@ class World:
         self.body = self.handles["body"]
         self.camera_names = []
         if cameras:
-            from . import camera   # line C (sim/camera.py)
+            from . import camera  # line C (sim/camera.py)
+
             self.camera_names = camera.add_cameras(self.spec, self.handles["field"])
         self.model = self.spec.compile()
         self.data = mujoco.MjData(self.model)
@@ -195,12 +216,15 @@ class World:
             if "rng" in params:
                 kw = dict(rng=stream)
             elif "seed" in params:
-                kw = dict(seed=int(stream.integers(2 ** 31)))
+                kw = dict(seed=int(stream.integers(2**31)))
             else:
                 kw = {}
             self.rigs[rid] = self.body.rig(m, d, h, None, **kw)
         self.rig_list = [self.rigs[rid] for rid in self.ids]
         self.substep_rigs = [r for r in self.rig_list if hasattr(r, "substep")]
+        # line A's fast path (bodies/ssl_robot/body.py Group, what SSL.step_world uses): one plan per control step,
+        # one vectorised PD per physics step; the world keeps its own physics loop to see every sub-step's contacts
+        self.group = self.body.Group(m, self.rig_list) if hasattr(self.body, "Group") else None
         for rid in self.ids:
             self._reset_robot(rid, poses[rid])
         self.ball.place(0.0, 0.0)
@@ -214,10 +238,11 @@ class World:
             robot_root[int(root[b])] = i
         self.geom_robot = np.array([robot_root.get(int(root[m.geom_bodyid[g]]), -1) for g in range(m.ngeom)], int)
         self.ball_geom = self.ball.geom
-        self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)     # (N, 2)
+        self.vel_idx = np.array([self.base[rid].vel_index() for rid in self.ids], int)  # (N, 2)
         self.on_field = {rid: True for rid in self.ids}
-        self.referee = Referee(self.n, first_kickoff=first_kickoff, seed=self.seed, half_s=half_s,
-                               rng=RNG.stream(cfg, "coin"))
+        self.referee = Referee(
+            self.n, first_kickoff=first_kickoff, seed=self.seed, half_s=half_s, rng=RNG.stream(cfg, "coin")
+        )
         self.queue: list = []
         self.events: list = []
         self._ev_seen = 0
@@ -229,7 +254,7 @@ class World:
     def _reset_robot(self, rid, pose):
         rig = self.rigs[rid]
         self.base[rid].set_pose(self.data, pose)
-        if hasattr(rig, "place"):                 # line A (interfaces v1.1): teleport at rest, hold there
+        if hasattr(rig, "place"):  # line A (interfaces v1.1): teleport at rest, hold there
             rig.place(self.data, *pose)
         elif hasattr(rig, "reset"):
             rig.reset(pose, self.data)
@@ -345,18 +370,24 @@ class World:
             if self.on_field[rid]:
                 self._execute(rid, skill, a)
         self.queue = []
-        d.xfrc_applied[self.ball.body] = 0.0
-        for rig in self.rig_list:
-            rig.step(m, d)
+        d.xfrc_applied[self.ball.body] = 0.0  # (the stub's dribbler; line A uses qfrc_applied: untouched)
+        if self.group is not None:
+            self.group.step(d)
+        else:
+            for rig in self.rig_list:
+                rig.step(m, d)
         n = SUBSTEPS
         sub_t = np.empty(n)
         ballk = np.empty((n, 6))
         touches, pairs, crashes = [], [], []
         N = len(self.ids)
         for k in range(n):
-            vprev = d.qvel[self.vel_idx]                      # (N, 2) base velocities just before the step
-            for rig in self.substep_rigs:                     # interfaces v1.1: servo, dribbler, kicker at 1 kHz
-                rig.substep(m, d)
+            vprev = d.qvel[self.vel_idx]  # (N, 2) base velocities just before the step
+            if self.group is not None:  # interfaces v1.1: servo, dribbler, kicker at 1 kHz
+                self.group.substep(d)
+            else:
+                for rig in self.substep_rigs:
+                    rig.substep(m, d)
             mj.mj_step(m, d)
             sub_t[k] = d.time
             ballk[k, :3] = self.ball.pos
@@ -379,24 +410,43 @@ class World:
                     if (a, b) in pk:
                         continue
                     pk.add((a, b))
-                    if d.time - self.pair_last.get((a, b), -1e9) > 0.1 + 1e-9:      # a new collision (S1)
+                    if d.time - self.pair_last.get((a, b), -1e9) > 0.1 + 1e-9:  # a new collision (S1)
                         qa, qb = self.ids[a], self.ids[b]
-                        crashes.append(dict(t=float(d.time), a=qa, b=qb, pa=self.robot_pose(qa)[0][:2],
-                                            pb=self.robot_pose(qb)[0][:2], va=tuple(vprev[a]), vb=tuple(vprev[b])))
+                        crashes.append(
+                            dict(
+                                t=float(d.time),
+                                a=qa,
+                                b=qb,
+                                pa=self.robot_pose(qa)[0][:2],
+                                pb=self.robot_pose(qb)[0][:2],
+                                va=tuple(vprev[a]),
+                                vb=tuple(vprev[b]),
+                            )
+                        )
                 for key in pk:
                     self.pair_last[key] = float(d.time)
             touches.append(tk)
             pairs.append({(self.ids[a], self.ids[b]) for a, b in pk})
         self.k += 1
         kicks = self._rig_events(sub_t)
-        snap = dict(t=float(d.time), dt=CONTROL_DT, robots=self._robot_table(), on_field=dict(self.on_field),
-                    sub_t=sub_t, ball=ballk, touches=touches, kicks=kicks, crashes=crashes, pairs=pairs)
+        snap = dict(
+            t=float(d.time),
+            dt=CONTROL_DT,
+            robots=self._robot_table(),
+            on_field=dict(self.on_field),
+            sub_t=sub_t,
+            ball=ballk,
+            touches=touches,
+            kicks=kicks,
+            crashes=crashes,
+            pairs=pairs,
+        )
         actions = self.referee.update(snap)
         if actions:
             self._act(actions)
         ev = self.referee.events
         if len(ev) > self._ev_seen:
-            self.events.extend(ev[self._ev_seen:])
+            self.events.extend(ev[self._ev_seen :])
             self._ev_seen = len(ev)
         assert N == len(self.ids)
 
@@ -448,12 +498,24 @@ class World:
         for rid in self.ids:
             p, v = self.robot_pose(rid)
             st = self.rigs[rid].state() if hasattr(self.rigs[rid], "state") else {}
-            robots.append(dict(team=rid[0], number=rid[1], on_field=self.on_field[rid], pose=[round(x, 5) for x in p],
-                               vel=[round(x, 5) for x in v], rig=st))
-        return dict(t=round(float(self.data.time), 4), step=self.k, revision=REVISION,
-                    ball=dict(pos=[round(float(x), 5) for x in self.ball.pos],
-                              vel=[round(float(x), 5) for x in self.ball.vel]),
-                    robots=robots, referee=self.referee.status())
+            robots.append(
+                dict(
+                    team=rid[0],
+                    number=rid[1],
+                    on_field=self.on_field[rid],
+                    pose=[round(x, 5) for x in p],
+                    vel=[round(x, 5) for x in v],
+                    rig=st,
+                )
+            )
+        return dict(
+            t=round(float(self.data.time), 4),
+            step=self.k,
+            revision=REVISION,
+            ball=dict(pos=[round(float(x), 5) for x in self.ball.pos], vel=[round(float(x), 5) for x in self.ball.vel]),
+            robots=robots,
+            referee=self.referee.status(),
+        )
 
     def drain_events(self) -> list:
         ev, self.events = self.events, []

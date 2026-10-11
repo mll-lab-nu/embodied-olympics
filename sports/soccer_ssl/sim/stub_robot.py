@@ -14,6 +14,7 @@ kicker or dribbler numbers is meant to be realistic beyond the limits it shares 
 - dribbler: while on, a spring-damper force on the ball towards the hull's front point, capped at 0.3 N (stub only;
   line A owns the real dribbler, proposal §4.4).
 """
+
 from __future__ import annotations
 
 import math
@@ -31,19 +32,27 @@ from bodies import servo as SV  # noqa: E402
 KIND = "stub"
 RADIUS, HEIGHT, MASS = 0.09, 0.148, 2.62
 LIFT = 0.002
-KP, KV = 4000.0, 200.0             # N/m, N s/m (2.62 kg: about 39 rad/s, damping ratio ~1)
+KP, KV = 4000.0, 200.0  # N/m, N s/m (2.62 kg: about 39 rad/s, damping ratio ~1)
 KP_YAW, KV_YAW = 40.0, 2.0
 FORCE_MAX, TORQUE_MAX = 40.0, 5.0
 LIMITS = dict(
-    base=dict(mode="norm", speed_m_s=3.0, accel_m_s2=3.0, jerk_m_s3=150.0, yaw_rate_rad_s=20.0, yaw_accel_rad_s2=50.0,
-              yaw_jerk_rad_s3=2500.0),
-    kicker=dict(flat_max_m_s=8.5, chip_max_m_s=5.5, chip_angle_deg=45.0, speed_sd_m_s=0.18, dir_sd_deg=1.0,
-                recharge_s=0.5),
+    base=dict(
+        mode="norm",
+        speed_m_s=3.0,
+        accel_m_s2=3.0,
+        jerk_m_s3=150.0,
+        yaw_rate_rad_s=20.0,
+        yaw_accel_rad_s2=50.0,
+        yaw_jerk_rad_s3=2500.0,
+    ),
+    kicker=dict(
+        flat_max_m_s=8.5, chip_max_m_s=5.5, chip_angle_deg=45.0, speed_sd_m_s=0.18, dir_sd_deg=1.0, recharge_s=0.5
+    ),
     dribbler=dict(max_rpm=17000.0, force_cap_n=0.3, k_n_m=20.0, c_n_s_m=1.0),
 )
 BALL_R = 0.0215
-FRONT = RADIUS + BALL_R            # ball centre against the hull, straight ahead
-KICK_ZONE = (FRONT - 0.01, FRONT + 0.015, 0.03)       # forward min, max; |lateral| max
+FRONT = RADIUS + BALL_R  # ball centre against the hull, straight ahead
+KICK_ZONE = (FRONT - 0.01, FRONT + 0.015, 0.03)  # forward min, max; |lateral| max
 DRIBBLE_ZONE = (FRONT - 0.01, FRONT + 0.035, 0.045)
 CONTROL_DT = 0.01
 TEAM_RGBA = {"blue": (0.1, 0.3, 0.95, 1.0), "yellow": (0.95, 0.85, 0.1, 1.0)}
@@ -60,12 +69,36 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
     b.add_joint(name=jn[1], type=mujoco.mjtJoint.mjJNT_SLIDE, axis=[0, 1, 0], damping=0.0)
     b.add_joint(name=jn[2], type=mujoco.mjtJoint.mjJNT_HINGE, axis=[0, 0, 1], damping=0.0)
     hull = f"{name}_hull"
-    b.add_geom(name=hull, type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[RADIUS, HEIGHT / 2, 0], pos=[0, 0, HEIGHT / 2],
-               mass=MASS, rgba=[0.12, 0.12, 0.12, 1.0], condim=3, friction=[0.5, 0.005, 0.0001])
-    b.add_geom(name=f"{name}_team_dot", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.025, 0.0005, 0],
-               pos=[0, 0, HEIGHT + 0.0005], rgba=list(TEAM_RGBA[team]), contype=0, conaffinity=0, mass=0.0)
-    b.add_geom(name=f"{name}_front_dot", type=mujoco.mjtGeom.mjGEOM_CYLINDER, size=[0.012, 0.0005, 0],
-               pos=[0.06, 0, HEIGHT + 0.0005], rgba=[1, 1, 1, 1], contype=0, conaffinity=0, mass=0.0)
+    b.add_geom(
+        name=hull,
+        type=mujoco.mjtGeom.mjGEOM_CYLINDER,
+        size=[RADIUS, HEIGHT / 2, 0],
+        pos=[0, 0, HEIGHT / 2],
+        mass=MASS,
+        rgba=[0.12, 0.12, 0.12, 1.0],
+        condim=3,
+        friction=[0.5, 0.005, 0.0001],
+    )
+    b.add_geom(
+        name=f"{name}_team_dot",
+        type=mujoco.mjtGeom.mjGEOM_CYLINDER,
+        size=[0.025, 0.0005, 0],
+        pos=[0, 0, HEIGHT + 0.0005],
+        rgba=list(TEAM_RGBA[team]),
+        contype=0,
+        conaffinity=0,
+        mass=0.0,
+    )
+    b.add_geom(
+        name=f"{name}_front_dot",
+        type=mujoco.mjtGeom.mjGEOM_CYLINDER,
+        size=[0.012, 0.0005, 0],
+        pos=[0.06, 0, HEIGHT + 0.0005],
+        rgba=[1, 1, 1, 1],
+        contype=0,
+        conaffinity=0,
+        mass=0.0,
+    )
     b.add_site(name=f"{name}_kicker", pos=[FRONT, 0, BALL_R])
     acts = []
     for j, kp, kv, f in ((jn[0], KP, KV, FORCE_MAX), (jn[1], KP, KV, FORCE_MAX), (jn[2], KP_YAW, KV_YAW, TORQUE_MAX)):
@@ -79,11 +112,22 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
             bp[:3] = bias
             a.gainprm, a.biasprm = gp, bp
             a.forcelimited = True
-            a.forcerange = [-f / 2, f / 2]          # the p and v parts share the cap
+            a.forcerange = [-f / 2, f / 2]  # the p and v parts share the cap
             a.ctrllimited = False
             acts.append(f"{j}_{kind}")
-    return dict(name=name, team=team, number=number, kind=KIND, body=name, base_joints=jn, actuators=acts,
-                geoms=[hull], kicker_site=f"{name}_kicker", init_pose=(float(x), float(y), float(yaw)), radius=RADIUS)
+    return dict(
+        name=name,
+        team=team,
+        number=number,
+        kind=KIND,
+        body=name,
+        base_joints=jn,
+        actuators=acts,
+        geoms=[hull],
+        kicker_site=f"{name}_kicker",
+        init_pose=(float(x), float(y), float(yaw)),
+        radius=RADIUS,
+    )
 
 
 class Rig:
@@ -98,8 +142,14 @@ class Rig:
         self.L = L
         self.h = handles
         self.m = model
-        self.jq = [int(model.jnt_qposadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j)]) for j in handles["base_joints"]]
-        self.jv = [int(model.jnt_dofadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j)]) for j in handles["base_joints"]]
+        self.jq = [
+            int(model.jnt_qposadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j)])
+            for j in handles["base_joints"]
+        ]
+        self.jv = [
+            int(model.jnt_dofadr[mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, j)])
+            for j in handles["base_joints"]
+        ]
         self.act = {n: mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_ACTUATOR, n) for n in handles["actuators"]}
         jb = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, "ball_free")
         self.bq, self.bv = int(model.jnt_qposadr[jb]), int(model.jnt_dofadr[jb])
@@ -109,7 +159,7 @@ class Rig:
         self.events: list = []
         self.t = 0.0
         self.charged_at = 0.0
-        self.arm = None                  # (speed, mode, until)
+        self.arm = None  # (speed, mode, until)
         self.rpm = 0.0
         self.target = None
         self.reset(handles["init_pose"], data)
@@ -129,7 +179,7 @@ class Rig:
 
     def set_base_target(self, x, y, yaw, t=None, v_end=(0.0, 0.0)):
         _, yaw_now = self.base.p, self.base.yaw
-        yaw = yaw_now + (math.atan2(math.sin(yaw - yaw_now), math.cos(yaw - yaw_now)))   # shortest turn
+        yaw = yaw_now + (math.atan2(math.sin(yaw - yaw_now), math.cos(yaw - yaw_now)))  # shortest turn
         self.target = (np.array([x, y, yaw], float), np.zeros(3))
 
     def kick(self, speed, mode="flat", armed_for=0.0) -> str:
@@ -151,7 +201,7 @@ class Rig:
         return np.array([data.qpos[a] for a in self.jq]), np.array([data.qvel[a] for a in self.jv])
 
     def _ball_local(self, data, q):
-        bp = data.qpos[self.bq:self.bq + 3]
+        bp = data.qpos[self.bq : self.bq + 3]
         dx, dy = bp[0] - q[0], bp[1] - q[1]
         c, s = math.cos(q[2]), math.sin(q[2])
         return c * dx + s * dy, -s * dx + c * dy, bp[2]
@@ -166,8 +216,9 @@ class Rig:
         q, qd = self._pose(data)
         r, rd = self.target
         sq, sqd, _ = self.base.step(r, rd)
-        for (j, kind), val in zip(((0, "p"), (0, "v"), (1, "p"), (1, "v"), (2, "p"), (2, "v")),
-                                  (sq[0], sqd[0], sq[1], sqd[1], sq[2], sqd[2])):
+        for (j, kind), val in zip(
+            ((0, "p"), (0, "v"), (1, "p"), (1, "v"), (2, "p"), (2, "v")), (sq[0], sqd[0], sq[1], sqd[1], sq[2], sqd[2])
+        ):
             data.ctrl[self.act[f"{self.h['base_joints'][j]}_{kind}"]] = val
         # kicker
         if self.arm is not None:
@@ -182,8 +233,8 @@ class Rig:
                 else:
                     vel = np.array([v * math.cos(h), v * math.sin(h), 0.0])
                 vel[:2] += qd[:2]
-                data.qvel[self.bv:self.bv + 3] = vel
-                data.qvel[self.bv + 3:self.bv + 6] = 0.0
+                data.qvel[self.bv : self.bv + 3] = vel
+                data.qvel[self.bv + 3 : self.bv + 6] = 0.0
                 self.events.append(dict(type="kicked", speed=float(np.linalg.norm(vel)), mode=mode, t=self.t))
                 self.arm = None
                 self.charged_at = self.t + self.L["kicker"]["recharge_s"]
@@ -197,8 +248,8 @@ class Rig:
                 D = self.L["dribbler"]
                 c, s = math.cos(q[2]), math.sin(q[2])
                 target = np.array([q[0] + c * FRONT, q[1] + s * FRONT])
-                bp = data.qpos[self.bq:self.bq + 2]
-                bv = data.qvel[self.bv:self.bv + 2]
+                bp = data.qpos[self.bq : self.bq + 2]
+                bv = data.qvel[self.bv : self.bv + 2]
                 tv = qd[:2] + qd[2] * np.array([-s * FRONT, c * FRONT])
                 F = D["k_n_m"] * (target - bp) + D["c_n_s_m"] * (tv - bv)
                 n = float(np.linalg.norm(F))
@@ -207,8 +258,13 @@ class Rig:
                 data.xfrc_applied[self.ball_body, :2] += F
 
     def state(self) -> dict:
-        return dict(kind=KIND, t=self.t, kicker_ready=self.t >= self.charged_at, armed=self.arm is not None,
-                    dribbler_rpm=self.rpm)
+        return dict(
+            kind=KIND,
+            t=self.t,
+            kicker_ready=self.t >= self.charged_at,
+            armed=self.arm is not None,
+            dribbler_rpm=self.rpm,
+        )
 
     def sensor(self, data) -> dict:
         q, qd = self._pose(data)

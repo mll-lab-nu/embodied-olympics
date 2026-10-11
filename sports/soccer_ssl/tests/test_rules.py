@@ -1,6 +1,7 @@
 """One test per rule of the automatic referee (sim/referee.py), each in the physical world with the robots of
 field.default_body(). Rulebook: RoboCup SSL rules 2026-09-19 (ssl-rules commit 2ff4be0c); sections in the names'
 docstrings. Run: python3 sports/soccer_ssl/tests/test_rules.py [name-filter ...]."""
+
 from __future__ import annotations
 
 import math
@@ -8,13 +9,24 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _util import (Carrot, F, ball, events, place, run, run_all, running, sideline, target,  # noqa: E402
-                   world)
+from _util import (
+    Carrot,
+    F,
+    ball,
+    events,
+    place,
+    run,
+    run_all,
+    running,
+    sideline,
+    target,  # noqa: E402
+    world,
+)
 
 B1, B2, B0 = ("blue", 1), ("blue", 2), ("blue", 0)
 Y1, Y2, Y0 = ("yellow", 1), ("yellow", 2), ("yellow", 0)
 FRONT = 0.09 + F.BALL_R
-KICK_DX = None          # the robot's centre -> the ball's resting point (set from the first world)
+KICK_DX = None  # the robot's centre -> the ball's resting point (set from the first world)
 
 
 def _kick_dx():
@@ -51,7 +63,7 @@ def test_goal_scored_and_kickoff_for_the_other_team():
     assert w.referee.next_cmd == ("KICKOFF", "yellow")
     run(w, 3.5)
     assert w.referee.state == "PREPARE_KICKOFF" and w.referee.for_team == "yellow"
-    assert math.hypot(*w.ball.pos[:2]) < 1e-6                     # the referee placed the ball on the centre mark
+    assert math.hypot(*w.ball.pos[:2]) < 1e-6  # the referee placed the ball on the centre mark
 
 
 def test_goal_invalid_when_ball_was_higher_than_015():
@@ -62,7 +74,7 @@ def test_goal_invalid_when_ball_was_higher_than_015():
     inv = events(w, "INVALID_GOAL")
     assert inv and inv[0]["reason"] == "BALL_TOO_HIGH", events(w, "INVALID_GOAL", "GOAL", "BALL_LEFT_FIELD_GOAL_LINE")
     assert w.referee.score["blue"] == 0
-    assert w.referee.next_cmd == ("FREE_KICK", "yellow")         # continued as a goal-line crossing: goal kick
+    assert w.referee.next_cmd == ("FREE_KICK", "yellow")  # continued as a goal-line crossing: goal kick
 
 
 def test_early_termination_at_10_goals():
@@ -87,7 +99,7 @@ def test_throw_in():
     R = w.referee
     assert R.next_cmd == ("FREE_KICK", "yellow")
     assert abs(R.placement[1] - 2.8) < 1e-9 and abs(R.placement[0] - 1.0) < 0.1, R.placement
-    place(w, B2, 1.0, 1.5, 0.0)                    # the defender keeps 0.5 m away: the free kick is taken
+    place(w, B2, 1.0, 1.5, 0.0)  # the defender keeps 0.5 m away: the free kick is taken
     run(w, 4.0)
     assert events(w, "FREE_KICK") and events(w, "FREE_KICK")[-1]["team"] == "yellow"
     assert math.hypot(w.ball.pos[0] - R.placement[0], w.ball.pos[1] - R.placement[1]) < 0.01
@@ -108,7 +120,7 @@ def test_corner_kick():
     """§6.2.2: over its own goal line by the team that touched last -> free kick 0.2 m from both lines."""
     w = world()
     only(w, Y1)
-    kick_from(w, Y1, 3.0, 1.5, 0.0, 3.0, run_s=1.0)            # yellow defends the goal at +x in the first half
+    kick_from(w, Y1, 3.0, 1.5, 0.0, 3.0, run_s=1.0)  # yellow defends the goal at +x in the first half
     assert events(w, "BALL_LEFT_FIELD_GOAL_LINE")
     assert w.referee.next_cmd == ("FREE_KICK", "blue")
     assert w.referee.placement == (4.3, 2.8), w.referee.placement
@@ -136,7 +148,7 @@ def test_boundary_crossing():
     f = events(w, "BOUNDARY_CROSSING")
     assert f and f[0]["team"] == "blue" and w.referee.fouls["blue"] == 1, f
     assert w.referee.next_cmd == ("FREE_KICK", "yellow")
-    px, py = w.referee.placement                                # the kick location (inside the valid area)
+    px, py = w.referee.placement  # the kick location (inside the valid area)
     assert abs(px - 1.0) < 0.05 and abs(py - (2.6 + _kick_dx())) < 0.03, w.referee.placement
 
 
@@ -215,7 +227,7 @@ def test_crash_faster_robot_fouls():
     running(w)
     c = Carrot(w, B2, 1, 0, 2.5)
 
-    def until_contact(w):            # drive at 2.5 m/s until the first contact, then stop pushing
+    def until_contact(w):  # drive at 2.5 m/s until the first contact, then stop pushing
         if events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN") or w.robot_pose(B2)[0][0] > 0.2:
             p, _ = w.robot_pose(B2)
             target(w, B2, p[0] - 0.05, p[1], 0.0)
@@ -224,7 +236,9 @@ def test_crash_faster_robot_fouls():
 
     run(w, 2.0, until_contact)
     f = events(w, "BOT_CRASH_UNIQUE")
-    assert len(f) == 1 and f[0]["team"] == "blue" and f[0]["crash_speed"] > 1.5, events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")
+    assert len(f) == 1 and f[0]["team"] == "blue" and f[0]["crash_speed"] > 1.5, events(
+        w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN"
+    )
     assert w.referee.state == "RUNNING" and w.referee.fouls == {"blue": 1, "yellow": 0}
 
 
@@ -298,7 +312,7 @@ def test_multiple_defenders_gives_a_penalty_kick():
     assert e and e[0]["team"] == "blue" and e[0]["foul"] is False, e
     assert w.referee.fouls["blue"] == 0
     assert w.referee.next_cmd == ("PENALTY", "yellow")
-    assert w.referee.placement == (1.5, 0.0)                    # the mark 6 m from the goal at -4.5
+    assert w.referee.placement == (1.5, 0.0)  # the mark 6 m from the goal at -4.5
 
 
 def test_keeper_may_touch_in_own_defense_area():
@@ -412,7 +426,7 @@ def test_kickoff_and_ball_in_play():
 def test_kickoff_robots_out_of_position_are_moved():
     """§5.3.2 + S1: a robot in the opponent half 10 s into the kick-off preparation is moved, one foul."""
     w = world()
-    place(w, Y2, -1.0, 1.0, math.pi)                # yellow's own half is x > 0 in the first half
+    place(w, Y2, -1.0, 1.0, math.pi)  # yellow's own half is x > 0 in the first half
     run(w, 10.2)
     f = events(w, "ROBOTS_OUT_OF_POSITION")
     assert f and f[0]["team"] == "yellow" and f[0]["robots"] == ["yellow2"], f
@@ -465,7 +479,7 @@ def test_shootout_decision_and_coin_toss():
     for g_blue, g_yellow in [(1, 0), (1, 0), (1, 0), (0, 0)]:
         R._shootout_record("blue", g_blue)
         R._shootout_record("yellow", g_yellow)
-    assert R.stage == "POST_GAME" and R.winner == "blue"          # 3:0 after 4 rounds: yellow cannot catch up
+    assert R.stage == "POST_GAME" and R.winner == "blue"  # 3:0 after 4 rounds: yellow cannot catch up
     w2 = world(seed=7)
     R = w2.referee
     R.stage, R.half = "SECOND_HALF", 2
@@ -482,6 +496,7 @@ def test_penalty_kick_procedure():
     """§5.3.5: after a multiple-defenders foul the penalty is prepared (keeper on the goal line, others 1 m behind the
     ball), started 2 s after the positions are legal, and a goal is given; then the other team kicks off."""
     from sim.world import penalty_formation
+
     w = world()
     R = w.referee
     w.referee.stop(("PENALTY", "yellow"), F.penalty_mark(-1))
@@ -514,7 +529,7 @@ def test_cards():
     run(w, 10.2)
     rem = events(w, "ROBOT_REMOVED")
     assert rem and rem[0]["robot"] == "blue3" and not w.on_field[("blue", 3)], rem
-    assert w.robot_pose(("blue", 3))[0][1] < -F.WALL_Y               # off the field, outside the walls
+    assert w.robot_pose(("blue", 3))[0][1] < -F.WALL_Y  # off the field, outside the walls
     assert R.next_cmd == ("FORCE_START", None)
     assert w.apply("blue", 3, "move", dict(x=0, y=0, theta=0))["status"] == "refused"
     for _ in range(3):
@@ -531,7 +546,7 @@ def test_cards():
 def test_goal_invalid_with_too_many_robots():
     """§7: no goal while the scoring team has more robots on the field than allowed (yellow card not served yet)."""
     w = world()
-    only(w, B0, B1, B2, ("blue", 3), ("blue", 4))     # all five blue robots stay on; yellow's are off
+    only(w, B0, B1, B2, ("blue", 3), ("blue", 4))  # all five blue robots stay on; yellow's are off
     R = w.referee
     for _ in range(3):
         R.foul("TEST_FOUL", "blue", ("blue", 3))
@@ -560,6 +575,7 @@ def test_substitution_out_only_from_substitution_area():
 
 def test_determinism():
     """the same seed and commands give the same match, bit for bit."""
+
     def play(seed):
         w = world(seed=seed)
         out = []
@@ -572,6 +588,7 @@ def test_determinism():
         out.append(w.snapshot())
         out.append([e for e in w.referee.events])
         return out
+
     assert play(3) == play(3)
 
 

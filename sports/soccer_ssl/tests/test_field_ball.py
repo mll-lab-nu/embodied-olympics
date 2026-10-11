@@ -1,6 +1,7 @@
 """The field (rulebook §2.1, Division B), the frames, the free-kick placement positions (ssl-game-controller
 placementPos.go) and the ball's physics (sim/ball.py: proposal §4.1-4.2, TIGERs' fitted ball model).
 Run: python3 sports/soccer_ssl/tests/test_field_ball.py."""
+
 from __future__ import annotations
 
 import math
@@ -38,13 +39,13 @@ def test_field_dimensions_division_b():
     p, s = _geom(m, d, "wall_neg_y")
     assert abs(-p[1] - s[1] - 3.3) < 1e-9
     p, s = _geom(m, d, "goal_pos_foam_side_l")
-    assert abs((p[1] - s[1]) - 0.5) < 1e-9 and abs(2 * s[2] - 0.16) < 1e-9          # inner width 1.0 m
+    assert abs((p[1] - s[1]) - 0.5) < 1e-9 and abs(2 * s[2] - 0.16) < 1e-9  # inner width 1.0 m
     p, s = _geom(m, d, "goal_pos_foam_back")
-    assert abs((p[0] - s[0]) - (4.505 + 0.18)) < 1e-9                               # inner depth 0.18 m
+    assert abs((p[0] - s[0]) - (4.505 + 0.18)) < 1e-9  # inner depth 0.18 m
     p, s = _geom(m, d, "carpet")
-    assert abs(s[0] - 5.2) < 1e-9 and abs(s[1] - 3.7) < 1e-9                        # 10.4 x 7.4 m
+    assert abs(s[0] - 5.2) < 1e-9 and abs(s[1] - 3.7) < 1e-9  # 10.4 x 7.4 m
     assert F.defense_area(1) == (3.495, 4.505, -1.005, 1.005)
-    assert F.penalty_mark(1) == (-1.5, 0.0) and F.penalty_mark(-1) == (1.5, 0.0)    # 6 m from the goal
+    assert F.penalty_mark(1) == (-1.5, 0.0) and F.penalty_mark(-1) == (1.5, 0.0)  # 6 m from the goal
     assert m.opt.timestep == 0.001 and m.opt.cone == mujoco.mjtCone.mjCONE_ELLIPTIC
 
 
@@ -64,7 +65,7 @@ def test_placement_positions_follow_the_game_controller():
     assert F.goal_kick_pos(4.6, 0.7) == (3.5, 2.8)
     assert F.corner_kick_pos(-4.6, -0.7) == (-4.3, -2.8)
     assert F.throw_in_pos(4.45, 3.05) == (4.3, 2.8)
-    assert F.valid_free_kick_pos(4.0, 0.2) == (2.5, 0.2)            # out of the defense area, the shorter way
+    assert F.valid_free_kick_pos(4.0, 0.2) == (2.5, 0.2)  # out of the defense area, the shorter way
     assert F.valid_free_kick_pos(4.0, 1.8) == (4.0, 2.0)
     assert F.in_goal(4.6, 0.3, 0.05) == 1 and F.in_goal(4.6, 0.6, 0.05) == 0 and F.in_goal(-4.6, 0.0, 0.2) == 0
 
@@ -73,7 +74,7 @@ def test_ball_rolling_deceleration():
     """§4.1: rolling deceleration 0.45 m/s^2 (TIGERs accRoll) within 3 %."""
     m, d, b = _empty()
     b.place(0.0, -2.0, BALL.RADIUS, vel=(2.0, 0.0, 0.0))
-    d.qvel[b.va + 4] = 2.0 / BALL.RADIUS                 # pure rolling about +y
+    d.qvel[b.va + 4] = 2.0 / BALL.RADIUS  # pure rolling about +y
     ts, vs = [], []
     for i in range(3000):
         mujoco.mj_step(m, d)

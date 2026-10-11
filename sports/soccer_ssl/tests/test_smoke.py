@@ -3,6 +3,7 @@
 judged (a robot rams an opponent at 2.5 m/s: crashing, §8.4.2.3). The scripted robot below reads the truth (it is a
 test of the world, not a player). Run: python3 sports/soccer_ssl/tests/test_smoke.py [name-filter]; the idle half
 takes a few hundred seconds of world time (RCB_SSL_SMOKE_HALF_S shortens it)."""
+
 from __future__ import annotations
 
 import json
@@ -12,14 +13,20 @@ import sys
 import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from _util import Carrot, F, ball, events, place, run, run_all, running, target, world  # noqa: E402
+from _util import Carrot, events, place, run, run_all, running, target, world  # noqa: E402
 
 OUT = os.environ.get("RCB_SSL_SMOKE_OUT")
 
 
 def _log(name, w, t0, **kw):
-    rec = dict(test=name, world_time_s=round(float(w.data.time), 2), wall_s=round(time.time() - t0, 1),
-               referee=w.referee.status(), events=[e for e in w.referee.events], **kw)
+    rec = dict(
+        test=name,
+        world_time_s=round(float(w.data.time), 2),
+        wall_s=round(time.time() - t0, 1),
+        referee=w.referee.status(),
+        events=[e for e in w.referee.events],
+        **kw,
+    )
     if OUT:
         with open(os.path.join(OUT, f"{name}.json"), "w") as f:
             json.dump(rec, f, indent=1, default=str)
@@ -42,13 +49,19 @@ def test_smoke_idle_half():
     assert R.fouls == {"blue": 0, "yellow": 0}
 
 
-def _shooter(w, rid, goal=(4.5, 0.4), carry=0.6, kick_speed=5.0, log=None):
+def _shooter(w, rid, goal=(4.5, -0.25), carry=0.6, kick_speed=5.0, log=None):
     """a scripted (truth-reading) attacker: approach the ball from behind, dribble `carry` metres, turn to the goal,
     shoot. Returns a policy for run()."""
     st = dict(phase="approach", t=0.0, start=None)
 
     def pol(w):
         p, _ = w.robot_pose(rid)
+        if w.referee.state != "RUNNING":  # the game stopped (goal): stand still (stop rules, §5.1.1)
+            if st["phase"] != "done":
+                target(w, rid, p[0], p[1], p[2])
+                w.apply(rid[0], rid[1], "dribble", dict(rpm=0))
+                st["phase"] = "done"
+            return
         bx, by = float(w.ball.pos[0]), float(w.ball.pos[1])
         rig = w.rigs[rid]
         beam = rig.state().get("ball_in_beam", False) if hasattr(rig, "state") else False
@@ -69,16 +82,21 @@ def _shooter(w, rid, goal=(4.5, 0.4), carry=0.6, kick_speed=5.0, log=None):
             yaw = math.atan2(gy - by, gx - bx)
             sx, sy = st["start"]
             target(w, rid, sx + carry, sy, yaw)
-            if math.hypot(p[0] - sx - carry, p[1] - sy) < 0.03 and abs(math.atan2(math.sin(p[2] - yaw),
-                                                                               math.cos(p[2] - yaw))) < 0.02:
+            if (
+                math.hypot(p[0] - sx - carry, p[1] - sy) < 0.03
+                and abs(math.atan2(math.sin(p[2] - yaw), math.cos(p[2] - yaw))) < 0.02
+            ):
                 w.apply(rid[0], rid[1], "kick", dict(speed=kick_speed, armed_for=2.0))
                 st.update(phase="shot", t=0.0)
-        elif st["phase"] == "shot":            # keep the armed kicker on the ball: it fires when the beam is blocked
+        elif st["phase"] == "shot":  # keep the armed kicker on the ball: it fires when the beam is blocked
             gx, gy = goal
             yaw = math.atan2(gy - by, gx - bx)
             target(w, rid, bx - 0.05 * math.cos(yaw), by - 0.05 * math.sin(yaw), yaw)
         if log is not None:
-            log.append((round(float(w.data.time), 2), st["phase"], [round(v, 3) for v in p], [round(bx, 3), round(by, 3)]))
+            log.append(
+                (round(float(w.data.time), 2), st["phase"], [round(v, 3) for v in p], [round(bx, 3), round(by, 3)])
+            )
+
     return pol
 
 
@@ -91,7 +109,7 @@ def test_smoke_dribble_and_shoot():
     place(w, B, 1.0, -1.6, 0.0)
     running(w, 1.6, -1.0)
     trace = []
-    run(w, 8.0, _shooter(w, B, log=trace))
+    run(w, 6.0, _shooter(w, B, log=trace))
     g = events(w, "GOAL")
     _log("smoke_dribble_and_shoot", w, t0, trace=trace[::10])
     assert g and g[0]["team"] == "blue" and g[0]["kicked_by"] == "blue2", events(w, "GOAL", "INVALID_GOAL")
@@ -102,9 +120,9 @@ def test_smoke_foul_is_judged():
     """after the kick-off, blue3 rams the standing yellow2 at about 2.5 m/s: crashing (§8.4.2.3) is called on blue."""
     t0 = time.time()
     w = world(seed=13)
-    run(w, 2.1)                                       # the kick-off (both teams in position)
+    run(w, 2.1)  # the kick-off (both teams in position)
     Bp, _ = w.robot_pose(("blue", 3))
-    Yp, _ = w.robot_pose(("yellow", 2))               # straight along the y = -1.5 lane
+    Yp, _ = w.robot_pose(("yellow", 2))  # straight along the y = -1.5 lane
     dx, dy = Yp[0] - Bp[0], Yp[1] - Bp[1]
     c = Carrot(w, ("blue", 3), dx, dy, 2.5)
 
