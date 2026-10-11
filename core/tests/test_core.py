@@ -614,6 +614,131 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
             assert "players" in str(e)
 
 
+# ---- core 0.2.14: hidden official seeds (core/seeds.py) and the continuous score (core/score.py) ---------------
+def test_hidden_seed_commitments():
+    from core import seeds
+    priv = seeds.new("fixture_turn", 5, avoid=[1, 2, 3])
+    pub = seeds.public(priv)
+    assert pub["count"] == 5 and len(set(e["seed"] for e in priv["seeds"])) == 5
+    assert all(seeds.SEED_RANGE[0] <= e["seed"] <= seeds.SEED_RANGE[1] for e in priv["seeds"])
+    assert pub["sha256"] == seeds.set_sha256("fixture_turn", pub["commitments"])
+    assert str(priv["seeds"][0]["seed"]) not in json.dumps(pub)          # the public part names no seed
+    for i, e in enumerate(priv["seeds"]):
+        assert seeds.index("fixture_turn", e["seed"], e["salt"], pub) == i
+        assert seeds.resolve(priv, i, pub) == (e["seed"], e["salt"])
+    e = priv["seeds"][2]
+    assert seeds.index("fixture_turn", e["seed"] + 1, e["salt"], pub) is None             # another seed
+    assert seeds.index("fixture_turn", e["seed"], "0" * 32, pub) is None                  # a guessed salt
+    assert seeds.index("other", e["seed"], e["salt"], pub) is None                        # another sport
+    assert seeds.index("fixture_turn", e["seed"], None, pub) is None                      # no proof
+    forged = dict(pub, commitments=pub["commitments"][:-1] + [seeds.commitment("fixture_turn", 7, "ab" * 16)])
+    assert seeds.index("fixture_turn", 7, "ab" * 16, forged) is None                      # not the registered list
+    try:
+        seeds.resolve(seeds.new("fixture_turn", 5), 0, pub)
+        raise AssertionError("a different private set resolved against the registration")
+    except ValueError:
+        pass
+
+
+def hidden_turn_duel(seed, salt):
+    """A turn duel of the fixture played to the end at `seed`, with the runner's salt in the sim's environment."""
+    os.environ["RO_SEED_SALT"] = salt or ""
+    try:
+        for s in ("A", "B"):
+            os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+        cfg = MatchConfig(sport="fixture_turn", format="duel", seats=("A", "B"), seed=seed, first="A",
+                          action_level="low")
+        svc = TurnService(SPORT_TURN, PLUGIN_TURN, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+        threading.Thread(target=svc.loop, daemon=True).start()
+        post = svc.routes(True)
+        th = [threading.Thread(target=play_turn, args=(svc, post, s, v), daemon=True) for s, v in (("A", .3), ("B", .6))]
+        for t in th:
+            t.start()
+        return svc, finish(svc)
+    finally:
+        os.environ.pop("RO_SEED_SALT", None)
+
+
+def test_hidden_seed_official_only_when_registered():
+    """The verifier counts a match as official only on a registered hidden seed with its salt (core 0.2.14)."""
+    from core import seeds
+    priv = seeds.new("fixture_turn", 3)
+    reg = seeds.public(priv)
+    e = priv["seeds"][1]
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"])
+    assert fin["valid_trial"] and fin["seed"] == e["seed"], fin["errors"]
+    assert fin["seed_proof"] == {"salt": e["salt"], "commitment": seeds.commitment("fixture_turn", e["seed"], e["salt"])}
+    rc = json.loads((svc.data / "replay_check.json").read_text())
+    contract = {"sport": "fixture_turn", "official": {"hidden_seeds": reg, "seeds": [e["seed"]], "first_any": True}}
+    out = grade(fin, rc, contract, lambda d: {})
+    assert out["official_config"] == 1 and out["hidden_seed"] == 1 and out["hidden_seed_index"] == 1, out
+    bad = dict(fin, seed_proof={"salt": "0" * 32})                                     # a forged salt
+    out = grade(bad, rc, contract, lambda d: {})
+    assert out["official_config"] == 0 and out["hidden_seed"] == 0 and out["hidden_seed_index"] == -1
+    out = grade(dict(fin, seed_proof=None), rc, contract, lambda d: {})               # a public seed is not enough
+    assert out["official_config"] == 0 and out["hidden_seed"] == 0
+    other = seeds.public(seeds.new("fixture_turn", 3))                                  # an unregistered set
+    out = grade(fin, rc, dict(contract, official=dict(contract["official"], hidden_seeds=other)), lambda d: {})
+    assert out["official_config"] == 0
+    out = grade(fin, rc, {"sport": "fixture_turn", "official": {"seeds": [e["seed"]], "first_any": True}},
+                lambda d: {})                                                          # no hidden set: public seeds
+    assert out["official_config"] == 1 and out["hidden_seed"] == 0
+    svc2, fin2 = hidden_turn_duel(e["seed"], None)                                     # no salt: no proof
+    assert fin2["seed_proof"] is None
+    assert grade(fin2, json.loads((svc2.data / "replay_check.json").read_text()), contract,
+                 lambda d: {})["official_config"] == 0
+
+
+def test_continuous_score_in_final_reward_and_replay():
+    svc, fin = hidden_turn_duel(5, None)
+    c = fin["continuous"]
+    assert c["name"] == "score_share" and c["higher_is_better"] is True and c["forfeited"] == []
+    assert abs(c["by_side"]["A"] - .3 / .9) < 1e-6 and abs(c["by_side"]["B"] - .6 / .9) < 1e-6, c
+    rc = json.loads((svc.data / "replay_check.json").read_text())
+    assert rc["continuous"] == c["by_side"]
+    out = grade(fin, rc, {"sport": "fixture_turn", "score": {"forfeit": 0.0}}, lambda d: {})
+    assert out["A_continuous_score"] == c["by_side"]["A"] and out["B_continuous_score"] == c["by_side"]["B"]
+    assert "continuous_score" not in out                                               # two sides: per seat only
+    out = grade(dict(fin, continuous=dict(c, by_side={"A": 0.9, "B": 0.1})), rc, {}, lambda d: {})
+    assert out["deterministic"] == 0 and out["valid_trial"] == 0                       # the replay must agree
+
+
+def test_continuous_score_forfeit_value_on_no_show():
+    with start_window(1):
+        svc, post = turn_service(["A", "B"])
+        assert post["start"]("A", {})[0] == 200                                    # B never starts
+        fin = finish(svc)
+    check_no_show(svc, fin)
+    assert fin["continuous"]["by_side"] == {"A": 0.5, "B": 0.0} and fin["continuous"]["forfeited"] == ["B"]
+    out = graded(svc, fin)
+    assert out["A_continuous_score"] == 0.5 and out["B_continuous_score"] == 0.0
+
+
+def test_continuous_score_rules():
+    from core import score
+    decl = {"score": {"name": "x", "text": "t", "from": "share", "forfeit": 0.0}, "formats": {"d": {"seats": ["A", "B"]}}}
+    m = Stub({"A": 3, "opponent": 1})
+    assert score.compute(m, decl, ["A"])["by_side"] == {"A": 0.75}                     # against a scripted opponent
+    assert score.compute(Stub({"A": 0, "B": 0}), decl, ["A", "B"])["by_side"] == {"A": 0.5, "B": 0.5}
+    assert score.compute(m, decl, ["A"], forfeited=["A"])["by_side"] == {"A": 0.0}
+    d = {"score": dict(decl["score"], **{"from": "margin", "forfeit": -10})}
+    assert score.compute(Stub({"A": 1, "B": 4, "C": 2}), d, ["A", "B"])["by_side"] == {"A": -3.0, "B": 2.0}
+    d = {"score": dict(decl["score"], **{"from": "own"})}
+    assert score.compute(Stub({"A": 31}), d, ["A"])["by_side"] == {"A": 31.0}
+    assert score.compute(m, {}, ["A"]) is None                                         # not declared: nothing
+    h = Stub({"A": 0})
+    h.continuous_score = lambda: {"A": float("nan")}
+    try:
+        score.compute(h, {"score": dict(decl["score"], **{"from": "hook"})}, ["A"])
+        raise AssertionError("a non-finite continuous score was accepted")
+    except RuntimeError:
+        pass
+    assert score.problems(decl, False) == []
+    assert score.problems({"score": {"name": "Bad name", "from": "hook", "forfeit": "x"}}, False)
+    solo = {"score": dict(decl["score"]), "formats": {"s": {"seats": ["A"]}}}
+    assert any("opponent" in p for p in score.problems(solo, False))
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

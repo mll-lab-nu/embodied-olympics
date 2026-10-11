@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from . import score as score_mod
+from . import seeds as seeds_mod
 from . import spec as spec_mod
 from .channel import TeamChannel
 from .episode import Episode, source_sha
@@ -361,6 +363,31 @@ class Service:
     def outcome(self):
         return decide(self.m, self.forfeiting, self.reason, self.cfg.side_list(), self.cfg.side_of, self.retired)
 
+    def continuous(self) -> dict | None:
+        """With the lock held: the continuous score of every side (sport.toml [score], core/score.py; core 0.2.14). A
+        side that forfeited or retired gets the declared forfeit value. A sport error here is a technical failure.
+        None before the match is over (final.json is also written at the start and while it runs)."""
+        if self.phase != "over":
+            return None
+        gone = list(self.retired)
+        if self.forfeiting is not None and self.reason in FORFEIT_REASONS:
+            gone.append(self.cfg.side_of(self.forfeiting))
+        try:
+            return score_mod.compute(self.m, self.decl, self.cfg.side_list(), gone)
+        except Exception as exc:  # noqa: BLE001
+            if not any(e.get("where") == "continuous_score" for e in self.errors):
+                self.errors.append({"where": "continuous_score", "error": str(exc)[:300]})
+            return None
+
+    def seed_proof(self) -> dict | None:
+        """The proof that the match seed is a registered hidden official seed (core/seeds.py; core 0.2.14): the salt
+        the runner handed over with the seed (RO_SEED_SALT, sim service only) and the commitment it gives. The
+        verifier finds the commitment in the registered list; the core decides nothing here."""
+        salt = os.environ.get("RO_SEED_SALT", "")
+        if not salt:
+            return None
+        return {"salt": salt, "commitment": seeds_mod.commitment(self.sport.name, self.cfg.seed, salt)}
+
     def write_final(self):
         with self.cond:
             out = self.outcome()
@@ -375,6 +402,8 @@ class Service:
                                                        (out.winner is not None or single))
             valid = bool(self.finalized and complete and replay_ok and not self.errors
                          and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
+            cont = self.continuous()
+            valid = valid and not self.errors
             sport = self.m.final_fields()
             seats = {s: dict(st.stats) for s, st in self.seats.items()}
             for s, extra in (sport.pop("seats", None) or {}).items():
@@ -394,6 +423,7 @@ class Service:
                      "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
                      "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
                      "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
+                     "continuous": cont, "seed_proof": self.seed_proof(),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
             if "score" not in final and "score" not in compat:
