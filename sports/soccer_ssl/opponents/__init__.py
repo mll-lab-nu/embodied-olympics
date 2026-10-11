@@ -1,0 +1,213 @@
+"""The scripted opponents of wheeled 5 v 5 soccer (format `match`; interfaces §9, skill_api.py).
+
+A scripted team reads the truth (World.truth_view(team): team frame, no images, no robot sensors) with a reaction
+delay it applies itself (it buffers the truth), and plays through the same commands as the agent (move / kick /
+dribble, the same robot limits; a lower speed cap is a choice of arrival times, not a different robot). The plugin
+calls `ScriptedTeam(level, team, rng).act(truth)` every control step and executes the returned commands through
+World.execute; the team decides every second call (20 ms) and repeats nothing in between.
+
+Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
+
+  L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + four field robots that all chase the
+                 ball; with the ball: shoots from the attacking half, else kicks it towards the goal. No passes.
+  L2  official   0.2 s late, 2.5 m/s; zone defence with a double press: the robot nearest the ball presses it and a
+                 second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball), two zone
+                 players hold the left and right lanes in front of the area and cut out passes that come near them
+                 (within 1.4 m of their zone). With the ball: shoots when open, passes when pressed (an open lane),
+                 carries otherwise. Off the ball: three fixed spots relative to the ball.
+  L3  official   0.1 s late, 3.0 m/s; man-to-man: the nearest robot presses the ball, the other three mark the three
+                 most advanced attackers, each standing 0.4 m from its man on the ball side (HABIT: markers follow
+                 their man anywhere and stand ball-side, so runs that drag them open lanes and the space behind them;
+                 nobody covers the attacker left unmarked), any robot that can reach a moving ball first goes for
+                 it. With the ball: the reference's decisions (shots, passes with open lanes, chips, support spots).
+"""
+from __future__ import annotations
+
+import math
+import os
+import sys
+from collections import deque
+from dataclasses import replace
+
+_sport = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _sport not in sys.path:
+    sys.path.insert(0, _sport)
+import builtin_players as BP  # noqa: E402
+
+LEVELS = {
+    1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
+    2: dict(delay=0.2, vmax=2.5, scheme="zone_press", passing=True),
+    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True),
+}
+OFFICIAL = (2, 3)
+WARMUP = (1,)
+
+
+class Scripted(BP.Reference):
+    """the scripted team's decisions (see the module docstring); a BP team: update(TeamView) -> commands."""
+
+    name = "scripted"
+
+    def __init__(self, level=2, team="yellow", seed=0, rng=None, **over):
+        P = dict(LEVELS[int(level)])
+        P.update(over)
+        self.level, self.P = int(level), P
+        super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3)
+        self.delay = float(P["delay"])
+        self.hist = deque()
+
+    # perception: the ball and the other team as they were `delay` seconds ago; the own robots now
+    def update(self, view):
+        self.hist.append((view.t, view.ball, view.ball_v, view.opp))
+        while len(self.hist) > 1 and view.t - self.hist[1][0] >= self.delay - 1e-6:
+            self.hist.popleft()
+        _, b, bv, opp = self.hist[0]
+        v2 = replace(view, ball=b, ball_v=bv, opp=opp)
+        for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
+            if r.on:
+                r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
+        return super().update(v2)
+
+    def play(self):
+        v = self.v
+        sc = self.P["scheme"]
+        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t or self.has_ball(k)]
+        carrier = next((k for k in self.field_ids() if self.has_ball(k)), None)
+        for k in self.field_ids():
+            if k not in ids:
+                self.move(k, v.own[k].p, v.own[k].yaw)
+        if sc == "chase":
+            for k in ids:
+                if k == carrier:
+                    self.attack_l1(k)
+                else:
+                    self.collect(k, aim=BP.OPP_GOAL)
+            self.keeper()
+            return
+        P = self.path()
+        mine = {}
+        for k in ids:
+            r = v.own[k]
+            it = BP.intercept(r.p, r.v, P, vmax=self.vmax)
+            mine[k] = it if it is not None else (9.0, v.ball)
+        theirs = 9.0
+        for r in v.opp.values():
+            if r.on:
+                it = BP.intercept(r.p, r.v, P)
+                if it is not None:
+                    theirs = min(theirs, it[0])
+        agent_ctrl = self.opp_with_ball()
+        if self.pass_ is not None:
+            pr = self.pass_
+            if carrier is not None or agent_ctrl is not None or v.t > pr["deadline"]:
+                self.pass_ = None
+        if carrier is not None or (self.pass_ is not None and self.pass_["recv"] in ids):
+            g = carrier if carrier is not None else self.pass_["recv"]
+            if g == carrier:
+                self.attack(g)
+            else:
+                self.collect(g)
+            rest = [k for k in ids if k != g]
+            if self.level >= 3:
+                spots = self.attack_spots(len(rest), g)
+            else:
+                b = v.ball
+                spots = [BP.clamp_play((b[0] + 1.5, 1.6)), BP.clamp_play((b[0] + 1.5, -1.6)),
+                         BP.clamp_play((b[0] - 1.5, -b[1] * 0.5))]
+            for k, p in BP.assign(rest, spots[: max(len(rest), 1)], v).items():
+                self.move(k, p, math.atan2(v.ball[1] - p[1], v.ball[0] - p[0]))
+                self.dribble(k, 3000)
+            self.keeper()
+            return
+        if not ids:
+            self.keeper()
+            return
+        presser = min(ids, key=lambda k: mine[k][0])
+        loose = agent_ctrl is None and math.hypot(*v.ball_v) > 1.0
+        rest = [k for k in ids if k != presser]
+        self.collect(presser, aim=BP.OPP_GOAL)
+        jobs = {}
+        b = v.ball
+        if sc == "zone_press":
+            ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+            second = BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35))
+            zx = max(-3.2, min(-0.6, b[0] - 1.4))
+            zones = [(zx, 1.2), (zx, -1.2)]
+            spots = [second] + zones
+            pos = BP.assign(rest, spots[: max(len(rest), 1)], v)
+            for k, p in pos.items():
+                if loose and p in zones and mine[k][0] < theirs - 0.05 and BP.dist(mine[k][1], p) < 1.4:
+                    jobs[k] = "intercept"
+                else:
+                    jobs[k] = p
+        else:  # man_mark
+            marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
+                           key=lambda r: r.p[0])[: len(rest)]  # the most advanced attackers (lowest x here)
+            spots = []
+            for r in marks:
+                mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
+                spots.append(BP.push_out_of_own_da((r.p[0] + mx * 0.4, r.p[1] + my * 0.4)))
+            while len(spots) < len(rest):
+                spots.append((max(-3.3, b[0] - 2.0), 0.0))
+            pos = BP.assign(rest, spots, v)
+            for k, p in pos.items():
+                jobs[k] = "intercept" if loose and mine[k][0] < theirs - 0.05 else p
+        for k, job in jobs.items():
+            if job == "intercept":
+                self.collect(k)
+            else:
+                self.move(k, job, math.atan2(b[1] - job[1], b[0] - job[0]))
+                self.dribble(k, 3000)
+        self.keeper()
+
+    def attack_l1(self, n):
+        """L1 with the ball: shoot from the attacking half, else kick it towards the goal (no passes)."""
+        r = self.v.own[n]
+        b = self.v.ball
+        if self.kick_cool.get(n, -1) > self.v.t:
+            return
+        sp = self.kick_speed if b[0] > 0 else 4.0
+        if self.turn_and_kick(n, (BP.HALF_L, 0.0), sp, "flat", tol=0.08):
+            self.kick_cool[n] = self.v.t + 0.4
+            self.stats["shots" if b[0] > 0 else "clears"] += 1
+        elif self.track_hold(n) > 0.7 and r.beam:
+            self.kick(n, 3.0)
+            self.kick_cool[n] = self.v.t + 0.4
+
+    def formation(self):
+        v = self.v
+        ids = self.field_ids()
+        if not ids:
+            return {}
+        nxt_ours = v.ref.next_ours if v.ref.state == "STOP" else v.ref.ours
+        b = v.ball
+        if nxt_ours:
+            spots = [BP.clamp_play((b[0] + 1.5, 1.6)), BP.clamp_play((b[0] + 1.5, -1.6)),
+                     BP.clamp_play((b[0] - 1.5, 0.0)), (max(-3.0, b[0] - 2.5), 0.0)]
+        else:
+            spots = self.defend_spots(len(ids))
+        return BP.assign(ids, spots[: len(ids)], v)
+
+
+class ScriptedTeam:
+    """the plugin's interface: ScriptedTeam(level, team, rng).act(truth) -> [command bodies] (skill_api.py), called
+    every control step with World.truth_view(team)."""
+
+    def __init__(self, level, team="yellow", rng=None, every=2, **over):
+        self.level = int(level)
+        if self.level not in LEVELS:
+            raise ValueError(f"opponent level must be one of {sorted(LEVELS)}")
+        self.team = Scripted(level=self.level, team=team, rng=rng, **over)
+        self.every = int(every)
+        self.calls = 0
+
+    def act(self, truth: dict) -> list:
+        self.calls += 1
+        if (self.calls - 1) % self.every:
+            return []
+        view = BP.view_from_truth(truth)
+        return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
+
+    @property
+    def stats(self):
+        return self.team.stats
