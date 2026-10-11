@@ -1,0 +1,177 @@
+#!/usr/bin/env python3
+"""Unit tests of tools/check stage 5's reference check (no docker, no simulator): python3.11+ tools/test_check.py"""
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check  # noqa: E402
+
+DECL = {
+    "formats": {
+        "match": {"seats": ["A"], "opponent": True, "levels": [3, 1, 2]},
+        "duel": {"seats": ["A", "B"], "first": ["A", "B"]},
+        "single": {"seats": ["A"], "success": {"score_at_least": 1}},
+        "team": {"seats": ["A1", "A2"], "sides": {"A1": "A", "A2": "A"}, "opponent": True},
+    },
+    "official": {"levels": [1, 2]},
+}
+
+
+def rows(wins, n, ours=11, theirs=5, report=None):
+    """n matches, the first `wins` won 11:5, the others lost 5:11 (scores ours first)."""
+    return [{"seed": i + 1, "won": i < wins, "scores": [ours, theirs] if i < wins else [theirs, ours],
+             "report": report or {}} for i in range(n)]
+
+
+class Rep:
+    def __init__(self):
+        self.rows = []
+
+    def add(self, stage, name, ok, detail="", warn=False):
+        self.rows.append((name, bool(ok), str(detail)))
+        return ok
+
+
+class Formats(unittest.TestCase):
+    def test_scripted(self):
+        self.assertTrue(check.scripted(DECL, "match"))
+        self.assertTrue(check.scripted(DECL, "team"))         # two seats, one side, against the scripted opponent
+        self.assertFalse(check.scripted(DECL, "duel"))
+        self.assertFalse(check.scripted(DECL, "single"))      # solo: the success line, unchanged
+
+    def test_levels(self):
+        self.assertEqual(check.opponent_levels(DECL, "match"), [1, 2, 3])
+        self.assertEqual(check.opponent_levels(DECL, "team"), [1, 2])          # [official] levels
+        self.assertEqual(check.opponent_levels({"formats": {"m": {"seats": ["A"]}}}, "m"), [None])
+
+    def test_seeds(self):
+        self.assertEqual(check.seed_list(None, [1, 2]), [1, 2])
+        self.assertEqual(check.seed_list(3, []), [1, 2, 3])
+        self.assertEqual(check.seed_list([101, 111], []), [101, 111])
+
+
+class Calibration(unittest.TestCase):
+    def test_badminton_like_passes(self):          # 18/20, 9/20, 0/20 (docs/screening/badminton.md)
+        ok, det = check.calibration_verdict({1: rows(18, 20), 2: rows(9, 20), 3: rows(0, 20)}, [1, 2, 3])
+        self.assertTrue(ok, det)
+        self.assertIn("L1 18/20", det)
+
+    def test_flat_top_levels_pass(self):           # 0/20 at two ceiling levels: not rising
+        ok, det = check.calibration_verdict({1: rows(15, 20), 2: rows(0, 20), 3: rows(0, 20)}, [1, 2, 3])
+        self.assertTrue(ok, det)
+
+    def test_no_majority_fails(self):
+        ok, det = check.calibration_verdict({1: rows(10, 20), 2: rows(2, 20)}, [1, 2])
+        self.assertFalse(ok)
+        self.assertIn("not won by the majority", det)
+
+    def test_rising_fails(self):
+        ok, det = check.calibration_verdict({1: rows(12, 20), 2: rows(14, 20)}, [1, 2])
+        self.assertFalse(ok)
+        self.assertIn("rise from L1 to L2", det)
+
+    def test_too_few_seeds_fails(self):
+        ok, det = check.calibration_verdict({1: rows(10, 10)}, [1])
+        self.assertFalse(ok)
+        self.assertIn("10 matches < 20", det)
+
+    def test_failed_match_fails(self):
+        r = rows(20, 20) + [{"seed": 99, "error": "Traceback\nValueError: boom"}]
+        ok, det = check.calibration_verdict({1: r}, [1])
+        self.assertFalse(ok)
+        self.assertIn("ValueError: boom", det)
+
+    def test_report_counters_summed(self):
+        t = check.tally(rows(2, 3, report={"legal returns": [5, 10]}))
+        self.assertEqual(t["report"], {"legal returns": [15.0, 30.0]})
+        self.assertEqual(check.fmt_report(t["report"]), "legal returns 15/30 (50 %)")
+        self.assertEqual(t["share"], round((11 * 2 + 5) / (16 * 3), 2))
+
+
+class CameraEvidence(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = Path(self.tmp.name)
+        (self.repo / "docs").mkdir()
+        (self.repo / "docs" / "r.md").write_text("x")
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def decl(self, **e):
+        entry = {"format": "match", "level": 1, "who": "Opus 5.5", "score": "14:12", "evidence": "docs/r.md#ref", **e}
+        return {**DECL, "reference": {"camera_wins": [entry]}}
+
+    def test_registered_model_win(self):
+        good, bad = check.registered_wins(self.decl(), "match", [1, 2, 3], self.repo)
+        self.assertEqual(bad, [])
+        ok, det = check.camera_verdict(check.tally(rows(1, 10)), good, bad, 1)
+        self.assertTrue(ok, det)                       # the camera reference lost (1/10), the model's win counts
+        self.assertIn("Opus 5.5 won L1 14:12", det)
+
+    def test_registered_entry_problems(self):
+        for e, msg in (({"evidence": "docs/none.md"}, "no such file"), ({"level": 7}, "not one of"),
+                       ({"who": ""}, "without who")):
+            good, bad = check.registered_wins(self.decl(**e), "match", [1, 2, 3], self.repo)
+            self.assertEqual(good, [])
+            self.assertIn(msg, bad[0])
+        self.assertEqual(check.registered_wins(self.decl(), "team", [1, 2], self.repo), ([], []))   # other format
+
+    def test_camera_majority(self):
+        self.assertTrue(check.camera_verdict(check.tally(rows(3, 5)), [], [], 1)[0])
+        self.assertFalse(check.camera_verdict(check.tally(rows(2, 5)), [], [], 1)[0])
+        self.assertFalse(check.camera_verdict(check.tally([]), [], [], 1)[0])
+
+
+class StageReference(unittest.TestCase):
+    def run_stage(self, decl, results):
+        R = Rep()
+        calls = []
+
+        def fake(sport, hook, fmt, level, seeds, perception):
+            calls.append((perception, level, len(seeds)))
+            return results[(perception, level)]
+        with mock.patch.object(check.sportlib, "decl", return_value=decl), \
+                mock.patch.object(check, "run_hook", side_effect=fake), \
+                mock.patch.object(check, "registered_wins", return_value=(["Opus won L1 14:12"], [])):
+            with tempfile.TemporaryDirectory() as t:
+                (Path(t) / "x").mkdir()
+                (Path(t) / "x" / "builtin_players.py").write_text("")
+                with mock.patch.object(check.sportlib, "SPORTS", Path(t)):
+                    check.stage_reference("x", R, "match")
+        return R.rows, calls
+
+    def test_missing_hook_fails_with_hint(self):
+        R = Rep()
+        with mock.patch.object(check.sportlib, "decl", return_value=DECL):
+            check.stage_reference("x", R, "match")
+        self.assertEqual(len(R.rows), 1)
+        name, ok, det = R.rows[0]
+        self.assertFalse(ok)
+        self.assertIn('[reference] match = "module:function"', det)
+
+    def test_badminton_like(self):
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match", "camera_seeds": 10}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("truth", 3): rows(0, 20),
+               ("camera", 1): rows(1, 10, report={"legal returns": [11, 22]})}
+        out, calls = self.run_stage(decl, res)
+        self.assertEqual(sorted(calls), [("camera", 1, 10), ("truth", 1, 20), ("truth", 2, 20), ("truth", 3, 20)])
+        self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
+        self.assertIn("legal returns 110/220 (50 %)", out[2][2])
+
+    def test_camera_crash_fails_end_to_end(self):
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("truth", 3): rows(0, 20),
+               ("camera", 1): rows(1, 4) + [{"seed": 5, "error": "x\nRuntimeError: no image"}]}
+        out, _ = self.run_stage(decl, res)
+        self.assertEqual([ok for _, ok, _ in out], [True, True, False])
+        self.assertIn("RuntimeError: no image", out[2][2])
+
+
+if __name__ == "__main__":
+    unittest.main()
