@@ -12,9 +12,9 @@ non-empty plan, and every planned match agrees with the two sources:
   * the run script command carries the same task, seed, level and slowdown.
 A sport with a registered hidden official seed set (core 0.2.14) plans "hidden:I" references of its format x level cell
 (I < the cell's count), the verifier accepting the cell's public commitment; planning needs no private set. The plan
-is checked twice: without the private sets on this host (RO_SEEDS_DIR = an empty directory: CI, collaborators) and with
-a private set present (a synthetic one in a temporary RO_SEEDS_DIR, registered for the test): the plans must be the
-same, and with the set present `plan.hidden_entry` resolves an entry whose commitment is the registered one.
+is checked twice: without the private sets on this host (RO_SEEDS_DIR = an empty directory: CI, collaborators; only
+resolving a "hidden:I" fails) and with a private set present (a synthetic one in a temporary RO_SEEDS_DIR): the plans
+must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment.
 Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`.
 
     python3 scripts/olympiad/test_run_plan.py
@@ -121,29 +121,38 @@ def plan_all():
 
 
 def with_private_set(sport, before, errors):
-    """A private set present (synthetic, registered for this test only): the same plan, and hidden_entry resolves."""
+    """The two hosts: without the private set (CI, a collaborator) planning works and only resolving a "hidden:I"
+    fails (FileNotFoundError); with a private set present (a synthetic one in a temporary RO_SEEDS_DIR) the plan is
+    the same (planning never reads it), a set that is not the registered one is refused, and a set's entry resolves to
+    its own commitment (core/seeds.py resolve, which tools/seeds.py resolve and the run scripts use)."""
     import seeds as seedtool                    # tools/seeds.py (plan put tools/ on sys.path)
     from core import seeds as seedcore
     reg = seedtool.registration(sport)
+    cell = sorted(reg["cells"])[0]
+    try:
+        plan.hidden_entry(sport, cell, 0)
+        errors.append(f"{sport}: hidden_entry resolved with no private set on this host")
+    except FileNotFoundError:
+        pass
     priv = seedcore.new(sport, {c: len(v) for c, v in reg["cells"].items()})
     pub = seedcore.public(priv)
-    fake = {"sha256": pub["sha256"], "counts": pub["counts"], "cells": pub["cells"]}
-    old_reg, old_dir = seedtool.registration, os.environ.get("RO_SEEDS_DIR")
+    old_dir = os.environ.get("RO_SEEDS_DIR")
     with tempfile.TemporaryDirectory(prefix="ro-seeds-") as tmp:
         os.chmod(tmp, 0o700)
         (Path(tmp) / f"{sport}.hidden_seeds.json").write_text(json.dumps(priv))
         os.environ["RO_SEEDS_DIR"] = tmp
-        seedtool.registration = lambda s, _r=old_reg: fake if s == sport else _r(s)
         try:
-            after = plan_all()
-            if after.get(sport) != before.get(sport):
-                errors.append(f"{sport}: the plan differs when the private seed set is on this host")
-            for cell, commits in fake["cells"].items():
-                seed, salt = plan.hidden_entry(sport, cell, len(commits) - 1)
-                if seedcore.commitment(sport, seed, salt) != commits[-1]:
-                    errors.append(f"{sport}: hidden_entry({cell}) does not match its registered commitment")
+            if plan_all().get(sport) != before.get(sport):
+                errors.append(f"{sport}: the plan differs when a private seed set is on this host")
+            try:
+                plan.hidden_entry(sport, cell, 0)
+                errors.append(f"{sport}: hidden_entry accepted a private set that is not the registered one")
+            except ValueError:
+                pass
+            seed, salt = seedcore.resolve(seedtool.load_private(sport), cell, 0, {"sha256": pub["sha256"]})
+            if seedcore.commitment(sport, seed, salt) != pub["cells"][cell][0]:
+                errors.append(f"{sport}: a resolved entry does not match its commitment")
         finally:
-            seedtool.registration = old_reg
             if old_dir is None:
                 os.environ.pop("RO_SEEDS_DIR", None)
             else:
