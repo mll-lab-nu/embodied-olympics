@@ -23,10 +23,10 @@ DECL = tomllib.loads((ROOT / "bodies" / "ssl_robot" / "body.toml").read_text())
 # ------------------------------------------------------------------ 1 declared (conformance 1)
 def test_limits_declared_with_sources():
     assert sources.source_problems(DECL) == []
-    for g in ("kicker", "dribbler"):                       # groups sources.py does not know: the same rule here
-        L = DECL["limits"][g]
+    groups = [DECL["limits"]["kicker"], DECL["limits"]["dribbler"], DECL["dribbler_model"], DECL["dribbler_assist"]]
+    for g, L in enumerate(groups):                          # groups sources.py does not know: the same rule here
         for k, v in L.items():
-            if k == "source":
+            if k in ("source", "enabled"):
                 continue
             s = str(L["source"].get(k, ""))
             assert sources.SOURCE_RE.match(s), (g, k, s)
@@ -232,6 +232,55 @@ def test_armed_kick_fires_on_the_beam_and_expires():
     assert r.kick(4.0, "flat", armed_for=0.2) == "ok"
     lab.run(0.4)
     assert [e for e in lab.events if e["event"] == "kick_expired"]
+
+
+# ------------------------------------------------------------------ dribbler (README "Dribbler")
+def _DL():
+    sys.path.insert(0, str(ROOT / "bodies" / "ssl_robot" / "tools"))
+    import dribble_lab
+    return dribble_lab
+
+
+def test_dribbler_with_ball_limits_match_the_published_ones():
+    """ZJUNlict's TestDribble (S6) replayed: the ball is lost at about, never far beyond, 2.3 m/s backwards,
+    2.6 m/s sideways, 9.3 rad/s turning (3000 rpm, the default grip)"""
+    DL = _DL()
+    cfg = {"model": {}}
+    back = DL.translate(cfg, 3000, (-1, 0))["lost_at_speed"]
+    side = DL.translate(cfg, 3000, (0, 1))["lost_at_speed"]
+    turn = DL.rotate(cfg, 3000)["lost_at_rate"]
+    assert back is not None and 1.9 <= back <= 2.4, back
+    assert side is not None and 2.3 <= side <= 2.7, side
+    assert turn is not None and 8.6 <= turn <= 9.5, turn
+    assert DL.translate(cfg, 3000, (1, 0))["lost_at_speed"] is None       # forwards: carried to 3 m/s
+
+
+def test_dribbler_contact_alone_loses_the_ball_sideways():
+    """why the grip exists: the rigid contact alone loses the ball sideways below 1 m/s"""
+    DL = _DL()
+    side = DL.translate({"model": {}, "assist": 0}, 3000, (0, 1))["lost_at_speed"]
+    assert side is not None and side < 1.0, side
+
+
+def test_dribbler_receives_up_to_5_m_s_and_lets_others_take_the_ball():
+    DL = _DL()
+    cfg = {"model": {}}
+    for v in (1.0, 3.0, 5.0):
+        assert DL.receive(cfg, 3000, v)["caught"], v
+    assert not DL.receive(cfg, 3000, 7.0)["caught"]
+    f = DL.steal(cfg, 3000)["steal_force_n"]
+    assert f is not None and f < 1.5, f                      # a robot pushes with up to 15.7 N
+
+
+def test_grip_force_released_at_kick():
+    lab = _held_ball_lab()
+    r = lab.rigs[0]
+    assert r.state()["dribbler_engaged"]
+    assert np.any(lab.d.qfrc_applied != 0)
+    r.kick(4.0, "flat")
+    lab.step()
+    assert not r.state()["dribbler_engaged"]
+    assert np.allclose(lab.d.qfrc_applied, 0.0)
 
 
 # ------------------------------------------------------------------ 6 replay (conformance 6)
