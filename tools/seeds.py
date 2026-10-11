@@ -1,22 +1,27 @@
 #!/usr/bin/env python3
-"""Hidden official seeds of a sport (core 0.2.14, core/seeds.py; docs/framework_zh.md §6.4; CONTRIBUTING.md "Freeze").
+"""Hidden official seeds of a sport (core 0.2.14, core/seeds.py; docs/framework_zh.md §6.4; CONTRIBUTING.md "Freeze a
+sport"). The set is partitioned into cells, one per format x level (cells(): "<format>/L<level>" for a format with
+levels, else "<format>"), each with its own seeds.
 
-    python3 tools/seeds.py new SPORT --count N [--from FILE] [--force]
-        a fresh private set of N seeds (or the integers of FILE, a JSON document, in document order), kept OUTSIDE the
-        repository in $RO_SEEDS_DIR/<sport>.hidden_seeds.json (default ~/.roboolympics/seeds; mode 0600); writes its public part
-        sports/<sport>/seed_commitments.json and registers it in sport.toml [official.hidden_seeds] (sha256, count)
+    python3 tools/seeds.py new SPORT --count N [--counts CELL=N,...] [--from FILE] [--force]
+        a fresh private set (N seeds per cell; --counts overrides single cells), or the seeds of FILE: a JSON object
+        {"<format>": [seeds] | {"<level>": [seeds]}} (fresh salts). Written OUTSIDE the repository to
+        $RO_SEEDS_DIR/<sport>.hidden_seeds.json (mode 0600; official runs: the restricted directory of the official run
+        host, CONTRIBUTING.md); its public part to sports/<sport>/seed_commitments.json; the registration (sha256,
+        counts per cell) to sport.toml [official.hidden_seeds]
     python3 tools/seeds.py check SPORT [--private FILE]
-        sport.toml registration = the public commitments; with the private set on this host (or FILE, e.g. a set
-        published after the season), also private set = registration
-    python3 tools/seeds.py resolve SPORT INDEX
-        "SEED SALT" of entry INDEX (0-based) of the private set, after checking it is the registered one (the run
-        scripts: --seed hidden:INDEX; scripts/olympiad/v02_run.sh run_seed)
+        registration = public commitments; with the private set on this host (or FILE), also private = registration
+    python3 tools/seeds.py resolve TASK_DIR INDEX [--level L]
+    python3 tools/seeds.py resolve SPORT INDEX --cell CELL
+        "SEED SALT" of entry INDEX of the match's cell (a generated task: its format from tests/contract.json, the level
+        from --level), after checking that the private set is the registered one. The run scripts use it for
+        --seed hidden:INDEX (scripts/olympiad/v02_run.sh run_seed); an offline replay of a hidden-seed episode takes
+        the pair as RO_SEED / RO_SEED_SALT
     python3 tools/seeds.py show SPORT
         the public registration (no seeds)
 
-The private set never enters git (.gitignore *.hidden_seeds.json; ci_checks/check-hidden-seeds.sh fails on any file
-of the private schema in the repository). Keep a copy of it somewhere safe: without it the sport's official matches
-cannot be run. Python >= 3.10 (tomllib, else tomli), standard library otherwise.
+The private set never enters git (.gitignore *.hidden_seeds.json; ci_checks/check-hidden-seeds.sh fails on any file of
+the private schema in the repository). Python >= 3.10 (tomllib, else tomli), standard library otherwise.
 """
 from __future__ import annotations
 
@@ -29,7 +34,8 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(REPO))
+if str(REPO) not in sys.path:
+    sys.path.append(str(REPO))
 from core import seeds  # noqa: E402
 
 try:
@@ -50,14 +56,30 @@ def toml_path(sport: str) -> Path:
     return REPO / "sports" / sport / "sport.toml"
 
 
+def decl(sport: str) -> dict:
+    return tomllib.loads(toml_path(sport).read_text())
+
+
+def cells(d: dict) -> list[str]:
+    """The cells of a sport: per format, "<format>/L<level>" for each level of a single-seat format with levels (its
+    own `levels`, else [official] levels when it has a scripted opponent), else "<format>" (as scripts/olympiad/plan.py
+    levels_of)."""
+    out = []
+    for name, f in (d.get("formats") or {}).items():
+        lv = None
+        if len(f.get("seats", [])) == 1:
+            lv = f.get("levels") or ((d.get("official") or {}).get("levels") if f.get("opponent") else None)
+        out += [f"{name}/L{int(x)}" for x in lv] if lv else [name]
+    return out
+
+
 def registration(sport: str) -> dict | None:
     """sport.toml [official.hidden_seeds] + the public commitments, checked (ValueError if they disagree)."""
-    off = tomllib.loads(toml_path(sport).read_text()).get("official") or {}
-    hs = off.get("hidden_seeds")
+    hs = (decl(sport).get("official") or {}).get("hidden_seeds")
     if not hs:
         return None
     pub = json.loads((REPO / "sports" / sport / seeds.COMMITMENTS).read_text())
-    reg = {"sha256": hs.get("sha256"), "count": hs.get("count"), "commitments": pub.get("commitments")}
+    reg = {"sha256": hs.get("sha256"), "counts": dict(hs.get("counts") or {}), "cells": pub.get("cells")}
     seeds.registered(sport, reg)
     if pub.get("sha256") != reg["sha256"] or pub.get("sport") != sport:
         raise ValueError(f"{seeds.COMMITMENTS}: sport or sha256 differs from sport.toml")
@@ -76,18 +98,19 @@ def load_private(sport: str, path: str | None = None) -> dict:
 
 
 def register(sport: str, pub: dict) -> None:
-    """Write [official.hidden_seeds] (sha256, count) into sport.toml, right after [official] (replacing an old one)."""
+    """Write [official.hidden_seeds] (sha256, counts) into sport.toml, right after [official] (replacing an old one)."""
     path = toml_path(sport)
     text = path.read_text()
+    counts = ", ".join(f'"{c}" = {n}' for c, n in pub["counts"].items())
     block = (f"[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: "
-             f"{seeds.COMMITMENTS})\nsha256 = \"{pub['sha256']}\"\ncount = {pub['count']}\n")
+             f"{seeds.COMMITMENTS})\nsha256 = \"{pub['sha256']}\"\ncounts = {{ {counts} }}\n")
     old = re.search(r"^\[official\.hidden_seeds\][^\n]*\n(?:(?!\[)[^\n]*\n)*", text, re.M)
     if old:
-        text = text[:old.start()] + block + text[old.end():]
+        text = text[:old.start()] + block + "\n" + text[old.end():].lstrip("\n")
     else:
         off = re.search(r"^\[official\][^\n]*\n(?:(?!\[)[^\n]*\n)*", text, re.M)
         if off is None:
-            text = text.rstrip("\n") + "\n\n[official]\n" + block
+            text = text.rstrip("\n") + "\n\n[official]\n\n" + block
         else:
             body = off.group(0).rstrip("\n") + "\n"
             gap = off.group(0)[len(body):]
@@ -96,16 +119,19 @@ def register(sport: str, pub: dict) -> None:
     tomllib.loads(path.read_text())          # still valid TOML
 
 
-def ints(x) -> list[int]:
-    if isinstance(x, bool):
-        return []
-    if isinstance(x, int):
-        return [x]
-    if isinstance(x, dict):
-        return [i for v in x.values() for i in ints(v)]
-    if isinstance(x, list):
-        return [i for v in x for i in ints(v)]
-    return []
+def from_file(sport: str, data, want: list[str]) -> dict:
+    """{cell: [seeds]} from {"<format>": [seeds] | {"<level>": [seeds]}}."""
+    out = {}
+    for fmt, v in data.items():
+        if isinstance(v, dict):
+            for lv, ss in v.items():
+                out[f"{fmt}/L{int(lv)}"] = [int(x) for x in ss]
+        else:
+            out[fmt] = [int(x) for x in v]
+    extra = sorted(set(out) - set(want))
+    if extra:
+        raise ValueError(f"cells {extra} are not cells of {sport} ({want})")
+    return out
 
 
 def cmd_new(a) -> int:
@@ -115,19 +141,22 @@ def cmd_new(a) -> int:
     dest = private_path(sport)
     if dest.exists() and not a.force:
         sys.exit(f"{dest} exists (a registered set must not be replaced by accident); --force to replace it")
+    d = decl(sport)
+    want = cells(d)
     created = datetime.date.today().isoformat()
     if a.from_file:
-        got = list(dict.fromkeys(ints(json.loads(Path(a.from_file).read_text()))))
-        if not got:
-            sys.exit(f"no integers in {a.from_file}")
-        import secrets
-        priv = {"schema": seeds.PRIVATE, "sport": sport, "created": created,
-                "seeds": [{"seed": s, "salt": secrets.token_hex(16)} for s in got]}
+        priv = seeds.from_seeds(sport, from_file(sport, json.loads(Path(a.from_file).read_text()), want), created)
     else:
-        if not a.count:
-            sys.exit("--count N (or --from FILE)")
-        dev = (tomllib.loads(toml_path(sport).read_text()).get("official") or {}).get("seeds", [])
-        priv = seeds.new(sport, a.count, avoid=dev, created=created)
+        if not a.count and not a.counts:
+            sys.exit("--count N (per cell), --counts CELL=N,... or --from FILE")
+        counts = {c: a.count for c in want} if a.count else {}
+        for item in filter(None, (a.counts or "").split(",")):
+            c, _, n = item.partition("=")
+            if c not in want:
+                sys.exit(f"{c} is not a cell of {sport}: {want}")
+            counts[c] = int(n)
+        priv = seeds.new(sport, counts, avoid=(d.get("official") or {}).get("seeds", []), created=created)
+    missing = sorted(set(want) - set(priv["cells"]))
     pub = seeds.public(priv)
     dest.parent.mkdir(parents=True, exist_ok=True)
     os.chmod(dest.parent, 0o700)
@@ -139,8 +168,8 @@ def cmd_new(a) -> int:
     tmp.replace(dest)
     (REPO / "sports" / sport / seeds.COMMITMENTS).write_text(json.dumps(pub, indent=1) + "\n")
     register(sport, pub)
-    print(f"{sport}: {pub['count']} hidden seeds")
-    print(f"  private (keep it, never commit it): {dest}")
+    print(f"{sport}: hidden seeds per cell {pub['counts']}" + (f" (no hidden seeds for {missing})" if missing else ""))
+    print(f"  private (keep it on the official run host, back it up, never commit it): {dest}")
     print(f"  public: sports/{sport}/{seeds.COMMITMENTS}, sport.toml [official.hidden_seeds] sha256 = {pub['sha256']}")
     print(f"  next: python3 tools/generate.py {sport}  (the tasks' verifier gets the registration)")
     return 0
@@ -151,7 +180,7 @@ def cmd_check(a) -> int:
     if reg is None:
         print(f"{a.sport}: no hidden seed set registered (sport.toml [official.hidden_seeds])")
         return 0
-    print(f"{a.sport}: registration ok ({reg['count']} seeds, sha256 {reg['sha256']})")
+    print(f"{a.sport}: registration ok ({reg['counts']}, sha256 {reg['sha256']})")
     try:
         priv = load_private(a.sport, a.private)
     except FileNotFoundError as e:
@@ -162,18 +191,36 @@ def cmd_check(a) -> int:
     return 0 if ok else 1
 
 
-def cmd_resolve(a) -> int:
-    reg = registration(a.sport)
+def task_cell(task: Path, level) -> tuple[str, str]:
+    """(sport, cell) of a generated task's match at a level."""
+    c = json.loads((task / "tests" / "contract.json").read_text())
+    reg = registration(c["sport"])
     if reg is None:
-        sys.exit(f"{a.sport}: no hidden seed set registered")
-    seed, salt = seeds.resolve(load_private(a.sport), a.index, reg)
+        raise ValueError(f"{c['sport']}: no hidden seed set registered")
+    cell = seeds.cell_of(c["format"], level, reg["cells"])
+    if cell is None:
+        raise ValueError(f"{c['sport']}: no hidden seeds for format {c['format']} at level {level}")
+    return c["sport"], cell
+
+
+def cmd_resolve(a) -> int:
+    if Path(a.target, "tests", "contract.json").is_file():
+        sport, cell = task_cell(Path(a.target), a.level)
+    else:
+        sport, cell = a.target, a.cell
+        if not cell:
+            sys.exit("resolve SPORT INDEX needs --cell (or give a task directory)")
+    reg = registration(sport)
+    if reg is None:
+        sys.exit(f"{sport}: no hidden seed set registered")
+    seed, salt = seeds.resolve(load_private(sport), cell, a.index, reg)
     print(seed, salt)
     return 0
 
 
 def cmd_show(a) -> int:
     reg = registration(a.sport)
-    print(json.dumps({k: reg[k] for k in ("sha256", "count")} if reg else None))
+    print(json.dumps({k: reg[k] for k in ("sha256", "counts")} if reg else None))
     return 0
 
 
@@ -183,20 +230,23 @@ def main(argv) -> int:
     n = sub.add_parser("new")
     n.add_argument("sport")
     n.add_argument("--count", type=int)
+    n.add_argument("--counts")
     n.add_argument("--from", dest="from_file")
     n.add_argument("--force", action="store_true")
     c = sub.add_parser("check")
     c.add_argument("sport")
     c.add_argument("--private")
     r = sub.add_parser("resolve")
-    r.add_argument("sport")
+    r.add_argument("target")
     r.add_argument("index", type=int)
+    r.add_argument("--level", type=int)
+    r.add_argument("--cell")
     s = sub.add_parser("show")
     s.add_argument("sport")
     a = ap.parse_args(argv)
     try:
         return {"new": cmd_new, "check": cmd_check, "resolve": cmd_resolve, "show": cmd_show}[a.cmd](a)
-    except (ValueError, FileNotFoundError, IndexError) as e:
+    except (ValueError, FileNotFoundError, IndexError, KeyError) as e:
         print(f"tools/seeds.py {a.cmd}: {e}", file=sys.stderr)
         return 1
 

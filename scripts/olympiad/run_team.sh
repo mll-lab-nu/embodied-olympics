@@ -17,7 +17,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
-run_seed DUEL_SEED "$seed" "$task"     # a number, or hidden:I (v02_run.sh)
+run_seed DUEL_SEED "$seed" "$(task_dir "$task")"     # a number, or hidden:I (v02_run.sh)
 export FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}

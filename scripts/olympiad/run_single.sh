@@ -32,7 +32,7 @@ export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_
 # Harbor with multi-seat support (docs/benchmarks/olympiad.md):
 #   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
 HARBOR=${HARBOR:-harbor}
-run_seed RCB_SEED "$seed" "$name"     # a number, or hidden:I (v02_run.sh)
+run_seed RCB_SEED "$seed" "$(task_dir "$task")" "$level"     # a number, or hidden:I (v02_run.sh)
 if [ -n "$level" ]; then export RCB_LEVEL=$level; else unset RCB_LEVEL; fi   # a format with levels only
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 sport=${name%%-*}

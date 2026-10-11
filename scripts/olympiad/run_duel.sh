@@ -23,7 +23,7 @@ export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_
 # Harbor with multi-seat support (docs/benchmarks/olympiad.md):
 #   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
 HARBOR=${HARBOR:-harbor}
-run_seed DUEL_SEED "$seed" "$task"     # a number, or hidden:I (v02_run.sh)
+run_seed DUEL_SEED "$seed" "$(task_dir "$task")"     # a number, or hidden:I (v02_run.sh)
 export FIRST_RECEIVER=$first FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}

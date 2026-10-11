@@ -10,9 +10,10 @@
 #                          nop. Every run script sets it for every seat it starts (user decision 2026-10-08: explicit
 #                          lock; the proxy's first-model lock is only the safety net); a model player without one stops
 #                          the run before Harbor starts.
-#   run_seed VAR SEED TASK  the match seed: a number, or hidden:I = entry I of the sport's registered hidden official
-#                          seed set (core 0.2.14), resolved on this host from the private set (tools/seeds.py resolve;
-#                          RO_SEEDS_DIR): VAR = the seed and RCB_SEED_SALT = its salt, which only the sim service gets.
+#   run_seed VAR SEED TASK_DIR [LEVEL]  the match seed: a number, or hidden:I = entry I of the cell (format x level)
+#                          of the sport's registered hidden official seed set (core 0.2.14), resolved on this host from
+#                          the private set (tools/seeds.py resolve; RO_SEEDS_DIR): VAR = the seed, RCB_SEED_SALT = its
+#                          salt and RCB_SEED_INDEX = I, which only the sim service gets; no record shows the seed.
 #                          Sets seed_tag, the job name's seed part: the seed, or hI (a hidden seed never names a job)
 task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
@@ -31,12 +32,12 @@ seat_model() {
   export "THINK_MODEL_$1=$m"
 }
 run_seed() {
-  local out sport
-  sport=$(basename "$3"); sport=${sport%%-*}
+  local out
   case $2 in
     hidden:*)
-      out=$(python3 "$_v02_root/tools/seeds.py" resolve "$sport" "${2#hidden:}") || { echo "seed $2 of $sport: not resolved" >&2; exit 2; }
-      export "$1=${out%% *}" "RCB_SEED_SALT=${out#* }"; seed_tag=h${2#hidden:} ;;
-    *) export "$1=$2"; unset RCB_SEED_SALT; seed_tag=$2 ;;
+      out=$(python3 "$_v02_root/tools/seeds.py" resolve "$3" "${2#hidden:}" ${4:+--level $4}) \
+        || { echo "seed $2 of $3${4:+ at level $4}: not resolved" >&2; exit 2; }
+      export "$1=${out%% *}" "RCB_SEED_SALT=${out#* }" "RCB_SEED_INDEX=${2#hidden:}"; seed_tag=h${2#hidden:} ;;
+    *) export "$1=$2"; unset RCB_SEED_SALT RCB_SEED_INDEX; seed_tag=$2 ;;
   esac
 }

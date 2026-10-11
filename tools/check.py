@@ -185,7 +185,7 @@ def contract(sport: str, R: Report):
         try:
             reg = seedtool.registration(sport)
             R.add(S, "[official.hidden_seeds] = the public commitments (core/seeds.py)", True,
-                  f"{reg['count']} seeds, sha256 {reg['sha256'][:16]}...")
+                  f"{reg['counts']}, sha256 {reg['sha256'][:16]}...")
         except Exception as e:  # noqa: BLE001
             R.add(S, "[official.hidden_seeds] = the public commitments (core/seeds.py)", False, e)
     has_cont = plug.exists() and re.search(r"^\s+def continuous_score\(", plug.read_text(), re.M) is not None

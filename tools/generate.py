@@ -36,7 +36,7 @@ Optional declarations (absent = nothing changes in the written task):
   [[tasks]] agent_timeout_s       the agent's time budget (default 7200)
   [timing] replay_timeout_s,      the sim's limits after the match: the fresh-process replay (default 600 s), then the
            video_timeout_s        spectator video (default 300 s); the verifier's collect waits for both
-  [official.hidden_seeds]         sha256 + count of the sport's registered hidden official seed set (core 0.2.14,
+  [official.hidden_seeds]         sha256 + counts per cell (format x level) of the sport's hidden official seed set (core 0.2.14,
                                   core/seeds.py, tools/seeds.py): contract.json gets them with the public commitments
                                   (sports/<sport>/seed_commitments.json, checked against the sha256); the sim service
                                   takes the seed's salt from RCB_SEED_SALT
@@ -284,10 +284,12 @@ def hidden_note(d) -> str:
     hs = (d.get("official") or {}).get("hidden_seeds")
     if not hs:
         return ""
-    return (f"Official matches use the sport's hidden seed set ({hs['count']} seeds, sha256 `{hs['sha256']}`; "
-            "`sports/" + d["sport"]["name"] + "/seed_commitments.json`): the runner gives the sim service one seed and "
-            "its salt (`RCB_SEED_SALT`), the players never see them, and the verifier counts a match as official "
-            "only when the seed is in the registered set (`hidden_seed`, `hidden_seed_index`).\n")
+    counts = ", ".join(f"{c}: {n}" for c, n in hs["counts"].items())
+    return (f"Official matches use the sport's hidden seed set (seeds per format x level: {counts}; sha256 "
+            f"`{hs['sha256']}`; `sports/" + d["sport"]["name"] + "/seed_commitments.json`): the runner gives the sim "
+            "service one seed of the match's cell and its salt (`RCB_SEED_SALT`), the players never see them, no "
+            "record shows them (seed -1), and the verifier counts a match as official only when its commitment is in "
+            "the registered cell (`hidden_seed`, `hidden_seed_index`).\n")
 
 
 def score_note(d) -> str:
@@ -345,7 +347,7 @@ fields (`success`, `valid_trial`, `deterministic`, `<seat>_won`, ...) and the sp
 def official(d) -> dict:
     """The task's official configurations (contract.json): sport.toml [official]; a registered hidden seed set
     ([official.hidden_seeds] sha256 + count) gets its public commitments (sports/<sport>/seed_commitments.json), which
-    must hash to the registered sha256 (core/seeds.py)."""
+    must hash to the registered sha256 (core/seeds.py): sha256, counts and commitments per cell (format x level)."""
     off = json.loads(json.dumps(d.get("official", {"seeds": [1, 2, 3], "first_any": True})))
     hs = off.get("hidden_seeds")
     if hs:
@@ -353,7 +355,7 @@ def official(d) -> dict:
         from core import seeds
         name = d["sport"]["name"]
         pub = json.loads((sportlib.SPORTS / name / seeds.COMMITMENTS).read_text())
-        hs = {"sha256": hs["sha256"], "count": int(hs["count"]), "commitments": pub.get("commitments")}
+        hs = {"sha256": hs["sha256"], "counts": dict(hs["counts"]), "cells": pub.get("cells")}
         seeds.registered(name, hs)              # ValueError: the public commitments are not the registered set
         off["hidden_seeds"] = hs
     return off
@@ -370,6 +372,7 @@ def sim_env(d, t) -> dict:
            "OMP_NUM_THREADS": "1", "RO_PLUGIN": "/srv/sport/plugin.py", "RO_SPORT": d["sport"]["name"],
            "RO_FORMAT": t["format"], "RO_SEATS": ",".join(seats), "RO_SEED": seed,
            "RO_SEED_SALT": "${RCB_SEED_SALT:-}",          # a hidden official seed's salt (core/seeds.py; sim only)
+           "RO_SEED_INDEX": "${RCB_SEED_INDEX:-}",        # and its index in the match's cell (information)
            **({"RO_SIDES": ",".join(f"{s}={x}" for s, x in sides.items())} if sides else {}),
            **({"RO_TEAM_CHANNEL": "${RO_TEAM_CHANNEL:-on}"} if d.get("team_channel") else {}),
            "RO_FIRST": "${FIRST_PLAYER:-A}", "RO_LEVEL": "${RCB_LEVEL:-}",
@@ -579,7 +582,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     shutil.copy2(src / d["sport"].get("grade", "grade.py"), tests / "sport_grade.py")
     shutil.copy2(REPO / "players" / "nocode" / "nocode_audit.py", tests / "nocode_audit.py")
     shutil.copy2(REPO / "core" / "seeds.py", tests / "seeds.py")
-    contract = {"sport": d["sport"]["name"], "protocol": d["sport"]["protocol"], "task": tid,
+    contract = {"sport": d["sport"]["name"], "protocol": d["sport"]["protocol"], "task": tid, "format": t["format"],
                 "formats": d["formats"], "official": official(d)}
     if d.get("score"):
         contract["score"] = d["score"]
