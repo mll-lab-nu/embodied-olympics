@@ -55,6 +55,7 @@ class Scripted(BP.Reference):
         super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3)
         self.delay = float(P["delay"])
         self.hist = deque()
+        self.kick_lead = 0.02  # its commands take effect at the next control step
 
     # perception: the ball and the other team as they were `delay` seconds ago; the own robots now
     def update(self, view):
@@ -144,10 +145,15 @@ class Scripted(BP.Reference):
                 else:
                     jobs[k] = p
         else:  # man_mark
-            n_mark = max(0, len(rest) - 1)  # all but one mark; the last one is the outlet
+            # a blocker on the ball's line to the goal when the ball is within 4.5 m of it; all but one of the others
+            # mark; the last one is the outlet
+            spots = []
+            if BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
+                ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+                spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
+            n_mark = max(0, len(rest) - 1 - len(spots))
             marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
                            key=lambda r: r.p[0])[:n_mark]  # the most advanced attackers (lowest x here)
-            spots = []
             for r in marks:
                 mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * 0.4, r.p[1] + my * 0.4)))

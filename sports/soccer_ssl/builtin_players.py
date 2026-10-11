@@ -490,7 +490,13 @@ class TeamBase:
             if da:
                 p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else 0.45)
         if da and st != "RUNNING":
-            p = self._around_opp_da(r.p, p)
+            if opp_da_dist(r.p) < 0.42:
+                # caught near the opponent area when the game stops: straight out, the shortest way (0.2 m within
+                # 2 s, §8.4.1.1)
+                p = self._da_exit(r.p)
+                avoid = False
+            else:
+                p = self._around_opp_da(r.p, p)
         vmax = self.vmax if vmax is None else vmax
         if st == "STOP":
             vmax = min(vmax, self.STOP_V)
@@ -515,6 +521,8 @@ class TeamBase:
                     return
                 dest = p
                 p = (r.p[0] + (p[0] - r.p[0]) * L / d, r.p[1] + (p[1] - r.p[1]) * L / d)
+                if da and opp_da_dist(r.p) >= 0.2:
+                    p = push_out_of_opp_da(p, margin=0.05)
                 self.sent_move[n] = (p[0], p[1], theta, None, self.v.t, dest)
                 self.cmds.append((n, "move", dict(x=round(p[0], 4), y=round(p[1], 4), theta=round(wrap(theta), 4))))
                 return
@@ -529,6 +537,22 @@ class TeamBase:
         if tt is not None:
             a["t"] = round(tt, 3)
         self.cmds.append((n, "move", a))
+
+    @staticmethod
+    def _da_exit(p, keep=0.6):
+        """the nearest point `keep` metres outside the opponent defense area (team frame)."""
+        x0, y0 = HALF_L - DA_DEPTH, DA_HALF_W
+        if p[0] > HALF_L - 0.12 and abs(p[1]) < GOAL_HALF_W + 0.1:
+            return (HALF_L - 0.45, max(-0.3, min(0.3, p[1])))   # in the goal mouth: out through the front first
+        cx = min(max(p[0], x0), HALF_L)
+        cy = min(max(p[1], -y0), y0)
+        if p[0] < x0 or abs(p[1]) > y0:      # outside: away from the nearest point of the area
+            ux, uy = unit(p[0] - cx, p[1] - cy)
+            return (cx + ux * keep, cy + uy * keep)
+        # inside: out through the nearer side (front or flank)
+        if (p[0] - x0) < (y0 - abs(p[1])):
+            return (x0 - keep, p[1])
+        return (p[0], math.copysign(y0 + keep, p[1] if p[1] else 1.0))
 
     @staticmethod
     def _around_opp_da(a, b, keep=0.42):
@@ -1143,7 +1167,7 @@ class Reference(TeamBase):
         self.move(n, (q[0] - math.cos(h) * KICK_REACH, q[1] - math.sin(h) * KICK_REACH), h, avoid=False)
         self.dribble(n, 0)
         if not self.pass_.get("armed"):
-            self.kick(n, self.kick_speed, "flat", armed_for=3.0)
+            self.kick(n, self.kick_speed - 0.6, "flat", armed_for=3.0)  # its own motion adds to the ball
             self.pass_["armed"] = True
         return True
 
@@ -1163,7 +1187,8 @@ class Reference(TeamBase):
             k = pl["recv"]
             # re-check the lane while turning (the opponents move)
             ok = self._pass_option(n, k, pl["target"], check_receiver=False) if self.passing else None
-            if ok is None or (self.read_opp and ok["margin"] < -0.05):
+            # committed: only a lane that has clearly closed (or worse than when it was chosen) cancels it
+            if ok is None or (self.read_opp and ok["margin"] < min(-0.1, pl.get("margin", 0.0) - 0.15)):
                 pl = self.plan = None
             else:
                 pl.update(speed=ok["speed"], T=ok["T"], margin=ok["margin"], redirect=ok.get("redirect"))
@@ -1206,11 +1231,17 @@ class Reference(TeamBase):
             if v.t - pl["t"] > 0.3:
                 self.plan = None
             return
-        if self.turn_and_kick(n, pl["target"], pl["speed"], pl["mode"]):
+        tol = None
+        if pl["kind"] == "pass":  # a receiver adjusts to a pass up to ~0.25 m off; a shot needs the goal
+            tol = max(0.04, min(0.12, math.atan2(0.25, max(dist(r.p, pl["target"]), 0.5))))
+        elif pl["kind"] in ("push", "solo"):
+            tol = 0.15
+        if self.turn_and_kick(n, pl["target"], pl["speed"], pl["mode"], tol=tol):
             self.kick_cool[n] = v.t + 0.4
             self.locked_until[n] = v.t + 0.25
             kind = pl["kind"]
-            self.stats[{"pass": "passes", "shot": "shots", "clear": "clears", "push": "clears"}.get(kind, "clears")] += 1
+            key = {"pass": "passes", "shot": "shots", "solo": "solos"}.get(kind, "clears")
+            self.stats[key] = self.stats.get(key, 0) + 1
             if pl["mode"] == "chip":
                 self.stats["chips"] += 1
             self.log.append((round(v.t, 2), kind, n, pl.get("recv"), [round(c, 2) for c in b],
@@ -1258,6 +1289,13 @@ class Reference(TeamBase):
         if shot is not None and ((dg < 3.0 and shot["margin"] > -0.08) or (dg < 4.2 and shot["margin"] > -0.02)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
+        # a solo run: nobody but the keeper between the ball and the goal and nobody close: knock the ball 1.2 m
+        # ahead and follow it (the 1 m limit counts only while the robot touches the ball, §8.4.1.8)
+        if 2.6 < dg < 6.0 and press > 1.2 and not any(
+                o.on and opp_da_dist(o.p) > 0.05 and o.p[0] > b[0] - 0.3 and dist(o.p, b) < 2.2
+                for o in v.opp.values()):
+            ux, uy = unit(OPP_GOAL[0] - 1.6 - b[0], -b[1] * 0.7)
+            return dict(num=n, kind="solo", target=(b[0] + ux * 1.5, b[1] + uy * 1.5), speed=1.9, mode="flat", t=v.t)
         if dd < 0.25 and not pressed:
             return dict(num=n, kind="carry", target=self.carry_target(n), speed=0.0, mode="flat", t=v.t)
         h = self.hold_start.get(n)
@@ -1589,8 +1627,9 @@ class AllChase(Reference):
         if self.turn_and_kick(k, tgt, self.kick_speed, "flat", tol=0.06):
             self.kick_cool[k] = self.v.t + 0.4
             self.stats["shots"] += 1
+            self.log.append((round(self.v.t, 2), "shot", k, None, [round(c, 2) for c in self.v.ball]))
         elif self.track_hold(k) > 0.75 and (self.v.own[k].beam or self.v.own[k].engaged):
-            self.kick(k, self.kick_speed)
+            self.kick(k, self.kick_speed - 0.8)
             self.kick_cool[k] = self.v.t + 0.4
 
     def set_piece_aim(self, n, kickoff=False):

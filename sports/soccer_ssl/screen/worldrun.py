@@ -186,6 +186,7 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
     max_world_s = max_world_s or (2 * half_s * 2.5 + 200)
     poss = Counter()
     trace = []
+    crash = None
     while True:
         R = w.referee
         if R.stage == "POST_GAME" or (R.stage == "SHOOTOUT" and not shootout) or w.data.time > max_world_s:
@@ -200,7 +201,11 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
                               state=R.state, score=dict(R.score),
                               robots={f"{rid[0][0]}{rid[1]}": [round(c, 3) for c in w.robot_pose(rid)[0]]
                                       for rid in w.ids if w.on_field[rid]}))
-        w.step()
+        try:
+            w.step()
+        except Exception as e:  # noqa: BLE001  (a world / referee error ends the match; recorded)
+            crash = f"{type(e).__name__}: {e}"
+            break
     R = w.referee
     ev = R.events
     fouls = {t: Counter() for t in ("blue", "yellow")}
@@ -225,7 +230,7 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
                stage=R.stage, world_s=round(float(w.data.time), 1), play_time=round(R.play_time, 1),
                wall_s=round(time.time() - t0, 1), goals=goals, fouls={t: dict(c) for t, c in fouls.items()},
                fouls_total={t: R.fouls[t] for t in R.fouls}, cards={t: dict(R.cards_given[t]) for t in R.cards_given},
-               possession=dict(poss), stats={t: dict(sides[t].stats) for t in sides},
+               crash=crash, possession=dict(poss), stats={t: dict(sides[t].stats) for t in sides},
                event_types=dict(Counter(e.get("type") for e in ev)),
                log={t: list(getattr(sides[t].team if hasattr(sides[t], "team") else sides[t].t.team, "log", []))
                     for t in sides} if log_every else None,
