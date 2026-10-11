@@ -13,7 +13,7 @@ bounds, §2.1.3):
   penalty marks 6 m from the opponent goal centre, on the goal-to-goal line (§2.1.3.6), i.e. x = -+1.5;
 - goals (§2.1.4, figure 4): inner width 1 m, inner depth 0.18 m, walls 0.16 m high and 0.02 m thick, touching the goal
   line from outside (from x = 4.505); the side walls extend to the outside wall; inner faces white and covered with an
-  energy absorbing material (here a soft contact with almost no rebound, ESTIMATE), outer faces black;
+  energy absorbing material (here an over-damped contact, solref (-5000, -300): a 3 m/s ball rebounds at about 5 %, a 6.5 m/s ball at about 14 % and sinks 1.4 cm into the 2 cm wall; ESTIMATE, no published value), outer faces black;
 - carpet: green felt (§2.1.2); its contact with the ball is the ball's (ball.py).
 
 Coordinates: world frame of frames.py (origin at the centre, x along the length).
@@ -246,13 +246,13 @@ def _walls_and_goals(wb):
                  (side_len / 2, (GOAL_T - FOAM_T) / 2, gh), BLACK)
             goals.append(f"goal_{tag}_side_{ytag}")
             _box(wb, f"goal_{tag}_foam_side_{ytag}", (s * (GOAL_X0 + GOAL_D / 2), ys * (GOAL_W / 2 + FOAM_T / 2), gh),
-                 (GOAL_D / 2, FOAM_T / 2, gh), WHITE, priority=2, solref=(0.02, 1.0), friction=(B.MU_SLIDE, 0.005, 0.0001))
+                 (GOAL_D / 2, FOAM_T / 2, gh), WHITE, priority=2, solref=(-5000.0, -300.0), friction=(B.MU_SLIDE, 0.005, 0.0001))
             foam.append(f"goal_{tag}_foam_side_{ytag}")
         _box(wb, f"goal_{tag}_back", (s * (GOAL_X0 + GOAL_D + FOAM_T + (GOAL_T - FOAM_T) / 2), 0, gh),
              ((GOAL_T - FOAM_T) / 2, GOAL_W / 2 + GOAL_T, gh), BLACK)
         goals.append(f"goal_{tag}_back")
         _box(wb, f"goal_{tag}_foam_back", (s * (GOAL_X0 + GOAL_D + FOAM_T / 2), 0, gh), (FOAM_T / 2, GOAL_W / 2, gh),
-             WHITE, priority=2, solref=(0.02, 1.0), friction=(B.MU_SLIDE, 0.005, 0.0001))
+             WHITE, priority=2, solref=(-5000.0, -300.0), friction=(B.MU_SLIDE, 0.005, 0.0001))
         foam.append(f"goal_{tag}_foam_back")
     return walls, goals, foam
 

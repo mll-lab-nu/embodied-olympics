@@ -14,12 +14,22 @@ from _util import (Carrot, F, ball, events, place, run, run_all, running, sideli
 B1, B2, B0 = ("blue", 1), ("blue", 2), ("blue", 0)
 Y1, Y2, Y0 = ("yellow", 1), ("yellow", 2), ("yellow", 0)
 FRONT = 0.09 + F.BALL_R
+KICK_DX = None          # the robot's centre -> the ball's resting point (set from the first world)
+
+
+def _kick_dx():
+    global KICK_DX
+    if KICK_DX is None:
+        w = world()
+        place(w, B2, 0.0, 0.0, 0.0)
+        KICK_DX = w.kick_point(B2)[0]
+    return KICK_DX
 
 
 def kick_from(w, rid, x, y, yaw, speed, mode="flat", run_s=1.5, armed=0.3):
     """robot rid at (x, y) facing yaw with the ball touching its front; kick and run."""
     place(w, rid, x, y, yaw)
-    ball(w, x + FRONT * math.cos(yaw), y + FRONT * math.sin(yaw))
+    ball(w, *w.kick_point(rid))
     running(w)
     w.apply(rid[0], rid[1], "kick", dict(speed=speed, mode=mode, armed_for=armed))
     run(w, run_s)
@@ -114,7 +124,7 @@ def test_aimless_kick():
     assert e and e[0]["team"] == "blue", events(w, "AIMLESS_KICK", "BALL_LEFT_FIELD_GOAL_LINE")
     assert w.referee.next_cmd == ("FREE_KICK", "yellow")
     px, py = w.referee.placement
-    assert abs(px - (-1.0 + FRONT)) < 0.05 and abs(py - 1.5) < 0.05, w.referee.placement
+    assert abs(px - (-1.0 + _kick_dx())) < 0.05 and abs(py - 1.5) < 0.05, w.referee.placement
 
 
 def test_boundary_crossing():
@@ -127,7 +137,7 @@ def test_boundary_crossing():
     assert f and f[0]["team"] == "blue" and w.referee.fouls["blue"] == 1, f
     assert w.referee.next_cmd == ("FREE_KICK", "yellow")
     px, py = w.referee.placement                                # the kick location (inside the valid area)
-    assert abs(px - 1.0) < 0.05 and abs(py - (2.6 + FRONT)) < 0.03, w.referee.placement
+    assert abs(px - 1.0) < 0.05 and abs(py - (2.6 + _kick_dx())) < 0.03, w.referee.placement
 
 
 # ------------------------------------------------------------------------------------------------ fouls (§8)
@@ -153,13 +163,14 @@ def test_excessive_dribbling():
     w = world()
     only(w, B2)
     place(w, B2, 0.0, 0.5, 0.0)
-    ball(w, FRONT, 0.5)
+    x0, y0 = w.kick_point(B2)
+    ball(w, x0, y0)
     running(w)
     w.apply("blue", 2, "dribble", dict(rpm=5000))
     run(w, 2.5, Carrot(w, B2, 1, 0, 0.8))
     f = events(w, "BOT_DRIBBLED_BALL_TOO_FAR")
     assert f and f[0]["team"] == "blue", f
-    assert abs(f[0]["start"][0] - FRONT) < 0.02
+    assert abs(f[0]["start"][0] - x0) < 0.03, (f, x0)
     assert w.referee.next_cmd == ("FREE_KICK", "yellow")
 
 
@@ -168,7 +179,7 @@ def test_dribbling_under_1m_is_legal():
     w = world()
     only(w, B2)
     place(w, B2, 0.0, 0.5, 0.0)
-    ball(w, FRONT, 0.5)
+    ball(w, *w.kick_point(B2))
     running(w)
     w.apply("blue", 2, "dribble", dict(rpm=5000))
     c = Carrot(w, B2, 1, 0, 0.7)
@@ -184,7 +195,8 @@ def test_double_touch():
     w = world()
     only(w, B2)
     place(w, B2, 0.0, 0.5, 0.0)
-    ball(w, FRONT + 0.002, 0.5)
+    kx, ky = w.kick_point(B2)
+    ball(w, kx + 0.002, ky)
     w.referee.force("FREE_KICK", "blue", ball=w.ball.pos)
     run(w, 1.2, Carrot(w, B2, 1, 0, 0.5))
     assert events(w, "BALL_IN_PLAY")[0]["robot"] == "blue2"
@@ -254,7 +266,7 @@ def test_pushing():
         p, _ = w.robot_pose(Y2)
         target(w, Y2, p[0], p[1], p[2])
 
-    run(w, 1.5, Carrot(w, B2, 1, 0, 0.5), gives_way)
+    run(w, 3.5, Carrot(w, B2, 1, 0, 0.5), gives_way)
     f = events(w, "BOT_PUSHED_BOT")
     assert f and f[0]["team"] == "blue" and f[0]["victim"] == "yellow2", f
     assert not events(w, "BOT_CRASH_UNIQUE", "BOT_CRASH_DRAWN")

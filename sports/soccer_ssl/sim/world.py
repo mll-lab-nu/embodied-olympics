@@ -110,6 +110,17 @@ def park_pose(team, number):
     return (x, PARK_Y, math.pi / 2)
 
 
+def hget(h, key, default=None):
+    """a mount handle's field: line A's Handles dataclass or the stub's dict."""
+    if isinstance(h, dict):
+        return h.get(key, default)
+    return getattr(h, key, default)
+
+
+def base_joints(h):
+    return hget(h, "base_joints") or hget(h, "joints")
+
+
 # ----------------------------------------------------------------------------------------------- base reader
 class _Base:
     """position and velocity of a robot's base from its joints: three joints (slide x, slide y, hinge yaw) named in
@@ -119,14 +130,14 @@ class _Base:
         import mujoco
 
         self.kind = None
-        names = handles.get("base_joints")
+        names = base_joints(handles)
         if names:
             ids = [mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_JOINT, n) for n in names]
             self.q = [int(model.jnt_qposadr[i]) for i in ids]
             self.v = [int(model.jnt_dofadr[i]) for i in ids]
             self.kind = "planar"
         else:
-            b = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, handles.get("body", handles.get("name")))
+            b = mujoco.mj_name2id(model, mujoco.mjtObj.mjOBJ_BODY, hget(handles, "body", hget(handles, "name")))
             j = int(model.body_jntadr[b])
             assert j >= 0 and model.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE, "robot base: no base_joints, no free joint"
             self.qa, self.va = int(model.jnt_qposadr[j]), int(model.jnt_dofadr[j])
@@ -177,11 +188,19 @@ class World:
         self.ids = sorted(self.handles["robots"])
         self.base = {rid: _Base(m, self.handles["robots"][rid]) for rid in self.ids}
         self.rigs = {}
-        accepts_rng = "rng" in inspect.signature(self.body.rig).parameters
+        params = inspect.signature(self.body.rig).parameters
         for rid in self.ids:
             h = self.handles["robots"][rid]
-            kw = dict(rng=RNG.stream(cfg, f"kick:{rid[0]}{rid[1]}")) if accepts_rng else {}
+            stream = RNG.stream(cfg, f"kick:{rid[0]}{rid[1]}")
+            if "rng" in params:
+                kw = dict(rng=stream)
+            elif "seed" in params:
+                kw = dict(seed=int(stream.integers(2 ** 31)))
+            else:
+                kw = {}
             self.rigs[rid] = self.body.rig(m, d, h, None, **kw)
+        self.rig_list = [self.rigs[rid] for rid in self.ids]
+        self.substep_rigs = [r for r in self.rig_list if hasattr(r, "substep")]
         for rid in self.ids:
             self._reset_robot(rid, poses[rid])
         self.ball.place(0.0, 0.0)
@@ -191,7 +210,7 @@ class World:
         robot_root = {}
         for i, rid in enumerate(self.ids):
             h = self.handles["robots"][rid]
-            b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, h.get("body", h.get("name")))
+            b = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, hget(h, "body", hget(h, "name")))
             robot_root[int(root[b])] = i
         self.geom_robot = np.array([robot_root.get(int(root[m.geom_bodyid[g]]), -1) for g in range(m.ngeom)], int)
         self.ball_geom = self.ball.geom
@@ -210,7 +229,9 @@ class World:
     def _reset_robot(self, rid, pose):
         rig = self.rigs[rid]
         self.base[rid].set_pose(self.data, pose)
-        if hasattr(rig, "reset"):
+        if hasattr(rig, "place"):                 # line A (interfaces v1.1): teleport at rest, hold there
+            rig.place(self.data, *pose)
+        elif hasattr(rig, "reset"):
             rig.reset(pose, self.data)
         else:
             rig.set_base_target(*pose)
@@ -218,6 +239,15 @@ class World:
     def robot_pose(self, rid):
         p, v = self.base[rid].pose_vel(self.data.qpos, self.data.qvel)
         return tuple(float(a) for a in p), tuple(float(a) for a in v)
+
+    def kick_point(self, rid):
+        """world (x, y) where the ball rests against the robot's kicker (its 'kick' / 'kicker' site)."""
+        h = self.handles["robots"][rid]
+        sites = hget(h, "sites")
+        name = sites["kick"] if isinstance(sites, dict) and "kick" in sites else hget(h, "kicker_site")
+        sid = self.mj.mj_name2id(self.model, self.mj.mjtObj.mjOBJ_SITE, name)
+        self.mj.mj_forward(self.model, self.data)
+        return float(self.data.site_xpos[sid][0]), float(self.data.site_xpos[sid][1])
 
     def remove_robot(self, rid):
         self.on_field[rid] = False
@@ -288,13 +318,14 @@ class World:
             cx, cy = float(np.clip(x, -lx, lx)), float(np.clip(y, -ly, ly))
             ve = a.get("v_end") or (0.0, 0.0)
             vex, vey = (ve[0], ve[1]) if s > 0 else (-ve[0], -ve[1])
-            rig.set_base_target(cx, cy, wrap(yaw), t=a.get("t"), v_end=(vex, vey))
-            res["status"] = "clipped" if (cx, cy) != (x, y) else "ok"
+            r = rig.set_base_target(cx, cy, wrap(yaw), t=a.get("t"), v_end=(vex, vey))
+            res["status"] = "clipped" if (cx, cy) != (x, y) else (r or {}).get("status", "ok")
+            if isinstance(r, dict) and "eta" in r:
+                res["eta"] = r["eta"]
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
         else:
-            rig.dribble(float(a.get("rpm", 0.0)))
-            res["status"] = "ok"
+            res["status"] = rig.dribble(float(a.get("rpm", 0.0))) or "ok"
         self.events.append(res)
 
     # ------------------------------------------------------------------------------------------------ stepping
@@ -315,19 +346,8 @@ class World:
                 self._execute(rid, skill, a)
         self.queue = []
         d.xfrc_applied[self.ball.body] = 0.0
-        kicks = []
-        for rid in self.ids:
-            rig = self.rigs[rid]
+        for rig in self.rig_list:
             rig.step(m, d)
-            if rig.events:
-                for e in rig.events:
-                    typ = e.get("type") if isinstance(e, dict) else str(e)
-                    if typ == "kicked":
-                        kicks.append((float(d.time), rid))
-                    ev = dict(e) if isinstance(e, dict) else dict(type=typ)
-                    ev["robot"] = f"{rid[0]}{rid[1]}"
-                    self.events.append(ev)
-                rig.events.clear()
         n = SUBSTEPS
         sub_t = np.empty(n)
         ballk = np.empty((n, 6))
@@ -335,6 +355,8 @@ class World:
         N = len(self.ids)
         for k in range(n):
             vprev = d.qvel[self.vel_idx]                      # (N, 2) base velocities just before the step
+            for rig in self.substep_rigs:                     # interfaces v1.1: servo, dribbler, kicker at 1 kHz
+                rig.substep(m, d)
             mj.mj_step(m, d)
             sub_t[k] = d.time
             ballk[k, :3] = self.ball.pos
@@ -366,6 +388,7 @@ class World:
             touches.append(tk)
             pairs.append({(self.ids[a], self.ids[b]) for a, b in pk})
         self.k += 1
+        kicks = self._rig_events(sub_t)
         snap = dict(t=float(d.time), dt=CONTROL_DT, robots=self._robot_table(), on_field=dict(self.on_field),
                     sub_t=sub_t, ball=ballk, touches=touches, kicks=kicks, crashes=crashes, pairs=pairs)
         actions = self.referee.update(snap)
@@ -376,6 +399,26 @@ class World:
             self.events.extend(ev[self._ev_seen:])
             self._ev_seen = len(ev)
         assert N == len(self.ids)
+
+    def _rig_events(self, sub_t):
+        """the rigs' events of this control step (dicts with "event" (line A) or "type" (stub)); a kick is a touch of
+        the ball at the physics sub-step it fired in."""
+        kicks = []
+        for rid in self.ids:
+            rig = self.rigs[rid]
+            evs = rig.take_events() if hasattr(rig, "take_events") else rig.events
+            for e in list(evs):
+                ev = dict(e) if isinstance(e, dict) else dict(event=str(e))
+                typ = ev.pop("type", None) or ev.get("event")
+                ev["event"] = typ
+                ev["type"] = "robot_event"
+                ev["robot"] = f"{rid[0]}{rid[1]}"
+                if typ == "kicked":
+                    kicks.append((float(ev.get("t", sub_t[0])), rid))
+                self.events.append(ev)
+            if not hasattr(rig, "take_events"):
+                rig.events.clear()
+        return kicks
 
     def _act(self, actions):
         for a in actions:

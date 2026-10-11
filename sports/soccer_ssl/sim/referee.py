@@ -248,8 +248,9 @@ class Referee:
         self._nonstop_prev_active, self.nonstop_active = getattr(self, "nonstop_active", set()), set()
         sub_t, ball = snap["sub_t"], snap["ball"]
         touches = [set(s) for s in snap["touches"]]
-        for (tk, rid) in snap.get("kicks", []):
-            touches[0].add(rid)
+        for (tk, rid) in snap.get("kicks", []):           # a kick touches the ball at its sub-step
+            k = int(np.searchsorted(sub_t, tk - 1e-9, side="left")) if len(sub_t) else 0
+            touches[min(max(k, 0), len(touches) - 1)].add(rid)
         dt = float(snap.get("dt", 0.01))
         for c in snap.get("crashes", []):
             self.t = float(c["t"])
