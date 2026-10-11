@@ -30,7 +30,9 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
 2. **The model has real decisions**: the result is not decided by a low-level controller alone.
 3. **Playable from the cameras only**.
 4. **An official rulebook**, and a referee can judge by it.
-5. **A reference player wins, and the duel is fair**.
+5. **A reference player wins, and the duel is fair**: against a scripted opponent, the reference with truth
+   perception wins the lowest level and camera-only play can win (the camera reference, or a model in step 5); the
+   camera reference plays every format end to end (docs/screening/README.md, "Reference check").
 
 The PR also states **what the sport adds**: a new physics type, a capability that is covered too little, or which
 exhibition sport it replaces (docs/capabilities_zh.md §7).
@@ -66,7 +68,9 @@ matrix (JSON) the site uses.
    - **observation**: `observe(seat, query)` (own body + referee information, nothing else) and `cameras(seat, query)`
      (camera definitions; the task's renderer draws them from `Sport.scene(cfg)` and `render_state()`).
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
-     simulator, and wins the default configuration. It is also the task's oracle (`solution/`).
+     simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
+     scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
+     perception for the opponent calibration (docs/screening/README.md, "Reference check").
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
@@ -84,8 +88,11 @@ matrix (JSON) the site uses.
    orders: the first-mover and the seat advantage with their 95% confidence intervals; it fails only if an interval
    lies entirely beyond ±5 percentage points; an interval wider than ±5 pp (too few matches) also fails for a turn-based
    sport and only warns for a realtime one; N is
-   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
-   every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass. A slow sport may raise the time
+   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (nop on
+   every seat = success 0; reference on every seat = success 1 in a duel and a solo format, a valid match to its end
+   against a scripted opponent or in a one-side format with levels; `--harbor` runs it through Harbor) and, for those
+   formats, the reference check (truth reference >= 20 seeds per level, camera-only evidence, camera playability
+   reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
    (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
