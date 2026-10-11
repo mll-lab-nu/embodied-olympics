@@ -85,10 +85,14 @@ class Service:
         self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
         self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
                          "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
+        salt = os.environ.get("RO_SEED_SALT", "")            # a hidden official seed (core/seeds.py, core 0.2.14)
+        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
+                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
         self.ep = Episode(self.data / "episode.jsonl")
-        self.ep.write("header", cfg=cfg.to_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
+        self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
-                      player_modes={s: st.mode for s, st in self.seats.items()})
+                      player_modes={s: st.mode for s, st in self.seats.items()},
+                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}))
         self.workers = {}
         self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
         self.renderer_name = cfg.renderer
@@ -101,6 +105,21 @@ class Service:
                 self.workers[kind, s] = ProcessWorker(plugin, k, s, cfg.to_json())
         self.video_info: dict = {}
         self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
+        self.bc.clean = self.public
+
+    def cfg_json(self) -> dict:
+        """The match configuration as the records show it: a hidden seed is written as -1 (core/seeds.py)."""
+        d = self.cfg.to_json()
+        if self.hidden:
+            d["seed"] = seeds_mod.HIDDEN
+        return d
+
+    def public(self, obj):
+        """What leaves the sim service (replies, final.json, the broadcast log): without a hidden seed or its salt
+        (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
+        if not self.hidden:
+            return obj
+        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
 
     def extra_source_dirs(self):
         """The renderer code is part of the match only when it draws the players' images."""
@@ -380,13 +399,14 @@ class Service:
             return None
 
     def seed_proof(self) -> dict | None:
-        """The proof that the match seed is a registered hidden official seed (core/seeds.py; core 0.2.14): the salt
-        the runner handed over with the seed (RO_SEED_SALT, sim service only) and the commitment it gives. The
-        verifier finds the commitment in the registered list; the core decides nothing here."""
-        salt = os.environ.get("RO_SEED_SALT", "")
-        if not salt:
+        """A hidden official seed's record (core/seeds.py; core 0.2.14): the commitment of the seed and the salt the
+        runner handed over (RO_SEED, RO_SEED_SALT: sim service only), and the index the runner names (RO_SEED_INDEX,
+        information only). Neither the seed nor the salt is written; the verifier finds the commitment in the
+        registered cell of the match's format and level."""
+        if not self.hidden:
             return None
-        return {"salt": salt, "commitment": seeds_mod.commitment(self.sport.name, self.cfg.seed, salt)}
+        idx = os.environ.get("RO_SEED_INDEX", "")
+        return {"commitment": self.hidden["commitment"], "index": int(idx) if idx.lstrip("-").isdigit() else None}
 
     def write_final(self):
         with self.cond:
@@ -409,8 +429,8 @@ class Service:
             for s, extra in (sport.pop("seats", None) or {}).items():
                 seats.setdefault(s, {}).update(extra)
             final = {"sport": self.sport.name, "protocol": self.protocol, "revision": self.sport.revision,
-                     "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg.to_json(),
-                     "seed": self.cfg.seed, "first": self.cfg.first, "action_level": self.cfg.action_level,
+                     "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg_json(),
+                     "seed": self.cfg_json()["seed"], "first": self.cfg.first, "action_level": self.cfg.action_level,
                      "play": self.cfg.play, "format": self.cfg.format,
                      "sides": {s: self.cfg.side_of(s) for s in self.cfg.seats}, "phase": self.phase,
                      "reason": self.reason, "forfeiting": self.forfeiting, "retired": list(self.retired),
@@ -431,6 +451,10 @@ class Service:
             final.update(compat)
             final["compat"] = {"schema": COMPAT, "lifted": sorted(compat)}
             tmp = self.data / "final.json.tmp"
+            if self.hidden:                      # the sport's fields (a sport may record its seed): scrubbed
+                for k in {"sport_fields", "seats", "video_info", "errors", *compat}:
+                    if k in final:
+                        final[k] = self.public(final[k])
             tmp.write_text(json.dumps(final, default=float))
             tmp.replace(self.data / "final.json")
 

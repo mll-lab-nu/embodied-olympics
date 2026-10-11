@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from . import score as score_mod
+from . import seeds as seeds_mod
 from . import spec as spec_mod
 from .outcome import decide
 from .sport import FINISHED, MatchConfig, sha_json
@@ -89,13 +90,29 @@ def _dispatch(match, row, forfeits, retired, on_cmd=None):
         retired.append(row["side"])
 
 
+def header_cfg(head: dict) -> MatchConfig:
+    """The match configuration of an episode header. A hidden official seed (core/seeds.py; core 0.2.14) is written
+    as -1 with its commitment: the seed comes from the environment (RO_SEED, RO_SEED_SALT: the sim service's own, or
+    `tools/seeds.py resolve` on the official run host) and must give that commitment."""
+    d = dict(head["cfg"])
+    hid = head.get("seed_hidden")
+    if hid:
+        seed, salt = os.environ.get("RO_SEED", ""), os.environ.get("RO_SEED_SALT", "")
+        if not seed or not salt:
+            raise ValueError("a hidden-seed episode: set RO_SEED and RO_SEED_SALT (tools/seeds.py resolve)")
+        if seeds_mod.commitment(head.get("sport", d.get("sport", "")), int(seed), salt) != hid.get("commitment"):
+            raise ValueError("a hidden-seed episode: RO_SEED / RO_SEED_SALT do not give its commitment")
+        d["seed"] = int(seed)
+    return MatchConfig.from_json(d)
+
+
 def replay(sport, rows: list[dict], observer=None, on_cmd=None, decl: dict | None = None) -> dict:
     """observer(match): called with the initial state, after every turn-protocol row and after every realtime step
     (spectator video; it must not change the match). on_cmd(match, row, info): right after each command row took
     effect, with what Match.apply returned (reply images; it must not change the match either). With the sport's
     declarations (`decl`, sport.toml), also the continuous score of every side (core/score.py, core 0.2.14)."""
     head = next(r for r in rows if r["ev"] == "header")
-    cfg = MatchConfig.from_json(head["cfg"])
+    cfg = header_cfg(head)
     match = sport.build(cfg)
     rep = [r for r in rows if r["ev"] in REPLAYED and r["ev"] != "header"]
     end = next((r for r in rep if r["ev"] == "end"), None)
@@ -162,7 +179,7 @@ def reply_image(plugin: str, rows: list[dict], n: int) -> dict | None:
     replay(sport, rows, on_cmd=on_cmd)
     if not got or got[0] is None:
         return None
-    cfg = MatchConfig.from_json(next(r for r in rows if r["ev"] == "header")["cfg"])
+    cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
     return CameraWorker(players_scene(sport, plugin, cfg), cfg.renderer).draw_job(got[0])
 
 
@@ -179,7 +196,11 @@ def main(argv):
         print(json.dumps({"reply": n, "image": str(d / f"reply_{n}.png"), "tiles": len(img["tiles"])}))
         return
     sport = load_plugin(plugin)
-    out = replay(sport, read_rows(d / "episode.jsonl"), decl=spec_mod.load(plugin))
+    rows = read_rows(d / "episode.jsonl")
+    out = replay(sport, rows, decl=spec_mod.load(plugin))
+    hid = next(r for r in rows if r["ev"] == "header").get("seed_hidden")
+    if hid:                                   # the commitment the replay's seed gave (never the seed)
+        out["seed_commitment"] = hid["commitment"]
     (d / "replay_check.json").write_text(json.dumps(out, default=float))
     print(json.dumps({k: out[k] for k in ("state_sha", "scores", "winner", "k")}, default=float))
 

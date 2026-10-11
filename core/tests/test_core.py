@@ -617,32 +617,42 @@ def test_players_scene_is_the_presentation_scene_only_when_declared():
 # ---- core 0.2.14: hidden official seeds (core/seeds.py) and the continuous score (core/score.py) ---------------
 def test_hidden_seed_commitments():
     from core import seeds
-    priv = seeds.new("fixture_turn", 5, avoid=[1, 2, 3])
+    priv = seeds.new("fixture_turn", {"duel": 3, "single/L1": 2, "single/L2": 2}, avoid=[1, 2, 3])
     pub = seeds.public(priv)
-    assert pub["count"] == 5 and len(set(e["seed"] for e in priv["seeds"])) == 5
-    assert all(seeds.SEED_RANGE[0] <= e["seed"] <= seeds.SEED_RANGE[1] for e in priv["seeds"])
-    assert pub["sha256"] == seeds.set_sha256("fixture_turn", pub["commitments"])
-    assert str(priv["seeds"][0]["seed"]) not in json.dumps(pub)          # the public part names no seed
-    for i, e in enumerate(priv["seeds"]):
-        assert seeds.index("fixture_turn", e["seed"], e["salt"], pub) == i
-        assert seeds.resolve(priv, i, pub) == (e["seed"], e["salt"])
-    e = priv["seeds"][2]
-    assert seeds.index("fixture_turn", e["seed"] + 1, e["salt"], pub) is None             # another seed
-    assert seeds.index("fixture_turn", e["seed"], "0" * 32, pub) is None                  # a guessed salt
-    assert seeds.index("other", e["seed"], e["salt"], pub) is None                        # another sport
-    assert seeds.index("fixture_turn", e["seed"], None, pub) is None                      # no proof
-    forged = dict(pub, commitments=pub["commitments"][:-1] + [seeds.commitment("fixture_turn", 7, "ab" * 16)])
-    assert seeds.index("fixture_turn", 7, "ab" * 16, forged) is None                      # not the registered list
+    flat = [e["seed"] for v in priv["cells"].values() for e in v]
+    assert pub["counts"] == {"duel": 3, "single/L1": 2, "single/L2": 2} and len(set(flat)) == 7   # no shared seeds
+    assert all(seeds.SEED_RANGE[0] <= x <= seeds.SEED_RANGE[1] for x in flat)
+    assert not any(str(x) in json.dumps(pub) for x in flat)                         # the public part names no seed
+    for cell, entries in priv["cells"].items():
+        fmt, _, lv = cell.partition("/L")
+        for i, e in enumerate(entries):
+            c = seeds.commitment("fixture_turn", e["seed"], e["salt"])
+            assert seeds.index("fixture_turn", fmt, int(lv) if lv else None, c, pub) == i
+            assert seeds.resolve(priv, cell, i, pub) == (e["seed"], e["salt"])
+    e = priv["cells"]["single/L1"][0]
+    c = seeds.commitment("fixture_turn", e["seed"], e["salt"])
+    assert seeds.index("fixture_turn", "single", 2, c, pub) is None                 # another cell (level)
+    assert seeds.index("fixture_turn", "duel", None, c, pub) is None                # another cell (format)
+    assert seeds.index("fixture_turn", "single", 1, seeds.commitment("fixture_turn", e["seed"], "0" * 32), pub) is None
+    assert seeds.index("fixture_turn", "single", 1, None, pub) is None              # no proof
+    assert seeds.cell_of("duel", 2, pub["cells"]) == "duel"                          # a fixed level the sim reports
+    forged = dict(pub, cells=dict(pub["cells"], duel=pub["cells"]["duel"][:-1] + ["ab" * 32]))
+    assert seeds.index("fixture_turn", "duel", None, "ab" * 32, forged) is None      # not the registered list
     try:
-        seeds.resolve(seeds.new("fixture_turn", 5), 0, pub)
+        seeds.resolve(seeds.new("fixture_turn", {"duel": 3, "single/L1": 2, "single/L2": 2}), "duel", 0, pub)
         raise AssertionError("a different private set resolved against the registration")
     except ValueError:
         pass
+    s = seeds.scrub({"seed": 5, "x": {"rng_seed": 7, "v": [123456, "123456", 2.5]}, "step": 123456,
+                     "salt": "ab" * 16}, 123456, "ab" * 16)
+    assert s == {"seed": -1, "x": {"rng_seed": -1, "v": [-1, "-1", 2.5]}, "step": 123456, "salt": "-1"}, s
 
 
-def hidden_turn_duel(seed, salt):
-    """A turn duel of the fixture played to the end at `seed`, with the runner's salt in the sim's environment."""
-    os.environ["RO_SEED_SALT"] = salt or ""
+def hidden_turn_duel(seed, salt, index=None):
+    """A turn duel of the fixture played to the end at `seed`, with the runner's salt (and the seed itself, for the
+    fresh-process replay) in the sim's environment."""
+    env = {"RO_SEED_SALT": salt or "", "RO_SEED": str(seed), "RO_SEED_INDEX": "" if index is None else str(index)}
+    os.environ.update(env)
     try:
         for s in ("A", "B"):
             os.environ[f"PLAYER_MODE_{s}"] = "oracle"
@@ -656,37 +666,83 @@ def hidden_turn_duel(seed, salt):
             t.start()
         return svc, finish(svc)
     finally:
-        os.environ.pop("RO_SEED_SALT", None)
+        for k in env:
+            os.environ.pop(k, None)
 
 
 def test_hidden_seed_official_only_when_registered():
-    """The verifier counts a match as official only on a registered hidden seed with its salt (core 0.2.14)."""
+    """The verifier counts a match as official only when its commitment is in the registered cell (core 0.2.14)."""
     from core import seeds
-    priv = seeds.new("fixture_turn", 3)
+    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
     reg = seeds.public(priv)
-    e = priv["seeds"][1]
-    svc, fin = hidden_turn_duel(e["seed"], e["salt"])
-    assert fin["valid_trial"] and fin["seed"] == e["seed"], fin["errors"]
-    assert fin["seed_proof"] == {"salt": e["salt"], "commitment": seeds.commitment("fixture_turn", e["seed"], e["salt"])}
+    e = priv["cells"]["duel"][1]
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 1)
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert fin["seed_proof"] == {"commitment": seeds.commitment("fixture_turn", e["seed"], e["salt"]), "index": 1}
     rc = json.loads((svc.data / "replay_check.json").read_text())
+    assert rc["seed_commitment"] == fin["seed_proof"]["commitment"]
     contract = {"sport": "fixture_turn", "official": {"hidden_seeds": reg, "seeds": [e["seed"]], "first_any": True}}
     out = grade(fin, rc, contract, lambda d: {})
     assert out["official_config"] == 1 and out["hidden_seed"] == 1 and out["hidden_seed_index"] == 1, out
-    bad = dict(fin, seed_proof={"salt": "0" * 32})                                     # a forged salt
-    out = grade(bad, rc, contract, lambda d: {})
+    assert out["seed"] == -1
+    bad = dict(fin, seed_proof={"commitment": seeds.commitment("fixture_turn", e["seed"], "0" * 32)})
+    out = grade(bad, dict(rc, seed_commitment=bad["seed_proof"]["commitment"]), contract, lambda d: {})
     assert out["official_config"] == 0 and out["hidden_seed"] == 0 and out["hidden_seed_index"] == -1
+    out = grade(dict(fin, format="single"), rc, contract, lambda d: {})               # another cell
+    assert out["hidden_seed"] == 0
     out = grade(dict(fin, seed_proof=None), rc, contract, lambda d: {})               # a public seed is not enough
     assert out["official_config"] == 0 and out["hidden_seed"] == 0
-    other = seeds.public(seeds.new("fixture_turn", 3))                                  # an unregistered set
+    other = seeds.public(seeds.new("fixture_turn", {"duel": 3, "single": 2}))         # an unregistered set
     out = grade(fin, rc, dict(contract, official=dict(contract["official"], hidden_seeds=other)), lambda d: {})
     assert out["official_config"] == 0
-    out = grade(fin, rc, {"sport": "fixture_turn", "official": {"seeds": [e["seed"]], "first_any": True}},
-                lambda d: {})                                                          # no hidden set: public seeds
-    assert out["official_config"] == 1 and out["hidden_seed"] == 0
-    svc2, fin2 = hidden_turn_duel(e["seed"], None)                                     # no salt: no proof
-    assert fin2["seed_proof"] is None
+    out = grade(fin, dict(rc, seed_commitment="ab" * 32), contract, lambda d: {})      # the replay must agree
+    assert out["deterministic"] == 0 and out["official_config"] == 1 and out["valid_trial"] == 0
+    svc2, fin2 = hidden_turn_duel(7, None)                                             # no salt: an ordinary seed
+    assert fin2["seed_proof"] is None and fin2["seed"] == 7
     assert grade(fin2, json.loads((svc2.data / "replay_check.json").read_text()), contract,
                  lambda d: {})["official_config"] == 0
+
+
+def test_hidden_seed_is_never_written():
+    """A hidden seed and its salt appear in no record of the match (episode, final.json, replay check, broadcast log,
+    reward) nor in a reply to a player; the fresh-process replay still reproduces the match (core 0.2.14)."""
+    from core import seeds
+    priv = seeds.new("fixture_turn", {"duel": 2})
+    e = priv["cells"]["duel"][0]
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert fin["sport_fields"]["seed"] == -1 and fin["sport_fields"]["draws"] == [-1, 1]
+    assert fin["cfg"]["seed"] == -1 and fin["seed"] == -1
+    out = grade(fin, json.loads((svc.data / "replay_check.json").read_text()),
+                {"sport": "fixture_turn", "official": {"hidden_seeds": seeds.public(priv)}}, lambda d: {})
+    assert out["hidden_seed"] == 1 and out["seed"] == -1
+    texts = {f.name: f.read_text() for f in svc.data.iterdir() if f.is_file() and f.suffix in (".json", ".jsonl")}
+    texts["reward"] = json.dumps(out)
+    os.environ.update(RO_SEED_SALT=e["salt"])
+    try:
+        texts["spec"] = json.dumps(svc.public(svc.spec("A")[1]))
+        texts["observe"] = json.dumps(svc.public(svc.routes(True)["observe"]("A", {})[1]))
+    finally:
+        os.environ.pop("RO_SEED_SALT", None)
+    assert "episode.jsonl" in texts and "replay_check.json" in texts and "final.json" in texts
+    for name, text in texts.items():
+        assert str(e["seed"]) not in text and e["salt"] not in text, name
+    head = json.loads((svc.data / "episode.jsonl").read_text().splitlines()[0])
+    assert head["cfg"]["seed"] == -1 and head["seed_hidden"]["commitment"] == fin["seed_proof"]["commitment"]
+    from core.episode import header_cfg
+    try:
+        header_cfg(head)                                       # an offline replay needs the seed from the host
+        raise AssertionError("a hidden-seed episode replayed without its seed")
+    except ValueError:
+        pass
+    os.environ.update(RO_SEED=str(e["seed"] + 1), RO_SEED_SALT=e["salt"])
+    try:
+        header_cfg(head)
+        raise AssertionError("a wrong seed was accepted for a hidden-seed episode")
+    except ValueError:
+        pass
+    finally:
+        os.environ.pop("RO_SEED", None), os.environ.pop("RO_SEED_SALT", None)
 
 
 def test_continuous_score_in_final_reward_and_replay():

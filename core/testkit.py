@@ -28,6 +28,8 @@ Tests (each one result row {name, ok, detail}):
                      step 0, at the start window or at a collect before the start, core 0.2.7) replays to a loss: no
                      winner for a single side, the other side's win in a duel, with no play (k = 0); the sport's
                      forfeit hook may end its world (core 0.2.12: the core decides a forfeit first, whatever the phase)
+  seed_private       information (core 0.2.14): where the sport itself shows the seed (observe, /spec, final fields);
+                     the core scrubs them in hidden-seed matches
   continuous_score   sport.toml [score] (core 0.2.14): well formed; the values of every no_draw match are finite, within
                      its range and not below the forfeit value; a side that never started gets the forfeit value
 """
@@ -523,11 +525,26 @@ def t_continuous(sport, plugin, decl):
     return out
 
 
+def t_seed_private(sport, plugin, decl, seed=987123):
+    """core 0.2.14 (core/seeds.py): where the sport itself shows a match's seed (observation, /spec, final fields). For
+    information: in a hidden-seed match the core scrubs all three, but a sport should not show the seed at all."""
+    import re
+    cfg = next(configs(decl, sport, seeds=(seed,)))
+    m = sport.build(cfg)
+    pat = re.compile(rf"(?<![\d.]){seed}(?![\d.])|\"\w*seed\"")
+    where = [name for name, fn in (("observe", lambda: [m.observe(s, None) for s in cfg.seats]),
+                                   ("spec", lambda: local.seat_spec(sport, cfg, cfg.seats[0], m, plugin)),
+                                   ("final_fields", m.final_fields))
+             if pat.search(json.dumps(fn(), default=str))]
+    return [row("seed_private", True, f"the sport shows the seed in {where} (scrubbed in hidden-seed matches)"
+                if where else "the sport shows the seed nowhere")]
+
+
 def tests(plugin):
     sport, decl = load_plugin(plugin), spec_mod.load(plugin)
     out = []
     for f in (t_determinism, t_no_draw_and_whitelist, t_mirror, t_pure, t_refuses, t_fuzz, t_budget, t_exploits,
-              t_solo_quit, t_prestart_no_show, t_continuous):
+              t_solo_quit, t_prestart_no_show, t_continuous, t_seed_private):
         t = time.time()
         try:
             rows = f(sport, plugin, decl)
