@@ -127,6 +127,20 @@ def add_cameras(spec, field_handles=None, layout: str = DEFAULT_LAYOUT, size=Non
 
 # ------------------------------------------------------------------------------------------------- drawing
 _RENDERERS: dict = {}
+_OPTION = None
+HIDDEN_GROUPS = (3, 4, 5)    # never in the players' images: A's robot-robot hulls (<name>_hull_outer, geom group 3),
+                             # sensor sites (group 4); MuJoCo's default option hides them too, this makes it explicit
+
+
+def _option():
+    global _OPTION
+    if _OPTION is None:
+        import mujoco as mj
+        _OPTION = mj.MjvOption()
+        for g in HIDDEN_GROUPS:
+            _OPTION.geomgroup[g] = 0
+            _OPTION.sitegroup[g] = 0
+    return _OPTION
 
 
 def render(model, data, names, size=None) -> list[np.ndarray]:
@@ -145,7 +159,7 @@ def render(model, data, names, size=None) -> list[np.ndarray]:
         r = _RENDERERS[key] = mj.Renderer(model, height=h, width=w)
     out = []
     for n in names:
-        r.update_scene(data, camera=n)
+        r.update_scene(data, camera=n, scene_option=_option())
         out.append(np.array(r.render(), dtype=np.uint8, copy=True))
     return out
 
