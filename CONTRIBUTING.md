@@ -55,7 +55,8 @@ matrix (JSON) the site uses.
      `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
      `[modes]` (`low` is required), `[timing]`, `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
-     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`.
+     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
+     `[score]`, the continuous score (below, "Freeze a sport").
    - **world + referee** (`plugin.py`, a `MatchBase` subclass): `step()` (realtime), `state_digest()`, `phase()`,
      `scores()`, `tiebreaks()`, `to_move()` (turn). Random numbers only from `core.rng.stream(cfg, name)`; the
      referee judges physical events and never edits the physics to produce a result.
@@ -93,6 +94,41 @@ matrix (JSON) the site uses.
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.
+
+### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
+
+Step ⑥ of the construction process (docs/construction_zh.md, "冻结"): before the official matches of a season, the sport
+owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 explains the design).
+
+1. **Declare the continuous score** in `sport.toml [score]`: one number per side, **larger is better**, that the
+   leaderboards read next to the win.
+   ```toml
+   [score]
+   name = "point_share"                  # an id: [a-z][a-z0-9_]*
+   text = "points won / points played"   # the definition in one sentence (README, site)
+   from = "share"                        # share | margin | own (from Match.scores()) | hook (Match.continuous_score())
+   forfeit = 0.0                         # the value of a side that forfeits (no_show, abandoned, clock): the worst one
+   range = [0, 1]                        # optional; the generic tests check the values against it
+   ```
+   `share` = own score / every side's score (0.5 if nothing was scored: rally sports' point share), `margin` = own score
+   minus the best other score (soccer's goal difference), `own` = own score (a single format against a line); for
+   anything else implement `Match.continuous_score() -> {side: number}` and declare `from = "hook"` (darts: the mean
+   per dart; `sports/hello` is the example: the mean points per ball). If `scores()` counts games rather than points,
+   use the hook. A side that forfeits always gets `forfeit`, so a player cannot keep a good number by walking away.
+   `tools/check` stage 1 checks the declaration (a sport with hidden seeds must have one); the generic test
+   `continuous_score` checks the values (finite, within `range`, never below `forfeit`; a no-show gets `forfeit`).
+2. **Generate the hidden seed set**: `python3 tools/seeds.py new <sport> --count N` (N = what the season needs, e.g. 20
+   seeds per official level; every format and level of a round uses entry r-1). It writes the private set to
+   `$RO_SEEDS_DIR/<sport>.hidden_seeds.json` (default `~/.roboolympics/seeds/`, mode 0600; **never commit it**, keep
+   a backup: without it no official match can be run), the public commitments to `sports/<sport>/seed_commitments.json`
+   and the registration (`sha256`, `count`) to `sport.toml [official.hidden_seeds]`. To keep a set generated earlier,
+   `--from FILE` takes the integers of a JSON file in document order. `python3 tools/seeds.py check <sport>` checks the
+   three agree; give the private set to whoever runs the season (only by a private channel).
+3. **Regenerate and check**: `python3 tools/generate.py <sport>` (the verifier's `contract.json` gets the commitments),
+   `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash ci_checks/check-hidden-seeds.sh`. From now on only the
+   hidden seeds are official (`official_config = 1` needs `hidden_seed = 1`); the public `[official] seeds` stay for
+   development and the checks. Run official matches with `--seed hidden:I` (the run scripts resolve it on the host:
+   `tools/seeds.py resolve`); `scripts/olympiad/plan.py show <sport>` lists `hidden:0..N-1`.
 
 ## 如何给一项运动加两档（Add the two modes to a sport）
 
