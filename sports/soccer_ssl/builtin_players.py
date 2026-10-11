@@ -1915,7 +1915,7 @@ class TeamPlayer:
         self.color = self.spec.get("team_color") or self.spec.get("color")
         self.last_view = None
 
-    def view_from(self, view) -> TeamView | None:
+    def view_from(self, view, img=None) -> TeamView | None:
         st = view.get("state") or view
         obs = view.get("observation") or {}
         ref = st.get("referee") or {}
@@ -1926,7 +1926,7 @@ class TeamPlayer:
             tv = view_from_truth(st["truth"])
             ball, bv, opp = tv.ball, tv.ball_v, tv.opp
         else:
-            img = _image(obs)
+            img = _image(obs) if img is None else img
             if img is None or not self.cams:
                 return None
             color = self.color or st.get("color") or st.get("team_color")

@@ -63,6 +63,89 @@ class AgentSide:
         return self.team.stats
 
 
+class CameraSide(AgentSide):
+    """the reference in an agent's seat that sees only what an agent sees: its own robots' state, the referee, and
+    the overhead camera tiles of the frame VISION_DELAY_STEPS old (World.vision_frame), drawn by sim/camera.py and
+    read by builtin_players' colour detector (TeamPlayer.view_from). Needs World(cameras=True)."""
+
+    def __init__(self, name, team, seed):
+        super().__init__(name, team, seed)
+        self.player = None
+        self.stats_cam = dict(frames=0, ball_seen=0, ball_err=[], opp_seen=0, opp_err=[])
+
+    def tick(self, w):
+        import mujoco  # noqa: PLC0415
+        import numpy as np  # noqa: PLC0415
+        from sim import camera  # noqa: PLC0415
+
+        if self.player is None:
+            cams = camera.camera_defs()
+            self.player = self.BP.TeamPlayer.__new__(self.BP.TeamPlayer)
+            self.player.spec, self.player.team, self.player.box = {}, self.team, self.box
+            self.player.track = self.BP.CameraTracker()
+            self.player.cams = {c["name"]: c for c in cams}
+            self.player.color, self.player.last_view = self.color, None
+            self.d2 = mujoco.MjData(w.model)
+            self.cams = cams
+        if self.inflight is not None and self.inflight[0] <= w.k:
+            for n, skill, args in self.inflight[1]:
+                w.execute(self.color, n, skill, args)
+            self.inflight = None
+        if self.inflight is None and w.k % self.delay == 0:
+            k_frame, qpos = w.vision_frame()
+            self.d2.qpos[:] = qpos
+            mujoco.mj_forward(w.model, self.d2)
+            tiles = camera.render(w.model, self.d2, w.camera_names)
+            H, W = tiles[0].shape[:2]
+            img = np.zeros((2 * H, 2 * W, 3), np.uint8)
+            meta = []
+            for i, (tile, cam) in enumerate(zip(tiles, self.cams)):
+                x0, y0 = (i % 2) * W, (i // 2) * H
+                img[y0:y0 + H, x0:x0 + W] = tile
+                meta.append(dict(camera=cam["name"], x=x0, y=y0, w=W, h=H))
+            s = w.sign(self.color)
+            st = dict(robots={n: w.own_state((self.color, n)) for n in range(w.n)}, referee=w.referee_view(self.color),
+                      t_sim=float(w.data.time), frame=dict(attack_sign=s, age_s=(w.k - k_frame) * 0.01))
+            view = self.player.view_from(dict(state=st, observation=dict(tiles=meta)), img=img)
+            if view is None:
+                return
+            self._score(w, view)
+            self.box.put(self.team.update(view), view)
+            cmds = self.box.take()
+            if cmds:
+                self.acts += 1
+                self.inflight = (w.k + self.delay, cmds)
+
+    def _score(self, w, view):
+        tv = self.BP.view_from_truth(w.truth_view(self.color))
+        S = self.stats_cam
+        S["frames"] += 1
+        e = self.BP.dist(view.ball, tv.ball)
+        if e < 0.3:
+            S["ball_seen"] += 1
+        S["ball_err"].append(round(e, 4))
+        for k, o in tv.opp.items():
+            if not o.on:
+                continue
+            if k in view.opp:
+                S["opp_seen"] += 1
+                S["opp_err"].append(round(self.BP.dist(view.opp[k].p, o.p), 4))
+
+    @property
+    def stats(self):
+        import numpy as np  # noqa: PLC0415
+
+        out = dict(self.team.stats)
+        S = self.stats_cam
+        if S["frames"]:
+            be = np.array(S["ball_err"])
+            out["camera"] = dict(frames=S["frames"], ball_within_0_3m=S["ball_seen"],
+                                 ball_err_median_m=float(np.median(be)), ball_err_p90_m=float(np.percentile(be, 90)),
+                                 opp_detections=S["opp_seen"],
+                                 opp_err_median_m=float(np.median(S["opp_err"])) if S["opp_err"] else None)
+        return out
+
+
 class ScriptedSide:
     def __init__(self, level, team, seed):
         import numpy as np  # noqa: PLC0415
@@ -86,6 +169,8 @@ class ScriptedSide:
 def side(name, team, seed):
     if name.startswith("L") and name[1:].isdigit():
         return ScriptedSide(int(name[1:]), team, seed)
+    if name.startswith("cam:"):
+        return CameraSide(name[4:], team, seed)
     return AgentSide(name, team, seed)
 
 
@@ -94,7 +179,7 @@ def run_match(blue, yellow, seed, half_s=300.0, shootout=False, first=None, log_
     from sim.world import World  # noqa: PLC0415
 
     first = first or ("blue" if seed % 2 else "yellow")
-    w = World(seed=seed, half_s=half_s, first_kickoff=first)
+    w = World(seed=seed, half_s=half_s, first_kickoff=first, cameras=blue.startswith("cam:") or yellow.startswith("cam:"))
     sides = {"blue": side(blue, "blue", seed * 7 + 1), "yellow": side(yellow, "yellow", seed * 7 + 2)}
     t0 = time.time()
     max_world_s = max_world_s or (2 * half_s * 2.5 + 200)
