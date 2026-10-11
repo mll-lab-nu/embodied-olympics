@@ -11,15 +11,19 @@ plays them over HTTP; core.local in process).
   Stand      starts and stands still (check policy).
   Random     seeded random low-level commands within the limits (check policy).
 
-The tactics (one robot):
-  holder        with the ball and the ball cleared (or the holder outside the arc): a shot at the ring (the speed for
-                the distance from the ballistic model with drag, aimed from the release point of our throw, 50 degrees
-                or flatter when the speed is out of reach), through the throw skill; not cleared: walk out beyond the
-                arc (at most 0.9 m: travelling is 1 m), then shoot
-  team mate     with the ball: stand, hands open
-  defence       stand where the check ball put it, arms ready (the reference does not block)
-  loose ball    a ball seen within 2.5 m: walk to 0.35 m in front of it with both hands forward, low and closed (a
-                bouncing ball near its top is caught); else stand
+The tactics (one robot; no messages between the seats: a team plan every robot knows, and the referee's events):
+  holder        the ball into the right hand (our throw is right-handed), the arms to the carry pose; not cleared
+                and inside the arc: dribble out (D19: walk) to 0.2 m beyond the arc on its side, round a blocker;
+                then stand still 0.8 s facing the ring and shoot (the speed for the distance from the ballistic model
+                with drag, aimed from the release point of our throw), through the throw skill
+  after the other team scores   robot 1 goes under the ring, hands closed where the ball falls out of the net (or
+                the referee hands it the ball); its mates go beyond the arc, out of the way
+  team mate     with the ball: beyond the arc out of its way, arms ready
+  defence       its spot between the ring and the arc (by robot number), facing the ball, arms forward and hands
+                closed; their held ball seen within 0.9 m: steps to it (a dribbled ball is stolen so, D19); a low
+                ball within 1.5 m: chases it
+  loose ball    (our shot, a rebound) a ball seen within 2.5 m: walk to 0.35 m in front of it with both hands forward
+                and closed (a bouncing ball near its top is caught); else stand
 No simulator import: this file runs in the player's container as the task's oracle (numpy, pillow; the throw module).
 """
 
@@ -141,11 +145,12 @@ def image_of(obs):
 
 
 def find_ball(img):
-    """(u, v, radius px) of the orange ball in an RGB image, or None."""
+    """(u, v, radius px) of the orange ball in an RGB image, or None. Orange, not the red team's colour: the ball's lit
+    pixels have green at about 0.45 x red, the red robots' at about 0.14 (0.21 at the 99th percentile)."""
     r, g, b = img[..., 0].astype(int), img[..., 1].astype(int), img[..., 2].astype(int)
-    m = (r > 170) & (g < 150) & (b < 80) & (r - g > 80)
+    m = (r > 170) & (g < 150) & (b < 80) & (r - g > 80) & (10 * g > 3 * r)
     n = int(m.sum())
-    if n < 12:
+    if n < 20:
         return None
     ys, xs = np.nonzero(m)
     return float(xs.mean()) + 0.5, float(ys.mean()) + 0.5, math.sqrt(n / math.pi)
@@ -246,7 +251,8 @@ def walk_to(st, tgt, face=None, vmax=0.6, tol=0.12):
 #          (shoulder pitch 2.2, roll -0.3: the arm passes outside the body; a straight elbow), then pauses 0.1 s
 #   swing  the next plan keeps the legs and the waist and swings the right arm forward and up with the shoulder's
 #          target moving at w rad/s (the full shoulder torque as feed-forward); the right hand opens at t_e, when the
-#          ball's velocity reaches the requested elevation; then the arm returns towards the carry pose
+#          ball's velocity reaches the requested elevation (its event goes out the hand's opening latency earlier);
+#          then the arm returns towards the carry pose
 #   done   0.1 s after the release: a walking command gives the legs and the waist back to FALCON
 # GRID: the practice simulator's swings (the skill's own procedure) at a grid of waist angles x shoulder speeds w: the
 # ball's speed, elevation and azimuth relative to the torso's heading at every millisecond after the swing plan starts.
@@ -1207,8 +1213,9 @@ def swing_plan(state, w, spec, t_e=None, carry=None):
         "kp": kp,
         "kd": kd,
     }
-    if t_e is not None:
-        cmd["grip"] = [[round(float(t_e), 3), "right", "open"]]
+    if t_e is not None:  # the hand lets go open_latency_s after its event (D18): the event goes out that much earlier
+        lead = float(S.get("hand", {}).get("open_latency_s", 0.0))
+        cmd["grip"] = [[round(max(0.001, float(t_e) - lead), 3), "right", "open"]]
     return cmd
 
 
@@ -1357,12 +1364,33 @@ class ThrowSkill:
         return None
 
 
+# ------------------------------------------------------------------------------------------------ the team's plan
+# Spots every reference robot knows (no messages between the seats: the plan and the referee's events are shared)
+TAKER = 1  # after the other team scores: the robot that goes under the ring (nobody in time: the referee hands it over)
+DROP = (-0.12, 0.0)  # where a made basket falls out of the net (the net's model, court.py; measured)
+CATCH_MID = (0.437, -0.015)  # the palms' midpoint in ARMS_CATCH (x ahead, y left; the practice simulator)
+TAKE_SPOT, TAKE_FACE = (DROP[0] + CATCH_MID[0], DROP[1] + CATCH_MID[1]), math.pi  # facing the baseline, palms at DROP
+SPACING = ((1.5, 2.15), (1.5, -2.15))  # the holder's mates, beyond the arc out of its way (the lower-numbered left)
+DEFENCE = {1: (1.3, 0.0), 2: (0.95, 1.1), 3: (0.95, -1.1)}  # by robot number, outside the no-charge semicircle
+STEAL_R = 0.9  # on defence, a held ball seen this close: step to it, hands closed (a dribbled ball is stolen so, D19)
+SETTLE_S = 0.8  # stand still this long after walking or turning before a throw (our throw holds the legs where they
+# are: a stance left mid-step topples the robot in the swing)
+ARMS_SWAP = [-1.1, 0.25, 0.0, 0.3, 0.0, 0.0, 0.0, -1.1, -0.25, 0.0, 0.3, 0.0, 0.0, 0.0]  # palms 0.12 m apart
+
+
+def walk_out_target(x, y, arc_r):
+    """Where a holder inside the arc dribbles to (D19: walking with the ball): 0.2 m beyond the arc, on its side."""
+    a = math.atan2(y, max(x, 0.6))
+    return ((arc_r + 0.2) * math.cos(a), (arc_r + 0.2) * math.sin(a))
+
+
 # ------------------------------------------------------------------------------------------------ players
 class Reference:
     def __init__(self, spec, seat, seed=0, skill=None):
         self.spec = spec
         self.seat = seat
         self.team = spec["team"]
+        self.me = int(spec["your_robot"])
         self.joints = spec["robot"]["joints"]
         self.cam = Camera(spec["camera"], self.joints)
         self.bal = Ballistics(spec)
@@ -1376,6 +1404,10 @@ class Reference:
         self.last = None
         self.arms = None
         self.hands = None
+        self.hold_t0 = None
+        self.swap_t = None
+        self.still_t = None  # since when the robot has stood still (its walking command at 0, FALCON on the legs)
+        self.track, self.detour, self.detour_until = [], 0, -1.0  # dribbling out: progress, a way round a blocker
 
     # -------------------------------------------------------------- perception
     def perceive(self, view, st, t):
@@ -1402,6 +1434,30 @@ class Reference:
         fn = getattr(self.skill, name, None)
         return fn(*args, **kw) if fn is not None else None
 
+    # -------------------------------------------------------------- the situation (the referee's events)
+    @staticmethod
+    def situation(now, ref):
+        """What the team's ball is doing, from the unit's events: ("take", None) the other team scored and the ball
+        is ours to take under the ring; ("ours", n) our robot n holds it; ("in_flight", n) our robot n let it go (a
+        pass, a shot; the event's time third); ("theirs", None) the other team has it (their releases are not
+        announced); ("loose", None) ours but nobody holds it; no event yet (a check ball): the referee's possession."""
+        last = None
+        for e in now.get("events") or []:
+            if e.get("ev") in ("possession", "catch", "handed", "release"):
+                last = e
+        poss = ref.get("possession")
+        if last is None:  # a check ball: our robot 1 holds it, or theirs does
+            return ("ours", 1, None) if poss == "us" else ("theirs", None, None)
+        robot = last.get("robot")
+        n = int(robot[2:]) if isinstance(robot, str) and robot.startswith("us") else None
+        if last["ev"] == "possession":
+            if last.get("team") == "us":
+                return ("take", None, None) if last.get("why") == "basket" else ("loose", None, None)
+            return ("theirs", None, None)
+        if last["ev"] in ("catch", "handed"):
+            return ("ours", n, None) if n is not None else ("theirs", None, None)
+        return ("in_flight", n, last.get("t"))  # our release
+
     # -------------------------------------------------------------- the tactics
     def act(self, view):
         now = view["state"]
@@ -1414,39 +1470,56 @@ class Reference:
             self.unit = now.get("stoppages")
             self.ball, self.mode, self.arms, self.hands, self.last = None, None, None, None, None
         self.perceive(view, st, t)
+        moving = any(abs(x) > 0.01 for x in st["walk"]["command"]) or st["owners"].get("legs") != "walk"
+        self.still_t = None if moving else (self.still_t if self.still_t is not None else t)
         if st["has_ball"]:
+            if self.hold_t0 is None:
+                self.hold_t0 = t
             return self.offence(st, ref, t)
+        self.hold_t0 = None
         if self.mode == "throw":  # the ball has left: the skill hands the legs back
             cmd = self._call_skill("step", state=self._skill_state(st, t), spec=self.spec)
             if cmd is not None or t - self.throw_t0 > 4.0:
                 self.mode = None
                 self.last = cmd
             return cmd
-        poss = ref.get("possession")
+        sit, n, _ = self.situation(now, ref)
+        p = st["pose"]
+        xy = np.array([p["x"], p["y"]])
         bxy = None if self.ball is None or t - self.ball[1] > 2.0 else self.ball[0]
-        if (
-            bxy is not None
-            and bxy[2] < 1.2
-            and math.hypot(bxy[0] - st["pose"]["x"], bxy[1] - st["pose"]["y"]) < 2.5
-            and not self._held(now, poss)
-        ):
+        near_ball = bxy is not None and bxy[2] < 1.2 and math.hypot(bxy[0] - p["x"], bxy[1] - p["y"]) < 2.5
+        if sit == "take":
+            if self.me == TAKER:  # under the ring, hands where the ball falls out of the net
+                return self.ready(st, "catch", "close") or walk_to(st, TAKE_SPOT, face=TAKE_FACE, vmax=0.6, tol=0.04)
+            return self.ready(st, "ready", "open") or self.spacing(st, None)
+        if sit == "ours":  # a mate has it: out of its way, beyond the arc
+            return self.ready(st, "ready", "open") or self.spacing(st, n)
+        if sit in ("in_flight", "loose"):  # our shot or a loose ball: chase it when near (a rebound)
+            if near_ball and n != self.me:
+                return self.chase(st, bxy)
+            return self.ready(st, "ready", "open") or self.stand(st)
+        # theirs: a low ball near us is loose (theirs is held at the waist or higher): chase it; their holder near:
+        # step to its ball, hands closed (D19: a dribbled ball is stolen by a closed hand that reaches it); else our
+        # defence spot, facing the ball (or the ring), arms forward, hands closed
+        dist = None if bxy is None else math.hypot(bxy[0] - p["x"], bxy[1] - p["y"])
+        if near_ball and bxy[2] < 0.6 and dist < 1.5:
             return self.chase(st, bxy)
-        return self.set_arms(st, ARMS_READY, "ready") or self.hands_cmd("open") or self.stand(st)
+        if bxy is not None and dist < STEAL_R and 0.5 < bxy[2] < 1.3:
+            return self.chase(st, bxy, vmax=0.35)
+        spot = DEFENCE.get(self.me, DEFENCE[1])
+        face = math.atan2(bxy[1] - p["y"], bxy[0] - p["x"]) if bxy is not None else math.atan2(-spot[1], -spot[0])
+        return self.ready(st, "catch", "close") or walk_to(st, spot, face=face, vmax=0.6, tol=0.08)
 
-    def _held(self, now, poss):
-        """Is the ball in a robot's hands? Ours: the team's last catch / release event says it (at a check ball robot 1
-        holds it); theirs: their possession with no release of ours since (the referee's possession)."""
-        last = None
-        for e in now.get("events") or []:
-            if e.get("ev") in ("catch", "release", "possession"):
-                last = e
-        if last is None:
-            return poss in ("us", "them")
-        if last["ev"] == "catch":
-            return True
-        if last["ev"] == "possession":
-            return last.get("team") == "them"
-        return False
+    def spacing(self, st, holder):
+        """Beyond the arc out of the holder's way: the holder's lower-numbered mate left, the other right (no holder
+        yet: robot TAKER is taking)."""
+        mates = sorted(k for k in (1, 2, 3) if k != (holder or TAKER))
+        spot = SPACING[0] if self.me == mates[0] else SPACING[1]
+        return walk_to(st, spot, face=math.atan2(-spot[1], -spot[0]), vmax=0.6, tol=0.08)
+
+    def ready(self, st, arms, hands):
+        """The arms (ARMS_CATCH / ARMS_READY) and the hands first: one command per call."""
+        return self.set_arms(st, ARMS_CATCH if arms == "catch" else ARMS_READY, arms) or self.hands_cmd(hands)
 
     def stand(self, st):
         c = {"type": "walk", "v": [0.0, 0.0, 0.0]}
@@ -1479,23 +1552,56 @@ class Reference:
                 self.mode = None
                 return None
             return self._call_skill("step", state=self._skill_state(st, t), spec=self.spec)
+        if st.get("ball_hand") == "left":  # into the right hand first (our throw is right-handed)
+            if self.arms != "swap":
+                self.hands, self.swap_t = None, None
+                return self.set_arms(st, ARMS_SWAP, "swap")
+            if t - self.hold_t0 < 0.4 or (self.swap_t is not None and t - self.swap_t < 0.3):
+                return None  # the palms together; an opening hand lets go hand.open_latency_s after its command
+            self.hands, self.swap_t = "swap", t
+            return {"type": "grip", "left": "open", "right": "close"}
+        if self.arms != "carry":  # the left arm down, the ball in the carry pose (our throw's start; an arm held out
+            # in front while the right one swings topples the robot)
+            self.arms = None
+            return self.set_arms(st, ARMS_READY[:7] + list(self.spec["robot"]["carry_right_arm"]), "carry")
+        if any(pl["done"] < pl["rows"] for pl in st.get("plans", {}).values()):
+            return None
         p = st["pose"]
         outside = self._outside(p["x"], p["y"])
-        if not ref.get("cleared") and not outside:
-            r = math.hypot(p["x"], p["y"])
-            if r >= self.spec["court"]["arc_radius_m"] + 0.15 - 0.9:  # within reach of the arc: walk out first
-                out = np.array([p["x"], p["y"]]) / max(r, 1e-6) * (self.spec["court"]["arc_radius_m"] + 0.15)
+        if not ref.get("cleared") and not outside:  # dribble out beyond the arc (D19: walking with the ball)
+            arc = self.spec["court"]["arc_radius_m"]
+            if st.get("dribble") != "ended":
+                self.track = [(tt, x, y) for tt, x, y in self.track if t - tt <= 1.0] + [(t, p["x"], p["y"])]
+                if t >= self.detour_until and t - self.track[0][0] > 0.9:  # blocked (no progress for 1 s): go round
+                    if math.hypot(p["x"] - self.track[0][1], p["y"] - self.track[0][2]) < 0.1:
+                        self.detour, self.detour_until = -self.detour or 1, t + 1.5
+                tgt = walk_out_target(p["x"], p["y"], arc)
+                if t < self.detour_until:
+                    a = math.atan2(tgt[1] - p["y"], tgt[0] - p["x"]) + self.detour * math.radians(70)
+                    tgt = (p["x"] + math.cos(a), p["y"] + math.sin(a))
+                near = math.hypot(tgt[0] - p["x"], tgt[1] - p["y"]) < 1.0  # the last metre: turn to the ring
+                face = math.atan2(-p["y"], -p["x"]) if near else math.atan2(tgt[1] - p["y"], tgt[0] - p["x"])
+                return walk_to(st, tgt, face=face, vmax=0.6, tol=0.05)
+            r = math.hypot(p["x"], p["y"])  # the dribble has ended inside the arc: at most a step out (travelling)
+            if r >= arc + 0.15 - 0.9:
+                out = np.array([p["x"], p["y"]]) / max(r, 1e-6) * (arc + 0.15)
                 return walk_to(st, out, face=math.atan2(-p["y"], -p["x"]), vmax=0.4, tol=0.05)
-        if any(abs(x) > 0.05 for x in st["walk"]["command"]) or st["owners"].get("legs") != "walk":
+            return self.stand(st)  # stuck: the shot clock decides
+        face = math.atan2(-p["y"], -p["x"])
+        if abs(wrap(face - p["yaw"])) > math.radians(25):  # turn towards the ring first (then stand still)
+            c = {"type": "walk", "v": [0.0, 0.0, round(float(np.clip(1.5 * wrap(face - p["yaw"]), -0.8, 0.8)), 2)]}
+            self.last = c
+            return c
+        if self.still_t is None or t - self.still_t < SETTLE_S:
             return self.stand(st)
         if max(abs(x) for x in st["velocity"]["angular_body"]) > 0.6:
             return None
         req = shot_request(st, self.spec, self.bal, prefer=float(self.rng.choice(ARCS)))
-        if req is None:  # turn towards the ring first
-            face = math.atan2(-p["y"], -p["x"])
-            c = {"type": "walk", "v": [0.0, 0.0, round(float(np.clip(1.5 * wrap(face - p["yaw"]), -0.8, 0.8)), 2)]}
-            self.last = c
-            return c
+        if req is None:  # out of reach from here: the shot clock decides
+            return self.stand(st)
+        return self.throw(st, t, req)
+
+    def throw(self, st, t, req):
         cmd = self._call_skill("throw", *req, state=self._skill_state(st, t), spec=self.spec)
         self.mode, self.throw_t0 = "throw", t
         self.arms = self.hands = None
@@ -1509,7 +1615,7 @@ class Reference:
             return False
         return math.hypot(x, y) > c["arc_radius_m"]
 
-    def chase(self, st, b):
+    def chase(self, st, b, vmax=0.5):
         p = st["pose"]
         d = np.array([b[0] - p["x"], b[1] - p["y"]])
         dist = float(np.hypot(*d))
@@ -1519,7 +1625,7 @@ class Reference:
         if self.hands != "close":
             return self.hands_cmd("close")
         tgt = np.array(b[:2]) - d / max(dist, 1e-6) * 0.35
-        return walk_to(st, tgt, face=face, vmax=0.5, tol=0.05)
+        return walk_to(st, tgt, face=face, vmax=vmax, tol=0.05)
 
     def review(self, reply):
         self.ball, self.mode, self.arms, self.hands, self.last = None, None, None, None, None

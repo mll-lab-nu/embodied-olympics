@@ -240,7 +240,7 @@ class BasketballMatch(MatchBase):
                 continue
             e2 = {}
             for key, v in e.items():
-                if key in ("robot", "fouled") and isinstance(v, str) and v in W.ROBOTS:
+                if key in ("robot", "fouled", "victim") and isinstance(v, str) and v in W.ROBOTS:
                     v = self.rname(team, v)
                 elif key in ("team", "restart", "winner") and v in W.TEAMS:
                     v = "us" if v == team else "them"
@@ -544,13 +544,25 @@ class Basketball3x3:
                 "two_point": "a field goal counts 2 when the shooter's pelvis is outside the arc at the release",
                 "clear": "after the defence gains the ball, it must be taken out beyond the arc (the holder's "
                 "pelvis) before a basket counts",
+                "after_a_basket": "play goes on (FIBA Art. 9.1): the ball drops through the net, the other team takes "
+                "it under the ring and clears it beyond the arc; the scoring team may not take it inside the no-charge "
+                f"semicircle; not taken within {W.TAKE_S:g} s or dead on the floor: the referee hands it to that "
+                "team's robot nearest the ring (D5)",
+                "dribble": f"walking with the ball is dribbling (your robot's dribble: held, dribbling, ended): a "
+                f"holder that walks (its walking command non-zero) or whose pelvis gets {W.DRIBBLE_START_M} m from "
+                f"where it took the ball is dribbling until for {W.DRIBBLE_STOP_S} s it has not walked and its pelvis "
+                f"has moved less than {W.DRIBBLE_STOP_M} m; then it may not dribble again "
+                "(D19); while it dribbles an opponent's closed hand that reaches the ball takes it (the hand rule)",
                 "travelling_m": W.TRAVEL_M,
+                "dead_ball": f"a loose ball whose centre stays below {W.DEAD_Z} m for {W.DEAD_S} s is dead: the "
+                "defence's ball (D22)",
                 "loose_ball_s": W.LOOSE_S,
                 "fall": f"pelvis below {W.FALL_Z} m or a body link on the floor: limp, stood up after {W.GETUP_S} s",
                 "hand": "D18 (sport.toml): the Dex3-1 stand-in; a closed hand takes a ball whose centre comes "
                 f"within {W.REACH_M:.3f} m of its palm point moving at most {W.CATCH_VREL} m/s relative "
                 f"to the palm; a held ball slips out when holding it takes more than {W.GRIP_SLIP_N} N; "
-                "an open hand lets go (the ball keeps the hand's velocity)",
+                f"an opening hand lets go {W.HAND_OPEN_S} s after its command, in a game plus N(0, "
+                f"{W.RELEASE_JITTER_S} s) (the ball keeps the hand's velocity)",
             },
             "skill_contract": THROW_CONTRACT.describe(lo["deliverable"]),
             "toolkit": {

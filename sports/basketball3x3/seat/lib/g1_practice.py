@@ -18,6 +18,8 @@ Commands (as in the match; a refused command returns {"refused": reason} and cha
     plan     {"groups": [...], "q": rows, "qd": rows, "tau": rows, "kp": .., "kd": .., "grip": [[t_s, hand, state]]}
     release  {"group": "legs" | "waist" | "arms"}: the legs and the waist back to FALCON, the arms held
     grip     {"left": "open" | "close", "right": "open" | "close"}
+An opening hand (a grip command or a plan's grip event) lets the ball go hand.open_latency_s later (the match's
+hand); Practice(jitter_seed=...) adds a game's opening jitter.
 
 Differences from the match (documented, small): the robot's links touch only the robot itself here (its self-collision
 pairs, as in the match: an arm is stopped by the torso, the hip or the other arm); with the floor and the ball only the
@@ -52,8 +54,11 @@ def _minjerk(s):
 
 
 class Practice:
-    def __init__(self, model=MODEL, ball="right", spec=SPEC):
+    def __init__(self, model=MODEL, ball="right", spec=SPEC, jitter_seed=None):
+        """jitter_seed: None (default) opens the hand exactly open_latency_s after its command, as in the skill test;
+        a seed adds a game's opening jitter (N(0, open_jitter_s_in_a_game), drawn from this seed)."""
         self.S = S = spec
+        self.jitter = None if jitter_seed is None else np.random.default_rng(int(jitter_seed))
         root = ET.parse(str(model)).getroot()
         comp = root.find("compiler")
         if comp is not None and comp.get("meshdir") and not Path(comp.get("meshdir")).is_absolute():
@@ -266,6 +271,13 @@ class Practice:
             heading_deg=math.degrees(math.atan2(v[1], v[0])),
         )
 
+    def _open_delay(self):
+        """An opening hand lets go this long after its command (the match's hand: g1_spec.json hand)."""
+        lat = float(self.S["hand"]["open_latency_s"])
+        if self.jitter is None:
+            return lat
+        return max(0.0, lat + float(self.S["hand"]["open_jitter_s_in_a_game"]) * float(self.jitter.standard_normal()))
+
     def _set_hand(self, h, closed):
         if self.holder_hand == h and not closed:
             other = 1 - h
@@ -322,8 +334,9 @@ class Practice:
                 n0 = self.n
                 self.grip_events = [e for e in self.grip_events if e[0] < n0]
                 for tt, hand, state in cmd.get("grip") or []:
-                    at = n0 + int(round(float(tt) / self.S["physics"]["timestep_s"]))
                     for h in (0, 1) if hand == "both" else ((0,) if hand == "left" else (1,)):
+                        late = 0.0 if state == "close" else self._open_delay()
+                        at = n0 + int(round((float(tt) + late) / self.S["physics"]["timestep_s"]))
                         self.grip_events.append((at, h, state == "close"))
                 self.grip_events.sort()
         elif t == "release":
@@ -331,8 +344,14 @@ class Practice:
         elif t == "grip":
             self.grip_events = []
             for h, side in enumerate(("left", "right")):
-                if side in cmd:
-                    self._set_hand(h, cmd[side] == "close")
+                if side not in cmd:
+                    continue
+                if cmd[side] == "close":
+                    self._set_hand(h, True)
+                else:
+                    at = self.n + int(round(self._open_delay() / self.S["physics"]["timestep_s"]))
+                    self.grip_events.append((at, h, False))
+            self.grip_events.sort()
         else:
             why = f"unknown command {t!r}"
         return {"refused": why} if why else {}

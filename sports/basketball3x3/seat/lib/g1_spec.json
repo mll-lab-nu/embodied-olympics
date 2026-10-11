@@ -643,9 +643,12 @@
  },
  "hand": {
   "reach_m": 0.1205,
-  "catch_relative_speed_max": 3.0,
+  "catch_relative_speed_max": 4.0,
   "slip_force_n": 30.0,
   "settle_s": 0.1,
+  "open_latency_s": 0.05,
+  "open_jitter_s_in_a_game": 0.003,
+  "law": "a closed hand takes a loose ball whose centre is within reach_m of its palm point and moves at most catch_relative_speed_max relative to the palm; an opening hand (a grip command or a plan's grip event) lets the ball go open_latency_s later, in a game plus N(0, open_jitter_s_in_a_game) per opening (each team its own seeded stream); closing takes effect at once",
   "hold_gap_m": 0.005,
   "palm_normal": {
    "left": [

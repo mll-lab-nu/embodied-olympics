@@ -16,9 +16,14 @@ made-basket test, contacts, catches (a closed hand reaching a slow enough ball) 
 hand by more than the hand's grip force). After the step: falls, the referee.
 
 The referee (FIBA 3x3 Rules 2024 with the deviations of sport.toml): field goals 1 point inside the arc, 2 outside
-(the shooter's pelvis at the release); the ball cleared beyond the arc after a change of possession; shot clock;
-travelling (D19); out of bounds; pushing fouls; held ball; game time, the winning score, overtime. Every stoppage
-freezes the world for the reviews; play resumes with a check ball at the top of the arc.
+(the shooter's pelvis at the release); after a made basket play goes on (FIBA Art. 9.1, the live ball): the ball
+drops through the net and the other team takes it under the ring (the scoring team may not play for it inside the
+no-charge semicircle; if nobody takes it within TAKE_S or it dies on the floor, the referee hands it to the other
+team's robot nearest the ring, D5); the ball cleared beyond the arc after a change of possession; shot clock;
+walking with the ball is dribbling, a dribbled ball can be stolen by an opponent's closed hand, a second dribble is
+travelling (D19); out of bounds; pushing fouls; held ball, and a ball dead on the floor (D22); game time, the winning
+score, overtime. A stoppage freezes the world for the reviews; play resumes with a check ball at the top of the arc.
+The hand (D18): a hand opens HAND_OPEN_S after its command (in a game with a seeded jitter per team).
 """
 
 from __future__ import annotations
@@ -34,7 +39,7 @@ import numpy as np
 import court as C
 from bodies import load_body
 from bodies import selfcollision as SC
-from falcon import FalconArbiter
+from falcon import FP, FalconArbiter
 
 TEAMS = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
@@ -50,9 +55,18 @@ GAME_S, WIN_SCORE = 240.0, 11  # FIBA 3x3: 10 minutes or 21 points; here 4 minut
 OT_TARGET, OT_MAX_S = 2, 120.0  # overtime: the first team to score 2 points wins
 SHOT_CLOCK_S = 24.0
 FALL_Z, GETUP_S = 0.45, 3.0  # a fallen robot (pelvis below, or the body on the floor) is stood up after 3 s (D20)
-TRAVEL_M = 1.0  # D19: a holder's pelvis more than this from where its hold began
+TRAVEL_M = 1.0  # D19: once its dribble has ended, a holder's pelvis more than this from where it stopped: travelling
+DRIBBLE_START_M = 0.15  # D19: walking with the ball is dribbling (the G1 has no dribble): a holder that walks (its
+# walking command non-zero) or whose pelvis gets this far from where it took the ball is dribbling ...
+DRIBBLE_STOP_S, DRIBBLE_STOP_M = 0.5, 0.05  # ... until for this long it has not walked and its pelvis has moved less
+# than this (a holder blocked while it walks dribbles on): the dribble has ended and it may not dribble again (FIBA's
+# double dribble) before the ball leaves its hands
 LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball
 LODGED_S = 2.0  # a ball resting above 1.0 m (on the ring or the board)
+DEAD_Z, DEAD_S = 0.40, 1.0  # a loose ball whose centre stays below DEAD_Z for DEAD_S is dead on the floor (D22: the
+# G1 cannot take a ball off the floor, B9; its lowest palm with FALCON is about 0.29 m, the hand's reach 0.12 m)
+TAKE_S = 4.0  # after a made basket the other team takes the ball under the ring within this time, or the referee
+# hands it to that team's robot nearest the ring (D5)
 PUSH_WINDOW_S, PUSH_MIN_V = 0.5, 0.15
 CHECK = dict(
     holder_r=(2.70, 3.00),  # the holder's spot: this far from the ring's centre (outside the arc, 2.53 m) ...
@@ -75,9 +89,12 @@ PALM = {"left": (0.107, -0.045, 0.01), "right": (0.107, 0.045, 0.01)}  # library
 PALM_N = {"left": (0.0, -1.0, 0.0), "right": (0.0, 1.0, 0.0)}  # the palm's normal in the wrist-yaw link's frame
 HOLD_GAP = 0.005  # the held ball's surface this far from the palm
 REACH_M = C.BALL_R + 0.05  # a closed hand takes a ball whose centre is this close to its palm point ...
-CATCH_VREL = 3.0  # ... moving at most this fast relative to the palm (ESTIMATE: Dex3-1 fingers close in about 0.05 s)
+CATCH_VREL = 4.0  # ... moving at most this fast relative to the palm (ESTIMATE: Dex3-1 fingers close in about 0.05 s,
+# the arm gives; B9: at 3.0 m/s no 3 m pass of the upper-bound passer was caught, at 4.0 all 28 of 2-3 m)
 GRIP_SLIP_N = 30.0  # the ball slips out when holding it takes more force (ESTIMATE from Dex3-1's finger torques)
 GRIP_SETTLE_S = 0.10  # a caught ball is drawn into the palm over this time
+HAND_OPEN_S = 0.05  # an opening hand lets the ball go this long after its command or plan event (ESTIMATE: Dex3-1)
+RELEASE_JITTER_S = 0.002  # in a game that latency varies, N(0, this) per opening, each team its own stream (ESTIMATE)
 EXCLUDE_S = 0.2  # after a release the ball ignores the releasing robot for this long
 FALL_BODIES = (
     "pelvis",
@@ -288,13 +305,19 @@ class World:
         self.holder, self.ball_hand = None, None
         self.grip_k, self.grip_from = None, None
         self.exclude, self.excl = {}, None
-        self.rel = None  # the last release: robot, k, touched (a dribble's bounce)
+        self.rel = None  # the last release: robot, k, touched (by anything but the floor)
         self.last_throw, self.last_touch = None, None
         self.possession, self.cleared = None, True
         self.shot_clock_k, self.shot_clock_on = 0, True
         self.rim_touched = False
-        self.hold_xy = None
-        self.loose_k = self.lodged_k = 0
+        self.hold_xy = None  # where the hold began, then where the dribble ended (D19)
+        self.hold_state, self.hold_hist = None, []  # "held" (not dribbled yet), "dribbling", "ended"
+        self.loose_k = self.lodged_k = self.low_k = 0
+        self.in_net = False  # the ball went down through the ring and is still in the net
+        self.inbound = None  # after a made basket: the team that takes the ball under the ring, until it does
+        # the hand's opening jitter (D18): one stream per team, the first team's "1" and the other's "2", so the two
+        # matches of a pair swap them; off outside a game (the skill and feasibility tests are deterministic)
+        self.hand_rng = {t: self.stream(f"hand{1 if t == self.first else 2}") for t in TEAMS} if self.game else None
         self.contacts = []
         self.review_hist = []
         self.refusals = {r: 0 for r in self.robots}
@@ -343,10 +366,10 @@ class World:
         self.fallen[name] = None
 
     def _check_ball(self, team, why):
-        """The check ball (FIBA 3x3 Art. 9 and D5): `team`'s robot 1 holds the ball on a seeded spot just outside the
-        arc (2.7-3.0 m from the ring, within 0.6 rad of the top, facing the ring +- 0.35 rad), its mates on the wings
-        outside the arc; the defence in front (its robot 1 0.95 m in front of the holder); positions jittered by the
-        seed."""
+        """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5): `team`'s robot 1 holds the ball on
+        a seeded spot just outside the arc (2.7-3.0 m from the ring, within 0.6 rad of the top, facing the ring +- 0.35
+        rad), its mates on the wings outside the arc; the defence in front (its robot 1 0.95 m in front of the
+        holder); positions jittered by the seed."""
         rng = self.stream(f"check{len(self.stops)}")
         j = CHECK["jitter"]
         o, dfn = self.team_robots[team], self.team_robots[OTHER[team]]
@@ -365,7 +388,8 @@ class World:
         self.possession, self.cleared = team, True
         self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         self.last_throw, self.last_touch = None, o[0]
-        self.loose_k = self.lodged_k = 0
+        self.loose_k = self.lodged_k = self.low_k = 0
+        self.inbound, self.in_net = None, False
         mujoco.mj_forward(self.m, self.d)
 
     def hand_ball(self, name):
@@ -424,6 +448,7 @@ class World:
                 d.eq_active[e] = 0
         i = self.idx[name]
         regrip = self.rel is not None and self.rel["robot"] == name and not self.rel["touched"]
+        same = self.holder == name or regrip  # hand to hand, or a toss or bounce caught back untouched: the same hold
         self.holder, self.ball_hand, self.grip_k = name, hand, self.k
         self.grip_from = anchor.copy()
         self._set_ball_contacts(name)
@@ -431,10 +456,15 @@ class World:
             self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         if self.possession != name[0]:
             self._new_possession(name[0], name)
-        if not regrip or self.hold_xy is None:  # a new hold (not a toss caught back untouched): travel from here
+        if self.inbound is not None:  # the ball taken after a made basket: the shot clock starts
+            self.inbound = None
+            self.shot_clock_k, self.shot_clock_on = 0, True
+        if not same or self.hold_xy is None:  # a new hold: it may dribble (D19)
             self.hold_xy = self.xy(i)
+            self.hold_state, self.hold_hist = "held", []
         self.last_touch = name
-        self.loose_k = 0
+        self.loose_k = self.low_k = 0
+        self.in_net = False
         self.rel = None
         if instant:
             self.grip_from = self.hold_anchor[hand].copy()
@@ -521,6 +551,13 @@ class World:
         self.exclude, self.excl, self.rel = {}, None, None
         self._set_ball_contacts(None)
 
+    def _open_delay(self, name):
+        """How long after its command an opening hand lets go (D18): HAND_OPEN_S, in a game with the team's jitter
+        (drawn when the command takes effect: a refused command draws nothing)."""
+        if self.hand_rng is None:
+            return HAND_OPEN_S
+        return max(0.0, HAND_OPEN_S + RELEASE_JITTER_S * float(self.hand_rng[name[0]].standard_normal()))
+
     def _set_hand(self, i, h, closed):
         name = self.robots[i]
         if self.holder == name and self.ball_hand == h and not closed:
@@ -540,16 +577,22 @@ class World:
 
     def _grip_catch(self):
         """Every physics step: a closed hand within reach of a loose ball moving slowly enough relative to the palm
-        takes it (the nearest such hand)."""
-        if self.holder is not None or not self.hands.any():
+        takes it (the nearest such hand); a dribbled ball (D19: out of the hand much of the time) is taken so by an
+        opponent's hand, a steal."""
+        steal = self.holder is not None
+        if (steal and self.hold_state != "dribbling") or not self.hands.any():
             return
         m, d = self.m, self.d
         bp = d.qpos[self.bq : self.bq + 3]
         bv = d.qvel[self.bv : self.bv + 3]
         best = None
         vel = np.zeros(6)
+        # after a made basket the scoring team may not play for the ball inside the no-charge semicircle (Art. 9.1)
+        barred = self.inbound is not None and math.hypot(bp[0], bp[1]) < C.NOCHARGE_R
         for i, name in enumerate(self.robots):
             if not self.hands[i].any() or self.fallen[name] is not None or self.exclude.get(name, -1) >= self.k:
+                continue
+            if (barred and name[0] != self.inbound["team"]) or (steal and name[0] == self.holder[0]):
                 continue
             for h in (0, 1):
                 if not self.hands[i, h]:
@@ -564,6 +607,15 @@ class World:
             return
         _, i, h = best
         name = self.robots[i]
+        if steal:
+            victim = self.holder
+            for e in self.grip_eq[victim]:
+                d.eq_active[e] = 0
+            self.stats[victim]["turnovers"] += 1
+            self.rel = None
+            self._attach(name, h)  # a new possession: _new_possession counts the steal
+            self.event("steal", robot=name, hand=("left", "right")[h], victim=victim)
+            return
         low = float(bp[2]) < C.BALL_R + 0.03
         self._attach(name, h)
         self.stats[name]["catches"] += 1
@@ -620,8 +672,9 @@ class World:
                 n0 = self.n
                 self.grip_events[name] = [e for e in self.grip_events[name] if e[0] < n0]
                 for tt, hand, state in cmd.get("grip") or []:
-                    at = n0 + int(round(float(tt) / PHYS_DT))
                     for h in (0, 1) if hand == "both" else ((0,) if hand == "left" else (1,)):
+                        late = 0.0 if state == "close" else self._open_delay(name)
+                        at = n0 + int(round((float(tt) + late) / PHYS_DT))
                         self.grip_events[name].append((at, h, state == "close"))
                 self.grip_events[name].sort()
         elif t == "release":
@@ -629,8 +682,13 @@ class World:
         elif t == "grip":
             self.grip_events[name] = []
             for h, side in enumerate(("left", "right")):
-                if side in cmd:
-                    self._set_hand(i, h, cmd[side] == "close")
+                if side not in cmd:
+                    continue
+                if cmd[side] == "close":
+                    self._set_hand(i, h, True)
+                else:
+                    self.grip_events[name].append((self.n + int(round(self._open_delay(name) / PHYS_DT)), h, False))
+            self.grip_events[name].sort()
         else:
             why = f"unknown command {t!r}"
         if why:
@@ -649,6 +707,11 @@ class World:
         w = d.qvel[self.bv + 3 : self.bv + 6]
         sp = float(np.linalg.norm(v))
         f = -self.k_drag * sp * v + self.k_magnus * np.cross(w, v)
+        if self.in_net:  # through the ring: the net slows it until it falls out of the net's bottom (court.py)
+            if d.qpos[self.bq + 2] < C.RIM_Z - C.NET_DEPTH or v[2] > 0.0:
+                self.in_net = False
+            else:
+                f -= C.BALL_KG * v / np.array([C.NET_TAU_H, C.NET_TAU_H, C.NET_TAU_Z])
         if d.qpos[self.bq + 2] < C.BALL_R + 0.005:
             vh = float(math.hypot(v[0], v[1]))
             if vh > 1e-6:
@@ -686,8 +749,8 @@ class World:
                     con = d.contact[c]
                     g1, g2 = int(con.geom1), int(con.geom2)
                     touched.add((g1, g2))
-                    if self.rel is not None and (g1 == bg or g2 == bg):
-                        self.rel["touched"] = True
+                    if self.rel is not None and (g1 == bg or g2 == bg) and fl not in (g1, g2):
+                        self.rel["touched"] = True  # by a robot, the ring or the board (a floor bounce: a dribble)
                     if g1 == fl and g2 in self.fall_geom:
                         floor_hit.add(self.fall_geom[g2])
                     elif g2 == fl and g1 in self.fall_geom:
@@ -750,7 +813,7 @@ class World:
             self.cleared = bool(gained_outside) if old is not None else True
             if by is not None and old is not None:
                 lt = self.last_throw
-                if lt and lt["kind"] == "shoot" and lt["robot"][0] == old:
+                if lt and lt["kind"] == "shoot" and lt["robot"][0] == old and self.rel is not None:
                     self.stats[by]["rebounds"] += 1
                 else:
                     self.stats[by]["steals"] += 1
@@ -768,6 +831,7 @@ class World:
         x, y = p0[0] + f * (p1[0] - p0[0]), p0[1] + f * (p1[1] - p0[1])
         if math.hypot(x, y) >= C.RIM_R:
             return
+        self.in_net = True
         lt = self.last_throw
         if lt is None:
             return
@@ -793,7 +857,11 @@ class World:
         elif self.score[team] >= self.win_score:
             self._finish("score_limit", winner=team)
             return
-        self._stop("basket", restart=OTHER[team], robot=shooter, points=pts)
+        # FIBA Art. 9.1, the live ball: play goes on; the other team takes the ball under the ring and clears it
+        o = OTHER[team]
+        self.possession, self.cleared, self.inbound = o, False, dict(team=o, k=self.k)
+        self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, False, False
+        self.event("possession", team=o, robot=None, cleared=False, why="basket")
 
     def _after_step(self, touched):
         # falls and get-ups (every mode)
@@ -858,15 +926,34 @@ class World:
             if not self.cleared and self.possession == self.holder[0] and C.is_two_point(*self.xy(h)):
                 self.cleared = True
                 self.event("cleared", team=self.possession)
-            if self.hold_xy is not None and np.hypot(*(self.xy(h) - self.hold_xy)) > TRAVEL_M:
+            xy, walking = self.xy(h), self._walking(h)
+            self.hold_hist = (self.hold_hist + [(xy, walking)])[-(int(round(DRIBBLE_STOP_S / CONTROL_DT)) + 1) :]
+            if self.hold_state == "held" and (walking or np.hypot(*(xy - self.hold_xy)) > DRIBBLE_START_M):
+                self.hold_state = "dribbling"  # D19: walking with the ball
+                self.event("dribble", robot=self.holder)
+            elif (
+                self.hold_state == "dribbling"
+                and len(self.hold_hist) * CONTROL_DT > DRIBBLE_STOP_S
+                and not any(wk for _, wk in self.hold_hist)
+                and max(np.hypot(*(p - xy)) for p, _ in self.hold_hist) < DRIBBLE_STOP_M
+            ):
+                self.hold_state, self.hold_xy = "ended", xy  # stopped: no second dribble, travel from here
+                self.event("dribble_end", robot=self.holder)
+            elif self.hold_state == "ended" and np.hypot(*(xy - self.hold_xy)) > TRAVEL_M:
                 self.stats[self.holder]["turnovers"] += 1
                 return self._stop("violation", restart=OTHER[self.holder[0]], why="travelling", robot=self.holder)
             self.loose_k = 0
         else:
             self.loose_k += 1
-            if self.loose_k * CONTROL_DT >= LOOSE_S:
+            self.low_k = self.low_k + 1 if bp[2] < DEAD_Z else 0
+            dead = self.low_k * CONTROL_DT >= DEAD_S
+            if self.inbound is not None and (dead or (self.k - self.inbound["k"]) * CONTROL_DT >= TAKE_S):
+                self._hand_inbound()
+            elif dead or self.loose_k * CONTROL_DT >= LOOSE_S:  # a held ball: the defence's ball (Art. 12)
                 return self._stop(
-                    "held_ball", restart=OTHER[self.possession] if self.possession else self.first, why="loose ball"
+                    "held_ball",
+                    restart=OTHER[self.possession] if self.possession else self.first,
+                    why="dead ball on the floor" if dead else "loose ball",
                 )
         if self.holder is None and bp[2] > 1.0 and np.linalg.norm(bv) < 0.05:
             self.lodged_k += 1
@@ -891,6 +978,24 @@ class World:
                 return self._finish("overtime", winner="A" if a > b else "B")
             coin = "A" if self.stream("coin_toss").uniform() < 0.5 else "B"
             return self._finish("coin_toss", winner=coin)
+
+    def _walking(self, i):
+        """Robot i's walking command is non-zero (FALCON walks: some axis at least its deadband) and FALCON has the
+        legs (D19's dribble)."""
+        arb = self.arbs[i]
+        return arb.owner.get("legs") == "walk" and bool((np.abs(arb.cmd_req) >= FP.DEADBAND).any())
+
+    def _hand_inbound(self):
+        """After a made basket nobody took the ball within TAKE_S, or it died on the floor (D22): the referee hands it
+        to the taking team's standing robot nearest the ring, where that robot stands (D5); the shot clock starts."""
+        team = self.inbound["team"]
+        cand = [r for r in self.team_robots[team] if self.fallen[r] is None]
+        if not cand:
+            return  # until one stands up (LOOSE_S is the backstop)
+        r = min(cand, key=lambda r: float(np.hypot(*self.xy(self.idx[r]))))
+        self.release_all()
+        self.hand_ball(r)
+        self.event("handed", robot=r, team=team)
 
     def _fall(self, i):
         name = self.robots[i]
@@ -1022,6 +1127,7 @@ class World:
             getup_in_s=None if f is None else round(max(0.0, GETUP_S - (self.k - f) * CONTROL_DT), 2),
             has_ball=self.holder == name,
             ball_hand=None if self.holder != name else ("left", "right")[self.ball_hand],
+            dribble=None if self.holder != name else self.hold_state,  # D19: held (may dribble), dribbling, ended
             hands=dict(left="closed" if self.hands[i, 0] else "open", right="closed" if self.hands[i, 1] else "open"),
             grip_events=len(self.grip_events[name]),
         )

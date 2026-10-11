@@ -71,8 +71,9 @@ THROW = SkillContract(
     "curves, the URDF effort) bound every command",
     replaces="a new throw() call replaces a throw under way (the deliverable keeps its own state between calls)",
     notes={
-        "hand": "the ball leaves the hand when the hand opens (a grip event of a plan, 1 ms resolution, or a grip "
-        "command at a world step); a ball pulled out by more than the hand's grip force slips (counted)",
+        "hand": "the ball leaves the hand when the hand opens: hand.open_latency_s (0.05 s) after its open event (a "
+        "grip event of a plan, 1 ms resolution, or a grip command at a world step), exactly in this test (in a game "
+        "with the seeded jitter of D18); a ball pulled out by more than the hand's grip force slips (counted)",
         "travelled": "the pelvis more than 0.5 m from where it was at the call before the release (a throw is "
         "made standing)",
     },

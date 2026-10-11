@@ -147,12 +147,16 @@ def test_exploit_fallen_commands_refused():
 
 def test_exploit_hand_rules():
     """A closed hand does not take a ball out of reach or too fast relative to the palm; a held ball pulled harder
-    than the grip force slips; opening the hand gives the ball the hand's velocity, nothing more."""
+    than the grip force slips; an opening hand lets go W.HAND_OPEN_S after its command and gives the ball the hand's
+    velocity, nothing more."""
     w = W.World(mode="solo")
     w.place("A1", 0.0, 0.0, 0.0)
     w.hand_ball("A1")  # the carry pose: the right palm up
     w.advance()
     w.command("A1", {"type": "grip", "right": "open"})
+    for _ in range(3):  # the hand lets go W.HAND_OPEN_S later
+        w.advance()
+    assert w.holder is None
     w.command("A1", {"type": "grip", "left": "close", "right": "close"})
     d = w.d
     palm = d.site_xpos[w.palm[0, 1]].copy()
@@ -206,21 +210,52 @@ def test_exploit_hand_rules():
     w3 = W.World(mode="solo")
     w3.place("A1", 0.0, 0.0, 0.0)
     w3.hand_ball("A1")
-    w3.advance()
+    for _ in range(25):  # the carry pose settles
+        w3.advance()
     vel = np.zeros(6)
     import mujoco
 
     mujoco.mj_objectVelocity(w3.m, w3.d, mujoco.mjtObj.mjOBJ_BODY, w3.hand_body["A1"][1], vel, 0)
     w3.command("A1", {"type": "grip", "right": "open"})
+    assert w3.holder == "A1"  # the hand lets go HAND_OPEN_S later, not before
+    for _ in range(int(W.HAND_OPEN_S / W.CONTROL_DT) + 1):
+        w3.advance()
     assert w3.holder is None and np.linalg.norm(w3.ball_vel()) < 0.5  # opened standing still: no speed added
 
 
 def test_exploit_travelling_and_clearing():
+    """E5: walking with the ball is dribbling (D19); stopped, its dribble has ended and walking on is travelling;
+    switching hands does not begin a new hold; an opponent's closed hand takes a dribbled ball, not a held one; a
+    basket scored before the ball was cleared does not count."""
     m = SPORT.build(TEAM)
     w = m.w
-    w.command("A1", {"type": "walk", "v": [0.6, 0.0, 0.0]})  # the holder walks with the ball
-    _run(m, 400)
+    for k, r in enumerate(("A2", "A3", "B1", "B2", "B3")):  # out of the holder's way
+        w.place(r, 3.2, -2.4 + 1.2 * k, 0.0)
+    w.command("A1", {"type": "walk", "v": [0.5, 0.0, 0.0]})  # the holder walks with the ball: a dribble
+    _run(m, 75)
+    assert not w.stopped and w.holder == "A1" and w.hold_state == "dribbling", (w.stopped, w.hold_state)
+    i = w.idx["A1"]
+    w.command("A1", {"type": "grip", "left": "close"})  # hand to hand (the left palm at the ball): the same hold
+    w.d.site_xpos[w.palm[i, 0]] = w.ball_pos()
+    w._set_hand(i, 1, False)
+    assert w.holder == "A1" and w.ball_hand == 0 and w.hold_state == "dribbling", (w.holder, w.hold_state)
+    w.command("A1", {"type": "walk", "v": [0.0, 0.0, 0.0]})  # stops: its dribble ends
+    _run(m, 75)
+    assert w.hold_state == "ended" and not w.stopped, (w.hold_state, w.stopped)
+    w.command("A1", {"type": "walk", "v": [0.5, 0.0, 0.0]})  # a second dribble
+    _run(m, 250)
     assert w.stopped and w.stopped["kind"] == "violation" and w.stopped["why"] == "travelling", w.stopped
+    for state, taken in (("held", False), ("dribbling", True)):  # a closed opponent palm at the ball
+        m3 = SPORT.build(TEAM)
+        w3 = m3.w
+        _run(m3, 5)
+        w3.hold_state = state
+        j = w3.idx["B2"]
+        w3.hands[j] = True
+        w3.d.site_xpos[w3.palm[j, 1]] = w3.ball_pos() + np.array([0.0, 0.0, 0.08])
+        w3._grip_catch()
+        assert (w3.holder == "B2") == taken, (state, w3.holder)
+    assert any(e["ev"] == "steal" and e["robot"] == "B2" for e in w3.events) and w3.possession == "B"
     m2 = SPORT.build(TEAM)
     w2 = m2.w
     w2.possession, w2.cleared = "B", True  # the defence gains the ball inside the arc
@@ -421,6 +456,81 @@ def test_exploit_robots_are_solid():
     _run(m, len(rows) // 2 + 30)
     sc = w.rigs[w.idx["A2"]].self_collisions()
     assert sc["events"] > 0 and sc["max_depth_m"] < 0.01, sc
+
+
+def _made_basket(w):
+    """A ball from robot A1 about to go down through the ring (as a made shot of A arrives)."""
+    import mujoco
+
+    w.release_all()
+    w.last_throw = dict(robot="A1", kind="shoot", two_point=True, cleared=True, k=w.k, n=w.n)
+    w.possession, w.last_touch = "A", "A1"
+    w.d.qpos[w.bq : w.bq + 3] = (0.25, 0.0, W.C.RIM_Z + 0.15)
+    w.d.qvel[w.bv : w.bv + 6] = 0.0
+    w.d.qvel[w.bv : w.bv + 3] = (-2.8, 0.0, -1.5)
+    mujoco.mj_forward(w.m, w.d)
+
+
+def test_exploit_live_ball_after_a_basket():
+    """E13: a made basket does not stop play (D5, FIBA Art. 9.1); the net drops the ball under the ring; inside the
+    no-charge semicircle the scoring team's closed hand does not take it and the other team's does; a ball nobody
+    takes is handed to the other team's robot nearest the ring within TAKE_S; the shot clock starts then."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    _made_basket(w)
+    landed = None
+    for _ in range(40):
+        z0 = w.ball_pos()[2]
+        w.advance()
+        if landed is None and z0 > W.C.BALL_R + 0.02 >= w.ball_pos()[2] - 0.01 and w.score["A"]:
+            landed = w.ball_pos()
+    assert w.score == {"A": 2, "B": 0} and not w.stopped, (w.score, w.stopped)
+    assert w.possession == "B" and w.inbound is not None and not w.cleared and not w.shot_clock_on
+    assert landed is not None and np.hypot(*landed[:2]) < 0.4, landed  # under the ring (no net: 1 m past it)
+    for team, taken in (("A", False), ("B", True)):  # a closed hand at the ball, inside the semicircle
+        r = team + "2"
+        i = w.idx[r]
+        w.place(r, 0.3, 0.0, math.pi)
+        w.hands[i] = True
+        w.d.qpos[w.bq : w.bq + 3] = w.d.site_xpos[w.palm[i, 1]]
+        w.d.qvel[w.bv : w.bv + 6] = 0.0
+        w.exclude = {}
+        w._grip_catch()
+        assert (w.holder == r) == taken, (team, w.holder)
+        w.place(r, 1.0 if team == "A" else 1.2, -1.0, 0.0)
+    assert w.shot_clock_on and w.inbound is None
+    m2 = SPORT.build(TEAM)
+    w2 = m2.w
+    _made_basket(w2)
+    _run(m2, int((W.TAKE_S + 0.5) / W.CONTROL_DT))
+    handed = [e for e in w2.events if e["ev"] == "handed"]
+    assert handed and w2.holder == handed[0]["robot"] and w2.holder[0] == "B", (handed, w2.holder, w2.stopped)
+    near = min(W.TEAM_ROBOTS["B"], key=lambda r: float(np.hypot(*w2.xy(w2.idx[r]))))
+    assert w2.holder == near and w2.shot_clock_on and not w2.cleared and not w2.stopped
+
+
+def test_exploit_release_jitter_is_paired():
+    """E14: the hand's opening jitter is each team's stream, the first team's 1 and the other's 2 (the two matches
+    of a pair swap them); a refused command draws nothing; no jitter outside a game."""
+
+    def world(first):
+        import dataclasses
+
+        return SPORT.build(dataclasses.replace(TEAM, seed=3, first=first)).w
+
+    wa, wb = world("A"), world("B")
+    a = [float(wa.hand_rng["A"].standard_normal()) for _ in range(4)]
+    assert a == [float(wb.hand_rng["B"].standard_normal()) for _ in range(4)]
+    assert a != [float(wa.hand_rng["B"].standard_normal()) for _ in range(4)]
+    w = world("A")
+    bad = {"type": "plan", "groups": ["arms"], "q": [[9.0] * 14], "grip": [[0.1, "right", "open"]]}
+    assert "refused" in w.command("A1", bad)
+    first = float(world("A").hand_rng["A"].standard_normal())
+    w.command("A1", {"type": "grip", "right": "open"})
+    (at, h, closed), = w.grip_events["A1"]
+    assert at == w.n + int(round((W.HAND_OPEN_S + W.RELEASE_JITTER_S * first) / W.PHYS_DT)) and not closed
+    solo = W.World(mode="solo")
+    assert solo.hand_rng is None and solo._open_delay("A1") == W.HAND_OPEN_S
 
 
 # ------------------------------------------------------------------------------------------------ B9

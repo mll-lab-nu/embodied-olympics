@@ -166,6 +166,12 @@ def spec() -> dict:
             "catch_relative_speed_max": W.CATCH_VREL,
             "slip_force_n": W.GRIP_SLIP_N,
             "settle_s": W.GRIP_SETTLE_S,
+            "open_latency_s": W.HAND_OPEN_S,
+            "open_jitter_s_in_a_game": W.RELEASE_JITTER_S,
+            "law": "a closed hand takes a loose ball whose centre is within reach_m of its palm point and moves at "
+            "most catch_relative_speed_max relative to the palm; an opening hand (a grip command or a plan's grip "
+            "event) lets the ball go open_latency_s later, in a game plus N(0, open_jitter_s_in_a_game) per opening "
+            "(each team its own seeded stream); closing takes effect at once",
             "hold_gap_m": W.HOLD_GAP,
             "palm_normal": W.PALM_N,
             "palm": W.PALM,

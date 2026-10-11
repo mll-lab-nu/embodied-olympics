@@ -53,6 +53,13 @@ BOARD_HALF = (0.9 * SCALE, 0.525 * SCALE)  # half width (y), half height (z)
 BOARD_THICK = 0.03 * SCALE
 BOARD_Z0 = 2.90 * SCALE  # its lower edge: 1.74
 POLE_X = BASE_X - 2.0 * COURT_SCALE  # the stanchion's front: x = -1.341
+# the net (FIBA: 0.40-0.45 m long, x 0.6): a cone under the ring, its bottom 0.6 x the ring's radius. Not simulated
+# as cloth: a ball that went down through the ring is slowed until it falls out of the net's bottom
+# (world.World._ball_forces), its horizontal velocity with the time constant NET_TAU_H, its vertical one with
+# NET_TAU_Z (ESTIMATES: a made basket drops under the ring, as through a real net; without the net it flew on past
+# the baseline at about 2.8 m/s)
+NET_DEPTH, NET_BOTTOM = 0.27, 0.6
+NET_TAU_H, NET_TAU_Z = 0.03, 0.15
 
 # ball (FIBA 3x3 ball, x 0.6: diameter 0.141 m; 0.134 kg)
 BALL_R = 0.0705
@@ -169,13 +176,13 @@ def world_xml() -> str:
         f'<geom name="pole" type="box" size="0.12 0.18 {bz / 2:.5f}" pos="{POLE_X - 0.12:.5f} 0 {bz / 2:.5f}" '
         f'rgba="0.15 0.15 0.18 1" {hoop}/>'
     )
-    # the net (visual only: a cone of thin capsules)
+    # the net (drawn as a cone of thin capsules; its effect on the ball: world.World._ball_forces)
     for i in range(12):
         t = 2 * math.pi * i / 12
         h.append(
             f'<geom name="net{i}" type="capsule" size="0.002" fromto="{rc * math.cos(t):.4f} {rc * math.sin(t):.4f} '
-            f"{RIM_Z} {0.6 * RIM_R * math.cos(t + 0.3):.4f} {0.6 * RIM_R * math.sin(t + 0.3):.4f} "
-            f'{RIM_Z - 0.27:.4f}" rgba="1 1 1 0.8" contype="0" conaffinity="0" group="1"/>'
+            f"{RIM_Z} {NET_BOTTOM * RIM_R * math.cos(t + 0.3):.4f} {NET_BOTTOM * RIM_R * math.sin(t + 0.3):.4f} "
+            f'{RIM_Z - NET_DEPTH:.4f}" rgba="1 1 1 0.8" contype="0" conaffinity="0" group="1"/>'
         )
     # the ball: touches the robots through the contact bits, the floor and the hoop through explicit pairs
     I = 2.0 / 3.0 * BALL_KG * BALL_R**2

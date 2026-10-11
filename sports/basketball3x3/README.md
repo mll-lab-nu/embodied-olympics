@@ -34,15 +34,34 @@ the joint interface with the real limits and a public toolkit, and develops the 
 * **The hands (D18)**: the Unitree Dex3-1 (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the hand this stands
   for, but its fingers are not simulated: the library's G1 keeps its rubber hand (the 0.71 kg is not added) with a
   massless Dex3-1-sized collision box; a hand is open or closed; a closed hand takes a ball within 0.12 m of its palm
-  moving at most 3 m/s relative to the palm (the fingers close in about 0.05 s at 11-23 rad/s); a held ball slips out
-  above 30 N (an estimate from the finger motors' 1.4-3.1 N m); opening the hand lets the ball go with the hand's
-  velocity (no aim or speed correction).
+  moving at most 4 m/s relative to the palm (the fingers close in about 0.05 s at 11-23 rad/s and the arm gives; at
+  3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m); a held ball slips out above 30 N
+  (an estimate from the finger motors' 1.4-3.1 N m); an opening hand lets the ball go 0.05 s after its command (the
+  fingers opening, an estimate), in a game with a seeded jitter of 2 ms per opening (each team its own stream, the
+  first team's 1 and the other's 2, so the two matches of a pair swap them; none in the skill and B9 tests), with the
+  hand's velocity (no aim or speed correction).
+
+## The game (FIBA 3x3 2024 with the deviations of `sport.toml`)
+
+* **After a made basket play goes on** (FIBA Art. 9.1, D5): the net (`court.py` `NET_*`: a ball through the ring is
+  slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
+  ring; the other team takes it there and must clear it beyond the arc; the scoring team may not take it inside the
+  no-charge semicircle. Not taken within 4 s, or dead on the floor: the referee hands it to that team's robot nearest
+  the ring, where it stands. The start and every dead ball restart with a check ball at the top of the arc.
+* **Walking with the ball is dribbling** (D19; the G1 has no dribble): a holder that walks is dribbling until it has
+  stood for 0.5 s; then it may not dribble again (1 m: travelling). While it dribbles, an opponent's closed hand that
+  reaches the ball takes it (a steal); a held ball is taken only by knocking it loose (more than 30 N). Measured (step
+  2 of the screening, upper-bound players with the true state): a walker that does not shield the ball lost it in 7 of
+  8 approaches; a slow reach at a standing holder's ball never knocked it loose, a swipe from in front always did.
+* **A ball on the floor is dead** (D22): the G1 cannot take it (FALCON's lowest palm is about 0.29 m above the floor,
+  the hand reaches 0.12 m; whole-body plans that bend lower fall), so a loose ball below 0.40 m for 1 s is a held
+  ball, the defence's.
 
 ## The low-level interface (per robot)
 
 `walk {v, waist}` (FALCON) | `plan {groups, q, qd, tau, kp, kd, grip}` (rows of joint targets at 100 Hz, hand events at
 1 ms) | `release {group}` | `grip {left, right}`; observation: the robot's own state (exact pose, IMU, joints with
-targets and torques, owners of the joint groups, palms, hands), the referee, the team's events, the head camera
+targets and torques, owners of the joint groups, palms, hands, its dribble), the referee, the team's events, the head camera
 (480 x 360, 58° vertical, the D435i stand-in). /spec carries every number (`robot`: `seat/lib/g1_spec.json`).
 
 ## The toolkit (`seat/toolkit.toml`, shipped to `/opt/ro`)
@@ -77,21 +96,22 @@ test (our reference team with the evaluated throw against our reference team), `
 
 ## The reference player (`builtin_players.Reference`)
 
-Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray), one command per call: the
-holder shoots at the ring through our throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60°
-down, whose flight comes down into the ring at 30° or more; the calibration table is embedded, `GRID_B64`); the others
-keep their spots with open hands; a loose ball within 2.5 m: walk to it with both hands forward, low and closed. No
-passes, no dribbles.
+Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray), one command per call, no
+messages between the seats (a team plan every robot knows, and the referee's events). The holder: not cleared and
+inside the arc, it dribbles out (walks, round a blocker) to 0.2 m beyond the arc; then stands still 0.8 s facing the
+ring and shoots through our throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60° down,
+whose flight comes down into the ring at 30° or more; the calibration table is embedded, `GRID_B64`). After the other
+team scores, robot 1 goes under the ring with its hands where the ball falls out of the net, its mates beyond the arc.
+On defence: spots between the ring and the arc, arms forward and hands closed, a step to a held ball seen within
+0.9 m. A loose ball within 2.5 m: walk to it with both hands forward and closed. No passes.
 
 ## Known issues
 
-* **Not published yet** (`publish = false`): the sport goes through the screening process (docs/screening/README.md)
-  after the #58 pre-review; the restart rule, an execution scatter, the court scale and a high level are open decisions.
-* **The check ball decides a lot.** Every restart puts the holder on a seeded spot just outside the arc (D5: 2.7-3.0
-  m, within 0.6 rad of the top) and the simulation is deterministic: a calibrated throw from there goes in most of the
-  time (the reference makes about 80 % of its shots), so the team with the first possession usually wins
-  reference-vs-reference games. Candidates: an execution scatter per side (e.g. the Dex3-1's opening time), FIBA's
-  check (the ball handed to the defence and back). The fairness stage was not run for this version.
+* **Not published yet** (`publish = false`): the sport goes through the screening process (docs/screening/README.md,
+  report: docs/screening/basketball3x3.md); the court scale and a high level are open decisions.
+* **The reference plays no team game yet.** Reference vs reference (seeds 3-7, both first orders): 83/205 field goals
+  (88 % before the live ball and the jitter), the first team won 6/10; after every made basket the referee handed the
+  ball over (the taker never reached it in time); no passes, no steals.
 * **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
 * **The practice simulator writes its own robot model's actuators** (`ci_checks/check-robot-limits.py` warns): it is
   the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.

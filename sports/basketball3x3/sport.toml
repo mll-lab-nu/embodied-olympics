@@ -11,8 +11,8 @@ name = "basketball3x3"
 title = "Robot basketball 3x3 (low level)"
 summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
 protocol = "realtime"
-revision = "basketball3x3-low-3+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision)
-physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; ring, backboard, floor, hand and robot x robot contacts; each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
+revision = "basketball3x3-low-4+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s)
+physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts; each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = false                       # until its screening report passes (docs/screening/README.md; the #58 pre-review)
@@ -50,7 +50,7 @@ affects_result = true
 [[deviations]]
 id = "D5"
 rule = "Art. 5, 9 (start of play, check ball)"
-text = "every restart (the start, after a basket, a violation, a foul, a held ball) is a check ball beyond the arc: the referee places the robots standing, robot 1 of the team that gets the ball on a seeded spot 2.7-3.0 m from the ring within 0.6 rad of the top of the arc, facing the ring +- 0.35 rad, the ball in its closed right hand (cleared); its mates on the wings, the defence in front (seeded jitter of 0.1 m); FIBA's live inbound after a basket is not played"
+text = "the start and every dead ball (a violation, a foul, a held ball, out of bounds) restart with a check ball beyond the arc: the referee places the robots standing, robot 1 of the team that gets the ball on a seeded spot 2.7-3.0 m from the ring within 0.6 rad of the top of the arc, facing the ring +- 0.35 rad, the ball in its closed right hand (cleared); its mates on the wings, the defence in front (seeded jitter of 0.1 m). After a made basket play goes on as FIBA Art. 9.1 (the ball drops through the net, the other team takes it under the ring and must clear it beyond the arc, the scoring team may not take it inside the no-charge semicircle; the shot clock starts when the other team holds it), except: if that team has not taken it within 4 s, or it dies on the floor (D22), the referee hands it to that team's standing robot nearest the ring, where that robot stands (its right arm put in the carry pose). The G1 cannot take a ball off the floor and reaches a bouncing one only near the ring (B9: an upper-bound robot under the ring takes 91 % of made baskets)"
 affects_result = true
 [[deviations]]
 id = "D6"
@@ -75,12 +75,12 @@ affects_result = true
 [[deviations]]
 id = "D18"
 rule = "Art. 2.2 (players), the hands"
-text = "the hands: the G1's Dex3-1 dexterous hand (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the robot this stands for, but its fingers are not simulated: the library's G1 keeps its rubber hand (its 0.71 kg is not added) with a massless collision box of the Dex3-1's size (175 x 88 x 77 mm), and each hand is open or closed (a command, or a plan's grip event at 1 ms resolution); a closed hand takes a ball whose centre comes within 0.12 m of its palm point moving at most 3 m/s relative to the palm (the fingers close in about 0.05 s: the Dex3-1's finger joints turn at 11-23 rad/s), and holds it by a point constraint; a held ball slips out when holding it takes more than 30 N (ESTIMATE: the Dex3-1's finger motors give 1.4-3.1 N m against the load at about 0.07 m: 20-45 N per finger; its rated payload, 0.5 kg palm down, is a continuous rating); opening the hand lets the ball go with the velocity the hand gave it (no aim or speed correction); a released ball ignores its thrower for 0.2 s"
+text = "the hands: the G1's Dex3-1 dexterous hand (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the robot this stands for, but its fingers are not simulated: the library's G1 keeps its rubber hand (its 0.71 kg is not added) with a massless collision box of the Dex3-1's size (175 x 88 x 77 mm), and each hand is open or closed (a command, or a plan's grip event at 1 ms resolution); a closed hand takes a ball whose centre comes within 0.12 m of its palm point moving at most 4 m/s relative to the palm (ESTIMATE: the fingers close in about 0.05 s, the Dex3-1's finger joints turn at 11-23 rad/s, and the arm gives; B9: at 3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m), and holds it by a point constraint; a held ball slips out when holding it takes more than 30 N (ESTIMATE: the Dex3-1's finger motors give 1.4-3.1 N m against the load at about 0.07 m: 20-45 N per finger; its rated payload, 0.5 kg palm down, is a continuous rating); an opening hand (a command, or a plan's grip event) lets the ball go 0.05 s later (ESTIMATE: the Dex3-1's fingers opening), in a game plus N(0, 2 ms) per opening (ESTIMATE; framework rule 11: each team its own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them; drawn when the command takes effect; none in the skill test and the feasibility tests), with the velocity the hand gave it (no aim or speed correction); a released ball ignores its thrower for 0.2 s"
 affects_result = true
 [[deviations]]
 id = "D19"
 rule = "Art. 25 (travelling), Art. 24 (dribbling)"
-text = "travelling: a holder's pelvis more than 1.0 m from where its hold began; a ball released downwards that bounces off the floor and is caught again by the same robot untouched begins a new hold (the dribble); a double dribble and carrying are not called"
+text = "the G1 has no dribble: walking with the ball counts as dribbling. A holder that walks (its walking command non-zero) or whose pelvis gets 0.15 m from where it took the ball is dribbling, until for 0.5 s it has not walked and its pelvis has moved less than 0.05 m (a holder blocked while it walks dribbles on): its dribble has ended and it may not dribble again, so its pelvis more than 1.0 m from where it stopped is travelling (FIBA's double dribble). While it dribbles, an opponent's closed hand that reaches the ball (the catch rule of D18) takes it, a steal (a dribbled ball is out of the hand much of the time); a held ball is taken only by knocking it loose (D18: more than 30 N). Passing the ball from hand to hand, or releasing it and catching it back untouched (a floor bounce does not count) continues the same hold; carrying is not called"
 affects_result = true
 [[deviations]]
 id = "D20"
@@ -92,6 +92,11 @@ id = "D21"
 rule = "time-outs"
 text = "no time-outs: the only pauses are the world's freezes at the stoppages (D2), the same for both teams"
 affects_result = false
+[[deviations]]
+id = "D22"
+rule = "Art. 12 (held ball), the ball on the floor"
+text = "the G1 cannot take a ball off the floor (B9: FALCON's lowest palm is about 0.29 m above the floor, the hand reaches 0.12 m, a ball on the floor needs 0.19 m; whole-body plans that bend lower fall): a loose ball whose centre stays below 0.40 m for 1 s is dead, a held ball, the defence's ball (FIBA 3x3: a held ball goes to the defence) with a check ball; after a made basket see D5"
+affects_result = true
 
 [formats.team]                        # one player per robot, sides = the teams
 seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
@@ -178,15 +183,15 @@ text = "a fallen robot's commands are refused (HTTP 409); it is stood up 3 s lat
 test = "test_exploit_fallen_commands_refused"
 [[exploits]]
 id = "E4"
-text = "the hand is not a magnet: a closed hand takes the ball only within reach and at a low relative speed; a ball pulled harder than the grip force slips out; opening the hand never adds speed"
+text = "the hand is not a magnet: a closed hand takes the ball only within reach and at a low relative speed; a ball pulled harder than the grip force slips out; an opening hand lets go only after its latency and never adds speed"
 test = "test_exploit_hand_rules"
 [[exploits]]
 id = "E5"
-text = "walking with the ball is travelling (the ball changes sides); a basket scored before the ball was cleared does not count"
+text = "walking with the ball is dribbling, a second dribble is travelling (the ball changes sides, D19); a dribbled ball is taken by an opponent's closed hand that reaches it, a held one is not; switching hands does not begin a new hold; a basket scored before the ball was cleared does not count"
 test = "test_exploit_travelling_and_clearing"
 [[exploits]]
 id = "E6"
-text = "a team that never plays never scores: every possession ends in a shot-clock violation; a ball that leaves the court or lies loose for 10 s changes sides"
+text = "a team that never plays never scores: every possession ends in a shot-clock violation; a ball that leaves the court, dies on the floor (D22) or lies loose for 10 s changes sides"
 test = "test_exploit_stalling_and_loose_balls"
 [[exploits]]
 id = "E7"
@@ -212,6 +217,14 @@ test = "test_exploit_skill_runs_isolated"
 id = "E12"
 text = "robots are solid: two robots walking into each other touch and stop or push instead of passing through each other; an arm driven into its own torso is stopped by the self-collision pairs (bodies/selfcollision.py), with the hand's box"
 test = "test_exploit_robots_are_solid"
+[[exploits]]
+id = "E13"
+text = "after a made basket play goes on (D5): the net drops the ball under the ring; the scoring team cannot take it inside the no-charge semicircle; a ball the other team does not take is handed to it within TAKE_S; the shot clock starts when that team holds the ball"
+test = "test_exploit_live_ball_after_a_basket"
+[[exploits]]
+id = "E14"
+text = "the hand's opening jitter (D18) is each team's own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them; a refused command draws nothing; outside a game (the skill and feasibility tests) there is none"
+test = "test_exploit_release_jitter_is_paired"
 
 [players]
 reference = "reference"

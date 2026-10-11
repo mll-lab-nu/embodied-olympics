@@ -8,8 +8,9 @@
 
 [toolkit]
 id = "basketball3x3-g1-low"
-version = "1.0.2"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
+version = "1.0.3"                            # 1.0.1: [boundary] worded as the platform's check, not a limit on the player's throw
                                              # 1.0.2: the robot model with its collision meshes and self-collision pairs (as in the match), g1-4, the IK library with self-collision avoidance, the licences
+                                             # 1.0.3: the hand's opening latency and a game's opening jitter (g1_spec.json hand, the practice simulator), catches up to 4 m/s
 sport = "basketball3x3"
 level = "low"
 configuration = "unitree_g1@g1-4 (no attachment) + arbiter, FALCON on the legs and the waist; the hands: a massless Dex3-1-sized collision box per hand (sport.toml D18)"
@@ -22,7 +23,7 @@ kind = "interface"
 api = ["act walk {v: [vx, vy, wz], waist: [yaw, 0, 0]}: FALCON's velocity command (legs and waist to FALCON)",
        "act plan {groups, q: rows of joint targets (one per 10 ms control step, <= 300), qd, tau, kp, kd, grip: [[t_s, hand, open|close]]}: the library's arbiter (bodies/control/arbiter.py)",
        "act release {group}: legs / waist back to FALCON (the legs through the handover), arms held",
-       "act grip {left, right: open | close}",
+       "act grip {left, right: open | close}: closing at once; an opening hand lets the ball go hand.open_latency_s later (in a game plus a seeded jitter, g1_spec.json hand)",
        "observe: robot (pose, velocity, imu, joints q / dq / tau / target, owners, plans, walk, palms, hands, has_ball, fallen), referee, events (+ the head camera)"]
 rate = "commands take effect at the next 20 ms world step; plan rows every 10 ms; the PD at 1 kHz; one plan per 20 ms"
 checks = ["joint ranges (the model's)", "consecutive rows within the joint speed limits x 10 ms (bodies/unitree_g1 body.toml)",
@@ -61,7 +62,7 @@ name = "robot_spec"
 kind = "data"
 file = "/opt/ro/lib/g1_spec.json"
 source = "seat/lib/g1_spec.json"
-sha256 = "4223fa77096edb8695d38b032a82510c4d47555853bcf6945834991e092aee5d"
+sha256 = "abec3fad51a961345b4e39eb583148df8c15e17b9477604d913f86a77c05edf4"
 api = ["joints, groups, ranges, speed limits, torque limits, motor curves, hold gains, plan rules and gain caps, FALCON's gains and command limits, the handover, the hand, the ball, the carry pose (the same numbers as /spec robot)"]
 
 [[tools]]
@@ -100,9 +101,9 @@ name = "practice_simulator"
 kind = "library"
 file = "/opt/ro/lib/g1_practice.py"
 source = "seat/lib/g1_practice.py"
-sha256 = "84e50b1fff6855480aa2e6cd747fe38cde7e31e99516583b892bdac2d25683a3"
+sha256 = "4562d36e3521e0afce6c39bb42043b025087fee57da78ab642975f38298abc12"
 version = "1.0.0"
-api = ["Practice(): your G1 standing on a floor with the ball in its right hand", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
+api = ["Practice(jitter_seed=None): your G1 standing on a floor with the ball in its right hand (jitter_seed: a game's opening jitter of the hand)", "act(cmd): the match's commands (walk, plan, release, grip)", "step(n, each=None): n world steps of 20 ms", "state(): the robot's state as observed", "ball(): the ball's position and velocity (practice only)", "release: the last release", "grip_force()"]
 notes = "built only from this toolkit's files (the robot model, falcon_policy, robot_spec) and numpy + mujoco; it reproduces the match's robot alone (tests: the same release from the same commands); no court, hoop, other robots or referee"
 license = "the repository's"
 
