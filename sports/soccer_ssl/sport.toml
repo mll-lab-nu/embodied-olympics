@@ -1,0 +1,112 @@
+# soccer_ssl: wheeled robot soccer 5 v 5 after the RoboCup Small Size League (Division B). DRAFT: line B of the
+# parallel build (review-notes/screening/soccer_ssl_interfaces_zh.md) delivers the world: field, ball, referee,
+# frames (sim/), the rule tests and smoke matches (tests/). Line A: the robot (bodies/ssl_robot); line C: the overhead
+# cameras (sim/camera.py). Second batch (not here yet, TODO): plugin.py, the skill contract, task generation, the
+# scripted opponents L1-L3, the reference player, formats / modes / timing / observation / exploits / tasks below.
+# status = "draft": tools/generate.py skips the sport; tools/check fails stage 1 until the second batch.
+
+[sport]
+name = "soccer_ssl"
+title = "Wheeled robot soccer 5 v 5 (RoboCup SSL Division B)"
+summary = "wheeled robot soccer 5 v 5 under the RoboCup Small Size League rules (Division B): ten omnidirectional SSL robots after TIGERs Mannheim's v2020 (kicker, chip kicker, dribbler) and an orange golf ball on the 9 x 6 m Division B field, two halves of 300 s of playing time, an automatic referee for every rule an SSL auto-referee judges (TODO: formats, cameras and skills of the second batch)"
+protocol = "realtime"
+revision = "soccer_ssl-world-0"       # sim/world.py REVISION
+physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; ten planar SSL robots (bodies/ssl_robot) with an impulse kicker and a contact dribbler; a golf ball sliding and rolling on carpet (condim 6, elliptic cone), chip bounces; robot-robot, robot-ball, wall and goal contacts)"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "draft"
+publish = false
+category = "robotics-sports-arena"
+# TODO (second batch): the robot entry ([body] / [base] = "ssl_robot") once tools/check knows planar bodies
+# (bodies/__init__.py PLANAR).
+
+[rulebook]
+name = "Rules of the RoboCup Small Size League (Division B)"
+version = "2026-09-19 (github.com/RoboCup-SSL/ssl-rules commit 2ff4be0c)"
+url = "https://github.com/RoboCup-SSL/ssl-rules"
+game_controller = "github.com/RoboCup-SSL/ssl-game-controller commit 45e4b3d (2026-10-05): placement positions, continue conditions, timings"
+
+[[deviations]]
+id = "S1"
+rule = "§2.3, §4.1, §8.3, §8.4.1.2-8.4.1.3, appendix C (human referee, game controller operator, automatic referees)"
+text = "a deterministic automatic referee in the simulator replaces the human referee, the game controller operator and the auto-referees; what the rulebook leaves to the human referee is judged by measurable definitions: pushing = during one contact episode (directly or through the ball, gaps <= 0.1 s) both robots travel more than 0.3 m towards the pushed robot (the pusher is not called again within 2 s); ball holding = two or more robots of a team within 0.15 m of the ball for 1 s; the end of dribbling ('observable separation') = the ball's centre more than 0.03 m beyond the robot's assumed 0.09 m radius; a new collision = a pair of robots in contact again after 0.1 s apart; the penalty ball 'moves only towards the goal' = it never goes back more than 0.05 m; when robots are still out of position 10 s into a kick-off or penalty preparation (the game controller's prepare time) the referee moves them to legal spots and counts one foul per team (the rulebook's 'disrespect procedures', §8.3.4, is unsporting behaviour at the human referee's discretion); after a stop the game continues 2 s after the robots keep their distance and the ball is steady (the game controller's rule), at the latest 10 s after the ball was placed (the game controller waits for a human); a ball resting in a defense area is judged as keeper held ball (§8.4.1.7) before no progress (§8.1); unsporting behaviour other than these is not judged; all thresholds are ESTIMATES, to be calibrated"
+affects_result = true
+[[deviations]]
+id = "S2"
+rule = "§2.3.1 (shared vision)"
+text = "the players see overhead camera images (line C, sim/camera.py; positions like the shared SSL cameras) instead of the shared vision system's detections; the detections are a controlled-experiment condition only (TODO second batch: the observation whitelist)"
+affects_result = true
+[[deviations]]
+id = "S3"
+rule = "§5.2 (ball placement)"
+text = "the referee places the ball (Division B may leave the placement to the referee): 1 s after the stop it puts the ball at rest on the placement position (the game controller's positions); robots never place the ball, so there is no placement interference, placement failure or placement counter"
+affects_result = false
+[[deviations]]
+id = "S4"
+rule = "§4.4.2, §5.1.2, §9, §11, §12, §2.4 (timeouts, halt, substitution requests, forced timeout, challenge flags, communication flags, keeper id changes)"
+text = "no halt, timeouts, forced timeouts, challenge flags or substitution budget; the keeper is robot 0 for the whole match; the half-time break is the review (the world frozen); at the start of each half and of each shoot-out kick the referee sets the robots on their spots (the robot handlers' work in a break); robots leave and enter only through the substitution area (§9.1.2, §9.2) or a card removal (S11)"
+affects_result = false
+[[deviations]]
+id = "S5"
+rule = "§4.4.1 (overtime), §10 (shoot-out)"
+text = "no overtime: level after two halves goes straight to the shoot-out (5 penalty kicks each, then sudden death); each team shoots at the goal it attacked in the second half and the team that kicked off first shoots first (the rulebook does not say); after 10 rounds without a winner a coin toss drawn from the seed decides (the rulebook's note gives the human referee time instead)"
+affects_result = true
+[[deviations]]
+id = "S6"
+rule = "§3.2.6-3.2.7 (communication)"
+text = "match and duel formats: one program commands the whole team, as in real SSL; the team format (one agent per robot, team channel of the humanoid soccer: <= 512 bytes per message, one message per robot every 0.2 s) is an experimental condition SSL does not have (TODO second batch)"
+affects_result = true
+[[deviations]]
+id = "S7"
+rule = "§3.2.5 (vision pattern)"
+text = "the robots carry the standard SSL colour pattern (blue or yellow centre, four id dots) for the players to read from the overhead images (bodies/ssl_robot)"
+affects_result = false
+[[deviations]]
+id = "S8"
+rule = "§2.1.2 (field surface), §2.2 (ball)"
+text = "the carpet and the ball are modelled with TIGERs' fitted ball model (sliding 3.4 m/s^2, rolling 0.45 m/s^2, chip bounce restitution 0.54): the rulebook names no carpet; the ball is a solid sphere (sliding turns to rolling at 5/7 of the speed, real SSL balls measure about 0.6); no air drag (about 2 % of the weight at 6.5 m/s); the goals' energy-absorbing foam and the walls' contact are ESTIMATES (sim/ball.py, sim/field.py)"
+affects_result = true
+[[deviations]]
+id = "S9"
+rule = "§3.1 (number of robots), §5.5.1 (yellow card)"
+text = "5 v 5 (Division B allows up to 6 per team); a team's allowed robots are counted from 5, so every yellow or red card takes a robot off (with 6 allowed, the first card of a 5-robot team would take nothing off)"
+affects_result = true
+[[deviations]]
+id = "S10"
+rule = "§8.4.1.4 (tipping over or dropping parts)"
+text = "not modelled: the robots' bases are planar joints (they cannot tip over) and lose no parts; never an advantage"
+affects_result = false
+[[deviations]]
+id = "S11"
+rule = "§5.5.1 (removing a robot after a card), §9.2"
+text = "a team that still has too many robots on the field 10 s after a card has a robot taken off by the referee (the robot that committed the card's last foul, else its highest-numbered field robot), then the game continues with a force start; in the rulebook the team's robot handler chooses the robot"
+affects_result = true
+[[deviations]]
+id = "S12"
+rule = "§2.1.2 (field dimensions)"
+text = "the walls are 0.1 m high (the rulebook before 2026-02-25; the current text no longer gives the height) and 0.05 m thick (ESTIMATE)"
+affects_result = false
+
+[spec]                                # the rule constants for /spec and the prompt (TODO second batch: robots, actions, observation)
+frame = "metres, seconds, radians; the world frame has its origin at the field centre, x along the 9 m length, y along the 6 m width; your team's frame: you attack +x (the goal at x = +4.5) and defend the goal at x = -4.5, yaw counter-clockwise from +x; blue attacks +x in the world in the first half and the teams change ends at half time"
+field = "Division B: field of play 9 x 6 m (lines 0.01 m wide, a line belongs to the area it bounds), walls 0.3 m beyond the field lines (0.1 m high), centre circle diameter 1 m, defense areas 2 m wide x 1 m deep in front of each goal, penalty marks 6 m from the goal they face (x = -+1.5); goals 1 m wide inside, 0.18 m deep, 0.16 m high, no crossbar, foam inside"
+ball = "an orange golf ball, 0.043 m, 0.046 kg; kicked flat it slides at about 3.4 m/s^2 and rolls at about 5/7 of its speed after about 0.7 s, then slows by 0.45 m/s^2; a chipped ball bounces with a vertical restitution of about 0.54"
+game = "two halves of 300 s of playing time; the clock stops whenever no team may play the ball (stop, kick-off and penalty preparation); level after two halves: a shoot-out of 5 penalty kicks each, then sudden death (after 10 rounds a seeded coin toss); a team with 10 goals and a lead of more than one wins at once"
+restarts = "kick-off (all robots in their own half outside the centre circle, one robot of the kicking team may be inside it; in play when the ball moved 0.05 m or after 10 s); free kick (the defenders keep 0.5 m from the ball; in play after 0.05 m or 10 s); force start; penalty kick (keeper on the goal line, the others 1 m behind the ball, 10 s, the ball may only move towards the goal); the referee places the ball 1 s after a stop, the game goes on 2 s after all robots keep the distance and the ball is steady, at the latest 10 s after the placement; after a goal the other team kicks off"
+ball_out = "over a touch line: free kick for the other team 0.2 m inside the line where it crossed; over a goal line: goal kick (1 m from the goal line, 0.2 m from the touch line) or corner kick (0.2 m from both lines) for the team that did not touch last; aimless kick: touched in its own half, over the halfway line and out over the opponent goal line without another touch: free kick for the other team where it was kicked"
+goals = "a goal counts if the ball fully entered the goal between the posts, its lowest point was never higher than 0.15 m after the scoring team's last touch, the team had no more robots on the field than allowed and committed no non-stopping foul in the last 2 s; else play goes on as for a ball over the goal line"
+fouls = "stopping fouls (free kick for the other team): closer than 0.2 m to the opponent defense area in stop or before a free kick is taken (2 s grace), pushing, ball holding, keeper held ball (the ball 10 s in a defense area), dribbling more than 1 m from where the contact began, kicking the ball over the walls; a robot other than the keeper touching the ball while entirely inside its own defense area: penalty kick (no foul counted); double touch by the kicker of a kick-off or free kick: free kick for the other team (no foul counted); non-stopping fouls: touching the ball inside the opponent defense area, accelerating the ball above 6.5 m/s, crashing (projected speed difference above 1.5 m/s at contact: the faster robot; both if their speeds differ by less than 0.3 m/s); with the ball out of play: closer than 0.5 m to the ball during an opponent kick-off or free kick, faster than 1.5 m/s in stop (2 s grace); no progress for 10 s: force start"
+cards = "every third foul of a team is a yellow card: one robot fewer for 120 s of playing time, taken off within 10 s through the substitution area (the field margin within 1 m of the halfway line, the ball 0.5 m away) or by the referee; a third card while two yellow cards are active is red (one robot fewer for the rest of the match)"
+keeper = "robot 0 is the keeper"
+
+[capabilities]                        # proposal §6.1 (draft; confirmed in step ④)
+a1 = 1                                # overhead images: colour patterns, ids, headings, a chipped ball's height
+a2 = 2                                # sliding and rolling ball, chip bounces, rebounds off robots and walls
+a3 = 0                                # the platform executes the skills
+a4 = 2                                # 6.5 m/s ball, ~45 ms vision latency, real time
+b1 = 1                                # 1 m dribbling, 6.5 m/s, defense areas, chip goals invalid, crashing, stop rules
+b2 = 2                                # when to pass, shoot, chip, fall back; reading the opponent's defence
+b3 = 2                                # passing, running off the ball, defensive roles for five robots
+physics = ["friction_rolling", "spin_bounce", "collision", "inertia_latency"]
+
+# TODO (second batch): [formats.*], [team_channel], [modes], [timing], [observation], [tiebreaks], [[exploits]],
+# [players], [fairness], [official], [check], [golden], [[tasks]], [broadcast].
