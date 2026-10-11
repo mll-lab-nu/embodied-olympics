@@ -30,7 +30,7 @@ import numpy as np
 
 from . import ball as BALL
 from . import field as F
-from .frames import TEAMS, attack_sign, to_world, wrap
+from .frames import TEAMS, attack_sign, other, to_team, to_world, vec_to_team, wrap
 from .referee import KEEPER, Referee
 
 _here = os.path.dirname(os.path.abspath(__file__))
@@ -40,9 +40,21 @@ for _d in (os.path.dirname(os.path.dirname(os.path.dirname(_here))), os.path.dir
 from core import rng as RNG  # noqa: E402
 
 SPORT = "soccer_ssl"
-REVISION = "soccer_ssl-world-0"
+REVISION = "soccer_ssl-world-1"  # world-1: World.execute (feedback at once), substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
+COMMANDS = SKILLS + ("substitute",)
+VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4 control steps ago (SSL vision about
+# 45 ms: ER-Force RC2021 preset 35 + 10 ms, MCT 2017 53 +- 16 ms, ZJUNlict 2020 40-60 ms; proposal §3.1, §5.3)
+# own robot events a player may see (bodies/ssl_robot Rig events) and the fields of each (the rest is truth: the
+# kick's real speed and direction error, the ball's velocity)
+OWN_EVENT_FIELDS = {
+    "kicked": ("t", "mode", "speed_cmd", "ball"),
+    "kick_expired": ("t", "mode"),
+    "kicker_not_ready": ("t", "wait_s", "charge"),
+    "kick_clipped": ("t", "mode", "speed"),
+    "base_resync": ("t", "err_m"),
+}
 PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
 SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
 
@@ -188,6 +200,7 @@ class World:
         half_s: float = 300.0,
         cameras: bool = False,
         lod: str = "sim",
+        vision_delay_steps: int = VISION_DELAY_STEPS,
     ):
         import mujoco
 
@@ -249,6 +262,9 @@ class World:
         self.pair_last = {}
         self.k = 0
         self.mj = mujoco
+        # the frames the cameras show (vision latency): qpos after each control step, the newest last
+        self.vision_delay = max(0, int(vision_delay_steps))
+        self.qpos_hist: list = [(self.k, d.qpos.copy())]
 
     # ------------------------------------------------------------------------------------------------ robots
     def _reset_robot(self, rid, pose):
@@ -333,12 +349,57 @@ class World:
         self.queue.append((rid, skill, args))
         return dict(status="queued", effective_step=self.k + 1)
 
+    def execute(self, team, number, skill, args=None) -> dict:
+        """A command for robot (team, number) carried out NOW, at the control-step boundary (the plugin calls it when
+        the core applies an act, right before step()): the skills move / kick / dribble (team frame, skill_api.py) and
+        the robot handler's substitute. Returns the immediate feedback (status, eta, target ...), also kept as a
+        "skill" event. Unlike apply() (queue for the next step) the result is known at once; both take effect at the
+        same physics step."""
+        rid = (team, int(number))
+        if rid not in self.rigs:
+            return dict(status="refused", reason="no_such_robot")
+        if skill not in COMMANDS:
+            return dict(status="refused", reason="unknown_skill")
+        if skill == "substitute":
+            return self._substitute(rid, (args or {}).get("to"))
+        if not self.on_field[rid]:
+            return dict(status="refused", reason="robot_off_field")
+        return self._execute(rid, skill, dict(args or {}))
+
+    def _substitute(self, rid, to) -> dict:
+        """the robot handler (§5.5.1, §9.2, S11): off = after a card, while the team has too many robots on the field,
+        any robot named is taken off; otherwise from the substitution area only. on = back on the field."""
+        team, number = rid
+        res = dict(type="skill", robot=f"{team}{number}", skill="substitute", to=to, t=round(float(self.data.time), 4))
+        ref = self.referee
+        if to == "off":
+            if not self.on_field[rid]:
+                res["status"] = "already_off_field"
+            elif sum(1 for r in self.ids if r[0] == team and self.on_field[r]) > ref.allowed(team):
+                self.remove_robot(rid)
+                ref.on_field[rid] = False
+                ref.card_offender[team] = None
+                ref.event("ROBOT_SUBSTITUTED_OUT", team, rid, reason="card")
+                self.mj.mj_forward(self.model, self.data)
+                res["status"] = "ok"
+            else:
+                res["status"] = self.substitute_out(team, number)
+        elif to == "on":
+            if ref.stage == "SHOOTOUT":
+                res["status"] = "shootout"
+            else:
+                res["status"] = self.substitute_in(team, number)
+        else:
+            res["status"] = "refused"
+        self.events.append(res)
+        return res
+
     def _execute(self, rid, skill, a):
         rig = self.rigs[rid]
         s = attack_sign(rid[0], min(self.referee.half, 2))
         res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
         if skill == "move":
-            x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta", 0.0)))
+            x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta") or 0.0))
             lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
             cx, cy = float(np.clip(x, -lx, lx)), float(np.clip(y, -ly, ly))
             ve = a.get("v_end") or (0.0, 0.0)
@@ -347,11 +408,17 @@ class World:
             res["status"] = "clipped" if (cx, cy) != (x, y) else (r or {}).get("status", "ok")
             if isinstance(r, dict) and "eta" in r:
                 res["eta"] = r["eta"]
+            tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
+            res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
+            if res["status"] == "kicker_not_ready":
+                k = rig.kicker
+                res["wait_s"] = round(k.wait_s(k.need(float(a.get("speed", 0.0)), a.get("mode", "flat"))), 3)
         else:
             res["status"] = rig.dribble(float(a.get("rpm", 0.0))) or "ok"
         self.events.append(res)
+        return res
 
     # ------------------------------------------------------------------------------------------------ stepping
     def _robot_table(self):
@@ -449,6 +516,9 @@ class World:
             self.events.extend(ev[self._ev_seen :])
             self._ev_seen = len(ev)
         assert N == len(self.ids)
+        self.qpos_hist.append((self.k, d.qpos.copy()))
+        if len(self.qpos_hist) > self.vision_delay + 1:
+            del self.qpos_hist[0]
 
     def _rig_events(self, sub_t):
         """the rigs' events of this control step (dicts with "event" (line A) or "type" (stub)); a kick is a touch of
@@ -516,6 +586,132 @@ class World:
             robots=robots,
             referee=self.referee.status(),
         )
+
+    def vision_frame(self):
+        """(step, qpos) of the frame the cameras show now: the state VISION_DELAY_STEPS control steps ago (the
+        oldest kept frame early in a match). Pure."""
+        return self.qpos_hist[0]
+
+    def sign(self, team) -> int:
+        """+1 if `team` attacks +x (world) now (the shoot-out keeps the second half's ends)."""
+        return attack_sign(team, min(self.referee.half, 2))
+
+    def own_state(self, rid) -> dict:
+        """What robot rid's own sensors and controller know (team frame): pose and velocity (onboard estimate:
+        exact here, declared), the bar, the capacitor, the armed kick, the break beam, its target and eta. No ball,
+        no other robot (the grip's internal state `dribbler_engaged` is not a sensor and is left out)."""
+        s = self.sign(rid[0])
+        out = dict(number=rid[1], on_field=bool(self.on_field[rid]))
+        if not self.on_field[rid]:
+            return out
+        st = self.rigs[rid].state() if hasattr(self.rigs[rid], "state") else {}
+        p, v = self.robot_pose(rid)
+        x, y, yaw = to_team(s, p[0], p[1], p[2])
+        vx, vy = vec_to_team(s, v[0], v[1])
+        out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)], vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
+        if "vel_body" in st:
+            out["vel_body"] = [round(float(a), 5) for a in st["vel_body"]]
+        for k in ("dribbler_rpm", "dribbler_target_rpm", "kicker_charge", "kicker_wait_max_s", "ball_in_beam"):
+            if k in st:
+                out[k] = round(float(st[k]), 3) if isinstance(st[k], float) else st[k]
+        if "kicker_armed" in st:
+            out["kicker_armed"] = st["kicker_armed"]
+        tg = st.get("target")
+        if tg:
+            tx, ty, tyaw = to_team(s, tg["x"], tg["y"], tg["yaw"])
+            ve = vec_to_team(s, *tg["v_end"]) if tg.get("v_end") is not None else (0.0, 0.0)
+            out["target"] = dict(x=round(tx, 4), y=round(ty, 4), theta=round(tyaw, 4), t=tg.get("t"),
+                                 v_end=[round(float(ve[0]), 4), round(float(ve[1]), 4)])
+        if st.get("eta") is not None:
+            out["eta"] = st["eta"]
+        return out
+
+    def own_event(self, e: dict, team: str):
+        """A rig or skill event of `team`'s own robots as the team sees it (None for anything else): the robot as its
+        number, only the fields its own sensors know (OWN_EVENT_FIELDS)."""
+        r = e.get("robot") or ""
+        if not r.startswith(team):
+            return None
+        num = int(r[len(team) :])
+        if e.get("type") == "skill":
+            keep = {k: v for k, v in e.items() if k not in ("type", "robot")}
+            return dict(kind="command", robot=num, **keep)
+        if e.get("type") == "robot_event":
+            name = e.get("event")
+            if name not in OWN_EVENT_FIELDS:
+                return None
+            return dict(kind=name, robot=num, **{k: e[k] for k in OWN_EVENT_FIELDS[name] if k in e})
+        return None
+
+    def truth_view(self, team) -> dict:
+        """The truth in `team`'s frame, for the scripted opponents only (never a player's observation): the game
+        time, the ball (position, velocity), both teams' robots (pose, velocity, on the field) and the referee's
+        status with `us` / `them`."""
+        s = self.sign(team)
+        bp, bv = self.ball.pos, self.ball.vel
+        bx, by = to_team(s, float(bp[0]), float(bp[1]))
+        bvx, bvy = vec_to_team(s, float(bv[0]), float(bv[1]))
+
+        def robots(tm):
+            out = {}
+            for rid in self.ids:
+                if rid[0] != tm:
+                    continue
+                p, v = self.robot_pose(rid)
+                x, y, yaw = to_team(s, p[0], p[1], p[2])
+                vx, vy = vec_to_team(s, v[0], v[1])
+                out[rid[1]] = dict(on_field=bool(self.on_field[rid]), pose=[x, y, yaw], vel=[vx, vy, v[2]])
+            return out
+
+        return dict(
+            t=float(self.data.time),
+            step=self.k,
+            team=team,
+            ball=dict(pos=[bx, by, float(bp[2])], vel=[bvx, bvy, float(bv[2])]),
+            us=robots(team),
+            them=robots(other(team)),
+            referee=self.referee_view(team),
+        )
+
+    def referee_view(self, team) -> dict:
+        """The game controller's information as `team` sees it (rulebook §2.3.2; team frame, us / them)."""
+        st = self.referee.status()
+        s = self.sign(team)
+        who = {team: "us", other(team): "them", None: None}
+        nc = st.get("next_command")
+        px, py = to_team(s, *st["placement"])
+        out = dict(
+            stage=st["stage"],
+            half=st["half"],
+            command=st["command"],
+            for_team=who.get(st["for_team"]),
+            next_command=None if not nc else [nc[0], who.get(nc[1])],
+            play_time=st["play_time"],
+            time_left=st["time_left"],
+            score={"us": st["score"][team], "them": st["score"][other(team)]},
+            fouls={"us": st["fouls"][team], "them": st["fouls"][other(team)]},
+            yellow_cards_left_s={"us": st["yellow_cards"][team], "them": st["yellow_cards"][other(team)]},
+            red_cards={"us": st["red_cards"][team], "them": st["red_cards"][other(team)]},
+            allowed_robots={"us": st["allowed_robots"][team], "them": st["allowed_robots"][other(team)]},
+            on_field={
+                "us": sum(1 for r in self.ids if r[0] == team and self.on_field[r]),
+                "them": sum(1 for r in self.ids if r[0] != team and self.on_field[r]),
+            },
+            placement=[round(px, 4), round(py, 4)],
+            keeper=st["keeper"],
+            attack_sign=s,
+            winner=who.get(st["winner"]),
+        )
+        rd = self.referee.remove_deadline.get(team)
+        if rd is not None:
+            out["remove_robot_within_s"] = round(max(0.0, rd - self.referee.t), 2)
+        so = st.get("shootout")
+        if so:
+            out["shootout"] = dict(
+                goals={"us": so["goals"][team], "them": so["goals"][other(team)]},
+                kicks={"us": list(so["kicks"][team]), "them": list(so["kicks"][other(team)])},
+            )
+        return out
 
     def drain_events(self) -> list:
         ev, self.events = self.events, []

@@ -166,18 +166,22 @@ def _repo_root():
 
 
 def default_body():
-    """the robot module: bodies.ssl_robot (line A) when it is in the checkout, else the stand-in sim/stub_robot.py."""
-    if os.environ.get("RCB_SSL_BODY", "") != "stub":
+    """the robot module: the library robot bodies/ssl_robot (line A; loaded through the library's registry,
+    bodies.load_body, then its module for the batched fast path Group) when it is in the checkout or the task's
+    simulator directory (sport.toml [body]), else the stand-in sim/stub_robot.py. RCB_SSL_BODY=stub forces the
+    stand-in; RCB_SSL_BODY=library makes a missing library robot an error (the plugin sets it: a match never runs on
+    the stand-in silently)."""
+    want = os.environ.get("RCB_SSL_BODY", "")
+    if want != "stub":
         root = _repo_root()
         if root and os.path.isfile(os.path.join(root, "bodies", "ssl_robot", "body.py")):
             if root not in sys.path:
                 sys.path.insert(0, root)
-            try:
-                from bodies.ssl_robot import body as robot_body  # noqa: PLC0415
+            from bodies import load_body  # noqa: PLC0415
 
-                return robot_body
-            except ImportError:
-                pass
+            return sys.modules[type(load_body("ssl_robot")).__module__]
+        if want == "library":
+            raise ImportError("bodies/ssl_robot is not in this checkout (sport.toml [body] copies it into a task)")
     from . import stub_robot
 
     return stub_robot
@@ -345,7 +349,22 @@ def build_scene(n_per_team: int = 5, seed: int = 0, body=None, poses=None, lod: 
         condim=3,
         friction=[1.0, 0.005, 0.0001],
     )
-    wb.add_light(name="light_main", pos=[0, 0, 6], dir=[0, 0, -1], diffuse=[0.8, 0.8, 0.8], castshadow=False)
+    # even venue lighting (line C, docs/screening/soccer_ssl/render/README.md: a spot light's falloff and the carpet's
+    # highlight darken the id dots in the corners: 56 % of the ids read instead of 100 %): one shadowless directional
+    # light, a matte carpet, planes drawn as one grid cell (render only). Visual only: no contact or physics changes.
+    wb.add_light(
+        name="light_main",
+        pos=[0, 0, 6],
+        dir=[0, 0, -1],
+        diffuse=[0.8, 0.8, 0.8],
+        castshadow=False,
+        type=mujoco.mjtLightType.mjLIGHT_DIRECTIONAL,
+    )
+    spec.add_material(name="carpet_matte", rgba=list(GREEN), specular=0.0, shininess=0.0)
+    spec.geom("carpet").material = "carpet_matte"
+    for name in ("venue_floor", "carpet"):
+        g = spec.geom(name)
+        g.size = [g.size[0], g.size[1], 2.0 * max(g.size[0], g.size[1])]
     lines = _lines(wb)
     walls, goals, foam = _walls_and_goals(wb)
     ball_h = B.add_ball(spec)
