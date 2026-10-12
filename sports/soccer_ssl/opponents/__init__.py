@@ -18,7 +18,8 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
                  a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
                  attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
                  lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
-                 goes for it. With the ball: the reference's decisions (chips only as clearances).
+                 goes for it. With the ball: the reference's decisions (chips only as clearances), including its
+                 shooting rule (shoots from within 6.5 m when the goal point's margin is above -0.4 s; user 10-12).
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
   outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
   wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
@@ -42,7 +43,7 @@ LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
     2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
-            swarm_screen=True),
+            swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4),
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
 # comparison: it lost the L2-L3 ordering, review-notes/screening/soccer_ssl_players_zh.md 2.3)
