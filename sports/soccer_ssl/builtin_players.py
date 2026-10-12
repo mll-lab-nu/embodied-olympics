@@ -421,7 +421,8 @@ class TeamBase:
     name = "base"
 
     def __init__(self, team: str = "blue", seed: int = 0, vmax: float = V_MAX, react: float = 0.0,
-                 kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None):
+                 kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None,
+                 target_eps: float = 0.0):
         self.team = team
         self.rng = rng if rng is not None else np.random.default_rng(seed)
         self.vmax, self.react, self.kick_speed = vmax, react, kick_speed
@@ -434,6 +435,7 @@ class TeamBase:
         self.hold_start: dict = {}       # number -> ball position when this robot got the ball (§8.4.1.8: 1 m)
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
+        self.target_eps = float(target_eps)
         self.kick_lead = 0.08            # s from an observation to the kick taking effect (vision + command delay)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
@@ -481,6 +483,8 @@ class TeamBase:
         if da:
             p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else 0.45)
         p = clamp_field(p)
+        if self.target_eps:  # replicas: a decision-irrelevant 1e-6-scale nudge that only makes the chaos diverge
+            p = (p[0] + self.target_eps, p[1])
         if ball_clear is None and (st in ("STOP", "PREPARE_KICKOFF", "PREPARE_PENALTY") or
                                    (st in ("KICKOFF", "FREE_KICK") and self.v.ref.ours is False)):
             ball_clear = STOP_DIST + 0.25
