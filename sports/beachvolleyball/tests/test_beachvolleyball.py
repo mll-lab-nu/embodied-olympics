@@ -1,0 +1,435 @@
+"""beachvolleyball's own tests: one per [[exploits]] entry of sport.toml and the B9 feasibility test (tools/check runs
+them through core/testkit.py, after the generic suite). Run alone: python3 -m core.testkit tests
+sports/beachvolleyball/plugin.py."""
+import inspect
+import math
+import sys
+from pathlib import Path
+
+import mujoco
+import numpy as np
+
+from core.episode import load_plugin
+from core.sport import MatchConfig, Refused
+
+PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
+SPORT = load_plugin(PLUGIN)
+S = type(SPORT).spec.__globals__["S"]                   # the plugin's: sport.toml [spec] and the walker's walking
+DUEL = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+DUEL_HIGH = MatchConfig(sport="beachvolleyball", format="duel", seats=("A", "B"), seed=1, first="A",
+                        action_level="high")
+sys.path.insert(0, str(Path(PLUGIN).parent))
+import aero  # noqa: E402
+import navigate  # noqa: E402
+import b9  # noqa: E402
+import builtin_players as bp  # noqa: E402
+import court  # noqa: E402
+import plan as P  # noqa: E402
+import referee as R  # noqa: E402
+import robot as RB  # noqa: E402
+import tactics  # noqa: E402
+import wind  # noqa: E402
+import world  # noqa: E402
+
+
+def refused(layer, m, seat, body):
+    try:
+        layer.parse(seat, body, m, {})
+    except Refused as e:
+        return e.code == 400
+    return False
+
+
+def act(m, seat, body):
+    """Parse and apply a command of the match's level; the reply."""
+    return m.apply(seat, SPORT.action_layer(m.cfg.action_level).parse(seat, body, m, {}))
+
+
+def arms_held(m, seat="A", n=10):
+    """A low-level plan: robot 1's arms held where they are sent now."""
+    st = m.W.robot_state(m.robot(seat, "1"))
+    return {"type": "plan", "entity": "1", "groups": ["arms"], "q": [st["arm_targets"]] * n}
+
+
+def test_exploit_bad_actions_are_refused():
+    m = SPORT.build(DUEL)
+    low, high = SPORT.action_layer("low"), SPORT.action_layer("high")
+    d0 = m.state_digest()
+    ok = arms_held(m)
+    assert low.parse("A", ok, m, {})["groups"] == ["arms"]
+    for body in ({**ok, "groups": ["hands"]}, {**ok, "groups": "arms"}, {**ok, "q": []}, {**ok, "q": [[math.nan] * 14]},
+                 {**ok, "kp": "stiff"}, {**ok, "entity": "3"}, {**ok, "extra": 1},
+                 {"type": "walk", "entity": "1", "v": [0.5, 0.0]}, {"type": "walk", "entity": "1", "v": "fast"},
+                 {"type": "release", "entity": "1", "group": "hands"}, {"type": "toss", "entity": "1", "height": 9.0},
+                 {"type": "move", "entity": "1", "x": 0, "y": 0, "yaw": 0}):
+        assert refused(low, m, "A", body), str(body)[:90]
+    reach = [list(r) for r in ok["q"]]
+    reach[0][1] = 4.0                                                    # an arm target beyond its joint's range
+    jump = [list(r) for r in ok["q"]]
+    jump[3][3] += 1.0                                                    # a joint faster than its speed limit
+    for body in ({**ok, "q": reach}, {**ok, "q": jump}, {**ok, "kp": 5000.0}, {**ok, "q": [r[:13] for r in ok["q"]]},
+                 {**ok, "groups": ["waist", "arms"]}):                   # (checked by the arbiter: refused, no effect)
+        assert act(m, "A", body)["refused"], str(body)[:90]
+    assert m.state_digest() == d0 and m.k == 0
+    mh = SPORT.build(DUEL_HIGH)
+    for body in ({"type": "move", "entity": "1", "x": 30.0, "y": 0.0, "yaw": 0.0},
+                 {"type": "jump", "entity": "1", "at_s": 0.5, "height": 0.2}, arms_held(mh),
+                 {"type": "hit", "entity": "1", "in_s": 1.0, "arm": "both", "p": [0, 0], "n": [1, 0, 0], "speed": 1}):
+        assert refused(high, mh, "A", body), body
+
+
+def test_exploit_no_ball_in_observation():
+    m = SPORT.build(DUEL)
+    m.toss(m.server, 2.0)
+    for _ in range(60):
+        m.step()
+    text = repr(m.observe("A")) + repr(m.observe("B"))
+    for x in (*m.W.ball.p, *m.W.ball.v, *m.W.wind[:2]):           # (a value near 0 would match a robot's own)
+        assert abs(x) < 0.05 or f"{x:.3f}" not in text, x
+    obs = m.observe("A")
+    assert set(obs["robots"]) == {"1", "2"} and all(m.robot("A", e) in (0, 1) for e in obs["robots"])
+
+
+def test_exploit_moves_only_through_the_arbiter():
+    """A robot moves only through the robot library's arbiter: at the high level full walking commands for 3 s move
+    it no faster than FALCON walks (a margin for the gait's sway) and it keeps its feet; at the low level a walking
+    command beyond the G1's joystick range is clipped to it, and legs taken from FALCON stand only on the player's
+    plan (planned limp, the robot falls: nothing of the sport holds it up)."""
+    m = SPORT.build(DUEL_HIGH)
+    w = S["walking"]
+    for e, cmd in (("1", [w["vx_max_m_s"], 0.0, 0.0]), ("2", [0.0, w["vy_max_m_s"], w["wz_max_rad_s"]])):
+        i = m.robot("B", e)
+        m.W.command(i, {"type": "walk_plan", "v": [cmd] * 300})
+    fastest = 0.0
+    for _ in range(300):
+        m.W.step()
+        for e in ("1", "2"):
+            st = m.W.robot_state(m.robot("B", e))
+            fastest = max(fastest, float(np.hypot(st["vx"], st["vy"])))
+            assert not st["fallen"]
+    assert fastest < 1.3 * w["vx_max_m_s"], fastest
+    m = SPORT.build(DUEL)
+    fast, limp = m.robot("A", "1"), m.robot("A", "2")
+    assert act(m, "A", {"type": "walk", "entity": "1", "v": [5.0, 5.0, 5.0]}) == {"effect_step": 0}
+    arb = m.W.arbs[fast]
+    assert np.allclose(arb.cmd_req, arb.cmd_max)
+    legs = m.W.robot_state(limp)["joints"][:12]
+    assert act(m, "A", {"type": "plan", "entity": "2", "groups": ["legs"], "q": [legs], "kp": 0.0, "kd": 0.0}) \
+        == {"effect_step": 0}
+    top = 0.0
+    for _ in range(300):
+        m.step()
+        st = m.W.robot_state(fast)
+        top = max(top, float(np.hypot(st["vx"], st["vy"])))
+    assert top < 1.3 * float(np.hypot(*arb.cmd_max[:2])) and m.W.robot_state(limp)["fallen"]
+    m = SPORT.build(DUEL)                                                # a walk_plan's goal: the world walks it there
+    goals, there = {}, {}
+    for e, hold in (("1", True), ("2", False)):
+        st = m.W.robot_state(m.robot("A", e))
+        goals[e] = (st["x"] + 1.0, st["y"] + 0.6)
+        act(m, "A", {"type": "walk_plan", "entity": e, "goal": [*goals[e], 0.8], "face": 0.5, "hold_face": hold})
+    for _ in range(600):
+        m.W.step()
+        for e in ("1", "2"):
+            if e not in there and m.W.goals[m.robot("A", e)].done:
+                there[e] = m.W.robot_state(m.robot("A", e))
+    for e in ("1", "2"):                                                 # within 5 cm, facing it, in a few seconds
+        st = there[e]
+        assert math.hypot(st["x"] - goals[e][0], st["y"] - goals[e][1]) < 0.06 and abs(st["yaw"] - 0.5) < 0.05, st
+
+
+def test_exploit_fallen_robot_is_stood_up():
+    """D11: a robot not standing again within 3 s of its fall is stood up where it lies (its own half, clear of the
+    net and the other robots, facing the net); before that it lies."""
+    m = SPORT.build(DUEL)
+    i = m.robot("A", "1")
+    legs = m.W.robot_state(i)["joints"][:12]
+    act(m, "A", {"type": "plan", "entity": "1", "groups": ["legs"], "q": [legs], "kp": 0.0, "kd": 0.0})   # limp
+    for _ in range(300):
+        m.W.step()
+    t = float(m.W.data.time)
+    m.falls(t)
+    where = m.W.ground_xy(i)
+    assert m.W.robot_state(i)["fallen"] and m.fall.down[i] is not None
+    m.falls(m.fall.down[i] + 2.9)
+    assert m.W.robot_state(i)["fallen"]
+    m.falls(m.fall.down[i] + 3.0)
+    st, h = m.W.robot_state(i), m.side_of_robot(i)
+    assert m.fall.down[i] is None and m.W.upright(i) and not st["fallen"] and h * st["x"] >= 0.45
+    assert abs(st["yaw"] - (0.0 if h < 0 else math.pi)) < 0.1 and np.linalg.norm(np.array([st["x"], st["y"]]) - where) < 0.8
+    assert m.W.arbs[i].owner == {"legs": "walk", "waist": "hold", "arms": "hold"}       # FALCON has the legs again
+    assert all(np.linalg.norm(m.W.ground_xy(i) - m.W.ground_xy(j)) > 0.65 for j in range(4) if j != i)
+
+
+def test_high_level_arm_plans_reach_the_arbiter():
+    """A walk_plan's plan (the high level's arm rows) goes to the arbiter, at most one plan per 20 ms: one sent too
+    soon is handed over at the first step the arbiter takes it, from the row of that step; one it refuses (out of
+    reach of where the arms are) changes nothing, its walk included."""
+    m = SPORT.build(DUEL_HIGH)
+    i = m.robot("A", "1")
+    W, arb = m.W, m.W.arbs[i]
+    a0 = np.array(W.robot_state(i)["arm_targets"])
+
+    def arms(rows):
+        return {**world.arm_plan(arb.target()[15:], rows, arb.speed[15:]), "type": "walk_plan"}
+    rows = [a0 + np.eye(14)[3] * -0.005 * (j + 1) for j in range(60)]                  # the left elbow
+    other = [a0 + np.eye(14)[10] * -0.005 * (j + 1) for j in range(60)]                # the right elbow
+    assert W.command(i, arms(rows)) is None and W.pending[i] is None
+    assert W.command(i, arms(other)) is None and W.pending[i] is not None              # too soon: pending
+    W.step(), W.step()
+    assert W.pending[i] is not None                                                       # 20 ms after the first
+    W.step()
+    assert W.pending[i] is None and np.allclose(arb.plans["arms"]["Q"][0], other[2])
+    W.step(), W.step()
+    d0 = m.state_digest()
+    assert "continuity" in W.command(i, {**arms([a0 + np.eye(14)[0] * 1.0]), "goal": [0.0, 0.0, 0.5]})
+    assert m.state_digest() == d0 and W.goals[i] is None                                 # refused: nothing changed
+
+
+def test_exploit_stalling_loses():
+    """A server that never serves: the first timeout is served again (D10), the second loses the point."""
+    m = SPORT.build(DUEL)
+    while not m.waiting:
+        m.step()
+    assert not m.points and m.serve_faults[-1]["rule"] == "12.4.4" and m.attempt == 2
+    assert m.observe("A")["serve_attempt"] == 2 and m.observe("B")["first_serve_fault"]["by"] == "opponent"
+    m.resume()
+    while not m.waiting:
+        m.step()
+    assert m.points[-1]["rule"] == "12.4.4" and m.points[-1]["winner"] != m.order[0] and m.attempt == 1
+    r = R.Rally(0, -1, 0.0)
+    assert R.serve_clock(r, R.SERVE_S + 0.01)[1] == "12.4.4"
+    m = SPORT.build(DUEL)                                                # a rally in play too long: a point
+    m.rally.whistle_t = -S["rally_cap_s"] - 1
+    m.rally.served, m.rally.owner = True, -m.half[m.serving]
+    m.step()
+    assert m.points[-1]["rule"] == "D6"
+
+
+def touch(robot, side, t, x=-2.0, z=1.2, vx=0.0, part="palm", top=4.5):
+    return {"kind": "touch", "robot": robot, "side": side, "t": t, "part": part, "palm_x": x, "palm_z": z,
+            "robot_x": x, "robot_y": 0.0, "vx": vx, "top": top}
+
+
+def served(side=1):
+    r = R.Rally(2, side, 0.0)
+    R.decide(r, {"kind": "toss", "robot": 2, "t": 0.1})
+    assert R.decide(r, dict(touch(2, side, 1.0, x=3.5), part="palm")) is None and r.served   # the service hit
+    return r
+
+
+def test_exploit_faults():
+    r = served()                                                         # four hits by side -1
+    for k, rob in enumerate((0, 1, 0)):
+        assert R.decide(r, touch(rob, -1, 2.0 + k)) is None
+    assert R.decide(r, touch(1, -1, 6.0))[1] == "9.3.1"
+    r = served()                                                         # the same robot twice in a row
+    R.decide(r, touch(0, -1, 2.0))
+    assert R.decide(r, touch(0, -1, 2.5))[1] == "9.3.4"
+    r = served()
+    assert R.decide(r, touch(0, -1, 2.0)) is None and R.decide(r, touch(0, -1, 2.05)) is None   # one action
+    assert R.decide(served(), {"kind": "net", "robot": 1, "side": -1, "t": 2.0})[:2] == (1, "11.3.1")
+    r = served()
+    R.decide(r, touch(0, -1, 2.0, vx=5.0))
+    assert R.decide(r, {"kind": "land", "t": 3.0, "point": [3.5, 0.0], "top": 3.0})[:2] == (1, "8.4.1")   # out:
+    assert R.decide(served(), {"kind": "land", "t": 3.0, "point": [-2.9, 1.5], "top": 4.5})[:2] == (1, "8.3")  # last
+    assert court.in_court([3.0, 1.525]) and not court.in_court([3.01, 0.0]) and not court.in_court([0.0, 1.53])  # in
+    for ev, rule in (({"kind": "land", "t": 3.0, "point": [-1.4, 0.0], "top": 4.5}, "D12"),    # D12: short of the line
+                     ({"kind": "land", "t": 3.0, "point": [-1.6, 0.0], "top": 4.5}, "8.3"),
+                     ({"kind": "land", "t": 3.0, "point": [-2.0, 0.0], "top": 3.9}, "D12"),    # too low
+                     (touch(0, -1, 2.0, top=3.9), "D12")):
+        got = R.decide(served(), ev)
+        assert got and got[:2] == ((-1, rule) if rule == "D12" else (1, rule)), (ev, got)
+    r = served()                                                         # a low ball after the receivers' touch: play
+    assert R.decide(r, touch(0, -1, 2.0)) is None and R.decide(r, touch(1, -1, 2.5, top=2.0)) is None
+    assert R.decide(served(), touch(3, 1, 1.5))[:2] == (-1, "12.7.2")   # the serving team touches its own service
+    r = R.Rally(2, 1, 0.0)                                               # the ball over the net before the service
+    for ev in ({"kind": "under", "t": 0.5}, {"kind": "cross", "t": 0.5, "point": [0.0, 3.0, 1.0], "inside": False}):
+        assert R.decide(r, ev)[0] == -1
+    m = SPORT.build(DUEL)                                                # D10: a fault of the serving side after the
+    srv = m.half[m.serving]                                              # receivers' touch scores a point at once
+    m.rally.served, m.rally.received = True, True
+    m.end_rally(-srv, "8.4.1", "out")
+    assert len(m.points) == 1 and not m.serve_faults and m.unit() == 1
+    m = SPORT.build(DUEL)                                                # ... before it: served again
+    m.rally.served = True
+    m.end_rally(-m.half[m.serving], "8.4.1", "out")
+    assert not m.points and len(m.serve_faults) == 1 and m.unit() == 1
+    store = {}                                                           # a placed robot's intents are dropped
+    P.channels(store, m.W, 0)["walk"] = (0, [[1.0, 0.0, 0.0]])
+    assert P.channels(store, m.W, 0)
+    m.W.place(0, -3.0, 0.0, 0.0)
+    assert not P.channels(store, m.W, 0)
+
+
+def test_exploit_spec_matches_the_simulator():
+    m = SPORT.build(DUEL)
+    b = m.W.ball
+    assert (b.r * 2, b.m, b.drag.cd) == (S["ball"]["diameter_m"], S["ball"]["mass_kg"], S["ball"]["cd"])
+    assert (b.e_hand, b.e_body, b.e_net) == (S["ball"]["restitution_hand"], S["ball"]["restitution_body"],
+                                             S["ball"]["restitution_net"])
+    assert (court.NET_TOP, court.HALF_L * 2, court.HALF_W * 2, court.NET_HALF * 2) == (1.60, 6.0, 3.05, 3.55)
+    assert (court.SERVICE_LINE, court.SERVICE_APEX) == (1.5, 4.0)
+    assert R.SERVE_S == 5.0 and S["set_points"] == 15 and S["cap_points"] == 21 and S["switch_every"] == 5
+    assert S["air_density_kg_m3"] == aero.RHO
+    arb, F = m.W.arbs[0], RB.B.decl["walk"]["falcon"]
+    w = S["walking"]                                                     # the walking limits: FALCON's, the G1's
+    assert (w["min_speed_m_s"], w["min_turn_rad_s"]) == (F["speed_min_m_s"], F["turn_min_rad_s"])   # joystick range
+    assert (w["vx_max_m_s"], w["vy_max_m_s"]) == tuple(arb.cmd_max[:2])
+    assert w["wz_max_rad_s"] == min(arb.cmd_max[2], F["command_max"][2])
+    spec = SPORT.spec(DUEL, "A", m)["robot"]
+    assert [j["name"] for j in spec["joints"]] == arb.JOINTS == RB.JOINTS
+    model = m.W.model
+    for k, j in enumerate(spec["joints"]):                               # ranges, speed and torque limits: the model's,
+        assert np.allclose(model.jnt_range[model.joint(f"r0_{j['name']}").id], j["range"])     # the arbiter's
+        assert np.isclose(model.actuator_ctrlrange[arb.aid[k], 1], j["torque_nm"])
+        assert np.isclose(arb.speed[k], j["speed_rad_s"])
+    assert spec["stand"] == RB.stand(S["walker"]) and len(spec["stand"]) == 29
+    g = model.geom("r0_left_palm")
+    assert np.allclose(g.size, RB.PALM_HALF) and np.allclose(g.pos, RB.PALM["left"])
+    for i in range(4):                                                   # the reference's head camera from /spec and
+        m.W.place(i, -3.0 + i, 0.5 * i, 0.3 * i)                        # the robot's state is the simulator's
+    for _ in range(80):
+        m.W.step()
+    cams = m.cameras("A")
+    for n, i in enumerate(m.robots_of("A")):
+        mine, theirs = bp.head_camera(SPORT.spec(DUEL, "A", m), m.W.robot_state(i)), cams[n]
+        assert np.linalg.norm(np.subtract(mine["pos"], theirs["pos"])) < 0.01
+        f = lambda c: np.subtract(c["lookat"], c["pos"]) / np.linalg.norm(np.subtract(c["lookat"], c["pos"]))
+        assert math.degrees(math.acos(min(1.0, float(f(mine) @ f(theirs))))) < 1.0
+        assert mine["fovy_deg"] == theirs["fovy_deg"] == float(model.cam_fovy[model.camera(f"r{i}_head_left").id])
+    assert wind.FULL_SPEED == S["windsock_full_speed_m_s"]
+    assert (wind.SOCK_LENGTH, wind.STRIPES) == (bp.SOCK_LENGTH, bp.SOCK_STRIPES)
+    sock = model.body("sock0").id
+    radii = [model.geom_size[g][0] for g in range(model.ngeom) if model.geom_bodyid[g] == sock]
+    assert np.allclose(radii, [bp.SOCK_R * (1 - bp.SOCK_TAPER * (i + 0.5) / bp.SOCK_STRIPES) for i in range(5)])
+    assert np.allclose(model.opt.gravity, [0, 0, -S["gravity_m_s2"]])
+    assert (bp.NET_HALF, bp.HALF_L, bp.HALF_W) == (court.NET_HALF, court.HALF_L, court.HALF_W)
+
+
+def test_exploit_reference_carries_the_planner():
+    """The reference player's copies of the planner (plan.py, navigate.py) and the ball geometry (tactics.py) are the
+    high level's own: every function, class and constant it shares with them is the same code or value."""
+    for mod in (P, tactics, navigate):
+        shared = [n for n, v in vars(mod).items() if n in vars(bp) and (
+            (inspect.isfunction(v) or inspect.isclass(v)) and v.__module__ == mod.__name__ or n.isupper())]
+        assert len(shared) > 5, mod.__name__                           # (not an empty comparison)
+        for name in shared:
+            mine, theirs = getattr(bp, name), getattr(mod, name)
+            if callable(theirs):
+                assert inspect.getsource(mine) == inspect.getsource(theirs), (mod.__name__, name)
+            else:
+                assert repr(mine) == repr(theirs), (mod.__name__, name)
+    assert bp.HOLD == world.HOLD
+
+
+def test_exploit_toolkit_is_the_manifest():
+    """The low level's toolkit is what its manifest says (sha256 of every file, the seat ships exactly them; the
+    declarations check); its robot model is the sport's own robot (robot.py, no meshes); its practice simulator moves
+    your robot exactly as the match does: the same commands from the same placement give the same state, bit for bit
+    (the venue's looks, left out there, change nothing)."""
+    import tomllib
+    from skilleval import declare, toolkit
+    here = Path(PLUGIN).parent
+    assert toolkit.problems(here / "seat" / "toolkit.toml", "beachvolleyball", "low") == []
+    rows = declare.check("beachvolleyball", tomllib.loads((here / "sport.toml").read_text()), here)
+    assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
+    assert (here / "seat" / "g1_robot_only.xml").read_text() == RB.robot_only_xml(meshes=False)
+    sys.path.insert(0, str(here / "seat" / "lib"))
+    from practice import PARKED, Practice
+    m = SPORT.build(DUEL)
+    sim = Practice(S, 3.0, 0.0, math.pi)
+    m.W.place(0, 3.0, 0.0, math.pi)                                    # placed as the practice simulator places
+    for i, (x, y) in zip(range(1, 4), PARKED):                          # them, then a forward pass (as the match's
+        m.W.place(i, x, y, 0.0)                                         # rallies start: the solver's warm start)
+    mujoco.mj_forward(m.W.model, m.W.data)
+    a0 = np.array(m.W.robot_state(0)["arm_targets"])
+    swing = [a0 + np.eye(14)[7] * -0.02 * (k + 1) for k in range(40)]          # the right shoulder forward
+    for k in range(150):
+        cmd = {0: {"type": "walk", "v": [0.4, 0.0, 0.3]}, 30: world.arm_plan(a0, swing, [10.0] * 14),
+               100: {"type": "release", "group": "arms"}}.get(k)
+        if cmd:
+            assert m.W.command(0, cmd) == sim.act(cmd) is None
+        m.W.step(), sim.step()
+    assert np.array_equal(m.W.data.qpos, sim.w.data.qpos) and np.array_equal(m.W.data.qvel, sim.w.data.qvel)
+
+
+def test_exploit_hidden_cases_stay_in_the_simulator():
+    import tomllib
+    from skilleval import cases as C
+    here = Path(PLUGIN).parent
+    d = tomllib.loads((here / "sport.toml").read_text())
+    cs = d["modes"]["low"]["cases"]
+    hidden, public = C.load(here / cs["hidden"]), C.load(here / cs["public"])
+    assert C.problems(hidden, public) == []
+    seat = d["seat"]["low"]["files"]
+    assert seat[cs["practice_path"]] == cs["public"]
+    assert all(not cs["hidden"].startswith(v.rstrip("/")) for v in seat.values())
+    assert all(set(c) <= set(C.PRACTICE_KEYS) for c in public)
+
+
+def test_robots_touch_each_other_their_bodies_and_the_ball():
+    """Physical consistency: two robots' arms meet (MuJoCo's contacts between robots: robot.body_bits, else the
+    compiled per-body bits skip them), a palm pressed into its own trunk meets it (the self-collision pairs) and a
+    ball coming at a palm is played by it (the impulse law)."""
+    m = SPORT.build(DUEL_HIGH)
+    W = m.W
+    M, D = W.model, W.data
+    W.place(0, -1.0, 0.0, 0.0)
+    W.place(1, -1.0, 0.45, 0.0)                          # side by side: the arms overlap
+    mujoco.mj_forward(M, D)
+    owners = [(W.owner.get(c.geom1), W.owner.get(c.geom2)) for c in D.contact[:D.ncon]]
+    assert (0, 1) in owners or (1, 0) in owners
+    arm = [f"r0_left_{j}_joint" for j in ("shoulder_pitch", "shoulder_roll", "shoulder_yaw", "elbow", "wrist_roll",
+                                         "wrist_pitch", "wrist_yaw")]
+    D.qpos[[M.jnt_qposadr[M.joint(j).id] for j in arm]] = [0.579, -0.552, -2.403, -0.995, 1.236, 1.333, 0.344]
+    mujoco.mj_forward(M, D)                              # the left palm folded into the trunk
+    palm = W.palms[0][0]
+    assert any(palm in (c.geom1, c.geom2) and "torso" in M.geom(c.geom1 + c.geom2 - palm).name
+               for c in D.contact[:D.ncon])
+    W.place(0, -1.0, 0.0, 0.0)
+    mujoco.mj_forward(M, D)
+    g = W.palms[0][1]
+    n = D.geom_xmat[g].reshape(3, 3)[:, 1]
+    n = n if n @ (D.geom_xpos[g] - D.xpos[W.pelvis[0]]) > 0 else -n      # the palm's face away from the body
+    W.ball.held, W.ball.p, W.ball.v = None, D.geom_xpos[g] + n * (W.ball.r + 0.03), -3.0 * n
+    assert any(e["kind"] == "touch" and e["part"] == "palm" and e["robot"] == 0
+               for _ in range(5) for e in W.ball_step())
+
+
+def test_walk_goes_around_other_robots():
+    """A move's walk passes a robot standing in its way (navigate.detour) instead of walking into it."""
+    p, goal = np.array([0.0, 0.0]), np.array([2.0, 0.0])
+    assert abs(navigate.detour(p, goal, [(1.0, 0.1)])[1] - 0.1) >= navigate.PASS_SIDE - 1e-9
+    assert navigate.detour(p, goal, [(1.0, 1.5)]) is None and navigate.detour(p, goal, [(2.0, 0.1)]) is None
+    m = SPORT.build(DUEL_HIGH)
+    W = m.W
+    W.place(0, -2.6, 0.0, 0.0)
+    W.place(1, -1.6, 0.05, 0.0)                          # standing in the way
+    W.command(0, {"type": "walk_plan", "goal": [-0.6, 0.0, 0.8], "face": 0.0, "hold_face": True})
+    touched = 0
+    for _ in range(500):
+        W.step()
+        touched += any({W.owner.get(c.geom1), W.owner.get(c.geom2)} == {0, 1} for c in W.data.contact[:W.data.ncon])
+    st = W.robot_state(0)
+    assert touched == 0 and math.hypot(st["x"] + 0.6, st["y"]) < 0.3, (touched, st["x"], st["y"])
+
+
+def test_digest_same_for_numpy_and_json_commands():
+    """A command's values as numpy scalars (a player in this process) or as JSON (over the service, or a replay) leave
+    the same state digest (waiting.py's memory; found by the stress test)."""
+    def digest(cmd):
+        m = SPORT.build(DUEL)
+        m.apply("A", cmd)
+        m.step()
+        return m.state_digest()
+    goal = {"type": "walk_plan", "entity": "1", "goal": [-2.5, -0.5, 0.7], "k0": 500}
+    mixed = dict(goal, type=np.str_("walk_plan"), goal=[np.float64(x) for x in goal["goal"]])
+    assert digest(mixed) == digest(goal)
+
+
+def test_b9_receives_legal_services():
+    """Robot and mode rule 2 (B9): the upper-bound receivers (b9.py: the scripted pair at its best, the true state) on
+    the real robots receive at least 90 % of 100 legal services (any depth, side, arc and wind)."""
+    rate = b9.run(100)
+    assert rate >= 0.9, rate

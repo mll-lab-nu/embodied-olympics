@@ -1,0 +1,333 @@
+"""The venue's looks (MJCF, nothing here collides or touches the physics), a beach centre court: sand with grain and
+wind ripples, court tapes, a mesh net with its bands, padded posts, striped antennae, a referee's stand, advertising
+boards round the court, stands of spectators behind the far side and both ends, the teams' parasols and chairs, palm
+trees, the sea with its surf and sails, clouds; and soft shadows under the robots and the ball (mocap discs placed by
+the plugin's render state, along the sun). The many small parts are batched into one mesh per colour (a CPU renderer
+pays per geom). No yellow and no orange: those are the ball's and the windsocks' colours in the images. Run as a
+script, it writes the textures (the sand, the banner, the boards' advertising) into scene/."""
+from __future__ import annotations
+
+import functools
+import math
+import os
+import random
+
+import numpy as np
+
+import court
+
+VIS = 'contype="0" conaffinity="0"'
+HERE = os.path.dirname(os.path.abspath(__file__))
+TEX = os.path.join(HERE, "scene")
+MESH = 0.10                                      # m: the net's squares
+BOARD_X, BOARD_Y, BOARD_H = 7.5, 5.2, 0.8        # m: the boards round the court (inside them: the free zone)
+SHIRTS = ("0.15 0.25 0.55 1", "0.9 0.9 0.92 1", "0.2 0.5 0.3 1", "0.75 0.15 0.2 1", "0.35 0.2 0.5 1",
+          "0.1 0.1 0.12 1", "0.3 0.6 0.75 1")
+SKINS = ("0.85 0.66 0.55 1", "0.55 0.4 0.3 1", "0.72 0.55 0.42 1")
+WHITE, NET, TAPE, RED, STEEL, PAD = ("0.95 0.95 0.95 1", "0.08 0.08 0.1 1", "0.12 0.3 0.8 1", "0.85 0.12 0.15 1",
+                                     "0.72 0.74 0.78 1", "0.12 0.2 0.45 1")
+LEAF, BARK, SEAT = "0.18 0.48 0.2 1", "0.42 0.32 0.22 1", "0.62 0.64 0.68 1"
+CAPS, CHAIR, SAIL = ("0.95 0.95 0.95 1", "0.12 0.22 0.45 1"), "0.12 0.3 0.62 1", "0.96 0.97 0.98 1"
+SUN = (0.35, 0.25, -1.0)                         # the sun's direction (the directional light)
+SHADOWS = ("r0", "r1", "r2", "r3", "ball")       # mocap shadow discs, in this order after the ball
+PALMS = ((-13.5, 7.5, 0.3), (-14.2, -5.0, -0.2), (13.8, 7.0, 0.5), (14.4, -4.0, 0.1), (-10.5, -9.0, 0.4),
+         (11.0, -9.4, -0.3))
+PARASOLS = ((-5.6, -6.7), (5.6, -6.7))           # the teams' areas, beside the near side (behind the sideline camera)
+
+
+class Batch:
+    """Closed triangle meshes gathered per colour."""
+
+    def __init__(self):
+        self.parts: dict[str, tuple[list, list]] = {}
+
+    def add(self, colour, verts, faces):
+        vs, fs = self.parts.setdefault(colour, ([], []))
+        n = len(vs)
+        vs += [[float(x) for x in v] for v in verts]
+        fs += [[a + n, b + n, c + n] for a, b, c in faces]
+
+    def box(self, colour, centre, half):
+        """An upright box."""
+        c, h = np.asarray(centre, float), np.asarray(half, float)
+        corners = [c + np.array(s) * h for s in
+                   ((-1, -1, -1), (1, -1, -1), (1, 1, -1), (-1, 1, -1), (-1, -1, 1), (1, -1, 1), (1, 1, 1), (-1, 1, 1))]
+        self.add(colour, corners, ((0, 2, 1), (0, 3, 2), (4, 5, 6), (4, 6, 7), (0, 1, 5), (0, 5, 4),
+                                   (1, 2, 6), (1, 6, 5), (2, 3, 7), (2, 7, 6), (3, 0, 4), (3, 4, 7)))
+
+    def rod(self, colour, p0, p1, r, sides=8):
+        """A prism of `sides` round the segment p0 -> p1 (a cylinder), capped."""
+        p0, p1 = np.asarray(p0, float), np.asarray(p1, float)
+        a = (p1 - p0) / np.linalg.norm(p1 - p0)
+        u = np.cross(a, [0, 0, 1] if abs(a[2]) < 0.9 else [1, 0, 0])
+        u /= np.linalg.norm(u)
+        w = np.cross(a, u)
+        ring = [r * (math.cos(2 * math.pi * k / sides) * u + math.sin(2 * math.pi * k / sides) * w) for k in range(sides)]
+        verts = [p0 + q for q in ring] + [p1 + q for q in ring] + [p0, p1]
+        faces = []
+        for k in range(sides):
+            j = (k + 1) % sides
+            faces += [(k, j, sides + j), (k, sides + j, sides + k), (2 * sides, j, k), (2 * sides + 1, sides + k, sides + j)]
+        self.add(colour, verts, faces)
+
+    def leaf(self, colour, centre, length, width, yaw, droop):
+        """A palm frond: a flat diamond, drooping by `droop` rad, pointing along yaw."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        d = np.array([c * math.cos(droop), s * math.cos(droop), -math.sin(droop)])
+        side = np.array([-s, c, 0.0])
+        up = np.cross(d, side)
+        p = np.asarray(centre, float)
+        verts = [p - length * d, p + length * d, p - width * side, p + width * side, p + 0.03 * up, p - 0.03 * up]
+        self.add(colour, verts, ((0, 3, 4), (3, 1, 4), (1, 2, 4), (2, 0, 4), (0, 5, 3), (3, 5, 1), (1, 5, 2), (2, 5, 0)))
+
+    def xml(self):
+        """(<asset> meshes, <worldbody> geoms)."""
+        assets, geoms = [], []
+        for k, (colour, (vs, fs)) in enumerate(sorted(self.parts.items())):
+            v = " ".join(f"{x:.4f}" for p in vs for x in p)
+            f = " ".join(str(i) for t in fs for i in t)
+            assets.append(f'<mesh name="decor{k}" vertex="{v}" face="{f}"/>')
+            geoms.append(f'<geom type="mesh" mesh="decor{k}" rgba="{colour}" {VIS}/>')
+        return "".join(assets), "".join(geoms)
+
+
+def tapes(b: Batch):
+    """The court's boundary tapes (6 cm, blue) and its service lines (D12), on the sand."""
+    L, W, S, t = court.HALF_L, court.HALF_W, court.SERVICE_LINE, 0.03
+    for x, y, sx, sy in ((0, W, L + t, t), (0, -W, L + t, t), (L, 0, t, W), (-L, 0, t, W), (S, 0, t, W),
+                         (-S, 0, t, W)):
+        b.box(TAPE, (x, y, 0.003), (sx, sy, 0.003))
+
+
+def net(b: Batch):
+    """The net: dark strands every MESH m, a white band at the top (7 cm) and at the bottom, side bands."""
+    H, top, bottom = court.NET_HALF, court.NET_TOP, court.NET_TOP - court.NET_DEPTH
+    for y in np.arange(-H, H + 1e-9, MESH):
+        b.box(NET, (0, y, (top + bottom) / 2), (0.002, 0.002, (top - bottom) / 2))
+    for z in np.arange(bottom, top + 1e-9, MESH):
+        b.box(NET, (0, 0, z), (0.002, H, 0.002))
+    b.box(WHITE, (0, 0, top - 0.035), (0.006, H, 0.035))
+    b.box(WHITE, (0, 0, bottom + 0.025), (0.006, H, 0.025))
+    for s in (-1, 1):
+        b.box(WHITE, (0, s * (H - 0.025), (top + bottom) / 2), (0.006, 0.025, (top - bottom) / 2))
+
+
+def antennae(b: Batch):
+    """Two antennae over the sidelines, red and white in 10 cm stripes."""
+    for s in (-1, 1):
+        for k, z in enumerate(np.arange(court.NET_TOP - court.NET_DEPTH, court.ANTENNA_TOP - 1e-9, 0.1)):
+            b.rod(RED if k % 2 == 0 else WHITE, (0, s * court.ANTENNA_Y, z),
+                  (0, s * court.ANTENNA_Y, min(court.ANTENNA_TOP, z + 0.1)), 0.01)
+
+
+def posts(b: Batch):
+    """The posts 0.5 m beyond the net's ends: padded (dark blue) to 0.2 m below the net's top, steel above."""
+    y, pad, top = court.NET_HALF + 0.5, court.NET_TOP - 0.2, court.NET_TOP + 0.2
+    for s in (-1, 1):
+        b.rod(PAD, (0, s * y, 0), (0, s * y, pad), 0.09, 12)
+        b.rod(STEEL, (0, s * y, pad), (0, s * y, top), 0.04)
+
+
+def referee_stand(b: Batch):
+    """The first referee's stand beside the far post: four legs, a platform with a back."""
+    y0, h = court.NET_HALF + 1.1, 1.3
+    for dx in (-0.3, 0.3):
+        for dy in (-0.3, 0.3):
+            b.rod(STEEL, (dx, y0 + dy, 0), (dx, y0 + dy, h), 0.02, 6)
+    b.box(PAD, (0, y0, h), (0.36, 0.36, 0.03))
+    b.box(WHITE, (0, y0 + 0.33, h + 0.35), (0.36, 0.02, 0.32))
+
+
+def boards(b: Batch) -> str:
+    """Advertising boards round the court: navy boxes (batched), their faces towards the court printed (one textured
+    plane a side, scene/ads.png; xyaxes: the print's right and up as seen from the court)."""
+    h, out = BOARD_H / 2, []
+    for x, y, sx, sy, right, mat in ((0, BOARD_Y, 7.0, 0.04, "1 0 0", "ads_side"), (0, -BOARD_Y, 7.0, 0.04, "-1 0 0", "ads_side"),
+                                     (BOARD_X, 0, 0.04, BOARD_Y - 0.2, "0 -1 0", "ads_end"),
+                                     (-BOARD_X, 0, 0.04, BOARD_Y - 0.2, "0 1 0", "ads_end")):
+        b.box(PAD, (x, y, h), (sx, sy, h))
+        n = (-np.sign(x) * (sx + 0.002), -np.sign(y) * (sy + 0.002))
+        out.append(f'<geom type="plane" pos="{x + n[0]:.3f} {y + n[1]:.3f} {h}" size="{max(sx, sy)} {h} 1" '
+                   f'xyaxes="{right} 0 0 1" material="{mat}" {VIS}/>')
+    return "".join(out)
+
+
+def crowd(b: Batch, g, spots, top, along_y: bool):
+    """Spectators sitting at `spots` on a step `top` high: a shirt, a head, some a cap; facing the court."""
+    for x, y in spots:
+        if g.random() < 0.85:
+            shirt = (0.1, 0.16, 0.24) if along_y else (0.16, 0.1, 0.24)
+            b.box(g.choice(SHIRTS), (x, y, top + 0.24), shirt)
+            b.box(g.choice(SKINS), (x, y, top + 0.6), (0.08, 0.08, 0.1))
+            if g.random() < 0.3:
+                b.box(g.choice(CAPS), (x, y, top + 0.715), (0.09, 0.09, 0.02))
+
+
+def stands(b: Batch):
+    """Stands of four steps behind the far side and both ends, a spectator on most seats."""
+    g = random.Random(11)
+
+    def seats(lo, hi):
+        out, v = [], lo
+        while v < hi:
+            out.append(v)
+            v += 0.48 + g.random() * 0.1
+        return out
+    for k in range(4):
+        y, top = 6.4 + 0.7 * k, 0.5 * (k + 1)
+        b.box(SEAT, (0, y, top / 2), (7, 0.35, top / 2))
+        crowd(b, g, [(x, y) for x in seats(-6.7, 6.8)], top, False)
+    for s in (-1, 1):
+        for k in range(4):
+            x, top = s * (8.6 + 0.7 * k), 0.5 * (k + 1)
+            b.box(SEAT, (x, 0, top / 2), (0.35, 4.6, top / 2))
+            crowd(b, g, [(x, y) for y in seats(-4.3, 4.4)], top, True)
+
+
+def parasol(b: Batch, x, y):
+    """A team's parasol (red and white segments) over two chairs."""
+    top = np.array([x, y, 2.3])
+    b.rod(WHITE, (x, y, 0), top, 0.025, 6)
+    for k in range(8):
+        a0, a1 = 2 * math.pi * k / 8, 2 * math.pi * (k + 1) / 8
+        rim = [top + [1.1 * math.cos(a), 1.1 * math.sin(a), -0.35] for a in (a0, a1)]
+        b.add(RED if k % 2 else WHITE, [top + [0, 0, 0.12], *rim], ((0, 1, 2), (0, 2, 1)))
+    for dx in (-0.35, 0.35):
+        b.box(CHAIR, (x + dx, y, 0.42), (0.22, 0.2, 0.03))
+        b.box(CHAIR, (x + dx, y - 0.2, 0.7), (0.22, 0.02, 0.28))
+        for ex in (-0.18, 0.18):
+            b.rod(STEEL, (x + dx + ex, y + 0.15, 0), (x + dx + ex, y + 0.15, 0.42), 0.012, 4)
+            b.rod(STEEL, (x + dx + ex, y - 0.18, 0), (x + dx + ex, y - 0.18, 0.42), 0.012, 4)
+
+
+def sails(b: Batch):
+    """Small sailing boats out at sea: a white hull and a white sail."""
+    for x, y, sz in ((-70, 75, 1.0), (25, 95, 1.3), (90, 70, 0.8)):
+        b.box(SAIL, (x, y, 0.3 * sz), (2.0 * sz, 0.6 * sz, 0.3 * sz))
+        b.add(SAIL, [(x - 1.2 * sz, y, 0.6 * sz), (x + 1.4 * sz, y, 0.6 * sz), (x, y, 4.5 * sz)], ((0, 1, 2), (0, 2, 1)))
+
+
+def palm(b: Batch, x, y, lean):
+    """A palm tree: a leaning trunk of five segments, a crown of eight fronds."""
+    p = np.array([x, y, 0.0])
+    for k in range(5):
+        q = p + [lean * 0.25, 0.0, 1.0]
+        b.rod(BARK, p, q, 0.16 - 0.015 * k, 7)
+        p = q
+    for k in range(8):
+        a = 2 * math.pi * k / 8
+        b.leaf(LEAF, p + [1.1 * math.cos(a), 1.1 * math.sin(a), -0.3], 1.2, 0.28, a, 0.35)
+
+
+@functools.lru_cache(maxsize=1)
+def build():
+    """(<asset> body, <worldbody> body) of the venue."""
+    b = Batch()
+    for part in (tapes, net, antennae, posts, referee_stand, stands, sails):
+        part(b)
+    prints = boards(b)
+    for p in PALMS:
+        palm(b, *p)
+    for x, y in PARASOLS:
+        parasol(b, x, y)
+    meshes, geoms = b.xml()
+    assets = (f'<texture name="sand" type="2d" file="{os.path.join(TEX, "sand.png")}"/>'
+              f'<material name="sand" texture="sand" texrepeat="16 16" specular="0" shininess="0"/>'
+              f'<texture name="banner" type="2d" file="{os.path.join(TEX, "banner.png")}"/>'
+              f'<material name="banner" texture="banner" texrepeat="1 1" specular="0"/>'
+              f'<texture name="ads" type="2d" file="{os.path.join(TEX, "ads.png")}"/>'
+              f'<material name="ads_side" texture="ads" texrepeat="{14 / 6:.4f} 1" specular="0.1"/>'   # three panels
+              f'<material name="ads_end" texture="ads" texrepeat="{2 * (BOARD_Y - 0.2) / 6:.4f} 1" specular="0.1"/>'
+              f'{meshes}')                                      # to 6 m, a board high
+    clouds = "".join(f'<geom type="ellipsoid" pos="{x + dx} {y} {z + dz}" size="{r} {0.8 * r} {0.5 * r}" '
+                     f'rgba="1 1 1 0.8" {VIS}/>'                       # each a cluster of three puffs
+                     for x, y, z, r in ((-60, 160, 50, 9), (45, 180, 60, 12), (130, 150, 45, 8), (-150, 140, 55, 11))
+                     for dx, dz, r in ((-r, 0, 0.8 * r), (0, 0.3 * r, r), (r, 0, 0.7 * r)))
+    banner = (f'<geom type="box" pos="0 9.0 3.1" size="6 0.6 0.01" euler="1.5708 0 0" material="banner" {VIS}/>'
+              f'<geom type="box" pos="0 9.03 3.1" size="6.05 0.02 0.65" rgba="0.08 0.12 0.3 1" {VIS}/>')
+    sea = (f'<geom type="box" pos="0 31 0.012" size="200 1 0.01" rgba="0.93 0.95 0.96 1" {VIS}/>'     # the surf
+           f'<geom type="box" pos="0 47 0.01" size="200 15 0.01" rgba="0.12 0.45 0.62 1" {VIS}/>'
+           f'<geom type="box" pos="0 92 0.01" size="200 30 0.01" rgba="0.1 0.34 0.55 1" {VIS}/>')
+    body = (f'<geom name="ground" type="plane" size="40 40 0.1" material="sand" {VIS}/>' + geoms + prints + banner
+            + sea + clouds)
+    return assets, body
+
+
+def assets() -> str:
+    return build()[0]
+
+
+def xml() -> str:
+    """The venue (but the shadows), for the worldbody."""
+    return build()[1]
+
+
+def shadow_bodies() -> str:
+    """Soft shadow discs (mocap, placed each frame by the render state) under the robots and the ball."""
+    out = []
+    for n in SHADOWS:                                  # two discs: a soft rim and a darker core
+        r = 0.11 if n == "ball" else 0.32
+        out.append(f'<body name="shadow_{n}" mocap="true" pos="0 0 -5">'
+                   f'<geom type="cylinder" size="{r} 0.001" rgba="0.25 0.18 0.1 0.18" {VIS}/>'
+                   f'<geom type="cylinder" pos="0 0 0.0005" size="{0.7 * r:.3f} 0.001" rgba="0.25 0.18 0.1 0.22" {VIS}/></body>')
+    return "".join(out)
+
+
+def shadow_at(p, size_height: float = 0.0):
+    """Where the sun puts the shadow of a point p (on the sand, offset along the sun by the height)."""
+    k = max(0.0, p[2] - size_height) / -SUN[2]
+    return [p[0] + SUN[0] * k, p[1] + SUN[1] * k, 0.004]
+
+
+# ------------------------------------------------------------------------------------------------ textures
+def write_textures() -> None:
+    """scene/sand.png (tileable grain and wind ripples), scene/banner.png (the event's name over the stand) and
+    scene/ads.png (the boards' panels)."""
+    from PIL import Image, ImageDraw, ImageFont
+    os.makedirs(TEX, exist_ok=True)
+    g = np.random.default_rng(7)
+    n = 512
+
+    def noise(scale):                                  # tileable: white noise low-passed in the frequency domain
+        f = np.fft.fft2(g.normal(size=(n, n)))
+        k = np.hypot(*np.meshgrid(np.fft.fftfreq(n), np.fft.fftfreq(n)))
+        v = np.real(np.fft.ifft2(f * np.exp(-(k * scale) ** 2)))
+        return v / v.std()
+    yy, xx = np.mgrid[0:n, 0:n] / n
+    ripple = np.sin(2 * np.pi * (6 * xx + 2 * yy) + 1.5 * noise(20))
+    shade = 1 + 0.035 * noise(30) + 0.025 * noise(6) + 0.02 * ripple + 0.05 * (g.random((n, n)) - 0.5)
+    base = np.array([0.86, 0.77, 0.57])
+    Image.fromarray((np.clip(base * shade[..., None], 0, 1) * 255).astype(np.uint8)).save(os.path.join(TEX, "sand.png"))
+    img = Image.new("RGB", (1600, 160), (20, 31, 77))
+    d = ImageDraw.Draw(img)
+    text, size = "BEACH VOLLEYBALL", 92
+    while True:                                        # the largest font that fits with a margin
+        font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+        w = d.textlength(text, font=font)
+        if w < 1500:
+            break
+        size -= 2
+    d.text(((1600 - w) / 2, 80 - size * 0.6), text, font=font, fill=(240, 242, 248))
+    d.rectangle([0, 0, 1599, 9], fill=(38, 120, 200))
+    d.rectangle([0, 150, 1599, 159], fill=(38, 120, 200))
+    img.save(os.path.join(TEX, "banner.png"))
+    panels = (("BEACH VOLLEYBALL", (20, 31, 77), (240, 242, 248)), ("2 v 2", (235, 238, 242), (20, 31, 77)),
+              ("BEACH VOLLEYBALL", (16, 96, 104), (240, 242, 248)))
+    img = Image.new("RGB", (640 * len(panels), 256))
+    d = ImageDraw.Draw(img)
+    for k, (text, bg, fg) in enumerate(panels):
+        d.rectangle([640 * k, 0, 640 * k + 639, 255], fill=bg)
+        d.rectangle([640 * k, 0, 640 * k + 639, 15], fill=(38, 120, 200))
+        size = 96
+        while True:                                    # the largest font that fits the panel with a margin
+            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", size)
+            w = d.textlength(text, font=font)
+            if w < 560:
+                break
+            size -= 2
+        d.text((640 * k + (640 - w) / 2, 136 - size * 0.6), text, font=font, fill=fg)
+    img.save(os.path.join(TEX, "ads.png"))
+
+
+if __name__ == "__main__":
+    write_textures()
