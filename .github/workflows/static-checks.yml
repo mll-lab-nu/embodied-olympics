@@ -31,6 +31,7 @@ jobs:
           for t in tasks/*/; do python3 scripts/olympiad/test_program_play.py "$t"; done   # every task's copies
           python3 scripts/olympiad/test_sol_route.py
           python3 scripts/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
+          python3 tools/test_check.py                            # tools/check stage 5 reference check (official levels only)
           python3 scripts/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
           python3 players/metering/test_think_proxy.py
           for t in airhockey audience billiards delivery program quality racing soccer; do
