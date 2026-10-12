@@ -151,21 +151,21 @@ digest = "sha256:65af1b9538c175f04ead1c990f7f958307b66626a4116ef8e6d00d5064b3f93
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-standard"
-digest = "sha256:487e67d78a72a7ea13a26c1db474620b2c676d86d2cce9d73c5cba80b54c91cf"
+digest = "sha256:c012cbbfa0f76647802401eb54997bd3176984c71a9f9e737015e8264c3eaa27"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
-digest = "sha256:cffc1441ea6ef860052309431d507cb35ec8f63336dcfb5bd424fc56a5fe9a8f"
+digest = "sha256:3510919d0031b221f4af07f2b50d2caccfbcdb77ae1d384c70493ade67330fde"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-team-wallclock-program-standard"
-digest = "sha256:9475c0d45fb6524f48d90d3688c805d73af7dc6ba8a31e30b19f7c37be581452"
+digest = "sha256:56adb03d3df9c6bd71888de2b1abada48a7d347d79ba26f92f038500ffe27b38"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel_onboard-wallclock-program-standard"
-digest = "sha256:f27da7b4dabf89ae13b606dd3879147c88e37597aca39fd8651a343687ca5372"
+digest = "sha256:6b2d33f2725932c0628956cb4e0720556c435022941ceabf13eac8b2d2c3b505"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match_onboard-wallclock-program-standard"
-digest = "sha256:519b0bf1e5e9f9dd7d0c68513a3b4b3500825ced39384487eb1823e0a162c8f2"
+digest = "sha256:dbc390d35b504f016471357d3560b8b174dc56b1433988543e21ef3a83b92425"
 
