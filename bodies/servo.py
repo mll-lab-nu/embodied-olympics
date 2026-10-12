@@ -162,9 +162,9 @@ class SetpointGenerator:
     position, which assumes the deceleration is there at once, overshoots and rings wherever the jerk needs long to
     build the acceleration: an SDK's slow jerk (the R1 Pro's arm: 4.5 rad/s^2 at 4.5 rad/s^3) and equally the
     Franka's when its jerk is capped by the torque rate at the pose (limits.jerk_caps(): a few hundred rad/s^3 on
-    the shoulder), which is why limits.JerkLimiter uses this law too since 2026-10-11 (since 2026-10-12 with the
-    coast distance relative to the reference's velocity, qd - rd; here still qd). The velocity bound runs one step
-    of acceleration and jerk below the limit (the discrete steps' overshoot). Without declared acceleration /
+    the shoulder), which is why limits.JerkLimiter uses this law too since 2026-10-11 (since 2026-10-12 both take
+    the coast distance relative to the reference's velocity, qd - rd). The velocity bound runs one step of
+    acceleration and jerk below the limit (the discrete steps' overshoot). Without declared acceleration /
     jerk (Unitree: none published) it is a velocity limiter with a 17 ms lag. Deterministic (float64 numpy)."""
 
     KP, KV, BRAKE = AL.JerkLimiter.KP, AL.JerkLimiter.KV, AL.JerkLimiter.BRAKE
@@ -191,9 +191,11 @@ class SetpointGenerator:
         rd = np.zeros_like(r) if rd is None else np.asarray(rd, float)
         e = r - self.q
         # the position loop sees the error left once the present acceleration has ramped to zero at the jerk limit
-        # (the distance it still covers): with a slow jerk that distance is what makes a plain sqrt law overshoot
+        # (the distance it still covers, relative to the reference moving at rd): with a slow jerk that distance is
+        # what makes a plain sqrt law overshoot; taken with qd alone a moving reference looked overshot and the
+        # setpoint braked early (limits.JerkLimiter, 2026-10-12)
         t = np.abs(self.qdd) / J
-        e = e - (self.qd * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t ** 3 / 6.0)
+        e = e - ((self.qd - rd) * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t ** 3 / 6.0)
         v_pos = np.sign(e) * np.minimum(self.KP * np.abs(e), brake_speed(np.abs(e), self.BRAKE * A, J))
         v_cmd = np.clip(rd + v_pos, -V, V)
         a_cmd = np.clip(AL._sqrt_ctrl(v_cmd - self.qd, self.KV, J), -A, A)
@@ -284,13 +286,13 @@ class PlanarBase:
         dt = self.dt
         Vg = V - J * dt * dt - A * dt                # one step of jerk and of acceleration (discrete overshoot)
         if norm:                                   # the error left once the acceleration has ramped to zero
-            na = float(np.linalg.norm(a))
+            na = float(np.linalg.norm(a))          # (relative to the reference moving at rd)
             if na > 0.0:
                 t = na / J
-                e = e - (v * t + 0.5 * a * t * t - a / na * J * t ** 3 / 6.0)
+                e = e - ((v - rd) * t + 0.5 * a * t * t - a / na * J * t ** 3 / 6.0)
         else:
             t = np.abs(a) / J
-            e = e - (v * t + 0.5 * a * t * t - np.sign(a) * J * t ** 3 / 6.0)
+            e = e - ((v - rd) * t + 0.5 * a * t * t - np.sign(a) * J * t ** 3 / 6.0)
         if norm:
             n_e = float(np.linalg.norm(e))
             sp = min(self.KP * n_e, float(brake_speed(n_e, self.BRAKE * A, J)))
