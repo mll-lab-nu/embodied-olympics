@@ -149,3 +149,23 @@ digest = "sha256:d525888c9c485ee95a99dea40ae75035da7501c5ede98478afc896da42809e6
 name = "robot-coding-bench/bowling-program-standard"
 digest = "sha256:969481a5e96f29820e51a75619a964d5d5a7fc934221afc8fb00823e00475486"
 
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-duel-program-lowlevel-standard"
+digest = "sha256:fcc5f39864bf94ad2525bf19d0b6c7e51b6d91dbe7f3257220a761a0bd5d0b67"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-duel-program-standard"
+digest = "sha256:92c5c58dbcbf7baf3173826d246130a7c3c21dc6c4a100415d0314e98aa4c3b0"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-single-program-lowlevel-standard"
+digest = "sha256:df0eeba425848cbc564009648e0a0f760c4744e2f4a64161d1fadcb3a28b4245"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-single-program-standard"
+digest = "sha256:59877ce9e017785bd96c41af8fe32eb54c01602f70089b6f7be73353af7d3937"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-team-program-standard"
+digest = "sha256:d63ac71135f06d2da69e4ce44988562f5e02f7c0ecf7c83a359db675494a44d8"
+
