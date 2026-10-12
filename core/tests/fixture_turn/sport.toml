@@ -15,3 +15,10 @@ fields = ["unit", "pos"]
 seats = ["A1", "A2", "B1", "B2"]
 sides = { A1 = "A", A2 = "A", B1 = "B", B2 = "B" }
 first = ["A", "B"]
+
+[score]                               # core 0.2.14: the continuous score (core/score.py), checked through the turn tests
+name = "score_share"
+text = "the side's share of all points scored"
+from = "share"
+forfeit = 0.0
+range = [0, 1]

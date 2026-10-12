@@ -13,3 +13,6 @@ build/
 
 # presentation-scene model files (renderers/presentation/assets.py fetch)
 /.cache/
+
+# hidden official seed sets (tools/seeds.py): private, never committed
+*.hidden_seeds.json

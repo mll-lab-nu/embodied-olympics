@@ -182,6 +182,9 @@ class MatchBase:
     def final_fields(self) -> dict:                           # sport fields for final.json
         return {}
 
+    def continuous_score(self):                               # sport.toml [score] from = "hook": {side: number},
+        return None                                           # larger is better (core/score.py, core 0.2.14)
+
     def broadcast_frame(self):                                # spectator frame (never read back)
         return None
 

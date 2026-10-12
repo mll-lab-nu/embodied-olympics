@@ -15,7 +15,7 @@ says which). What this module enforces, per layer:
               the row before, and (given the row before that) within the acceleration limits; walking commands
               clipped to the real joystick range and rate-limited (`WalkCommand`)
   setpoint    every 1 ms physics step the reference (the 10 ms targets, interpolated) passes a jerk-limited setpoint
-              generator (`SetpointGenerator`, limits.JerkLimiter's cascade with a braking law that holds for any ratio
+              generator (`SetpointGenerator`, limits.JerkLimiter's cascade and braking law, which holds for any ratio
               of acceleration to jerk, for joints and joint-like coordinates; `PlanarBase` for a planar base,
               per axis in the robot's own frame like the vendors' chassis SDKs, or on the norm): the setpoint never
               exceeds the velocity, acceleration and jerk limits that body.toml declares
@@ -149,28 +149,23 @@ def unitree_envelope(decl: dict, joint_keys: list):
 
 
 # ------------------------------------------------------------------------------------------------ setpoints
-def brake_speed(dist, A, J):
-    """The largest speed from which a jerk-limited stop (acceleration from 0, at most A, jerk J) ends within dist:
-    the inverse of d(v) = v sqrt(v / J) (v <= A^2 / J) or v^2 / (2 A) + v A / (2 J). Elementwise."""
-    dist = np.maximum(np.asarray(dist, float), 0.0)
-    A, J = np.asarray(A, float), np.asarray(J, float)
-    small = dist <= A ** 3 / J ** 2
-    v_small = np.cbrt(dist * dist * J)
-    v_big = 0.5 * (-A * A / J + np.sqrt(A ** 4 / J ** 2 + 8.0 * A * dist))
-    return np.where(small, v_small, v_big)
+brake_speed = AL.brake_speed     # the jerk-limited stopping speed (bodies/limits.py; the same law, one copy)
 
 
 class SetpointGenerator:
     """The library's setpoint generator at the physics rate: per coordinate a third-order state (q, qd, qdd) that
     follows a reference (position r, velocity rd) and never exceeds |qd| <= vel, |qdd| <= acc, |dqdd/dt| <= jerk.
 
-    limits.JerkLimiter's cascade (velocity loop: the sqrt law at the jerk limit; the velocity guard; the jerk clipped;
-    the reference velocity as feed-forward), with a position loop that brakes within both the acceleration and the jerk
-    limit (brake_speed): limits.JerkLimiter's sqrt law assumes the deceleration is there at once, right for the Franka
-    (full acceleration in 2 ms) and wrong for an SDK whose jerk needs a second to build it (the R1 Pro's arm: 4.5
-    rad/s^2 at 4.5 rad/s^3), where it overshoots and rings. The velocity bound runs one step of acceleration and jerk
-    below the limit (the discrete steps' overshoot). Without declared acceleration / jerk (Unitree: none published)
-    it is a velocity limiter with a 17 ms lag. Deterministic (float64 numpy)."""
+    limits.JerkLimiter's law (velocity loop: the sqrt law at the jerk limit; the velocity guard; the jerk clipped;
+    the reference velocity as feed-forward; a position loop that brakes within both the acceleration and the jerk
+    limit, brake_speed), with the body's own jerk limit at every step (no per-step jerk_cap). A plain sqrt law on the
+    position, which assumes the deceleration is there at once, overshoots and rings wherever the jerk needs long to
+    build the acceleration: an SDK's slow jerk (the R1 Pro's arm: 4.5 rad/s^2 at 4.5 rad/s^3) and equally the
+    Franka's when its jerk is capped by the torque rate at the pose (limits.jerk_caps(): a few hundred rad/s^3 on
+    the shoulder), which is why limits.JerkLimiter uses this law too since 2026-10-11 (since 2026-10-12 with the
+    coast distance relative to the reference's velocity, qd - rd; here still qd). The velocity bound runs one step
+    of acceleration and jerk below the limit (the discrete steps' overshoot). Without declared acceleration /
+    jerk (Unitree: none published) it is a velocity limiter with a 17 ms lag. Deterministic (float64 numpy)."""
 
     KP, KV, BRAKE = AL.JerkLimiter.KP, AL.JerkLimiter.KV, AL.JerkLimiter.BRAKE
 
