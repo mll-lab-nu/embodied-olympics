@@ -533,6 +533,24 @@ def test_exploit_onboard_mode_gives_no_global_pose():
     assert k % P.ONBOARD_PERIOD == 0
 
 
+def test_onboard_scripted_team_commands_true_poses():
+    """The onboard mode puts the AGENT's move targets into each robot's odometry frame; the scripted team reads the
+    truth, so its targets are true team-frame poses: an odometry error of a scripted robot does not carry into where
+    it goes (before this fix the scripted levels drifted with their unread odometry: 0.3-1 m after collisions)."""
+    m, layer = build("match_onboard")
+    w = m.w
+    assert w.truth_frame_teams == {"yellow"}
+    m.opp = None  # this test commands the scripted team's robot itself
+    steps(m, 30)
+    rid = ("yellow", 2)
+    w.odo[rid].pose[0] += 0.3
+    m.execute("yellow", {"type": "move", "entity": "2", "x": -1.0, "y": 1.0, "theta": 0.0})
+    steps(m, 300)
+    p1, _ = w.robot_pose(rid)
+    s = w.sign("yellow")
+    assert abs(p1[0] - s * -1.0) < 0.03 and abs(p1[1] - s * 1.0) < 0.03, p1
+
+
 def test_overhead_formats_unchanged_by_the_onboard_mode():
     """The onboard machinery runs only in the *_onboard formats: the overhead formats draw no odometry random numbers
     and keep their vision frame (the goldens replay unchanged)."""

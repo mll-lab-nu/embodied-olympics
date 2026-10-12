@@ -272,6 +272,9 @@ class World:
         # the poses the robot handlers told it (start of each half, every move by the referee); none otherwise
         self.onboard = bool(onboard)
         self.odo, self.odo_vb, self.told = {}, {}, {}
+        # teams whose move targets are true team-frame poses even in the onboard mode: a scripted team reads the
+        # truth (World.truth_view) and has no odometry frame of its own (set by the plugin / the screening harness)
+        self.truth_frame_teams: set = set()
         if self.onboard:
             from .odometry import Odometry
 
@@ -421,7 +424,8 @@ class World:
         if skill == "move":
             x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta") or 0.0))
             rot = 0.0
-            if self.onboard:  # the target is in the robot's odometry frame (its own estimate of the field)
+            odom_frame = self.onboard and rid[0] not in self.truth_frame_teams
+            if odom_frame:  # the target is in the robot's odometry frame (its own estimate of the field)
                 x, y, yaw2 = self.odom_to_world(rid, x, y, yaw)
                 rot, yaw = yaw2 - yaw, yaw2
             lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
@@ -434,7 +438,7 @@ class World:
             res["status"] = "clipped" if (cx, cy) != (x, y) else (r or {}).get("status", "ok")
             if isinstance(r, dict) and "eta" in r:
                 res["eta"] = r["eta"]
-            if self.onboard:  # the target as commanded (odometry frame): the true one would tell the odometry error
+            if odom_frame:  # the target as commanded (odometry frame): the true one would tell the odometry error
                 res["target"] = [
                     round(float(a["x"]), 4),
                     round(float(a["y"]), 4),

@@ -222,6 +222,8 @@ class SSLMatch(MatchBase):
         )
         self.dt = W.CONTROL_DT
         self.opp = scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow")) if self.single else None
+        if self.opp is not None:  # the scripted team commands true poses (it reads the truth), never odometry ones
+            self.w.truth_frame_teams.add("yellow")
         self.opp_refused = 0
         self.stopped = None  # the unit end now under review
         self.stops: list = []
