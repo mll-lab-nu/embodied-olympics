@@ -396,9 +396,14 @@ def scripted(d: dict, fmt: str) -> bool:
 
 
 def opponent_levels(d: dict, fmt: str) -> list:
-    """The format's opponent levels ([formats.<f>] levels, else [official] levels), lowest first; [None] = the
-    sport's default opponent only."""
-    lv = d["formats"][fmt].get("levels") or (d.get("official") or {}).get("levels") or [None]
+    """The format's official opponent levels ([formats.<f>] levels, else [official] levels; only those in [official]
+    levels when the sport declares them), lowest first; [None] = the sport's default opponent only. A format level
+    outside [official] levels is a warm-up level (soccer L1): listed and playable, but outside every official check
+    (not calibrated, no camera evidence required; as scripts/olympiad/plan.py levels_of)."""
+    off = (d.get("official") or {}).get("levels")
+    lv = d["formats"][fmt].get("levels") or off or [None]
+    if off and None not in lv:
+        lv = [x for x in lv if x in off] or [None]
     return sorted(lv) if None not in lv else [None]
 
 
