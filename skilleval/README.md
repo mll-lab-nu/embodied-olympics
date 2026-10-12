@@ -29,6 +29,7 @@ sandbox and post-match evaluator.*
 | `cases.py` | API 测试的请求：按 id 的哈希分成隐藏集和公开练习集；练习集只给请求本身 | 运动生成案例；`declare.py` 检查 |
 | `host.py` / `sandbox.py` | 在单独进程里运行选手的技能：`python -I`、清空的环境变量、自己的目录、资源和时间限制；容器里以 root 启动时降成 `nobody` | 评测器 |
 | `layer.py` | `SkillLayer`：高层动作由某个技能实现来降成底层命令（比赛测试：固定参考策略 + 选手的实现；回合制项目直接可用） | 运动的评测钩子 |
+| `inloop.py` | 技能在环（底层，docs/construction_zh.md「技能在环」）：比赛中选手程序发技能调用（如 `hit`），平台在沙箱里运行选手自己的技能文件，把调用降成底层命令；`step()` 每 `step_every` 个控制步经核心的 `tick` 钩子运行（core 0.2.14：命令照常记录，比赛可不带技能重放）；球在场上时不接受绕过技能的底层命令（由运动的 `raw_allowed` 决定，否则 409）；技能在私有副本上运行，每分开始时文件变了才重载；每次调用记下文件 sha256、墙钟时间和结果 | 运动的动作层（底层的在环开关） |
 | `evaluate.py` | 赛后评测器（在评测容器里运行）：API 测试、比赛测试、确定性检查、合同检查、隔离探针 | `tools/skill_eval.py` |
 | `runtest.py` | 在运动镜像里运行指定的测试函数（`[modes] b9_test`） | `tools/check` 第 6 步 |
 | `probe/probe.py` | 隔离探针：试着读模拟器和隐藏请求、写文件、连网，什么都不应该成功 | `tools/check` 第 6 步 |
