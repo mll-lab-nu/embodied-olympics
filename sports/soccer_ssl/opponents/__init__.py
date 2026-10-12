@@ -60,7 +60,8 @@ class Scripted(BP.Reference):
         P.update(over)
         self.level, self.P = int(level), P
         super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3,
-                         lookahead=0.0)
+                         lookahead=0.0, shoot_range=float(P.get("shoot_range", 0.0)),
+                         shoot_margin=float(P.get("shoot_margin", 0.0)))
         self.delay = float(P["delay"])
         self.hist = deque()
         self.kick_lead = 0.02  # its commands take effect at the next control step
