@@ -41,6 +41,9 @@ VARIANTS = {
     "shootonly": dict(team="shootonly"),
     "random": dict(team="random"),
     "idle": dict(team="idle"),
+    "ref_shoot1": dict(team="reference", opts=dict(shoot_range=5.5, shoot_margin=-0.15)),   # calibration probes
+    "ref_shoot2": dict(team="reference", opts=dict(shoot_range=6.5, shoot_margin=-0.4)),
+    "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4)),
     "a1_weak": dict(team="reference", opts=dict(ball_noise=0.01)),
     "a1_strong": dict(team="reference", opts=dict(ball_noise=0.05)),
     "a2_weak": dict(team="reference", opts=dict(roll_dec=0.675)),

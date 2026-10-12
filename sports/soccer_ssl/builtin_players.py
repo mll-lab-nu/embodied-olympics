@@ -1035,7 +1035,8 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, **kw):
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=0.0, shoot_margin=0.0,
+                 **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
         self.role_period = role_period
@@ -1047,6 +1048,9 @@ class Reference(TeamBase):
         self.chip_passes = False
         self.lag, self.lag_buf = float(lag), deque()
         self.lookahead = float(lookahead)
+        # an extra shooting rule: shoot from within shoot_range m whenever the best goal point's margin exceeds
+        # shoot_margin (s; negative = the keeper could just reach it). 0 = off.
+        self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
         self.getter = None
         self.pass_ = None
         self.plan = None              # the carrier's committed action: dict(num, kind, target, speed, mode, t)
@@ -1331,7 +1335,8 @@ class Reference(TeamBase):
         here = self.spot_value(b, exclude_carrier=True)
         press = min((dist(o.p, b) for o in v.opp.values() if o.on), default=9.0)
         dg = dist(b, OPP_GOAL)
-        if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)):
+        if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)
+                                 or (dg < self.shoot_range and shot["margin"] > self.shoot_margin)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
         best = risky = None
