@@ -10,16 +10,19 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
 
   L1  warm-up    sees the world 0.4 s late, robots at most 1.5 m/s; keeper + four field robots that all chase the
                  ball; with the ball: shoots from the attacking half, else kicks it towards the goal. No passes.
-  L2  official   0.2 s late, 2.5 m/s; zone defence with a double press: the robot nearest the ball presses it and a
-                 second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball), two zone
-                 players hold the left and right lanes in front of the area and cut out passes that come near them
-                 (within 1.4 m of their zone). With the ball: shoots when open, passes when pressed (an open lane),
-                 carries otherwise. Off the ball: three fixed spots relative to the ball.
-  L3  official   0.1 s late, 3.0 m/s; man-to-man: the nearest robot presses the ball, the other three mark the three
-                 most advanced attackers, each standing 0.4 m from its man on the ball side (HABIT: markers follow
-                 their man anywhere and stand ball-side, so runs that drag them open lanes and the space behind them;
-                 nobody covers the attacker left unmarked), any robot that can reach a moving ball first goes for
-                 it. With the ball: the reference's decisions (shots, passes with open lanes, chips, support spots).
+  L2  official   0.2 s late, 2.5 m/s; man-to-man with a double press: the robot nearest the ball presses it and
+                 a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
+                 attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
+                 one stays forward as the outlet. With the ball: the reference's decisions (no chips).
+  L3  official   0.1 s late, 3.0 m/s; man-to-man: the nearest robot presses the ball, a blocker on the ball's line to
+                 the goal when it is within 4.5 m, the others mark the most advanced attackers tightly (0.4 m, ball
+                 side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
+                 lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
+                 goes for it. With the ball: the reference's decisions with chips.
+  Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
+  two outlets wait deep on the wings, and whoever wins the ball passes to them at once (the counter-attack habit
+  that punishes an attack committing everybody to the ball). The ball is seen `delay` late but carried forward
+  over that latency with the rolling model (a kick or deflection is seen late; a rolling ball where it is).
 """
 from __future__ import annotations
 
@@ -36,9 +39,11 @@ import builtin_players as BP  # noqa: E402
 
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
-    2: dict(delay=0.15, vmax=2.5, scheme="zone_press", passing=True),
-    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True),
+    2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6),
+    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4),
 }
+# (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
+# comparison: it lost the L2-L3 ordering, review-notes/screening/soccer_ssl_players_zh.md 2.3)
 OFFICIAL = (2, 3)
 WARMUP = (1,)
 
@@ -171,8 +176,10 @@ class Scripted(BP.Reference):
             # a blocker on the ball's line to the goal when the ball is within 4.5 m of it; all but one of the others
             # mark; the last one is the outlet
             spots = []
-            if BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
-                ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+            ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+            if self.P.get("double_press") and len(rest) >= 2:  # L2's habit: always two on the ball
+                spots.append(BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35)))
+            elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
             n_mark = max(0, len(rest) - 1 - len(spots))
             if self.swarm():  # nobody to mark away from the ball: a second outlet on the other wing instead
@@ -183,7 +190,8 @@ class Scripted(BP.Reference):
                            key=lambda r: r.p[0])[:n_mark]  # the most advanced attackers (lowest x here)
             for r in marks:
                 mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
-                spots.append(BP.push_out_of_own_da((r.p[0] + mx * 0.4, r.p[1] + my * 0.4)))
+                md = float(self.P.get("mark_d", 0.4))
+                spots.append(BP.push_out_of_own_da((r.p[0] + mx * md, r.p[1] + my * md)))
             if len(rest) > len(spots):
                 spots.append(self.outlet())
             while len(spots) < len(rest):
