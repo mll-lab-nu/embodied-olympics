@@ -275,6 +275,10 @@ seeds = [1, 2, 3]
 levels = [2, 3]
 first_any = true
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "6e63246fb758a6dc02f3fd0be97973231534fc2e35cc43623b1ed6bc76547a95"
+counts = { "duel" = 20, "duel_onboard" = 20, "match/L2" = 20, "match/L3" = 20, "match_onboard/L2" = 20, "match_onboard/L3" = 20, "team" = 20 }
+
 [check]                               # an in-process match: about 4 CPU minutes of world and 14000 observations per seat
 stage_timeout_s = 172800
 live_player_timeout_s = 21600
@@ -313,9 +317,11 @@ agent_timeout_s = 14400
 every = 5
 camera = { name = "broadcast", pos = [0.0, -7.0, 6.5], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
 
-[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none (proposal §6.1; confirmed in step ④)
-a1 = 1                                # overhead images: colour patterns, ids, headings, a chipped ball's height
-a2 = 2                                # sliding and rolling ball, chip bounces, rebounds off robots and walls
+[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none (proposal §6.1; step ④: A1 up, A2 down)
+a1 = 2                                # overhead images: colour patterns, ids, headings, a chipped ball's height;
+                                      # primary since step 4: ball-position noise costs 1.3-5 goals (1 cm) and 6-12 goals (5 cm) a match
+a2 = 1                                # sliding and rolling ball, chip bounces, rebounds off robots and walls;
+                                      # secondary since step 4: both A2 ablations within the noise at L2 and L3 (decided 10-12)
 a3 = 0                                # the platform executes the skills
 a4 = 2                                # 6.5 m/s ball, 40 ms vision latency, real time
 b1 = 1                                # 1 m dribbling, 6.5 m/s, defense areas, chip goals invalid, crashing, stop rules
