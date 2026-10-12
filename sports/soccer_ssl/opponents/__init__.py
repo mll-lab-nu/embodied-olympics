@@ -14,11 +14,11 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips).
-  L3  official   0.1 s late, 3.0 m/s; man-to-man: the nearest robot presses the ball, a blocker on the ball's line to
+  L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball, a blocker on the ball's line to
                  the goal when it is within 4.5 m, the others mark the most advanced attackers tightly (0.4 m, ball
                  side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
                  lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
-                 goes for it. With the ball: the reference's decisions with chips.
+                 goes for it. With the ball: the reference's decisions (chips only as clearances).
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
   outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
   wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
@@ -41,7 +41,7 @@ import builtin_players as BP  # noqa: E402
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
     2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6),
-    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
+    3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
             swarm_screen=True),
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
