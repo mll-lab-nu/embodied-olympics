@@ -989,13 +989,15 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, **kw):
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
         self.role_period = role_period
         self.ball_noise = ball_noise
         self.chip = chip
         self.redirects = redirects
+        self.lag, self.lag_buf = float(lag), deque()
+        self.lookahead = float(lookahead)
         self.getter = None
         self.pass_ = None
         self.plan = None              # the carrier's committed action: dict(num, kind, target, speed, mode, t)
@@ -1010,8 +1012,22 @@ class Reference(TeamBase):
 
     # ------------------------------------------------------------------------------------------------ perception
     def update(self, view):
+        if self.lag > 0:
+            # A4 impairment: act on the world as it was `lag` seconds before this observation (all of it, own
+            # robots included), with no compensation
+            self.lag_buf.append(view)
+            while len(self.lag_buf) > 1 and view.t - self.lag_buf[1].t >= self.lag - 1e-6:
+                self.lag_buf.popleft()
+            old = self.lag_buf[0]
+            view = replace(old, ref=view.ref)
         if self.ball_noise > 0:
             view = self._noisy(view)
+        if self.lookahead > 0 and math.hypot(*view.ball_v) > 0.3 and \
+                not any(r.on and dist(r.p, view.ball) < 0.2 for r in view.own.values()):
+            # A4: the command acts ~`lookahead` s after the picture was taken: carry a rolling ball forward
+            P = BallPath(view.ball, view.ball_v)
+            sp = P.v_at(self.lookahead)
+            view = replace(view, ball=P.at(self.lookahead), ball_v=(P.d[0] * sp, P.d[1] * sp))
         return super().update(view)
 
     def _noisy(self, view):
