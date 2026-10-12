@@ -29,6 +29,7 @@ from .frames import TEAMS, attack_sign, other
 HALF_S = 300.0  # §4.4.1: two halves of 300 s of playing time
 STOP_SPEED = 1.5  # §5.1.1, §8.4.3.2
 STOP_BALL_DIST = 0.5  # §5.1.1: >= 0.5 m from the ball (robot's nearest side, §2.1.3)
+DA_TOLERANCE = 0.015  # TIGERs AutoReferee AttackerToDefenseAreaDistanceDetector INACCURACY_TOLERANCE (15 mm)
 NONSTOP_COOLDOWN_S = 2.0  # TIGERs AutoReferee detectors' cool-down per robot (see Referee.nonstop)
 GRACE_S = 2.0  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigger interval
 DA_KEEPOUT = 0.2  # §8.4.1.1: 0.2 m from the opponent defense area in stop / free kick
@@ -142,6 +143,7 @@ class Referee:
         self.robots: dict = {}
         self._touching: set = set()
         self.da_fouls_in_stop = {t: 0 for t in TEAMS}
+        self.da_last = {}
         self.actions: list = []
 
     # ------------------------------------------------------------------------------------------------ helpers
@@ -654,26 +656,47 @@ class Referee:
                 self._begin_running()
 
     def _too_close_to_da(self):
-        """§8.4.1.1: in stop and before a free kick is taken, robots keep 0.2 m from the opponent defense area (2 s
-        grace, restarted after a foul of the same team)."""
+        """§8.4.1.1: in stop and before a free kick is taken, robots keep 0.2 m from the opponent defense area. Judged
+        as the TIGERs AutoReferee does (commit c6254631, AttackerToDefenseAreaDistanceDetector.java): a 2 s grace from
+        the start of the stop or free kick; the robot's centre closer than 0.2 m + its radius - 15 mm (the detector's
+        INACCURACY_TOLERANCE) to the area (rounded corners); not while a defender touching it pushes it towards the area;
+        the same robot again only after 2 s."""
         if self.state not in ("STOP", "FREE_KICK"):
             return
         for team in TEAMS:
             if self.t - self.da_grace_t0[team] <= GRACE_S:
                 continue
             for rid, r in self._robots_on(team):
-                if F.dist_to_rect(r[0], r[1], self.opp_da(team)) < DA_KEEPOUT + F.ROBOT_R:
-                    self.da_grace_t0[team] = self.t
-                    self.stopping_foul(
-                        "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA", team, rid, (float(self.ball[0]), float(self.ball[1]))
-                    )
-                    # the game controller halts the game after a team's second such foul for the robot handlers to
-                    # step in (change_gameevent.go: "Halt the game after the second attacker too close to defense
-                    # area foul by the same team"); here the referee moves the robot out of the zone (S1)
-                    self.da_fouls_in_stop[team] = self.da_fouls_in_stop.get(team, 0) + 1
-                    if self.da_fouls_in_stop[team] >= 2:
-                        self._move_out_of_da_zone(team, rid, r)
-                    break
+                if F.dist_to_rect(r[0], r[1], self.opp_da(team)) >= DA_KEEPOUT + F.ROBOT_R - DA_TOLERANCE:
+                    continue
+                if self.t - self.da_last.get(rid, -1e9) <= GRACE_S or self._pushed_towards_da(team, r):
+                    continue
+                self.da_last[rid] = self.t
+                self.stopping_foul(
+                    "ATTACKER_TOO_CLOSE_TO_DEFENSE_AREA", team, rid, (float(self.ball[0]), float(self.ball[1]))
+                )
+                # the game controller halts the game after a team's second such foul for the robot handlers to
+                # step in (change_gameevent.go: "Halt the game after the second attacker too close to defense
+                # area foul by the same team"); here the referee moves the robot out of the zone (S1)
+                self.da_fouls_in_stop[team] = self.da_fouls_in_stop.get(team, 0) + 1
+                if self.da_fouls_in_stop[team] >= 2:
+                    self._move_out_of_da_zone(team, rid, r)
+                break
+
+    def _pushed_towards_da(self, team, r) -> bool:
+        """a defender touching the robot (centres within two radii) with the line from it through the robot heading
+        into the defense area (TIGERs AutoReferee notBeingPushed)."""
+        da = self.opp_da(team)
+        for _, q in self._robots_on(other(team)):
+            dx, dy = r[0] - q[0], r[1] - q[1]
+            d = math.hypot(dx, dy)
+            if d > 2 * F.ROBOT_R or d < 1e-9:
+                continue
+            for k in range(1, 41):  # march along the half line from the defender through the robot, up to 2 m
+                px, py = q[0] + dx / d * 0.05 * k, q[1] + dy / d * 0.05 * k
+                if F.point_in_rect(px, py, da):
+                    return True
+        return False
 
     def _move_out_of_da_zone(self, team, rid, r):
         """the robot handler takes a robot that stays too close to the opponent defense area out of the zone: in front
