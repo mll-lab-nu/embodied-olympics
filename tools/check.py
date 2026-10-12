@@ -277,14 +277,23 @@ def contract(sport: str, R: Report):
     return R.ok()
 
 
+def body_registry(init_py: Path, names=("BODIES", "PLANAR")) -> tuple:
+    """The robots a sport may name in [body]: bodies/__init__.py BODIES (robots with a model, rig and servo) plus PLANAR
+    (planar-base robots with their own interface, e.g. a wheeled soccer robot; absent = none). Read without importing."""
+    tree = ast.parse(init_py.read_text())
+    reg = ()
+    for want in names:
+        reg += next((tuple(ast.literal_eval(n.value)) for n in tree.body if isinstance(n, ast.Assign)
+                     and any(getattr(t, "id", "") == want for t in n.targets)), ())
+    return reg
+
+
 def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
-    """sport.toml [body] against bodies/: name in the library (bodies/__init__.py BODIES), hand / other_hand in
-    bodies/hands/hands.toml, controllers in bodies/control/, and a robot whose body.toml says status = "test-use" only
-    in sports with publish = false."""
+    """sport.toml [body] against bodies/: name in the library (bodies/__init__.py BODIES or PLANAR), hand / other_hand
+    in bodies/hands/hands.toml, controllers in bodies/control/, and a robot whose body.toml says status = "test-use"
+    only in sports with publish = false."""
     root = sportlib.REPO / "bodies"
-    tree = ast.parse((root / "__init__.py").read_text())
-    reg = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
-                and any(getattr(t, "id", "") == "BODIES" for t in n.targets)), ())
+    reg = body_registry(root / "__init__.py")
     bad = []
     name = bd.get("name")
     if name not in reg:
