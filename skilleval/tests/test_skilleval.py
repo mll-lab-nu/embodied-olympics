@@ -50,6 +50,81 @@ def test_checks_ignore_only_the_core_entity():
     assert not h.checks(CASES)[0]["ok"]
 
 
+def test_inloop_lowers_with_the_players_skill():
+    """skilleval/inloop.py: a skill call is lowered by the player's own skill in its sandbox (a private copy of the
+    files: a change during a unit does not reach it, at the next unit it is reloaded), its answer checked by the low
+    level's parser (an invalid or missing answer is a no-op); other acts pass only where raw_allowed says so (else
+    409); step() runs every step_every steps through tick; every call is logged with the files' sha256."""
+    import tempfile
+    from skilleval.contract import SkillContract, Tolerance
+    from skilleval.inloop import InLoop, InLoopLayer, files_sha
+
+    class Low:
+        def schema(self, match, seat):
+            return {"go": {"x": {"type": "number", "min": -1, "max": 1}}}
+
+        def parse(self, seat, body, match, ctx):
+            return check_command(self.schema(match, seat), body)
+
+        def lower(self, seat, cmd, prepared, match):
+            return cmd, {}
+
+        def reply(self, seat, cmd, info, match):
+            return {}
+
+    class Match:
+        k, u, live = 0, 0, False
+
+        def observe(self, seat, query=None):
+            return {"pos": 0.5, "secret": 1}
+
+        def unit(self):
+            return self.u
+
+    aim = SkillContract(name="aim", call="aim(x)", args={"x": {"type": "number", "min": -1, "max": 1}},
+                        returns="go", measured="-", tolerances=(Tolerance("err", 0.1),))
+    d = Path(tempfile.mkdtemp())
+    (d / "aim.py").write_text("def aim(x, *, state, spec):\n    return {'type': 'go', 'x': x / 2} if x < 0.9 else {'type': 'go', 'x': 5}\n"
+                              "def step(*, state, spec):\n    return {'type': 'go', 'x': state['pos'] + ('secret' in state)}\n")
+    loop = InLoop(d, "aim", spec={}, timeouts={"aim": 5, "step": 5})
+    m = Match()
+    lay = InLoopLayer(Low(), {"aim": aim}, {"A": loop}, {"observation": {"fields": ["pos"]}},
+                      raw_allowed=lambda seat, match: not match.live, noop={"type": "noop"}, step_every=2)
+    assert lay.parse("A", {"type": "aim", "x": 0.4}, m, {}) == {"type": "aim", "x": 0.4}
+    for bad in ({"type": "aim", "x": 3}, {"type": "aim"}):
+        try:
+            lay.parse("A", bad, m, {})
+            raise AssertionError(bad)
+        except Refused as e:
+            assert e.code == 400
+    assert lay.parse("A", {"type": "go", "x": 0.1}, m, {}) == {"type": "go", "x": 0.1}
+    m.live = True
+    try:
+        lay.parse("A", {"type": "go", "x": 0.1}, m, {})
+        raise AssertionError("raw command accepted while live")
+    except Refused as e:
+        assert e.code == 409
+    low, info = lay.lower("A", {"type": "aim", "x": 0.4}, None, m)
+    assert low == {"type": "go", "x": 0.2} and info["ok"] and info["sha256"] == files_sha(d)
+    low, info = lay.lower("A", {"type": "aim", "x": 0.95}, None, m)      # an invalid answer: a no-op, counted
+    assert low == {"type": "noop"} and info["skill_failed"] and lay.failures
+    assert lay.tick("A", m) == {"type": "go", "x": 0.5}                  # the whitelisted state only (no secret)
+    m.k = 1
+    assert lay.tick("A", m) is None
+    sha0 = files_sha(d)
+    (d / "aim.py").write_text("def aim(x, *, state, spec):\n    return {'type': 'go', 'x': -x}\n")
+    m.k = 0
+    assert lay.lower("A", {"type": "aim", "x": 0.4}, None, m)[0] == {"type": "go", "x": 0.2}   # same unit: old code
+    m.u = 1
+    assert lay.lower("A", {"type": "aim", "x": 0.4}, None, m)[0] == {"type": "go", "x": -0.4}  # next unit: reloaded
+    assert lay.tick("A", m) is None                                     # the new skill has no step
+    shas = [c["sha256"] for c in loop.calls]
+    assert shas[0] == sha0 and shas[-1] == files_sha(d) != sha0
+    sm = loop.summary()
+    assert sm["aim"]["n"] == 4 and sm["step"]["n"] == 1 and len(sm["loads"]) == 2
+    loop.close()
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     bad = 0

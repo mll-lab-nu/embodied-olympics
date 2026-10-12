@@ -17,7 +17,8 @@ for every level of the format, the r-th seed of [official] seeds (in sport.toml 
 "hidden:<r-1>" of the format x level's own cell, which the run scripts resolve on the run host from the private set:
 tools/seeds.py) that the task's verifier marks
 official_config = 1 at that level, slowdown and first player A (seeds()). Levels: the format's own `levels`, else [official]
-levels when the format has a scripted opponent, else none (a solo scoring format). Slowdown (real-time sports only):
+levels when the format has a scripted opponent, else none (a solo scoring format); only those in [official] levels (a
+format level outside them is a warm-up level: playable, never scheduled). Slowdown (real-time sports only):
 the task's default ([[tasks]] slowdown, else [timing] slowdown, else 20, as tools/generate.py writes it into the task).
 
     python3 scripts/olympiad/plan.py show [SPORT ...]               the round 1-3 seeds of every task and level
@@ -90,10 +91,17 @@ def kind_of(fmt: dict) -> str:
 
 
 def levels_of(d: dict, fmt: dict) -> list:
-    """The opponent / difficulty levels of a single-seat format ([None] = no levels)."""
+    """The official opponent / difficulty levels of a single-seat format ([None] = no levels): the format's own
+    `levels`, else [official] levels when it has a scripted opponent, in both cases only those in [official] levels
+    when the sport declares them. A format level outside [official] levels is a warm-up level (soccer L1): playable
+    (RCB_LEVEL), but it has no official seeds and is never scheduled (tools/seeds.py cells and tools/check.py
+    opponent_levels agree)."""
     if len(fmt["seats"]) != 1:
         return [None]
-    lv = fmt.get("levels") or ((d.get("official") or {}).get("levels") if fmt.get("opponent") else None)
+    off = (d.get("official") or {}).get("levels")
+    lv = fmt.get("levels") or (off if fmt.get("opponent") else None)
+    if lv and off:
+        lv = [x for x in lv if x in off]
     return list(lv) if lv else [None]
 
 
@@ -151,10 +159,14 @@ def _verifier(task_dir: str):
     return mods[0], mods[1].evaluate, json.loads((tests / "contract.json").read_text())
 
 
-def official(t: dict, seed: int, level=None, slowdown=None, first: str = "A", salt: str | None = None) -> bool:
+def official(t: dict, seed: int, level=None, slowdown=None, first: str = "A", salt: str | None = None,
+             commit: str | None = None) -> bool:
     """Whether the task's verifier marks a valid match at this seed, level, slowdown and first player as an official
     configuration (reward official_config = 1). The final.json is a minimal valid one with no play in it; with `salt`
-    (a hidden official seed) it records what the sim would: seed -1 and the seed's commitment."""
+    (a hidden official seed) it records what the sim would: seed -1 and the seed's commitment; with `commit` the same
+    from a public commitment alone (no private set needed: the verifier only ever sees the commitment)."""
+    if commit is None and salt:
+        commit = seedcore.commitment(t["sport"], seed, salt)
     grade, evaluate, contract = _verifier(str(t["dir"]))
     seats = t["seats"]
     side = t["sides"] or {s: s for s in seats}
@@ -167,8 +179,8 @@ def official(t: dict, seed: int, level=None, slowdown=None, first: str = "A", sa
              meter_error={}, proxy_error={}, transient_api_errors={}, unrecovered_api_errors={},
              player_modes={s: "model" for s in seats}, joined={s: True for s in seats}, started={s: True for s in seats},
              seats={}, clock_s=0, clock_used_s={}, elapsed_s=0.0, sim_lag={},
-             seed_proof={"commitment": seedcore.commitment(t["sport"], seed, salt)} if salt else None)
-    if salt:
+             seed_proof={"commitment": commit} if commit else None)
+    if commit:
         d["seed"] = d["cfg"]["seed"] = -1
     r = dict(state_sha="-", scores=d["scores"], winner=d["match_winner"], commands_sha="-", source_sha="-", k=0,
              seed_commitment=(d["seed_proof"] or {}).get("commitment"))
@@ -186,9 +198,17 @@ def hidden_cell(t: dict, level=None) -> str | None:
     return seedcore.cell_of(t["format"], level, hidden(t["sport"])["counts"])
 
 
+def hidden_commitment(sport: str, cell: str, i: int) -> str:
+    """The public commitment of entry i of a cell (sports/<sport>/seed_commitments.json, checked against sport.toml):
+    what planning, listing and the tests use, on any host."""
+    import seeds as seedtool                     # tools/seeds.py
+    return seedtool.registration(sport)["cells"][cell][i]
+
+
 def hidden_entry(sport: str, cell: str, i: int) -> tuple[int, str]:
     """(seed, salt) of entry i of a cell of the sport's private hidden seed set (tools/seeds.py; FileNotFoundError
-    when the set is not on this host)."""
+    when the set is not on this host). Only launching an official match needs it (the run scripts resolve
+    "hidden:I" with tools/seeds.py resolve); planning does not."""
     import seeds as seedtool                     # tools/seeds.py
     reg = seedtool.registration(sport)
     return seedcore.resolve(seedtool.load_private(sport), cell, i, reg)
@@ -200,17 +220,17 @@ def seeds(t: dict, level=None, slowdown=None) -> list:
     is official without a level, a seed counts if it is official at one of the [official] levels.
     A sport with a registered hidden seed set (core 0.2.14) plays only those, from the cell of the format and level:
     the references "hidden:0" .. "hidden:<n-1>" (the run scripts resolve them on the run host, tools/seeds.py
-    resolve), provided the task's verifier accepts the cell's first entry at this level and slowdown (this needs the
-    private set on this host)."""
+    resolve), provided the task's verifier accepts the cell's first entry at this level and slowdown (checked with its
+    public commitment: any host, no private set)."""
     off = decl(t["sport"]).get("official") or {}
     hs = hidden(t["sport"])
     if hs:
         cell = hidden_cell(t, level)
         if cell is None:
             return []
-        seed, salt = hidden_entry(t["sport"], cell, 0)
-        ok = official(t, seed, level, slowdown, salt=salt) or (level is None and any(
-            official(t, seed, lv, slowdown, salt=salt) for lv in off.get("levels", [])))
+        commit = hidden_commitment(t["sport"], cell, 0)
+        ok = official(t, -1, level, slowdown, commit=commit) or (level is None and any(
+            official(t, -1, lv, slowdown, commit=commit) for lv in off.get("levels", [])))
         return [f"hidden:{i}" for i in range(int(hs["counts"][cell]))] if ok else []
     cand = [int(s) for s in off.get("seeds", [1, 2, 3])]
     out = [s for s in cand if official(t, s, level, slowdown)]
@@ -247,11 +267,7 @@ def main(argv):
     for s in a.sport or sports():
         for t in tasks(s):
             for lv in t["levels"]:
-                try:
-                    ss = seeds(t, lv, t["slowdown"])
-                except FileNotFoundError as e:
-                    print(f"{t['id']:55s} hidden seeds ({hidden(s)['counts']}): {e}")
-                    continue
+                ss = seeds(t, lv, t["slowdown"])
                 print(f"{t['id']:55s} {t['kind']:6s} L{lv if lv is not None else '-'} "
                       f"x{t['slowdown'] if t['slowdown'] is not None else '-'}  rounds 1-3: {ss[:3]}  official: {ss}")
     return 0
