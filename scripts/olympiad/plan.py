@@ -17,7 +17,8 @@ for every level of the format, the r-th seed of [official] seeds (in sport.toml 
 "hidden:<r-1>" of the format x level's own cell, which the run scripts resolve on the run host from the private set:
 tools/seeds.py) that the task's verifier marks
 official_config = 1 at that level, slowdown and first player A (seeds()). Levels: the format's own `levels`, else [official]
-levels when the format has a scripted opponent, else none (a solo scoring format). Slowdown (real-time sports only):
+levels when the format has a scripted opponent, else none (a solo scoring format); only those in [official] levels (a
+format level outside them is a warm-up level: playable, never scheduled). Slowdown (real-time sports only):
 the task's default ([[tasks]] slowdown, else [timing] slowdown, else 20, as tools/generate.py writes it into the task).
 
     python3 scripts/olympiad/plan.py show [SPORT ...]               the round 1-3 seeds of every task and level
@@ -90,10 +91,17 @@ def kind_of(fmt: dict) -> str:
 
 
 def levels_of(d: dict, fmt: dict) -> list:
-    """The opponent / difficulty levels of a single-seat format ([None] = no levels)."""
+    """The official opponent / difficulty levels of a single-seat format ([None] = no levels): the format's own
+    `levels`, else [official] levels when it has a scripted opponent, in both cases only those in [official] levels
+    when the sport declares them. A format level outside [official] levels is a warm-up level (soccer L1): playable
+    (RCB_LEVEL), but it has no official seeds and is never scheduled (tools/seeds.py cells and tools/check.py
+    opponent_levels agree)."""
     if len(fmt["seats"]) != 1:
         return [None]
-    lv = fmt.get("levels") or ((d.get("official") or {}).get("levels") if fmt.get("opponent") else None)
+    off = (d.get("official") or {}).get("levels")
+    lv = fmt.get("levels") or (off if fmt.get("opponent") else None)
+    if lv and off:
+        lv = [x for x in lv if x in off]
     return list(lv) if lv else [None]
 
 
