@@ -274,9 +274,9 @@ class JerkLimiter:
     on a Panda's shoulder in play), and a position loop that assumed the deceleration there at once (a sqrt law at
     BRAKE x the acceleration limit, this class until 2026-10-11) overshot at such a jerk and rang in a self-sustained
     limit cycle (a 2.9 deg step at 231 rad/s^3: out to 6.4 deg, then +-3.5 deg at 2.5 Hz). servo.SetpointGenerator's
-    law, except that the coast distance is taken relative to the reference's velocity (qd - rd): with qd alone a
-    moving reference looked overshot and the setpoint braked early (SetpointGenerator and PlanarBase still use qd;
-    a separate change, their sports' play would change). Deterministic (plain float64 numpy)."""
+    law, with the coast distance taken relative to the reference's velocity (qd - rd): with qd alone a moving
+    reference looked overshot and the setpoint braked early (servo.SetpointGenerator and PlanarBase the same since
+    2026-10-12). Deterministic (plain float64 numpy)."""
 
     KP, KV = 60.0, 300.0  # 1/s: position and velocity loop gains (the linear zone of the sqrt laws)
     BRAKE = 0.6  # position loop brakes at BRAKE x the acceleration limit (room for the jerk)
