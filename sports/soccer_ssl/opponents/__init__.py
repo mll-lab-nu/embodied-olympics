@@ -20,8 +20,9 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
                  lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
                  goes for it. With the ball: the reference's decisions with chips.
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
-  two outlets wait deep on the wings, and whoever wins the ball passes to them at once (the counter-attack habit
-  that punishes an attack committing everybody to the ball). The ball is seen `delay` late but carried forward
+  outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
+  wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
+  ball). The ball is seen `delay` late but carried forward
   over that latency with the rolling model (a kick or deflection is seen late; a rolling ball where it is).
 """
 from __future__ import annotations
@@ -40,7 +41,8 @@ import builtin_players as BP  # noqa: E402
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
     2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6),
-    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4),
+    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
+            swarm_screen=True),
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
 # comparison: it lost the L2-L3 ordering, review-notes/screening/soccer_ssl_players_zh.md 2.3)
