@@ -13,7 +13,8 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
   L2  official   0.2 s late, 2.5 m/s; man-to-man with a double press: the robot nearest the ball presses it and
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
-                 one stays forward as the outlet. With the ball: the reference's decisions (no chips).
+                 one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
+                 shooting rule (10-12: 100 seeds, all-chase 43-15-42, passing +3.23 [2.31, 4.19]).
   L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
                  a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
                  attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
@@ -41,7 +42,8 @@ import builtin_players as BP  # noqa: E402
 
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
-    2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6),
+    2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6,
+            shoot_range=6.5, shoot_margin=-0.4),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
             swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4),
 }
