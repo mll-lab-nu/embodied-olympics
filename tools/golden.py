@@ -4,10 +4,15 @@ CURRENT core and sport code must reproduce the recorded result exactly (state ha
 
     python3 tools/golden.py replay SPORT [--external DIR]    replay sports/SPORT/golden/*/ (+ converted episodes of
                                                               the golden-data store DIR, if the sport has a converter)
-    python3 tools/golden.py record SPORT CASE --format F --seed N [--first S] [--level L] [--players a,b]
+    python3 tools/golden.py record SPORT CASE --format F --seed N [--first S] [--action-level high|low]
+                                   [--opponent-level N] [--players a,b]
                                                               record a new golden case with built-in players
+                                                              (--level = --action-level; --opponent-level = the
+                                                              scripted opponent's level, MatchConfig.level, of a
+                                                              one-side format: one of the format's levels)
 
 A case is sports/SPORT/golden/CASE/episode.jsonl[.gz] + expected.json ({"expect": {state_sha, scores, winner, k}}).
+The episode header holds the match configuration (the opponent level too), so a replay needs no options.
 Each replay runs in a fresh process in the sport's simulator image, without network. For a migrated sport, a
 converter sports/SPORT/golden/convert.py (convert(old_dir, out_dir) -> expected dict) turns the matches recorded by
 the legacy task (the golden-data store, RO_GOLDEN_DATA or --external) into core episodes, which must replay to the
@@ -80,14 +85,33 @@ def replay(sport: str, external: str | None = None) -> list[dict]:
     return out
 
 
-def record(sport, case, fmt, seed, first, level, players):
-    """Record a golden case with built-in players in-process (core/local.py), then replay it once to fix expected."""
-    f = sportlib.decl(sport)["formats"][fmt]
+def opponent_levels(d: dict, fmt: str) -> list:
+    """The levels a golden case of the format may set as MatchConfig.level (the scripted opponent's level, or a graded
+    format's own level): the format's [formats.<f>] levels, else [official] levels; warm-up levels (outside [official]
+    levels) included, as they are playable. Empty: the format has no levels (the sport's default opponent only)."""
+    f = d["formats"][fmt]
+    if len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) != 1 or \
+            not (f.get("opponent") or f.get("levels")):
+        return []                       # several sides, or a solo format without graded levels: no opponent level
+    return sorted(f.get("levels") or (d.get("official") or {}).get("levels") or [])
+
+
+def record(sport, case, fmt, seed, first, level, players, opponent_level=None):
+    """Record a golden case with built-in players in-process (core/local.py), then replay it once to fix expected.
+    `level` is the action level (high | low); `opponent_level` the scripted opponent's level (MatchConfig.level; None =
+    the sport's default), one of the format's levels (opponent_levels)."""
+    d = sportlib.decl(sport)
+    f = d["formats"][fmt]
     seats = f["seats"]
+    if opponent_level is not None and opponent_level not in opponent_levels(d, fmt):
+        raise SystemExit(f"--opponent-level {opponent_level}: format {fmt!r} of {sport} has levels "
+                         f"{opponent_levels(d, fmt) or 'none (no scripted opponent level)'}")
     names = dict(zip(seats, (players.split(",") if players else ["reference"] * len(seats))))
     dst = sportlib.SPORTS / sport / "golden" / case
     dst.mkdir(parents=True, exist_ok=True)
     cfg = dict(sport=sport, format=fmt, seats=seats, seed=seed, first=first, action_level=level, sides=f.get("sides"))
+    if opponent_level is not None:
+        cfg["level"] = opponent_level
     code = ("import json, sys\nsys.path.insert(0, '/srv')\nfrom core.episode import load_plugin\n"
             "from core.sport import MatchConfig\nfrom core import local\nP = '/srv/sport/plugin.py'\n"
             f"S = load_plugin(P)\ncfg = MatchConfig.from_json({cfg!r})\n"
@@ -105,6 +129,8 @@ def record(sport, case, fmt, seed, first, level, players):
         shutil.copy2(work / "episode.jsonl", dst / "episode.jsonl")
         r = docker(sport, sim, work, "python3 -m core.episode /srv/sport/plugin.py /ep",
                    f"golden-rep-{sport}-{os.getpid()}")
+        if r.returncode != 0:
+            raise SystemExit("the fresh-process replay failed: " + (r.stderr or r.stdout)[-2000:])
         got = json.loads((work / "replay_check.json").read_text())
     if got["state_sha"] != live["digest"] or got["scores"] != live["scores"] or got["winner"] != live["winner"]:
         raise SystemExit(f"the fresh-process replay disagrees with the recording: {got} vs {live}")
@@ -122,11 +148,15 @@ def main(argv):
     ap.add_argument("--format", default="duel")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default="A")
-    ap.add_argument("--level", default="high")
+    ap.add_argument("--action-level", "--level", dest="action_level", default="high", help="high | low")
+    ap.add_argument("--opponent-level", type=int, help="the scripted opponent's level (MatchConfig.level)")
     ap.add_argument("--players", default="")
     a = ap.parse_args(argv)
     if a.cmd == "record":
-        print(json.dumps(record(a.sport, a.case, a.format, a.seed, a.first, a.level, a.players)))
+        if not a.case:
+            ap.error("record needs CASE")
+        print(json.dumps(record(a.sport, a.case, a.format, a.seed, a.first, a.action_level, a.players,
+                                a.opponent_level)))
         return 0
     res = replay(a.sport, a.external)
     for r in res:
