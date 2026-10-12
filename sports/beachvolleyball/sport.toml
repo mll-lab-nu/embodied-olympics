@@ -284,6 +284,11 @@ seeds = [1, 2, 3]                     # public development seeds (official only 
 first_any = true
 levels = [1, 2, 3]
 
+[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+match = "reference_check:reference_match"
+seeds = 20                            # per level (opponent calibration, truth perception)
+camera_seeds = 5                      # the camera reference at the lowest level
+
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "point_share"
 text = "the side's share of the set's points (0-1), the scripted pair's points counted in the single format"

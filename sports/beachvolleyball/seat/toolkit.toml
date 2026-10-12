@@ -126,7 +126,7 @@ name = "bodies_limits"
 kind = "library"
 file = "/opt/ro/bodies/limits.py"
 source = "../../bodies/limits.py"
-sha256 = "dcdc423a355564af0b801d50c0d5e450d62013472f71da297fb2148710bc6cce"
+sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
 version = "g1-4"
 api = ["the library's limit checks"]
 [[tools]]
@@ -142,7 +142,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "36b1b2e3cddeff9367c77036e17d86a65b9543c3af2dc27202557cbe5293bc45"
+sha256 = "23bafacf02d4ff9e4f7086cfd1da459c931f207b75bfe6fa43e05b51c7203e50"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
