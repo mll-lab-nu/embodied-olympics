@@ -36,7 +36,7 @@ import builtin_players as BP  # noqa: E402
 
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
-    2: dict(delay=0.2, vmax=2.5, scheme="zone_press", passing=True),
+    2: dict(delay=0.15, vmax=2.5, scheme="zone_press", passing=True),
     3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True),
 }
 OFFICIAL = (2, 3)
@@ -155,7 +155,12 @@ class Scripted(BP.Reference):
             zx = max(-3.2, min(-0.6, b[0] - 1.4))
             side = 1.0 if b[1] >= 0 else -1.0
             zones = [(zx, side * 1.0)]  # one zone player on the ball's side
-            spots = [second] + zones + [self.outlet()]
+            o1 = self.outlet()
+            if self.swarm():  # the other team has committed everybody to the ball: a second outlet, no zone
+                zones = []
+                spots = [second, o1, (o1[0] - 0.6, -o1[1])]
+            else:
+                spots = [second] + zones + [o1]
             pos = BP.assign(rest, spots[: max(len(rest), 1)], v)
             for k, p in pos.items():
                 if loose and p in zones and mine[k][0] < theirs - 0.05 and BP.dist(mine[k][1], p) < 1.4:

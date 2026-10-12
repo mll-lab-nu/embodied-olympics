@@ -502,6 +502,18 @@ class TeamBase:
         if st == "STOP":
             vmax = min(vmax, self.STOP_V)
         d = dist(r.p, p)
+        if d > 0.05 and n != KEEPER:
+            # crash guard (§8.4.2.3: > 1.5 m/s closing speed at contact): near another robot, moving towards it,
+            # keep the closing speed under ~1.1 m/s, whatever the other robot does
+            ux, uy = unit(p[0] - r.p[0], p[1] - r.p[1])
+            for k, o in list(self.v.own.items()) + [(-1 - k, o) for k, o in self.v.opp.items()]:
+                if k == n or not o.on:
+                    continue
+                rx, ry = o.p[0] - r.p[0], o.p[1] - r.p[1]
+                dd = math.hypot(rx, ry)
+                if dd < 0.6 and dd > 1e-6 and (rx * ux + ry * uy) / dd > 0.3:
+                    towards = max(0.0, -(o.v[0] * rx + o.v[1] * ry) / dd)
+                    vmax = min(vmax if vmax is not None else self.vmax, max(0.3, 1.1 - towards))
         if avoid and d > 0.1:
             ux, uy = unit(p[0] - r.p[0], p[1] - r.p[1])
             for k, o in list(self.v.own.items()) + [(-1 - k, o) for k, o in self.v.opp.items()]:
@@ -591,6 +603,9 @@ class TeamBase:
                [(r.p, 0.24) for r in self.v.opp.values() if r.on]
         if ball_clear:
             obst.append((self.v.ball, ball_clear))
+            pl = self.v.ref.placement
+            if pl is not None and self.v.ref.state == "STOP" and dist(pl, self.v.ball) > 0.05:
+                obst.append((tuple(pl), ball_clear))
         elif ball_obstacle:
             obst.append((self.v.ball, 0.2))
         best = None
@@ -792,12 +807,32 @@ class TeamBase:
         return assign(ids, spots, self.v)
 
     def _keep_clear(self, p, d=0.9):
-        b = self.v.ball
-        if dist(p, b) < d:
-            ux, uy = unit(p[0] - b[0], p[1] - b[1])
-            p = (b[0] + ux * d, b[1] + uy * d)
-            if not in_field(p, -0.2):
-                p = (b[0] - ux * d, b[1] - uy * d)
+        """a spot at least d from the ball and from where the referee will place it (§5.1.1, §8.4.3.1), inside the
+        field and out of both defense areas: around the ball from the spot's own direction until one fits."""
+        pts = [self.v.ball]
+        pl = self.v.ref.placement
+        if pl is not None and self.v.ref.state == "STOP" and dist(pl, self.v.ball) > 0.05:
+            pts.append(tuple(pl))  # the ball goes there 1 s into the stop
+
+        def ok(q):
+            return all(dist(q, c) >= d - 1e-6 for c in pts) and in_field(q, 0.12) and own_da_dist(q) > 0.25 \
+                and opp_da_dist(q) > 0.55
+
+        if ok(p):
+            return p
+        b = min(pts, key=lambda c: dist(p, c))
+        a0 = math.atan2(p[1] - b[1], p[0] - b[0]) if dist(p, b) > 1e-6 else math.atan2(-b[1], -HALF_L - b[0])
+        for rad in (d, d + 0.3, d + 0.6):
+            for k in range(0, 13):
+                for sgn in ((1,) if k == 0 else (1, -1)):
+                    a = a0 + sgn * k * math.pi / 12
+                    q = (b[0] + rad * math.cos(a), b[1] + rad * math.sin(a))
+                    if ok(q):
+                        return q
+        if len(pts) > 1:  # nothing keeps clear of both: keep clear of the ball itself
+            self_b = self.v.ball
+            ux, uy = unit(p[0] - self_b[0], p[1] - self_b[1])
+            return clamp_play((self_b[0] + ux * d, self_b[1] + uy * d), 0.12)
         return p
 
     def stop_play(self):
