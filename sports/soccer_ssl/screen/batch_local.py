@@ -38,7 +38,7 @@ def job(args):
     try:
         from worldrun import run_match
 
-        res = run_match(var, f"L{lvl}", seed, half_s=half)
+        res = run_match(var, f"L{lvl}" if not str(lvl).startswith("L") else lvl, seed, half_s=half)
         res.update(variant=var, level=lvl)
         with open(path + ".tmp", "w") as f:
             json.dump(res, f, default=str)

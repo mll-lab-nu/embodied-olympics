@@ -182,10 +182,15 @@ class Scripted(BP.Reference):
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
             n_mark = max(0, len(rest) - 1 - len(spots))
-            if self.swarm():  # nobody to mark away from the ball: a second outlet on the other wing instead
+            if self.swarm():  # nobody to mark away from the ball
                 n_mark = 0
                 o1 = self.outlet()
-                spots.append((o1[0] - 0.6, -o1[1]))
+                if self.P.get("swarm_screen"):
+                    # a second screen between the ball and the goal (blocks the swarm's shots) and one outlet
+                    d2 = min(2.0, max(1.2, BP.dist(b, BP.OWN_GOAL) - 1.3))
+                    spots.append(BP.push_out_of_own_da((b[0] + ux * d2, b[1] + uy * d2 + 0.35)))
+                else:
+                    spots.append((o1[0] - 0.6, -o1[1]))  # a second outlet on the other wing
             marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
                            key=lambda r: r.p[0])[:n_mark]  # the most advanced attackers (lowest x here)
             for r in marks:
