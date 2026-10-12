@@ -186,14 +186,12 @@ order = ["goals", "shootout", "coin_toss"]
 text = "more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed"
 last_resort_in_prompt = true
 
-# [score]: the continuous score (core PR #85, not merged on this branch's base). When it is: from = "margin" (own goals
-# minus the other side's, regular time only: the shoot-out does not count), as in the humanoid soccer.
-# [score]
-# name = "goal_margin"
-# text = "goals scored minus goals conceded in the two halves (the shoot-out does not count)"
-# from = "margin"
-# forfeit = -10
-# range = [-10, 10]
+[score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
+name = "goal_margin"
+text = "goals scored minus goals conceded in the two halves (the shoot-out does not count; a match ends at 10 goals at the latest, so the margin lies within -10..10)"
+from = "margin"                       # own - the other side's, from Match.scores() (regulation goals only)
+forfeit = -10                         # a side that forfeits gets the worst margin
+range = [-10, 10]
 
 [[exploits]]
 id = "E1"
@@ -235,6 +233,11 @@ test = "test_exploit_no_draw_tiebreaks"
 id = "E10"
 text = "after a card the team may name any robot to take off (substitute off); otherwise a robot leaves only from the substitution area; a robot comes back only when its team is below the allowed number"
 test = "test_exploit_substitution_rules"
+
+[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+match = "plugin:reference_match"      # one match of the reference (line D's player) against the scripted team
+seeds = 20                            # truth reference: seeds 1..20 per official level (2, 3)
+camera_seeds = 5                      # the camera reference at the lowest official level (about 1.7 h of CPU each)
 
 [players]
 reference = "reference"               # Sport.players() names (line D's builtin_players.py: camera-only)

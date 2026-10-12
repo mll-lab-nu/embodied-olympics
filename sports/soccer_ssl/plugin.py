@@ -637,4 +637,77 @@ class SSLSport:
         return out
 
 
+def reference_match(format="match", level=None, seed=1, perception="truth", render=None, max_steps=None):
+    """tools/check stage 5 ([reference] match): one match of the sport's reference player (sport.toml [players]
+    reference, line D's builtin_players) against the scripted team, through the platform's skills only, played as
+    core/local.py plays a realtime match (every 5 control steps the seat acts on its view; reviews end at once).
+    perception "camera": the player sees what a seat sees (the whitelisted observation and the camera images);
+    "truth": the same player with World.truth_view of its team in its view's state (`truth`, which its perception
+    then uses instead of the images; never part of an agent's observation) and no images drawn.
+    -> {"won", "scores": [ours, theirs], "report": {"goals": [ours, all], "fouls": [ours, all], "cards": [ours, all],
+    "refused": [refused acts, acts]}}."""
+    from core.local import make_players
+    from core.sport import MatchConfig, parse_action
+
+    f = DECL["formats"][format]
+    cfg = MatchConfig(
+        sport="soccer_ssl",
+        format=format,
+        seats=tuple(f["seats"]),
+        seed=int(seed),
+        first="A",
+        level=level,
+        action_level="high",
+        sides=f.get("sides"),
+    )
+    plugin = os.path.join(HERE, "plugin.py")
+    seat = cfg.seats[0]
+    player = make_players(SPORT, cfg, {seat: DECL["players"]["reference"]}, plugin=plugin)[seat]
+    m, layer = SPORT.build(cfg), SPORT.action_layer("high")
+    draw = (perception == "camera") if render is None else bool(render)
+    views = None
+    if draw:
+        from core.local import Views
+
+        views = Views(SPORT, cfg, m, DECL, True, plugin)
+    acts = refused = 0
+    limit = int(max_steps or 10**7)
+    while m.phase().state != FINISHED and m.k < limit:
+        if m.phase().state == UNIT_OVER:
+            m.resume()
+        if m.k % 5 == 0:
+            extra = {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt, "done": False}
+            if views is not None:
+                v = views.view(seat, extra)
+            else:
+                v = {"state": {"seat": seat, **extra, **m.observe(seat)}, "observation": {}}
+            if perception == "truth":
+                v["state"]["truth"] = m.w.truth_view(m.team_of_seat(seat))
+            body = player.act(v)
+            if body is not None:
+                acts += 1
+                try:
+                    cmd = parse_action(layer, seat, body, m, {})
+                    low, _ = layer.lower(seat, cmd, None, m)
+                    if "rejected" in (m.apply(seat, low) or {}):
+                        refused += 1
+                except Refused:
+                    refused += 1
+        m.step()
+    ref, team = m.w.referee, m.team_of_seat(seat)
+    them = other(team)
+    winner = ref.winner if m.phase().state == FINISHED else None
+    cards = {t: sum(ref.cards_given[t].values()) for t in TEAMS}
+    return {
+        "won": winner == team,
+        "scores": [ref.score[team], ref.score[them]],
+        "report": {
+            "goals": [ref.score[team], ref.score[team] + ref.score[them]],
+            "fouls": [ref.fouls[team], ref.fouls[team] + ref.fouls[them]],
+            "cards": [cards[team], cards[team] + cards[them]],
+            "refused": [refused, acts],
+        },
+    }
+
+
 SPORT = SSLSport()
