@@ -1449,12 +1449,13 @@ class Reference(TeamBase):
         b = v.ball
         tt = self.turn_time(n, q)
         D = dist(b, q)
-        if D < 0.8 or D > 6.5:
+        if D < 1.2 or D > 6.5:
             return None
         if own_da_dist(q) < 0.15 or opp_da_dist(q) < 0.15:
             return None
         ux, uy = unit(q[0] - b[0], q[1] - b[1])
-        speed = pass_speed(D - KICK_REACH, arrive=3.0 if D > 2.5 else 2.2, roll_dec=self.roll_dec,
+        arrive = 3.0 if D > 3.0 else (2.3 if D > 2.0 else 1.6)  # a short pass arrives soft: the receiver has
+        speed = pass_speed(D - KICK_REACH, arrive=arrive, vmin=1.2, roll_dec=self.roll_dec,  # little time to adjust
                            model_slide=self.model_slide)
         P = kick_path(b, (ux, uy), speed, roll_dec=self.roll_dec, model_slide=self.model_slide)
         T = P.t_of_s(D - KICK_REACH)
