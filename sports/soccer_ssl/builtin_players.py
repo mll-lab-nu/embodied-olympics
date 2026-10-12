@@ -2111,6 +2111,12 @@ class TeamPlayer:
             ball, bv, opp = self.track.update(t_frame, sign, robots, balls, own, color)
             if ball is None:
                 ball = self.last_view.ball if self.last_view is not None else (0.0, 0.0)
+            age = t - t_frame
+            if age > 0 and math.hypot(*bv) > 0.3:  # the picture is `age` old: carry a rolling ball to now
+                P = BallPath(ball, bv)
+                sp = P.v_at(age)
+                ball, bv = P.at(age), (P.d[0] * sp, P.d[1] * sp)
+                opp = {k: replace(o, p=(o.p[0] + o.v[0] * age, o.p[1] + o.v[1] * age)) for k, o in opp.items()}
         return TeamView(t=t, team=str(self.color or ""), sign=sign, ball=(float(ball[0]), float(ball[1])),
                         ball_v=(float(bv[0]), float(bv[1])), own=own, opp=opp, ref=ref_from_view(ref))
 
