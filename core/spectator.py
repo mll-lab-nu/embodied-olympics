@@ -50,6 +50,7 @@ def frame_of(m) -> dict | None:
 class Broadcast:
     def __init__(self, sport, cfg, m, decl, **header):
         self.m, self.log = m, None
+        self.clean = lambda x: x                 # the service's scrub of a hidden seed (core/seeds.py)
         if os.environ.get("RCB_BROADCAST", "1") != "1" or not WRITER.exists():
             return
         try:
@@ -70,14 +71,14 @@ class Broadcast:
         try:
             fr = frame_of(self.m)
             if fr is not None:
-                fr = dict(fr)
+                fr = self.clean(dict(fr))
                 self.log.frame(self.m.k, fr.pop("q", ()), force=force, **fr)
         except Exception:  # noqa: BLE001
             self.log = None
 
     def event(self, ev: str, **fields):
         if self.log is not None:
-            self.log.event(ev, self.m.k, **fields)
+            self.log.event(ev, self.m.k, **self.clean(fields))
 
 
 # ------------------------------------------------------------------------------------------------ the replay video
@@ -107,11 +108,11 @@ def spectator_scene(sport, plugin: str, cfg):
 
 def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json)."""
-    from .episode import load_plugin, read_rows, replay
+    from .episode import header_cfg, load_plugin, read_rows, replay
     sport = load_plugin(plugin)
     decl = spec_mod.load(plugin)
     rows = read_rows(Path(data) / "episode.jsonl")
-    cfg = MatchConfig.from_json(next(r for r in rows if r["ev"] == "header")["cfg"])
+    cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
     m0 = sport.build(cfg)
     cam = video_camera(sport, cfg, m0, decl)
     if cam is None or not hasattr(sport, "scene"):
