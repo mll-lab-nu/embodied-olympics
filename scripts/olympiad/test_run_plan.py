@@ -15,7 +15,8 @@ A sport with a registered hidden official seed set (core 0.2.14) plans "hidden:I
 is checked twice: without the private sets on this host (RO_SEEDS_DIR = an empty directory: CI, collaborators; only
 resolving a "hidden:I" fails) and with a private set present (a synthetic one in a temporary RO_SEEDS_DIR): the plans
 must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment.
-Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`.
+Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`;
+a warm-up level (a format level outside [official] levels) is never planned (warmup_levels).
 
     python3 scripts/olympiad/test_run_plan.py
 """
@@ -159,6 +160,47 @@ def with_private_set(sport, before, errors):
                 os.environ["RO_SEEDS_DIR"] = old_dir
 
 
+def warmup_levels(errors):
+    """A warm-up level (a format level outside [official] levels, soccer L1) stays out of the official plan: plan.py
+    levels_of, run_round.matches and tools/seeds.py cells skip it, with the same task, its other levels and seeds.
+    Played on a published sport whose sport.toml is made to declare its lowest level a warm-up one (the task's own
+    verifier still marks that level official, so only the declaration keeps it out)."""
+    import copy
+    import seeds as seedtool                    # tools/seeds.py
+    fmt = {"seats": ["A"], "opponent": True, "levels": [1, 2, 3]}
+    if plan.levels_of({"official": {"levels": [2, 3]}}, fmt) != [2, 3]:
+        errors.append(f"warm-up: levels_of {plan.levels_of({'official': {'levels': [2, 3]}}, fmt)} != [2, 3]")
+    if plan.levels_of({}, fmt) != [1, 2, 3] or plan.levels_of({"official": {"levels": [2]}},
+                                                             {"seats": ["A"], "opponent": True}) != [2]:
+        errors.append("warm-up: levels_of without [official] levels / without format levels")
+    want = ["match/L2", "match/L3", "duel"]
+    got = seedtool.cells({"formats": {"match": fmt, "duel": {"seats": ["A", "B"]}}, "official": {"levels": [2, 3]}})
+    if got != want:
+        errors.append(f"warm-up: tools/seeds.py cells {got} != {want}")
+    sport = next((s for s in plan.sports() if (plan.task(s, "single") or {}).get("levels", [None])[0] is not None
+                  and len(plan.task(s, "single")["levels"]) >= 2 and not plan.hidden(s)), None)
+    if sport is None:
+        return
+    real = plan.decl(sport)
+    t = plan.task(sport, "single")
+    full = list(t["levels"])
+    d = copy.deepcopy(real)
+    d["formats"][t["format"]]["levels"] = full
+    d.setdefault("official", {})["levels"] = full[1:]          # the lowest level becomes a warm-up level
+    before = run_round.matches(1, sport, None, ["nop"])
+    old = plan.decl
+    plan.decl = lambda s: d if s == sport else old(s)
+    try:
+        after = run_round.matches(1, sport, None, ["nop"])
+    finally:
+        plan.decl = old
+    lv = sorted({m["level"] for m in after if m["kind"] == "single"})
+    if lv != full[1:]:
+        errors.append(f"warm-up: {sport} with [official] levels {full[1:]} plans levels {lv}")
+    if [m for m in before if m.get("level") != full[0]] != after:
+        errors.append(f"warm-up: {sport}: the plan of the official levels changed when level {full[0]} became a warm-up")
+
+
 def main():
     errors, rows = [], []
     empty = tempfile.mkdtemp(prefix="ro-seeds-none-")
@@ -195,6 +237,7 @@ def main():
         before = plan_all()
         for sport in hidden_sports:
             with_private_set(sport, before, errors)
+    warmup_levels(errors)
     # built-in players need no account lane
     oracle = run_round.matches(1, "darts", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle

@@ -48,9 +48,31 @@ class Formats(unittest.TestCase):
         self.assertEqual(check.opponent_levels(DECL, "batting"), [1, 2])
 
     def test_levels(self):
-        self.assertEqual(check.opponent_levels(DECL, "match"), [1, 2, 3])
+        self.assertEqual(check.opponent_levels(DECL, "match"), [1, 2])        # L3 not in [official] levels: warm-up
+        self.assertEqual(check.opponent_levels({**DECL, "official": {}}, "match"), [1, 2, 3])   # no [official] levels
         self.assertEqual(check.opponent_levels(DECL, "team"), [1, 2])          # [official] levels
         self.assertEqual(check.opponent_levels({"formats": {"m": {"seats": ["A"]}}}, "m"), [None])
+
+    def test_warmup_level_not_calibrated(self):
+        """A warm-up level (soccer L1: format levels 1-3, [official] levels 2, 3) is outside the calibration: the
+        lowest level the reference must win is L2, a loss at L1 or more wins at L1 than at L2 do not matter, and a
+        camera win registered at L1 is not evidence."""
+        d = {"formats": {"match": {"seats": ["A"], "opponent": True, "levels": [1, 2, 3]}},
+             "official": {"levels": [2, 3]}}
+        lv = check.opponent_levels(d, "match")
+        self.assertEqual(lv, [2, 3])
+        ok, detail = check.calibration_verdict({1: rows(0, 20), 2: rows(12, 20), 3: rows(8, 20)}, lv)
+        self.assertTrue(ok, detail)
+        self.assertNotIn("L1", detail)
+        ok, detail = check.calibration_verdict({1: rows(20, 20), 2: rows(8, 20), 3: rows(5, 20)}, lv)
+        self.assertFalse(ok)                                  # L2, the lowest official level, not won by the majority
+        with tempfile.TemporaryDirectory() as tmp:
+            (Path(tmp) / "ev.md").write_text("x")
+            good, bad = check.registered_wins({**d, "reference": {"camera_wins": [
+                {"format": "match", "level": 1, "who": "m", "score": "3:0", "evidence": "ev.md"}]}}, "match", lv,
+                repo=Path(tmp))
+        self.assertEqual(good, [])
+        self.assertTrue(bad and "level 1" in bad[0], bad)
 
     def test_seeds(self):
         self.assertEqual(check.seed_list(None, [1, 2]), [1, 2])
@@ -175,13 +197,23 @@ class StageReference(unittest.TestCase):
         self.assertIn('[reference] match = "module:function"', det)
 
     def test_badminton_like(self):
-        decl = {**DECL, "reference": {"match": "builtin_players:reference_match", "camera_seeds": 10}}
+        decl = {**DECL, "official": {"levels": [1, 2, 3]},
+                "reference": {"match": "builtin_players:reference_match", "camera_seeds": 10}}
         res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("truth", 3): rows(0, 20),
                ("camera", 1): rows(1, 10, report={"legal returns": [11, 22]})}
         out, calls = self.run_stage(decl, res)
         self.assertEqual(sorted(calls), [("camera", 1, 10), ("truth", 1, 20), ("truth", 2, 20), ("truth", 3, 20)])
         self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
         self.assertIn("legal returns 110/220 (50 %)", out[2][2])
+
+    def test_warmup_level_not_run(self):                 # DECL: match levels 1-3, [official] levels 1, 2
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match", "camera_seeds": 10}}
+        res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("truth", 3): rows(20, 20),   # L3 never asked
+               ("camera", 1): rows(6, 10)}
+        out, calls = self.run_stage(decl, res)
+        self.assertEqual(sorted(calls), [("camera", 1, 10), ("truth", 1, 20), ("truth", 2, 20)])
+        self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
+        self.assertNotIn("L3", out[0][2])
 
     def test_camera_crash_fails_end_to_end(self):
         decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
