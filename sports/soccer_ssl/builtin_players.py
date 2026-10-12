@@ -908,7 +908,7 @@ class TeamBase:
         n = self.set_piece_taker()
         b = self.v.ball
         if n is not None:
-            if self.sp is None or self.sp["num"] != n:
+            if self.sp is None or self.sp["num"] != n or "aim" not in self.sp:  # (a penalty's record has no aim)
                 aim, speed, mode = self.set_piece_aim(n, kickoff=self.v.ref.state == "KICKOFF")
                 self.sp = dict(num=n, aim=aim, speed=speed, mode=mode, phase="line", t0=self.v.t)
             sp = self.sp
