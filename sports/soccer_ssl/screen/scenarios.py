@@ -158,15 +158,54 @@ def drill_keeper(n, seed0, keeper="L3"):
     return out
 
 
+def drill_penalty(n, seed0, kicker="reference", keeper="L3"):
+    """penalty kicks (§5.3.5) with both teams played by their programs: `kicker` (a VARIANTS / make name) for blue,
+    `keeper` (a scripted level or a name) for yellow. A penalty for blue is called from a running game; reports the
+    referee's outcome of each."""
+    from worldrun import ScriptedSide
+
+    out = []
+    for i in range(n):
+        from sim.world import World
+
+        w = World(seed=seed0 + i, half_s=600, first_kickoff="blue")
+        sides = {"blue": AgentSide(kicker, "blue", seed0 + i),
+                 "yellow": ScriptedSide(int(keeper[1:]), "yellow", seed0 + i) if keeper.startswith("L")
+                 else AgentSide(keeper, "yellow", seed0 + i)}
+        running(w, 0.0, 0.0)
+        s = w.sign("blue")
+        from sim import field as F
+
+        w.referee.stop(("PENALTY", "blue"), F.penalty_mark(s))
+        res = "none"
+        n_ev = 0
+        for k in range(3000):
+            for sd in sides.values():
+                sd.tick(w)
+            w.step()
+            ev = w.referee.events[n_ev:]
+            n_ev = len(w.referee.events)
+            done = [e for e in ev if e["type"] in ("GOAL", "PENALTY_KICK_FAILED")]
+            if done:
+                res = done[0]["type"] + ":" + str(done[0].get("why"))
+                break
+        out.append(dict(i=i, res=res, t=round(w.data.time, 2)))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("drill", choices=["collect", "pass", "keeper"])
+    ap.add_argument("drill", choices=["collect", "pass", "keeper", "penalty"])
+    ap.add_argument("--kicker", default="reference")
     ap.add_argument("--keeper", default="L3")
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--seed", type=int, default=100)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    if a.drill == "keeper":
+    if a.drill == "penalty":
+        res = drill_penalty(a.n, a.seed, a.kicker, a.keeper)
+        print("goals", sum(r["res"].startswith("GOAL") for r in res), "/", len(res))
+    elif a.drill == "keeper":
         res = drill_keeper(a.n, a.seed, a.keeper)
         print("saves", sum(r["res"] == "save" for r in res), "/", len(res))
     else:

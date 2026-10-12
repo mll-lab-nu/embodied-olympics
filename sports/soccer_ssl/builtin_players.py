@@ -981,16 +981,7 @@ class TeamBase:
                     self.move(kicker, (b[0] - 0.35, b[1]), 0.0, avoid=False, da=False)
                     self.sp = None
                 else:
-                    if self.sp is None:
-                        self.sp = dict(num=kicker, phase="line")
-                    pre = (b[0] - ux * 0.2, b[1] - uy * 0.2)
-                    if self.sp["phase"] == "line":
-                        self.move(kicker, pre, th, avoid=False, da=False, vmax=1.0)
-                        if dist(r.p, pre) < 0.04 and abs(wrap(r.yaw - th)) < 0.03:
-                            self.sp["phase"] = "go"
-                            self.kick(kicker, self.kick_speed, "flat", armed_for=3.0)
-                    else:
-                        self.move(kicker, (b[0] - ux * 0.02, b[1] - uy * 0.02), th, vmax=0.8, avoid=False, da=False)
+                    self.penalty_kicker(kicker, aim)
             if KEEPER in v.own and v.own[KEEPER].on:
                 self.move(KEEPER, (-4.2, 0.0), 0.0, da=False)
         else:
@@ -1003,6 +994,42 @@ class TeamBase:
                     y = max(-0.45, min(0.45, y))
                 self.move(KEEPER, (-HALF_L + 0.05, y), 0.0, da=False, avoid=False)
                 self.dribble(KEEPER, 3000)
+
+    def penalty_kicker(self, n, corner):
+        """§5.3.5 (Division B: the kicker may touch the ball again; it may only move towards the goal): from 6 m a
+        keeper saves any shot, so knock the ball towards the goal (1.8 m/s pushes, never letting it roll back),
+        follow it, and shoot into the corner away from the keeper from within 2.3 m."""
+        v = self.v
+        r = v.own[n]
+        b = v.ball
+        sp = self.sp
+        if sp is None or sp.get("num") != n or "pen" not in sp:
+            sp = self.sp = dict(num=n, pen="line", t=v.t)
+        dg = dist(b, OPP_GOAL)
+        shoot = dg < 2.3
+        tgt = corner if shoot else (HALF_L, 0.0)
+        ux, uy = unit(tgt[0] - b[0], tgt[1] - b[1])
+        th = math.atan2(uy, ux)
+        if sp["pen"] == "go":
+            moved = dist(b, sp["ball0"]) > 0.04 or math.hypot(*v.ball_v) > 0.3
+            if moved:
+                sp["pen"] = "follow"
+            else:
+                self.move(n, (b[0] - ux * 0.02, b[1] - uy * 0.02), th, vmax=0.6, avoid=False, da=False)
+                return
+        if sp["pen"] == "follow":
+            if math.hypot(*v.ball_v) > 0.25:  # stay behind the rolling ball, facing the goal
+                self.move(n, (b[0] - ux * 0.35, b[1] - uy * 0.35), th, vmax=2.0, avoid=False, da=False)
+                return
+            sp["pen"] = "line"
+        # line up behind the ball (it never comes back towards the robot: approach from behind only)
+        pre = (b[0] - ux * 0.22, b[1] - uy * 0.22)
+        self.move(n, pre, th, avoid=False, da=False, vmax=1.5)
+        if dist(r.p, pre) < 0.05 and abs(wrap(r.yaw - th)) < 0.04 and math.hypot(*r.v) < 0.2:
+            speed = 5.6 if shoot else 1.8  # the robot still creeps forward at the kick: stay under 6.5 m/s
+            if self.kick_ready(n, speed):
+                sp["pen"], sp["ball0"] = "go", b
+                self.kick(n, speed, "flat", armed_for=2.0)
 
     def play(self):  # pragma: no cover - subclasses
         raise NotImplementedError
