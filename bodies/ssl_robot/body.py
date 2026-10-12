@@ -109,6 +109,41 @@ def _quat_z(a):
     return [math.cos(a / 2), 0.0, 0.0, math.sin(a / 2)]
 
 
+def _side_band(spec, body, p, team, D, Lg, mat):
+    """the team colour on the sides (S12, rules 3.2.3): thin visual panels (contype / conaffinity 0, no mass) just
+    outside the hull's curved side and on the front chord, between side_band_z, all round except a window of
+    +-side_band_front_gap_deg in front. Inside the rules' 0.09 m radius. Returns the geoms and the share of the
+    side area they cover."""
+    import mujoco as mj
+    G, A = D["geometry"], D["appearance"]
+    R, H, xf = G["radius"], G["height"], G["front"]
+    z0, z1 = A["side_band_z"]
+    gap = math.radians(A["side_band_front_gap_deg"])
+    a_front = math.acos(xf / R)                                # the front chord ends at +-a_front
+    rc, th = R + 0.0002, 0.0005                                # panel centre radius, half thickness: outer 0.0897 m
+    n = 40                                                     # 7 deg panels: corners stay inside 0.09 m
+    span = 2 * math.pi - 2 * a_front                           # the curved side
+    hw = rc * math.tan(span / n / 2) * 1.01
+    m = mat("band", A["side_band_rgba"][team])
+    geoms = []
+    for k in range(n):
+        a = a_front + span * (k + 0.5) / n
+        g = body.add_geom(name=p + f"band_{k}", type=mj.mjtGeom.mjGEOM_BOX, size=[th, hw, (z1 - z0) / 2],
+                          pos=[rc * math.cos(a), rc * math.sin(a), (z0 + z1) / 2], quat=_quat_z(a), material=m,
+                          contype=0, conaffinity=0, mass=0.0, density=0.0, group=1)
+        geoms.append(g.name)
+    y_gap, y_end = xf * math.tan(gap), Lg["y_front"]
+    for sgn in (1, -1):                                        # the front chord, outside the camera window
+        g = body.add_geom(name=p + f"band_front_{'l' if sgn > 0 else 'r'}", type=mj.mjtGeom.mjGEOM_BOX,
+                          size=[th, (y_end - y_gap) / 2, (z1 - z0) / 2],
+                          pos=[xf + th, sgn * (y_gap + y_end) / 2, (z0 + z1) / 2], material=m,
+                          contype=0, conaffinity=0, mass=0.0, density=0.0, group=1)
+        geoms.append(g.name)
+    perim = R * span + 2 * y_end
+    covered = R * span + 2 * (y_end - y_gap)
+    return dict(geoms=geoms, share=covered / perim * (z1 - z0) / H)
+
+
 @dataclass
 class Handles:
     """The names of one mounted robot (mount's result): everything a world, a referee or a camera needs."""
@@ -210,6 +245,7 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
                           size=[rd, 0.0005, 0], pos=[px, py, top], material=mat("dot" + code[k], DOT_RGBA[code[k]]),
                           contype=0, conaffinity=0, mass=0.0, density=0.0)
         pats.append(g.name)
+    band = _side_band(spec, body, p, team, D, Lg, mat)
     # the break beam (S1 2.3): emitter and receiver on the opening's side walls
     bx_, bz = G["beam_x"], G["beam_height"]
     body.add_site(name=p + "beam_a", pos=[bx_, w, bz], size=[0.002, 0, 0], rgba=[1, 0, 0, 0.6], group=4)
@@ -256,9 +292,9 @@ def mount(spec, name: str, team: str, number: int, pose=(0.0, 0.0, 0.0), lod: st
     return Handles(name=name, team=team, number=int(number), pose=(x0, y0, yaw0), body=p + "robot",
                    joints=(p + "x", p + "y", p + "yaw"), dribbler_body=p + "dribbler", dribbler_hinge=p + "dribbler_hinge",
                    roller_body=p + "roller", roller_joint=p + "roller", actuators=acts,
-                   geoms=dict(hull=hull, outer=outer_name, shovel=p + "shovel", roller=p + "roller", carrier=p + "carrier", pattern=pats),
+                   geoms=dict(hull=hull, outer=outer_name, side_band=band["geoms"], shovel=p + "shovel", roller=p + "roller", carrier=p + "carrier", pattern=pats),
                    sites=dict(beam_a=p + "beam_a", beam_b=p + "beam_b", kick=p + "kick", top=p + "top"),
-                   pattern=code, extra=dict(layout=Lg))
+                   pattern=code, extra=dict(layout=Lg, side_band_share=band["share"]))
 
 
 def _check_tighter(base: dict, over: dict, path=""):

@@ -72,6 +72,40 @@ def test_shape_fits_the_rules():
     assert SSL.coverage(Lg["x_ball_rest"] - DECL["geometry"]["front"]) < cov
 
 
+def test_side_band_rules_3_2_3_visual_only():
+    """the team colour on the sides (rules 3.2.3, S12): >= 20 % of the side area, visible all round but the camera
+    window, visual only (no contact, no mass), inside the 0.18 m cylinder, and not the vision pattern's colours"""
+    import colorsys
+    import mujoco as mj
+    lab = Lab([("b", "blue", 0, (0, 0, 0)), ("y", "yellow", 1, (1.0, 0.0, 0.0))], ball=None)
+    m, d = lab.m, lab.d
+    for h, r in zip(lab.handles, lab.rigs):
+        assert h.extra["side_band_share"] >= DECL["appearance"]["side_band_min_share"], h.extra["side_band_share"]
+        ids = [mj.mj_name2id(m, mj.mjtObj.mjOBJ_GEOM, g) for g in h.geoms["side_band"]]
+        assert len(ids) >= 30
+        angles = []
+        for g in ids:
+            assert m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0
+            c = d.geom_xpos[g] - d.xpos[r.body_id]
+            R_ = d.geom_xmat[g].reshape(3, 3)
+            for sx in (-1, 1):
+                for sy in (-1, 1):
+                    corner = c + R_ @ (m.geom_size[g] * np.array([sx, sy, 1]))
+                    assert math.hypot(corner[0], corner[1]) <= 0.09 + 1e-9
+            angles.append(math.degrees(math.atan2(c[1], c[0])))
+        a = np.sort(np.mod(angles, 360))
+        gaps = np.diff(np.r_[a, a[0] + 360])
+        assert gaps.max() < 60          # panel centres: the widest gap is across the front window (+-15 deg + panels)
+        assert DECL["appearance"]["side_band_front_gap_deg"] <= 15
+        rgba = m.mat_rgba[m.geom_matid[ids[0]]]
+        hh, ss, vv = colorsys.rgb_to_hsv(*rgba[:3])
+        assert vv < 0.45 or ss < 0.5                            # not the pattern's saturated blue / yellow
+    assert np.isclose(m.body_subtreemass[lab.rigs[0].body_id], 2.62)
+    bright = colorsys.rgb_to_hsv(*DECL["appearance"]["side_band_rgba"]["yellow"][:3])[2]
+    dark = colorsys.rgb_to_hsv(*DECL["appearance"]["side_band_rgba"]["blue"][:3])[2]
+    assert bright > 0.8 and dark < 0.4                          # one bright, one dark
+
+
 # ------------------------------------------------------------------ 3 + 4 base (conformance 3, 4)
 def test_base_reaches_goals_within_limits():
     """the setpoint generator's knots (100 Hz) and the interpolated 1 kHz setpoints the PD follows stay within the
