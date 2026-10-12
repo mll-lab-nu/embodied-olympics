@@ -33,6 +33,7 @@ jobs:
           python3 scripts/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
           python3 scripts/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
           python3 players/metering/test_think_proxy.py
+          python3 bodies/tests/test_limits.py                   # the arm's setpoint generator: no overshoot, no ringing, within the limits
           for t in airhockey audience billiards delivery program quality racing soccer; do
             python3 scripts/olympiad/test_broadcast_$t.py
           done

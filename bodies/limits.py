@@ -250,13 +250,31 @@ def _sqrt_ctrl(err, k, d):
     return out
 
 
+def brake_speed(dist, A, J):
+    """The largest speed from which a jerk-limited stop (acceleration from 0, at most A, jerk J) ends within dist:
+    the inverse of d(v) = v sqrt(v / J) (v <= A^2 / J) or v^2 / (2 A) + v A / (2 J). Elementwise."""
+    dist = np.maximum(np.asarray(dist, float), 0.0)
+    A, J = np.asarray(A, float), np.asarray(J, float)
+    small = dist <= A**3 / J**2
+    v_small = np.cbrt(dist * dist * J)
+    v_big = 0.5 * (-A * A / J + np.sqrt(A**4 / J**2 + 8.0 * A * dist))
+    return np.where(small, v_small, v_big)
+
+
 class JerkLimiter:
     """The robot's setpoint generator at the physics rate: per joint a third-order state (q, qd, qdd) that follows a
     reference (position r, velocity rd) and never exceeds |qd| <= vel, |qdd| <= acc, |dqdd/dt| <= jerk.
 
-    A cascade of sqrt controllers (position -> velocity -> acceleration -> jerk) with the reference velocity as
-    feed-forward; the jerk is clipped, so the acceleration and velocity bounds hold by construction (the velocity
-    bound with a margin of one step of jerk). Deterministic (plain float64 numpy)."""
+    A cascade (position -> velocity -> acceleration -> jerk) with the reference velocity as feed-forward; the jerk is
+    clipped, so the acceleration and velocity bounds hold by construction (the velocity bound with a margin of one
+    step of jerk and one of acceleration: the discrete steps' overshoot). The velocity loop is the sqrt law at the jerk
+    limit. The position loop brakes within both the acceleration and the jerk in force at this step (brake_speed, on
+    the error left once the present acceleration has ramped to zero): the jerk a step may use is the tighter of the
+    jerk limit and the step's jerk_cap (limits.jerk_caps(): the torque rate's share at the pose, a few hundred rad/s^3
+    on a Panda's shoulder in play), and a position loop that assumed the deceleration there at once (a sqrt law at
+    BRAKE x the acceleration limit, this class until 2026-10-11) overshot at such a jerk and rang in a self-sustained
+    limit cycle (a 2.9 deg step at 231 rad/s^3: out to 6.4 deg, then +-3.5 deg at 2.5 Hz). The same law as
+    servo.SetpointGenerator's. Deterministic (plain float64 numpy)."""
 
     KP, KV = 60.0, 300.0  # 1/s: position and velocity loop gains (the linear zone of the sqrt laws)
     BRAKE = 0.6  # position loop brakes at BRAKE x the acceleration limit (room for the jerk)
@@ -264,9 +282,11 @@ class JerkLimiter:
     def __init__(self, lim: ArmLimits, dt: float, q0=None):
         self.lim, self.dt = lim, float(dt)
         n = lim.n
-        self.V = lim.vel - (lim.jerk if lim.jerk is not None else 0.0) * self.dt**2
         self.A = lim.acc if lim.acc is not None else np.full(n, 1e6)
         self.J = lim.jerk if lim.jerk is not None else np.full(n, 1e9)
+        # the velocity bound one step of jerk and one of acceleration below the limit (the discrete steps' overshoot)
+        margin = (0.0 if lim.jerk is None else lim.jerk * self.dt**2) + (0.0 if lim.acc is None else lim.acc * self.dt)
+        self.V = np.maximum(lim.vel - margin, 0.5 * lim.vel)
         self.reset(np.zeros(n) if q0 is None else q0)
 
     def reset(self, q, qd=None, qdd=None):
@@ -283,7 +303,13 @@ class JerkLimiter:
         J = Jh if jerk_cap is None else np.minimum(Jh, jerk_cap)
         r = np.asarray(r, float)
         rd = np.zeros_like(r) if rd is None else np.asarray(rd, float)
-        v_cmd = np.clip(rd + _sqrt_ctrl(r - self.q, self.KP, self.BRAKE * A), -V, V)
+        # the position loop sees the error left once the present acceleration has ramped to zero at this step's jerk
+        # (the distance it still covers) and brakes within the acceleration and that jerk (brake_speed)
+        e = r - self.q
+        t = np.abs(self.qdd) / J
+        e = e - (self.qd * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t**3 / 6.0)
+        v_pos = np.sign(e) * np.minimum(self.KP * np.abs(e), brake_speed(np.abs(e), self.BRAKE * A, J))
+        v_cmd = np.clip(rd + v_pos, -V, V)
         a_cmd = np.clip(_sqrt_ctrl(v_cmd - self.qd, self.KV, J), -A, A)
         # never run past the velocity limit: the acceleration must be able to fall to zero (at the jerk limit)
         # before |qd| reaches V; planned with the soft jerk, enforced with the hard one if the soft one changed
