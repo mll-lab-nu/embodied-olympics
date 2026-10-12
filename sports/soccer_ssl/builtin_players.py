@@ -671,7 +671,18 @@ class TeamBase:
         self.dribble(n, rpm)
         if sp > 0.6:
             P = self.path()
-            it = intercept(r.p, r.v, P, react=0.03, vmax=vmax or self.vmax, field_only=False)
+            d = P.d
+            rel = (r.p[0] - b[0]) * d[0] + (r.p[1] - b[1]) * d[1]   # how far along the path the robot is
+            lat = abs(-(r.p[0] - b[0]) * d[1] + (r.p[1] - b[1]) * d[0])
+            if 0.0 < rel < 1.2 and lat < 0.5:
+                # the ball is about to arrive: only correct sideways onto its line (the kick point on the path),
+                # facing it; moving along the line now only makes the robot late
+                c = (b[0] + d[0] * (rel + 0.0), b[1] + d[1] * (rel + 0.0))
+                self.move(n, c, math.atan2(-d[1], -d[0]), vmax=vmax, avoid=False)
+                return
+            # aim to be there with ~0.2 s to spare (a robot still moving when the ball arrives misses it)
+            it = intercept(r.p, r.v, P, react=0.2, vmax=vmax or self.vmax, field_only=False) or \
+                intercept(r.p, r.v, P, react=0.03, vmax=vmax or self.vmax, field_only=False)
             if it is not None:
                 t, q = it
                 d = P.d
@@ -1031,6 +1042,9 @@ class Reference(TeamBase):
         self.ball_noise = ball_noise
         self.chip = chip
         self.redirects = redirects
+        # chip PASSES: off by default (a bouncing ball reaches the receiver in the air and is rarely controlled:
+        # 2/2 lost in the traced matches); chips stay as clearances
+        self.chip_passes = False
         self.lag, self.lag_buf = float(lag), deque()
         self.lookahead = float(lookahead)
         self.getter = None
@@ -1454,7 +1468,7 @@ class Reference(TeamBase):
         if own_da_dist(q) < 0.15 or opp_da_dist(q) < 0.15:
             return None
         ux, uy = unit(q[0] - b[0], q[1] - b[1])
-        arrive = 3.0 if D > 3.0 else (2.3 if D > 2.0 else 1.6)  # a short pass arrives soft: the receiver has
+        arrive = 2.6 if D > 3.0 else (2.2 if D > 2.0 else 1.6)  # a short pass arrives soft: the receiver has
         speed = pass_speed(D - KICK_REACH, arrive=arrive, vmin=1.2, roll_dec=self.roll_dec,  # little time to adjust
                            model_slide=self.model_slide)
         P = kick_path(b, (ux, uy), speed, roll_dec=self.roll_dec, model_slide=self.model_slide)
@@ -1462,11 +1476,12 @@ class Reference(TeamBase):
         if math.isinf(T):
             return None
         rk = v.own[k]
-        if check_receiver and reach_time(rk.p, rk.v, q, slack=0.05) > T + tt + 0.1:
+        # the receiver must be there (and settled) before the ball: its own reaction (~0.1 s) and 0.15 s to spare
+        if check_receiver and reach_time(rk.p, rk.v, q, slack=0.03) + 0.25 > T + tt:
             return None
         mode = "flat"
         margin = lane_margin(P, D - KICK_REACH, self.opp_list(), react=0.1 - tt) if self.read_opp else 1.0
-        if self.read_opp and margin < 0.1 and self.chip and 2.6 < D < 4.2:
+        if self.read_opp and margin < 0.1 and self.chip and self.chip_passes and 2.6 < D < 4.2:
             # a chip over the defender near the passer: the ball flies ~v^2/g (45 deg), then rolls
             near = [(o.p, o.v) for o in v.opp.values() if o.on and dist(o.p, b) < 1.4]
             far = [(o.p, o.v) for o in v.opp.values() if o.on and dist(o.p, b) >= 1.4]
