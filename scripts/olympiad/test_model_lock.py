@@ -3,7 +3,8 @@
 2: the runners set the lock explicitly; the metering proxy's first-model lock is only the safety net).
 
   1. players.py: the python 3.10 reader of players.toml gives what tomllib gives (the run scripts' hosts have 3.10).
-  2. run_single.sh / run_duel.sh / run_race.sh / run_team.sh, run with a FAKE Harbor in a scratch copy of the scripts:
+  2. run_single.sh / run_duel.sh / run_race.sh / run_team.sh, run with a FAKE Harbor (the pinned fork's, so it passes
+     harbor_guard; test_harbor_guard.py) in a scratch copy of the scripts:
      every seat that runs a model (`--seat X=<agent>@<model>`) has a non-empty THINK_MODEL_X equal to players.toml's
      lock for that player, and the lock admits the model the seat actually runs (as the proxy compares them); every
      built-in seat (oracle, nop) has an empty one. An unknown player stops the run before Harbor starts.
@@ -28,6 +29,9 @@ import traceback
 from http.server import ThreadingHTTPServer
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_harbor_guard import fake_harbor     # noqa: E402  the pinned fork's fake (harbor_guard in v02_run.sh)
+
 ROOT = Path(__file__).resolve().parents[2]
 RUNNERS = ("run_single.sh", "run_duel.sh", "run_race.sh", "run_team.sh", "v02_run.sh")
 SUB_PLAYERS = ("astra-sub", "sol-sub", "luna-sub")                       # ChatGPT subscription (account_scope seat)
@@ -35,14 +39,6 @@ MODEL_PLAYERS = ("opus", "fable", "astra", "sol", "luna") + SUB_PLAYERS
 DUEL_PLAYERS = MODEL_PLAYERS + ("oracle",)
 SINGLE_PLAYERS = ("opus", "fable", "astra", "luna", "oracle", "nop") + SUB_PLAYERS     # run_single.sh has no sol
 RACE_TEAM_PLAYERS = ("opus", "fable", "astra", "luna")                    # nor do run_race.sh / run_team.sh
-
-FAKE_HARBOR = """#!/usr/bin/env python3
-import json, os, sys
-keep = {k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE", "CODEX_", "THINK_CHATGPT"))}
-with open(os.environ["FAKE_HARBOR_OUT"], "a") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "env": keep}) + "\\n")
-"""
-
 
 def load_module(name: str, path: Path):
     spec = importlib.util.spec_from_file_location(name, path)
@@ -74,9 +70,7 @@ def scratch_repo(tmp: Path) -> Path:
     for t in ROOT.glob("tasks/*/task.toml"):
         (repo / "tasks" / t.parent.name).mkdir(parents=True)
         shutil.copy2(t, repo / "tasks" / t.parent.name / "task.toml")
-    harbor = tmp / "fake_harbor"
-    harbor.write_text(FAKE_HARBOR)
-    harbor.chmod(0o755)
+    (tmp / "fake_harbor").symlink_to(fake_harbor(tmp / "harbor_venv"))     # passes harbor_guard; records each trial
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
     (tmp / "codex.env").write_text("CODEX_ACCESS_TOKEN=placeholder-token\nCODEX_ACCOUNT_ID=placeholder-account\n")
@@ -89,7 +83,8 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("THINK_", "PLAYER_MODE_", "RCB_", "OPUS_ACCOUNT", "FABLE_ACCOUNT"))}
     env.update(HARBOR=str(tmp / "fake_harbor"), FAKE_HARBOR_OUT=str(out), SOL_ENV_FILE=str(tmp / "sol.env"),
-               CODEX_ENV_FILE=str(tmp / "codex.env"), **(extra_env or {}))
+               CODEX_ENV_FILE=str(tmp / "codex.env"))
+    env.update(extra_env or {})
     # an inherited lock must not leak into a seat: the runner sets every seat itself
     env.update(THINK_MODEL_A="stale-model", THINK_MODEL_B="stale-model",
                CODEX_ACCESS_TOKEN_A="stale-token", CODEX_ACCESS_TOKEN_B="stale-token",

@@ -71,6 +71,11 @@ them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad
   # or: export HARBOR=/path/to/a/checkout/.venv/bin/harbor
   ```
 
+  The run scripts check this before every match (`harbor_guard` in `scripts/olympiad/v02_run.sh`) and stop with
+  exit 2 when `$HARBOR` (default: `harbor` on `PATH`) is anything else, e.g. upstream PyPI `harbor` 0.23.0: it has no
+  `--seat`, `[[seats]]` or `setup_networks` and would run the agent in the `main` service on the default network, with
+  internet. A checkout passes only at the pinned commit with no changes to tracked files.
+
 - The simulator images `ghcr.io/mll-lab-nu/eai-olympiad:0.1.0`,
   `eai-olympiad-billiards:0.1.0` and `eai-olympiad-soccer:0.1.0`. They are visible to members of the mll-lab-nu
   GitHub organisation: log in once with a GitHub token that has `read:packages`, then pull

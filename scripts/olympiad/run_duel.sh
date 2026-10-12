@@ -25,6 +25,7 @@ export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_
 # Harbor with multi-seat support (docs/benchmarks/olympiad.md):
 #   uv tool install git+https://github.com/CHIGUI0/harbor@3fc74678123a2eb1845938b099e9d7856f2c6f6d
 HARBOR=${HARBOR:-harbor}
+harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would run the agent with internet (v02_run.sh)
 run_seed DUEL_SEED "$seed" "$(task_dir "$task")"     # a number, or hidden:I (v02_run.sh)
 export FIRST_RECEIVER=$first FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only

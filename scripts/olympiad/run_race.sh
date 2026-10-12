@@ -24,6 +24,7 @@ read -r -a SEATS <<< "$(task_seats "$tdir")"
 [ "$n" -eq "${#SEATS[@]}" ] || { echo "$task has ${#SEATS[@]} seats (${SEATS[*]}): give one player per seat" >&2; exit 2; }
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
+harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would run the agent with internet (v02_run.sh)
 run_seed DUEL_SEED "$seed" "$tdir"     # a number, or hidden:I (v02_run.sh)
 export FIRST_PLAYER=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown

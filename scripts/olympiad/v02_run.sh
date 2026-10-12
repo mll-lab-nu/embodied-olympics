@@ -21,6 +21,13 @@
 #                          compose file passes them to that seat's metering proxy, never unsuffixed), with the seat's
 #                          pinned backend model THINK_CHATGPT_MODEL_<seat> (`players.py chatgpt-model`, sol-sub:
 #                          gpt-6.1-sol); for any other player all three are cleared, so a duel's other seat never gets them.
+#   harbor_guard           stop the run (exit 2) unless $HARBOR is the pinned multi-seat Harbor fork
+#                          CHIGUI0/harbor@$RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, task.toml
+#                          [[seats]] or per-seat setup_networks: it would run the agent in the `main` service on the
+#                          default network, with internet. Checked: the installed `harbor` distribution of $HARBOR's
+#                          interpreter (its #! line) records the pinned commit (pip/uv direct_url.json: a git install at
+#                          the commit, or a local checkout whose HEAD is the commit with no changes to tracked files),
+#                          and `$HARBOR run --help` lists --seat. Every path needs it (oracle and nop run as --seat too).
 task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
 seat_account() {
@@ -28,6 +35,41 @@ seat_account() {
   if [ "$2" = 2 ]; then export "RO_SEAT_SELECT_$1=CLAUDE_CODE_OAUTH_TOKEN=CLAUDE_CODE_OAUTH_TOKEN_2"; else export "RO_SEAT_SELECT_$1="; fi
 }
 _v02_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
+RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # docs/benchmarks/olympiad.md, README.md "Requirements"
+harbor_guard() {
+  local exe line py why help
+  local fix="install it: uv tool install git+https://github.com/CHIGUI0/harbor@$RO_HARBOR_PIN (or set HARBOR=<that harbor>)"
+  exe=$(command -v -- "${HARBOR:-harbor}") || { echo "harbor: '${HARBOR:-harbor}' not found; $fix" >&2; exit 2; }
+  IFS= read -r line < "$exe" || line=
+  read -r -a py <<< "${line#\#!}"
+  case $line in
+    '#!'*) [ "${py[0]##*/}" != env ] || py=("${py[@]:1}") ;;
+    *) py=() ;;
+  esac
+  [ ${#py[@]} -gt 0 ] || { echo "harbor: $exe is not a Python entry point (no #! line); cannot check it is the pinned fork; $fix" >&2; exit 2; }
+  why=$("${py[@]}" -I - "$RO_HARBOR_PIN" <<'PY' 2>&1
+import importlib.metadata as md, json, subprocess, sys, urllib.parse, urllib.request
+pin = sys.argv[1]
+try:
+    dist = md.distribution("harbor")
+except md.PackageNotFoundError:
+    sys.exit("no harbor distribution in " + sys.executable)
+d = json.loads(dist.read_text("direct_url.json") or "{}")
+url, commit = d.get("url", ""), d.get("vcs_info", {}).get("commit_id", "")
+if not commit and "dir_info" in d and url.startswith("file:"):     # a local checkout (pip install [-e] <dir>)
+    path = urllib.request.url2pathname(urllib.parse.urlparse(url).path)
+    git = lambda *a: subprocess.run(["git", "-C", path, *a], capture_output=True, text=True)
+    commit = git("rev-parse", "HEAD").stdout.strip()
+    if commit == pin and git("diff", "--quiet", "HEAD").returncode != 0:
+        sys.exit(f"harbor {dist.version} from {path}: HEAD is the pin but tracked files are changed")
+if commit != pin:
+    sys.exit(f"harbor {dist.version} from {url or 'PyPI'} at {commit or 'no recorded commit'}")
+PY
+) || { echo "harbor: $exe is not the pinned multi-seat fork CHIGUI0/harbor@${RO_HARBOR_PIN:0:7} ($why)." \
+            "Upstream harbor has no --seat / [[seats]] / setup_networks and would run the agent with internet; $fix" >&2; exit 2; }
+  help=$("$exe" run --help 2>&1) || true
+  case $help in *--seat*) ;; *) echo "harbor: $exe run --help lists no --seat (not the multi-seat fork); $fix" >&2; exit 2;; esac
+}
 seat_model() {
   local m
   m=$(python3 "$_v02_root/players/players.py" think-model "$2") || { echo "seat $1: no model lock for player $2 (players/players.toml)" >&2; exit 2; }
