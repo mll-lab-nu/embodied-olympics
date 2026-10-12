@@ -483,7 +483,7 @@ class TeamBase:
         if da:
             p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else 0.45)
         p = clamp_field(p)
-        if self.target_eps:  # replicas: a decision-irrelevant 1e-6-scale nudge that only makes the chaos diverge
+        if self.target_eps:  # replicas: a decision-irrelevant 0.1 mm nudge that only makes the chaos diverge
             p = (p[0] + self.target_eps, p[1])
         if ball_clear is None and (st in ("STOP", "PREPARE_KICKOFF", "PREPARE_PENALTY") or
                                    (st in ("KICKOFF", "FREE_KICK") and self.v.ref.ours is False)):

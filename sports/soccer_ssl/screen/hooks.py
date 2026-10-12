@@ -33,11 +33,11 @@ SENSITIVITY = {
 
 VARIANTS = {
     "reference": dict(team="reference"),
-    # replicas: move targets nudged by 1-2 micrometres (nothing a decision sees; the match diverges chaotically).
+    # replicas: move targets nudged by 0.1-0.2 mm (survives the 4-decimal rounding of commands) (nothing a decision sees; the match diverges chaotically).
     # (Until 10-12 the replicas added 0.1 mm ball noise, which also switched the velocity to 0.1 s differences of
     # positions: a real impairment on L2, -2.1 goals/match; replaced.)
-    "reference_rep1": dict(team="reference", opts=dict(target_eps=1e-6)),
-    "reference_rep2": dict(team="reference", opts=dict(target_eps=2e-6)),
+    "reference_rep1": dict(team="reference", opts=dict(target_eps=1e-4)),
+    "reference_rep2": dict(team="reference", opts=dict(target_eps=2e-4)),
     "nopass": dict(team="reference", opts=dict(passing=False)),
     "allchase": dict(team="allchase"),
     "fixed": dict(team="fixed"),
