@@ -30,14 +30,15 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 RUNNERS = ("run_single.sh", "run_duel.sh", "run_race.sh", "run_team.sh", "v02_run.sh")
-MODEL_PLAYERS = ("opus", "fable", "astra", "sol", "luna")
+SUB_PLAYERS = ("astra-sub", "sol-sub", "luna-sub")                       # ChatGPT subscription (account_scope seat)
+MODEL_PLAYERS = ("opus", "fable", "astra", "sol", "luna") + SUB_PLAYERS
 DUEL_PLAYERS = MODEL_PLAYERS + ("oracle",)
-SINGLE_PLAYERS = ("opus", "fable", "astra", "luna", "oracle", "nop")     # run_single.sh has no sol
+SINGLE_PLAYERS = ("opus", "fable", "astra", "luna", "oracle", "nop") + SUB_PLAYERS     # run_single.sh has no sol
 RACE_TEAM_PLAYERS = ("opus", "fable", "astra", "luna")                    # nor do run_race.sh / run_team.sh
 
 FAKE_HARBOR = """#!/usr/bin/env python3
 import json, os, sys
-keep = {k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE"))}
+keep = {k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE", "CODEX_", "THINK_CHATGPT"))}
 with open(os.environ["FAKE_HARBOR_OUT"], "a") as f:
     f.write(json.dumps({"argv": sys.argv[1:], "env": keep}) + "\\n")
 """
@@ -78,6 +79,7 @@ def scratch_repo(tmp: Path) -> Path:
     harbor.chmod(0o755)
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
+    (tmp / "codex.env").write_text("CODEX_ACCESS_TOKEN=placeholder-token\nCODEX_ACCOUNT_ID=placeholder-account\n")
     return repo
 
 
@@ -87,9 +89,11 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("THINK_", "PLAYER_MODE_", "RCB_", "OPUS_ACCOUNT", "FABLE_ACCOUNT"))}
     env.update(HARBOR=str(tmp / "fake_harbor"), FAKE_HARBOR_OUT=str(out), SOL_ENV_FILE=str(tmp / "sol.env"),
-               **(extra_env or {}))
+               CODEX_ENV_FILE=str(tmp / "codex.env"), **(extra_env or {}))
     # an inherited lock must not leak into a seat: the runner sets every seat itself
-    env.update(THINK_MODEL_A="stale-model", THINK_MODEL_B="stale-model")
+    env.update(THINK_MODEL_A="stale-model", THINK_MODEL_B="stale-model",
+               CODEX_ACCESS_TOKEN_A="stale-token", CODEX_ACCESS_TOKEN_B="stale-token",
+               THINK_CHATGPT_MODEL_A="stale-model", THINK_CHATGPT_MODEL_B="stale-model")
     p = subprocess.run(["bash", str(repo / "scripts" / "olympiad" / script), *args], cwd=repo, env=env,
                        capture_output=True, text=True, timeout=120)
     calls = [json.loads(x) for x in out.read_text().splitlines()] if out.exists() else []
@@ -112,11 +116,24 @@ def check_call(call: dict, players_by_seat: dict[str, str], toml: dict[str, dict
             assert lock, f"seat {seat} ({who}, {model}) starts without THINK_MODEL_{seat}"
             assert lock == PLAYERS.think_model(toml[who]), (seat, who, lock)
             assert lock_admits(lock, model), f"seat {seat}: lock {lock!r} refuses its own model {model!r}"
-            others = [p for p in MODEL_PLAYERS if p != who and toml[p]["model"] != toml[who]["model"]]
+            others = [p for p in MODEL_PLAYERS
+                      if PLAYERS.bare_model(toml[p]["model"]) != PLAYERS.bare_model(toml[who]["model"])]
             for o in others:                              # and refuses every other player's model
                 assert not lock_admits(lock, toml[o]["model"]), (seat, lock, toml[o]["model"])
         else:                                             # a built-in seat: no model, no lock
             assert spec in ("oracle", "nop") and lock == "", (seat, spec, lock)
+        # the ChatGPT subscription (account_scope = "seat") reaches the *-sub seats only, never unsuffixed, with the
+        # seat's pinned backend model (sol-sub: gpt-6.1-sol)
+        token = call["env"].get(f"CODEX_ACCESS_TOKEN_{seat}")
+        pin = call["env"].get(f"THINK_CHATGPT_MODEL_{seat}")
+        if who in SUB_PLAYERS:
+            assert token == "placeholder-token" and call["env"].get(f"CODEX_ACCOUNT_ID_{seat}") == "placeholder-account"
+            assert spec == "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@" + toml[who]["model"], spec
+            assert pin == PLAYERS.chatgpt_model(toml[who]) and (pin == "gpt-6.1-sol") == (who == "sol-sub"), (who, pin)
+            assert not pin or lock_admits(lock, pin), (who, lock, pin)          # the pinned model is the seat's own
+        else:                                             # every runner clears the other seats' copies
+            assert not token and not pin, (seat, who, "has a CODEX_ACCESS_TOKEN or THINK_CHATGPT_MODEL")
+    assert "CODEX_ACCESS_TOKEN" not in call["env"] and "CODEX_ACCOUNT_ID" not in call["env"], "unsuffixed CODEX_*"
 
 
 def main() -> int:

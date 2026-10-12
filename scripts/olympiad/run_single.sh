@@ -1,6 +1,6 @@
 #!/bin/bash
 # Run one configuration of a single-player Olympiad task (default tasks/tabletennis-match-wallclock-program-standard).
-#   run_single.sh [--task NAME] --agent opus|fable|astra|luna|oracle|nop [--level L] [--slowdown S] [--seed N|hidden:I] [--tag TAG]
+#   run_single.sh [--task NAME] --agent opus|fable|astra|astra-sub|sol-sub|luna|luna-sub|oracle|nop [--level L] [--slowdown S] [--seed N|hidden:I] [--tag TAG]
 # (--level for a format with levels, else omitted; --slowdown for real-time sports, default the task's own)
 # Without --seed: the first official seed of the task at that level and slowdown (plan.py: sport.toml [official] and
 # the task's verifier). Players:
@@ -8,6 +8,11 @@
 #   fable  Claude Code 2.1.284, claude-fable-5-1, on the same subscription
 #   astra  Codex 0.158.0, gpt-6-astra, reasoning effort medium, on Azure with failover over gpt-6-astra/-2/-3
 #          (one Astra match per key at a time)
+#   astra-sub  Codex 0.158.0, gpt-6-astra, reasoning effort high, on a ChatGPT (Pro) subscription: CODEX_ACCESS_TOKEN
+#          and CODEX_ACCOUNT_ID from $CODEX_ENV_FILE (default .env), passed to the seat's metering proxy only
+#   sol-sub    the same, GPT-6.1 SOL: Codex sends its family slug gpt-6-sol, the seat's proxy pins every call to
+#          gpt-6.1-sol (players.toml deployment)
+#   luna-sub   the same, gpt-6-luna
 #   luna   Codex 0.158.0, openai/gpt-6-luna, reasoning effort medium, on OpenRouter
 # The sim's metering proxy holds the credentials and strips the provider prefix for Azure.
 # Job: jobs/<tag>-<sport>-<agent>[-L<L>][-x<S>]-s<seed, or hI for hidden:I>-<UTC time>; prints the job and its reward.json.
@@ -37,6 +42,7 @@ if [ -n "$level" ]; then export RCB_LEVEL=$level; else unset RCB_LEVEL; fi   # a
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 sport=${name%%-*}
 seat_model A $agent     # the seat's model lock THINK_MODEL_A (players.toml; v02_run.sh)
+seat_codex A $agent     # *-sub: the ChatGPT subscription (and pinned model) for seat A's proxy only (v02_run.sh); else cleared
 task=$(task_dir "$task")
 [ -d "$task" ] || { echo "no task $task" >&2; exit 2; }
 job=$tag-$sport-$agent${level:+-L$level}${slowdown:+-x$slowdown}-s$seed_tag-$(date -u +%Y%m%dT%H%M%SZ)
@@ -61,15 +67,24 @@ codex() {   # codex <route azure|openrouter> <openrouter-style model>
     --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
+codex_sub() {   # codex_sub <openai/model>: Codex logged in with ChatGPT; its seat's proxy holds the subscription
+  RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
+    --seat A=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@$1 \
+    --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=high --seat-kwarg A:web_search=disabled \
+    --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
+}
 case $agent in
   opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
   fable) claude claude-fable-5-1 ${FABLE_ACCOUNT:-1} ;;
   astra) codex azure openrouter/openai/gpt-6-astra ;;
+  astra-sub) codex_sub openai/gpt-6-astra ;;
+  sol-sub)   codex_sub openai/gpt-6-sol ;;      # pinned to gpt-6.1-sol by the seat's proxy
+  luna-sub)  codex_sub openai/gpt-6-luna ;;
   luna)  codex openrouter openrouter/openai/gpt-6-luna ;;
   oracle|nop)
     RCB_PLAYER_MODE=oracle RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-0} $HARBOR run -p $task --seat A=$agent \
       -k 1 -n 1 -r 0 -o jobs --job-name $job ;;
-  *) echo "agent must be opus, fable, astra, luna, oracle or nop" >&2; exit 2;;
+  *) echo "agent must be opus, fable, astra, astra-sub, sol-sub, luna, luna-sub, oracle or nop" >&2; exit 2;;
 esac > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"

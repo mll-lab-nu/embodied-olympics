@@ -50,6 +50,7 @@ for s in "${SEATS[@]}"; do
   export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
   seat_account $s $(account $p)
   seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
+  seat_codex $s $p     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
   args="$args $(seat $s $p)"
   i=$((i + 1))
 done

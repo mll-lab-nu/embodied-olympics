@@ -49,6 +49,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 UPSTREAM = os.environ.get("THINK_UPSTREAM", "https://openrouter.ai/api")
 ANTHROPIC_UPSTREAM = os.environ.get("THINK_ANTHROPIC_UPSTREAM", "https://api.anthropic.com")
 CHATGPT_UPSTREAM = os.environ.get("THINK_CHATGPT_UPSTREAM", "https://chatgpt.com")   # Codex on a ChatGPT subscription
+# THINK_CHATGPT_MODEL (per seat: RO_SEAT_ENV_THINK_CHATGPT_MODEL_<seat>, from players.toml `deployment` of a ChatGPT
+# subscription player) pins the seat's ChatGPT-backend calls to that model: a request the model lock admitted is sent
+# with this model (rec["model_alias"] keeps the name the agent sent). The harness can then use its own slug for the
+# model family (Codex 0.158.0 has metadata for "gpt-6-sol", none for "gpt-6.1-sol") while the backend serves the pinned
+# model ("gpt-6.1-sol"). Empty: no pin.
+CHATGPT_MODEL = os.environ.get("THINK_CHATGPT_MODEL", "").strip()
+
+
+def chatgpt_pin(body: bytes, rec: dict) -> bytes:
+    """The ChatGPT backend's pinned model (THINK_CHATGPT_MODEL) in place of the model the agent named."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(d, dict) or not isinstance(d.get("model"), str) or d["model"] == CHATGPT_MODEL:
+        return body
+    rec["model_alias"] = d["model"]
+    d["model"] = CHATGPT_MODEL
+    return json.dumps(d).encode()
 # OpenAI-style requests (Codex) go to OpenRouter unless THINK_OPENAI_ROUTE=azure: then to an Azure AI Foundry resource
 # (AZURE_AI_ENDPOINT, e.g. https://<res>.services.ai.azure.com/models, key AZURE_AI_API_KEY), /v1/... -> /openai/v1/...,
 # the model's provider prefix dropped ("openai/gpt-6-astra" -> deployment "gpt-6-astra").
@@ -456,6 +475,8 @@ class Handler(BaseHTTPRequestHandler):
         key = os.environ.get(name, "")
         if body and azure:
             body = azure_model(body)
+        elif body and chatgpt and CHATGPT_MODEL:               # after the model lock admitted the agent's name
+            body = chatgpt_pin(body, pre)
         elif body and not anthropic and not chatgpt:
             body = repair(body, self.path)
         model_call = is_model_call(self.command, self.path)
@@ -549,6 +570,13 @@ class Handler(BaseHTTPRequestHandler):
             rec["status"] = 502; rec["error"] = repr(exc)[:200]
             return self._json(502, {"error": {"message": f"think_proxy upstream failure: {exc!r}"}})
         rec["status"] = resp.status
+        if chatgpt:                                            # subscription usage (x-codex-primary-used-percent, ...)
+            limits = {k.lower(): v for k, v in resp.headers.items() if k.lower().startswith("x-codex-")}
+            if limits:
+                rec["codex_limits"] = limits
+                with LOCK:
+                    USAGE["codex_limits"] = limits
+                    publish()
         self.send_response(resp.status)
         ctype = resp.headers.get("Content-Type", "")
         for k, v in resp.headers.items():
