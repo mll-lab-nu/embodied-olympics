@@ -162,8 +162,9 @@ class SetpointGenerator:
     position, which assumes the deceleration is there at once, overshoots and rings wherever the jerk needs long to
     build the acceleration: an SDK's slow jerk (the R1 Pro's arm: 4.5 rad/s^2 at 4.5 rad/s^3) and equally the
     Franka's when its jerk is capped by the torque rate at the pose (limits.jerk_caps(): a few hundred rad/s^3 on
-    the shoulder), which is why limits.JerkLimiter uses this law too since 2026-10-11. The velocity bound runs one
-    step of acceleration and jerk below the limit (the discrete steps' overshoot). Without declared acceleration /
+    the shoulder), which is why limits.JerkLimiter uses this law too since 2026-10-11 (since 2026-10-12 with the
+    coast distance relative to the reference's velocity, qd - rd; here still qd). The velocity bound runs one step
+    of acceleration and jerk below the limit (the discrete steps' overshoot). Without declared acceleration /
     jerk (Unitree: none published) it is a velocity limiter with a 17 ms lag. Deterministic (float64 numpy)."""
 
     KP, KV, BRAKE = AL.JerkLimiter.KP, AL.JerkLimiter.KV, AL.JerkLimiter.BRAKE

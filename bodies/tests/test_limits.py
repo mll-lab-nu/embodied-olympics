@@ -140,6 +140,51 @@ def test_one_braking_law():
         assert np.allclose(dist, d, rtol=1e-9, atol=1e-12), (A, J)
 
 
+def test_follows_a_moving_reference():
+    """the regression of 2026-10-12: a jerk-feasible stroke (jerk +-0.9 x the cap, as the table-tennis planner plans
+    within limits.jerk_caps) must be followed to its end, not braked early. The position loop's coast prediction is
+    relative to the reference's velocity (qd - rd); with qd alone it lagged 1.0 deg of a 2.6 deg stroke and reached
+    82 % of the speed at cap 231 rad/s^3, and the table-tennis strokes delivered too little blade speed (B9 248/284)."""
+    lim = AL.load("franka_panda")
+    n = 0
+    for cap in (231.0, 300.0, 450.0, 1000.0):
+        for T in (0.02, 0.03, 0.045, 0.06):
+            Jr = 0.9 * cap
+            j = np.r_[np.full(int(T / DT), Jr), np.full(int(T / DT), -Jr)]
+            a = np.cumsum(j) * DT; v = np.cumsum(a) * DT; x = np.cumsum(v) * DT
+            if v.max() > 0.9 * lim.vel[0] or Jr * T > 0.9 * lim.acc[0]:
+                continue                                  # within the velocity and acceleration limits only
+            n += 1
+            g = AL.JerkLimiter(lim, DT, q0=np.zeros(lim.n))
+            jc = np.full(lim.n, cap)
+            for i in range(len(x)):
+                r = np.zeros(lim.n); rd = np.zeros(lim.n); r[0] = x[i]; rd[0] = v[i]
+                q, qd, _ = g.step(r, rd, jc)
+            lag = np.degrees(x[-1] - q[0])
+            assert lag <= 0.25 + 0.1 * np.degrees(x[-1]), (cap, T, lag, np.degrees(x[-1]))
+            assert qd[0] >= 0.9 * v[-1], (cap, T, qd[0], v[-1])
+    assert n >= 8, n
+
+
+def test_tracks_a_sine_reference():
+    """sustained tracking (independent review of #94): joint 1 follows r = 0.3 sin(4 t) at jerk cap 231 rad/s^3
+    (peak reference acceleration 4.8 rad/s^2, jerk 19.2 rad/s^3: well within the limits); RMS error after 1 s
+    0.0185 rad with the stationary coast term, about 0.001 rad with the relative one"""
+    lim = AL.load("franka_panda")
+    g = AL.JerkLimiter(lim, DT, q0=np.zeros(lim.n))
+    jc = np.full(lim.n, 231.0)
+    err = []
+    for i in range(3000):
+        t = i * DT
+        r = np.zeros(lim.n); rd = np.zeros(lim.n)
+        r[0] = 0.3 * np.sin(4.0 * t); rd[0] = 1.2 * np.cos(4.0 * t)
+        q, _, _ = g.step(r, rd, jc)
+        if t >= 1.0:
+            err.append(q[0] - r[0])
+    rms = float(np.sqrt(np.mean(np.square(err))))
+    assert rms < 0.003, rms
+
+
 if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for k, f in tests:

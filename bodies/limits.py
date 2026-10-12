@@ -273,8 +273,10 @@ class JerkLimiter:
     jerk limit and the step's jerk_cap (limits.jerk_caps(): the torque rate's share at the pose, a few hundred rad/s^3
     on a Panda's shoulder in play), and a position loop that assumed the deceleration there at once (a sqrt law at
     BRAKE x the acceleration limit, this class until 2026-10-11) overshot at such a jerk and rang in a self-sustained
-    limit cycle (a 2.9 deg step at 231 rad/s^3: out to 6.4 deg, then +-3.5 deg at 2.5 Hz). The same law as
-    servo.SetpointGenerator's. Deterministic (plain float64 numpy)."""
+    limit cycle (a 2.9 deg step at 231 rad/s^3: out to 6.4 deg, then +-3.5 deg at 2.5 Hz). servo.SetpointGenerator's
+    law, except that the coast distance is taken relative to the reference's velocity (qd - rd): with qd alone a
+    moving reference looked overshot and the setpoint braked early (SetpointGenerator and PlanarBase still use qd;
+    a separate change, their sports' play would change). Deterministic (plain float64 numpy)."""
 
     KP, KV = 60.0, 300.0  # 1/s: position and velocity loop gains (the linear zone of the sqrt laws)
     BRAKE = 0.6  # position loop brakes at BRAKE x the acceleration limit (room for the jerk)
@@ -304,10 +306,12 @@ class JerkLimiter:
         r = np.asarray(r, float)
         rd = np.zeros_like(r) if rd is None else np.asarray(rd, float)
         # the position loop sees the error left once the present acceleration has ramped to zero at this step's jerk
-        # (the distance it still covers) and brakes within the acceleration and that jerk (brake_speed)
+        # (the distance it still covers, relative to the reference moving at rd) and brakes within the acceleration
+        # and that jerk (brake_speed). Relative: with qd alone a moving reference looked overshot and the setpoint
+        # braked early (2026-10-12: table-tennis strokes delivered too little blade speed, B9 248/284)
         e = r - self.q
         t = np.abs(self.qdd) / J
-        e = e - (self.qd * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t**3 / 6.0)
+        e = e - ((self.qd - rd) * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t**3 / 6.0)
         v_pos = np.sign(e) * np.minimum(self.KP * np.abs(e), brake_speed(np.abs(e), self.BRAKE * A, J))
         v_cmd = np.clip(rd + v_pos, -V, V)
         a_cmd = np.clip(_sqrt_ctrl(v_cmd - self.qd, self.KV, J), -A, A)
