@@ -10,12 +10,21 @@ non-empty plan, and every planned match agrees with the two sources:
     seats the run script fills, and its own verifier marks the configuration official (official_config = 1);
   * the three rounds of a task and level use three different seeds;
   * the run script command carries the same task, seed, level and slowdown.
-Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`.
+A sport with a registered hidden official seed set (core 0.2.14) plans "hidden:I" references of its format x level cell
+(I < the cell's count), the verifier accepting the cell's public commitment; planning needs no private set. The plan
+is checked twice: without the private sets on this host (RO_SEEDS_DIR = an empty directory: CI, collaborators; only
+resolving a "hidden:I" fails) and with a private set present (a synthetic one in a temporary RO_SEEDS_DIR): the plans
+must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment.
+Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`;
+a warm-up level (a format level outside [official] levels) is never planned (warmup_levels).
 
     python3 scripts/olympiad/test_run_plan.py
 """
+import json
+import os
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -55,7 +64,16 @@ def check_match(sport, r, m, d, errors):
     if t["kind"] != m["kind"]:
         errors.append(f"{where}: task {t['id']} is a {t['kind']} format")
     off = d.get("official") or {}
-    if m["seed"] not in off.get("seeds", [1, 2, 3]):
+    hs = plan.hidden(sport)
+    commit = None
+    if hs:                                      # a registered hidden seed set: "hidden:I" of the match's cell
+        cell = plan.hidden_cell(t, m.get("level"))
+        mm = re.fullmatch(r"hidden:(\d+)", str(m["seed"]))
+        if cell is None or not mm or int(mm.group(1)) >= int(hs["counts"][cell]):
+            errors.append(f"{where}: seed {m['seed']} is not a hidden reference of cell {cell} ({hs['counts']})")
+            return
+        commit = plan.hidden_commitment(sport, cell, int(mm.group(1)))
+    elif m["seed"] not in off.get("seeds", [1, 2, 3]):
         errors.append(f"{where}: seed {m['seed']} not in [official] seeds {off.get('seeds')}")
     fmt = d["formats"][t["format"]]
     levels = fmt.get("levels") or (off.get("levels") if len(fmt["seats"]) == 1 and fmt.get("opponent") else None)
@@ -78,8 +96,9 @@ def check_match(sport, r, m, d, errors):
         errors.append(f"{where}: tasks/{t['id']} takes the seed from {seed_var}, {SCRIPT[m['kind']]} sets another")
     if task_seats(tdir) != list(fmt["seats"]):
         errors.append(f"{where}: tasks/{t['id']} seats {task_seats(tdir)} != the format's {fmt['seats']}")
-    if not plan.official(t, m["seed"], m.get("level"), m["slowdown"]) and not any(
-            plan.official(t, m["seed"], lv, m["slowdown"]) for lv in off.get("levels", [])):
+    seed = -1 if commit else m["seed"]
+    if not plan.official(t, seed, m.get("level"), m["slowdown"], commit=commit) and not any(
+            plan.official(t, seed, lv, m["slowdown"], commit=commit) for lv in off.get("levels", [])):
         errors.append(f"{where}: the task's verifier does not mark seed {m['seed']} level {m.get('level')} official")
     cmd = m["cmd"]
     if Path(cmd[0]).name != SCRIPT[m["kind"]] or not (ROOT / cmd[0]).is_file():
@@ -92,8 +111,100 @@ def check_match(sport, r, m, d, errors):
         errors.append(f"{where}: command slowdown {arg(cmd, '--slowdown')} != {m['slowdown']}")
 
 
+def plan_all():
+    """{sport: {round: matches}} of every published sport (what run_round plans)."""
+    players = run_round.PLAYERS
+    out = {}
+    for sport in plan.sports():
+        out[sport] = {r: run_round.matches(r, sport, None, players, players[:len(plan.task(sport, "race")["seats"])]
+                                           if plan.task(sport, "race") else None) for r in plan.ROUNDS}
+    return out
+
+
+def with_private_set(sport, before, errors):
+    """The two hosts: without the private set (CI, a collaborator) planning works and only resolving a "hidden:I"
+    fails (FileNotFoundError); with a private set present (a synthetic one in a temporary RO_SEEDS_DIR) the plan is
+    the same (planning never reads it), a set that is not the registered one is refused, and a set's entry resolves to
+    its own commitment (core/seeds.py resolve, which tools/seeds.py resolve and the run scripts use)."""
+    import seeds as seedtool                    # tools/seeds.py (plan put tools/ on sys.path)
+    from core import seeds as seedcore
+    reg = seedtool.registration(sport)
+    cell = sorted(reg["cells"])[0]
+    try:
+        plan.hidden_entry(sport, cell, 0)
+        errors.append(f"{sport}: hidden_entry resolved with no private set on this host")
+    except FileNotFoundError:
+        pass
+    priv = seedcore.new(sport, {c: len(v) for c, v in reg["cells"].items()})
+    pub = seedcore.public(priv)
+    old_dir = os.environ.get("RO_SEEDS_DIR")
+    with tempfile.TemporaryDirectory(prefix="ro-seeds-") as tmp:
+        os.chmod(tmp, 0o700)
+        (Path(tmp) / f"{sport}.hidden_seeds.json").write_text(json.dumps(priv))
+        os.environ["RO_SEEDS_DIR"] = tmp
+        try:
+            if plan_all().get(sport) != before.get(sport):
+                errors.append(f"{sport}: the plan differs when a private seed set is on this host")
+            try:
+                plan.hidden_entry(sport, cell, 0)
+                errors.append(f"{sport}: hidden_entry accepted a private set that is not the registered one")
+            except ValueError:
+                pass
+            seed, salt = seedcore.resolve(seedtool.load_private(sport), cell, 0, {"sha256": pub["sha256"]})
+            if seedcore.commitment(sport, seed, salt) != pub["cells"][cell][0]:
+                errors.append(f"{sport}: a resolved entry does not match its commitment")
+        finally:
+            if old_dir is None:
+                os.environ.pop("RO_SEEDS_DIR", None)
+            else:
+                os.environ["RO_SEEDS_DIR"] = old_dir
+
+
+def warmup_levels(errors):
+    """A warm-up level (a format level outside [official] levels, soccer L1) stays out of the official plan: plan.py
+    levels_of, run_round.matches and tools/seeds.py cells skip it, with the same task, its other levels and seeds.
+    Played on a published sport whose sport.toml is made to declare its lowest level a warm-up one (the task's own
+    verifier still marks that level official, so only the declaration keeps it out)."""
+    import copy
+    import seeds as seedtool                    # tools/seeds.py
+    fmt = {"seats": ["A"], "opponent": True, "levels": [1, 2, 3]}
+    if plan.levels_of({"official": {"levels": [2, 3]}}, fmt) != [2, 3]:
+        errors.append(f"warm-up: levels_of {plan.levels_of({'official': {'levels': [2, 3]}}, fmt)} != [2, 3]")
+    if plan.levels_of({}, fmt) != [1, 2, 3] or plan.levels_of({"official": {"levels": [2]}},
+                                                             {"seats": ["A"], "opponent": True}) != [2]:
+        errors.append("warm-up: levels_of without [official] levels / without format levels")
+    want = ["match/L2", "match/L3", "duel"]
+    got = seedtool.cells({"formats": {"match": fmt, "duel": {"seats": ["A", "B"]}}, "official": {"levels": [2, 3]}})
+    if got != want:
+        errors.append(f"warm-up: tools/seeds.py cells {got} != {want}")
+    sport = next((s for s in plan.sports() if (plan.task(s, "single") or {}).get("levels", [None])[0] is not None
+                  and len(plan.task(s, "single")["levels"]) >= 2 and not plan.hidden(s)), None)
+    if sport is None:
+        return
+    real = plan.decl(sport)
+    t = plan.task(sport, "single")
+    full = list(t["levels"])
+    d = copy.deepcopy(real)
+    d["formats"][t["format"]]["levels"] = full
+    d.setdefault("official", {})["levels"] = full[1:]          # the lowest level becomes a warm-up level
+    before = run_round.matches(1, sport, None, ["nop"])
+    old = plan.decl
+    plan.decl = lambda s: d if s == sport else old(s)
+    try:
+        after = run_round.matches(1, sport, None, ["nop"])
+    finally:
+        plan.decl = old
+    lv = sorted({m["level"] for m in after if m["kind"] == "single"})
+    if lv != full[1:]:
+        errors.append(f"warm-up: {sport} with [official] levels {full[1:]} plans levels {lv}")
+    if [m for m in before if m.get("level") != full[0]] != after:
+        errors.append(f"warm-up: {sport}: the plan of the official levels changed when level {full[0]} became a warm-up")
+
+
 def main():
     errors, rows = [], []
+    empty = tempfile.mkdtemp(prefix="ro-seeds-none-")
+    os.environ["RO_SEEDS_DIR"] = empty            # no private set on this host (CI, a collaborator's machine)
     sports = plan.sports()
     assert sports, "no published sport"
     declared = sorted(p.parent.name for p in (ROOT / "sports").glob("*/sport.toml")
@@ -121,6 +232,12 @@ def main():
         rows.append(f"{sport:12s} " + ", ".join(f"{tid.split('-', 1)[1]} L{lv if lv is not None else '-'} "
                                                 f"{[by_round[r] for r in plan.ROUNDS]}"
                                                 for (tid, lv), by_round in sorted(seeds.items(), key=str)))
+    hidden_sports = [s for s in sports if plan.hidden(s)]
+    if hidden_sports:
+        before = plan_all()
+        for sport in hidden_sports:
+            with_private_set(sport, before, errors)
+    warmup_levels(errors)
     # built-in players need no account lane
     oracle = run_round.matches(1, "darts", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
