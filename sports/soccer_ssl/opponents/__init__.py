@@ -14,9 +14,9 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips).
-  L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball, a blocker on the ball's line to
-                 the goal when it is within 4.5 m, the others mark the most advanced attackers tightly (0.4 m, ball
-                 side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
+  L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
+                 a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
+                 attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
                  lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
                  goes for it. With the ball: the reference's decisions (chips only as clearances).
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
