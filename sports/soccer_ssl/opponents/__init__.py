@@ -136,7 +136,9 @@ class Scripted(BP.Reference):
             else:
                 self.collect(g)
             rest = [k for k in ids if k != g]
-            if self.level >= 3:
+            if sc == "counter":
+                spots = self.counter_spots(len(rest), attacking=True)
+            elif self.level >= 3:
                 spots = self.attack_spots(len(rest), g)
             else:
                 b = v.ball
@@ -153,9 +155,35 @@ class Scripted(BP.Reference):
         presser = min(ids, key=lambda k: mine[k][0])
         loose = agent_ctrl is None and math.hypot(*v.ball_v) > 1.0
         rest = [k for k in ids if k != presser]
-        self.collect(presser, aim=BP.OPP_GOAL)
         jobs = {}
         b = v.ball
+        if sc == "counter":
+            # compact: the presser goes only when the ball is in its half or it is clearly first to a loose ball;
+            # otherwise it holds the line in front of the ball
+            if b[0] < 0.5 or (loose and mine[presser][0] < theirs - 0.1):
+                self.collect(presser, aim=BP.OPP_GOAL)
+            else:
+                ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+                q = BP.push_out_of_own_da((b[0] + ux * 0.8, b[1] + uy * 0.8))
+                self.move(presser, q, math.atan2(b[1] - q[1], b[0] - q[0]))
+                self.dribble(presser, 0)
+            spots = self.counter_spots(len(rest), attacking=False)
+            pos = BP.assign(rest, spots[: max(len(rest), 1)], v)
+            for k, p in pos.items():
+                striker = p[0] > 0.5
+                if loose and not striker and mine[k][0] < theirs - 0.05:
+                    jobs[k] = "intercept"
+                else:
+                    jobs[k] = p
+            for k, job in jobs.items():
+                if job == "intercept":
+                    self.collect(k)
+                else:
+                    self.move(k, job, math.atan2(b[1] - job[1], b[0] - job[0]))
+                    self.dribble(k, 3000)
+            self.keeper()
+            return
+        self.collect(presser, aim=BP.OPP_GOAL)
         if sc == "zone_press":
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
             second = BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35))
@@ -229,6 +257,30 @@ class Scripted(BP.Reference):
             q = (q[0], q[1] - math.copysign(0.7, o.p[1] - q[1]))
         return BP.clamp_play(q, 0.3)
 
+    def counter_spots(self, n, attacking):
+        """the counter-attacking team's shape: one striker always high on the weak side; the others a compact screen
+        between the ball and the own goal (defending) or safe supports behind the ball (attacking)."""
+        b = self.v.ball
+        side = -1.0 if b[1] >= 0 else 1.0
+        sx = max(1.0, min(3.0, b[0] + 3.0))
+        striker = (sx, side * 1.4)
+        o = min((r for r in self.v.opp.values() if r.on), key=lambda r: BP.dist(r.p, striker), default=None)
+        if o is not None and BP.dist(o.p, striker) < 0.8:
+            striker = (striker[0], striker[1] - math.copysign(0.7, o.p[1] - striker[1]))
+        striker = BP.push_out_of_opp_da(BP.clamp_play(striker, 0.3), 0.3)
+        spots = [striker]
+        ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+        px, py = -uy, ux
+        if attacking:
+            spots += [BP.clamp_play((b[0] - 1.3, b[1] * 0.5 + 1.0), 0.3), BP.clamp_play((b[0] - 1.3, b[1] * 0.5 - 1.0), 0.3)]
+        else:
+            d1 = min(1.6, max(0.9, BP.dist(b, BP.OWN_GOAL) - 1.4))
+            spots += [BP.push_out_of_own_da((b[0] + ux * d1 + px * 0.45, b[1] + uy * d1 + py * 0.45)),
+                      BP.push_out_of_own_da((b[0] + ux * (d1 + 0.6) - px * 0.45, b[1] + uy * (d1 + 0.6) - py * 0.45))]
+        while len(spots) < n:
+            spots.append((max(-3.2, b[0] - 2.0), 0.0))
+        return spots[:max(n, 1)]
+
     def swarm(self):
         """three or more of the other team's field robots within 1.5 m of the ball."""
         b = self.v.ball
@@ -239,6 +291,27 @@ class Scripted(BP.Reference):
         opponents around it, the ball goes to the outlet (the robot left forward) if its lane is anywhere near open."""
         v = self.v
         b = v.ball
+        if self.P["scheme"] == "counter" and b[0] < 1.5 and BP.dist(b, BP.OPP_GOAL) > 3.2:
+            # the counter-attack: the ball goes forward to the most advanced teammate at once, through any lane that is
+            # nearly open, else long towards it (a clearance it can run onto)
+            mates = sorted((k for k in self.field_ids() if k != n), key=lambda k: -v.own[k].p[0])
+            for k in mates[:2]:
+                if v.own[k].p[0] < b[0] + 1.5:
+                    continue
+                best = None
+                for q in self.pass_points(k):
+                    o = self._pass_option(n, k, q)
+                    if o is not None and o["margin"] > -0.25 and (best is None or o["margin"] > best["margin"]):
+                        best = o
+                if best is not None:
+                    return dict(num=n, kind="pass", target=best["target"], speed=best["speed"], mode=best["mode"],
+                                recv=k, T=best["T"], t=v.t, margin=best["margin"], redirect=best.get("redirect"))
+            if mates and v.own[mates[0]].p[0] > b[0] + 2.0 and \
+                    min((BP.dist(o.p, b) for o in v.opp.values() if o.on), default=9.0) < 0.8:
+                s_ = v.own[mates[0]].p
+                tgt = (min(s_[0] + 0.8, BP.HALF_L - 1.4), s_[1])
+                return dict(num=n, kind="push", target=tgt, speed=min(5.5, 2.0 + 0.6 * BP.dist(b, tgt)), mode="flat",
+                            t=v.t)
         crowd = sum(1 for o in v.opp.values() if o.on and BP.dist(o.p, b) < 1.0)
         if self.P["scheme"] != "chase" and crowd >= 2 and self.passing and BP.dist(b, BP.OPP_GOAL) > 3.2:
             best = None
