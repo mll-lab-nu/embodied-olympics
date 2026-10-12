@@ -36,7 +36,7 @@ import builtin_players as BP  # noqa: E402
 
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
-    2: dict(delay=0.2, vmax=2.5, scheme="zone_press", passing=True),
+    2: dict(delay=0.15, vmax=2.5, scheme="zone_press", passing=True),
     3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True),
 }
 OFFICIAL = (2, 3)
@@ -52,16 +52,31 @@ class Scripted(BP.Reference):
         P = dict(LEVELS[int(level)])
         P.update(over)
         self.level, self.P = int(level), P
-        super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3)
+        super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3,
+                         lookahead=0.0)
         self.delay = float(P["delay"])
         self.hist = deque()
+        self.kick_lead = 0.02  # its commands take effect at the next control step
+        self.kick_window = 0.3  # the beam is judged from positions: keep the kick armed a little longer
 
     # perception: the ball and the other team as they were `delay` seconds ago; the own robots now
     def update(self, view):
         self.hist.append((view.t, view.ball, view.ball_v, view.opp))
         while len(self.hist) > 1 and view.t - self.hist[1][0] >= self.delay - 1e-6:
             self.hist.popleft()
-        _, b, bv, opp = self.hist[0]
+        t_seen, b, bv, opp = self.hist[0]
+        lag = view.t - t_seen
+        if any(r.on and BP.dist(r.p, view.ball) < 0.25 for r in view.own.values()):
+            b, bv = view.ball, view.ball_v  # a ball at an own robot's dribbler is felt at once (its own sensors)
+        elif lag > 0 and math.hypot(*bv) > 0.3:
+            # what it saw, carried forward over its own latency with the rolling model: a ball that keeps rolling
+            # is where it expects it; a kick or a deflection it sees `delay` late
+            P = BP.BallPath(b, bv)
+            sp = P.v_at(lag)
+            b, bv = P.at(lag), (P.d[0] * sp, P.d[1] * sp)
+        if lag > 0:
+            opp = {k: replace(o, p=(o.p[0] + o.v[0] * lag, o.p[1] + o.v[1] * lag)) if o.on else o
+                   for k, o in opp.items()}
         v2 = replace(view, ball=b, ball_v=bv, opp=opp)
         for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
             if r.on:
@@ -71,8 +86,8 @@ class Scripted(BP.Reference):
     def play(self):
         v = self.v
         sc = self.P["scheme"]
-        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t or self.has_ball(k)]
-        carrier = next((k for k in self.field_ids() if self.has_ball(k)), None)
+        ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
+        carrier = next((k for k in ids if self.has_ball(k)), None)
         for k in self.field_ids():
             if k not in ids:
                 self.move(k, v.own[k].p, v.own[k].yaw)
@@ -99,7 +114,13 @@ class Scripted(BP.Reference):
         agent_ctrl = self.opp_with_ball()
         if self.pass_ is not None:
             pr = self.pass_
-            if carrier is not None or agent_ctrl is not None or v.t > pr["deadline"]:
+            if carrier is not None and carrier == pr["recv"]:
+                self.stats["pass_ok"] += 1
+                self.pass_ = None
+            elif (carrier is not None and (carrier != pr.get("from") or v.t - pr["t"] > 0.4)) \
+                    or (agent_ctrl is not None and v.t - pr["t"] > 0.3) or v.t > pr["deadline"]:
+                self.stats["pass_lost"] += 1
+                self.log.append((round(v.t, 2), "pass_lost", pr["recv"], [round(c, 2) for c in v.ball]))
                 self.pass_ = None
         if carrier is not None or (self.pass_ is not None and self.pass_["recv"] in ids):
             g = carrier if carrier is not None else self.pass_["recv"]
@@ -132,8 +153,14 @@ class Scripted(BP.Reference):
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
             second = BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35))
             zx = max(-3.2, min(-0.6, b[0] - 1.4))
-            zones = [(zx, 1.2), (zx, -1.2)]
-            spots = [second] + zones
+            side = 1.0 if b[1] >= 0 else -1.0
+            zones = [(zx, side * 1.0)]  # one zone player on the ball's side
+            o1 = self.outlet()
+            if self.swarm():  # the other team has committed everybody to the ball: a second outlet, no zone
+                zones = []
+                spots = [second, o1, (o1[0] - 0.6, -o1[1])]
+            else:
+                spots = [second] + zones + [o1]
             pos = BP.assign(rest, spots[: max(len(rest), 1)], v)
             for k, p in pos.items():
                 if loose and p in zones and mine[k][0] < theirs - 0.05 and BP.dist(mine[k][1], p) < 1.4:
@@ -141,12 +168,24 @@ class Scripted(BP.Reference):
                 else:
                     jobs[k] = p
         else:  # man_mark
-            marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
-                           key=lambda r: r.p[0])[: len(rest)]  # the most advanced attackers (lowest x here)
+            # a blocker on the ball's line to the goal when the ball is within 4.5 m of it; all but one of the others
+            # mark; the last one is the outlet
             spots = []
+            if BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
+                ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+                spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
+            n_mark = max(0, len(rest) - 1 - len(spots))
+            if self.swarm():  # nobody to mark away from the ball: a second outlet on the other wing instead
+                n_mark = 0
+                o1 = self.outlet()
+                spots.append((o1[0] - 0.6, -o1[1]))
+            marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
+                           key=lambda r: r.p[0])[:n_mark]  # the most advanced attackers (lowest x here)
             for r in marks:
                 mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * 0.4, r.p[1] + my * 0.4)))
+            if len(rest) > len(spots):
+                spots.append(self.outlet())
             while len(spots) < len(rest):
                 spots.append((max(-3.3, b[0] - 2.0), 0.0))
             pos = BP.assign(rest, spots, v)
@@ -159,6 +198,49 @@ class Scripted(BP.Reference):
                 self.move(k, job, math.atan2(b[1] - job[1], b[0] - job[0]))
                 self.dribble(k, 3000)
         self.keeper()
+
+    def outlet(self):
+        """the robot left forward while defending: on the far side, ahead of the ball, where a quick pass after
+        winning the ball finds it alone (it punishes an attack that commits everybody to the ball)."""
+        b = self.v.ball
+        side = -1.0 if b[1] >= 0 else 1.0
+        x = max(0.5, min(3.0, b[0] + 3.2))
+        if self.swarm():  # the other team has committed (almost) everybody to the ball: wait deep in its half
+            x = 2.4
+        q = (x, side * 1.6)
+        # away from the nearest opponent
+        o = min((r for r in self.v.opp.values() if r.on), key=lambda r: BP.dist(r.p, q), default=None)
+        if o is not None and BP.dist(o.p, q) < 0.8:
+            q = (q[0], q[1] - math.copysign(0.7, o.p[1] - q[1]))
+        return BP.clamp_play(q, 0.3)
+
+    def swarm(self):
+        """three or more of the other team's field robots within 1.5 m of the ball."""
+        b = self.v.ball
+        return sum(1 for k, o in self.v.opp.items() if o.on and k != BP.KEEPER and BP.dist(o.p, b) < 1.5) >= 3
+
+    def decide(self, n, dd):
+        """the reference's decision, plus the counter-attack habit: right after winning the ball with two or more
+        opponents around it, the ball goes to the outlet (the robot left forward) if its lane is anywhere near open."""
+        v = self.v
+        b = v.ball
+        crowd = sum(1 for o in v.opp.values() if o.on and BP.dist(o.p, b) < 1.0)
+        if self.P["scheme"] != "chase" and crowd >= 2 and self.passing and BP.dist(b, BP.OPP_GOAL) > 3.2:
+            best = None
+            for k in self.field_ids():
+                if k == n:
+                    continue
+                q = v.own[k].p
+                if q[0] < b[0] + 1.0:
+                    continue
+                o = self._pass_option(n, k, q)
+                if o is not None and o["margin"] > -0.2 and (best is None or q[0] > best[1]["target"][0]):
+                    best = (k, o)
+            if best is not None:
+                k, o = best
+                return dict(num=n, kind="pass", target=o["target"], speed=o["speed"], mode=o["mode"], recv=k,
+                            T=o["T"], t=v.t, margin=o["margin"], redirect=o.get("redirect"))
+        return super().decide(n, dd)
 
     def attack_l1(self, n):
         """L1 with the ball: shoot from the attacking half, else kick it towards the goal (no passes)."""
@@ -182,10 +264,11 @@ class Scripted(BP.Reference):
         nxt_ours = v.ref.next_ours if v.ref.state == "STOP" else v.ref.ours
         b = v.ball
         if nxt_ours:
-            spots = [BP.clamp_play((b[0] + 1.5, 1.6)), BP.clamp_play((b[0] + 1.5, -1.6)),
+            spots = [(min(2.9, b[0] + 1.5), 1.6), (min(2.9, b[0] + 1.5), -1.6),
                      BP.clamp_play((b[0] - 1.5, 0.0)), (max(-3.0, b[0] - 2.5), 0.0)]
         else:
             spots = self.defend_spots(len(ids))
+        spots = [BP.push_out_of_opp_da(BP.push_out_of_own_da(q), 0.45) for q in spots]
         return BP.assign(ids, spots[: len(ids)], v)
 
 

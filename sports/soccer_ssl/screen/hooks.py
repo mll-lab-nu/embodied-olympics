@@ -7,7 +7,7 @@ it) both read it. Every variant names a players.make team, its options and the e
 Capabilities (proposal §6.1) and their impairments, weak / strong:
   A1 ball position     Gaussian noise on the ball position, 1 cm / 5 cm (velocity from 0.1 s differences)
   A2 ball dynamics     rolling deceleration 50 % too high / no sliding phase and 100 % too high
-  A4 latency           acting on the world 0.1 s / 0.2 s old (instead of the vision's 0.04 s)
+  A4 latency           acting on the world 0.1 s / 0.2 s old (instead of the vision's 0.04 s), no compensation
   B2 reading opponents support spots ignore the opponents / passes and spots ignore them
   B3 teamwork          the ball-getter drawn at random every 2 s / every field robot goes for the ball
 Value-type skill necessity (decisions 10-11): `nopass` = the reference's decisions without ever passing.
@@ -45,8 +45,8 @@ VARIANTS = {
     "a1_strong": dict(team="reference", opts=dict(ball_noise=0.05)),
     "a2_weak": dict(team="reference", opts=dict(roll_dec=0.675)),
     "a2_strong": dict(team="reference", opts=dict(roll_dec=0.9, model_slide=False)),
-    "a4_weak": dict(team="reference", delay=10),
-    "a4_strong": dict(team="reference", delay=20),
+    "a4_weak": dict(team="reference", opts=dict(lag=0.06, lookahead=0.0)),   # the world 0.1 s old, uncompensated
+    "a4_strong": dict(team="reference", opts=dict(lag=0.16, lookahead=0.0)),  # 0.2 s old
     "b2_weak": dict(team="reference", opts=dict(read_opp="passes")),
     "b2_strong": dict(team="reference", opts=dict(read_opp=False)),
     "b3_weak": dict(team="reference", opts=dict(roles="random", role_period=2.0)),

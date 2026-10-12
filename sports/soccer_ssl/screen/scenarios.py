@@ -116,14 +116,61 @@ def drill_pass(n, seed0):
     return out
 
 
+def drill_keeper(n, seed0, keeper="L3"):
+    """shots at the goal (the ball launched at 5.5 m/s from 2.5-5 m towards a random point of the mouth, |y| <= 0.4)
+    against a keeper alone: `keeper` is a scripted level ("L1".."L3") or "reference". Reports saves."""
+    from worldrun import ScriptedSide
+
+    out = []
+    rng = np.random.default_rng(seed0)
+    for i in range(n):
+        w = setup(seed0 + i, keep=[("yellow", 0)])
+        side = ScriptedSide(int(keeper[1:]), "yellow", seed0 + i) if keeper.startswith("L") else \
+            AgentSide(keeper, "yellow", seed0 + i)
+        s = w.sign("yellow")  # yellow defends the goal at x = -4.5 * s
+        gx = -4.5 * s
+        d = rng.uniform(2.5, 5.0)
+        a = rng.uniform(-1.0, 1.0)
+        bx, by = gx + s * d * math.cos(a), d * math.sin(a)
+        by = max(-2.8, min(2.8, by))
+        ty = rng.uniform(-0.4, 0.4)
+        w._reset_robot(("yellow", 0), (gx + 0.2 * s, 0.0, 0.0 if s > 0 else math.pi))
+        running(w, bx, by)
+        # let the keeper settle on the ball's line for 1.5 s
+        for k in range(150):
+            side.tick(w)
+            w.step()
+        dx, dy = gx - bx, ty - by
+        L = math.hypot(dx, dy)
+        w.ball.place(bx, by, vel=(5.5 * dx / L, 5.5 * dy / L, 0.0))
+        w.mj.mj_forward(w.model, w.data)
+        res = "save"
+        for k in range(200):
+            side.tick(w)
+            w.step()
+            ev = [e["type"] for e in w.referee.events]
+            if "GOAL" in ev:
+                res = "goal"
+                break
+            if w.referee.state != "RUNNING":
+                break
+        out.append(dict(i=i, d=round(d, 2), a=round(a, 2), ty=round(ty, 2), res=res))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("drill", choices=["collect", "pass"])
+    ap.add_argument("drill", choices=["collect", "pass", "keeper"])
+    ap.add_argument("--keeper", default="L3")
     ap.add_argument("--n", type=int, default=10)
     ap.add_argument("--seed", type=int, default=100)
     ap.add_argument("--out", default=None)
     a = ap.parse_args()
-    res = (drill_collect if a.drill == "collect" else drill_pass)(a.n, a.seed)
+    if a.drill == "keeper":
+        res = drill_keeper(a.n, a.seed, a.keeper)
+        print("saves", sum(r["res"] == "save" for r in res), "/", len(res))
+    else:
+        res = (drill_collect if a.drill == "collect" else drill_pass)(a.n, a.seed)
     for r in res:
         print(json.dumps(r))
     if a.out:
