@@ -1035,7 +1035,7 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=0.0, shoot_margin=0.0,
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=6.5, shoot_margin=-0.4,
                  **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
@@ -1049,7 +1049,9 @@ class Reference(TeamBase):
         self.lag, self.lag_buf = float(lag), deque()
         self.lookahead = float(lookahead)
         # an extra shooting rule: shoot from within shoot_range m whenever the best goal point's margin exceeds
-        # shoot_margin (s; negative = the keeper could just reach it). 0 = off.
+        # shoot_margin (s; negative = the keeper could just reach it). 0 = off. Default 6.5 m / -0.4 s: shooting
+        # often pays here (rebounds, a keeper that moved); 200 seeds on L3: +2.12 goals/match vs +0.55 without it
+        # (review-notes/screening/soccer_ssl_players_zh.md 2.4)
         self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
         self.getter = None
         self.pass_ = None
