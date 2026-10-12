@@ -806,7 +806,7 @@ class TeamBase:
         spots.append((max(gx + 1.35, b[0] - 2.5), 0.0))
         return assign(ids, spots, self.v)
 
-    def _keep_clear(self, p, d=0.9):
+    def _keep_clear(self, p, d=0.9, keeper=False):
         """a spot at least d from the ball and from where the referee will place it (§5.1.1, §8.4.3.1), inside the
         field and out of both defense areas: around the ball from the spot's own direction until one fits."""
         pts = [self.v.ball]
@@ -815,8 +815,8 @@ class TeamBase:
             pts.append(tuple(pl))  # the ball goes there 1 s into the stop
 
         def ok(q):
-            return all(dist(q, c) >= d - 1e-6 for c in pts) and in_field(q, 0.12) and own_da_dist(q) > 0.25 \
-                and opp_da_dist(q) > 0.55
+            return all(dist(q, c) >= d - 1e-6 for c in pts) and in_field(q, 0.12) and opp_da_dist(q) > 0.55 \
+                and (own_da_dist(q) == 0.0 if keeper else own_da_dist(q) > 0.25)  # the keeper stays in its area
 
         if ok(p):
             return p
@@ -852,7 +852,7 @@ class TeamBase:
             self.dribble(n, 0)
         if KEEPER in self.v.own and self.v.own[KEEPER].on:
             k = self.v.own[KEEPER]
-            p = self._keep_clear((-HALF_L + 0.2, max(-0.4, min(0.4, self.v.ball[1] * 0.1))))
+            p = self._keep_clear((-HALF_L + 0.2, max(-0.4, min(0.4, self.v.ball[1] * 0.1))), keeper=True)
             self.move(KEEPER, p, 0.0, vmax=1.1, da=False)
             self.dribble(KEEPER, 0)
 
@@ -1449,12 +1449,13 @@ class Reference(TeamBase):
         b = v.ball
         tt = self.turn_time(n, q)
         D = dist(b, q)
-        if D < 0.8 or D > 6.5:
+        if D < 1.2 or D > 6.5:
             return None
         if own_da_dist(q) < 0.15 or opp_da_dist(q) < 0.15:
             return None
         ux, uy = unit(q[0] - b[0], q[1] - b[1])
-        speed = pass_speed(D - KICK_REACH, arrive=3.0 if D > 2.5 else 2.2, roll_dec=self.roll_dec,
+        arrive = 3.0 if D > 3.0 else (2.3 if D > 2.0 else 1.6)  # a short pass arrives soft: the receiver has
+        speed = pass_speed(D - KICK_REACH, arrive=arrive, vmin=1.2, roll_dec=self.roll_dec,  # little time to adjust
                            model_slide=self.model_slide)
         P = kick_path(b, (ux, uy), speed, roll_dec=self.roll_dec, model_slide=self.model_slide)
         T = P.t_of_s(D - KICK_REACH)
