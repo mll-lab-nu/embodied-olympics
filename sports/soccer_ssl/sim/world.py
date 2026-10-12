@@ -201,6 +201,8 @@ class World:
         cameras: bool = False,
         lod: str = "sim",
         vision_delay_steps: int = VISION_DELAY_STEPS,
+        vision_period: int = 1,
+        onboard: bool = False,
     ):
         import mujoco
 
@@ -264,12 +266,30 @@ class World:
         self.mj = mujoco
         # the frames the cameras show (vision latency): qpos after each control step, the newest last
         self.vision_delay = max(0, int(vision_delay_steps))
+        self.vision_period = max(1, int(vision_period))  # the cameras take a frame every vision_period control steps
         self.qpos_hist: list = [(self.k, d.qpos.copy())]
+        # the onboard perception mode (formats *_onboard): each robot's wheel odometry and gyro (sim/odometry.py) and
+        # the poses the robot handlers told it (start of each half, every move by the referee); none otherwise
+        self.onboard = bool(onboard)
+        self.odo, self.odo_vb, self.told = {}, {}, {}
+        if self.onboard:
+            from .odometry import Odometry
+
+            for rid in self.ids:
+                p, _ = self.robot_pose(rid)
+                self.odo[rid] = Odometry(RNG.stream(cfg, f"odometry:{rid[0]}{rid[1]}"), pose0=p)
+                self.odo_vb[rid] = (0.0, 0.0, 0.0)
+                self.told[rid] = (0, tuple(float(v) for v in p))
 
     # ------------------------------------------------------------------------------------------------ robots
     def _reset_robot(self, rid, pose):
         rig = self.rigs[rid]
         self.base[rid].set_pose(self.data, pose)
+        if getattr(self, "onboard", False) and rid in self.odo:  # the robot handler tells the robot where it stands
+            o = self.odo[rid]
+            o.pose = np.array(pose, float)
+            o.gyro_yaw = float(pose[2])
+            self.told[rid] = (self.k, tuple(float(v) for v in pose))
         if hasattr(rig, "place"):  # line A (interfaces v1.1): teleport at rest, hold there
             rig.place(self.data, *pose)
         elif hasattr(rig, "reset"):
@@ -400,16 +420,29 @@ class World:
         res = dict(type="skill", robot=f"{rid[0]}{rid[1]}", skill=skill, t=round(float(self.data.time), 4))
         if skill == "move":
             x, y, yaw = to_world(s, float(a["x"]), float(a["y"]), float(a.get("theta") or 0.0))
+            rot = 0.0
+            if self.onboard:  # the target is in the robot's odometry frame (its own estimate of the field)
+                x, y, yaw2 = self.odom_to_world(rid, x, y, yaw)
+                rot, yaw = yaw2 - yaw, yaw2
             lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
             cx, cy = float(np.clip(x, -lx, lx)), float(np.clip(y, -ly, ly))
             ve = a.get("v_end") or (0.0, 0.0)
             vex, vey = (ve[0], ve[1]) if s > 0 else (-ve[0], -ve[1])
+            if rot:
+                vex, vey = math.cos(rot) * vex - math.sin(rot) * vey, math.sin(rot) * vex + math.cos(rot) * vey
             r = rig.set_base_target(cx, cy, wrap(yaw), t=a.get("t"), v_end=(vex, vey))
             res["status"] = "clipped" if (cx, cy) != (x, y) else (r or {}).get("status", "ok")
             if isinstance(r, dict) and "eta" in r:
                 res["eta"] = r["eta"]
-            tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
-            res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
+            if self.onboard:  # the target as commanded (odometry frame): the true one would tell the odometry error
+                res["target"] = [
+                    round(float(a["x"]), 4),
+                    round(float(a["y"]), 4),
+                    round(float(a.get("theta") or 0.0), 4),
+                ]
+            else:
+                tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
+                res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
             if res["status"] == "kicker_not_ready":
@@ -508,6 +541,8 @@ class World:
             crashes=crashes,
             pairs=pairs,
         )
+        if self.onboard:
+            self._odometry_step()
         actions = self.referee.update(snap)
         if actions:
             self._act(actions)
@@ -517,8 +552,34 @@ class World:
             self._ev_seen = len(ev)
         assert N == len(self.ids)
         self.qpos_hist.append((self.k, d.qpos.copy()))
-        if len(self.qpos_hist) > self.vision_delay + 1:
+        if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
+
+    def _odometry_step(self):
+        """every robot's wheel odometry and gyro over the control step just simulated (sim/odometry.py): the true body
+        velocity, and the setpoint's for the wheels that slip while the base is blocked or pushed."""
+        from .odometry import body_velocity
+
+        for rid in self.ids:
+            if not self.on_field[rid]:
+                continue
+            p, v = self.robot_pose(rid)
+            rig = self.rigs[rid]
+            knots = getattr(rig, "knots", None)
+            vsp = tuple(float(x) for x in knots[-1][1]) if knots else v
+            vb, _ = self.odo[rid].step(body_velocity(v, p[2]), body_velocity(vsp, p[2]), CONTROL_DT)
+            self.odo_vb[rid] = tuple(float(x) for x in vb)
+
+    def odom_to_world(self, rid, x, y, yaw):
+        """onboard mode: a pose in the robot's odometry frame (its own idea of the field) -> the true world pose the
+        base must go to. The robot moves relative to where it is, as a robot without global vision does: the
+        odometry error at the moment the command takes effect carries into the target."""
+        o = self.odo[rid].pose
+        p, _ = self.robot_pose(rid)
+        c, s_ = math.cos(-o[2]), math.sin(-o[2])
+        dx, dy = c * (x - o[0]) - s_ * (y - o[1]), s_ * (x - o[0]) + c * (y - o[1])
+        ct, st = math.cos(p[2]), math.sin(p[2])
+        return p[0] + ct * dx - st * dy, p[1] + st * dx + ct * dy, yaw + (p[2] - float(o[2]))
 
     def _rig_events(self, sub_t):
         """the rigs' events of this control step (dicts with "event" (line A) or "type" (stub)); a kick is a touch of
@@ -590,7 +651,10 @@ class World:
     def vision_frame(self):
         """(step, qpos) of the frame the cameras show now: the state VISION_DELAY_STEPS control steps ago (the
         oldest kept frame early in a match). Pure."""
-        return self.qpos_hist[0]
+        if self.vision_period == 1:
+            return self.qpos_hist[0]
+        want = (max(0, self.k - self.vision_delay) // self.vision_period) * self.vision_period
+        return next((h for h in self.qpos_hist if h[0] == want), self.qpos_hist[0])
 
     def sign(self, team) -> int:
         """+1 if `team` attacks +x (world) now (the shoot-out keeps the second half's ends)."""
@@ -605,19 +669,30 @@ class World:
         if not self.on_field[rid]:
             return out
         st = self.rigs[rid].state() if hasattr(self.rigs[rid], "state") else {}
-        p, v = self.robot_pose(rid)
-        x, y, yaw = to_team(s, p[0], p[1], p[2])
-        vx, vy = vec_to_team(s, v[0], v[1])
-        out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)], vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
-        if "vel_body" in st:
-            out["vel_body"] = [round(float(a), 5) for a in st["vel_body"]]
+        if self.onboard:  # no global pose: the wheel odometry and gyro, and the last pose the handlers told
+            o = self.odo[rid]
+            x, y, yaw = to_team(s, float(o.pose[0]), float(o.pose[1]), float(o.pose[2]))
+            k0, tp = self.told[rid]
+            tx, ty, tyaw = to_team(s, tp[0], tp[1], tp[2])
+            out.update(
+                odom=[round(x, 5), round(y, 5), round(yaw, 5)],
+                odom_vel_body=[round(v, 5) for v in self.odo_vb[rid]],
+                told=dict(pose=[round(tx, 4), round(ty, 4), round(tyaw, 4)], t=round(k0 * CONTROL_DT, 3)),
+            )
+        else:
+            p, v = self.robot_pose(rid)
+            x, y, yaw = to_team(s, p[0], p[1], p[2])
+            vx, vy = vec_to_team(s, v[0], v[1])
+            out.update(pose=[round(x, 5), round(y, 5), round(yaw, 5)], vel=[round(vx, 5), round(vy, 5), round(v[2], 5)])
+            if "vel_body" in st:
+                out["vel_body"] = [round(float(a), 5) for a in st["vel_body"]]
         for k in ("dribbler_rpm", "dribbler_target_rpm", "kicker_charge", "kicker_wait_max_s", "ball_in_beam"):
             if k in st:
                 out[k] = round(float(st[k]), 3) if isinstance(st[k], float) else st[k]
         if "kicker_armed" in st:
             out["kicker_armed"] = st["kicker_armed"]
         tg = st.get("target")
-        if tg:
+        if tg and not self.onboard:  # onboard: the world target would tell the odometry error
             tx, ty, tyaw = to_team(s, tg["x"], tg["y"], tg["yaw"])
             ve = vec_to_team(s, *tg["v_end"]) if tg.get("v_end") is not None else (0.0, 0.0)
             out["target"] = dict(

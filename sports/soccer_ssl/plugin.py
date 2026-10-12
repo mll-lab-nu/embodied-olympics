@@ -49,6 +49,7 @@ import skill_api as K  # noqa: E402
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 from sim import camera as CAM  # noqa: E402
+from sim import onboard as ONB  # noqa: E402
 from sim import field as F  # noqa: E402
 from sim import world as W  # noqa: E402
 from sim.frames import TEAMS, other, to_team  # noqa: E402
@@ -210,8 +211,14 @@ class SSLMatch(MatchBase):
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
+        self.onboard = is_onboard(cfg.format)
         self.w = W.World(
-            seed=int(cfg.seed), first_kickoff=self.first_team, n_per_team=N, vision_delay_steps=VISION_DELAY_STEPS
+            seed=int(cfg.seed),
+            first_kickoff=self.first_team,
+            n_per_team=N,
+            vision_delay_steps=VISION_DELAY_STEPS,
+            vision_period=ONBOARD_PERIOD if self.onboard else 1,
+            onboard=self.onboard,
         )
         self.dt = W.CONTROL_DT
         self.opp = scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow")) if self.single else None
@@ -403,9 +410,14 @@ class SSLMatch(MatchBase):
             "frame": {
                 "attack_sign": w.sign(team),
                 "age_s": round((w.k - k_cap) * W.CONTROL_DT, 3),
-                "note": "your commands and this observation: your team's frame (you attack +x); the images: "
-                "the world frame; team (x, y) = attack_sign * world (x, y), team theta = world theta "
-                "(+ pi when attack_sign = -1)",
+                "note": (
+                    "your commands and this observation: your team's frame (you attack +x); the images: each robot's "
+                    "front camera (spec onboard_camera); your robots' poses: odometry (robots[N].odom), not global"
+                    if self.onboard
+                    else "your commands and this observation: your team's frame (you attack +x); the images: the "
+                    "world frame; team (x, y) = attack_sign * world (x, y), team theta = world theta (+ pi when "
+                    "attack_sign = -1)"
+                ),
             },
             "vision": {
                 "t_capture": round(k_cap * W.CONTROL_DT, 3),
@@ -505,6 +517,76 @@ class SkillLayer:
         return info
 
 
+# ---------------------------------------------------------------------------------------------- onboard mode
+class SSLOnboardMatch(SSLMatch):
+    """The second perception mode (formats *_onboard; line "onboard", review-notes/screening/
+    soccer_ssl_onboard_zh.md): no overhead cameras; every robot sees through its own front camera (sim/onboard.py:
+    0.13 m high, 15 deg down, 90 deg wide, 640 x 480, a frame every ONBOARD_PERIOD control steps, 40 ms late), and
+    knows its wheel odometry and gyro (sim/odometry.py) and the poses the robot handlers told it, not its global pose.
+    The images are the sport's own (camera_job): a camera definition holds the robot's world pose, so /spec, which
+    lists the camera definitions it is given, must not get them (it gets the mount and the intrinsics instead)."""
+
+    cameras = MatchBase.cameras  # no camera definitions for /spec (they would tell the robots' true poses)
+
+    def onboard_cams(self, seat):
+        """The front cameras of the seat's robots on the field, posed from the frame the cameras show (render_state):
+        renderers/base CameraDef dicts, one tile per robot in robot order."""
+        k, q = self.w.vision_frame()
+        team = self.team_of_seat(seat)
+        out = []
+        P = SPEC["onboard"]
+        pitch = math.radians(P["pitch_down_deg"])
+        K = ONB.intrinsics(tuple(P["tile_px"]), P["hfov_deg"])
+        zero = np.zeros(self.w.model.nv)
+        for n in robots_of(seat):
+            rid = (team, n)
+            if not self.w.on_field[rid]:
+                continue
+            (x, y, yaw), _ = self.w.base[rid].pose_vel(q, zero)
+            c, s_ = math.cos(yaw), math.sin(yaw)
+            pos = [x + P["forward_m"] * c, y + P["forward_m"] * s_, P["height_m"]]
+            d = [math.cos(pitch) * c, math.cos(pitch) * s_, -math.sin(pitch)]
+            up = [math.sin(pitch) * c, math.sin(pitch) * s_, math.cos(pitch)]
+            out.append(
+                {
+                    "name": f"robot{n}",
+                    "pos": [float(v) for v in pos],
+                    "lookat": [float(pos[i] + d[i]) for i in range(3)],
+                    "up": [float(v) for v in up],
+                    "fovy_deg": round(K["fovy_deg"], 6),
+                    "width": K["w"],
+                    "height": K["h"],
+                }
+            )
+        return out
+
+    def camera_job(self, seat):
+        cams = self.onboard_cams(seat)
+        if not cams:
+            return None, {}
+        return {"state": self.render_state(), "cams": cams, "columns": ONBOARD_COLUMNS}, {}
+
+
+def is_onboard(fmt: str) -> bool:
+    return str(fmt).endswith("_onboard")
+
+
+ONBOARD_PERIOD = int(SPEC["onboard"]["frame_every_steps"])
+ONBOARD_COLUMNS = 3
+_ONB_DRAW: dict = {}
+
+
+def onboard_scene_xml() -> str:
+    """The onboard formats' scene: the match scene with sim/onboard.py's visual settings (near clip plane for a lens
+    13 cm above the carpet, a plain grey hall as the background, no MSAA; the team colour bands are line A's,
+    bodies/ssl_robot S12, so onboard's own bands are off)."""
+    if "onboard" not in _SCENE:
+        spec, handles = F.build_scene(N, 0)
+        ONB.add_onboard_cameras(spec, handles["robots"], team_band=False)
+        _SCENE["onboard"] = spec.to_xml()
+    return _SCENE["onboard"]
+
+
 # ---------------------------------------------------------------------------------------------- the scene
 _SCENE: dict = {}
 
@@ -584,7 +666,7 @@ class SSLSport:
     name, protocol, revision, source_dirs, workers = "soccer_ssl", "realtime", REVISION, [HERE], ("render",)
 
     def build(self, cfg):
-        return SSLMatch(cfg)
+        return SSLOnboardMatch(cfg) if is_onboard(cfg.format) else SSLMatch(cfg)
 
     def action_layer(self, level):
         if level not in ("high", "low"):
@@ -594,7 +676,25 @@ class SSLSport:
     def scene(self, cfg):
         from renderers.base import Scene
 
-        return Scene(xml=scene_xml())
+        return Scene(xml=onboard_scene_xml() if is_onboard(cfg.format) else scene_xml())
+
+    def worker_init(self, kind, seat, cfg):
+        """The onboard formats draw their own images (SSLOnboardMatch.camera_job) with the core's MuJoCo renderer on
+        the onboard scene."""
+        from core.observe import CameraWorker
+        from renderers.base import Scene
+
+        return CameraWorker(Scene(xml=onboard_scene_xml()), None)
+
+    def worker_call(self, obj, kind, job):
+        import time
+
+        if obj is None:  # in-process (core/local.py)
+            obj = _ONB_DRAW.get("w") or _ONB_DRAW.setdefault("w", self.worker_init(kind, None, None))
+        t = time.monotonic()
+        out = obj.draw(job["state"], job["cams"], job.get("columns", ONBOARD_COLUMNS))
+        out["worker_s"] = time.monotonic() - t
+        return out
 
     def spec(self, cfg, seat, m):
         team = m.team_of_seat(seat)
@@ -623,6 +723,22 @@ class SSLSport:
             "image up = world +y; tiles in reading order: top-left (x < 0, y > 0), top-right, bottom-left, "
             "bottom-right; the images show the world vision.latency_s ago (vision.t_capture)",
             "robot_top_height_m": 0.148,
+            **(
+                {
+                    "perception": "onboard",
+                    "onboard_camera": {
+                        **ONB.camera_defs(tuple(SPEC["onboard"]["tile_px"]), SPEC["onboard"]["hfov_deg"]),
+                        "tiles": "one per robot of yours on the field, named robotN, in robot order, "
+                        f"{ONBOARD_COLUMNS} per row; a frame every {ONBOARD_PERIOD} control steps",
+                    },
+                    "cameras_note": "no overhead cameras: each robot's front camera (onboard_camera: mount in the "
+                    "robot frame, x forward, y left, z up; pinhole). Your robots' poses: wheel odometry and gyro "
+                    "(robots[N].odom, in your team frame, drifting) and the last pose the handlers told "
+                    "(robots[N].told); move targets are taken in the robot's odometry frame",
+                }
+                if is_onboard(cfg.format)
+                else {}
+            ),
         }
 
     def players(self):

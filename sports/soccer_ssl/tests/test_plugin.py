@@ -494,6 +494,54 @@ def test_cards_beyond_the_robots_do_not_crash():
     assert m.observe("A")["referee"]["on_field"]["us"] == 0 and ref.stage == "FIRST_HALF"
 
 
+def test_exploit_onboard_mode_gives_no_global_pose():
+    """E11, the onboard mode (formats *_onboard, S17): no global pose anywhere a player can read: no camera definitions
+    in /spec (they hold world poses), no pose / vel / target in the robots' state (odometry and the told pose only),
+    a move's reply echoes the commanded target; the targets are taken in the odometry frame, so an odometry error
+    carries into where the robot goes; a referee move tells the robot its new pose; the front cameras are posed from
+    the shown (40 ms old) frame."""
+    from core import local
+
+    m, layer = build("match_onboard")
+    w = m.w
+    assert type(m).__name__ == "SSLOnboardMatch" and m.cameras("A") == []
+    spec = local.seat_spec(P.SPORT, m.cfg, "A", plugin=os.path.join(SPORT_DIR, "plugin.py"))
+    assert "cameras" not in spec and spec["perception"] == "onboard" and "onboard_camera" in spec
+    steps(m, 30)
+    o = m.observe("A")
+    for n, r in o["robots"].items():
+        assert not set(r) & {"pose", "vel", "vel_body", "target"}, r
+        assert {"odom", "odom_vel_body", "told"} <= set(r)
+    # an odometry error of 0.3 m in x: the robot goes 0.3 m short of the commanded point (in the field)
+    rid = ("blue", 2)
+    p0, _ = w.robot_pose(rid)
+    w.odo[rid].pose[0] += 0.3
+    r = act(m, layer, "A", {"type": "move", "entity": "2", "x": -1.0, "y": 1.0, "theta": 0.0})
+    assert r["target"] == [-1.0, 1.0, 0.0], r
+    steps(m, 300)
+    p1, _ = w.robot_pose(rid)
+    assert abs(p1[0] - (-1.0 - 0.3)) < 0.03 and abs(p1[1] - 1.0) < 0.03, p1
+    assert "target" not in m.observe("A")["robots"]["2"]
+    # the referee moves a robot: its odometry and told pose are reset to the new pose
+    w._reset_robot(rid, (0.5, -2.0, 1.0))
+    st = w.own_state(rid)
+    assert st["told"]["pose"] == [0.5, -2.0, 1.0] and abs(st["odom"][0] - 0.5) < 1e-9
+    # cameras: one per robot on the field, from the frame the images show
+    job, _ = m.camera_job("A")
+    k, q = w.vision_frame()
+    assert len(job["cams"]) == 5 and job["state"]["qpos"] == [float(x) for x in q] and k <= m.k - 4
+    assert k % P.ONBOARD_PERIOD == 0
+
+
+def test_overhead_formats_unchanged_by_the_onboard_mode():
+    """The onboard machinery runs only in the *_onboard formats: the overhead formats draw no odometry random numbers
+    and keep their vision frame (the goldens replay unchanged)."""
+    m, _ = build("duel")
+    assert not m.w.onboard and m.w.odo == {} and m.w.vision_period == 1
+    steps(m, 10)
+    assert m.w.vision_frame()[0] == m.k - 4
+
+
 # ------------------------------------------------------------------------------------------------ feasibility
 def test_b9_pass_receive_and_shoot_feasible():
     """[modes] b9_test, a first probe with the platform's own skills (an upper-bound player that knows the truth; the
