@@ -362,7 +362,7 @@ def view_from_truth(truth: dict, own_states: dict | None = None) -> TeamView:
             vx, vy, w = r["vel"]
             dst[int(n)] = Bot((float(x), float(y)), float(yaw), (float(vx), float(vy)), float(w), True)
     for n, r in own.items():
-        st = (own_states or {}).get(n)
+        st = (own_states or {}).get(n) or (own_states or {}).get(str(n))
         if st is not None and st.get("on_field", True):
             r.beam = bool(st.get("ball_in_beam", False))
             r.charge = float(st.get("kicker_charge", 1.0))
@@ -2072,8 +2072,18 @@ class TeamPlayer:
         t = float(st.get("t_sim", st.get("t", 0.0)))
         own = _own_from_state(st.get("robots") or st.get("us") or {})
         if "truth" in st:
-            tv = view_from_truth(st["truth"])
+            tv = view_from_truth(st["truth"], own_states=st.get("robots"))
             ball, bv, opp = tv.ball, tv.ball_v, tv.opp
+            # the onboard formats give no own pose (only drifting odometry): the truth's own robots then, with the
+            # robots' own sensors (break beam, capacitor) from the state
+            if not any(r.on for r in own.values()):
+                own = tv.own
+                # and its move targets are read in each robot's odometry frame: remember both poses per robot
+                self.odom = {}
+                for k, r in (st.get("robots") or {}).items():
+                    o = r.get("odom")
+                    if o is not None and int(k) in own and own[int(k)].on:
+                        self.odom[int(k)] = (own[int(k)].p, own[int(k)].yaw, (o[0], o[1]), o[2])
         else:
             img = _image(obs) if img is None else img
             if img is None or not self.cams:
@@ -2111,8 +2121,24 @@ class TeamPlayer:
         cmds = self.box.take()
         if not cmds:
             return None
+        if getattr(self, "odom", None):
+            cmds = [(n, sk, self._to_odom(n, a) if sk == "move" else a) for n, sk, a in cmds]
         acts = [to_act(n, s, a) for n, s, a in cmds]
         return acts[0] if len(acts) == 1 else {"type": "batch", "commands": acts}
+
+    def _to_odom(self, n, a):
+        """a team-frame move target in robot n's odometry frame (onboard formats): the same offset from the robot."""
+        if n not in self.odom:
+            return a
+        (px, py), th, (ox, oy), oth = self.odom[n]
+        dx, dy = a["x"] - px, a["y"] - py
+        c, s_ = math.cos(oth - th), math.sin(oth - th)
+        b = dict(a)
+        b["x"] = round(ox + c * dx - s_ * dy, 4)
+        b["y"] = round(oy + s_ * dx + c * dy, 4)
+        b["theta"] = round(wrap(a.get("theta", 0.0) - th + oth), 4)
+        b.pop("t", None)
+        return b
 
     def review(self, reply):
         self.track = CameraTracker()
