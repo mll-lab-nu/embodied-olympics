@@ -362,7 +362,7 @@ def view_from_truth(truth: dict, own_states: dict | None = None) -> TeamView:
             vx, vy, w = r["vel"]
             dst[int(n)] = Bot((float(x), float(y)), float(yaw), (float(vx), float(vy)), float(w), True)
     for n, r in own.items():
-        st = (own_states or {}).get(n)
+        st = (own_states or {}).get(n) or (own_states or {}).get(str(n))
         if st is not None and st.get("on_field", True):
             r.beam = bool(st.get("ball_in_beam", False))
             r.charge = float(st.get("kicker_charge", 1.0))
@@ -421,7 +421,8 @@ class TeamBase:
     name = "base"
 
     def __init__(self, team: str = "blue", seed: int = 0, vmax: float = V_MAX, react: float = 0.0,
-                 kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None):
+                 kick_speed: float = KICK_SAFE, roll_dec: float = ROLL_DEC, model_slide: bool = True, rng=None,
+                 target_eps: float = 0.0):
         self.team = team
         self.rng = rng if rng is not None else np.random.default_rng(seed)
         self.vmax, self.react, self.kick_speed = vmax, react, kick_speed
@@ -434,6 +435,7 @@ class TeamBase:
         self.hold_start: dict = {}       # number -> ball position when this robot got the ball (§8.4.1.8: 1 m)
         self.sp = None                   # the set piece being taken: dict(num, aim, speed, mode, phase)
         self.last_kick: dict = {}
+        self.target_eps = float(target_eps)
         self.kick_lead = 0.08            # s from an observation to the kick taking effect (vision + command delay)
         self.kick_window = 0.15          # s a kick stays armed (it fires when the ball blocks the beam)
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
@@ -481,6 +483,8 @@ class TeamBase:
         if da:
             p = push_out_of_opp_da(p, margin=0.05 if st == "RUNNING" else 0.45)
         p = clamp_field(p)
+        if self.target_eps:  # replicas: a decision-irrelevant 0.1 mm nudge that only makes the chaos diverge
+            p = (p[0] + self.target_eps, p[1])
         if ball_clear is None and (st in ("STOP", "PREPARE_KICKOFF", "PREPARE_PENALTY") or
                                    (st in ("KICKOFF", "FREE_KICK") and self.v.ref.ours is False)):
             ball_clear = STOP_DIST + 0.25
@@ -671,7 +675,18 @@ class TeamBase:
         self.dribble(n, rpm)
         if sp > 0.6:
             P = self.path()
-            it = intercept(r.p, r.v, P, react=0.03, vmax=vmax or self.vmax, field_only=False)
+            d = P.d
+            rel = (r.p[0] - b[0]) * d[0] + (r.p[1] - b[1]) * d[1]   # how far along the path the robot is
+            lat = abs(-(r.p[0] - b[0]) * d[1] + (r.p[1] - b[1]) * d[0])
+            if 0.0 < rel < 1.2 and lat < 0.5:
+                # the ball is about to arrive: only correct sideways onto its line (the kick point on the path),
+                # facing it; moving along the line now only makes the robot late
+                c = (b[0] + d[0] * (rel + 0.0), b[1] + d[1] * (rel + 0.0))
+                self.move(n, c, math.atan2(-d[1], -d[0]), vmax=vmax, avoid=False)
+                return
+            # aim to be there with ~0.2 s to spare (a robot still moving when the ball arrives misses it)
+            it = intercept(r.p, r.v, P, react=0.2, vmax=vmax or self.vmax, field_only=False) or \
+                intercept(r.p, r.v, P, react=0.03, vmax=vmax or self.vmax, field_only=False)
             if it is not None:
                 t, q = it
                 d = P.d
@@ -897,7 +912,7 @@ class TeamBase:
         n = self.set_piece_taker()
         b = self.v.ball
         if n is not None:
-            if self.sp is None or self.sp["num"] != n:
+            if self.sp is None or self.sp["num"] != n or "aim" not in self.sp:  # (a penalty's record has no aim)
                 aim, speed, mode = self.set_piece_aim(n, kickoff=self.v.ref.state == "KICKOFF")
                 self.sp = dict(num=n, aim=aim, speed=speed, mode=mode, phase="line", t0=self.v.t)
             sp = self.sp
@@ -966,16 +981,7 @@ class TeamBase:
                     self.move(kicker, (b[0] - 0.35, b[1]), 0.0, avoid=False, da=False)
                     self.sp = None
                 else:
-                    if self.sp is None:
-                        self.sp = dict(num=kicker, phase="line")
-                    pre = (b[0] - ux * 0.2, b[1] - uy * 0.2)
-                    if self.sp["phase"] == "line":
-                        self.move(kicker, pre, th, avoid=False, da=False, vmax=1.0)
-                        if dist(r.p, pre) < 0.04 and abs(wrap(r.yaw - th)) < 0.03:
-                            self.sp["phase"] = "go"
-                            self.kick(kicker, self.kick_speed, "flat", armed_for=3.0)
-                    else:
-                        self.move(kicker, (b[0] - ux * 0.02, b[1] - uy * 0.02), th, vmax=0.8, avoid=False, da=False)
+                    self.penalty_kicker(kicker, aim)
             if KEEPER in v.own and v.own[KEEPER].on:
                 self.move(KEEPER, (-4.2, 0.0), 0.0, da=False)
         else:
@@ -988,6 +994,42 @@ class TeamBase:
                     y = max(-0.45, min(0.45, y))
                 self.move(KEEPER, (-HALF_L + 0.05, y), 0.0, da=False, avoid=False)
                 self.dribble(KEEPER, 3000)
+
+    def penalty_kicker(self, n, corner):
+        """§5.3.5 (Division B: the kicker may touch the ball again; it may only move towards the goal): from 6 m a
+        keeper saves any shot, so knock the ball towards the goal (1.8 m/s pushes, never letting it roll back),
+        follow it, and shoot into the corner away from the keeper from within 2.3 m."""
+        v = self.v
+        r = v.own[n]
+        b = v.ball
+        sp = self.sp
+        if sp is None or sp.get("num") != n or "pen" not in sp:
+            sp = self.sp = dict(num=n, pen="line", t=v.t)
+        dg = dist(b, OPP_GOAL)
+        shoot = dg < 2.3
+        tgt = corner if shoot else (HALF_L, 0.0)
+        ux, uy = unit(tgt[0] - b[0], tgt[1] - b[1])
+        th = math.atan2(uy, ux)
+        if sp["pen"] == "go":
+            moved = dist(b, sp["ball0"]) > 0.04 or math.hypot(*v.ball_v) > 0.3
+            if moved:
+                sp["pen"] = "follow"
+            else:
+                self.move(n, (b[0] - ux * 0.02, b[1] - uy * 0.02), th, vmax=0.6, avoid=False, da=False)
+                return
+        if sp["pen"] == "follow":
+            if math.hypot(*v.ball_v) > 0.25:  # stay behind the rolling ball, facing the goal
+                self.move(n, (b[0] - ux * 0.35, b[1] - uy * 0.35), th, vmax=2.0, avoid=False, da=False)
+                return
+            sp["pen"] = "line"
+        # line up behind the ball (it never comes back towards the robot: approach from behind only)
+        pre = (b[0] - ux * 0.22, b[1] - uy * 0.22)
+        self.move(n, pre, th, avoid=False, da=False, vmax=1.5)
+        if dist(r.p, pre) < 0.05 and abs(wrap(r.yaw - th)) < 0.04 and math.hypot(*r.v) < 0.2:
+            speed = 5.6 if shoot else 1.8  # the robot still creeps forward at the kick: stay under 6.5 m/s
+            if self.kick_ready(n, speed):
+                sp["pen"], sp["ball0"] = "go", b
+                self.kick(n, speed, "flat", armed_for=2.0)
 
     def play(self):  # pragma: no cover - subclasses
         raise NotImplementedError
@@ -1024,15 +1066,24 @@ class Reference(TeamBase):
     name = "reference"
 
     def __init__(self, team="blue", seed=0, passing=True, read_opp=True, roles="planned", role_period=2.0,
-                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, **kw):
+                 ball_noise=0.0, roll_dec=ROLL_DEC, model_slide=True, chip=True, redirects=True, lag=0.0, lookahead=0.08, shoot_range=6.5, shoot_margin=-0.4,
+                 **kw):
         super().__init__(team, seed, roll_dec=roll_dec, model_slide=model_slide, **kw)
         self.passing, self.read_opp, self.roles = passing, read_opp, roles
         self.role_period = role_period
         self.ball_noise = ball_noise
         self.chip = chip
         self.redirects = redirects
+        # chip PASSES: off by default (a bouncing ball reaches the receiver in the air and is rarely controlled:
+        # 2/2 lost in the traced matches); chips stay as clearances
+        self.chip_passes = False
         self.lag, self.lag_buf = float(lag), deque()
         self.lookahead = float(lookahead)
+        # an extra shooting rule: shoot from within shoot_range m whenever the best goal point's margin exceeds
+        # shoot_margin (s; negative = the keeper could just reach it). 0 = off. Default 6.5 m / -0.4 s: shooting
+        # often pays here (rebounds, a keeper that moved); 200 seeds on L3: +2.12 goals/match vs +0.55 without it
+        # (review-notes/screening/soccer_ssl_players_zh.md 2.4)
+        self.shoot_range, self.shoot_margin = float(shoot_range), float(shoot_margin)
         self.getter = None
         self.pass_ = None
         self.plan = None              # the carrier's committed action: dict(num, kind, target, speed, mode, t)
@@ -1317,7 +1368,8 @@ class Reference(TeamBase):
         here = self.spot_value(b, exclude_carrier=True)
         press = min((dist(o.p, b) for o in v.opp.values() if o.on), default=9.0)
         dg = dist(b, OPP_GOAL)
-        if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)):
+        if shot is not None and ((shot["margin"] > 0.04 and dg < 5.0) or (dg < 2.4 and shot["margin"] > -0.15)
+                                 or (dg < self.shoot_range and shot["margin"] > self.shoot_margin)):
             return dict(num=n, kind="shot", target=shot["target"], speed=self.kick_speed, mode="flat", t=v.t,
                         margin=shot["margin"])
         best = risky = None
@@ -1454,7 +1506,7 @@ class Reference(TeamBase):
         if own_da_dist(q) < 0.15 or opp_da_dist(q) < 0.15:
             return None
         ux, uy = unit(q[0] - b[0], q[1] - b[1])
-        arrive = 3.0 if D > 3.0 else (2.3 if D > 2.0 else 1.6)  # a short pass arrives soft: the receiver has
+        arrive = 2.6 if D > 3.0 else (2.2 if D > 2.0 else 1.6)  # a short pass arrives soft: the receiver has
         speed = pass_speed(D - KICK_REACH, arrive=arrive, vmin=1.2, roll_dec=self.roll_dec,  # little time to adjust
                            model_slide=self.model_slide)
         P = kick_path(b, (ux, uy), speed, roll_dec=self.roll_dec, model_slide=self.model_slide)
@@ -1462,11 +1514,12 @@ class Reference(TeamBase):
         if math.isinf(T):
             return None
         rk = v.own[k]
-        if check_receiver and reach_time(rk.p, rk.v, q, slack=0.05) > T + tt + 0.1:
+        # the receiver must be there (and settled) before the ball: its own reaction (~0.1 s) and 0.15 s to spare
+        if check_receiver and reach_time(rk.p, rk.v, q, slack=0.03) + 0.25 > T + tt:
             return None
         mode = "flat"
         margin = lane_margin(P, D - KICK_REACH, self.opp_list(), react=0.1 - tt) if self.read_opp else 1.0
-        if self.read_opp and margin < 0.1 and self.chip and 2.6 < D < 4.2:
+        if self.read_opp and margin < 0.1 and self.chip and self.chip_passes and 2.6 < D < 4.2:
             # a chip over the defender near the passer: the ball flies ~v^2/g (45 deg), then rolls
             near = [(o.p, o.v) for o in v.opp.values() if o.on and dist(o.p, b) < 1.4]
             far = [(o.p, o.v) for o in v.opp.values() if o.on and dist(o.p, b) >= 1.4]
@@ -2072,8 +2125,18 @@ class TeamPlayer:
         t = float(st.get("t_sim", st.get("t", 0.0)))
         own = _own_from_state(st.get("robots") or st.get("us") or {})
         if "truth" in st:
-            tv = view_from_truth(st["truth"])
+            tv = view_from_truth(st["truth"], own_states=st.get("robots"))
             ball, bv, opp = tv.ball, tv.ball_v, tv.opp
+            # the onboard formats give no own pose (only drifting odometry): the truth's own robots then, with the
+            # robots' own sensors (break beam, capacitor) from the state
+            if not any(r.on for r in own.values()):
+                own = tv.own
+                # and its move targets are read in each robot's odometry frame: remember both poses per robot
+                self.odom = {}
+                for k, r in (st.get("robots") or {}).items():
+                    o = r.get("odom")
+                    if o is not None and int(k) in own and own[int(k)].on:
+                        self.odom[int(k)] = (own[int(k)].p, own[int(k)].yaw, (o[0], o[1]), o[2])
         else:
             img = _image(obs) if img is None else img
             if img is None or not self.cams:
@@ -2086,6 +2149,12 @@ class TeamPlayer:
             ball, bv, opp = self.track.update(t_frame, sign, robots, balls, own, color)
             if ball is None:
                 ball = self.last_view.ball if self.last_view is not None else (0.0, 0.0)
+            age = t - t_frame
+            if age > 0 and math.hypot(*bv) > 0.3:  # the picture is `age` old: carry a rolling ball to now
+                P = BallPath(ball, bv)
+                sp = P.v_at(age)
+                ball, bv = P.at(age), (P.d[0] * sp, P.d[1] * sp)
+                opp = {k: replace(o, p=(o.p[0] + o.v[0] * age, o.p[1] + o.v[1] * age)) for k, o in opp.items()}
         return TeamView(t=t, team=str(self.color or ""), sign=sign, ball=(float(ball[0]), float(ball[1])),
                         ball_v=(float(bv[0]), float(bv[1])), own=own, opp=opp, ref=ref_from_view(ref))
 
@@ -2111,8 +2180,24 @@ class TeamPlayer:
         cmds = self.box.take()
         if not cmds:
             return None
+        if getattr(self, "odom", None):
+            cmds = [(n, sk, self._to_odom(n, a) if sk == "move" else a) for n, sk, a in cmds]
         acts = [to_act(n, s, a) for n, s, a in cmds]
         return acts[0] if len(acts) == 1 else {"type": "batch", "commands": acts}
+
+    def _to_odom(self, n, a):
+        """a team-frame move target in robot n's odometry frame (onboard formats): the same offset from the robot."""
+        if n not in self.odom:
+            return a
+        (px, py), th, (ox, oy), oth = self.odom[n]
+        dx, dy = a["x"] - px, a["y"] - py
+        c, s_ = math.cos(oth - th), math.sin(oth - th)
+        b = dict(a)
+        b["x"] = round(ox + c * dx - s_ * dy, 4)
+        b["y"] = round(oy + s_ * dx + c * dy, 4)
+        b["theta"] = round(wrap(a.get("theta", 0.0) - th + oth), 4)
+        b.pop("t", None)
+        return b
 
     def review(self, reply):
         self.track = CameraTracker()

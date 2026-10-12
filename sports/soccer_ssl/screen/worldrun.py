@@ -147,11 +147,11 @@ class CameraSide(AgentSide):
 
 
 class ScriptedSide:
-    def __init__(self, level, team, seed):
+    def __init__(self, level, team, seed, **over):
         import numpy as np  # noqa: PLC0415
         from opponents import ScriptedTeam  # noqa: PLC0415
 
-        self.t = ScriptedTeam(level, team=team, rng=np.random.default_rng(seed))
+        self.t = ScriptedTeam(level, team=team, rng=np.random.default_rng(seed), **over)
         self.t.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.color = team
 
@@ -170,6 +170,13 @@ class ScriptedSide:
 def side(name, team, seed):
     if name.startswith("L") and name[1:].isdigit():
         return ScriptedSide(int(name[1:]), team, seed)
+    if name.startswith("L") and ":" in name:  # a level with parameter overrides, e.g. L3:swarm_screen=1,delay=0.15
+        lv, opts = name[1:].split(":", 1)
+        over = {}
+        for kv in opts.split(","):
+            k, v = kv.split("=")
+            over[k] = float(v) if v.replace(".", "", 1).isdigit() else v
+        return ScriptedSide(int(lv), team, seed, **over)
     if name.startswith("cam:"):
         return CameraSide(name[4:], team, seed)
     return AgentSide(name, team, seed)

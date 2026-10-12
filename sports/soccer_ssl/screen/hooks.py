@@ -33,14 +33,21 @@ SENSITIVITY = {
 
 VARIANTS = {
     "reference": dict(team="reference"),
-    "reference_rep1": dict(team="reference", opts=dict(ball_noise=1e-4)),
-    "reference_rep2": dict(team="reference", opts=dict(ball_noise=2e-4)),
+    # replicas: move targets nudged by 0.1-0.2 mm (survives the 4-decimal rounding of commands) (nothing a decision sees; the match diverges chaotically).
+    # (Until 10-12 the replicas added 0.1 mm ball noise, which also switched the velocity to 0.1 s differences of
+    # positions: a real impairment on L2, -2.1 goals/match; replaced.)
+    "reference_rep1": dict(team="reference", opts=dict(target_eps=1e-4)),
+    "reference_rep2": dict(team="reference", opts=dict(target_eps=2e-4)),
     "nopass": dict(team="reference", opts=dict(passing=False)),
     "allchase": dict(team="allchase"),
     "fixed": dict(team="fixed"),
     "shootonly": dict(team="shootonly"),
     "random": dict(team="random"),
     "idle": dict(team="idle"),
+    "ref_shoot0": dict(team="reference", opts=dict(shoot_range=0.0)),   # the reference before 10-12 (no shooting rule)
+    "ref_shoot1": dict(team="reference", opts=dict(shoot_range=5.5, shoot_margin=-0.15)),   # calibration probes
+    "ref_shoot2": dict(team="reference", opts=dict(shoot_range=6.5, shoot_margin=-0.4)),   # = the reference now
+    "nopass_shoot2": dict(team="reference", opts=dict(passing=False, shoot_range=6.5, shoot_margin=-0.4)),
     "a1_weak": dict(team="reference", opts=dict(ball_noise=0.01)),
     "a1_strong": dict(team="reference", opts=dict(ball_noise=0.05)),
     "a2_weak": dict(team="reference", opts=dict(roll_dec=0.675)),

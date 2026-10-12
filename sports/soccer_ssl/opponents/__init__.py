@@ -13,15 +13,18 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
   L2  official   0.2 s late, 2.5 m/s; man-to-man with a double press: the robot nearest the ball presses it and
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
-                 one stays forward as the outlet. With the ball: the reference's decisions (no chips).
-  L3  official   0.1 s late, 3.0 m/s; man-to-man: the nearest robot presses the ball, a blocker on the ball's line to
-                 the goal when it is within 4.5 m, the others mark the most advanced attackers tightly (0.4 m, ball
-                 side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
+                 one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
+                 shooting rule (10-12: 100 seeds, all-chase 43-15-42, passing +3.23 [2.31, 4.19]).
+  L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
+                 a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
+                 attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
                  lanes and the space behind them), one outlet forward; any robot that can reach a moving ball first
-                 goes for it. With the ball: the reference's decisions with chips.
+                 goes for it. With the ball: the reference's decisions (chips only as clearances), including its
+                 shooting rule (shoots from within 6.5 m when the goal point's margin is above -0.4 s; user 10-12).
   Both official levels: when three or more of the other team's field robots are at the ball (a swarm), nobody marks;
-  two outlets wait deep on the wings, and whoever wins the ball passes to them at once (the counter-attack habit
-  that punishes an attack committing everybody to the ball). The ball is seen `delay` late but carried forward
+  outlets wait deep on the wings (L2: two; L3: one, plus a second screen between the ball and the goal), and whoever
+  wins the ball passes to them at once (the counter-attack habit that punishes an attack committing everybody to the
+  ball). The ball is seen `delay` late but carried forward
   over that latency with the rolling model (a kick or deflection is seen late; a rolling ball where it is).
 """
 from __future__ import annotations
@@ -39,8 +42,10 @@ import builtin_players as BP  # noqa: E402
 
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
-    2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6),
-    3: dict(delay=0.1, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4),
+    2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6,
+            shoot_range=6.5, shoot_margin=-0.4),
+    3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
+            swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4),
 }
 # (scheme "zone_press": presser + second presser + one zone player + outlet; the L2 of 10-11 afternoon, kept for
 # comparison: it lost the L2-L3 ordering, review-notes/screening/soccer_ssl_players_zh.md 2.3)
@@ -58,7 +63,8 @@ class Scripted(BP.Reference):
         P.update(over)
         self.level, self.P = int(level), P
         super().__init__(team=team, seed=seed, rng=rng, passing=P["passing"], vmax=P["vmax"], chip=int(level) >= 3,
-                         lookahead=0.0)
+                         lookahead=0.0, shoot_range=float(P.get("shoot_range", 0.0)),
+                         shoot_margin=float(P.get("shoot_margin", 0.0)))
         self.delay = float(P["delay"])
         self.hist = deque()
         self.kick_lead = 0.02  # its commands take effect at the next control step
@@ -134,7 +140,9 @@ class Scripted(BP.Reference):
             else:
                 self.collect(g)
             rest = [k for k in ids if k != g]
-            if self.level >= 3:
+            if sc == "counter":
+                spots = self.counter_spots(len(rest), attacking=True)
+            elif self.level >= 3:
                 spots = self.attack_spots(len(rest), g)
             else:
                 b = v.ball
@@ -151,9 +159,35 @@ class Scripted(BP.Reference):
         presser = min(ids, key=lambda k: mine[k][0])
         loose = agent_ctrl is None and math.hypot(*v.ball_v) > 1.0
         rest = [k for k in ids if k != presser]
-        self.collect(presser, aim=BP.OPP_GOAL)
         jobs = {}
         b = v.ball
+        if sc == "counter":
+            # compact: the presser goes only when the ball is in its half or it is clearly first to a loose ball;
+            # otherwise it holds the line in front of the ball
+            if b[0] < 0.5 or (loose and mine[presser][0] < theirs - 0.1):
+                self.collect(presser, aim=BP.OPP_GOAL)
+            else:
+                ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+                q = BP.push_out_of_own_da((b[0] + ux * 0.8, b[1] + uy * 0.8))
+                self.move(presser, q, math.atan2(b[1] - q[1], b[0] - q[0]))
+                self.dribble(presser, 0)
+            spots = self.counter_spots(len(rest), attacking=False)
+            pos = BP.assign(rest, spots[: max(len(rest), 1)], v)
+            for k, p in pos.items():
+                striker = p[0] > 0.5
+                if loose and not striker and mine[k][0] < theirs - 0.05:
+                    jobs[k] = "intercept"
+                else:
+                    jobs[k] = p
+            for k, job in jobs.items():
+                if job == "intercept":
+                    self.collect(k)
+                else:
+                    self.move(k, job, math.atan2(b[1] - job[1], b[0] - job[0]))
+                    self.dribble(k, 3000)
+            self.keeper()
+            return
+        self.collect(presser, aim=BP.OPP_GOAL)
         if sc == "zone_press":
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
             second = BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35))
@@ -182,10 +216,15 @@ class Scripted(BP.Reference):
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
             n_mark = max(0, len(rest) - 1 - len(spots))
-            if self.swarm():  # nobody to mark away from the ball: a second outlet on the other wing instead
+            if self.swarm():  # nobody to mark away from the ball
                 n_mark = 0
                 o1 = self.outlet()
-                spots.append((o1[0] - 0.6, -o1[1]))
+                if self.P.get("swarm_screen"):
+                    # a second screen between the ball and the goal (blocks the swarm's shots) and one outlet
+                    d2 = min(2.0, max(1.2, BP.dist(b, BP.OWN_GOAL) - 1.3))
+                    spots.append(BP.push_out_of_own_da((b[0] + ux * d2, b[1] + uy * d2 + 0.35)))
+                else:
+                    spots.append((o1[0] - 0.6, -o1[1]))  # a second outlet on the other wing
             marks = sorted((r for r in v.opp.values() if r.on and BP.dist(r.p, b) > 0.4),
                            key=lambda r: r.p[0])[:n_mark]  # the most advanced attackers (lowest x here)
             for r in marks:
@@ -222,6 +261,30 @@ class Scripted(BP.Reference):
             q = (q[0], q[1] - math.copysign(0.7, o.p[1] - q[1]))
         return BP.clamp_play(q, 0.3)
 
+    def counter_spots(self, n, attacking):
+        """the counter-attacking team's shape: one striker always high on the weak side; the others a compact screen
+        between the ball and the own goal (defending) or safe supports behind the ball (attacking)."""
+        b = self.v.ball
+        side = -1.0 if b[1] >= 0 else 1.0
+        sx = max(1.0, min(3.0, b[0] + 3.0))
+        striker = (sx, side * 1.4)
+        o = min((r for r in self.v.opp.values() if r.on), key=lambda r: BP.dist(r.p, striker), default=None)
+        if o is not None and BP.dist(o.p, striker) < 0.8:
+            striker = (striker[0], striker[1] - math.copysign(0.7, o.p[1] - striker[1]))
+        striker = BP.push_out_of_opp_da(BP.clamp_play(striker, 0.3), 0.3)
+        spots = [striker]
+        ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
+        px, py = -uy, ux
+        if attacking:
+            spots += [BP.clamp_play((b[0] - 1.3, b[1] * 0.5 + 1.0), 0.3), BP.clamp_play((b[0] - 1.3, b[1] * 0.5 - 1.0), 0.3)]
+        else:
+            d1 = min(1.6, max(0.9, BP.dist(b, BP.OWN_GOAL) - 1.4))
+            spots += [BP.push_out_of_own_da((b[0] + ux * d1 + px * 0.45, b[1] + uy * d1 + py * 0.45)),
+                      BP.push_out_of_own_da((b[0] + ux * (d1 + 0.6) - px * 0.45, b[1] + uy * (d1 + 0.6) - py * 0.45))]
+        while len(spots) < n:
+            spots.append((max(-3.2, b[0] - 2.0), 0.0))
+        return spots[:max(n, 1)]
+
     def swarm(self):
         """three or more of the other team's field robots within 1.5 m of the ball."""
         b = self.v.ball
@@ -232,6 +295,27 @@ class Scripted(BP.Reference):
         opponents around it, the ball goes to the outlet (the robot left forward) if its lane is anywhere near open."""
         v = self.v
         b = v.ball
+        if self.P["scheme"] == "counter" and b[0] < 1.5 and BP.dist(b, BP.OPP_GOAL) > 3.2:
+            # the counter-attack: the ball goes forward to the most advanced teammate at once, through any lane that is
+            # nearly open, else long towards it (a clearance it can run onto)
+            mates = sorted((k for k in self.field_ids() if k != n), key=lambda k: -v.own[k].p[0])
+            for k in mates[:2]:
+                if v.own[k].p[0] < b[0] + 1.5:
+                    continue
+                best = None
+                for q in self.pass_points(k):
+                    o = self._pass_option(n, k, q)
+                    if o is not None and o["margin"] > -0.25 and (best is None or o["margin"] > best["margin"]):
+                        best = o
+                if best is not None:
+                    return dict(num=n, kind="pass", target=best["target"], speed=best["speed"], mode=best["mode"],
+                                recv=k, T=best["T"], t=v.t, margin=best["margin"], redirect=best.get("redirect"))
+            if mates and v.own[mates[0]].p[0] > b[0] + 2.0 and \
+                    min((BP.dist(o.p, b) for o in v.opp.values() if o.on), default=9.0) < 0.8:
+                s_ = v.own[mates[0]].p
+                tgt = (min(s_[0] + 0.8, BP.HALF_L - 1.4), s_[1])
+                return dict(num=n, kind="push", target=tgt, speed=min(5.5, 2.0 + 0.6 * BP.dist(b, tgt)), mode="flat",
+                            t=v.t)
         crowd = sum(1 for o in v.opp.values() if o.on and BP.dist(o.p, b) < 1.0)
         if self.P["scheme"] != "chase" and crowd >= 2 and self.passing and BP.dist(b, BP.OPP_GOAL) > 3.2:
             best = None
