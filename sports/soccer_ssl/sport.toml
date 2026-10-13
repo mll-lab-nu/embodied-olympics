@@ -261,7 +261,7 @@ camera_seeds = 5                      # the camera reference at the lowest offic
 
 [players]
 reference = "reference"               # Sport.players() names (line D's builtin_players.py: camera-only)
-reference_class = "builtin_players:Reference"
+reference_class = "builtin_players:ReferencePlayer"
 check = []                            # no extra check policy: a match draws about 14000 observations per seat
 
 [fairness]

@@ -2213,3 +2213,7 @@ def _factory(team, **opts):
 
 PLAYERS = {"reference": _factory("reference"), "allchase": _factory("allchase"), "fixed": _factory("fixed"),
            "random": _factory("random"), "stand": _factory("idle")}
+
+# The tasks' oracle (sport.toml [players] reference_class; solution/oracle_play.py through core/client.py, which calls
+# factory(spec, seat, seed)): the reference team as a seat's player. `Reference` is the team class (team, seed, ...).
+ReferencePlayer = PLAYERS["reference"]
