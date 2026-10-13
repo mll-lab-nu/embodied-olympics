@@ -243,7 +243,7 @@ def test_motor_model_thermal_and_power():
     act = SV.Actuators(_Model(12), np.arange(12), np.arange(12), peak, dt, **kw)
     d = _Data(12)
     full = []                                      # the knee held at the peak torque from cold, joints still
-    for i in range(int(6.0 / dt)):
+    for i in range(int(3.0 * decl["motors"]["thermal"]["peak_s"] / dt)):
         full.append(act.write(d, peak * 2.0)[3])
     full = np.array(full)
     t_full = float(np.argmax(full < peak[3] - 1e-6) * dt)
