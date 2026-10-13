@@ -29,7 +29,6 @@ The report is one JSON object, printed after the line `REPORT` (tools/skill_eval
 from __future__ import annotations
 
 import argparse
-import hashlib
 import importlib.util
 import json
 import os
@@ -41,6 +40,7 @@ from pathlib import Path
 from . import VERSION
 from . import cases as cases_mod
 from .sandbox import InProcessSkill, SkillError, SkillProcess
+from .skillhost import files_sha
 
 DETERMINISM_CASES = 5
 
@@ -57,13 +57,8 @@ def load_hooks(sport_dir: Path, rel: str):
 
 
 def tree_sha(path: Path) -> str | None:
-    if not path.is_dir():
-        return None
-    h = hashlib.sha256()
-    for f in sorted(path.rglob("*")):
-        if f.is_file() and "__pycache__" not in f.parts:
-            h.update(f"{f.relative_to(path).as_posix()}\0".encode() + hashlib.sha256(f.read_bytes()).digest())
-    return h.hexdigest()
+    """The skill's identity: the same hash the skill in the loop records for every call (skillhost.files_sha)."""
+    return files_sha(path)
 
 
 def skill_fields(act):

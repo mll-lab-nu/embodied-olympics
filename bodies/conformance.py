@@ -9,7 +9,8 @@ Per robot (a robot with a model: bodies/__init__.py BODIES; the limits-only arm 
   1 declared      body.toml declares every limit with a source (bodies/sources.py); a LICENSE and, for a model, the
                   provenance tool tools/make_model.py; a test-use robot says so
   2 scene         two robots (seats A and B, team accents) mounted in one world compile; the robot-only export has
-                  the same kinematics as the mounted robot
+                  the same kinematics as the mounted robot; two robots placed into each other do not touch as the
+                  library mounts them and do touch after bodies/contacts.py between() (its own contacts unchanged)
   3 servo         the servo reaches targets: random joint targets inside the ranges, given as a step (the setpoint
                   generator plans the way), are reached within 0.01 rad; a planar base reaches its goal within 1 cm;
                   a legged robot walks at the real walking command limits without falling
@@ -170,6 +171,37 @@ def check_scene(B, R: Report):
             p1, p2 = p1 - d1.xpos[r1.base_body], p2 - d2.xpos[r2.base_body]
         worst = max(worst, float(np.linalg.norm(p1 - p2)))
     R.add("2 robot-only export = mounted kinematics", "PASS" if worst < 1e-9 else "FAIL", f"max tool offset {worst:.1e} m")
+    n0, n1, own0, own1 = _overlap_contacts(B)
+    R.add("2 robots touch each other (bodies/contacts.py)", "PASS" if n0 == 0 and n1 > 0 and own0 == own1 else "FAIL",
+          f"A x B contacts {n0} as mounted, {n1} after contacts.between; A's own contacts {own0} -> {own1}")
+
+
+def _overlap_contacts(B):
+    """Two robots, B 5 cm from A (same heading, rest pose): (A x B contacts as the library mounts them, after
+    contacts.between, A's own contacts before and after). Hands off: their contact geoms touch each other anyway."""
+    from bodies import contacts as CT
+    mj = _mj()
+    root = ET.fromstring(WORLD)
+    kw = {"fixed_base": True} if _legged(B) else {}
+    for seat, x in (("A", 0.0), ("B", 0.05)):
+        B.mount(root, f"{seat}_", (x, 0.0, 0.0), 0.0, hand=None, **kw)
+    m = mj.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
+    d = mj.MjData(m)
+    for s in "AB":
+        r = B.rig(m, f"{s}_", hand=None)
+        r.place(d, r.rest)
+
+    def count():
+        mj.mj_forward(m, d)
+        ab = len(CT.contacts_between(m, d, "A_", "B_"))
+        own = sum(1 for c in d.contact[:d.ncon]
+                  if all((mj.mj_id2name(m, mj.mjtObj.mjOBJ_BODY, int(m.geom_bodyid[g])) or "").startswith("A_")
+                         for g in (c.geom1, c.geom2)))
+        return ab, own
+    n0, own0 = count()
+    CT.between(m, ["A_", "B_"])
+    n1, own1 = count()
+    return n0, n1, own0, own1
 
 
 def _random_u(r, rng, margin=0.15, spread=0.6):

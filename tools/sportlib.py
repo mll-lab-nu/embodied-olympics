@@ -204,6 +204,9 @@ def copy_body(spec: dict, dst: Path) -> Path:
     dst.mkdir(parents=True, exist_ok=True)              # another part may share bodies/ (e.g. arm limits)
     for f in ("__init__.py", "limits.py", "servo.py", "selfcollision.py", "sources.py", "assembly.py"):
         shutil.copy2(src / f, dst / f)
+    for f in ("contacts.py",):                          # contacts between robots (bodies/README.md §4.2), where present
+        if (src / f).is_file():
+            shutil.copy2(src / f, dst / f)
     shutil.copytree(src / "hands", dst / "hands", ignore=IGNORE, dirs_exist_ok=True)
     shutil.copytree(src / name, dst / name, dirs_exist_ok=True, ignore=lambda dirpath, items: [
         x for x in items if x in BODY_NOT_IN_SIM or x.endswith(".pyc")])
