@@ -108,6 +108,8 @@ def record(sport, case, fmt, seed, first, level, players, opponent_level=None):
     d = sportlib.decl(sport)
     f = d["formats"][fmt]
     seats = f["seats"]
+    if opponent_level is not None and opponent_level < 1:
+        raise SystemExit(f"--opponent-level {opponent_level}: levels start at 1")
     if opponent_level is not None:
         ok = opponent_levels(d, fmt)
         if ok is not None and opponent_level not in ok:
@@ -159,7 +161,8 @@ def main(argv):
     ap.add_argument("--format", default="duel")
     ap.add_argument("--seed", type=int, default=1)
     ap.add_argument("--first", default="A")
-    ap.add_argument("--action-level", "--level", dest="action_level", default="high", help="high | low")
+    ap.add_argument("--action-level", "--level", dest="action_level", default="high", choices=("high", "low"),
+                    help="high | low (the action level, not the opponent level: see --opponent-level)")
     ap.add_argument("--opponent-level", type=int, help="the scripted opponent's level (MatchConfig.level)")
     ap.add_argument("--players", default="")
     a = ap.parse_args(argv)

@@ -124,6 +124,11 @@ class Record(unittest.TestCase):
         self.assertTrue((self.sports / "fixture" / "golden" / "match-L1-s7101" / "expected.json").exists())
         self.assertFalse((self.sports / "fixture" / "golden" / "match-L9").exists())
 
+    def test_level_below_one_refused(self):
+        for lv in (0, -1):
+            with self.subTest(level=lv), self.assertRaises(SystemExit):
+                self.run_record("x", "single", 1, "A", "low", "", opponent_level=lv)
+
     def test_replay_failure_and_disagreement(self):
         with self.assertRaises(SystemExit) as e:
             self.run_record("c1", "match", 1, "A", "low", "", opponent_level=1, fake=FakeDocker(replay_ok=False))
@@ -145,6 +150,8 @@ class Record(unittest.TestCase):
             self.assertEqual(seen["args"], ("fixture", "c", "match", 7, "A", "low", "", 2))
             golden.main(["record", "fixture", "c", "--action-level", "low"])
             self.assertEqual(seen["args"], ("fixture", "c", "duel", 1, "A", "low", "", None))
+            with self.assertRaises(SystemExit), mock.patch("sys.stderr"):
+                golden.main(["record", "fixture", "c", "--level", "3"])          # old habit: refused by argparse
 
 
 if __name__ == "__main__":
