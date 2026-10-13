@@ -183,6 +183,13 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
    `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash ci_checks/check-hidden-seeds.sh`. From now on only the
    hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
 
+**Frozen = registered hidden seeds.** A sport is frozen (official) exactly when its `sport.toml` has
+`[official.hidden_seeds]` and `sports/<sport>/seed_commitments.json` verifies against it (core/seeds.py: the
+commitments hash to the registered `sha256`, one commitment per seed in each cell's count). A release's official part
+takes only frozen sports; every other published sport is in screening. `python3 tools/frozen.py` lists every sport
+with its status, `publish`, frozen yes/no, revision and registered cells (`--json` for release tooling, `--names` for
+the frozen ones); a registration that does not verify is reported as not frozen and the tool exits 1.
+
 ## 如何给一项运动加两档（Add the two modes to a sport）
 
 *English summary: the two modes are defined in docs/framework_zh.md §6.3 and the robot and mode rules of §9. High
@@ -195,7 +202,8 @@ library ([skilleval/README.md](skilleval/README.md)); `sports/hello` is the mini
 Checklist: robot from `bodies/` (or a declared machine), real limits through the shared servo, a B9 test, the skill
 contract, the toolkit manifest, reference solutions for both modes, a boundary baseline that scores about 0, the
 evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skill_eval.py <sport> reference|boundary|platform
---record`.*
+--record`. The skill in the loop (item 12): `[modes.low.inloop]` + `layer_from_env(...)` in the plugin's low level make
+the generated low tasks play the match through the player's own skill, run in a skill container per seat.*
 
 两档的定义在 [docs/framework_zh.md §6.3](docs/framework_zh.md) 和第 9 节"机器人与模式规则"；共同的部分在共享库
 [`skilleval/`](skilleval/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
@@ -239,6 +247,15 @@ evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skil
     合同 = 高层 schema）、参考解、边界基线、B9 测试和隔离探针。`python3 tools/skill_eval.py <运动> platform|reference|boundary
     --record` 把参考行写进 `lowlevel/reference_results.json`（每份报告都附上它）。赛后评某次试次：
     `python3 tools/skill_eval.py <运动> <试次>/artifacts/app/output/skill --out DIR`。
+12. **技能在环**（底层比赛必须经过选手自己的技能，2026-10-10 的决定；`skilleval/inloop.py`）：`sport.toml` 加
+    `[modes.low.inloop]`（`skills`、`step_every`、`free`：球在场上也随时放行的底层命令类型、`noop`：失败时生效的空命令、
+    技能容器的 `cpus` / `memory`、`reference_class`：把参考选手的决策发成技能调用的 oracle、`raw_rule`：提示词里"什么时候
+    拒绝关节命令"的说法；格式见 `skilleval/declare.py`）。`plugin.py` 的 `action_layer("low")` 返回
+    `skilleval.inloop.layer_from_env(<原来的底层>, CONTRACTS, decl, spec=..., control_dt=..., raw_allowed=...) or <原来的底层>`
+    （`raw_allowed(seat, match, cmd)` 看得到命令，可以按类型放行，例：走路随时可以、手臂动作必须经过技能；多机器人的座位
+    可给 `state_of(seat, match, cmd)`），`apply` 认 `noop`。`tools/generate.py` 据此给底层任务每个座位生成一个技能容器
+    （没有网络、只读、看不到模拟器、技能以 nobody 运行，计算时间计入比赛时间）。本地实跑：
+    `python3 tools/live.py tasks/<底层任务> OUT oracle`（一个容器）。乒乓是例子（`sports/tabletennis`）。
 
 模式开关不引入新的能力（`[capabilities]` 两档相同）。改 `skilleval/` 本身是另一个 PR（它被所有两档运动共用，改后跑每个两档运动
 的第 6 步）。
