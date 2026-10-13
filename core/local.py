@@ -41,8 +41,10 @@ class Views:
     def view(self, seat, extra: dict, query=None) -> dict:
         obs, bad = filter_fields(self.m.observe(seat, query), self.allowed)
         self.leaks += bad
-        if self.channel is not None and self.channel.enabled:       # as Service.observation (core 0.2.19)
-            obs["team_messages"] = self.channel.inbox(seat, self.m.k)
+        if self.channel is not None and self.channel.enabled:       # as Service.observation (core 0.2.20)
+            ch = self.channel                   # the read API of core/channel.py: messages() (seq, non-destructive) or inbox()
+            obs["team_messages"] = (ch.messages(seat, self.m.k, self.m.dt or 1.0)[0] if hasattr(ch, "messages")
+                                    else ch.inbox(seat, self.m.k))
         out = {"state": {"seat": seat, **extra, **obs}, "observation": {}}
         if not self.render:
             return out
@@ -145,7 +147,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     refused[seat] = refused.get(seat, 0) + 1
 
         def say(seat, v):
-            """a built-in player's team-channel message (optional message(view) -> text | None; core 0.2.19), sent
+            """a built-in player's team-channel message (optional message(view) -> text | None; core 0.2.20), sent
             under the channel's limits as POST /<seat>/say would be (a refused message is dropped)"""
             f = getattr(players[seat], "message", None)
             text = f(v) if f is not None and channel.enabled else None

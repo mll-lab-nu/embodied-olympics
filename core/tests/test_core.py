@@ -277,7 +277,7 @@ def test_reaction_delay_local_play_deterministic():
 
 
 def test_local_play_team_channel_of_builtin_players():
-    """core 0.2.19: a built-in player's optional message(view) goes on the team channel in local play as POST /say
+    """core 0.2.20: a built-in player's optional message(view) goes on the team channel in local play as POST /say
     would (the channel's limits; a refused message is dropped), reaches its teammates' views (team_messages) and never
     the other side, is a `team` row of the episode, and changes nothing the replay sees."""
     from core import local
