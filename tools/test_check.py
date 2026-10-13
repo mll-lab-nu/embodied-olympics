@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Unit tests of tools/check stage 5's reference check (no docker, no simulator): python3.11+ tools/test_check.py"""
+"""Unit tests of tools/check (stage 5's reference check, the [body] registry; no docker, no simulator):
+python3.11+ tools/test_check.py"""
 from __future__ import annotations
 
 import sys
@@ -238,6 +239,29 @@ class StageReference(unittest.TestCase):
         out, _ = self.run_stage(decl, res)
         self.assertEqual([ok for _, ok, _ in out], [True, True, False])
         self.assertIn("RuntimeError: no image", out[2][2])
+
+
+class BodyRegistry(unittest.TestCase):
+    INIT = ('BODIES = ("arm_a", "humanoid_b")\nARMS = ("limits_only",)\nPLANAR = ("wheeled_c",)\n'
+            'ROBOTS = BODIES + ARMS + PLANAR\n')
+
+    def test_planar_robots_may_be_named(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "__init__.py"
+            p.write_text(self.INIT)
+            self.assertEqual(check.body_registry(p), ("arm_a", "humanoid_b", "wheeled_c"))
+
+    def test_no_planar_registry(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "__init__.py"
+            p.write_text('BODIES = ("arm_a",)\nARMS = ("limits_only",)\n')
+            self.assertEqual(check.body_registry(p), ("arm_a",))
+
+    def test_library_registry(self):
+        """the real bodies/__init__.py: every robot with a model is accepted, limits-only entries are not"""
+        reg = check.body_registry(check.sportlib.REPO / "bodies" / "__init__.py")
+        self.assertIn("unitree_g1", reg)
+        self.assertNotIn("franka_panda", reg)
 
 
 class TestReactionDelay(unittest.TestCase):

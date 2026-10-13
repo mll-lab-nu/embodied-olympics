@@ -32,7 +32,9 @@ BODIES = ("wheeled_humanoid", "unitree_g1", "unitree_h1", "galaxea_r1pro", "tian
 ARMS = ("franka_panda", "franka_fr3", "kuka_iiwa14")          # limits-only entries (bodies/limits.py)
 LEGS = ("booster_t1",)                  # limits-only legged entries (bodies/servo.py Actuators + WalkCommand; the
                                         # sport's scene carries the model and the walking policy): sport.toml [legs] body
-ROBOTS = BODIES + ARMS + LEGS
+PLANAR = ("ssl_robot",)                 # planar-base robots with their own interface (MjSpec mount, rig with kick /
+                                        # dribble: bodies/ssl_robot/README.md); load_body works, the arm checks do not apply
+ROBOTS = BODIES + ARMS + LEGS + PLANAR
 CONTROLLERS = ("wholebody", "arbiter", "kinematics")            # bodies/control/: optional, a sport imports them
 
 
@@ -43,8 +45,8 @@ def _path():
 
 def load_body(name: str):
     """A library robot (bodies/<name>/body.py load()): mount into a scene, rig, robot-only export."""
-    if name not in BODIES:
-        raise ValueError(f"unknown body {name!r}; one of {list(BODIES)}")
+    if name not in BODIES + PLANAR:
+        raise ValueError(f"unknown body {name!r}; one of {list(BODIES + PLANAR)}")
     _path()
     return importlib.import_module(f"bodies.{name}.body").load()
 
