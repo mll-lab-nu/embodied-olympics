@@ -4,5 +4,5 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.15"   # 0.2.15: an action layer may have tick(seat, match) (a per-step command, logged)
+VERSION = "0.2.17"   # 0.2.17: testkit's fresh-process replays use sport.toml [timing] replay_timeout_s when above 1800 s
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}

@@ -1357,5 +1357,150 @@ def test_entity_refused_from_a_seat_without_entities():
         assert "entity" not in parse_action(layer, "A", body, m, {})
 
 
+# ------------------------------------------------------------------ core 0.2.16: the budget of the authenticated seat
+class _Held:
+    """A service whose `hold` stays open until the gate opens (open requests); `ping` answers at once."""
+
+    def __init__(self):
+        self.gate, self.entered = threading.Event(), threading.Semaphore(0)
+
+    def routes(self, post):
+        return {"hold": self.hold, "ping": lambda seat, body: (200, {"seat": seat})}
+
+    def hold(self, seat, body):
+        self.entered.release()
+        self.gate.wait(30)
+        return 200, {"seat": seat}
+
+    def failure(self, ep, exc):
+        pass
+
+
+def _call(port, path, timeout=30):
+    """One POST without retries: (status, raw body); a connection refused before its request was read (closed while
+    the client still wrote it, which core/client.py retries like a bare 429) is (429, b"")."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, (BrokenPipeError, ConnectionResetError)):
+            return 429, b""
+        raise
+
+
+def _hold(port, svc, seats, n=4):
+    """n held requests per seat, each in its own thread; returns (threads, results) once all reached the service."""
+    results, threads = [], []
+    for s in seats:
+        for _ in range(n):
+            t = threading.Thread(target=lambda s=s: results.append((s, _call(port, f"/{s}/hold"))), daemon=True)
+            t.start()
+            threads.append(t)
+    for _ in range(n * len(seats)):
+        assert svc.entered.acquire(timeout=15), f"held requests refused: {results}"
+    return threads, results
+
+
+def test_http_budget_belongs_to_the_authenticated_seat():
+    """core 0.2.16: without SEAT_HOSTS every local seat may be any seat; each seat has its own 4 open requests and
+    20 per second (cores <= 0.2.15 charged every local connection to the first seat: a team format's 8 local seats
+    shared 4 slots and got 429s). The 429 of a full seat is bare (core/client.py retries it), other seats go on."""
+    from core.http import make_server
+    seats = ("A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4")
+    svc = _Held()
+    srv = make_server(svc, seats, {}, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        threads, results = _hold(port, svc, ["A1"])
+        assert _call(port, "/A1/ping") == (429, b""), "a seat over its own 4 open requests"
+        code, raw = _call(port, "/B1/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "B1"}, (code, raw)
+        more, results2 = _hold(port, svc, seats[1:])          # every other seat: 4 open requests each, 32 in all
+        svc.gate.set()
+        for t in threads + more:
+            t.join(15)
+        got = results + results2
+        assert len(got) == 32 and all(c == 200 and json.loads(raw)["seat"] == s for s, (c, raw) in got), got
+        time.sleep(1.1)                                       # a new second for every seat
+        codes = [_call(port, "/A2/ping")[0] for _ in range(30)]
+        assert codes[:20] == [200] * 20 and 429 in codes, codes   # A2's 20 per second ...
+        code, raw = _call(port, "/A3/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "A3"}, (code, raw)   # ... are not A3's
+    finally:
+        svc.gate.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_http_seat_never_spends_another_seats_budget():
+    """core 0.2.16: a request for a seat its address may not be (SEAT_HOSTS) is refused (403) before it spends any
+    seat's budget, and before a request is read an address holds only the budget of the seats it may be."""
+    from core.http import make_server
+    svc = _Held()
+    srv = make_server(svc, ("A", "B"), {"B": "192.0.2.1"}, port=0)   # B's container: never this host (TEST-NET-1)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        for _ in range(8):
+            time.sleep(0.06)
+            assert _call(port, "/B/ping")[0] == 403, "impersonating B"
+        assert srv.arrivals["B"] == [] and srv.slots["B"].acquire(False), "B's budget spent by another address"
+        srv.slots["B"].release()
+        code, raw = _call(port, "/A/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "A"}, (code, raw)
+        time.sleep(1.1)
+        threads, results = _hold(port, svc, ["A"])
+        assert _call(port, "/A/ping") == (429, b"")           # this address may be A only: A's 4 open requests
+        assert _call(port, "/B/ping") == (429, b"")           # and no more, whatever seat the path names
+        svc.gate.set()
+        for t in threads:
+            t.join(15)
+        assert [c for _, (c, _) in results] == [200] * 4, results
+    finally:
+        svc.gate.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+# ------------------------------------------------------------------ core 0.2.17: the testkit's replay limit
+def test_testkit_replay_timeout_from_sport_toml():
+    """core 0.2.17: the fresh-process replays of the generic tests (determinism, solo_quit) take sport.toml [timing]
+    replay_timeout_s when it is above 1800 s (a 600 s match replays in more than 1800 s), never less than 1800 s;
+    a replay over the limit is a failed row that names the limit, not a crash of the suite."""
+    import subprocess
+    from core import testkit
+    assert testkit.replay_timeout({}) == 1800
+    assert testkit.replay_timeout({"timing": {"slowdown": 20}}) == 1800
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 600}}) == 1800      # the task's default: no tighter
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 3600}}) == 3600
+    decl = {"formats": {"duel": {"seats": ["A", "B"], "first": ["A"]}}, "modes": {"action_levels": ["low"]},
+            "timing": {"replay_timeout_s": 4321}}
+    seen, run = [], subprocess.run
+
+    def spy(cmd, **kw):
+        seen.append(kw.get("timeout"))
+        return run(cmd, **kw)
+    testkit.subprocess.run = spy
+    try:
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+        assert seen == [4321] and all(r["ok"] for r in rows), (seen, rows)
+
+        def slow(cmd, **kw):
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        testkit.subprocess.run = slow
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+    finally:
+        testkit.subprocess.run = run
+    bad = {r["name"]: r for r in rows}["determinism:fresh_process_replay"]
+    assert not bad["ok"] and "4321 s" in bad["detail"] and "replay_timeout_s" in bad["detail"], rows
+
+
 if __name__ == "__main__":
     sys.exit(main())
