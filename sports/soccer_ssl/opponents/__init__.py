@@ -92,7 +92,38 @@ class Scripted(BP.Reference):
         for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
             if r.on:
                 r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
+        kd = self.P.get("keeper_delay")
+        # the keeper's own reaction delay (a level option; default: the team's): it sees the ball and the
+        # opponents `keeper_delay` s late, carried forward the same way
+        self.v_keeper = None if kd is None or float(kd) >= self.delay else self._seen(view, float(kd))
         return super().update(v2)
+
+    def _seen(self, view, d):
+        """the view as seen `d` s late (d < the team's delay), carried forward like update()."""
+        t_seen, b, bv, opp = next(((t, b_, v_, o_) for t, b_, v_, o_ in reversed(self.hist) if view.t - t >= d - 1e-6),
+                                  self.hist[0])
+        lag = view.t - t_seen
+        if any(r.on and BP.dist(r.p, view.ball) < 0.25 for r in view.own.values()):
+            b, bv = view.ball, view.ball_v
+        elif lag > 0 and math.hypot(*bv) > 0.3:
+            P = BP.BallPath(b, bv)
+            sp = P.v_at(lag)
+            b, bv = P.at(lag), (P.d[0] * sp, P.d[1] * sp)
+        if lag > 0:
+            opp = {k: replace(o, p=(o.p[0] + o.v[0] * lag, o.p[1] + o.v[1] * lag)) if o.on else o
+                   for k, o in opp.items()}
+        return replace(view, ball=b, ball_v=bv, opp=opp)
+
+    def keeper(self, n=BP.KEEPER, react=0.0, clear_fn=None):
+        vk = getattr(self, "v_keeper", None)
+        if vk is None:
+            return super().keeper(n, react, clear_fn)
+        v = self.v
+        self.v = replace(vk, ref=v.ref)
+        try:
+            return super().keeper(n, react, clear_fn)
+        finally:
+            self.v = v
 
     def play(self):
         v = self.v
