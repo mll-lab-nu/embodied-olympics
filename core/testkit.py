@@ -6,7 +6,8 @@ loads the sport like the core does and plays in-process matches of the sport's b
 
 Tests (each one result row {name, ok, detail}):
   determinism        the same match twice in-process gives the same digest; its episode replays in a fresh process
-                     (python -m core.episode) to the same digest, scores and winner
+                     (python -m core.episode) to the same digest, scores and winner, within replay_timeout(decl)
+                     (core 0.2.17: sport.toml [timing] replay_timeout_s when it is above 1800 s, else 1800 s)
   no_draw            every finished match of every format with two or more sides has a winner; the tiebreak names
                      are sport.toml [tiebreaks] order
   mirror_symmetry    sport.toml [fairness] mirror = "exact": swapping seats and the first order swaps the result and
@@ -55,6 +56,27 @@ from .service import own_hook
 from .sport import FINISHED, MatchConfig, Refused, check_body, parse_action
 
 ROOT = Path(__file__).resolve().parent
+REPLAY_TIMEOUT_S = 1800     # the fresh-process replay of a test match, unless the sport declares a longer one
+
+
+def replay_timeout(decl) -> float:
+    """The limit of the tests' fresh-process replays (determinism, solo_quit), core 0.2.17: sport.toml [timing]
+    replay_timeout_s when it is longer than REPLAY_TIMEOUT_S (a long match, e.g. 600 s of play, replays in more than
+    1800 s), else REPLAY_TIMEOUT_S. Never shorter than the 1800 s of cores <= 0.2.16: the task's own limit (default
+    600 s, tools/sportlib.py post_match_timeouts) does not tighten the check."""
+    t = (decl.get("timing") or {}).get("replay_timeout_s")
+    return max(float(REPLAY_TIMEOUT_S), float(t)) if t else float(REPLAY_TIMEOUT_S)
+
+
+def fresh_replay(plugin, data, decl) -> tuple[dict, str]:
+    """Replay the episode in `data` in a fresh process (python -m core.episode): (replay_check.json or {}, stderr)."""
+    limit = replay_timeout(decl)
+    try:
+        p = subprocess.run([sys.executable, "-m", "core.episode", plugin, data], cwd=ROOT.parent,
+                           capture_output=True, text=True, timeout=limit)
+    except subprocess.TimeoutExpired:
+        return {}, f"the fresh-process replay took more than {limit:.0f} s (sport.toml [timing] replay_timeout_s)"
+    return (json.loads((Path(data) / "replay_check.json").read_text()) if p.returncode == 0 else {}), p.stderr
 
 
 def configs(decl, sport, seeds=(1, 2, 3)):
@@ -93,12 +115,10 @@ def t_determinism(sport, plugin, decl):
         b = local.play(sport, cfg, local.make_players(sport, cfg, names, plugin=plugin), plugin=plugin)
         out.append(row("determinism:in_process", a["digest"] == b["digest"] and a["scores"] == b["scores"],
                        {"a": a["digest"][:16], "b": b["digest"][:16]}))
-        r = subprocess.run([sys.executable, "-m", "core.episode", plugin, tmp], cwd=ROOT.parent, capture_output=True,
-                           text=True, timeout=1800)
-        rc = json.loads((Path(tmp) / "replay_check.json").read_text()) if r.returncode == 0 else {}
+        rc, err = fresh_replay(plugin, tmp, decl)
         ok = rc.get("state_sha") == a["digest"] and rc.get("scores") == a["scores"] and rc.get("winner") == a["winner"]
         out.append(row("determinism:fresh_process_replay", ok, rc and {k: rc[k] for k in ("scores", "winner", "k")}
-                       or r.stderr[-400:]))
+                       or err[-400:]))
     return out
 
 
@@ -460,15 +480,13 @@ def t_solo_quit(sport, plugin, decl, steps=40):
                      {"ev": "end", "k": r["k"], "reason": "abandoned"}]
             ep.write_text("".join(json.dumps(x, default=float) + "\n" for x in rows))
             mine = replay(sport, rows)
-            p = subprocess.run([sys.executable, "-m", "core.episode", plugin, tmp], cwd=ROOT.parent,
-                               capture_output=True, text=True, timeout=1800)
-            rc = json.loads((Path(tmp) / "replay_check.json").read_text()) if p.returncode == 0 else {}
+            rc, err = fresh_replay(plugin, tmp, decl)
         ok = (not r["finished"] and mine["winner"] is None and mine["decided_by"] == "forfeit:abandoned"
               and rc.get("state_sha") == mine["state_sha"] and rc.get("winner") is None
               and rc.get("decided_by") == "forfeit:abandoned" and rc.get("k") == r["k"])
         out.append(row(f"solo_quit:{fmt}", ok, {"k": r["k"], "finished_before": r["finished"],
                                                 "decided_by": mine["decided_by"], "replay": rc.get("decided_by")}
-                       if rc else p.stderr[-400:]))
+                       if rc else err[-400:]))
     return out
 
 
