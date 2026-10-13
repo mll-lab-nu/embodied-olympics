@@ -171,6 +171,111 @@ def test_delayed_effect_is_logged_at_its_step():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
+def fixture_with_reaction_delay(D):
+    """A copy of the realtime fixture whose sport.toml declares [timing] reaction_delay_steps = D (core 0.2.18)."""
+    import shutil
+    d = Path(tempfile.mkdtemp(prefix="core-test-react-")) / "fixture"
+    shutil.copytree(Path(PLUGIN).parent, d, ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "sport.toml").write_text((d / "sport.toml").read_text() + f"\n[timing]\nreaction_delay_steps = {D}\n")
+    return str(d / "plugin.py")
+
+
+def test_reaction_delay_rule():
+    """core 0.2.18: with a declared reaction delay D an act takes effect at max(the next boundary, s + D), s = the
+    step of the latest world state the seat was sent (an observation or any reply's `now`); the effect step is
+    logged and replayed (deterministic); the same D for every seat; /spec shows it."""
+    from core import spec as spec_mod
+    assert spec_mod.reaction_delay({}) == 0 and spec_mod.reaction_delay({"timing": {"reaction_delay_steps": 3}}) == 3
+    for bad in (-1, 2.0, True, "2"):
+        try:
+            spec_mod.reaction_delay({"timing": {"reaction_delay_steps": bad}})
+            raise AssertionError(f"accepted {bad!r}")
+        except ValueError:
+            pass
+    D, plugin = 4, fixture_with_reaction_delay(4)
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=5.0)   # 50 ms per step
+    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    assert svc.spec("A")[1]["timing"]["reaction_delay_steps"] == D
+    got = []
+
+    def act(seat, p):
+        if len(got) >= 6 or svc.phase != "running":
+            return
+        code, ob = p["observe"](seat, {})
+        if code != 200 or ob["now"]["phase"] != "running":
+            return
+        code, out = p["act"](seat, {"type": "move", "v": 0.1, "entity": "e0"})
+        if code != 200:
+            return
+        got.append(("observe", ob["now"]["step"], out["took_effect"]))
+        code, out2 = p["act"](seat, {"type": "move", "v": 0.2, "entity": "e0"})    # answers the act reply's `now`
+        if code == 200:
+            got.append(("act", out["now"]["step"], out2["took_effect"]))
+    fin = run_all(svc, post, ["A", "B"], A={"act": act})
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert len(got) >= 4, got
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    ks = [r["k"] for r in rows if r["ev"] == "cmd" and r["seat"] == "A"]
+    for kind, seen, eff in got:
+        assert eff["seen_step"] == seen and eff["reaction_delay_steps"] == D, (kind, seen, eff)
+        assert eff["step"] >= seen + D, (kind, seen, eff)      # never earlier than s + D
+        assert eff["step"] in ks, (eff, ks)                    # the logged (replayed) step is the effect step
+    exact = sum(eff["step"] == seen + D for _, seen, eff in got)
+    assert exact >= len(got) - 1, got                          # a fast program gets exactly D (50 ms per step)
+
+
+def test_reaction_delay_undeclared_unchanged():
+    """No declaration: D = 0 in /spec, an act takes effect at the next control-step boundary, its reply as before."""
+    svc, post = service(["A", "B"], fmt="duel")
+    assert svc.react == 0 and svc.spec("A")[1]["timing"]["reaction_delay_steps"] == 0
+    got = []
+
+    def act(seat, p):
+        if not got and svc.phase == "running":
+            code, ob = p["observe"](seat, {})
+            code, out = p["act"](seat, {"type": "move", "v": 0.3, "entity": "e0"})
+            if code == 200:
+                got.append((ob["now"]["step"], out["took_effect"]))
+    fin = run_all(svc, post, ["A", "B"], A={"act": act})
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    seen, eff = got[0]
+    assert "seen_step" not in eff and "reaction_delay_steps" not in eff and eff["step"] < seen + 4, got
+
+
+def test_reaction_delay_local_play_deterministic():
+    """core/local.py plays by the same rule: an act answers the observation at k and takes effect at k + D; two runs
+    give the same state digest, the episode replays to it in a fresh replay, and without the declaration the
+    commands are where they were before (at the observation step)."""
+    from core import local
+    from core.episode import read_rows, replay
+
+    class Mover:
+        def __init__(self):
+            self.n = 0
+
+        def act(self, view):
+            self.n += 1
+            return {"type": "move", "entity": "e0", "v": round(0.1 * (self.n % 7) - 0.3, 3)}
+
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    out = {}
+    for name, plugin in (("D3", fixture_with_reaction_delay(3)), ("D3 again", fixture_with_reaction_delay(3)),
+                         ("none", PLUGIN)):
+        d = Path(tempfile.mkdtemp(prefix="core-test-"))
+        r = local.play(SPORT, cfg, {"A": Mover(), "B": Mover()}, data=d, render=False, plugin=plugin)
+        rows = read_rows(d / "episode.jsonl")
+        rep = replay(SPORT, rows)
+        assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"], (name, rep, r)
+        out[name] = (r["digest"], [x["k"] for x in rows if x["ev"] == "cmd"])
+    assert out["D3"] == out["D3 again"]
+    assert out["D3"][1] and all(k % 5 == 3 for k in out["D3"][1]), out["D3"][1][:10]
+    assert out["none"][1] and all(k % 5 == 0 for k in out["none"][1]) and out["none"][0] != out["D3"][0]
+
+
 def test_observation_query_and_runtime_whitelist():
     svc, post = service(["A", "B"], fmt="duel")
     th = [threading.Thread(target=post["start"], args=(s, {}), daemon=True) for s in "AB"]

@@ -208,6 +208,8 @@ def contract(sport: str, R: Report):
         R.add(S, "[score] continuous score declared (core 0.2.14)", not hs,
               "missing: required once hidden official seeds are registered (frozen)" if hs else
               "not declared: the leaderboards get no continuous score for this sport", warn=not hs)
+    for name, ok, det, warn in reaction_delay_checks(d, src):
+        R.add(S, name, ok, det, warn=warn)
     tb = d.get("tiebreaks", {})
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))
@@ -276,6 +278,29 @@ def contract(sport: str, R: Report):
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
         [generate.task_id(d, t) for t in tk])
     return R.ok()
+
+
+def reaction_delay_checks(d: dict, src: Path) -> list[tuple]:
+    """[timing] reaction_delay_steps (core 0.2.18, core/spec.reaction_delay): an integer >= 0, real-time sports only;
+    the screening hooks (screen/hooks.py) set no different DELAY (tools/screen/play.py plays the declared D). A
+    real-time sport that declares none gets a warning: its acts take effect at the next control-step boundary, so
+    screening (hooks DELAY) and the official matches may disagree (review LATENCY, 2026-10-13)."""
+    tm = d.get("timing") or {}
+    realtime = (d.get("sport") or {}).get("protocol") == "realtime"
+    name = "[timing] reaction_delay_steps (declared reaction delay, core 0.2.18)"
+    if "reaction_delay_steps" not in tm:
+        return [(name, True, "not declared: an act takes effect at the next control-step boundary; screening uses "
+                 "the hooks' DELAY", realtime)] if realtime else []
+    v = tm["reaction_delay_steps"]
+    ok = realtime and not isinstance(v, bool) and isinstance(v, int) and v >= 0
+    out = [(name, ok, f"D = {v!r}" + ("" if realtime else " (a turn-based sport declares none)"), False)]
+    hooks = src / "screen" / "hooks.py"
+    m = re.search(r"^DELAY\s*=\s*(\d+)\s*(#.*)?$", hooks.read_text(), re.M) if hooks.exists() else None
+    if m:
+        out.append(("screen/hooks.py DELAY = the declared reaction delay", ok and int(m.group(1)) == v,
+                    f"hooks DELAY = {m.group(1)}, declared D = {v!r} (remove DELAY: tools/screen/play.py reads D)",
+                    False))
+    return out
 
 
 def body_problems(bd: dict, d: dict) -> tuple[bool, str]:

@@ -159,6 +159,18 @@ def rules_text(d, fmt) -> str:
     return "\n".join(lines)
 
 
+def reaction_delay_text(d) -> str:
+    """The declared reaction delay (sport.toml [timing] reaction_delay_steps, core 0.2.18) for the prompt; nothing
+    when the sport declares none."""
+    D = (d.get("timing") or {}).get("reaction_delay_steps", 0)
+    if not D:
+        return ""
+    return (f" Reaction delay: an action takes effect no earlier than {D} control step{'s' if D != 1 else ''} after "
+            f"the step of the latest world state you were sent (`now.step` of any reply; "
+            f"`timing.reaction_delay_steps` in `game spec`), the same for every player; if your program needs longer, "
+            f"its own time counts instead. The act's reply says when it took effect (`took_effect.step`).")
+
+
 def instruction(d, t, tid) -> str:
     fmt, proto = t["format"], d["sport"]["protocol"]
     clock = d.get("timing", {}).get("clock_s", 3600)
@@ -173,7 +185,7 @@ def instruction(d, t, tid) -> str:
               f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
               if proto == "turn" else
               "The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking "
-              "costs game time. At the end of every unit the world freezes for the reviews.")
+              "costs game time. At the end of every unit the world freezes for the reviews." + reaction_delay_text(d))
     review = ('After each of your actions (except one that ends the match), send `game ready "WHY" "PLAN"` (a short review) '
               'before the game goes on.' if proto == "turn" else
               'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '

@@ -12,7 +12,12 @@ side whose match has started loses ("abandoned", a valid loss, core 0.2.6); othe
 Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
 completed model response (think_clock.py); the high action layer prepares off the world lock (in the seat's plan
 worker) and is lowered at the next control-step boundary, where the whole batch of ready acts takes effect together,
-or `delay_steps` later (the effect step is what the episode logs). Observations may carry a query (observation
+or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
+may declare D = sport.toml [timing] reaction_delay_steps; an act then takes effect (and is lowered) at step
+max(the next control-step boundary, s + D), s = the step of the latest world state the service sent to the seat before
+the act arrived (the `now` of any reply: observe, act, wait, status, ready), the same D for every seat, so that a
+program that answers within D steps always gets exactly D, whatever the machine's load; a slower one gets its own
+latency as before. Not declared: D = 0, the rule above unchanged. Observations may carry a query (observation
 parameters, e.g. which camera) that the sport validates. Reply images (core 0.2.8): an act that takes effect at once
 gets the images of its result (Match.reply_views), snapshotted at the effect step under the lock and drawn off the
 lock after the act's timing is taken (`wall_s_after_request` excludes it; `render_wall_s` reports it), like an
@@ -28,6 +33,7 @@ import time
 
 import numpy as np
 
+from . import spec as spec_mod
 from .service import Service
 from .sport import FINISHED, UNIT_OVER, Refused, parse_action
 
@@ -57,6 +63,8 @@ class RealtimeService(Service):
         self.pending: dict = {}                  # (seat, entity) -> act waiting for the next boundary
         self.scheduled: list = []                # [effect_k, seat, low] lowered acts with a delayed effect
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
+        self.react = spec_mod.reaction_delay(self.decl)        # declared reaction delay D (core 0.2.18), 0 = none
+        self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
@@ -70,7 +78,8 @@ class RealtimeService(Service):
 
     def spec_core(self):
         return {"timing": {"slowdown": self.slowdown, "control_dt": self.m.dt, "period_s": self.period,
-                           "policy": "report_only", "effect_delay_steps": self.delay},
+                           "policy": "report_only", "effect_delay_steps": self.delay,
+                           "reaction_delay_steps": self.react},
                 "start": self.start_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
                                   "one act per seat in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
@@ -85,6 +94,8 @@ class RealtimeService(Service):
                 "ready": {s: st.ready for s, st in self.seats.items()},
                 "world": "running" if self.phase == "running" else "frozen", "step": self.m.k,
                 "t_sim": self.m.k * self.m.dt}
+        if self.react:                          # every reply's `now` is a world state the seat has seen
+            self.seen[seat] = self.m.k
         if self.retired:
             core["retired"] = list(self.retired)
         return {**core, **self.observation(seat, query)}
@@ -153,6 +164,7 @@ class RealtimeService(Service):
                 if st.retired:
                     return 409, {"error": "your side has retired"}
                 unit = self.m.unit()
+                seen = self.seen.get(seat)              # the world state this act answers (reaction delay)
             if not st.meter.decided_by_model():
                 with self.cond:
                     st.count("refused")
@@ -174,6 +186,8 @@ class RealtimeService(Service):
                     st.count("dropped")
                     return 409, {"error": "unit ended during planning", "now": self.state(seat)}
                 item = {"unit": unit, "cmd": cmd, "prepared": prepared, "arrived": arrived, "result": None}
+                if self.react and seen is not None:
+                    item["seen"], item["earliest"] = seen, seen + self.react
                 self.pending[seat, entity] = item
                 while item["result"] is None and self.phase == "running" and self.m.unit() == unit:
                     self.cond.wait(.5)
@@ -215,6 +229,9 @@ class RealtimeService(Service):
             if item["unit"] != self.m.unit():
                 st.count("dropped")
                 continue
+            if item.get("earliest", 0) > self.m.k:     # held until its reaction delay has passed (core 0.2.18)
+                self.pending[seat, _entity] = item
+                continue
             low, info = self.layer.lower(seat, item["cmd"], item["prepared"], self.m)
             if self.delay:
                 self.scheduled.append([self.m.k + self.delay, seat, low])
@@ -227,6 +244,8 @@ class RealtimeService(Service):
                 st.count("rejected")
             elapsed = time.monotonic() - item["arrived"]
             item["result"] = {"step": self.m.k, "t_sim": self.m.k * self.m.dt, "wall_s_after_request": elapsed,
+                              **({"seen_step": item["seen"], "reaction_delay_steps": self.react} if "seen" in item
+                                 else {}),
                               **self.layer.reply(seat, item["cmd"], info, self.m)}
             st.count("applied")
             st.sample("act_s", elapsed)
