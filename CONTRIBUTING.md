@@ -82,8 +82,9 @@ matrix (JSON) the site uses.
    malformed actions, frame budget) comes from `core/testkit.py`; you do not write it.
 4. **Golden matches**: `python3 tools/golden.py record <sport> <case> --format duel --seed 1 --first A` (built-in
    players; `--action-level low` for the low action level; `--opponent-level N` for a one-side format against the
-   scripted opponent, e.g. `--format match --opponent-level 3`, N one of the format's levels, warm-up levels included;
-   the level is recorded in the episode header, so `replay` needs no option); for a sport migrated from the legacy
+   scripted opponent, e.g. `--format match --opponent-level 3`: any playable level, warm-up levels outside `[official]
+   levels` included; checked against the format's own `levels` if it declares them, else by the sport's plugin; the
+   level is recorded in the episode header, so `replay` needs no option); for a sport migrated from the legacy
    tree add `golden/convert.py` so that the legacy records of the golden-data store (`RO_GOLDEN_DATA`) replay
    identically.
 5. **Check**: `PYTHON=python3.11 tools/check <sport>` runs (1) the `sport.toml` contract, (2) the generic tests in the

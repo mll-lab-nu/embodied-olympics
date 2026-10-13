@@ -20,7 +20,7 @@ DECL = {
     "sport": {"image": "fixture:latest"},
     "formats": {
         "match": {"seats": ["A"], "opponent": True, "levels": [1, 2, 3]},     # L3 a warm-up level (not official)
-        "single": {"seats": ["A"], "opponent": True},                         # [official] levels
+        "single": {"seats": ["A"], "opponent": True},                         # no own levels: the plugin decides
         "duel": {"seats": ["A", "B"], "first": ["A", "B"]},
         "solo": {"seats": ["A"], "success": {"score_at_least": 1}},
         "batting": {"seats": ["A"], "levels": [2, 1]},                        # graded, no scripted opponent
@@ -34,8 +34,8 @@ class FakeDocker:
     """The two in-image stages of record(): the recording (writes episode.jsonl, prints the live result; keeps the
     MatchConfig it was given) and the fresh-process replay (writes replay_check.json)."""
 
-    def __init__(self, replay_ok=True, replay_sha=None):
-        self.cfg, self.replay_ok, self.replay_sha = None, replay_ok, replay_sha
+    def __init__(self, replay_ok=True, replay_sha=None, plugin_levels=(1, 2, 3)):
+        self.cfg, self.replay_ok, self.replay_sha, self.plugin_levels = None, replay_ok, replay_sha, plugin_levels
 
     def __call__(self, sport, sim, case, cmd, name):
         case = Path(case)
@@ -44,6 +44,8 @@ class FakeDocker:
             compile(src, "record.py", "exec")         # the script the image runs is valid python
             line = next(x for x in src.splitlines() if x.startswith("cfg = MatchConfig.from_json("))
             self.cfg = ast.literal_eval(line[len("cfg = MatchConfig.from_json("):-1])
+            if self.cfg.get("level") is not None and self.cfg["level"] not in self.plugin_levels:   # the plugin
+                return subprocess.CompletedProcess(cmd, 1, "", "ValueError: opponent level must be one of [1, 2, 3]")
             (case / "episode.jsonl").write_text(json.dumps({"header": {"config": self.cfg}}) + "\n")
             return subprocess.CompletedProcess(cmd, 0, json.dumps(LIVE) + "\n", "")
         if not self.replay_ok:
@@ -93,16 +95,34 @@ class Record(unittest.TestCase):
 
     def test_levels_accepted(self):
         self.assertEqual(golden.opponent_levels(DECL, "match"), [1, 2, 3])     # warm-up L3 included
-        self.assertEqual(golden.opponent_levels(DECL, "single"), [1, 2])      # [official] levels
+        self.assertIsNone(golden.opponent_levels(DECL, "single"))             # every level the plugin plays
         self.assertEqual(golden.opponent_levels(DECL, "batting"), [1, 2])     # a graded format's own levels
         self.assertEqual(golden.opponent_levels(DECL, "duel"), [])
         self.assertEqual(golden.opponent_levels(DECL, "solo"), [])
 
     def test_undeclared_level_refused(self):
-        for fmt, lv in (("match", 4), ("single", 3), ("duel", 1), ("solo", 1)):
+        for fmt, lv in (("match", 4), ("duel", 1), ("solo", 1)):
             with self.subTest(fmt=fmt, level=lv), self.assertRaises(SystemExit):
                 self.run_record("x", fmt, 1, "A", "high", "", opponent_level=lv)
         self.assertFalse((self.sports / "fixture" / "golden" / "x").exists())   # refused before anything is written
+
+    def test_warmup_level_without_format_levels(self):
+        """curling-4: [formats.match] has no own levels, [official] levels = [2, 3], level 1 a playable warm-up
+        level: --opponent-level 1 records (a note on stderr); a level the plugin does not play fails in the image
+        and leaves no case behind."""
+        decl = {**DECL, "official": {"levels": [2, 3]}}
+        with mock.patch.object(sportlib, "decl", lambda sport: decl), mock.patch("sys.stderr") as err:
+            exp, fake = self.run_record("match-L1-s7101", "single", 7101, "A", "low", "", opponent_level=1)
+            self.assertEqual(fake.cfg["level"], 1)
+            self.assertIn("'level': 1", exp["source"])
+            self.assertIn("warm-up", "".join(str(c) for c in err.write.call_args_list))
+            exp, fake = self.run_record("match-L3-s7303", "single", 7303, "A", "low", "", opponent_level=3)
+            self.assertEqual(fake.cfg["level"], 3)                            # an official level
+            with self.assertRaises(SystemExit) as e:
+                self.run_record("match-L9", "single", 1, "A", "low", "", opponent_level=9)
+            self.assertIn("opponent level must be one of", str(e.exception))
+        self.assertTrue((self.sports / "fixture" / "golden" / "match-L1-s7101" / "expected.json").exists())
+        self.assertFalse((self.sports / "fixture" / "golden" / "match-L9").exists())
 
     def test_replay_failure_and_disagreement(self):
         with self.assertRaises(SystemExit) as e:

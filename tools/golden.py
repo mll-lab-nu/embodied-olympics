@@ -9,7 +9,7 @@ CURRENT core and sport code must reproduce the recorded result exactly (state ha
                                                               record a new golden case with built-in players
                                                               (--level = --action-level; --opponent-level = the
                                                               scripted opponent's level, MatchConfig.level, of a
-                                                              one-side format: one of the format's levels)
+                                                              one-side format: any playable level, warm-up too)
 
 A case is sports/SPORT/golden/CASE/episode.jsonl[.gz] + expected.json ({"expect": {state_sha, scores, winner, k}}).
 The episode header holds the match configuration (the opponent level too), so a replay needs no options.
@@ -85,30 +85,40 @@ def replay(sport: str, external: str | None = None) -> list[dict]:
     return out
 
 
-def opponent_levels(d: dict, fmt: str) -> list:
+def opponent_levels(d: dict, fmt: str) -> list | None:
     """The levels a golden case of the format may set as MatchConfig.level (the scripted opponent's level, or a graded
-    format's own level): the format's [formats.<f>] levels, else [official] levels; warm-up levels (outside [official]
-    levels) included, as they are playable. Empty: the format has no levels (the sport's default opponent only)."""
+    format's own level), i.e. every PLAYABLE level, warm-up levels included (a warm-up level is outside [official]
+    levels: playable, never scheduled; scripts/olympiad/plan.py levels_of, tools/check.py opponent_levels):
+      a list  the format's own [formats.<f>] levels (official and warm-up, e.g. soccer match 1-2 with L1 warm-up)
+      None    a format against the scripted opponent without its own levels: sport.toml does not list every playable
+              level ([official] levels are only the official ones; e.g. curling-4: [official] levels = [2, 3], L1 a
+              warm-up level), so the sport's plugin decides (it refuses an unknown level in the image)
+      []      several sides, or a solo format without graded levels: no level at all."""
     f = d["formats"][fmt]
     if len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) != 1 or \
             not (f.get("opponent") or f.get("levels")):
-        return []                       # several sides, or a solo format without graded levels: no opponent level
-    return sorted(f.get("levels") or (d.get("official") or {}).get("levels") or [])
+        return []
+    return sorted(f["levels"]) if f.get("levels") else None
 
 
 def record(sport, case, fmt, seed, first, level, players, opponent_level=None):
     """Record a golden case with built-in players in-process (core/local.py), then replay it once to fix expected.
     `level` is the action level (high | low); `opponent_level` the scripted opponent's level (MatchConfig.level; None =
-    the sport's default), one of the format's levels (opponent_levels)."""
+    the sport's default), any playable level of the format (opponent_levels), warm-up levels included."""
     d = sportlib.decl(sport)
     f = d["formats"][fmt]
     seats = f["seats"]
-    if opponent_level is not None and opponent_level not in opponent_levels(d, fmt):
-        raise SystemExit(f"--opponent-level {opponent_level}: format {fmt!r} of {sport} has levels "
-                         f"{opponent_levels(d, fmt) or 'none (no scripted opponent level)'}")
+    if opponent_level is not None:
+        ok = opponent_levels(d, fmt)
+        if ok is not None and opponent_level not in ok:
+            raise SystemExit(f"--opponent-level {opponent_level}: format {fmt!r} of {sport} has levels "
+                             f"{ok or 'none (no scripted opponent level)'}")
+        off = (d.get("official") or {}).get("levels")
+        if off and opponent_level not in off:
+            print(f"note: level {opponent_level} is a warm-up level of {sport} (outside [official] levels {off})",
+                  file=sys.stderr)
     names = dict(zip(seats, (players.split(",") if players else ["reference"] * len(seats))))
     dst = sportlib.SPORTS / sport / "golden" / case
-    dst.mkdir(parents=True, exist_ok=True)
     cfg = dict(sport=sport, format=fmt, seats=seats, seed=seed, first=first, action_level=level, sides=f.get("sides"))
     if opponent_level is not None:
         cfg["level"] = opponent_level
@@ -126,6 +136,7 @@ def record(sport, case, fmt, seed, first, level, players, opponent_level=None):
         if r.returncode != 0:
             raise SystemExit(r.stderr[-2000:])
         live = json.loads(r.stdout.strip().splitlines()[-1])
+        dst.mkdir(parents=True, exist_ok=True)         # only once the recording ran (a refused level leaves nothing)
         shutil.copy2(work / "episode.jsonl", dst / "episode.jsonl")
         r = docker(sport, sim, work, "python3 -m core.episode /srv/sport/plugin.py /ep",
                    f"golden-rep-{sport}-{os.getpid()}")
