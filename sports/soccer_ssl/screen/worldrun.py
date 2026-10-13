@@ -24,6 +24,56 @@ if SPORT not in sys.path:
     sys.path.insert(0, SPORT)
 
 
+class ServiceLatency:
+    """LATENCY (2026-10-13): the timing a program meets in the official match service (core/realtime.py), measured with
+    the camera reference through the service at slowdown x10 (review screening/latency_standard_zh.md): an act takes
+    effect `effect()` control steps after the step of the observation it answers (the snapshot), and the program
+    observes again `wait()` steps after the effect (core/client.py: act, then wait 0.05 s, then observe). Steps are
+    fixed (SSL_LAT_EFFECT=2) or drawn from a distribution (SSL_LAT_EFFECT=1:0.1,2:0.7,3:0.2; seeded by the match seed
+    and the team: deterministic). SSL_LAT_TRUTH=frame: a truth variant sees the ball and the opponents as the cameras
+    show them (VISION_DELAY_STEPS old) and its own robots now, like a perfect reader of the images; else the truth of
+    the observation step (the old harness). Without SSL_LAT_EFFECT: the old model (`delay` steps, observe every
+    `delay` steps)."""
+
+    def __init__(self, effect, wait, truth_frame, seed, team):
+        import random  # noqa: PLC0415
+
+        self.e, self.w, self.truth_frame = effect, wait, truth_frame
+        self.rng = random.Random(int(seed) * 1009 + (1 if team == "blue" else 2))
+
+    @staticmethod
+    def parse(spec):
+        if ":" not in spec:
+            return [(int(spec), 1.0)]
+        out = [(int(a), float(b)) for a, b in (kv.split(":") for kv in spec.split(","))]
+        tot = sum(p for _, p in out)
+        return [(k, p / tot) for k, p in out]
+
+    @classmethod
+    def from_env(cls, seed, team):
+        e = os.environ.get("SSL_LAT_EFFECT")
+        if not e:
+            return None
+        return cls(cls.parse(e), cls.parse(os.environ.get("SSL_LAT_WAIT", "6")),
+                   os.environ.get("SSL_LAT_TRUTH", "frame") == "frame", seed, team)
+
+    def draw(self, dist):
+        if len(dist) == 1:
+            return dist[0][0]
+        u, acc = self.rng.random(), 0.0
+        for k, p in dist:
+            acc += p
+            if u < acc:
+                return k
+        return dist[-1][0]
+
+    def effect(self):
+        return self.draw(self.e)
+
+    def wait(self):
+        return max(1, self.draw(self.w))
+
+
 class AgentSide:
     """a built-in team in the seat of an agent: it observes every `delay` control steps (truth + its own robots'
     sensors), and its commands, at most one batch of 5 per observation (Outbox), take effect `delay` steps later
@@ -37,26 +87,57 @@ class AgentSide:
         self.team = BP.make(spec["team"], team=team, seed=seed, **dict(spec.get("opts", {})))
         self.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.delay = max(1, int(spec.get("delay", hooks.DELAY)))
+        self.lat = ServiceLatency.from_env(seed, team)   # LATENCY: the measured service timing (None: the old model)
+        self.next_obs = 0
+        self.tv_hist = {}
         self.color = team
         self.box = BP.Outbox(5)
         self.inflight = None  # (k_effect, commands)
         self.BP = BP
         self.acts = 0
 
-    def tick(self, w):
+    def apply_due(self, w):
         if self.inflight is not None and self.inflight[0] <= w.k:
             for n, skill, args in self.inflight[1]:
                 w.execute(self.color, n, skill, args)
             self.inflight = None
-        if self.inflight is None and w.k % self.delay == 0:
+            if self.lat is not None:
+                self.next_obs = w.k + self.lat.wait()
+
+    def observe_now(self, w):
+        if self.inflight is not None:
+            return False
+        if self.lat is None:
+            return w.k % self.delay == 0
+        return w.k >= self.next_obs
+
+    def sent(self, w, cmds):
+        if self.lat is None:
+            if cmds:
+                self.inflight = (w.k + self.delay, cmds)
+            return
+        if cmds:
+            self.inflight = (w.k + self.lat.effect(), cmds)
+        else:
+            self.next_obs = w.k + self.lat.wait()
+
+    def tick(self, w):
+        if self.lat is not None and self.lat.truth_frame:
+            self.tv_hist[w.k] = w.truth_view(self.color)
+            self.tv_hist.pop(w.k - w.vision_delay - 1, None)
+        self.apply_due(w)
+        if self.observe_now(w):
             tv = w.truth_view(self.color)
+            if self.lat is not None and self.lat.truth_frame:   # the ball and the opponents as the cameras show them
+                old = self.tv_hist.get(max(0, w.k - w.vision_delay)) or self.tv_hist[min(self.tv_hist)]
+                tv = dict(tv, ball=old["ball"], them=old["them"])
             own = {n: w.own_state((self.color, n)) for n in tv["us"]}
             view = self.BP.view_from_truth(tv, own)
             self.box.put(self.team.update(view), view)
             cmds = self.box.take()
             if cmds:
                 self.acts += 1
-                self.inflight = (w.k + self.delay, cmds)
+            self.sent(w, cmds)
 
     @property
     def stats(self):
@@ -87,11 +168,8 @@ class CameraSide(AgentSide):
             self.player.color, self.player.last_view = self.color, None
             self.d2 = mujoco.MjData(w.model)
             self.cams = cams
-        if self.inflight is not None and self.inflight[0] <= w.k:
-            for n, skill, args in self.inflight[1]:
-                w.execute(self.color, n, skill, args)
-            self.inflight = None
-        if self.inflight is None and w.k % self.delay == 0:
+        self.apply_due(w)
+        if self.observe_now(w):
             k_frame, qpos = w.vision_frame()
             self.d2.qpos[:] = qpos
             mujoco.mj_forward(w.model, self.d2)
@@ -108,13 +186,15 @@ class CameraSide(AgentSide):
                       t_sim=float(w.data.time), frame=dict(attack_sign=s, age_s=(w.k - k_frame) * 0.01))
             view = self.player.view_from(dict(state=st, observation=dict(tiles=meta)), img=img)
             if view is None:
+                if self.lat is not None:
+                    self.next_obs = w.k + self.lat.wait()
                 return
             self._score(w, view)
             self.box.put(self.team.update(view), view)
             cmds = self.box.take()
             if cmds:
                 self.acts += 1
-                self.inflight = (w.k + self.delay, cmds)
+            self.sent(w, cmds)
 
     def _score(self, w, view):
         tv = self.BP.view_from_truth(w.truth_view(self.color))
