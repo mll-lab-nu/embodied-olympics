@@ -316,7 +316,9 @@ format = "duel"
 action_level = "low"
 
 [broadcast]
-camera = { name = "broadcast", pos = [0.0, -10.0, 5.0], lookat = [0.0, 0.0, 0.9], fovy_deg = 50, width = 640, height = 360 }
+# a television camera at the side, over the near boards: the court wide, the far stand and the sea behind, a serve's
+# top (4-5 m) in the frame
+camera = { name = "broadcast", pos = [0.0, -8.5, 4.2], lookat = [0.0, 0.4, 1.1], fovy_deg = 46, width = 640, height = 360 }
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # the ball from head cameras that move with the robots

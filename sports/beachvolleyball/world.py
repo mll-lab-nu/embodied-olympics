@@ -82,16 +82,16 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
         socks = "".join(f'<geom type="cylinder" fromto="{p[0]} {p[1]} 0 {p[0]} {p[1]} {p[2]}" size="0.05" '
                         f'rgba="0.9 0.9 0.9 1" {VIS}/>' + windmod.sock_xml(f"sock{i}")
                         for i, p in enumerate(wind_poles))
-        venue = (f'<light directional="true" pos="0 0 20" dir="0.35 0.25 -1" diffuse="0.65 0.64 0.6" '
-                 f'castshadow="false"/>{scenery.xml()}{socks}')
+        venue = f'{scenery.lights()}{scenery.xml()}{socks}'
         shadows = scenery.shadow_bodies()
-        sky = ('<texture name="sky" type="skybox" builtin="gradient" rgb1="0.45 0.66 0.9" rgb2="0.92 0.95 1" '
+        sky = ('<texture name="sky" type="skybox" builtin="gradient" rgb1="0.3 0.53 0.86" rgb2="0.86 0.92 0.98" '
                f'width="256" height="256"/>{scenery.assets()}')
     root = ET.fromstring(f"""<mujoco model="beachvolleyball">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{H}" integrator="implicitfast"/>
   <statistic extent="20" center="0 0 1"/>
-  <visual><global offwidth="1280" offheight="800"/><headlight ambient="0.4 0.4 0.4" diffuse="0.3 0.3 0.3"/>
+  <visual><global offwidth="1280" offheight="800"/><headlight ambient="{scenery.HEADLIGHT if looks else '0.4 0.4 0.4'}"
+    diffuse="{'0.12 0.12 0.12' if looks else '0.3 0.3 0.3'}" specular="0.05 0.05 0.05"/>
     <map znear="0.001" zfar="20"/></visual>
   <default/>
   <asset>{sky}</asset>
@@ -107,6 +107,8 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
 </mujoco>""")
     for i in range(n):
         RB.mount(root, i, ACCENT[i])
+    if looks:
+        scenery.satin(root)
     return ET.tostring(root, encoding="unicode")
 
 

@@ -29,6 +29,9 @@ WHITE, NET, TAPE, RED, STEEL, PAD = ("0.95 0.95 0.95 1", "0.08 0.08 0.1 1", "0.1
 LEAF, BARK, SEAT = "0.18 0.48 0.2 1", "0.42 0.32 0.22 1", "0.62 0.64 0.68 1"
 CAPS, CHAIR, SAIL = ("0.95 0.95 0.95 1", "0.12 0.22 0.45 1"), "0.12 0.3 0.62 1", "0.96 0.97 0.98 1"
 SUN = (0.35, 0.25, -1.0)                         # the sun's direction (the directional light)
+HEADLIGHT = "0.34 0.34 0.36"                     # the camera's own light: ambient only, nearly (it flattens the shapes)
+SHADE = "0.25 0.18 0.1"                          # the shadows' colour (baked and the discs)
+CELL = 0.02                                      # m: the raster of the baked shadows
 SHADOWS = ("r0", "r1", "r2", "r3", "ball")       # mocap shadow discs, in this order after the ball
 PALMS = ((-13.5, 7.5, 0.3), (-14.2, -5.0, -0.2), (13.8, 7.0, 0.5), (14.4, -4.0, 0.1), (-10.5, -9.0, 0.4),
          (11.0, -9.4, -0.3))
@@ -79,6 +82,10 @@ class Batch:
         p = np.asarray(centre, float)
         verts = [p - length * d, p + length * d, p - width * side, p + width * side, p + 0.03 * up, p - 0.03 * up]
         self.add(colour, verts, ((0, 3, 4), (3, 1, 4), (1, 2, 4), (2, 0, 4), (0, 5, 3), (3, 5, 1), (1, 5, 2), (2, 5, 0)))
+
+    def triangles(self, skip=()) -> np.ndarray:
+        """Every triangle but those of the colours in skip, (n, 3, 3)."""
+        return np.concatenate([np.asarray(vs)[np.asarray(fs)] for c, (vs, fs) in self.parts.items() if c not in skip])
 
     def xml(self):
         """(<asset> meshes, <worldbody> geoms)."""
@@ -231,6 +238,9 @@ def build():
     for x, y in PARASOLS:
         parasol(b, x, y)
     meshes, geoms = b.xml()
+    frame = Batch()                                    # the banner's frame casts a shadow too; the net's cords hardly
+    frame.box(SHADE, (0, 9.03, 3.1), (6.05, 0.02, 0.65))
+    shade_meshes, shade_geoms = baked_shadows(np.concatenate([b.triangles(skip=(NET,)), frame.triangles()]))
     assets = (f'<texture name="sand" type="2d" file="{os.path.join(TEX, "sand.png")}"/>'
               f'<material name="sand" texture="sand" texrepeat="16 16" specular="0" shininess="0"/>'
               f'<texture name="banner" type="2d" file="{os.path.join(TEX, "banner.png")}"/>'
@@ -238,7 +248,12 @@ def build():
               f'<texture name="ads" type="2d" file="{os.path.join(TEX, "ads.png")}"/>'
               f'<material name="ads_side" texture="ads" texrepeat="{14 / 6:.4f} 1" specular="0.1"/>'   # three panels
               f'<material name="ads_end" texture="ads" texrepeat="{2 * (BOARD_Y - 0.2) / 6:.4f} 1" specular="0.1"/>'
-              f'{meshes}')                                      # to 6 m, a board high
+              f'<texture name="sea" type="2d" file="{os.path.join(TEX, "sea.png")}"/>'     # swell along the shore
+              f'<material name="sea_near" texture="sea" texrepeat="40 6" rgba="0.2 0.62 0.74 1" specular="0.6" '
+              f'shininess="0.9"/>'
+              f'<material name="sea_far" texture="sea" texrepeat="40 12" rgba="0.14 0.42 0.66 1" specular="0.6" '
+              f'shininess="0.9"/>'
+              f'{meshes}{shade_meshes}')                       # to 6 m, a board high
     clouds = "".join(f'<geom type="ellipsoid" pos="{x + dx} {y} {z + dz}" size="{r} {0.8 * r} {0.5 * r}" '
                      f'rgba="1 1 1 0.8" {VIS}/>'                       # each a cluster of three puffs
                      for x, y, z, r in ((-60, 160, 50, 9), (45, 180, 60, 12), (130, 150, 45, 8), (-150, 140, 55, 11))
@@ -246,10 +261,10 @@ def build():
     banner = (f'<geom type="box" pos="0 9.0 3.1" size="6 0.6 0.01" euler="1.5708 0 0" material="banner" {VIS}/>'
               f'<geom type="box" pos="0 9.03 3.1" size="6.05 0.02 0.65" rgba="0.08 0.12 0.3 1" {VIS}/>')
     sea = (f'<geom type="box" pos="0 31 0.012" size="200 1 0.01" rgba="0.93 0.95 0.96 1" {VIS}/>'     # the surf
-           f'<geom type="box" pos="0 47 0.01" size="200 15 0.01" rgba="0.12 0.45 0.62 1" {VIS}/>'
-           f'<geom type="box" pos="0 92 0.01" size="200 30 0.01" rgba="0.1 0.34 0.55 1" {VIS}/>')
+           f'<geom type="box" pos="0 47 0.01" size="200 15 0.01" material="sea_near" {VIS}/>'
+           f'<geom type="box" pos="0 92 0.01" size="200 30 0.01" material="sea_far" {VIS}/>')
     body = (f'<geom name="ground" type="plane" size="40 40 0.1" material="sand" {VIS}/>' + geoms + prints + banner
-            + sea + clouds)
+            + sea + clouds + shade_geoms)
     return assets, body
 
 
@@ -262,14 +277,78 @@ def xml() -> str:
     return build()[1]
 
 
+def baked_shadows(tris) -> tuple[str, str]:
+    """The static venue's shadows on the sand along SUN (the robots' and the ball's are the discs): its triangles
+    projected and rasterized (CELL), so overlaps do not darken twice; a core and a soft rim a cell wide, each one flat
+    mesh of rectangles. Flat parts (the tapes) and the boats at sea cast nothing."""
+    from PIL import Image, ImageDraw
+    t = tris[(tris[..., 2] > 0.05).any(axis=1) & (tris[..., 1].mean(axis=1) < 25)]
+    p = (t[..., :2] + t[..., 2:3] / -SUN[2] * np.array(SUN[:2])).reshape(-1, 3, 2)
+    lo = p.reshape(-1, 2).min(axis=0) - 2 * CELL
+    w, h = (np.ceil((p.reshape(-1, 2).max(axis=0) - lo) / CELL) + 3).astype(int)
+    img = Image.new("1", (int(w), int(h)))
+    draw = ImageDraw.Draw(img)
+    for tri in (p - lo) / CELL:
+        draw.polygon([tuple(v) for v in tri], fill=1)
+    core = np.asarray(img, bool)
+    grown = core.copy()
+    for axis in (0, 1):
+        for step in (-1, 1):
+            grown |= np.roll(core, step, axis=axis)
+    assets, geoms = [], []
+    for name, mask, alpha in (("shade_core", core, 0.24), ("shade_rim", grown & ~core, 0.12)):
+        v, f = [], []
+        for a, b, j0, j1 in rectangles(mask):
+            x0, x1, y0, y1 = lo[0] + a * CELL, lo[0] + b * CELL, lo[1] + j0 * CELL, lo[1] + j1 * CELL
+            n = len(v)
+            v += [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            f += [(n, n + 1, n + 2), (n, n + 2, n + 3)]
+        vs = " ".join(f"{x:.3f} {y:.3f} 0.007" for x, y in v)    # over the tapes
+        assets.append(f'<mesh name="{name}" inertia="shell" vertex="{vs}" face="{" ".join(str(i) for t3 in f for i in t3)}"/>')
+        geoms.append(f'<geom type="mesh" mesh="{name}" rgba="{SHADE} {alpha}" {VIS}/>')
+    return "".join(assets), "".join(geoms)
+
+
+def rectangles(mask) -> list[tuple[int, int, int, int]]:
+    """(a, b, j0, j1) covering mask exactly: the runs [a, b) of a row, carried down the rows j0..j1-1 that have the
+    same run."""
+    started, out = {}, []
+    for j, row in enumerate(mask):
+        d = np.diff(np.concatenate(([0], row.astype(np.int8), [0])))
+        runs = set(zip(np.flatnonzero(d == 1).tolist(), np.flatnonzero(d == -1).tolist()))
+        for r in sorted(set(started) - runs):
+            out.append((*r, started.pop(r), j))
+        for r in sorted(runs - set(started)):
+            started[r] = j
+    return out + [(*r, j0, len(mask)) for r, j0 in sorted(started.items())]
+
+
+def lights() -> str:
+    """The sun (warm, along SUN) and the sky's bluish fill from the other side; no shadow maps (a CPU renderer would
+    draw the scene twice: the shadow discs stand in)."""
+    fill = (-SUN[0], -SUN[1], 0.6 * SUN[2])
+    return (f'<light directional="true" pos="0 0 20" dir="{SUN[0]} {SUN[1]} {SUN[2]}" diffuse="0.8 0.76 0.68" '
+            f'specular="0.3 0.3 0.28" castshadow="false"/>'
+            f'<light directional="true" pos="0 0 20" dir="{fill[0]} {fill[1]} {fill[2]}" diffuse="0.16 0.18 0.22" '
+            f'specular="0 0 0" castshadow="false"/>')
+
+
+def satin(root) -> None:
+    """The robots' materials (the library's black and metal) with a satin sheen."""
+    for mt in root.iter("material"):
+        if mt.get("name", "").endswith(("g1_m_black", "g1_m_metal")):
+            mt.set("specular", "0.45")
+            mt.set("shininess", "0.55")
+
+
 def shadow_bodies() -> str:
     """Soft shadow discs (mocap, placed each frame by the render state) under the robots and the ball."""
     out = []
     for n in SHADOWS:                                  # two discs: a soft rim and a darker core
         r = 0.11 if n == "ball" else 0.32
         out.append(f'<body name="shadow_{n}" mocap="true" pos="0 0 -5">'
-                   f'<geom type="cylinder" size="{r} 0.001" rgba="0.25 0.18 0.1 0.18" {VIS}/>'
-                   f'<geom type="cylinder" pos="0 0 0.0005" size="{0.7 * r:.3f} 0.001" rgba="0.25 0.18 0.1 0.22" {VIS}/></body>')
+                   f'<geom type="cylinder" size="{r} 0.001" rgba="{SHADE} 0.18" {VIS}/>'
+                   f'<geom type="cylinder" pos="0 0 0.0005" size="{0.7 * r:.3f} 0.001" rgba="{SHADE} 0.22" {VIS}/></body>')
     return "".join(out)
 
 
@@ -281,8 +360,8 @@ def shadow_at(p, size_height: float = 0.0):
 
 # ------------------------------------------------------------------------------------------------ textures
 def write_textures() -> None:
-    """scene/sand.png (tileable grain and wind ripples), scene/banner.png (the event's name over the stand) and
-    scene/ads.png (the boards' panels)."""
+    """scene/sand.png (tileable grain and wind ripples), scene/banner.png (the event's name over the stand),
+    scene/ads.png (the boards' panels) and scene/sea.png (the swell)."""
     from PIL import Image, ImageDraw, ImageFont
     os.makedirs(TEX, exist_ok=True)
     g = np.random.default_rng(7)
@@ -327,6 +406,9 @@ def write_textures() -> None:
             size -= 2
         d.text((640 * k + (640 - w) / 2, 136 - size * 0.6), text, font=font, fill=fg)
     img.save(os.path.join(TEX, "ads.png"))
+    swell = np.sin(2 * np.pi * 8 * yy + 2.0 * noise(12)) * 0.5 + 0.5          # crests along the shore (x)
+    v = 0.86 + 0.1 * swell + 0.05 * noise(4) + 0.08 * (swell > 0.93)            # bright crests, fine chop
+    Image.fromarray((np.clip(v, 0, 1) * 255).astype(np.uint8)).convert("RGB").save(os.path.join(TEX, "sea.png"))
 
 
 if __name__ == "__main__":
