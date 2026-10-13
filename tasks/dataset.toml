@@ -151,13 +151,13 @@ digest = "sha256:57c3ed2bbf6e3fc53bfc7cca26a89cbf756a2b690f5544b82efb007ddf7b52c
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-standard"
-digest = "sha256:9bed17f4597c9171cbdcce32485f996a0015a65ea20ffaef9e30dc7a519fb742"
+digest = "sha256:fc44beb6d3ac76481d3a5f5b632cc2fdeadbfdd4c479a2b04419909901882e7a"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
-digest = "sha256:ffac8f91228c44326c838f6900028dfb62ec534b8ca6bd6882df648b1f15737a"
+digest = "sha256:5d912372b8dbf59f44eb52ccdba22f8af157b470ace12fa8a3f4a17216763bce"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-team-wallclock-program-standard"
-digest = "sha256:1cedd1c1ee32a050fc41675cf85042e1df0501eafadfb8a3da6363b3acc7db69"
+digest = "sha256:c828479979d259d8733803b3ad48de2afe27480f478f5d1d9344caaaf5de820b"
 
