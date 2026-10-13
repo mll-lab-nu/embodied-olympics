@@ -45,6 +45,8 @@ the sport (standard library only): tools/check stage 1 and ci_checks/check-skill
     memory = "2g"
     reference_class = "builtin_players:SkillReference"   # the in-loop tasks' oracle (sends skill calls)
     raw_rule = "while a ball is in play"    # the prompt's words for when raw_allowed refuses the other commands
+    state = "..."                           # optional: the prompt's words for the `state` a call gets when the sport
+                                            # gives its own (layer_from_env state_of); default: the observation
 """
 
 from __future__ import annotations
@@ -273,7 +275,7 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
     return rows
 
 
-INLOOP_KEYS = {"skills", "step_every", "free", "noop", "cpus", "memory", "reference_class", "raw_rule"}
+INLOOP_KEYS = {"skills", "step_every", "free", "noop", "cpus", "memory", "reference_class", "raw_rule", "state"}
 
 
 def inloop_rows(il, impls: list, dl: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
