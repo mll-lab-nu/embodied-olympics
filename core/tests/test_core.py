@@ -277,7 +277,7 @@ def test_reaction_delay_local_play_deterministic():
 
 
 def test_local_play_team_channel_of_builtin_players():
-    """core 0.2.20: a built-in player's optional message(view) goes on the team channel in local play as POST /say
+    """core 0.2.21: a built-in player's optional message(view) goes on the team channel in local play as POST /say
     would (the channel's limits; a refused message is dropped), reaches its teammates' views (team_messages) and never
     the other side, is a `team` row of the episode, and changes nothing the replay sees."""
     from core import local
@@ -310,6 +310,19 @@ def test_local_play_team_channel_of_builtin_players():
     assert not players["A1"].heard and not players["B1"].heard                    # never their own, never the others'
     rep = replay(SPORT, rows)
     assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"]
+
+
+def test_preview_format_is_never_official():
+    """core 0.2.21: a format declared preview ([formats.<f>] preview = true, in the contract's formats) is never an
+    official configuration, whatever its seed, level and first player; the same match in a non-preview format is."""
+    from core.grading import official
+    d = {"format": "tm", "seed": 202, "first": "A", "slowdown": 10.0, "play": "program",
+         "cfg": {"seats": ["A1", "A2"], "level": 2}, "sides": {"A1": "A", "A2": "A"}}
+    contract = {"official": {"seeds": [202], "levels": [2, 3], "first_any": True},
+                "formats": {"tm": {"seats": ["A1", "A2"], "opponent": True, "preview": True}}}
+    assert not official(d, contract)
+    contract["formats"]["tm"].pop("preview")
+    assert official(d, contract)
 
 
 def test_observation_query_and_runtime_whitelist():

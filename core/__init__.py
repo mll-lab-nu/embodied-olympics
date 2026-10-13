@@ -4,6 +4,7 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.20"   # 0.2.20: built-in players may talk on the team channel (message(view); core/client.py, core/local.py)
+VERSION = "0.2.21"   # 0.2.21: built-in players may talk on the team channel (message(view); core/client.py, core/local.py);
+# a preview format ([formats.<f>] preview = true) is never an official configuration
 # 0.2.18: a declared reaction delay (sport.toml [timing] reaction_delay_steps)
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
