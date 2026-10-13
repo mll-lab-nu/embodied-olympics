@@ -114,7 +114,8 @@ seats = ["A"]
 opponent = true                       # success = winning a valid match (core/grading.py)
 levels = [1, 2, 3]                    # RCB_LEVEL; 1 = warm-up, 2 and 3 official (proposal §10.5)
 default_level = 2
-[formats.match_onboard]               # the second perception mode (S17): onboard front cameras, the scripted team
+[formats.match_onboard]               # the second perception mode (S17): onboard front cameras, the scripted team.
+                                      # PREVIEW, not official (10-13): no task, no hidden seeds (no onboard reference yet)
 seats = ["A"]
 opponent = true
 levels = [1, 2, 3]
@@ -122,7 +123,8 @@ default_level = 2
 [formats.duel]                        # one player per team
 seats = ["A", "B"]
 first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
-[formats.duel_onboard]                # the second perception mode (S17), one player per team
+[formats.duel_onboard]                # the second perception mode (S17), one player per team. PREVIEW, not official
+                                      # (10-13): no task, no hidden seeds
 seats = ["A", "B"]
 first = ["A", "B"]
 [formats.team]                        # one player per robot (S6); sides = the teams
@@ -279,8 +281,8 @@ levels = [2, 3]
 first_any = true
 
 [official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
-sha256 = "6e63246fb758a6dc02f3fd0be97973231534fc2e35cc43623b1ed6bc76547a95"
-counts = { "duel" = 20, "duel_onboard" = 20, "match/L2" = 20, "match/L3" = 20, "match_onboard/L2" = 20, "match_onboard/L3" = 20, "team" = 20 }
+sha256 = "0199230bdf2c189da8cb02edcf92f463735f9b17d837ee7e12a828d2bf38bd5e"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20, "team" = 20 }
 
 [check]                               # an in-process match: about 4 CPU minutes of world and 14000 observations per seat
 stage_timeout_s = 172800
@@ -298,16 +300,6 @@ agent_timeout_s = 14400               # the 4 h cap (ci_checks/check-task-fields
 [[tasks]]
 id = "soccer_ssl-duel-wallclock-program-standard"
 format = "duel"
-action_level = "high"
-agent_timeout_s = 14400
-[[tasks]]
-id = "soccer_ssl-match_onboard-wallclock-program-standard"
-format = "match_onboard"
-action_level = "high"
-agent_timeout_s = 14400
-[[tasks]]
-id = "soccer_ssl-duel_onboard-wallclock-program-standard"
-format = "duel_onboard"
 action_level = "high"
 agent_timeout_s = 14400
 [[tasks]]
