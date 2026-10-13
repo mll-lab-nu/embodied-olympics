@@ -1,0 +1,350 @@
+"""The world: the field, the ball, the bat and the five G1s in MuJoCo (scene.py), stepped in control steps of 10 ms
+(10 physics steps of 1 ms). Each physics step: every robot's arbiter drives its motors (g1team.Players), the ball's
+air forces (ball.aero), MuJoCo's step, the ball off the bat (ball.impact), the fielders' holds (hands.Hands), the
+ball's contacts and the robots touching each other as events for the referee. No rules here (referee.py).
+"""
+from __future__ import annotations
+
+import copy
+import math
+import sys
+
+import mujoco
+import numpy as np
+
+import ball as BL
+import field as F
+import robots as R
+import scene as S
+from fielding import Reacher
+from g1team import Players
+from hands import Hands
+
+DT, SUB = 0.01, 10                               # s: the control step; physics steps per control step
+WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
+           "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
+GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground
+HOLD = 50                                        # control steps placed robots stand, the batter's and the pitcher's
+                                                 # legs held (World.stand_ready)
+GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
+BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
+BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)      # the bat lying on the ground, its axis along y (a dropped bat's pose)
+
+
+def bat_radius(s: float) -> float:
+    return next(r for end, r in BAT_R if s <= end + 1e-9)
+
+
+class World:
+    def __init__(self, n: int = R.N, looks: bool = True):
+        self.n = n
+        self.xml = S.scene_xml(n, looks)                          # the looks: visual only (the same physics)
+        m = self.model = mujoco.MjModel.from_xml_string(self.xml)
+        S.contact_bits(m, n)
+        d = self.data = mujoco.MjData(m)
+        self.team = Players(m, d, n, WALKING)
+        self.hands = Hands(m, d, n, S.H)
+        self.reacher = Reacher()                 # the platform's reaches of the sticks' pockets (fielding.py)
+        self.ball = m.body("ball").id
+        self.ball_geom = m.geom("ball").id
+        j = m.body_jntadr[self.ball]
+        self.bq, self.bv = m.jnt_qposadr[j], m.jnt_dofadr[j]
+        self.has_bat = n > R.BATTER
+        if self.has_bat:
+            p = R.prefix(R.BATTER)
+            self.bat = m.body(p + "bat").id
+            jb = m.body_jntadr[self.bat]
+            self.batq, self.batv = m.jnt_qposadr[jb], m.jnt_dofadr[jb]
+            self.bat_eq = [m.equality(p + "bat_left").id, m.equality(p + "bat_right").id]
+            self.bat_hand = m.body(p + "left_wrist_yaw_link").id
+        self.geom_kind = self._geom_kinds()
+        self.body_geoms = [[g for g in range(m.ngeom) if self.geom_kind[g] == i and m.geom_contype[g]]
+                           for i in range(n)]                  # each robot's collision geoms
+        feet = [set(range(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b])) for f in self.team.feet
+                for b in f]
+        self.not_feet = [np.array([g for g in self.body_geoms[i] if not any(g in s for s in feet)]) for i in range(n)]
+        self.ground = m.geom("ground").id
+        self.step_n = 0                          # physics steps
+        self.fell: dict[int, int] = {}           # robot -> physics step it fell
+        self.events: list[dict] = []             # this control step's events
+        self.pending_release: dict = {}   # robot -> (physics steps after its walk_plan's rows start, scatter)
+
+    # ------------------------------------------------------------------ setting up (frozen time)
+    def _geom_kinds(self) -> np.ndarray:
+        """Per geom what the ball meets: -1 nothing, robot i (0..), or a field part (GROUND, FENCE, NET)."""
+        m = self.model
+        kind = np.full(m.ngeom, -1)
+        for i in range(self.n):
+            for b in self.team.arbs[i].robot_bodies:
+                kind[m.body_geomadr[b]:m.body_geomadr[b] + m.body_geomnum[b]] = i
+        for g in range(m.ngeom):
+            name = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_GEOM, g) or ""
+            if name == "ground":
+                kind[g] = GROUND
+            elif name.startswith("fence"):
+                kind[g] = FENCE
+            elif name == "net":
+                kind[g] = NET
+        return kind
+
+    @property
+    def k(self) -> int:
+        return self.team.k
+
+    def place(self, i: int, x: float, y: float, yaw: float, upper=None, stand: bool = True):
+        """Robot i standing at (x, y) facing yaw in its role's stance (stand False: the walking policy's; g1team.place),
+        its upper body at its ready pose (or `upper`); the batter's bat back in its hands."""
+        self.team.place(i, x, y, yaw, upper, stand)
+        self.fell.pop(i, None)
+        if i == R.BATTER and self.has_bat:
+            self.arm_bat()
+
+    def arm_bat(self):
+        """The bat in the batter's hands (its left palm's GRIP pose; the hands' constraints on)."""
+        m, d = self.model, self.data
+        mujoco.mj_kinematics(m, d)
+        b = self.bat_hand
+        Rw = d.xmat[b].reshape(3, 3)
+        q = np.zeros(4)
+        mujoco.mju_mulQuat(q, d.xquat[b], np.array(R.GRIP))
+        d.qpos[self.batq:self.batq + 3] = d.xpos[b] + Rw @ np.array(R.PALM)
+        d.qpos[self.batq + 3:self.batq + 7] = q
+        d.qvel[self.batv:self.batv + 6] = 0.0
+        for e in self.bat_eq:
+            d.eq_active[e] = 1
+        mujoco.mj_kinematics(m, d)
+
+    def drop_bat(self):
+        """The batter lets the bat go: it is taken off the field at once (a bat boy), laid still behind the backstop
+        (a light thin free body tumbling on the ground can go numerically unstable: MuJoCo then resets the world)."""
+        d = self.data
+        for e in self.bat_eq:
+            d.eq_active[e] = 0
+        d.qpos[self.batq:self.batq + 3] = (F.BACKSTOP - 1.0, 1.5, R.BAT["r"]["barrel"] + 0.005)
+        d.qpos[self.batq + 3:self.batq + 7] = BAT_DOWN
+        d.qvel[self.batv:self.batv + 6] = 0.0
+
+    def bat_held(self) -> bool:
+        return self.has_bat and bool(self.data.eq_active[self.bat_eq[0]])
+
+    def put_ball(self, pos, vel=(0.0, 0.0, 0.0), spin=(0.0, 0.0, 0.0)):
+        """The ball free at pos with velocity vel and spin (world frame); any hold let go."""
+        self.hands.reset()
+        d = self.data
+        d.qpos[self.bq:self.bq + 3], d.qpos[self.bq + 3:self.bq + 7] = pos, (1.0, 0.0, 0.0, 0.0)
+        d.qvel[self.bv:self.bv + 3], d.qvel[self.bv + 3:self.bv + 6] = vel, spin
+
+    def stand_still(self, n: int):
+        """The placed robots stand n control steps in frozen time (the match's control step count kept; no events)."""
+        k = self.team.k
+        for _ in range(n):
+            self.step()
+        self.team.k, self.events = k, []
+
+    def stand_ready(self):
+        """After placing (each robot in its role's stance: robots.STANDS): the batter's and the pitcher's legs held
+        there until their next command, the stance their swings and pitches were calibrated in (the walking policy,
+        standing on, sinks and spreads the feet for seconds, and a swing's or a pitch's turn changes with them); the
+        robots stand HOLD steps in frozen time."""
+        for i in (R.BATTER, R.PITCHER)[:self.n]:
+            self.team.hold_legs(i)
+        self.stand_still(HOLD)
+
+    def settle(self):
+        """After placing: the kinematics, the solver's warm start cleared."""
+        self.data.qacc_warmstart[:] = 0.0
+        mujoco.mj_forward(self.model, self.data)
+
+    # ------------------------------------------------------------------ the ball
+    def ball_pos(self) -> np.ndarray:
+        return self.data.qpos[self.bq:self.bq + 3].copy()
+
+    def ball_vel(self) -> np.ndarray:
+        return self.data.qvel[self.bv:self.bv + 3].copy()
+
+    def ball_spin(self) -> np.ndarray:
+        """The ball's spin (rad/s, the world's frame)."""
+        Rb = np.zeros(9)
+        mujoco.mju_quat2Mat(Rb, self.data.qpos[self.bq + 3:self.bq + 7])
+        return Rb.reshape(3, 3) @ self.data.qvel[self.bv + 3:self.bv + 6]
+
+    def _air(self):
+        d = self.data
+        d.xfrc_applied[self.ball] = 0.0
+        if self.hands.holder is None:
+            v = d.qvel[self.bv:self.bv + 3]
+            f, tau = BL.aero(v, self.ball_spin())
+            if d.qpos[self.bq + 2] <= BL.RADIUS + GROUND_TOL:      # on the ground: the grass's drag too
+                f = f - BL.MASS * BL.GRASS_K * np.array([v[0], v[1], 0.0])
+            d.xfrc_applied[self.ball, :3], d.xfrc_applied[self.ball, 3:] = f, tau
+
+    def bat_axis(self):
+        """The bat's knob point and unit axis (knob -> tip) now, from its free joint."""
+        d = self.data
+        Rb = np.zeros(9)
+        mujoco.mju_quat2Mat(Rb, d.qpos[self.batq + 3:self.batq + 7])
+        Rb = Rb.reshape(3, 3)
+        knob = d.qpos[self.batq:self.batq + 3] + Rb @ np.array([0.0, 0.0, R.BAT["grip_left"]])
+        return knob, -Rb[:, 2]
+
+    def _off_the_bat(self) -> dict | None:
+        """The ball meeting the bat this physics step (the bat's capsules against the ball's sphere): the impulse."""
+        if not self.has_bat or self.hands.holder is not None:
+            return None
+        d = self.data
+        c = d.qpos[self.bq:self.bq + 3]
+        knob, a = self.bat_axis()
+        s = float(np.clip((c - knob) @ a, 0.0, R.BAT["length"]))
+        p = knob + s * a
+        gap = c - p
+        dist = float(np.linalg.norm(gap))
+        r = bat_radius(s)
+        if dist > r + BL.RADIUS or dist < 1e-9:
+            return None
+        n = gap / dist
+        mujoco.mj_fwdPosition(self.model, d)
+        e = BL.cor(s, R.SWEET)
+        P = BL.impact(self.model, d, self.ball, self.bat, p + r * n, n, e)
+        if P is None:
+            return None
+        d.qpos[self.bq:self.bq + 3] = p + (r + BL.RADIUS) * n           # out of the barrel
+        v = d.qvel[self.bv:self.bv + 3]
+        return {"ev": "bat", "s": round(s, 4), "cor": round(e, 3), "exit": [round(float(x), 3) for x in v]}
+
+    def _ball_contacts(self) -> list[dict]:
+        """What the ball touches this physics step: the ground, the fence, the net, a robot."""
+        d = self.data
+        if d.ncon == 0:
+            return []
+        g = d.contact.geom[:d.ncon]
+        hit = np.flatnonzero((g[:, 0] == self.ball_geom) | (g[:, 1] == self.ball_geom))
+        out = []
+        for j in hit:
+            other = g[j, 1] if g[j, 0] == self.ball_geom else g[j, 0]
+            out.append(int(self.geom_kind[other]))
+        return [{"ev": "touch", "what": k} for k in sorted(set(out)) if k != -1]
+
+    def _bumps(self) -> set[tuple[int, int]]:
+        """The pairs of robots touching each other this physics step."""
+        d = self.data
+        if d.ncon == 0:
+            return set()
+        k = self.geom_kind[d.contact.geom[:d.ncon]]
+        robot = (k >= 0) & (k < self.n)
+        k = k[robot.all(axis=1) & (k[:, 0] != k[:, 1])]
+        return {(int(min(a, b)), int(max(a, b))) for a, b in k}
+
+    # ------------------------------------------------------------------ stepping
+    def robot_state(self, i: int) -> dict:
+        """Robot i as its side observes it (the observation's robots entry): its pose and joints, what it holds, the
+        batter's bat, fallen."""
+        st = self.team.state(i)
+        h = self.hands.holder
+        st["holding"] = h[1] if h is not None and h[0] == i else None
+        st["bat"] = self.bat_held() if i == R.BATTER else None
+        st["fallen"] = self.fallen(i)
+        return st
+
+    def command(self, i: int, cmd: dict, k: int, error=lambda: (0.0, 0.0)) -> str | None:
+        """Robot i's low-level command at control step k (lowcmd.py's reach, or the arbiter's walk, plan, release,
+        walk_plan; a plan's `open`: its release that long after row 0, its scatter error() drawn then, D9): None, or
+        why it was refused."""
+        if cmd["type"] == "reach":
+            self.reacher.start(i, (cmd["x"], cmd["y"], cmd["z"]), cmd["s"], k)
+            return None
+        low = {key: v for key, v in cmd.items() if key != "open"}
+        why = self.team.command(i, low)
+        if why is None and low.get("q") is not None:
+            self.reacher.stop(i)                                     # an upper-body plan ends the platform's reach
+        if why is None and "open" in cmd:
+            n = int(round(cmd["open"] / (DT / SUB)))
+            self.release_after(i, n, None if cmd.get("wait") else cmd.get("k0", k), error())
+        return why
+
+    def release_after(self, i: int, n: int, k_row0: int | None = None, error=(0.0, 0.0)):
+        """Robot i lets the ball go n physics steps after control step k_row0 begins (a plan's row 0), or (None)
+        after its next walk_plan's rows start (a throw that waits for the robot to face); its scatter `error`
+        (hands.Hands.let_go)."""
+        if k_row0 is None:
+            self.pending_release[i] = (n, error)
+        else:
+            self.hands.schedule_release(i, self.step_n + (k_row0 - self.team.k) * SUB + n, error)
+
+    def _schedule_releases(self):
+        for i, (n, error) in list(self.pending_release.items()):
+            wp = self.team.plans[i]
+            if wp is not None and wp.sent and wp.start is not None:
+                self.hands.schedule_release(i, self.step_n + (wp.start - self.team.k) * SUB + n, error)
+                del self.pending_release[i]
+
+    def fallen(self, i: int) -> bool:
+        return i in self.fell
+
+    def down(self, i: int) -> bool:
+        """Is robot i down (robots.FALL_Z, FALL_TILT, or a body part but its feet on the ground)?"""
+        d, team = self.data, self.team
+        if d.xpos[team.pelvis[i]][2] < R.FALL_Z or d.xmat[team.torso[i]][8] < math.cos(R.FALL_TILT):
+            return True
+        g = d.contact.geom[:d.ncon]
+        on_ground = g[(g[:, 0] == self.ground) | (g[:, 1] == self.ground)].ravel()
+        return bool(np.isin(on_ground, self.not_feet[i]).any())
+
+    def step(self, probe=None) -> list[dict]:
+        """One control step; returns its events (each with the physics step `n` it happened at). probe(n): called
+        after each physics step (calibration)."""
+        m, d, team = self.model, self.data, self.team
+        self.events, bumps = [], {}
+        self.reacher.step(team, d, team.k)
+        team.begin_step()
+        self._schedule_releases()
+        for sub in range(1, SUB + 1):
+            team.drive(sub)
+            self._air()
+            mujoco.mj_step(m, d)
+            self.step_n += 1
+            n = self.step_n
+            ev = []
+            hit = self._off_the_bat()
+            if hit:
+                ev.append(hit)
+            ev += self._ball_contacts()
+            ev += self.hands.after_step(n, self.fallen)
+            for e in ev:
+                e["n"] = n
+                if e["ev"] == "catch":
+                    self.reacher.hold(team, e["robot"], team.k)   # the pocket has the ball: the reach is done
+            self.events += ev
+            for pair in self._bumps():
+                bumps.setdefault(pair, n)
+            if probe is not None:
+                probe(n)
+        self.events += [{"ev": "bump", "robots": list(pair), "n": n} for pair, n in sorted(bumps.items())]
+        self._falls()
+        team.end_step()
+        return self.events
+
+    def _falls(self):
+        """Falls: a pelvis below robots.FALL_Z falls the robot (it drops the ball, the batter its bat); GETUP_S later
+        it is stood up where its feet are, facing as it faces."""
+        for i in range(self.n):
+            if i not in self.fell and self.down(i):
+                self.fell[i] = self.step_n
+                if i == R.BATTER and self.bat_held():
+                    self.drop_bat()
+                self.events.append({"ev": "fall", "robot": i, "n": self.step_n})
+            elif i in self.fell and (self.step_n - self.fell[i]) * S.H >= GETUP_S:
+                x, y = self.team.feet_xy(i)
+                yaw = self.team.heading(i)
+                self.team.place(i, float(x), float(y), yaw)
+                self.fell.pop(i)
+                self.events.append({"ev": "up", "robot": i, "n": self.step_n})
+
+    # ------------------------------------------------------------------ copies
+    def copy(self) -> "World":
+        """A copy of this world (the model copied too: the holds change its weld data): it moves on the same, bit
+        for bit."""
+        memo = {id(mod): mod for mod in list(sys.modules.values()) if mod is not None}
+        return copy.deepcopy(self, memo)
+
+
+GROUND, FENCE, NET = 100, 101, 102              # geom_kind's field parts (robots are 0..n-1)

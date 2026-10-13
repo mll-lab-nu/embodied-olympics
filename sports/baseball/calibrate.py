@@ -1,0 +1,661 @@
+"""Calibrating the platform's skills in the world (a developer's tool; the match never runs it).
+
+    python3 calibrate.py swing HEIGHT Y [GENERATIONS] [WORKERS] [START.json]  # a swing into swings.json
+    python3 calibrate.py throw-base SIDE [GENERATIONS] [WORKERS]   # a throw's base motion (SIDE hand: throws.json;
+                                                                   # glove, the sling: slings.json)
+    python3 calibrate.py throws SIDE [WORKERS]                     # its grid (of that motion)
+
+A swing: the batter alone in the world (World(1)) in the box, at its load (robots.READY), then rows of the waist and
+the arms lowered exactly as the high level lowers them (Players.lower) and run by the arbiter. For the waist's yaw and
+pitch and the left (knob) arm's 7 joints: from the load through the contact pose (poses.contact: the bat square at
+HEIGHT, plus an offset) at a velocity to a follow-through at rest, two quintic segments; the right hand follows on the
+handle (position IK on the planner's model, robots.arm_model_xml). Optimised by CMA-ES for the sweet spot's speed at
+its contact (its fastest while a ball met there goes fair: the bat within SQUARE of square, at HEIGHT, over or in
+front of the plate, at most CONTACT_MAX after the swing starts, its path rising CLIMB), within the limits (penalised
+beyond): every self-collision pair below 20 N (10 ms mean) and 2 cm deep, the robot standing to 1.5 s after (the
+pelvis above SWING_STAND, turned at most SWING_TURN, still at the end: SETTLED_TURN), the hands on the bat within 2 cm, the joints within their speed
+limits. The saved swing is slowed until it keeps every limit (within_limits).
+
+A throw (the hand's, or the stick's sling): see ThrowBase (its base motion) and calibrate_throws (its grid).
+"""
+from __future__ import annotations
+
+import json
+import math
+import os
+import sys
+import time
+
+import mujoco
+import numpy as np
+
+import batting
+import field as F
+import robots as R
+import throwing
+from fielding import minjerk, quintic
+from g1team import lead_in
+from bodies.unitree_g1.body import quat_z
+from world import DT, SUB, World
+
+PJ = [0, 2, 3, 4, 5, 6, 7, 8, 9]                # the swing's own columns (of the 17): waist yaw, pitch, left arm
+RJ = list(range(10, 17))                        # the right arm: on the handle
+FORCE_N, DEPTH_M, GRIP_M = 20.0, 0.02, 0.02     # the hard limits
+STAND_MIN = 0.55                                # m: the pelvis stays above this through a swing or a throw
+CONTACT_MAX = 0.45                              # s: a swing's start to its contact at most (a pitch's flight is short)
+CLIMB = (-5.0, 25.0)                            # deg: the sweet spot's path at the contact (level to an uppercut: a
+                                                # bat coming down drives the ball into the ground)
+SQUARE = 15.0                                   # deg: the bat's heading at the contact from square (the world's -y):
+                                                # the ball leaves along the bat's normal, so up to this from centre
+POST = 150                                      # control steps standing after the swing's rows (before them:
+                                                # World.stand_ready)
+SETTLE = 100                                    # control steps a thrower stands after its walk; a placed robot
+STANDING = 400                                  # stands on the walking policy before its stance is recorded (stands)
+WALKED = 350                                    # control steps for a thrower's turn in place and its stop (SIDES)
+KEEP_SPREAD = (0.4, 4.0, 4.0)                   # m/s, deg, deg: a release's speed, elevation and azimuth agreeing
+                                                # this well in every stance (Thrower)
+SWING_STAND, SWING_TURN = 0.62, 60.0            # m, deg: through a swing and POST after, the pelvis above this and
+                                                # turned at most this (a batter's hips turn through the swing)
+SETTLED_TURN, SETTLED = 5.0, 50                 # deg, steps: and turning at most this over POST's last steps: still
+STAND = F.BATTER_SPOT                                # the batter's place in the box
+
+
+class Planner:
+    """The planner's model of the batter (pelvis fixed upright, bat rigid in the left hand): forward kinematics of the
+    17 upper joints, position IK of the right palm onto the handle."""
+
+    def __init__(self):
+        self.m = mujoco.MjModel.from_xml_string(R.arm_model_xml(R.BATTER))
+        self.d = mujoco.MjData(self.m)
+        names = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_JOINT, j) for j in range(self.m.njnt)]
+        cols = R.JOINTS[12:29]
+        self.qa = np.array([self.m.jnt_qposadr[names.index(n)] for n in cols])
+        self.va = np.array([self.m.jnt_dofadr[names.index(n)] for n in cols])
+        self.lo, self.hi = self.m.jnt_range[[names.index(n) for n in cols]].T
+        self.palm, self.grip = self.m.site("right_palm").id, self.m.site("bat_rgrip").id
+        self.jp = np.zeros((3, self.m.nv))
+
+    def set(self, q):
+        self.d.qpos[self.qa] = q
+        mujoco.mj_kinematics(self.m, self.d)
+
+    def right_on_handle(self, q, iters=6) -> np.ndarray:
+        """q with its right arm moved (damped least squares from its own values) to put the right palm on the
+        handle's grip point."""
+        q = np.array(q, float)
+        cols = np.asarray(RJ)
+        for _ in range(iters):
+            self.set(q)
+            e = self.d.site_xpos[self.grip] - self.d.site_xpos[self.palm]
+            if np.linalg.norm(e) < 1e-4:
+                break
+            mujoco.mj_jacSite(self.m, self.d, self.jp, None, self.palm)
+            J = self.jp[:, self.va[cols]]
+            q[cols] = np.clip(q[cols] + J.T @ np.linalg.solve(J @ J.T + 1e-3 * np.eye(3), e),
+                              self.lo[cols], self.hi[cols])
+        return q
+
+
+class Swing:
+    """One worker's evaluator of a swing at a target contact (its height, and y: across the plate, + towards the
+    batter): for the PJ joints, from the load (the batter's ready pose) through the contact pose (poses.contact
+    there, plus an offset) at a velocity, to a follow-through
+    at rest: two quintic segments. Parameters: the offset (9), the velocity (9), the follow-through (9), the two
+    segments' durations."""
+
+    def __init__(self, height: float, y: float = 0.0):
+        import poses
+        self.height, self.y = height, y
+        self.P = Planner()
+        self.load = np.array(R.READY[R.BATTER], float)
+        self.contact = np.array(poses.contact(height, y)[0], float)
+        w = self.base = World(1)
+        w.place(R.BATTER, *STAND)
+        w.settle()
+        w.stand_ready()
+        arb = w.team.arbs[R.BATTER]
+        self.lo, self.hi, self.speed = arb.lo[12:29], arb.hi[12:29], arb.speed[12:29]
+        c, sp = self.contact[PJ], self.speed[PJ]
+        self.box = (np.r_[[-0.5] * 9, -sp, np.maximum(c - 1.5, self.lo[PJ]), [0.1, 0.1]],
+                    np.r_[[0.5] * 9, sp, np.minimum(c + 1.5, self.hi[PJ]), [CONTACT_MAX, 0.6]])
+
+    def decode(self, u):
+        lo, hi = self.box
+        x = lo + np.clip(np.asarray(u, float), 0, 1) * (hi - lo)
+        return x[0:9], x[9:18], x[18:27], x[27], x[28]
+
+    def encode(self, dc, v, end, T1, T2):
+        lo, hi = self.box
+        return np.clip((np.r_[dc, v, end, T1, T2] - lo) / (hi - lo), 0, 1)
+
+    def rows(self, u) -> np.ndarray:
+        dc, v, end, T1, T2 = self.decode(u)
+        c = np.clip(self.contact[PJ] + dc, self.lo[PJ], self.hi[PJ])
+        t = np.arange(1, int(math.ceil((T1 + T2) / DT)) + 11) * DT
+        Q = np.repeat(self.load[None], len(t), axis=0)
+        first = t <= T1
+        Q[np.ix_(first, PJ)] = quintic(self.load[PJ], 0.0, c, v, T1, t[first])
+        Q[np.ix_(~first, PJ)] = quintic(c, v, end, 0.0, T2, t[~first] - T1)
+        Q = np.clip(Q, self.lo, self.hi)
+        for r in range(len(Q)):
+            Q[r] = self.P.right_on_handle(np.r_[Q[r, :10], (Q[r - 1] if r else self.load)[10:]])
+        return Q[:300]
+
+    def run(self, rows, record=False, w: World | None = None) -> dict:
+        """The swing in world w (default: the batter settled at its ready pose): its contact (the control step at which
+        the sweet spot is fastest while a ball met there would go fair, at about the height), its limits."""
+        w = self.base.copy() if w is None else w
+        team, d, m = w.team, w.data, w.model
+        arb = team.arbs[R.BATTER]
+        Q, lead = lead_in(arb, arb.target()[12:29], rows)
+        k0 = team.k + 2 + lead                          # the swing's first row
+        why = next(filter(None, (team.command(R.BATTER, c) for c in batting.commands(
+            team, R.BATTER, {"goal": None, "face": None, "wait": False, "rows": Q, "k0": k0 - lead}))), None)
+        if why is not None:
+            return {"f": 1e3, "why": why}
+        sweet, knob, tip = (m.site(R.prefix(R.BATTER) + n).id for n in ("bat_sweet", "bat_knob", "bat_tip"))
+        palm, grip = m.site(R.prefix(R.BATTER) + "right_palm").id, m.site(R.prefix(R.BATTER) + "bat_rgrip").id
+        pelvis = team.rigs[R.BATTER].base_body
+        vel = np.zeros(6)
+        best, zmin, gap, over, turn = (-1e9, None), 9.0, 0.0, 0.0, 0.0
+        yaw0, yaws = team.heading(R.BATTER), []
+        log = []
+        for _ in range(len(Q) + POST + 2):
+            w.step()
+            zmin = min(zmin, float(d.xpos[pelvis][2]))
+            yaws.append(team.heading(R.BATTER))
+            turn = max(turn, abs(math.degrees((yaws[-1] - yaw0 + math.pi) % (2 * math.pi) - math.pi)))
+            gap = max(gap, float(np.linalg.norm(d.site_xpos[palm] - d.site_xpos[grip])))
+            over = max(over, float(np.max(np.abs(d.qvel[arb.vadr[12:29]]) / self.speed)))
+            a = d.site_xpos[tip] - d.site_xpos[knob]
+            a /= np.linalg.norm(a)
+            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_SITE, sweet, vel, 0)
+            v, p = vel[3:].copy(), d.site_xpos[sweet].copy()
+            vn = float(np.linalg.norm(v - (v @ a) * a))
+            c = {"t": round((team.k - k0) * DT, 3), "x": round(float(p[0]), 4), "y": round(float(p[1]), 4),
+                 "z": round(float(p[2]), 4), "speed": round(vn, 3),
+                 "heading_deg": round(math.degrees(math.atan2(v[1], v[0])), 1),
+                 "climb_deg": round(math.degrees(math.asin(np.clip(v[2] / max(float(np.linalg.norm(v)), 1e-9),
+                                                                   -1, 1))), 1),
+                 "bat_deg": round(math.degrees(math.asin(np.clip(a[2], -1, 1))), 1),
+                 "square_deg": round(math.degrees(math.atan2(a[1], a[0])) + 90.0, 1)}
+            viol = max(0.0, abs(c["z"] - self.height) - 0.02) / 0.02 + max(0.0, abs(c["square_deg"]) - SQUARE) / 5 + \
+                max(0.0, -c["bat_deg"] - 45) / 10 + max(0.0, c["bat_deg"] - 25) / 10 + max(0.0, -c["x"]) / 0.05 + \
+                max(0.0, abs(c["y"] - self.y) - 0.03) / 0.02 + max(0.0, c["t"] - CONTACT_MAX) / 0.02 + \
+                max(0.0, CLIMB[0] - c["climb_deg"]) / 5 + max(0.0, c["climb_deg"] - CLIMB[1]) / 5
+            if record:
+                log.append(c)
+            if team.k - k0 > 0 and vn - 10.0 * viol > best[0]:
+                best = (vn - 10.0 * viol, c)
+        settle = abs(math.degrees((yaws[-1] - yaws[-SETTLED] + math.pi) % (2 * math.pi) - math.pi))
+        col = [team.rigs[R.BATTER].self_collisions(), team.tool_col[R.BATTER].summary()]
+        force = max(s["peak_force_10ms_n"] for s in col)
+        depth = max(s["max_depth_m"] for s in col)
+        pen = max(0.0, force - FORCE_N) / 25.0 + max(0.0, depth - DEPTH_M) * 200.0 + \
+            max(0.0, SWING_STAND - zmin) * 50.0 + max(0.0, turn - SWING_TURN) / 2.0 + max(0.0, settle - SETTLED_TURN) + \
+            max(0.0, gap - GRIP_M) * 200.0 + max(0.0, over - 1.0) * 20.0
+        out = {"contact": best[1], "score": round(best[0], 3), "force_n": round(force, 1), "depth_m": round(depth, 4),
+               "zmin": round(zmin, 3), "turn_deg": round(turn, 1), "settle_deg": round(settle, 1), "grip_m": round(gap, 4),
+               "overspeed": round(over, 3), "rows": len(rows),
+               "ok": pen == 0.0, "f": -best[0] + pen}
+        if record:
+            out["log"] = log
+        return out
+
+
+class CMA:
+    """A compact (mu/mu_w, lambda)-CMA-ES (Hansen's purecma), minimising over [0, 1]^n (clipped)."""
+
+    def __init__(self, x0, sigma, popsize=None, seed=0):
+        n = len(x0)
+        self.n, self.xmean, self.sigma = n, np.asarray(x0, float), float(sigma)
+        self.lam = popsize or 4 + int(3 * math.log(n))
+        self.mu = self.lam // 2
+        w = math.log(self.mu + 0.5) - np.log(np.arange(1, self.mu + 1))
+        self.w = w / w.sum()
+        self.mueff = 1.0 / (self.w ** 2).sum()
+        self.cc = (4 + self.mueff / n) / (n + 4 + 2 * self.mueff / n)
+        self.cs = (self.mueff + 2) / (n + self.mueff + 5)
+        self.c1 = 2 / ((n + 1.3) ** 2 + self.mueff)
+        self.cmu = min(1 - self.c1, 2 * (self.mueff - 2 + 1 / self.mueff) / ((n + 2) ** 2 + self.mueff))
+        self.damps = 1 + 2 * max(0, math.sqrt((self.mueff - 1) / (n + 1)) - 1) + self.cs
+        self.pc, self.ps, self.C = np.zeros(n), np.zeros(n), np.eye(n)
+        self.B, self.D = np.eye(n), np.ones(n)
+        self.chiN = math.sqrt(n) * (1 - 1 / (4 * n) + 1 / (21 * n * n))
+        self.rng = np.random.default_rng(seed)
+        self.g = 0
+
+    def ask(self):
+        z = self.rng.standard_normal((self.lam, self.n))
+        return np.clip(self.xmean + self.sigma * (z * self.D) @ self.B.T, 0.0, 1.0)
+
+    def tell(self, X, f):
+        n, idx, xold = self.n, np.argsort(f), self.xmean
+        Xs = X[idx[:self.mu]]
+        self.xmean = self.w @ Xs
+        y = (self.xmean - xold) / self.sigma
+        Cis = self.B @ np.diag(1 / self.D) @ self.B.T
+        self.ps = (1 - self.cs) * self.ps + math.sqrt(self.cs * (2 - self.cs) * self.mueff) * Cis @ y
+        self.g += 1
+        hs = np.linalg.norm(self.ps) / math.sqrt(1 - (1 - self.cs) ** (2 * self.g)) / self.chiN < 1.4 + 2 / (n + 1)
+        self.pc = (1 - self.cc) * self.pc + hs * math.sqrt(self.cc * (2 - self.cc) * self.mueff) * y
+        Y = (Xs - xold) / self.sigma
+        self.C = ((1 - self.c1 - self.cmu) * self.C + self.c1 * (np.outer(self.pc, self.pc) +
+                  (1 - hs) * self.cc * (2 - self.cc) * self.C) + self.cmu * (Y.T * self.w) @ Y)
+        self.sigma *= math.exp(min(1.0, (self.cs / self.damps) * (np.linalg.norm(self.ps) / self.chiN - 1)))
+        self.C = (self.C + self.C.T) / 2
+        D2, self.B = np.linalg.eigh(self.C)
+        self.D = np.sqrt(np.maximum(D2, 1e-20))
+
+
+class Thrower:
+    """A fielder (robot 1) alone (the batter parked far away) at its ready pose holding the ball in its throwing hand
+    or its stick's head (`side`), for the throws' calibrations: rows of its waist and arms run with the ball held; per
+    physics step from `from_row` on the ball's velocity (speed, elevation, azimuth from the facing), place (forward,
+    left of the pelvis, height: the release point) and the hold's load while it still holds it (a faster motion makes
+    it slip or spill: hands.py); the limits as the swing's. Placed and settled (as the pitcher on the rubber), or
+    (SIDES walk: a fielder's throw) having turned in place first, once per turn: the walking policy stands differently
+    after each walk, so the releases are their mean, kept where they agree within KEEP_SPREAD."""
+
+    PARK = (-8.0, 8.0, 0.0)
+
+    def __init__(self, side: str):
+        self.side = side
+        self.bases = [self._stance(turn) for turn in SIDES[side]["walk"] or (None,)]
+
+    def _stance(self, turn) -> World:
+        w = World(2)
+        w.place(R.BATTER, *self.PARK)
+        w.place(R.PITCHER, 0.0, 0.0, 0.0)
+        w.settle()
+        if turn is not None:
+            team = w.team
+            team.command(R.PITCHER, team.lower(R.PITCHER, {"goal": [0.0, 0.0, 0.8], "face": turn, "wait": False,
+                                                           "rows": None}))
+            for _ in range(WALKED):
+                w.step()
+        w.hands.give(R.PITCHER, self.side)
+        if turn is None:                # standing where placed: as a pitcher stands at a pitch
+            w.stand_ready()
+        else:
+            for _ in range(SETTLE):
+                w.step()
+        return w
+
+    @property
+    def base(self) -> World:
+        return self.bases[0]
+
+    def run(self, rows, from_row: int, lead_s: float) -> dict:
+        """The rows run in every stance: the releases at the same physics steps averaged where they agree, the
+        limits the worst."""
+        runs = [self._run(b, rows, from_row, lead_s) for b in self.bases]
+        if any("why" in r for r in runs):
+            return next(r for r in runs if "why" in r)
+        by_n = [{s[0]: (s, t) for s, t in zip(r["samples"], r["turns"])} for r in runs]
+        samples, turns = [], []
+        for n in sorted(set.intersection(*(set(b) for b in by_n))):
+            S = np.array([b[n][0] for b in by_n])
+            spread = np.abs(S[:, 1:4] - S[:, 1:4].mean(axis=0)).max(axis=0)
+            if np.all(spread <= KEEP_SPREAD):
+                samples.append([n, *np.round(S[:, 1:7].mean(axis=0), 4).tolist(), float(S[:, 7].max()),
+                                *np.round(S[:, 8:11].mean(axis=0), 2).tolist()])
+                turns.append(round(float(np.mean([b[n][1] for b in by_n])), 2))
+        out = {k: max(r[k] for r in runs) for k in ("force_n", "depth_m", "overspeed")}
+        lost = [r["lost"] for r in runs if r["lost"] is not None]
+        out.update(zmin=min(r["zmin"] for r in runs), lost=min(lost) if lost else None, samples=samples, turns=turns)
+        out["ok"] = all(r["ok"] for r in runs) and len(samples) > 0
+        return out
+
+    def _run(self, base: World, rows, from_row: int, lead_s: float) -> dict:
+        w = base.copy()
+        team, d, i = w.team, w.data, R.PITCHER
+        arb = team.arbs[i]
+        hold = w.hands.finger_load if self.side == "hand" else w.hands.pocket_load
+        Q, lead = lead_in(arb, arb.target()[12:29], rows, lead_s)
+        k0 = team.k + throwing.STILL                        # as throwing.plan
+        plan = {"goal": None, "face": None, "wait": False, "rows": Q, "k0": k0, "legs": SIDES[self.side]["legs"]}
+        for cmd in throwing.commands(team, i, plan):
+            why = team.command(i, cmd)
+            if why:
+                return {"why": why, "samples": []}
+        n0 = w.step_n + throwing.STILL * SUB + lead * SUB   # before the motion's first row's first physics step
+        n_from = n0 + from_row * SUB
+        yaw0, pelvis, p0 = team.heading(i), team.rigs[i].base_body, team.pos(i)
+        c, s = math.cos(yaw0), math.sin(yaw0)
+        samples, turns, zmin, over, lost = [], [], 9.0, 0.0, []
+
+        def probe(n):                                   # the ball's own state (xpos, cvel lag a physics step)
+            if w.hands.holder is None and not lost:
+                lost.append(n - n0)
+            if n > n_from and w.hands.holder is not None:
+                v = w.ball_vel()
+                sp = float(np.linalg.norm(v))
+                if sp > 2.0:
+                    el = math.degrees(math.asin(np.clip(v[2] / sp, -1, 1)))
+                    az = (math.degrees(math.atan2(v[1], v[0]) - yaw0) + 180) % 360 - 180
+                    b, sw = w.ball_pos(), w.ball_spin()
+                    fx, fy = b[0] - p0[0], b[1] - p0[1]              # the ball from the pelvis, the robot's frame
+                    samples.append([n - n0, round(sp, 3), round(el, 2), round(az, 2), round(c * fx + s * fy, 4),
+                                    round(-s * fx + c * fy, 4), round(float(b[2]), 4), round(hold(i), 1),
+                                    round(c * sw[0] + s * sw[1], 2), round(-s * sw[0] + c * sw[1], 2), round(sw[2], 2)])
+                    turns.append(round(math.degrees((team.heading(i) - yaw0 + math.pi) % (2 * math.pi) - math.pi), 2))
+        for _ in range(len(Q) + POST + 2):
+            w.step(probe)
+            zmin = min(zmin, float(d.xpos[pelvis][2]))
+            over = max(over, float(np.max(np.abs(d.qvel[arb.vadr[12:29]]) / arb.speed[12:29])))
+        col = [team.rigs[i].self_collisions(), team.tool_col[i].summary()]
+        out = {"force_n": round(max(x["peak_force_10ms_n"] for x in col), 1),
+               "depth_m": round(max(x["max_depth_m"] for x in col), 4), "zmin": round(zmin, 3),
+               "overspeed": round(over, 3), "lost": lost[0] if lost else None, "samples": samples, "turns": turns}
+        out["ok"] = (out["force_n"] <= FORCE_N and out["depth_m"] <= DEPTH_M and zmin >= STAND_MIN and over <= 1.0 and
+                     len(samples) > 0)
+        return out
+
+
+TJ = [0, 2] + list(range(10, 17))               # the hand throw's own columns: waist yaw, pitch, the throwing arm
+SJ = [0, 2] + list(range(3, 10))                # the sling's: waist yaw, pitch, the stick's (left) arm
+# per motion: its columns; its base release's elevations (deg) and heights (m): a pitch's reaching the zone from the
+# rubber, a sling's a teammate's pocket 4-9 m away; the thrower turned at most (deg, by then: a sling that spins it
+# on its feet releases as the stance lets it); the speed it is soonest at (m/s; None: the fastest); the rows held
+# at the load; the s from the ready pose to it; its legs (None: walked; "hold": held where they stand, so that the
+# walking policy does not step against the sling); the thrower's turns in place before, a stance each (rad; None: as
+# placed: a fielder throws having walked, the pitcher from where it is placed); its grid (scales, tilts, yaws: the
+# pitch's dense about straight ahead, from the rubber to the zone, and leaning back to lift its slow ones)
+SIDES = {"hand": {"cols": TJ, "el": (6.0, 20.0), "z": (0.6, 1.2), "turn": 60.0, "speed": None, "pause": 20,
+                  "lead_s": 0.5, "legs": "hold", "walk": None, "scales": np.linspace(0.55, 1.0, 10),
+                  "tilts": np.linspace(-0.4, 0.1, 11), "yaws": np.linspace(-0.2, 0.2, 17)},
+         "glove": {"cols": SJ, "el": (10.0, 30.0), "z": (1.0, 2.0), "turn": 10.0, "speed": 11.0, "pause": 10,
+                   "lead_s": 0.4, "legs": "hold", "walk": (0.5, -1.0, 2.0), "scales": np.linspace(0.5, 1.0, 11),
+                   "tilts": np.linspace(-0.15, 0.15, 7), "yaws": np.linspace(-0.3, 0.3, 13)}}
+
+
+class ThrowBase:
+    """A throw's base motion (throwing.py's, of `side`: SIDES): from the fielder's ready pose a load pose, held `pause`
+    rows, then for the waist and the throwing arm (the hand's) or the stick's arm (the sling's) a minimum-jerk move
+    each to a follow-through with its own start and duration (36 parameters: `params`, the other joints held).
+    Optimised by CMA-ES for the fastest release (the hand's) or the soonest at `speed` (the sling's) that heads
+    forward (within 25 deg of the facing), rises `el`, leaves `z` above the ground and does not slip or spill, within
+    the limits."""
+
+    WIDTH = np.array([1.2, 0.4] + [1.2] * 7)
+
+    def __init__(self, side: str, params):
+        self.side, self.spec = side, SIDES[side]
+        self.T = Thrower(side)
+        self.ready = np.array(R.READY[R.PITCHER], float)
+        arb = self.T.base.team.arbs[R.PITCHER]
+        self.lo, self.hi = arb.lo[12:29], arb.hi[12:29]
+        lo, hi = self.lo[self.spec["cols"]], self.hi[self.spec["cols"]]
+        self.start = np.asarray(params, float)          # the load, the follow-through, the starts, the durations
+        c, e = self.start[:9], self.start[9:18]
+        self.box = (np.r_[np.maximum(c - self.WIDTH, lo), np.maximum(e - self.WIDTH, lo), [0.0] * 9, [0.08] * 9],
+                    np.r_[np.minimum(c + self.WIDTH, hi), np.minimum(e + self.WIDTH, hi), [0.35] * 9, [0.6] * 9])
+
+    def params(self, u) -> np.ndarray:
+        lo, hi = self.box
+        return lo + np.clip(np.asarray(u, float), 0, 1) * (hi - lo)
+
+    def rows(self, u) -> np.ndarray:
+        x, cols, pause = self.params(u), self.spec["cols"], self.spec["pause"]
+        load, end, t0, T = self.ready.copy(), x[9:18], x[18:27], x[27:36]
+        load[cols] = x[:9]
+        t = np.arange(1, int(math.ceil(float(np.max(t0 + T)) / DT)) + 31) * DT
+        Q = np.repeat(load[None], pause + len(t), axis=0)
+        Q[pause:, cols] = load[cols] + (end - load[cols]) * minjerk((t[:, None] - t0) / T)
+        return np.clip(Q, self.lo, self.hi)[:250]
+
+    def x0(self) -> np.ndarray:
+        lo, hi = self.box
+        return np.clip((self.start - lo) / (hi - lo), 0, 1)
+
+    def run(self, u) -> dict:
+        return self.T.run(self.rows(u), self.spec["pause"], self.spec["lead_s"])
+
+    def score(self, r: dict) -> float:
+        """Lower is better (a soft miss for the search): the hand's -(its fastest valid release, m/s); the sling's 10 x
+        the time (s) to its first valid release at `speed` or faster (else 10 + the speed short of the best release's
+        speed less its violations, - 10 per s the ball stayed in after the swing started, up to 0.3 s, or + 10 per s
+        it was lost before); plus the limits' penalties."""
+        s, safe = self.spec, throwing.SAFE_LOAD[self.side]
+        best, soonest = -1e9, None
+        for (n, sp, el, az, _, _, z, load, *_), turn in zip(r["samples"], r["turns"]):
+            viol = max(0.0, abs(az) - 25) / 10 + max(0.0, s["el"][0] - el) / 5 + max(0.0, el - s["el"][1]) / 5 + \
+                max(0.0, load - safe) / 5 + max(0.0, s["z"][0] - z) / 0.1 + max(0.0, z - s["z"][1]) / 0.1 + \
+                max(0.0, abs(turn) - s["turn"]) / 2
+            best = max(best, sp - 10.0 * viol)
+            if soonest is None and s["speed"] and viol == 0 and sp >= s["speed"]:
+                soonest = n
+        pen = max(0.0, r.get("force_n", 0) - FORCE_N) / 25.0 + max(0.0, r.get("depth_m", 0) - DEPTH_M) * 200.0 + \
+            max(0.0, STAND_MIN - r.get("zmin", 1)) * 50.0 + max(0.0, r.get("overspeed", 0) - 1.0) * 20.0
+        if s["speed"] is None:
+            return (-best if best > -1e9 else 100.0) + pen
+        if soonest is not None:
+            return 10.0 * soonest * DT / SUB + pen
+        lost = r.get("lost")                # the ball's stay in the pocket after the swing started (s; < 0: before)
+        held = 0.3 if lost is None else float(np.clip((lost - s["pause"] * SUB) * DT / SUB, -1.0, 0.3))
+        return 10.0 + s["speed"] - max(best, -50.0) - 10.0 * held + pen
+
+_S = None
+
+
+def _init(height, y):
+    global _S
+    _S = Swing(height, y)
+
+
+def _eval(u):
+    try:
+        r = _S.run(_S.rows(u))
+    except Exception as e:                     # noqa: BLE001 (a parameter set that breaks the model: the worst)
+        r = {"f": 1e3, "why": repr(e)}
+    return r
+
+
+def x0(S: Swing, start: str | None = None) -> np.ndarray:
+    """A start: another swing's parameters (a swings.json entry's "u"), or through the contact pose at the swing's
+    mean speed on to as far beyond it as the load is before it."""
+    if start:
+        with open(start) as f:
+            return np.asarray(json.load(f)["u"], float)
+    c = S.contact[PJ]
+    end = np.clip(c + 0.5 * (c - S.load[PJ]), S.lo[PJ], S.hi[PJ])
+    v = np.clip((end - S.load[PJ]) / 0.5, -S.speed[PJ], S.speed[PJ])
+    return S.encode(np.zeros(9), v, end, 0.3, 0.3)
+
+
+def optimise_swing(height: float, y: float, gens: int, workers: int, start: str | None = None, seed: int = 1):
+    import multiprocessing as mp
+    S = Swing(height, y)
+    es = CMA(x0(S, start), 0.06 if start else 0.12, popsize=16, seed=seed)
+    best, t0 = (1e9, None, None), time.time()
+    with mp.get_context("fork").Pool(workers, initializer=_init, initargs=(height, y)) as pool:
+        for g in range(gens):
+            X = es.ask()
+            res = pool.map(_eval, list(X))
+            f = np.array([r["f"] for r in res])
+            es.tell(X, f)
+            i = int(np.argmin(f))
+            if f[i] < best[0]:
+                best = (float(f[i]), X[i].copy(), res[i])
+            if g % 5 == 0 or g == gens - 1:
+                print(f"h {height} y {y} g{g} {time.time() - t0:.0f}s f {best[0]:.3f} {best[2]} sigma {es.sigma:.3f}",
+                      flush=True)
+    return best, S
+
+
+def stretch(rows: np.ndarray, factor: float) -> np.ndarray:
+    """Rows slowed by `factor` (resampled in time, joint by joint)."""
+    n = int(round(len(rows) * factor))
+    t = np.linspace(0.0, len(rows) - 1, n)
+    return np.array([np.interp(t, np.arange(len(rows)), rows[:, j]) for j in range(rows.shape[1])]).T
+
+
+def within_limits(S: Swing, rows: np.ndarray) -> tuple[np.ndarray, dict]:
+    """The swing slowed in steps of 1 % until it keeps every limit (the optimum may graze one): its rows and run."""
+    for k in range(11):
+        r = S.run(stretch(rows, 1.0 + 0.01 * k) if k else rows)
+        if r["ok"]:
+            return (stretch(rows, 1.0 + 0.01 * k) if k else rows), r
+    raise RuntimeError(f"the swing at {S.height}, {S.y} keeps no limit within 10 % slower: {r}")
+
+
+def save_swing(S: Swing, u, result: dict):
+    """The swing (slowed to keep every limit: within_limits) into swings.json (replacing one at the same target)."""
+    rows, result = within_limits(S, S.rows(u))
+    rows = np.round(rows, 4)
+    data = {"swings": []}
+    if os.path.exists(batting.PATH):
+        with open(batting.PATH) as f:
+            data = json.load(f)
+    data["swings"] = [s for s in data["swings"] if abs(s["height"] - S.height) + abs(s["y"] - S.y) > 1e-6]
+    data["swings"].append({"height": S.height, "y": S.y, "contact": result["contact"], "limits": {
+        k: result[k] for k in ("force_n", "depth_m", "zmin", "turn_deg", "settle_deg", "grip_m", "overspeed")},
+        "u": [round(float(x), 6) for x in u], "rows": rows.tolist()})
+    data["swings"].sort(key=lambda s: (s["height"], s["y"]))
+    data["stand"] = list(STAND)
+    with open(batting.PATH, "w") as f:
+        json.dump(data, f, separators=(",", ":"))
+
+
+SAMPLE_EVERY, KEEP_SPEED, KEEP_EL = 2, 4.5, (-10.0, 40.0)   # a cell's releases kept: every 2 ms, safe (no slip or
+                                                            # spill), m/s and deg a throw asks for, the thrower turned
+                                                            # at most its turn (SIDES: one spun on its feet throws
+                                                            # wild)
+_T = None
+
+
+def stands() -> dict:
+    """Each role's stance (robots.STANDS): placed in the walking policy's and standing STANDING steps (the batter with
+    its bat, the pitcher with the ball in its hand): its legs' joints, its pelvis's height and tilt (its quaternion
+    without the yaw), and where it has moved: x, y (its frame) and its heading."""
+    w = World(2)
+    for i in (R.BATTER, R.PITCHER):
+        w.place(i, 0.0, 3.0 * i, 0.0, stand=False)
+    w.settle()
+    w.hands.give(R.PITCHER, "hand")
+    for _ in range(STANDING):
+        w.step()
+    out = {}
+    for i in (R.BATTER, R.PITCHER):
+        rig, d = w.team.rigs[i], w.data
+        tilt = np.zeros(4)
+        mujoco.mju_mulQuat(tilt, np.array(quat_z(-w.team.heading(i))), d.qpos[rig.fqadr + 3:rig.fqadr + 7])
+        x, y = d.qpos[rig.fqadr:rig.fqadr + 2] - (0.0, 3.0 * i)        # placed facing +x: the frames agree
+        out[i] = {"legs": [round(float(x), 4) for x in d.qpos[rig.lqadr]], "z": round(float(d.qpos[rig.fqadr + 2]), 4),
+                  "tilt": [round(float(x), 5) for x in tilt],
+                  "moved": [round(float(x), 4), round(float(y), 4), round(float(w.team.heading(i)), 4)]}
+    return out
+
+
+def _throw_init(side):
+    global _T
+    _T = Thrower(side)
+
+
+def _throw_cell(args):
+    scale, tilt, yaw, table = args
+    r = _T.run(throwing.motion(table["base"], table["swing_row"], scale, tilt, yaw), table["swing_row"],
+               table["lead_s"])
+    safe, turned = throwing.SAFE_LOAD[table["side"]], SIDES[table["side"]]["turn"]
+    r["samples"] = [s for s, turn in list(zip(r["samples"], r.pop("turns")))[::SAMPLE_EVERY] if s[7] <= safe and
+                    s[1] >= KEEP_SPEED and KEEP_EL[0] <= s[2] <= KEEP_EL[1] and abs(turn) <= turned]
+    return {"scale": round(scale, 4), "tilt": round(tilt, 4), "yaw": round(yaw, 4), **r}
+
+
+_B = None
+
+
+def _base_init(side, params):
+    global _B
+    _B = ThrowBase(side, params)
+
+
+def _base_eval(u):
+    try:
+        r = _B.run(u)
+        return {**{k: v for k, v in r.items() if k not in ("samples", "turns")}, "f": _B.score(r)}
+    except Exception as e:                     # noqa: BLE001
+        return {"f": 1e3, "why": repr(e)}
+
+
+def start_params(table: dict) -> np.ndarray:
+    """Where a base motion's search starts: its table's parameters, or (none kept) its rows' load and end."""
+    if "params" in table:
+        return np.asarray(table["params"], float)
+    B, cols = np.asarray(table["base"], float), SIDES[table["side"]]["cols"]
+    return np.r_[B[table["swing_row"]][cols], B[-1][cols], [0.0, 0.0] + [0.05] * 7, [0.3] * 9]
+
+
+def optimise_throw(side: str, gens: int, workers: int, seed: int = 1):
+    """Side's base motion (ThrowBase) into its table (throwing.PATHS; its grid emptied: calibrate_throws next)."""
+    import multiprocessing as mp
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    start = start_params(table)
+    S = ThrowBase(side, start)
+    es = CMA(S.x0(), 0.1, popsize=16, seed=seed)
+    best, t0 = (1e9, None, None), time.time()
+    with mp.get_context("fork").Pool(workers, initializer=_base_init, initargs=(side, start)) as pool:
+        for g in range(gens):
+            X = es.ask()
+            res = pool.map(_base_eval, list(X))
+            f = np.array([r["f"] for r in res])
+            es.tell(X, f)
+            i = int(np.argmin(f))
+            if f[i] < best[0]:
+                best = (float(f[i]), X[i].copy(), res[i])
+            if g % 5 == 0 or g == gens - 1:
+                print(f"{side} g{g} {time.time() - t0:.0f}s f {best[0]:.3f} {best[2]} sigma {es.sigma:.3f}", flush=True)
+    goal = "the fastest" if S.spec["speed"] is None else f"the soonest at {S.spec['speed']:g} m/s"
+    table.update(base=np.round(S.rows(best[1]), 4).tolist(), swing_row=S.spec["pause"], lead_s=S.spec["lead_s"],
+                 legs=S.spec["legs"],
+                 params=np.round(S.params(best[1]), 6).tolist(), cells=[],
+                 source=f"the base motion: calibrate.py throw-base {side} (CMA-ES over a load pose and minimum-jerk "
+                        f"moves of the waist and the {'throwing' if side == 'hand' else 'stick'} arm; {goal} forward "
+                        f"release that does not {'slip' if side == 'hand' else 'spill'})")
+    table.pop("rejected", None)
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+
+
+def calibrate_throws(side: str, workers: int):
+    """Side's grid (its scales x tilts x yaws: SIDES) into its table (its base motion kept); cells beyond a limit left
+    out."""
+    import multiprocessing as mp
+    with open(throwing.PATHS[side]) as f:
+        table = json.load(f)
+    grid = [[round(float(x), 3) for x in SIDES[side][k]] for k in ("scales", "tilts", "yaws")]
+    jobs = [(s, t, y, table) for s in grid[0] for t in grid[1] for y in grid[2]]
+    with mp.get_context("fork").Pool(workers, initializer=_throw_init, initargs=(side,)) as pool:
+        cells = pool.map(_throw_cell, jobs)
+    table["cells"] = [c for c in cells if c.get("ok")]
+    table["rejected"] = [{k: c.get(k) for k in ("scale", "tilt", "yaw", "force_n", "depth_m", "zmin", "overspeed",
+                                                "why")}
+                         for c in cells if not c.get("ok")]
+    with open(throwing.PATHS[side], "w") as f:
+        json.dump(table, f, separators=(",", ":"))
+    print(len(table["cells"]), "cells kept,", len(table["rejected"]), "rejected")
+
+
+if __name__ == "__main__":
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    kind = sys.argv[1]
+    if kind == "stands":
+        print(stands())
+        sys.exit()
+    if kind == "throws":
+        calibrate_throws(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 4)
+        sys.exit()
+    if kind == "throw-base":
+        optimise_throw(sys.argv[2], int(sys.argv[3]) if len(sys.argv) > 3 else 100,
+                       int(sys.argv[4]) if len(sys.argv) > 4 else 4)
+        sys.exit()
+    height, y = float(sys.argv[2]), float(sys.argv[3])
+    gens = int(sys.argv[4]) if len(sys.argv) > 4 else 100
+    workers = int(sys.argv[5]) if len(sys.argv) > 5 else 4
+    start = sys.argv[6] if len(sys.argv) > 6 else None
+    if kind == "swing":
+        (f, u, res), S = optimise_swing(height, y, gens, workers, start)
+        save_swing(S, u, S.run(S.rows(u)))
+        print("saved", height, y, res)

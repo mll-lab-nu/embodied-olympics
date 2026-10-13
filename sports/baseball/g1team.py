@@ -1,0 +1,450 @@
+"""The players' control: the robot library's Unitree G1s (robots.py), each driven only through its joint-group arbiter
+(bodies/control/arbiter.py: the walking policy robots.WALKER walks the legs, rig(..., walker=WALKER); every motor
+torque goes through the library's servo, bodies/servo.py). The G1 part of the world (world.py owns one Players); as
+field hockey's g1team.py but for the implements (here the bat and the gloves) and the rows (the whole upper body).
+
+A player follows its low-level commands: walk, plan, release (to its arbiter as they are) and walk_plan
+(walkplan.py: walking by the walking policy towards a goal or at a command, and a plan of the waist and arms; this
+file runs it each control step). The high level and the scripted team lower each intent to one walk_plan
+(Players.lower: the rows joined from where the targets are, their speeds and the upper body's gravity and velocity
+torques with the implement fed forward). Placing a robot stands it in the walking policy's stance with its upper body at its role's
+ready pose (the library's rig.place) and clears its plans: the walking policy stands it.
+"""
+from __future__ import annotations
+
+import copy
+import math
+
+import mujoco
+import numpy as np
+from bodies import selfcollision as SC
+from bodies.control.arbiter import Arbiter
+from bodies.unitree_g1.body import STAND_Z, quat_z
+
+import avoid
+import robots as R
+from waiting import Waiting
+from walkplan import WalkPlan
+
+WAIST, ARMS, UPPER = slice(12, 15), slice(15, 29), slice(12, 29)    # the arbiter's joint order
+UPPER_KP = [500.0] * 3 + [400.0] * 14              # the high level's waist and arm gains: the arbiter's caps
+UPPER_KD = [15.0] * 3 + [10.0] * 14
+LEGS_KP, LEGS_KD = [1000.0] * 12, [20.0] * 12        # legs held where they are (a throw's stance): the arbiter's caps
+JOIN = 0.8                                           # rows joining a plan to the targets: this share of the speed limit
+ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
+                 "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
+POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),
+                "agile": ("action", "hist", "fresh", "targets")}[R.WALKER]            # and the walking policy's
+KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
+              "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
+              "dof": ("cdof", "cdof_dot", "qfrc_bias")}   # the last step's poses and bias: what the navigator, the
+                                                          # arbiter, the walker and the world read before the next step
+
+
+def yaw_of(q) -> float:
+    w, x, y, z = q
+    return math.atan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+
+
+def rounded(Q, now, arb) -> np.ndarray:
+    """Rows of joint targets (the arbiter's waist and arms) to 0.1 mrad as a command sends them, kept within the
+    joints' ranges and one step's move of the speed limits from `now` and row to row."""
+    S = slice(12, 29)
+    lim = np.floor(arb.speed[S] * arb.dt * 1e4) / 1e4 - 1e-4
+    lo, hi = np.ceil(arb.lo[S] * 1e4) / 1e4, np.floor(arb.hi[S] * 1e4) / 1e4
+    out, prev = np.empty_like(Q), now
+    for r, q in enumerate(Q):
+        prev = out[r] = np.clip(np.round(prev + np.clip(q - prev, -lim, lim), 4), lo, hi)
+    return out
+
+
+def lead_in(arb, now, rows, seconds: float | None = None) -> tuple[np.ndarray, int]:
+    """Rows starting exactly where the targets are (`now`, so Players.lower adds none) and joining `rows` from there
+    (Players._joined, as fast as JOIN allows; or a minimum-jerk move over `seconds`, which a held ball survives): all
+    the rows and how many come before `rows`."""
+    rows, now = np.asarray(rows, float), np.asarray(now, float)
+    if seconds is None:
+        Q = np.vstack([now, Players._joined(arb, now, rows)])
+    else:
+        n = max(1, int(round(seconds / arb.dt)))
+        s = np.arange(1, n + 1) / n
+        s = 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
+        Q = np.vstack([now, now + (rows[0] - now) * s[:, None], rows[1:]])
+    return Q, len(Q) - len(rows)
+
+
+class Gravity:
+    """The gravity and velocity torques of a player's waist and arms with its implement (the batter's bat) on the
+    planner's model (robots.arm_model_xml: the pelvis upright and fixed), for a walk plan's rows and their speeds: what
+    the robot's own arm controller feeds forward."""
+
+    def __init__(self, role: int):
+        self.m = mujoco.MjModel.from_xml_string(R.arm_model_xml(role))
+        self.d = mujoco.MjData(self.m)
+        names = [mujoco.mj_id2name(self.m, mujoco.mjtObj.mjOBJ_JOINT, j) for j in range(self.m.njnt)]
+        cols = R.JOINTS[UPPER]
+        self.qa = np.array([self.m.jnt_qposadr[names.index(n)] for n in cols])
+        self.da = np.array([self.m.jnt_dofadr[names.index(n)] for n in cols])
+
+    def __call__(self, Q, QD=None) -> np.ndarray:
+        out = np.empty_like(Q)
+        for r, q in enumerate(Q):
+            self.d.qpos[self.qa] = q
+            self.d.qvel[self.da] = 0.0 if QD is None else QD[r]
+            mujoco.mj_forward(self.m, self.d)
+            out[r] = self.d.qfrc_bias[self.da]
+        return out
+
+
+class Players:
+    def __init__(self, model, data, n, walking, low=None, prefixes=None):
+        """n players named robots.prefix(i) (or `prefixes`); walking: [spec] walking; low: per player, whether a
+        low-level seat drives it."""
+        self.m, self.data, self.walking, self.n = model, data, walking, n
+        pre = list(prefixes) if prefixes is not None else [R.prefix(i) for i in range(n)]
+        self.rigs = [R.B.rig(model, p, hand=None, walker=R.WALKER) for p in pre]
+        self.arbs = [Arbiter(r) for r in self.rigs]
+        warn = R.B.decl["self_collision"].get("warn_force_n")
+        self.tool_col = [SC.Monitor(model, p + R.tool_tag(i), warn) for i, p in enumerate(pre)]   # the implements'
+        self.pelvis = [r.base_body for r in self.rigs]
+        self.torso = [model.body(f"{p}torso_link").id for p in pre]
+        self.feet = [[model.body(f"{p}{s}_ankle_roll_link").id for s in ("left", "right")] for p in pre]
+        self.low = list(low) if low is not None else [False] * n
+        self.plans: list = [None] * n                    # per player: its walk_plan (walkplan.WalkPlan) or None
+        self.pending: list = [None] * n                  # per player: (k0, a plan due) its arbiter takes later
+        self.waiting = [Waiting() for _ in range(n)]     # per player: the commands waiting for their step (k0)
+        self.refused: list = [None] * n                  # per player: (step, why) of its latest command refused late
+        self.gravity = [Gravity(R.role(i)) for i in range(n)]
+        self.route: list = [None] * n                    # per player walking to a goal: [the goal, a detour point,
+                                                         # the step of the next check]
+        self.k = 0                                        # the control step (the world advances it)
+
+    # ------------------------------------------------------------------ placement (frozen time)
+    def place(self, i, x, y, yaw, upper=None, stand=True):
+        """Player i standing still at (x, y) facing yaw in its role's stance (robots.STANDS: its legs, pelvis height and
+        tilt, moved as standing moves it; stand False: the walking policy's), its waist and arms at `upper` (17: the
+        arbiter's waist and arm joints; default its role's ready pose robots.READY), no plan."""
+        rig, arb, d = self.rigs[i], self.arbs[i], self.data
+        if stand:                       # where its stance has taken it
+            s = R.STANDS[R.role(i)]
+            (dx, dy, dyaw), c, sn = s["moved"], math.cos(yaw), math.sin(yaw)
+            x, y, yaw = x + c * dx - sn * dy, y + sn * dx + c * dy, yaw + dyaw
+        rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)
+        if stand:
+            q = np.zeros(4)
+            mujoco.mju_mulQuat(q, np.array(quat_z(yaw)), np.array(s["tilt"]))
+            d.qpos[rig.lqadr], d.qpos[rig.fqadr + 2], d.qpos[rig.fqadr + 3:rig.fqadr + 7] = s["legs"], s["z"], q
+            rig.leg_targets = np.array(s["legs"], float)
+        d.qpos[arb.qadr[UPPER]] = R.READY[R.role(i)] if upper is None else upper
+        arb.reset(d)
+        self.plans[i] = self.pending[i] = self.refused[i] = None
+        self.waiting[i] = Waiting()
+        mujoco.mj_kinematics(self.m, d)
+
+    # ------------------------------------------------------------------ state
+    def own(self, i) -> dict:
+        """Player i's bodies, geoms, sites and degrees of freedom (model order; the same for every player)."""
+        m, a, r = self.m, self.arbs[i], self.rigs[i]
+        bodies = sorted(a.robot_bodies)
+        return {"body": bodies, "geom": [g for g in range(m.ngeom) if m.geom_bodyid[g] in a.robot_bodies],
+                "site": [s for s in range(m.nsite) if m.site_bodyid[s] in a.robot_bodies],
+                "dof": np.r_[r.fvadr:r.fvadr + 6, a.vadr]}
+
+    def save(self, i) -> dict:
+        """Player i as the world carries it on (copies): its joints' positions, velocities and the solver's warm start,
+        the last step's poses and bias (KINEMATICS), its arbiter's and walker's memory, its walk_plan and waiting plan,
+        the control step."""
+        r, a, d = self.rigs[i], self.arbs[i], self.data
+        q, v = np.r_[r.fqadr:r.fqadr + 7, a.qadr], np.r_[r.fvadr:r.fvadr + 6, a.vadr]
+        own = self.own(i)
+        return {"qpos": d.qpos[q].copy(), "qvel": d.qvel[v].copy(), "warm": d.qacc_warmstart[v].copy(),
+                "kinematics": {f: getattr(d, f)[own[kind]].copy() for kind, fs in KINEMATICS.items() for f in fs},
+                "arbiter": {k: copy.deepcopy(getattr(a, k)) for k in ARBITER_STATE}, "tau": a.act.tau.copy(),
+                "policy": {k: copy.deepcopy(getattr(a.rig.policy, k)) for k in POLICY_STATE},
+                "plan": copy.deepcopy(self.plans[i]), "pending": copy.deepcopy(self.pending[i]),
+                "waiting": copy.deepcopy(self.waiting[i]), "k": self.k}
+
+    def load(self, i, s: dict):
+        """Player i as saved (save; of this world or another with the same robot), the step count with it."""
+        r, a, d = self.rigs[i], self.arbs[i], self.data
+        q, v = np.r_[r.fqadr:r.fqadr + 7, a.qadr], np.r_[r.fvadr:r.fvadr + 6, a.vadr]
+        d.qpos[q], d.qvel[v], d.qacc_warmstart[v] = s["qpos"], s["qvel"], s["warm"]
+        own = self.own(i)
+        for kind, fs in KINEMATICS.items():
+            for f in fs:
+                getattr(d, f)[own[kind]] = s["kinematics"][f]
+        for k, x in s["arbiter"].items():
+            setattr(a, k, copy.deepcopy(x))
+        a.act.tau = s["tau"].copy()
+        for k, x in s["policy"].items():
+            setattr(a.rig.policy, k, copy.deepcopy(x))
+        self.plans[i], self.pending[i] = copy.deepcopy(s["plan"]), copy.deepcopy(s["pending"])
+        self.waiting[i] = copy.deepcopy(s["waiting"])
+        self.refused[i], self.k = None, s["k"]
+
+    def state(self, i) -> dict:
+        """Player i's body as it knows it: where it stands and faces (x, y, yaw: its pelvis, the base the walker and the
+        IMU ride on), its trunk's height and lean (z, roll, pitch: torso_link; the trunk's own heading is yaw plus the
+        waist's yaw joint), the pelvis's velocity in the world (vx, vy, wz); its own sensors (the 29 joints' angles and
+        speeds in the arbiter's order, the pelvis's IMU); where its arbiter sends its joints now (targets, the arms':
+        arm_targets), the walking command under way; whether it is down; its latest command refused when it was due (a
+        plan with k0, a walk_plan's arm part: refused)."""
+        d, arb, r = self.data, self.arbs[i], self.rigs[i]
+        P, T = d.xmat[self.pelvis[i]].reshape(3, 3), d.xmat[self.torso[i]].reshape(3, 3)
+        p, z = d.xpos[self.pelvis[i]], d.xpos[self.torso[i]][2]
+        v = d.qvel[r.fvadr:r.fvadr + 6]
+        pos, rate = lambda x: round(float(x), 4), lambda x: round(float(x), 3)      # m, rad: 0.1 mm; speeds: 1 mm/s
+        tgt = arb.target()
+        return {"x": pos(p[0]), "y": pos(p[1]), "z": pos(z), "yaw": pos(math.atan2(P[1, 0], P[0, 0])),
+                "pitch": pos(-math.asin(max(-1.0, min(1.0, T[2, 0])))), "roll": pos(math.atan2(T[2, 1], T[2, 2])),
+                "vx": rate(v[0]), "vy": rate(v[1]), "wz": rate(P[:, 2] @ v[3:6]),
+                "joints": [pos(x) for x in d.qpos[arb.qadr]], "joint_speeds": [rate(x) for x in d.qvel[arb.vadr]],
+                "pelvis_quat": [round(float(x), 5) for x in d.qpos[r.fqadr + 3:r.fqadr + 7]],
+                "pelvis_gyro": [pos(x) for x in v[3:6]],
+                "targets": [pos(x) for x in tgt], "arm_targets": [pos(x) for x in tgt[ARMS]],
+                "walk": [rate(x) for x in arb.cmd], "fallen": self.fallen(i),
+                "refused": None if self.refused[i] is None else {"steps_ago": self.k - self.refused[i][0],
+                                                                 "why": self.refused[i][1]}}
+
+    def fallen(self, i) -> bool:
+        return bool(self.data.xpos[self.pelvis[i]][2] < R.FALL_Z)
+
+    def upright(self, i) -> bool:
+        """Standing or walking again (RoboCup's 'standing or walking posture'): the pelvis high, the trunk upright."""
+        Rt = self.data.xmat[self.torso[i]].reshape(3, 3)
+        return bool(self.data.xpos[self.pelvis[i]][2] > R.UPRIGHT[0] and Rt[2, 2] > math.cos(R.UPRIGHT[1]))
+
+    def feet_xy(self, i):
+        """Where player i's feet are on the ground (their midpoint): where it stood, also after a fall."""
+        return self.data.xpos[self.feet[i]][:, :2].mean(axis=0)
+
+    def heading(self, i) -> float:
+        r = self.rigs[i]
+        return yaw_of(self.data.qpos[r.fqadr + 3:r.fqadr + 7])
+
+    def pos(self, i):
+        r = self.rigs[i]
+        return self.data.qpos[r.fqadr:r.fqadr + 2].copy()
+
+    def vel(self, i):
+        r = self.rigs[i]
+        return self.data.qvel[r.fvadr:r.fvadr + 2].copy()
+
+    def turn_rate(self, i) -> float:
+        """Robot i's yaw rate (rad/s: its free joint's spin about its own z, the pelvis about upright)."""
+        return float(self.data.qvel[self.rigs[i].fvadr + 5])
+
+    # ------------------------------------------------------------------ the low level
+    def command(self, i, cmd) -> str | None:
+        """A low-level command for player i: walk, plan, release (to its arbiter; a plan with k0, the control step of
+        its row 0 (the match's step)) or walk_plan (walkplan.py), one with k0 later than now waiting for it (waiting.py:
+        the robot going on as it is until then; it replaces the parts it has of the commands waiting for its step or
+        a later one): None, or why it was refused (nothing changes then; a later one's refusal when it takes over is
+        kept for the observation)."""
+        return None if self.waiting[i].send(cmd, self.k) else self.take(i, cmd)
+
+    def take(self, i, cmd) -> str | None:
+        """Player i's command taking over now (command; its k0 now or past: rows of steps past skipped)."""
+        kind, k0 = cmd["type"], cmd.get("k0")
+        if kind == "walk_plan":
+            return self._walk_plan(i, cmd, k0)
+        why = self._plan_at(i, cmd, k0) if kind == "plan" and k0 is not None else self._send(i, cmd)
+        if why is None and self.plans[i] is not None:
+            self.plans[i].drop(["legs"] if kind == "walk" else cmd["groups"] if kind == "plan" else [cmd["group"]])
+        return why
+
+    def _plan_at(self, i, cmd, k0) -> str | None:
+        """A plan whose row 0 is for control step k0."""
+        skip = self.k - k0
+        if skip >= len(cmd["q"]):
+            return f"every row is of a step already past ({skip} steps late, {len(cmd['q'])} rows)"
+        if skip > 0:
+            cmd = {**cmd, **{f: np.asarray(cmd[f])[skip:] for f in ("q", "qd", "tau") if cmd.get(f) is not None}}
+        return self._send(i, cmd)
+
+    def _send(self, i, cmd) -> str | None:
+        arb, d = self.arbs[i], self.data
+        if cmd["type"] == "walk":
+            return arb.walk(d, cmd["v"])
+        if cmd["type"] == "release":
+            return arb.release(d, cmd["group"])
+        return arb.plan(d, cmd["groups"], cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
+
+    def _walk_plan(self, i, cmd, k0) -> str | None:
+        """A walk_plan taking over player i now (its k0 now or past): its arm part to the arbiter now (rows of steps
+        past skipped); one that waits (wait) holds its groups at their targets with its gains and its first row's
+        torques meanwhile (a plan sent now)."""
+        wp, arb = WalkPlan(cmd, self.k, self.walking, k0), self.arbs[i]
+        if wp.due(self.k):
+            plan = wp.plan(self.k)
+            why = "every row is of a step already past" if plan is None else self._send(i, {"type": "plan", **plan})
+            wp.sent = True
+        elif wp.arm is not None:
+            A = wp.arm
+            ix = np.concatenate([arb.GROUPS[g] for g in A["groups"]])
+            hold = {"type": "plan", "groups": A["groups"], "q": [arb.target()[ix]],
+                    **{f: A[f] for f in ("kp", "kd") if f in A}}
+            if A.get("tau") is not None:
+                hold["tau"] = [A["tau"][0]]
+            why = self._send(i, hold)
+        else:
+            why = None
+        if why:
+            return why
+        self.plans[i] = wp
+        self.route[i] = None if wp.nav is None else [wp.nav.goal.copy(), None, self.k]
+        return None
+
+    def plan_ready(self, i) -> bool:
+        """Does player i's arbiter take a plan now (one per 20 ms)?"""
+        arb = self.arbs[i]
+        return arb.step_i - arb.last_plan_step >= arb.min_plan
+
+    def _drive_walk(self, i):
+        """Player i's walk_plan this control step: its walking command; its arm part to the arbiter once due (as a
+        plan with k0: begin_step)."""
+        wp, d, r = self.plans[i], self.data, self.rigs[i]
+        q, v = d.qpos[r.fqadr:r.fqadr + 7], d.qvel[r.fvadr:r.fvadr + 2]
+        self._steer(i, wp, q[:2])
+        v = wp.command(self.k, {"x": q[0], "y": q[1], "yaw": yaw_of(q[3:7]), "vx": v[0], "vy": v[1],
+                                "walk": self.arbs[i].cmd})
+        if wp.walking:
+            self.arbs[i].walk(d, v)
+        if wp.due(self.k):
+            plan = wp.plan(self.k)
+            why = "every row is of a step already past" if plan is None else self._send(i, {"type": "plan", **plan})
+            wp.sent = why is None or not why.startswith("one plan per")
+            if why and wp.sent:
+                self.refused[i] = (self.k, f"walk_plan's arm part from step {wp.start}: {why}")
+
+    def _steer(self, i, wp, p):
+        """Player i's navigation around the others (avoid.py): its goal, or a detour point while one is in the way."""
+        route = self.route[i]
+        if wp.nav is None or route is None:
+            return
+        goal, via, check = route
+        if via is not None and np.linalg.norm(via - p) < avoid.NEAR:
+            route[1] = via = None
+        if self.k >= check:
+            route[1] = via = avoid.detour(p, goal, [self.pos(j) for j in range(self.n) if j != i])
+            route[2] = self.k + avoid.REPLAN
+        wp.nav.goal = goal if via is None else via
+
+    # ------------------------------------------------------------------ the high level's walk plans
+    def lower(self, i, plan) -> dict:
+        """The high level's plan for player i (goal, face, wait, and rows of the 17 waist and arm targets, "hold" or
+        None) as one walk_plan (walkplan.py): the goal navigation (standing without a goal); the rows as a plan of the
+        waist and the arms joined from where their targets are (rows at JOIN of the speed limits), with their speeds
+        and the upper body's gravity with the implement fed forward (Gravity), as a command sends them (rounded within
+        the limits); "hold": one row where the targets are; None: the arms go on. From step plan["k0"] if given (the
+        rows joined from plan["now"], the targets then, if given), its rows from then on or (wait) once it faces
+        `face`. plan["legs"] "hold" (no goal, no face): a plan of every group instead, the legs held at their angles
+        now (the walking policy does not step against the arms' motion; release them after: release_legs)."""
+        if plan.get("legs") == "hold":
+            up = self.lower(i, {**plan, "legs": None})
+            n, legs = len(up["q"]), self.data.qpos[self.arbs[i].qadr[:12]]
+            cmd = {"type": "plan", "groups": ["legs", "waist", "arms"], "kp": LEGS_KP + up["kp"],
+                   "kd": LEGS_KD + up["kd"], **({"k0": up["k0"]} if "k0" in up else {})}
+            for f, first in (("q", np.round(legs, 4)), ("qd", np.zeros(12)), ("tau", np.zeros(12))):
+                cmd[f] = np.c_[np.repeat(first[None], n, axis=0), up[f]].tolist()
+            return cmd
+        cmd = {"type": "walk_plan"}
+        if plan["goal"] is None:
+            cmd["v"] = [0.0, 0.0, 0.0]
+        else:
+            cmd["goal"] = [round(float(x), 4) for x in plan["goal"]]
+        if plan["face"] is not None:
+            cmd["face"] = round(float(plan["face"]), 4)
+            if plan.get("hold_face"):
+                cmd["hold_face"] = True
+        if plan.get("k0") is not None:                   # it takes over at k0 (rows of steps then past skipped)
+            cmd["k0"] = int(plan["k0"])
+        rows = plan["rows"]
+        if rows is None:
+            return cmd
+        arb = self.arbs[i]
+        now = arb.target()[UPPER] if plan.get("now") is None else np.asarray(plan["now"], float)
+        Q = now[None] if isinstance(rows, str) else self._joined(arb, now, np.asarray(rows, float))
+        Q = rounded(Q, now, arb)
+        sp, tm = np.floor(arb.speed[UPPER] * 1e3) / 1e3, np.floor(arb.tau_max[UPPER] * 1e3) / 1e3
+        QD = np.clip(np.round(np.diff(np.vstack([now, Q]), axis=0) / arb.dt, 3), -sp, sp)
+        cmd.update(groups=["waist", "arms"], q=Q.tolist(), qd=QD.tolist(),
+                   tau=np.clip(np.round(self.gravity[i](Q, QD), 3), -tm, tm).tolist(), kp=UPPER_KP, kd=UPPER_KD)
+        if plan["wait"] and plan["face"] is not None:
+            cmd["wait"] = True
+        return cmd
+
+    @staticmethod
+    def _joined(arb, now, rows) -> np.ndarray:
+        """Rows of the 17 waist and arm targets joined from `now` (rows at JOIN of the speed limits first)."""
+        Q = np.asarray(rows, float)
+        lim = JOIN * arb.speed[UPPER] * arb.dt
+        n = int(math.ceil(np.max(np.abs(Q[0] - now) / lim)))
+        if n > 0:
+            Q = np.vstack([now + (Q[0] - now) * np.arange(1, n + 1)[:, None] / n, Q])
+        return Q[:arb.max_rows]
+
+    def hold_legs(self, i):
+        """Robot i's legs held at their angles, its upper body where its targets are, until its next command."""
+        self.command(i, self.lower(i, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"}))
+
+    def release_legs(self, cmd) -> dict:
+        """The legs back to the walking policy once a plan of every group (lower's legs "hold") has run its rows."""
+        return {"type": "release", "group": "legs", "k0": cmd.get("k0", self.k) + len(cmd["q"])}
+
+    def walk_plan(self, i):
+        """Player i's walk_plan (walkplan.WalkPlan) or None."""
+        return self.plans[i]
+
+    def memory(self) -> list:
+        """The players' control for a state hash: each one's arbiter, walk_plan and waiting plan."""
+        return [[[round(float(x), 6) for x in self.arbs[i].memory()],
+                 None if self.plans[i] is None else self.plans[i].memory(),
+                 None if self.pending[i] is None else self.pending[i][0],
+                 self.waiting[i].memory(),
+                 None if self.route[i] is None else [None if x is None else [float(c) for c in x]
+                                                     for x in self.route[i][:2]] + [self.route[i][2]]]
+                for i in range(self.n)]
+
+    # ------------------------------------------------------------------ one control step
+    def begin_step(self):
+        """Before a control step's physics: the plans due now (one the arbiter takes no plan for yet, one plan per
+        20 ms, is tried again the next step, its rows of steps past skipped; another refusal is kept for the
+        observation), the walk_plans' walking and arm parts, then each arbiter's step."""
+        d = self.data
+        for i in range(self.n):
+            for cmd in self.waiting[i].due(self.k):     # the commands whose step has come
+                why = self.take(i, cmd)
+                if why is not None and cmd["type"] == "plan" and why.startswith("one plan per"):
+                    self.pending[i] = (cmd["k0"], cmd)
+                elif why is not None:
+                    self.refused[i] = (self.k, f"{cmd['type']} from step {cmd['k0']}: {why}")
+            if self.pending[i] is not None:
+                k0, cmd = self.pending[i]
+                self.pending[i] = None
+                why = self._plan_at(i, cmd, k0)
+                if why is not None and why.startswith("one plan per"):
+                    self.pending[i] = (k0, cmd)
+                elif why is not None:
+                    self.refused[i] = (self.k, f"plan from step {k0}: {why}")
+            if self.plans[i] is not None:
+                self._drive_walk(i)
+            self.arbs[i].begin_step(d)
+
+    def drive(self, sub: int):
+        """Physics step `sub` (1..substeps) of this control step: every robot's self-collision record of the last
+        physics step (its rig's and its implement's Monitor; the arbiter drives the motors without the rig's apply, which
+        would feed it) and every arbiter's motor torques."""
+        d = self.data
+        for arb, tool in zip(self.arbs, self.tool_col):
+            arb.rig.selfcol.update(d)
+            tool.update(d)
+            arb.apply(d, sub)
+
+    def self_collisions(self, i) -> dict:
+        """Robot i's self-collision record (bodies/selfcollision.py Monitor, recorded only): its body's pairs, its
+        implement's."""
+        return {"body": self.rigs[i].self_collisions(), "tool": self.tool_col[i].summary()}
+
+    def end_step(self):
+        self.k += 1
