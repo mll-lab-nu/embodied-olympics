@@ -213,15 +213,19 @@ class Scripted(BP.Reference):
             # mark; the last one is the outlet
             spots = []
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
-            if self.in_shot_zone() and len(rest) >= 2:
+            zone = self.in_shot_zone()
+            screen = None
+            if zone and len(rest) >= (1 if self.P.get("screen_prio") else 2):
                 # the shooting zone: the second robot screens the shot (on the bisector of the goal's angle, between
                 # the ball and the goal) instead of pressing
-                spots.append(self.screen_spot(float(self.P.get("screen_d", 0.9))))
+                screen = self.screen_spot(float(self.P.get("screen_d", 0.9)))
+                spots.append(screen)
             elif self.P.get("double_press") and len(rest) >= 2:  # L2's habit: always two on the ball
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35)))
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
-            n_mark = max(0, len(rest) - 1 - len(spots))
+            outlet = not (zone and self.P.get("zone_outlet", 1) == 0)  # in the shooting zone: everybody defends
+            n_mark = max(0, len(rest) - (1 if outlet else 0) - len(spots))
             if self.swarm():  # nobody to mark away from the ball
                 n_mark = 0
                 o1 = self.outlet()
@@ -237,12 +241,15 @@ class Scripted(BP.Reference):
                 mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
                 md = float(self.P.get("mark_d", 0.4))
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * md, r.p[1] + my * md)))
-            if len(rest) > len(spots):
+            if len(rest) > len(spots) and outlet:
                 spots.append(self.outlet())
             while len(spots) < len(rest):
                 spots.append((max(-3.3, b[0] - 2.0), 0.0))
             pos = BP.assign(rest, spots, v)
             for k, p in pos.items():
+                if screen is not None and p == screen and self.P.get("screen_prio"):
+                    jobs[k] = p  # the screen holds its place (a loose ball is the presser's)
+                    continue
                 jobs[k] = "intercept" if loose and mine[k][0] < theirs - 0.05 else p
         for k, job in jobs.items():
             if job == "intercept":
