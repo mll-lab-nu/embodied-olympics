@@ -248,7 +248,7 @@ def modes_section(d, t) -> str:
     if level != "low" or not isinstance(lo, dict):
         return ""
     dl, cs = lo["deliverable"], lo["cases"]
-    fn = Path(dl["path"]).stem
+    fn = "`, `".join(dl.get("functions") or [Path(dl["path"]).stem])
     tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
     opt = "; optional: " + "; ".join(f"`{x}`" for x in dl["optional"]) if dl.get("optional") else ""
     return f"""

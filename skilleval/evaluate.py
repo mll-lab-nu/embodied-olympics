@@ -78,7 +78,10 @@ class Harness:
         self.decl = tomllib.loads((self.sport_dir / "sport.toml").read_text())
         self.lo = self.decl["modes"]["low"]
         self.dl = self.lo["deliverable"]
-        self.fn = Path(self.dl["path"]).stem
+        self.fn = Path(self.dl["path"]).stem                     # the deliverable's module
+        from .declare import deliverable_functions
+        self.functions = deliverable_functions(self.dl)          # its skill functions (default: the module's name)
+        self.skill = self.functions[0]                           # a case without "skill" asks for this one
         self.hooks = load_hooks(self.sport_dir, self.lo["evaluator"])
         self.contracts = self.hooks.CONTRACTS
         self.spec = self.hooks.skill_spec()
@@ -105,8 +108,9 @@ class Harness:
         try:
             if not s.alive:
                 return f"the skill does not load: {(s.errors or ['?'])[-1][-400:]}"
-            if not s.has(self.fn):
-                return f"{self.fn}.py defines no function {self.fn}"
+            missing = [f for f in self.functions if not s.has(f)]
+            if missing:
+                return f"{self.fn}.py defines no function {', '.join(missing)}"
         finally:
             s.close()
         return None
@@ -121,7 +125,7 @@ class Harness:
                     log += skill.log
                     skill.close()
                 skill = self.new_skill()
-            c = self.contracts[case.get("skill", self.fn)]
+            c = self.contracts[case.get("skill", self.skill)]
             before = skill.counters()
             try:
                 m = dict(self.hooks.api_case(case, skill)) if skill.alive else {"measured": False, "skill_dead": 1}
@@ -146,10 +150,10 @@ class Harness:
         rows, log = self.run_cases(cases)
         by_skill = {}
         for name, c in self.contracts.items():
-            mine = [r for r, case in zip(rows, cases) if case.get("skill", self.fn) == name]
+            mine = [r for r, case in zip(rows, cases) if case.get("skill", self.skill) == name]
             if mine:
                 by_skill[name] = c.aggregate(mine)
-        summary = by_skill[self.fn] if list(by_skill) == [self.fn] else {"by_skill": by_skill}
+        summary = by_skill[self.skill] if list(by_skill) == [self.skill] else {"by_skill": by_skill}
         summary["set"] = which
         return summary, rows, cases
 
@@ -221,7 +225,7 @@ class Harness:
                     "detail": {"contract": want, "high": got},
                 }
             )
-        bad = [c["id"] for c in cases if self.contracts[c.get("skill", self.fn)].valid_request(c["request"])]
+        bad = [c["id"] for c in cases if self.contracts[c.get("skill", self.skill)].valid_request(c["request"])]
         out.append({"name": "every case's request is valid under the contract", "ok": not bad, "detail": bad[:5]})
         return out
 

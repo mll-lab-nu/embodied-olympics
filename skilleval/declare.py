@@ -12,7 +12,8 @@ the sport (standard library only): tools/check stage 1 and ci_checks/check-skill
     implementation = "plugin.py:AimLayer"   # our implementation (the low level's API-test reference row)
 
     [modes.low]                             # Agent as Robotics Engineer: the agent implements the same skill API
-    implements = ["aim"]                    # skills of [modes.high] the deliverable implements
+    implements = ["aim"]                    # skills of [modes.high] the deliverable implements (without [modes.high]:
+                                            # the sport's own skill names, e.g. a benchmark's tasks)
     machine = "..."                         # only without a library robot ([body] / [arm]): the declared machine
     toolkit = "seat/toolkit.toml"           # the manifest (skilleval/toolkit.py), shipped to the seat at toolkit_path
     toolkit_path = "/opt/ro/toolkit.toml"
@@ -25,6 +26,9 @@ the sport (standard library only): tools/check stage 1 and ci_checks/check-skill
     [modes.low.deliverable]                 # rule 10
     path = "/app/output/skill/aim.py"
     signature = "aim(x, y, *, state, spec) -> {...}"
+    functions = ["aim"]                     # optional: the functions of one deliverable that implements several
+                                            # skills (then the file's stem need not be a skill: every listed function is
+                                            # in implements, in the signature and in time_limits_s)
     optional = []                           # optional functions, e.g. ["step(*, state, spec) -> command or None"]
     allowed = "..."                         # what the skill may use
     time_limits_s = { load = 30, aim = 2 }
@@ -46,6 +50,12 @@ import cases as cases_mod  # noqa: E402
 import toolkit as toolkit_mod  # noqa: E402
 
 SKILL_DIR = "/app/output/skill/"
+
+
+def deliverable_functions(dl: dict) -> list[str]:
+    """The skill functions of the deliverable: [modes.low.deliverable] functions, else the file's stem (one skill)."""
+    fs = dl.get("functions")
+    return [str(f) for f in fs] if isinstance(fs, list) and fs else [Path(str(dl.get("path", ""))).stem]
 
 
 def declared(d: dict) -> bool:
@@ -180,21 +190,24 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
     fn = Path(path).stem
     sig = str(dl.get("signature", ""))
     tl = dl.get("time_limits_s") or {}
+    funcs = deliverable_functions(dl)
     ok = (
         path.startswith(SKILL_DIR)
         and path.endswith(".py")
-        and fn in impls
-        and sig.startswith(fn + "(")
+        and bool(funcs)
+        and all(f in impls for f in funcs)
+        and (sig.startswith(fn + "(") if not dl.get("functions") else
+             all(re.search(rf"(^|[^a-z0-9_]){re.escape(f)}\(", sig) for f in funcs))
         and re.search(r"\*\s*,\s*state\s*,\s*spec\s*\)", sig) is not None
         and isinstance(tl.get("load"), (int, float))
-        and isinstance(tl.get(fn), (int, float))
+        and all(isinstance(tl.get(f), (int, float)) for f in funcs)
         and dl.get("allowed")
     )
     row(
         "[modes.low.deliverable] path under /app/output/skill/, signature fn(..., *, state, spec), allowed, time "
         "limits (load and the call)",
         ok,
-        f"{path}: {sig}; {tl}",
+        f"{path} ({', '.join(funcs)}): {sig}; {tl}",
     )
     # ---------------------------------------------------------------- evaluator, references, thresholds
     ev = sport_dir / str(lo.get("evaluator", ""))
