@@ -70,7 +70,10 @@ matrix (JSON) the site uses.
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
      simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
      scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
-     perception for the opponent calibration (docs/screening/README.md, "Reference check").
+     perception for the opponent calibration (docs/screening/README.md, "Reference check"); for a realtime sport the
+     shared hook makes it two lines in `sports/<sport>/screen/reference.py` (`from reference_hook import hook`,
+     `match = hook(...)`; docs/screening/README.md, "The shared hook"). Without a truth variant the camera reference
+     stands in for the truth matches: a NOTE before the freeze, a FAIL once the sport is frozen.
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
