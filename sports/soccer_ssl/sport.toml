@@ -160,6 +160,9 @@ start_timeout_s = 1800
 ready_timeout_s = 600                 # every review (proposal §5.3: 300 s was too tight in the humanoid soccer)
 replay_timeout_s = 1800               # the fresh-process replay of a whole match (about 4-6 CPU minutes of world)
 video_timeout_s = 1800
+reaction_delay_steps = 2               # core 0.2.18: an act takes effect at max(next step, the seat's latest state + 2)
+                                      # = 20 ms, the median measured in the official service at x10 (review LATENCY,
+                                      # 10-13); every screening number of step 4 is at this D (screen/worldrun.py)
 
 [actions.cli]                         # `game move N X Y THETA`, `game kick N SPEED MODE ARMED_FOR`, `game dribble N RPM`,
                                       # `game substitute N off|on`; t, v_end and batch: `game act JSON`

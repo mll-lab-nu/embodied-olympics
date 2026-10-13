@@ -216,6 +216,22 @@ class StageReference(unittest.TestCase):
         self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
         self.assertNotIn("L3", out[0][2])
 
+    def test_stand_in_is_a_note_before_the_freeze_and_fails_once_frozen(self):   # user decision 2026-10-13
+        cam = lambda w, n: [{**r, "played": "camera"} for r in rows(w, n)]           # noqa: E731
+        res = {("truth", 1): cam(18, 20), ("truth", 2): cam(9, 20), ("camera", 1): rows(4, 5)}
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
+        out, _ = self.run_stage(decl, res)
+        self.assertTrue(out[0][1], out[0])
+        self.assertIn("NOTE: 40 of the truth matches played with perception 'camera'", out[0][2])
+        frozen = {**decl, "official": {"levels": [1, 2], "hidden_seeds": "seed_commitments.json"}}
+        out, _ = self.run_stage(frozen, res)
+        self.assertFalse(out[0][1], out[0])
+        self.assertIn("FAIL (frozen", out[0][2])
+        res[("truth", 1)], res[("truth", 2)] = rows(18, 20), rows(9, 20)            # a real truth variant: passes
+        out, _ = self.run_stage(frozen, res)
+        self.assertTrue(out[0][1], out[0])
+        self.assertNotIn("stand-in", out[0][2])
+
     def test_camera_crash_fails_end_to_end(self):
         decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
         res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("truth", 3): rows(0, 20),
@@ -247,6 +263,80 @@ class BodyRegistry(unittest.TestCase):
         self.assertIn("unitree_g1", reg)
         self.assertNotIn("franka_panda", reg)
 
+
+class TestReactionDelay(unittest.TestCase):
+    """The declared reaction delay (core 0.2.18): tools/check stage 1, tools/screen/play.py's D and the prompt."""
+
+    def checks(self, decl, hooks=None):
+        with tempfile.TemporaryDirectory() as tmp:
+            if hooks is not None:
+                (Path(tmp) / "screen").mkdir()
+                (Path(tmp) / "screen" / "hooks.py").write_text(hooks)
+            return [(ok, warn) for _, ok, _, warn in check.reaction_delay_checks(decl, Path(tmp))]
+
+    def test_contract(self):
+        rt, turn = {"sport": {"protocol": "realtime"}}, {"sport": {"protocol": "turn"}}
+        self.assertEqual(self.checks(rt), [(True, True)])                       # not declared: a warning
+        self.assertEqual(self.checks(turn), [])
+        self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": 2}}), [(True, False)])
+        self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": 0}}), [(True, False)])
+        for bad in (-1, 1.5, True, "2"):
+            self.assertEqual(self.checks({**rt, "timing": {"reaction_delay_steps": bad}}), [(False, False)], bad)
+        self.assertEqual(self.checks({**turn, "timing": {"reaction_delay_steps": 2}}), [(False, False)])
+        d2 = {**rt, "timing": {"reaction_delay_steps": 2}}
+        self.assertEqual(self.checks(d2, "DELAY = 2   # steps\n"), [(True, False), (True, False)])
+        self.assertEqual(self.checks(d2, "DELAY = 4\n"), [(True, False), (False, False)])
+        self.assertEqual(self.checks(d2, "FORMAT = 'match'\n"), [(True, False)])
+
+    def test_screen_delay(self):
+        import importlib.util
+        sys.path.insert(0, str(check.sportlib.REPO))
+        spec = importlib.util.spec_from_file_location("screen_play", check.sportlib.REPO / "tools/screen/play.py")
+        play = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(play)
+        d2 = {"timing": {"reaction_delay_steps": 2}}
+        self.assertEqual(play.screen_delay(d2, None, None)[0], 2)
+        self.assertEqual(play.screen_delay(d2, 2, None)[0], 2)
+        self.assertEqual(play.screen_delay(d2, None, 7), (7, "--delay"))        # an experiment
+        with self.assertRaises(SystemExit):
+            play.screen_delay(d2, 4, None)                                     # hooks DELAY disagrees
+        self.assertEqual(play.screen_delay({}, 5, None)[0], 5)                  # not declared: the hooks, as before
+        self.assertEqual(play.screen_delay({}, None, None)[0], 0)
+
+    def test_reference_hook_delay_follows_the_declaration(self):
+        """reference_hook.py's delay= reaches play.py as --sport-delay: the declared D wins, a different one stops."""
+        import importlib.util
+        import json as js
+        import types
+        sys.path.insert(0, str(check.sportlib.REPO / "tools" / "screen"))
+        import reference_hook as rh
+        seen = {}
+
+        def main(argv):
+            seen["argv"] = argv
+            Path(argv[argv.index("--out") + 1], "result.json").write_text(js.dumps({"finished": True}))
+        fake = types.SimpleNamespace(SRV=Path("/srv"), main=main, load_hooks=lambda p: types.SimpleNamespace())
+        with mock.patch.object(rh, "_play_module", return_value=fake):
+            rh.play_one("/h.py", "reference", "match", 2, 1, delay=5, action_level="high", srv="/srv")
+        a = seen["argv"]
+        self.assertEqual(a[a.index("--sport-delay") + 1], "5")
+        self.assertNotIn("--delay", a)
+        spec = importlib.util.spec_from_file_location("screen_play2", check.sportlib.REPO / "tools/screen/play.py")
+        play = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(play)
+        with self.assertRaises(SystemExit):
+            play.screen_delay({"timing": {"reaction_delay_steps": 2}}, 5, None)
+
+    def test_prompt(self):
+        self.assertEqual(check.generate.reaction_delay_text({}), "")
+        self.assertEqual(check.generate.reaction_delay_text({"timing": {"reaction_delay_steps": 0}}), "")
+        self.assertIn("no earlier than 2 control steps", check.generate.reaction_delay_text(
+            {"timing": {"reaction_delay_steps": 2}}))
+
+
+# the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
+from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 
 if __name__ == "__main__":
     unittest.main()

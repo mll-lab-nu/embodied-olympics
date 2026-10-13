@@ -55,7 +55,7 @@ matrix (JSON) the site uses.
    - `sport.toml`, the declarations (data, not code): `[sport]` (protocol `turn` or `realtime`, revision, physics
      engine, simulator image), `[rulebook]` + every `[[deviations]]` entry (id, rule-book article, text,
      `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
-     `[modes]` (`low` is required), `[timing]`, `[observation]` (the **whitelist** of `observe()` fields, the players'
+     `[modes]` (`low` is required), `[timing]` (a real-time sport: `reaction_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
      (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
      `[score]`, the continuous score (below, "Freeze a sport").
@@ -70,7 +70,10 @@ matrix (JSON) the site uses.
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
      simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
      scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
-     perception for the opponent calibration (docs/screening/README.md, "Reference check").
+     perception for the opponent calibration (docs/screening/README.md, "Reference check"); for a realtime sport the
+     shared hook makes it two lines in `sports/<sport>/screen/reference.py` (`from reference_hook import hook`,
+     `match = hook(...)`; docs/screening/README.md, "The shared hook"). Without a truth variant the camera reference
+     stands in for the truth matches: a NOTE before the freeze, a FAIL once the sport is frozen.
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
@@ -95,12 +98,32 @@ matrix (JSON) the site uses.
    reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
-   (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
+   (the fresh-process replay, default 600; stage 2's fresh-process replays take it too when it is above their 1800 s,
+   so a long match also needs a `stage_timeout_s` that holds two plays and the replay) and `video_timeout_s` (the
+   spectator video, default 300). A sport with the
    two modes also runs (6): the post-match evaluator on our implementation, the low level's reference skill and
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.
+
+### Declare the reaction delay (real-time sports, core 0.2.18)
+
+`sport.toml [timing] reaction_delay_steps = D` (an integer >= 0, in control steps, the same for every seat) is the
+sport's declared reaction delay. In a match an act takes effect, and is lowered by the action layer, at step
+**max(the next control-step boundary, s + D)**, where s is the step of the latest world state the service sent to the
+seat before the act arrived (the `now` of any reply: observe, act, wait, status, ready). A program that answers within
+D steps therefore always gets exactly D, whatever the machine's load; a slower one gets its own latency, as before.
+`/spec` shows `timing.reaction_delay_steps`, the act's reply `took_effect.seen_step` (s), and the generated prompt
+states the rule. A layer's `delay_steps` and the sport's own leads (e.g. a planned stroke's start) count from the effect
+step. The screening harness (`tools/screen/play.py`) plays with the same D (a hooks `DELAY` that differs is an error),
+and `core/local.py` too, so step ④ and the official matches agree by construction. Not declared: D = 0, an act takes
+effect at the next control-step boundary (the rule before 0.2.18; `tools/check` stage 1 warns).
+
+How to choose D: the median observe-to-effect latency a normally written program reaches at the sport's official
+slowdown (measure the reference program through the service), not the tail; D changes the game, so set it together
+with the calibration (step ④) and re-run step ④ when it changes (wheeled 5v5 at x10: D = 2, review LATENCY 2026-10-13;
+at D = 3 passing stopped paying). Remove `DELAY` from the screening hooks in the same PR.
 
 ### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
 

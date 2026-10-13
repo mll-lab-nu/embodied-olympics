@@ -4,7 +4,7 @@ You play wheeled robot soccer 5 v 5 (robocup ssl division b) against an opponent
 This task is generated from `sports/soccer_ssl/sport.toml` (task `soccer_ssl-duel-wallclock-program-standard`).
 
 ## Time
-The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
+The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews. Reaction delay: an action takes effect no earlier than 2 control steps after the step of the latest world state you were sent (`now.step` of any reply; `timing.reaction_delay_steps` in `game spec`), the same for every player; if your program needs longer, its own time counts instead. The act's reply says when it took effect (`took_effect.step`).
 
 Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts.
 The match is graded when your session ends: stay until it is over. **If you never send `game start`, your side loses the match** (unless no side started), also when the sessions end before the start window closes.

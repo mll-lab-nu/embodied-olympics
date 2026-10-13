@@ -32,7 +32,8 @@ class ServiceLatency:
     fixed (SSL_LAT_EFFECT=2) or drawn from a distribution (SSL_LAT_EFFECT=1:0.1,2:0.7,3:0.2; seeded by the match seed
     and the team: deterministic). SSL_LAT_TRUTH=frame: a truth variant sees the ball and the opponents as the cameras
     show them (VISION_DELAY_STEPS old) and its own robots now, like a perfect reader of the images; else the truth of
-    the observation step (the old harness). Without SSL_LAT_EFFECT: the old model (`delay` steps, observe every
+    the observation step (the old harness). Without SSL_LAT_EFFECT: the declared D (hooks.DELAY = sport.toml [timing]
+    reaction_delay_steps), wait 6, truth as the frame; SSL_LAT_OLD=1: the old model (`delay` steps, observe every
     `delay` steps)."""
 
     def __init__(self, effect, wait, truth_frame, seed, team):
@@ -87,7 +88,13 @@ class AgentSide:
         self.team = BP.make(spec["team"], team=team, seed=seed, **dict(spec.get("opts", {})))
         self.team.debug = bool(os.environ.get("SSL_DEBUG"))
         self.delay = max(1, int(spec.get("delay", hooks.DELAY)))
-        self.lat = ServiceLatency.from_env(seed, team)   # LATENCY: the measured service timing (None: the old model)
+        self.lat = ServiceLatency.from_env(seed, team)   # LATENCY: an explicit service timing from the environment
+        if self.lat is None and not os.environ.get("SSL_LAT_OLD"):
+            # the default (10-13): the sport's declared reaction delay D (sport.toml [timing] reaction_delay_steps =
+            # hooks.DELAY, core 0.2.18): an act takes effect D steps after its observation; the program observes again
+            # 6 steps after the effect (the reference's loop); a truth variant sees the ball and the opponents as the
+            # cameras show them. SSL_LAT_OLD=1: the harness before 10-13 (observe every DELAY steps, the truth now).
+            self.lat = ServiceLatency([(self.delay, 1.0)], [(6, 1.0)], True, seed, team)
         self.next_obs = 0
         self.tv_hist = {}
         self.color = team
