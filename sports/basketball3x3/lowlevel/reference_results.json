@@ -57,13 +57,13 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "determinism": {
    "calls": 305,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-5+core-0.2",
+  "revision": "basketball3x3-low-6+core-0.2",
   "skill_sha256": "f27460348e206f70e8e7fa97921419cfd3a2a980a525e20c8b4d10a37d7eb69f",
   "toolkit": {
    "id": "basketball3x3-g1-low",
@@ -74,14 +74,14 @@
   "api_test": {
    "azimuth_err_deg": {
     "max": 0.597,
-    "mean": 0.22921,
-    "median": 0.2,
-    "p90": 0.4399
+    "mean": 0.23563,
+    "median": 0.2055,
+    "p90": 0.44
    },
    "elevation_err_deg": {
     "max": 0.98,
-    "mean": 0.31,
-    "median": 0.3,
+    "mean": 0.31346,
+    "median": 0.31,
     "p90": 0.539
    },
    "fell_total": 0,
@@ -94,25 +94,25 @@
    "refused_total": 0,
    "release_height_m": {
     "max": 0.847,
-    "mean": 0.8295,
+    "mean": 0.82952,
     "median": 0.831,
     "p90": 0.845
    },
    "release_s": {
     "max": 1.482,
-    "mean": 1.39079,
+    "mean": 1.39002,
     "median": 1.4,
-    "p90": 1.46
+    "p90": 1.4575
    },
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "slipped_total": 0,
    "speed_err_mps": {
-    "max": 0.078,
-    "mean": 0.02225,
+    "max": 0.076,
+    "mean": 0.02271,
     "median": 0.018,
-    "p90": 0.0439
+    "p90": 0.0457
    },
    "success": 52,
    "success_rate": 1.0,
@@ -120,20 +120,20 @@
   },
   "competition_test": {
    "mean_finished": 1.0,
-   "mean_points": 12.0,
-   "mean_points_against": 7.0,
+   "mean_points": 5.0,
+   "mean_points_against": 12.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
    "n": 2,
-   "success": 2,
-   "success_rate": 1.0
+   "success": 0,
+   "success_rate": 0.0
   },
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-5+core-0.2",
+  "revision": "basketball3x3-low-6+core-0.2",
   "skill_sha256": null,
   "toolkit": {
    "id": "basketball3x3-g1-low",
@@ -144,14 +144,14 @@
   "api_test": {
    "azimuth_err_deg": {
     "max": 0.597,
-    "mean": 0.22921,
-    "median": 0.2,
-    "p90": 0.4399
+    "mean": 0.23563,
+    "median": 0.2055,
+    "p90": 0.44
    },
    "elevation_err_deg": {
     "max": 0.98,
-    "mean": 0.31,
-    "median": 0.3,
+    "mean": 0.31346,
+    "median": 0.31,
     "p90": 0.539
    },
    "fell_total": 0,
@@ -164,25 +164,25 @@
    "refused_total": 0,
    "release_height_m": {
     "max": 0.847,
-    "mean": 0.8295,
+    "mean": 0.82952,
     "median": 0.831,
     "p90": 0.845
    },
    "release_s": {
     "max": 1.482,
-    "mean": 1.39079,
+    "mean": 1.39002,
     "median": 1.4,
-    "p90": 1.46
+    "p90": 1.4575
    },
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "slipped_total": 0,
    "speed_err_mps": {
-    "max": 0.078,
-    "mean": 0.02225,
+    "max": 0.076,
+    "mean": 0.02271,
     "median": 0.018,
-    "p90": 0.0439
+    "p90": 0.0457
    },
    "success": 52,
    "success_rate": 1.0,
@@ -190,22 +190,22 @@
   },
   "competition_test": {
    "mean_finished": 1.0,
-   "mean_points": 12.0,
-   "mean_points_against": 7.0,
+   "mean_points": 5.0,
+   "mean_points_against": 12.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
    "n": 2,
-   "success": 2,
-   "success_rate": 1.0
+   "success": 0,
+   "success_rate": 0.0
   },
-  "date": "2026-10-12",
+  "date": "2026-10-13",
   "determinism": {
    "calls": 479,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-5+core-0.2",
-  "skill_sha256": "cce0d8a6e9ace0727a1837832b679756e335bb06c813e1fb5135f3ac2f03fa01",
+  "revision": "basketball3x3-low-6+core-0.2",
+  "skill_sha256": "ee047f4ff7d2d62d93160b262e97e0277fc23e42bde477325d26890110378f01",
   "toolkit": {
    "id": "basketball3x3-g1-low",
    "version": "1.0.3"

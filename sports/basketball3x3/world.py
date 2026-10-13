@@ -61,6 +61,8 @@ DRIBBLE_START_M = 0.15  # D19: walking with the ball is dribbling (the G1 has no
 DRIBBLE_STOP_S, DRIBBLE_STOP_M = 0.5, 0.05  # ... until for this long it has not walked and its pelvis has moved less
 # than this (a holder blocked while it walks dribbles on): the dribble has ended and it may not dribble again (FIBA's
 # double dribble) before the ball leaves its hands
+STEAL_FREE_S = 1.0  # D19: a ball taken by a steal cannot be stolen back for this long (screening step 4: pressing
+# teams otherwise traded a dribbled ball back and forth, up to 99 steals in a game)
 LOOSE_S = 10.0  # nobody holds the ball for 10 s: held ball
 LODGED_S = 2.0  # a ball resting above 1.0 m (on the ring or the board)
 DEAD_Z, DEAD_S = 0.40, 1.0  # a loose ball whose centre stays below DEAD_Z for DEAD_S is dead on the floor (D22: the
@@ -72,7 +74,8 @@ CHECK = dict(
     holder_r=(2.70, 3.00),  # the holder's spot: this far from the ring's centre (outside the arc, 2.53 m) ...
     holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
     holder_yaw=0.35,  # its facing: towards the ring +- this (rad)
-    guard_ahead=0.95,  # the holder's defender stands this far in front of it, towards the ring
+    guard_ahead=1.10,  # the holder's defender stands this far in front of it, towards the ring (screening step 4:
+    # pressing teams scored 4-7 % of the check-ball shots with it 0.95 m away, 54 % at 1.1 m, 70-80 % at 1.2 m or more)
     live_s=0.5,  # the ball is live this long after the placement: until then the holder's hand does not let it go,
     # it cannot be taken, and the game and shot clocks do not run (the defence sets, as at FIBA's check-ball exchange
     # with the defender; screening step 4: without it a shot at once went in 83 %, the defence only cost points; with
@@ -314,6 +317,7 @@ class World:
         self.possession, self.cleared = None, True
         self.shot_clock_k, self.shot_clock_on = 0, True
         self.live_k = 0  # the control step from which the check ball is live (CHECK live_s)
+        self.steal_free_k = 0  # the control step from which a stolen ball can be stolen again (STEAL_FREE_S)
         self.rim_touched = False
         self.hold_xy = None  # where the hold began, then where the dribble ended (D19)
         self.hold_state, self.hold_hist = None, []  # "held" (not dribbled yet), "dribbling", "ended"
@@ -586,7 +590,8 @@ class World:
         takes it (the nearest such hand); a dribbled ball (D19: out of the hand much of the time) is taken so by an
         opponent's hand, a steal."""
         steal = self.holder is not None
-        if (steal and (self.hold_state != "dribbling" or self.k < self.live_k)) or not self.hands.any():
+        if (steal and (self.hold_state != "dribbling" or self.k < max(self.live_k, self.steal_free_k))) \
+                or not self.hands.any():
             return
         m, d = self.m, self.d
         bp = d.qpos[self.bq : self.bq + 3]
@@ -620,6 +625,7 @@ class World:
             self.stats[victim]["turnovers"] += 1
             self.rel = None
             self._attach(name, h)  # a new possession: _new_possession counts the steal
+            self.steal_free_k = self.k + int(round(STEAL_FREE_S / CONTROL_DT))
             self.event("steal", robot=name, hand=("left", "right")[h], victim=victim)
             return
         low = float(bp[2]) < C.BALL_R + 0.03

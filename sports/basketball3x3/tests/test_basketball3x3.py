@@ -522,6 +522,33 @@ def test_exploit_check_ball_live():
     _run(m, 5)
     assert w.holder is None, w.holder
 
+
+def test_exploit_steal_back():
+    """E17: a ball taken by a steal cannot be stolen back for STEAL_FREE_S (1 s, D19); after that a dribbled ball is
+    taken again by an opponent's closed hand that reaches it."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    _run(m, LIVE + 1)
+    free = int(round(W.STEAL_FREE_S / W.CONTROL_DT))
+    reach, vrel = W.REACH_M, W.CATCH_VREL
+    try:  # every closed hand reaches the ball
+        W.REACH_M, W.CATCH_VREL = 10.0, 100.0
+        w.hold_state = "dribbling"
+        w.hands[w.idx["B1"]] = True
+        w._grip_catch()
+        assert w.holder is not None and w.holder[0] == "B" and w.steal_free_k == w.k + free, w.holder
+        thief = w.holder
+        w.hold_state = "dribbling"
+        w.hands[w.idx["A1"]] = True
+        w._grip_catch()
+        assert w.holder == thief, w.holder  # not stolen back within 1 s
+        w.k = w.steal_free_k
+        w._grip_catch()
+        assert w.holder is not None and w.holder[0] == "A", w.holder  # a dribbled ball once the second is over
+    finally:
+        W.REACH_M, W.CATCH_VREL = reach, vrel
+
+
 def _made_basket(w):
     """A ball from robot A1 about to go down through the ring (as a made shot of A arrives)."""
     import mujoco

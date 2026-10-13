@@ -7,7 +7,9 @@ in the repository seat/lib/), only with the toolkit (rule 4):
   2. the grid: for elevations, waist angles and speeds, the w whose swing reaches the speed at the elevation (the two
      neighbouring w, interpolated), the time t_e it does, and the azimuth there; a swing that slips or falls before
      t_e does not count;
-  3. writes the grid into builtin_players.py (GRID_B64, npz + base64) and copies that file beside throw.py.
+  3. writes the grid into builtin_players.py (GRID_B64, npz + base64) and copies that file beside throw.py;
+  1-3 twice: the swing 0.2 s after the robot is placed (GRID_B64: a check ball's throw) and after it stood 3 s
+  (GRID_SETTLED_B64: a settled G1 sits about 2 cm lower, the waist leaning forward; the same swing is 2-3 % slower).
 
     python3 calibrate.py [TOOLKIT_LIB]      (default: /opt/ro/lib, else ../../seat/lib)
 """
@@ -72,9 +74,9 @@ E_AXIS = [float(x) for x in np.arange(14.0, 66.1, 2.0)]
 S_AXIS = [round(float(x), 2) for x in np.arange(1.8, 7.61, 0.2)]
 
 
-def run(waist, w):
+def run(waist, w, settle=10):
     P = Practice()
-    P.step(10)
+    P.step(settle)
     sk = BP.ThrowSkill(forced=(waist, w))
     spec = {"robot": SPEC}
     st = P.state()
@@ -152,10 +154,16 @@ def _unused_at(runs, speed, e):
 
 
 def main():
+    for name, settle in (("GRID_B64", 10), ("GRID_SETTLED_B64", 150)):
+        write_grid(name, settle)
+    shutil.copy2(SPORT / "builtin_players.py", HERE / "builtin_players.py")
+
+
+def write_grid(name, settle):
     runs = []
     for waist in WAISTS:
         for w in WS:
-            r = run(waist, w)
+            r = run(waist, w, settle)
             runs.append(r)
             tr = r["trace"] or [(0, 0, 0, 0)]
             print(
@@ -187,16 +195,16 @@ def main():
     src = SPORT / "builtin_players.py"
     text = src.read_text()
     lines = text.split("\n")
-    i = next(k for k, ln in enumerate(lines) if ln.startswith("GRID_B64 = "))
-    j = next(k for k in range(i, len(lines)) if lines[k].rstrip().endswith("(grid)"))
+    tag = "(grid)" if name == "GRID_B64" else "(settled)"
+    i = next(k for k, ln in enumerate(lines) if ln.startswith(f"{name} = "))
+    j = next(k for k in range(i, len(lines)) if lines[k].rstrip().endswith(tag))
     new = (
-        ["GRID_B64 = ("]
+        [f"{name} = ("]
         + [f'    "{blob[k : k + 112]}"' for k in range(0, len(blob), 112)]
-        + [")  # npz + base64 JSON written by lowlevel/reference/calibrate.py (grid)"]
+        + [f")  # npz + base64 JSON written by lowlevel/reference/calibrate.py {tag}"]
     )
     src.write_text("\n".join(lines[:i] + new + lines[j + 1 :]))
-    shutil.copy2(src, HERE / "builtin_players.py")
-    print("grid:", len(blob), "bytes,", len(keep), "swings")
+    print(f"{name}:", len(blob), "bytes,", len(keep), "swings")
 
 
 if __name__ == "__main__":

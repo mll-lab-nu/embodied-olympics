@@ -47,15 +47,19 @@ the joint interface with the real limits and a public toolkit, and develops the 
   slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
   ring; the other team takes it there and must clear it beyond the arc; the scoring team may not take it inside the
   no-charge semicircle. Not taken within 4 s, or dead on the floor: the referee hands it to that team's robot nearest
-  the ring, where it stands. The start and every dead ball restart with a check ball at the top of the arc, live
-  0.5 s after the referee's placement (the defence sets; until then the holder's hand does not open, the ball cannot
-  be taken and the clocks stop). Robots that fall in the same step are judged together (a push on each team: a double
+  the ring, where it stands. The start and every dead ball restart with a check ball at the top of the arc, the
+  holder's defender 1.1 m in front of it, live 0.5 s after the referee's placement (the defence sets; until then the
+  holder's hand does not open, the ball cannot be taken and the clocks stop). Screening step 4: the G1's throw takes
+  about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the defender
+  0.95 m away pressing teams made 4-7 % of their check-ball shots, at 1.1 m 54 %, at 1.2 m or more 70-80 % (an
+  alternating shoot-out). Robots that fall in the same step are judged together (a push on each team: a double
   foul, the ball stays).
 * **Walking with the ball is dribbling** (D19; the G1 has no dribble): a holder that walks is dribbling until it has
   stood for 0.5 s; then it may not dribble again (1 m: travelling). While it dribbles, an opponent's closed hand that
-  reaches the ball takes it (a steal); a held ball is taken only by knocking it loose (more than 30 N). Measured (step
-  2 of the screening, upper-bound players with the true state): a walker that does not shield the ball lost it in 7 of
-  8 approaches; a slow reach at a standing holder's ball never knocked it loose, a swipe from in front always did.
+  reaches the ball takes it (a steal; the ball so taken cannot be stolen back for 1 s); a held ball is taken only by
+  knocking it loose (more than 30 N). Measured (step 2 of the screening, upper-bound players with the true state): a
+  walker that does not shield the ball lost it in 7 of 8 approaches; a slow reach at a standing holder's ball never
+  knocked it loose, a swipe from in front always did.
 * **A ball on the floor is dead** (D22): the G1 cannot take it (FALCON's lowest palm is about 0.29 m above the floor,
   the hand reaches 0.12 m; whole-body plans that bend lower fall), so a loose ball below 0.40 m for 1 s is a held
   ball, the defence's.
@@ -87,8 +91,9 @@ test (our reference team with the evaluated throw against our reference team), `
   with FALCON's waist; a wind-up plan that holds the legs (FALCON is out of the loop from here) and turns the waist by
   the last aim correction; the swing at shoulder speed w with the hand opening at the requested elevation; the legs
   back to FALCON 0.1 s after the release. Calibrated in the practice simulator (`calibrate.py`: 270 swings over 9
-  waist angles x 30 shoulder speeds), then refined per request by rehearsals in the practice simulator synced to the
-  robot's state (at most five). Random requests over the contract's ranges in the match world: 36/40 within the
+  waist angles x 30 shoulder speeds, twice: 0.2 s after the robot is placed, and after it stood 3 s; a settled G1
+  sits about 2 cm lower with the waist leaning forward, and the same swing leaves 2-3 % slower, 3° higher), then
+  refined per request by rehearsals in the practice simulator synced to the robot's state (at most five). Random requests over the contract's ranges in the match world: 36/40 within the
   tolerances (the 4 misses: requests the calibration does not reach, which the skill declines; no fall).
 * **Boundary** (`lowlevel/boundary/`): the arm slewed straight at its speed limits to point along the elevation, the
   hand opened when it gets there: no swing.
@@ -102,12 +107,15 @@ test (our reference team with the evaluated throw against our reference team), `
 Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray), one command per call, no
 messages between the seats (a team plan every robot knows, and the referee's events). The holder: not cleared and
 inside the arc, it dribbles out (walks, round a blocker) to 0.2 m beyond the arc; then stands still 0.8 s facing the
-ring (a check ball's placement counts as a settled stance; it throws once the ball is live) and shoots through our
+ring (a check ball's placement counts as a settled stance; it starts the throw when the ball is live within 1 s, the
+hand opens after) and shoots through our
 throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60° down, whose flight comes down into
-the ring at 30° or more; the calibration table is embedded, `GRID_B64`). After the other
+the ring at 30° or more; the two calibration tables are embedded: `GRID_B64` for a throw started within 0.5 s of a
+check ball's placement, `GRID_SETTLED_B64` for any other). After the other
 team scores, robot 1 goes under the ring with its hands where the ball falls out of the net, its mates beyond the arc.
-On defence: spots between the ring and the arc, arms forward and hands closed, a step to a held ball seen within
-0.9 m. A loose ball within 2.5 m: walk to it with both hands forward and closed. No passes.
+On defence it presses: every robot steps to the other team's held ball it sees at 0.5 m/s, arms forward and hands
+closed (the ball not seen: spots between the ring and the arc). A loose ball within 2.5 m: walk to it with both hands
+forward and closed. No passes.
 
 ## Known issues
 

@@ -28,7 +28,7 @@ capability sensitivity (weak, strong)
   A3 execution       a3_w, a3_s   the requested throw speed scattered N(0, 1 % / 2.5 %) per shot
   A4 time and delay  a4_w, a4_s   the hand's opening latency under-compensated: the open event 2 / 5 ms late
   B1 rules           b1_w, b1_s   travelling ignored / clearing ignored (shoots without clearing: no points)
-  B2 strategy        b2_w, b2_s   the defence does not step to the ball / no defence (stands where it is)
+  B2 strategy        b2_w, b2_s   no press (the defence keeps its spots, no chase) / no defence (stands still)
   B3 team play       b3_w, b3_s   no taker after the other team scores / no roles (every robot plays robot 1's spots)
 """
 from __future__ import annotations
@@ -129,7 +129,7 @@ class Weak(TruthRef):
         return self._rep(cmd)
 
     def chase(self, st, b, vmax=0.5):
-        if getattr(self, "_no_step", False):  # b2 weak: the defence keeps its spot (no step to the ball, no chase)
+        if getattr(self, "_no_step", False):  # b2 weak: the defence keeps its spot (no press, no chase)
             spot = BP.DEFENCE.get(self.me, BP.DEFENCE[1])
             p = st["pose"]
             face = math.atan2(b[1] - p["y"], b[0] - p["x"])
@@ -168,11 +168,12 @@ class ShootNow(TruthRef):
         st = now.get("robot")
         if st is None or st.get("fallen"):
             return None
+        t = float(now.get("t", 0.0))
+        self.placement(now, t)  # a check ball also when it does not hold the ball (the throw's table: FRESH_S)
         if not st.get("has_ball"):
             self.drive_done, self.track = False, []
         if st.get("has_ball") or self.mode == "throw":
             return super().act(view)
-        t = float(now.get("t", 0.0))
         self.perceive(view, st, t)
         if self.opt.get("reflex") and self.ball is not None:
             return self.chase(st, self.ball[0])
@@ -198,8 +199,8 @@ class ShootNow(TruthRef):
         if abs(BP.wrap(face - p["yaw"])) > math.radians(25):
             return {"type": "walk", "v": [0.0, 0.0, round(float(np.clip(1.5 * BP.wrap(face - p["yaw"]), -0.8, 0.8)),
                                                           2)]}
-        if self.still_t is None or t - self.still_t < BP.SETTLE_S or (ref.get("live_in_s") or 0.0) > 0.0:
-            return self.stand(st)  # the throw needs a settled stance and a live ball
+        if self.still_t is None or t - self.still_t < BP.SETTLE_S or (ref.get("live_in_s") or 0.0) > BP.EARLY_S:
+            return self.stand(st)  # the throw needs a settled stance; its hand opens once the ball is live
         req = BP.shot_request(st, self.spec, self.bal, prefer=float(self.rng.choice(BP.ARCS)))
         if req is None:
             return self.stand(st)
