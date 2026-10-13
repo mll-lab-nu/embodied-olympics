@@ -117,6 +117,7 @@ class PlayOne(unittest.TestCase):
         self.assertEqual(a[a.index("--every") + 1], "2")
         self.assertEqual(a[a.index("--opt") + 1], "x=1")
         self.assertNotIn("--delay", a)                                         # the hooks' DELAY (play.py)
+        self.assertNotIn("--sport-delay", a)
         self.assertEqual(res["winner"], "A")
 
     def test_action_level(self):
