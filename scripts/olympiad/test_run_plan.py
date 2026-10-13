@@ -14,7 +14,9 @@ A sport with a registered hidden official seed set (core 0.2.14) plans "hidden:I
 (I < the cell's count), the verifier accepting the cell's public commitment; planning needs no private set. The plan
 is checked twice: without the private sets on this host (RO_SEEDS_DIR = an empty directory: CI, collaborators; only
 resolving a "hidden:I" fails) and with a private set present (a synthetic one in a temporary RO_SEEDS_DIR): the plans
-must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment.
+must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment. Once
+frozen (core 0.2.19), the verifier of every planned task and level accepts its cell's commitment only: no public
+[official] seed and no commitment of another cell is official (frozen_only_hidden).
 Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`;
 a warm-up level (a format level outside [official] levels) is never planned (warmup_levels).
 
@@ -160,6 +162,31 @@ def with_private_set(sport, before, errors):
                 os.environ["RO_SEEDS_DIR"] = old_dir
 
 
+def frozen_only_hidden(sport, errors):
+    """Core 0.2.19: once a sport registered its hidden seed set, the task's own verifier marks as official only a
+    commitment of the match's cell: never a public [official] seed (the sport's legacy rule cannot make it official)
+    and never a commitment of another cell; the cell's own commitment is official (also checked by check_match)."""
+    hs = plan.hidden(sport)
+    off = plan.decl(sport).get("official") or {}
+    import seeds as seedtool                                        # tools/seeds.py (as plan.hidden_commitment)
+    cells = seedtool.registration(sport)["cells"]
+    for tid, lv, slow in sorted({(m["task"], m.get("level"), m["slowdown"])
+                                 for m in run_round.matches(1, sport, None, run_round.PLAYERS)}, key=str):
+        t = next(x for x in plan.tasks(sport) if x["id"] == tid)
+        where = f"{sport} {t['id']} level {lv} slowdown {slow}"
+        cell = plan.hidden_cell(t, lv)
+        if not plan.official(t, -1, lv, slow, commit=cells[cell][0]):
+            errors.append(f"{where}: a hidden seed of its cell {cell} is not official")
+        for s in off.get("seeds", []):
+            for first in ("A", "B"):
+                if plan.official(t, int(s), lv, slow, first=first):
+                    errors.append(f"{where}: public seed {s} (first {first}) is official although {sport} is frozen "
+                                  f"({sorted(hs['counts'])})")
+        for other in sorted(set(cells) - {cell}):
+            if plan.official(t, -1, lv, slow, commit=cells[other][0]):
+                errors.append(f"{where}: a hidden seed of cell {other} is official in cell {cell}")
+
+
 def warmup_levels(errors):
     """A warm-up level (a format level outside [official] levels, soccer L1) stays out of the official plan: plan.py
     levels_of, run_round.matches and tools/seeds.py cells skip it, with the same task, its other levels and seeds.
@@ -237,6 +264,7 @@ def main():
         before = plan_all()
         for sport in hidden_sports:
             with_private_set(sport, before, errors)
+            frozen_only_hidden(sport, errors)
     warmup_levels(errors)
     # built-in players need no account lane
     oracle = run_round.matches(1, "darts", None, ["oracle"])

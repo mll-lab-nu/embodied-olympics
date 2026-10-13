@@ -5,5 +5,5 @@ metering) and judgement (outcome, validity). It names no sport and no harness (c
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
 VERSION = "0.2.20"   # 0.2.20: the team channel is read with a read mark (seq, team_since, POST /team), never consumed
-# 0.2.18: a declared reaction delay (sport.toml [timing] reaction_delay_steps)
+# 0.2.19: once frozen (hidden seeds registered) only a registered hidden seed is official, over the sport's own rule; 0.2.18: a declared reaction delay
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}

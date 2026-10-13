@@ -92,7 +92,7 @@ def matches(r, sport, slowdown=None, players=None, race_players=None, action_lev
         return slow, (["--slowdown", f"{slow:g}"] if slow is not None else [])
 
     t = plan.task(sport, "single", action_level)
-    if t:
+    if t and not plan.preview(t):
         slow, sd = common(t)
         for level in t["levels"]:
             if levels and level not in levels:
@@ -106,7 +106,7 @@ def matches(r, sport, slowdown=None, players=None, race_players=None, action_lev
                                      "--seed", str(seed), "--tag", f"r{r}"]))
     for kind, script in (("duel", "run_duel.sh"), ("team", "run_team.sh")):
         t = plan.task(sport, kind, action_level)     # team: one agent per robot, two seats per model (soccer)
-        if not t:
+        if not t or plan.preview(t):             # a preview format of a frozen sport: not scheduled
             continue
         slow, sd = common(t)
         seed = plan.round_seed(t, r, None, slow)
@@ -117,7 +117,7 @@ def matches(r, sport, slowdown=None, players=None, race_players=None, action_lev
                                  "--seed", str(seed), "--first", "A", "--tag", f"r{r}"]))
     t = plan.task(sport, "race", action_level)       # one agent per car, in seat order
     rp = list(race_players or players)
-    if t and len(rp) == len(t["seats"]):
+    if t and len(rp) == len(t["seats"]) and not plan.preview(t):
         slow, sd = common(t)
         seed = plan.round_seed(t, r, None, slow)
         out.append(dict(sport=sport, kind="race", task=t["id"], players=rp, seed=seed, slowdown=slow,
