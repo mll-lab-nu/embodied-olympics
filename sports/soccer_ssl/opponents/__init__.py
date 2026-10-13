@@ -148,6 +148,8 @@ class Scripted(BP.Reference):
                 b = v.ball
                 spots = [BP.clamp_play((b[0] + 1.5, 1.6)), BP.clamp_play((b[0] + 1.5, -1.6)),
                          BP.clamp_play((b[0] - 1.5, -b[1] * 0.5))]
+                if self.in_shot_zone():  # in possession near the own goal: the safety stays on the shot's line
+                    spots[2] = self.screen_spot(max(1.2, float(self.P.get("screen_d", 0.9))))
             for k, p in BP.assign(rest, spots[: max(len(rest), 1)], v).items():
                 self.move(k, p, math.atan2(v.ball[1] - p[1], v.ball[0] - p[0]))
                 self.dribble(k, 3000)
@@ -211,7 +213,11 @@ class Scripted(BP.Reference):
             # mark; the last one is the outlet
             spots = []
             ux, uy = BP.unit(-BP.HALF_L - b[0], -b[1])
-            if self.P.get("double_press") and len(rest) >= 2:  # L2's habit: always two on the ball
+            if self.in_shot_zone() and len(rest) >= 2:
+                # the shooting zone: the second robot screens the shot (on the bisector of the goal's angle, between
+                # the ball and the goal) instead of pressing
+                spots.append(self.screen_spot(float(self.P.get("screen_d", 0.9))))
+            elif self.P.get("double_press") and len(rest) >= 2:  # L2's habit: always two on the ball
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35)))
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
@@ -245,6 +251,57 @@ class Scripted(BP.Reference):
                 self.move(k, job, math.atan2(b[1] - job[1], b[0] - job[0]))
                 self.dribble(k, 3000)
         self.keeper()
+
+    # ------------------------------------------------------------------------------------------------ shot defence
+    def in_shot_zone(self):
+        """the ball within `screen_r` m of the own goal (0 = no shot screen)."""
+        r = float(self.P.get("screen_r", 0.0))
+        return r > 0 and BP.dist(self.v.ball, BP.OWN_GOAL) < r
+
+    def bisector(self, b):
+        """the unit direction from the ball that halves the angle the goal mouth subtends (posts at +-GOAL_HALF_W)."""
+        gx = -BP.HALF_L
+        u1 = BP.unit(gx - b[0], -BP.GOAL_HALF_W - b[1])
+        u2 = BP.unit(gx - b[0], BP.GOAL_HALF_W - b[1])
+        return BP.unit(u1[0] + u2[0], u1[1] + u2[1])
+
+    def screen_spot(self, d):
+        """a robot `d` m from the ball on the bisector of the goal's angle: its body covers the middle of every shot
+        from there (at 2-4 m it covers the corners a shooter aims for), kept out of the own defense area."""
+        b = self.v.ball
+        ux, uy = self.bisector(b)
+        dg = BP.dist(b, BP.OWN_GOAL)
+        d = min(d, max(0.35, dg - 1.3))
+        return BP.push_out_of_own_da((b[0] + ux * d, b[1] + uy * d))
+
+    def keeper_spot(self, b):
+        if self.P.get("keeper") != "angle":
+            return super().keeper_spot(b)
+        # angle keeping: on the bisector of the angle the goal mouth subtends from the ball (both posts equally far
+        # off its body), stepping out as the ball comes closer to cut the angle, inside the own defense area
+        gx = -BP.HALF_L
+        ux, uy = self.bisector(b)
+        if abs(ux) < 1e-6:
+            return super().keeper_spot(b)
+        t0 = (gx - b[0]) / ux                       # where the bisector meets the goal line
+        y0 = b[1] + uy * t0
+        d = BP.dist(b, (gx, 0.0))
+        rad = min(float(self.P.get("keeper_out", 0.5)), max(0.15, 0.15 + (d - 1.2) * 0.2))
+        rad = min(rad, max(0.1, t0 - 0.35))          # never closer than 0.35 m to the ball
+        x, y = gx - ux * rad, y0 - uy * rad
+        x = max(gx + 0.1, min(gx + BP.DA_DEPTH - 0.12, x))
+        y = max(-BP.GOAL_HALF_W + 0.05, min(BP.GOAL_HALF_W - 0.05, y))
+        return x, y
+
+    def decide(self, n, dd):
+        pl = self._decide(n, dd)
+        sd = float(self.P.get("safe_depth", 0.0))
+        if sd > 0 and pl is not None and pl.get("kind") == "pass" and self.v.ball[0] < -BP.HALF_L + sd \
+                and pl.get("margin", 1.0) < float(self.P.get("safe_margin", 0.15)):
+            # a safe build-up near the own goal: no pass whose lane is not clearly open; the ball goes up the field
+            tgt, sp = self.push_target(self.v.ball)
+            pl = dict(num=n, kind="push", target=tgt, speed=max(sp, 4.0), mode="flat", t=self.v.t)
+        return pl
 
     def outlet(self):
         """the robot left forward while defending: on the far side, ahead of the ball, where a quick pass after
@@ -290,7 +347,7 @@ class Scripted(BP.Reference):
         b = self.v.ball
         return sum(1 for k, o in self.v.opp.items() if o.on and k != BP.KEEPER and BP.dist(o.p, b) < 1.5) >= 3
 
-    def decide(self, n, dd):
+    def _decide(self, n, dd):
         """the reference's decision, plus the counter-attack habit: right after winning the ball with two or more
         opponents around it, the ball goes to the outlet (the robot left forward) if its lane is anywhere near open."""
         v = self.v

@@ -793,15 +793,20 @@ class TeamBase:
                 return
             self.collect(n, aim=(0.0, 0.0))
             return
-        # position: on the line ball -> goal centre, 0.15-0.45 m out, inside the area
+        x, y = self.keeper_spot(b)
+        self.move(n, (x, y), math.atan2(b[1] - y, b[0] - x), da=False, avoid=False, vmax=V_MAX)
+        self.dribble(n, 0)
+
+    def keeper_spot(self, b):
+        """where the keeper waits: on the line ball -> goal centre, 0.15-0.45 m out, inside the area."""
+        gx = -HALF_L
         d = dist(b, (gx, 0.0))
         ax, ay = unit(b[0] - gx, b[1])
         rad = 0.15 + min(0.3, max(0.0, (d - 1.5) * 0.1))
         x, y = gx + ax * rad, ay * rad * 1.0
         x = max(gx + 0.1, x)
         y = max(-GOAL_HALF_W + 0.05, min(GOAL_HALF_W - 0.05, y + (b[1] * 0.1)))
-        self.move(n, (x, y), math.atan2(b[1] - y, b[0] - x), da=False, avoid=False, vmax=V_MAX)
-        self.dribble(n, 0)
+        return x, y
 
     # ------------------------------------------------------------------------------------------------ referee states
     def field_ids(self):
