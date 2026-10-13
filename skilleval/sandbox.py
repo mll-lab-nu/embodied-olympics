@@ -4,14 +4,14 @@ mode rule 10 ("does not depend on the match process's state").
     with SkillProcess("/app/output/skill", "aim", context={"spec": spec}, timeouts={"aim": 2}) as skill:
         cmd = skill.call("aim", 4.8, 0.2, state={})          # raises SkillError (error / timeout / dead)
 
-What the child gets: `python3 -I` (no PYTHONPATH, no user site, no script directory on its path: it can import the
-standard library, the image's packages and its own directory only), a scrubbed environment (PATH, HOME=/tmp, LANG,
-one thread for the numeric libraries; nothing else, so no credentials), its own directory as the working directory,
-resource limits (address space, CPU seconds, open files, file size) and, when the parent runs as root (the evaluation
-container, tools/skill_eval.py), the unprivileged user `nobody` with no supplementary groups: it cannot read the
-simulator, the evaluator or the hidden requests (those are readable by root only there). The parent owns the clock:
-a call that does not answer within its limit is a time-out, the process is ended and the skill gives nothing more in
-this run. Every answer is logged (`log`) for the determinism probe.
+What the child gets: `python3 -I -B` (no PYTHONPATH, no user site, no script directory on its path, no bytecode
+written: it can import the standard library, the image's packages and its own directory only), a scrubbed environment
+(PATH, HOME=/tmp, LANG, one thread for the numeric libraries; nothing else, so no credentials), its own directory as
+the working directory, resource limits (address space, CPU seconds, open files, file size) and, when the parent runs as
+root (the evaluation container, tools/skill_eval.py), the unprivileged user `nobody` with no supplementary groups: it
+cannot read the simulator, the evaluator or the hidden requests (those are readable by root only there). The parent
+owns the clock: a call that does not answer within its limit is a time-out, the process is ended and the skill gives
+nothing more in this run. Every answer is logged (`log`) for the determinism probe.
 
 InProcessSkill gives an in-process implementation (the platform's own skill, the reference rows) the same interface.
 """
@@ -95,7 +95,7 @@ class SkillProcess:
         base.setdefault("PATH", "/usr/local/bin:/usr/bin:/bin")
         base.update(env or {})
         self.p = subprocess.Popen(
-            [python or sys.executable, "-I", "-c", HOST_SRC, self.dir, module],
+            [python or sys.executable, "-I", "-B", "-c", HOST_SRC, self.dir, module],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
