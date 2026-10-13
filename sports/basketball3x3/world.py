@@ -73,6 +73,10 @@ CHECK = dict(
     holder_angle=0.6,  # ... within this angle (rad) of the top of the arc, both drawn by the seed
     holder_yaw=0.35,  # its facing: towards the ring +- this (rad)
     guard_ahead=0.95,  # the holder's defender stands this far in front of it, towards the ring
+    live_s=0.5,  # the ball is live this long after the placement: until then the holder's hand does not let it go,
+    # it cannot be taken, and the game and shot clocks do not run (the defence sets, as at FIBA's check-ball exchange
+    # with the defender; screening step 4: without it a shot at once went in 83 %, the defence only cost points; with
+    # 1 s or more the defence smothered every check-ball shot, 9 points a game or fewer)
     mates=((1.20, 2.40), (1.20, -2.40)),  # the wings, outside the arc
     guards=((1.10, 1.00), (1.10, -1.00)),
     jitter=0.10,
@@ -309,6 +313,7 @@ class World:
         self.last_throw, self.last_touch = None, None
         self.possession, self.cleared = None, True
         self.shot_clock_k, self.shot_clock_on = 0, True
+        self.live_k = 0  # the control step from which the check ball is live (CHECK live_s)
         self.rim_touched = False
         self.hold_xy = None  # where the hold began, then where the dribble ended (D19)
         self.hold_state, self.hold_hist = None, []  # "held" (not dribbled yet), "dribbling", "ended"
@@ -369,7 +374,7 @@ class World:
         """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5): `team`'s robot 1 holds the ball on
         a seeded spot just outside the arc (2.7-3.0 m from the ring, within 0.6 rad of the top, facing the ring +- 0.35
         rad), its mates on the wings outside the arc; the defence in front (its robot 1 0.95 m in front of the
-        holder); positions jittered by the seed."""
+        holder); positions jittered by the seed. The ball is live CHECK live_s after the placement."""
         rng = self.stream(f"check{len(self.stops)}")
         j = CHECK["jitter"]
         o, dfn = self.team_robots[team], self.team_robots[OTHER[team]]
@@ -385,6 +390,7 @@ class World:
             self.place(r, x, y, face)
         self.release_all()
         self.hand_ball(o[0])
+        self.live_k = self.k + int(round(CHECK["live_s"] / CONTROL_DT))
         self.possession, self.cleared = team, True
         self.shot_clock_k, self.shot_clock_on, self.rim_touched = 0, True, False
         self.last_throw, self.last_touch = None, o[0]
@@ -580,7 +586,7 @@ class World:
         takes it (the nearest such hand); a dribbled ball (D19: out of the hand much of the time) is taken so by an
         opponent's hand, a steal."""
         steal = self.holder is not None
-        if (steal and self.hold_state != "dribbling") or not self.hands.any():
+        if (steal and (self.hold_state != "dribbling" or self.k < self.live_k)) or not self.hands.any():
             return
         m, d = self.m, self.d
         bp = d.qpos[self.bq : self.bq + 3]
@@ -760,6 +766,7 @@ class World:
                 self._grip_catch()
                 if (
                     self.holder is not None
+                    and self.k >= self.live_k
                     and (self.k - self.grip_k) * CONTROL_DT >= GRIP_SETTLE_S
                     and self.grip_force() > GRIP_SLIP_N
                 ):
@@ -773,7 +780,8 @@ class World:
         for i in range(nr):
             self.stats[self.robots[i]]["distance_m"] += float(np.hypot(*(self.xy(i) - xy0[i])))
         self.k += 1
-        self.period_k += 1
+        if self.k > self.live_k:  # the game clock runs while the ball is live
+            self.period_k += 1
         if not (self.stopped or self.done):
             self._after_step(touched)
         self.snap()
@@ -784,6 +792,8 @@ class World:
             ev = self.grip_events[name]
             while ev and ev[0][0] <= n:
                 _, h, closed = ev.pop(0)
+                if not closed and self.k < self.live_k and name == self.holder and h == self.ball_hand:
+                    continue  # the check ball is not live yet: the hand holding it stays closed
                 if self.fallen[name] is None:
                     self._set_hand(i, h, closed)
 
@@ -864,12 +874,12 @@ class World:
         self.event("possession", team=o, robot=None, cleared=False, why="basket")
 
     def _after_step(self, touched):
-        # falls and get-ups (every mode)
+        # falls and get-ups (every mode); the falls of one step are judged together (_pushing)
+        fell = []
         for i, name in enumerate(self.robots):
             if self.fallen[name] is None and (self.height(i) < FALL_Z or i in self.floor_hits):
                 self._fall(i)
-                if self.stopped:
-                    return
+                fell.append(i)
             elif self.fallen[name] is not None and (self.k - self.fallen[name]) * CONTROL_DT >= GETUP_S:
                 x, y = self.xy(i)
                 self.place(
@@ -880,6 +890,10 @@ class World:
                 )
                 mujoco.mj_forward(self.m, self.d)
                 self.event("get_up", robot=name)
+        if fell and self.game:
+            self._pushing(fell)
+            if self.stopped:
+                return
         if self.holder is None and self.excl and self.k >= self.excl[1]:
             self._set_ball_contacts(None)
             self.excl = None
@@ -963,7 +977,7 @@ class World:
                 )
         else:
             self.lodged_k = 0
-        if self.shot_clock_on and self.possession is not None:
+        if self.shot_clock_on and self.possession is not None and self.k > self.live_k:
             self.shot_clock_k += 1
             if self.shot_clock() <= 0:
                 return self._stop("violation", restart=OTHER[self.possession], why="shot_clock")
@@ -1007,24 +1021,35 @@ class World:
             self.release(name, "fall")
         self.arbs[i].limp(self.d)
         self.event("fall", robot=name)
-        if not self.game:
+
+    def _pushing(self, fell):
+        """The robots that fell in this step, judged together (no robot goes first): a robot was pushed when an
+        opponent in contact within the window moved towards it faster (by PUSH_MIN_V); per team the hardest push is
+        its foul. One team fouled: the ball to the fouled team; both: a double foul, the ball stays with the team in
+        possession."""
+        fouls = {}  # the fouling team -> (speed, pusher, fallen robot)
+        for i in fell:
+            name = self.robots[i]
+            foes = {b for k, a, b in self.contacts if a == name and b[0] != name[0]}
+            foes |= {a for k, a, b in self.contacts if b == name and a[0] != name[0]}
+            for f in sorted(foes):
+                j = self.idx[f]
+                dvec = self.xy(i) - self.xy(j)
+                nn = dvec / max(np.linalg.norm(dvec), 1e-6)
+                vf = float(self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
+                vv = float(-self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
+                if vf - vv > PUSH_MIN_V and (f[0] not in fouls or vf - vv > fouls[f[0]][0]):
+                    fouls[f[0]] = (vf - vv, f, name)
+        if not fouls:
             return
-        # pushing: an opponent in contact within the window that moved towards the fallen robot faster
-        foes = {b for k, a, b in self.contacts if a == name and b[0] != name[0]}
-        foes |= {a for k, a, b in self.contacts if b == name and a[0] != name[0]}
-        best = None
-        for f in sorted(foes):
-            j = self.idx[f]
-            dvec = self.xy(i) - self.xy(j)
-            nn = dvec / max(np.linalg.norm(dvec), 1e-6)
-            vf = float(self.d.qvel[self.rigs[j].fvadr : self.rigs[j].fvadr + 2] @ nn)
-            vv = float(-self.d.qvel[self.rigs[i].fvadr : self.rigs[i].fvadr + 2] @ nn)
-            if vf - vv > PUSH_MIN_V and (best is None or vf - vv > best[0]):
-                best = (vf - vv, f)
-        if best:
-            f = best[1]
+        for _, f, _ in fouls.values():
             self.stats[f]["fouls"] += 1
-            self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name)
+        if len(fouls) == 2:
+            keep = self.possession or self.first
+            self._stop("foul", restart=keep, why="double_foul", robots=sorted(f for _, f, _ in fouls.values()))
+            return
+        _, f, name = next(iter(fouls.values()))
+        self._stop("foul", restart=name[0], why="pushing", robot=f, fouled=name)
 
     def _out_of_bounds(self, why):
         last = self.last_touch
@@ -1146,6 +1171,7 @@ class World:
             clock_s=round(self.clock(), 2),
             game_s=self.game_s if self.period == "regulation" else OT_MAX_S,
             shot_clock_s=round(self.shot_clock(), 2),
+            live_in_s=round(max(0, self.live_k - self.k) * CONTROL_DT, 2),
             possession=None if self.possession is None else ("us" if self.possession == team else "them"),
             cleared=self.cleared if self.possession == team else None,
             win_score=self.win_score,

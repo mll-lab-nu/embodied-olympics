@@ -47,7 +47,10 @@ the joint interface with the real limits and a public toolkit, and develops the 
   slowed in a cone under it; without it a made basket flew on past the baseline at 2.8 m/s) drops the ball under the
   ring; the other team takes it there and must clear it beyond the arc; the scoring team may not take it inside the
   no-charge semicircle. Not taken within 4 s, or dead on the floor: the referee hands it to that team's robot nearest
-  the ring, where it stands. The start and every dead ball restart with a check ball at the top of the arc.
+  the ring, where it stands. The start and every dead ball restart with a check ball at the top of the arc, live
+  0.5 s after the referee's placement (the defence sets; until then the holder's hand does not open, the ball cannot
+  be taken and the clocks stop). Robots that fall in the same step are judged together (a push on each team: a double
+  foul, the ball stays).
 * **Walking with the ball is dribbling** (D19; the G1 has no dribble): a holder that walks is dribbling until it has
   stood for 0.5 s; then it may not dribble again (1 m: travelling). While it dribbles, an opponent's closed hand that
   reaches the ball takes it (a steal); a held ball is taken only by knocking it loose (more than 30 N). Measured (step
@@ -99,8 +102,9 @@ test (our reference team with the evaluated throw against our reference team), `
 Camera-only (an orange threshold in the head image, the ball placed along the pixel's ray), one command per call, no
 messages between the seats (a team plan every robot knows, and the referee's events). The holder: not cleared and
 inside the arc, it dribbles out (walks, round a blocker) to 0.2 m beyond the arc; then stands still 0.8 s facing the
-ring and shoots through our throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60° down,
-whose flight comes down into the ring at 30° or more; the calibration table is embedded, `GRID_B64`). After the other
+ring (a check ball's placement counts as a settled stance; it throws once the ball is live) and shoots through our
+throw (an arc of 52-60° drawn per shot from its seed, else the steepest from 60° down, whose flight comes down into
+the ring at 30° or more; the calibration table is embedded, `GRID_B64`). After the other
 team scores, robot 1 goes under the ring with its hands where the ball falls out of the net, its mates beyond the arc.
 On defence: spots between the ring and the arc, arms forward and hands closed, a step to a held ball seen within
 0.9 m. A loose ball within 2.5 m: walk to it with both hands forward and closed. No passes.

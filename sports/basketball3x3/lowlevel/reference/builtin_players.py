@@ -1466,9 +1466,10 @@ class Reference:
             self.mode = None
             return None
         t = float(now.get("t", now.get("t_sim", 0.0)))
-        if now.get("stoppages") != self.unit:
+        if now.get("stoppages") != self.unit:  # a check ball: the referee placed every robot standing, FALCON fresh
             self.unit = now.get("stoppages")
             self.ball, self.mode, self.arms, self.hands, self.last = None, None, None, None, None
+            self.still_t = t - SETTLE_S  # a settled stance, whatever the robot did before the stoppage
         self.perceive(view, st, t)
         moving = any(abs(x) > 0.01 for x in st["walk"]["command"]) or st["owners"].get("legs") != "walk"
         self.still_t = None if moving else (self.still_t if self.still_t is not None else t)
@@ -1596,6 +1597,8 @@ class Reference:
             return self.stand(st)
         if max(abs(x) for x in st["velocity"]["angular_body"]) > 0.6:
             return None
+        if (ref.get("live_in_s") or 0.0) > 0.0:  # a check ball not live yet: the hand would not let it go (D5)
+            return self.stand(st)
         req = shot_request(st, self.spec, self.bal, prefer=float(self.rng.choice(ARCS)))
         if req is None:  # out of reach from here: the shot clock decides
             return self.stand(st)

@@ -24,6 +24,7 @@ if str(HERE) not in sys.path:
 import world as W  # noqa: E402
 
 DECL = tomllib.loads((HERE / "sport.toml").read_text())
+LIVE = int(round(W.CHECK["live_s"] / W.CONTROL_DT))  # the world steps until a check ball is live (D5)
 F = DECL["formats"]["team"]
 TEAM = MatchConfig(
     sport="basketball3x3",
@@ -248,7 +249,7 @@ def test_exploit_travelling_and_clearing():
     for state, taken in (("held", False), ("dribbling", True)):  # a closed opponent palm at the ball
         m3 = SPORT.build(TEAM)
         w3 = m3.w
-        _run(m3, 5)
+        _run(m3, LIVE + 5)
         w3.hold_state = state
         j = w3.idx["B2"]
         w3.hands[j] = True
@@ -272,10 +273,11 @@ def test_exploit_travelling_and_clearing():
 
 def test_exploit_stalling_and_loose_balls():
     m = SPORT.build(TEAM)
-    _run(m, int(W.SHOT_CLOCK_S / W.CONTROL_DT) + 5)
+    _run(m, LIVE + int(W.SHOT_CLOCK_S / W.CONTROL_DT) + 5)
     assert m.w.stopped and m.w.stopped["why"] == "shot_clock" and m.w.score == {"A": 0, "B": 0}
     m2 = SPORT.build(TEAM)
     w2 = m2.w
+    _run(m2, LIVE)
     w2.command("A1", {"type": "grip", "right": "open"})  # the ball dropped and left lying
     _run(m2, int(W.LOOSE_S / W.CONTROL_DT) + 10)
     assert w2.stopped and w2.stopped["kind"] in ("held_ball", "out_of_bounds"), w2.stopped
@@ -313,7 +315,7 @@ def test_exploit_no_draw():
         w.period, w.period_k = "overtime", int(W.OT_MAX_S / W.CONTROL_DT) - 2
         w.ot_start = dict(w.score)
         w.shot_clock_on = False
-        _run(m, 5)
+        _run(m, LIVE + 5)
         assert w.done and w.end_reason == "coin_toss" and w.winner in ("A", "B")
         winners.add(w.winner)
     assert winners == {"A", "B"}
@@ -457,6 +459,68 @@ def test_exploit_robots_are_solid():
     sc = w.rigs[w.idx["A2"]].self_collisions()
     assert sc["events"] > 0 and sc["max_depth_m"] < 0.01, sc
 
+
+
+def test_exploit_falls_judged_together():
+    """E15: the robots that fall in the same step are judged together, whatever the robots' order (A1..B3): a push on
+    each team is a double foul (the ball stays with the team in possession), a push on one team is that team's foul."""
+    def judge(pushes, order):
+        m = SPORT.build(TEAM)
+        w = m.w
+        w.place("A2", 0.0, 2.0, 0.0)
+        w.place("B3", -0.5, 2.0, 0.0)
+        w.place("B2", 0.0, -2.0, 0.0)
+        w.place("A3", -0.5, -2.0, 0.0)
+        w.d.qvel[:] = 0.0
+        w.contacts = [(w.k, "A2", "B3"), (w.k, "B2", "A3")]
+        for f in pushes:  # the pusher walks into its victim (+x) at 0.5 m/s
+            w.d.qvel[w.rigs[w.idx[f]].fvadr] = 0.5
+        w._pushing([w.idx[r] for r in order])
+        return w.stopped, w.possession, {r: w.stats[r]["fouls"] for r in ("A3", "B3")}
+
+    for order in (("A2", "B2"), ("B2", "A2")):
+        st, poss, fouls = judge(("B3", "A3"), order)
+        assert st and st["why"] == "double_foul" and st["restart"] == poss, st
+        assert fouls == {"A3": 1, "B3": 1}, fouls
+        st, _, fouls = judge(("A3",), order)
+        assert st and st["why"] == "pushing" and st["robot"] == "A3" and st["restart"] == "B", st
+        assert fouls == {"A3": 1, "B3": 0}, fouls
+        st, _, _ = judge((), order)
+        assert st is None, st
+
+
+def test_exploit_check_ball_live():
+    """E16: a check ball is live CHECK live_s (0.5 s) after the placement: before that the holder's hand does not let it
+    go, the ball cannot be taken, and the game and shot clocks do not run; then an opening releases it."""
+    m = SPORT.build(TEAM)
+    w = m.w
+    assert LIVE > 5 and w.holder == "A1" and w.live_k == w.k + LIVE, (w.holder, w.live_k)
+    assert w.referee("A")["live_in_s"] == W.CHECK["live_s"]
+    w.command("A1", {"type": "grip", "right": "open"})
+    _run(m, 5)
+    assert w.holder == "A1" and w.hands[w.idx["A1"], 1], w.holder  # the opening was ignored
+    assert w.clock() == 0.0 and w.shot_clock() == W.SHOT_CLOCK_S, (w.clock(), w.shot_clock())
+    reach, vrel = W.REACH_M, W.CATCH_VREL
+    try:  # an opponent's closed hand anywhere near a dribbled ball would take it, once the ball is live
+        W.REACH_M, W.CATCH_VREL = 10.0, 100.0
+        w.hold_state = "dribbling"
+        w.hands[w.idx["B1"]] = True
+        w._grip_catch()
+        assert w.holder == "A1", w.holder
+        k = w.k
+        w.k = w.live_k
+        w._grip_catch()
+        assert w.holder is not None and w.holder[0] == "B", w.holder
+        w.k = k
+    finally:
+        W.REACH_M, W.CATCH_VREL = reach, vrel
+    m = SPORT.build(TEAM)
+    w = m.w
+    _run(m, LIVE + 5)
+    assert w.clock() > 0.0 and w.shot_clock() < W.SHOT_CLOCK_S and w.referee("A")["live_in_s"] == 0.0
+    w.command("A1", {"type": "grip", "right": "open"})
+    _run(m, 5)
+    assert w.holder is None, w.holder
 
 def _made_basket(w):
     """A ball from robot A1 about to go down through the ring (as a made shot of A arrives)."""

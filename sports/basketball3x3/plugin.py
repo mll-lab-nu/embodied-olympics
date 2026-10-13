@@ -490,6 +490,7 @@ class Basketball3x3:
                 "game_s": w.game_s,
                 "win_score": w.win_score,
                 "shot_clock_s": W.SHOT_CLOCK_S,
+                "check_ball_live_s": W.CHECK["live_s"],
                 "overtime": {"target_points": W.OT_TARGET, "max_s": W.OT_MAX_S},
                 "first_possession": "us" if m.first == team else "them",
                 "opponent": "another team of players",
