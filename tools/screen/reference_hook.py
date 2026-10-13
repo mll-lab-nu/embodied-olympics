@@ -30,7 +30,10 @@ What a sport chooses (everything else is the step-4 loop):
                 hooks' summary() (won, report) and play.py's scores (seat A's side against the others, when numbers)
   delay, every, action_level, opts, max_steps
                 play.py's options (defaults: the hooks' DELAY / ACTION_LEVEL; else delay 0, every 5, the high action
-                level when the sport has one, else its first)
+                level when the sport has one, else its first). The effect delay follows play.py's rule (core 0.2.18):
+                a sport that declares sport.toml [timing] reaction_delay_steps plays with it, and a `delay` that
+                differs is an error (play.py --sport-delay, like the hooks' DELAY); `delay` only counts for a sport
+                that declares none
 
 Levels and seeds come from sport.toml ([formats.<f>] / [official] levels, [reference] seeds / camera_seeds): tools/check
 calls the hook once per (perception, level, seed).
@@ -137,7 +140,7 @@ def play_one(hooks_path: str, variant: str, format: str, level, seed: int, *, de
             "--action-level", action_level]
     if level is not None:
         argv += ["--level", str(int(level))]
-    for flag, v in (("--delay", delay), ("--every", every), ("--max-steps", max_steps)):
+    for flag, v in (("--sport-delay", delay), ("--every", every), ("--max-steps", max_steps)):
         if v is not None:
             argv += [flag, str(int(v))]
     for k, v in (opts or {}).items():
