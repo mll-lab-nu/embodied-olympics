@@ -59,7 +59,7 @@ def make_server(service, seats, hosts, port=8000):
                 pass
 
         def dispatch(self, post):
-            path, _, self.qs = self.path.partition("?")          # a GET may carry ?team_since=N (core 0.2.19)
+            path, _, self.qs = self.path.partition("?")          # a GET may carry ?team_since=N (core 0.2.20)
             bits = path.strip("/").split("/")
             if len(bits) != 2 or bits[0] not in seats or not seat_allowed(bits[0], self.client_address[0], hosts):
                 return self.send(403, {"error": "seat not authorized"})

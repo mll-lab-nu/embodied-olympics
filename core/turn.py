@@ -49,7 +49,7 @@ class TurnService(Service):
         out = {ep: self.guarded(ep, fn) for ep, fn in fns.items()}
         if post:
             out["say"] = self.say
-        out["team"] = self.team                    # read-only, never consumes (core 0.2.19)
+        out["team"] = self.team                    # read-only, never consumes (core 0.2.20)
         return out
 
     @property

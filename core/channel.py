@@ -9,11 +9,11 @@ side, a core service so that no sport writes it. Declared in sport.toml:
     recent_max = 20          # optional: at most this many messages in that window
 
 A message is stamped with the sender's game time (step k) and a sequence number `seq` (1, 2, ... per side, core
-0.2.19) and shown to the other seats of the SAME side only, from that step on; the other side never sees it. Every
+0.2.20) and shown to the other seats of the SAME side only, from that step on; the other side never sees it. Every
 message is a row of the episode (`team`, information only: it does not change the world, so the replay does not need
 it).
 
-Reading never consumes (core 0.2.19; up to 0.2.18 every message was handed out once per seat, so an agent's own
+Reading never consumes (core 0.2.20; before 0.2.20 every message was handed out once per seat, so an agent's own
 `status` call or monitor script took messages away from its program): `observe` and `status` show the teammates'
 messages with seq > `team_since` when the request gives that read mark, else the RECENT ones (the last `recent_s` game
 seconds, at most `recent_max` messages: a bounded default that repeats across calls), always with `team_seq`, the

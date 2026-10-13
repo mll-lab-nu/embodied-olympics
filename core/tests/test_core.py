@@ -122,7 +122,7 @@ def test_seats_sides_entities_and_team_channel():
     assert [m["text"] for m in a2["team_messages"]] == ["press high"] and a2["team_messages"][0]["from"] == "A1"
     assert a2["team_messages"][0]["seq"] == 1 and a2["team_seq"] == 1
     assert b1["team_messages"] == [] and b1["team_seq"] == 0       # never shown to the other side
-    # core 0.2.19: reading never consumes: a second client of the same seat (the agent's own status, a monitor)
+    # core 0.2.20: reading never consumes: a second client of the same seat (the agent's own status, a monitor)
     # sees the same message; a read mark gives only newer ones; the sender never gets its own message back
     again = get["status"]("A2", {})[1]
     assert [m["text"] for m in again["team_messages"]] == ["press high"]
@@ -1625,7 +1625,7 @@ def test_testkit_replay_timeout_from_sport_toml():
 
 
 def test_team_channel_reads_after_a_seq_never_consume():
-    """core 0.2.19: every message has a per-side seq; reads with a read mark return each message after it once per
+    """core 0.2.20: every message has a per-side seq; reads with a read mark return each message after it once per
     read mark, any number of clients; without a read mark the recent window (recent_s game seconds, at most recent_max);
     POST /team pages through the log; the limits of say are unchanged."""
     from core.channel import TeamChannel
@@ -1661,7 +1661,7 @@ def test_team_channel_reads_after_a_seq_never_consume():
 
 
 def test_team_channel_turn_protocol_and_http_since():
-    """core 0.2.19: the turn protocol reads the channel the same way (status / wait / observe with team_since, POST
+    """core 0.2.20: the turn protocol reads the channel the same way (status / wait / observe with team_since, POST
     /team), and an HTTP GET carries the read mark as ?team_since=N (anything but a small integer is a 400)."""
     from core.http import make_server
     sides = {"A1": "A", "A2": "A", "B1": "B", "B2": "B"}
