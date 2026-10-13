@@ -1,6 +1,14 @@
 """Contract ① (docs/framework_zh.md §4.1), the envelope: the seat-facing HTTP layer shared by both protocols: /<SEAT>/<endpoint>, the caller's address must be that seat's
 container (SEAT_HOSTS=A=seat_a,B=seat_b; without it only localhost), at most 4 open requests and 20 per second per
-seat, JSON bodies up to 64 KiB. A service maps endpoints to methods returning (status, body)."""
+seat, JSON bodies up to 64 KiB. A service maps endpoints to methods returning (status, body).
+
+The budget (core 0.2.16) belongs to the authenticated seat: the seat a request names in its path, once the caller's
+address is allowed to be that seat. A request for a seat its address may not be is refused (403) before it spends
+anything, so a seat never spends another seat's budget. Before a request is read, an address may hold the budget of
+every seat it may be (4 open connections and 20 per second per such seat); an address that may be no seat is refused.
+Cores <= 0.2.15 charged a connection to the first seat its address may be: without SEAT_HOSTS every local seat shared
+the first seat's budget (a team format's local seats got 429s). Every refusal for the budget is a bare 429 (no body),
+which never reached the match: core/client.py retries it."""
 from __future__ import annotations
 
 import json
@@ -12,6 +20,8 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from .sport import Refused, check_body
+
+SLOTS, RATE = 4, 20                       # per seat: open requests, requests per second
 
 
 def seat_allowed(seat, addr, hosts):
@@ -52,6 +62,27 @@ def make_server(service, seats, hosts, port=8000):
             if len(bits) != 2 or bits[0] not in seats or not seat_allowed(bits[0], self.client_address[0], hosts):
                 return self.send(403, {"error": "seat not authorized"})
             seat, ep = bits
+            if not self.server.admit(seat):     # the authenticated seat's own budget, never another seat's
+                return self.too_many()
+            try:
+                self.handle_seat(seat, ep, post)
+            finally:
+                self.server.release(seat)
+
+        def too_many(self):
+            try:                                # read a small body first: closing on unread data may reset the reply
+                n = int(self.headers.get("Content-Length", "0"))
+                if 0 < n <= 65536:
+                    self.rfile.read(n)
+            except (ValueError, OSError):
+                pass
+            self.send_response(429)
+            self.send_header("Content-Length", "0")
+            self.send_header("Connection", "close")
+            self.end_headers()
+            self.close_connection = True
+
+        def handle_seat(self, seat, ep, post):
             try:                                # the request itself: any problem is the caller's (400), never a failure
                 body = {}
                 if post:
@@ -96,15 +127,40 @@ def make_server(service, seats, hosts, port=8000):
 
         def __init__(self, *a, **kw):
             super().__init__(*a, **kw)
-            self.slots = {s: threading.BoundedSemaphore(4) for s in seats}
+            self.lock = threading.Lock()
+            self.slots = {s: threading.BoundedSemaphore(SLOTS) for s in seats}
             self.arrivals = {s: [] for s in seats}
+            self.open = {}                      # address -> connections not yet closed
+            self.recent = {}                    # address -> connection times in the last second
 
-        def process_request(self, request, addr):
-            seat = next((s for s in seats if seat_allowed(s, addr[0], hosts)), None)
-            if seat is not None:
+        def admit(self, seat):
+            """A request of the authenticated seat: its own open requests and rate (in a handler thread)."""
+            with self.lock:
                 now = time.monotonic()
                 self.arrivals[seat] = [t for t in self.arrivals[seat] if now - t < 1]
-            if seat is None or len(self.arrivals[seat]) >= 20 or not self.slots[seat].acquire(False):
+                if len(self.arrivals[seat]) >= RATE or not self.slots[seat].acquire(False):
+                    return False
+                self.arrivals[seat].append(now)
+                return True
+
+        def release(self, seat):
+            self.slots[seat].release()
+
+        def process_request(self, request, addr):
+            # before the request is read: the address may hold the budget of every seat it may be, no more
+            n = sum(1 for s in seats if seat_allowed(s, addr[0], hosts))
+            with self.lock:
+                now = time.monotonic()
+                recent = [t for t in self.recent.get(addr[0], ()) if now - t < 1]
+                ok = n > 0 and len(recent) < RATE * n and self.open.get(addr[0], 0) < SLOTS * n
+                if ok:
+                    self.recent[addr[0]] = recent + [now]
+                    self.open[addr[0]] = self.open.get(addr[0], 0) + 1
+                elif recent:
+                    self.recent[addr[0]] = recent
+                else:
+                    self.recent.pop(addr[0], None)
+            if not ok:
                 try:
                     request.settimeout(.1)
                     request.sendall(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
@@ -112,17 +168,24 @@ def make_server(service, seats, hosts, port=8000):
                     pass
                 self.shutdown_request(request)
                 return
-            self.arrivals[seat].append(time.monotonic())
             try:
-                super().process_request(request, (addr[0], addr[1], seat))
+                super().process_request(request, addr)
             except Exception:
-                self.slots[seat].release()
+                self.closed(addr[0])
                 raise
+
+        def closed(self, host):
+            with self.lock:
+                left = self.open.get(host, 0) - 1
+                if left > 0:
+                    self.open[host] = left
+                else:
+                    self.open.pop(host, None)
 
         def process_request_thread(self, request, addr):
             try:
-                super().process_request_thread(request, addr[:2])
+                super().process_request_thread(request, addr)
             finally:
-                self.slots[addr[2]].release()
+                self.closed(addr[0])
 
     return Bounded(("0.0.0.0", port), Handler)

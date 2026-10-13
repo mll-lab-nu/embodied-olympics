@@ -1,7 +1,8 @@
 """FALCON's walking policy for the G1 (optional; body.toml [walk.falcon]): a whole-body-trained walking and balance
 policy that a sport may choose instead of Unitree's legs-only policy (body.py WalkPolicy, the default):
 
-    rig = B.rig(model, prefix, hand="paddle", walker="falcon")
+    rig = B.rig(model, prefix, hand="paddle", walker="falcon")        # the arm actor's wrist residual on (below)
+    rig = B.rig(model, prefix, hand="paddle", walker="falcon_legs")   # FALCON drives the legs only (below)
 
 Source: LeCAR-Lab/FALCON (MIT, Copyright (c) 2025 Yuanhang Zhang; policy/LICENSE.falcon), the released policy
 sim2real/models/falcon/g1_29dof.onnx; Y. Zhang et al., "FALCON: Learning Force-Adaptive Humanoid Loco-Manipulation",
@@ -26,6 +27,18 @@ sport's (the rig's u, the arbiter's plans or holds): FALCON gets the arm targets
 not used, and of its arm actor's output (a residual that FALCON adds to the arm targets) only the wrists' part is
 kept, clipped to wrist_residual_max_rad (without it that output runs away within seconds and the standing robot slides
 off; measured on this model).
+
+walker="falcon_legs" (Falcon(decl, arm_actor=False)): the arm actor's output is not applied at all and its part of the
+last action in the observation is 0 (as if the arms tracked their targets perfectly), no wrist residual: the arms
+are wholly the sport's (the rig's servo, the arbiter's plans and holds). This is how basketball's low level (PR #58,
+sports/basketball3x3/falcon.py) and the fencing study (docs/screening/fencing) use FALCON. Without the residual but
+with the unapplied arm output fed back the standing robot shuffles away (2.5 m in 5 s, PR #58); with it zeroed it
+stands and walks (conformance 3b: 10 s at rest with the paddle 7.3 cm, "falcon" 1.4 cm; on guard with an epee 0.08 m
+and 2 deg, "falcon" 0.03 m and 10 deg; footwork at the joystick cap 0.77 m/s forward, 0.86 back, no fall in 34
+footwork and disturbance runs), and the arms follow their plans undisturbed: on the same 7 reachable targets a re-planned arm
+thrust comes within 0.4-0.8 cm (median), 1.0-2.2 cm with "falcon", though "falcon" is closer at the planned end
+time (4.4 against 5.7-6.6 cm; fencing F0, docs/screening/fencing.md). Its waist output is not used either way (the
+waist is the sport's).
 
 As in its training: a walking speed |(vx, vy)| below 0.2 m/s is 0; here a yaw rate below 0.2 rad/s with no speed is 0
 too, then the robot stands (stepping flag 0). Its yaw-rate input was a heading controller there, 0.5 (heading target -
@@ -73,8 +86,9 @@ class Falcon:
 
     WRISTS = [4, 5, 6, 11, 12, 13]  # of the 14 arm joints (left, right): the wrists' roll, pitch, yaw
 
-    def __init__(self, decl):
+    def __init__(self, decl, arm_actor=True):
         F = decl["walk"]["falcon"]
+        self.arm_actor = bool(arm_actor)  # False: walker "falcon_legs" (no residual, its arm output fed back as 0)
         z = np.load(HERE / F["weights"])
         self.lower, self.upper = (
             [(z[f"{a}_w{k}"].astype(float), z[f"{a}_b{k}"].astype(float)) for k in range(4)] for a in ("lower", "upper")
@@ -149,11 +163,15 @@ class Falcon:
         f, self.heading = self.frame(quat, gyro, q, dq, cmd, arms, waist_yaw)
         self.history = np.r_[self.history[N_FRAME:], f]
         self.action = self.forward(self.history)
+        if not self.arm_actor:                # falcon_legs: the arm actor's output is never applied, so it is not fed back
+            self.action[N_LOWER:] = 0.0
         self.targets = self.default_all[:N_LOWER] + self.scale * self.action[:N_LOWER]
         return self.targets
 
     def wrist_offsets(self):
-        """The arm actor's residual on the six wrist joints (rad), clipped: added to their targets."""
+        """The arm actor's residual on the six wrist joints (rad), clipped: added to their targets (0 for falcon_legs)."""
+        if not self.arm_actor:
+            return np.zeros(len(self.WRISTS))
         return np.clip(self.scale * self.action[N_LOWER:][self.WRISTS], -self.wrist_max, self.wrist_max)
 
     def wrist_torque(self, kp):
