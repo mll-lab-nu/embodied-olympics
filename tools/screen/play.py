@@ -5,7 +5,7 @@ match) or another variant (format duel), with an effect delay.
 Runs inside the sport's image with the assembled simulator directory (tools/sportlib.assemble_sim) at /srv and the
 hooks at /screen (tools/screen/batch.py starts it):
 
-    python3 /tools/play.py --hooks /screen/hooks.py --variant V [--opp-variant W] --level L --seed S --delay D \
+    python3 /tools/play.py --hooks /screen/hooks.py --variant V [--opp-variant W] --level L --seed S [--delay D] \
         --out DIR
 
 The loop is core/local.py's real-time loop with one change, the latency model: an action takes effect D control steps
@@ -13,6 +13,14 @@ after the observation it answers, and it is lowered by the action layer at the s
 service lowers an action at the control-step boundary where it takes effect); one action per seat in flight, a seat
 observes every D steps while it has nothing in flight (the validity pilot's loop). D = 0 is core/local.py's loop (an
 action takes effect at once, observed every `--every` steps).
+
+D is the sport's declared reaction delay, sport.toml [timing] reaction_delay_steps (core 0.2.18), the rule the live
+service plays by (core/realtime.py: an act takes effect at max(the next control-step boundary, the step of the seat's
+latest world state + D)), so screening and the official matches agree. A sport that declares it may not set a
+different hooks `DELAY` (the run stops). A sport that declares none keeps the hooks' `DELAY` (default 0) until it
+adopts the declaration. `--sport-delay` is the sport's own screening delay given by its caller (the shared [reference]
+hook, reference_hook.py `delay=`): it stands for the hooks' `DELAY` under the same rule. `--delay` overrides all of
+them for an experiment (e.g. a latency sensitivity); result.json records `delay` and `delay_source`.
 
 Writes DIR/result.json: the configuration, scores, winner, the sport's final fields, the hooks' summary(), wall time.
 """
@@ -50,6 +58,23 @@ def _jd(o):
     return str(o)
 
 
+def screen_delay(decl: dict, hooks_delay, override) -> tuple[int, str]:
+    """The effect delay D of a screening match and where it came from: --delay (an experiment), else the sport's
+    declared reaction delay (sport.toml [timing] reaction_delay_steps; a different hooks DELAY is an error), else the
+    hooks' DELAY (a sport that declares none, default 0)."""
+    from core import spec as spec_mod
+    declared = "reaction_delay_steps" in (decl.get("timing") or {})
+    d = spec_mod.reaction_delay(decl)
+    if declared and hooks_delay is not None and int(hooks_delay) != d:
+        raise SystemExit(f"hooks DELAY = {hooks_delay} differs from the declared reaction delay D = {d} "
+                         "(sport.toml [timing] reaction_delay_steps): remove DELAY from the hooks")
+    if override is not None:
+        return int(override), "--delay"
+    if declared:
+        return d, "sport.toml [timing] reaction_delay_steps"
+    return int(hooks_delay or 0), "hooks DELAY (no declared reaction delay)"
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--hooks", required=True)
@@ -59,7 +84,9 @@ def main(argv=None):
     ap.add_argument("--level", type=int, default=None)
     ap.add_argument("--seed", type=int, required=True)
     ap.add_argument("--first", default=None, help="format duel: the first mover / server")
-    ap.add_argument("--delay", type=int, default=None)
+    ap.add_argument("--delay", type=int, default=None, help="an experiment's effect delay (default: the declared D)")
+    ap.add_argument("--sport-delay", type=int, default=None,
+                    help="the sport's screening delay from its caller (the [reference] hook): as the hooks' DELAY")
     ap.add_argument("--every", type=int, default=5, help="observation period (steps) of a seat with nothing in flight")
     ap.add_argument("--action-level", default=None)
     ap.add_argument("--max-steps", type=int, default=200000)
@@ -84,7 +111,9 @@ def main(argv=None):
     H = load_hooks(a.hooks)
     fmt = a.format or getattr(H, "FORMAT", "match")
     level = a.level
-    delay = getattr(H, "DELAY", 0) if a.delay is None else a.delay
+    decl = spec_mod.load(plugin)
+    delay, delay_source = screen_delay(decl, getattr(H, "DELAY", None) if a.sport_delay is None else a.sport_delay,
+                                       a.delay)
     alevel = a.action_level or getattr(H, "ACTION_LEVEL", "high")
     seats = ("A",) if fmt == "match" else ("A", "B")
     kw = dict(sport=sport.name, format=fmt, seats=seats, seed=a.seed, action_level=alevel)
@@ -95,7 +124,6 @@ def main(argv=None):
     cfg = MatchConfig(**kw)
     if hasattr(H, "prepare"):                     # process-wide settings of a variant (before the world is built)
         H.prepare(a.variant, opts)
-    decl = spec_mod.load(plugin)
     m = sport.build(cfg)
     if hasattr(H, "patch_match"):                 # an opponent change of a variant (e.g. a planted weakness)
         H.patch_match(m, a.variant, opts)
@@ -164,7 +192,8 @@ def main(argv=None):
     oc = decide(m, None, None, cfg.side_list(), cfg.side_of)
     ff = m.final_fields()
     res = {"sport": sport.name, "revision": sport.revision, "variant": a.variant, "opp_variant": variants.get("B"),
-           "format": fmt, "level": level, "seed": a.seed, "first": a.first, "delay": delay, "action_level": alevel,
+           "format": fmt, "level": level, "seed": a.seed, "first": a.first, "delay": delay,
+           "delay_source": delay_source, "action_level": alevel,
            "opts": opts, "finished": finished, "k": int(m.k), "wall_s": round(time.time() - t0, 1),
            "scores": m.scores(), "winner": oc.winner, "decided_by": oc.decided_by, "refused": refused,
            "rejected": rejected, "acts": n_act, "final_fields": ff}

@@ -20,7 +20,11 @@ python3 tools/screen/gates.py SPORT --data DIR --out DIR/gates.md --json DIR/gat
   with more seeds or variants.
 - `play.py` is `core/local.py`'s real-time loop plus a latency model: an action takes effect `D` control steps after
   the observation it answers and is lowered by the action layer at that step (as the live service does), one action
-  per seat in flight. `D` comes from the hooks (`DELAY`) or `--delay`.
+  per seat in flight. `D` is the sport's declared reaction delay (`sport.toml [timing] reaction_delay_steps`, core
+  0.2.18), the rule of the live service, so screening and the official matches agree; a hooks `DELAY` that differs is
+  an error. A sport that declares none keeps the hooks' `DELAY` (default 0) until it adopts the declaration. The
+  `[reference]` hook's `delay=` reaches play.py as `--sport-delay` and follows the same rule as the hooks' `DELAY`.
+  `--delay` overrides it for an experiment; `result.json` records `delay` and `delay_source`.
 - `gates.py` reads the results and the hooks' lists (without importing the hooks) and prints the four gates:
 
 | gate | rule (defaults) |
@@ -37,7 +41,7 @@ with the simulator directory at `/srv` (the sport's own modules importable, e.g.
 
 | name | kind | what |
 |---|---|---|
-| `FORMAT`, `ACTION_LEVEL`, `DELAY`, `LEVELS` | constants | the format the gates play (`match`: one seat against the scripted opponent), the action level, the effect delay in control steps, the official opponent levels |
+| `FORMAT`, `ACTION_LEVEL`, `DELAY`, `LEVELS` | constants | the format the gates play (`match`: one seat against the scripted opponent), the action level, the effect delay in control steps (only for a sport that declares no `[timing] reaction_delay_steps`; deprecated), the official opponent levels |
 | `REFERENCE` | constant | the reference player's variant name |
 | `REPLICAS` | list | variants that change nothing that matters (the noise floor of a chaotic simulation) |
 | `BASELINES` | list | the simple baselines (fixed, random, reflex-only, middle-only, ... as the sport allows) |
@@ -53,3 +57,13 @@ Statistics: wins with Wilson 95 % intervals; paired differences of the point sha
 bootstrap interval. Matches of a realistic simulator are chaotic (a 0.1 mm change makes a match diverge within a few
 strokes): the replicas measure that noise, and ten seeds per level detect only large effects (about 0.1 of point
 share); use more seeds for a closer call.
+
+## The shared `[reference] match` hook: `reference_hook.py`
+
+`tools/check` stage 5's reference check (docs/screening/README.md, "The shared hook") plays its matches with
+`play.py` through `reference_hook.hook(...)`, so the calibration uses this loop. A sport's `screen/reference.py` is two
+lines (`from reference_hook import hook`; `match = hook("hooks.py", camera=..., truth=...)`, or `hook()` for the
+sport's `[players] reference_class` alone); `summary()` may also return `scores` ([ours, theirs]) and `report`
+({name: [count, of]}), which the hook passes to stage 5. Without a truth variant the camera variant plays the truth
+matches and the hook says so: stage 5 prints a NOTE, and FAILS once the sport is frozen (`[official.hidden_seeds]`).
+Tests: `python3 tools/screen/test_reference_hook.py` (also run by `tools/test_check.py`, which CI runs).
