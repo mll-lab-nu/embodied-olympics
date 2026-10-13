@@ -165,6 +165,13 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
    `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash ci_checks/check-hidden-seeds.sh`. From now on only the
    hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
 
+**Frozen = registered hidden seeds.** A sport is frozen (official) exactly when its `sport.toml` has
+`[official.hidden_seeds]` and `sports/<sport>/seed_commitments.json` verifies against it (core/seeds.py: the
+commitments hash to the registered `sha256`, one commitment per seed in each cell's count). A release's official part
+takes only frozen sports; every other published sport is in screening. `python3 tools/frozen.py` lists every sport
+with its status, `publish`, frozen yes/no, revision and registered cells (`--json` for release tooling, `--names` for
+the frozen ones); a registration that does not verify is reported as not frozen and the tool exits 1.
+
 ## 如何给一项运动加两档（Add the two modes to a sport）
 
 *English summary: the two modes are defined in docs/framework_zh.md §6.3 and the robot and mode rules of §9. High
