@@ -153,7 +153,15 @@ class Harness:
             mine = [r for r, case in zip(rows, cases) if case.get("skill", self.skill) == name]
             if mine:
                 by_skill[name] = c.aggregate(mine)
-        summary = by_skill[self.skill] if list(by_skill) == [self.skill] else {"by_skill": by_skill}
+        if list(by_skill) == [self.skill]:
+            summary = by_skill[self.skill]
+        else:                                   # several skills: the pooled rate (the gates use it) and each skill's
+            n = sum(b["n"] for b in by_skill.values())
+            k = sum(b["success"] for b in by_skill.values())
+            summary = {"n": n, "success": k, "success_rate": round(k / n, 4) if n else 0.0, "by_skill": by_skill}
+            extra = getattr(self.hooks, "api_summary", None)      # optional: the sport's own summary (e.g. weights)
+            if extra is not None:
+                summary["sport"] = extra([dict(r, skill=case.get("skill", self.skill)) for r, case in zip(rows, cases)])
         summary["set"] = which
         return summary, rows, cases
 
