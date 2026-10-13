@@ -4,5 +4,5 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.15"   # 0.2.15: an action layer may have tick(seat, match) (a per-step command, logged)
+VERSION = "0.2.18"   # 0.2.18: a declared reaction delay (sport.toml [timing] reaction_delay_steps)
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
