@@ -70,7 +70,10 @@ matrix (JSON) the site uses.
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
      simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
      scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
-     perception for the opponent calibration (docs/screening/README.md, "Reference check").
+     perception for the opponent calibration (docs/screening/README.md, "Reference check"); for a realtime sport the
+     shared hook makes it two lines in `sports/<sport>/screen/reference.py` (`from reference_hook import hook`,
+     `match = hook(...)`; docs/screening/README.md, "The shared hook"). Without a truth variant the camera reference
+     stands in for the truth matches: a NOTE before the freeze, a FAIL once the sport is frozen.
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
@@ -95,7 +98,9 @@ matrix (JSON) the site uses.
    reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
-   (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
+   (the fresh-process replay, default 600; stage 2's fresh-process replays take it too when it is above their 1800 s,
+   so a long match also needs a `stage_timeout_s` that holds two plays and the replay) and `video_timeout_s` (the
+   spectator video, default 300). A sport with the
    two modes also runs (6): the post-match evaluator on our implementation, the low level's reference skill and
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never

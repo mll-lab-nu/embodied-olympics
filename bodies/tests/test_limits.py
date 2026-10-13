@@ -185,6 +185,38 @@ def test_tracks_a_sine_reference():
     assert rms < 0.003, rms
 
 
+def test_servo_generators_track_moving_references():
+    """servo.SetpointGenerator and PlanarBase take the coast distance relative to the reference's velocity too
+    (2026-10-12): a joint with a slow jerk (60 rad/s^3) follows r = 0.3 sin(4 t) (RMS 0.036 rad with qd alone, about
+    0.01 with qd - rd), and a planar base (3 m/s^2, 10 m/s^3; per axis and on the norm) follows a 0.5 m circle at
+    1 rad/s (RMS 0.038 / 0.063 m with v alone, about 0.001 m with v - rd)"""
+    lim = AL.load("franka_panda").with_jerk(np.full(7, 60.0))
+    g = SV.SetpointGenerator(lim, DT, q0=np.zeros(lim.n))
+    err = []
+    for i in range(4000):
+        t = i * DT
+        r = np.zeros(lim.n); rd = np.zeros(lim.n)
+        r[0] = 0.3 * np.sin(4.0 * t); rd[0] = 1.2 * np.cos(4.0 * t)
+        q, _, _ = g.step(r, rd)
+        if t >= 2.0:
+            err.append(q[0] - r[0])
+    rms = float(np.sqrt(np.mean(np.square(err))))
+    assert rms < 0.02, rms
+    for L in (dict(mode="axes", speed_m_s=[2.0, 2.0], accel_m_s2=[3.0, 3.0], jerk_m_s3=[10.0, 10.0]),
+              dict(mode="norm", speed_m_s=2.0, accel_m_s2=3.0, jerk_m_s3=10.0)):
+        b = SV.PlanarBase(SV.BaseLimits.of(dict(**L, yaw_rate_rad_s=2.0, yaw_accel_rad_s2=4.0, yaw_jerk_rad_s3=20.0)), DT)
+        err = []
+        for i in range(6000):
+            t = i * DT
+            r = np.array([0.5 * np.cos(t) - 0.5, 0.5 * np.sin(t), 0.2 * np.sin(t)])
+            rd = np.array([-0.5 * np.sin(t), 0.5 * np.cos(t), 0.2 * np.cos(t)])
+            q, _, _ = b.step(r, rd)
+            if t >= 2.0:
+                err.append(np.linalg.norm(q[:2] - r[:2]))
+        rms = float(np.sqrt(np.mean(np.square(err))))
+        assert rms < 0.005, (L["mode"], rms)
+
+
 if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for k, f in tests:
