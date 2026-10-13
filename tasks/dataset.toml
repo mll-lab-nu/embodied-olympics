@@ -149,3 +149,15 @@ digest = "sha256:0dbc036a339bb1bec4600c7f03d68602c08d1a0a0d60df9f09b60a9c9fcb377
 name = "robot-coding-bench/bowling-program-standard"
 digest = "sha256:1012e12c2f7d2876e602af478bedccb2017dd668184e8fdda5de3aa809bdddf3"
 
+[[tasks]]
+name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-standard"
+digest = "sha256:fc44beb6d3ac76481d3a5f5b632cc2fdeadbfdd4c479a2b04419909901882e7a"
+
+[[tasks]]
+name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
+digest = "sha256:5d912372b8dbf59f44eb52ccdba22f8af157b470ace12fa8a3f4a17216763bce"
+
+[[tasks]]
+name = "robot-coding-bench/soccer_ssl-team-wallclock-program-standard"
+digest = "sha256:c828479979d259d8733803b3ad48de2afe27480f478f5d1d9344caaaf5de820b"
+
