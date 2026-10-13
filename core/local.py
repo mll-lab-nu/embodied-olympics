@@ -83,7 +83,10 @@ def make_players(sport, cfg, names: dict, plugin=None, seed=None) -> dict:
 def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool = True, plugin: str | None = None,
          max_actions: int = 10000, max_steps: int = 10 ** 7, every: int = 5) -> dict:
     """Play one match of built-in players (seat -> player). Turn protocol: the sport's to_move() decides who acts;
-    realtime: every `every` control steps each seat may act; reviews end at once."""
+    realtime: every `every` control steps each seat may act; reviews end at once. A declared reaction delay D
+    (sport.toml [timing] reaction_delay_steps, core 0.2.18; read when `plugin` is given) holds an act until D steps
+    after the observation it answers, where it is lowered and applied (core/realtime.py); a seat with an act held
+    does not observe."""
     decl = spec_mod.load(plugin) if plugin else {}
     m = sport.build(cfg)
     layer = sport.action_layer(cfg.action_level)
@@ -119,10 +122,27 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     else:
         plan = {s: sport.worker_init("plan", s, cfg) for s in cfg.seats} if getattr(layer, "worker", None) else {}
         delay = int(getattr(layer, "delay_steps", 0) or 0)
+        react = spec_mod.reaction_delay(decl)
         scheduled: list = []
+        held: dict = {}                                 # seat -> (effect step, cmd): the declared reaction delay
+
+        def effect(seat, cmd):
+            job = layer.snapshot(seat, cmd, m, m.k)
+            prepared = None
+            if job is not None:
+                prepared = (sport.worker_call(plan[seat], "plan", job) if plan else layer.prepare(job))
+            low, info = layer.lower(seat, cmd, prepared, m)
+            if delay:
+                scheduled.append((m.k + delay, seat, low))
+            else:
+                log("cmd", k=m.k, seat=seat, cmd=low)
+                if "rejected" in (m.apply(seat, low) or {}):
+                    refused[seat] = refused.get(seat, 0) + 1
+
         while m.phase().state != FINISHED and m.k < max_steps:
             if m.phase().state == UNIT_OVER:
                 scheduled.clear()
+                held.clear()
                 log("resume", k=m.k)
                 m.resume()
             tick = getattr(layer, "tick", None)         # a layer's per-step command (core/realtime.py apply_pending)
@@ -137,8 +157,12 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                 scheduled.remove(item)
                 log("cmd", k=m.k, seat=item[1], cmd=item[2])
                 m.apply(item[1], item[2])
+            for seat in [s for s in cfg.seats if s in held and held[s][0] <= m.k]:
+                effect(seat, held.pop(seat)[1])
             if m.k % every == 0:
                 for seat in cfg.seats:
+                    if seat in held:                    # one act in flight
+                        continue
                     v = views.view(seat, {"phase": "running", "world": "running", "step": m.k,
                                           "t_sim": m.k * m.dt, "done": False})
                     body = players[seat].act(v)
@@ -149,17 +173,10 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     except Refused:             # refused as in a real match (HTTP 400): the world goes on
                         refused[seat] = refused.get(seat, 0) + 1
                         continue
-                    job = layer.snapshot(seat, cmd, m, m.k)
-                    prepared = None
-                    if job is not None:
-                        prepared = (sport.worker_call(plan[seat], "plan", job) if plan else layer.prepare(job))
-                    low, info = layer.lower(seat, cmd, prepared, m)
-                    if delay:
-                        scheduled.append((m.k + delay, seat, low))
+                    if react:
+                        held[seat] = (m.k + react, cmd)
                     else:
-                        log("cmd", k=m.k, seat=seat, cmd=low)
-                        if "rejected" in (m.apply(seat, low) or {}):
-                            refused[seat] = refused.get(seat, 0) + 1
+                        effect(seat, cmd)
             m.step()
     finished = m.phase().state == FINISHED
     log("end", k=m.k, reason="match_over" if finished else "unfinished")
