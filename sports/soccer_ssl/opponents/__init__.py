@@ -99,8 +99,11 @@ class Scripted(BP.Reference):
         sc = self.P["scheme"]
         ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
         carrier = next((k for k in ids if self.has_ball(k)), None)
+        # a set-piece taker is kept off the ball for a while (double touch, §8.2); with `locked_join` it rejoins the
+        # team's shape meanwhile (a spot, never the ball), else it stands where it kicked
+        locked = [k for k in self.field_ids() if k not in ids] if self.P.get("locked_join") and sc == "man_mark" else []
         for k in self.field_ids():
-            if k not in ids:
+            if k not in ids and k not in locked:
                 self.move(k, v.own[k].p, v.own[k].yaw)
         if sc == "chase":
             for k in ids:
@@ -139,7 +142,7 @@ class Scripted(BP.Reference):
                 self.attack(g)
             else:
                 self.collect(g)
-            rest = [k for k in ids if k != g]
+            rest = [k for k in ids if k != g] + locked
             if sc == "counter":
                 spots = self.counter_spots(len(rest), attacking=True)
             elif self.level >= 3:
@@ -156,11 +159,13 @@ class Scripted(BP.Reference):
             self.keeper()
             return
         if not ids:
+            for k in locked:
+                self.move(k, v.own[k].p, v.own[k].yaw)
             self.keeper()
             return
         presser = min(ids, key=lambda k: mine[k][0])
         loose = agent_ctrl is None and math.hypot(*v.ball_v) > 1.0
-        rest = [k for k in ids if k != presser]
+        rest = [k for k in ids if k != presser] + locked
         jobs = {}
         b = v.ball
         if sc == "counter":
@@ -250,7 +255,7 @@ class Scripted(BP.Reference):
                 if screen is not None and p == screen and self.P.get("screen_prio"):
                     jobs[k] = p  # the screen holds its place (a loose ball is the presser's)
                     continue
-                jobs[k] = "intercept" if loose and mine[k][0] < theirs - 0.05 else p
+                jobs[k] = "intercept" if loose and k not in locked and mine[k][0] < theirs - 0.05 else p
         for k, job in jobs.items():
             if job == "intercept":
                 self.collect(k)
@@ -297,6 +302,18 @@ class Scripted(BP.Reference):
         rad = min(rad, max(0.1, t0 - 0.35))          # never closer than 0.35 m to the ball
         x, y = gx - ux * rad, y0 - uy * rad
         x = max(gx + 0.1, min(gx + BP.DA_DEPTH - 0.12, x))
+        if self.P.get("keeper_read"):
+            # reading the shooter: an opponent with the ball shoots along its heading (the kick leaves along the
+            # robot's heading); when that line enters the goal mouth, the keeper stands on it at its depth
+            k = self.opp_with_ball()
+            o = self.v.opp.get(k) if k is not None else None
+            if o is not None and BP.dist(b, BP.OWN_GOAL) < 6.0:
+                yaw = o.yaw + o.w * min(0.15, self.delay)
+                cx, cy = math.cos(yaw), math.sin(yaw)
+                if cx < -0.2:
+                    ty = b[1] + cy * (gx - b[0]) / cx
+                    if abs(ty) < BP.GOAL_HALF_W + 0.2:
+                        y = b[1] + cy * (x - b[0]) / cx
         y = max(-BP.GOAL_HALF_W + 0.05, min(BP.GOAL_HALF_W - 0.05, y))
         return x, y
 
