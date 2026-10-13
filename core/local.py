@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from . import PROTOCOLS, VERSION
+from . import score as score_mod
 from . import spec as spec_mod
 from .episode import Episode
 from .observe import CameraWorker, filter_fields, players_scene
@@ -124,6 +125,14 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                 scheduled.clear()
                 log("resume", k=m.k)
                 m.resume()
+            tick = getattr(layer, "tick", None)         # a layer's per-step command (core/realtime.py apply_pending)
+            if tick is not None:
+                for seat in cfg.seats:
+                    low = tick(seat, m)
+                    if low is not None:
+                        log("cmd", k=m.k, seat=seat, cmd=low)
+                        if "rejected" in (m.apply(seat, low) or {}):
+                            refused[seat] = refused.get(seat, 0) + 1
             for item in [x for x in scheduled if x[0] <= m.k]:
                 scheduled.remove(item)
                 log("cmd", k=m.k, seat=item[1], cmd=item[2])
@@ -157,7 +166,8 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
     out = decide(m, None, None, cfg.side_list(), cfg.side_of)
     res = {"scores": m.scores(), "winner": out.winner, "decided_by": out.decided_by, "ranking": out.ranking,
            "solo": out.solo, "k": m.k, "digest": m.state_digest(), "finished": finished,
-           "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields()}
+           "observation_leaks": sorted(set(views.leaks)), "rejected": refused, "final_fields": m.final_fields(),
+           "continuous": score_mod.compute(m, decl, cfg.side_list())}
     if data is not None:
         (Path(data) / "local_result.json").write_text(json.dumps(res, default=float))
     return res
