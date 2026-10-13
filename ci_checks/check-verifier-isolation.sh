@@ -10,7 +10,9 @@
 #   test-stdout.txt). A hard failure for tasks on protocol v1.0 (they declare `oracle` and no `tier`); tasks from before
 #   the migration (PROTOCOL §7) get the same rule as a warning from check-protocol-v1.py.
 # - no writable volume crosses the trust boundary: named volumes mounted by a trusted container (the verifier, a
-#   standard task's sim sidecar) are *_trusted and never mounted by the agent's container. Every task.
+#   standard task's sim sidecar) are *_trusted and never mounted by the agent's container. Every task. A seat's
+#   skill container (skill_<seat>, the skill in the loop: it runs the player's own code) mounts the player's output
+#   volume read-only and nothing else that is not *_trusted.
 t="$1"; python3 - "$t" <<'PY'
 import sys, tomllib, pathlib, re
 t = pathlib.Path(sys.argv[1]); rc = 0
@@ -55,20 +57,35 @@ def named_volumes(compose: pathlib.Path) -> dict:
             svc = line.strip()[:-1]; in_vols = False; continue
         if svc and ind == 4:
             in_vols = line.strip() == "volumes:"; continue
-        m = re.match(r"^\s+-\s+['\"]?([^:'\"\s]+):", line)
+        m = re.match(r"^\s+-\s+['\"]?([^:'\"\s]+):([^'\"\s]*)", line)
         if svc and in_vols and m and not m.group(1).startswith((".", "/", "$")):
-            out.setdefault(svc, []).append(m.group(1))
+            out.setdefault(svc, []).append((m.group(1), m.group(2).endswith(":ro")))
+    return out
+
+
+def agent_volumes(compose: pathlib.Path) -> set:
+    """Named volumes the agent's containers mount (main, player, seat_*; flow or block lists)."""
+    out, svc = set(), None
+    for line in compose.read_text().splitlines():
+        k = re.match(r"^  (\S[^:]*):\s*$", line)
+        if k:
+            svc = k.group(1)
+        elif svc in ("main", "player") or (svc or "").startswith("seat_"):
+            for v in re.findall(r"([A-Za-z_][\w-]*):/app/output", line):
+                out.add(v)
     return out
 
 
 env_c, test_c = t / "environment/docker-compose.yaml", t / "tests/docker-compose.yaml"
 if env_c.is_file():
+    agent = agent_volumes(env_c)
     for svc, vols in named_volumes(env_c).items():
-        for v in vols:
+        for v, ro in vols:
             if svc == "main" and v.endswith("_trusted"): fail(f"the agent container mounts trusted volume {v}")
+            if svc.startswith("skill_") and v in agent and ro: continue     # the player's skill, read-only
             if svc != "main" and not v.endswith("_trusted"): fail(f"sidecar {svc} mounts {v}, which is not a *_trusted volume")
 if test_c.is_file():
-    for v in named_volumes(test_c).get("main", []):
+    for v, _ro in named_volumes(test_c).get("main", []):
         if not v.endswith("_trusted"): fail(f"the verifier mounts {v}, which is not a *_trusted volume")
 sys.exit(rc)
 PY
