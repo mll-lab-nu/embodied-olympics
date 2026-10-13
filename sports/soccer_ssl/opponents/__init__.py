@@ -14,7 +14,13 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the calibration):
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
-                 shooting rule (10-12: 100 seeds, all-chase 43-15-42, passing +3.23 [2.31, 4.19]).
+                 shooting rule. Shot defence (10-13): the keeper keeps the angle (on the bisector of the angle the goal
+                 mouth subtends from the ball, stepping out up to 0.5 m) and reads the shooter (an opponent with the
+                 ball shoots along its heading: when that line enters the mouth, the keeper stands on it); when the
+                 ball is within 5 m of the goal the second presser becomes a shot screen 0.9 m from the ball on that
+                 bisector, the first job filled after the presser, and holds it. Without it, programs that shoot on
+                 sight from 2-3.5 m beat the 0.2 s keeper (screening at the declared reaction delay D = 2 steps:
+                 review-notes/screening/soccer_ssl_walkthrough_zh.md).
   L3  official   no reaction delay (sees the truth now), 3.0 m/s; man-to-man: the nearest robot presses the ball,
                  a blocker on the ball's line to the goal when it is within 4.5 m, the others mark the most advanced
                  attackers tightly (0.4 m, ball side; HABIT: markers follow their man anywhere and stand ball-side, so runs that drag them open
@@ -43,7 +49,10 @@ import builtin_players as BP  # noqa: E402
 LEVELS = {
     1: dict(delay=0.4, vmax=1.5, scheme="chase", passing=False),
     2: dict(delay=0.2, vmax=2.5, scheme="man_mark", passing=True, double_press=True, blocker=False, mark_d=0.6,
-            shoot_range=6.5, shoot_margin=-0.4),
+            shoot_range=6.5, shoot_margin=-0.4,
+            # shot defence (10-13, recalibrated at the declared reaction delay D = 2 control steps): angle keeping,
+            # the keeper reads the shooter's heading, a shot screen within 5 m of the goal
+            keeper="angle", keeper_read=True, screen_r=5.0, screen_prio=True),
     3: dict(delay=0.0, vmax=3.0, scheme="man_mark", passing=True, double_press=False, blocker=True, mark_d=0.4,
             swarm_screen=True, shoot_range=6.5, shoot_margin=-0.4),
 }
@@ -92,49 +101,15 @@ class Scripted(BP.Reference):
         for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
             if r.on:
                 r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
-        kd = self.P.get("keeper_delay")
-        # the keeper's own reaction delay (a level option; default: the team's): it sees the ball and the
-        # opponents `keeper_delay` s late, carried forward the same way
-        self.v_keeper = None if kd is None or float(kd) >= self.delay else self._seen(view, float(kd))
         return super().update(v2)
-
-    def _seen(self, view, d):
-        """the view as seen `d` s late (d < the team's delay), carried forward like update()."""
-        t_seen, b, bv, opp = next(((t, b_, v_, o_) for t, b_, v_, o_ in reversed(self.hist) if view.t - t >= d - 1e-6),
-                                  self.hist[0])
-        lag = view.t - t_seen
-        if any(r.on and BP.dist(r.p, view.ball) < 0.25 for r in view.own.values()):
-            b, bv = view.ball, view.ball_v
-        elif lag > 0 and math.hypot(*bv) > 0.3:
-            P = BP.BallPath(b, bv)
-            sp = P.v_at(lag)
-            b, bv = P.at(lag), (P.d[0] * sp, P.d[1] * sp)
-        if lag > 0:
-            opp = {k: replace(o, p=(o.p[0] + o.v[0] * lag, o.p[1] + o.v[1] * lag)) if o.on else o
-                   for k, o in opp.items()}
-        return replace(view, ball=b, ball_v=bv, opp=opp)
-
-    def keeper(self, n=BP.KEEPER, react=0.0, clear_fn=None):
-        vk = getattr(self, "v_keeper", None)
-        if vk is None:
-            return super().keeper(n, react, clear_fn)
-        v = self.v
-        self.v = replace(vk, ref=v.ref)
-        try:
-            return super().keeper(n, react, clear_fn)
-        finally:
-            self.v = v
 
     def play(self):
         v = self.v
         sc = self.P["scheme"]
         ids = [k for k in self.field_ids() if self.locked_until.get(k, -1) <= v.t]
         carrier = next((k for k in ids if self.has_ball(k)), None)
-        # a set-piece taker is kept off the ball for a while (double touch, §8.2); with `locked_join` it rejoins the
-        # team's shape meanwhile (a spot, never the ball), else it stands where it kicked
-        locked = [k for k in self.field_ids() if k not in ids] if self.P.get("locked_join") and sc == "man_mark" else []
         for k in self.field_ids():
-            if k not in ids and k not in locked:
+            if k not in ids:
                 self.move(k, v.own[k].p, v.own[k].yaw)
         if sc == "chase":
             for k in ids:
@@ -173,7 +148,7 @@ class Scripted(BP.Reference):
                 self.attack(g)
             else:
                 self.collect(g)
-            rest = [k for k in ids if k != g] + locked
+            rest = [k for k in ids if k != g]
             if sc == "counter":
                 spots = self.counter_spots(len(rest), attacking=True)
             elif self.level >= 3:
@@ -190,13 +165,11 @@ class Scripted(BP.Reference):
             self.keeper()
             return
         if not ids:
-            for k in locked:
-                self.move(k, v.own[k].p, v.own[k].yaw)
             self.keeper()
             return
         presser = min(ids, key=lambda k: mine[k][0])
         loose = agent_ctrl is None and math.hypot(*v.ball_v) > 1.0
-        rest = [k for k in ids if k != presser] + locked
+        rest = [k for k in ids if k != presser]
         jobs = {}
         b = v.ball
         if sc == "counter":
@@ -260,8 +233,7 @@ class Scripted(BP.Reference):
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.35, b[1] + uy * 0.35)))
             elif self.P.get("blocker", True) and BP.dist(b, BP.OWN_GOAL) < 4.5 and len(rest) >= 2:
                 spots.append(BP.push_out_of_own_da((b[0] + ux * 0.9, b[1] + uy * 0.9)))
-            outlet = not (zone and self.P.get("zone_outlet", 1) == 0)  # in the shooting zone: everybody defends
-            n_mark = max(0, len(rest) - (1 if outlet else 0) - len(spots))
+            n_mark = max(0, len(rest) - 1 - len(spots))
             if self.swarm():  # nobody to mark away from the ball
                 n_mark = 0
                 o1 = self.outlet()
@@ -277,7 +249,7 @@ class Scripted(BP.Reference):
                 mx, my = BP.unit(b[0] - r.p[0], b[1] - r.p[1])
                 md = float(self.P.get("mark_d", 0.4))
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * md, r.p[1] + my * md)))
-            if len(rest) > len(spots) and outlet:
+            if len(rest) > len(spots):
                 spots.append(self.outlet())
             while len(spots) < len(rest):
                 spots.append((max(-3.3, b[0] - 2.0), 0.0))
@@ -286,7 +258,7 @@ class Scripted(BP.Reference):
                 if screen is not None and p == screen and self.P.get("screen_prio"):
                     jobs[k] = p  # the screen holds its place (a loose ball is the presser's)
                     continue
-                jobs[k] = "intercept" if loose and k not in locked and mine[k][0] < theirs - 0.05 else p
+                jobs[k] = "intercept" if loose and mine[k][0] < theirs - 0.05 else p
         for k, job in jobs.items():
             if job == "intercept":
                 self.collect(k)
@@ -348,16 +320,6 @@ class Scripted(BP.Reference):
         y = max(-BP.GOAL_HALF_W + 0.05, min(BP.GOAL_HALF_W - 0.05, y))
         return x, y
 
-    def decide(self, n, dd):
-        pl = self._decide(n, dd)
-        sd = float(self.P.get("safe_depth", 0.0))
-        if sd > 0 and pl is not None and pl.get("kind") == "pass" and self.v.ball[0] < -BP.HALF_L + sd \
-                and pl.get("margin", 1.0) < float(self.P.get("safe_margin", 0.15)):
-            # a safe build-up near the own goal: no pass whose lane is not clearly open; the ball goes up the field
-            tgt, sp = self.push_target(self.v.ball)
-            pl = dict(num=n, kind="push", target=tgt, speed=max(sp, 4.0), mode="flat", t=self.v.t)
-        return pl
-
     def outlet(self):
         """the robot left forward while defending: on the far side, ahead of the ball, where a quick pass after
         winning the ball finds it alone (it punishes an attack that commits everybody to the ball)."""
@@ -402,7 +364,7 @@ class Scripted(BP.Reference):
         b = self.v.ball
         return sum(1 for k, o in self.v.opp.items() if o.on and k != BP.KEEPER and BP.dist(o.p, b) < 1.5) >= 3
 
-    def _decide(self, n, dd):
+    def decide(self, n, dd):
         """the reference's decision, plus the counter-attack habit: right after winning the ball with two or more
         opponents around it, the ball goes to the outlet (the robot left forward) if its lane is anywhere near open."""
         v = self.v
