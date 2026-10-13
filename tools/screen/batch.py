@@ -83,7 +83,8 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--cpus", type=float, default=2)
     ap.add_argument("--max-load", type=float, default=40.0)
-    ap.add_argument("--delay", type=int, default=None)
+    ap.add_argument("--delay", type=int, default=None, help="an experiment's effect delay (default: the sport's "
+                    "declared reaction delay, sport.toml [timing] reaction_delay_steps; play.py)")
     ap.add_argument("--action-level", default=None, help="the action level (default: the hooks' ACTION_LEVEL)")
     ap.add_argument("--name-prefix", default="screen", help="container names: <prefix>-<sport>-<variant>-L<l>-s<seed>")
     ap.add_argument("--opt", action="append", default=[])

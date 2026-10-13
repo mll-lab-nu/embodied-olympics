@@ -49,7 +49,10 @@ T1_ankle_roll = { X1 = 7.936, X2 = 12.4, Y1 = 15.0, Y2 = 15.0 }
 rated_frac = 0.6                       # rated = 60 % of the URDF (peak) torque: peak / rated ~ 1.7, the low end of
                                        # quasi-direct-drive joint motors (2-3); 0.6 is calibrated so that a walk is
                                        # sustainable on the rated torque alone (the real T1 walks for an hour, S4)
-peak_s = 2.0                           # the peak torque from a cold motor lasts 2 s before the foldback ends at rated
+peak_s = 5.0                           # the peak torque from a cold motor lasts 5 s before the foldback ends at rated
+                                       # (thermal time constant ~11 s; owner's decision (a) of 2026-10-13: the v4 pilot's
+                                       # 2 s made the soccer swing kick's 2-3 s on one leg overheat the support hip roll;
+                                       # the least certain of these estimates, no published T1 thermal data)
 derate_from = 0.85                     # the foldback starts at 85 % of the thermal limit
 [motors.bus]                           # ESTIMATE: the battery and drives' power
 power_w = 1000.0                       # the summed positive mechanical power of the 12 leg motors per robot: the T1's
