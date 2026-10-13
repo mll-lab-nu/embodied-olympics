@@ -338,5 +338,8 @@ class TestReactionDelay(unittest.TestCase):
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 
+# tools/frozen.py (frozen = registered hidden seeds; tools/test_frozen.py) runs with these too
+from test_frozen import Frozen  # noqa: E402,F401
+
 if __name__ == "__main__":
     unittest.main()

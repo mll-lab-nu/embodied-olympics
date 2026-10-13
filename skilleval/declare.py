@@ -32,6 +32,15 @@ the sport (standard library only): tools/check stage 1 and ci_checks/check-skill
     hidden = "lowlevel/cases/hidden.jsonl"  # simulator side only (never in the seat, not in generated tasks)
     public = "lowlevel/cases/public.jsonl"  # the practice subset (skilleval/cases.py practice_view)
     practice_path = "/opt/ro/practice.jsonl"   # where the seat has it ([seat.low] files)
+    [modes.low.inloop]                      # optional: the skill in the loop (skilleval/inloop.py, tools/generate.py)
+    skills = ["aim"]                        # lowered by the player's own file during the match (default: implements)
+    step_every = 2                          # control steps between step() calls (if the deliverable has step)
+    free = ["toss"]                         # low-level command types accepted at any time (others: raw_allowed)
+    noop = { type = "noop" }                # the command a failed call lowers to (the sport's apply ignores it)
+    cpus = 1                                # the seat's skill container
+    memory = "2g"
+    reference_class = "builtin_players:SkillReference"   # the in-loop tasks' oracle (sends skill calls)
+    raw_rule = "while a ball is in play"    # the prompt's words for when raw_allowed refuses the other commands
 """
 
 from __future__ import annotations
@@ -244,7 +253,49 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         seat.get(str(cs.get("practice_path", ""))) == cs.get("public"),
         cs.get("practice_path"),
     )
+    # ---------------------------------------------------------------- the skill in the loop (optional)
+    il = lo.get("inloop")
+    if il is not None:
+        rows.extend(inloop_rows(il, impls, dl, sport_dir))
     return rows
+
+
+INLOOP_KEYS = {"skills", "step_every", "free", "noop", "cpus", "memory", "reference_class", "raw_rule"}
+
+
+def inloop_rows(il, impls: list, dl: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
+    """[modes.low.inloop] (skilleval/inloop.py, tools/generate.py): the skills the match lowers with the player's file
+    are implemented ones; step_every a positive integer; free / noop well formed; the container's resources; the
+    in-loop oracle (file.py:Name) exists."""
+    if not isinstance(il, dict):
+        return [("[modes.low.inloop] is a table", False, repr(il))]
+    out = []
+    unknown = sorted(set(il) - INLOOP_KEYS)
+    out.append(("[modes.low.inloop] keys", not unknown, f"unknown: {unknown}" if unknown else sorted(il)))
+    sk = list(il.get("skills") or impls)
+    out.append(("[modes.low.inloop] skills are implemented ([modes.low] implements)", bool(sk) and set(sk) <= set(impls),
+                sk))
+    se = il.get("step_every", 2)
+    out.append(("[modes.low.inloop] step_every is a positive integer", isinstance(se, int) and se >= 1, se))
+    free, noop = il.get("free", []), il.get("noop", {"type": "noop"})
+    ok = isinstance(free, list) and all(isinstance(x, str) for x in free) and not set(free) & set(sk) and \
+        isinstance(noop, dict) and isinstance(noop.get("type"), str)
+    out.append(("[modes.low.inloop] free = low-level command types (not a skill), noop = a command", ok,
+                f"free {free}, noop {noop}"))
+    cpus, mem = il.get("cpus", 1), str(il.get("memory", "2g"))
+    out.append(("[modes.low.inloop] the skill container's cpus (0 < cpus <= 4) and memory (e.g. 2g)",
+                isinstance(cpus, (int, float)) and 0 < cpus <= 4 and re.fullmatch(r"\d+[mg]", mem) is not None,
+                f"cpus {cpus}, memory {mem}"))
+    ref = str(il.get("reference_class", ""))
+    f, _, obj = ref.partition(":")
+    f = f if f.endswith(".py") else f + ".py"     # "module:Name" as [players] reference_class, or "file.py:Name"
+    ok = bool(ref) and (sport_dir / f).is_file() and bool(obj) and obj in _defs(sport_dir / f)[0]
+    out.append(("[modes.low.inloop] reference_class (module:Name): the oracle that plays through the skill", ok, ref))
+    tl = dl.get("time_limits_s") or {}
+    miss = [x for x in sk if not isinstance(tl.get(x), (int, float))]
+    out.append(("[modes.low.inloop] every in-loop skill has a time limit (the safety cap of a call)", not miss,
+                f"missing: {miss}" if miss else tl))
+    return out
 
 
 def main(argv):
