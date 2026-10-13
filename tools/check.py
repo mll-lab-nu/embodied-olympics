@@ -45,6 +45,7 @@ import itertools
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -306,14 +307,20 @@ _RUNS = itertools.count()               # unique container names when stage 5 ru
 
 
 def in_image(sport: str, args: list[str], timeout=None, module: str = "core.testkit",
-             script: str | None = None) -> subprocess.CompletedProcess:
+             script: str | None = None, files: tuple = (), screen: bool = False) -> subprocess.CompletedProcess:
     """Run `python3 -m module ARGS` (or the given `script`, as /out/run.py) in the sport's image, the assembled sim at
-    /srv (read-only, the working directory), /out writable; r.rows = /out/res.json."""
+    /srv (read-only, the working directory), /out writable; r.rows = /out/res.json. files: copied to /out (next to
+    run.py, importable by it); screen: also the sport's screening directory, at /srv/sport/screen (never a task's)."""
     timeout = timeout or sportlib.stage_timeout(sport)
     with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
+        if screen and (sportlib.SPORTS / sport / "screen").is_dir():
+            shutil.copytree(sportlib.SPORTS / sport / "screen", sim / "sport" / "screen",
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         out = Path(tmp) / "out"
         out.mkdir()
+        for f in files:
+            shutil.copy2(f, out / Path(f).name)
         if script is not None:
             (out / "run.py").write_text(script)
         cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}",
@@ -350,7 +357,8 @@ def stage_golden(sport, R: Report, external=None):
 # docs/screening/README.md "Reference check"), in two parts:
 #   opponent calibration (one-side formats against a scripted opponent or with graded levels): the reference with
 #     TRUTH perception wins the majority of the lowest level and its wins do not rise with the level (>= 20 seeds per
-#     level); without the [reference] match hook: WARN, FAIL once frozen ([official.hidden_seeds]); plus evidence that
+#     level); without the [reference] match hook: WARN, FAIL once frozen ([official.hidden_seeds]); truth matches
+#     played by the camera reference (a hook without a truth variant): NOTE, FAIL once frozen; plus evidence that
 #     camera-only can win: the camera-only reference wins the majority of the lowest level, or a model won a step-5
 #     match with cameras only (registered in sport.toml [[reference.camera_wins]]);
 #   end to end (every format): the camera-only reference's matches run normally (the live task run, and for a scripted
@@ -361,7 +369,8 @@ MIN_SEEDS = 20                          # per level (the user's 20-seed rule of 
 CAMERA_SEEDS = 5                        # camera matches only confirm (docs/construction_zh.md step 4: 5-10 per level)
 
 REF_RUNNER = r'''
-"""tools/check stage 5: one sport.toml [reference] match hook, several seeds, in the sport's image (/srv)."""
+"""tools/check stage 5: one sport.toml [reference] match hook, several seeds, in the sport's image (/srv). /out (this
+file's directory, on sys.path) also holds tools/screen/play.py and reference_hook.py, the shared hook."""
 import importlib, json, sys, time, traceback
 sys.path.insert(0, "/srv")
 from core.episode import load_plugin
@@ -376,7 +385,8 @@ for s in seeds.split(","):
         r = dict(f(format=fmt, level=None if level == "none" else int(level), seed=int(s), perception=perception))
         rows.append({"seed": int(s), "won": bool(r.get("won")), "scores": [float(x) for x in r.get("scores") or []],
                      "report": {k: [float(v[0]), float(v[1])] for k, v in (r.get("report") or {}).items()},
-                     "wall_s": round(time.time() - t0, 1)})
+                     "wall_s": round(time.time() - t0, 1),
+                     **({"played": r["perception"]} if r.get("perception") not in (None, perception) else {})})
     except Exception:                       # noqa: BLE001  (a match that cannot be played is a finding, not a crash)
         rows.append({"seed": int(s), "error": traceback.format_exc()[-800:], "wall_s": round(time.time() - t0, 1)})
     with open("/out/res.json", "w") as fh:  # after every match: a timeout keeps what was played
@@ -476,14 +486,33 @@ def camera_verdict(cam: dict, good: list[str], bad: list[str], level) -> tuple[b
     return won or bool(good), "; ".join(parts)
 
 
+SHARED_HOOK = (Path(__file__).resolve().parent / "screen" / "play.py",          # the step-4 loop and the shared hook
+               Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (docs/screening/README.md)
+
+
 def run_hook(sport: str, hook: str, fmt: str, level, seeds: list[int], perception: str) -> list[dict]:
     r = in_image(sport, [hook, fmt, "none" if level is None else str(level), perception, ",".join(map(str, seeds))],
-                 script=REF_RUNNER)
+                 script=REF_RUNNER, files=SHARED_HOOK, screen=True)
     rows = r.rows or []
     done = {x["seed"] for x in rows}
     tail = (r.stderr or r.stdout or "")[-600:]
     return rows + [{"seed": s, "error": f"not played (container exit {r.returncode}): {tail}"} for s in seeds
                    if s not in done]
+
+
+def stand_in(by_level: dict, frozen: bool = False) -> tuple[bool, str]:
+    """The truth matches a hook played with another perception (the shared hook without a truth variant plays the
+    camera reference and says so): (ok, text). Before the freeze a NOTE, so that the reader sees the calibration is
+    the camera reference's; once frozen ([official.hidden_seeds] registered) a FAIL: a frozen sport needs a truth
+    variant (user decision 2026-10-13)."""
+    n = {}
+    for rows in by_level.values():
+        for r in rows:
+            if r.get("played"):
+                n[r["played"]] = n.get(r["played"], 0) + 1
+    tag = "FAIL (frozen: [official.hidden_seeds] registered; add a truth variant)" if frozen else "NOTE"
+    return not (frozen and n), "".join(f"; {tag}: {k} of the truth matches played with perception {p!r} (the sport "
+                                       f"has no truth variant: a stand-in)" for p, k in n.items())
 
 
 def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
@@ -503,7 +532,9 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
                      "declare sport.toml [reference] match = \"module:function\": a function of the sport that plays "
                      "one match of the reference against the scripted opponent, function(format, level, seed, "
                      "perception) with perception \"truth\" (true state) or \"camera\" (the camera-only reference) "
-                     "-> {won, scores: [ours, theirs], report: {name: [count, of]}} (docs/screening/README.md, "
+                     "-> {won, scores: [ours, theirs], report: {name: [count, of]}}; the shared one is two lines "
+                     "(tools/screen/reference_hook.py: sports/<sport>/screen/reference.py `from reference_hook import "
+                     "hook; match = hook()`, match = \"screen.reference:match\"; docs/screening/README.md, "
                      "\"Reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
     seeds = seed_list(rd.get("seeds"), list(range(1, MIN_SEEDS + 1)))
     cseeds = seed_list(rd.get("camera_seeds"), seeds[:CAMERA_SEEDS])
@@ -514,9 +545,10 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
         res = list(ex.map(lambda w: run_hook(sport, hook, fmt, w[1], w[2], w[0]), work))
     by_level = {lv: rows for (p, lv, _), rows in zip(work, res) if p == "truth"}
     ok, detail = calibration_verdict(by_level, levels)
+    real, note = stand_in(by_level, bool((d.get("official") or {}).get("hidden_seeds")))
     rep = fmt_report(tally([r for rows in by_level.values() for r in rows])["report"])
     R.add(S, f"{fmt}: opponent calibration: the truth reference wins the lowest level, wins fall with the level",
-          ok, detail + (f"; truth reference: {rep}" if rep else "") + f" ({time.time() - t0:.0f} s)")
+          ok and real, detail + (f"; truth reference: {rep}" if rep else "") + note + f" ({time.time() - t0:.0f} s)")
     cam = tally(res[-1])
     good, bad = registered_wins(d, fmt, levels)
     R.add(S, f"{fmt}: camera-only can win (camera reference majority at L{levels[0]}, or a registered model win)",

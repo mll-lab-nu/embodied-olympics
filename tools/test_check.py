@@ -215,6 +215,22 @@ class StageReference(unittest.TestCase):
         self.assertEqual([ok for _, ok, _ in out], [True, True, True], out)
         self.assertNotIn("L3", out[0][2])
 
+    def test_stand_in_is_a_note_before_the_freeze_and_fails_once_frozen(self):   # user decision 2026-10-13
+        cam = lambda w, n: [{**r, "played": "camera"} for r in rows(w, n)]           # noqa: E731
+        res = {("truth", 1): cam(18, 20), ("truth", 2): cam(9, 20), ("camera", 1): rows(4, 5)}
+        decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
+        out, _ = self.run_stage(decl, res)
+        self.assertTrue(out[0][1], out[0])
+        self.assertIn("NOTE: 40 of the truth matches played with perception 'camera'", out[0][2])
+        frozen = {**decl, "official": {"levels": [1, 2], "hidden_seeds": "seed_commitments.json"}}
+        out, _ = self.run_stage(frozen, res)
+        self.assertFalse(out[0][1], out[0])
+        self.assertIn("FAIL (frozen", out[0][2])
+        res[("truth", 1)], res[("truth", 2)] = rows(18, 20), rows(9, 20)            # a real truth variant: passes
+        out, _ = self.run_stage(frozen, res)
+        self.assertTrue(out[0][1], out[0])
+        self.assertNotIn("stand-in", out[0][2])
+
     def test_camera_crash_fails_end_to_end(self):
         decl = {**DECL, "reference": {"match": "builtin_players:reference_match"}}
         res = {("truth", 1): rows(18, 20), ("truth", 2): rows(9, 20), ("truth", 3): rows(0, 20),
@@ -223,6 +239,10 @@ class StageReference(unittest.TestCase):
         self.assertEqual([ok for _, ok, _ in out], [True, True, False])
         self.assertIn("RuntimeError: no image", out[2][2])
 
+
+# the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
+sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
+from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 
 if __name__ == "__main__":
     unittest.main()
