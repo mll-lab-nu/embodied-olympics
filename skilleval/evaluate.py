@@ -216,7 +216,13 @@ class Harness:
         )
         m = plugin.build(cfg)
         high = plugin.action_layer("high").schema(m, seats[0])
-        for name, c in self.contracts.items():
+        low_only = not isinstance((self.decl.get("modes") or {}).get("high"), dict) and not (set(self.contracts) & set(high))
+        if low_only:
+            # no [modes.high] and no skill is an act of the high level (a sport whose skill families exist only at the
+            # low level, its high level acting otherwise): there is no high-level schema to compare with
+            out.append({"name": "no [modes.high]: the skills are the low level's own (none is a high-level act)",
+                        "ok": True, "detail": sorted(self.contracts)})
+        for name, c in (() if low_only else self.contracts.items()):
             want, got = c.request_schema()[name], skill_fields(high.get(name))
             out.append(
                 {
