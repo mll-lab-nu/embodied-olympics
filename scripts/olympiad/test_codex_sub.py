@@ -1,7 +1,11 @@
 """Offline tests of the ChatGPT subscription players astra-sub, sol-sub (GPT-6.1 SOL) and luna-sub (players/players.toml):
 their credentials CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID are seat-scoped (account_scope = "seat"):
   * the generated compose passes them per seat only (RO_SEAT_ENV_CODEX_*_<seat>), never unsuffixed;
-  * core/launch.py gives them to the astra-sub seat's metering proxy only; in a duel the other seat's proxy has none;
+  * core/launch.py gives them to the astra-sub seat's metering proxy only; in a duel no value of the other seat's proxy
+    environment holds them (no RO_SEAT_ENV_* / RO_SEAT_SELECT_* is left in any proxy), in both directions;
+  * a *-sub seat is on route "chatgpt" end to end: its proxy has no task-wide credential (no OpenRouter key) and
+    refuses every call outside the ChatGPT backend, so gpt-6-sol posted to /v1/responses never reaches OpenRouter;
+  * the subscription's rate-limit headers (x-codex-*) reach think_usage and think_calls (codex_limits);
   * that proxy forwards the ChatGPT backend's Codex calls with the real credentials (fake upstream: no model is called),
     the other seat's proxy refuses them without reaching the upstream; no credential is logged;
   * sol-sub's seat sends Codex's family slug gpt-6-sol and its proxy pins every ChatGPT-backend call to gpt-6.1-sol
@@ -41,10 +45,10 @@ def test_player_row_matches_the_runners():
     assert 'model = "openai/gpt-6-astra"' in sub and 'account_scope = "seat"' in sub
     assert 'agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"' in sub
     assert 'account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]' in sub
-    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra except effort (high)
-        row = lambda b: re.search(key + r" = .*", b).group(0).replace('"medium"', '"high"')
+    for key in ("harness_version", "agent_kwargs", "disabled_tools"):   # same as astra, effort medium included
+        row = lambda b: re.search(key + r" = .*", b).group(0)
         assert row(sub) == row(astra), key
-    assert 'reasoning_effort = "high"' in sub
+    assert 'reasoning_effort = "medium"' in sub and 'route = "chatgpt"' in sub
     seat = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@"
     single = (REPO / "scripts" / "olympiad" / "run_single.sh").read_text()
     assert seat + "$1" in single and "astra-sub) codex_sub openai/gpt-6-astra ;;" in single
@@ -80,23 +84,96 @@ def test_generated_compose_passes_codex_per_seat_only():
         assert re.search(r"^\s+CLAUDE_CODE_OAUTH_TOKEN:", text, re.M), task          # task-scoped ones unchanged
 
 
-def duel_envs(upstream: str):
-    """The sim container's environment of a duel astra-sub (A) vs astra (B, the same model on Azure: its proxy would
-    accept a ChatGPT-backend call for gpt-6-astra if it had the subscription), as run_duel.sh and the compose file set
-    it (seat_codex exports CODEX_*_A only; the compose file has no unsuffixed CODEX_*)."""
+TASK_WIDE = {"OPENROUTER_API_KEY": "openrouter-value", "AZURE_AI_API_KEY": "azure-value",
+             "AZURE_AI_ENDPOINT": "http://azure.invalid", "CLAUDE_CODE_OAUTH_TOKEN": "claude-value"}
+
+
+def sim_env(upstream: str, seats: dict) -> dict:
+    """The sim container's environment as the compose file and a run script set it: every per-seat variable as
+    RO_SEAT_ENV_<VAR>_<seat> (empty unless the runner exported <VAR>_<seat>), the task-wide credentials unsuffixed
+    (the compose file has no unsuffixed CODEX_*). seats: {seat: {VAR: value}} of what the runner exported."""
     env = {"PATH": os.environ.get("PATH", ""), "THINK_OPENAI_ROUTE": "azure", "THINK_CHATGPT_UPSTREAM": upstream,
-           "THINK_ANTHROPIC_UPSTREAM": upstream, "THINK_UPSTREAM": upstream, "CLAUDE_CODE_OAUTH_TOKEN": "claude-value",
-           "RO_SEAT_ENV_THINK_OPENAI_ROUTE_A": "openrouter", "RO_SEAT_ENV_THINK_OPENAI_ROUTE_B": "azure",
-           "RO_SEAT_ENV_THINK_MODEL_A": "gpt-6-astra", "RO_SEAT_ENV_THINK_MODEL_B": "gpt-6-astra",
-           "RO_SEAT_ENV_CODEX_ACCESS_TOKEN_A": TOKEN, "RO_SEAT_ENV_CODEX_ACCOUNT_ID_A": ACCOUNT,
-           "RO_SEAT_ENV_CODEX_ACCESS_TOKEN_B": "", "RO_SEAT_ENV_CODEX_ACCOUNT_ID_B": ""}
+           "THINK_ANTHROPIC_UPSTREAM": upstream, "THINK_UPSTREAM": upstream, **TASK_WIDE}
+    for s, given in seats.items():
+        env[f"PLAYER_MODE_{s}"] = "model"
+        env[f"RO_SEAT_SELECT_{s}"] = ""
+        for v in ("THINK_OPENAI_ROUTE", "THINK_MODEL", "THINK_CHATGPT_MODEL", "CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID",
+                  *TASK_WIDE):
+            env[f"RO_SEAT_ENV_{v}_{s}"] = given.get(v, "")
+    return env
+
+
+def duel_envs(upstream: str):
+    """The proxies' environments of a duel astra-sub (A) vs astra (B, the same model on Azure: its proxy would accept a
+    ChatGPT-backend call for gpt-6-astra if it had the subscription), as run_duel.sh sets it (route() and seat_codex:
+    CODEX_*_A and THINK_OPENAI_ROUTE_A=chatgpt)."""
+    env = sim_env(upstream, {"A": {"THINK_OPENAI_ROUTE": "chatgpt", "THINK_MODEL": "gpt-6-astra",
+                                   "CODEX_ACCESS_TOKEN": TOKEN, "CODEX_ACCOUNT_ID": ACCOUNT},
+                             "B": {"THINK_OPENAI_ROUTE": "azure", "THINK_MODEL": "gpt-6-astra"}})
     return sol.launch.seat_env("A", env, ["A", "B"]), sol.launch.seat_env("B", env, ["A", "B"])
+
+
+def no_value_holds(env: dict, *secrets: str) -> list:
+    return [(k, s) for k, v in env.items() for s in secrets if s in str(v)]
 
 
 def test_launcher_gives_codex_to_its_seat_only():
     a, b = duel_envs("http://x")
     assert a["CODEX_ACCESS_TOKEN"] == TOKEN and a["CODEX_ACCOUNT_ID"] == ACCOUNT
-    assert "CODEX_ACCESS_TOKEN" not in b and "CODEX_ACCOUNT_ID" not in b
+    assert not no_value_holds(b, TOKEN, ACCOUNT), no_value_holds(b, TOKEN, ACCOUNT)     # B: none of A's subscription
+    for e in (a, b):
+        assert not [k for k in e if k.startswith(("RO_SEAT_ENV_", "RO_SEAT_SELECT_"))], sorted(e)
+    assert "PLAYER_MODE_B" not in a and "PLAYER_MODE_A" not in b
+    assert b["AZURE_AI_API_KEY"] == "azure-value"                     # an API seat keeps the task-wide credentials
+
+
+def test_launcher_two_subscription_seats_hold_only_their_own():
+    """Two *-sub seats (e.g. two ChatGPT accounts): neither proxy holds a value of the other's, in either direction."""
+    ta, ia, tb, ib = "sub-token-of-A", "sub-account-of-A", "sub-token-of-B", "sub-account-of-B"
+    env = sim_env("http://x", {"A": {"THINK_OPENAI_ROUTE": "chatgpt", "CODEX_ACCESS_TOKEN": ta, "CODEX_ACCOUNT_ID": ia},
+                               "B": {"THINK_OPENAI_ROUTE": "chatgpt", "CODEX_ACCESS_TOKEN": tb, "CODEX_ACCOUNT_ID": ib,
+                                     "THINK_CHATGPT_MODEL": "gpt-6.1-sol"}})
+    a, b = sol.launch.seat_env("A", env, ["A", "B"]), sol.launch.seat_env("B", env, ["A", "B"])
+    assert (a["CODEX_ACCESS_TOKEN"], a["CODEX_ACCOUNT_ID"]) == (ta, ia) and (b["CODEX_ACCESS_TOKEN"], b["CODEX_ACCOUNT_ID"]) == (tb, ib)
+    assert not no_value_holds(a, tb, ib) and not no_value_holds(b, ta, ia), (no_value_holds(a, tb, ib), no_value_holds(b, ta, ia))
+    assert b["THINK_CHATGPT_MODEL"] == "gpt-6.1-sol" and "THINK_CHATGPT_MODEL" not in a
+    for e in (a, b):                                                  # a subscription seat: no task-wide credential
+        assert not set(TASK_WIDE) & set(e) and not no_value_holds(e, *TASK_WIDE.values()), sorted(e)
+
+
+def test_sub_seat_never_reaches_openrouter():
+    """The review's case: a sol-sub seat with OPENROUTER_API_KEY in .env posts gpt-6-sol (which its lock admits) to
+    /v1/responses: refused by its proxy, nothing reaches any upstream; the ChatGPT backend still works."""
+    seen = []
+
+    class Up(tp.Upstream):
+        def _reply(self):
+            seen.append(self.path)
+            super()._reply()
+        do_GET = do_POST = _reply
+
+    up = ThreadingHTTPServer(("127.0.0.1", 0), Up)
+    threading.Thread(target=up.serve_forever, daemon=True).start()
+    try:
+        env = sim_env(f"http://127.0.0.1:{up.server_address[1]}",
+                      {"A": {"THINK_OPENAI_ROUTE": "chatgpt", "THINK_MODEL": "gpt-6-sol,gpt-6.1-sol",
+                             "THINK_CHATGPT_MODEL": "gpt-6.1-sol", "CODEX_ACCESS_TOKEN": TOKEN,
+                             "CODEX_ACCOUNT_ID": ACCOUNT}})
+        a = sol.launch.seat_env("A", env, ["A"])
+        assert "OPENROUTER_API_KEY" not in a and a["THINK_OPENAI_ROUTE"] == "chatgpt", sorted(a)
+        body = {"model": "gpt-6-sol", "input": "x"}
+        with sol.Proxy(a) as pa:
+            r1 = tp.call(pa.port, "POST", "/v1/responses", body)
+            r2 = tp.call(pa.port, "POST", "/v1/responses", dict(body, model="openai/gpt-6-sol"))
+            r3 = tp.call(pa.port, "POST", "/v1/chat/completions", body)
+            assert not seen, seen
+            r4 = tp.call(pa.port, "POST", "/backend-api/codex/responses", body)
+            recs = pa.calls(4)
+        assert (r1[0], r2[0], r3[0], r4[0]) == (403, 403, 403, 200), (r1, r2, r3, r4)
+        assert seen == ["/backend-api/codex/responses"], seen
+        assert [r.get("route") for r in recs if not r.get("blocked")] == ["chatgpt"], recs
+    finally:
+        up.shutdown()
 
 
 def test_each_proxy_with_its_own_credentials():
@@ -140,6 +217,7 @@ def test_sol_sub_seat_is_pinned_to_gpt_6_1_sol():
             seen.append(json.loads(body).get("model") if body else None)
             out = b'{"id": "r1", "usage": {"input_tokens": 3, "output_tokens": 2}}'
             self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("x-codex-primary-used-percent", str(40 + len(seen)))     # the subscription's usage
             self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
         do_GET = do_POST = _reply
 
@@ -159,6 +237,13 @@ def test_sol_sub_seat_is_pinned_to_gpt_6_1_sol():
         assert seen == ["gpt-6.1-sol", "gpt-6.1-sol", None], seen      # every model call reaches 6.1; lock holds
         calls = [r for r in recs if r.get("path") == "/backend-api/codex/responses" and not r.get("blocked")]
         assert [(r["model"], r.get("model_alias")) for r in calls] == [("gpt-6.1-sol", "gpt-6-sol"), ("gpt-6.1-sol", None)]
+        # the rate-limit headers: per call in think_calls, the latest in think_usage
+        assert [r.get("codex_limits") for r in calls] == [{"x-codex-primary-used-percent": "41"},
+                                                          {"x-codex-primary-used-percent": "42"}], calls
+        models = [r for r in recs if r.get("path") == "/backend-api/codex/models"]
+        assert models and models[0].get("codex_limits") == {"x-codex-primary-used-percent": "43"}, models
+        usage = json.loads((Path(pa.tmp) / "usage.json").read_text())
+        assert usage.get("codex_limits") == {"x-codex-primary-used-percent": "43"}, usage
     finally:
         up.shutdown()
 

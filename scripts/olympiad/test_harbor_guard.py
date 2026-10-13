@@ -2,8 +2,9 @@
 fork CHIGUI0/harbor@RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, [[seats]] or setup_networks: with it the
 agent would run in the `main` service on the default network, with internet.
   * the guard reads the `harbor` distribution of $HARBOR's interpreter (its #! line): a git install at the pinned
-    commit passes; a PyPI install (no direct_url.json), another commit, or a local checkout at another commit or with
-    changed tracked files is refused; so is a harbor whose `run --help` lists no --seat, or a missing one;
+    commit passes; a PyPI install (no direct_url.json), another commit, an editable checkout at another commit or with
+    changed tracked files, or a non-editable install from a directory is refused; so is a harbor whose `run --help`
+    lists no --seat, or a missing one;
   * run_single.sh (every player, oracle and nop too), run_duel.sh, run_team.sh and run_race.sh stop with exit 2 before
     Harbor runs a trial when the guard refuses.
 Fake Harbors in throwaway venvs (python -m venv, no pip): nothing is installed, no docker, no model call.
@@ -32,7 +33,7 @@ import json, os, sys
 if sys.argv[1:] == ["run", "--help"]:
     print({help!r}, end="")
     sys.exit(0)
-keep = {{k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE", "CODEX_", "THINK_CHATGPT"))}}
+keep = {{k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE", "CODEX_", "THINK_CHATGPT", "THINK_OPENAI_ROUTE"))}}
 with open(os.environ["FAKE_HARBOR_OUT"], "a") as f:
     f.write(json.dumps({{"argv": sys.argv[1:], "env": keep}}) + "\\n")
 """
@@ -136,6 +137,20 @@ def test_local_checkout_at_the_pin_passes_only_when_clean():
         (tmp / "src" / "pyproject.toml").write_text("[project]\nname = 'harbor-changed'\n")
         r = run()
         assert r.returncode == 2 and "tracked files are changed" in r.stderr, r.stderr
+
+
+def test_non_editable_directory_install_is_refused():
+    """pip install <dir> (not -e) copies the code at install time: the directory's HEAD (even the pin, clean) does
+    not describe what runs, so only a git-URL or an editable install passes."""
+    with tempfile.TemporaryDirectory() as tmp:
+        tmp = Path(tmp)
+        head = git_checkout(tmp / "src")
+        env = git_shim(tmp / "shim", head)                             # HEAD reported as the pin, no changes
+        for dir_info in ({}, {"editable": False}):
+            exe = fake_harbor(tmp / f"copy{len(dir_info)}", {"url": (tmp / "src").as_uri(), "dir_info": dir_info})
+            r = subprocess.run(["bash", "-c", f'source "{V02}"; harbor_guard && echo PASSED'], capture_output=True,
+                               text=True, env={**os.environ, **env, "HARBOR": str(exe)}, timeout=60)
+            assert r.returncode == 2 and "PASSED" not in r.stdout and "not editable" in r.stderr, (dir_info, r.stderr)
 
 
 def test_run_scripts_stop_before_upstream_harbor_starts_a_trial():

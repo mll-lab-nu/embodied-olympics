@@ -23,7 +23,9 @@
 #                    script exports <VAR>_<seat>; the compose file passes no unsuffixed copy, so in a duel the other
 #                    seat's proxy never has them); default: every proxy of the task gets the unsuffixed variables
 #   route            the metering proxy's route for OpenAI-style calls (THINK_OPENAI_ROUTE: openrouter | azure |
-#                    azure_sol), if any; "chatgpt": the ChatGPT backend, which the proxy picks by path (/backend-api/*)
+#                    azure_sol), if any; "chatgpt": the ChatGPT backend only (a subscription player): the run script
+#                    exports THINK_OPENAI_ROUTE_<seat>=chatgpt, the seat's proxy forwards /backend-api/* and refuses any
+#                    other model call, and core/launch.py gives that proxy no task-wide credential (no OpenRouter key)
 #   config_version   bump on any change that can alter results (results record it, rule: 4 versions per result)
 
 schema_version = "1"
@@ -87,8 +89,9 @@ config_version = "2"
 # astra-sub: GPT-6 Astra on a ChatGPT (Pro) subscription instead of Azure. Codex 0.158.0 is logged in "with ChatGPT"
 # through a placeholder auth.json and talks to its seat's metering proxy at <think_proxy_url>/backend-api/codex; the proxy
 # replaces the placeholders with the subscription's CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID (seat-scoped: run_single.sh /
-# run_duel.sh read them from .env and pass them to that seat's proxy only) and forwards to https://chatgpt.com. Same
-# harness version and play configuration as astra.
+# run_duel.sh read them from .env and pass them to that seat's proxy only) and forwards to https://chatgpt.com; the seat
+# reaches the ChatGPT backend only (route "chatgpt"). Same harness version and play configuration as astra, reasoning
+# effort medium like every API player (config_version 3: medium; 2 was high).
 [[player]]
 id = "astra-sub"
 model = "openai/gpt-6-astra"
@@ -96,12 +99,12 @@ harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "high", web_search = "disabled" }
+agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "2"
+config_version = "3"
 
 # sol-sub / luna-sub: GPT-6.1 SOL and GPT-6 Luna on the same ChatGPT subscription, configured as astra-sub. sol-sub
 # MUST play GPT-6.1 SOL: Codex 0.158.0 has metadata for the family slug "gpt-6-sol" only, so the seat sends that slug
@@ -116,12 +119,12 @@ harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "high", web_search = "disabled" }
+agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "2"
+config_version = "3"
 
 [[player]]
 id = "luna-sub"
@@ -130,12 +133,12 @@ harness = "codex"
 harness_version = "0.158.0"
 agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
 play = ["program"]
-agent_kwargs = { version = "0.158.0", reasoning_effort = "high", web_search = "disabled" }
+agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
 disabled_tools = ["web_search"]
 account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
 account_scope = "seat"
 route = "chatgpt"
-config_version = "2"
+config_version = "3"
 
 [[player]]
 id = "luna"

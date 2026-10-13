@@ -20,13 +20,18 @@
 #                          (default .env) and exported as CODEX_ACCESS_TOKEN_<seat> / CODEX_ACCOUNT_ID_<seat> only (the
 #                          compose file passes them to that seat's metering proxy, never unsuffixed), with the seat's
 #                          pinned backend model THINK_CHATGPT_MODEL_<seat> (`players.py chatgpt-model`, sol-sub:
-#                          gpt-6.1-sol); for any other player all three are cleared, so a duel's other seat never gets them.
+#                          gpt-6.1-sol) and the route THINK_OPENAI_ROUTE_<seat>=chatgpt: the seat's proxy forwards the
+#                          ChatGPT backend only and core/launch.py gives it no task-wide credential (no OpenRouter key);
+#                          for any other player the three CODEX_* / THINK_CHATGPT_MODEL variables are cleared, so a duel's
+#                          other seat never gets them.
 #   harbor_guard           stop the run (exit 2) unless $HARBOR is the pinned multi-seat Harbor fork
 #                          CHIGUI0/harbor@$RO_HARBOR_PIN. Upstream PyPI harbor 0.23.0 has no --seat, task.toml
 #                          [[seats]] or per-seat setup_networks: it would run the agent in the `main` service on the
 #                          default network, with internet. Checked: the installed `harbor` distribution of $HARBOR's
 #                          interpreter (its #! line) records the pinned commit (pip/uv direct_url.json: a git install at
-#                          the commit, or a local checkout whose HEAD is the commit with no changes to tracked files),
+#                          the commit, or an editable install of a local checkout whose HEAD is the commit with no
+#                          changes to tracked files; a non-editable install from a directory is refused: its code is
+#                          a copy the directory's HEAD does not describe),
 #                          and `$HARBOR run --help` lists --seat. Every path needs it (oracle and nop run as --seat too).
 task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
@@ -56,8 +61,11 @@ except md.PackageNotFoundError:
     sys.exit("no harbor distribution in " + sys.executable)
 d = json.loads(dist.read_text("direct_url.json") or "{}")
 url, commit = d.get("url", ""), d.get("vcs_info", {}).get("commit_id", "")
-if not commit and "dir_info" in d and url.startswith("file:"):     # a local checkout (pip install [-e] <dir>)
+if not commit and "dir_info" in d and url.startswith("file:"):     # a local checkout: editable only (pip install -e <dir>)
     path = urllib.request.url2pathname(urllib.parse.urlparse(url).path)
+    if not d["dir_info"].get("editable"):    # a copy made at install time: the directory's HEAD says nothing about it
+        sys.exit(f"harbor {dist.version} installed (not editable) from the directory {path}: install the fork from "
+                 "its git URL, or editable (-e) from a checkout at the pin")
     git = lambda *a: subprocess.run(["git", "-C", path, *a], capture_output=True, text=True)
     commit = git("rev-parse", "HEAD").stdout.strip()
     if commit == pin and git("diff", "--quiet", "HEAD").returncode != 0:
@@ -93,7 +101,7 @@ seat_codex() {
   local f=${CODEX_ENV_FILE:-.env} v vals=()
   case $2 in *-sub) ;; *) export "CODEX_ACCESS_TOKEN_$1=" "CODEX_ACCOUNT_ID_$1=" "THINK_CHATGPT_MODEL_$1="; return;; esac
   v=$(python3 "$_v02_root/players/players.py" chatgpt-model "$2") || { echo "seat $1: no player $2 (players.toml)" >&2; exit 2; }
-  export "THINK_CHATGPT_MODEL_$1=$v"
+  export "THINK_CHATGPT_MODEL_$1=$v" "THINK_OPENAI_ROUTE_$1=chatgpt"     # ChatGPT backend only, every run script
   [ -r "$f" ] || { echo "$2 needs $f (CODEX_ACCESS_TOKEN, CODEX_ACCOUNT_ID)" >&2; exit 2; }
   while IFS= read -r -d '' v; do vals+=("$v"); done < <(set -a; . "$f"; printf '%s\0' "${CODEX_ACCESS_TOKEN:-}" "${CODEX_ACCOUNT_ID:-}")
   [ -n "${vals[0]}" ] && [ -n "${vals[1]}" ] || { echo "$f lacks CODEX_ACCESS_TOKEN or CODEX_ACCOUNT_ID ($2)" >&2; exit 2; }

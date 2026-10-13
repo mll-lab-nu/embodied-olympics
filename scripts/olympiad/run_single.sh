@@ -8,7 +8,7 @@
 #   fable  Claude Code 2.1.284, claude-fable-5-1, on the same subscription
 #   astra  Codex 0.158.0, gpt-6-astra, reasoning effort medium, on Azure with failover over gpt-6-astra/-2/-3
 #          (one Astra match per key at a time)
-#   astra-sub  Codex 0.158.0, gpt-6-astra, reasoning effort high, on a ChatGPT (Pro) subscription: CODEX_ACCESS_TOKEN
+#   astra-sub  Codex 0.158.0, gpt-6-astra, reasoning effort medium, on a ChatGPT (Pro) subscription: CODEX_ACCESS_TOKEN
 #          and CODEX_ACCOUNT_ID from $CODEX_ENV_FILE (default .env), passed to the seat's metering proxy only
 #   sol-sub    the same, GPT-6.1 SOL: Codex sends its family slug gpt-6-sol, the seat's proxy pins every call to
 #          gpt-6.1-sol (players.toml deployment)
@@ -69,9 +69,9 @@ codex() {   # codex <route azure|openrouter> <openrouter-style model>
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 codex_sub() {   # codex_sub <openai/model>: Codex logged in with ChatGPT; its seat's proxy holds the subscription
-  RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
+  RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=chatgpt RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
     --seat A=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@$1 \
-    --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=high --seat-kwarg A:web_search=disabled \
+    --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 case $agent in

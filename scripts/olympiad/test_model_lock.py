@@ -126,8 +126,12 @@ def check_call(call: dict, players_by_seat: dict[str, str], toml: dict[str, dict
             assert spec == "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@" + toml[who]["model"], spec
             assert pin == PLAYERS.chatgpt_model(toml[who]) and (pin == "gpt-6.1-sol") == (who == "sol-sub"), (who, pin)
             assert not pin or lock_admits(lock, pin), (who, lock, pin)          # the pinned model is the seat's own
+            # the ChatGPT backend only (no OpenRouter fallback), at the API players' reasoning effort
+            assert call["env"].get(f"THINK_OPENAI_ROUTE_{seat}") == "chatgpt", (seat, who, call["env"])
+            assert f"{seat}:reasoning_effort=medium" in call["argv"], (seat, who, call["argv"])
         else:                                             # every runner clears the other seats' copies
             assert not token and not pin, (seat, who, "has a CODEX_ACCESS_TOKEN or THINK_CHATGPT_MODEL")
+            assert call["env"].get(f"THINK_OPENAI_ROUTE_{seat}") != "chatgpt", (seat, who)
     assert "CODEX_ACCESS_TOKEN" not in call["env"] and "CODEX_ACCOUNT_ID" not in call["env"], "unsuffixed CODEX_*"
 
 

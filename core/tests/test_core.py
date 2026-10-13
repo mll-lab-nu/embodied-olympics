@@ -628,6 +628,26 @@ def test_launch_seat_env_second_account_and_route():
     assert PROXY.parts[-2:] == ("metering", "think_proxy.py")     # where tools/sportlib.py puts the proxy
 
 
+def test_launch_seat_env_holds_no_other_seats_variables():
+    """After the mapping a proxy has no RO_SEAT_* and no other seat's per-seat variable; a seat on route chatgpt keeps
+    only the credentials given to it alone (no task-wide key)."""
+    from core.launch import seat_env
+    env = {"SUB_TOKEN": "", "TASK_KEY": "task-key", "THINK_OPENAI_ROUTE": "azure", "SUB_TOKEN_A": "raw-a",
+           "PLAYER_MODE_A": "model", "PLAYER_MODE_B": "model", "RO_SEAT_SELECT_A": "", "RO_SEAT_SELECT_B": ""}
+    for s, tok, route in (("A", "secret-a", "chatgpt"), ("B", "secret-b", "chatgpt"), ("C", "", "azure")):
+        env.update({f"RO_SEAT_ENV_SUB_TOKEN_{s}": tok, f"RO_SEAT_ENV_TASK_KEY_{s}": "",
+                    f"RO_SEAT_ENV_THINK_OPENAI_ROUTE_{s}": route, f"RO_SEAT_ENV_THINK_MODEL_{s}": f"model-{s}"})
+    a, b, c = (seat_env(s, env, ["A", "B", "C"]) for s in "ABC")
+    for e, own, others in ((a, "secret-a", ("secret-b",)), (b, "secret-b", ("secret-a", "raw-a")),
+                           (c, None, ("secret-a", "secret-b", "raw-a"))):
+        assert not [k for k in e if k.startswith(("RO_SEAT_ENV_", "RO_SEAT_SELECT_"))], sorted(e)
+        assert not [k for k, v in e.items() for x in others if x in v], sorted(e.items())
+        assert e.get("SUB_TOKEN") == (own if own else "")
+    assert "TASK_KEY" not in a and "TASK_KEY" not in b and c["TASK_KEY"] == "task-key"   # route chatgpt: no task key
+    assert (a["THINK_MODEL"], b["THINK_MODEL"], c["THINK_MODEL"]) == ("model-A", "model-B", "model-C")
+    assert "PLAYER_MODE_B" not in a and "PLAYER_MODE_A" not in b and "SUB_TOKEN_A" in a
+
+
 # ------------------------------------------------------------------ the spectator scene (core 0.2.4, renderer rule 6)
 _ARM = ('<mujoco><worldbody><light pos="0 0 3" dir="0 0 -1"/><body name="arm" pos="0 0 .2"><joint axis="0 0 1"/>'
         '<geom name="arm_c" type="box" size=".05 .05 .2" rgba=".8 .2 .2 1"/></body></worldbody></mujoco>')

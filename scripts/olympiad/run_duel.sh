@@ -40,16 +40,16 @@ seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
     opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
     fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
     astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    astra-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=high --seat-kwarg $1:web_search=disabled";;
-    sol-sub)   echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=high --seat-kwarg $1:web_search=disabled";;
-    luna-sub)  echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=high --seat-kwarg $1:web_search=disabled";;
+    astra-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    sol-sub)   echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    luna-sub)  echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     oracle) echo "--seat $1=oracle";;
     *) echo "agent must be opus, fable, astra, astra-sub, sol, sol-sub, luna, luna-sub or oracle" >&2; exit 2;;
   esac
 }
-route() { case $1 in astra) echo azure;; sol) echo azure_sol;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls (*-sub: the ChatGPT backend, which the proxy picks by path)
+route() { case $1 in astra) echo azure;; sol) echo azure_sol;; *-sub) echo chatgpt;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls (*-sub: the ChatGPT backend only; its proxy refuses every other call)
 export THINK_OPENAI_ROUTE_A=$(route $a) THINK_OPENAI_ROUTE_B=$(route $b)
 seat_model A $a; seat_model B $b     # each seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
 # sol: the second Azure resource's credentials go to its seat only (AZURE_SOL_<VAR>_<seat>; never exported unsuffixed)
