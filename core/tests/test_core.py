@@ -1469,5 +1469,38 @@ def test_http_seat_never_spends_another_seats_budget():
         srv.server_close()
 
 
+# ------------------------------------------------------------------ core 0.2.17: the testkit's replay limit
+def test_testkit_replay_timeout_from_sport_toml():
+    """core 0.2.17: the fresh-process replays of the generic tests (determinism, solo_quit) take sport.toml [timing]
+    replay_timeout_s when it is above 1800 s (a 600 s match replays in more than 1800 s), never less than 1800 s;
+    a replay over the limit is a failed row that names the limit, not a crash of the suite."""
+    import subprocess
+    from core import testkit
+    assert testkit.replay_timeout({}) == 1800
+    assert testkit.replay_timeout({"timing": {"slowdown": 20}}) == 1800
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 600}}) == 1800      # the task's default: no tighter
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 3600}}) == 3600
+    decl = {"formats": {"duel": {"seats": ["A", "B"], "first": ["A"]}}, "modes": {"action_levels": ["low"]},
+            "timing": {"replay_timeout_s": 4321}}
+    seen, run = [], subprocess.run
+
+    def spy(cmd, **kw):
+        seen.append(kw.get("timeout"))
+        return run(cmd, **kw)
+    testkit.subprocess.run = spy
+    try:
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+        assert seen == [4321] and all(r["ok"] for r in rows), (seen, rows)
+
+        def slow(cmd, **kw):
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        testkit.subprocess.run = slow
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+    finally:
+        testkit.subprocess.run = run
+    bad = {r["name"]: r for r in rows}["determinism:fresh_process_replay"]
+    assert not bad["ok"] and "4321 s" in bad["detail"] and "replay_timeout_s" in bad["detail"], rows
+
+
 if __name__ == "__main__":
     sys.exit(main())

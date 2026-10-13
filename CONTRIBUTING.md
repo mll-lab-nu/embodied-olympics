@@ -95,7 +95,9 @@ matrix (JSON) the site uses.
    reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
-   (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
+   (the fresh-process replay, default 600; stage 2's fresh-process replays take it too when it is above their 1800 s,
+   so a long match also needs a `stage_timeout_s` that holds two plays and the replay) and `video_timeout_s` (the
+   spectator video, default 300). A sport with the
    two modes also runs (6): the post-match evaluator on our implementation, the low level's reference skill and
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
