@@ -50,7 +50,8 @@ yaw_accel_rad_s2 = 3.0
 base_kp = [3000.0, 3000.0, 200.0]
 base_kd = [150.0, 150.0, 25.0]
 # FALCON (S8; MIT, policy/LICENSE.falcon): an optional walking policy, a sport opts in with rig(..., walker="falcon")
-# (falcon.py). Trained in IsaacGym on the 29-DOF G1 with arm motions and forces on the hands. The weights of the
+# (falcon.py), or walker="falcon_legs": FALCON on the legs only (its arm actor not applied and fed back as 0, no wrist
+# residual; falcon.py). Trained in IsaacGym on the 29-DOF G1 with arm motions and forces on the hands. The weights of the
 # released sim2real/models/falcon/g1_29dof.onnx (onnx_sha256), unchanged, with a parity fixture (tools/export_falcon.py).
 [walk.falcon]
 weights = "policy/falcon_g1_29dof.npz"

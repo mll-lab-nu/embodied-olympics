@@ -45,6 +45,12 @@ Optional declarations (absent = nothing changes in the written task):
                                   task's prompt gets the engineering task (implement the skill API: deliverable,
                                   toolkit, practice requests, the post-match evaluation) and its task.toml the
                                   deliverable and the evaluation command
+  [modes.low.inloop]              the skill in the loop (skilleval/inloop.py): a low task gets one skill container per
+                                  seat (environment/skill/: the sim image + [modes.low] eval_pip, the toolkit at the
+                                  seat's paths, skilleval's host; no network, read-only, no simulator directory) that
+                                  runs the player's /app/output/skill (read-only) for the sim over a Unix socket
+                                  (volume skillipc_<seat>_trusted); the sim gets RCB_SKILL_INLOOP_<seat>; the prompt
+                                  the in-loop rules; solution/ the reference skill and the in-loop oracle
 Play mode: program play only (play = "program"). Direct (no-code) play was removed from main on 2026-10-10 and kept on
 branch archive/direct-play; the verifier's no-code audit (players/nocode/nocode_audit.py) is still in tests/ for every
 task (core/grading.py applies it only to play = "direct").
@@ -102,8 +108,25 @@ def skill_lines(d, t) -> str:
     lo = (d.get("modes") or {}).get("low")
     if t.get("action_level", "high") != "low" or not isinstance(lo, dict):
         return ""
+    if isinstance(lo.get("inloop"), dict):
+        return (f'\nskill_deliverable = "{lo["deliverable"]["path"]}"\nskill_in_loop = true\nskill_evaluation = '
+                f'"python3 tools/skill_eval.py {d["sport"]["name"]} <the trial\'s artifact app/output/skill> '
+                f'--inloop-log <the trial\'s artifact inloop_<seat>.jsonl>"')
     return (f'\nskill_deliverable = "{lo["deliverable"]["path"]}"\nskill_evaluation = "python3 tools/skill_eval.py '
             f'{d["sport"]["name"]} <the trial\'s artifact app/output/skill>"')
+
+
+def inloop(d, t) -> dict | None:
+    """[modes.low.inloop] of a low task of a two-mode sport (the skill in the loop), else None."""
+    lo = (d.get("modes") or {}).get("low")
+    if t.get("action_level", "high") != "low" or not isinstance(lo, dict) or not isinstance(lo.get("inloop"), dict):
+        return None
+    return lo["inloop"]
+
+
+def skill_subdir(d) -> str:
+    """The deliverable's directory relative to /app/output (e.g. "skill")."""
+    return str(Path(d["modes"]["low"]["deliverable"]["path"]).parent.relative_to("/app/output"))
 
 
 def robot_name(d) -> str:
@@ -159,6 +182,18 @@ def rules_text(d, fmt) -> str:
     return "\n".join(lines)
 
 
+def reaction_delay_text(d) -> str:
+    """The declared reaction delay (sport.toml [timing] reaction_delay_steps, core 0.2.18) for the prompt; nothing
+    when the sport declares none."""
+    D = (d.get("timing") or {}).get("reaction_delay_steps", 0)
+    if not D:
+        return ""
+    return (f" Reaction delay: an action takes effect no earlier than {D} control step{'s' if D != 1 else ''} after "
+            f"the step of the latest world state you were sent (`now.step` of any reply; "
+            f"`timing.reaction_delay_steps` in `game spec`), the same for every player; if your program needs longer, "
+            f"its own time counts instead. The act's reply says when it took effect (`took_effect.step`).")
+
+
 def instruction(d, t, tid) -> str:
     fmt, proto = t["format"], d["sport"]["protocol"]
     clock = d.get("timing", {}).get("clock_s", 3600)
@@ -173,7 +208,7 @@ def instruction(d, t, tid) -> str:
               f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
               if proto == "turn" else
               "The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking "
-              "costs game time. At the end of every unit the world freezes for the reviews.")
+              "costs game time. At the end of every unit the world freezes for the reviews." + reaction_delay_text(d))
     review = ('After each of your actions (except one that ends the match), send `game ready "WHY" "PLAN"` (a short review) '
               'before the game goes on.' if proto == "turn" else
               'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
@@ -251,6 +286,9 @@ def modes_section(d, t) -> str:
     fn = Path(dl["path"]).stem
     tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
     opt = "; optional: " + "; ".join(f"`{x}`" for x in dl["optional"]) if dl.get("optional") else ""
+    il = inloop(d, t)
+    if il is not None:
+        return inloop_section(d, lo, il, fn, tl, opt)
     return f"""
 
 ## Your engineering task (low level)
@@ -267,6 +305,48 @@ and your own commands.
   container (no network, its own process): the API test (hidden requests: the success rate under the contract) and
   the competition test (our fixed reference strategy calls your `{fn}`). The match itself is graded as before; improve
   your skill and your strategy after every review."""
+
+
+def inloop_section(d, lo, il, fn, tl, opt) -> str:
+    """The low task's engineering section when the skill is in the loop ([modes.low.inloop])."""
+    dl, cs = lo["deliverable"], lo["cases"]
+    sk = list(il.get("skills") or lo["implements"])
+    names = ", ".join(f"`{s}`" for s in sk)
+    sdir = str(Path(dl["path"]).parent)
+    free = il.get("free") or []
+    return f"""
+
+## Your engineering task (low level): your skill plays the match
+At this level you are the robotics engineer: the platform does not give you the skill {names} (the high level's
+action); you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
+your program decides when and where, your skill turns each decision into the robot's commands.
+
+- Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
+- Deliverable: `{dl['path']}` (plus any files it needs in `{sdir}/`) with
+  `{dl['signature']}`{opt}. It may use {dl['allowed']}. It must be deterministic; time limits per call: {tl}.
+- Toolkit: `{lo['toolkit_path']}` lists everything you are given ({', '.join(lo['tools'])}); not given: {', '.join(lo['forbidden'])}.
+- Practice requests: `{cs['practice_path']}` (public; the evaluation uses hidden requests of the same kind).
+
+### The skill in the loop
+- To play {names}, send it as an action: `game act '{{"type": "{sk[0]}", ...}}'` with the fields of `skill_contract`. The
+  simulator calls your `{fn}.py` in a sandbox of its own (a separate container: no network, no simulator files, a
+  private copy of `{sdir}/`, the toolkit at the same paths as in your container) with `state` = your observation
+  without images (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
+  robot's kinematics and limits, and `timing`), and applies the low-level command your function returns.
+- **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
+  `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
+  `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
+  nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
+- If your module defines `step(*, state, spec)`, it is called every {int(il.get('step_every', 2))} control steps during
+  the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
+- Low-level commands that bypass the skill are refused (HTTP 409) {il.get('raw_rule', 'while the sport says the core skill is in play (see `game spec`)')}{(';' + ' ' + ', '.join(f'`{x}`' for x in free) + ' at any time') if free else ''}.
+- The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
+  files changed: improve it between units (write each file completely, e.g. write and rename). Every call is logged
+  with the sha256 of the files it ran (artifact `inloop_<seat>.jsonl`). Have `{dl['path']}` in place before you send
+  `game start`.
+- After the match the platform takes your FINAL `{sdir}/` and evaluates it in a separate isolated container (no
+  network, its own process): the API test (hidden requests: the success rate under the contract) and the competition
+  test (our fixed reference strategy calls your `{fn}`). The match itself is graded as before."""
 
 
 PROGRAM_SECTION = """## Write a program
@@ -300,6 +380,15 @@ def score_note(d) -> str:
             f"for a single-side format): {sc['text']}; a side that forfeits gets {sc['forfeit']}.\n")
 
 
+def inloop_note(d, t) -> str:
+    if inloop(d, t) is None:
+        return ""
+    return ("\n\nSkill in the loop (`[modes.low.inloop]`, `skilleval/inloop.py`): the player's own skill "
+            f"(`{d['modes']['low']['deliverable']['path']}`) plays the match from a skill container per seat "
+            "(`skill_<seat>`, built from `environment/skill/`: no network, read-only, no simulator files); every call "
+            "is logged in `inloop_<seat>.jsonl`.")
+
+
 def readme(d, t, tid) -> str:
     rb = d.get("rulebook", {})
     devs = "\n".join(f"| {x['id']} | {x['rule']} | {x['text']} |" for x in d.get("deviations", [])) or "| - | - | - |"
@@ -321,7 +410,7 @@ def readme(d, t, tid) -> str:
 ## Task
 {d['sport']['summary'][0].upper() + d['sport']['summary'][1:]}; format `{t['format']}` (seats {', '.join(fmt['seats'])}),
 action level `{t.get('action_level', 'high')}`, {t.get('play', 'program')} play. Generated by `tools/generate.py` from
-`sports/{d['sport']['name']}/sport.toml`; do not edit by hand.
+`sports/{d['sport']['name']}/sport.toml`; do not edit by hand.{inloop_note(d, t)}
 
 Deviations from the rulebook:
 
@@ -389,6 +478,10 @@ def sim_env(d, t) -> dict:
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
               if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
+    if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
+        for s in seats:
+            env[f"RCB_SKILL_INLOOP_{s}"] = f"unix:/skillipc/{s}/skill.sock"
+        env["RCB_SKILL_INLOOP_LOG"] = "/data"
     creds = credentials()
     for s in seats:
         env[f"PLAYER_MODE_{s}"] = f"${{PLAYER_MODE_{s}:-${{RCB_PLAYER_MODE:-model}}}}"
@@ -422,8 +515,14 @@ def compose(d, t) -> str:
     if single:
         lines.append("    volumes: [agent_output:/app/output]")
     command = "python3 /srv/core/launch.py"
-    lines += ["  sim:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
-              "    working_dir: /srv", f"    command: {command}", f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g",
+    il = inloop(d, t)
+    lines += ["  sim:", f"    image: {d['sport']['image']}"]
+    if il is not None:
+        lines.append(f"    depends_on: [{', '.join(f'skill_{s.lower()}' for s in seats)}]")
+    lines += ["    volumes:", "      - ./sim:/srv:ro"]
+    if il is not None:
+        lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
+    lines += ["    working_dir: /srv", f"    command: {command}", f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g",
               "    pids_limit: 256", "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
@@ -435,16 +534,44 @@ def compose(d, t) -> str:
         if single:
             lines += ["    volumes: [agent_output:/app/output]", "    networks: [play, egress]"]
         else:
+            if il is not None:                      # the seat's output, read by its skill container
+                lines.append(f"    volumes: [output_{s.lower()}:/app/output]")
             lines += [f"    networks: [net_{s.lower()}, egress_{s.lower()}]"]
         lines += ["    environment:", f"      SEAT: {s}"]
+    if il is not None:
+        lines += skill_services(d, il, seats, single)
     lines.append("networks:")
     isolated = ["    driver_opts:", "      com.docker.network.bridge.gateway_mode_ipv4: isolated"]
+    ipc = [f"  skillipc_{s.lower()}_trusted: {{}}" for s in seats] if il is not None else []
     if single:
-        lines += ["  play:", "    internal: true", *isolated, "  egress: {}", "volumes:", "  agent_output: {}"]
+        lines += ["  play:", "    internal: true", *isolated, "  egress: {}", "volumes:", "  agent_output: {}", *ipc]
     else:
         lines += [line for s in seats for line in (f"  net_{s.lower()}:", "    internal: true", *isolated)]
         lines += [f"  egress_{s.lower()}: {{}}" for s in seats]
+        if il is not None:
+            lines += ["volumes:", *[f"  output_{s.lower()}: {{}}" for s in seats], *ipc]
     return "\n".join(lines) + "\n"
+
+
+def skill_services(d, il, seats, single) -> list[str]:
+    """The seats' skill containers (the skill in the loop): the player's skill directory read-only, the socket on a
+    volume shared with the sim only; no network, read-only root, no capability but the host's (start the skill as
+    nobody, read the player's files), small tmpfs for the private copy (at the seat's own path) and /tmp."""
+    sub = skill_subdir(d)
+    out = []
+    for s in seats:
+        vol = "agent_output" if single else f"output_{s.lower()}"
+        out += [f"  skill_{s.lower()}:", "    build:", "      context: ./skill",
+                f'    command: ["python3", "/opt/skilleval/skillhost.py", "serve", "--socket", "/ipc/skill.sock", '
+                f'"--skill", "/player_output/{sub}", "--copy-to", "/app/output/{sub}"]',
+                "    network_mode: none", "    read_only: true", "    tmpfs:", "      - /tmp:size=256m",
+                "      - /app/output:size=320m,mode=755", "    cap_drop: [ALL]",
+                "    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]", '    security_opt: ["no-new-privileges:true"]',
+                f"    cpus: {il.get('cpus', 1)}", f"    mem_limit: {il.get('memory', '2g')}", "    pids_limit: 64",
+                "    volumes:", f"      - {vol}:/player_output:ro", f"      - skillipc_{s.lower()}_trusted:/ipc",
+                "    environment:", f"      SEAT: {s}", "      HOME: /tmp", "      MUJOCO_GL: osmesa",
+                "      PYOPENGL_PLATFORM: osmesa"]
+    return out
 
 
 def task_toml(d, t, tid) -> str:
@@ -456,6 +583,8 @@ def task_toml(d, t, tid) -> str:
     for s in seats:
         arts += [f'{{ source = "/data/think_usage_{s}.json", service = "sim" }}',
                  f'{{ source = "/data/think_calls_{s}.jsonl", service = "sim" }}']
+    if inloop(d, t) is not None:                   # every call of the skill in the loop (skilleval/inloop.py)
+        arts += [f'{{ source = "/data/inloop_{s}.jsonl", service = "sim" }}' for s in seats]
     port = 18090
     seat_rows = "".join(
         f'\n[[seats]]\nname = "{s}"\nservice = "{"player" if single else "seat_" + s.lower()}"\n'
@@ -535,6 +664,29 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
     return "".join(out)
 
 
+def skill_context(d, t, src: Path, out: Path):
+    """environment/skill/ (the skill in the loop): the seat's skill container's image = the simulator's image without
+    the simulator, the packages the seat promises a skill ([modes.low] eval_pip, as the post-match evaluation's image),
+    skilleval's host (skillhost.py, sandbox.py, host.py) and the low level's toolkit at the seat's paths."""
+    lo = d["modes"]["low"]
+    (out / "skilleval").mkdir(parents=True)
+    for f in ("host.py", "sandbox.py", "skillhost.py"):
+        shutil.copy2(REPO / "skilleval" / f, out / "skilleval" / f)
+    layers = []
+    for dst, rel in sorted(seat_extras(d, t)["files"].items()):
+        ctx = Path("files") / dst.lstrip("/")
+        (out / ctx).parent.mkdir(parents=True, exist_ok=True)
+        (shutil.copytree if (src / rel).is_dir() else shutil.copy2)(src / rel, out / ctx)
+        layers.append(f"COPY {ctx.as_posix()} {dst}\n")
+    pip = list(lo.get("eval_pip") or [])
+    (out / "Dockerfile").write_text(
+        "# The seat's skill container (the skill in the loop: sport.toml [modes.low.inloop], skilleval/inloop.py): the\n"
+        "# simulator's image without the simulator, the packages the seat promises a skill ([modes.low] eval_pip), the\n"
+        "# low level's toolkit at the seat's paths and skilleval's host, which runs the player's skill as nobody.\n"
+        f"FROM {d['sport']['image']}\n" + (f"RUN pip install --no-cache-dir {' '.join(pip)}\n" if pip else "")
+        + "COPY skilleval /opt/skilleval\n" + "".join(layers) + "WORKDIR /tmp\n")
+
+
 def _conventions():
     """scripts/task_conventions.py (README, task.toml and tests/test.sh in the protocol v1.0 layout)."""
     import importlib.util
@@ -576,6 +728,9 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         (env / "Dockerfile").write_text("# `main` idles in this multi-seat task: the players run in the seat "
                                         f"containers (docker-compose.yaml).\nFROM {PY_IMAGE}\nWORKDIR /app\n")
     (env / "docker-compose.yaml").write_text(compose(d, t))
+    il = inloop(d, t)
+    if il is not None:
+        skill_context(d, t, src, env / "skill")
     tests = out / "tests"
     tests.mkdir(parents=True)
     shutil.copy2(REPO / "core" / "grading.py", tests / "grade.py")
@@ -598,16 +753,24 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "COPY nocode_audit.py /tests/nocode_audit.py\nCOPY seeds.py /tests/seeds.py\nRUN chmod +x /tests/test.sh\n")
     sol = out / "solution"
     sol.mkdir()
-    ref = d.get("players", {}).get("reference_class", "builtin_players:Reference")
+    ref = il["reference_class"] if il is not None else d.get("players", {}).get("reference_class",
+                                                                                  "builtin_players:Reference")
     mod = ref.split(":")[0]
     shutil.copy2(src / f"{mod}.py", sol / f"{mod}.py")
+    install = ""
+    if il is not None:                             # the oracle's skill: our reference implementation (toolkit only)
+        sub = skill_subdir(d)
+        shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)
+        install = (f"mkdir -p /app/output/{sub}\ncp -r /solution/skill/. /app/output/{sub}/   # the reference skill: it "
+                   "plays the match in the loop\n")
     shutil.copy2(REPO / "core" / "client.py", sol / "ro_client.py")
     (sol / "oracle_play.py").write_text(
         f'"""Harbor oracle on any seat: the sport\'s reference player ({ref}, camera images and /spec only) over\n'
         'HTTP through the core\'s client loop (ro_client.py = core/client.py)."""\nimport ro_client\n\n'
         f'ro_client.main(["{ref}"])\n')
     (sol / "solve.sh").write_text("#!/bin/bash\n# Oracle on any seat: the sport's reference player.\nset -e\n"
-                                  "mkdir -p /app/output\npython3 -c \"import numpy, PIL\" 2>/dev/null || pip install -q "
+                                  "mkdir -p /app/output\n" + install + "python3 -c \"import numpy, PIL\" 2>/dev/null || "
+                                  "pip install -q "
                                   "--no-cache-dir -r /opt/client-requirements.txt\ncd /solution && python3 "
                                   "oracle_play.py\n")
     (sol / "solve.sh").chmod(0o755)

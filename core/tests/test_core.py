@@ -171,6 +171,111 @@ def test_delayed_effect_is_logged_at_its_step():
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
 
 
+def fixture_with_reaction_delay(D):
+    """A copy of the realtime fixture whose sport.toml declares [timing] reaction_delay_steps = D (core 0.2.18)."""
+    import shutil
+    d = Path(tempfile.mkdtemp(prefix="core-test-react-")) / "fixture"
+    shutil.copytree(Path(PLUGIN).parent, d, ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "sport.toml").write_text((d / "sport.toml").read_text() + f"\n[timing]\nreaction_delay_steps = {D}\n")
+    return str(d / "plugin.py")
+
+
+def test_reaction_delay_rule():
+    """core 0.2.18: with a declared reaction delay D an act takes effect at max(the next boundary, s + D), s = the
+    step of the latest world state the seat was sent (an observation or any reply's `now`); the effect step is
+    logged and replayed (deterministic); the same D for every seat; /spec shows it."""
+    from core import spec as spec_mod
+    assert spec_mod.reaction_delay({}) == 0 and spec_mod.reaction_delay({"timing": {"reaction_delay_steps": 3}}) == 3
+    for bad in (-1, 2.0, True, "2"):
+        try:
+            spec_mod.reaction_delay({"timing": {"reaction_delay_steps": bad}})
+            raise AssertionError(f"accepted {bad!r}")
+        except ValueError:
+            pass
+    D, plugin = 4, fixture_with_reaction_delay(4)
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=5.0)   # 50 ms per step
+    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    assert svc.spec("A")[1]["timing"]["reaction_delay_steps"] == D
+    got = []
+
+    def act(seat, p):
+        if len(got) >= 6 or svc.phase != "running":
+            return
+        code, ob = p["observe"](seat, {})
+        if code != 200 or ob["now"]["phase"] != "running":
+            return
+        code, out = p["act"](seat, {"type": "move", "v": 0.1, "entity": "e0"})
+        if code != 200:
+            return
+        got.append(("observe", ob["now"]["step"], out["took_effect"]))
+        code, out2 = p["act"](seat, {"type": "move", "v": 0.2, "entity": "e0"})    # answers the act reply's `now`
+        if code == 200:
+            got.append(("act", out["now"]["step"], out2["took_effect"]))
+    fin = run_all(svc, post, ["A", "B"], A={"act": act})
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert len(got) >= 4, got
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    ks = [r["k"] for r in rows if r["ev"] == "cmd" and r["seat"] == "A"]
+    for kind, seen, eff in got:
+        assert eff["seen_step"] == seen and eff["reaction_delay_steps"] == D, (kind, seen, eff)
+        assert eff["step"] >= seen + D, (kind, seen, eff)      # never earlier than s + D
+        assert eff["step"] in ks, (eff, ks)                    # the logged (replayed) step is the effect step
+    exact = sum(eff["step"] == seen + D for _, seen, eff in got)
+    assert exact >= len(got) - 1, got                          # a fast program gets exactly D (50 ms per step)
+
+
+def test_reaction_delay_undeclared_unchanged():
+    """No declaration: D = 0 in /spec, an act takes effect at the next control-step boundary, its reply as before."""
+    svc, post = service(["A", "B"], fmt="duel")
+    assert svc.react == 0 and svc.spec("A")[1]["timing"]["reaction_delay_steps"] == 0
+    got = []
+
+    def act(seat, p):
+        if not got and svc.phase == "running":
+            code, ob = p["observe"](seat, {})
+            code, out = p["act"](seat, {"type": "move", "v": 0.3, "entity": "e0"})
+            if code == 200:
+                got.append((ob["now"]["step"], out["took_effect"]))
+    fin = run_all(svc, post, ["A", "B"], A={"act": act})
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    seen, eff = got[0]
+    assert "seen_step" not in eff and "reaction_delay_steps" not in eff and eff["step"] < seen + 4, got
+
+
+def test_reaction_delay_local_play_deterministic():
+    """core/local.py plays by the same rule: an act answers the observation at k and takes effect at k + D; two runs
+    give the same state digest, the episode replays to it in a fresh replay, and without the declaration the
+    commands are where they were before (at the observation step)."""
+    from core import local
+    from core.episode import read_rows, replay
+
+    class Mover:
+        def __init__(self):
+            self.n = 0
+
+        def act(self, view):
+            self.n += 1
+            return {"type": "move", "entity": "e0", "v": round(0.1 * (self.n % 7) - 0.3, 3)}
+
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    out = {}
+    for name, plugin in (("D3", fixture_with_reaction_delay(3)), ("D3 again", fixture_with_reaction_delay(3)),
+                         ("none", PLUGIN)):
+        d = Path(tempfile.mkdtemp(prefix="core-test-"))
+        r = local.play(SPORT, cfg, {"A": Mover(), "B": Mover()}, data=d, render=False, plugin=plugin)
+        rows = read_rows(d / "episode.jsonl")
+        rep = replay(SPORT, rows)
+        assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"], (name, rep, r)
+        out[name] = (r["digest"], [x["k"] for x in rows if x["ev"] == "cmd"])
+    assert out["D3"] == out["D3 again"]
+    assert out["D3"][1] and all(k % 5 == 3 for k in out["D3"][1]), out["D3"][1][:10]
+    assert out["none"][1] and all(k % 5 == 0 for k in out["none"][1]) and out["none"][0] != out["D3"][0]
+
+
 def test_observation_query_and_runtime_whitelist():
     svc, post = service(["A", "B"], fmt="duel")
     th = [threading.Thread(target=post["start"], args=(s, {}), daemon=True) for s in "AB"]
@@ -701,6 +806,32 @@ def test_hidden_seed_official_only_when_registered():
     assert fin2["seed_proof"] is None and fin2["seed"] == 7
     assert grade(fin2, json.loads((svc2.data / "replay_check.json").read_text()), contract,
                  lambda d: {})["official_config"] == 0
+
+
+def test_hidden_seeds_override_the_sports_official_rule():
+    """Core 0.2.19: with a registered hidden seed set the sport's own official_config (a legacy public-seed rule in
+    tests/sport_grade.py) cannot make a match official: only a registered hidden seed of the match's cell counts, and
+    the sport's rule can only lower it."""
+    from core import seeds
+    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    reg = seeds.public(priv)
+    e = priv["cells"]["duel"][0]
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
+    rc = json.loads((svc.data / "replay_check.json").read_text())
+    contract = {"sport": "fixture_turn", "official": {"hidden_seeds": reg, "first_any": True}}
+    legacy = lambda d: {"official_config": 1}                         # noqa: E731  a sport that always says 1
+    defer = lambda d: {}                                               # noqa: E731  a sport that keeps the core's
+    lower = lambda d: {"official_config": 0}                           # noqa: E731  e.g. its slowdown rule fails
+    assert grade(fin, rc, contract, legacy)["official_config"] == 1    # hidden seed of the cell: official
+    assert grade(fin, rc, contract, defer)["official_config"] == 1
+    assert grade(fin, rc, contract, lower)["official_config"] == 0     # the sport can lower it
+    svc2, pub = hidden_turn_duel(7, None)                              # a public seed: never official once frozen
+    rc2 = json.loads((svc2.data / "replay_check.json").read_text())
+    assert pub["seed_proof"] is None
+    assert grade(pub, rc2, contract, legacy)["official_config"] == 0
+    out = grade(dict(fin, format="single"), rc, contract, legacy)     # a commitment of another cell
+    assert out["official_config"] == 0 and out["hidden_seed"] == 0
+    assert grade(pub, rc2, {"sport": "fixture_turn", "official": {}}, legacy)["official_config"] == 1   # not frozen
 
 
 def test_hidden_seed_is_never_written():
@@ -1355,6 +1486,151 @@ def test_entity_refused_from_a_seat_without_entities():
             except Refused as e:
                 assert e.code == 400 and "entit" in str(e), e
         assert "entity" not in parse_action(layer, "A", body, m, {})
+
+
+# ------------------------------------------------------------------ core 0.2.16: the budget of the authenticated seat
+class _Held:
+    """A service whose `hold` stays open until the gate opens (open requests); `ping` answers at once."""
+
+    def __init__(self):
+        self.gate, self.entered = threading.Event(), threading.Semaphore(0)
+
+    def routes(self, post):
+        return {"hold": self.hold, "ping": lambda seat, body: (200, {"seat": seat})}
+
+    def hold(self, seat, body):
+        self.entered.release()
+        self.gate.wait(30)
+        return 200, {"seat": seat}
+
+    def failure(self, ep, exc):
+        pass
+
+
+def _call(port, path, timeout=30):
+    """One POST without retries: (status, raw body); a connection refused before its request was read (closed while
+    the client still wrote it, which core/client.py retries like a bare 429) is (429, b"")."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, (BrokenPipeError, ConnectionResetError)):
+            return 429, b""
+        raise
+
+
+def _hold(port, svc, seats, n=4):
+    """n held requests per seat, each in its own thread; returns (threads, results) once all reached the service."""
+    results, threads = [], []
+    for s in seats:
+        for _ in range(n):
+            t = threading.Thread(target=lambda s=s: results.append((s, _call(port, f"/{s}/hold"))), daemon=True)
+            t.start()
+            threads.append(t)
+    for _ in range(n * len(seats)):
+        assert svc.entered.acquire(timeout=15), f"held requests refused: {results}"
+    return threads, results
+
+
+def test_http_budget_belongs_to_the_authenticated_seat():
+    """core 0.2.16: without SEAT_HOSTS every local seat may be any seat; each seat has its own 4 open requests and
+    20 per second (cores <= 0.2.15 charged every local connection to the first seat: a team format's 8 local seats
+    shared 4 slots and got 429s). The 429 of a full seat is bare (core/client.py retries it), other seats go on."""
+    from core.http import make_server
+    seats = ("A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4")
+    svc = _Held()
+    srv = make_server(svc, seats, {}, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        threads, results = _hold(port, svc, ["A1"])
+        assert _call(port, "/A1/ping") == (429, b""), "a seat over its own 4 open requests"
+        code, raw = _call(port, "/B1/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "B1"}, (code, raw)
+        more, results2 = _hold(port, svc, seats[1:])          # every other seat: 4 open requests each, 32 in all
+        svc.gate.set()
+        for t in threads + more:
+            t.join(15)
+        got = results + results2
+        assert len(got) == 32 and all(c == 200 and json.loads(raw)["seat"] == s for s, (c, raw) in got), got
+        time.sleep(1.1)                                       # a new second for every seat
+        codes = [_call(port, "/A2/ping")[0] for _ in range(30)]
+        assert codes[:20] == [200] * 20 and 429 in codes, codes   # A2's 20 per second ...
+        code, raw = _call(port, "/A3/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "A3"}, (code, raw)   # ... are not A3's
+    finally:
+        svc.gate.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_http_seat_never_spends_another_seats_budget():
+    """core 0.2.16: a request for a seat its address may not be (SEAT_HOSTS) is refused (403) before it spends any
+    seat's budget, and before a request is read an address holds only the budget of the seats it may be."""
+    from core.http import make_server
+    svc = _Held()
+    srv = make_server(svc, ("A", "B"), {"B": "192.0.2.1"}, port=0)   # B's container: never this host (TEST-NET-1)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        for _ in range(8):
+            time.sleep(0.06)
+            assert _call(port, "/B/ping")[0] == 403, "impersonating B"
+        assert srv.arrivals["B"] == [] and srv.slots["B"].acquire(False), "B's budget spent by another address"
+        srv.slots["B"].release()
+        code, raw = _call(port, "/A/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "A"}, (code, raw)
+        time.sleep(1.1)
+        threads, results = _hold(port, svc, ["A"])
+        assert _call(port, "/A/ping") == (429, b"")           # this address may be A only: A's 4 open requests
+        assert _call(port, "/B/ping") == (429, b"")           # and no more, whatever seat the path names
+        svc.gate.set()
+        for t in threads:
+            t.join(15)
+        assert [c for _, (c, _) in results] == [200] * 4, results
+    finally:
+        svc.gate.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+# ------------------------------------------------------------------ core 0.2.17: the testkit's replay limit
+def test_testkit_replay_timeout_from_sport_toml():
+    """core 0.2.17: the fresh-process replays of the generic tests (determinism, solo_quit) take sport.toml [timing]
+    replay_timeout_s when it is above 1800 s (a 600 s match replays in more than 1800 s), never less than 1800 s;
+    a replay over the limit is a failed row that names the limit, not a crash of the suite."""
+    import subprocess
+    from core import testkit
+    assert testkit.replay_timeout({}) == 1800
+    assert testkit.replay_timeout({"timing": {"slowdown": 20}}) == 1800
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 600}}) == 1800      # the task's default: no tighter
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 3600}}) == 3600
+    decl = {"formats": {"duel": {"seats": ["A", "B"], "first": ["A"]}}, "modes": {"action_levels": ["low"]},
+            "timing": {"replay_timeout_s": 4321}}
+    seen, run = [], subprocess.run
+
+    def spy(cmd, **kw):
+        seen.append(kw.get("timeout"))
+        return run(cmd, **kw)
+    testkit.subprocess.run = spy
+    try:
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+        assert seen == [4321] and all(r["ok"] for r in rows), (seen, rows)
+
+        def slow(cmd, **kw):
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        testkit.subprocess.run = slow
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+    finally:
+        testkit.subprocess.run = run
+    bad = {r["name"]: r for r in rows}["determinism:fresh_process_replay"]
+    assert not bad["ok"] and "4321 s" in bad["detail"] and "replay_timeout_s" in bad["detail"], rows
 
 
 if __name__ == "__main__":
