@@ -857,6 +857,32 @@ def test_hidden_seed_official_only_when_registered():
                  lambda d: {})["official_config"] == 0
 
 
+def test_hidden_seeds_override_the_sports_official_rule():
+    """Core 0.2.19: with a registered hidden seed set the sport's own official_config (a legacy public-seed rule in
+    tests/sport_grade.py) cannot make a match official: only a registered hidden seed of the match's cell counts, and
+    the sport's rule can only lower it."""
+    from core import seeds
+    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    reg = seeds.public(priv)
+    e = priv["cells"]["duel"][0]
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
+    rc = json.loads((svc.data / "replay_check.json").read_text())
+    contract = {"sport": "fixture_turn", "official": {"hidden_seeds": reg, "first_any": True}}
+    legacy = lambda d: {"official_config": 1}                         # noqa: E731  a sport that always says 1
+    defer = lambda d: {}                                               # noqa: E731  a sport that keeps the core's
+    lower = lambda d: {"official_config": 0}                           # noqa: E731  e.g. its slowdown rule fails
+    assert grade(fin, rc, contract, legacy)["official_config"] == 1    # hidden seed of the cell: official
+    assert grade(fin, rc, contract, defer)["official_config"] == 1
+    assert grade(fin, rc, contract, lower)["official_config"] == 0     # the sport can lower it
+    svc2, pub = hidden_turn_duel(7, None)                              # a public seed: never official once frozen
+    rc2 = json.loads((svc2.data / "replay_check.json").read_text())
+    assert pub["seed_proof"] is None
+    assert grade(pub, rc2, contract, legacy)["official_config"] == 0
+    out = grade(dict(fin, format="single"), rc, contract, legacy)     # a commitment of another cell
+    assert out["official_config"] == 0 and out["hidden_seed"] == 0
+    assert grade(pub, rc2, {"sport": "fixture_turn", "official": {}}, legacy)["official_config"] == 1   # not frozen
+
+
 def test_hidden_seed_is_never_written():
     """A hidden seed and its salt appear in no record of the match (episode, final.json, replay check, broadcast log,
     reward) nor in a reply to a player; the fresh-process replay still reproduces the match (core 0.2.14)."""
