@@ -165,6 +165,12 @@ def solo_seat(d, fmt) -> bool:
     return len(d["formats"][fmt]["seats"]) == 1
 
 
+def one_side(d, fmt) -> bool:
+    """Every seat on one side (alone, against a scripted opponent, or several seats of one team against it)."""
+    f = d["formats"][fmt]
+    return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
+
+
 def rules_text(d, fmt) -> str:
     sp, f = d.get("spec", {}), d["formats"][fmt]
     lines = [f"- {d['sport']['summary']}."]
@@ -201,8 +207,12 @@ def instruction(d, t, tid) -> str:
     shortcuts = "\n".join(f"| `game {k} {' '.join(x.upper() for x in v)}` | `POST /act {{\"type\":\"{k}\", ...}}` | "
                           f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
     f = d["formats"][fmt]
-    vs = ("against an opponent model in the same world (seat `A` or `B`)" if not solo_seat(d, fmt) else
-          "against a scripted opponent (you are seat `A`)" if f.get("opponent", False) else "alone")
+    seats = ", ".join(f"`{x}`" for x in f["seats"])
+    vs = ("against a scripted opponent (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
+          "alone" if solo_seat(d, fmt) else
+          f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
+          if one_side(d, fmt) and f.get("opponent", False) else
+          "against an opponent model in the same world (seat `A` or `B`)")
     timing = (f"Nothing moves while you think: the world waits for the player whose turn it is. Each player has a "
               f"chess clock of {clock // 60} minutes of real time, running only on its own turn (thinking, tool "
               f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
@@ -216,7 +226,7 @@ def instruction(d, t, tid) -> str:
     session_end = ("The match is graded when your session ends: stay until it is over. **If your session ends before "
                    "the match is over, you lose the match** (a valid result, success 0), also if you never sent "
                    "`game start`."
-                   if solo_seat(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
+                   if one_side(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
                    "you never send `game start`, your side loses the match** (unless no side started), also when the "
                    "sessions end before the start window closes.")
     ex = seat_extras(d, t)
