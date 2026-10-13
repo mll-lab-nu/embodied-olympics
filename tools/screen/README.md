@@ -53,3 +53,13 @@ Statistics: wins with Wilson 95 % intervals; paired differences of the point sha
 bootstrap interval. Matches of a realistic simulator are chaotic (a 0.1 mm change makes a match diverge within a few
 strokes): the replicas measure that noise, and ten seeds per level detect only large effects (about 0.1 of point
 share); use more seeds for a closer call.
+
+## The shared `[reference] match` hook: `reference_hook.py`
+
+`tools/check` stage 5's reference check (docs/screening/README.md, "The shared hook") plays its matches with
+`play.py` through `reference_hook.hook(...)`, so the calibration uses this loop. A sport's `screen/reference.py` is two
+lines (`from reference_hook import hook`; `match = hook("hooks.py", camera=..., truth=...)`, or `hook()` for the
+sport's `[players] reference_class` alone); `summary()` may also return `scores` ([ours, theirs]) and `report`
+({name: [count, of]}), which the hook passes to stage 5. Without a truth variant the camera variant plays the truth
+matches and the hook says so: stage 5 prints a NOTE, and FAILS once the sport is frozen (`[official.hidden_seeds]`).
+Tests: `python3 tools/screen/test_reference_hook.py` (also run by `tools/test_check.py`, which CI runs).
