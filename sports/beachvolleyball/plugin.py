@@ -319,6 +319,8 @@ class Volley(MatchBase):
         return low_schema(self.entities(seat))
 
     def apply(self, seat, cmd):
+        if cmd["type"] == "noop":                         # the skill in the loop gave no valid command
+            return {}
         i = self.robot(seat, cmd["entity"])
         if cmd["type"] == "toss":
             self.toss(i, cmd["height"])
@@ -535,7 +537,7 @@ class VolleySport:
         return Volley(cfg)
 
     def action_layer(self, level):
-        return HighLayer() if level == "high" else PlanLayer()
+        return HighLayer() if level == "high" else inloop_layer() or PlanLayer()
 
     def scene(self, cfg):
         from renderers.base import Scene
@@ -551,6 +553,21 @@ class VolleySport:
             "skill_contract": HIT.describe(lo["deliverable"]),
             "toolkit": {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
                         "tools": lo["tools"], "forbidden": lo["forbidden"]}}
+        layer = _INLOOP.get("layer")
+        if cfg.action_level == "low" and layer is not None and seat in layer.loops:   # sport.toml [modes.low.inloop]
+            il = lo["inloop"]
+            skill["skill_in_loop"] = {
+                "skills": il["skills"], "deliverable": lo["deliverable"]["path"], "step_every_steps": il["step_every"],
+                "free": il["free"], "joint_commands": il["raw_rule"],
+                "act": "{'type': 'hit', 'entity': E, 'in_s': S, 'arm': ARM, 'p': [x, y, z], 'n': [nx, ny, nz], "
+                       "'speed': V}: your hit.py makes robot E's stroke",
+                "robots": ("one skill process for your seat: hit() gets the called robot's state (state['entity'] "
+                           "names it); step() gets the state of the robot of your last hit, and a command it returns "
+                           "without an entity goes to that robot"),
+                "timing": ("your skill's compute counts: the world runs on while it computes; its command takes "
+                           "effect at the first control step after it returns; in_s counts from state['step'] (the "
+                           "step your call arrived)"),
+                "reload": "at the start of every rally, if the skill's files changed"}
         return {**skill, "cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams],
                 "head_camera": {**match.robot_spec["head_camera"], **HEAD,
                                 "looks": "the G1's head camera (head_left, the D435i stand-in) on the trunk: pos, "
@@ -564,3 +581,63 @@ class VolleySport:
 
 
 SPORT = VolleySport()
+
+
+# ------------------------------------------------------------------------------------------------ the skill in the loop
+_INLOOP: dict = {"hitter": {}}                    # the layer (once per process) and each seat's last hitting robot
+
+
+def rally_live(m) -> bool:
+    """From the server's toss until the rally is decided: then a robot's arms move only through the player's hit."""
+    return not (m.waiting or m.over) and m.rally is not None and bool(m.rally.tossed)
+
+
+def raw_allowed(seat, m, cmd) -> bool:
+    """The player's own commands besides the free ones (walk, toss): any while no rally is live, else walking only
+    (a walk_plan without arm rows)."""
+    return not rally_live(m) or (cmd.get("type") == "walk_plan" and "q" not in cmd)
+
+
+def skill_state(seat, m, cmd=None) -> dict:
+    """What an in-loop call gets as state, as in the competition test: the robot's observed state and t. hit(): the
+    called robot's (its entity); step(): the robot of the seat's last hit."""
+    if cmd is not None and cmd.get("entity") is not None:
+        _INLOOP["hitter"][seat] = str(cmd["entity"])
+    e = _INLOOP["hitter"].get(seat, "1")
+    obs = m.observe(seat)
+    return obs["robots"][e] | {"t": obs["time_s"], "entity": e}
+
+
+class InLoopPlanLayer(PlanLayer):
+    """The low level under the skill in the loop: a command of the skill's (its parse gets no context) that names no
+    robot goes to the robot of the seat's last hit, the one step() was given. The player's own acts name their robot
+    (the schema requires it before this parse)."""
+
+    def parse(self, seat, body, match, ctx):
+        if not ctx and isinstance(body, dict) and "entity" not in body:
+            body = {**body, "entity": _INLOOP["hitter"].get(seat, "1")}
+        return super().parse(seat, body, match, ctx)
+
+
+def inloop_skill_spec() -> dict:
+    """What every in-loop call of the player's hit receives as spec: the low level's seat spec of the single format,
+    as the post-match evaluator's (lowlevel/evaluator.skill_spec)."""
+    if "spec" not in _INLOOP:
+        from core import local
+        from core.sport import MatchConfig
+        cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
+                          action_level="low", level=1)
+        _INLOOP["spec"] = local.seat_spec(SPORT, cfg, "A", plugin=os.path.join(HERE, "plugin.py"))
+    return _INLOOP["spec"]
+
+
+def inloop_layer():
+    """The low level with hit lowered by the player's own /app/output/skill/hit.py (skilleval/inloop.py, sport.toml
+    [modes.low.inloop]) when the environment names a seat's skill (RCB_SKILL_INLOOP_<seat>), else None. One layer
+    per process; while it is built (it takes the spec) the low level is the plain one."""
+    if "layer" not in _INLOOP:
+        from skilleval.inloop import layer_from_env
+        _INLOOP["layer"] = None
+        _INLOOP["layer"] = layer_from_env(InLoopPlanLayer(), {"hit": HIT}, DECL, spec=inloop_skill_spec, control_dt=DT,
+                                          raw_allowed=raw_allowed, state_of=skill_state)
+    return _INLOOP["layer"]

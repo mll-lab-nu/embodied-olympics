@@ -415,6 +415,35 @@ def test_walk_goes_around_other_robots():
     assert touched == 0 and math.hypot(st["x"] + 0.6, st["y"]) < 0.3, (touched, st["x"], st["y"])
 
 
+
+def test_skill_in_the_loop_rules(tmp_path):
+    """The skill in the loop ([modes.low.inloop]): a hit call is lowered by the seat's own hit.py for the called robot;
+    a command of its step() that names no robot goes to the robot of the seat's last hit; from the toss until the
+    rally is decided the player's own arm commands are refused, walking is not."""
+    import plugin as plug
+    from skilleval.inloop import layer_from_env
+    (tmp_path / "hit.py").write_text("def hit(in_s, arm, p, n, speed, *, state, spec):\n"
+                                     "    return {'type': 'walk_plan', 'goal': [state['x'], state['y'], 0.5]}\n"
+                                     "def step(*, state, spec):\n"
+                                     "    return {'type': 'walk', 'v': [0.0, 0.0, 0.0]}\n")
+    layer = layer_from_env(plug.InLoopPlanLayer(), {"hit": plug.HIT}, plug.DECL, spec={}, control_dt=plug.DT,
+                           raw_allowed=plug.raw_allowed, state_of=plug.skill_state,
+                           environ={"RCB_SKILL_INLOOP_A": str(tmp_path), "RCB_SKILL_INLOOP_TIMING": "free"})
+    m = SPORT.build(DUEL)
+    arms = {"type": "plan", "entity": "1", "q": [[0.0]]}
+    walk = {"type": "walk_plan", "entity": "1", "goal": [-2.0, 0.0, 0.5]}
+    assert plug.raw_allowed("A", m, arms) and plug.raw_allowed("A", m, walk)          # before the toss: anything
+    server = m.robots_of("A").index(m.server) + 1
+    m.apply("A", {"type": "toss", "entity": str(server), "height": 3.0})
+    assert not plug.raw_allowed("A", m, arms) and plug.raw_allowed("A", m, walk)      # a live rally: walking only
+    call = layer.parse("A", {"type": "hit", "entity": "2", "in_s": 1.0, "arm": "right", "p": [-1.0, 0.5, 1.5],
+                             "n": [1.0, 0.0, 0.0], "speed": 3.0}, m, {"clock_left_s": {}})
+    low, info = layer.lower("A", call, None, m)
+    assert info["ok"] and low["type"] == "walk_plan" and low["entity"] == "2", (low, info)
+    while m.k % 2:
+        m.step()
+    assert layer.tick("A", m) == {"type": "walk", "entity": "2", "v": [0.0, 0.0, 0.0]}
+
 def test_digest_same_for_numpy_and_json_commands():
     """A command's values as numpy scalars (a player in this process) or as JSON (over the service, or a replay) leave
     the same state digest (waiting.py's memory; found by the stress test)."""

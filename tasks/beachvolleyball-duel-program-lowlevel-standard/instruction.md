@@ -19,20 +19,37 @@ needed. Only you send `game start` and `game ready`.
 - Your container: Python 3.12 with numpy, SciPy and Pillow; also mujoco==3.3.7, absl-py==2.5.0, etils==1.14.0, fsspec==2026.9.0, glfw==2.10.2, PyOpenGL==3.1.10, typing_extensions==4.16.0, zipp==4.1.0; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`.
 
-## Your engineering task (low level)
-At this level you are the robotics engineer: the platform does not give you the skill `hit` (the high
-level's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
-and your own commands.
+## Your engineering task (low level): your skill plays the match
+At this level you are the robotics engineer: the platform does not give you the skill `hit` (the high level's
+action); you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
+your program decides when and where, your skill turns each decision into the robot's commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
 - Deliverable: `/app/output/skill/hit.py` (plus any files it needs in `/app/output/skill/`) with
   `hit(in_s, arm, p, n, speed, *, state, spec) -> one low-level command (walk | plan | walk_plan | release, the act body) or None`; optional: `step(*, state, spec) -> a low-level command or None (every 20 ms after hit(), until 0.3 s after the contact)`. It may use numpy, mujoco, the toolkit under /opt/ro and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry plus t, the game time); spec = the game spec; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, hit 2 s, step 2 s.
 - Toolkit: `/opt/ro/toolkit.toml` lists everything you are given (joint_interface, robot_model, ik_library, practice_simulator, sim_world, sim_navigate, sim_waiting, sim_robot, sim_court, sim_impact, sim_aero, bodies_package, bodies_limits, bodies_selfcollision, bodies_servo, bodies_sources, bodies_assembly, bodies_hands, bodies_control, arbiter, g1_package, g1_body, g1_declaration, falcon_policy, falcon_weights, falcon_license, agile_policy, agile_weights, agile_license, unitree_policy, unitree_policy_config, unitree_policy_license, g1_kick, g1_model, g1_meshes, g1_meshes_25k, g1_license); not given: hit.
 - Practice requests: `/opt/ro/practice.jsonl` (public; the evaluation uses hidden requests of the same kind).
-- After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated
-  container (no network, its own process): the API test (hidden requests: the success rate under the contract) and
-  the competition test (our fixed reference strategy calls your `hit`). The match itself is graded as before; improve
-  your skill and your strategy after every review.
+
+### The skill in the loop
+- To play `hit`, send it as an action: `game act '{"type": "hit", ...}'` with the fields of `skill_contract`. The
+  simulator calls your `hit.py` in a sandbox of its own (a separate container: no network, no simulator files, a
+  private copy of `/app/output/skill/`, the toolkit at the same paths as in your container) with `state` = your observation
+  without images (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
+  robot's kinematics and limits, and `timing`), and applies the low-level command your function returns.
+- **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
+  `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
+  `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
+  nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
+- If your module defines `step(*, state, spec)`, it is called every 2 control steps during
+  the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
+- Low-level commands that bypass the skill are refused (HTTP 409) from your toss until the rally is decided: arm commands (plan, walk_plan with q) go through your hit, walking (walk, walk_plan with v or goal only) and toss at any time; between rallies anything; `walk`, `toss` at any time.
+- The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
+  files changed: improve it between units (write each file completely, e.g. write and rename). Every call is logged
+  with the sha256 of the files it ran (artifact `inloop_<seat>.jsonl`). Have `/app/output/skill/hit.py` in place before you send
+  `game start`.
+- After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated container (no
+  network, its own process): the API test (hidden requests: the success rate under the contract) and the competition
+  test (our fixed reference strategy calls your `hit`). The match itself is graded as before.
 
 ## Interface
 Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is `$SEAT`):

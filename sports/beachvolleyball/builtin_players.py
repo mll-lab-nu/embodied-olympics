@@ -1385,6 +1385,23 @@ class Reference:
         return "reference: rally over", "track the ball, receive, set, attack"
 
 
+
+class InLoopCalls:
+    """The skill the Reference calls at the low level when the skill is in the loop: its hit is the act itself, a hit
+    call the simulator lowers with the seat's own hit.py (which steps itself: no step here)."""
+
+    def call(self, fn, *args, state):
+        return dict(zip(("in_s", "arm", "p", "n", "speed"), args), type="hit") if fn == "hit" else None
+
+
+class SkillReference(Reference):
+    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class): the Reference's hits sent as hit
+    calls, lowered by the seat's own hit.py in the simulator; its walks and tosses as they are."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed, skill=InLoopCalls())
+
+
 class Random:
     """Plausible random intents: wander about its half, toss and swing when serving."""
 

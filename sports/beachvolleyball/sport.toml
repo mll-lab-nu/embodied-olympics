@@ -129,6 +129,15 @@ optional = ["step(*, state, spec) -> a low-level command or None (every 20 ms af
 allowed = "numpy, mujoco, the toolkit under /opt/ro and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry plus t, the game time); spec = the game spec; no network, no other files, no other processes"
 memory = "per_case"                   # a fresh process per request (API test); one process per robot and match (competition test)
 time_limits_s = { load = 30, hit = 2, step = 2 }
+[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
+skills = ["hit"]                      # the match's strokes, serves included, are the player's own hit.py
+step_every = 2                        # step() every 20 ms (the deliverable's corrections)
+free = ["walk", "toss"]               # walking by velocity and the server's toss at any time
+noop = { type = "noop" }              # a failed call changes nothing (Volley.apply)
+cpus = 1                              # the seat's skill container
+memory = "2g"
+reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the reference's hits sent as hit calls
+raw_rule = "from your toss until the rally is decided: arm commands (plan, walk_plan with q) go through your hit, walking (walk, walk_plan with v or goal only) and toss at any time; between rallies anything"
 [modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)

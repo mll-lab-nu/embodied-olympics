@@ -230,9 +230,18 @@ def _rows(K, bp, bq, q, sides, state, left, n, speed, lo, hi, vmax):
             "qd": np.round(rates, 4).tolist(), "kp": KP, "kd": KD}
 
 
+def anchored(cmd, state, spec):
+    """In a match with the skill in the loop the call's compute counts (spec timing): the command takes effect only
+    after the call returns, so its rows start at the step the call arrived (k0 = state['step']; the rows already past
+    are skipped) and the contact keeps its time. Elsewhere (the API test) as it is."""
+    if cmd is not None and (spec.get("timing") or {}).get("compute_counts") and state.get("step") is not None:
+        cmd["k0"] = int(state["step"])
+    return cmd
+
+
 def hit(in_s, arm, p, n, speed, *, state, spec):
     _S["req"], _S["seed"] = (state["t"] + in_s, arm, p, n, speed), None
-    return _plan(state, spec, in_s, arm, p, n, speed)
+    return anchored(_plan(state, spec, in_s, arm, p, n, speed), state, spec)
 
 
 def step(*, state, spec):
@@ -242,4 +251,4 @@ def step(*, state, spec):
     left = round(t_c - state["t"], 3)
     if not LAST < left < WINDOW:
         return None
-    return _plan(state, spec, left, arm, p, n, speed, _S["seed"])
+    return anchored(_plan(state, spec, left, arm, p, n, speed, _S["seed"]), state, spec)
