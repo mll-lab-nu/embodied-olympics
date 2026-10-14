@@ -42,12 +42,29 @@ REACH = 0.09             # robot centre -> the ball at its dribbler (bodies/ssl_
 HALF_L, GOAL_HW = 4.5, 0.5
 OWN_GOAL = (-HALF_L, 0.0)
 
-# The validity of every metric on the frozen sport (screening/diag_ssl_zh.md §3): official = passed the impaired-reference
-# matrix (target |g| >= 0.8, CI excludes 0, >= 3 x every other impaired row, above the noise floor) AND impairing the
-# ability lowers the outcome; behaviour = passed the matrix but the environment does not reward the ability (the
-# outcome prerequisite failed); conditional = |g| >= 0.5 with CI excluding 0 but selectivity < 3 or one strength only;
-# unvalidated = failed or not tested. Filled from the matrix (DIAG ssl, 2026-10-14).
-STATUS = {}
+# The validity of every metric on the frozen sport (screening/diag_ssl_zh.md §0.1, the matrix of 10-14: camera
+# reference, L2 and L3, 40 seeds per main row): official = both strengths of the target impairment |g| >= 0.8 with the
+# CI excluding 0, selectivity (smallest own |g| / largest |g| of any row impairing another ability) >= 3 on both
+# levels, above the noise floor, AND impairing the ability lowers the outcome; behaviour = passed the matrix but the
+# outcome prerequisite failed; conditional = |g| >= 0.5 with the CI excluding 0 and selectivity >= 1 but not official;
+# unvalidated = failed (selectivity < 1: another ability moves it more) or not tested.
+STATUS = {
+    "a1_jitter": "official",            # random seeing error only (a camera calibration tilt does not raise it)
+    "a1_jitter_static": "official",     # random seeing error only
+    "a1_jitter_share": "official",      # random seeing error only
+    "a1_static_bias": "official",       # random and systematic (calibration) seeing error
+    "a4_bearing_lag": "official",       # delay compensation; assumes a correct camera calibration (1.2 deg: -40 ms)
+    "a4_bearing_slope": "conditional",  # L2 selectivity 3.0 (A1 noise moves it)
+    "b2_intercepted_set": "conditional",
+    "b2_lane_rank_set": "conditional",
+    "b2_intercepted": "conditional",
+    "b2_lane_rank": "conditional",
+    "b2_pass_lane": "conditional",
+    "b3_swarm": "conditional",          # detects "everybody chases the ball", not a random division of roles
+    "b3_getters": "conditional",
+    "b3_spread": "conditional",
+    "b3_pass_miss": "conditional",
+}
 CAPABILITY = {
     "a1_jitter": "A1", "a1_jitter_static": "A1", "a1_jitter_share": "A1",
     "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4", "a4_bearing_lag": "A4", "a4_bearing_slope": "A4",
