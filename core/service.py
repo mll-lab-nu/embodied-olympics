@@ -139,10 +139,15 @@ class Service:
     def draw(self, seat, job):
         """Off the lock: render a camera job, an observation or reply images (in the seat's render worker if the
         sport has one, where a second job of the seat queues; in-process jobs are drawn one at a time)."""
-        if job is None:
+        if job is None or self.finalized:      # core 0.2.24: after finalization the render workers are closed
             return None
         if ("render", seat) in self.workers:
-            return self.workers["render", seat].call(job, wait=True)
+            try:
+                return self.workers["render", seat].call(job, wait=True)
+            except (BrokenPipeError, EOFError, ConnectionError, OSError):
+                if self.finalized:                 # closed while this request ran: no images, never an error
+                    return None
+                raise
         with self.render_lock:
             if self.cameras:
                 if self.camera is None:
@@ -232,6 +237,12 @@ class Service:
             raise err from exc
 
     def failure(self, where, exc):
+        """A request's technical failure: an error of the trial (not valid) and the end of the match. After the match
+        is finalized (core 0.2.24) the trial is decided: a late request's failure is only logged, never an error (a
+        player that observes after the end once voided a finished, replayed match)."""
+        if self.finalized:
+            print(f"after finalization, {where}: {type(exc).__name__}: {str(exc)[:200]}", file=sys.stderr, flush=True)
+            return
         with self.cond:
             self.errors.append({"where": where, "error": str(exc)[:300]})
             self.ep.write("error", where=where, error=str(exc)[:300])

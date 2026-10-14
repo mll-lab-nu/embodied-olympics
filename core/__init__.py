@@ -4,7 +4,9 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.23"   # 0.2.23: the reaction report (report only): final.json `reaction` per seat, acts within the
+VERSION = "0.2.24"   # 0.2.24: after the end, observe / act answer 409 with the final state and draw nothing (realtime and
+# turn); after finalization a late draw returns no images and a late failure is only logged, never an error
+# 0.2.23: the reaction report (report only): final.json `reaction` per seat, acts within the
 # declared reaction delay D (count, share) and the actual delay (median, p90, max); act rows log `seen`, the replay
 # recomputes it (core/episode.reaction_report)
 # 0.2.22: a seat's metering proxy holds no other seat's credentials (launch.seat_env), a ChatGPT-subscription seat no task-wide key
