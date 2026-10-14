@@ -410,6 +410,8 @@ class CourseMap:
                 keep.append(t)
             elif m.number is None and t.number is not None:
                 m.number, m.confirmed = t.number, t.confirmed
+                if np.dot(m.normal, t.normal) < 0:
+                    m.normal = -m.normal          # a numbered track's front is known (guess, tag or passage)
         self.tracks = keep
 
 
@@ -487,7 +489,11 @@ class Perception:
         return x[:3], float(x[3]), err
 
     def number_of(self, rgb, center, yaw, cam_pos, C):
+        """The gate's number from its tag cells and the yaw of its front, or (None, None). Only the face towards
+        the camera can be read (the cells are on the front; read from the back the order would reverse)."""
         for y in (yaw, yaw + math.pi):
+            if float(np.dot(cam_pos[:2] - center[:2], [math.cos(y), math.sin(y)])) > -0.3:
+                continue                          # the camera is not in front of this face
             p = self.cam.project(gate_world(center, y, self.tag), cam_pos, C)
             if p is None or np.any(p < 1) or np.any(p[:, 0] > W - 2) or np.any(p[:, 1] > H - 2):
                 continue
@@ -739,19 +745,32 @@ def shutter_lateral(model, t):
 
 # ------------------------------------------------------------------------------------------------ planning
 def spline_open(P, ds=0.12):
+    """A centripetal Catmull-Rom spline through the points P (no loops or overshoots between unevenly spaced
+    points); the end tangents come from reflected end points."""
     P = np.asarray(P, float)
+    keep = [P[0]]
+    for p in P[1:]:
+        if np.linalg.norm(p - keep[-1]) > 1e-6:
+            keep.append(p)
+    P = np.array(keep)
     if len(P) < 2:
         return P
-    Q = np.vstack([P[0], P, P[-1]])
+    Q = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
     out = []
     for i in range(1, len(Q) - 2):
         p0, p1, p2, p3 = Q[i - 1], Q[i], Q[i + 1], Q[i + 2]
+        t1 = math.sqrt(float(np.linalg.norm(p1 - p0)))
+        t2 = t1 + math.sqrt(float(np.linalg.norm(p2 - p1)))
+        t3 = t2 + math.sqrt(float(np.linalg.norm(p3 - p2)))
         k = max(2, int(np.linalg.norm(p2 - p1) / ds))
-        for t in np.arange(k) / k:
-            t2, t3 = t * t, t * t * t
-            out.append(0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2
-                              + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
-    out.append(Q[-2])
+        for t in t1 + (t2 - t1) * np.arange(k) / k:
+            a1 = ((t1 - t) * p0 + t * p1) / t1
+            a2 = ((t2 - t) * p1 + (t - t1) * p2) / (t2 - t1)
+            a3 = ((t3 - t) * p2 + (t - t2) * p3) / (t3 - t2)
+            b1 = ((t2 - t) * a1 + t * a2) / t2
+            b2 = ((t3 - t) * a2 + (t - t1) * a3) / (t3 - t1)
+            out.append(((t2 - t) * b1 + (t - t1) * b2) / (t2 - t1))
+    out.append(P[-1])
     return np.array(out)
 
 
@@ -777,7 +796,7 @@ class Planner:
     LEAD_S = 0.3
     K_CROSS = 2.5
     HOLD = 5.0                                    # m before a shutter gate: the whole frame stays in view (uptilt)
-    CROSS_Y = 0.3                                 # m: a shutter gate may be crossed this far off its centre
+    CROSS_Y = 0.2                                 # m: a shutter gate may be crossed this far off its centre
 
     def __init__(self, spec, vmax):
         self.spec, self.vmax = spec, float(vmax)
@@ -817,6 +836,10 @@ class Planner:
                     return None
                 break
             c, n = tr.center, tr.normal
+            back = prev.center if prev is not None else pts[0]
+            if j == 0 and prev is not None and float(np.dot(n[:2], (c - back)[:2])) < 0:
+                tr.normal = -tr.normal            # a gate's front faces the previous gate (the circuit's rule)
+                n = tr.normal
             if tr.near_w == 0 and not cmap.exact:     # a far estimate's yaw is poor: approach along the leg
                 leg = c - (prev.center if prev is not None else pos)
                 if np.linalg.norm(leg[:2]) > 1.0:
@@ -878,7 +901,7 @@ class Planner:
             elif j == 0 and s > -0.4 and off > 0.45:
                 pts.append(c - 1.6 * n)               # at the plane but off its axis: back out and line up
                 self.special = True
-            elif j == 0 and 0.5 < off < 3.0 and -s < 1.2 + 1.2 * off:
+            elif j == 0 and 0.9 < off < 3.0 and -s < 0.6 + 0.8 * off:
                 pts.append(c - (1.5 + 1.2 * off) * n)   # too close for how far off the axis it is: line up first
                 self.special = True
             elif s < -pre - 0.2 or (s < -0.4 and off > 0.35 + 0.25 * abs(s)):
@@ -892,7 +915,13 @@ class Planner:
         if len(pts) == 1 and last is not None:
             pts.append(last[0] + 3 * last[1])
         lo, hi = self.lo, self.hi
-        pts = [pts[0]] + [np.clip(p, lo, hi) for p in pts[1:]]
+        centres = [tuple(c) for c in self.centres]
+        keep = [pts[0]]
+        for p in pts[1:]:                         # a waypoint right at the drone would kink the line's start
+            if tuple(p) not in centres and len(keep) == 1 and np.linalg.norm(p - pts[0]) < 1.2:
+                continue
+            keep.append(np.clip(p, lo, hi))
+        pts = keep if len(keep) > 1 else pts
         if passed >= cmap.total:
             return None
         return pts
