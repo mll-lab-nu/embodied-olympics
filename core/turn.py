@@ -195,8 +195,8 @@ class TurnService(Service):
         return 200, {"state": self.state(seat, since=self.team_since(body))}
 
     def gate(self, seat):
-        if self.phase == "over":
-            return 200, {"state": self.state(seat)}
+        if self.phase == "over":                   # core 0.2.26: 409 and the final state, nothing drawn
+            return 409, {"error": "the match is over", "state": self.state(seat)}
         if self.phase == "prepare":
             return 409, {"error": "the match has not started (both players must send start)", "state": self.state(seat)}
         return None
