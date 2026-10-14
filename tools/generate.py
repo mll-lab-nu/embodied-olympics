@@ -175,6 +175,12 @@ def solo_seat(d, fmt) -> bool:
     return len(d["formats"][fmt]["seats"]) == 1
 
 
+def one_side(d, fmt) -> bool:
+    """Every seat on one side (alone, against a scripted opponent, or several seats of one team against it)."""
+    f = d["formats"][fmt]
+    return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
+
+
 def rules_text(d, fmt) -> str:
     sp, f = d.get("spec", {}), d["formats"][fmt]
     lines = [f"- {d['sport']['summary']}."]
@@ -211,8 +217,12 @@ def instruction(d, t, tid) -> str:
     shortcuts = "\n".join(f"| `game {k} {' '.join(x.upper() for x in v)}` | `POST /act {{\"type\":\"{k}\", ...}}` | "
                           f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
     f = d["formats"][fmt]
-    vs = ("against an opponent model in the same world (seat `A` or `B`)" if not solo_seat(d, fmt) else
-          "against a scripted opponent (you are seat `A`)" if f.get("opponent", False) else "alone")
+    seats = ", ".join(f"`{x}`" for x in f["seats"])
+    vs = ("against a scripted opponent (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
+          "alone" if solo_seat(d, fmt) else
+          f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
+          if one_side(d, fmt) and f.get("opponent", False) else
+          "against an opponent model in the same world (seat `A` or `B`)")
     timing = (f"Nothing moves while you think: the world waits for the player whose turn it is. Each player has a "
               f"chess clock of {clock // 60} minutes of real time, running only on its own turn (thinking, tool "
               f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
@@ -226,7 +236,7 @@ def instruction(d, t, tid) -> str:
     session_end = ("The match is graded when your session ends: stay until it is over. **If your session ends before "
                    "the match is over, you lose the match** (a valid result, success 0), also if you never sent "
                    "`game start`."
-                   if solo_seat(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
+                   if one_side(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
                    "you never send `game start`, your side loses the match** (unless no side started), also when the "
                    "sessions end before the start window closes.")
     ex = seat_extras(d, t)
@@ -235,11 +245,24 @@ def instruction(d, t, tid) -> str:
     play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t)
     head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
-    act_rows = "| `game act JSON` | `POST /act JSON` | one action |\n" + shortcuts
+    act_rows = "| `game act JSON` | `POST /act JSON` | one action |" + ("\n" + shortcuts if shortcuts else "")
     ri = d.get("observation", {}).get("reply_images")
     reply_images = (f"The reply to an action also carries images of its result, in the format of `game observe` "
                     f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
                     f"{ri}.\n\n" if ri else "")
+    tc = d.get("team_channel")
+    side_of = f.get("sides") or {}
+    team_fmt = bool(tc) and any(list(side_of.values()).count(x) > 1 for x in set(side_of.values()))
+    team_rows = ("\n| `game say \"TEXT\"` | `POST /say {\"text\":\"...\"}` | a message to your teammates (at most "
+                 f"{tc.get('max_bytes', 120)} bytes, one every {tc.get('min_interval_s', 1.0):g} game seconds, "
+                 f"{tc.get('max_messages', 200)} per match; the other side never sees it) |\n"
+                 "| `game team [SINCE]` | `POST /team {\"since\": SINCE}` | your teammates' messages after seq SINCE "
+                 "(default 0) |" if team_fmt else "")
+    team_note = ("Team messages: `observe` and `status` also show `team_messages` (from, seq, k, text) and `team_seq` (the "
+                 "newest seq). Reading never consumes them: every client of your seat (you, your program, a monitor) "
+                 "sees the same messages; send `team_since` (the largest seq you have: in the `observe` / `wait` body, "
+                 "or `GET /status?team_since=N`) to get only newer ones, else you get those of the last "
+                 f"{float(tc.get('recent_s', 2.0)):g} game seconds.\n\n" if team_fmt else "")
     wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
                 if proto == "realtime" else
                 '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
@@ -267,9 +290,9 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 {wait_row}
 | `game observe` | `POST /observe {{}}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
 {act_rows}
-| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |
+| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |{team_rows}
 
-{reply_images}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
+{reply_images}{team_note}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
 action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
 
 ## Rules
@@ -589,7 +612,11 @@ def skill_services(d, il, seats, single) -> list[str]:
 def task_toml(d, t, tid) -> str:
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
-    arts = ['"/app/output/"'] + [f'{{ source = "/data/{f}", service = "sim" }}' for f in
+    arts = ['"/app/output/"']
+    if not single:                                 # every seat's own /app/output (its program, logs, notes): one
+        arts += [f'{{ source = "/app/output/", service = "seat_{s.lower()}", destination = "seats/{s}/app/output" }}'
+                 for s in seats]                   # entry per seat service, to its own place (Harbor destination)
+    arts += [f'{{ source = "/data/{f}", service = "sim" }}' for f in
                                  ("final.json", "episode.jsonl", "replay_check.json", "replay.mp4", "video.json",
                                   "broadcast.jsonl")]
     for s in seats:
