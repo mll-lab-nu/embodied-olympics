@@ -42,9 +42,8 @@ class Views:
         obs, bad = filter_fields(self.m.observe(seat, query), self.allowed)
         self.leaks += bad
         if self.channel is not None and self.channel.enabled:       # as Service.observation (core 0.2.21)
-            ch = self.channel                   # the read API of core/channel.py: messages() (seq, non-destructive) or inbox()
-            obs["team_messages"] = (ch.messages(seat, self.m.k, self.m.dt or 1.0)[0] if hasattr(ch, "messages")
-                                    else ch.inbox(seat, self.m.k))
+            msgs, top = self.channel.messages(seat, self.m.k, self.m.dt or 1.0)   # the recent ones, never consumed
+            obs["team_messages"], obs["team_seq"] = msgs, top
         out = {"state": {"seat": seat, **extra, **obs}, "observation": {}}
         if not self.render:
             return out

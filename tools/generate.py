@@ -235,11 +235,24 @@ def instruction(d, t, tid) -> str:
     play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t)
     head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
-    act_rows = "| `game act JSON` | `POST /act JSON` | one action |\n" + shortcuts
+    act_rows = "| `game act JSON` | `POST /act JSON` | one action |" + ("\n" + shortcuts if shortcuts else "")
     ri = d.get("observation", {}).get("reply_images")
     reply_images = (f"The reply to an action also carries images of its result, in the format of `game observe` "
                     f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
                     f"{ri}.\n\n" if ri else "")
+    tc = d.get("team_channel")
+    side_of = f.get("sides") or {}
+    team_fmt = bool(tc) and any(list(side_of.values()).count(x) > 1 for x in set(side_of.values()))
+    team_rows = ("\n| `game say \"TEXT\"` | `POST /say {\"text\":\"...\"}` | a message to your teammates (at most "
+                 f"{tc.get('max_bytes', 120)} bytes, one every {tc.get('min_interval_s', 1.0):g} game seconds, "
+                 f"{tc.get('max_messages', 200)} per match; the other side never sees it) |\n"
+                 "| `game team [SINCE]` | `POST /team {\"since\": SINCE}` | your teammates' messages after seq SINCE "
+                 "(default 0) |" if team_fmt else "")
+    team_note = ("Team messages: `observe` and `status` also show `team_messages` (from, seq, k, text) and `team_seq` (the "
+                 "newest seq). Reading never consumes them: every client of your seat (you, your program, a monitor) "
+                 "sees the same messages; send `team_since` (the largest seq you have: in the `observe` / `wait` body, "
+                 "or `GET /status?team_since=N`) to get only newer ones, else you get those of the last "
+                 f"{float(tc.get('recent_s', 2.0)):g} game seconds.\n\n" if team_fmt else "")
     wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
                 if proto == "realtime" else
                 '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
@@ -267,9 +280,9 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 {wait_row}
 | `game observe` | `POST /observe {{}}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
 {act_rows}
-| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |
+| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |{team_rows}
 
-{reply_images}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
+{reply_images}{team_note}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
 action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
 
 ## Rules
@@ -587,7 +600,11 @@ def skill_services(d, il, seats, single) -> list[str]:
 def task_toml(d, t, tid) -> str:
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
-    arts = ['"/app/output/"'] + [f'{{ source = "/data/{f}", service = "sim" }}' for f in
+    arts = ['"/app/output/"']
+    if not single:                                 # every seat's own /app/output (its program, logs, notes): one
+        arts += [f'{{ source = "/app/output/", service = "seat_{s.lower()}", destination = "seats/{s}/app/output" }}'
+                 for s in seats]                   # entry per seat service, to its own place (Harbor destination)
+    arts += [f'{{ source = "/data/{f}", service = "sim" }}' for f in
                                  ("final.json", "episode.jsonl", "replay_check.json", "replay.mp4", "video.json",
                                   "broadcast.jsonl")]
     for s in seats:

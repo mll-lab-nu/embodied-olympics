@@ -73,8 +73,8 @@ class RealtimeService(Service):
     def routes(self, post):
         if post:
             return {"start": self.ready, "ready": self.ready, "act": self.act, "wait": self.wait,
-                    "observe": self.observe, "say": self.say}
-        return {"spec": self.spec, "status": self.status, "observe": self.observe}
+                    "observe": self.observe, "say": self.say, "team": self.team}
+        return {"spec": self.spec, "status": self.status, "observe": self.observe, "team": self.team}
 
     def spec_core(self):
         return {"timing": {"slowdown": self.slowdown, "control_dt": self.m.dt, "period_s": self.period,
@@ -89,7 +89,7 @@ class RealtimeService(Service):
         return float(os.environ.get("START_TIMEOUT_S") or os.environ.get("READY_TIMEOUT_S", "60"))
 
     # ------------------------------------------------------------------ replies
-    def state(self, seat, query=None):
+    def state(self, seat, query=None, since=None):
         core = {"phase": self.phase, "done": self.phase == "over", "reason": self.reason,
                 "ready": {s: st.ready for s, st in self.seats.items()},
                 "world": "running" if self.phase == "running" else "frozen", "step": self.m.k,
@@ -98,11 +98,12 @@ class RealtimeService(Service):
             self.seen[seat] = self.m.k
         if self.retired:
             core["retired"] = list(self.retired)
-        return {**core, **self.observation(seat, query)}
+        return {**core, **self.observation(seat, query, since)}
 
     def status(self, seat, body=None):
+        since = self.team_since(body)
         with self.cond:
-            return 200, self.state(seat)
+            return 200, self.state(seat, since=since)
 
     def ready(self, seat, body):
         st = self.seats[seat]
@@ -253,11 +254,12 @@ class RealtimeService(Service):
     def observe(self, seat, body=None):
         st = self.seats[seat]
         query = query_of(body)
+        since = self.team_since(body)
         if not st.view_lock.acquire(False):
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:
-                now, (job, meta) = self.query_guard(seat, query, lambda: (self.state(seat, query),
+                now, (job, meta) = self.query_guard(seat, query, lambda: (self.state(seat, query, since),
                                                                           self.camera_job(seat, query)))
                 st.count("observations")
                 obs_id = st.stats["observations"]
@@ -283,11 +285,12 @@ class RealtimeService(Service):
             d = math.nan
         if not np.isfinite(d) or not 0 < d <= 1:
             return 400, {"error": "dt must be 0..1 game seconds"}
+        since = self.team_since(body)
         with self.cond:
             target, unit = self.m.k + int(np.ceil(d / self.m.dt)), self.m.unit()
             while self.phase == "running" and self.m.unit() == unit and self.m.k < target:
                 self.cond.wait(.5)
-            return 200, {"now": self.state(seat)}
+            return 200, {"now": self.state(seat, since=since)}
 
     # ------------------------------------------------------------------ the world loop
     def on_end(self):
