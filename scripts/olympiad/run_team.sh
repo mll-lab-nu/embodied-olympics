@@ -19,6 +19,7 @@ repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
+harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would run the agent with internet (v02_run.sh)
 seats=$(task_seats "$(task_dir "$task")")
 case " $seats " in *" B1 "*) [ -n "$b" ] || { echo "--b is required: the task has B seats" >&2; exit 2; }; [ -z "$level" ] || { echo "--level: only for a task against the scripted team" >&2; exit 2; };;
   *) [ -z "$b" ] || { echo "--b: the task has no B seats (team A plays the scripted team)" >&2; exit 2; }; level=${level:-2}; export RCB_LEVEL=$level;; esac
@@ -47,6 +48,7 @@ for s in $seats; do
   export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
   seat_account $s $(account $p)
   seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
+  seat_codex $s $p     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
   args="$args $(seat $s $p)"
 done
 tdir=$(task_dir "$task"); task=$(basename "$tdir")
