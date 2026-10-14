@@ -1,0 +1,253 @@
+{
+ "boundary": {
+  "api_test": {
+   "crashed_total": 10,
+   "dv_req": {
+    "max": 7.06171,
+    "mean": 3.31995,
+    "median": 3.22743,
+    "p90": 5.51331
+   },
+   "measured": 152,
+   "n": 152,
+   "pass_vel_err": 0.0461,
+   "pass_yaw_err_deg": 0.2368,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "success": 1,
+   "success_rate": 0.0066,
+   "throttle_mean": {
+    "max": 0.48,
+    "mean": 0.46853,
+    "median": 0.46875,
+    "p90": 0.47498
+   },
+   "tilt_max_deg": {
+    "max": 64.743,
+    "mean": 29.94366,
+    "median": 31.448,
+    "p90": 44.9538
+   },
+   "vel_err": {
+    "max": 8.39488,
+    "mean": 3.73077,
+    "median": 3.61521,
+    "p90": 6.29163
+   },
+   "yaw_err_deg": {
+    "max": 139.7032,
+    "mean": 34.01889,
+    "median": 26.208,
+    "p90": 75.3573
+   }
+  },
+  "competition_test": {
+   "L1": {
+    "finished": "0/3",
+    "mean_time_s": null
+   },
+   "L2": {
+    "finished": "0/3",
+    "mean_time_s": null
+   },
+   "L3": {
+    "finished": "0/3",
+    "mean_time_s": null
+   },
+   "mean_crashed": 0.5556,
+   "mean_fly_calls": 1021.8889,
+   "mean_gates": 0.0,
+   "mean_gates_total": 25.0,
+   "mean_level": 2.0,
+   "mean_match_seed": 2.0,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_time_s": 0.0,
+   "n": 9,
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "date": "2026-10-14",
+  "determinism": {
+   "calls": 200,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "drone-race-5+core-0.2",
+  "skill_sha256": "38856211db6ef52758e5aa125b5ddc23455f561911258e9750c66da24a01b7f3",
+  "toolkit": {
+   "id": "drone-racer5-acro-low",
+   "version": "1.0.0"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "crashed_total": 0,
+   "dv_req": {
+    "max": 7.06171,
+    "mean": 3.31995,
+    "median": 3.22743,
+    "p90": 5.51331
+   },
+   "measured": 152,
+   "n": 152,
+   "pass_vel_err": 1.0,
+   "pass_yaw_err_deg": 1.0,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "success": 152,
+   "success_rate": 1.0,
+   "throttle_mean": {
+    "max": 0.607,
+    "mean": 0.50681,
+    "median": 0.5001,
+    "p90": 0.56255
+   },
+   "tilt_max_deg": {
+    "max": 86.791,
+    "mean": 52.54619,
+    "median": 53.372,
+    "p90": 68.5402
+   },
+   "vel_err": {
+    "max": 0.71105,
+    "mean": 0.22246,
+    "median": 0.2128,
+    "p90": 0.35201
+   },
+   "yaw_err_deg": {
+    "max": 7.838,
+    "mean": 1.14119,
+    "median": 0.5439,
+    "p90": 3.26723
+   }
+  },
+  "competition_test": {
+   "L1": {
+    "finished": "2/3",
+    "mean_time_s": 53.45
+   },
+   "L2": {
+    "finished": "3/3",
+    "mean_time_s": 62.42
+   },
+   "L3": {
+    "finished": "3/3",
+    "mean_time_s": 79.01
+   },
+   "mean_crashed": 0.0,
+   "mean_fly_calls": 790.7778,
+   "mean_gates": 24.5556,
+   "mean_gates_total": 25.0,
+   "mean_level": 2.0,
+   "mean_match_seed": 2.0,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_time_s": 59.0229,
+   "n": 9,
+   "success": 8,
+   "success_rate": 0.8889
+  },
+  "date": "2026-10-14",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "revision": "drone-race-5+core-0.2",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "drone-racer5-acro-low",
+   "version": "1.0.0"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "crashed_total": 0,
+   "dv_req": {
+    "max": 7.06171,
+    "mean": 3.31995,
+    "median": 3.22743,
+    "p90": 5.51331
+   },
+   "measured": 152,
+   "n": 152,
+   "pass_vel_err": 1.0,
+   "pass_yaw_err_deg": 1.0,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "success": 152,
+   "success_rate": 1.0,
+   "throttle_mean": {
+    "max": 0.607,
+    "mean": 0.50681,
+    "median": 0.5001,
+    "p90": 0.56255
+   },
+   "tilt_max_deg": {
+    "max": 86.791,
+    "mean": 52.54619,
+    "median": 53.372,
+    "p90": 68.5402
+   },
+   "vel_err": {
+    "max": 0.71105,
+    "mean": 0.22246,
+    "median": 0.2128,
+    "p90": 0.35201
+   },
+   "yaw_err_deg": {
+    "max": 7.838,
+    "mean": 1.14119,
+    "median": 0.5439,
+    "p90": 3.26723
+   }
+  },
+  "competition_test": {
+   "L1": {
+    "finished": "2/3",
+    "mean_time_s": 53.45
+   },
+   "L2": {
+    "finished": "3/3",
+    "mean_time_s": 62.42
+   },
+   "L3": {
+    "finished": "3/3",
+    "mean_time_s": 79.01
+   },
+   "mean_crashed": 0.0,
+   "mean_fly_calls": 790.7778,
+   "mean_gates": 24.5556,
+   "mean_gates_total": 25.0,
+   "mean_level": 2.0,
+   "mean_match_seed": 2.0,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_time_s": 59.0229,
+   "n": 9,
+   "success": 8,
+   "success_rate": 0.8889
+  },
+  "date": "2026-10-14",
+  "determinism": {
+   "calls": 200,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "drone-race-5+core-0.2",
+  "skill_sha256": "81d116372ce71844d07d5e4bc89d22f48bf430fd89f02942ed4730fd420bb9d6",
+  "toolkit": {
+   "id": "drone-racer5-acro-low",
+   "version": "1.0.0"
+  }
+ }
+}
