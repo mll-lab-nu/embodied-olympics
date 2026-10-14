@@ -92,7 +92,8 @@ class Service:
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
-                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}))
+                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
+                      **self.header_extra())
         self.workers = {}
         self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
         self.renderer_name = cfg.renderer
@@ -477,6 +478,10 @@ class Service:
         return seat.mode == "model" and seat.joined
 
     def extra_final(self) -> dict:
+        return {}
+
+    def header_extra(self) -> dict:
+        """Protocol-specific fields of the episode header (realtime: its timing, core 0.2.23)."""
         return {}
 
     def spec(self, seat, body=None):
