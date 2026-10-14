@@ -562,6 +562,17 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     return out
 
 
+def _plain(x):
+    """numpy scalars -> python numbers (JSON)."""
+    if isinstance(x, dict):
+        return {k: _plain(v) for k, v in x.items()}
+    if isinstance(x, (list, tuple)):
+        return [_plain(v) for v in x]
+    if isinstance(x, np.generic):
+        return x.item()
+    return x
+
+
 def team_seats(rep) -> list:
     """the seats that command a whole team (formats match, duel); the team format (one robot per seat) is not
     covered (out of scope of DIAG: frozen formats only)."""
@@ -578,7 +589,7 @@ def _analyse(rep):
             claims, us = _implied_seat(rep, us, seat, tr)
             us_all += us
             cl_all += claims
-        rep["_ssl_diag"] = (sorted(us_all, key=lambda u: (u["k0"], u["seat"])), cl_all)
+        rep["_ssl_diag"] = (_plain(sorted(us_all, key=lambda u: (u["k0"], u["seat"]))), _plain(cl_all))
     return rep["_ssl_diag"]
 
 
