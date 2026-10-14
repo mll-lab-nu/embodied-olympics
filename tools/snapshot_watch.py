@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Program snapshots of a running match, taken from outside by the runner (capability measurement framework §7, C2):
 whenever a watched program file of a seat changes (its content hash), and at every `ready` / the end, copy the seat's
-program files out of its container; record the seat's processes (command line + working directory) whenever they
+files out of its container (a program file: --watch-ext, e.g. .py .sh .toml .yaml; logs and state files
+do not trigger, but every small file is in the snapshot); record the seat's processes (command line + working directory) whenever they
 change. Nothing in the match changes: the watcher only reads the player containers (`docker exec` find / tar / /proc)
 and the sim's episode log, never calls the game, and writes only under its output directory. Snapshots are never
 part of a match record, a replay or a hash; offline evaluation (tools/offline_eval.py) reruns them.
@@ -14,8 +15,8 @@ part of a match record, a replay or a hash; offline evaluation (tools/offline_ev
 
 OUT/<seat>/snapshots.jsonl   one row per check that found a change or a ready / start / end:
     {n, ts, k (the sim's latest step, None if unknown), why (start | files | ready | end), tar (snap_NNN.tar.gz, or
-     None when the files are those of the previous saved snapshot), files_sha, n_files, bytes, changed [paths],
-     files {path: sha256[:16]}, procs_sha}
+     None when the files are those of the previous saved snapshot), files_sha, program_sha, n_files, n_program_files,
+     bytes, changed [program files changed since the previous row], files {path: sha256[:16]}, procs_sha}
 OUT/<seat>/snap_NNN.tar.gz   the files (relative to /: app/..., tmp/...), each < --max-file-kb, without images,
                              arrays, videos, caches, .git, pycache, Codex / Node caches
 OUT/<seat>/procs.jsonl       {ts, k, procs: [{pid, ppid, cwd, args}]} whenever the seat's process set changes (the
@@ -35,9 +36,13 @@ import time
 from pathlib import Path
 
 SKIP = ("! -path '*/__pycache__/*' ! -path '*/.git/*' ! -path 'tmp/codex*' ! -path 'tmp/node-compile-cache/*' "
-        "! -path 'tmp/.cache/*' ! -path '*/node_modules/*' ! -path 'app/output/frames/*' ! -path 'tmp/claude*' "
+        "! -path 'tmp/.cache/*' ! -path 'tmp/.claude*' ! -path 'tmp/.codex*' ! -path 'tmp/.npm/*' ! -path 'tmp/.config/*' ! -path '*/node_modules/*' ! -path 'app/output/frames/*' ! -path 'tmp/claude*' "
         "! -iname '*.png' ! -iname '*.jpg' ! -iname '*.jpeg' ! -name '*.npy' ! -name '*.npz' ! -name '*.mp4' "
         "! -name '*.pyc' ! -name '*.so' ! -name '*.pid' ! -name '*.sock'")
+# program files: a change of one of these is a new program version (logs, images and state files are not)
+PROG_EXT = ("py", "sh", "bash", "js", "mjs", "ts", "toml", "yaml", "yml", "cfg", "ini", "c", "cc", "cpp", "h", "hpp",
+            "rs", "go", "jl", "r", "lua", "m")
+PROG_NAMES = ("Makefile",)
 # the processes of the container, without this watcher's own shell and its children
 PROCS = r"""me=$$
 for d in /proc/[0-9]*; do
@@ -62,13 +67,14 @@ def running(name):
 
 
 class Seat:
-    def __init__(self, seat, container, out: Path, roots, max_kb, ep_seats=None):
+    def __init__(self, seat, container, out: Path, roots, max_kb, ep_seats=None, exts=None):
         self.seat, self.c, self.out = seat, container, out
         self.ep_seats = ep_seats                # the episode's seats whose ready rows count (None: every seat)
         out.mkdir(parents=True, exist_ok=True)
         rel = " ".join(r.strip("/") for r in roots)
         self.find = f"cd / && find {rel} -type f -size -{int(max_kb)}k {SKIP} 2>/dev/null"
-        self.n, self.manifest, self.saved_sha, self.files, self.procs_key = 0, None, None, {}, None
+        self.n, self.prog_manifest, self.saved_sha, self.saved_prog, self.prog, self.procs_key = 0, None, None, None, {}, None
+        self.exts = set(exts or PROG_EXT)
         self.rows = (out / "snapshots.jsonl").open("a")
         self.plog = (out / "procs.jsonl").open("a")
 
@@ -91,9 +97,10 @@ class Seat:
             self.plog.flush()
         rc, man = sh(["docker", "exec", self.c, "sh", "-c", self.find + " -printf '%p\\t%s\\t%T@\\n' | sort"],
                      timeout=60)
-        if man == self.manifest and why is None:
-            return True
-        self.manifest = man
+        prog_man = "\n".join(x for x in man.splitlines() if self.is_prog(x.split("\t")[0]))
+        if prog_man == self.prog_manifest and why is None:
+            return True                      # no program file touched (logs and state files do not count)
+        self.prog_manifest = prog_man
         t0 = time.time()
         rc, blob = sh(["docker", "exec", self.c, "sh", "-c", self.find + " -print0 | tar --null -T - -cf - 2>/dev/null"],
                       timeout=120, binary=True)
@@ -105,24 +112,36 @@ class Seat:
                         files[m.name] = hashlib.sha256(tf.extractfile(m).read()).hexdigest()[:16]
         except tarfile.TarError:
             pass
-        sha = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
-        changed = sorted(p for p in set(files) | set(self.files) if files.get(p) != self.files.get(p))
-        if sha == self.saved_sha and why is None:
-            return True                      # only mtimes moved (a file rewritten with the same bytes)
+        prog = {p: h for p, h in files.items() if self.is_prog(p)}
+        sha = digest(files)
+        prog_sha = digest(prog)
+        if prog_sha == self.saved_prog and why is None:
+            return True                      # only mtimes moved (a program file rewritten with the same bytes)
+        changed = sorted(p for p in set(prog) | set(self.prog) if prog.get(p) != self.prog.get(p))
         self.n += 1
         tar = None
-        if sha != self.saved_sha:
+        if sha != self.saved_sha:            # a program file changed, or (ready / end) any file since the last save
             tar = f"snap_{self.n:03d}.tar.gz"
             (self.out / tar).write_bytes(gzip.compress(blob))
             self.saved_sha = sha
+        self.saved_prog = prog_sha
         self.rows.write(json.dumps({"n": self.n, "ts": round(t0, 3), "k": k,
                                     "why": why or ("start" if self.n == 1 else "files"), "tar": tar,
-                                    "files_sha": sha, "n_files": len(files), "bytes": len(blob),
-                                    "changed": changed if self.files or self.n > 1 else [], "files": files,
+                                    "files_sha": sha, "program_sha": prog_sha, "n_files": len(files),
+                                    "n_program_files": len(prog), "bytes": len(blob),
+                                    "changed": changed if self.n > 1 else [], "files": files,
                                     "procs_sha": self.procs_key}) + "\n")
         self.rows.flush()
-        self.files = files
+        self.prog = prog
         return True
+
+    def is_prog(self, path: str) -> bool:
+        name = path.rsplit("/", 1)[-1]
+        return name in PROG_NAMES or ("." in name and name.rsplit(".", 1)[1].lower() in self.exts)
+
+
+def digest(files: dict) -> str:
+    return hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()[:16]
 
 
 class Episode:
@@ -219,12 +238,15 @@ def main(argv=None):
     ap.add_argument("--episode-seats", default="", help="--container: the seats whose ready rows trigger a snapshot "
                     "(default: every seat)")
     ap.add_argument("--roots", default="/app,/tmp")
+    ap.add_argument("--watch-ext", default=",".join(PROG_EXT), help="extensions of the program files whose change "
+                    "triggers a snapshot (every file under --roots below --max-file-kb is saved)")
     ap.add_argument("--poll", type=float, default=2.0)
     ap.add_argument("--max-file-kb", type=int, default=2000)
     ap.add_argument("--runner-pid", type=int, default=0)
     ap.add_argument("--timeout-s", type=float, default=6 * 3600)
     a = ap.parse_args(argv)
     roots = [r for r in a.roots.split(",") if r]
+    exts = [x.strip(".").lower() for x in a.watch_ext.split(",") if x]
     if a.container:
         if not a.out:
             ap.error("--container needs --out")
@@ -233,7 +255,7 @@ def main(argv=None):
                 break
             time.sleep(a.poll)
         seats = [Seat(a.seat, a.container, Path(a.out) / a.seat, roots, a.max_file_kb,
-                      [x for x in a.episode_seats.split(",") if x] or None)]
+                      [x for x in a.episode_seats.split(",") if x] or None, exts)]
         watch(seats, Episode(a.episode, a.sim_container), a.poll, a.runner_pid, a.timeout_s)
         return 0
     if not a.job_dir:
@@ -251,7 +273,7 @@ def main(argv=None):
     out = Path(a.out) if a.out else trial / "snapshots"
     out.mkdir(parents=True, exist_ok=True)
     (out / "containers.json").write_text(json.dumps({"trial": str(trial), "sim": sim, "seats": found}))
-    seats = [Seat(s, c, out / s, roots, a.max_file_kb, [s]) for s, c in sorted(found.items())]
+    seats = [Seat(s, c, out / s, roots, a.max_file_kb, [s], exts) for s, c in sorted(found.items())]
     watch(seats, Episode(container=sim), a.poll, a.runner_pid, a.timeout_s)
     return 0
 
