@@ -1893,7 +1893,7 @@ def test_team_channel_turn_protocol_and_http_since():
 
 
 def test_requests_after_the_end_never_void_a_finished_match():
-    """core 0.2.24: once a match is over, observe / act answer 409 with the final state and draw nothing (realtime and
+    """core 0.2.26: once a match is over, observe / act answer 409 with the final state and draw nothing (realtime and
     turn); after finalization the render workers are closed, so a late draw returns no images and a late request's
     failure is only logged: a player that keeps observing after the end (713 broken pipes in a four-seat match)
     never voids the finished, replayed match."""

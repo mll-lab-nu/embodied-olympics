@@ -74,6 +74,7 @@ codex_sub() {   # codex_sub <openai/model>: Codex logged in with ChatGPT; its se
     --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
+snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
 case $agent in
   opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
   fable) claude claude-fable-5-1 ${FABLE_ACCOUNT:-1} ;;
