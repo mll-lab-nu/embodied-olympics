@@ -121,9 +121,13 @@ forward and closed. No passes.
 
 * **Not published yet** (`publish = false`): the sport goes through the screening process (docs/screening/README.md,
   report: docs/screening/basketball3x3.md); the court scale and a high level are open decisions.
-* **The reference plays no team game yet.** Reference vs reference (seeds 3-7, both first orders): 83/205 field goals
-  (88 % before the live ball and the jitter), the first team won 6/10; after every made basket the referee handed the
-  ball over (the taker never reached it in time); no passes, no steals.
+* **The reference plays no team game yet, and the game is mostly check balls.** Reference vs reference (screening step
+  4 on low-6): live-ball shots 11 of 2051 in 800 games (both teams press; a pressing robot a step away blocks the 1.4
+  s throw); check-ball shots 57 %. After a made basket the referee hands the ball to the other team under the ring,
+  the scorers press it into a dead ball (D22) and get the next check ball: the first dead ball after a basket went to
+  them 3190 of 3314 times (96 %). "Make it, take it". No passes.
+* **The first team wins 446/800 (55.8 %), +5.8 pp [+2.3, +9.2]** (the screening's gate is ±5 pp): the team with a
+  check ball usually gets the next one too; paired matches (both first orders) cancel it. Open for the owner.
 * **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
 * **The practice simulator writes its own robot model's actuators** (`ci_checks/check-robot-limits.py` warns): it is
   the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.
