@@ -14,11 +14,12 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `servo.py` | **唯一可信的限位 / 伺服路径**：`SetpointGenerator`（关节设定点，限速度、加速度、加加速度）、`PlanarBase`（平面底盘，按机器人自身坐标系逐轴或按合矢量限）、`Actuators`（输出级：力矩变化率、电机扭矩-转速曲线、力矩上限，唯一写 `d.ctrl` 的地方）、`WalkCommand`（行走指令：真机摇杆范围 + 变化率）、`Servo`（把以上组合起来）、`check_row`（10 ms 目标行的检查） |
 | `sources.py` | 声明规则（只用标准库）：每个限位必须有来源；servo、一致性测试和 CI 共用 |
 | `selfcollision.py` | **自碰撞**（§4.1）：按 `body.toml [self_collision]` 生成 MuJoCo 接触对、比赛中记录自碰撞（`Monitor`）、检查声明和模型是否相符 |
+| `contacts.py` | **机器人之间的接触**（§4.2）：`between(model, ["A_", "B_"])` 让几台机器人互相碰、碰到对方的器具（剑、拍），不碰自己 |
 | `assembly.py` | 装配配置：机器人 + 附件 + 控制库 → 带版本哈希的配置 |
 | `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
 | `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
 | `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1） |
-| `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何） |
+| `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
 | `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
 | `unitree_h1/` | **Unitree H1-2**（腿式；unitree_rl_gym，BSD-3-Clause），含 Unitree H1-2 行走策略 |
@@ -135,11 +136,25 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
   `avoid_self_collision=False` 是原来的求解器（逐位一致）。测试 `python -m bodies.control.test_selfcollision_ik`（G1、H1-2）。
 - 关掉：`mount(..., self_collision=False)`、`robot_only_xml(..., self_collision=False)`（对比实验用；正式比赛不允许）。
 
+
 CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
 里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body`、`[legs] body` 或 `[body] name`；`[legs]` 要用
 `servo.Actuators` 和 `servo.WalkCommand`）都导入并使用这条路径，不自定义
 同名限位器、不给 `limits` / `servo` 模块或 rig 的伺服打补丁、不用 `scaled(k>1)` 放宽限位。场景里有库中机器人却没有
 引用库的运动只给警告（目前：乒乓、网球、羽毛球、篮球、空气曲棍球——审计 G1，留给各运动的 PR）。
+
+### 4.2 机器人之间的接触（2026-10-11）
+
+库里的机器人默认彼此不碰（§4.1：contype 4 / conaffinity 0），两台机器人会互相穿过，剑尖也会穿过对方身体。需要机器人
+相碰的运动（击剑、篮球、足球）在编译后调用 `contacts.between(model, 前缀列表)`：第 k 台机器人的碰撞几何体加上它的
+"身体位"，手上的 contact 几何体再加"器具位"（从第 16 位起，每台两位，不占运动和库自己用的低位）；每台机器人碰别人的
+身体和器具，不通过这些位碰自己（自碰撞仍走 §4.1 的接触对）；原来能碰的都还能碰（只加位不减位）；画图用的几何体和
+感应盒（G1 踢球的 `*_strike`）不动。
+
+**坑**：MuJoCo 的宽相先按 `body_contype` / `body_conaffinity`（编译时由刚体上几何体的位按位或得到）过滤刚体对，
+编译后只改几何体的位不够，机器人照样穿过；`between()` 会一起重算（击剑、篮球筛选时都踩到过）。检查：conformance
+第 2 项"robots touch each other"（两台机器人重叠放置：库默认 0 个接触，调用后 > 0，自身接触不变），
+`python bodies/tests/test_contacts.py`。
 
 ## 5. 运动怎么用一个机器人 + 附件
 
