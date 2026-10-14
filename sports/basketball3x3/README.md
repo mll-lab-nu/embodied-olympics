@@ -127,7 +127,8 @@ forward and closed. No passes.
   the scorers press it into a dead ball (D22) and get the next check ball: the first dead ball after a basket went to
   them 3190 of 3314 times (96 %). "Make it, take it". No passes.
 * **The first team wins 446/800 (55.8 %), +5.8 pp [+2.3, +9.2]** (the screening's gate is ±5 pp): the team with a
-  check ball usually gets the next one too; paired matches (both first orders) cancel it. Open for the owner.
+  check ball usually gets the next one too; paired matches (both first orders) cancel it. Accepted by the owner
+  (2026-10-14).
 * **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
 * **The practice simulator writes its own robot model's actuators** (`ci_checks/check-robot-limits.py` warns): it is
   the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.
