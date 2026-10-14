@@ -53,7 +53,7 @@ CAPABILITY = {
     "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4", "a4_bearing_lag": "A4", "a4_bearing_slope": "A4",
     "a1_bearing_jitter": "A1",
     "a2_pass_pace": "A2", "a2_feasible_margin": "A2", "a2_pass_reach": "A2",
-    "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2", "b2_lane_rank": "B2",
+    "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2", "b2_lane_rank": "B2", "b2_lane_rank_set": "B2", "b2_intercepted_set": "B2",
     "a1_static_bias": "A1", "b3_coord_passes": "B3", "b3_coord_share": "B3",
     "b3_passes": "B3", "b3_pass_completion": "B3", "b3_pass_miss": "B3", "b3_swarm": "B3", "b3_getters": "B3",
     "b3_spread": "B3", "b3_behind_ball": "B3", "b3_pairs": "B3",
@@ -646,6 +646,10 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     rk = [c["lane_rank"] for c in passes if c.get("lane_rank") is not None]
     out["b2_lane_rank"] = float(np.mean(rk)) if rk else float("nan")
     co = [c for c in passes if c.get("receiver_facing") is not None and c["receiver_facing"] < 0.5]
+    # deliberate passes only (the receiver set up facing the kick): the choice among teammates against the opponents
+    rkc = [c["lane_rank"] for c in co if c.get("lane_rank") is not None]
+    out["b2_lane_rank_set"] = float(np.mean(rkc)) if rkc else float("nan")
+    out["b2_intercepted_set"] = (sum(1 for c in co if c["outcome"] == "intercepted") / len(co)) if co else float("nan")
     out["b3_coord_passes"] = len(co) / mins
     out["b3_coord_share"] = len(co) / len(passes) if passes else float("nan")
     out["b3_pairs"] = len({(c["robot"], c["receiver"]) for c in passes if c["outcome"] == "complete"})
