@@ -142,6 +142,8 @@ run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; impor
 
 [timing]
 slowdown = 20                         # the generator's default: a player over the network sees and acts often enough
+reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (the rule step 4
+                                      # ran with: screen/hooks.py DELAY = 0)
 start_timeout_s = 1800
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
