@@ -50,7 +50,7 @@ OWN_GOAL = (-HALF_L, 0.0)
 STATUS = {}
 CAPABILITY = {
     "a1_jitter": "A1", "a1_jitter_static": "A1", "a1_jitter_share": "A1",
-    "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4", "a4_bearing_lag": "A4",
+    "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4", "a4_bearing_lag": "A4", "a4_bearing_slope": "A4",
     "a1_bearing_jitter": "A1",
     "a2_pass_pace": "A2", "a2_feasible_margin": "A2", "a2_pass_reach": "A2",
     "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2", "b2_lane_rank": "B2",
@@ -605,6 +605,15 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     out["a4_time_offset"] = _med(close) * 1000.0 if close else float("nan")           # ms
     bear = [c for c in C if c["quantity"] == "bearing"]
     out["a4_bearing_lag"] = _med([c["err_time"] for c in bear]) * 1000.0 if len(bear) >= 20 else float("nan")   # ms
+    # the same with a constant angular bias allowed (eps = tau * omega + b, least squares): a calibration bias then
+    # goes into b, not into the time offset
+    if len(bear) >= 20:
+        om_ = np.array([c["omega"] for c in bear]); ep_ = np.array([c["err_space"] for c in bear])
+        vo = float(((om_ - om_.mean()) ** 2).mean())
+        out["a4_bearing_slope"] = (float(((om_ - om_.mean()) * (ep_ - ep_.mean())).mean()) / vo * 1000.0
+                                   if vo > 1e-9 else float("nan"))                                    # ms
+    else:
+        out["a4_bearing_slope"] = float("nan")
     out["a1_bearing_jitter"] = (float(np.percentile([c["err_space"] for c in bear], 75) -
                                       np.percentile([c["err_space"] for c in bear], 25)) * 1000.0
                                 if len(bear) >= 20 else float("nan"))                                   # mrad IQR
