@@ -10,9 +10,12 @@ the joint interface with the real limits and a public toolkit, and develops the 
 
 * **Robot**: `bodies/unitree_g1` (g1-4, 29 DOF, 33.3 kg) mounted by the library (`B.mount`), no attachment. Robot k's
   collision geoms get contact bit k on the compiled model, and its bodies the matching `body_contype` /
-  `body_conaffinity` (MuJoCo's broad phase filters body pairs by them; low-1 and low-2 set only the geoms' bits, so two
-  robots passed through each other: the #58 pre-review's B1) (`world.contact_bits`: robots touch each other, the floor
-  and the ball; the library's convention keeps robots apart). Test E12: two robots walking into each other touch.
+  `body_conaffinity` (MuJoCo's broad phase filters body pairs by them; low-1 and low-2 set only the geoms' bits, so
+  two robots passed through each other: the #58 pre-review's B1) (`world.contact_bits`: robots touch each other, the
+  floor and the ball; the library's convention keeps robots apart). A foot stands on its 4 sole spheres; its box (the
+  library's kick strike box, the size of the drawn foot) gets a foot bit: it touches the other robots, their feet and
+  the ball, never the floor (low-7: without it two robots' feet passed through each other by up to 5 cm). Test E12:
+  two robots walking into each other touch, their feet too.
 * **Self-collision** (#44, real limits B0): each robot carries the library's self-collision pairs
   (`bodies/selfcollision.py`, body.toml `[self_collision]`: arm x body, left x right arm, leg x leg, shin x foot), with
   this sport's hand boxes (`world.self_collision_plan`); recorded per robot (`World.summary()["self_collisions"]`), not

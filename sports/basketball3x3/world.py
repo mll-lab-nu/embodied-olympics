@@ -217,11 +217,17 @@ def self_collision_plan(root, prefix):
     )
 
 
+FOOT_SHIFT = 9  # the feet's boxes get contact bits 1 << (9 + k) (court.py uses bits 0-8)
+FOOT_MASK = 0b111111 << FOOT_SHIFT
+
+
 def contact_bits(m, robots=ROBOTS):
     """Robot k's collision geoms (the library's, its hand boxes) get contact bit k: they touch the other robots, the
     floor and the ball, never their own robot through the bits (its self-collision: the explicit pairs of scene_xml).
     The library's convention, contype 4 / conaffinity 0, keeps robots apart from each other; basketball needs their
-    contacts. The kick's strike boxes are switched off."""
+    contacts. A foot stands on its 4 sole spheres; its box (the library's kick strike box, the drawn foot's size) gets
+    foot bit k: it touches the other robots, their feet and the ball, never the floor (without it two robots' feet
+    passed through each other by up to 5 cm, screening 2026-10-14)."""
     moved = set()
     for k, r in enumerate(robots):
         bit = 1 << k
@@ -236,9 +242,13 @@ def contact_bits(m, robots=ROBOTS):
             hand = name in (f"{r}_left_hand", f"{r}_right_hand")
             if m.geom_contype[g] == 0 and m.geom_conaffinity[g] == 0 and not hand:
                 continue  # visual
-            strike = m.geom_contype[g] == 8 and not hand
-            m.geom_contype[g] = 0 if strike else bit
-            m.geom_conaffinity[g] = 0 if strike else (C.ROBOT_MASK & ~bit) | C.BALL_BIT
+            if m.geom_contype[g] == 8 and not hand:  # the foot's box
+                fb = 1 << (FOOT_SHIFT + k)
+                m.geom_contype[g] = fb
+                m.geom_conaffinity[g] = (C.ROBOT_MASK & ~bit) | C.BALL_BIT | (FOOT_MASK & ~fb)
+            else:
+                m.geom_contype[g] = bit
+                m.geom_conaffinity[g] = (C.ROBOT_MASK & ~bit) | C.BALL_BIT
             moved.add(int(m.geom_bodyid[g]))
     # MuJoCo's broad phase also filters body pairs by body_contype / body_conaffinity, which the compiler set from the
     # XML's geoms (the library's 4 / 0: robot x robot always filtered out); the robots' bodies follow their new bits

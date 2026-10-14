@@ -57,13 +57,13 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-13",
+  "date": "2026-10-14",
   "determinism": {
    "calls": 305,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-6+core-0.2",
+  "revision": "basketball3x3-low-7+core-0.2",
   "skill_sha256": "f27460348e206f70e8e7fa97921419cfd3a2a980a525e20c8b4d10a37d7eb69f",
   "toolkit": {
    "id": "basketball3x3-g1-low",
@@ -120,20 +120,20 @@
   },
   "competition_test": {
    "mean_finished": 1.0,
-   "mean_points": 5.0,
-   "mean_points_against": 12.0,
+   "mean_points": 12.0,
+   "mean_points_against": 3.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
    "n": 2,
-   "success": 0,
-   "success_rate": 0.0
+   "success": 2,
+   "success_rate": 1.0
   },
-  "date": "2026-10-13",
+  "date": "2026-10-14",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-6+core-0.2",
+  "revision": "basketball3x3-low-7+core-0.2",
   "skill_sha256": null,
   "toolkit": {
    "id": "basketball3x3-g1-low",
@@ -190,21 +190,21 @@
   },
   "competition_test": {
    "mean_finished": 1.0,
-   "mean_points": 5.0,
-   "mean_points_against": 12.0,
+   "mean_points": 12.0,
+   "mean_points_against": 3.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
    "n": 2,
-   "success": 0,
-   "success_rate": 0.0
+   "success": 2,
+   "success_rate": 1.0
   },
-  "date": "2026-10-13",
+  "date": "2026-10-14",
   "determinism": {
    "calls": 479,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-6+core-0.2",
+  "revision": "basketball3x3-low-7+core-0.2",
   "skill_sha256": "ee047f4ff7d2d62d93160b262e97e0277fc23e42bde477325d26890110378f01",
   "toolkit": {
    "id": "basketball3x3-g1-low",
