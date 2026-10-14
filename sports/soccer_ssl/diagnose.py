@@ -50,7 +50,8 @@ OWN_GOAL = (-HALF_L, 0.0)
 STATUS = {}
 CAPABILITY = {
     "a1_jitter": "A1", "a1_jitter_static": "A1", "a1_jitter_share": "A1",
-    "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4",
+    "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4", "a4_bearing_lag": "A4",
+    "a1_bearing_jitter": "A1",
     "a2_pass_pace": "A2", "a2_feasible_margin": "A2", "a2_pass_reach": "A2",
     "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2",
     "b3_passes": "B3", "b3_pass_completion": "B3", "b3_pass_miss": "B3", "b3_swarm": "B3", "b3_getters": "B3",
@@ -397,6 +398,36 @@ def _implied_seat(rep, us, seat, tr):
                            dist=round(rb, 3), t_meet=round(jn * DT, 3), margin=round(jn * DT - reach, 3),
                            robot=n))
     us = list(us) + sorted(appr.values(), key=lambda u: u["k0"])
+    # --- bearing claims: a move target whose heading points at the ball (within 20 deg of the true bearing at the
+    # observation, the ball 1-5 m away) claims the ball's bearing from the target point; with the true bearing turning
+    # at omega rad/s, the angular error / omega is the claim's time offset (the world it acted on was that much old,
+    # negative, or predicted ahead, positive). Perception noise scatters it symmetrically; latency shifts it.
+    for c in cmds:
+        if c["type"] != "move" or c["args"].get("x") is None or c["args"].get("theta") is None:
+            continue
+        io = c["k_obs"] - 1
+        if io < 10 or io + 10 >= K or not tr["running"][io]:
+            continue
+        a = c["args"]
+        tx, ty, th = a["x"], a["y"], float(a["theta"])
+        bo = ball[io]
+        d0 = math.hypot(bo[0] - tx, bo[1] - ty)
+        if not 1.0 <= d0 <= 5.0:
+            continue
+        beta = math.atan2(bo[1] - ty, bo[0] - tx)
+        eps = math.atan2(math.sin(th - beta), math.cos(th - beta))
+        if abs(eps) > 0.35:
+            continue
+        b1, b2_ = ball[io + 5], ball[io - 5]
+        om = math.atan2(math.sin(math.atan2(b1[1] - ty, b1[0] - tx) - math.atan2(b2_[1] - ty, b2_[0] - tx)),
+                        math.cos(math.atan2(b1[1] - ty, b1[0] - tx) - math.atan2(b2_[1] - ty, b2_[0] - tx))) / 0.1
+        if abs(om) < 0.3:
+            continue
+        tau = max(-0.5, min(0.5, eps / om))
+        claims.append(dict(unit=f"bear-{c['n']}", seat=seat, k_cmd=c["k"], k_obs=c["k_obs"], act_id=c["act_id"],
+                           quantity="bearing", implied=round(th, 4), truth=round(beta, 4),
+                           err_space=round(eps, 4), err_time=round(tau, 4), omega=round(om, 3), dist=round(d0, 3),
+                           robot=c["n"]))
     # --- kicks: passes and shots
     mv = [c for c in cmds if c["type"] == "move" and c["args"].get("x") is not None]
     ks = np.array([c["k"] for c in mv]) if mv else np.zeros(0, int)
@@ -548,6 +579,11 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     # A4: when the true ball is nearest to the implied point of a close drive-in (robot within 0.6 m, ball 0.3-3 m/s)
     close = [c["err_time"] for c in meet if c["dist"] < 0.6 and 0.3 < c["speed"] < 3.0]
     out["a4_time_offset"] = _med(close) * 1000.0 if close else float("nan")           # ms
+    bear = [c for c in C if c["quantity"] == "bearing"]
+    out["a4_bearing_lag"] = _med([c["err_time"] for c in bear]) * 1000.0 if len(bear) >= 20 else float("nan")   # ms
+    out["a1_bearing_jitter"] = (float(np.percentile([c["err_space"] for c in bear], 75) -
+                                      np.percentile([c["err_space"] for c in bear], 25)) * 1000.0
+                                if len(bear) >= 20 else float("nan"))                                   # mrad IQR
     # A2: the pass's true speed at the receiver's target; the feasibility margin of meeting a moving ball
     out["a2_pass_pace"] = _med([c["speed"] for c in passes]) if passes else float("nan")
     out["a2_pass_reach"] = _med([c["reach"] for c in passes]) if passes else float("nan")
