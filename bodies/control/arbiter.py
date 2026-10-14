@@ -41,6 +41,9 @@ the legs, its wrist residual (falcon.py wrist_torque: at most 0.05 rad x the wri
 torque, held or planned, as on the rig (without it the standing robot slides 6.4 m in 10 s). A handover blends to its
 stance and re-initialises it (observation history, last action, heading target).
 
+FALCON on the legs only (rig(..., walker="falcon_legs")): the same, without the wrist residual and with the arm
+actor's output fed back to FALCON as 0 (falcon.py): the arms are wholly the arbiter's.
+
 AGILE (the G1's other optional walking policy, rig(..., walker="agile"), bodies/unitree_g1/agile.py): the same code
 path as FALCON (it reads all 29 joints' measured state; it ignores the arm and waist targets), on its own gains
 ([walk.agile]), with no residual: it has no arm output (standing 60 s with the arms held: 4.5 cm drift, almost all in

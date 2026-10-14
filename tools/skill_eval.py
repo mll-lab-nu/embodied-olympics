@@ -4,7 +4,7 @@ rule 10; skilleval/README.md). Host side, standard library only (python >= 3.11)
 skilleval/evaluate.py inside the sport's image.
 
     python3 tools/skill_eval.py SPORT SKILL [--out DIR] [--set hidden|public|all] [--no-competition] [--checks]
-                                [--label NAME] [--cpus 2] [--memory 4g] [--timeout 1800]
+                                [--label NAME] [--cpus 2] [--memory 4g] [--timeout 1800] [--inloop-log FILE]
 
 SKILL: a skill directory (a trial's artifact .../app/output/skill holding the deliverable, e.g. aim.py), or
   platform   our implementation of the skill API (the high level's), in process: the reference row
@@ -19,6 +19,10 @@ privileges). Mounted read-only: the simulator directory with the hidden requests
 assemble_sim), the skill at /app/output/skill (regular files only, copied first: no symlink leaves the copy), and the
 toolkit at the seat's paths ([seat.low] files). Nothing is mounted writable: the report comes back on stdout and is
 written to OUT/report.json. A time-out kills the container by its exact name.
+
+--inloop-log: the match's skill-in-the-loop log (the trial's artifact inloop_<seat>.jsonl, skilleval/inloop.py): the
+report's `inloop` says which versions of the skill played the match (sha256, calls) and whether the evaluated skill
+(skill_sha256, the same hash) is the one that played its last call.
 """
 
 from __future__ import annotations
@@ -205,6 +209,22 @@ def run(
     return report
 
 
+def inloop_check(report: dict, log_path) -> dict:
+    """The versions of the skill that played the match (skilleval/inloop.py log) against the evaluated one."""
+    rows = [json.loads(x) for x in Path(log_path).read_text().splitlines() if x.strip()]
+    calls = [r for r in rows if r.get("op") == "call"]
+    versions: dict = {}
+    for r in calls:
+        if r.get("sha256"):
+            v = versions.setdefault(r["sha256"], {"sha256": r["sha256"], "calls": 0, "first_unit": r.get("unit")})
+            v["calls"] += 1
+    last = calls[-1].get("sha256") if calls else None
+    ev = report.get("skill_sha256")
+    return {"log": str(log_path), "calls": len(calls), "errors": sum(1 for r in calls if not r.get("ok")),
+            "versions": list(versions.values()), "last_sha256": last, "evaluated_sha256": ev,
+            "evaluated_is_last": bool(ev) and ev == last, "evaluated_played": bool(ev) and ev in versions}
+
+
 def summary(r: dict) -> str:
     if "probe" in r:
         return f"probe: {'ok' if r['probe']['ok'] else 'LEAKS ' + str(r['probe']['leaks'])} {r['probe']['results']}"
@@ -215,6 +235,10 @@ def summary(r: dict) -> str:
     if c:
         out += f"; competition test {c.get('success')}/{c.get('n')} ({c.get('success_rate')})"
     out += f"; deterministic {r.get('determinism', {}).get('deterministic')}; {r.get('wall_s')} s"
+    if r.get("inloop"):
+        il = r["inloop"]
+        out += (f"; in the loop: {il['calls']} calls, {len(il['versions'])} version(s), evaluated = last played: "
+                f"{il['evaluated_is_last']}")
     return out
 
 
@@ -230,6 +254,7 @@ def main(argv):
     ap.add_argument("--cpus", default="2")
     ap.add_argument("--memory", default="4g")
     ap.add_argument("--timeout", type=float, default=1800.0)
+    ap.add_argument("--inloop-log", help="the match's inloop_<seat>.jsonl (the skill in the loop)")
     ap.add_argument(
         "--record",
         action="store_true",
@@ -248,6 +273,10 @@ def main(argv):
         a.memory,
         a.timeout,
     )
+    if a.inloop_log:
+        r["inloop"] = inloop_check(r, a.inloop_log)
+        if a.out:
+            (Path(a.out) / "report.json").write_text(json.dumps(r, indent=1, sort_keys=True, default=float) + "\n")
     print(summary(r))
     if a.record and r.get("valid") and a.skill in ("platform", "reference", "boundary"):
         print("recorded in", record(a.sport, a.skill, r))

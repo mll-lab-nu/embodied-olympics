@@ -4,7 +4,8 @@ vector u.
     from bodies import load_body
     B = load_body("unitree_g1")
     B.mount(scene_root, prefix="A_", pos=(0, -1.6, -0.76), yaw=pi / 2, hand="paddle")   # into a scene's XML tree
-    rig = B.rig(model, prefix="A_", hand="paddle")      # after compiling (walker="falcon" / "agile": optional policies)
+    rig = B.rig(model, prefix="A_", hand="paddle")      # after compiling (walker="falcon" / "falcon_legs" / "agile":
+                                                         # optional policies)
     rig.begin_step(d, u)                                # every 10 ms control step (the policy runs every 20 ms)
     rig.apply(d, u_prev, u, j, u_prev2)                 # every physics substep
     rig.kick(d, foot="right", speed=3.0)                # a kick (kick.py); the walking policy resumes after it
@@ -68,7 +69,8 @@ def quat_z(yaw):
 
 class G1Body:
     kind = "legged"
-    walkers = ("unitree", "falcon", "agile")     # rig(..., walker=): Unitree's policy (the default), FALCON (falcon.py)
+    walkers = ("unitree", "falcon", "falcon_legs", "agile")   # rig(..., walker=): Unitree's policy (the default),
+                                                 # FALCON (falcon.py; "falcon_legs": FALCON on the legs only)
                                                  # or AGILE (agile.py)
 
     def __init__(self):
@@ -345,11 +347,12 @@ class G1Rig:
             fj = next(j for j in range(model.njnt) if model.jnt_bodyid[j] == self.base_body)
             self.fqadr, self.fvadr = int(model.jnt_qposadr[fj]), int(model.jnt_dofadr[fj])
             if walker != "unitree":               # the optional FALCON / AGILE policy (falcon.py, agile.py; body.toml
-                if walker == "falcon":            # [walk.falcon], [walk.agile]): they read all 29 joints
-                    from .falcon import Falcon as Policy
+                if walker in ("falcon", "falcon_legs"):   # [walk.falcon], [walk.agile]): they read all 29 joints
+                    from .falcon import Falcon
+                    self.policy = Falcon(D, arm_actor=walker == "falcon")
                 else:
-                    from .agile import Agile as Policy
-                self.policy = Policy(D)
+                    from .agile import Agile
+                    self.policy = Agile(D)
                 self.lkp, self.lkd = self.policy.kp, self.policy.kd
                 fids = [jid(j) for j in LEGS + TORSO + [f"{s}_{a}_joint" for s in ("left", "right") for a in ARM]]
                 self.fq, self.fv = model.jnt_qposadr[fids], model.jnt_dofadr[fids]

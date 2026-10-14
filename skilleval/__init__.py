@@ -10,10 +10,14 @@ A sport declares both in sport.toml [modes.high] / [modes.low]; this library giv
   cases.py     hidden / public API-test requests: split by hash, the public practice view (stdlib)
   host.py      the child process that hosts a deliverable skill (stdlib; run with python -I -c)
   sandbox.py   SkillProcess: the parent side (clean env, no privileges, resource and time limits); InProcessSkill
+  skillhost.py the skill's host during a match: private copy, identity, sandboxed process; in process or over a Unix
+               socket from the seat's skill container (stdlib; the container runs it as a script)
+  inloop.py    the skill in the loop: InLoopLayer (skill calls lowered by the player's own skill, compute counted),
+               layer_from_env (sport.toml [modes.low.inloop])
   layer.py     SkillLayer: a high level whose commands a skill implementation lowers (turn-based competition tests)
   evaluate.py  the post-match evaluator (API test on hidden requests + competition test through the sport's hooks)
 
 Not a part of the framework (like bodies/): the core never imports it; sports and tools do. No sport is named here
 (ci_checks/check-skilleval.py)."""
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"   # 1.2.0: the skill in the loop in the generated tasks (skillhost.py, layer_from_env, wall timing)

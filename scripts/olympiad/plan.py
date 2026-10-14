@@ -214,6 +214,14 @@ def hidden_entry(sport: str, cell: str, i: int) -> tuple[int, str]:
     return seedcore.resolve(seedtool.load_private(sport), cell, i, reg)
 
 
+def preview(t: dict) -> bool:
+    """A format of a frozen sport (registered hidden seed set) without a cell at any of its levels: playable, never
+    official (its verifier never marks a match official), never scheduled (e.g. soccer team, 2026-10-13)."""
+    if not hidden(t["sport"]):
+        return False
+    return all(hidden_cell(t, lv) is None for lv in (t.get("levels") or [None]))
+
+
 def seeds(t: dict, level=None, slowdown=None) -> list:
     """The official seeds of a task at a level and slowdown, in sport.toml [official] seeds order. A format without
     levels may still be played at a fixed level the sim reports (drone: the duel always flies level 2): when no seed
