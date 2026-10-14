@@ -40,7 +40,8 @@ World (realtime: k = control steps; turn: k = Match.k, the actions so far):
     w.m, w.k                  the match now and its step
     w.events                  {k: events} that Match.step() returned while replaying (also for old episodes)
     w.run(fn)                 calls fn(m) at every step to the end (realtime: after each step; turn: after each row)
-    w.fork()                  a deep copy of the match now (counterfactual play), if the sport's match can be copied
+    w.fork()                  an independent match in the same state (counterfactual play): a deep copy, else a
+                              second replay to the same point
 """
 from __future__ import annotations
 
@@ -152,7 +153,7 @@ class World:
     """A deterministic replay of the episode's world, stepped forward on demand (see the module text)."""
 
     def __init__(self, sport, rows: list[dict], build=None):
-        self.sport, self.build = sport, build
+        self.sport, self.build, self.rows = sport, build, rows
         self.head = next(r for r in rows if r["ev"] == "header")
         self.cfg = header_cfg(self.head)
         self.rep = [r for r in rows if r["ev"] in REPLAYED and r["ev"] != "header"]
@@ -231,12 +232,19 @@ class World:
         return self.m
 
     def fork(self):
-        """A deep copy of the match now, for counterfactual play (raises if the sport's match cannot be copied)."""
+        """An independent match in the state of this one, for counterfactual play: a deep copy, or (a match that
+        cannot be copied, e.g. one holding MuJoCo rollout objects) a second replay to the same point."""
         try:
             return copy.deepcopy(self.m)
-        except Exception as exc:  # noqa: BLE001
-            raise RuntimeError(f"this sport's match cannot be deep-copied ({type(exc).__name__}: {exc}); "
-                               "replay to the step with at(k) on a second World instead") from exc
+        except Exception:  # noqa: BLE001
+            w = World(self.sport, self.rows, self.build)
+            if self.turn:
+                while w.i < self.i:
+                    _dispatch(w.m, w.rep[w.i], w.forfeits, w.retired)
+                    w.i += 1
+            else:
+                w.at(self.k, after=self.done_k == self.k)
+            return w.m
 
 
 def load(run_dir, plugin: str | None = None, build=None) -> dict:
