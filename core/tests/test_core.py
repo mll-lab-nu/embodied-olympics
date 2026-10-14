@@ -292,6 +292,55 @@ def test_reaction_delay_local_play_deterministic():
     assert out["none"][1] and all(k % 5 == 0 for k in out["none"][1]) and out["none"][0] != out["D3"][0]
 
 
+def test_local_play_team_channel_of_builtin_players():
+    """core 0.2.21: a built-in player's optional message(view) goes on the team channel in local play as POST /say
+    would (the channel's limits; a refused message is dropped), reaches its teammates' views (team_messages) and never
+    the other side, is a `team` row of the episode, and changes nothing the replay sees."""
+    from core import local
+    from core.episode import read_rows, replay
+
+    class Talker:
+        def __init__(self, seat):
+            self.seat, self.heard, self.n = seat, [], 0
+
+        def act(self, view):
+            self.heard += [(m["from"], m["text"]) for m in view["state"].get("team_messages") or []]
+            self.n += 1
+            return {"type": "move", "entity": "e0", "v": 0.1}
+
+        def message(self, view):
+            return f"{self.seat} {self.n}" if self.seat.endswith("1") else None
+
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    cfg = MatchConfig(sport="fixture", format="team", seats=tuple(sides), seed=1, slowdown=1.0, sides=sides)
+    d = Path(tempfile.mkdtemp(prefix="core-test-"))
+    players = {s: Talker(s) for s in sides}
+    r = local.play(SPORT, cfg, players, data=d, render=False, plugin=PLUGIN)
+    rows = read_rows(d / "episode.jsonl")
+    team = [x for x in rows if x["ev"] == "team"]
+    assert team and {x["seat"] for x in team} == {"A1", "B1"}, team[:3]
+    ks = [x["k"] for x in team if x["seat"] == "A1"]
+    assert all(b - a >= 0.2 / SPORT.build(cfg).dt - 1e-9 for a, b in zip(ks, ks[1:])), ks[:5]   # min_interval_s
+    assert players["A2"].heard and all(f == "A1" for f, _ in players["A2"].heard)
+    assert players["B2"].heard and all(f == "B1" for f, _ in players["B2"].heard)
+    assert not players["A1"].heard and not players["B1"].heard                    # never their own, never the others'
+    rep = replay(SPORT, rows)
+    assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"]
+
+
+def test_preview_format_is_never_official():
+    """core 0.2.21: a format declared preview ([formats.<f>] preview = true, in the contract's formats) is never an
+    official configuration, whatever its seed, level and first player; the same match in a non-preview format is."""
+    from core.grading import official
+    d = {"format": "tm", "seed": 202, "first": "A", "slowdown": 10.0, "play": "program",
+         "cfg": {"seats": ["A1", "A2"], "level": 2}, "sides": {"A1": "A", "A2": "A"}}
+    contract = {"official": {"seeds": [202], "levels": [2, 3], "first_any": True},
+                "formats": {"tm": {"seats": ["A1", "A2"], "opponent": True, "preview": True}}}
+    assert not official(d, contract)
+    contract["formats"]["tm"].pop("preview")
+    assert official(d, contract)
+
+
 def test_observation_query_and_runtime_whitelist():
     svc, post = service(["A", "B"], fmt="duel")
     th = [threading.Thread(target=post["start"], args=(s, {}), daemon=True) for s in "AB"]

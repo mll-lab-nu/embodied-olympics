@@ -1,23 +1,28 @@
 #!/bin/bash
-# Run one configuration of the four-seat soccer task (one agent per robot: seats A1, A2 vs B1, B2).
-#   run_team.sh [--task NAME] --a opus|fable|astra|luna|oracle --b opus|fable|astra|luna|oracle [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
-# Team A's two seats are played by two agents of model --a, team B's by two of model --b (a team = the same model).
+# Run one configuration of a one-agent-per-robot soccer task: the four-seat `team` task (A1, A2 vs B1, B2) or the
+# two-seat `team_match` task (A1, A2 vs the scripted team: --task soccer-team-match-wallclock-program-standard --level L).
+#   run_team.sh [--task NAME] --a opus|fable|astra|luna|oracle [--b opus|fable|astra|luna|oracle] [--level L] [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
+# Team A's seats are played by agents of model --a, team B's by agents of model --b (a team = the same model); a task
+# without B seats plays team A against the scripted team of --level (default 2).
 # Players as in run_duel.sh. Job: jobs/<tag>-<sport>-team-x<S>-s<seed>-<a>A-<b>B-<UTC time>.
 set -euo pipefail
-task=soccer-team-wallclock-program-standard a= b= slowdown= seed=1 first=A tag=team
+task=soccer-team-wallclock-program-standard a= b= level= slowdown= seed=1 first=A tag=team
 while [ $# -gt 0 ]; do
   case $1 in
-    --task) task=$2; shift 2;; --a) a=$2; shift 2;; --b) b=$2; shift 2;; --slowdown) slowdown=$2; shift 2;; --seed) seed=$2; shift 2;;
+    --task) task=$2; shift 2;; --a) a=$2; shift 2;; --b) b=$2; shift 2;; --level) level=$2; shift 2;; --slowdown) slowdown=$2; shift 2;; --seed) seed=$2; shift 2;;
     --first) first=$2; shift 2;; --tag) tag=$2; shift 2;; *) echo "unknown argument $1" >&2; exit 2;;
   esac
 done
-[ -n "$a" ] && [ -n "$b" ] || { sed -n 2,3p "$0" >&2; exit 2; }
+[ -n "$a" ] || { sed -n 2,4p "$0" >&2; exit 2; }
 source "$(dirname "$0")/v02_run.sh"     # task paths and per-seat accounts of v0.2 tasks
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
-run_seed DUEL_SEED "$seed" "$(task_dir "$task")"     # a number, or hidden:I (v02_run.sh)
+seats=$(task_seats "$(task_dir "$task")")
+case " $seats " in *" B1 "*) [ -n "$b" ] || { echo "--b is required: the task has B seats" >&2; exit 2; }; [ -z "$level" ] || { echo "--level: only for a task against the scripted team" >&2; exit 2; };;
+  *) [ -z "$b" ] || { echo "--b: the task has no B seats (team A plays the scripted team)" >&2; exit 2; }; level=${level:-2}; export RCB_LEVEL=$level;; esac
+run_seed DUEL_SEED "$seed" "$(task_dir "$task")" $level     # a number, or hidden:I (v02_run.sh)
 export FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
@@ -37,7 +42,7 @@ mode() { [ "$1" = oracle ] && echo oracle || echo model; }
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
 args=""
-for s in A1 A2 B1 B2; do
+for s in $seats; do
   p=$a; [ "${s:0:1}" = B ] && p=$b
   export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
   seat_account $s $(account $p)
@@ -45,7 +50,8 @@ for s in A1 A2 B1 B2; do
   args="$args $(seat $s $p)"
 done
 tdir=$(task_dir "$task"); task=$(basename "$tdir")
-job=$tag-${task%%-*}-team${slowdown:+-x$slowdown}-s$seed_tag-${a}A-${b}B-$(date -u +%Y%m%dT%H%M%SZ)
+if [ -n "$b" ]; then vs=${a}A-${b}B; else vs=${a}A-L$level; fi
+job=$tag-${task%%-*}-$( [ -n "$b" ] && echo team || echo teammatch )${slowdown:+-x$slowdown}-s$seed_tag-$vs-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 [ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
 # shellcheck disable=SC2086
