@@ -50,8 +50,8 @@ OWN_GOAL = (-HALF_L, 0.0)
 STATUS = {}
 CAPABILITY = {
     "a1_jitter": "A1", "a1_jitter_static": "A1", "a1_jitter_share": "A1",
-    "a4_time_offset": "A4", "a4_aim_error": "A4",
-    "a2_pass_pace": "A2", "a2_feasible_margin": "A2",
+    "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4",
+    "a2_pass_pace": "A2", "a2_feasible_margin": "A2", "a2_pass_reach": "A2",
     "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2",
     "b3_passes": "B3", "b3_pass_completion": "B3", "b3_pass_miss": "B3", "b3_swarm": "B3", "b3_getters": "B3",
     "b3_spread": "B3", "b3_behind_ball": "B3", "b3_pairs": "B3",
@@ -391,7 +391,9 @@ def _implied_seat(rep, us, seat, tr):
         claims.append(dict(unit=uid, seat=seat, k_cmd=c["k"], k_obs=c["k_obs"], act_id=c["act_id"], quantity="meet",
                            implied=[round(m[0], 4), round(m[1], 4)], truth=[round(float(q[0]), 4), round(float(q[1]), 4)],
                            err_space=round(float(dd[jn]), 4), err_time=round((ip + jp - i0) * DT, 3),
-                           dx=round(float(m[0] - q[0]), 4), dy=round(float(m[1] - q[1]), 4), speed=round(sp, 3),
+                           dx=round(float(m[0] - q[0]), 4), dy=round(float(m[1] - q[1]), 4),
+                           lat=round(float(-(m[0] - q[0]) * math.sin(th) + (m[1] - q[1]) * math.cos(th)), 4),
+                           speed=round(sp, 3),
                            dist=round(rb, 3), t_meet=round(jn * DT, 3), margin=round(jn * DT - reach, 3),
                            robot=n))
     us = list(us) + sorted(appr.values(), key=lambda u: u["k0"])
@@ -463,8 +465,18 @@ def _implied_seat(rep, us, seat, tr):
                            implied=[round(tgt[0], 3), round(tgt[1], 3)], truth=[round(float(bq[0]), 3), round(float(bq[1]), 3)],
                            err_space=round(float(dd[jn]), 3), err_time=round(jn * DT, 3),
                            speed=round(float(math.hypot(bq[3], bq[4])), 3), kick_speed=round(sp, 3),
-                           lane=round(float(lane), 3), outcome=_who(who, k_), receiver=int(k_), robot=n))
+                           lane=round(float(lane), 3), outcome=_who(who, k_), receiver=int(k_), robot=n,
+                           reach=round(_roll_distance(sp) / max(0.3, math.hypot(tgt[0] - p0[0], tgt[1] - p0[1])), 3)))
     return claims, us
+
+
+SLIDE_DEC, ROLL_DEC, ROLL_RATIO = 3.4, 0.45, 5.0 / 7.0    # the platform's ball model (sport.toml S8, sim/ball.py)
+
+
+def _roll_distance(v0):
+    """how far a flat-kicked ball launched at v0 travels on the carpet before it stops (the true model)."""
+    v1 = ROLL_RATIO * v0
+    return (v0 * v0 - v1 * v1) / (2 * SLIDE_DEC) + v1 * v1 / (2 * ROLL_DEC)
 
 
 def _who(who, recv=None):
@@ -517,17 +529,19 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     dif, dif_static, jit2, bias2 = [], [], [], []
     for u, cs in by.items():
         cs.sort(key=lambda c: c["k_cmd"])
-        e = np.array([(c["dx"], c["dy"]) for c in cs])
+        # the offset across the robot's target heading: perception error moves it, a carrot target on the way to the
+        # ball (a speed cap) or a mode switch along the approach line does not
+        e = np.array([c["lat"] for c in cs])
         for a, b in zip(cs[:-1], cs[1:]):
             if 0 < b["k_cmd"] - a["k_cmd"] <= 25:
-                dd = math.hypot(b["dx"] - a["dx"], b["dy"] - a["dy"])
+                dd = abs(b["lat"] - a["lat"])
                 dif.append(dd)
                 if a["speed"] < 0.1 and b["speed"] < 0.1:
                     dif_static.append(dd)
         if len(cs) >= 3:
-            mu = e.mean(axis=0)
-            jit2.append(float(((e - mu) ** 2).sum(axis=1).mean()))
-            bias2.append(float((mu ** 2).sum()))
+            mu = float(e.mean())
+            jit2.append(float(((e - mu) ** 2).mean()))
+            bias2.append(mu * mu)
     out["a1_jitter"] = _med(dif) * 100.0 if dif else float("nan")                    # cm
     out["a1_jitter_static"] = _med(dif_static) * 100.0 if dif_static else float("nan")
     out["a1_jitter_share"] = (math.sqrt(np.mean(jit2)) / math.sqrt(np.mean(jit2) + np.mean(bias2))) if jit2 else float("nan")
@@ -536,11 +550,14 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     out["a4_time_offset"] = _med(close) * 1000.0 if close else float("nan")           # ms
     # A2: the pass's true speed at the receiver's target; the feasibility margin of meeting a moving ball
     out["a2_pass_pace"] = _med([c["speed"] for c in passes]) if passes else float("nan")
+    out["a2_pass_reach"] = _med([c["reach"] for c in passes]) if passes else float("nan")
     mv = [c["margin"] for c in meet if c["speed"] > 0.8 and c["dist"] > 0.6]
     out["a2_feasible_margin"] = _med(mv) if mv else float("nan")
     # A4 / B3: the pass's miss at the receiver's target
     out["b3_pass_miss"] = _med([c["err_space"] for c in passes]) * 100.0 if passes else float("nan")
     out["a4_aim_error"] = out["b3_pass_miss"]
+    shots = [c for c in C if c["quantity"] == "shot"]
+    out["a4_shot_miss"] = _med([c["err_space"] for c in shots]) * 100.0 if shots else float("nan")   # cm off centre
     # B2
     ph = [u for u in us if u["kind"] == "phase"]
     mn = sum(u["mark_n"] for u in ph)
