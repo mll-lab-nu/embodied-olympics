@@ -585,8 +585,11 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
           ok and real, detail + (f"; truth reference: {rep}" if rep else "") + note + f" ({time.time() - t0:.0f} s)")
     cam = tally(res[-1])
     good, bad = registered_wins(d, fmt, levels)
+    cok, cdetail = camera_verdict(cam, good, bad, levels[0])
+    preview = bool(d["formats"][fmt].get("preview"))       # a preview format: not official yet, so a WARN
     R.add(S, f"{fmt}: camera-only can win (camera reference majority at L{levels[0]}, or a registered model win)",
-          *camera_verdict(cam, good, bad, levels[0]))
+          cok or preview, ("" if cok or not preview else "PREVIEW format, not official (WARN; required once official): ")
+          + cdetail, warn=preview and not cok)
     err = cam["errors"]
     R.add(S, f"{fmt}: end to end: the camera reference's matches run (report only, no numeric gate)", not err,
           f"L{levels[0]} {cam['wins']}/{cam['n']} won, point share {cam['share']}"
