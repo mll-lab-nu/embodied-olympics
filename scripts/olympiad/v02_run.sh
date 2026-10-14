@@ -33,6 +33,10 @@
 #                          changes to tracked files; a non-editable install from a directory is refused: its code is
 #                          a copy the directory's HEAD does not describe),
 #                          and `$HARBOR run --help` lists --seat. Every path needs it (oracle and nop run as --seat too).
+#   snapshot_watch JOB     program snapshots of the job's seats in the background (tools/snapshot_watch.py, core 0.2.25
+#                          diagnostics): the seats' program files whenever one changes and at every ready, and their
+#                          processes (command line + cwd), into jobs/JOB/<trial>/snapshots/<seat>/; it only reads the
+#                          containers and stops with the trial. RO_SNAPSHOTS=0: off
 task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
 seat_account() {
@@ -106,4 +110,8 @@ seat_codex() {
   while IFS= read -r -d '' v; do vals+=("$v"); done < <(set -a; . "$f"; printf '%s\0' "${CODEX_ACCESS_TOKEN:-}" "${CODEX_ACCOUNT_ID:-}")
   [ -n "${vals[0]}" ] && [ -n "${vals[1]}" ] || { echo "$f lacks CODEX_ACCESS_TOKEN or CODEX_ACCOUNT_ID ($2)" >&2; exit 2; }
   export "CODEX_ACCESS_TOKEN_$1=${vals[0]}" "CODEX_ACCOUNT_ID_$1=${vals[1]}"
+}
+snapshot_watch() {
+  [ "${RO_SNAPSHOTS:-1}" = 0 ] && return 0
+  python3 "$_v02_root/tools/snapshot_watch.py" --job-dir "jobs/$1" --runner-pid $$ > "jobs/$1.snapshots.log" 2>&1 &
 }
