@@ -116,10 +116,26 @@ def test_seats_sides_entities_and_team_channel():
     assert post["say"]("A1", {"text": "press high"})[0] == 200
     assert post["say"]("A1", {"text": "again"})[0] == 429          # min_interval_s in game time
     time.sleep(0.05)
-    a2 = svc.routes(False)["status"]("A2", {})[1]
-    b1 = svc.routes(False)["status"]("B1", {})[1]
+    get = svc.routes(False)
+    a2 = get["status"]("A2", {})[1]
+    b1 = get["status"]("B1", {})[1]
     assert [m["text"] for m in a2["team_messages"]] == ["press high"] and a2["team_messages"][0]["from"] == "A1"
-    assert b1["team_messages"] == []                               # never shown to the other side
+    assert a2["team_messages"][0]["seq"] == 1 and a2["team_seq"] == 1
+    assert b1["team_messages"] == [] and b1["team_seq"] == 0       # never shown to the other side
+    # core 0.2.20: reading never consumes: a second client of the same seat (the agent's own status, a monitor)
+    # sees the same message; a read mark gives only newer ones; the sender never gets its own message back
+    again = get["status"]("A2", {})[1]
+    assert [m["text"] for m in again["team_messages"]] == ["press high"]
+    assert get["status"]("A2", {"team_since": 1})[1]["team_messages"] == []
+    assert get["status"]("A1", {})[1]["team_messages"] == [] and get["status"]("A1", {})[1]["team_seq"] == 1
+    assert post["team"]("A2", {"since": 0})[1]["messages"][0]["text"] == "press high"
+    assert post["team"]("B1", {})[1]["messages"] == []
+    for bad in (-1, 1.5, "x", [1], True):
+        try:
+            get["status"]("A2", {"team_since": bad})
+            raise AssertionError(f"read mark {bad!r} accepted")
+        except Refused:
+            pass
     th = [threading.Thread(target=play, args=(svc, post, s), daemon=True) for s in sides]
     for t in th:
         t.start()
@@ -1632,6 +1648,82 @@ def test_testkit_replay_timeout_from_sport_toml():
     bad = {r["name"]: r for r in rows}["determinism:fresh_process_replay"]
     assert not bad["ok"] and "4321 s" in bad["detail"] and "replay_timeout_s" in bad["detail"], rows
 
+
+
+def test_team_channel_reads_after_a_seq_never_consume():
+    """core 0.2.20: every message has a per-side seq; reads with a read mark return each message after it once per
+    read mark, any number of clients; without a read mark the recent window (recent_s game seconds, at most recent_max);
+    POST /team pages through the log; the limits of say are unchanged."""
+    from core.channel import TeamChannel
+    cfg = MatchConfig(sport="fixture", format="team", seats=("A1", "A2", "B1", "B2"), seed=1,
+                      sides={"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
+    ch = TeamChannel(cfg, {"max_bytes": 64, "min_interval_s": 0.2, "max_messages": 4, "recent_s": 1.0,
+                           "recent_max": 2})
+    dt = 0.02
+    assert ch.say("A1", "a", 0, dt)[1]["sent"]["seq"] == 1
+    assert ch.say("A1", "b", 5, dt)[0] == 429                       # 0.2 s between two messages of one seat
+    assert ch.say("A2", "c", 5, dt)[1]["sent"]["seq"] == 2          # one seq per side
+    assert ch.say("B1", "z", 5, dt)[1]["sent"]["seq"] == 1          # the other side counts its own
+    assert ch.say("A1", "d", 10, dt)[1]["sent"]["seq"] == 3
+    assert ch.say("A1", "e", 100, dt)[1]["sent"]["seq"] == 4
+    for _ in range(3):                                              # never consumed
+        msgs, top = ch.messages("A2", 100, dt, since=0)
+        assert [m["text"] for m in msgs] == ["a", "d", "e"] and top == 4, (msgs, top)
+    assert [m["seq"] for m in ch.messages("A2", 100, dt, since=3)[0]] == [4]
+    assert ch.messages("A2", 100, dt, since=4)[0] == []
+    assert [m["text"] for m in ch.messages("A2", 100, dt)[0]] == ["e"]         # recent: the last 1.0 s only
+    assert [m["text"] for m in ch.messages("A2", 10, dt)[0]] == ["a", "d"]     # at step 10: both within 1 s, max 2
+    assert [m["text"] for m in ch.messages("B2", 100, dt, since=0)[0]] == ["z"]
+    assert ch.messages("A1", 100, dt, since=0)[0][0]["text"] == "c"            # A1 sees A2's only
+    code, page = ch.page("A2", 100, 1)
+    assert code == 200 and [m["seq"] for m in page["messages"]] == [3, 4] and page["team_seq"] == 4
+    assert not page["more"]
+    ch.page_max = 1
+    assert ch.page("A2", 100, 0)[1]["more"] and len(ch.page("A2", 100, 0)[1]["messages"]) == 1
+    assert ch.say("A1", "f", 200, dt)[0] == 200                     # A1's 4th message
+    assert ch.say("A1", "g", 300, dt)[0] == 429                     # max_messages (4 per seat) unchanged
+    off = TeamChannel(cfg, None)
+    assert off.messages("A1", 0, dt) == ([], 0) and off.page("A1", 0, 0)[0] == 404
+
+
+def test_team_channel_turn_protocol_and_http_since():
+    """core 0.2.20: the turn protocol reads the channel the same way (status / wait / observe with team_since, POST
+    /team), and an HTTP GET carries the read mark as ?team_since=N (anything but a small integer is a 400)."""
+    from core.http import make_server
+    sides = {"A1": "A", "A2": "A", "B1": "B", "B2": "B"}
+    svc, post = turn_service(list(sides), sides, fmt="team")
+    if not svc.channel.enabled:                                     # the turn fixture declares no channel
+        svc.channel.declared = svc.channel.enabled = True
+    assert post["say"]("A1", {"text": "hi"})[0] == 200
+    get = svc.routes(False)
+    st = get["status"]("A2", {})[1]["state"]
+    assert [m["text"] for m in st["team_messages"]] == ["hi"] and st["team_seq"] == 1
+    assert get["status"]("A2", {"team_since": 1})[1]["state"]["team_messages"] == []
+    assert get["team"]("A2", {"since": 0})[1]["messages"][0]["from"] == "A1"
+    srv = make_server(svc, tuple(sides), {}, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    import urllib.error
+    import urllib.request
+
+    def fetch(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=10) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            return e.code, json.load(e)
+    try:
+        code, out = fetch("/A2/status?team_since=0")
+        assert code == 200 and out["state"]["team_messages"][0]["text"] == "hi", out
+        code, out = fetch("/A2/status?team_since=1")
+        assert code == 200 and out["state"]["team_messages"] == [], out
+        assert fetch("/A2/status?team_since=-3")[0] == 400
+        assert fetch("/A2/status?team_since=abc")[0] == 400
+        code, out = fetch("/A2/team?since=0")
+        assert code == 200 and out["messages"][0]["text"] == "hi", out
+    finally:
+        srv.shutdown()
+        srv.server_close()
 
 if __name__ == "__main__":
     sys.exit(main())
