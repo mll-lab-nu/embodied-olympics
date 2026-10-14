@@ -121,7 +121,8 @@ def main(argv=None):
     delay, delay_source = screen_delay(decl, getattr(H, "DELAY", None) if a.sport_delay is None else a.sport_delay,
                                        a.delay)
     alevel = a.action_level or getattr(H, "ACTION_LEVEL", "high")
-    seats = ("A",) if fmt == "match" else ("A", "B")
+    fdecl = (decl.get("formats") or {}).get(fmt) or {}  # the format's seats from sport.toml (cf. PR #106)
+    seats = tuple(fdecl.get("seats") or (("A",) if fmt == "match" else ("A", "B")))
     kw = dict(sport=sport.name, format=fmt, seats=seats, seed=a.seed, action_level=alevel)
     if level is not None:
         kw["level"] = level
@@ -150,9 +151,7 @@ def main(argv=None):
         log = ep.write
         views.log = safe(ep.write)
     dlog = safe(log)
-    variants = {"A": a.variant}
-    if fmt != "match":
-        variants["B"] = a.opp_variant or a.variant
+    variants = {s: (a.variant if s == "A" else a.opp_variant or a.variant) for s in seats}
     players = {s: H.make_player(v, local.seat_spec(sport, cfg, s, plugin=plugin), s, a.seed, delay, opts)
                for s, v in variants.items()}
     plan = {s: sport.worker_init("plan", s, cfg) for s in seats} if getattr(layer, "worker", None) else {}
