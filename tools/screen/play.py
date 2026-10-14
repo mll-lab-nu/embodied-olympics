@@ -23,6 +23,11 @@ hook, reference_hook.py `delay=`): it stands for the hooks' `DELAY` under the sa
 them for an experiment (e.g. a latency sensitivity); result.json records `delay` and `delay_source`.
 
 Writes DIR/result.json: the configuration, scores, winner, the sport's final fields, the hooks' summary(), wall time.
+--episode also writes DIR/episode.jsonl (core 0.2.25): the replay rows (cmd, resume, end) and the diagnostic rows
+(observe, act_received, effect, act_dropped, event; core/diaglog.py) of the live service, for the post-match diagnosis
+(python -m core.diagnose PLUGIN DIR). The header records the screening variant ("screen"); a variant that changes the
+world (hooks prepare / patch_match: "world_patched": true) replays exactly only with the same change
+(core.diagnose.load(..., build=...)).
 """
 from __future__ import annotations
 
@@ -92,6 +97,7 @@ def main(argv=None):
     ap.add_argument("--max-steps", type=int, default=200000)
     ap.add_argument("--opt", action="append", default=[], help="KEY=VALUE options for the hooks (repeatable)")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--episode", action="store_true", help="also write DIR/episode.jsonl (replay + diagnostic rows)")
     a = ap.parse_args(argv)
     out = Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -129,27 +135,44 @@ def main(argv=None):
         H.patch_match(m, a.variant, opts)
     layer = sport.action_layer(alevel)
     views = local.Views(sport, cfg, m, decl, True, plugin)
+    from core.diaglog import jsonable, safe
+    log = lambda ev, **row: None                  # noqa: E731
+    if a.episode:
+        from core import VERSION
+        from core.episode import Episode
+        (out / "episode.jsonl").unlink(missing_ok=True)
+        ep = Episode(out / "episode.jsonl")
+        ep.write("header", cfg=cfg.to_json(), sport=sport.name, revision=sport.revision, protocol=sport.protocol,
+                 source_sha=None, versions={"core": VERSION, "sport": sport.revision}, local=True,
+                 timing={"reaction_delay_steps": delay, "effect_delay_steps": 0},
+                 screen={"variant": a.variant, "opp_variant": a.opp_variant, "opts": opts, "delay": delay,
+                         "every": a.every, "world_patched": hasattr(H, "prepare") or hasattr(H, "patch_match")})
+        log = ep.write
+        views.log = safe(ep.write)
+    dlog = safe(log)
     variants = {"A": a.variant}
     if fmt != "match":
         variants["B"] = a.opp_variant or a.variant
     players = {s: H.make_player(v, local.seat_spec(sport, cfg, s, plugin=plugin), s, a.seed, delay, opts)
                for s, v in variants.items()}
     plan = {s: sport.worker_init("plan", s, cfg) for s in seats} if getattr(layer, "worker", None) else {}
-    pending: dict = {}                            # seat -> (k_eff, cmd)
+    pending: dict = {}                            # seat -> (k_eff, cmd, act_id)
     refused = {s: 0 for s in seats}
     rejected = {s: 0 for s in seats}
     n_act = {s: 0 for s in seats}
     t0 = time.time()
 
-    def effect(seat, cmd):
+    def effect(seat, cmd, act_id=None):
         job = layer.snapshot(seat, cmd, m, m.k)
         prepared = None
         if job is not None:
             prepared = sport.worker_call(plan[seat], "plan", job) if plan else layer.prepare(job)
         low, info = layer.lower(seat, cmd, prepared, m)
+        log("cmd", k=m.k, seat=seat, cmd=low)
         res = m.apply(seat, low) or {}
         if "rejected" in res:
             rejected[seat] += 1
+        dlog("effect", seat=seat, act_id=act_id, k=m.k, **({"rejected": True} if "rejected" in res else {}))
         if hasattr(players[seat], "on_reply"):
             try:
                 players[seat].on_reply(layer.reply(seat, cmd, info, m))
@@ -158,12 +181,15 @@ def main(argv=None):
 
     while m.phase().state != FINISHED and m.k < a.max_steps:
         if m.phase().state == UNIT_OVER:
+            for seat, x in pending.items():
+                dlog("act_dropped", seat=seat, act_id=x[2], k=m.k, why="unit_over")
             pending.clear()
+            log("resume", k=m.k)
             m.resume()
         for seat in seats:
             if seat in pending and pending[seat][0] <= m.k:
-                _, cmd = pending.pop(seat)
-                effect(seat, cmd)
+                _, cmd, act_id = pending.pop(seat)
+                effect(seat, cmd, act_id)
         for seat in seats:
             if seat in pending or m.k % (delay or a.every) != 0:
                 continue
@@ -182,13 +208,21 @@ def main(argv=None):
                 refused[seat] += 1
                 continue
             n_act[seat] += 1
+            act_id = views.acts.new(seat)
+            dlog("act_received", seat=seat, k=m.k, act_id=act_id, obs_id_last=views.acts.last_obs.get(seat),
+                 seen=m.k, entity=(cmd.get("entity") if isinstance(cmd, dict) else None), decision=cmd)
             if delay:
-                pending[seat] = (m.k + delay, cmd)
+                pending[seat] = (m.k + delay, cmd, act_id)
             else:
-                effect(seat, cmd)
-        m.step()
+                effect(seat, cmd, act_id)
+        events = m.step()
+        if events and a.episode:
+            dlog("event", k=m.k, events=jsonable(events))
+    for seat, x in pending.items():
+        dlog("act_dropped", seat=seat, act_id=x[2], k=m.k, why="match_over")
 
     finished = m.phase().state == FINISHED
+    log("end", k=m.k, reason="match_over" if finished else "unfinished")
     oc = decide(m, None, None, cfg.side_list(), cfg.side_of)
     ff = m.final_fields()
     res = {"sport": sport.name, "revision": sport.revision, "variant": a.variant, "opp_variant": variants.get("B"),
