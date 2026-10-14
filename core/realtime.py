@@ -162,7 +162,8 @@ class RealtimeService(Service):
             with self.cond:
                 st.count("attempts")
                 if self.phase != "running":
-                    return 409, {"error": "world is not running", "now": self.state(seat)}
+                    return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
+                                 "now": self.state(seat)}
                 if st.retired:
                     return 409, {"error": "your side has retired"}
                 unit = self.m.unit()
@@ -281,6 +282,8 @@ class RealtimeService(Service):
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:
+                if self.phase == "over":           # core 0.2.26: no images after the end, the final state only
+                    return 409, {"error": "the match is over", "now": self.state(seat, since=since)}
                 now, (job, meta) = self.query_guard(seat, query, lambda: (self.state(seat, query, since),
                                                                           self.camera_job(seat, query)))
                 st.count("observations")
