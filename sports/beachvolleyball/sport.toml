@@ -154,6 +154,8 @@ slowdown = 20                         # the generator's default: a player over t
 reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (the rule step 4
                                       # ran with: screen/hooks.py DELAY = 0)
 start_timeout_s = 1800
+replay_timeout_s = 3600               # the fresh-process replay after the match: a low-level duel of 22:21 (19,753 steps)
+                                      # took 980 s on a loaded host (the default 600 s voided it)
 
 [check]                               # tools/check limits: an in-process match takes minutes (four G1s, two seats' tiles)
 stage_timeout_s = 36000               # stage 2 (~25 in-process matches), stage 4 (20 per order, serial) and each stage 6
