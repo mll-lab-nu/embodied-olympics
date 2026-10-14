@@ -93,6 +93,8 @@ def main(argv=None):
     ap.add_argument("--format", default=None, help="the format (default: the hooks' FORMAT); duel: both seats play")
     ap.add_argument("--firsts", default="", help="format duel: first movers to play, e.g. A,B (the fairness check)")
     ap.add_argument("--every", type=int, default=None, help="observation period without a delay (play.py --every)")
+    ap.add_argument("--episode", action="store_true", help="each match also writes episode.jsonl (play.py --episode; "
+                    "core 0.2.25: replay + diagnostic rows for python -m core.diagnose)")
     a = ap.parse_args(argv)
     data = Path(a.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -137,6 +139,8 @@ def main(argv=None):
                 args += ["--every", str(a.every)]
             if a.action_level:
                 args += ["--action-level", a.action_level]
+            if a.episode:
+                args += ["--episode"]
             for o in a.opt:
                 args += ["--opt", o]
             cmd = ["docker", "run", "--rm", "--name", name, "--cpus", str(a.cpus), "--network", "none",
