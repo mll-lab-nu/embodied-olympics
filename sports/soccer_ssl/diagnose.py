@@ -53,7 +53,8 @@ CAPABILITY = {
     "a4_time_offset": "A4", "a4_aim_error": "A4", "a4_shot_miss": "A4", "a4_bearing_lag": "A4",
     "a1_bearing_jitter": "A1",
     "a2_pass_pace": "A2", "a2_feasible_margin": "A2", "a2_pass_reach": "A2",
-    "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2",
+    "b2_marking": "B2", "b2_pass_lane": "B2", "b2_intercepted": "B2", "b2_lane_rank": "B2",
+    "a1_static_bias": "A1", "b3_coord_passes": "B3", "b3_coord_share": "B3",
     "b3_passes": "B3", "b3_pass_completion": "B3", "b3_pass_miss": "B3", "b3_swarm": "B3", "b3_getters": "B3",
     "b3_spread": "B3", "b3_behind_ball": "B3", "b3_pairs": "B3",
 }
@@ -394,6 +395,7 @@ def _implied_seat(rep, us, seat, tr):
                            err_space=round(float(dd[jn]), 4), err_time=round((ip + jp - i0) * DT, 3),
                            dx=round(float(m[0] - q[0]), 4), dy=round(float(m[1] - q[1]), 4),
                            lat=round(float(-(m[0] - q[0]) * math.sin(th) + (m[1] - q[1]) * math.cos(th)), 4),
+                           along=round(float((m[0] - q[0]) * math.cos(th) + (m[1] - q[1]) * math.sin(th)), 4),
                            speed=round(sp, 3),
                            dist=round(rb, 3), t_meet=round(jn * DT, 3), margin=round(jn * DT - reach, 3),
                            robot=n))
@@ -492,12 +494,30 @@ def _implied_seat(rep, us, seat, tr):
         jn = int(np.argmin(dd))
         bq = ball[i + 1 + jn]
         lane = min((_seg_point((R[i, o, 0], R[i, o, 1]), p0, tgt)[0] for o in range(5, 10) if on[i, o]), default=3.0)
+        # the choice against the alternatives: every on-field teammate's lane (to where it truly is at the kick);
+        # rank 1 = the chosen receiver had the most open lane of all
+        lanes = {}
+        for t_ in range(5):
+            if t_ == n or not on[i, t_]:
+                continue
+            q_ = (float(R[i, t_, 0]), float(R[i, t_, 1]))
+            lanes[t_] = min((_seg_point((R[i, o, 0], R[i, o, 1]), p0, q_)[0] for o in range(5, 10) if on[i, o]),
+                            default=3.0)
+        others = [v for t_, v in lanes.items() if t_ != k_]
+        rank = (sum(1 for v in others if v <= lanes.get(k_, 0.0)) / len(others)) if others else None
+        # the receiver set up for it: its target faces the kick point
+        th_r = lat[k_].get("theta")
+        rface = None if th_r is None else abs(math.atan2(math.sin(th_r - math.atan2(p0[1] - tgt[1], p0[0] - tgt[0])),
+                                                         math.cos(th_r - math.atan2(p0[1] - tgt[1], p0[0] - tgt[0]))))
         claims.append(dict(unit=u["id"], seat=seat, k_cmd=u["k0"], k_obs=None, act_id=None, quantity="pass",
                            implied=[round(tgt[0], 3), round(tgt[1], 3)], truth=[round(float(bq[0]), 3), round(float(bq[1]), 3)],
                            err_space=round(float(dd[jn]), 3), err_time=round(jn * DT, 3),
                            speed=round(float(math.hypot(bq[3], bq[4])), 3), kick_speed=round(sp, 3),
                            lane=round(float(lane), 3), outcome=_who(who, k_), receiver=int(k_), robot=n,
-                           reach=round(_roll_distance(sp) / max(0.3, math.hypot(tgt[0] - p0[0], tgt[1] - p0[1])), 3)))
+                           reach=round(_roll_distance(sp) / max(0.3, math.hypot(tgt[0] - p0[0], tgt[1] - p0[1])), 3),
+                           lane_rank=None if rank is None else round(rank, 3),
+                           lanes={str(t_): round(float(v), 3) for t_, v in lanes.items()},
+                           receiver_facing=None if rface is None else round(rface, 3)))
     return claims, us
 
 
@@ -575,6 +595,10 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
             bias2.append(mu * mu)
     out["a1_jitter"] = _med(dif) * 100.0 if dif else float("nan")                    # cm
     out["a1_jitter_static"] = _med(dif_static) * 100.0 if dif_static else float("nan")
+    # a still ball driven into (the target's dribbler point within 8 cm along the heading of the ball: not a carrot or
+    # a lining-up spot): how far across the heading the commands put it, i.e. where the player believes the ball is
+    stat = [abs(c["lat"]) for c in meet if c["speed"] < 0.1 and abs(c.get("along", 1.0)) < 0.08]
+    out["a1_static_bias"] = _med(stat) * 100.0 if len(stat) >= 5 else float("nan")             # cm across the heading
     out["a1_jitter_share"] = (math.sqrt(np.mean(jit2)) / math.sqrt(np.mean(jit2) + np.mean(bias2))) if jit2 else float("nan")
     # A4: when the true ball is nearest to the implied point of a close drive-in (robot within 0.6 m, ball 0.3-3 m/s)
     close = [c["err_time"] for c in meet if c["dist"] < 0.6 and 0.3 < c["speed"] < 3.0]
@@ -610,6 +634,11 @@ def metric_values(us, claims, seat="A", match_minutes=None) -> dict:
     out["b3_spread"] = sum(u["spread"] for u in ph) / n if n else float("nan")
     nt = sum(u["n"] for u in ph if u["possession"] == "them")
     out["b3_behind_ball"] = sum(u["behind"] for u in ph if u["possession"] == "them") / nt if nt else float("nan")
+    rk = [c["lane_rank"] for c in passes if c.get("lane_rank") is not None]
+    out["b2_lane_rank"] = float(np.mean(rk)) if rk else float("nan")
+    co = [c for c in passes if c.get("receiver_facing") is not None and c["receiver_facing"] < 0.5]
+    out["b3_coord_passes"] = len(co) / mins
+    out["b3_coord_share"] = len(co) / len(passes) if passes else float("nan")
     out["b3_pairs"] = len({(c["robot"], c["receiver"]) for c in passes if c["outcome"] == "complete"})
     out["_n_meet"], out["_n_pass"], out["_n_units_appr"] = len(meet), len(passes), len(by)
     return out
