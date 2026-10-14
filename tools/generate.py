@@ -72,7 +72,8 @@ PINS = REPO / "scripts" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
             "f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f")
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
-PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL")      # THINK_MODEL_<seat>: the seat's model lock (think_proxy)
+PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL",       # THINK_MODEL_<seat>: the seat's model lock (think_proxy)
+            "THINK_CHATGPT_MODEL")                    # the ChatGPT-backend model a subscription seat is pinned to
 
 
 def credentials() -> list[str]:
@@ -81,6 +82,15 @@ def credentials() -> list[str]:
     import tomllib
     plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
     return sorted({v for p in plist for v in p.get("account_env", [])})
+
+
+def seat_only_credentials() -> set[str]:
+    """The credential NAMES of players with account_scope = "seat" (e.g. a ChatGPT subscription): the sim container
+    passes them per seat only (RO_SEAT_ENV_<VAR>_<seat> from <VAR>_<seat>), never unsuffixed, so in a multi-seat task
+    no other seat's metering proxy has them."""
+    import tomllib
+    plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
+    return {v for p in plist if p.get("account_scope") == "seat" for v in p.get("account_env", [])}
 
 
 def agent_timeout(t) -> int:
@@ -511,8 +521,10 @@ def sim_env(d, t) -> dict:
         env[f"RO_SEAT_SELECT_{s}"] = f"${{RO_SEAT_SELECT_{s}:-}}"      # "VAR=SOURCE,..." (e.g. a second account)
         for k in PER_SEAT + tuple(creds):          # any of them may be set per seat as <VAR>_<SEAT>
             env[f"RO_SEAT_ENV_{k}_{s}"] = f"${{{k}_{s}:-}}"
+    seat_only = seat_only_credentials()
     for k in creds:
-        env[k] = f"${{{k}:-}}"
+        if k not in seat_only:                     # seat-scoped credentials: only the per-seat copies above
+            env[k] = f"${{{k}:-}}"
     env["THINK_OPENAI_ROUTE"] = "${THINK_OPENAI_ROUTE:-openrouter}"
     return env
 
