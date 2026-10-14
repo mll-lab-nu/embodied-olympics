@@ -27,6 +27,13 @@ SKINS = ("0.85 0.66 0.55 1", "0.55 0.4 0.3 1", "0.72 0.55 0.42 1")
 WHITE, NET, TAPE, RED, STEEL, PAD = ("0.95 0.95 0.95 1", "0.08 0.08 0.1 1", "0.12 0.3 0.8 1", "0.85 0.12 0.15 1",
                                      "0.72 0.74 0.78 1", "0.12 0.2 0.45 1")
 LEAF, BARK, SEAT = "0.18 0.48 0.2 1", "0.42 0.32 0.22 1", "0.62 0.64 0.68 1"
+LEAF_DARK, BARK_DARK, NUT = "0.12 0.36 0.15 1", "0.33 0.25 0.17 1", "0.3 0.2 0.12 1"
+HAIR = ("0.12 0.1 0.08 1", "0.3 0.2 0.12 1", "0.55 0.45 0.3 1", "0.2 0.2 0.2 1")
+FLAGS = ("0.85 0.25 0.2 1", "0.2 0.4 0.85 1", "0.95 0.95 0.95 1")      # the teams' colours, and white
+HILLS, CITY = "0.46 0.56 0.58 1", ("0.66 0.7 0.78 1", "0.6 0.65 0.73 1", "0.72 0.76 0.83 1")   # in the haze
+BUOY = ("0.85 0.15 0.15 1", "0.95 0.95 0.95 1")
+COAST_Y = 290.0                                  # m: the far shore across the bay (inside the cameras' 400 m)
+FOOT = "0.5 0.4 0.26"                            # footprints: darker, damper sand
 CAPS, CHAIR, SAIL = ("0.95 0.95 0.95 1", "0.12 0.22 0.45 1"), "0.12 0.3 0.62 1", "0.96 0.97 0.98 1"
 SUN = (0.35, 0.25, -1.0)                         # the sun's direction (the directional light)
 HEADLIGHT = "0.34 0.34 0.36"                     # the camera's own light: ambient only, nearly (it flattens the shapes)
@@ -83,18 +90,40 @@ class Batch:
         verts = [p - length * d, p + length * d, p - width * side, p + width * side, p + 0.03 * up, p - 0.03 * up]
         self.add(colour, verts, ((0, 3, 4), (3, 1, 4), (1, 2, 4), (2, 0, 4), (0, 5, 3), (3, 5, 1), (1, 5, 2), (2, 5, 0)))
 
+    def blob(self, colour, centre, radii, n=8, m=5):
+        """A low-poly ellipsoid: n around, m from pole to pole."""
+        c, r = np.asarray(centre, float), np.asarray(radii, float)
+        verts = [c - r * (0, 0, 1)]
+        for i in range(1, m):
+            th = math.pi * i / m - math.pi / 2
+            verts += [c + r * (math.cos(th) * math.cos(2 * math.pi * j / n), math.cos(th) * math.sin(2 * math.pi * j / n),
+                               math.sin(th)) for j in range(n)]
+        verts.append(c + r * (0, 0, 1))
+        faces = [(0, 1 + (j + 1) % n, 1 + j) for j in range(n)]
+        for i in range(m - 2):
+            a, b = 1 + i * n, 1 + (i + 1) * n
+            faces += [f for j in range(n) for f in ((a + j, a + (j + 1) % n, b + (j + 1) % n), (a + j, b + (j + 1) % n, b + j))]
+        a = 1 + (m - 2) * n
+        faces += [(a + j, a + (j + 1) % n, len(verts) - 1) for j in range(n)]
+        self.add(colour, verts, faces)
+
     def triangles(self, skip=()) -> np.ndarray:
         """Every triangle but those of the colours in skip, (n, 3, 3)."""
         return np.concatenate([np.asarray(vs)[np.asarray(fs)] for c, (vs, fs) in self.parts.items() if c not in skip])
 
-    def xml(self):
-        """(<asset> meshes, <worldbody> geoms)."""
+    def xml(self, name="decor", emission=None):
+        """(<asset> meshes, <worldbody> geoms); with an emission, each colour a material that glows by it (things in
+        the haze, clouds)."""
         assets, geoms = [], []
         for k, (colour, (vs, fs)) in enumerate(sorted(self.parts.items())):
             v = " ".join(f"{x:.4f}" for p in vs for x in p)
             f = " ".join(str(i) for t in fs for i in t)
-            assets.append(f'<mesh name="decor{k}" vertex="{v}" face="{f}"/>')
-            geoms.append(f'<geom type="mesh" mesh="decor{k}" rgba="{colour}" {VIS}/>')
+            assets.append(f'<mesh name="{name}{k}" vertex="{v}" face="{f}"/>')
+            if emission is None:
+                geoms.append(f'<geom type="mesh" mesh="{name}{k}" rgba="{colour}" {VIS}/>')
+            else:
+                assets.append(f'<material name="{name}{k}" rgba="{colour}" emission="{emission}" specular="0"/>')
+                geoms.append(f'<geom type="mesh" mesh="{name}{k}" material="{name}{k}" {VIS}/>')
         return "".join(assets), "".join(geoms)
 
 
@@ -160,14 +189,29 @@ def boards(b: Batch) -> str:
 
 
 def crowd(b: Batch, g, spots, top, along_y: bool):
-    """Spectators sitting at `spots` on a step `top` high: a shirt, a head, some a cap; facing the court."""
+    """Spectators sitting at `spots` on a step `top` high, facing the court, some seats empty: a shirt, a head, hair or
+    a cap; some with their arms up, a few waving a flag."""
     for x, y in spots:
         if g.random() < 0.85:
             shirt = (0.1, 0.16, 0.24) if along_y else (0.16, 0.1, 0.24)
-            b.box(g.choice(SHIRTS), (x, y, top + 0.24), shirt)
-            b.box(g.choice(SKINS), (x, y, top + 0.6), (0.08, 0.08, 0.1))
+            colour, skin = g.choice(SHIRTS), g.choice(SKINS)
+            b.box(colour, (x, y, top + 0.24), shirt)
+            b.box(skin, (x, y, top + 0.6), (0.08, 0.08, 0.1))
             if g.random() < 0.3:
                 b.box(g.choice(CAPS), (x, y, top + 0.715), (0.09, 0.09, 0.02))
+            else:
+                b.box(g.choice(HAIR), (x, y, top + 0.71), (0.085, 0.085, 0.02))
+            arms = g.random()
+            if arms < 0.15:                                   # cheering
+                for s in (-1, 1):
+                    dx, dy = (0, s * 0.19) if along_y else (s * 0.19, 0)
+                    b.box(colour, (x + dx, y + dy, top + 0.62), (0.035, 0.035, 0.2))
+                    b.box(skin, (x + dx, y + dy, top + 0.86), (0.04, 0.04, 0.04))
+            elif arms < 0.19:                                 # a flag
+                dx, dy = (0, 0.19) if along_y else (0.19, 0)
+                b.rod(STEEL, (x + dx, y + dy, top + 0.4), (x + dx, y + dy, top + 1.25), 0.01, 4)
+                half = (0.005, 0.18, 0.11) if along_y else (0.18, 0.005, 0.11)
+                b.box(g.choice(FLAGS), (x + dx + half[0], y + dy + half[1], top + 1.13), half)
 
 
 def stands(b: Batch):
@@ -208,22 +252,101 @@ def parasol(b: Batch, x, y):
 
 
 def sails(b: Batch):
-    """Small sailing boats out at sea: a white hull and a white sail."""
-    for x, y, sz in ((-70, 75, 1.0), (25, 95, 1.3), (90, 70, 0.8)):
+    """Small sailing boats out at sea (a white hull, a white sail), and the swimming zone's line of buoys."""
+    for x in np.arange(-36.0, 37.0, 4.0):
+        b.blob(BUOY[int(x / 4) % 2], (x, 44.0, 0.15), (0.3, 0.3, 0.25), 6, 4)
+    for x, y, sz in ((-70, 75, 1.0), (25, 95, 1.3), (90, 70, 0.8), (-140, 150, 1.6), (60, 180, 2.0), (170, 130, 1.4),
+                     (-30, 220, 2.4)):
         b.box(SAIL, (x, y, 0.3 * sz), (2.0 * sz, 0.6 * sz, 0.3 * sz))
         b.add(SAIL, [(x - 1.2 * sz, y, 0.6 * sz), (x + 1.4 * sz, y, 0.6 * sz), (x, y, 4.5 * sz)], ((0, 1, 2), (0, 2, 1)))
 
 
 def palm(b: Batch, x, y, lean):
-    """A palm tree: a leaning trunk of five segments, a crown of eight fronds."""
+    """A palm tree: a leaning trunk of ten ringed segments, coconuts under a crown of twelve fronds in two tiers."""
     p = np.array([x, y, 0.0])
-    for k in range(5):
-        q = p + [lean * 0.25, 0.0, 1.0]
-        b.rod(BARK, p, q, 0.16 - 0.015 * k, 7)
+    for k in range(10):
+        q = p + [lean * 0.125, 0.0, 0.5]
+        b.rod(BARK if k % 2 else BARK_DARK, p, q, 0.16 - 0.0075 * k, 7)
         p = q
-    for k in range(8):
-        a = 2 * math.pi * k / 8
-        b.leaf(LEAF, p + [1.1 * math.cos(a), 1.1 * math.sin(a), -0.3], 1.2, 0.28, a, 0.35)
+    for k in range(4):
+        a = 2 * math.pi * (k + 0.5) / 4
+        b.blob(NUT, p + [0.16 * math.cos(a), 0.16 * math.sin(a), -0.12], (0.08, 0.08, 0.09), 6, 4)
+    for k in range(12):
+        a = 2 * math.pi * k / 12 + (0.2 if k % 2 else 0.0)
+        low = k % 2
+        b.leaf(LEAF_DARK if low else LEAF, p + [1.1 * math.cos(a), 1.1 * math.sin(a), -0.3 - 0.25 * low], 1.2,
+               0.28, a, 0.35 + 0.35 * low)
+
+
+def coast(b: Batch):
+    """The far shore across the bay, in the haze: a ridge of low hills and a city's towers on the water."""
+    g = random.Random(17)
+    xs = np.arange(-260.0, 261.0, 20.0)
+    verts, faces = [], []
+    for x in xs:                                       # a cross-section: the shore, the crest, the back
+        h = 2 + 2 * (1 + math.sin(x / 70.0 + 1.0)) + g.uniform(0, 2)
+        verts += [(x, COAST_Y, 0.0), (x, COAST_Y + 25, h), (x, COAST_Y + 60, 0.0)]
+    n = len(xs)
+    for i in range(n - 1):
+        a, c = 3 * i, 3 * (i + 1)
+        faces += [(a, c, c + 1), (a, c + 1, a + 1), (a + 1, c + 1, c + 2), (a + 1, c + 2, a + 2), (a, a + 2, c + 2),
+                  (a, c + 2, c)]
+    faces += [(0, 1, 2), (3 * n - 3, 3 * n - 1, 3 * n - 2)]
+    b.add(HILLS, verts, faces)
+    x = -150.0
+    while x < 10:                                      # a few degrees high from the court, the tallest in the middle
+        w = g.uniform(3, 7)
+        h = g.uniform(3, 9) * (1.6 if -100 < x < -40 else 1.0)
+        b.box(g.choice(CITY), (x + w / 2, COAST_Y + 4, h / 2), (w / 2, g.uniform(3, 6), h / 2))
+        x += w + g.uniform(2, 8)
+
+
+def clouds(b: Batch):
+    """Cumulus over the bay: low ones over the far shore (they show above it from the court), higher ones nearer;
+    puffs of flattened ellipsoids."""
+    g = random.Random(5)
+    for low in (True, False):
+        for _ in range(9):
+            x, y = g.uniform(-240, 240), g.uniform(230, 270) if low else g.uniform(170, 230)
+            z, w = (g.uniform(30, 40), g.uniform(14, 24)) if low else (g.uniform(45, 70), g.uniform(10, 18))
+            for _ in range(g.randint(4, 7)):
+                r = w * g.uniform(0.45, 0.8)
+                b.blob("1 1 1 1", (x + g.uniform(-w, w), y + g.uniform(-0.3 * w, 0.3 * w), z + g.uniform(0, 0.35 * r)),
+                       (r, 0.8 * r, 0.42 * r), 10, 5)
+
+
+def footprints() -> tuple[str, str]:
+    """Footprints in the sand where the robots walk: short tracks on both halves of the court and between the teams'
+    areas and the court, a G1's foot (22 x 10 cm) a step; one flat mesh."""
+    g = np.random.default_rng(3)
+    v, f = [], []
+
+    def track(x, y, yaw, steps, turn):
+        for k in range(steps):
+            c, s = math.cos(yaw), math.sin(yaw)
+            side = 0.09 if k % 2 else -0.09
+            cx, cy, i0 = x - s * side, y + c * side, len(v)
+            v.append((cx, cy))
+            v.extend((cx + c * 0.11 * math.cos(t) - s * 0.05 * math.sin(t), cy + s * 0.11 * math.cos(t) + c * 0.05 * math.sin(t))
+                     for t in np.linspace(0, 2 * math.pi, 8, endpoint=False))
+            f.extend((i0, i0 + 1 + j, i0 + 1 + (j + 1) % 8) for j in range(8))
+            x, y, yaw = x + 0.35 * c, y + 0.35 * s, yaw + g.normal(0, turn)
+    for _ in range(120):
+        track(g.choice([-1, 1]) * g.uniform(0.4, 3.6), g.uniform(-1.9, 1.9), g.uniform(0, 2 * math.pi),
+              int(g.integers(2, 6)), 0.3)
+    for sx in (-1, 1):                                 # to and from the team's parasol
+        for _ in range(4):
+            x0, y0 = sx * 5.6 + g.normal(0, 0.3), -6.0 + g.normal(0, 0.2)
+            yaw = math.atan2(-1.6 - y0, sx * 2.5 - x0) + g.normal(0, 0.1)
+            track(x0, y0, yaw, 13, 0.05)
+    return flat("footprints", v, f, 0.003, f"{FOOT} 0.12")
+
+
+def flat(name, v, f, z, rgba) -> tuple[str, str]:
+    """A flat visual mesh at height z of the 2-D vertices v and triangles f (a flat mesh takes a shell inertia)."""
+    vs = " ".join(f"{x:.3f} {y:.3f} {z}" for x, y in v)
+    return (f'<mesh name="{name}" inertia="shell" vertex="{vs}" face="{" ".join(str(i) for t in f for i in t)}"/>',
+            f'<geom type="mesh" mesh="{name}" rgba="{rgba}" {VIS}/>')
 
 
 @functools.lru_cache(maxsize=1)
@@ -241,6 +364,12 @@ def build():
     frame = Batch()                                    # the banner's frame casts a shadow too; the net's cords hardly
     frame.box(SHADE, (0, 9.03, 3.1), (6.05, 0.02, 0.65))
     shade_meshes, shade_geoms = baked_shadows(np.concatenate([b.triangles(skip=(NET,)), frame.triangles()]))
+    far, sky = Batch(), Batch()
+    coast(far)
+    clouds(sky)
+    far_meshes, far_geoms = far.xml("far", 0.15)
+    cloud_meshes, cloud_geoms = sky.xml("cloud", 0.6)
+    foot_mesh, foot_geom = footprints()
     assets = (f'<texture name="sand" type="2d" file="{os.path.join(TEX, "sand.png")}"/>'
               f'<material name="sand" texture="sand" texrepeat="16 16" specular="0" shininess="0"/>'
               f'<texture name="banner" type="2d" file="{os.path.join(TEX, "banner.png")}"/>'
@@ -249,22 +378,19 @@ def build():
               f'<material name="ads_side" texture="ads" texrepeat="{14 / 6:.4f} 1" specular="0.1"/>'   # three panels
               f'<material name="ads_end" texture="ads" texrepeat="{2 * (BOARD_Y - 0.2) / 6:.4f} 1" specular="0.1"/>'
               f'<texture name="sea" type="2d" file="{os.path.join(TEX, "sea.png")}"/>'     # swell along the shore
-              f'<material name="sea_near" texture="sea" texrepeat="40 6" rgba="0.2 0.62 0.74 1" specular="0.6" '
+              f'<material name="sea_near" texture="sea" texrepeat="60 6" rgba="0.2 0.62 0.74 1" specular="0.6" '
               f'shininess="0.9"/>'
-              f'<material name="sea_far" texture="sea" texrepeat="40 12" rgba="0.14 0.42 0.66 1" specular="0.6" '
+              f'<material name="sea_far" texture="sea" texrepeat="60 46" rgba="0.14 0.42 0.66 1" specular="0.6" '
               f'shininess="0.9"/>'
-              f'{meshes}{shade_meshes}')                       # to 6 m, a board high
-    clouds = "".join(f'<geom type="ellipsoid" pos="{x + dx} {y} {z + dz}" size="{r} {0.8 * r} {0.5 * r}" '
-                     f'rgba="1 1 1 0.8" {VIS}/>'                       # each a cluster of three puffs
-                     for x, y, z, r in ((-60, 160, 50, 9), (45, 180, 60, 12), (130, 150, 45, 8), (-150, 140, 55, 11))
-                     for dx, dz, r in ((-r, 0, 0.8 * r), (0, 0.3 * r, r), (r, 0, 0.7 * r)))
+              f'{meshes}{shade_meshes}{far_meshes}{cloud_meshes}{foot_mesh}')     # to 6 m, a board high
     banner = (f'<geom type="box" pos="0 9.0 3.1" size="6 0.6 0.01" euler="1.5708 0 0" material="banner" {VIS}/>'
               f'<geom type="box" pos="0 9.03 3.1" size="6.05 0.02 0.65" rgba="0.08 0.12 0.3 1" {VIS}/>')
-    sea = (f'<geom type="box" pos="0 31 0.012" size="200 1 0.01" rgba="0.93 0.95 0.96 1" {VIS}/>'     # the surf
-           f'<geom type="box" pos="0 47 0.01" size="200 15 0.01" material="sea_near" {VIS}/>'
-           f'<geom type="box" pos="0 92 0.01" size="200 30 0.01" material="sea_far" {VIS}/>')
+    sea = (f'<geom type="box" pos="0 31 0.012" size="300 1 0.01" rgba="0.93 0.95 0.96 1" {VIS}/>'     # the surf
+           f'<geom type="box" pos="0 47 0.01" size="300 15 0.01" material="sea_near" {VIS}/>'
+           f'<geom type="box" pos="0 {(62 + COAST_Y) / 2} 0.01" size="300 {(COAST_Y - 62) / 2} 0.01" material="sea_far" '
+           f'{VIS}/>')                                      # to the far shore
     body = (f'<geom name="ground" type="plane" size="40 40 0.1" material="sand" {VIS}/>' + geoms + prints + banner
-            + sea + clouds + shade_geoms)
+            + sea + far_geoms + cloud_geoms + foot_geom + shade_geoms)
     return assets, body
 
 
@@ -303,9 +429,9 @@ def baked_shadows(tris) -> tuple[str, str]:
             n = len(v)
             v += [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
             f += [(n, n + 1, n + 2), (n, n + 2, n + 3)]
-        vs = " ".join(f"{x:.3f} {y:.3f} 0.007" for x, y in v)    # over the tapes
-        assets.append(f'<mesh name="{name}" inertia="shell" vertex="{vs}" face="{" ".join(str(i) for t3 in f for i in t3)}"/>')
-        geoms.append(f'<geom type="mesh" mesh="{name}" rgba="{SHADE} {alpha}" {VIS}/>')
+        mesh, geom = flat(name, v, f, 0.007, f"{SHADE} {alpha}")       # over the tapes
+        assets.append(mesh)
+        geoms.append(geom)
     return "".join(assets), "".join(geoms)
 
 
