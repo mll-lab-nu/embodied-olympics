@@ -4,7 +4,10 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.21"   # 0.2.21: built-in players may talk on the team channel (message(view); core/client.py, core/local.py);
+VERSION = "0.2.23"   # 0.2.23: the reaction report (report only): final.json `reaction` per seat, acts within the
+# declared reaction delay D (count, share) and the actual delay (median, p90, max); act rows log `seen`, the replay
+# recomputes it (core/episode.reaction_report); 0.2.22: taken by #137
+# 0.2.21: built-in players may talk on the team channel (message(view); core/client.py, core/local.py);
 # a preview format ([formats.<f>] preview = true) is never an official configuration
 # 0.2.20: the team channel is read with a read mark (seq, team_since, POST /team), never consumed
 # 0.2.19: once frozen (hidden seeds registered) only a registered hidden seed is official, over the sport's own rule; 0.2.18: a declared reaction delay
