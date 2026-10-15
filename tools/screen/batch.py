@@ -83,7 +83,8 @@ def main(argv=None):
     ap.add_argument("--jobs", type=int, default=4)
     ap.add_argument("--cpus", type=float, default=2)
     ap.add_argument("--max-load", type=float, default=40.0)
-    ap.add_argument("--delay", type=int, default=None)
+    ap.add_argument("--delay", type=int, default=None, help="an experiment's effect delay (default: the sport's "
+                    "declared reaction delay, sport.toml [timing] reaction_delay_steps; play.py)")
     ap.add_argument("--action-level", default=None, help="the action level (default: the hooks' ACTION_LEVEL)")
     ap.add_argument("--name-prefix", default="screen", help="container names: <prefix>-<sport>-<variant>-L<l>-s<seed>")
     ap.add_argument("--opt", action="append", default=[])
@@ -92,6 +93,8 @@ def main(argv=None):
     ap.add_argument("--format", default=None, help="the format (default: the hooks' FORMAT); duel: both seats play")
     ap.add_argument("--firsts", default="", help="format duel: first movers to play, e.g. A,B (the fairness check)")
     ap.add_argument("--every", type=int, default=None, help="observation period without a delay (play.py --every)")
+    ap.add_argument("--episode", action="store_true", help="each match also writes episode.jsonl (play.py --episode; "
+                    "core 0.2.25: replay + diagnostic rows for python -m core.diagnose)")
     a = ap.parse_args(argv)
     data = Path(a.data).resolve()
     data.mkdir(parents=True, exist_ok=True)
@@ -136,6 +139,8 @@ def main(argv=None):
                 args += ["--every", str(a.every)]
             if a.action_level:
                 args += ["--action-level", a.action_level]
+            if a.episode:
+                args += ["--episode"]
             for o in a.opt:
                 args += ["--opt", o]
             cmd = ["docker", "run", "--rm", "--name", name, "--cpus", str(a.cpus), "--network", "none",

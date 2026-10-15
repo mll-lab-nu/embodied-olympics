@@ -30,11 +30,15 @@ jobs:
           python3 scripts/olympiad/test_program_play.py          # the metering sources (core/metering, players/metering)
           for t in tasks/*/; do python3 scripts/olympiad/test_program_play.py "$t"; done   # every task's copies
           python3 scripts/olympiad/test_sol_route.py
+          python3 scripts/olympiad/test_codex_sub.py             # astra-sub: ChatGPT subscription, seat-scoped
+          python3 scripts/olympiad/test_harbor_guard.py          # run scripts start only the pinned multi-seat Harbor fork
           python3 scripts/olympiad/test_run_plan.py              # run_round / monitor plans = sport.toml + tasks/
+          python3 ci_checks/test_robot_limits.py                 # check-robot-limits S2: a replayed preview sport only warns
           python3 tools/test_check.py                            # tools/check stage 5 reference check (official levels only)
           python3 scripts/olympiad/test_live_queue_resume.py     # run_round --missing over two hosts' results
           python3 players/metering/test_think_proxy.py
           python3 bodies/tests/test_limits.py                   # the arm's setpoint generator: no overshoot, no ringing, within the limits
+          python3 skilleval/tests/test_skilleval.py             # skilleval: contracts, the skill in the loop (hosts, socket, timing, rules)
           python3 tools/test_check.py                            # tools/check stage 5 verdicts (no docker)
           for t in airhockey audience billiards delivery program quality racing soccer; do
             python3 scripts/olympiad/test_broadcast_$t.py

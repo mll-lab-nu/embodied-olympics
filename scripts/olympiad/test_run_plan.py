@@ -14,7 +14,9 @@ A sport with a registered hidden official seed set (core 0.2.14) plans "hidden:I
 (I < the cell's count), the verifier accepting the cell's public commitment; planning needs no private set. The plan
 is checked twice: without the private sets on this host (RO_SEEDS_DIR = an empty directory: CI, collaborators; only
 resolving a "hidden:I" fails) and with a private set present (a synthetic one in a temporary RO_SEEDS_DIR): the plans
-must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment.
+must be the same, a set that is not the registered one is refused, and an entry resolves to its own commitment. Once
+frozen (core 0.2.19), the verifier of every planned task and level accepts its cell's commitment only: no public
+[official] seed and no commitment of another cell is official (frozen_only_hidden).
 Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`;
 a warm-up level (a format level outside [official] levels) is never planned (warmup_levels).
 
@@ -160,6 +162,31 @@ def with_private_set(sport, before, errors):
                 os.environ["RO_SEEDS_DIR"] = old_dir
 
 
+def frozen_only_hidden(sport, errors):
+    """Core 0.2.19: once a sport registered its hidden seed set, the task's own verifier marks as official only a
+    commitment of the match's cell: never a public [official] seed (the sport's legacy rule cannot make it official)
+    and never a commitment of another cell; the cell's own commitment is official (also checked by check_match)."""
+    hs = plan.hidden(sport)
+    off = plan.decl(sport).get("official") or {}
+    import seeds as seedtool                                        # tools/seeds.py (as plan.hidden_commitment)
+    cells = seedtool.registration(sport)["cells"]
+    for tid, lv, slow in sorted({(m["task"], m.get("level"), m["slowdown"])
+                                 for m in run_round.matches(1, sport, None, run_round.PLAYERS)}, key=str):
+        t = next(x for x in plan.tasks(sport) if x["id"] == tid)
+        where = f"{sport} {t['id']} level {lv} slowdown {slow}"
+        cell = plan.hidden_cell(t, lv)
+        if not plan.official(t, -1, lv, slow, commit=cells[cell][0]):
+            errors.append(f"{where}: a hidden seed of its cell {cell} is not official")
+        for s in off.get("seeds", []):
+            for first in ("A", "B"):
+                if plan.official(t, int(s), lv, slow, first=first):
+                    errors.append(f"{where}: public seed {s} (first {first}) is official although {sport} is frozen "
+                                  f"({sorted(hs['counts'])})")
+        for other in sorted(set(cells) - {cell}):
+            if plan.official(t, -1, lv, slow, commit=cells[other][0]):
+                errors.append(f"{where}: a hidden seed of cell {other} is official in cell {cell}")
+
+
 def warmup_levels(errors):
     """A warm-up level (a format level outside [official] levels, soccer L1) stays out of the official plan: plan.py
     levels_of, run_round.matches and tools/seeds.py cells skip it, with the same task, its other levels and seeds.
@@ -201,6 +228,40 @@ def warmup_levels(errors):
         errors.append(f"warm-up: {sport}: the plan of the official levels changed when level {full[0]} became a warm-up")
 
 
+def preview_formats(errors):
+    """A format declared preview ([formats.<f>] preview = true, core 0.2.21) is never scheduled, frozen or not, and
+    needs no official seed: a sport whose every format is a preview (fencing, D12) plans nothing; one preview format
+    leaves the sport's other formats' plan as it was. Played on a published sport made to declare its formats preview."""
+    import copy
+    sport = next((s for s in plan.sports() if plan.task(s, "single") and plan.task(s, "duel") and not plan.hidden(s)),
+                 None)
+    if sport is None:
+        return
+    real = plan.decl(sport)
+    before = run_round.matches(1, sport, None, run_round.PLAYERS[:2])
+    old = plan.decl
+    for which in ("duel", "all"):
+        d = copy.deepcopy(real)
+        for t in plan.tasks(sport):
+            if which == "all" or t["kind"] == which:
+                d["formats"][t["format"]]["preview"] = True
+        d["official"] = dict(d.get("official") or {}, seeds=[]) if which == "all" else d.get("official")
+        plan.decl = lambda s: d if s == sport else old(s)
+        try:
+            after = run_round.matches(1, sport, None, run_round.PLAYERS[:2])
+            flags = [plan.preview(t) for t in plan.tasks(sport)]
+        except Exception as e:                  # an all-preview sport must not look for official seeds
+            errors.append(f"preview: {sport} with {which} formats preview: {type(e).__name__}: {e}")
+            continue
+        finally:
+            plan.decl = old
+        want = [] if which == "all" else [m for m in before if m["kind"] != "duel"]
+        if after != want:
+            errors.append(f"preview: {sport} with {which} formats preview plans {len(after)} matches, want {len(want)}")
+        if which == "all" and not all(flags):
+            errors.append(f"preview: {sport} with every format preview: plan.preview {flags}")
+
+
 def main():
     errors, rows = [], []
     empty = tempfile.mkdtemp(prefix="ro-seeds-none-")
@@ -219,7 +280,7 @@ def main():
             ms = run_round.matches(r, sport, None, players, players[:len(plan.task(sport, "race")["seats"])]
                                    if plan.task(sport, "race") else None)
             mon = monitor.planned(sport, r)
-            if not ms or not mon:
+            if (not ms or not mon) and not all(plan.preview(t) for t in plan.tasks(sport)):
                 errors.append(f"{sport} round {r}: empty plan (run_round {len(ms)}, monitor {len(mon)})")
             if any(x not in ms for x in mon):
                 errors.append(f"{sport} round {r}: monitor plans a match run_round does not")
@@ -237,7 +298,9 @@ def main():
         before = plan_all()
         for sport in hidden_sports:
             with_private_set(sport, before, errors)
+            frozen_only_hidden(sport, errors)
     warmup_levels(errors)
+    preview_formats(errors)
     # built-in players need no account lane
     oracle = run_round.matches(1, "darts", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
