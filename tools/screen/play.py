@@ -160,6 +160,12 @@ def main(argv=None):
         if m.phase().state == UNIT_OVER:
             pending.clear()
             m.resume()
+        tick = getattr(layer, "tick", None)       # a layer's per-step command (core/local.py, core/realtime.py)
+        if tick is not None:
+            for seat in seats:
+                low = tick(seat, m)
+                if low is not None and "rejected" in (m.apply(seat, low) or {}):
+                    rejected[seat] += 1
         for seat in seats:
             if seat in pending and pending[seat][0] <= m.k:
                 _, cmd = pending.pop(seat)
