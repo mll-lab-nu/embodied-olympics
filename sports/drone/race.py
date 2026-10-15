@@ -45,7 +45,7 @@ import numpy as np
 
 import looks as LOOKS
 
-VERSION = "drone-race/6.0"
+VERSION = "drone-race/7.0"
 DT = 0.01                  # control step (s)
 SUBSTEPS = 5               # physics at 500 Hz (the flight controller's rate loop runs every physics step)
 G = 9.81
@@ -135,9 +135,26 @@ TAG_OFFSET = 0.13
 STAND = 0.03               # half width of a gate's grey side stands (floor to the frame)
 MAX_TIME = max(c["limit"] for c in LEVELS.values())
 ROUNDS = 3                 # single player: qualifying rounds (F9U C.6.3: at least 3)
-HEATS_TO_WIN = 2           # duel: successive final races, the first seat with two heat wins (F9U C.6.5.3)
+HEATS_TO_WIN = 2           # duel / match: successive final races, the first with two heat wins (F9U C.6.5.3)
 MAX_HEATS = 5
-DUEL_LEVEL = 2
+DUEL_LEVEL = 2             # duel and race fly level 2; the match the task's level (1-3)
+RACE_SEATS = 4             # format race: four drones per heat (F9U C.6: at most 4 per race)
+RACE_HEATS = 4             # one heat per start slot (rotated)
+RACE_GRACE_S = 10.0        # race: a heat ends this long after the first finish (the others placed by progress)
+MAX_UNITS = 10             # heats including restarts (a round number seeds the wind, gusts and shutters)
+NPC = "opponent"           # the match format's scripted pilot (npc.py), a drone of the shared world
+SHARED_BACK = 10.0         # shared heats: the start line this far before gate 1 (less if the hall needs it)
+SLOT_SPACING = 1.5         # m between start slots
+WARNINGS_OUT = 3           # at-fault collisions in one event that disqualify the seat from it
+BLAME_WINDOW_S = 0.2       # the closing speeds of a mid-air collision: mean over this long before the contact
+BLAME_MARGIN = 0.5         # m/s: the faster closer is at fault when it closes faster by this much
+BRAKE_WINDOW_S, BRAKE_DECEL, BRAKE_EXEMPT_M = 0.5, 8.0, 3.0   # the brake-test rule (D5)
+OBSTRUCT_S, OBSTRUCT_M, OBSTRUCT_V = 3.0, 0.5, 1.0   # obstruction (D5): this long within this far of a gate's opening
+                                                      # (either side, inside its frame) below this speed
+HISTORY = 60               # control steps of velocity history per drone
+FPV_COLOURS = {"A": (0.15, 0.95, 0.25), "B": (0.95, 0.85, 0.1), "C": (0.1, 0.9, 0.7), "D": (0.6, 0.95, 0.1),
+               NPC: (0.95, 0.85, 0.1)}         # LED colours in the players' images: outside the gate, shutter and panel
+FPV_COLOURS_NAME = {"A": "green", "B": "yellow", "C": "teal", "D": "lime", NPC: "yellow"}   # hue bands
 STATE_SPEC = mujoco.mjtState.mjSTATE_INTEGRATION
 
 # ------------------------------------------------------------------------------------------------ the FPV camera
@@ -153,6 +170,10 @@ CAM_TO_BODY = np.array([[0.0, -math.sin(_UP), -math.cos(_UP)],        # columns:
 
 def canonical(value):
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
+
+
+def sha_of(value):
+    return hashlib.sha256(canonical(value).encode()).hexdigest()
 
 
 def validate_action(action):
@@ -348,35 +369,58 @@ def shutters_for(gates, seed, level, round_no=1):
                     float(rng.uniform(0, 2 * math.pi))) for n in cfg["gates"]]
 
 
-def drone_xml(dressed=False):
+def drone_xml(dressed=False, name="drone", pos=None):
+    """The drone body: the single-player world's `drone` (at 0 0 1.6, moved by the Race), or a shared world's
+    `drone_<seat>` at its start (geom names prefixed `<seat>/`)."""
     v = VEHICLE
+    pre = "" if name == "drone" else name[len("drone_"):] + "/"
+    at = "0 0 1.6" if pos is None else " ".join(f"{x:.9g}" for x in pos)
     geoms = [
         f'<inertial pos="0 0 0" mass="{v["mass_kg"]}" diaginertia="{" ".join(map(str, v["inertia_kg_m2"]))}"/>',
-        '<geom name="hull" type="box" size="0.06 0.022 0.012" rgba="0.06 0.06 0.07 1" mass="0"/>',
+        f'<geom name="{pre}hull" type="box" size="0.06 0.022 0.012" rgba="0.06 0.06 0.07 1" mass="0"/>',
         '<geom type="box" pos="-0.005 0 0.032" size="0.045 0.018 0.016" rgba="0.95 0.75 0.1 1" mass="0" '
         'contype="0" conaffinity="0"/>',
         '<geom type="box" pos="0.055 0 0.018" size="0.012 0.015 0.012" rgba="0.12 0.12 0.13 1" mass="0" '
         'contype="0" conaffinity="0"/>',
     ]
     for i, (x, y) in enumerate(v["motor_xy_m"]):
-        geoms.append(f'<geom name="arm{i}" type="box" pos="{x / 2} {y / 2} 0" euler="0 0 {math.atan2(y, x)}" '
+        geoms.append(f'<geom name="{pre}arm{i}" type="box" pos="{x / 2} {y / 2} 0" euler="0 0 {math.atan2(y, x)}" '
                      f'size="{math.hypot(x, y) / 2} 0.009 0.003" rgba="0.10 0.10 0.11 1" mass="0"/>')
-        geoms.append(f'<geom name="motor{i}" type="cylinder" pos="{x} {y} 0.01" size="0.014 0.009" '
+        geoms.append(f'<geom name="{pre}motor{i}" type="cylinder" pos="{x} {y} 0.01" size="0.014 0.009" '
                      'rgba="0.55 0.57 0.6 1" mass="0"/>')
         color = "0.95 0.25 0.1 0.35" if x > 0 else "0.85 0.88 0.9 0.30"
-        geoms.append(f'<geom name="prop{i}" type="cylinder" pos="{x} {y} 0.022" size="{v["prop_radius_m"]} 0.002" '
+        geoms.append(f'<geom name="{pre}prop{i}" type="cylinder" pos="{x} {y} 0.022" size="{v["prop_radius_m"]} 0.002" '
                      f'rgba="{color}" mass="0"/>')
     c = CAMERA
     xs, ys = CAM_TO_BODY[:, 0], CAM_TO_BODY[:, 1]
-    cam = (f'<camera name="fpv" pos="{" ".join(map(str, c["body_position"]))}" '
+    cam = (f'<camera name="{pre}fpv" pos="{" ".join(map(str, c["body_position"]))}" '
            f'xyaxes="{" ".join(f"{q:.9f}" for q in (*xs, *ys))}" fovy="{c["fovy_deg"]}"/>')
     if dressed:                                   # display only: the race's geoms hidden (group 3), the quad's look
         geoms = [geoms[0]] + [x.replace("<geom ", '<geom group="3" ', 1) for x in geoms[1:]]
         geoms += LOOKS.drone_parts(v["motor_xy_m"], v["prop_radius_m"], c["body_position"], c["uptilt_deg"])
-    return f'<body name="drone" pos="0 0 1.6"><freejoint/>{"".join(geoms)}{cam}</body>'
+    return f'<body name="{name}" pos="{at}"><freejoint/>{"".join(geoms)}{cam}</body>'
 
 
-SEAT_COLOURS = {"A": "1.0 0.32 0.2", "B": "0.25 0.62 1.0"}
+SEAT_COLOURS = {"A": "1.0 0.32 0.2", "B": "0.25 0.62 1.0", "C": "0.2 0.9 0.35", "D": "0.95 0.85 0.15",
+                NPC: "0.92 0.92 0.92"}       # the replay video's beacons
+
+
+def players_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
+    """The players' scene of a shared format: the dressed course plus one mocap body per drone (`fpv_drone_<seat>`,
+    after the shutters) with the quad's look and LED strips in its seat's colour (FPV_COLOURS: outside the gate,
+    shutter and panel hue bands, so the pilots can tell the drones from the course). Nothing collides."""
+    v, c = VEHICLE, CAMERA
+    bodies, mats = [], []
+    for s in seats:
+        r, g_, b = FPV_COLOURS[s]
+        mats.append(f'<material name="led_{s}" rgba="{r} {g_} {b} 1" emission="0.9"/>')
+        parts = LOOKS.drone_parts(v["motor_xy_m"], v["prop_radius_m"], c["body_position"], c["uptilt_deg"])
+        parts += LOOKS.seat_leds(v["motor_xy_m"], f"led_{s}")
+        bodies.append(f'<body name="fpv_drone_{s}" mocap="true" pos="0 0 -5">{"".join(parts)}</body>')
+    xml = scene_xml(gates, panels, shutters, drone=False, dressed=True)
+    xml = xml.replace("</asset>", "".join(mats) + "</asset>", 1)
+    xml = xml.replace('<map znear="0.01" zfar="120"/>', '<map znear="0.0005" zfar="6"/>', 1)   # own props in view
+    return xml.replace("</worldbody>", "".join(bodies) + "\n  </worldbody>", 1)
 
 
 def spectator_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
@@ -478,7 +522,7 @@ def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=
     {hall}
     {"".join(parts)}
     <camera name="broadcast" pos="20 -32 24" xyaxes="1 0 0 0 0.6 0.8" fovy="58"/>
-    {drone_xml(dressed) if drone else ""}
+    {drone_xml(dressed) if drone is True else "".join(drone_xml(dressed, n, p) for n, p in drone) if drone else ""}
   </worldbody>
 </mujoco>'''
 
@@ -487,33 +531,21 @@ def ocv(soc):
     return VEHICLE["battery"]["cells"] * float(np.interp(soc, SOC_T, OCV_T))
 
 
-class Race:
-    """One drone's flight of one round (a heat holds one Race per seat, each in its own MuJoCo world)."""
+class Craft:
+    """One drone in a Race world: its rotors, battery and flight controller, its acro command and its referee state
+    (gates, the end of its flight; in a shared world also its fault in a mid-air collision). A single-player Race has
+    one Craft and forwards its attributes to it (revision 6's Race, bit for bit)."""
 
-    def __init__(self, seed=101, level=1, round_no=1):
-        if type(round_no) is not int or not 1 <= round_no <= max(ROUNDS, MAX_HEATS):
-            raise ValueError("invalid round number")
-        self.seed, self.level, self.round_no = seed, level, round_no
-        self.gates = course(seed, level)
-        self.cfg = LEVELS[level]
-        self.n = len(self.gates)
-        self.total = LAPS * self.n + 1
-        self.panels = panels_for(self.gates, seed, level)
-        self.wind_phase = np.random.Generator(np.random.PCG64([seed, round_no, 0xF17E])).uniform(0, 2 * math.pi, 3)
-        self.gust_rng = np.random.Generator(np.random.PCG64([seed, round_no, 0x6057]))
-        self.gust = np.zeros(3)
-        self.shutters = shutters_for(self.gates, seed, level, round_no)
-        self.xml = scene_xml(self.gates, self.panels, self.shutters)
-        self.model = mujoco.MjModel.from_xml_string(self.xml)
-        self.data = mujoco.MjData(self.model)
-        self.body = mujoco.mj_name2id(self.model, mujoco.mjtObj.mjOBJ_BODY, "drone")
-        self.data.qpos[:3] = start_position(self.gates)
-        self.data.qpos[3:7] = [1.0, 0.0, 0.0, 0.0]
-        self.fingerprint = hashlib.sha256((VERSION + mujoco.__version__ + self.xml + canonical(dict(
-            configuration=self.cfg, round=round_no, wind_phase=self.wind_phase.tolist(), bounds=BOUNDS,
-            vehicle=VEHICLE, fc=FC, camera=CAMERA,
-            shutters=[dict(gate=h.gate.number, amplitude=h.amplitude, width=h.width, period=h.period, phase=h.phase)
-                      for h in self.shutters]))).encode()).hexdigest()
+    def __init__(self, world, seat, body_name, start):
+        self.w, self.seat = world, seat
+        m = world.model
+        self.body = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, body_name)
+        jid = int(m.body_jntadr[self.body])
+        self.qa, self.va = int(m.jnt_qposadr[jid]), int(m.jnt_dofadr[jid])
+        self.geoms = [g for g in range(m.ngeom) if int(m.geom_bodyid[g]) == self.body]
+        world.data.qpos[self.qa:self.qa + 3] = start
+        world.data.qpos[self.qa + 3:self.qa + 7] = [1.0, 0.0, 0.0, 0.0]
+        self.start = np.asarray(start, float).copy()
         self.soc = VEHICLE["battery"]["soc_start"]
         self.v_term = ocv(self.soc)
         self.current = 0.0
@@ -524,31 +556,61 @@ class Race:
         self.duty = np.full(4, math.sqrt(HOVER_THRUST / self.max_thrust_now()))
         self.command = {"throttle": float(self.duty[0]), "rates": [0.0, 0.0, 0.0], "duration": 0.01}
         self.command_until = 0
-        self.tick = self.sim_steps = self.passed = 0
+        self.passed = 0
         self.done = False
         self.reason = "running"
         self.hit = None
         self.gate_times, self.events, self.actions = [], [], []
-        self._move_shutters(0.0)
-        mujoco.mj_forward(self.model, self.data)
-        self.views = [self._view()]
+        self.done_tick = None
+        # shared world only (not in a single-player Race's results or hashes)
+        self.disqualified = False                    # at fault in a mid-air collision: placed last in this heat
+        self.correcting = False                      # crossed its next gate's plane without a valid pass (C.7.2)
+        self.parked = None                           # (qpos 7) once its flight is over: on the floor, no contacts
+        self.history = []                            # (velocity, speed) at each control step, newest last
+        self.loiter = 0                              # control steps in a row slow inside a gate's approach (obstruction)
+
+    # ------------------------------------------------------------------ the world's views of this craft
+    data = property(lambda self: self.w.data)
+    model = property(lambda self: self.w.model)
+    gates = property(lambda self: self.w.gates)
+    panels = property(lambda self: self.w.panels)
+    shutters = property(lambda self: self.w.shutters)
+    n = property(lambda self: self.w.n)
+    total = property(lambda self: self.w.total)
+    cfg = property(lambda self: self.w.cfg)
+    seed = property(lambda self: self.w.seed)
+    level = property(lambda self: self.w.level)
+    round_no = property(lambda self: self.w.round_no)
+    wind_phase = property(lambda self: self.w.wind_phase)
+    xml = property(lambda self: self.w.xml)
+    fingerprint = property(lambda self: self.w.fingerprint)
+
+    @property
+    def tick(self):
+        return self.w.tick if self.done_tick is None else self.done_tick
+
+    def pos(self):
+        return self.w.data.qpos[self.qa:self.qa + 3]
+
+    def vel(self):
+        return self.w.data.qvel[self.va:self.va + 3]
 
     def max_thrust_now(self):
         """Full-duty static thrust of one motor at the present terminal voltage."""
         return K_F * (VEHICLE["rotor_speed_max_rad_s"] * self.v_term / VEHICLE["v_ref_V"]) ** 2
 
-    # ---------------------------------------------------------------------------------------------- commands
+    # ------------------------------------------------------------------ commands
     def act(self, action):
         if self.done:
             raise ValueError("race is over")
         action = validate_action(action)
         self.command = action
-        self.command_until = self.tick + max(1, math.ceil(action["duration"] / DT - 1e-9))
-        self.actions.append({"tick": self.tick, "action": action})
+        self.command_until = self.w.tick + max(1, math.ceil(action["duration"] / DT - 1e-9))
+        self.actions.append({"tick": self.w.tick, "action": action})
 
     def _rate_loop(self, throttle, rates_cmd, h):
         """Betaflight-like acro: PI rate loop on the gyro, duty-space mixer with airmode."""
-        w = self.data.qvel[3:6]                     # the free joint's angular velocity is in the body frame
+        w = self.w.data.qvel[self.va + 3:self.va + 6]  # the free joint's angular velocity is in the body frame
         err = rates_cmd - w
         self.rate_i = np.clip(self.rate_i + err * h, -FC["rate_i_limit"], FC["rate_i_limit"])
         alpha = np.array(FC["rate_kp_per_s"]) * err + np.array(FC["rate_ki_per_s2"]) * self.rate_i
@@ -565,6 +627,225 @@ class Race:
             u += lo - u.min()
         return np.clip(u, lo, hi)
 
+    def _forces(self, t, h):
+        v, d = VEHICLE, self.w.data
+        Rm = d.xmat[self.body].reshape(3, 3)
+        v_air_b = Rm.T @ (d.qvel[self.va:self.va + 3] - self.w.wind(t))
+        w_body = d.qvel[self.va + 3:self.va + 6]
+        w_ss = self.duty * v["rotor_speed_max_rad_s"] * self.v_term / v["v_ref_V"]
+        omega_new = self.omega + (w_ss - self.omega) * (1 - math.exp(-h / v["motor_tau_s"]))
+        w_dot = (omega_new - self.omega) / h
+        self.omega = omega_new
+        v_in = v_air_b[2] + np.cross(w_body, ROTOR_R)[:, 2]
+        v_pitch = v["prop_pitch_m"] * self.omega / (2 * math.pi)
+        inflow = np.clip(1.0 - v_in / np.maximum(v_pitch, 1e-3), 0.0, 1.25)
+        z_rotor = d.xpos[self.body][2] + (Rm @ ROTOR_R.T)[2]
+        ratio = v["prop_radius_m"] / (4 * np.maximum(z_rotor, v["prop_radius_m"] / 2))
+        self.thrust = K_F * self.omega ** 2 * inflow / (1.0 - ratio ** 2)
+        drag = v["rotor_drag_per_kg_s"]
+        f_b = np.array([0.0, 0.0, float(self.thrust.sum())])
+        f_b[:2] -= M * drag[0] / (4 * W_HOVER) * float(self.omega.sum()) * v_air_b[:2]
+        f_b[2] -= M * drag[2] * v_air_b[2]
+        f_b -= 0.5 * RHO * np.array(v["body_drag_area_m2"]) * np.abs(v_air_b) * v_air_b
+        tq = ALLOC @ self.thrust
+        tq[2] -= v["rotor_inertia_kg_m2"] * float(SPIN @ w_dot)
+        tq -= v["rotor_inertia_kg_m2"] * float(SPIN @ self.omega) * np.cross(w_body, [0.0, 0.0, 1.0])
+        d.xfrc_applied[self.body, :3] = Rm @ f_b
+        d.xfrc_applied[self.body, 3:] = Rm @ tq
+        b = v["battery"]
+        power = (float(np.sum(self.thrust ** 1.5)) / (v["figure_of_merit"] * math.sqrt(2 * RHO * AREA))
+                 / v["motor_efficiency"])
+        voc = ocv(self.soc)
+        disc = voc * voc - 4 * b["internal_resistance_ohm"] * power
+        self.v_term = 0.5 * (voc + math.sqrt(max(disc, 0.25 * voc * voc)))
+        self.current = power / self.v_term + b["avionics_A"]
+        self.soc = max(0.0, self.soc - self.current * h / (3600 * b["capacity_Ah"]))
+        self.used_mah += self.current * h / 3.6
+
+    def _finish(self, reason):
+        self.done, self.reason = True, reason
+        self.events.append({"event": reason, "time": float(self.w.data.time), "tick": self.w.tick, "hit": self.hit})
+
+    def _judge_path(self, before, t0):
+        """The safety line and the next gate (after a physics substep); returns True when the flight ended."""
+        pos = self.pos()
+        if not all(BOUNDS[a][0] < pos[i] < BOUNDS[a][1] for i, a in enumerate(("x", "y", "z"))):
+            self._finish("out_of_bounds")
+            return True
+        g = self.gates[self.passed % self.n]
+        fraction = g.crossed(before, pos)
+        if fraction is not None:
+            crossing = t0 + fraction * (float(self.w.data.time) - t0)
+            self.passed += 1
+            self.correcting = False
+            self.gate_times.append(crossing)
+            self.events.append({"event": "gate", "gate": self.passed, "number": (self.passed - 1) % self.n + 1,
+                                "time": crossing, "tick": self.w.tick})
+            if self.passed == self.total:
+                self._finish("finished")
+                return True
+        elif self.w.shared and (g.local(before)[0] < 0) != (g.local(pos)[0] < 0):
+            self.correcting = True                   # through the gate's plane outside the opening or backwards
+        return False
+
+    def next_gate(self):
+        """The number (1..N) of the gate to pass next."""
+        return self.passed % self.n + 1
+
+    def progress(self):
+        """Race progress for the 'behind' rule: crossings, then the closeness to the next gate (larger = further on)."""
+        g = self.gates[self.passed % self.n]
+        return (self.passed, -float(np.linalg.norm(self.pos() - g.center)))
+
+    def lap(self):
+        return 0 if self.passed == 0 else min(LAPS, (self.passed - 1) // self.n + 1)
+
+    def view(self):
+        """The view the seat's image shows: latency_steps control steps ago (fewer at the start of a round)."""
+        return self.w.view_of(self.seat)
+
+    # ------------------------------------------------------------------ referee
+    def state_hash(self):
+        w = self.w
+        state = np.empty(mujoco.mj_stateSize(w.model, STATE_SPEC))
+        mujoco.mj_getState(w.model, w.data, state, STATE_SPEC)
+        extra = np.concatenate([self.omega, self.duty, self.rate_i, w.gust,
+                                [self.soc, self.v_term, self.current, self.used_mah]])
+        judge = dict(tick=self.tick, round=w.round_no, configuration=w.cfg, sim_steps=w.sim_steps,
+                     passed=self.passed, done=self.done, reason=self.reason, hit=self.hit, gate_times=self.gate_times,
+                     command=self.command, command_until=self.command_until, events=self.events)
+        if w.shared:
+            judge.update(seat=self.seat, disqualified=self.disqualified, correcting=self.correcting,
+                         parked=None if self.parked is None else [round(float(x), 9) for x in self.parked],
+                         incidents=w.incidents)
+        return hashlib.sha256(state.astype("<f8").tobytes() + extra.astype("<f8").tobytes()
+                              + canonical(judge).encode()).hexdigest()
+
+    def result(self):
+        """The referee's result of this flight (F9U C.6.1); gates are the sectors of an unfinished flight."""
+        finished = self.reason == "finished"
+        out = dict(round=self.w.round_no, finished=finished, finish_time_s=self.gate_times[-1] if finished else None,
+                   gates_passed=self.passed, gates_total=self.total,
+                   laps_completed=max(0, (self.passed - 1) // self.n),
+                   last_gate_time_s=self.gate_times[-1] if self.gate_times else None,
+                   gate_times=list(self.gate_times), reason=self.reason, hit=self.hit, ticks=self.tick)
+        if self.w.shared:
+            out.update(disqualified=self.disqualified, start_slot=self.w.slot_of[self.seat])
+        return out
+
+    def telemetry(self):
+        """The flight controller's telemetry (position and velocity too: D10)."""
+        d = self.w.data
+        return dict(position=d.qpos[self.qa:self.qa + 3].tolist(), quaternion_wxyz=d.qpos[self.qa + 3:self.qa + 7].tolist(),
+                    velocity=d.qvel[self.va:self.va + 3].tolist(), angular_velocity_body=d.qvel[self.va + 3:self.va + 6].tolist(),
+                    battery_v=float(self.v_term), current_a=float(self.current), used_mah=float(self.used_mah),
+                    rotor_speed_rad_s=self.omega.tolist())
+
+    def status(self):
+        return dict(tick=self.tick, time_s=float(self.w.data.time), round=self.w.round_no, gates_passed=self.passed,
+                    gates_total=self.total, next_gate=self.next_gate(), lap=self.lap(), laps=LAPS, done=self.done,
+                    reason=self.reason, finished=self.reason == "finished", time_limit_s=self.cfg["limit"],
+                    gate_times=list(self.gate_times), robot=self.telemetry(), command=dict(self.command),
+                    command_until_tick=self.command_until)
+
+    def spec(self):
+        return self.w.spec(self.seat)
+
+
+def start_back(gates, lateral):
+    """The shared start line's distance before gate 1: SHARED_BACK, or less (to START_BACK) until every slot is inside
+    the safety line with 1.5 m to spare and 3 m from every other gate (the course generator only checked START_BACK on
+    gate 1's axis)."""
+    g = gates[0]
+    side = np.array([-math.sin(g.yaw), math.cos(g.yaw), 0.0])
+    back = SHARED_BACK
+    while back > START_BACK:
+        pts = [g.center - back * g.normal + y * side for y in lateral]
+        if all(BOUNDS["x"][0] + 1.5 < p[0] < BOUNDS["x"][1] - 1.5 and BOUNDS["y"][0] + 1.5 < p[1] < BOUNDS["y"][1] - 1.5
+               and all(np.linalg.norm(p[:2] - o.center[:2]) >= 3.0 for o in gates[1:]) for p in pts):
+            return back
+        back -= 0.5
+    return START_BACK
+
+
+def slot_offsets(count):
+    """Lateral offsets (m, + = left seen from the start, facing gate 1) of `count` start slots SLOT_SPACING apart."""
+    return [(i - (count - 1) / 2) * -SLOT_SPACING for i in range(count)]
+
+
+class Race:
+    """One round or heat in one MuJoCo world. Single player (seats None): one drone, revision 6's Race (a heat of the
+    racing format holds one Race per seat). Shared airspace (seats given): one drone per seat (and the scripted
+    pilot's, seat NPC) in the same world, side by side on a start line before gate 1 (slots: seat -> slot index, 0 =
+    leftmost); they see and can hit each other: a contact between two drones ends both flights and the referee
+    names the drone at fault (`blame`)."""
+
+    def __init__(self, seed=101, level=1, round_no=1, seats=None, slots=None):
+        if type(round_no) is not int or not 1 <= round_no <= MAX_UNITS:
+            raise ValueError("invalid round number")
+        self.seed, self.level, self.round_no = seed, level, round_no
+        self.gates = course(seed, level)
+        self.cfg = LEVELS[level]
+        self.n = len(self.gates)
+        self.total = LAPS * self.n + 1
+        self.panels = panels_for(self.gates, seed, level)
+        self.wind_phase = np.random.Generator(np.random.PCG64([seed, round_no, 0xF17E])).uniform(0, 2 * math.pi, 3)
+        self.gust_rng = np.random.Generator(np.random.PCG64([seed, round_no, 0x6057]))
+        self.gust = np.zeros(3)
+        self.shutters = shutters_for(self.gates, seed, level, round_no)
+        self.shared = seats is not None
+        self.incidents = []
+        self.restart = False
+        if not self.shared:
+            seats, self.slot_of, starts = ("A",), {"A": 0}, {"A": start_position(self.gates)}
+            self.xml = scene_xml(self.gates, self.panels, self.shutters)
+        else:
+            seats = tuple(seats)
+            self.slot_of = dict(slots) if slots else {s: i for i, s in enumerate(seats)}
+            lateral = slot_offsets(len(seats))
+            g = self.gates[0]
+            self.back = start_back(self.gates, lateral)
+            side = np.array([-math.sin(g.yaw), math.cos(g.yaw), 0.0])
+            starts = {s: g.center - self.back * g.normal + lateral[self.slot_of[s]] * side for s in seats}
+            self.xml = scene_xml(self.gates, self.panels, self.shutters, drone=[(f"drone_{s}", starts[s]) for s in seats])
+        self.model = mujoco.MjModel.from_xml_string(self.xml)
+        self.data = mujoco.MjData(self.model)
+        self.seats = seats
+        self.crafts = {s: Craft(self, s, "drone" if not self.shared else f"drone_{s}", starts[s]) for s in seats}
+        self.fingerprint = hashlib.sha256((VERSION + mujoco.__version__ + self.xml + canonical(dict(
+            configuration=self.cfg, round=round_no, wind_phase=self.wind_phase.tolist(), bounds=BOUNDS,
+            vehicle=VEHICLE, fc=FC, camera=CAMERA,
+            shutters=[dict(gate=h.gate.number, amplitude=h.amplitude, width=h.width, period=h.period, phase=h.phase)
+                      for h in self.shutters]))).encode()).hexdigest()
+        self.tick = self.sim_steps = 0
+        self._move_shutters(0.0)
+        mujoco.mj_forward(self.model, self.data)
+        self.views = [self._view()]
+
+    # a single-player Race is its one Craft (revision 6's interface: race.passed, race.act(...), race.status(), ...)
+    def __getattr__(self, name):
+        crafts = self.__dict__.get("crafts")
+        if crafts is not None and not self.__dict__.get("shared") and name not in ("crafts", "shared"):
+            return getattr(crafts["A"], name)
+        raise AttributeError(name)
+
+    def __setattr__(self, name, value):
+        crafts = self.__dict__.get("crafts")
+        if crafts is not None and not self.__dict__.get("shared") and name in crafts["A"].__dict__:
+            setattr(crafts["A"], name, value)
+        else:
+            object.__setattr__(self, name, value)
+
+    def craft(self, seat):
+        return self.crafts[seat]
+
+    @property
+    def body(self):
+        return self.crafts[self.seats[0]].body
+
+    def act(self, action, seat="A"):
+        self.crafts[seat].act(action)
+
     # ---------------------------------------------------------------------------------------------- physics
     def wind(self, t):
         p, w = self.wind_phase, self.cfg["wind"]
@@ -579,182 +860,260 @@ class Race:
         sigma = self.cfg["gust"] * np.array([1.0, 1.0, 0.4])
         self.gust = a * self.gust + sigma * math.sqrt(1 - a * a) * self.gust_rng.standard_normal(3)
 
-    def _forces(self, t, h):
-        v = VEHICLE
-        Rm = self.data.xmat[self.body].reshape(3, 3)
-        v_air_b = Rm.T @ (self.data.qvel[:3] - self.wind(t))
-        w_body = self.data.qvel[3:6]
-        w_ss = self.duty * v["rotor_speed_max_rad_s"] * self.v_term / v["v_ref_V"]
-        omega_new = self.omega + (w_ss - self.omega) * (1 - math.exp(-h / v["motor_tau_s"]))
-        w_dot = (omega_new - self.omega) / h
-        self.omega = omega_new
-        v_in = v_air_b[2] + np.cross(w_body, ROTOR_R)[:, 2]
-        v_pitch = v["prop_pitch_m"] * self.omega / (2 * math.pi)
-        inflow = np.clip(1.0 - v_in / np.maximum(v_pitch, 1e-3), 0.0, 1.25)
-        z_rotor = self.data.xpos[self.body][2] + (Rm @ ROTOR_R.T)[2]
-        ratio = v["prop_radius_m"] / (4 * np.maximum(z_rotor, v["prop_radius_m"] / 2))
-        self.thrust = K_F * self.omega ** 2 * inflow / (1.0 - ratio ** 2)
-        drag = v["rotor_drag_per_kg_s"]
-        f_b = np.array([0.0, 0.0, float(self.thrust.sum())])
-        f_b[:2] -= M * drag[0] / (4 * W_HOVER) * float(self.omega.sum()) * v_air_b[:2]
-        f_b[2] -= M * drag[2] * v_air_b[2]
-        f_b -= 0.5 * RHO * np.array(v["body_drag_area_m2"]) * np.abs(v_air_b) * v_air_b
-        tq = ALLOC @ self.thrust
-        tq[2] -= v["rotor_inertia_kg_m2"] * float(SPIN @ w_dot)
-        tq -= v["rotor_inertia_kg_m2"] * float(SPIN @ self.omega) * np.cross(w_body, [0.0, 0.0, 1.0])
-        self.data.xfrc_applied[self.body, :3] = Rm @ f_b
-        self.data.xfrc_applied[self.body, 3:] = Rm @ tq
-        b = v["battery"]
-        power = (float(np.sum(self.thrust ** 1.5)) / (v["figure_of_merit"] * math.sqrt(2 * RHO * AREA))
-                 / v["motor_efficiency"])
-        voc = ocv(self.soc)
-        disc = voc * voc - 4 * b["internal_resistance_ohm"] * power
-        self.v_term = 0.5 * (voc + math.sqrt(max(disc, 0.25 * voc * voc)))
-        self.current = power / self.v_term + b["avionics_A"]
-        self.soc = max(0.0, self.soc - self.current * h / (3600 * b["capacity_Ah"]))
-        self.used_mah += self.current * h / 3.6
-
-    def _finish(self, reason):
-        self.done, self.reason = True, reason
-        self.events.append({"event": reason, "time": float(self.data.time), "tick": self.tick, "hit": self.hit})
-
     def _move_shutters(self, t):
         for i, s in enumerate(self.shutters):
             self.data.mocap_pos[i] = s.position(t)
 
-    def next_gate(self):
-        """The number (1..N) of the gate to pass next."""
-        return self.passed % self.n + 1
+    def _contacts(self, live):
+        """Contacts after a physics substep: a drone touching anything ends its flight; two drones touching is a
+        mid-air collision (both end; blame names the one at fault)."""
+        owner = {c.body: c for c in self.crafts.values()}
+        for con in self.data.contact[: self.data.ncon]:
+            b1, b2 = int(self.model.geom_bodyid[con.geom1]), int(self.model.geom_bodyid[con.geom2])
+            c1, c2 = owner.get(b1), owner.get(b2)
+            if c1 is not None and c2 is not None:
+                if c1.done or c2.done:
+                    continue
+                c1.hit, c2.hit = f"drone_{c2.seat}", f"drone_{c1.seat}"
+                self.blame(c1, c2)
+                c1._finish("collision")
+                c2._finish("collision")
+                continue
+            for c, other in ((c1, con.geom2), (c2, con.geom1)):
+                if c is not None and not c.done and c in live:
+                    c.hit = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, other) or f"geom{other}"
+                    c._finish("collision")
+                    if not self.shared:
+                        return
+
+    def blame(self, a, b):
+        """F9U has no general rule on who caused a mid-air collision; ours (sport.toml D5, after the RoboRacer crash
+        rule): (1) a drone correcting a missed gate is at fault (C.7.2); (1b) a drone slow (below OBSTRUCT_V) within
+        OBSTRUCT_M of a gate's plane inside its frame, the other not: obstructing; (2) the drone ahead in the race that braked
+        harder than BRAKE_DECEL over BRAKE_WINDOW_S with no gate or shutter within BRAKE_EXEMPT_M ahead (a brake
+        test); (3) the drone whose speed towards the other (averaged over BLAME_WINDOW_S) is larger by BLAME_MARGIN;
+        (4) the drone behind in the race (fewer crossings, then further from its next gate); (5) else nobody."""
+        how, fault = "none", None
+        corr = [c for c in (a, b) if c.correcting]
+        front, back_ = (a, b) if a.progress() > b.progress() else (b, a)
+        slow = [c for c in (a, b) if self._in_gate_zone(c) and c.history and c.history[-1][1] < OBSTRUCT_V]
+        if len(corr) == 1:
+            fault, how = corr[0], "correcting"
+        elif len(slow) == 1:
+            fault, how = slow[0], "obstructing"
+        elif self._brake_test(front):
+            fault, how = front, "brake_test"
+        else:
+            u = b.pos() - a.pos()
+            u = u / max(float(np.linalg.norm(u)), 1e-9)
+            ta = self._towards(a, u)
+            tb = self._towards(b, -u)
+            if ta - tb >= BLAME_MARGIN:
+                fault, how = a, "closing"
+            elif tb - ta >= BLAME_MARGIN:
+                fault, how = b, "closing"
+            elif a.progress() != b.progress():
+                fault, how = back_, "behind"
+        closing = {a.seat: round(self._towards(a, (b.pos() - a.pos()) / max(float(np.linalg.norm(b.pos() - a.pos())), 1e-9)), 3),
+                   b.seat: round(self._towards(b, (a.pos() - b.pos()) / max(float(np.linalg.norm(b.pos() - a.pos())), 1e-9)), 3)}
+        if fault is not None:
+            fault.disqualified = True
+        before_gate1 = a.passed == 0 and b.passed == 0
+        self.incidents.append(dict(tick=self.tick, time=round(float(self.data.time), 4), drones=sorted([a.seat, b.seat]),
+                                   at_fault=None if fault is None else fault.seat, rule=how, closing=closing,
+                                   before_gate_1=before_gate1))
+        if before_gate1:
+            self.restart = True
+
+    @staticmethod
+    def _towards(c, u):
+        """The drone's mean velocity along u over the last BLAME_WINDOW_S (its own control-step history)."""
+        k = max(1, int(round(BLAME_WINDOW_S / DT)))
+        hist = [h[0] for h in c.history[-k:]] or [c.vel().copy()]
+        return float(np.mean([v @ u for v in hist]))
+
+    def _brake_test(self, c):
+        k = int(round(BRAKE_WINDOW_S / DT))
+        if len(c.history) < k + 1:
+            return False
+        decel = (c.history[-k - 1][1] - c.history[-1][1]) / BRAKE_WINDOW_S
+        if decel < BRAKE_DECEL:
+            return False
+        g = self.gates[c.passed % self.n]
+        ahead = g.local(c.pos())[0]
+        if -BRAKE_EXEMPT_M <= ahead <= 0.5:
+            return False                             # braking for its next gate
+        t = float(self.data.time)
+        if any(np.linalg.norm(s.position(t) - c.pos()) < BRAKE_EXEMPT_M for s in self.shutters):
+            return False                             # waiting for a shutter
+        return True
+
+    def _in_gate_zone(self, c):
+        """Within OBSTRUCT_M of a gate's plane, inside its frame (where a slow drone blocks the gate)."""
+        p = c.pos()
+        for g in self.gates:
+            lp = g.local(p)
+            if abs(lp[0]) < OBSTRUCT_M and abs(lp[1]) < g.width / 2 + BORDER and abs(lp[2]) < g.height / 2 + BORDER:
+                return True
+        return False
+
+    def _obstruction(self, c):
+        """A drone that stays slow (below OBSTRUCT_V) within OBSTRUCT_M of a gate's plane inside its frame for
+        OBSTRUCT_S blocks the gate (hazardous piloting, C.9.1): its flight ends, it is placed last and warned. The
+        start line is further from gate 1 than that."""
+        slow = c.history[-1][1] < OBSTRUCT_V
+        c.loiter = c.loiter + 1 if (slow and self._in_gate_zone(c)) else 0
+        if c.loiter >= round(OBSTRUCT_S / DT):
+            c.disqualified = True
+            c.hit = None
+            c._finish("obstruction")
+            c.done_tick = self.tick
+            self.incidents.append(dict(tick=self.tick, time=round(float(self.data.time), 4), drones=[c.seat],
+                                       at_fault=c.seat, rule="obstruction", closing={}, before_gate_1=False))
+            self._park(c)
+
+    def _park(self, c):
+        """A shared world goes on after a drone's flight ends: the drone lies on the floor where it ended, without
+        contacts (crashed or landed, C.7.3)."""
+        p = c.pos().copy()
+        q = self.data.qpos[c.qa + 3:c.qa + 7].copy()
+        yaw = math.atan2(2 * (q[0] * q[3] + q[1] * q[2]), 1 - 2 * (q[2] ** 2 + q[3] ** 2))
+        c.parked = np.array([p[0], p[1], 0.03, math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)])
+        for gid in c.geoms:
+            self.model.geom_contype[gid] = 0
+            self.model.geom_conaffinity[gid] = 0
+        self.data.xfrc_applied[c.body] = 0.0
+        self._hold(c)
+
+    def _hold(self, c):
+        self.data.qpos[c.qa:c.qa + 7] = c.parked
+        self.data.qvel[c.va:c.va + 6] = 0.0
 
     def step(self):
-        if self.done:
+        live = [c for c in self.crafts.values() if not c.done]
+        if not live:
             raise ValueError("race is over")
         self._update_gust()
-        active = self.tick < self.command_until
-        throttle = self.command["throttle"]
-        rates = np.array(self.command["rates"]) if active else np.zeros(3)
+        ctl = {}
+        for c in live:
+            active = self.tick < c.command_until
+            ctl[c.seat] = (c.command["throttle"], np.array(c.command["rates"]) if active else np.zeros(3))
         h = self.model.opt.timestep
         for _ in range(SUBSTEPS):
-            before = self.data.qpos[:3].copy()
+            live = [c for c in live if not c.done]
+            if not live:
+                break
+            before = {}
             t0 = float(self.data.time)
-            self.duty = self._rate_loop(throttle, rates, h)
-            self._forces(t0, h)
+            for c in live:
+                before[c.seat] = c.pos().copy()
+                c.duty = c._rate_loop(*ctl[c.seat], h)
+                c._forces(t0, h)
             self._move_shutters(t0)
             mujoco.mj_step(self.model, self.data)
             self._move_shutters(float(self.data.time))
+            for c in self.crafts.values():
+                if c.parked is not None:
+                    self._hold(c)
             mujoco.mj_forward(self.model, self.data)
             self.sim_steps += 1
             if not np.isfinite(self.data.qpos).all() or not np.isfinite(self.data.qvel).all():
                 raise RuntimeError("non-finite physics state")
-            for c in self.data.contact[: self.data.ncon]:
-                b1, b2 = self.model.geom_bodyid[c.geom1], self.model.geom_bodyid[c.geom2]
-                if self.body in (b1, b2):
-                    other = c.geom2 if b1 == self.body else c.geom1
-                    self.hit = mujoco.mj_id2name(self.model, mujoco.mjtObj.mjOBJ_GEOM, other) or f"geom{other}"
-                    self._finish("collision")
-                    break
-            if self.done:
+            self._contacts(live)
+            if not self.shared and live[0].done:
                 break
-            pos = self.data.qpos[:3]
-            if not all(BOUNDS[a][0] < pos[i] < BOUNDS[a][1] for i, a in enumerate(("x", "y", "z"))):
-                self._finish("out_of_bounds")
+            for c in live:
+                if not c.done:
+                    c._judge_path(before[c.seat], t0)
+            if not self.shared and live[0].done:
                 break
-            fraction = self.gates[self.passed % self.n].crossed(before, pos)
-            if fraction is not None:
-                crossing = t0 + fraction * (float(self.data.time) - t0)
-                self.passed += 1
-                self.gate_times.append(crossing)
-                self.events.append({"event": "gate", "gate": self.passed, "number": (self.passed - 1) % self.n + 1,
-                                    "time": crossing, "tick": self.tick})
-                if self.passed == self.total:
-                    self._finish("finished")
-                    break
         self.tick += 1
         mujoco.mj_forward(self.model, self.data)
+        for c in self.crafts.values():
+            if c.done and c.done_tick is None:
+                c.done_tick = self.tick
+                if self.shared:
+                    self._park(c)
+            elif not c.done and self.shared:
+                c.history.append((c.vel().copy(), float(np.linalg.norm(c.vel()))))
+                del c.history[:-HISTORY]
+                self._obstruction(c)
+        if self.shared:
+            mujoco.mj_forward(self.model, self.data)
         self.views.append(self._view())
         del self.views[:-(CAMERA["latency_steps"] + 1)]
-        if not self.done and self.tick >= round(self.cfg["limit"] / DT):
-            self._finish("time_limit")
+        for c in self.crafts.values():
+            if not c.done and self.tick >= round(self.cfg["limit"] / DT):
+                c._finish("time_limit")
+                c.done_tick = self.tick
+                if self.shared:
+                    self._park(c)
+
+    @property
+    def done(self):
+        return all(c.done for c in self.crafts.values())
 
     def _view(self):
-        """The FPV camera's world pose and the shutters now (a seat's image shows the oldest kept view)."""
-        rot = self.data.xmat[self.body].reshape(3, 3)
-        pos = self.data.xpos[self.body] + rot @ np.array(CAMERA["body_position"])
-        cam = rot @ CAM_TO_BODY
-        return dict(tick=self.tick, pos=pos.copy(), forward=(-cam[:, 2]).copy(), up=cam[:, 1].copy(),
-                    mocap=np.asarray(self.data.mocap_pos).copy())
+        """Every FPV camera's world pose, every drone's pose and the shutters now (a seat's image shows the oldest
+        kept view)."""
+        out = dict(tick=self.tick, mocap=np.asarray(self.data.mocap_pos).copy(), cams={}, drones={})
+        for s, c in self.crafts.items():
+            rot = self.data.xmat[c.body].reshape(3, 3)
+            pos = self.data.xpos[c.body] + rot @ np.array(CAMERA["body_position"])
+            cam = rot @ CAM_TO_BODY
+            out["cams"][s] = (pos.copy(), (-cam[:, 2]).copy(), cam[:, 1].copy())
+            out["drones"][s] = (self.data.qpos[c.qa:c.qa + 3].copy(), self.data.qpos[c.qa + 3:c.qa + 7].copy())
+        return out
 
-    def view(self):
-        """The view the seat's image shows: latency_steps control steps ago (fewer at the start of a round)."""
-        return self.views[0]
-
-    def lap(self):
-        return 0 if self.passed == 0 else min(LAPS, (self.passed - 1) // self.n + 1)
+    def view_of(self, seat):
+        v = self.views[0]
+        pos, fw, up = v["cams"][seat]
+        out = dict(tick=v["tick"], pos=pos, forward=fw, up=up, mocap=v["mocap"])
+        if self.shared:
+            out["drones"] = v["drones"]
+        return out
 
     def snapshot(self) -> dict:
-        """Everything that decides this flight from now on (the API test's case start states), as JSON numbers."""
+        """Everything that decides this flight from now on (the API test's case start states), as JSON numbers (single
+        player only)."""
+        if self.shared:
+            raise ValueError("snapshots are for single-player races")
+        c = self.crafts["A"]
         st = np.empty(mujoco.mj_stateSize(self.model, mujoco.mjtState.mjSTATE_FULLPHYSICS))
         mujoco.mj_getState(self.model, self.data, st, mujoco.mjtState.mjSTATE_FULLPHYSICS)
         return dict(seed=self.seed, level=self.level, round=self.round_no, physics=st.tolist(),
-                    omega=self.omega.tolist(), duty=self.duty.tolist(), rate_i=self.rate_i.tolist(),
-                    gust=self.gust.tolist(), gust_rng=self.gust_rng.bit_generator.state, soc=self.soc,
-                    v_term=self.v_term, current=self.current, used_mah=self.used_mah, thrust=self.thrust.tolist(),
-                    command=self.command, command_until=self.command_until, tick=self.tick,
-                    sim_steps=self.sim_steps, passed=self.passed, gate_times=list(self.gate_times))
+                    omega=c.omega.tolist(), duty=c.duty.tolist(), rate_i=c.rate_i.tolist(),
+                    gust=self.gust.tolist(), gust_rng=self.gust_rng.bit_generator.state, soc=c.soc,
+                    v_term=c.v_term, current=c.current, used_mah=c.used_mah, thrust=c.thrust.tolist(),
+                    command=c.command, command_until=c.command_until, tick=self.tick,
+                    sim_steps=self.sim_steps, passed=c.passed, gate_times=list(c.gate_times))
 
     @classmethod
     def restore(cls, snap: dict) -> "Race":
         r = cls(int(snap["seed"]), int(snap["level"]), int(snap["round"]))
+        c = r.crafts["A"]
         mujoco.mj_setState(r.model, r.data, np.asarray(snap["physics"], float), mujoco.mjtState.mjSTATE_FULLPHYSICS)
-        for k in ("omega", "duty", "rate_i", "gust", "thrust"):
-            setattr(r, k, np.asarray(snap[k], float))
+        for k in ("omega", "duty", "rate_i", "thrust"):
+            setattr(c, k, np.asarray(snap[k], float))
+        r.gust = np.asarray(snap["gust"], float)
         r.gust_rng.bit_generator.state = snap["gust_rng"]
-        r.soc, r.v_term, r.current, r.used_mah = snap["soc"], snap["v_term"], snap["current"], snap["used_mah"]
-        r.command, r.command_until = dict(snap["command"]), int(snap["command_until"])
-        r.tick, r.sim_steps, r.passed = int(snap["tick"]), int(snap["sim_steps"]), int(snap["passed"])
-        r.gate_times = list(snap["gate_times"])
+        c.soc, c.v_term, c.current, c.used_mah = snap["soc"], snap["v_term"], snap["current"], snap["used_mah"]
+        c.command, c.command_until = dict(snap["command"]), int(snap["command_until"])
+        r.tick, r.sim_steps, c.passed = int(snap["tick"]), int(snap["sim_steps"]), int(snap["passed"])
+        c.gate_times = list(snap["gate_times"])
         r._move_shutters(float(r.data.time))
         mujoco.mj_forward(r.model, r.data)
         r.views = [r._view()]
         return r
 
     def state_hash(self):
-        state = np.empty(mujoco.mj_stateSize(self.model, STATE_SPEC))
-        mujoco.mj_getState(self.model, self.data, state, STATE_SPEC)
-        extra = np.concatenate([self.omega, self.duty, self.rate_i, self.gust,
-                                [self.soc, self.v_term, self.current, self.used_mah]])
-        judge = dict(tick=self.tick, round=self.round_no, configuration=self.cfg, sim_steps=self.sim_steps,
-                     passed=self.passed, done=self.done, reason=self.reason, hit=self.hit, gate_times=self.gate_times,
-                     command=self.command, command_until=self.command_until, events=self.events)
-        return hashlib.sha256(state.astype("<f8").tobytes() + extra.astype("<f8").tobytes()
-                              + canonical(judge).encode()).hexdigest()
+        if not self.shared:
+            return self.crafts["A"].state_hash()
+        return sha_of({s: c.state_hash() for s, c in self.crafts.items()})
 
-    def result(self):
-        """The referee's result of this flight (F9U C.6.1); gates are the sectors of an unfinished flight."""
-        finished = self.reason == "finished"
-        return dict(round=self.round_no, finished=finished, finish_time_s=self.gate_times[-1] if finished else None,
-                    gates_passed=self.passed, gates_total=self.total,
-                    laps_completed=max(0, (self.passed - 1) // self.n),
-                    last_gate_time_s=self.gate_times[-1] if self.gate_times else None,
-                    gate_times=list(self.gate_times), reason=self.reason, hit=self.hit, ticks=self.tick)
-
-    def telemetry(self):
-        """The flight controller's telemetry (position and velocity too: D10)."""
-        return dict(position=self.data.qpos[:3].tolist(), quaternion_wxyz=self.data.qpos[3:7].tolist(),
-                    velocity=self.data.qvel[:3].tolist(), angular_velocity_body=self.data.qvel[3:6].tolist(),
-                    battery_v=float(self.v_term), current_a=float(self.current), used_mah=float(self.used_mah),
-                    rotor_speed_rad_s=self.omega.tolist())
-
-    def status(self):
-        return dict(tick=self.tick, time_s=float(self.data.time), round=self.round_no, gates_passed=self.passed,
-                    gates_total=self.total, next_gate=self.next_gate(), lap=self.lap(), laps=LAPS, done=self.done,
-                    reason=self.reason, finished=self.reason == "finished", time_limit_s=self.cfg["limit"],
-                    gate_times=list(self.gate_times), robot=self.telemetry(), command=dict(self.command),
-                    command_until_tick=self.command_until)
-
-    def spec(self):
+    def spec(self, seat="A"):
         """Public geometry, vehicle and limits. No seed: the course, wind, gusts and shutter phases follow from it."""
-        return dict(
+        out = dict(
             protocol="eai-standard-realtime/1.0",
             version=VERSION,
             configuration=dict(level=self.level),
@@ -808,28 +1167,79 @@ class Race:
                         rates_max_rad_s=FC["rate_max_rad_s"], duration_range=[0.01, 1.0],
                         expiry="after its duration: body rates 0, the throttle stays (sticks centred)"),
         )
+        off = self.gates[0].center - self.crafts[seat].start if seat in self.crafts else np.array([START_BACK, 0, 0])
+        out["start"] = dict(gate1_offset_m=[round(float(x), 9) for x in off],
+                            text="gate 1's centre relative to your start position (world frame)")
+        if self.shared:
+            n = len(self.seats)
+            out["vehicle"]["start"] = (f"on a start line {self.back:g} m before gate 1, perpendicular to its axis: {n} "
+                                       f"slots {SLOT_SPACING:g} m apart (slot 0 leftmost seen facing gate 1), level, "
+                                       "hovering at the hover throttle, facing gate 1 (+x); your slot this heat: "
+                                       f"{self.slot_of[seat]}")
+            out["other_drones"] = dict(
+                count=n - 1, colours={s: FPV_COLOURS_NAME[s] for s in self.seats if s != seat},
+                your_colour=FPV_COLOURS_NAME[seat],
+                visible="the other drones fly in your world and show in your FPV image with an LED colour per seat "
+                        "(green A, yellow B, teal C, lime D; the scripted pilot yellow); no position API",
+                collision="a contact between two drones ends both flights; the referee names the one at fault "
+                          "(sport.toml D5)")
+        return out
 
 
 def placing_key(result):
     """Placing of one flight (F9U C.6.4 / C.6.5): finishers by time; then more gates passed, at equal gates the earlier
-    time at the last gate; no gate passed comes last. Lower is better."""
+    time at the last gate; no gate passed comes last; a drone disqualified in the heat after all of them (C.9.1).
+    Lower is better."""
+    if result.get("disqualified"):
+        return (2, 0, 0.0)
     if result["finished"]:
         return (0, result["finish_time_s"], 0.0)
     g = result["gates_passed"]
     return (1, -g, result["last_gate_time_s"] if g else math.inf)
 
 
-class Heat:
-    """One round (single player) or heat (duel): one Race per seat on the same course with the same wind and
-    shutters, stepped together on one clock."""
+def heat_slots(kind, seats, number, seed, restart_of=None):
+    """Start slots of a shared heat (slot 0 = leftmost facing gate 1). race: rotated by one slot per heat, so every
+    seat starts once from every slot in 4 heats; duel and match: heat 1 in seat order, heat 2 swapped, later heats
+    by a seeded lot. A restart keeps the slots of the heat it restarts."""
+    n = restart_of if restart_of is not None else number
+    if kind == "race":
+        return {s: (i + n - 1) % len(seats) for i, s in enumerate(seats)}
+    if n == 1:
+        flip = False
+    elif n == 2:
+        flip = True
+    else:
+        flip = bool(np.random.Generator(np.random.PCG64([seed, n, 0x5107])).integers(2))
+    order = seats[::-1] if flip else seats
+    return {s: i for i, s in enumerate(order)}
 
-    def __init__(self, seed, level, number, seats):
-        self.number = number
+
+class Heat:
+    """One round (racing: one Race per seat, each in its own world, as revision 6) or one heat of a shared format
+    (duel, race, match: one Race world with every seat's drone, and the scripted pilot's in the match), stepped on one
+    clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
+    the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
+
+    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, npc=None):
+        self.number, self.kind = number, kind
         self.seats = tuple(seats)
-        self.races = {s: Race(seed, level, number) for s in self.seats}
+        self.restart_of = restart_of
+        self.npc = npc
+        if kind == "single":
+            self.world = None
+            self.races = {s: Race(seed, level, number) for s in self.seats}
+        else:
+            everyone = self.seats + ((NPC,) if npc is not None else ())
+            self.slots = heat_slots(kind, everyone, number, seed, restart_of)
+            self.world = Race(seed, level, number, seats=everyone, slots=self.slots)
+            self.races = dict(self.world.crafts)
+            if npc is not None:
+                npc.start(self.world)
         self.k = 0
         self.done = False
         self.end = "running"
+        self.first_finish_k = None
         self.checkpoints = {s: {"0": r.state_hash()} for s, r in self.races.items()}
 
     def act(self, seat, action):
@@ -838,26 +1248,49 @@ class Heat:
     def step(self):
         if self.done:
             raise ValueError("heat is over")
-        for s in self.seats:
-            r = self.races[s]
-            if not r.done:
-                r.step()
-                if r.tick % 50 == 0 or r.done:
-                    self.checkpoints[s][str(r.tick)] = r.state_hash()
-        self.k += 1
-        if all(r.done for r in self.races.values()):
-            self.done, self.end = True, "all_done"
-        elif len(self.seats) == 2 and self._decided():
-            self.done, self.end = True, "decided"
-            for r in self.races.values():
+        if self.world is None:
+            for s in self.seats:
+                r = self.races[s]
                 if not r.done:
-                    r._finish("heat_decided")
+                    r.step()
+                    if r.tick % 50 == 0 or r.done:
+                        self.checkpoints[s][str(r.tick)] = r.state_hash()
+        else:
+            if self.npc is not None and not self.races[NPC].done:
+                self.npc.control(self.world)
+            self.world.step()
+            if self.world.tick % 50 == 0:
+                for s, r in self.races.items():
+                    self.checkpoints[s][str(self.world.tick)] = r.state_hash()
+        self.k += 1
+        if self.world is not None and self.world.restart and self.restart_of is None:
+            self._stop("restart")
+        elif all(r.done for r in self.races.values()):
+            self.done, self.end = True, "all_done"
+        elif self.kind == "race":
+            if self.first_finish_k is None and any(r.reason == "finished" for r in self.races.values()):
+                self.first_finish_k = self.k
+            if self.first_finish_k is not None and self.k - self.first_finish_k >= round(RACE_GRACE_S / DT):
+                self._stop("finish_grace")
+        elif len(self.races) == 2 and self._decided():
+            self._stop("decided")
+
+    def _stop(self, end):
+        self.done, self.end = True, end
+        for r in self.races.values():
+            if not r.done:
+                r._finish("heat_decided" if end == "decided" else "heat_over" if end == "finish_grace" else "restart")
+                r.done_tick = r.w.tick if self.world is not None else r.tick
 
     def _decided(self):
-        for x, y in (self.seats, self.seats[::-1]):
+        """Two drones: the placing cannot change any more (a drone at fault in a collision is placed last)."""
+        a, b = list(self.races)
+        for x, y in ((a, b), (b, a)):
             rx, ry = self.races[x], self.races[y]
             if not rx.done or ry.done:
                 continue
+            if getattr(rx, "disqualified", False):
+                return True
             if rx.reason == "finished":
                 if float(ry.data.time) > rx.gate_times[-1]:
                     return True
@@ -870,86 +1303,186 @@ class Heat:
     def results(self):
         return {s: r.result() for s, r in self.races.items()}
 
+    def placing(self):
+        """The seats (and the scripted pilot) in placing order, ties by the seeded order of the seats."""
+        res = self.results()
+        return sorted(res, key=lambda s: (placing_key(res[s]), list(res).index(s)))
+
     def winner(self):
-        if len(self.seats) != 2:
+        if len(self.races) != 2:
             return None
-        a, b = self.seats
+        a, b = list(self.races)
         ka, kb = placing_key(self.races[a].result()), placing_key(self.races[b].result())
         return a if ka < kb else b if kb < ka else None
 
+    def incidents(self):
+        return list(self.world.incidents) if self.world is not None else []
+
     def summary(self):
-        return dict(number=self.number, ticks=self.k, end=self.end, winner=self.winner(), results=self.results())
+        out = dict(number=self.number, ticks=self.k, end=self.end, winner=self.winner(), results=self.results())
+        if self.world is not None:
+            out.update(slots=dict(self.slots), incidents=self.incidents(), restart_of=self.restart_of,
+                       placing=self.placing())
+        return out
 
 
 class Event:
-    """The whole contest: single player, ROUNDS qualifying rounds; duel, heats until HEATS_TO_WIN wins (MAX_HEATS)."""
+    """The whole contest. single (racing): ROUNDS qualifying rounds, one world per round. duel (A, B), match (A against
+    the scripted pilot NPC) and race (A-D): shared heats. duel and match: heats until HEATS_TO_WIN wins (MAX_HEATS);
+    race: RACE_HEATS heats with rotated slots, F9U C.6.5.3 points (1, 2, 3, 4 per place, fewer is better). A heat
+    restarted after a mid-air collision before gate 1 does not count (the restart does). Every at-fault collision is a
+    warning; the WARNINGS_OUT-th disqualifies the seat from the event (duel, match: it loses; race: retired)."""
 
-    def __init__(self, seed, level, seats=("A",)):
+    def __init__(self, seed, level, seats=("A",), kind=None, npc=None, first=None):
         self.seed, self.level, self.seats = seed, level, tuple(seats)
-        if len(self.seats) not in (1, 2):
-            raise ValueError("one or two seats")
-        self.kind = "single" if len(self.seats) == 1 else "duel"
-        self.heat = Heat(seed, level, 1, self.seats)
+        i = self.seats.index(first) if first in self.seats else 0
+        self.order = self.seats[i:] + self.seats[:i]   # start slots of heat 1 from the left: FIRST_PLAYER first
+        if kind is None:
+            kind = "single" if len(self.seats) == 1 else "duel"
+        if kind not in ("single", "duel", "race", "match"):
+            raise ValueError("unknown event kind")
+        if (kind, len(self.seats)) not in (("single", 1), ("duel", 2), ("race", RACE_SEATS), ("match", 1)):
+            raise ValueError("seats do not fit the event kind")
+        self.kind = kind
+        self.npc = npc if kind == "match" else None
+        if kind == "match" and npc is None:
+            raise ValueError("a match needs the scripted pilot")
+        self.sides = self.seats + ((NPC,) if kind == "match" else ())
+        self.warnings = {s: 0 for s in self.sides}
+        self.retired = {}                            # race: seat -> (heat number, why)
+        self.out = None                              # duel / match: the seat disqualified from the event
+        self.heat = self._new_heat(1)
+        first = self.heat.races[self.seats[0]]
         self.fingerprint = hashlib.sha256(canonical(dict(
             version=VERSION, kind=self.kind, rounds=ROUNDS, heats_to_win=HEATS_TO_WIN, max_heats=MAX_HEATS,
-            course=self.heat.races[self.seats[0]].fingerprint)).encode()).hexdigest()
+            course=(first.fingerprint if self.kind == "single" else self.heat.world.fingerprint))).encode()).hexdigest()
         self.closed = []
         self.closed_heats = []
         self.over = False
 
+    def _new_heat(self, number, restart_of=None):
+        if self.kind == "single":
+            return Heat(self.seed, self.level, number, self.seats)
+        flying = tuple(s for s in self.order if s not in self.retired)
+        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.npc)
+
+    def counted(self):
+        """The closed heats that count (not the ones restarted)."""
+        return [h for h in self.closed if h.get("end") != "restart"]
+
     def close_heat(self):
         if not self.heat.done or self.over:
             raise ValueError("no finished heat to close")
-        self.closed.append(self.heat.summary())
+        s = self.heat.summary()
+        self.closed.append(s)
         self.closed_heats.append(self.heat)
+        for inc in s.get("incidents", []):
+            if inc["at_fault"] is not None:
+                self.warnings[inc["at_fault"]] += 1
+        for side, n in self.warnings.items():
+            if n >= WARNINGS_OUT:
+                if self.kind == "race" and side not in self.retired:
+                    self.retired[side] = (s["number"], "warnings")
+                elif self.kind in ("duel", "match") and self.out is None:
+                    self.out = side
+        n = len(self.counted())
         if self.kind == "single":
             self.over = len(self.closed) >= ROUNDS
+        elif self.kind == "race":
+            running = [x for x in self.seats if x not in self.retired]
+            self.over = n >= RACE_HEATS or len(running) <= 1
         else:
             wins = self.wins()
-            self.over = max(wins.values()) >= HEATS_TO_WIN or len(self.closed) >= MAX_HEATS
+            self.over = self.out is not None or max(wins.values()) >= HEATS_TO_WIN or n >= MAX_HEATS
+        if len(self.closed) >= MAX_UNITS:
+            self.over = True
         if not self.over:
-            self.heat = Heat(self.seed, self.level, len(self.closed) + 1, self.seats)
+            restart = s["number"] if s["end"] == "restart" else None
+            self.heat = self._new_heat(len(self.closed) + 1, restart)
         return self.closed[-1]
 
+    def retire(self, seat, why):
+        """race: a seat leaves the event (no show, a missed review): no more heats, classified after the running
+        seats, the later retirement first."""
+        if self.kind != "race" or seat in self.retired:
+            return False
+        self.retired[seat] = (len(self.closed), why)
+        if len([x for x in self.seats if x not in self.retired]) <= 1:
+            self.over = True
+        return True
+
     def wins(self):
-        return {s: sum(h["winner"] == s for h in self.closed) for s in self.seats}
+        return {s: sum(h["winner"] == s for h in self.counted()) for s in self.sides}
+
+    def points(self):
+        """race: F9U C.6.5.3, 1 / 2 / 3 / 4 points per place in each counted heat (fewer is better)."""
+        out = {s: 0 for s in self.seats}
+        for h in self.counted():
+            for i, s in enumerate(h.get("placing", [])):
+                if s in out:
+                    out[s] += i + 1
+        return out
 
     def flights(self, seat):
-        return [h["results"][seat] for h in self.closed]
+        return [h["results"][seat] for h in self.closed if seat in h["results"]]
 
     def standing(self, seat):
-        keys = sorted(placing_key(r) for r in self.flights(seat))
-        finished = sorted(r["finish_time_s"] for r in self.flights(seat) if r["finished"])
-        best = min(self.flights(seat), key=placing_key) if self.closed else None
-        return dict(flights=len(self.closed), finished=len(finished), times_s=finished,
-                    best_time_s=finished[0] if finished else None,
-                    second_time_s=finished[1] if len(finished) > 1 else None,
-                    third_time_s=finished[2] if len(finished) > 2 else None,
-                    best_gates=best["gates_passed"] if best else 0,
-                    best_key=[[k[0], k[1], k[2] if math.isfinite(k[2]) else None] for k in keys])
+        flights = [r for h in self.counted() for s, r in h["results"].items() if s == seat] \
+            if self.kind != "single" else self.flights(seat)
+        keys = sorted(placing_key(r) for r in flights)
+        finished = sorted(r["finish_time_s"] for r in flights if r["finished"])
+        best = min(flights, key=placing_key) if flights else None
+        out = dict(flights=len(flights), finished=len(finished), times_s=finished,
+                   best_time_s=finished[0] if finished else None,
+                   second_time_s=finished[1] if len(finished) > 1 else None,
+                   third_time_s=finished[2] if len(finished) > 2 else None,
+                   best_gates=best["gates_passed"] if best else 0,
+                   best_key=[[k[0], k[1], k[2] if math.isfinite(k[2]) else None] for k in keys])
+        if self.kind != "single":
+            out["warnings"] = self.warnings.get(seat, 0)
+        return out
 
     def duel_winner(self):
-        if self.kind != "duel" or not self.over:
+        """duel and match: the side disqualified from the event loses; else heat wins; then the C.6.3 a order of the
+        heat results; then the last heat's winner; then a seeded lot."""
+        if self.kind not in ("duel", "match") or not self.over:
             return None, None
-        a, b = self.seats
+        a, b = self.sides
+        if self.out is not None:
+            return (b if self.out == a else a), "disqualification"
         w = self.wins()
         if w[a] != w[b]:
             return (a if w[a] > w[b] else b), ("heat_wins" if max(w.values()) >= HEATS_TO_WIN else "most_heat_wins")
-        ka = sorted(placing_key(r) for r in self.flights(a))
-        kb = sorted(placing_key(r) for r in self.flights(b))
+        ka = sorted(placing_key(h["results"][a]) for h in self.counted())
+        kb = sorted(placing_key(h["results"][b]) for h in self.counted())
         for x, y in zip(ka, kb):
             if x != y:
                 return (a if x < y else b), "best_results"
-        for h in reversed(self.closed):
+        for h in reversed(self.counted()):
             if h["winner"]:
                 return h["winner"], "last_heat_winner"
         lot = int(np.random.Generator(np.random.PCG64([self.seed, 0x107])).integers(2))
-        return self.seats[lot], "lot"
+        return self.sides[lot], "lot"
+
+    def classification(self):
+        """race: the running seats by points (fewer first), then the placing in the last counted heat, then a seeded
+        lot; then the retired seats, the later retirement first."""
+        pts = self.points()
+        last = self.counted()[-1]["placing"] if self.counted() else []
+        lot = list(np.random.Generator(np.random.PCG64([self.seed, 0x1A7])).permutation(len(self.seats)))
+        running = [s for s in self.seats if s not in self.retired]
+        running.sort(key=lambda s: (pts[s], last.index(s) if s in last else len(last), lot[self.seats.index(s)]))
+        retired = sorted(self.retired, key=lambda s: (-self.retired[s][0], lot[self.seats.index(s)]))
+        return running + retired
 
     def summary(self):
         out = dict(version=VERSION, kind=self.kind, level=self.level, seats=list(self.seats), over=self.over,
                    heats=list(self.closed), standings={s: self.standing(s) for s in self.seats})
-        if self.kind == "duel":
+        if self.kind in ("duel", "match"):
             winner, how = self.duel_winner()
-            out.update(wins=self.wins(), winner=winner, decided_by=how)
+            out.update(wins=self.wins(), winner=winner, decided_by=how, warnings=dict(self.warnings))
+        elif self.kind == "race":
+            out.update(points=self.points(), warnings=dict(self.warnings),
+                       retired={s: list(v) for s, v in self.retired.items()},
+                       classification=self.classification() if self.over else None)
         return out

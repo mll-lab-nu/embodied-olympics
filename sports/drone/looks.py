@@ -162,12 +162,12 @@ def drone_parts(motor_xy, prop_radius, cam_pos, uptilt_deg):
     t = math.radians(uptilt_deg)
     out.append(_box((cx - 0.01, cy + 0.0145, cz - 0.004), (0.016, 0.0015, 0.013), rgba="0.10 0.10 0.11 1"))
     out.append(_box((cx - 0.01, cy - 0.0145, cz - 0.004), (0.016, 0.0015, 0.013), rgba="0.10 0.10 0.11 1"))
-    out.append(_box((cx - 0.008, cy, cz), (0.0095, 0.0095, 0.0095), rgba="0.16 0.16 0.17 1",
+    d = (math.cos(t), 0.0, math.sin(t))              # the lens ends at the camera's position: nothing in its view
+    out.append(_box((cx - 0.0125 * d[0], cy, cz - 0.0125 * d[2]), (0.0095, 0.0095, 0.0095), rgba="0.16 0.16 0.17 1",
                     euler=(0, -t, 0)))
-    d = (math.cos(t), 0.0, math.sin(t))
-    p0 = (cx + 0.001 * d[0], cy, cz + 0.001 * d[2])
-    out.append(_cyl((*p0, cx + 0.011 * d[0], cy, cz + 0.011 * d[2]), 0.0068, rgba="0.05 0.05 0.06 1"))
-    out.append(_cyl((cx + 0.011 * d[0], cy, cz + 0.011 * d[2], cx + 0.0125 * d[0], cy, cz + 0.0125 * d[2]), 0.005,
+    out.append(_cyl((cx - 0.004 * d[0], cy, cz - 0.004 * d[2], cx - 0.0015 * d[0], cy, cz - 0.0015 * d[2]), 0.0068,
+                    rgba="0.05 0.05 0.06 1"))
+    out.append(_cyl((cx - 0.0015 * d[0], cy, cz - 0.0015 * d[2], cx - 0.0005 * d[0], cy, cz - 0.0005 * d[2]), 0.005,
                     rgba="0.15 0.25 0.45 1"))
     out.append(_box((-0.006, 0, 0.0445), (0.037, 0.0175, 0.0175), rgba="0.07 0.07 0.08 1"))   # 4S 1800 mAh pack
     out.append(_box((-0.006, 0, 0.0445), (0.009, 0.0178, 0.0178), rgba="0.85 0.66 0.12 1"))
@@ -178,4 +178,17 @@ def drone_parts(motor_xy, prop_radius, cam_pos, uptilt_deg):
     out.append(_cyl((-0.078, 0, 0.072, -0.081, 0, 0.077), 0.009, rgba="0.80 0.10 0.10 1", kind="capsule"))
     for s in (-1, 1):                              # receiver antennas in a V
         out.append(_cyl((-0.045, 0.01 * s, 0.026, -0.07, 0.045 * s, 0.05), 0.0012, rgba="0.9 0.9 0.92 1"))
+    return out
+
+
+def seat_leds(motor_xy, material):
+    """LED lighting in a seat's colour (shared formats: how pilots see and tell the drones apart in their FPV
+    images): lit arms (as racing drones' LED arm strips), a tail light bar and the top plate's edge."""
+    out = []
+    for x, y in motor_xy:
+        L = math.hypot(x, y)
+        out.append(_box((x / 2, y / 2, -0.004), (L / 2 - 0.012, 0.011, 0.006), mat=material,
+                        euler=(0, 0, math.atan2(y, x))))
+    out.append(_box((-0.062, 0, 0.018), (0.004, 0.055, 0.014), mat=material))
+    out.append(_box((-0.002, 0, 0.0285), (0.044, 0.023, 0.001), mat=material))
     return out
