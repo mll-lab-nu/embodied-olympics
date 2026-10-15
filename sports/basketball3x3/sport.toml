@@ -263,7 +263,10 @@ reference = "reference"
 reference_class = "builtin_players:Reference"
 check = []
 
-[fairness]                            # not run for this PR (the user's decision: the 3x3 game's fairness was measured on the v2 sport)
+# screening step 4 (docs/screening/basketball3x3.md section 6): seat A within 5 pp (low-6 52.8 %, low-7 50.7 %); the first
+# team wins 55.8 % (low-6, 800 games) and 59.8 % (low-7, 400 games), a deviation the owner accepted (2026-10-14 and
+# 2026-10-15): matches are played in pairs with both first orders
+[fairness]
 policy = "reference"
 matches_per_order = 20
 max_advantage_pp = 5
@@ -289,11 +292,13 @@ every = 5
 camera = { name = "broadcast", pos = [6.2, -4.2, 3.4], lookat = [1.2, 0.0, 0.8], fovy_deg = 45, width = 640, height = 360 }
 
 [capabilities]
-a1 = 2                                # the ball, the ring and the other robots only from the head camera
+# a1, b1 and b3 lowered from 2 to 1 by the owner (2026-10-15): screening step 4 (low-6 and low-7) found that the
+# reference's play does not depend on them (docs/screening/basketball3x3.md section 6); a match still involves them.
+a1 = 1                                # the ball, the ring and the other robots only from the head camera
 a2 = 2                                # ballistics with drag to the ring, bounces, the release's physics
 a3 = 2                                # the robot's own skills: throwing, catching, dribbling, walking with joint control
 a4 = 1                                # real time (x10): the world does not wait
-b1 = 2                                # clearing, shot clock, travelling, out of bounds, pushing
+b1 = 1                                # clearing, shot clock, travelling, out of bounds, pushing
 b2 = 2                                # shot selection, defence, spacing
-b3 = 2                                # three robots, three players: passes, roles, the team channel
+b3 = 1                                # three robots, three players: passes, roles, the team channel
 physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "contact"]
