@@ -132,7 +132,7 @@ name = "sim_field"
 kind = "library"
 file = "/opt/ro/sim/field.py"
 source = "field.py"
-sha256 = "0b09affde44bb7387d8d40323e96bc79d440b126a5c4f71ee1ce93387e958adb"
+sha256 = "c296b0a8cb9ac43fd5c3dbf91225c657afc7f433bb1f8c9f375881b05057e7d2"
 version = "1.0.0"
 api = ["the field's geometry: the plate, the zone, the bases, the fence, where the batter and the pitcher are placed (BATTER_SPOT, MOUND)"]
 
@@ -141,7 +141,7 @@ name = "sim_fielding"
 kind = "library"
 file = "/opt/ro/sim/fielding.py"
 source = "fielding.py"
-sha256 = "69d2908533af53e466b765cdc6ee27183fc0acfb94cea6d3f826bd9c0665f083"
+sha256 = "b8e6003fa34a42b3d835183baf2b19981ef33518ac25db7940e5b3f40d224a88"
 version = "1.0.0"
 api = ["the platform's reach (the low level's `reach`: the glove's pocket to a point by IK, closed on the pelvis; low: the scoop's facing), the crouch and the stand"]
 
@@ -186,7 +186,7 @@ name = "bodies_package"
 kind = "library"
 file = "/opt/robot/bodies/__init__.py"
 source = "../../bodies/__init__.py"
-sha256 = "a24797c9c2809224f28c08da239e340fbafe2222cdbcf90927c20e3faf0ad59d"
+sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
 version = "g1-4"
 api = ["load_body('unitree_g1'), assemble(...): the robot library"]
 
@@ -240,7 +240,7 @@ name = "bodies_hands"
 kind = "data"
 file = "/opt/robot/bodies/hands"
 source = "../../bodies/hands"
-sha256 = "4e95f90d687ed68f31c0c4a325a6aab4207461462f0ee78b6186fb83301da8ba"
+sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
 api = ["the library's wrist attachments (none mounted here: the G1's rubber hands hold the sport's stick)"]
 
 [[tools]]
@@ -257,7 +257,7 @@ name = "arbiter"
 kind = "controller"
 file = "/opt/robot/bodies/control/arbiter.py"
 source = "../../bodies/control/arbiter.py"
-sha256 = "3563dde3e752341f6352411c2a081e88aa3821c643aaf12aadb2320543ffa932"
+sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
 version = "g1-4"
 api = ["Arbiter(rig): joint groups (legs, waist, arms), walk (the rig's walking policy: AGILE with walker='agile'), plan, release, the handover, the plan checks: the match's joint interface itself"]
 
@@ -275,7 +275,7 @@ name = "g1_body"
 kind = "library"
 file = "/opt/robot/bodies/unitree_g1/body.py"
 source = "../../bodies/unitree_g1/body.py"
-sha256 = "18a39ff76f2feb2a039043ba9849826f8c047fa23d6bc93a0ef9b7e376f2d7ba"
+sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
 version = "g1-4"
 api = ["G1Body: mount, rig (walker='agile'), robot_only_xml; G1Rig: place, the legs' policy"]
 
@@ -284,7 +284,7 @@ name = "g1_declaration"
 kind = "data"
 file = "/opt/robot/bodies/unitree_g1/body.toml"
 source = "../../bodies/unitree_g1/body.toml"
-sha256 = "94f7388db7c75c33b0a1cc05f14f3ae7030d32002d629d3be2dbaa072238b265"
+sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
 api = ["the G1's limits, motors, controllers, walking policies ([walk], [walk.falcon], [walk.agile]), the plan rules ([lowlevel]) and their sources"]
 
 [[tools]]
@@ -292,7 +292,7 @@ name = "falcon_policy"
 kind = "policy"
 file = "/opt/robot/bodies/unitree_g1/falcon.py"
 source = "../../bodies/unitree_g1/falcon.py"
-sha256 = "f6273c67ba9325915aeb38bc4f89201de9b06ec5c724571417d0ef68cf234893"
+sha256 = "54766d6d95c115b6123b57ff2e47c400b500d83c7e4f6a3e3e5c87313ac5a392"
 version = "g1-4"
 api = ["Falcon(decl): FALCON's released G1 walking and balance policy in numpy (step every 20 ms: the 15 leg + waist targets; wrist_torque); the walker of this sport's FALCON version; agile.py uses its mlp"]
 

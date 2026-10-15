@@ -79,6 +79,7 @@ class Team:
             self.held = None                           # the holder last seen
             self.to_bag = False                        # the coverer on the bag (a teammate about to field it)
             self.moved = {}                            # role -> the control step of its last move sent
+            self.racing = False                        # the holder walks the ball to the bag (it is there first)
         if self.side == m.batting():
             self.bat()
         else:
@@ -87,9 +88,12 @@ class Team:
                 self.field()
 
     def send(self, cmd):
-        """A skill's act through the high level's lowering, once per distinct act and role in this pitch."""
+        """A skill's act through the high level's lowering, once per distinct act and role in this pitch (a glove
+        re-aimed only when its point moved GLOVE_TOL: re-aimed every plan, it jerked its robot over)."""
         key = cmd.get("entity", cmd["type"])
-        if self.sent.get(key) == cmd:
+        old = self.sent.get(key)
+        if old == cmd or cmd["type"] == "glove" == (old or {}).get("type") and \
+                math.dist((old["x"], old["y"], old["z"]), (cmd["x"], cmd["y"], cmd["z"])) < GLOVE_TOL:
             return
         low, _ = skills.lower(self.m, self.side, cmd)
         if low["type"] != "noop":
@@ -187,13 +191,14 @@ class Team:
             reach = self.scoop_reach(chaser)                 # the ball comes by within its reach: the head down on
             low_track = [(t, x, y) for t, x, y, z, _ in track if z <= geo["radius"] + 0.03]   # its way, kept there
             near = min(low_track, key=lambda q: math.dist(q[1:], reach), default=None)
-            moving = math.hypot(*W.team.vel(R_OF[chaser])) > STILL_MPS or \
-                abs(W.team.turn_rate(R_OF[chaser])) > TURN_STILL       # (a turn going on turns its scoop away)
+            speed = math.hypot(*W.team.vel(R_OF[chaser]))
+            moving = speed > STILL_MPS or abs(W.team.turn_rate(R_OF[chaser])) > TURN_STILL   # (a turn going on turns
+                                                                                           # its scoop away)
             crouched = fielding.crouched(float(W.data.qpos[W.team.rigs[R_OF[chaser]].fqadr + 2]))
             in_time = near is not None and (near[0] >= (fielding.SCOOP_S if crouched else geo["scoop_s"]) or
                                             math.dist(low_track[-1][1:], reach) <= IN_REACH)   # or it stops there
             if near is not None and math.dist(near[1:], reach) <= IN_REACH and (chaser in self.down or in_time) and (
-                    chaser in self.down or not moving or np.linalg.norm(W.ball_vel()) > SLOW_BALL):
+                    chaser in self.down or not moving or np.linalg.norm(W.ball_vel()) > SLOW_BALL and speed < SCOOP_V):
                 _, xc, yc = near
                 if chaser not in self.down:
                     self.move(chaser, pos[chaser], W.team.heading(R_OF[chaser]))      # stop where it is
@@ -241,7 +246,7 @@ class Team:
                 self.act_for(chaser, {"type": "stand", "entity": chaser}, STAND_BUSY)   # up before it walks
                 return
             far = math.dist(pos[chaser], (sx, sy)) > NEAR_SPOT     # a far spot moves with the ball: fewer restarts
-            self.move(chaser, (sx, sy), face, CHASE_TOL if far else FINE_TOL if low else MOVE_TOL)
+            self.move(chaser, (sx, sy), face, CHASE_TOL if far else FINE_TOL if low else MOVE_TOL, hold_face=True)
             if not low and t <= 0.4:
                 self.to_bag = True
                 self.send(glove(chaser, (x, y, z), -W.ball_vel()))
@@ -263,6 +268,13 @@ class Team:
             self.move(role, pos[role], None)                 # safe at first: stand, the ball held up
             return
         self.thrown = False                                  # caught (or the throw never left): no throw on its way
+        if self.racing or math.dist(pos[role], bag) + RACE_M < math.dist(W.team.pos(R.BATTER), bag):
+            self.racing = True                               # there before the batter-runner: it walks the ball over
+            if self.cover not in (None, role):
+                self.move(self.cover, tactics.cover_wait(geo), WAIT_FACE)        # off the bag
+            if math.dist(pos[role], bag) > ARRIVE:
+                self.move(role, bag, None)
+            return
         if self.cover is None or self.cover in fallen or self.cover == role and math.dist(pos[role], bag) >= RUN_BAG:
             self.cover = min((r for r in FIELD_ROLES if r != role and r not in fallen),
                              key=lambda r: math.dist(pos[r], bag), default=role)    # none up: it runs it over
@@ -276,15 +288,18 @@ class Team:
         d = math.dist(to, pos[role])
         throw = self.throw_for(pos[role], to, W.team.heading(i), speed)   # across its body as it faces, if it can
         if throw is None and abs((heading - W.team.heading(i) + math.pi) % (2 * math.pi) - math.pi) > FACE_TOL:
-            self.move(role, pos[role], heading, (TURN_POS_TOL, FACE_TOL / 2))   # turned towards the bag in place
+            self.move(role, pos[role], heading, (TURN_POS_TOL, FACE_TOL / 2), hold_face=True)   # turned towards the
+                                                                                                # bag in place
             return
         if throw is None:
             self.move(role, bag, None)                       # no throw there it can make: run the ball over
             return
-        if math.hypot(*W.team.vel(i)) > STILL_MPS or abs(W.team.turn_rate(i)) > TURN_STILL or \
+        if math.hypot(*W.team.vel(i)) > THROW_STILL[0] or abs(W.team.turn_rate(i)) > THROW_STILL[1] or \
                 (m.k - self.moved.get(role, -10 ** 9)) * DT < SETTLE_S:
-            return                                           # still (its turn done) for the throw as calibrated;
-                                                             # the coverer still coming meets it on the bag
+            return                                           # about still (its turn done) for the throw
+        if math.dist(pos[self.cover], bag) > ARRIVE or math.hypot(*W.team.vel(R_OF[self.cover])) > STILL_MPS:
+            return                                           # the coverer set on the bag first (gloving a throw
+                                                             # as it walked, it fell)
         sp, el, az = throw
         self.act_for(role, {"type": "throw", "entity": role, "speed": sp, "elevation": el, "azimuth": az}, THROW_S)
         self.send(glove(self.cover, (*to, CATCH_Z), (pos[role][0] - to[0], pos[role][1] - to[1], OPEN_UP * d)))
@@ -337,16 +352,18 @@ class Team:
         self.busy[role] = self.m.k + round(seconds / DT)
         self.moves.pop(role, None)
 
-    def move(self, role, xy, face, tol=None):
+    def move(self, role, xy, face, tol=None, hold_face=False):
         """A move, sent again only if its point or facing changed by tol (m, rad; MOVE_TOL: each move restarts the
-        walk)."""
+        walk); hold_face: facing `face` all the way (a chaser comes in facing the ball, turning as it walks: no turn on
+        the spot, which the walk's last metre, kept on its heading, otherwise leaves for there)."""
         last, tol = self.moves.get(role), tol or MOVE_TOL
         if last is not None and math.dist(last[0], xy) < tol[0] and (
                 face is None and last[1] is None or face is not None and last[1] is not None and
                 abs((face - last[1] + math.pi) % (2 * math.pi) - math.pi) < tol[1]):
             return
         self.moves[role], self.moved[role] = (tuple(xy), face), self.m.k
-        self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face, "speed": 0.8})
+        self.send({"type": "move", "entity": role, "x": float(xy[0]), "y": float(xy[1]), "face": face, "speed": 0.8,
+                   "hold_face": hold_face and face is not None})
 
 
 def glove(role, xyz, face) -> dict:
@@ -408,21 +425,28 @@ FINE_TOL = (0.05, 0.1)                          # m, rad: a chaser near its spot
                                                 # into the scoop's reach) moves again for this much
 CHASE_TOL, NEAR_SPOT = (0.5, 0.6), 1.0          # m, rad; m: a chaser farther than NEAR_SPOT from its spot moves again
                                                 # only for a change this large (each move restarts the walk)
-STAND_BUSY = fielding.STAND_S + 0.1             # s: a stand and its legs' release (a walk sent with it is refused)
+STAND_BUSY = fielding.STAND_S + fielding.STAND_HOLD_S + 0.1   # s: a stand and its legs' release (a walk sent with it
+                                                               # is refused)
 TURN_POS_TOL = 0.5                              # m: a holder turning in place is not walked back for its drift
 SETTLE_S = 0.8                                  # s: a holder throws no sooner after a move sent it (the walking
                                                 # policy's lag: a turn starting during the throw turned it 2 m off)
-FACE_TOL, TURN_STILL = 0.1, 0.1                 # rad, rad/s: facing its throw's heading within this and turning
-                                                # slower (and still: STILL_MPS), the holder throws
+FACE_TOL, TURN_STILL = 0.1, 0.1                 # rad: the holder faces its throw's heading within this; rad/s: a
+                                                # chaser turning slower (and still: STILL_MPS) scoops
+THROW_STILL = (0.2, 0.3)                        # m/s, rad/s: a holder this slow and turning throws (a standing G1
+                                                # sways at 0.1-0.3 rad/s: a stricter gate held the throw for seconds)
 CATCH_OUT, CATCH_Z = 0.5, 1.0                   # m: the coverer's glove held out towards the thrower, its height
 OPEN_UP = 0.2                                   # the coverer's glove open towards the thrower and this much up per m
+RACE_M = 0.8                                    # m: a holder this much nearer first base than the batter-runner
+                                                # walks the ball there (no throw: as fast, and surer)
 RUN_BAG = 2.5                                   # m: a holder this near first base runs the ball to it
-THROW_SPEEDS = (5.0, 6.0, 7.0, 8.0, 9.0, 10.0)   # m/s: a throw to first base, the slowest the throw makes (D9: the
-                                                  # faster, the more scatter)
+THROW_SPEEDS = (5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 10.5)   # m/s: a throw to first base, the slowest the throw makes (D9:
+                                                        # the faster, the more scatter; 10.5: the table's fastest)
 RELEASE_Z = fielding.RELEASE_AT[2]              # m: a throw's release height, a first guess (throw_for)
-THROW_EL = 35.0                                 # deg: a throw's speed the slowest that rises at most this (a
-                                                # fielder's table: 16-35 deg up at 10 m/s and faster)
+THROW_EL = 40.0                                 # deg: a throw's speed the slowest that rises at most this (the
+                                                # fielder's table reaches 40 deg up at 10.5 m/s: about 10 m, a base)
 THROW_S = fielding.THROW_PREP_S + 0.2           # s: from the throw's send to past its release
+SCOOP_V = 0.3                                   # m/s: a chaser slower than this may crouch for a ball on its way
+GLOVE_TOL = 0.05                                # m: a glove re-aimed only when its point moved this much
 SLOW_BALL = 0.3                                 # m/s: a ball this slow is scooped by a chaser standing still only
 LOW_Z = 0.6                                     # m: a fielder's pelvis this low (in or into a crouch) stands up before
                                                 # it walks (the walking policy from lower falls; the ready stance 0.67)

@@ -337,10 +337,10 @@ def scoop_share(n: int = 24) -> tuple[float, list]:
 
 
 def throw_share(n: int = 24) -> tuple[float, list]:
-    """A fielder 3-8 m from first base in fair territory (a direct throw's reach) with the ball in its glove, turned
-    for the throw (tactics.throw_heading), throws to the coverer on the bag (fielder1, its glove waiting on the
-    throw's way at chest height, then meeting the throw on its way as the scripted team's does: scripted.meet) at the
-    slowest speed rising at most scripted.THROW_EL: the share the coverer holds."""
+    """A fielder 0.375-1 base length (3.75-10 m) from first base in fair territory (a direct throw's reach) with the
+    ball in its glove, turned for the throw (tactics.throw_heading), throws to the coverer on the bag (fielder1, its
+    glove waiting on the throw's way at chest height, then meeting the throw on its way as the scripted team's does:
+    scripted.meet) at the slowest speed rising at most scripted.THROW_EL: the share the coverer holds."""
     import fielding
     import scripted
     import tactics
@@ -351,8 +351,8 @@ def throw_share(n: int = 24) -> tuple[float, list]:
         bag, _ = tactics.first_base_spots(geo)
         bag = np.asarray(bag, float)
         g = np.random.default_rng(2000 + j)
-        while True:                                  # a point in fair territory 3-8 m from the bag, inside the bases
-            d, a = g.uniform(3.0, 8.0), g.uniform(0.0, 2 * math.pi)
+        while True:                                  # that far from the bag, fair, inside the bases
+            d, a = g.uniform(0.375, 1.0) * F.BASE, g.uniform(0.0, 2 * math.pi)
             frm = bag + d * np.array([math.cos(a), math.sin(a)])
             if frm[0] > abs(frm[1]) + 1.0 and math.hypot(*frm) < F.BASE * 1.6:
                 break

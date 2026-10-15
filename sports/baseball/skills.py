@@ -92,6 +92,7 @@ def lower(match, side, cmd, prepared=None) -> tuple[dict, dict]:
         start = {} if end is None else {"k0": end[0], "now": end[1]}
         q0 = np.asarray(start.get("now", now), float)
         goal = {"goal": [cmd["x"], cmd["y"], cmd["speed"]], "face": cmd.get("face"), "wait": False,
+                "hold_face": bool(cmd.get("hold_face")) and cmd.get("face") is not None,
                 "rows": fielding.ease(q0, ready, MOVE_EASE_S), **start}
         low = {**team.lower(i, goal), "entity": ent}
         if i == R.BATTER and W.bat_held() and match.stage == "play":     # the swing finished, the bat dropped

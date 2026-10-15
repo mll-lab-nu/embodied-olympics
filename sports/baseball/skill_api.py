@@ -32,10 +32,13 @@ RELEASE = {"speed": num(*SPEED, "m/s", "the ball's speed at the release"),
 
 MOVE = SkillContract(
     name="move",
-    call="move(entity, x, y, face=None, speed=0.8)",
+    call="move(entity, x, y, face=None, speed=0.8, hold_face=False)",
     args={**XY, "face": {**num(-3.141592653589793, 3.141592653589793, "rad", "the heading to turn to there"),
                          "default": None},
-          "speed": {**num(0.2, 0.8, "m/s", "at most"), "default": 0.8}},
+          "speed": {**num(0.2, 0.8, "m/s", "at most"), "default": 0.8},
+          "hold_face": {"type": "bool", "default": False,
+                        "doc": "with face: facing it all the way (stepping sideways or back), not turning to it "
+                               "there"}},
     returns="a walk_plan: goal [x, y, speed] (the platform's navigation around the other robots) and the upper body "
     "eased to the ready pose, once a swing, pitch or throw under way has run",
     measured=HIGH_ONLY,
@@ -64,7 +67,8 @@ SCOOP = SkillContract(
 CROUCH = SkillContract(name="crouch", call="crouch(entity)", args={},
                        returns="a plan of every group: down to the crouch in 1.0 s", measured=HIGH_ONLY)
 STAND = SkillContract(name="stand", call="stand(entity)", args={},
-                      returns="a plan of every group back to the stance in 1.0 s, then the legs released",
+                      returns="a plan of every group back to the stance in 1.0 s, held there 0.3 s, then the legs "
+                      "released",
                       measured=HIGH_ONLY)
 ALIGN = SkillContract(
     name="align",

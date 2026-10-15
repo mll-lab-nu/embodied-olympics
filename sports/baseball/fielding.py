@@ -22,6 +22,8 @@ import robots as R
 DT = 0.01
 CROUCH_S, STAND_S = 1.0, 1.0                               # s: down and up (0.8 s falls; at 1.5 s each the
                                                            # throw to first came too late)
+STAND_HOLD_S = 0.3                                         # s: stood up, the legs held still this long before the
+                                                           # walking policy takes them (handed over rising, it fell)
 KNEE, ANKLE, LEAN = 2.4, -0.87, 0.4
 LEG = [-(KNEE + ANKLE) - LEAN, 0.0, 0.0, KNEE, ANKLE, 0.0]
 CROUCH_LEGS = LEG + LEG
@@ -112,9 +114,10 @@ def crouch(legs_now, upper_now, lo, hi) -> dict:
 
 def stand(legs_now, upper_now, lo, hi, stance, ready, k: int) -> list[dict]:
     """Back up from a crouch: the legs to the walking policy's stance and the upper body to the ready pose over
-    STAND_S, then the legs released to the walking policy (at control step k + the rows)."""
+    STAND_S, held there STAND_HOLD_S, then the legs released to the walking policy (at control step k + the rows)."""
     q0 = _from(legs_now, upper_now, lo, hi)
     Q = ease(q0, np.r_[stance, ready], STAND_S)
+    Q = np.vstack([Q, np.repeat(Q[-1:], int(round(STAND_HOLD_S / DT)), axis=0)])
     return [{"type": "plan", "groups": ["legs", "waist", "arms"], "q": np.clip(Q, lo, hi).tolist(), "kp": KP, "kd": KD},
             {"type": "release", "group": "legs", "k0": k + len(Q)}]
 

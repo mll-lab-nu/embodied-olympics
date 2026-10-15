@@ -34,7 +34,7 @@ ZONE_X = 0.2155                         # the strike zone's plane (the plate's m
 ZONE_Y = 0.216 + R_BALL                 # |y| within it
 ZONE_Z = (0.356 - R_BALL, 0.706 + R_BALL)
 RUBBER_X = 4.0                          # the pitcher's plate's front edge
-FIRST = np.array([5.657, -5.387])
+FIRST = np.array([7.071, -6.802])
 LINE, FAIR = np.array([1.0, -1.0]) / math.sqrt(2), np.array([1.0, 1.0]) / math.sqrt(2)   # along the first-base line
 FIELDERS = ("pitcher", "fielder1", "fielder2", "fielder3")
 

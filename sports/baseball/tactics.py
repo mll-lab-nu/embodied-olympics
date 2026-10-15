@@ -17,6 +17,7 @@ import math
 import numpy as np
 
 G = 9.81
+WALK_IN = 1.0                                   # m: a fielder farther from the ball walks in facing the way it goes
 
 
 def base_xy(geo, b: int):
@@ -107,17 +108,25 @@ def cover_wait(geo) -> tuple:
 
 
 def spot_for(geo, fielder_xy, ball, low: bool, face: float | None = None) -> tuple[float, float, float]:
-    """Where the fielder stands to meet the ball at `ball` (x, y), facing `face` (default: from where it is): in the
-    air, the pocket a reach in front of it; on the ground (low), the ball at the middle of the scoop's reach
+    """Where the fielder stands to meet the ball at `ball` (x, y), facing `face` (default: the way it walks there from
+    where it is, so that it comes facing it, without a turn on the spot; facing the ball when it is about there): in
+    the air, the pocket a reach in front of it; on the ground (low), the ball at the middle of the scoop's reach
     (scoop_reach: forward, left of the pelvis)."""
     dx, dy = ball[0] - fielder_xy[0], ball[1] - fielder_xy[1]
+    fwd, left = geo["scoop_reach"] if low else (geo["reach"], 0.0)
+
+    def spot(h):
+        return ball[0] - (fwd * math.cos(h) - left * math.sin(h)), ball[1] - (fwd * math.sin(h) + left * math.cos(h))
+
     if face is None:
         if math.hypot(dx, dy) < 1e-6:
             return fielder_xy[0], fielder_xy[1], 0.0
         face = math.atan2(dy, dx)
-    fwd, left = geo["scoop_reach"] if low else (geo["reach"], 0.0)
-    c, s = math.cos(face), math.sin(face)
-    return ball[0] - (fwd * c - left * s), ball[1] - (fwd * s + left * c), face
+        if math.hypot(dx, dy) > WALK_IN:
+            for _ in range(5):                  # fixed point: the spot's own way from the fielder
+                sx, sy = spot(face)
+                face = math.atan2(sy - fielder_xy[1], sx - fielder_xy[0])
+    return (*spot(face), face)
 
 
 def throw_heading(geo, frm, to, speed: float) -> float:

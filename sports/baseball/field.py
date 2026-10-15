@@ -9,8 +9,8 @@ from __future__ import annotations
 
 import math
 
-SCALE = 0.2917                                  # the diamond's scale: 8.0 m / 27.43 m (OBR 2.01: 90 ft)
-BASE = 8.0                                      # m: home to first, first to second, ... (the bases' back corners;
+SCALE = 0.3646                                  # the diamond's scale: 10.0 m / 27.43 m (OBR 2.01: 90 ft)
+BASE = 10.0                                     # m: home to first, first to second, ... (the bases' back corners;
                                                 # chosen for the fielders' time to the ball and to first base, D1)
 PITCH = 4.0                                     # m: the pitcher's plate's front edge to the plate's apex (D1: set by the
                                                 # batter's reaction time, not the scale: OBR 2.01 60.5 ft x SCALE = 5.4)
@@ -18,7 +18,7 @@ RUBBER = (0.61, 0.15)                           # m: the pitcher's plate, wide x
 PLATE_W = 0.432                                 # m: home plate's front edge (OBR 2.02: 17 in)
 PLATE_FRONT = 0.431                             # m: the apex to the front edge (8.5 in + the 12 in sides' run)
 BAG = 0.381                                     # m: a base's side (OBR 2.03: 15 in)
-FENCE = 16.5                                    # m: the outfield fence's radius from the apex (scaled with the
+FENCE = 20.6                                    # m: the outfield fence's radius from the apex (scaled with the
                                                 # bases, D1)
 FENCE_H = 1.0                                   # m: its height
 BACKSTOP = -1.6                                 # m: the backstop net's x (it stands in for the catcher, D2)
@@ -96,10 +96,13 @@ def station_problem(x: float, y: float) -> str | None:
 
 
 def default_stations() -> list[tuple[float, float]]:
-    """The fielders' default stations (fielder1-3): beside the first-second and second-third base paths a third of
-    the way from first and third, and behind second base, each a metre clear of the paths."""
+    """The fielders' default stations (fielder1-3): fielder1 a first baseman, beside the first-second base path 0.15
+    of the way from first (it covers the bag at once); fielder3 beside the second-third path a third of the way from
+    third; fielder2 behind second base; each a metre clear of the paths."""
     (x1, y1), (x2, y2) = base_xy(1), base_xy(2)
     out = 1.0 / math.sqrt(2)                    # the outward normal of the first-second path: (1, -1) / sqrt 2
-    f = 0.35
-    right = (x1 + f * (x2 - x1) + out, y1 + f * (y2 - y1) - out)
-    return [right, (x2 + 1.5, 0.0), (right[0], -right[1])]
+
+    def beside(f):                              # beside the first-second path, f of the way from first
+        return x1 + f * (x2 - x1) + out, y1 + f * (y2 - y1) - out
+    first, short = beside(0.15), beside(0.35)
+    return [first, (x2 + 1.5, 0.0), (short[0], -short[1])]
