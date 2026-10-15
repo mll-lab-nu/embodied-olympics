@@ -228,6 +228,40 @@ def warmup_levels(errors):
         errors.append(f"warm-up: {sport}: the plan of the official levels changed when level {full[0]} became a warm-up")
 
 
+def preview_formats(errors):
+    """A format declared preview ([formats.<f>] preview = true, core 0.2.21) is never scheduled, frozen or not, and
+    needs no official seed: a sport whose every format is a preview (fencing, D12) plans nothing; one preview format
+    leaves the sport's other formats' plan as it was. Played on a published sport made to declare its formats preview."""
+    import copy
+    sport = next((s for s in plan.sports() if plan.task(s, "single") and plan.task(s, "duel") and not plan.hidden(s)),
+                 None)
+    if sport is None:
+        return
+    real = plan.decl(sport)
+    before = run_round.matches(1, sport, None, run_round.PLAYERS[:2])
+    old = plan.decl
+    for which in ("duel", "all"):
+        d = copy.deepcopy(real)
+        for t in plan.tasks(sport):
+            if which == "all" or t["kind"] == which:
+                d["formats"][t["format"]]["preview"] = True
+        d["official"] = dict(d.get("official") or {}, seeds=[]) if which == "all" else d.get("official")
+        plan.decl = lambda s: d if s == sport else old(s)
+        try:
+            after = run_round.matches(1, sport, None, run_round.PLAYERS[:2])
+            flags = [plan.preview(t) for t in plan.tasks(sport)]
+        except Exception as e:                  # an all-preview sport must not look for official seeds
+            errors.append(f"preview: {sport} with {which} formats preview: {type(e).__name__}: {e}")
+            continue
+        finally:
+            plan.decl = old
+        want = [] if which == "all" else [m for m in before if m["kind"] != "duel"]
+        if after != want:
+            errors.append(f"preview: {sport} with {which} formats preview plans {len(after)} matches, want {len(want)}")
+        if which == "all" and not all(flags):
+            errors.append(f"preview: {sport} with every format preview: plan.preview {flags}")
+
+
 def main():
     errors, rows = [], []
     empty = tempfile.mkdtemp(prefix="ro-seeds-none-")
@@ -246,7 +280,7 @@ def main():
             ms = run_round.matches(r, sport, None, players, players[:len(plan.task(sport, "race")["seats"])]
                                    if plan.task(sport, "race") else None)
             mon = monitor.planned(sport, r)
-            if not ms or not mon:
+            if (not ms or not mon) and not all(plan.preview(t) for t in plan.tasks(sport)):
                 errors.append(f"{sport} round {r}: empty plan (run_round {len(ms)}, monitor {len(mon)})")
             if any(x not in ms for x in mon):
                 errors.append(f"{sport} round {r}: monitor plans a match run_round does not")
@@ -266,6 +300,7 @@ def main():
             with_private_set(sport, before, errors)
             frozen_only_hidden(sport, errors)
     warmup_levels(errors)
+    preview_formats(errors)
     # built-in players need no account lane
     oracle = run_round.matches(1, "darts", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
