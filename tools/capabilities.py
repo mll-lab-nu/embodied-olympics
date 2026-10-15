@@ -12,6 +12,9 @@ and the sport x capability matrix the site is generated from.
     ...
     b3 = 0
     physics = ["spin_bounce"]     # the physics types tested, from PHYSICS (the doc's Chinese names: PHYSICS_ZH)
+A sport whose every format is a preview ([formats.<f>] preview = true, core 0.2.21: never official, not counted in the
+main board's capability statistics; fencing D12) may test no physical-world capability as primary: the rule "one of
+a1-a3 is 2" only warns for it (warnings()); every other rule still fails.
 C1 (real-time programming) and C2 (learning during the match) apply to every sport and are not declared. The modes
 are not repeated here: they come from [modes] (action levels x plays). Evaluation settings (modes, slowdown) cross
 the abilities and never introduce new ones.
@@ -49,7 +52,29 @@ PHYSICS_ZH = {"弹道": "ballistics", "风": "wind", "抛物线": "ballistics", 
               "远距离深度": None, "遮挡": None, "距离": None}
 
 
+PRIMARY = "a sport tests physical-world understanding: at least one of a1-a3 must be 2"
+
+
+def all_preview(decl: dict) -> bool:
+    """Every format of the sport is a preview ([formats.<f>] preview = true): playable, never official."""
+    fm = decl.get("formats") or {}
+    return bool(fm) and all((f or {}).get("preview") for f in fm.values())
+
+
 def problems(decl: dict) -> list[str]:
+    """The failures of a sport's [capabilities] (an all-preview sport's missing primary a1-a3 is a warning instead)."""
+    out = _findings(decl)
+    return [p for p in out if not (p == PRIMARY and all_preview(decl))]
+
+
+def warnings(decl: dict) -> list[str]:
+    """What only warns: an all-preview sport with no primary a1-a3 (it stays out of the main board's statistics)."""
+    if all_preview(decl) and PRIMARY in _findings(decl):
+        return [PRIMARY + " (every format is a preview: only a warning; required before any format becomes official)"]
+    return []
+
+
+def _findings(decl: dict) -> list[str]:
     c = decl.get("capabilities")
     realtime = (decl.get("sport") or {}).get("protocol") == "realtime"
     if not isinstance(c, dict):
@@ -68,7 +93,7 @@ def problems(decl: dict) -> list[str]:
         if bad:
             out.append(f"physics {bad} not in the vocabulary {list(PHYSICS)}")
     if not any(c.get(k) == 2 for k in ("a1", "a2", "a3")):
-        out.append("a sport tests physical-world understanding: at least one of a1-a3 must be 2")
+        out.append(PRIMARY)
     return out
 
 
@@ -83,7 +108,7 @@ def matrix() -> dict:
                      "modes": {"action_levels": md.get("action_levels", []), "plays": md.get("plays", [])},
                      "capabilities": {k: c.get(k) for k in CAPABILITIES}, "vector": [c.get(k) for k in CAPABILITIES],
                      "physics": c.get("physics", []),
-                     "problems": problems(d)})
+                     "preview": all_preview(d), "problems": problems(d), "warnings": warnings(d)})
     return {"capabilities": CAPABILITIES, "global": GLOBAL, "levels": LEVELS, "physics": list(PHYSICS), "physics_names_zh": PHYSICS_NAMES_ZH,
             "physics_zh": PHYSICS_ZH,
             "sports": rows}
@@ -93,6 +118,8 @@ def main(argv):
     if argv[:1] == ["check"]:
         bad = 0
         for r in matrix()["sports"]:
+            for p in r["warnings"]:
+                print(f"WARN [capabilities] {r['sport']}: {p}")
             for p in r["problems"]:
                 bad = 1
                 print(f"FAIL [capabilities] {r['sport']}: {p}")

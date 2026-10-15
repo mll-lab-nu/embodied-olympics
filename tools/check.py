@@ -151,6 +151,8 @@ def contract(sport: str, R: Report):
     cap = capabilities.problems(d)
     R.add(S, "[capabilities] a1..b3 in {2,1,0}, physics from the vocabulary", not cap,
           "; ".join(cap) or {k: d["capabilities"].get(k) for k in [*capabilities.CAPABILITIES, "physics"]})
+    for w in capabilities.warnings(d):                     # an all-preview sport (fencing D12): not counted, so a WARN
+        R.add(S, "[capabilities] one of a1-a3 primary", True, "PREVIEW sport, not official (WARN): " + w, warn=True)
     wl = (d.get("observation") or {}).get("fields")
     R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
           f"{len(wl or [])} fields")

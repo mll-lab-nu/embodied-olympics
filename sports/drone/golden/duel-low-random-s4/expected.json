@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "e680ef88781ae045bb07701ba96e97ea9340b18e113901078f2d6f88fc4350d1",
+  "scores": {
+   "A": 0,
+   "B": 0
+  },
+  "winner": "A",
+  "k": 2483
+ },
+ "source": "core/local.py, players {'A': 'random', 'B': 'random'}, cfg {'sport': 'drone', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 4, 'first': 'A', 'action_level': 'low', 'sides': None}"
+}
