@@ -8,7 +8,8 @@ M1  every sport that declares [modes.high] / [modes.low] passes skilleval/declar
     boundary skills, the thresholds, hidden and public requests disjoint
 M2  a generated task's simulator directory carries skilleval/ and leaves out the hidden requests (tools/sportlib.py)
 M3  skilleval/ names no sport (it is shared, like the core) and its host-side modules (declare, toolkit, contract,
-    cases, host) import only the standard library and each other
+    cases, host, and sandbox / skillhost, which the skill containers run) import only the standard library and each
+    other
 
   python3 ci_checks/check-skilleval.py        exit 1 on a failure
 """
@@ -27,7 +28,8 @@ sys.path[:0] = [str(ROOT / "skilleval"), str(ROOT / "tools")]
 import declare  # noqa: E402
 import sportlib  # noqa: E402
 
-STDLIB_ONLY = ("declare", "toolkit", "contract", "cases", "host")
+STDLIB_ONLY = ("declare", "toolkit", "contract", "cases", "host", "sandbox", "skillhost")   # skillhost + sandbox +
+# host run in the seat's skill container (the skill in the loop) without the simulator or the core
 
 
 def main() -> int:

@@ -116,10 +116,26 @@ def test_seats_sides_entities_and_team_channel():
     assert post["say"]("A1", {"text": "press high"})[0] == 200
     assert post["say"]("A1", {"text": "again"})[0] == 429          # min_interval_s in game time
     time.sleep(0.05)
-    a2 = svc.routes(False)["status"]("A2", {})[1]
-    b1 = svc.routes(False)["status"]("B1", {})[1]
+    get = svc.routes(False)
+    a2 = get["status"]("A2", {})[1]
+    b1 = get["status"]("B1", {})[1]
     assert [m["text"] for m in a2["team_messages"]] == ["press high"] and a2["team_messages"][0]["from"] == "A1"
-    assert b1["team_messages"] == []                               # never shown to the other side
+    assert a2["team_messages"][0]["seq"] == 1 and a2["team_seq"] == 1
+    assert b1["team_messages"] == [] and b1["team_seq"] == 0       # never shown to the other side
+    # core 0.2.20: reading never consumes: a second client of the same seat (the agent's own status, a monitor)
+    # sees the same message; a read mark gives only newer ones; the sender never gets its own message back
+    again = get["status"]("A2", {})[1]
+    assert [m["text"] for m in again["team_messages"]] == ["press high"]
+    assert get["status"]("A2", {"team_since": 1})[1]["team_messages"] == []
+    assert get["status"]("A1", {})[1]["team_messages"] == [] and get["status"]("A1", {})[1]["team_seq"] == 1
+    assert post["team"]("A2", {"since": 0})[1]["messages"][0]["text"] == "press high"
+    assert post["team"]("B1", {})[1]["messages"] == []
+    for bad in (-1, 1.5, "x", [1], True):
+        try:
+            get["status"]("A2", {"team_since": bad})
+            raise AssertionError(f"read mark {bad!r} accepted")
+        except Refused:
+            pass
     th = [threading.Thread(target=play, args=(svc, post, s), daemon=True) for s in sides]
     for t in th:
         t.start()
@@ -169,6 +185,257 @@ def test_delayed_effect_is_logged_at_its_step():
     cmd = next(r for r in rows if r["ev"] == "cmd" and r["seat"] == "A")
     assert cmd["k"] == eff["effect_step"]
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    rc = fin["reaction"]                                  # core 0.2.23: the layer's delay is part of the report
+    assert rc["effect_delay_steps"] == 3 and rc["by_seat"]["A"]["acts"] == 1 and rc["replayed"] is True, rc
+    assert rc["by_seat"]["A"]["delay_steps"]["max"] == cmd["k"] - cmd["seen"] >= 3, (rc, cmd)
+
+
+def fixture_with_reaction_delay(D):
+    """A copy of the realtime fixture whose sport.toml declares [timing] reaction_delay_steps = D (core 0.2.18)."""
+    import shutil
+    d = Path(tempfile.mkdtemp(prefix="core-test-react-")) / "fixture"
+    shutil.copytree(Path(PLUGIN).parent, d, ignore=shutil.ignore_patterns("__pycache__"))
+    (d / "sport.toml").write_text((d / "sport.toml").read_text() + f"\n[timing]\nreaction_delay_steps = {D}\n")
+    return str(d / "plugin.py")
+
+
+def test_reaction_delay_rule():
+    """core 0.2.18: with a declared reaction delay D an act takes effect at max(the next boundary, s + D), s = the
+    step of the latest world state the seat was sent (an observation or any reply's `now`); the effect step is
+    logged and replayed (deterministic); the same D for every seat; /spec shows it."""
+    from core import spec as spec_mod
+    assert spec_mod.reaction_delay({}) == 0 and spec_mod.reaction_delay({"timing": {"reaction_delay_steps": 3}}) == 3
+    for bad in (-1, 2.0, True, "2"):
+        try:
+            spec_mod.reaction_delay({"timing": {"reaction_delay_steps": bad}})
+            raise AssertionError(f"accepted {bad!r}")
+        except ValueError:
+            pass
+    D, plugin = 4, fixture_with_reaction_delay(4)
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=5.0)   # 50 ms per step
+    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    assert svc.spec("A")[1]["timing"]["reaction_delay_steps"] == D
+    got = []
+
+    def act(seat, p):
+        if len(got) >= 6 or svc.phase != "running":
+            return
+        code, ob = p["observe"](seat, {})
+        if code != 200 or ob["now"]["phase"] != "running":
+            return
+        code, out = p["act"](seat, {"type": "move", "v": 0.1, "entity": "e0"})
+        if code != 200:
+            return
+        got.append(("observe", ob["now"]["step"], out["took_effect"]))
+        code, out2 = p["act"](seat, {"type": "move", "v": 0.2, "entity": "e0"})    # answers the act reply's `now`
+        if code == 200:
+            got.append(("act", out["now"]["step"], out2["took_effect"]))
+    fin = run_all(svc, post, ["A", "B"], A={"act": act})
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert len(got) >= 4, got
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    ks = [r["k"] for r in rows if r["ev"] == "cmd" and r["seat"] == "A"]
+    for kind, seen, eff in got:
+        assert eff["seen_step"] == seen and eff["reaction_delay_steps"] == D, (kind, seen, eff)
+        assert eff["step"] >= seen + D, (kind, seen, eff)      # never earlier than s + D
+        assert eff["step"] in ks, (eff, ks)                    # the logged (replayed) step is the effect step
+    exact = sum(eff["step"] == seen + D for _, seen, eff in got)
+    assert exact >= len(got) - 1, got                          # a fast program gets exactly D (50 ms per step)
+
+
+def test_reaction_delay_undeclared_unchanged():
+    """No declaration: D = 0 in /spec, an act takes effect at the next control-step boundary, its reply as before."""
+    svc, post = service(["A", "B"], fmt="duel")
+    assert svc.react == 0 and svc.spec("A")[1]["timing"]["reaction_delay_steps"] == 0
+    got = []
+
+    def act(seat, p):
+        if not got and svc.phase == "running":
+            code, ob = p["observe"](seat, {})
+            code, out = p["act"](seat, {"type": "move", "v": 0.3, "entity": "e0"})
+            if code == 200:
+                got.append((ob["now"]["step"], out["took_effect"]))
+    fin = run_all(svc, post, ["A", "B"], A={"act": act})
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    seen, eff = got[0]
+    assert "seen_step" not in eff and "reaction_delay_steps" not in eff and eff["step"] < seen + 4, got
+
+
+def test_reaction_delay_local_play_deterministic():
+    """core/local.py plays by the same rule: an act answers the observation at k and takes effect at k + D; two runs
+    give the same state digest, the episode replays to it in a fresh replay, and without the declaration the
+    commands are where they were before (at the observation step)."""
+    from core import local
+    from core.episode import read_rows, replay
+
+    class Mover:
+        def __init__(self):
+            self.n = 0
+
+        def act(self, view):
+            self.n += 1
+            return {"type": "move", "entity": "e0", "v": round(0.1 * (self.n % 7) - 0.3, 3)}
+
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=1.0)
+    out = {}
+    for name, plugin in (("D3", fixture_with_reaction_delay(3)), ("D3 again", fixture_with_reaction_delay(3)),
+                         ("none", PLUGIN)):
+        d = Path(tempfile.mkdtemp(prefix="core-test-"))
+        r = local.play(SPORT, cfg, {"A": Mover(), "B": Mover()}, data=d, render=False, plugin=plugin)
+        rows = read_rows(d / "episode.jsonl")
+        rep = replay(SPORT, rows)
+        assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"], (name, rep, r)
+        out[name] = (r["digest"], [x["k"] for x in rows if x["ev"] == "cmd"])
+    assert out["D3"] == out["D3 again"]
+    assert out["D3"][1] and all(k % 5 == 3 for k in out["D3"][1]), out["D3"][1][:10]
+    assert out["none"][1] and all(k % 5 == 0 for k in out["none"][1]) and out["none"][0] != out["D3"][0]
+
+
+def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
+    """A duel on the fixture at 50 ms per step: seat A is a fast player (acts right after each observation), seat B a
+    slow one (thinks slow_s wall seconds between its observation and its act). Returns final.json, replay_check.json,
+    the episode rows and what each act's reply said."""
+    for s in ("A", "B"):
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=slowdown)
+    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    threading.Thread(target=svc.loop, daemon=True).start()
+    post = svc.routes(True)
+    got = {"A": [], "B": []}
+
+    def player(think):
+        def act(seat, p):
+            if len(got[seat]) >= n or svc.phase != "running":
+                return
+            code, ob = p["observe"](seat, {})
+            if code != 200 or ob["now"]["phase"] != "running":
+                return
+            time.sleep(think)
+            code, out = p["act"](seat, {"type": "move", "v": 0.1, "entity": "e0"})
+            if code == 200:
+                got[seat].append((ob["now"]["step"], out["took_effect"]))
+        return act
+    os.environ["READY_TIMEOUT_S"] = "5"                  # a loaded host: the slow seat still reviews in time
+    try:
+        fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
+    finally:
+        os.environ["READY_TIMEOUT_S"] = "1.5"
+    assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "phase", "finalized", "deterministic", "errors")}
+    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
+    return fin, json.loads((svc.data / "replay_check.json").read_text()), rows, got
+
+
+def check_reaction_report(fin, rep, rows, D):
+    """final.json `reaction` = the rows' numbers = the replay's, and grading never sees it."""
+    from core.episode import reaction_report
+    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    r = fin["reaction"]
+    assert r["policy"] == "report_only" and r["reaction_delay_steps"] == D and r["replayed"] is True, r
+    assert rep["reaction"]["by_seat"] == r["by_seat"], (rep["reaction"], r)
+    head = next(x for x in rows if x["ev"] == "header")
+    assert head["timing"] == {"reaction_delay_steps": D, "effect_delay_steps": 0}, head
+    assert reaction_report(rows, ("A", "B"), D)["by_seat"] == r["by_seat"]
+    for seat in ("A", "B"):
+        lags = sorted(x["k"] - x["seen"] for x in rows if x["ev"] == "cmd" and x["seat"] == seat
+                      and x.get("seen") is not None)
+        b = r["by_seat"][seat]
+        assert b["acts"] == len(lags) > 0 and b["within_d"] == sum(d <= D for d in lags), (seat, b, lags)
+        assert b["share"] == round(b["within_d"] / b["acts"], 6) and b["delay_steps"]["max"] == lags[-1], b
+    out = grade({"cfg": fin["cfg"], **fin}, rep, {}, lambda d: {})
+    assert not any("reaction" in k or "within" in k for k in out), sorted(out)
+    return r["by_seat"]
+
+
+def test_reaction_report_declared_delay():
+    """core 0.2.23 (report only): with D declared, a fast player's acts all take effect within D (exactly D), a slow
+    player's (0.35 s of thinking = 7 steps at 50 ms) none; final.json gives the counts, the share and the delay's
+    median / p90 / max per seat, the fresh-process replay recomputes the same numbers, grading ignores them."""
+    D = 2
+    fin, rep, rows, got = reaction_match(fixture_with_reaction_delay(D))
+    by = check_reaction_report(fin, rep, rows, D)
+    a, b = by["A"], by["B"]
+    assert a["within_d"] >= a["acts"] - 1 and a["delay_steps"]["median"] == D, a       # D exactly when fast
+    assert b["within_d"] == 0 and b["share"] == 0 and b["delay_steps"]["median"] >= D + 3, b
+    for seen, eff in got["B"]:                                       # the replies agree with the report
+        assert eff["seen_step"] == seen and eff["step"] - seen > D, (seen, eff)
+
+
+def test_reaction_report_without_declared_delay():
+    """D = 0 (not declared): within D means the next control-step boundary after the seen state; the slow player is
+    never within it; the act replies are unchanged (no seen_step), the report is in final.json and the replay."""
+    fin, rep, rows, got = reaction_match(PLUGIN)
+    by = check_reaction_report(fin, rep, rows, 0)
+    assert by["B"]["within_d"] == 0 and by["B"]["delay_steps"]["median"] >= 4, by["B"]
+    assert by["A"]["delay_steps"]["median"] <= 1, by["A"]
+    assert all("seen_step" not in eff for _, eff in got["A"] + got["B"])
+
+
+def test_reaction_report_rule_and_old_episodes():
+    """reaction_report on rows: the layer's fixed effect delay counts as part of D; ticks (no `seen`) are not acts; an
+    act whose seat had been sent no world state is `unseen`; an episode before 0.2.23 gives empty seats."""
+    from core.episode import reaction_report
+    rows = [{"ev": "cmd", "k": 10, "seat": "A", "cmd": {}, "seen": 7}, {"ev": "cmd", "k": 11, "seat": "A", "cmd": {}},
+            {"ev": "cmd", "k": 20, "seat": "A", "cmd": {}, "seen": 14}, {"ev": "cmd", "k": 21, "seat": "B", "cmd": {},
+                                                                          "seen": None}]
+    r = reaction_report(rows, ("A", "B"), 2, 1)["by_seat"]
+    assert r["A"] == {"acts": 2, "within_d": 1, "share": 0.5, "delay_steps": {"median": 4.5, "p90": 6, "max": 6},
+                      "unseen": 0}, r
+    assert r["B"] == {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "unseen": 1}, r
+    old = reaction_report([{"ev": "cmd", "k": 3, "seat": "A", "cmd": {}}], ("A",), 0)["by_seat"]
+    assert old == {"A": {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "unseen": 0}}, old
+
+
+def test_local_play_team_channel_of_builtin_players():
+    """core 0.2.21: a built-in player's optional message(view) goes on the team channel in local play as POST /say
+    would (the channel's limits; a refused message is dropped), reaches its teammates' views (team_messages) and never
+    the other side, is a `team` row of the episode, and changes nothing the replay sees."""
+    from core import local
+    from core.episode import read_rows, replay
+
+    class Talker:
+        def __init__(self, seat):
+            self.seat, self.heard, self.n = seat, [], 0
+
+        def act(self, view):
+            self.heard += [(m["from"], m["text"]) for m in view["state"].get("team_messages") or []]
+            self.n += 1
+            return {"type": "move", "entity": "e0", "v": 0.1}
+
+        def message(self, view):
+            return f"{self.seat} {self.n}" if self.seat.endswith("1") else None
+
+    sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
+    cfg = MatchConfig(sport="fixture", format="team", seats=tuple(sides), seed=1, slowdown=1.0, sides=sides)
+    d = Path(tempfile.mkdtemp(prefix="core-test-"))
+    players = {s: Talker(s) for s in sides}
+    r = local.play(SPORT, cfg, players, data=d, render=False, plugin=PLUGIN)
+    rows = read_rows(d / "episode.jsonl")
+    team = [x for x in rows if x["ev"] == "team"]
+    assert team and {x["seat"] for x in team} == {"A1", "B1"}, team[:3]
+    ks = [x["k"] for x in team if x["seat"] == "A1"]
+    assert all(b - a >= 0.2 / SPORT.build(cfg).dt - 1e-9 for a, b in zip(ks, ks[1:])), ks[:5]   # min_interval_s
+    assert players["A2"].heard and all(f == "A1" for f, _ in players["A2"].heard)
+    assert players["B2"].heard and all(f == "B1" for f, _ in players["B2"].heard)
+    assert not players["A1"].heard and not players["B1"].heard                    # never their own, never the others'
+    rep = replay(SPORT, rows)
+    assert rep["state_sha"] == r["digest"] and rep["scores"] == r["scores"]
+
+
+def test_preview_format_is_never_official():
+    """core 0.2.21: a format declared preview ([formats.<f>] preview = true, in the contract's formats) is never an
+    official configuration, whatever its seed, level and first player; the same match in a non-preview format is."""
+    from core.grading import official
+    d = {"format": "tm", "seed": 202, "first": "A", "slowdown": 10.0, "play": "program",
+         "cfg": {"seats": ["A1", "A2"], "level": 2}, "sides": {"A1": "A", "A2": "A"}}
+    contract = {"official": {"seeds": [202], "levels": [2, 3], "first_any": True},
+                "formats": {"tm": {"seats": ["A1", "A2"], "opponent": True, "preview": True}}}
+    assert not official(d, contract)
+    contract["formats"]["tm"].pop("preview")
+    assert official(d, contract)
 
 
 def test_observation_query_and_runtime_whitelist():
@@ -523,6 +790,26 @@ def test_launch_seat_env_second_account_and_route():
     assert PROXY.parts[-2:] == ("metering", "think_proxy.py")     # where tools/sportlib.py puts the proxy
 
 
+def test_launch_seat_env_holds_no_other_seats_variables():
+    """After the mapping a proxy has no RO_SEAT_* and no other seat's per-seat variable; a seat on route chatgpt keeps
+    only the credentials given to it alone (no task-wide key)."""
+    from core.launch import seat_env
+    env = {"SUB_TOKEN": "", "TASK_KEY": "task-key", "THINK_OPENAI_ROUTE": "azure", "SUB_TOKEN_A": "raw-a",
+           "PLAYER_MODE_A": "model", "PLAYER_MODE_B": "model", "RO_SEAT_SELECT_A": "", "RO_SEAT_SELECT_B": ""}
+    for s, tok, route in (("A", "secret-a", "chatgpt"), ("B", "secret-b", "chatgpt"), ("C", "", "azure")):
+        env.update({f"RO_SEAT_ENV_SUB_TOKEN_{s}": tok, f"RO_SEAT_ENV_TASK_KEY_{s}": "",
+                    f"RO_SEAT_ENV_THINK_OPENAI_ROUTE_{s}": route, f"RO_SEAT_ENV_THINK_MODEL_{s}": f"model-{s}"})
+    a, b, c = (seat_env(s, env, ["A", "B", "C"]) for s in "ABC")
+    for e, own, others in ((a, "secret-a", ("secret-b",)), (b, "secret-b", ("secret-a", "raw-a")),
+                           (c, None, ("secret-a", "secret-b", "raw-a"))):
+        assert not [k for k in e if k.startswith(("RO_SEAT_ENV_", "RO_SEAT_SELECT_"))], sorted(e)
+        assert not [k for k, v in e.items() for x in others if x in v], sorted(e.items())
+        assert e.get("SUB_TOKEN") == (own if own else "")
+    assert "TASK_KEY" not in a and "TASK_KEY" not in b and c["TASK_KEY"] == "task-key"   # route chatgpt: no task key
+    assert (a["THINK_MODEL"], b["THINK_MODEL"], c["THINK_MODEL"]) == ("model-A", "model-B", "model-C")
+    assert "PLAYER_MODE_B" not in a and "PLAYER_MODE_A" not in b and "SUB_TOKEN_A" in a
+
+
 # ------------------------------------------------------------------ the spectator scene (core 0.2.4, renderer rule 6)
 _ARM = ('<mujoco><worldbody><light pos="0 0 3" dir="0 0 -1"/><body name="arm" pos="0 0 .2"><joint axis="0 0 1"/>'
         '<geom name="arm_c" type="box" size=".05 .05 .2" rgba=".8 .2 .2 1"/></body></worldbody></mujoco>')
@@ -701,6 +988,32 @@ def test_hidden_seed_official_only_when_registered():
     assert fin2["seed_proof"] is None and fin2["seed"] == 7
     assert grade(fin2, json.loads((svc2.data / "replay_check.json").read_text()), contract,
                  lambda d: {})["official_config"] == 0
+
+
+def test_hidden_seeds_override_the_sports_official_rule():
+    """Core 0.2.19: with a registered hidden seed set the sport's own official_config (a legacy public-seed rule in
+    tests/sport_grade.py) cannot make a match official: only a registered hidden seed of the match's cell counts, and
+    the sport's rule can only lower it."""
+    from core import seeds
+    priv = seeds.new("fixture_turn", {"duel": 3, "single": 2})
+    reg = seeds.public(priv)
+    e = priv["cells"]["duel"][0]
+    svc, fin = hidden_turn_duel(e["seed"], e["salt"], 0)
+    rc = json.loads((svc.data / "replay_check.json").read_text())
+    contract = {"sport": "fixture_turn", "official": {"hidden_seeds": reg, "first_any": True}}
+    legacy = lambda d: {"official_config": 1}                         # noqa: E731  a sport that always says 1
+    defer = lambda d: {}                                               # noqa: E731  a sport that keeps the core's
+    lower = lambda d: {"official_config": 0}                           # noqa: E731  e.g. its slowdown rule fails
+    assert grade(fin, rc, contract, legacy)["official_config"] == 1    # hidden seed of the cell: official
+    assert grade(fin, rc, contract, defer)["official_config"] == 1
+    assert grade(fin, rc, contract, lower)["official_config"] == 0     # the sport can lower it
+    svc2, pub = hidden_turn_duel(7, None)                              # a public seed: never official once frozen
+    rc2 = json.loads((svc2.data / "replay_check.json").read_text())
+    assert pub["seed_proof"] is None
+    assert grade(pub, rc2, contract, legacy)["official_config"] == 0
+    out = grade(dict(fin, format="single"), rc, contract, legacy)     # a commitment of another cell
+    assert out["official_config"] == 0 and out["hidden_seed"] == 0
+    assert grade(pub, rc2, {"sport": "fixture_turn", "official": {}}, legacy)["official_config"] == 1   # not frozen
 
 
 def test_hidden_seed_is_never_written():
@@ -1356,6 +1669,269 @@ def test_entity_refused_from_a_seat_without_entities():
                 assert e.code == 400 and "entit" in str(e), e
         assert "entity" not in parse_action(layer, "A", body, m, {})
 
+
+# ------------------------------------------------------------------ core 0.2.16: the budget of the authenticated seat
+class _Held:
+    """A service whose `hold` stays open until the gate opens (open requests); `ping` answers at once."""
+
+    def __init__(self):
+        self.gate, self.entered = threading.Event(), threading.Semaphore(0)
+
+    def routes(self, post):
+        return {"hold": self.hold, "ping": lambda seat, body: (200, {"seat": seat})}
+
+    def hold(self, seat, body):
+        self.entered.release()
+        self.gate.wait(30)
+        return 200, {"seat": seat}
+
+    def failure(self, ep, exc):
+        pass
+
+
+def _call(port, path, timeout=30):
+    """One POST without retries: (status, raw body); a connection refused before its request was read (closed while
+    the client still wrote it, which core/client.py retries like a bare 429) is (429, b"")."""
+    import urllib.error
+    import urllib.request
+    req = urllib.request.Request(f"http://127.0.0.1:{port}{path}", data=b"{}", method="POST",
+                                 headers={"Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
+    except urllib.error.URLError as e:
+        if isinstance(e.reason, (BrokenPipeError, ConnectionResetError)):
+            return 429, b""
+        raise
+
+
+def _hold(port, svc, seats, n=4):
+    """n held requests per seat, each in its own thread; returns (threads, results) once all reached the service."""
+    results, threads = [], []
+    for s in seats:
+        for _ in range(n):
+            t = threading.Thread(target=lambda s=s: results.append((s, _call(port, f"/{s}/hold"))), daemon=True)
+            t.start()
+            threads.append(t)
+    for _ in range(n * len(seats)):
+        assert svc.entered.acquire(timeout=15), f"held requests refused: {results}"
+    return threads, results
+
+
+def test_http_budget_belongs_to_the_authenticated_seat():
+    """core 0.2.16: without SEAT_HOSTS every local seat may be any seat; each seat has its own 4 open requests and
+    20 per second (cores <= 0.2.15 charged every local connection to the first seat: a team format's 8 local seats
+    shared 4 slots and got 429s). The 429 of a full seat is bare (core/client.py retries it), other seats go on."""
+    from core.http import make_server
+    seats = ("A1", "A2", "A3", "A4", "B1", "B2", "B3", "B4")
+    svc = _Held()
+    srv = make_server(svc, seats, {}, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        threads, results = _hold(port, svc, ["A1"])
+        assert _call(port, "/A1/ping") == (429, b""), "a seat over its own 4 open requests"
+        code, raw = _call(port, "/B1/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "B1"}, (code, raw)
+        more, results2 = _hold(port, svc, seats[1:])          # every other seat: 4 open requests each, 32 in all
+        svc.gate.set()
+        for t in threads + more:
+            t.join(15)
+        got = results + results2
+        assert len(got) == 32 and all(c == 200 and json.loads(raw)["seat"] == s for s, (c, raw) in got), got
+        time.sleep(1.1)                                       # a new second for every seat
+        codes = [_call(port, "/A2/ping")[0] for _ in range(30)]
+        assert codes[:20] == [200] * 20 and 429 in codes, codes   # A2's 20 per second ...
+        code, raw = _call(port, "/A3/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "A3"}, (code, raw)   # ... are not A3's
+    finally:
+        svc.gate.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_http_seat_never_spends_another_seats_budget():
+    """core 0.2.16: a request for a seat its address may not be (SEAT_HOSTS) is refused (403) before it spends any
+    seat's budget, and before a request is read an address holds only the budget of the seats it may be."""
+    from core.http import make_server
+    svc = _Held()
+    srv = make_server(svc, ("A", "B"), {"B": "192.0.2.1"}, port=0)   # B's container: never this host (TEST-NET-1)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    try:
+        for _ in range(8):
+            time.sleep(0.06)
+            assert _call(port, "/B/ping")[0] == 403, "impersonating B"
+        assert srv.arrivals["B"] == [] and srv.slots["B"].acquire(False), "B's budget spent by another address"
+        srv.slots["B"].release()
+        code, raw = _call(port, "/A/ping")
+        assert code == 200 and json.loads(raw) == {"seat": "A"}, (code, raw)
+        time.sleep(1.1)
+        threads, results = _hold(port, svc, ["A"])
+        assert _call(port, "/A/ping") == (429, b"")           # this address may be A only: A's 4 open requests
+        assert _call(port, "/B/ping") == (429, b"")           # and no more, whatever seat the path names
+        svc.gate.set()
+        for t in threads:
+            t.join(15)
+        assert [c for _, (c, _) in results] == [200] * 4, results
+    finally:
+        svc.gate.set()
+        srv.shutdown()
+        srv.server_close()
+
+
+# ------------------------------------------------------------------ core 0.2.17: the testkit's replay limit
+def test_testkit_replay_timeout_from_sport_toml():
+    """core 0.2.17: the fresh-process replays of the generic tests (determinism, solo_quit) take sport.toml [timing]
+    replay_timeout_s when it is above 1800 s (a 600 s match replays in more than 1800 s), never less than 1800 s;
+    a replay over the limit is a failed row that names the limit, not a crash of the suite."""
+    import subprocess
+    from core import testkit
+    assert testkit.replay_timeout({}) == 1800
+    assert testkit.replay_timeout({"timing": {"slowdown": 20}}) == 1800
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 600}}) == 1800      # the task's default: no tighter
+    assert testkit.replay_timeout({"timing": {"replay_timeout_s": 3600}}) == 3600
+    decl = {"formats": {"duel": {"seats": ["A", "B"], "first": ["A"]}}, "modes": {"action_levels": ["low"]},
+            "timing": {"replay_timeout_s": 4321}}
+    seen, run = [], subprocess.run
+
+    def spy(cmd, **kw):
+        seen.append(kw.get("timeout"))
+        return run(cmd, **kw)
+    testkit.subprocess.run = spy
+    try:
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+        assert seen == [4321] and all(r["ok"] for r in rows), (seen, rows)
+
+        def slow(cmd, **kw):
+            raise subprocess.TimeoutExpired(cmd, kw["timeout"])
+        testkit.subprocess.run = slow
+        rows = testkit.t_determinism(SPORT_TURN, PLUGIN_TURN, decl)
+    finally:
+        testkit.subprocess.run = run
+    bad = {r["name"]: r for r in rows}["determinism:fresh_process_replay"]
+    assert not bad["ok"] and "4321 s" in bad["detail"] and "replay_timeout_s" in bad["detail"], rows
+
+
+
+def test_team_channel_reads_after_a_seq_never_consume():
+    """core 0.2.20: every message has a per-side seq; reads with a read mark return each message after it once per
+    read mark, any number of clients; without a read mark the recent window (recent_s game seconds, at most recent_max);
+    POST /team pages through the log; the limits of say are unchanged."""
+    from core.channel import TeamChannel
+    cfg = MatchConfig(sport="fixture", format="team", seats=("A1", "A2", "B1", "B2"), seed=1,
+                      sides={"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
+    ch = TeamChannel(cfg, {"max_bytes": 64, "min_interval_s": 0.2, "max_messages": 4, "recent_s": 1.0,
+                           "recent_max": 2})
+    dt = 0.02
+    assert ch.say("A1", "a", 0, dt)[1]["sent"]["seq"] == 1
+    assert ch.say("A1", "b", 5, dt)[0] == 429                       # 0.2 s between two messages of one seat
+    assert ch.say("A2", "c", 5, dt)[1]["sent"]["seq"] == 2          # one seq per side
+    assert ch.say("B1", "z", 5, dt)[1]["sent"]["seq"] == 1          # the other side counts its own
+    assert ch.say("A1", "d", 10, dt)[1]["sent"]["seq"] == 3
+    assert ch.say("A1", "e", 100, dt)[1]["sent"]["seq"] == 4
+    for _ in range(3):                                              # never consumed
+        msgs, top = ch.messages("A2", 100, dt, since=0)
+        assert [m["text"] for m in msgs] == ["a", "d", "e"] and top == 4, (msgs, top)
+    assert [m["seq"] for m in ch.messages("A2", 100, dt, since=3)[0]] == [4]
+    assert ch.messages("A2", 100, dt, since=4)[0] == []
+    assert [m["text"] for m in ch.messages("A2", 100, dt)[0]] == ["e"]         # recent: the last 1.0 s only
+    assert [m["text"] for m in ch.messages("A2", 10, dt)[0]] == ["a", "d"]     # at step 10: both within 1 s, max 2
+    assert [m["text"] for m in ch.messages("B2", 100, dt, since=0)[0]] == ["z"]
+    assert ch.messages("A1", 100, dt, since=0)[0][0]["text"] == "c"            # A1 sees A2's only
+    code, page = ch.page("A2", 100, 1)
+    assert code == 200 and [m["seq"] for m in page["messages"]] == [3, 4] and page["team_seq"] == 4
+    assert not page["more"]
+    ch.page_max = 1
+    assert ch.page("A2", 100, 0)[1]["more"] and len(ch.page("A2", 100, 0)[1]["messages"]) == 1
+    assert ch.say("A1", "f", 200, dt)[0] == 200                     # A1's 4th message
+    assert ch.say("A1", "g", 300, dt)[0] == 429                     # max_messages (4 per seat) unchanged
+    off = TeamChannel(cfg, None)
+    assert off.messages("A1", 0, dt) == ([], 0) and off.page("A1", 0, 0)[0] == 404
+
+
+def test_team_channel_turn_protocol_and_http_since():
+    """core 0.2.20: the turn protocol reads the channel the same way (status / wait / observe with team_since, POST
+    /team), and an HTTP GET carries the read mark as ?team_since=N (anything but a small integer is a 400)."""
+    from core.http import make_server
+    sides = {"A1": "A", "A2": "A", "B1": "B", "B2": "B"}
+    svc, post = turn_service(list(sides), sides, fmt="team")
+    if not svc.channel.enabled:                                     # the turn fixture declares no channel
+        svc.channel.declared = svc.channel.enabled = True
+    assert post["say"]("A1", {"text": "hi"})[0] == 200
+    get = svc.routes(False)
+    st = get["status"]("A2", {})[1]["state"]
+    assert [m["text"] for m in st["team_messages"]] == ["hi"] and st["team_seq"] == 1
+    assert get["status"]("A2", {"team_since": 1})[1]["state"]["team_messages"] == []
+    assert get["team"]("A2", {"since": 0})[1]["messages"][0]["from"] == "A1"
+    srv = make_server(svc, tuple(sides), {}, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    port = srv.server_address[1]
+    import urllib.error
+    import urllib.request
+
+    def fetch(path):
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}{path}", timeout=10) as r:
+                return r.status, json.load(r)
+        except urllib.error.HTTPError as e:
+            return e.code, json.load(e)
+    try:
+        code, out = fetch("/A2/status?team_since=0")
+        assert code == 200 and out["state"]["team_messages"][0]["text"] == "hi", out
+        code, out = fetch("/A2/status?team_since=1")
+        assert code == 200 and out["state"]["team_messages"] == [], out
+        assert fetch("/A2/status?team_since=-3")[0] == 400
+        assert fetch("/A2/status?team_since=abc")[0] == 400
+        code, out = fetch("/A2/team?since=0")
+        assert code == 200 and out["messages"][0]["text"] == "hi", out
+    finally:
+        srv.shutdown()
+        srv.server_close()
+
+
+def test_requests_after_the_end_never_void_a_finished_match():
+    """core 0.2.26: once a match is over, observe / act answer 409 with the final state and draw nothing (realtime and
+    turn); after finalization the render workers are closed, so a late draw returns no images and a late request's
+    failure is only logged: a player that keeps observing after the end (713 broken pipes in a four-seat match)
+    never voids the finished, replayed match."""
+    svc, post = service(["A", "B"], fmt="duel")
+    fin = run_all(svc, post, ["A", "B"])
+    assert fin["valid_trial"] and svc.finalized, fin["errors"]
+
+    class Closed:                                  # a render worker after finalize(): every call is a broken pipe
+        lock = threading.Lock()
+
+        def call(self, job, wait=True):
+            raise BrokenPipeError(32, "Broken pipe")
+
+        def close(self):
+            pass
+    svc.workers["render", "A"] = Closed()
+    code, out = post["observe"]("A", {})
+    assert code == 409 and out["error"] == "the match is over" and out["now"]["done"], (code, out)
+    assert "observation" not in out
+    code, out = post["act"]("A", {"type": "move", "v": 0.5})
+    assert code == 409 and out["now"]["done"], (code, out)
+    assert svc.draw("A", {"state": {}, "cams": []}) is None                  # finalized: nothing drawn
+    svc.failure("observe", BrokenPipeError(32, "Broken pipe"))               # what core/http.py reports
+    with svc.cond:
+        svc.write_final()
+    fin2 = json.loads((svc.data / "final.json").read_text())
+    assert fin2["valid_trial"] and not fin2["technical_failure"] and fin2["errors"] == fin["errors"], fin2
+    assert fin2["winner"] == fin["winner"] and svc.phase == "over"
+
+    tsvc, tpost = turn_service(["A", "B"])
+    th = [threading.Thread(target=play_turn, args=(tsvc, tpost, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    tfin = finish(tsvc)
+    assert tfin["valid_trial"], tfin["errors"]
+    for ep in ("observe", "act"):
+        code, out = tpost[ep]("A", {"v": 0.5} if ep == "act" else {})[:2]
+        assert code == 409 and out["error"] == "the match is over" and out["state"]["done"], (ep, code, out)
 
 if __name__ == "__main__":
     sys.exit(main())

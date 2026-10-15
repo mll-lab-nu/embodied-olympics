@@ -4,7 +4,13 @@ directory (the core's launcher: metering proxies + match service), its solution/
 on every `oracle` seat, nothing on a `nop` seat, then the session end (SIGUSR1, as Harbor's verifier.collect) and
 the task's own grader (tests/) -> reward.json. No Harbor, no model, no network: one container of the sport's image.
 
-    python3 tools/live.py TASK_DIR OUT_DIR oracle|nop [oracle|nop ...] [--env K=V ...] [--harbor]
+    python3 tools/live.py TASK_DIR OUT_DIR oracle|nop [oracle|nop ...] [--env K=V ...] [--skill SEAT=DIR] [--harbor]
+
+A low task with the skill in the loop (sport.toml [modes.low.inloop]): each seat's skill host runs as its own process
+in the same container (skilleval's skillhost.py from environment/skill/, the same Unix-socket protocol as the task's
+skill containers; the toolkit at the seat's paths; the evaluation image, [modes.low] eval_pip), on --skill SEAT=DIR or,
+for an oracle seat, the task's solution/skill (our reference skill); every call lands in OUT_DIR/data/inloop_<seat>.jsonl.
+The isolation of the real task (no network, read-only, nobody, no simulator files) is the compose file's, not this.
 
 --harbor runs the same match through Harbor instead (`harbor run` with the built-in agents oracle / nop per seat;
 needs Harbor with multi-seat support, see README; $HARBOR names the binary). Prints reward.json; exit 0 when it was written.
@@ -28,6 +34,10 @@ import sportlib  # noqa: E402
 INNER = r"""
 set -u
 cd /srv
+for s in ${SKILL_SEATS:-}; do                    # the skill in the loop: one skill host per seat (skillhost.py)
+  mkdir -p /tmp/skillipc/$s
+  python3 /opt/skilleval/skillhost.py serve --socket /tmp/skillipc/$s/skill.sock --skill /skill_$s > /data/skillhost_$s.log 2>&1 &
+done
 python3 /srv/core/launch.py > /data/server.log 2>&1 &
 LP=$!
 for i in $(seq 1 120); do [ -f /data/server.pid ] && break; sleep 1; done
@@ -58,14 +68,17 @@ def resolve(v: str, over: dict) -> str:
 
 def task_entry(task: Path):
     meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
-    sport = meta["family"].rsplit("_", 1)[0]
-    for tid, t in generate.tasks_of(sport):
-        if tid == task.name:
-            return sport, t
-    raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
+    fam = meta["family"]                 # "<sport>_<format>"; a format name may itself hold "_" (soccer match_overhead)
+    for sport in sorted(sportlib.names(), key=len, reverse=True):
+        if fam.startswith(sport + "_"):
+            for tid, t in generate.tasks_of(sport):
+                if tid == task.name:
+                    return sport, t
+    raise SystemExit(f"{task.name} is not a task of any sports/*/sport.toml (family {fam})")
 
 
-def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float | None = None) -> dict:
+def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float | None = None,
+                skills: dict | None = None) -> dict:
     sport, t = task_entry(task)
     d = sportlib.decl(sport)
     # a long realtime match (e.g. x20 foosball, ~4200 s) needs more than the default: sport.toml [check]
@@ -97,9 +110,27 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
+    image = d["sport"]["image"]
+    if generate.inloop(d, t) is not None:            # the skill in the loop: the skill hosts in this container
+        import skill_eval
+        ctx = task / "environment" / "skill"
+        cmd += ["-v", f"{ctx / 'skilleval'}:/opt/skilleval:ro"]
+        for top in sorted((ctx / "files").iterdir()) if (ctx / "files").is_dir() else []:
+            for sub in sorted(top.iterdir()):        # the toolkit at the seat's paths (e.g. /opt/robot)
+                cmd += ["-v", f"{sub}:/{top.name}/{sub.name}:ro"]
+        for s, p in zip(seats, players):
+            src = (skills or {}).get(s) or (task / "solution" / "skill" if p == "oracle" else None)
+            if src is None:                          # a nop seat without a skill: an empty directory (no hit.py)
+                src = out / f"no_skill_{s}"
+                src.mkdir(parents=True, exist_ok=True)
+            cmd += ["-v", f"{Path(src).resolve()}:/skill_{s}:ro"]
+            env[f"RCB_SKILL_INLOOP_{s}"] = f"unix:/tmp/skillipc/{s}/skill.sock"
+        env["RCB_SKILL_INLOOP_LOG"] = "/data"
+        env["SKILL_SEATS"] = " ".join(seats)
+        image = skill_eval.eval_image(sport, d["modes"]["low"])
     for k, v in env.items():
         cmd += ["-e", f"{k}={v}"]
-    cmd += [d["sport"]["image"], "bash", "/inner.sh"]
+    cmd += [image, "bash", "/inner.sh"]
     try:
         subprocess.run(cmd, check=False, timeout=timeout, capture_output=True)
     except subprocess.TimeoutExpired:
@@ -132,12 +163,14 @@ def main(argv):
     ap.add_argument("out")
     ap.add_argument("players", nargs="+", choices=("oracle", "nop"))
     ap.add_argument("--env", action="append", default=[])
+    ap.add_argument("--skill", action="append", default=[], help="SEAT=DIR: the seat's skill (skill in the loop)")
     ap.add_argument("--harbor", action="store_true")
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
     over = dict(kv.split("=", 1) for kv in a.env)
-    r = (run_harbor if a.harbor else run_offline)(task, out, a.players, over)
+    skills = dict(kv.split("=", 1) for kv in a.skill)
+    r = run_harbor(task, out, a.players, over) if a.harbor else run_offline(task, out, a.players, over, skills=skills)
     print(json.dumps(r))
     return 0 if "error" not in r else 1
 
