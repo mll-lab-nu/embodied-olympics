@@ -9,8 +9,9 @@ simple baselines (true course where they need one: the gate is conservative)
   hover        never acts (the platform holds zero velocity)
   straight     flies along +x at 3 m/s, holding the height of the start
   random       random fly commands (builtin_players.Random)
-  beeline      flies straight at the next gate's centre at 5 m/s (true course), ignoring the gate's orientation, the
-               panels and the shutters
+  beeline      flies straight at the next gate's centre at 5 m/s, ignoring the gate's orientation, the panels and the
+               shutters; the gate from the reference's own camera map (the reference's search while it is not mapped)
+  beeline_truth  the same with the true course
 
 capability sensitivity (each changes one capability of reference_truth)
   a1_n15, a1_n35  A1 3-D perception: the gate centres off by Gaussian 0.15 / 0.35 m per axis and the gate yaws by
@@ -35,7 +36,8 @@ REPLICAS = ["ctrl"]
 BASELINES = ["hover", "straight", "random", "beeline"]
 NECESSITY: list = []                     # the drone has no action besides its core skill (fly)
 SENSITIVITY = {"A1": ["a1_n15", "a1_n35"], "A2": ["a2_lat2", "a2_lat4"], "A4": ["a4_c3", "a4_c6"]}
-TRUTH = ["reference_truth"]
+TRUTH = ["reference_truth", "beeline_truth"]
+TRUTH_OF = {"beeline": "beeline_truth"}       # baselines that perceive: their truth-perception variant
 REFERENCE_TRUTH = "reference_truth"
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + [v for vs in SENSITIVITY.values() for v in vs] + TRUTH
 
@@ -129,6 +131,26 @@ class Beeline:
         return bp.fly_cmd(v, yr, 0.3)
 
 
+class BeelineCam(bp.Reference):
+    """The camera reference's perception and map, but a straight line at 5 m/s to the next gate's centre once it is
+    mapped (no racing line, no shutter timing, no panel detour)."""
+
+    def act(self, view):
+        a = super().act(view)
+        if a is None or self.pilot is None:
+            return a
+        st = view["state"]
+        tr = self.pilot.map.by_number(st["next_gate"])
+        if tr is None:
+            return a                              # not mapped yet: the reference's search
+        p = np.asarray(st["robot"]["position"])
+        d = tr.center - p
+        v = 5.0 * d / max(float(np.linalg.norm(d)), 1e-6)
+        R_ = bp.quat_matrix(st["robot"]["quaternion_wxyz"])
+        yr = 2.0 * bp.wrap(math.atan2(d[1], d[0]) - math.atan2(R_[1, 0], R_[0, 0]))
+        return bp.fly_cmd(v, yr, 0.3)
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
     level = int(spec["configuration"]["level"])
     if variant == "reference":
@@ -143,8 +165,10 @@ def make_player(variant, spec, seat, seed, delay, opts):
         return Straight(spec, seat, seed)
     if variant == "random":
         return bp.Random(spec, seat, seed)
-    if variant == "beeline":
+    if variant == "beeline_truth":
         return Beeline(spec, seat, seed, truth=truth_fn(seed, level))
+    if variant == "beeline":
+        return BeelineCam(spec, seat, seed)
     if variant in ("a1_n15", "a1_n35"):
         sig, yd = (0.15, 3.0) if variant == "a1_n15" else (0.35, 8.0)
         return bp.Reference(spec, seat, seed, truth=truth_fn(seed, level, sig, yd))
