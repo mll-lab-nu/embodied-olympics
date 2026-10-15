@@ -151,6 +151,8 @@ def contract(sport: str, R: Report):
     cap = capabilities.problems(d)
     R.add(S, "[capabilities] a1..b3 in {2,1,0}, physics from the vocabulary", not cap,
           "; ".join(cap) or {k: d["capabilities"].get(k) for k in [*capabilities.CAPABILITIES, "physics"]})
+    for w in capabilities.warnings(d):                     # an all-preview sport (fencing D12): not counted, so a WARN
+        R.add(S, "[capabilities] one of a1-a3 primary", True, "PREVIEW sport, not official (WARN): " + w, warn=True)
     wl = (d.get("observation") or {}).get("fields")
     R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
           f"{len(wl or [])} fields")
@@ -585,8 +587,11 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
           ok and real, detail + (f"; truth reference: {rep}" if rep else "") + note + f" ({time.time() - t0:.0f} s)")
     cam = tally(res[-1])
     good, bad = registered_wins(d, fmt, levels)
+    cok, cdetail = camera_verdict(cam, good, bad, levels[0])
+    preview = bool(d["formats"][fmt].get("preview"))       # a preview format: not official yet, so a WARN
     R.add(S, f"{fmt}: camera-only can win (camera reference majority at L{levels[0]}, or a registered model win)",
-          *camera_verdict(cam, good, bad, levels[0]))
+          cok or preview, ("" if cok or not preview else "PREVIEW format, not official (WARN; required once official): ")
+          + cdetail, warn=preview and not cok)
     err = cam["errors"]
     R.add(S, f"{fmt}: end to end: the camera reference's matches run (report only, no numeric gate)", not err,
           f"L{levels[0]} {cam['wins']}/{cam['n']} won, point share {cam['share']}"
