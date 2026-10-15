@@ -45,9 +45,17 @@ OWN_GOAL = (-HALF_L, 0.0)
 # The validity of every metric on the frozen sport (screening/diag_ssl_zh.md §0.1, the matrix of 10-14: camera
 # reference, L2 and L3, 40 seeds per main row): official = both strengths of the target impairment |g| >= 0.8 with the
 # CI excluding 0, selectivity (smallest own |g| / largest |g| of any row impairing another ability) >= 3 on both
-# levels, above the noise floor, AND impairing the ability lowers the outcome; behaviour = passed the matrix but the
-# outcome prerequisite failed; conditional = |g| >= 0.5 with the CI excluding 0 and selectivity >= 1 but not official;
-# unvalidated = failed (selectivity < 1: another ability moves it more) or not tested.
+# levels, above the noise floor, AND impairing the ability lowers the outcome; conditional = |g| >= 0.5 with the CI
+# excluding 0 and selectivity >= 1 but not official; unvalidated = failed (selectivity < 1: another ability moves it
+# more) or not tested.
+# Reporting rule (user, 10-15; the same for the four diagnosed sports):
+#   official    = ✅ (above): a capability score
+#   conditional = △: never reported alone, only inside the combined judgement (the per-match combined classification)
+#   behaviour   = describes play, not a capability score (prerequisite failed, or a team / opponent behaviour)
+#   unvalidated = cannot be measured: ❌ in the matrix, or not tested
+# Wheeled soccer: official A1 (four metrics) and A4 a4_bearing_lag (assuming a correct camera calibration); combined
+# a4_bearing_slope; behaviour B2 (passing against the opponent) and B3 (swarming, roles); not measurable A2 (not
+# rewarded either), A3, B1, C1, C2.
 STATUS = {
     "a1_jitter": "official",            # random seeing error only (a camera calibration tilt does not raise it)
     "a1_jitter_static": "official",     # random seeing error only
@@ -55,15 +63,16 @@ STATUS = {
     "a1_static_bias": "official",       # random and systematic (calibration) seeing error
     "a4_bearing_lag": "official",       # delay compensation; assumes a correct camera calibration (1.2 deg: -40 ms)
     "a4_bearing_slope": "conditional",  # L2 selectivity 3.0 (A1 noise moves it)
-    "b2_intercepted_set": "conditional",
-    "b2_lane_rank_set": "conditional",
-    "b2_intercepted": "conditional",
-    "b2_lane_rank": "conditional",
-    "b2_pass_lane": "conditional",
-    "b3_swarm": "conditional",          # detects "everybody chases the ball", not a random division of roles
-    "b3_getters": "conditional",
-    "b3_spread": "conditional",
-    "b3_pass_miss": "conditional",
+    # B2 / B3: △ in the matrix (selectivity < 3, or one kind of "no roles" only); 10-15: behaviour, no score
+    "b2_intercepted_set": "behaviour",
+    "b2_lane_rank_set": "behaviour",
+    "b2_intercepted": "behaviour",
+    "b2_lane_rank": "behaviour",
+    "b2_pass_lane": "behaviour",
+    "b3_swarm": "behaviour",            # detects "everybody chases the ball", not a random division of roles
+    "b3_getters": "behaviour",
+    "b3_spread": "behaviour",
+    "b3_pass_miss": "behaviour",
 }
 CAPABILITY = {
     "a1_jitter": "A1", "a1_jitter_static": "A1", "a1_jitter_share": "A1",
