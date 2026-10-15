@@ -4,7 +4,9 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.26"   # 0.2.26: after the end, observe / act answer 409 with the final state and draw nothing (realtime and
+VERSION = "0.2.28"   # 0.2.28: a sport's own spectator scene for the replay video (Sport.spectator_scene(cfg) with
+# Match.spectator_state(); core/spectator.py), never the players' images (0.2.27 is skipped: an unmerged branch uses it)
+# 0.2.26: after the end, observe / act answer 409 with the final state and draw nothing (realtime and
 # turn); after finalization a late draw returns no images and a late failure is only logged, never an error
 # 0.2.25: diagnostic records (information only, never replayed, in no hash; core/diaglog.py):
 # observe rows carry k and view_steps (both protocols), act_received k / act_id / obs_id_last / seen, new rows effect,

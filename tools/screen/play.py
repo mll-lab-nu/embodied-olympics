@@ -12,7 +12,9 @@ The loop is core/local.py's real-time loop with one change, the latency model: a
 after the observation it answers, and it is lowered by the action layer at the step where it takes effect (as the live
 service lowers an action at the control-step boundary where it takes effect); one action per seat in flight, a seat
 observes every D steps while it has nothing in flight (the validity pilot's loop). D = 0 is core/local.py's loop (an
-action takes effect at once, observed every `--every` steps).
+action takes effect at once, observed every `--every` steps). As in core/local.py and core/realtime.py, an action
+layer's per-step `tick` (a high level's controller, the skill in the loop) runs before every control step; a format's
+seats come from sport.toml [formats.<format>] seats (default: one seat for `match`, two otherwise).
 
 D is the sport's declared reaction delay, sport.toml [timing] reaction_delay_steps (core 0.2.18), the rule the live
 service plays by (core/realtime.py: an act takes effect at max(the next control-step boundary, the step of the seat's
@@ -121,7 +123,8 @@ def main(argv=None):
     delay, delay_source = screen_delay(decl, getattr(H, "DELAY", None) if a.sport_delay is None else a.sport_delay,
                                        a.delay)
     alevel = a.action_level or getattr(H, "ACTION_LEVEL", "high")
-    seats = ("A",) if fmt == "match" else ("A", "B")
+    fdecl = (decl.get("formats") or {}).get(fmt) or {}
+    seats = tuple(fdecl["seats"]) if fdecl.get("seats") else (("A",) if fmt == "match" else ("A", "B"))
     kw = dict(sport=sport.name, format=fmt, seats=seats, seed=a.seed, action_level=alevel)
     if level is not None:
         kw["level"] = level
@@ -151,7 +154,7 @@ def main(argv=None):
         views.log = safe(ep.write)
     dlog = safe(log)
     variants = {"A": a.variant}
-    if fmt != "match":
+    if len(seats) > 1:
         variants["B"] = a.opp_variant or a.variant
     players = {s: H.make_player(v, local.seat_spec(sport, cfg, s, plugin=plugin), s, a.seed, delay, opts)
                for s, v in variants.items()}
@@ -186,6 +189,14 @@ def main(argv=None):
             pending.clear()
             log("resume", k=m.k)
             m.resume()
+        tick = getattr(layer, "tick", None)       # a layer's per-step command (core/realtime.py apply_pending, as
+        if tick is not None:                      # core/local.py: e.g. a high level's controller, the skill in the loop)
+            for seat in seats:
+                low = tick(seat, m)
+                if low is not None:
+                    log("cmd", k=m.k, seat=seat, cmd=low)
+                    if "rejected" in (m.apply(seat, low) or {}):
+                        rejected[seat] += 1
         for seat in seats:
             if seat in pending and pending[seat][0] <= m.k:
                 _, cmd, act_id = pending.pop(seat)
