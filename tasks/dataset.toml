@@ -99,15 +99,15 @@ digest = "sha256:8b9053c6fb7fcd6e25b50873d3c01dc93e3981d03645ce5fb6c1a1d6e520f8a
 
 [[tasks]]
 name = "robot-coding-bench/racing-duel-wallclock-program-standard"
-digest = "sha256:c4d78cb3256d65e5da586c54c99c1a67fd9d6ff57d923f850332134da79cf57e"
+digest = "sha256:d5466b19e080c3b3b20e0245e9de31e1ddadb718fa411ba9950e73e250d3d831"
 
 [[tasks]]
 name = "robot-coding-bench/racing-match-wallclock-program-standard"
-digest = "sha256:d65a2ce1b1cf2203efa05744c14cb9f98d3d668d6a3d9c312d5dde0b0134b236"
+digest = "sha256:4ba4a129f56b4ccd82cc5c5e1daacc36021d922f3b255c90bd9cddb14a5baae7"
 
 [[tasks]]
 name = "robot-coding-bench/racing-race-wallclock-program-standard"
-digest = "sha256:3e4153af1a1badf84ca83bc205a4d272a2ae8f6db13d2d2886faaa18834f9deb"
+digest = "sha256:31a8b98628b57974915a95b8bbc0e761b4f95794055171b26645b1012acdaf17"
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-standard"
@@ -179,13 +179,13 @@ digest = "sha256:acc6bb0aca484e8f5bc3cc170d85523f722b99d12a79813276a14cab73838cc
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-duel-wallclock-program-standard"
-digest = "sha256:04b539578eb3a9c4d8972b109dbb28b2bc20a762e162aba8a1e88d96b89b9106"
+digest = "sha256:2a4a6841eed326617e67e3c2753caa8d868e5e27fc6447838855cd1d21ca395e"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-match-wallclock-program-standard"
-digest = "sha256:1118e4cedcede03ad903981f99780b6e1604f4e32d444e7058dbfabc21ef0b9a"
+digest = "sha256:ed99ccfb5cc45bd6032079273cbc4f608a649b2f74b02137f9a812eb7959890f"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-race-wallclock-program-standard"
-digest = "sha256:e18f9202c6f6a9ab15cd9942610ff91289006652d22b67e771460ee4aa1c0afd"
+digest = "sha256:e1cd385fde604ef00bba90dbc79770e4f0aca11030a476c22449c7c9cd16ffd4"
 
