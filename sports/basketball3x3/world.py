@@ -324,6 +324,7 @@ class World:
         self.exclude, self.excl = {}, None
         self.rel = None  # the last release: robot, k, touched (by anything but the floor)
         self.last_throw, self.last_touch = None, None
+        self.release_ball = None
         self.possession, self.cleared = None, True
         self.shot_clock_k, self.shot_clock_on = 0, True
         self.live_k = 0  # the control step from which the check ball is live (CHECK live_s)
@@ -550,6 +551,8 @@ class World:
             slipped=how == "slip",
         )
         self.last_throw = info
+        self.release_ball = [float(x) for x in bp]  # the ball's centre at the release (the skill evaluation's
+        # release point, lowlevel/evaluator.py; not observed, not in the events)
         self.rim_touched = False
         st = self.stats[name]
         if kind == "shoot":

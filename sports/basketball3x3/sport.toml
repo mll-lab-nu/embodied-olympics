@@ -127,9 +127,9 @@ thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success r
 [modes.low.deliverable]               # robot and mode rule 10
 path = "/app/output/skill/throw.py"
 signature = "throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one low-level command (walk | plan | release | grip, the act body) or None"
-optional = ["step(*, state, spec) -> a low-level command or None (every 20 ms after throw(), until 0.5 s after the hand opens, or 2.5 s without a release)"]
+optional = ["step(*, state, spec) -> a low-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
 allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
-memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match
+memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match (lowlevel/evaluator.py competition_match)
 time_limits_s = { load = 30, throw = 2, step = 3 }   # step: the rehearsals in the practice simulator (a compute budget; the evaluation waits)
 [modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
@@ -161,8 +161,8 @@ actions = "for your robot: walk v = [vx, vy, wz] (FALCON's velocity command in t
 observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage); its own state (exact pose, velocity, IMU, the 29 joints' angles, velocities, torques and targets, who drives each joint group, the plan in force, the walking command, the palms, the hands, has_ball, fallen); the referee's information (score, period, clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit; no ball or other robot coordinates"
 scoring = "a basket = the ball's centre passes down through the ring; 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)"
 team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession"
-stoppages = "a basket, a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (300 s of real time; a robot whose ready has not come by then loses the match for its team, ready_timeout); play resumes with a check ball, live 0.5 s after the placement"
-skill = "the low level's engineering task: implement throw(speed, elevation_deg, azimuth_deg) (/spec skill_contract) at /app/output/skill/throw.py from the toolkit (/opt/ro/toolkit.toml); use it in the match as you like (work on it before the start, within timing.start_timeout_s, or while play runs: a review waits at most timing.ready_timeout_s for your ready; screening step 5: both trial matches ended so, at 0:0); after the match the final version there is evaluated on hidden requests (API test) and with our reference strategy (competition test)"
+stoppages = "a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (300 s of real time; a robot whose ready has not come by then loses the match for its team, ready_timeout); play resumes with a check ball, live 0.5 s after the placement. A made basket does not stop play: the other team takes the ball under the ring (D5)"
+skill = "the low level's engineering task: implement throw(speed, elevation_deg, azimuth_deg) (/spec skill_contract) at /app/output/skill/throw.py from the toolkit (/opt/ro/toolkit.toml); use it in the match as you like (work on it before the start, within timing.start_timeout_s, or while play runs: a review waits at most timing.ready_timeout_s for your ready; screening step 5: both trial matches ended so, at 0:0); after the match the final version there is evaluated on hidden requests (API test) and with our reference strategy (competition test). Our strategy aims every shot from one release point: the ball's centre 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading (the pelvis' yaw at the throw() call + azimuth_deg; from where the pelvis was at the call), 0.64 + 0.0032 x elevation_deg m above the floor; the API test requires the ball to leave the hand within 0.05 m of it (/spec skill_contract, notes: release_point). The API test calls step() every 20 ms (each world step), the competition test every 0.1 s (each team-program tick): a skill times itself from state['t'] (the world's clock in s), never by counting calls (notes: timing). The whole evaluation, both tests together, has 1,800 s on 2 CPUs, and the simulation itself takes most of it (1,100-1,500 s for a deliverable that only looks up a table, on a loaded machine; 1,196-1,347 s for our platform and reference rows, which rehearse at most five swings per throw): step() has little time for the practice simulator (screening step 5: a deliverable that rehearsed dozens of swings per throw exceeded the limit twice; an evaluation over the limit has no result)"
 
 [tiebreaks]
 order = ["points", "overtime", "coin_toss"]
@@ -247,6 +247,16 @@ test = "test_exploit_check_ball_live"
 id = "E17"
 text = "a ball taken by a steal cannot be stolen back for 1 s (D19): two pressing robots cannot trade a dribbled ball back and forth"
 test = "test_exploit_steal_back"
+
+[[exploits]]
+id = "E18"
+text = "a throw that meets the velocity tolerances but leaves the hand away from the release point our reference strategy aims from fails the API test (release_point_err_m: within 0.05 m; skill_api.RELEASE_POINT = builtin_players.RELEASE): the API test and the competition test measure the same throw"
+test = "test_exploit_release_point_measured"
+
+[[exploits]]
+id = "E19"
+text = "the competition test calls the evaluated skill as the contract says: step() every 0.1 s (each team-program tick) after throw(), until 0.5 s after the ball leaves the hand, or 2.5 s without that, whatever the strategy does meanwhile, with state['t'] the world's clock; each of team A's robots has its own instance (process) of the skill"
+test = "test_exploit_competition_calls_step_as_the_contract_says"
 
 [players]
 reference = "reference"

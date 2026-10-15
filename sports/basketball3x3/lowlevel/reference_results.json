@@ -19,6 +19,7 @@
    "no_release_total": 0,
    "pass_azimuth_err_deg": 0.0,
    "pass_elevation_err_deg": 0.25,
+   "pass_release_point_err_m": 0.0,
    "pass_speed_err_mps": 0.0,
    "refused_total": 0,
    "release_height_m": {
@@ -26,6 +27,12 @@
     "mean": 1.20815,
     "median": 1.209,
     "p90": 1.21
+   },
+   "release_point_err_m": {
+    "max": 0.4417,
+    "mean": 0.41992,
+    "median": 0.42,
+    "p90": 0.4307
    },
    "release_s": {
     "max": 0.71,
@@ -57,7 +64,7 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-14",
+  "date": "2026-10-15",
   "determinism": {
    "calls": 305,
    "checked": 5,
@@ -90,6 +97,7 @@
    "no_release_total": 0,
    "pass_azimuth_err_deg": 1.0,
    "pass_elevation_err_deg": 1.0,
+   "pass_release_point_err_m": 1.0,
    "pass_speed_err_mps": 1.0,
    "refused_total": 0,
    "release_height_m": {
@@ -97,6 +105,12 @@
     "mean": 0.82952,
     "median": 0.831,
     "p90": 0.845
+   },
+   "release_point_err_m": {
+    "max": 0.045,
+    "mean": 0.02691,
+    "median": 0.02705,
+    "p90": 0.0351
    },
    "release_s": {
     "max": 1.482,
@@ -128,7 +142,7 @@
    "success": 2,
    "success_rate": 1.0
   },
-  "date": "2026-10-14",
+  "date": "2026-10-15",
   "determinism": {
    "checked": 0,
    "deterministic": true
@@ -160,6 +174,7 @@
    "no_release_total": 0,
    "pass_azimuth_err_deg": 1.0,
    "pass_elevation_err_deg": 1.0,
+   "pass_release_point_err_m": 1.0,
    "pass_speed_err_mps": 1.0,
    "refused_total": 0,
    "release_height_m": {
@@ -167,6 +182,12 @@
     "mean": 0.82952,
     "median": 0.831,
     "p90": 0.845
+   },
+   "release_point_err_m": {
+    "max": 0.045,
+    "mean": 0.02691,
+    "median": 0.02705,
+    "p90": 0.0351
    },
    "release_s": {
     "max": 1.482,
@@ -198,7 +219,7 @@
    "success": 2,
    "success_rate": 1.0
   },
-  "date": "2026-10-14",
+  "date": "2026-10-15",
   "determinism": {
    "calls": 479,
    "checked": 5,

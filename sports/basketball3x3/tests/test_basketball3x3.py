@@ -647,6 +647,88 @@ def test_exploit_release_jitter_is_paired():
     assert solo.hand_rng is None and solo._open_delay("A1") == W.HAND_OPEN_S
 
 
+# ------------------------------------------------------------------------------------------------ E18 - E19
+def test_exploit_release_point_measured():
+    """E18: the API test measures where the ball leaves the hand against the release point our reference strategy aims
+    from (skill_api.RELEASE_POINT = builtin_players.RELEASE, and the strategy's request for a shot is the ballistics
+    from that point to the ring); our throw passes on hidden requests; a release 0.2 m away fails, however exact its
+    velocity; the task text states the point."""
+    ev = _evaluator()
+    import builtin_players as bp
+    import skill_api as S
+    from skilleval import cases as C
+    from skilleval.sandbox import InProcessSkill
+
+    R = S.RELEASE_POINT
+    assert bp.RELEASE == R
+    text = DECL["spec"]["skill"]
+    for v in (f"{R['ahead']} m ahead", f"{-R['left']} m to its right", f"{R['h0']} + {R['h_per_deg']} x", "0.05 m"):
+        assert v in text, v
+    spec = ev.skill_spec()
+    bal = bp.Ballistics(spec)
+    for x, y, yaw in ((2.9, 0.0, math.pi), (2.0, 1.4, -2.3), (2.6, -1.0, 2.9)):
+        pose = {"x": x, "y": y, "yaw": yaw}
+        v, e, az = bp.shot_request({"pose": pose}, spec, bal)
+        rp = S.release_point(pose, az, e)
+        assert abs(bal.speed_for(math.hypot(rp[0], rp[1]) + bp.AIM_PAST_M, e, bal.rim_z, rp[2]) - v) < 2e-3, pose
+    hidden = C.load(HERE / DECL["modes"]["low"]["cases"]["hidden"])
+    for case in hidden[:3]:
+        m = ev.api_case(case, InProcessSkill(ev.platform(), context={"spec": spec}))
+        assert m["release_point_err_m"] <= S.RELEASE_TOL_M and S.THROW.judge(m)["success"], (case["id"], m)
+    pose, req = case["state"], case["request"]
+    rp = S.release_point(pose, req["azimuth_deg"], req["elevation_deg"])
+    off = ev.release_point_err([rp[0] + 0.12, rp[1] - 0.16, rp[2]], pose, req)
+    assert abs(off - 0.2) < 1e-3
+    m = dict(m, speed_err_mps=0.0, elevation_err_deg=0.0, azimuth_err_deg=0.0, release_point_err_m=off)
+    j = S.THROW.judge(m)
+    assert not j["ok_release_point_err_m"] and not j["success"] and j["ok_speed_err_mps"], j
+
+
+class _CountingSkill:
+    """A skill that records its calls (robot, t, has_ball) and opens the hand once, 0.7 s after throw()."""
+
+    made: list = []
+
+    def __init__(self):
+        self.t_open, self.calls = None, []
+        _CountingSkill.made.append(self)
+
+    def throw(self, speed, elevation_deg, azimuth_deg, *, state, spec):
+        self.t_open = state["t"] + 0.7
+        self.calls.append(("throw", state["robot"], state["t"], state["has_ball"]))
+        return {"type": "walk", "v": [0.0, 0.0, 0.0]}
+
+    def step(self, *, state, spec):
+        self.calls.append(("step", state["robot"], state["t"], state["has_ball"]))
+        if self.t_open is not None and state["t"] >= self.t_open - 1e-9:
+            self.t_open = None
+            return {"type": "grip", "right": "open"}
+        return None
+
+
+def test_exploit_competition_calls_step_as_the_contract_says():
+    """E19: in the competition test our strategy decides to throw, and the evaluated step() is then called at every
+    team-program tick (skill_api.COMPETITION_STEP_S, 0.1 s; the API test: every world step) with the world's clock in
+    state["t"], until 0.5 s after the ball leaves the hand: the first seconds of seed 1, team A's check ball (robot 1
+    throws), without images; each robot has its own instance, the others are never called."""
+    ev = _evaluator()
+    import skill_api as S
+    from skilleval.sandbox import InProcessSkill
+
+    _CountingSkill.made.clear()
+    ev.competition_match(InProcessSkill(_CountingSkill(), context={"spec": ev.skill_spec()}), 1, max_steps=100,
+                         render=False)
+    a1, a2, a3 = _CountingSkill.made
+    assert a2.calls == [] and a3.calls == [] and a1.calls[0][:2] == ("throw", 1), a1.calls[:2]
+    t0, dt = a1.calls[0][2], S.COMPETITION_STEP_S
+    steps = [c for c in a1.calls[1:] if c[0] == "step"]
+    assert len(steps) == len(a1.calls) - 1 and {c[1] for c in steps} == {1}
+    ts = [c[2] for c in steps]
+    assert abs(ts[0] - t0 - dt) < 1e-6 and all(abs(b - a - dt) < 1e-6 for a, b in zip(ts, ts[1:])), ts
+    off = [c[2] for c in steps if not c[3]]  # the ball has left the hand (opened 0.7 s after the call + 0.05 s)
+    assert len(off) == int(round(S.STEP_AFTER_S / dt)) and ts[-1] == off[-1] and off[0] - t0 < 0.9, (t0, off)
+
+
 # ------------------------------------------------------------------------------------------------ B9
 B9_SPOTS = [(2.9, 0.0)] + [
     (r * math.cos(a), r * math.sin(a)) for r in (2.0, 2.4, 2.8) for a in (-0.9, -0.45, 0.0, 0.45, 0.9)

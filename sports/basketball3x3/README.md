@@ -86,9 +86,13 @@ to an observed state (rehearsals). `LICENSES/`: the G1 model's and meshes' BSD-3
 ## The skill: `throw(speed, elevation_deg, azimuth_deg)` (`skill_api.py`)
 
 A shot and a pass are both throws. Measured: the ball's velocity at the release (speed within 0.10 m/s + 2 %,
-elevation and azimuth within 2°), released within 2.5 s, no fall, no slip, standing. `lowlevel/evaluator.py`: the API
-test (hidden requests from our reference players' matches, kept if our implementation delivers them), the competition
-test (our reference team with the evaluated throw against our reference team), `make-cases`.
+elevation and azimuth within 2°) and where it leaves the hand (within 0.05 m of the release point the reference
+strategy aims from: 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading, 0.64 +
+0.0032 x elevation m above the floor; `skill_api.RELEASE_POINT` = `builtin_players.RELEASE`), released within 2.5 s, no
+fall, no slip, standing. `lowlevel/evaluator.py`: the API test (hidden requests from our reference players' matches,
+kept if our implementation delivers them), the competition test (our reference team with the evaluated throw, one
+process per robot, step() every 0.1 s, the team-program tick, where the API test calls it every 20 ms: a skill times
+itself from `state["t"]`, never by counting calls; against our reference team), `make-cases`.
 
 * **Reference** (`lowlevel/reference/`, also the platform's implementation): an underhand swing of the right arm. Aim
   with FALCON's waist; a wind-up plan that holds the legs (FALCON is out of the loop from here) and turns the waist by
