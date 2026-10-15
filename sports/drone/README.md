@@ -1,7 +1,7 @@
 # drone: drone racing (FAI F9U)
 
-Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 5 (`drone-race-5+core-0.2`, race.py
-`drone-race/5.0`, 2026-10-14) replaces the legacy 0.35 kg quadrotor and its open course with a realistic vehicle and
+Drone racing on the v0.2 framework (docs/framework_zh.md §4.2, §8). Revision 6 (`drone-race-6+core-0.2`, race.py
+`drone-race/6.0`, 2026-10-14; revision 5 the same day had an 8 m/s fly limit and the plain look) replaces the legacy 0.35 kg quadrotor and its open course with a realistic vehicle and
 F9U-sized circuits (the realism study: review-notes `screening/dronereal_zh.md`); the screening report is
 `docs/screening/drone.md`.
 
@@ -21,7 +21,7 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 
 | Level | The player sends | The platform does |
 |---|---|---|
-| high (Agent as Athlete) | `fly {vx, vy, vz, yaw_rate, duration}`: world-frame velocity (|vx|, |vy| <= 8, |vz| <= 3 m/s) and yaw rate | its velocity controller (`flyskill.py`, `plugin.FlyLayer`): an acro command every 20 ms |
+| high (Agent as Athlete) | `fly {vx, vy, vz, yaw_rate, duration}`: world-frame velocity (|vx|, |vy| <= 25, |vz| <= 5 m/s; the vehicle tops out near 26 m/s) and yaw rate (<= 6.9 rad/s) | its velocity controller (`flyskill.py`, `plugin.FlyLayer`; horizontal acceleration up to 30 m/s^2, the thrust lost to inflow modelled): an acro command every 20 ms |
 | low (Agent as Robotics Engineer) | `fly` calls, lowered by the player's own `/app/output/skill/fly.py` (the skill in the loop); raw `acro {throttle, rates, duration}` only while not flying | the flight controller; the toolkit `seat/toolkit.toml` (the acro interface, `/opt/drone/lib/quad_model.py`: the vehicle's own model) |
 
 | Format (task) | Seats | Unit | Result |
@@ -35,7 +35,8 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `race.py` | the simulator | `Race` (one drone's world, vehicle, flight controller and judge; `snapshot` / `restore`), `Heat` (one world per seat on one clock), `Event` (rounds / heats and the duel's tiebreak chain), the circuit generator |
 | `flyskill.py` | the high level's skill | `FlyController`: the platform's `fly` (velocity loop, attitude from the thrust vector, throttle at the measured voltage) |
 | `skill_api.py` | the skill contract | `FLY`: request ranges, measurement, tolerances (0.4 m/s + 25 % of the change, 8 degrees), feasibility |
-| `plugin.py` | world, actions, referee, observation | `Drone` (MatchBase over one `race.Event`); `AcroLayer` (low), `FlyLayer` (high, with a per-step tick), the skill in the loop; `scene()` (the course without any drone), `spec()` |
+| `plugin.py` | world, actions, referee, observation | `Drone` (MatchBase over one `race.Event`); `AcroLayer` (low), `FlyLayer` (high, with a per-step tick), the skill in the loop; `scene()` (the course without any drone), `spectator_scene()` / `spectator_state()` (the replay video: the course plus the drones), `spec()` |
+| `looks.py` | display only | the venue, gate and quad look (`race.scene_xml(..., dressed=True)`): visual geoms only, the physics model is built from the undressed XML |
 | `builtin_players.py` | built-in players | `Reference`: the camera-only pilot (maps the circuit from the FPV images on lap 1, tracks shutters and panels, flies a racing line); with `truth` it is the truth-perception variant; `Random` |
 | `lowlevel/` | the low level | `evaluator.py` (API test on hidden requests from restored race states, competition test), `reference/fly.py` (our fly from the toolkit), `boundary/fly.py`, `cases/` |
 | `seat/` | the low level's toolkit | `toolkit.toml`, `lib/quad_model.py` |
@@ -45,7 +46,9 @@ flight controller (PI rate loop at 500 Hz, airmode). MuJoCo on the CPU, 500 Hz p
 | `golden/` | golden replays | recorded with built-in players (`tools/golden.py record`) |
 
 The players' images: the FPV camera's world pose 30 ms before the observation (`Match.cameras`) drawn by the task's
-renderer from the course scene, which holds no drone, so neither seat ever sees the other's drone.
+renderer from the course scene, which holds no drone, so neither seat ever sees the other's drone. The replay video
+(spectators only, core 0.2.28) draws the same course plus every seat's drone (mocap bodies with the quad's look and a
+translucent beacon in the seat's colour: red A, blue B).
 
 Run everything: `PYTHON=python3.12 tools/check drone`. Generate the tasks: `python3 tools/generate.py drone`. The API
 cases: `python3 sports/drone/lowlevel/evaluator.py record DIR` then `make-cases DIR` (in the sport's image).

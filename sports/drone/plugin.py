@@ -1,4 +1,4 @@
-"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 5 (race.py drone-race/5.0):
+"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 6 (race.py drone-race/6.0):
 a 5-inch racing quadrotor with a Betaflight-like acro flight controller on an F9U-sized closed circuit (3 laps).
 The four groups of contract ② (core/sport.py):
 
@@ -22,6 +22,7 @@ The four groups of contract ② (core/sport.py):
 """
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -204,6 +205,20 @@ class Drone(MatchBase):
         r = max(races, key=lambda x: float(x.data.time))
         return {"qpos": [], "mocap_pos": np.asarray(r.view()["mocap"]).ravel().tolist()}
 
+    def spectator_state(self):
+        """The replay video's state (core 0.2.28, spectators only): the shutters now and every seat's drone where it is
+        (mocap bodies of plugin.DroneSport.spectator_scene, after the shutters)."""
+        races = self.ev.heat.races
+        r = max(races.values(), key=lambda x: float(x.data.time))
+        pos = [np.asarray(r.data.mocap_pos).reshape(-1, 3)]
+        quat = [np.array([[math.cos(h.gate.yaw / 2), 0.0, 0.0, math.sin(h.gate.yaw / 2)] for h in r.shutters]
+                         ).reshape(-1, 4)]
+        for s in self.seats:
+            q = races[s].data.qpos
+            pos.append(np.asarray(q[:3], float).reshape(1, 3))
+            quat.append(np.asarray(q[3:7], float).reshape(1, 4))
+        return {"qpos": [], "mocap_pos": np.vstack(pos).ravel().tolist(), "mocap_quat": np.vstack(quat).ravel().tolist()}
+
     def broadcast_frame(self):
         races = self.ev.heat.races
         first = races[self.seats[0]]
@@ -352,15 +367,15 @@ def _decl() -> dict:
 
 
 def course_scene_xml(seed: int, level: int) -> str:
-    """race.scene_xml of the event's course without the drone: the players' and the spectators' renderer draws the
-    course and the shutters (mocap) only, so no seat ever sees a drone."""
+    """race.scene_xml (dressed: looks.py) of the event's course without the drone: the players' renderer draws the
+    course and the shutters (mocap) only, so no seat ever sees a drone (the replay video: DroneSport.spectator_scene)."""
     gates = R.course(seed, level)
     return R.scene_xml(gates, R.panels_for(gates, seed, level), R.shutters_for(gates, seed, level, 1), drone=False,
                        dressed=True)
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-5+core-0.2", [HERE], ("render",)
+    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-6+core-0.2", [HERE], ("render",)
 
     def build(self, cfg):
         return Drone(cfg)
@@ -373,6 +388,14 @@ class DroneSport:
     def scene(self, cfg):
         from renderers.base import Scene
         return Scene(xml=course_scene_xml(int(cfg.seed), level_of(cfg)))
+
+    def spectator_scene(self, cfg):
+        """The replay video's scene (core 0.2.28): the course the pilots see plus the drones (spectators only)."""
+        from renderers.base import Scene
+        seed, level = int(cfg.seed), level_of(cfg)
+        gates = R.course(seed, level)
+        return Scene(xml=R.spectator_scene_xml(gates, R.panels_for(gates, seed, level),
+                                               R.shutters_for(gates, seed, level, 1), tuple(cfg.seats)))
 
     def spec(self, cfg, seat, match):
         """race.Race.spec(): the public geometry, vehicle and limits (no seed). Its "timing", "protocol" and "version"

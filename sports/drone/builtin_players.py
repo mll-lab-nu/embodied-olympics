@@ -6,11 +6,11 @@
              the circuit when the next gate is not seen yet), triangulates the blue panels from their edges' bearings,
              tracks the magenta shutters' sinusoidal motion to time a clear crossing, and flies a racing line through
              the next gates (pre, centre and post points along each gate's normal, round the panels) with a speed
-             profile from the curvature and pure pursuit, at most 4.5 m/s until the map is complete, then up to
-             8 m/s; its commands are `fly` (velocity + yaw rate) every 0.1 game seconds. Its own pose is public
+             profile from the curvature (lateral 12 m/s^2, along the line 7 m/s^2) and pure pursuit, at most 4.5 m/s
+             until the map is complete, then as fast as the line allows (the fly limit, 25 m/s); its commands are `fly` (velocity + yaw rate) every 0.1 game seconds. Its own pose is public
              telemetry. The same class with `truth` (a function heat -> the true course, set by the screening hooks)
              is the truth-perception variant. A new pilot every unit (it maps the course again). In the duel one copy
-             cruises a little faster than the other (d from seed and heat), so two copies fly different heats.
+             corners a little harder than the other (d from seed and heat), so two copies fly different heats.
   Random     random valid commands (generic tests: no draw, whitelist, determinism).
 No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only)."""
 from __future__ import annotations
@@ -789,10 +789,10 @@ class Planner:
     """Racing line through the next gates (pre, centre, post along each gate's normal; round the panels), a speed
     profile from the curvature, pure pursuit, and shutter timing."""
 
-    A_LAT, A_ACC, A_DEC = 7.0, 6.0, 7.0
-    PRE = 1.6
+    A_LAT, A_ACC, A_DEC = 12.0, 7.0, 7.0           # the speed study (screening report): the fastest setting whose
+    PRE = 1.6                                     # truth variant still wins every event at every level
     STEP = 0.1
-    V_GATE = 6.5
+    V_GATE = 14.0
     LEAD_S = 0.3
     K_CROSS = 2.5
     HOLD = 5.0                                    # m before a shutter gate: the whole frame stays in view (uptilt)
@@ -1152,7 +1152,7 @@ class Pilot:
         else:
             self.search_t0 = None
             (v, look), self.mode = out
-        yr = float(np.clip(3.0 * wrap(look - yaw), -2.9, 2.9))
+        yr = float(np.clip(3.0 * wrap(look - yaw), -6.0, 6.0))
         return v, yr
 
     def _validate_shutters(self, numbers, t_img):
@@ -1253,10 +1253,16 @@ CADENCE = 0.1                    # game seconds between commands
 FLY_DURATION = 0.3
 
 
+FLY_LIMITS = (24.99, 4.99, 6.89)   # |vx|, |vy|; |vz|; |yaw_rate| (game spec skill_contract: 25, 5, 6.9)
+
+
 def fly_cmd(v, yaw_rate, duration=FLY_DURATION):
-    return {"type": "fly", "vx": round(float(np.clip(v[0], -7.99, 7.99)), 6),
-            "vy": round(float(np.clip(v[1], -7.99, 7.99)), 6), "vz": round(float(np.clip(v[2], -2.99, 2.99)), 6),
-            "yaw_rate": round(float(np.clip(yaw_rate, -2.99, 2.99)), 6), "duration": duration}
+    h = math.hypot(float(v[0]), float(v[1]))
+    s = min(1.0, 26.0 / h) if h > 0 else 1.0      # the vehicle's top speed is about 26 m/s
+    lxy, lz, lyr = FLY_LIMITS
+    return {"type": "fly", "vx": round(float(np.clip(s * v[0], -lxy, lxy)), 6),
+            "vy": round(float(np.clip(s * v[1], -lxy, lxy)), 6), "vz": round(float(np.clip(v[2], -lz, lz)), 6),
+            "yaw_rate": round(float(np.clip(yaw_rate, -lyr, lyr)), 6), "duration": duration}
 
 
 def image_of(view):
@@ -1276,7 +1282,7 @@ class Reference:
     set by the screening hooks). It commands `fly` every CADENCE game seconds. In the duel one copy cruises d faster
     than the other (d from seed and heat; which seat alternates with seed + heat), so two copies fly different heats."""
 
-    VMAX = 8.0
+    VMAX = 25.0                                   # the fly limit: the line's curvature decides
 
     def __init__(self, spec, seat, seed=0, truth=None):
         self.spec, self.seat, self.seed = spec, seat, int(seed)
@@ -1290,13 +1296,14 @@ class Reference:
             return None
         if st["heat"] != self.heat:
             self.heat = st["heat"]
-            vmax = self.VMAX
+            f = 1.0
             if self.duel:
                 d = random.Random(f"{self.seed}/{self.heat}").uniform(0.02, 0.08)
                 faster = "A" if (self.seed + self.heat) % 2 == 0 else "B"
-                vmax *= 1 + d if self.seat == faster else 1 - d
+                f = 1 + d if self.seat == faster else 1 - d
             truth = self.truth(self.heat) if self.truth is not None else None
-            self.pilot, self.next_t = Pilot(self.spec, vmax, truth), 0.0
+            self.pilot, self.next_t = Pilot(self.spec, self.VMAX * f, truth), 0.0
+            self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed
         if st["time_s"] < self.next_t - 1e-6:
             return None
         rgb = None if self.truth is not None else image_of(view)

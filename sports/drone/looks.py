@@ -86,8 +86,9 @@ def gate_parts(g, border, stand):
     return out
 
 
-def hall_parts(hall, bounds, start, gate1_yaw, lights):
-    """The venue: floor markings, kick boards, ceiling truss and light panels (world frame)."""
+def hall_parts(hall, bounds, start, gate1_yaw, lights, cutaway=False):
+    """The venue: floor markings, kick boards, ceiling truss and light panels (world frame). cutaway: without the
+    ceiling's parts and the near (-y) wall's, for the replay's wide camera outside the hall."""
     (x0, x1), (y0, y1), (_, z1) = hall["x"], hall["y"], hall["z"]
     (bx0, bx1), (by0, by1) = bounds["x"], bounds["y"]
     out = []
@@ -110,13 +111,18 @@ def hall_parts(hall, bounds, start, gate1_yaw, lights):
     zc = z1 / 2                                    # safety nets: a netted plane just inside each wall
     for pos, size, zaxis in [((cx, y1 - 0.045, zc), (hx, zc), (0, -1, 0)), ((cx, y0 + 0.045, zc), (hx, zc), (0, 1, 0)),
                              ((x1 - 0.045, cy, zc), (hy, zc), (-1, 0, 0)), ((x0 + 0.045, cy, zc), (hy, zc), (1, 0, 0))]:
+        if cutaway and zaxis == (0, 1, 0):
+            continue
         ya = (-zaxis[1], zaxis[0], 0)              # the plane's x along the wall, y up, normal (z) into the hall
         out.append(f'<geom type="plane" pos="{pos[0]:.6g} {pos[1]:.6g} {pos[2]:.6g}" size="{size[0]:.6g} '
                    f'{size[1]:.6g} 0.1" xyaxes="{ya[0]} {ya[1]} 0 0 0 1" material="look_net" {V}/>')
     out.append(_box((cx, y1 - 0.02, kb / 2), (hx, 0.02, kb / 2), mat="look_board"))
-    out.append(_box((cx, y0 + 0.02, kb / 2), (hx, 0.02, kb / 2), mat="look_board"))
+    if not cutaway:
+        out.append(_box((cx, y0 + 0.02, kb / 2), (hx, 0.02, kb / 2), mat="look_board"))
     out.append(_box((x1 - 0.02, cy, kb / 2), (0.02, hy, kb / 2), mat="look_board"))
     out.append(_box((x0 + 0.02, cy, kb / 2), (0.02, hy, kb / 2), mat="look_board"))
+    if cutaway:
+        return out
     for x in [x0 + 4 + 6 * k for k in range(int((x1 - x0 - 4) // 6) + 1)]:    # ceiling truss across the hall
         if x < x1:
             out.append(_box((x, cy, z1 - 0.25), (0.15, hy, 0.15), mat="look_truss"))

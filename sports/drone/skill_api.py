@@ -24,10 +24,11 @@ FLY = SkillContract(
     name="fly",
     call="fly(vx, vy, vz, yaw_rate, duration)",
     args={
-        "vx": _num(-8.0, 8.0, "m/s", "world-frame target velocity x"),
-        "vy": _num(-8.0, 8.0, "m/s", "world-frame target velocity y (left)"),
-        "vz": _num(-3.0, 3.0, "m/s", "world-frame target velocity z (up)"),
-        "yaw_rate": _num(-3.0, 3.0, "rad/s", "heading rate (+ = to the left)"),
+        "vx": _num(-25.0, 25.0, "m/s", "world-frame target velocity x (the vehicle's top speed is about 26 m/s "
+                   "horizontally: a faster request is flown as fast as the vehicle goes)"),
+        "vy": _num(-25.0, 25.0, "m/s", "world-frame target velocity y (left)"),
+        "vz": _num(-5.0, 5.0, "m/s", "world-frame target velocity z (up)"),
+        "yaw_rate": _num(-6.9, 6.9, "rad/s", "heading rate (+ = to the left; the flight controller's 400 deg/s)"),
         "duration": _num(0.05, 1.0, "s", "game seconds the target holds; then zero velocity, heading held"),
     },
     returns="one low-level command of this level ({'type': 'acro', 'throttle': 0-1, 'rates': [roll, pitch, yaw] "

@@ -157,7 +157,7 @@ def test_exploit_bad_and_frozen_actions_are_refused():
         except Refused as e:
             assert e.code == 400, (body, e.code)
     fly = {"type": "fly", "vx": 1.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0, "duration": 0.5}
-    for body in ({**fly, "vx": 8.5}, {**fly, "vz": 3.5}, {**fly, "yaw_rate": 3.2}, {**fly, "duration": 0.01},
+    for body in ({**fly, "vx": 25.5}, {**fly, "vz": 5.5}, {**fly, "yaw_rate": 7.0}, {**fly, "duration": 0.01},
                  {**fly, "vy": float("inf")}, {k: v for k, v in fly.items() if k != "vz"}, {**fly, "throttle": 0.5}):
         try:
             high.parse("A", body, m, {})

@@ -37,6 +37,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from dataclasses import dataclass
 
 import mujoco
@@ -44,7 +45,7 @@ import numpy as np
 
 import looks as LOOKS
 
-VERSION = "drone-race/5.0"
+VERSION = "drone-race/6.0"
 DT = 0.01                  # control step (s)
 SUBSTEPS = 5               # physics at 500 Hz (the flight controller's rate loop runs every physics step)
 G = 9.81
@@ -375,9 +376,30 @@ def drone_xml(dressed=False):
     return f'<body name="drone" pos="0 0 1.6"><freejoint/>{"".join(geoms)}{cam}</body>'
 
 
-def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False):
+SEAT_COLOURS = {"A": "1.0 0.32 0.2", "B": "0.25 0.62 1.0"}
+
+
+def spectator_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
+    """The replay video's scene (spectators only, core 0.2.28): the dressed course scene the pilots' cameras see plus
+    one mocap body per seat (`show_drone_<seat>`, after the shutters) with the quad's look and a translucent beacon in
+    the seat's colour (the wide broadcast camera sees a 0.25 m quad as a few pixels). Nothing collides."""
+    v, c = VEHICLE, CAMERA
+    bodies = []
+    for s in seats:
+        col = SEAT_COLOURS.get(s, "0.9 0.9 0.9")
+        parts = LOOKS.drone_parts(v["motor_xy_m"], v["prop_radius_m"], c["body_position"], c["uptilt_deg"])
+        parts.append(f'<geom type="sphere" size="0.45" rgba="{col} 0.28" contype="0" conaffinity="0" mass="0"/>')
+        parts.append(f'<geom type="box" pos="0 0 -0.009" size="0.06 0.03 0.002" rgba="{col} 1" contype="0" '
+                     'conaffinity="0" mass="0"/>')
+        bodies.append(f'<body name="show_drone_{s}" mocap="true" pos="0 0 -5">{"".join(parts)}</body>')
+    xml = scene_xml(gates, panels, shutters, drone=False, dressed=True, cutaway=True)
+    return xml.replace("</worldbody>", "".join(bodies) + "\n  </worldbody>", 1)
+
+
+def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False, cutaway=False):
     """The MJCF scene. dressed: the display look of looks.py (visual-only geoms and materials; the same bodies,
-    collision geometry and kinematics) for the players' and spectators' images; the physics model is never dressed."""
+    collision geometry and kinematics) for the players' and spectators' images; the physics model is never dressed.
+    cutaway (display only, the replay's camera outside the hall): no ceiling and no near wall."""
     parts = []
     for i, g in enumerate(gates):
         geoms = []
@@ -437,7 +459,9 @@ def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False):
                 .replace('rgba="0.30 0.31 0.33 1"', 'material="look_ceiling"')
                 .replace('rgba="0.55 0.62 0.66 1"', 'material="look_net"')
                 .replace('rgba="0.50 0.57 0.61 1"', 'material="look_net"'))
-        hall += "".join(LOOKS.hall_parts(HALL, BOUNDS, start_position(gates), gates[0].yaw, light_xy))
+        hall += "".join(LOOKS.hall_parts(HALL, BOUNDS, start_position(gates), gates[0].yaw, light_xy, cutaway))
+    if cutaway:                                   # display only: no ceiling, no near wall (a camera outside the hall)
+        hall = re.sub(r'<geom name="(ceiling|right_wall)"[^>]*/>', "", hall)
     dif = "0.42 0.42 0.42" if dressed else "0.32 0.32 0.32"
     lights = "".join(f'<light pos="{x} {y} {z1 - 0.3}" dir="0 0 -1" diffuse="{dif}" '
                      f'specular="0.05 0.05 0.05" castshadow="{"true" if k == 0 else "false"}"/>'

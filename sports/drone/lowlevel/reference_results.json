@@ -1,46 +1,46 @@
 {
  "boundary": {
   "api_test": {
-   "crashed_total": 6,
+   "crashed_total": 13,
    "dv_req": {
-    "max": 7.0057,
-    "mean": 3.38434,
-    "median": 3.27747,
-    "p90": 5.54609
+    "max": 9.64515,
+    "mean": 4.62984,
+    "median": 4.5251,
+    "p90": 8.03944
    },
-   "measured": 157,
-   "n": 157,
-   "pass_vel_err": 0.0255,
-   "pass_yaw_err_deg": 0.2357,
+   "measured": 148,
+   "n": 148,
+   "pass_vel_err": 0.0203,
+   "pass_yaw_err_deg": 0.1149,
    "refused_total": 0,
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
    "success": 1,
-   "success_rate": 0.0064,
+   "success_rate": 0.0068,
    "throttle_mean": {
-    "max": 0.4807,
-    "mean": 0.46724,
-    "median": 0.4678,
-    "p90": 0.47234
+    "max": 0.4788,
+    "mean": 0.46722,
+    "median": 0.46745,
+    "p90": 0.47313
    },
    "tilt_max_deg": {
-    "max": 76.038,
-    "mean": 28.83511,
-    "median": 28.856,
-    "p90": 48.2938
+    "max": 69.605,
+    "mean": 34.93616,
+    "median": 39.045,
+    "p90": 55.1888
    },
    "vel_err": {
-    "max": 8.00972,
-    "mean": 3.32622,
-    "median": 3.08685,
-    "p90": 5.43419
+    "max": 10.99129,
+    "mean": 4.36815,
+    "median": 4.20779,
+    "p90": 7.16759
    },
    "yaw_err_deg": {
-    "max": 107.7084,
-    "mean": 28.33622,
-    "median": 21.0544,
-    "p90": 64.089
+    "max": 163.7101,
+    "mean": 42.23878,
+    "median": 31.7259,
+    "p90": 90.00681
    }
   },
   "competition_test": {
@@ -76,7 +76,7 @@
    "checked": 5,
    "deterministic": true
   },
-  "revision": "drone-race-5+core-0.2",
+  "revision": "drone-race-6+core-0.2",
   "skill_sha256": "38856211db6ef52758e5aa125b5ddc23455f561911258e9750c66da24a01b7f3",
   "toolkit": {
    "id": "drone-racer5-acro-low",
@@ -87,61 +87,61 @@
   "api_test": {
    "crashed_total": 0,
    "dv_req": {
-    "max": 7.0057,
-    "mean": 3.38434,
-    "median": 3.27747,
-    "p90": 5.54609
+    "max": 9.64515,
+    "mean": 4.62984,
+    "median": 4.5251,
+    "p90": 8.03944
    },
-   "measured": 157,
-   "n": 157,
+   "measured": 148,
+   "n": 148,
    "pass_vel_err": 1.0,
    "pass_yaw_err_deg": 1.0,
    "refused_total": 0,
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
-   "success": 157,
+   "success": 148,
    "success_rate": 1.0,
    "throttle_mean": {
-    "max": 0.5935,
-    "mean": 0.50622,
-    "median": 0.5074,
-    "p90": 0.5558
+    "max": 0.7036,
+    "mean": 0.54402,
+    "median": 0.5366,
+    "p90": 0.627
    },
    "tilt_max_deg": {
-    "max": 87.766,
-    "mean": 52.56164,
-    "median": 53.761,
-    "p90": 67.8162
+    "max": 95.56,
+    "mean": 64.25024,
+    "median": 66.436,
+    "p90": 81.6351
    },
    "vel_err": {
-    "max": 0.79647,
-    "mean": 0.22982,
-    "median": 0.22432,
-    "p90": 0.34547
+    "max": 0.55054,
+    "mean": 0.24866,
+    "median": 0.22767,
+    "p90": 0.38897
    },
    "yaw_err_deg": {
-    "max": 7.0967,
-    "mean": 1.52245,
-    "median": 1.0279,
-    "p90": 3.40872
+    "max": 7.7193,
+    "mean": 1.9281,
+    "median": 1.31005,
+    "p90": 4.65532
    }
   },
   "competition_test": {
    "L1": {
     "finished": "3/3",
-    "mean_time_s": 47.58
+    "mean_time_s": 38.27
    },
    "L2": {
     "finished": "3/3",
-    "mean_time_s": 49.33
+    "mean_time_s": 41.79
    },
    "L3": {
     "finished": "3/3",
-    "mean_time_s": 75.16
+    "mean_time_s": 57.19
    },
    "mean_crashed": 0.0,
-   "mean_fly_calls": 573.8889,
+   "mean_fly_calls": 458.0,
    "mean_gates": 25.0,
    "mean_gates_total": 25.0,
    "mean_level": 2.0,
@@ -149,7 +149,7 @@
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 57.3571,
+   "mean_time_s": 45.7514,
    "n": 9,
    "success": 9,
    "success_rate": 1.0
@@ -170,61 +170,61 @@
   "api_test": {
    "crashed_total": 0,
    "dv_req": {
-    "max": 7.0057,
-    "mean": 3.38434,
-    "median": 3.27747,
-    "p90": 5.54609
+    "max": 9.64515,
+    "mean": 4.62984,
+    "median": 4.5251,
+    "p90": 8.03944
    },
-   "measured": 157,
-   "n": 157,
+   "measured": 148,
+   "n": 148,
    "pass_vel_err": 1.0,
    "pass_yaw_err_deg": 1.0,
    "refused_total": 0,
    "set": "hidden",
    "skill_errors": 0,
    "skill_timeouts": 0,
-   "success": 157,
+   "success": 148,
    "success_rate": 1.0,
    "throttle_mean": {
-    "max": 0.5935,
-    "mean": 0.50622,
-    "median": 0.5074,
-    "p90": 0.5558
+    "max": 0.7036,
+    "mean": 0.54402,
+    "median": 0.5366,
+    "p90": 0.627
    },
    "tilt_max_deg": {
-    "max": 87.766,
-    "mean": 52.56164,
-    "median": 53.761,
-    "p90": 67.8162
+    "max": 95.56,
+    "mean": 64.25024,
+    "median": 66.436,
+    "p90": 81.6351
    },
    "vel_err": {
-    "max": 0.79647,
-    "mean": 0.22982,
-    "median": 0.22432,
-    "p90": 0.34547
+    "max": 0.55054,
+    "mean": 0.24866,
+    "median": 0.22767,
+    "p90": 0.38897
    },
    "yaw_err_deg": {
-    "max": 7.0967,
-    "mean": 1.52245,
-    "median": 1.0279,
-    "p90": 3.40872
+    "max": 7.7193,
+    "mean": 1.9281,
+    "median": 1.31005,
+    "p90": 4.65532
    }
   },
   "competition_test": {
    "L1": {
     "finished": "3/3",
-    "mean_time_s": 47.58
+    "mean_time_s": 38.27
    },
    "L2": {
     "finished": "3/3",
-    "mean_time_s": 49.33
+    "mean_time_s": 41.79
    },
    "L3": {
     "finished": "3/3",
-    "mean_time_s": 75.16
+    "mean_time_s": 57.19
    },
    "mean_crashed": 0.0,
-   "mean_fly_calls": 573.8889,
+   "mean_fly_calls": 458.0,
    "mean_gates": 25.0,
    "mean_gates_total": 25.0,
    "mean_level": 2.0,
@@ -232,7 +232,7 @@
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 57.3571,
+   "mean_time_s": 45.7514,
    "n": 9,
    "success": 9,
    "success_rate": 1.0
@@ -244,7 +244,7 @@
    "deterministic": true
   },
   "revision": "drone-race-5+core-0.2",
-  "skill_sha256": "81d116372ce71844d07d5e4bc89d22f48bf430fd89f02942ed4730fd420bb9d6",
+  "skill_sha256": "9aa52c9a74c696a712812e1e4e59622e217b7742d69c9b1020780f89cced06fa",
   "toolkit": {
    "id": "drone-racer5-acro-low",
    "version": "1.0.0"

@@ -3,7 +3,7 @@ built from the toolkit only (the acro interface and /opt/drone/lib/quad_model.py
 
 A velocity loop with an integral and the vehicle's own drag as feed-forward gives the acceleration; the thrust
 vector m (a + g) gives the attitude the body rates turn to (geometric attitude error) and the throttle (thrust ~
-duty^2 at the measured battery voltage, quad_model.Quad.throttle_for); after the duration the target is zero velocity
+duty^2 at the measured battery voltage, less the prop's loss to axial inflow); after the duration the target is zero velocity
 with the heading held. Module memory holds the target between calls of one run. Deterministic, numpy only."""
 
 import math
@@ -15,7 +15,7 @@ sys.path.insert(0, "/opt/drone/lib")
 import quad_model as QM  # noqa: E402
 
 KV, KI, I_MAX = np.array([4.0, 4.0, 4.0]), np.array([1.0, 1.0, 2.0]), np.array([3.0, 3.0, 4.0])
-A_XY, A_UP, A_DOWN, K_ATT = 12.0, 12.0, 8.0, 12.0
+A_XY, A_UP, A_DOWN, K_ATT = 30.0, 12.0, 8.0, 12.0
 _S = {}
 
 
@@ -47,6 +47,21 @@ def _advance(state):
     _S["last"] = k
 
 
+def _full(q, battery_v, v_in):
+    """Full-duty thrust at this voltage and axial inflow (quad_model's thrust law: k_f w (w - 2 pi v_in / pitch))."""
+    w = q.v["rotor_speed_max_rad_s"] * float(battery_v) / q.v["v_ref_V"]
+    return 4 * q.k_f * w * w * min(max(1.0 - 2 * math.pi * v_in / q.v["prop_pitch_m"] / w, 0.0), 1.25)
+
+
+def _duty(q, collective, battery_v, v_in):
+    """The duty whose steady thrust is `collective` N at this voltage and inflow (solve k_f w (w - c) = T / 4)."""
+    c = 2 * math.pi * v_in / q.v["prop_pitch_m"]
+    w = 0.5 * (c + math.sqrt(c * c + max(collective, 0.0) / q.k_f))
+    if w > 0 and 1.0 - c / w > 1.25:                # fast descent: the inflow gain is capped at 1.25
+        w = math.sqrt(max(collective, 0.0) / q.k_f / 4 / 1.25)
+    return float(np.clip(w / (q.v["rotor_speed_max_rad_s"] * float(battery_v) / q.v["v_ref_V"]), 0.0, 1.0))
+
+
 def _command(state, spec):
     q = _model(spec)
     k = _step_of(state)
@@ -59,18 +74,20 @@ def _command(state, spec):
     err = v_des - v
     _S["i"] = np.clip(_S.get("i", np.zeros(3)) + KI * err * 2 * _S["dt"], -I_MAX, I_MAX)
     a = KV * err + _S["i"]
-    vb = R.T @ v                                  # the vehicle's own drag at its ground velocity (feed-forward)
-    d = q.v["rotor_drag_per_kg_s"]
-    drag = np.array([d[0] * vb[0], d[1] * vb[1], d[2] * vb[2]])
-    drag += 0.5 * QM.RHO * np.array(q.v["body_drag_area_m2"]) * np.abs(vb) * vb / q.m
-    a += R @ drag
-    h = math.hypot(a[0], a[1])
+    h = math.hypot(a[0], a[1])                    # the acceleration asked for, within its limits ...
     if h > A_XY:
         a[:2] *= A_XY / h
     a[2] = min(max(a[2], -A_DOWN), A_UP)
+    vb = R.T @ v                                  # ... plus the vehicle's own drag at its ground velocity
+    d = q.v["rotor_drag_per_kg_s"]
+    spin = sum(r["rotor_speed_rad_s"]) / (4 * q.w_hover) if r.get("rotor_speed_rad_s") else 1.0   # drag ~ rotor speed
+    drag = np.array([d[0] * spin * vb[0], d[1] * spin * vb[1], d[2] * vb[2]])
+    drag += 0.5 * QM.RHO * np.array(q.v["body_drag_area_m2"]) * np.abs(vb) * vb / q.m
+    a += R @ drag
     f = q.m * (a + np.array([0.0, 0.0, QM.G]))
     f[2] = max(f[2], 0.25 * q.m * QM.G)
-    fmax = 0.92 * q.full_thrust(r["battery_v"])
+    v_in = float((R.T @ v)[2])                    # axial inflow through the discs at the ground velocity
+    fmax = 0.92 * _full(q, r["battery_v"], v_in)
     if np.linalg.norm(f) > fmax:
         fz = min(f[2], fmax)
         hz = math.sqrt(max(fmax * fmax - fz * fz, 0.0))
@@ -88,7 +105,7 @@ def _command(state, spec):
     rates[2] += rate * R[2, 2]
     rmax = 0.999 * np.array(q.fc["rate_max_rad_s"])
     rates = np.clip(rates, -rmax, rmax)
-    throttle = q.throttle_for(float(f @ R[:, 2]), r["battery_v"])
+    throttle = _duty(q, float(f @ R[:, 2]), r["battery_v"], v_in)
     return {"type": "acro", "throttle": round(throttle, 6), "rates": [round(float(x), 6) for x in rates],
             "duration": 0.05}
 

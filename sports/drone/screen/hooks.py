@@ -12,6 +12,7 @@ simple baselines (true course where they need one: the gate is conservative)
   beeline      flies straight at the next gate's centre at 5 m/s, ignoring the gate's orientation, the panels and the
                shutters; the gate from the reference's own camera map (the reference's search while it is not mapped)
   beeline_truth  the same with the true course
+  rush, rush_truth  the beeline at full speed (25 m/s, the fly limit): straight at the next gate as fast as the drone goes
 
 capability sensitivity (each changes one capability of reference_truth)
   a1_n15, a1_n35  A1 3-D perception: the gate centres off by Gaussian 0.15 / 0.35 m per axis and the gate yaws by
@@ -33,11 +34,11 @@ ACTION_LEVEL = "high"
 LEVELS = [1, 2, 3]
 REFERENCE = "reference"
 REPLICAS = ["ctrl"]
-BASELINES = ["hover", "straight", "random", "beeline"]
+BASELINES = ["hover", "straight", "random", "beeline", "rush"]
 NECESSITY: list = []                     # the drone has no action besides its core skill (fly)
 SENSITIVITY = {"A1": ["a1_n15", "a1_n35"], "A2": ["a2_lat2", "a2_lat4"], "A4": ["a4_c3", "a4_c6"]}
-TRUTH = ["reference_truth", "beeline_truth"]
-TRUTH_OF = {"beeline": "beeline_truth"}       # baselines that perceive: their truth-perception variant
+TRUTH = ["reference_truth", "beeline_truth", "rush_truth"]
+TRUTH_OF = {"beeline": "beeline_truth", "rush": "rush_truth"}       # baselines that perceive: their truth-perception variant
 REFERENCE_TRUTH = "reference_truth"
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + [v for vs in SENSITIVITY.values() for v in vs] + TRUTH
 
@@ -112,9 +113,10 @@ class Straight:
 
 
 class Beeline:
-    def __init__(self, spec, seat, seed=0, truth=None):
+    def __init__(self, spec, seat, seed=0, truth=None, speed=5.0):
         self.truth = truth
         self.gates = None
+        self.speed = speed
 
     def act(self, view):
         st = view["state"]
@@ -125,15 +127,17 @@ class Beeline:
         c = np.asarray(self.gates[st["next_gate"] - 1][0])
         p = np.asarray(st["robot"]["position"])
         d = c - p
-        v = 5.0 * d / max(float(np.linalg.norm(d)), 1e-6)
+        v = self.speed * d / max(float(np.linalg.norm(d)), 1e-6)
         R_ = bp.quat_matrix(st["robot"]["quaternion_wxyz"])
         yr = 2.0 * bp.wrap(math.atan2(d[1], d[0]) - math.atan2(R_[1, 0], R_[0, 0]))
         return bp.fly_cmd(v, yr, 0.3)
 
 
 class BeelineCam(bp.Reference):
-    """The camera reference's perception and map, but a straight line at 5 m/s to the next gate's centre once it is
+    """The camera reference's perception and map, but a straight line at `speed` to the next gate's centre once it is
     mapped (no racing line, no shutter timing, no panel detour)."""
+
+    speed = 5.0
 
     def act(self, view):
         a = super().act(view)
@@ -145,18 +149,49 @@ class BeelineCam(bp.Reference):
             return a                              # not mapped yet: the reference's search
         p = np.asarray(st["robot"]["position"])
         d = tr.center - p
-        v = 5.0 * d / max(float(np.linalg.norm(d)), 1e-6)
+        v = self.speed * d / max(float(np.linalg.norm(d)), 1e-6)
         R_ = bp.quat_matrix(st["robot"]["quaternion_wxyz"])
         yr = 2.0 * bp.wrap(math.atan2(d[1], d[0]) - math.atan2(R_[1, 0], R_[0, 0]))
         return bp.fly_cmd(v, yr, 0.3)
 
 
+class Tuned:
+    """A reference whose planner takes the --opt settings (vmax, vgate, alat, aacc, adec): the speed study."""
+
+    def __init__(self, p, opts):
+        self.p, self.o = p, {k: float(v) for k, v in (opts or {}).items()
+                             if k in ("vmax", "vgate", "alat", "aacc", "adec")}
+        if "vmax" in self.o:
+            p.VMAX = self.o["vmax"]
+
+    def act(self, view):
+        a = self.p.act(view)
+        pl = self.p.pilot
+        if pl is not None and not getattr(pl, "_tuned", False):
+            m = {"vgate": "V_GATE", "alat": "A_LAT", "aacc": "A_ACC", "adec": "A_DEC"}
+            for k, attr in m.items():
+                if k in self.o:
+                    setattr(pl.plan, attr, self.o[k])
+            pl._tuned = True
+        return a
+
+    def review(self, reply):
+        return self.p.review(reply)
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
     level = int(spec["configuration"]["level"])
     if variant == "reference":
-        return bp.Reference(spec, seat, seed)
+        return Tuned(bp.Reference(spec, seat, seed), opts) if opts else bp.Reference(spec, seat, seed)
     if variant == "reference_truth":
-        return bp.Reference(spec, seat, seed, truth=truth_fn(seed, level))
+        p = bp.Reference(spec, seat, seed, truth=truth_fn(seed, level))
+        return Tuned(p, opts) if opts else p
+    if variant == "rush_truth":
+        return Beeline(spec, seat, seed, truth=truth_fn(seed, level), speed=25.0)
+    if variant == "rush":
+        p = BeelineCam(spec, seat, seed)
+        p.speed = 25.0
+        return p
     if variant == "ctrl":
         return Rounded(spec, seat, seed, truth=truth_fn(seed, level))
     if variant == "hover":
@@ -197,7 +232,8 @@ class LatScaled:
 
 
 def wants_images(player, m, seat):
-    return isinstance(player, bp.Reference) and player.truth is None
+    p = getattr(player, "p", player)
+    return isinstance(p, bp.Reference) and p.truth is None
 
 
 def summary(result, players):
