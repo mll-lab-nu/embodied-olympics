@@ -137,6 +137,8 @@ controllers = ["arbiter", "kinematics"]
 slowdown = 10
 start_timeout_s = 1800
 ready_timeout_s = 600                 # each review between half-innings
+reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (a swing and a pitch
+                                      # carry their own times)
 replay_timeout_s = 2400               # the fresh-process replay: a 33k-step match took 1052 s on a loaded box (the
                                       # default 600 voided it); a long one runs to about 60k steps
 

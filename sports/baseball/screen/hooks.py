@@ -14,7 +14,7 @@ with the reference on the same seeds (screen/necessity.py)."""
 
 FORMAT = "single"
 ACTION_LEVEL = "high"
-DELAY = 0                                     # commands at once (a swing carries its own time)
+DELAY = 0                                     # = sport.toml [timing] reaction_delay_steps (a swing: its own time)
 LEVELS = [1, 2, 3]
 REFERENCE = "reference"
 REPLICAS = ["replica"]
