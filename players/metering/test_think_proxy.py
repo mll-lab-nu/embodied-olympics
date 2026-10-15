@@ -1,6 +1,9 @@
 """Tests of think_proxy.py's anti-cheat screen (audit 2026-10-08, G4) against a FAKE upstream (no model API is called):
 path allowlist, model lock (explicit THINK_MODEL and first-model lock), provider-run tools stripped, refusals logged,
 a THINK_OPENAI_ROUTE=chatgpt seat reaches the ChatGPT backend only, upstream redirects are returned, never followed.
+Azure deployment failover on transient upstream failures (HTTP 408/500/502/504, a timeout or dropped connection, an
+empty or server-failed stream) before any byte reached the agent; a failure after the stream began is not retried; the
+last deployment's failure reaches the agent; no failover without AZURE_DEPLOYMENTS or on OpenRouter; 429 waits unchanged.
 
     python3 players/metering/test_think_proxy.py
 Standard library only.
@@ -10,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -57,6 +61,77 @@ class Elsewhere(Upstream):
         super()._reply()
 
     do_GET = do_POST = _reply
+
+
+AZ_PLAN: dict = {}                  # model (deployment) -> action, or a list of actions taken in turn
+AZ_HITS: list[str] = []
+HANG_S = 3.0                        # the Azure tests' proxy times out after THINK_UPSTREAM_TIMEOUT_S = 1
+
+
+class FakeAzure(BaseHTTPRequestHandler):
+    """A fake Azure (or OpenRouter) Responses endpoint; what it does for a model is AZ_PLAN[model]."""
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def ev(self, d):
+        self.wfile.write(b"event: " + d["type"].encode() + b"\ndata: " + json.dumps(d).encode() + b"\n\n")
+        self.wfile.flush()
+
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get("Content-Length") or 0)) or b"{}")
+        m = body.get("model")
+        AZ_HITS.append(m)
+        act = AZ_PLAN.get(m, "ok")
+        if isinstance(act, list):
+            act = act.pop(0) if len(act) > 1 else act[0]
+        self.close_connection = True
+        try:
+            self._act(act, body)
+        except OSError:
+            pass                                             # the proxy gave up on us (a timeout case)
+
+    def _act(self, act, body):
+        if isinstance(act, int):                             # e.g. Azure's 408 "The operation was timeout."
+            out = json.dumps({"error": {"code": "Timeout", "message": "The operation was timeout."}}).encode()
+            self.send_response(act); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            return
+        if act == "hang":                                    # no response headers within the proxy's timeout
+            time.sleep(HANG_S)
+            return
+        if act == "reset":                                   # connection reset, no response
+            self.connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            self.connection.close()
+            return
+        done = {"type": "response.completed", "response": {"id": "r1", "status": "completed", "output": [],
+                                                            "usage": {"input_tokens": 3, "output_tokens": 2}}}
+        if not body.get("stream"):
+            out = json.dumps(done["response"]).encode()
+            self.send_response(200); self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(out))); self.end_headers(); self.wfile.write(out)
+            return
+        self.send_response(200); self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Connection", "close"); self.end_headers(); self.wfile.flush()
+        if act == "empty":                                   # 200, then closed before any event
+            return
+        self.ev({"type": "response.created", "response": {"id": "r1", "status": "in_progress"}})
+        if act == "hang_stream":                             # stalls before the first output event
+            time.sleep(HANG_S)
+            return
+        if act == "server_failed":
+            self.ev({"type": "response.failed", "response": {"id": "r1", "status": "failed", "instructions": "no timeout",
+                                                              "error": {"code": "server_error", "message": "boom"}}})
+            return
+        self.ev({"type": "response.output_text.delta", "delta": "partial "})
+        if act == "midstream_close":                         # the stream began, then the connection closed
+            return
+        if act == "midstream_hang":                          # the stream began, then stalled past the timeout
+            time.sleep(HANG_S)
+            return
+        self.ev({"type": "response.output_text.delta", "delta": "done"})
+        self.ev(done)
 
 
 def redirecting(target: str):
@@ -245,10 +320,87 @@ def main() -> int:
             code, u = call(first, "GET", "/think/usage")
             assert code == 200 and u["blocked_requests"] >= 8, u
 
+        az = ThreadingHTTPServer(("127.0.0.1", 0), FakeAzure)
+        az.daemon_threads = True
+        threading.Thread(target=az.serve_forever, daemon=True).start()
+        azbase = f"http://127.0.0.1:{az.server_address[1]}"
+        azure_env = dict(THINK_OPENAI_ROUTE="azure", AZURE_AI_ENDPOINT=azbase + "/models", AZURE_AI_API_KEY="fake-azure",
+                         THINK_UPSTREAM_TIMEOUT_S="1")
+        p5, pool = start_proxy(tmp, base, AZURE_DEPLOYMENTS="dep-1,dep-2", **azure_env)
+        p6, nopool = start_proxy(tmp, base, **azure_env)                     # Azure route, AZURE_DEPLOYMENTS empty
+        p7, orouter = start_proxy(tmp, azbase, THINK_RETRY_WAITS_S="0.05,0.05", THINK_UPSTREAM_TIMEOUT_S="1")
+        procs += [p5, p6, p7]
+
+        def az_call(port, first_act, second_act=None, stream=True, model="dep-1"):
+            """One Responses call; on the pool proxy, `first_act` is what its current deployment does and `second_act`
+            what the other one does. Returns (status, body bytes, the call's record, deployments hit, usage)."""
+            AZ_PLAN.clear(); AZ_HITS.clear()
+            if port == pool:
+                recs = [r for r in calls(tmp, pool) if r.get("azure_deployment")] if (tmp / f"calls_{pool}.jsonl").exists() else []
+                cur = recs[-1]["azure_deployment"] if recs else "dep-1"
+                AZ_PLAN[cur], AZ_PLAN["dep-2" if cur == "dep-1" else "dep-1"] = first_act, second_act or "ok"
+            else:
+                AZ_PLAN[model] = first_act
+            status, _, out = raw_call(port, "POST", "/v1/responses", {"model": model, "stream": stream, "input": "hi"},
+                                      {"Authorization": "Bearer placeholder"})
+            time.sleep(.05)                                  # the record is written after the response is closed
+            rec = [r for r in calls(tmp, port) if r.get("model_call")][-1]
+            _, u = call(port, "GET", "/think/usage")
+            return status, out, rec, list(AZ_HITS), u
+
+        def azure_transient_failures_fail_over_before_the_first_byte():
+            cases = [(408, "HTTP 408"), (504, "HTTP 504"), (500, "HTTP 500"), (502, "HTTP 502"), ("hang", "TimeoutError"),
+                     ("reset", None), ("hang_stream", "TimeoutError"), ("empty", "stream closed before output"),
+                     ("server_failed", "response.failed (server_error)")]
+            for act, reason in cases:
+                _, _, _, _, u0 = az_call(pool, "ok")
+                status, out, rec, hits, u = az_call(pool, act)
+                assert status == 200 and b"response.completed" in out and b"timeout" not in out.lower(), (act, status, out)
+                assert rec["completed"] is True and rec["status"] == 200 and len(hits) == 2 and hits[0] != hits[1], (act, rec, hits)
+                fo = rec.get("azure_failovers") or []
+                assert len(fo) == 1 and fo[0]["from"] == hits[0] and rec["azure_deployment"] == hits[1], (act, rec)
+                assert reason is None and fo[0]["reason"] in ("ConnectionResetError", "RemoteDisconnected") \
+                    or fo[0]["reason"] == reason, (act, fo)
+                assert u["azure_failovers"] == u0.get("azure_failovers", 0) + 1, (act, u0, u)
+                assert u["failed_model_calls"] == u0["failed_model_calls"] == 0, (act, u)
+            status, out, rec, hits, _ = az_call(pool, 408, stream=False)       # a non-streamed request too
+            assert status == 200 and rec["completed"] and rec["azure_failovers"][0]["reason"] == "HTTP 408", (status, rec)
+
+        def azure_failure_after_the_stream_began_is_not_retried():
+            for act in ("midstream_close", "midstream_hang"):
+                _, _, _, _, u0 = az_call(pool, "ok")
+                status, out, rec, hits, u = az_call(pool, act)
+                assert status == 200 and b"partial" in out and b"response.completed" not in out, (act, status, out)
+                assert len(hits) == 1 and not rec.get("azure_failovers") and rec.get("completed") is False, (act, rec, hits)
+                assert act == "midstream_close" or rec.get("error") == "TimeoutError", (act, rec)
+                assert u["failed_model_calls"] == u0["failed_model_calls"] + 1, (act, u0, u)
+                assert u.get("azure_failovers", 0) == u0.get("azure_failovers", 0), (act, u0, u)
+
+        def azure_last_deployment_failure_reaches_the_agent():
+            status, out, rec, hits, _ = az_call(pool, 408, 408)
+            assert status == 408 and b"timeout" in out and len(hits) == 2, (status, out, hits)
+            assert [f["reason"] for f in rec["azure_failovers"]] == ["HTTP 408"] and rec["status"] == 408, rec
+            status, out, rec, hits, _ = az_call(pool, "hang", "hang")
+            assert status == 502 and len(hits) == 2 and "TimeoutError" in rec.get("error", ""), (status, rec, hits)
+            assert [f["reason"] for f in rec["azure_failovers"]] == ["TimeoutError"], rec
+
+        def no_failover_without_a_pool_or_off_azure():
+            for port, model in ((nopool, "dep-1"), (orouter, "openai/gpt-6-astra")):
+                for act, want in ((408, 408), (504, 504), ("hang", 502)):
+                    status, out, rec, hits, u = az_call(port, act, model=model)
+                    assert status == want and len(hits) == 1 and not rec.get("azure_failovers"), (port, act, status, rec)
+                    assert not u.get("azure_failovers") and rec.get("completed") is not True, (port, act, u)
+            status, out, rec, hits, u = az_call(orouter, [429, 429, "ok"], model="openai/gpt-6-astra")   # 429 waits
+            assert status == 200 and len(hits) == 3 and [r["status"] for r in rec["retries"]] == [429, 429], (status, rec)
+            assert [r["wait_s"] for r in rec["retries"]] == [0.05, 0.05] and rec["completed"], rec
+
         for f in (paths_outside_the_allowlist_are_refused_and_never_forwarded, server_tools_are_stripped_client_tools_kept,
                   first_model_locks_the_seat, explicit_lock_and_openrouter_web_options,
                   chatgpt_backend_paths_and_bad_bodies, chatgpt_route_reaches_the_chatgpt_backend_only,
-                  upstream_redirects_are_returned_not_followed, usage_counts_blocked_requests):
+                  upstream_redirects_are_returned_not_followed, usage_counts_blocked_requests,
+                  azure_transient_failures_fail_over_before_the_first_byte,
+                  azure_failure_after_the_stream_began_is_not_retried, azure_last_deployment_failure_reaches_the_agent,
+                  no_failover_without_a_pool_or_off_azure):
             check(f.__name__, f)
             n += 1
     finally:
