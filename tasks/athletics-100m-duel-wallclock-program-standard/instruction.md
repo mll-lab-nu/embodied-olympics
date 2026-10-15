@@ -32,7 +32,6 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 | `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |
 | `game observe` | `POST /observe {}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
 | `game act JSON` | `POST /act JSON` | one action |
-
 | `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
 
 Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
