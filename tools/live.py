@@ -68,11 +68,13 @@ def resolve(v: str, over: dict) -> str:
 
 def task_entry(task: Path):
     meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
-    sport = meta["family"].rsplit("_", 1)[0]
-    for tid, t in generate.tasks_of(sport):
-        if tid == task.name:
-            return sport, t
-    raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
+    fam = meta["family"]                 # "<sport>_<format>"; a format name may itself hold "_" (soccer match_overhead)
+    for sport in sorted(sportlib.names(), key=len, reverse=True):
+        if fam.startswith(sport + "_"):
+            for tid, t in generate.tasks_of(sport):
+                if tid == task.name:
+                    return sport, t
+    raise SystemExit(f"{task.name} is not a task of any sports/*/sport.toml (family {fam})")
 
 
 def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float | None = None,
