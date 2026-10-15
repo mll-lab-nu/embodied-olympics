@@ -29,6 +29,8 @@ sandbox and post-match evaluator.*
 | `cases.py` | API 测试的请求：按 id 的哈希分成隐藏集和公开练习集；练习集只给请求本身 | 运动生成案例；`declare.py` 检查 |
 | `host.py` / `sandbox.py` | 在单独进程里运行选手的技能：`python -I`、清空的环境变量、自己的目录、资源和时间限制；容器里以 root 启动时降成 `nobody` | 评测器 |
 | `layer.py` | `SkillLayer`：高层动作由某个技能实现来降成底层命令（比赛测试：固定参考策略 + 选手的实现；回合制项目直接可用） | 运动的评测钩子 |
+| `inloop.py` | 技能在环（底层，docs/construction_zh.md「技能在环」）：比赛中选手程序发技能调用（如 `hit`），平台运行选手自己的技能文件，把调用降成底层命令；`step()` 每 `step_every` 个控制步经核心的 `tick` 钩子运行（命令照常记录，比赛可不带技能重放）；`free` 里的底层命令随时放行，其他的由运动的 `raw_allowed(seat, match, cmd)` 决定（看得到命令类型），否则 409；**计算时间计入比赛时间**（比赛服务里技能调用在世界锁外进行，世界照走，算完后的下一个控制步生效；`step()` 和加载在后台线程；`core.local.play` 用 `timing="free"`）；每分开始时文件变了才重载；每次调用记下文件 sha256、调用和返回时的控制步、墙钟时间和结果。`layer_from_env(...)` 按环境变量 `RCB_SKILL_INLOOP_<座位>` 打开 | 运动的动作层（底层的在环开关） |
+| `skillhost.py` | 技能的宿主：只取普通文件的私有副本（不跟随符号链接、跳过 FIFO、有大小上限）、文件哈希、沙箱进程；进程内（`SkillHost`）或经 Unix 套接字（`serve` / `RemoteHost`：生成的任务里每个座位一个技能容器，没有网络、只读、看不到模拟器）。只用标准库，在技能容器里作为脚本运行 | `inloop.py`；`tools/generate.py` 的技能容器；`tools/live.py` |
 | `evaluate.py` | 赛后评测器（在评测容器里运行）：API 测试、比赛测试、确定性检查、合同检查、隔离探针 | `tools/skill_eval.py` |
 | `runtest.py` | 在运动镜像里运行指定的测试函数（`[modes] b9_test`） | `tools/check` 第 6 步 |
 | `probe/probe.py` | 隔离探针：试着读模拟器和隐藏请求、写文件、连网，什么都不应该成功 | `tools/check` 第 6 步 |
@@ -51,7 +53,19 @@ sports/<运动>/
   lowlevel/boundary/      边界基线：只用工具、不开发技能（规则 5，API 测试 ≈ 0）
   lowlevel/cases/         hidden.jsonl（只在模拟器一侧）、public.jsonl（练习集，进座位）
   lowlevel/reference_results.json   平台实现 / 参考解 / 边界基线的结果（tools/skill_eval.py --record）
+  [modes.low.inloop]      技能在环（可选，推荐）：skills / step_every / free / noop / cpus / memory / reference_class / raw_rule
+                          （skilleval/declare.py）；plugin.py 的底层用 inloop.layer_from_env(...)；CONTRIBUTING.md 第 12 项
 ```
+
+## 技能在环（比赛中）
+
+```
+座位容器 /app/output/skill/<技能>.py ──只读卷──► 技能容器 skill_<座位>（skillhost.py serve；没有网络、只读根、无 /srv、
+                                                  子进程 nobody + rlimit）──Unix 套接字（卷 skillipc_<座位>_trusted）──►
+模拟器 sim：InLoopLayer（RCB_SKILL_INLOOP_<座位>=unix:/skillipc/<座位>/skill.sock）
+```
+
+设计和失败模式：review-notes `screening/skill_in_loop_design_zh.md`（阅读器 id `skillloop`）。
 
 ## 赛后评测
 

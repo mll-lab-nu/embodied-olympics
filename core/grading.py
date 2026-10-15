@@ -8,6 +8,17 @@ direct play,
 and writes reward.json = common fields + the sport's own fields (tests/sport_grade.py: evaluate(final) -> numbers).
 The task's formats and official configurations come from tests/contract.json (generated from sport.toml).
 
+Hidden official seeds (core 0.2.14, core/seeds.py): once the sport registers a hidden seed set (contract official
+hidden_seeds: sha256, counts and commitments per cell = format x level), official_config needs the match seed to be
+one of its cell: the commitment the sim recorded (final.json seed_proof; the replay must give the same one) must be in
+the registered cell (hidden_seed = 1, hidden_seed_index = its position; else 0 and -1). A hidden seed is never written:
+seed = -1 here and in every record. The public [official] seeds then no longer count as official.
+Core 0.2.19: this holds over the sport's own official_config too (tests/sport_grade.py may replace the core's value
+with a legacy per-format rule): with a registered set, official_config = 1 needs hidden_seed = 1 and the sport's
+value 1, so the sport's rule can only lower it and a public-seed match is never official.
+Continuous score (core 0.2.14, core/score.py): final.json continuous.by_side (the replay must agree) becomes
+<seat>_continuous_score per seat and, for a single-side format, continuous_score; larger is better.
+
 success: duel / team / multi -> the trial is valid (who won is in <seat>_won / <seat>_place);
          single against a scripted opponent -> valid and the seat's side won;
          single without an opponent (solo) -> valid, complete and the score reaches the success line."""
@@ -36,10 +47,34 @@ def _load(name):
     return mod
 
 
+try:                                   # core/seeds.py; in a task, its copy next to this file (tests/seeds.py)
+    from . import seeds as seedset
+except ImportError:
+    seedset = _load("seeds")
+
+
+def hidden_index(d, contract) -> int | None:
+    """The match seed's position in its cell (format x level) of the sport's registered hidden official seed set
+    (core 0.2.14, core/seeds.py): the commitment the sim recorded (final.json seed_proof; the seed and its salt are
+    never written) must be in that cell's registered commitments. None if it is not one."""
+    reg = (contract.get("official") or {}).get("hidden_seeds")
+    proof = d.get("seed_proof") or {}
+    if not reg or seedset is None:
+        return None
+    return seedset.index(contract.get("sport", ""), d.get("format") or "", (d.get("cfg") or {}).get("level"),
+                         proof.get("commitment"), reg)
+
+
 def official(d, contract) -> bool:
+    """An official configuration: the seed (a registered hidden seed once the sport has a hidden set, else one of the
+    public [official] seeds), the slowdown, the first player and the level."""
     off = contract.get("official", {})
+    if ((contract.get("formats") or {}).get(d.get("format") or "") or {}).get("preview"):
+        return False                           # a preview format ([formats.<f>] preview = true; core 0.2.21) is never official
     ok = True
-    if "seeds" in off:
+    if off.get("hidden_seeds"):
+        ok &= hidden_index(d, contract) is not None
+    elif "seeds" in off:
         ok &= int(d.get("seed") or 0) in off["seeds"]
     if "slowdowns" in off:
         ok &= float(d.get("slowdown") or 0) in off["slowdowns"].get(d.get("play", "program"), [])
@@ -61,9 +96,12 @@ def line_ok(score, line: dict) -> bool:
 def grade(d, r, contract, evaluate, audits=None):
     seats = d["cfg"]["seats"]
     side = d.get("sides") or {s: s for s in seats}
+    cont = (d.get("continuous") or {}).get("by_side")
     replay = bool(d.get("deterministic") and r.get("state_sha") == d["state_sha"] and r.get("scores") == d["scores"]
                   and r.get("winner") == d["match_winner"] and r.get("commands_sha") == d["commands_sha"]
-                  and r.get("source_sha") == d["source_sha"] and r.get("k") == d["steps"])
+                  and r.get("source_sha") == d["source_sha"] and r.get("k") == d["steps"]
+                  and (cont is None or r.get("continuous") == cont)
+                  and (not d.get("seed_proof") or r.get("seed_commitment") == d["seed_proof"].get("commitment")))
     solo = bool(d.get("solo"))
     single = len(set(side.values())) == 1
     complete = d.get("reason") in COMPLETE and (single or d.get("match_winner") in side.values())
@@ -91,6 +129,14 @@ def grade(d, r, contract, evaluate, audits=None):
                video_rendered=int(bool(d.get("video")) or (DATA / "replay.mp4").exists()), direct_play=int(direct),
                lowlevel_actions=int(d.get("action_level") == "low"), solo=int(solo),
                no_show=int(d.get("reason") == "no_show"), abandoned=int(d.get("reason") == "abandoned"))
+    hidx = hidden_index(d, contract)
+    out.update(hidden_seed=int(hidx is not None), hidden_seed_index=hidx if hidx is not None else -1)
+    if cont is not None:                       # the continuous score (core 0.2.14): larger is better
+        worst = float((contract.get("score") or {}).get("forfeit", 0.0))
+        for s in seats:
+            out[s + "_continuous_score"] = worst if bad[s] else float(cont.get(side[s], worst))
+        if single:
+            out["continuous_score"] = out[seats[0] + "_continuous_score"]
     ranking = d.get("ranking") or []
     for s in seats:
         out[s + "_won"] = int(valid and winner == side[s] and not bad[s])
@@ -104,6 +150,11 @@ def grade(d, r, contract, evaluate, audits=None):
             out[s + "_nocode_violations"] = len(audits.get(s, (0, []))[1])
             out[s + "_nocode_forfeit"] = int(bad[s])
     out.update(evaluate(d))
+    if (contract.get("official") or {}).get("hidden_seeds"):
+        # core 0.2.19: once the sport registered a hidden seed set (frozen), only a match on a registered hidden seed of
+        # its cell is official, whatever the sport's own official_config says (its legacy public-seed rule); the
+        # sport's rule (e.g. its slowdowns) can only lower the value
+        out["official_config"] = int(out.get("official_config") == 1 and hidx is not None)
     return out
 
 
@@ -123,7 +174,13 @@ def main():
             (LOG / "nocode_audit.json").write_text(json.dumps({s: dict(tool_calls=a[0], violations=a[1][:50])
                                                                for s, a in audits.items()}, indent=1))
         out = grade(d, r, contract, evaluate, audits)
-        (LOG / "versions.json").write_text(json.dumps({"versions": d.get("versions"), "renderer": d.get("renderer")}))
+        hs = (contract.get("official") or {}).get("hidden_seeds") or {}
+        (LOG / "versions.json").write_text(json.dumps({
+            "versions": d.get("versions"), "renderer": d.get("renderer"),
+            "seed_set": {"sha256": hs.get("sha256"), "counts": hs.get("counts"), "index": hidden_index(d, contract)}
+            if hs else None,
+            "continuous_score": {k: (d.get("continuous") or {}).get(k) for k in ("name", "from", "higher_is_better")}
+            if d.get("continuous") else None}))
         for f in ("final.json", "replay_check.json", "episode.jsonl", "replay.mp4"):
             if (DATA / f).exists():
                 shutil.copy(DATA / f, LOG / f)

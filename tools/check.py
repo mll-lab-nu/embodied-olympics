@@ -7,7 +7,9 @@
                tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
                (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player);
                the two modes when declared ([modes.high] / [modes.low], skilleval/declare.py: skill API and contract,
-               toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases)
+               toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases);
+               core 0.2.14: [score] (the continuous score; WARN when missing, FAIL when missing in a sport with hidden
+               official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json
   2 tests      the generic test suite in the sport's image (core/testkit.py: determinism + fresh-process replay,
                no draw, mirror symmetry, whitelist enforcement, observe is pure, malformed actions refused, frame
                budget of the task renderer) and the sport's exploit tests
@@ -17,7 +19,16 @@
                with their 95% confidence intervals; FAIL if an interval lies entirely beyond +-5 pp, WARN if it is
                wider than +-5 pp (too few matches); N is reported
   5 live       the generated tasks (tools/generate.py, into a temporary build dir) run offline (tools/live.py):
-               the reference player on every seat scores success = 1, nop on every seat scores 0 (--harbor: Harbor)
+               nop on every seat scores 0; the reference player on every seat scores success = 1 in a duel (the
+               match is playable) and a solo format (the success line), and plays a valid match to its end against a
+               scripted opponent or with graded levels (end to end, no win required; --harbor: Harbor). Such a format
+               also gets the reference check of 2026-10-11 (docs/screening/README.md): the sport's [reference] match
+               hook with truth perception, >= 20 seeds per opponent level: the majority won at the lowest level, wins
+               not rising with the level (opponent calibration); camera-only can win: the camera reference (the same
+               hook, perception "camera", [reference] camera_seeds) wins the lowest level's majority, or a model's
+               camera-only win is registered in [[reference.camera_wins]]; the camera reference's playability (the
+               hook's report counters, e.g. legal returns) is reported with no numeric gate. Without the hook: WARN,
+               FAIL once the sport is frozen ([official.hidden_seeds]). --jobs N: containers at once
   6 modes      only with [modes.low] (docs/framework_zh.md §6.3.7, §9 robot and mode rules 4, 5, 10): the post-match
                evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
                feasible, the contract's request schema = the high level's act schema), on the reference skill (API
@@ -30,9 +41,11 @@ from __future__ import annotations
 
 import argparse
 import ast
+import itertools
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -45,8 +58,10 @@ import capabilities  # noqa: E402
 import generate  # noqa: E402
 import golden  # noqa: E402
 import live  # noqa: E402
+import seeds as seedtool  # noqa: E402  (tools/seeds.py: hidden official seeds; puts the repository on sys.path)
 import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
+from core import score as score_mod  # noqa: E402  (core/score.py: standard library only)
 
 sys.path.insert(0, str(sportlib.REPO / "skilleval"))
 import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
@@ -176,6 +191,25 @@ def contract(sport: str, R: Report):
     R.add(S, "[observation] reply_images declared iff the plugin has reply_views (core 0.2.8)",
           bool(hook) == bool(isinstance(ob.get("reply_images"), str) and ob.get("reply_images").strip()),
           ob.get("reply_images") or ("plugin defines reply_views" if hook else "no reply images"))
+    hs = (d.get("official") or {}).get("hidden_seeds")
+    if hs:                                  # core 0.2.14: a frozen sport's hidden official seed set (tools/seeds.py)
+        try:
+            reg = seedtool.registration(sport)
+            R.add(S, "[official.hidden_seeds] = the public commitments (core/seeds.py)", True,
+                  f"{reg['counts']}, sha256 {reg['sha256'][:16]}...")
+        except Exception as e:  # noqa: BLE001
+            R.add(S, "[official.hidden_seeds] = the public commitments (core/seeds.py)", False, e)
+    has_cont = plug.exists() and re.search(r"^\s+def continuous_score\(", plug.read_text(), re.M) is not None
+    if d.get("score"):                      # core 0.2.14: the continuous score (core/score.py)
+        bad = score_mod.problems(d, has_cont)
+        R.add(S, "[score] continuous score: name, text, from, forfeit (core 0.2.14)", not bad,
+              "; ".join(bad) or f"{d['score']['name']} (from {d['score']['from']}, forfeit {d['score']['forfeit']})")
+    else:
+        R.add(S, "[score] continuous score declared (core 0.2.14)", not hs,
+              "missing: required once hidden official seeds are registered (frozen)" if hs else
+              "not declared: the leaderboards get no continuous score for this sport", warn=not hs)
+    for name, ok, det, warn in reaction_delay_checks(d, src):
+        R.add(S, name, ok, det, warn=warn)
     tb = d.get("tiebreaks", {})
     if multi:
         R.add(S, "[tiebreaks] order and text (no draws)", bool(tb.get("order")) and bool(tb.get("text")), tb.get("order"))
@@ -246,14 +280,46 @@ def contract(sport: str, R: Report):
     return R.ok()
 
 
+def body_registry(init_py: Path, names=("BODIES", "PLANAR")) -> tuple:
+    """The robots a sport may name in [body]: bodies/__init__.py BODIES (robots with a model, rig and servo) plus PLANAR
+    (planar-base robots with their own interface, e.g. a wheeled soccer robot; absent = none). Read without importing."""
+    tree = ast.parse(init_py.read_text())
+    reg = ()
+    for want in names:
+        reg += next((tuple(ast.literal_eval(n.value)) for n in tree.body if isinstance(n, ast.Assign)
+                     and any(getattr(t, "id", "") == want for t in n.targets)), ())
+    return reg
+
+
+def reaction_delay_checks(d: dict, src: Path) -> list[tuple]:
+    """[timing] reaction_delay_steps (core 0.2.18, core/spec.reaction_delay): an integer >= 0, real-time sports only;
+    the screening hooks (screen/hooks.py) set no different DELAY (tools/screen/play.py plays the declared D). A
+    real-time sport that declares none gets a warning: its acts take effect at the next control-step boundary, so
+    screening (hooks DELAY) and the official matches may disagree (review LATENCY, 2026-10-13)."""
+    tm = d.get("timing") or {}
+    realtime = (d.get("sport") or {}).get("protocol") == "realtime"
+    name = "[timing] reaction_delay_steps (declared reaction delay, core 0.2.18)"
+    if "reaction_delay_steps" not in tm:
+        return [(name, True, "not declared: an act takes effect at the next control-step boundary; screening uses "
+                 "the hooks' DELAY", realtime)] if realtime else []
+    v = tm["reaction_delay_steps"]
+    ok = realtime and not isinstance(v, bool) and isinstance(v, int) and v >= 0
+    out = [(name, ok, f"D = {v!r}" + ("" if realtime else " (a turn-based sport declares none)"), False)]
+    hooks = src / "screen" / "hooks.py"
+    m = re.search(r"^DELAY\s*=\s*(\d+)\s*(#.*)?$", hooks.read_text(), re.M) if hooks.exists() else None
+    if m:
+        out.append(("screen/hooks.py DELAY = the declared reaction delay", ok and int(m.group(1)) == v,
+                    f"hooks DELAY = {m.group(1)}, declared D = {v!r} (remove DELAY: tools/screen/play.py reads D)",
+                    False))
+    return out
+
+
 def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
-    """sport.toml [body] against bodies/: name in the library (bodies/__init__.py BODIES), hand / other_hand in
-    bodies/hands/hands.toml, controllers in bodies/control/, and a robot whose body.toml says status = "test-use" only
-    in sports with publish = false."""
+    """sport.toml [body] against bodies/: name in the library (bodies/__init__.py BODIES or PLANAR), hand / other_hand
+    in bodies/hands/hands.toml, controllers in bodies/control/, and a robot whose body.toml says status = "test-use"
+    only in sports with publish = false."""
     root = sportlib.REPO / "bodies"
-    tree = ast.parse((root / "__init__.py").read_text())
-    reg = next((ast.literal_eval(n.value) for n in tree.body if isinstance(n, ast.Assign)
-                and any(getattr(t, "id", "") == "BODIES" for t in n.targets)), ())
+    reg = body_registry(root / "__init__.py")
     bad = []
     name = bd.get("name")
     if name not in reg:
@@ -271,16 +337,31 @@ def body_problems(bd: dict, d: dict) -> tuple[bool, str]:
 
 
 # ------------------------------------------------------------------------------------------------ docker helpers
-def in_image(sport: str, args: list[str], timeout=None, module: str = "core.testkit") -> subprocess.CompletedProcess:
+_RUNS = itertools.count()               # unique container names when stage 5 runs several at once (--jobs)
+
+
+def in_image(sport: str, args: list[str], timeout=None, module: str = "core.testkit",
+             script: str | None = None, files: tuple = (), screen: bool = False) -> subprocess.CompletedProcess:
+    """Run `python3 -m module ARGS` (or the given `script`, as /out/run.py) in the sport's image, the assembled sim at
+    /srv (read-only, the working directory), /out writable; r.rows = /out/res.json. files: copied to /out (next to
+    run.py, importable by it); screen: also the sport's screening directory, at /srv/sport/screen (never a task's)."""
     timeout = timeout or sportlib.stage_timeout(sport)
     with tempfile.TemporaryDirectory(prefix=f"check-{sport}-") as tmp:
         sim = sportlib.assemble_sim(sport, Path(tmp) / "sim", with_tests=True)
+        if screen and (sportlib.SPORTS / sport / "screen").is_dir():
+            shutil.copytree(sportlib.SPORTS / sport / "screen", sim / "sport" / "screen",
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
         out = Path(tmp) / "out"
         out.mkdir()
-        cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}", "--network", "none",
+        for f in files:
+            shutil.copy2(f, out / Path(f).name)
+        if script is not None:
+            (out / "run.py").write_text(script)
+        cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}",
+               "--network", "none",
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
                "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
-               sportlib.image(sport), "python3", "-m", module, *args]
+               sportlib.image(sport), "python3", *(["/out/run.py"] if script is not None else ["-m", module]), *args]
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
         r.rows = json.loads((out / "res.json").read_text()) if (out / "res.json").exists() else []
         return r
@@ -305,7 +386,219 @@ def stage_golden(sport, R: Report, external=None):
               x.get("diff") or x.get("error") or f"{x.get('scores')} {x.get('winner')} k={x.get('k')}")
 
 
-def stage_live(sport, R: Report, all_tasks=False, harbor=False):
+# ------------------------------------------------------------------------------------------------ stage 5 reference
+# The reference check (user rule BASEPERC, 2026-10-11; docs/construction_zh.md §2 problem 6 and step 4 "参考解";
+# docs/screening/README.md "Reference check"), in two parts:
+#   opponent calibration (one-side formats against a scripted opponent or with graded levels): the reference with
+#     TRUTH perception wins the majority of the lowest level and its wins do not rise with the level (>= 20 seeds per
+#     level); without the [reference] match hook: WARN, FAIL once frozen ([official.hidden_seeds]); truth matches
+#     played by the camera reference (a hook without a truth variant): NOTE, FAIL once frozen; plus evidence that
+#     camera-only can win: the camera-only reference wins the majority of the lowest level, or a model won a step-5
+#     match with cameras only (registered in sport.toml [[reference.camera_wins]]);
+#   end to end (every format): the camera-only reference's matches run normally (the live task run, and for a scripted
+#     opponent its in-process matches); their playability (e.g. legal returns) is reported, with no numeric gate.
+# A duel (two or more sides) only has to be playable: the live run of the reference on every seat is a valid match.
+# A one-side format with neither a scripted opponent nor levels keeps its success line (reference -> success 1).
+MIN_SEEDS = 20                          # per level (the user's 20-seed rule of 2026-10-11)
+CAMERA_SEEDS = 5                        # camera matches only confirm (docs/construction_zh.md step 4: 5-10 per level)
+
+REF_RUNNER = r'''
+"""tools/check stage 5: one sport.toml [reference] match hook, several seeds, in the sport's image (/srv). /out (this
+file's directory, on sys.path) also holds tools/screen/play.py and reference_hook.py, the shared hook."""
+import importlib, json, sys, time, traceback
+sys.path.insert(0, "/srv")
+from core.episode import load_plugin
+load_plugin("/srv/sport/plugin.py")         # the sport's directory goes first on sys.path
+hook, fmt, level, perception, seeds = sys.argv[1:6]
+mod, fn = hook.split(":")
+f = getattr(importlib.import_module(mod), fn)
+rows = []
+for s in seeds.split(","):
+    t0 = time.time()
+    try:
+        r = dict(f(format=fmt, level=None if level == "none" else int(level), seed=int(s), perception=perception))
+        rows.append({"seed": int(s), "won": bool(r.get("won")), "scores": [float(x) for x in r.get("scores") or []],
+                     "report": {k: [float(v[0]), float(v[1])] for k, v in (r.get("report") or {}).items()},
+                     "wall_s": round(time.time() - t0, 1),
+                     **({"played": r["perception"]} if r.get("perception") not in (None, perception) else {})})
+    except Exception:                       # noqa: BLE001  (a match that cannot be played is a finding, not a crash)
+        rows.append({"seed": int(s), "error": traceback.format_exc()[-800:], "wall_s": round(time.time() - t0, 1)})
+    with open("/out/res.json", "w") as fh:  # after every match: a timeout keeps what was played
+        json.dump(rows, fh)
+    print(perception, fmt, level, s, rows[-1].get("won"), rows[-1].get("scores"), rows[-1].get("error", "")[-200:],
+          flush=True)
+'''
+
+
+def scripted(d: dict, fmt: str) -> bool:
+    """A format that gets the opponent calibration: one side, and either against the sport's scripted opponent
+    (`opponent = true`) or with graded levels of its own ([formats.<f>] levels, e.g. baseball batting, drone racing;
+    user decision 2026-10-11)."""
+    f = d["formats"][fmt]
+    return (bool(f.get("opponent")) or bool(f.get("levels"))) and \
+        len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
+
+
+def opponent_levels(d: dict, fmt: str) -> list:
+    """The format's official opponent levels ([formats.<f>] levels, else [official] levels; only those in [official]
+    levels when the sport declares them), lowest first; [None] = the sport's default opponent only. A format level
+    outside [official] levels is a warm-up level (soccer L1): listed and playable, but outside every official check
+    (not calibrated, no camera evidence required; as scripts/olympiad/plan.py levels_of)."""
+    off = (d.get("official") or {}).get("levels")
+    lv = d["formats"][fmt].get("levels") or off or [None]
+    if off and None not in lv:
+        lv = [x for x in lv if x in off] or [None]
+    return sorted(lv) if None not in lv else [None]
+
+
+def seed_list(v, default: list[int]) -> list[int]:
+    """[reference] seeds / camera_seeds: a list of seeds, or a count n (seeds 1..n)."""
+    if v is None:
+        return list(default)
+    return list(range(1, int(v) + 1)) if isinstance(v, int) else [int(x) for x in v]
+
+
+def tally(rows: list[dict]) -> dict:
+    """Wins, matches, point share and the summed report counters of one batch of hook results."""
+    ok = [r for r in rows if "error" not in r]
+    ours = sum(r["scores"][0] for r in ok if len(r["scores"]) >= 2)
+    tot = sum(r["scores"][0] + r["scores"][1] for r in ok if len(r["scores"]) >= 2)
+    rep: dict = {}
+    for r in ok:
+        for k, (a, b) in r.get("report", {}).items():
+            x = rep.setdefault(k, [0.0, 0.0])
+            x[0] += a
+            x[1] += b
+    return {"wins": sum(r["won"] for r in ok), "n": len(ok), "errors": [r for r in rows if "error" in r],
+            "share": round(ours / tot, 2) if tot else None, "report": rep}
+
+
+def fmt_report(rep: dict) -> str:
+    return ", ".join(f"{k} {a:g}/{b:g} ({100 * a / b:.0f} %)" if b else f"{k} {a:g}/0" for k, (a, b) in rep.items())
+
+
+def calibration_verdict(by_level: dict, levels: list, n_min: int = MIN_SEEDS) -> tuple[bool, str]:
+    """Truth reference over the levels (lowest first): >= n_min matches per level, no match that could not be played,
+    the majority won at the lowest level, wins not rising from one level to the next."""
+    t = {lv: tally(by_level.get(lv, [])) for lv in levels}
+    bad = [f"L{lv}: {len(x['errors'])} match(es) failed (seed {x['errors'][0]['seed']}: "
+           f"{x['errors'][0]['error'].strip().splitlines()[-1][:160]})" for lv, x in t.items() if x["errors"]]
+    bad += [f"L{lv}: {x['n']} matches < {n_min}" for lv, x in t.items() if x["n"] < n_min]
+    low = t[levels[0]]
+    if not low["n"] or 2 * low["wins"] <= low["n"]:
+        bad.append(f"the lowest level is not won by the majority ({low['wins']}/{low['n']})")
+    rates = [t[lv]["wins"] / t[lv]["n"] if t[lv]["n"] else 0.0 for lv in levels]
+    bad += [f"wins rise from L{a} to L{b}" for (a, b), (x, y) in zip(zip(levels, levels[1:]), zip(rates, rates[1:]))
+            if y > x]
+    detail = "; ".join(f"L{lv} {x['wins']}/{x['n']} (point share {x['share']})" for lv, x in t.items())
+    return not bad, detail + ("" if not bad else " -- " + "; ".join(bad))
+
+
+def registered_wins(d: dict, fmt: str, levels: list, repo: Path = sportlib.REPO) -> tuple[list[str], list[str]]:
+    """sport.toml [[reference.camera_wins]] for `fmt`: (valid entries as text, problems). An entry: format, level (one
+    of the format's levels), who (the model / agent), score, evidence (a file in the repository, `#anchor` allowed)."""
+    good, bad = [], []
+    for e in (d.get("reference") or {}).get("camera_wins", []):
+        if e.get("format") != fmt:
+            continue
+        miss = [k for k in ("who", "score", "evidence") if not str(e.get(k, "")).strip()]
+        if miss:
+            bad.append(f"camera_wins entry without {', '.join(miss)}")
+        elif e.get("level") not in levels and levels != [None]:
+            bad.append(f"camera_wins level {e.get('level')!r} is not one of {levels}")
+        elif not (repo / str(e["evidence"]).split("#")[0]).is_file():
+            bad.append(f"camera_wins evidence {e['evidence']!r}: no such file")
+        else:
+            good.append(f"{e['who']} won L{e.get('level')} {e['score']} with cameras only ({e['evidence']})")
+    return good, bad
+
+
+def camera_verdict(cam: dict, good: list[str], bad: list[str], level) -> tuple[bool, str]:
+    """"Camera-only can win": the camera reference won the majority of the lowest level, or a registered model win."""
+    won = cam["n"] > 0 and 2 * cam["wins"] > cam["n"] and not cam["errors"]
+    parts = [f"camera reference L{level} {cam['wins']}/{cam['n']}" + (" (majority)" if won else "")] + good + bad
+    return won or bool(good), "; ".join(parts)
+
+
+SHARED_HOOK = (Path(__file__).resolve().parent / "screen" / "play.py",          # the step-4 loop and the shared hook
+               Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (docs/screening/README.md)
+
+
+def run_hook(sport: str, hook: str, fmt: str, level, seeds: list[int], perception: str) -> list[dict]:
+    r = in_image(sport, [hook, fmt, "none" if level is None else str(level), perception, ",".join(map(str, seeds))],
+                 script=REF_RUNNER, files=SHARED_HOOK, screen=True)
+    rows = r.rows or []
+    done = {x["seed"] for x in rows}
+    tail = (r.stderr or r.stdout or "")[-600:]
+    return rows + [{"seed": s, "error": f"not played (container exit {r.returncode}): {tail}"} for s in seeds
+                   if s not in done]
+
+
+def stand_in(by_level: dict, frozen: bool = False) -> tuple[bool, str]:
+    """The truth matches a hook played with another perception (the shared hook without a truth variant plays the
+    camera reference and says so): (ok, text). Before the freeze a NOTE, so that the reader sees the calibration is
+    the camera reference's; once frozen ([official.hidden_seeds] registered) a FAIL: a frozen sport needs a truth
+    variant (user decision 2026-10-13)."""
+    n = {}
+    for rows in by_level.values():
+        for r in rows:
+            if r.get("played"):
+                n[r["played"]] = n.get(r["played"], 0) + 1
+    tag = "FAIL (frozen: [official.hidden_seeds] registered; add a truth variant)" if frozen else "NOTE"
+    return not (frozen and n), "".join(f"; {tag}: {k} of the truth matches played with perception {p!r} (the sport "
+                                       f"has no truth variant: a stand-in)" for p, k in n.items())
+
+
+def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
+    """Opponent calibration (truth) and the camera-only evidence for one scripted-opponent format, plus the camera
+    reference's playability report (end to end, no gate)."""
+    S = "5 live"
+    d = sportlib.decl(sport)
+    rd = d.get("reference") or {}
+    hook = rd.get("match")
+    levels = opponent_levels(d, fmt)
+    if not (isinstance(hook, str) and re.fullmatch(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*", hook)
+            and (sportlib.SPORTS / sport / (hook.split(":")[0].replace(".", "/") + ".py")).is_file()):
+        frozen = bool((d.get("official") or {}).get("hidden_seeds"))   # transition (user, 2026-10-11): WARN until frozen
+        return R.add(S, f"{fmt}: opponent calibration (truth reference)", not frozen,
+                     ("FAIL (frozen: [official.hidden_seeds] registered): " if frozen else
+                      "WARN (transition: FAIL once the sport registers [official.hidden_seeds]): ") +
+                     "declare sport.toml [reference] match = \"module:function\": a function of the sport that plays "
+                     "one match of the reference against the scripted opponent, function(format, level, seed, "
+                     "perception) with perception \"truth\" (true state) or \"camera\" (the camera-only reference) "
+                     "-> {won, scores: [ours, theirs], report: {name: [count, of]}}; the shared one is two lines "
+                     "(tools/screen/reference_hook.py: sports/<sport>/screen/reference.py `from reference_hook import "
+                     "hook; match = hook()`, match = \"screen.reference:match\"; docs/screening/README.md, "
+                     "\"Reference check\")" + (f"; got {hook!r}" if hook else ""), warn=not frozen)
+    seeds = seed_list(rd.get("seeds"), list(range(1, MIN_SEEDS + 1)))
+    cseeds = seed_list(rd.get("camera_seeds"), seeds[:CAMERA_SEEDS])
+    work = [("truth", lv, seeds) for lv in levels] + [("camera", levels[0], cseeds)]
+    from concurrent.futures import ThreadPoolExecutor
+    t0 = time.time()
+    with ThreadPoolExecutor(max(1, jobs)) as ex:
+        res = list(ex.map(lambda w: run_hook(sport, hook, fmt, w[1], w[2], w[0]), work))
+    by_level = {lv: rows for (p, lv, _), rows in zip(work, res) if p == "truth"}
+    ok, detail = calibration_verdict(by_level, levels)
+    real, note = stand_in(by_level, bool((d.get("official") or {}).get("hidden_seeds")))
+    rep = fmt_report(tally([r for rows in by_level.values() for r in rows])["report"])
+    R.add(S, f"{fmt}: opponent calibration: the truth reference wins the lowest level, wins fall with the level",
+          ok and real, detail + (f"; truth reference: {rep}" if rep else "") + note + f" ({time.time() - t0:.0f} s)")
+    cam = tally(res[-1])
+    good, bad = registered_wins(d, fmt, levels)
+    cok, cdetail = camera_verdict(cam, good, bad, levels[0])
+    preview = bool(d["formats"][fmt].get("preview"))       # a preview format: not official yet, so a WARN
+    R.add(S, f"{fmt}: camera-only can win (camera reference majority at L{levels[0]}, or a registered model win)",
+          cok or preview, ("" if cok or not preview else "PREVIEW format, not official (WARN; required once official): ")
+          + cdetail, warn=preview and not cok)
+    err = cam["errors"]
+    R.add(S, f"{fmt}: end to end: the camera reference's matches run (report only, no numeric gate)", not err,
+          f"L{levels[0]} {cam['wins']}/{cam['n']} won, point share {cam['share']}"
+          + (f"; {fmt_report(cam['report'])}" if cam["report"] else "")
+          + (f"; {len(err)} failed (seed {err[0]['seed']}: {err[0]['error'].strip().splitlines()[-1][:200]})"
+             if err else ""))
+
+
+def stage_live(sport, R: Report, all_tasks=False, harbor=False, jobs=1):
     S = "5 live"
     d = sportlib.decl(sport)
     tasks = generate.tasks_of(sport)
@@ -314,6 +607,9 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False):
         if all_tasks or t["format"] not in seen:
             picked.append((tid, t))
             seen.add(t["format"])
+    for fmt in dict.fromkeys(t["format"] for _, t in picked):
+        if scripted(d, fmt):
+            stage_reference(sport, R, fmt, jobs)
     with tempfile.TemporaryDirectory(prefix=f"live-{sport}-") as tmp:
         root = Path(tmp) / "tasks"
         for tid, t in picked:
@@ -323,6 +619,7 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False):
             if tb and len(d["formats"][t["format"]]["seats"]) > 1:
                 R.add(S, f"{tid}: the prompt states the tiebreaks", tb in instr)
             seats = d["formats"][t["format"]]["seats"]
+            opp = scripted(d, t["format"])
             for who, want in (("oracle", 1), ("nop", 0)):
                 over = {"START_TIMEOUT_S": "20"} if who == "nop" else {}
                 run = live.run_harbor if harbor else live.run_offline
@@ -331,6 +628,11 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False):
                 got = rw.get("success")
                 detail = {k: rw.get(k) for k in ("success", "valid_trial", "deterministic", "match_over") if k in rw}
                 detail.update({k: v for k, v in rw.items() if k.endswith("_won") or k.endswith("_points")})
+                if opp and who == "oracle":     # end to end: the camera reference plays the task through (no win gate)
+                    R.add(S, f"{tid}: end to end: the reference (camera only) plays a valid match to its end",
+                          rw.get("valid_trial") == 1 and rw.get("match_over") == 1,
+                          f"{detail} ({time.time() - t0:.0f} s)")
+                    continue
                 R.add(S, f"{tid}: {who} on every seat -> success {want}", got == want,
                       f"{detail} ({time.time() - t0:.0f} s)")
 
@@ -376,6 +678,7 @@ def main(argv):
     ap.add_argument("--all-tasks", action="store_true")
     ap.add_argument("--harbor", action="store_true")
     ap.add_argument("--external")
+    ap.add_argument("--jobs", type=int, default=1, help="stage 5: reference-check containers at once (one per level)")
     a = ap.parse_args(argv)
     if a.sport not in sportlib.names():
         print(f"no sports/{a.sport}/sport.toml")
@@ -394,7 +697,7 @@ def main(argv):
         elif st == 4:
             stage_testkit(a.sport, R, "fairness", "4 fairness", ["--matches", "20"] if a.quick else [])
         elif st == 5:
-            stage_live(a.sport, R, a.all_tasks, a.harbor)
+            stage_live(a.sport, R, a.all_tasks, a.harbor, a.jobs)
         elif st == 6:
             stage_modes(a.sport, R)
     bad = [r for r in R.rows if not r[2]]

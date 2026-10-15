@@ -1,5 +1,6 @@
 """Tests of think_proxy.py's anti-cheat screen (audit 2026-10-08, G4) against a FAKE upstream (no model API is called):
-path allowlist, model lock (explicit THINK_MODEL and first-model lock), provider-run tools stripped, refusals logged.
+path allowlist, model lock (explicit THINK_MODEL and first-model lock), provider-run tools stripped, refusals logged,
+a THINK_OPENAI_ROUTE=chatgpt seat reaches the ChatGPT backend only, upstream redirects are returned, never followed.
 
     python3 players/metering/test_think_proxy.py
 Standard library only.
@@ -46,6 +47,44 @@ class Upstream(BaseHTTPRequestHandler):
     do_GET = do_POST = _reply
 
 
+ELSEWHERE: list[dict] = []          # requests that reached the host an upstream redirect named
+
+
+class Elsewhere(Upstream):
+    def _reply(self):
+        ELSEWHERE.append({"path": self.path, "auth": self.headers.get("Authorization"),
+                          "account": self.headers.get("chatgpt-account-id")})
+        super()._reply()
+
+    do_GET = do_POST = _reply
+
+
+def redirecting(target: str):
+    class Redirect(Upstream):
+        def _reply(self):
+            n = int(self.headers.get("Content-Length") or 0)
+            self.rfile.read(n) if n else b""
+            self.send_response(307)
+            self.send_header("Location", target + self.path)
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        do_GET = do_POST = _reply
+    return Redirect
+
+
+def raw_call(port, method, path, body=None, headers=None):
+    """One request, no redirect followed (urllib would follow the proxy's 30x itself)."""
+    import http.client
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+    data = json.dumps(body).encode() if body is not None else None
+    c.request(method, path, body=data, headers={"Content-Type": "application/json", **(headers or {})})
+    r = c.getresponse()
+    out = (r.status, dict(r.getheaders()), r.read())
+    c.close()
+    return out
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
@@ -89,7 +128,7 @@ def main() -> int:
     threading.Thread(target=up.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{up.server_address[1]}"
     tmp = Path(tempfile.mkdtemp(prefix="think-proxy-test-"))
-    procs, bad = [], 0
+    procs, bad, n = [], 0, 0
 
     def check(name, fn):
         nonlocal bad
@@ -103,7 +142,14 @@ def main() -> int:
     try:
         p1, first = start_proxy(tmp, base)                                   # no THINK_MODEL: first-model lock
         p2, locked = start_proxy(tmp, base, THINK_MODEL="gpt-6-*")           # explicit lock, a pattern
-        procs += [p1, p2]
+        p3, sub = start_proxy(tmp, base, THINK_MODEL="gpt-6-sol", THINK_OPENAI_ROUTE="chatgpt")   # a *-sub seat
+        far = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+        threading.Thread(target=far.serve_forever, daemon=True).start()
+        bounce = ThreadingHTTPServer(("127.0.0.1", 0), redirecting(f"http://127.0.0.1:{far.server_address[1]}"))
+        threading.Thread(target=bounce.serve_forever, daemon=True).start()
+        p4, redir = start_proxy(tmp, f"http://127.0.0.1:{bounce.server_address[1]}", THINK_MODEL="gpt-6-sol",
+                                CODEX_ACCOUNT_ID="fake-account")
+        procs += [p1, p2, p3, p4]
 
         def paths_outside_the_allowlist_are_refused_and_never_forwarded():
             SEEN.clear()
@@ -169,20 +215,48 @@ def main() -> int:
             code, _ = call(locked, "POST", "/v1/responses", [1, 2])
             assert code == 400 and len(SEEN) == n
 
+        def chatgpt_route_reaches_the_chatgpt_backend_only():
+            SEEN.clear()
+            body = {"model": "gpt-6-sol", "input": "x"}
+            for m, path, b, h in (("POST", "/v1/responses", body, {}), ("POST", "/v1/chat/completions", body, {}),
+                                  ("POST", "/openai/v1/responses", body, {}), ("GET", "/v1/models", None, {}),
+                                  ("POST", "/v1/messages", {"model": "gpt-6-sol", "max_tokens": 5, "messages": []},
+                                   {"anthropic-version": "2023-06-01"})):
+                code, out = call(sub, m, path, b, h)
+                assert code == 403 and "route chatgpt" in out["error"]["message"], (path, code, out)
+            assert not SEEN, SEEN                                  # nothing reached OpenRouter / Anthropic / Azure
+            code, _ = call(sub, "POST", "/backend-api/codex/responses", body)
+            assert code == 200 and SEEN[-1]["path"] == "/backend-api/codex/responses", SEEN
+            blocked = [r for r in calls(tmp, sub) if r.get("blocked")]
+            assert len(blocked) == 5 and all("route chatgpt" in r["blocked"] for r in blocked), blocked
+
+        def upstream_redirects_are_returned_not_followed():
+            ELSEWHERE.clear()
+            for m, path, b in (("POST", "/backend-api/codex/responses", {"model": "gpt-6-sol", "input": "x"}),
+                               ("POST", "/v1/responses", {"model": "gpt-6-sol", "input": "x"}),
+                               ("GET", "/backend-api/codex/models?client_version=1", None)):
+                status, headers, _ = raw_call(redir, m, path, b, {"Authorization": "Bearer placeholder"})
+                assert status == 307 and headers.get("Location", "").endswith(path), (path, status, headers)
+            assert not ELSEWHERE, ELSEWHERE                        # the credentials never left for the other host
+            recs = [r for r in calls(tmp, redir) if not r.get("blocked")]
+            assert [r["status"] for r in recs] == [307, 307, 307], recs
+
         def usage_counts_blocked_requests():
             code, u = call(first, "GET", "/think/usage")
             assert code == 200 and u["blocked_requests"] >= 8, u
 
         for f in (paths_outside_the_allowlist_are_refused_and_never_forwarded, server_tools_are_stripped_client_tools_kept,
                   first_model_locks_the_seat, explicit_lock_and_openrouter_web_options,
-                  chatgpt_backend_paths_and_bad_bodies, usage_counts_blocked_requests):
+                  chatgpt_backend_paths_and_bad_bodies, chatgpt_route_reaches_the_chatgpt_backend_only,
+                  upstream_redirects_are_returned_not_followed, usage_counts_blocked_requests):
             check(f.__name__, f)
+            n += 1
     finally:
         for p in procs:
             p.terminate()
             p.wait(timeout=5)
         up.shutdown()
-    print(f"{6 - bad}/6 passed")
+    print(f"{n - bad}/{n} passed")
     return 1 if bad else 0
 
 

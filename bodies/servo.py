@@ -15,7 +15,7 @@ says which). What this module enforces, per layer:
               the row before, and (given the row before that) within the acceleration limits; walking commands
               clipped to the real joystick range and rate-limited (`WalkCommand`)
   setpoint    every 1 ms physics step the reference (the 10 ms targets, interpolated) passes a jerk-limited setpoint
-              generator (`SetpointGenerator`, limits.JerkLimiter's cascade with a braking law that holds for any ratio
+              generator (`SetpointGenerator`, limits.JerkLimiter's cascade and braking law, which holds for any ratio
               of acceleration to jerk, for joints and joint-like coordinates; `PlanarBase` for a planar base,
               per axis in the robot's own frame like the vendors' chassis SDKs, or on the norm): the setpoint never
               exceeds the velocity, acceleration and jerk limits that body.toml declares
@@ -89,20 +89,52 @@ class Actuators:
     along the motion is limited to Y1 below X1 rad/s, falling linearly to 0 at X2 (the motor cannot drive faster); a
     torque against the motion (braking) to Y2 at any speed, as the curve's drawing in unitree_actuators.py shows it
     (its code also fades the braking torque beyond X1, which lets a joint pushed past X2 run away unbraked).
+
+    thermal (optional; motor_model() builds it from body.toml [motors.thermal]): (rated, T, derate_from) per motor:
+    an I^2 t state h per motor, dh/dt = ((tau / rated)^2 - h) / T (h = 1: the winding at its limit after a long
+    time at the rated torque); the torque limit falls linearly from tau_max at h = derate_from to the rated torque at
+    h = 1 (a drive's I^2 t foldback). h starts at 0 (a cold motor) and is never reset by reset(): heat stays with the
+    motor (cool_down() for a new match).
+    power (optional; [motors.bus]): (groups, watts): per group of motors (one robot's), the summed positive
+    mechanical power tau * qd is capped at watts; above it the torques doing positive work are scaled down together
+    (the battery and the drives cannot deliver more).
     """
 
-    def __init__(self, model, aid, vadr, tau_max, dt, dtau=None, envelope=None):
+    def __init__(self, model, aid, vadr, tau_max, dt, dtau=None, envelope=None, thermal=None, power=None):
         self.aid, self.vadr = np.asarray(aid, int), np.asarray(vadr, int)
         n = len(self.aid)
+        self.dt = float(dt)
         self.tau_max = np.minimum(np.asarray(tau_max, float), model.actuator_ctrlrange[self.aid, 1])
         self.step_max = None if dtau is None else np.asarray(dtau, float) * float(dt)
         self.env = None if envelope is None else tuple(np.asarray(e, float) for e in envelope)
+        self.thermal = None
+        if thermal is not None:
+            rated, T, frm = (np.broadcast_to(np.asarray(x, float), (n,)).copy() for x in thermal)
+            self.thermal = (np.minimum(rated, self.tau_max), T, frm)
+        self.power = None
+        if power is not None:
+            groups, watts = power
+            self.power = ([np.asarray(g, int) for g in groups], float(watts))
+        self.h = np.zeros(n)
         self.tau = np.zeros(n)
-        self.stats = dict(steps=0, torque_clipped=0, rate_clipped=0, envelope_clipped=0)
+        self.stats = dict(steps=0, torque_clipped=0, rate_clipped=0, envelope_clipped=0, thermal_derated=0,
+                          power_capped=0)
 
     def reset(self, tau=None):
         self.tau = np.zeros(len(self.aid)) if tau is None else np.clip(np.asarray(tau, float), -self.tau_max,
                                                                         self.tau_max)
+
+    def cool_down(self):
+        """The thermal state of cold motors (a new match)."""
+        self.h = np.zeros(len(self.aid))
+
+    def thermal_limit(self):
+        """The torque limit per motor now (the I^2 t foldback; tau_max without a thermal model)."""
+        if self.thermal is None:
+            return self.tau_max
+        rated, _, frm = self.thermal
+        x = np.clip((self.h - frm) / np.maximum(1.0 - frm, 1e-9), 0.0, 1.0)
+        return self.tau_max - (self.tau_max - rated) * x
 
     def limit(self, qd):
         """The torque limit per motor at joint speeds qd for torques along (+) the motion: (along, against)."""
@@ -132,9 +164,30 @@ class Actuators:
             t = c
         c = np.clip(t, -self.tau_max, self.tau_max)
         st["torque_clipped"] += int(np.any(c != t))
-        self.tau = c
-        d.ctrl[self.aid] = c
-        return c
+        t = c
+        if self.thermal is not None:
+            th = self.thermal_limit()
+            c = np.clip(t, -th, th)
+            st["thermal_derated"] += int(np.any(c != t))
+            t = c
+        if self.power is not None:
+            qd = d.qvel[self.vadr]
+            groups, watts = self.power
+            p = np.maximum(t * qd, 0.0)
+            capped = False
+            for g in groups:
+                ps = float(p[g].sum())
+                if ps > watts:
+                    pos = g[p[g] > 0]
+                    t[pos] = t[pos] * (watts / ps)
+                    capped = True
+            st["power_capped"] += int(capped)
+        if self.thermal is not None:
+            rated, T, _ = self.thermal
+            self.h = self.h + self.dt * ((t / rated) ** 2 - self.h) / T
+        self.tau = t
+        d.ctrl[self.aid] = t
+        return t
 
 
 def unitree_envelope(decl: dict, joint_keys: list):
@@ -148,29 +201,50 @@ def unitree_envelope(decl: dict, joint_keys: list):
     return tuple(np.array([c[x] for c in curves], float) for x in ("X1", "X2", "Y1", "Y2"))
 
 
+def motor_model(decl: dict, joint_keys: list, groups=None) -> dict:
+    """Actuators keyword arguments of a body's motor model from body.toml [motors]: the torque-speed envelope
+    (unitree_envelope), the thermal derating ([motors.thermal]: rated_frac of the torque limit is the continuous
+    torque, the peak torque from cold lasts peak_s before the foldback ends at the rated torque, the foldback starts
+    at derate_from) and the bus power cap per group of motors ([motors.bus] power_w; groups: index arrays into
+    joint_keys, one per robot; default all one group). Only the parts the body declares."""
+    mot = decl.get("motors") or {}
+    kw = dict(envelope=unitree_envelope(decl, joint_keys))
+    th = mot.get("thermal")
+    if th:
+        tau = np.array([np.nan if k is None else _leg_torque(decl, k) for k in joint_keys], float)
+        rf = float(th["rated_frac"])
+        T = float(th["peak_s"]) / -math.log(1.0 - rf ** 2)    # h(peak_s) = 1 at the peak torque from cold
+        kw["thermal"] = (rf * tau, T, float(th["derate_from"]))
+    bus = mot.get("bus")
+    if bus:
+        kw["power"] = ([np.arange(len(joint_keys))] if groups is None else groups, float(bus["power_w"]))
+    return kw
+
+
+def _leg_torque(decl: dict, key: str) -> float:
+    """The torque limit of a motor by its [motors.assign] key (the [motors] curve's Y1, the URDF torque)."""
+    mot = decl["motors"]
+    return float(mot[mot["assign"][key]]["Y1"])
+
+
 # ------------------------------------------------------------------------------------------------ setpoints
-def brake_speed(dist, A, J):
-    """The largest speed from which a jerk-limited stop (acceleration from 0, at most A, jerk J) ends within dist:
-    the inverse of d(v) = v sqrt(v / J) (v <= A^2 / J) or v^2 / (2 A) + v A / (2 J). Elementwise."""
-    dist = np.maximum(np.asarray(dist, float), 0.0)
-    A, J = np.asarray(A, float), np.asarray(J, float)
-    small = dist <= A ** 3 / J ** 2
-    v_small = np.cbrt(dist * dist * J)
-    v_big = 0.5 * (-A * A / J + np.sqrt(A ** 4 / J ** 2 + 8.0 * A * dist))
-    return np.where(small, v_small, v_big)
+brake_speed = AL.brake_speed     # the jerk-limited stopping speed (bodies/limits.py; the same law, one copy)
 
 
 class SetpointGenerator:
     """The library's setpoint generator at the physics rate: per coordinate a third-order state (q, qd, qdd) that
     follows a reference (position r, velocity rd) and never exceeds |qd| <= vel, |qdd| <= acc, |dqdd/dt| <= jerk.
 
-    limits.JerkLimiter's cascade (velocity loop: the sqrt law at the jerk limit; the velocity guard; the jerk clipped;
-    the reference velocity as feed-forward), with a position loop that brakes within both the acceleration and the jerk
-    limit (brake_speed): limits.JerkLimiter's sqrt law assumes the deceleration is there at once, right for the Franka
-    (full acceleration in 2 ms) and wrong for an SDK whose jerk needs a second to build it (the R1 Pro's arm: 4.5
-    rad/s^2 at 4.5 rad/s^3), where it overshoots and rings. The velocity bound runs one step of acceleration and jerk
-    below the limit (the discrete steps' overshoot). Without declared acceleration / jerk (Unitree: none published)
-    it is a velocity limiter with a 17 ms lag. Deterministic (float64 numpy)."""
+    limits.JerkLimiter's law (velocity loop: the sqrt law at the jerk limit; the velocity guard; the jerk clipped;
+    the reference velocity as feed-forward; a position loop that brakes within both the acceleration and the jerk
+    limit, brake_speed), with the body's own jerk limit at every step (no per-step jerk_cap). A plain sqrt law on the
+    position, which assumes the deceleration is there at once, overshoots and rings wherever the jerk needs long to
+    build the acceleration: an SDK's slow jerk (the R1 Pro's arm: 4.5 rad/s^2 at 4.5 rad/s^3) and equally the
+    Franka's when its jerk is capped by the torque rate at the pose (limits.jerk_caps(): a few hundred rad/s^3 on
+    the shoulder), which is why limits.JerkLimiter uses this law too since 2026-10-11 (since 2026-10-12 both take
+    the coast distance relative to the reference's velocity, qd - rd). The velocity bound runs one step of
+    acceleration and jerk below the limit (the discrete steps' overshoot). Without declared acceleration /
+    jerk (Unitree: none published) it is a velocity limiter with a 17 ms lag. Deterministic (float64 numpy)."""
 
     KP, KV, BRAKE = AL.JerkLimiter.KP, AL.JerkLimiter.KV, AL.JerkLimiter.BRAKE
 
@@ -196,9 +270,11 @@ class SetpointGenerator:
         rd = np.zeros_like(r) if rd is None else np.asarray(rd, float)
         e = r - self.q
         # the position loop sees the error left once the present acceleration has ramped to zero at the jerk limit
-        # (the distance it still covers): with a slow jerk that distance is what makes a plain sqrt law overshoot
+        # (the distance it still covers, relative to the reference moving at rd): with a slow jerk that distance is
+        # what makes a plain sqrt law overshoot; taken with qd alone a moving reference looked overshot and the
+        # setpoint braked early (limits.JerkLimiter, 2026-10-12)
         t = np.abs(self.qdd) / J
-        e = e - (self.qd * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t ** 3 / 6.0)
+        e = e - ((self.qd - rd) * t + 0.5 * self.qdd * t * t - np.sign(self.qdd) * J * t ** 3 / 6.0)
         v_pos = np.sign(e) * np.minimum(self.KP * np.abs(e), brake_speed(np.abs(e), self.BRAKE * A, J))
         v_cmd = np.clip(rd + v_pos, -V, V)
         a_cmd = np.clip(AL._sqrt_ctrl(v_cmd - self.qd, self.KV, J), -A, A)
@@ -289,13 +365,13 @@ class PlanarBase:
         dt = self.dt
         Vg = V - J * dt * dt - A * dt                # one step of jerk and of acceleration (discrete overshoot)
         if norm:                                   # the error left once the acceleration has ramped to zero
-            na = float(np.linalg.norm(a))
+            na = float(np.linalg.norm(a))          # (relative to the reference moving at rd)
             if na > 0.0:
                 t = na / J
-                e = e - (v * t + 0.5 * a * t * t - a / na * J * t ** 3 / 6.0)
+                e = e - ((v - rd) * t + 0.5 * a * t * t - a / na * J * t ** 3 / 6.0)
         else:
             t = np.abs(a) / J
-            e = e - (v * t + 0.5 * a * t * t - np.sign(a) * J * t ** 3 / 6.0)
+            e = e - ((v - rd) * t + 0.5 * a * t * t - np.sign(a) * J * t ** 3 / 6.0)
         if norm:
             n_e = float(np.linalg.norm(e))
             sp = min(self.KP * n_e, float(brake_speed(n_e, self.BRAKE * A, J)))

@@ -64,6 +64,9 @@ class Game(MatchBase):
     def state_digest(self):
         return sha_json({"k": self.k, "score": self.score, "moves": self.moves, "out": self.out})
 
+    def final_fields(self):                               # a sport that records its seed (core/seeds.py scrub test)
+        return {"seed": self.cfg.seed, "draws": [self.cfg.seed, 1]}
+
     def observe(self, seat, query=None):
         return {"unit": self.k, "pos": self.score[self.cfg.side_of(seat)]}
 

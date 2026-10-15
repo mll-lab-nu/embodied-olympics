@@ -30,7 +30,9 @@ may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docke
 2. **The model has real decisions**: the result is not decided by a low-level controller alone.
 3. **Playable from the cameras only**.
 4. **An official rulebook**, and a referee can judge by it.
-5. **A reference player wins, and the duel is fair**.
+5. **A reference player wins, and the duel is fair**: against a scripted opponent, the reference with truth
+   perception wins the lowest level and camera-only play can win (the camera reference, or a model in step 5); the
+   camera reference plays every format end to end (docs/screening/README.md, "Reference check").
 
 The PR also states **what the sport adds**: a new physics type, a capability that is covered too little, or which
 exhibition sport it replaces (docs/capabilities_zh.md §7).
@@ -53,9 +55,10 @@ matrix (JSON) the site uses.
    - `sport.toml`, the declarations (data, not code): `[sport]` (protocol `turn` or `realtime`, revision, physics
      engine, simulator image), `[rulebook]` + every `[[deviations]]` entry (id, rule-book article, text,
      `affects_result`), `[formats.*]` (seats, first orders; a solo single format has a `success` line),
-     `[modes]` (`low` is required), `[timing]`, `[observation]` (the **whitelist** of `observe()` fields, the players'
+     `[modes]` (`low` is required), `[timing]` (a real-time sport: `reaction_delay_steps`, below), `[observation]` (the **whitelist** of `observe()` fields, the players'
      renderer, the frame budget), `[spec]` (the rule constants, shown in `/spec` and the prompt), `[tiebreaks]`
-     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`.
+     (order and text; the last rule always decides), `[[exploits]]`, `[players]`, `[fairness]`, `[[tasks]]`, and
+     `[score]`, the continuous score (below, "Freeze a sport").
    - **world + referee** (`plugin.py`, a `MatchBase` subclass): `step()` (realtime), `state_digest()`, `phase()`,
      `scores()`, `tiebreaks()`, `to_move()` (turn). Random numbers only from `core.rng.stream(cfg, name)`; the
      referee judges physical events and never edits the physics to produce a result.
@@ -65,7 +68,12 @@ matrix (JSON) the site uses.
    - **observation**: `observe(seat, query)` (own body + referee information, nothing else) and `cameras(seat, query)`
      (camera definitions; the task's renderer draws them from `Sport.scene(cfg)` and `render_state()`).
    - **reference player** (`builtin_players.py`): plays from the camera images and `/spec` only, imports no
-     simulator, and wins the default configuration. It is also the task's oracle (`solution/`).
+     simulator, and plays every format end to end. It is also the task's oracle (`solution/`). A sport with a
+     scripted opponent (or a one-side format with graded levels) also declares `[reference] match`, a function that plays the reference with truth or camera
+     perception for the opponent calibration (docs/screening/README.md, "Reference check"); for a realtime sport the
+     shared hook makes it two lines in `sports/<sport>/screen/reference.py` (`from reference_hook import hook`,
+     `match = hook(...)`; docs/screening/README.md, "The shared hook"). Without a truth variant the camera reference
+     stands in for the truth matches: a NOTE before the freeze, a FAIL once the sport is frozen.
    Optional: a high-level plugin, scripted opponents (single format), the robot's own model (low level), a broadcast
    adapter. Stage-0 hooks a sport may use (all optional, defaults in `core/sport.py`): several seats per side and
    `entities()` (one act in flight per entity), more than two sides with `ranking()` and `retire()`, `delay_steps`
@@ -83,16 +91,104 @@ matrix (JSON) the site uses.
    orders: the first-mover and the seat advantage with their 95% confidence intervals; it fails only if an interval
    lies entirely beyond ±5 percentage points; an interval wider than ±5 pp (too few matches) also fails for a turn-based
    sport and only warns for a realtime one; N is
-   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (reference on
-   every seat = success 1, nop = 0; `--harbor` runs it through Harbor). All must pass. A slow sport may raise the time
+   reported; set `[fairness] matches_per_order` so that N gives an interval within ±5 pp, about 400 per order), (5) a live run of the generated tasks (nop on
+   every seat = success 0; reference on every seat = success 1 in a duel and a solo format, a valid match to its end
+   against a scripted opponent or in a one-side format with levels; `--harbor` runs it through Harbor) and, for those
+   formats, the reference check (truth reference >= 20 seeds per level, camera-only evidence, camera playability
+   reported; `[reference]`, docs/screening/README.md; without the declaration a warning until the sport is frozen). All must pass. A slow sport may raise the time
    limits in sport.toml `[check]`: `stage_timeout_s` (each in-image stage, default 3600) and `live_player_timeout_s` (the
    offline live run's players, default 3000), and a generated task's post-match limits in `[timing]`: `replay_timeout_s`
-   (the fresh-process replay, default 600) and `video_timeout_s` (the spectator video, default 300). A sport with the
+   (the fresh-process replay, default 600; stage 2's fresh-process replays take it too when it is above their 1800 s,
+   so a long match also needs a `stage_timeout_s` that holds two plays and the replay) and `video_timeout_s` (the
+   spectator video, default 300). A sport with the
    two modes also runs (6): the post-match evaluator on our implementation, the low level's reference skill and
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
    `sports/<sport>/` and its generated tasks.
+
+### Declare the reaction delay (real-time sports, core 0.2.18)
+
+`sport.toml [timing] reaction_delay_steps = D` (an integer >= 0, in control steps, the same for every seat) is the
+sport's declared reaction delay. In a match an act takes effect, and is lowered by the action layer, at step
+**max(the next control-step boundary, s + D)**, where s is the step of the latest world state the service sent to the
+seat before the act arrived (the `now` of any reply: observe, act, wait, status, ready). A program that answers within
+D steps therefore always gets exactly D, whatever the machine's load; a slower one gets its own latency, as before.
+`/spec` shows `timing.reaction_delay_steps`, the act's reply `took_effect.seen_step` (s), and the generated prompt
+states the rule. A layer's `delay_steps` and the sport's own leads (e.g. a planned stroke's start) count from the effect
+step. The screening harness (`tools/screen/play.py`) plays with the same D (a hooks `DELAY` that differs is an error),
+and `core/local.py` too, so step ④ and the official matches agree by construction. Not declared: D = 0, an act takes
+effect at the next control-step boundary (the rule before 0.2.18; `tools/check` stage 1 warns).
+
+How to choose D: the median observe-to-effect latency a normally written program reaches at the sport's official
+slowdown (measure the reference program through the service), not the tail; D changes the game, so set it together
+with the calibration (step ④) and re-run step ④ when it changes (wheeled 5v5 at x10: D = 2, review LATENCY 2026-10-13;
+at D = 3 passing stopped paying). Remove `DELAY` from the screening hooks in the same PR.
+
+### Freeze a sport: hidden official seeds and the continuous score (core 0.2.14)
+
+Step ⑥ of the construction process (docs/construction_zh.md, "冻结"): before the official matches of a season, the sport
+owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 explains the design).
+
+1. **Declare the continuous score** in `sport.toml [score]`. **One principle for every sport**: one number per side,
+   **higher is better, in the same direction as winning**, and a **fixed `forfeit` value** (the worst value the
+   definition allows) for a side that forfeits (no_show, abandoned, clock, review time) or retires, so that nobody keeps
+   a good number by walking away. Within it the owner picks one of four kinds:
+   ```toml
+   [score]
+   name = "point_share"                  # an id: [a-z][a-z0-9_]*
+   text = "points won / points played"   # the definition in one sentence (README, site)
+   from = "share"                        # share | margin | own (from Match.scores()) | hook (Match.continuous_score())
+   forfeit = 0.0                         # the fixed value of a side that forfeits: the worst one
+   range = [0, 1]                        # optional; the generic tests check the values against it
+   ```
+   `share` = own score / every side's score (0.5 if nothing was scored), `margin` = own score minus the best other
+   score, `own` = own score; for anything else implement `Match.continuous_score() -> {side: number}` and declare
+   `from = "hook"` (`sports/hello` is the example: the mean points per ball). Suggested choices:
+
+   | sport | what `scores()` counts | suggested `[score]` |
+   |---|---|---|
+   | table tennis | points of the game (single: with `opponent`) | `share` (point share), `forfeit = 0`, `range = [0, 1]` |
+   | badminton | points | `share` |
+   | tennis | points | `share` (a `hook` on points if `scores()` counts games or sets) |
+   | soccer | goals | `margin` (goal difference), a fixed `forfeit` floor (e.g. the rulebook's 0:3 forfeit score, -3) |
+   | darts | **legs** | `hook`: the mean score per dart, `forfeit = 0` |
+   | air hockey, foosball, fencing, curling | points / goals | `share` or `margin` |
+   | billiards | **balls left (lower is better)** | `hook` (e.g. the share of own balls pocketed); never `share` |
+   | archery, basketball | total score / makes (single) | `own` (or a `hook` per arrow / per shot) |
+   | golf putting, disc golf, bowling, baseball single, drone, racing | strokes and the like, not always higher-is-better | a `hook` that makes higher better (e.g. minus the strokes) |
+
+   `tools/check` stage 1 checks the declaration (a sport with hidden seeds must have one); the generic test
+   `continuous_score` checks the values (finite, within `range`, never below `forfeit`; a no-show gets `forfeit`).
+2. **Generate the hidden seed set.** The set is partitioned by **format x level**: one cell per level of a single format
+   with levels (`match/L1`, `match/L2`, ...) and one per other format (`duel`, `team`, ...), each with its own seeds.
+   - **Where the private file lives**: only on the official run host, **host-1**, in a restricted directory, e.g.
+     `/data/user/secrets/seeds/` (directory mode 0700, files 0600; set `RO_SEEDS_DIR` to it). **The user holds it and
+     keeps the backup**; it never goes into the repository, a job directory, a chat or an e-mail. Without it no official
+     match can be run, and the registration cannot be changed without a new sport revision.
+   - **Who generates it**: on host-1, `RO_SEEDS_DIR=/data/user/secrets/seeds python3 tools/seeds.py new <sport>
+     --count N` (N seeds per cell, e.g. 20; `--counts match/L3=40` for single cells; `--from FILE` keeps seeds
+     generated earlier, `{"<format>": [seeds] | {"<level>": [seeds]}}`, with fresh salts). A collaborator who owns a
+     sport asks the user to run it (or runs it there) and commits only what it writes into the repository:
+     `sports/<sport>/seed_commitments.json` and `sport.toml [official.hidden_seeds]` (`sha256`, `counts`).
+     `python3 tools/seeds.py check <sport>` checks the three agree.
+   - **Collaborators develop with the public seeds** (`[official] seeds`): they never need the private set. Official
+     matches are run on host-1 with `--seed hidden:I` (the run scripts resolve it in the match's cell:
+     `tools/seeds.py resolve`); `scripts/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell.
+   - **Nothing shows a hidden seed**: the sim gets it through its environment only; the episode, `final.json`,
+     `replay_check.json`, the broadcast log, `reward.json` (`seed = -1`) and the players' replies carry the commitment
+     and the index (`hidden_seed_index`), never the seed or its salt. An offline replay of such an episode works only
+     on the host with the private set (`RO_SEED`, `RO_SEED_SALT` from `tools/seeds.py resolve`).
+3. **Regenerate and check**: `python3 tools/generate.py <sport>` (the verifier's `contract.json` gets the commitments),
+   `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash ci_checks/check-hidden-seeds.sh`. From now on only the
+   hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
+
+**Frozen = registered hidden seeds.** A sport is frozen (official) exactly when its `sport.toml` has
+`[official.hidden_seeds]` and `sports/<sport>/seed_commitments.json` verifies against it (core/seeds.py: the
+commitments hash to the registered `sha256`, one commitment per seed in each cell's count). A release's official part
+takes only frozen sports; every other published sport is in screening. `python3 tools/frozen.py` lists every sport
+with its status, `publish`, frozen yes/no, revision and registered cells (`--json` for release tooling, `--names` for
+the frozen ones); a registration that does not verify is reported as not frozen and the tool exits 1.
 
 ## 如何给一项运动加两档（Add the two modes to a sport）
 
@@ -106,7 +202,8 @@ library ([skilleval/README.md](skilleval/README.md)); `sports/hello` is the mini
 Checklist: robot from `bodies/` (or a declared machine), real limits through the shared servo, a B9 test, the skill
 contract, the toolkit manifest, reference solutions for both modes, a boundary baseline that scores about 0, the
 evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skill_eval.py <sport> reference|boundary|platform
---record`.*
+--record`. The skill in the loop (item 12): `[modes.low.inloop]` + `layer_from_env(...)` in the plugin's low level make
+the generated low tasks play the match through the player's own skill, run in a skill container per seat.*
 
 两档的定义在 [docs/framework_zh.md §6.3](docs/framework_zh.md) 和第 9 节"机器人与模式规则"；共同的部分在共享库
 [`skilleval/`](skilleval/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
@@ -150,6 +247,15 @@ evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skil
     合同 = 高层 schema）、参考解、边界基线、B9 测试和隔离探针。`python3 tools/skill_eval.py <运动> platform|reference|boundary
     --record` 把参考行写进 `lowlevel/reference_results.json`（每份报告都附上它）。赛后评某次试次：
     `python3 tools/skill_eval.py <运动> <试次>/artifacts/app/output/skill --out DIR`。
+12. **技能在环**（底层比赛必须经过选手自己的技能，2026-10-10 的决定；`skilleval/inloop.py`）：`sport.toml` 加
+    `[modes.low.inloop]`（`skills`、`step_every`、`free`：球在场上也随时放行的底层命令类型、`noop`：失败时生效的空命令、
+    技能容器的 `cpus` / `memory`、`reference_class`：把参考选手的决策发成技能调用的 oracle、`raw_rule`：提示词里"什么时候
+    拒绝关节命令"的说法；格式见 `skilleval/declare.py`）。`plugin.py` 的 `action_layer("low")` 返回
+    `skilleval.inloop.layer_from_env(<原来的底层>, CONTRACTS, decl, spec=..., control_dt=..., raw_allowed=...) or <原来的底层>`
+    （`raw_allowed(seat, match, cmd)` 看得到命令，可以按类型放行，例：走路随时可以、手臂动作必须经过技能；多机器人的座位
+    可给 `state_of(seat, match, cmd)`），`apply` 认 `noop`。`tools/generate.py` 据此给底层任务每个座位生成一个技能容器
+    （没有网络、只读、看不到模拟器、技能以 nobody 运行，计算时间计入比赛时间）。本地实跑：
+    `python3 tools/live.py tasks/<底层任务> OUT oracle`（一个容器）。乒乓是例子（`sports/tabletennis`）。
 
 模式开关不引入新的能力（`[capabilities]` 两档相同）。改 `skilleval/` 本身是另一个 PR（它被所有两档运动共用，改后跑每个两档运动
 的第 6 步）。
