@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -1890,6 +1891,127 @@ def test_team_channel_turn_protocol_and_http_since():
     finally:
         srv.shutdown()
         srv.server_close()
+
+
+def test_requests_after_the_end_never_void_a_finished_match():
+    """core 0.2.26: once a match is over, observe / act answer 409 with the final state and draw nothing (realtime and
+    turn); after finalization the render workers are closed, so a late draw returns no images and a late request's
+    failure is only logged: a player that keeps observing after the end (713 broken pipes in a four-seat match)
+    never voids the finished, replayed match."""
+    svc, post = service(["A", "B"], fmt="duel")
+    fin = run_all(svc, post, ["A", "B"])
+    assert fin["valid_trial"] and svc.finalized, fin["errors"]
+
+    class Closed:                                  # a render worker after finalize(): every call is a broken pipe
+        lock = threading.Lock()
+
+        def call(self, job, wait=True):
+            raise BrokenPipeError(32, "Broken pipe")
+
+        def close(self):
+            pass
+    svc.workers["render", "A"] = Closed()
+    code, out = post["observe"]("A", {})
+    assert code == 409 and out["error"] == "the match is over" and out["now"]["done"], (code, out)
+    assert "observation" not in out
+    code, out = post["act"]("A", {"type": "move", "v": 0.5})
+    assert code == 409 and out["now"]["done"], (code, out)
+    assert svc.draw("A", {"state": {}, "cams": []}) is None                  # finalized: nothing drawn
+    svc.failure("observe", BrokenPipeError(32, "Broken pipe"))               # what core/http.py reports
+    with svc.cond:
+        svc.write_final()
+    fin2 = json.loads((svc.data / "final.json").read_text())
+    assert fin2["valid_trial"] and not fin2["technical_failure"] and fin2["errors"] == fin["errors"], fin2
+    assert fin2["winner"] == fin["winner"] and svc.phase == "over"
+
+    tsvc, tpost = turn_service(["A", "B"])
+    th = [threading.Thread(target=play_turn, args=(tsvc, tpost, s), daemon=True) for s in ("A", "B")]
+    for t in th:
+        t.start()
+    tfin = finish(tsvc)
+    assert tfin["valid_trial"], tfin["errors"]
+    for ep in ("observe", "act"):
+        code, out = tpost[ep]("A", {"v": 0.5} if ep == "act" else {})[:2]
+        assert code == 409 and out["error"] == "the match is over" and out["state"]["done"], (ep, code, out)
+
+
+_SPECTATOR_PLUGIN = """import importlib.util, os
+_spec = importlib.util.spec_from_file_location("fixture_images_base", os.environ["RO_TEST_FIXTURE_IMAGES"])
+_base = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_base)
+EXTRA = '<geom name="spectators_only" type="box" pos="0.5 0.5 0.2" size="0.2 0.2 0.2" rgba="1 1 0 1"/>'
+
+
+class Game(_base.Game):
+    def spectator_state(self):
+        with open(os.environ["RO_TEST_SPECTATOR_LOG"], "a") as f:
+            f.write("x\\n")
+        return self.render_state()
+
+
+class Fixture(_base.Fixture):
+    def build(self, cfg):
+        return Game(cfg)
+
+    def spectator_scene(self, cfg):
+        from renderers.base import Scene
+        if os.environ.get("RO_TEST_SPECTATOR_FAIL"):
+            raise RuntimeError("no spectator scene here")
+        return Scene(xml=_base.XML.replace("</worldbody>", EXTRA + "</worldbody>"))
+
+
+SPORT = Fixture()
+"""
+
+
+def test_sport_spectator_scene_and_state_draw_the_video_only():
+    """core 0.2.28: a sport's own spectator scene (Sport.spectator_scene(cfg)) with Match.spectator_state() draws the
+    replay video; RO_VIDEO_SCENE=match and a failing spectator_scene fall back to the match scene; the players' scene
+    (Sport.scene) is untouched and the episode replays to the same digest."""
+    os.environ.setdefault("MUJOCO_GL", "osmesa")
+    from core import local, spectator
+    from core.episode import read_rows, replay
+    tmp = Path(tempfile.mkdtemp(prefix="core-test-"))
+    plugin = tmp / "plugin.py"
+    plugin.write_text(_SPECTATOR_PLUGIN)
+    shutil.copy2(Path(PLUGIN_IMG).parent / "sport.toml", tmp / "sport.toml")
+    log = tmp / "spectator.log"
+    os.environ["RO_TEST_FIXTURE_IMAGES"] = PLUGIN_IMG
+    os.environ["RO_TEST_SPECTATOR_LOG"] = str(log)
+    try:
+        sport = load_plugin(str(plugin))
+        cfg = MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=1, first="A",
+                          action_level="low")
+        sc, what = spectator.spectator_scene(sport, str(plugin), cfg)
+        assert what == "spectator" and "spectators_only" in sc.xml and "spectators_only" not in sport.scene(cfg).xml
+        os.environ["RO_VIDEO_SCENE"] = "match"
+        try:
+            sc2, what2 = spectator.spectator_scene(sport, str(plugin), cfg)
+        finally:
+            del os.environ["RO_VIDEO_SCENE"]
+        assert what2 == "match" and "spectators_only" not in sc2.xml
+        os.environ["RO_TEST_SPECTATOR_FAIL"] = "1"
+        try:
+            sc3, what3 = spectator.spectator_scene(sport, str(plugin), cfg)
+        finally:
+            del os.environ["RO_TEST_SPECTATOR_FAIL"]
+        assert what3.startswith("match (spectator scene unavailable") and "spectators_only" not in sc3.xml
+
+        class Mover:
+            def act(self, view):
+                return {"type": "add", "v": 0.5}
+        data = tmp / "run"
+        r = local.play(sport, cfg, {"A": Mover(), "B": Mover()}, data=data, render=False, plugin=str(plugin))
+        assert not log.exists()                          # the match itself never asks for the spectator state
+        info = spectator.render_video(str(plugin), data)
+        assert info["video"] and info["scene"] == "spectator" and info["label"] is None, info
+        n = len(log.read_text().splitlines())         # one spectator state per drawn frame (held 1 s: turn protocol)
+        assert n > 0 and info["frames"] == n * 10, (info, n)
+        rep = replay(sport, read_rows(data / "episode.jsonl"))
+        assert rep["state_sha"] == r["digest"], (rep, r)
+    finally:
+        for k in ("RO_TEST_FIXTURE_IMAGES", "RO_TEST_SPECTATOR_LOG"):
+            os.environ.pop(k, None)
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -1,17 +1,18 @@
 """drone's built-in players (same action interface as a model's program; core/client.py plays them over HTTP).
 
-  Reference  the camera-only reference pilot of the legacy task (solution/vision_pilot.py and shutter_tracker.py),
-             ported from OpenCV and SciPy to numpy (the containers have no OpenCV, the sim image no SciPy): it segments the orange gates,
-             blue panels and magenta shutters in the FPV image (HSV thresholds), finds the gate frames' outer
-             quadrilaterals (connected components -> convex hull -> polygon approximation), fits each gate's pose with
-             the public geometry and calibration of /spec (least squares on the corners), decodes the gate numbers from
-             the tag cells, keeps a map of the course, tracks the shutters' sinusoidal motion to pick a crossing window
-             and plans clearances and panel detours. Its own pose is public telemetry. A new pilot every unit (it maps
-             the course again). In the duel, one copy cruises a little faster than the other (by d drawn from seed and
-             heat; which seat alternates with seed + heat), so two copies fly different heats and their own luck is
-             balanced between the seats (the legacy oracle varied its command cadence per seat and heat).
+  Reference  the camera-only reference pilot of revision 5: from the FPV images (HSV thresholds, the gate frames'
+             and openings' quadrilaterals, a least-squares pose fit with the public camera model of /spec, the gate
+             numbers from the tag cells) it builds a map of the circuit while it flies the first lap (a search along
+             the circuit when the next gate is not seen yet), triangulates the blue panels from their edges' bearings,
+             tracks the magenta shutters' sinusoidal motion to time a clear crossing, and flies a racing line through
+             the next gates (pre, centre and post points along each gate's normal, round the panels) with a speed
+             profile from the curvature (lateral 12 m/s^2, along the line 7 m/s^2) and pure pursuit, at most 4.5 m/s
+             until the map is complete, then as fast as the line allows (the fly limit, 25 m/s); its commands are `fly` (velocity + yaw rate) every 0.1 game seconds. Its own pose is public
+             telemetry. The same class with `truth` (a function heat -> the true course, set by the screening hooks)
+             is the truth-perception variant. A new pilot every unit (it maps the course again). In the duel one copy
+             corners a little harder than the other (d from seed and heat), so two copies fly different heats.
   Random     random valid commands (generic tests: no draw, whitelist, determinism).
-No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only: the sim image that runs the checks has no SciPy)."""
+No simulator import: this file runs in the player's container as the task's oracle (numpy + Pillow only)."""
 from __future__ import annotations
 
 import base64
@@ -21,7 +22,6 @@ import random
 
 import numpy as np
 W, H = 320, 240
-CADENCE_S = 0.095                # the legacy oracle: a command every 0.06-0.08 s plus its HTTP round trips
 
 
 # ------------------------------------------------------------------------------------------------ image helpers
@@ -255,9 +255,9 @@ def _cut(a, b, axis, bound):
     return (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
 
 
-# ------------------------------------------------------------------------------------------------ the pilot
-def quaternion_matrix(q):
-    w, x, y, z = np.asarray(q, dtype=float)
+# ------------------------------------------------------------------------------------------------ geometry
+def quat_matrix(q):
+    w, x, y, z = (float(v) for v in q)
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
@@ -267,379 +267,1002 @@ def wrap(a):
     return (a + math.pi) % (2 * math.pi) - math.pi
 
 
-class ShutterTracker:
-    """Estimate moving shutters from RGB and public gate geometry; no simulator state."""
+def rodrigues(w):
+    th = float(np.linalg.norm(w))
+    if th < 1e-9:
+        return np.eye(3)
+    k = np.asarray(w, float) / th
+    K = np.array([[0, -k[2], k[1]], [k[2], 0, -k[0]], [-k[1], k[0], 0]])
+    return np.eye(3) + math.sin(th) * K + (1 - math.cos(th)) * K @ K
+
+
+def order_quad(pts):
+    """(top-left, top-right, bottom-right, bottom-left) by the same rule as quad_of."""
+    sums, diffs = pts.sum(axis=1), pts[:, 1] - pts[:, 0]
+    return pts[[np.argmin(sums), np.argmin(diffs), np.argmax(sums), np.argmax(diffs)]]
+
+
+class Cam:
+    """The FPV camera of /spec at the moment the image shows (camera latency_s before the state): the pose is the
+    state's, extrapolated back with the body rates and the velocity."""
 
     def __init__(self, spec):
-        self.cfg = spec["moving_obstacles"]
-        self.history, self.models, self.releases, self.wait_observations = {}, {}, [], 0
-        w, h = self.cfg["width_m"], self.cfg["height_m"]
-        self.corners = np.array([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0]])
+        c = spec["camera"]
+        self.w, self.h = int(c["width"]), int(c["height"])
+        self.f = self.h / 2 / math.tan(math.radians(c["fovy_degrees"]) / 2)
+        self.c2b = np.asarray(c["camera_to_body_rotation"], float) @ np.diag([1.0, -1.0, -1.0])   # cv axes in body
+        self.mount = np.asarray(c["body_position"], float)
+        self.lat = float(c.get("latency_s", 0.0))
 
-    def observe(self, pilot, hsv, cam, C, pos, t):
-        if not self.cfg["count"]:
+    def pose(self, robot):
+        R = quat_matrix(robot["quaternion_wxyz"])
+        Rold = R @ rodrigues(-np.asarray(robot["angular_velocity_body"], float) * self.lat)
+        pos = np.asarray(robot["position"], float) - np.asarray(robot["velocity"], float) * self.lat
+        return pos + Rold @ self.mount, Rold @ self.c2b
+
+    def project(self, pts, cam, C):
+        p = (np.asarray(pts, float) - cam) @ C
+        if np.min(p[:, 2]) <= 0.1:
+            return None
+        return p[:, :2] / p[:, 2:3] * self.f + np.array([self.w / 2, self.h / 2])
+
+    def ray(self, u, v, C):
+        d = C @ np.array([(u - self.w / 2) / self.f, (v - self.h / 2) / self.f, 1.0])
+        return d / np.linalg.norm(d)
+
+
+def gate_world(center, yaw, local):
+    """Points (lx along the normal, ly along the gate's lateral axis, lz up) of a gate -> world."""
+    n = np.array([math.cos(yaw), math.sin(yaw), 0.0])
+    lat = np.array([-math.sin(yaw), math.cos(yaw), 0.0])
+    L = np.asarray(local, float)
+    return center + L[:, :1] * n + L[:, 1:2] * lat + L[:, 2:3] * np.array([0.0, 0.0, 1.0])
+
+
+# ------------------------------------------------------------------------------------------------ the course map
+class Track:
+    NEAR = 7.0                                    # m: detections nearer than this replace the far estimate
+
+    def __init__(self, center, normal, weight, number=None, dist=99.0):
+        self.center, self.normal, self.weight, self.number = center, normal, weight, number
+        self.hits, self.min_dist, self.confirmed = 1, dist, number is not None
+        self.near_w = weight if dist < self.NEAR else 0.0
+
+
+class CourseMap:
+    """Gates (tracks with a number once known), panels and shutter models, built from the images (camera) or given
+    (truth). A track's number comes from its tag cells or its passage (confirmed) or from the order of the circuit
+    (a guess, dropped when the tags say otherwise)."""
+
+    def __init__(self, spec):
+        g = spec["gates"]
+        self.n, self.total = int(g["count"]), int(g["crossings_total"])
+        self.tracks: list[Track] = []
+        self.panels: list[dict] = []              # {"center", "dir", "obs": [...], "known": bool}
+        self.shutter_obs: dict = {}               # gate number -> [(t, lateral)]
+        self.shutter_model: dict = {}             # gate number -> (omega, coef, rms)
+        self.exact = False
+
+    def by_number(self, number):
+        return next((t for t in self.tracks if t.number == number), None)
+
+    def complete(self):
+        return all(self.by_number(k) is not None for k in range(1, self.n + 1))
+
+    def set_number(self, tr, number, confirmed):
+        other = self.by_number(number)
+        if other is not None and other is not tr:
+            if other.confirmed and not confirmed:
+                return
+            other.number, other.confirmed = None, False
+        tr.number, tr.confirmed = number, confirmed or tr.confirmed
+
+    def add_gate(self, center, normal, number, weight, dist):
+        best = None
+        for t in self.tracks:
+            d = float(np.linalg.norm(t.center - center))
+            if d < max(1.5, 0.12 * dist) and (best is None or d < best[0]):
+                best = (d, t)
+        if best is None:
+            if dist > 22.0:
+                return
+            t = Track(center.copy(), normal.copy(), weight, None, dist)
+            self.tracks.append(t)
+            if number is not None:
+                self.set_number(t, number, True)
             return
-        mask = in_range(hsv, (135, 100, 55), (175, 255, 255))
-        quads = [q for q in (quad_of(c, 0.025) for c in components(mask)) if q is not None]
-        for number in self.cfg["gate_numbers"]:
-            if number <= pilot.passed or number not in pilot.map:
-                continue
-            center, normal = pilot.map[number]
-            distance = np.dot(center - pos, normal)
-            if not 0.6 < distance < 8:
-                continue
-            yaw = math.atan2(normal[1], normal[0])
-            lateral = np.array([-normal[1], normal[0], 0])
-            front = center + (self.cfg["gate_normal_offset_m"] - self.cfg["thickness_m"] / 2) * normal
-            best = None
-            for q in quads:
-                def residual(value):
-                    world = pilot.object_world(self.corners, front + value[0] * lateral, yaw)
-                    return (pilot.project(world, cam, C) - q).ravel()
-
-                a = self.cfg["amplitude_m"] + 0.12
-                x = least_squares(residual, [0.0], bounds=(-a, a), max_nfev=15)
-                error = float(np.sqrt(np.mean(residual(x) ** 2)))
-                if error < 3.0 and (best is None or error < best[0]):
-                    best = (error, float(x[0]))
-            if best is None:
-                continue
-            history = self.history.setdefault(number, [])
-            if history and t - history[-1][0] < 0.04:
-                continue
-            history.append((t, best[1]))
-            history[:] = [(stamp, y) for stamp, y in history if t - stamp < 10]
-            self.fit(number)
-
-    def fit(self, number):
-        data = np.array(self.history[number])
-        if len(data) < 12 or data[-1, 0] - data[0, 0] < 1.8:
+        t = best[1]
+        if number is not None and (t.number != number or not t.confirmed):
+            self.set_number(t, number, True)
+            t.normal = normal.copy()              # the tag shows the front: its yaw is the gate's
+        if dist >= Track.NEAR and t.near_w > 0:
+            t.hits += 1                           # a far view adds nothing to a near estimate
             return
-        now = data[-1, 0]
-        ts = data[:, 0] - now
-        amplitude = self.cfg["amplitude_m"]
-        models = []
-        for period in np.linspace(*self.cfg["period_range_s"], 61):
-            omega = 2 * np.pi / period
-            basis = np.column_stack([np.sin(omega * ts), np.cos(omega * ts), np.ones(len(ts))])
-            coeff = np.linalg.lstsq(basis, data[:, 1], rcond=None)[0]
-            amp = np.linalg.norm(coeff[:2])
-            rms = float(np.sqrt(np.mean((basis @ coeff - data[:, 1]) ** 2)))
-            if abs(amp - amplitude) > 0.15 or abs(coeff[2]) > 0.18 or rms > 0.07:
-                continue
-            models.append((rms ** 2 + 0.08 * (amp - amplitude) ** 2, now, omega, coeff, rms))
-        if models:
-            models.sort(key=lambda m: m[0])
-            self.models[number] = [m for m in models if m[0] <= models[0][0] + 0.0004]
+        if dist < Track.NEAR:
+            if t.near_w == 0:
+                t.weight = 0.0                    # the first near view replaces the far estimate
+            t.near_w += weight
+        a = weight / (t.weight + weight) if t.weight + weight > 0 else 1.0
+        t.center = (1 - a) * t.center + a * center
+        nn = (1 - a) * t.normal + a * (normal if np.dot(normal, t.normal) >= 0 else -normal)
+        t.normal = nn / max(np.linalg.norm(nn), 1e-9)
+        t.weight = min(t.weight + weight, 50.0)
+        t.hits += 1
+        t.min_dist = min(t.min_dist, dist)
 
-    def clear_window(self, number, t, start=0.90, end=1.55):
-        models = self.models.get(number, [])
-        if not models or t - models[0][1] > 0.4:
-            return False
-        stamps = np.linspace(t + start, t + end, 15)
-        margin = self.cfg["width_m"] / 2 + 0.18 + 0.08
-        for _, reference, omega, coeff, rms in models:
-            phase = omega * (stamps - reference)
-            y = coeff[0] * np.sin(phase) + coeff[1] * np.cos(phase) + coeff[2]
-            if np.min(np.abs(y)) < margin + 2 * rms:
-                return False
-        return True
+    def label_nearest(self, pos, vel, number):
+        t = self.by_number(number)
+        if t is None or np.linalg.norm(t.center - pos) > 3.0:
+            cands = [t for t in self.tracks if np.linalg.norm(t.center - pos) < 3.0]
+            if not cands:
+                return
+            t = min(cands, key=lambda t: float(np.linalg.norm(t.center - pos)))
+        self.set_number(t, number, True)
+        if np.dot(t.normal, vel) < 0:
+            t.normal = -t.normal
+
+    def merge(self):
+        """Join tracks closer than 1.5 m (two estimates of one gate)."""
+        keep = []
+        for t in sorted(self.tracks, key=lambda t: -t.weight):
+            m = next((k for k in keep if np.linalg.norm(k.center - t.center) < 1.5), None)
+            if m is None:
+                keep.append(t)
+            elif m.number is None and t.number is not None:
+                m.number, m.confirmed = t.number, t.confirmed
+                if np.dot(m.normal, t.normal) < 0:
+                    m.normal = -m.normal          # a numbered track's front is known (guess, tag or passage)
+        self.tracks = keep
 
 
-class VisionPilot:
-    """Reference visual mapping and flight planner. Gate geometry, IDs and obstacles are inferred from RGB with the
-    public calibration; the own pose is public telemetry."""
+# ------------------------------------------------------------------------------------------------ perception
+GATE_HSV = ((0, 105, 65), (18, 255, 255))
+PANEL_HSV = ((98, 100, 50), (125, 255, 255))
+SHUTTER_HSV = ((135, 100, 55), (175, 255, 255))
 
-    def __init__(self, spec, speed=2.2):
-        self.spec, self.speed = spec, speed
-        c, g = spec["camera"], spec["gates"]
-        self.f = c["height"] / (2 * np.tan(np.deg2rad(c["fovy_degrees"]) / 2))
-        self.K = np.array([[self.f, 0, c["width"] / 2], [0, self.f, c["height"] / 2], [0, 0, 1.0]])
-        self.cv_to_body = np.array([[0, 0, 1], [-1, 0, 0], [0, -1, 0]])
-        self.width = g["opening_width_m"] + 2 * g["border_m"]
-        self.height = g["opening_height_m"] + 2 * g["border_m"]
-        self.corners = np.array([[-self.width / 2, -self.height / 2, 0], [self.width / 2, -self.height / 2, 0],
-                                 [self.width / 2, self.height / 2, 0], [-self.width / 2, self.height / 2, 0.0]])
-        iw, ih = g["opening_width_m"] / 2, g["opening_height_m"] / 2
-        self.inner = np.array([[-iw, -ih, 0], [iw, -ih, 0], [iw, ih, 0], [-iw, ih, 0.0]])
+
+class Perception:
+    def __init__(self, spec, cam: Cam):
+        self.spec, self.cam = spec, cam
+        g = spec["gates"]
+        self.open = float(g["opening_width_m"])
+        self.border = float(g["border_m"])
+        o, i = self.open / 2 + self.border, self.open / 2
+        self.outer = np.array([[0, o, o], [0, -o, o], [0, -o, -o], [0, o, -o]], float)
+        self.inner = np.array([[0, i, i], [0, -i, i], [0, -i, -i], [0, i, -i]], float)
         tag = g["tag"]
-        self.tag_points = np.array([[(j - 3.5) * tag["cell_pitch_m"], -self.height / 2 - tag["centre_above_outer_frame_m"],
-                                     tag["front_offset_m"]] for j in range(8)])
-        self.map, self.panels, self.panel_quality, self.avoid = {}, [], [], []
-        self.avoid_panel = self.clear_gate = self.search_origin = self.frozen_gate = self.rear_guard = None
-        self.passed, self.search_start, self.detections, self.failures = -1, 0.0, 0, 0
-        self.phase = "search"
-        self.shutters = ShutterTracker(spec)
+        tz = o + tag["centre_above_outer_frame_m"]
+        self.tag = np.array([[tag["front_offset_m"] - 0.039, -(j - 3.5) * tag["cell_pitch_m"], tz] for j in range(8)])
+        hall = spec["hall_m"]
+        self.lo = np.array([hall["x"][0], hall["y"][0], 0.3])
+        self.hi = np.array([hall["x"][1], hall["y"][1], hall["z"][1] - 0.3])
+        self.centre = np.array([20.0, 0.0])
 
-    def project(self, points, cam, C):
-        p = (np.asarray(points) - cam) @ C
-        if np.min(p[:, 2]) <= 0.08:
-            return np.full((len(p), 2), 1e4)
-        return p[:, :2] / p[:, 2, None] * self.f + self.K[:2, 2]
-
-    @staticmethod
-    def object_world(points, center, yaw):
-        basis = np.array([[math.sin(yaw), 0, math.cos(yaw)], [-math.cos(yaw), 0, math.sin(yaw)], [0, -1, 0]])
-        return np.asarray(points) @ basis.T + center
+    def prior_normal(self, center):
+        """The circuit's typical way at `center`: the tangent of an ellipse (17.5 x 9 m) round the hall's centre,
+        counter-clockwise."""
+        r = center[:2] - self.centre
+        th = math.atan2(r[1] / 9.0, r[0] / 17.5)
+        t = np.array([-17.5 * math.sin(th), 9.0 * math.cos(th), 0.0])
+        return t / max(np.linalg.norm(t), 1e-9)
 
     def quads(self, mask):
-        """[(quad, object corners)]: the frames' outer quadrilaterals (as the legacy pilot) and, new in the port, the
-        openings' quadrilaterals (holes of the orange mask that do not touch the image border), which stay clean when
-        a frame touches another gate's frame in the image."""
-        candidates = []
-        for size in (1, 2, 3):
+        out = []
+        for size in (1, 2):
             for c in components(opening(mask, size)):
-                q = quad_of(c, 0.028)
+                q = quad_of(c, 0.028, min_area=40)
                 if q is not None:
-                    candidates.append((poly_area(q), 0, q))
+                    out.append((poly_area(q), q, self.outer))
         for c in components(~mask):
             if c[:, 0].min() > 0 and c[:, 0].max() < H - 1 and c[:, 1].min() > 0 and c[:, 2].max() < W - 1:
-                q = quad_of(c, 0.028)
+                q = quad_of(c, 0.028, min_area=40)
                 if q is not None:
-                    candidates.append((poly_area(q), 1, q))
-        best = sorted(candidates, key=lambda t: (t[1], -t[0]))
-        return [(q, self.inner if kind else self.corners) for _, kind, q in best][:32]
+                    out.append((poly_area(q), q, self.inner))
+        out.sort(key=lambda t: -t[0])
+        return out[:16]
 
-    def initial_pose(self, q, cam, C, corners):
-        """The gate's front-face centre and yaw from its outer quadrilateral (replaces cv2.solvePnP): the depth from
-        the apparent height of the vertical sides, the centre on the ray through the quadrilateral's centre."""
+    def fit(self, q, model, cam_pos, C):
+        """(center, yaw, rms) of the gate whose `model` corners project onto the quadrilateral q."""
         side = 0.5 * (np.linalg.norm(q[0] - q[3]) + np.linalg.norm(q[1] - q[2]))
-        depth = self.f * (corners[2, 1] - corners[1, 1]) / max(side, 1.0)
+        depth = self.cam.f * (2 * model[0, 2]) / max(side, 1.0)
         u, v = q.mean(axis=0)
-        ray = np.array([(u - self.K[0, 2]) / self.f, (v - self.K[1, 2]) / self.f, 1.0])
-        return cam + C @ (ray * depth)
+        c0 = cam_pos + self.cam.ray(u, v, C) * depth * 1.0
+        bearing = math.atan2(c0[1] - cam_pos[1], c0[0] - cam_pos[0])
 
-    def detect_gates(self, rgb, hsv, cam, C, pos):
-        mask = in_range(hsv, (0, 105, 65), (18, 255, 255))
-        accepted = []
-        maxyaw = self.spec["gates"]["max_abs_yaw_rad"] + 0.05
-        lower = np.array([pos[0] + 0.12, -5.5, 0.7, -maxyaw])
-        upper = np.array([52.0, 5.5, 3.7, maxyaw])
-        fronts = []
-        for q, corners in self.quads(mask):
-            if any(np.linalg.norm(q - p) < 5 for p in accepted):
-                continue
-            center0 = self.initial_pose(q, cam, C, corners)
+        def residual(x):
+            p = self.cam.project(gate_world(x[:3], x[3], model), cam_pos, C)
+            if p is None:
+                return np.full(8, 50.0)
+            return (order_quad(p) - q).ravel()
+        sols = []
+        for dyaw in (0.0, 0.6, -0.6):
+            x0 = np.r_[np.clip(c0, self.lo + 1e-3, self.hi - 1e-3), bearing + dyaw]
+            lo = np.r_[self.lo, bearing + dyaw - 1.2]
+            hi = np.r_[self.hi, bearing + dyaw + 1.2]
+            x = least_squares(residual, x0, bounds=(lo, hi), max_nfev=40, loss="soft_l1")
+            sols.append((float(np.sqrt(np.mean(residual(x) ** 2))), x))
+        best = min(e for e, _ in sols)
+        # a square seen from afar fits two mirrored yaws almost equally well: take the one nearer the circuit's way
+        good = [(e, x) for e, x in sols if e < best + 0.4]
+        err, x = max(good, key=lambda s: abs(float(self.prior_normal(s[1][:3]) @ np.array(
+            [math.cos(s[1][3]), math.sin(s[1][3]), 0.0]))) - 0.2 * s[0])
+        return x[:3], float(x[3]), err
 
-            def residual(v):
-                return (self.project(self.object_world(corners, v[:3], v[3]), cam, C) - q).ravel()
-            best = None
-            for yaw0 in (0.0, -0.45, 0.45):
-                initial = np.clip(np.r_[center0, yaw0], lower + 0.001, upper - 0.001)
-                x = least_squares(residual, initial, bounds=(lower, upper), max_nfev=35, loss="soft_l1")
-                err = float(np.sqrt(np.mean(residual(x) ** 2)))
-                if best is None or err < best[0]:
-                    best = (err, x)
-                if err <= 1.0:
-                    break
-            if best[0] > 2.0:
+    def number_of(self, rgb, center, yaw, cam_pos, C):
+        """The gate's number from its tag cells and the yaw of its front, or (None, None). Only the face towards
+        the camera can be read (the cells are on the front; read from the back the order would reverse)."""
+        for y in (yaw, yaw + math.pi):
+            if float(np.dot(cam_pos[:2] - center[:2], [math.cos(y), math.sin(y)])) > -0.3:
+                continue                          # the camera is not in front of this face
+            p = self.cam.project(gate_world(center, y, self.tag), cam_pos, C)
+            if p is None or np.any(p < 1) or np.any(p[:, 0] > W - 2) or np.any(p[:, 1] > H - 2):
                 continue
-            front, yaw = best[1][:3], best[1][3]
-            if any(np.linalg.norm(front - p) < 0.3 for p in fronts):
-                continue                    # this gate's frame or opening was taken in this image already
-            normal = np.array([math.cos(yaw), math.sin(yaw), 0.0])
-            projected = self.project(self.object_world(self.tag_points, front, yaw), cam, C)
-            number = None
-            if (np.all(projected > 1) and np.all(projected[:, 0] < W - 2) and np.all(projected[:, 1] < H - 2)
-                    and np.min(np.linalg.norm(np.diff(projected, axis=0), axis=1)) > 2.0):
-                bits = []
-                for u, v in projected:
-                    pixel = subpix(rgb, float(u), float(v))
-                    white = pixel.min() > 55 and (pixel.max() - pixel.min()) < 0.35 * max(1, pixel.max())
-                    black = pixel.max() < 45
-                    bits.append(1 if white else 0 if black else -1)
-                if -1 not in bits and all(bits[i] + bits[i + 4] == 1 for i in range(4)):
-                    number = sum(bits[i] << (3 - i) for i in range(4))
-                    if not 1 <= number <= self.spec["gates"]["count"]:
-                        number = None
-            center = front + normal * self.spec["gates"]["frame_depth_m"] / 2
-            if number is None:
-                matches = [n for n, (p, _) in self.map.items() if n > self.passed and np.linalg.norm(p - center) < 0.5]
-                if len(matches) == 1:
-                    number = matches[0]
-            if number is None or number <= self.passed:
-                continue
-            spacing = self.spec["gates"]["forward_spacing_range_m"]     # reject aliased IDs (public order, spacing)
-            if any(not spacing[0] * abs(number - n) - 1.5 <= (center[0] - p[0]) * (1 if number > n else -1)
-                   <= spacing[1] * abs(number - n) + 1.5 for n, (p, _) in self.map.items() if n != number):
-                continue
-            if number in self.map:
-                old, oldnormal = self.map[number]
-                if np.linalg.norm(center - old) > 0.8:
-                    continue
-                center = 0.7 * old + 0.3 * center
-                normal = 0.7 * oldnormal + 0.3 * normal
-                normal /= np.linalg.norm(normal)
-            self.map[number] = (center, normal)
-            self.detections += 1
-            accepted.append(q)
-            fronts.append(front)
-        if not accepted:
-            self.failures += 1
+            if np.min(np.linalg.norm(np.diff(p, axis=0), axis=1)) < 4.0:
+                continue                          # cells too small to read reliably
+            bits = []
+            for u, v in p:
+                px = subpix(rgb, float(u), float(v))
+                white = px.min() > 55 and (px.max() - px.min()) < 0.35 * max(1, px.max())
+                black = px.max() < 45
+                bits.append(1 if white else 0 if black else -1)
+            if -1 not in bits and all(bits[i] + bits[i + 4] == 1 for i in range(4)):
+                num = sum(bits[i] << (3 - i) for i in range(4))
+                if 1 <= num:
+                    return num, y
+        return None, None
 
-    def detect_panels(self, hsv, cam, C, pos):
-        obstacle = self.spec["obstacles"]
-        if not obstacle["count"]:
+    def gates(self, rgb, hsv, cam_pos, C, cmap: CourseMap):
+        mask = in_range(hsv, *GATE_HSV)
+        if mask.sum() < 30:
+            return 0
+        seen, fronts = 0, []
+        for _, q, model in self.quads(mask):
+            center, yaw, err = self.fit(q, model, cam_pos, C)
+            dist = float(np.linalg.norm(center - cam_pos))
+            if err > 1.6 or dist > 30 or any(np.linalg.norm(center - f) < 0.5 for f in fronts):
+                continue
+            fronts.append(center)
+            if dist < Track.NEAR and err > max(1.0, 0.015 * float(np.ptp(q[:, 0]))):
+                continue                          # a near view must fit well (it replaces the far estimate)
+            number, ytag = self.number_of(rgb, center, yaw, cam_pos, C) if dist < 6.0 else (None, None)
+            if number is not None and number > cmap.n:
+                number = None
+            n = np.array([math.cos(ytag if ytag is not None else yaw), math.sin(ytag if ytag is not None else yaw), 0])
+            if ytag is None and np.dot(n, self.prior_normal(center)) < 0:
+                n = -n
+            cmap.add_gate(center, n, number, 1.0 / max(dist, 2.0) ** 2, dist)
+            seen += 1
+        return seen
+
+    def panels(self, hsv, cam_pos, C, cmap: CourseMap, spec):
+        ob = spec["obstacles"]
+        if not ob["count"]:
             return
-        mask = closing(in_range(hsv, (98, 100, 50), (125, 255, 255)), 7)
-        w, h = obstacle["width_m"], obstacle["height_m"]
-        z = obstacle["bottom_z_m"] + h / 2
-        corners = np.array([[-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0.0]])
-        comps = sorted(components(mask), key=lambda c: -count(c))[:3]
-        for runs in comps:
-            x, y = int(runs[:, 1].min()), int(runs[:, 0].min())
-            bw, bh = int(runs[:, 2].max()) - x + 1, int(runs[:, 0].max()) - y + 1
-            if count(runs) < 100 or bw < 20:
+        mask = closing(in_range(hsv, *PANEL_HSV), 5)
+        for runs in sorted(components(mask), key=lambda c: -count(c))[:3]:
+            if count(runs) < 150:
                 continue
-            target = np.array([x, y, x + bw - 1, y + bh - 1])
-            depth = self.f * w / max(1, bw)
-            guess = cam + C @ np.array([(x + bw / 2 - W / 2) / self.f * depth, 0, depth])
-            lower, upper = np.array([pos[0] + 0.15, -5.0]), np.array([52.0, 5.0])
-            initial = np.clip(guess[:2], lower + 0.001, upper - 0.001)
-
-            def residual(v):
-                pixels = self.project(self.object_world(corners, [v[0], v[1], z], 0.0), cam, C)
-                visible = clip_to_screen(pixels)
-                if visible is None:
-                    return np.full(4, 1000.0)
-                return np.r_[visible.min(axis=0), visible.max(axis=0)] - target
-
-            x = least_squares(residual, initial, bounds=(lower, upper), max_nfev=40, diff_step=0.001)
-            if np.sqrt(np.mean(residual(x) ** 2)) > 2.5:
+            ys = runs[:, 0]
+            vmid = float(np.median(ys))
+            rr = runs[np.abs(runs[:, 0] - vmid) <= 2]   # the panel's edges at one row (they are slanted lines)
+            x0, x1 = int(rr[:, 1].min()), int(rr[:, 2].max())
+            if x1 - x0 < 6 or x0 <= 1 or x1 >= W - 2:
                 continue
-            point = np.r_[x, z]
-            if any(np.linalg.norm(point[:2] - c[:2]) < 1.2 for c, _ in self.map.values()):
-                continue                    # an aliased view of a panel on top of a mapped gate
-            matches = [i for i, p in enumerate(self.panels) if abs(p[0] - point[0]) < 4.0 and abs(p[1] - point[1]) < 1.5]
-            if matches:
-                i = matches[0]
-                if bw >= 0.8 * self.panel_quality[i]:
-                    self.panels[i] = 0.5 * self.panels[i] + 0.5 * point
-                    self.panel_quality[i] = max(self.panel_quality[i], bw)
-            elif len(self.panels) < obstacle["count"]:
-                self.panels.append(point)
-                self.panel_quality.append(bw)
+            rl, rr = self.cam.ray(x0, vmid, C), self.cam.ray(x1 + 1, vmid, C)
+            bl, br = math.atan2(rl[1], rl[0]), math.atan2(rr[1], rr[0])
+            alpha = abs(wrap(bl - br))
+            if alpha < 0.01:
+                continue
+            d = (ob["width_m"] / 2) / math.tan(alpha / 2)
+            mid = wrap(br + wrap(bl - br) / 2)
+            guess = cam_pos[:2] + d * np.array([math.cos(mid), math.sin(mid)])
+            if not (self.lo[0] < guess[0] < self.hi[0] and self.lo[1] < guess[1] < self.hi[1]):
+                continue                          # not inside the hall: a bad range estimate
+            obs = (cam_pos[:2].copy(), bl, br)
+            cl = None
+            for p in cmap.panels:                 # the two panels stand on opposite legs of the circuit
+                if np.linalg.norm(p["center"][:2] - guess) < 8.0:
+                    cl = p
+            if cl is None:
+                if len(cmap.panels) >= ob["count"]:
+                    continue
+                # across the course: square to the circuit's typical loop there (an ellipse round the hall's centre)
+                rel = guess - self.centre
+                th = math.atan2(rel[1] / 9.0, rel[0] / 17.5)
+                prior = math.atan2(9.0 * math.cos(th), -17.5 * math.sin(th)) + math.pi / 2
+                cl = {"center": np.r_[guess, ob["height_m"] / 2], "dir": None, "obs": [], "known": False,
+                      "prior": prior}
+                cmap.panels.append(cl)
+            cl["obs"] = (cl["obs"] + [obs])[-40:]
+            self._solve_panel(cl, ob["width_m"])
+        self._merge_panels(cmap)
 
     @staticmethod
-    def waypoint_velocity(pos, vel, point, speed=2.2):
-        v = 2.0 * (point - pos) - 0.5 * vel
-        norm = np.linalg.norm(v)
-        if norm > speed:
-            v *= speed / norm
-        v[2] = np.clip(v[2], -1.5, 1.5)
-        return v
-
-    def command(self, observation, rgb):
-        robot = observation["robot"]
-        pos, vel = np.asarray(robot["position"]), np.asarray(robot["velocity"])
-        R = quaternion_matrix(robot["quaternion_wxyz"])
-        C = R @ self.cv_to_body
-        cam = pos + R @ np.asarray(self.spec["camera"]["body_position"])
-        t, passed = observation["time_s"], observation["gates_passed"]
-        gate_numbers = self.shutters.cfg["gate_numbers"]
-        if passed != self.passed:
-            if passed and passed in self.map:
-                self.clear_gate = self.frozen_gate if self.frozen_gate is not None else self.map[passed]
-                self.rear_guard = self.clear_gate if passed in gate_numbers else None
-            self.passed, self.search_start, self.search_origin = passed, t, pos.copy()
-            self.phase, self.frozen_gate = "approach", None
-        hsv = rgb_to_hsv(rgb)
-        self.detect_gates(rgb, hsv, cam, C, pos)
-        self.detect_panels(hsv, cam, C, pos)
-        self.shutters.observe(self, hsv, cam, C, pos, t)
-        target = self.map.get(passed + 1)
-        look_yaw, point, mode = 0.0, None, "search"
-        if self.clear_gate is not None:
-            center, normal = self.clear_gate
-            if np.dot(pos - center, normal) < 0.45:
-                point, look_yaw, mode = center + 0.7 * normal, math.atan2(normal[1], normal[0]), "clear"
+    def _merge_panels(cmap):
+        """Two estimates of one panel (closer than 4 m) become one (the panels stand on opposite legs)."""
+        keep = []
+        for p in sorted(cmap.panels, key=lambda p: -len(p["obs"])):
+            q = next((k for k in keep if np.linalg.norm(k["center"][:2] - p["center"][:2]) < 4.0), None)
+            if q is None:
+                keep.append(p)
             else:
-                self.clear_gate = None
-        if point is None:
-            while self.avoid and np.linalg.norm(pos - self.avoid[0]) < 0.35:     # finish a lateral clearance first
-                self.avoid.pop(0)
-            if not self.avoid:
-                if target is not None:
-                    entry = 1.9 if passed + 1 in gate_numbers else 1.0
-                    aim = target[0] - entry * target[1]
+                q["obs"] = (q["obs"] + p["obs"])[-40:]
+        cmap.panels = keep
+
+    @staticmethod
+    def _solve_panel(cl, width):
+        obs = cl["obs"]
+        c = cl["center"][:2]
+        prior = cl.get("prior")
+        if cl["dir"] is None:
+            o, bl, br = obs[-1]
+            yaw0 = prior if prior is not None else math.atan2(c[1] - o[1], c[0] - o[0]) + math.pi / 2
+        else:
+            yaw0 = math.atan2(cl["dir"][1], cl["dir"][0])
+        if prior is not None:                     # a panel's face is a line: its yaw is known up to pi
+            d = wrap(yaw0 - prior)
+            d = d - math.pi if d > math.pi / 2 else d + math.pi if d < -math.pi / 2 else d
+            yaw0 = prior + d
+
+        def residual(x):
+            d = np.array([math.cos(x[2]), math.sin(x[2])])
+            e1, e2 = x[:2] + width / 2 * d, x[:2] - width / 2 * d
+            res = []
+            for o, bl, br in obs:
+                a1 = math.atan2(e1[1] - o[1], e1[0] - o[0])
+                a2 = math.atan2(e2[1] - o[1], e2[0] - o[0])
+                if wrap(a1 - a2) > 0:            # a1 is the left edge
+                    res += [wrap(a1 - bl), wrap(a2 - br)]
                 else:
-                    aim = pos + np.array([3.5, 0, 0])
-                for panel in sorted(self.panels, key=lambda p: p[0]):
-                    extent = np.array([0.4, self.spec["obstacles"]["width_m"] / 2 + 0.4])
-                    low, high = panel[:2] - extent, panel[:2] + extent
-                    lo, hi = 0.0, 1.0
-                    for axis in range(2):
-                        delta = aim[axis] - pos[axis]
-                        if abs(delta) < 1e-8:
-                            if not low[axis] <= pos[axis] <= high[axis]:
-                                hi = -1.0
-                        else:
-                            a, b = sorted(((low[axis] - pos[axis]) / delta, (high[axis] - pos[axis]) / delta))
-                            lo, hi = max(lo, a), min(hi, b)
-                    if lo > hi:
-                        continue
-                    side = 1 if pos[1] >= panel[1] else -1
-                    side_y = panel[1] + side * (self.spec["obstacles"]["width_m"] / 2 + 0.6)
-                    altitude = float(np.clip(pos[2], 1.1, 3.3))
-                    self.avoid = [np.array([max(pos[0], panel[0] - 0.9), side_y, altitude]),
-                                  np.array([panel[0] + 0.7, side_y, altitude])]
-                    self.avoid_panel = panel
-                    break
-            if self.avoid:
-                point, mode = self.avoid[0], "avoid"
-            elif target is not None:
-                center, normal = self.frozen_gate if self.frozen_gate is not None else target
-                signed = np.dot(pos - center, normal)
-                cross = pos - center - signed * normal
-                moving = passed + 1 in gate_numbers
-                entry = 1.9 if moving else 1.0
-                if self.phase == "approach":
-                    if moving:
-                        settled = np.linalg.norm(pos - (center - entry * normal)) < 0.13 and np.linalg.norm(vel) < 0.18
-                        self.shutters.wait_observations += int(settled)
-                        if settled and self.shutters.clear_window(passed + 1, t):
-                            self.phase = "cross"
-                            self.frozen_gate = (center.copy(), normal.copy())
-                            self.shutters.releases.append(dict(gate=passed + 1, time=t))
-                    elif np.linalg.norm(pos - (center - entry * normal)) < 0.4 or (
-                            signed > -0.9 and np.linalg.norm(cross) < 0.16):
-                        self.phase = "cross"
-                point = center + (0.8 if self.phase == "cross" else -entry) * normal
-                mode = "wait" if moving and self.phase == "approach" else self.phase
+                    res += [wrap(a2 - bl), wrap(a1 - br)]
+            return np.array(res)
+        x0 = np.r_[c, yaw0]
+        lo_y, hi_y = (prior - 0.6, prior + 0.6) if prior is not None else (yaw0 - 1.6, yaw0 + 1.6)
+        x0[2] = min(max(x0[2], lo_y + 1e-3), hi_y - 1e-3)
+        x = least_squares(residual, x0, bounds=(np.r_[c - 6, lo_y], np.r_[c + 6, hi_y]), max_nfev=40)
+        cl["center"] = np.r_[x[:2], cl["center"][2]]
+        cl["dir"] = np.array([math.cos(x[2]), math.sin(x[2]), 0.0])
+
+    def shutters(self, hsv, cam_pos, C, cmap: CourseMap, spec, t_img, near):
+        """Lateral positions of the moving shutters of the gates in `near` (numbers, mapped) at t_img."""
+        mo = spec["moving_obstacles"]
+        if not mo["count"]:
+            return
+        mask = in_range(hsv, *SHUTTER_HSV)
+        if mask.sum() < 20:
+            return
+        comps = [c for c in components(mask) if count(c) >= 20]
+        gmask = in_range(hsv, *GATE_HSV)
+        for number in near:
+            tr = cmap.by_number(number)
+            if tr is None:
+                continue
+            if np.linalg.norm(tr.center - cam_pos) > 10.0:
+                continue                          # too far for a clean measurement
+            n = tr.normal
+            lat = np.array([-n[1], n[0], 0.0])
+            plane_p = tr.center + mo["gate_normal_offset_m"] * n
+            pc = self.cam.project(plane_p[None, :], cam_pos, C)
+            if pc is None:
+                continue
+            row = int(round(pc[0, 1]))
+            if not 2 <= row <= H - 3:
+                continue
+            best = None
+            for c in comps:
+                rr = c[np.abs(c[:, 0] - row) <= 2]
+                if not len(rr):
+                    continue
+                u0, u1 = float(rr[:, 1].min()), float(rr[:, 2].max()) + 1.0
+                if u0 <= 0 or u1 >= W:
+                    continue                      # cut by the image border
+                lats = []
+                for u in (u0, u1):
+                    d = self.cam.ray(u, float(row), C)
+                    den = float(np.dot(d, n))
+                    if abs(den) < 0.15:
+                        break
+                    sdist = float(np.dot(plane_p - cam_pos, n)) / den
+                    if sdist <= 0:
+                        break
+                    lats.append(float(np.dot(cam_pos + sdist * d - tr.center, lat)))
+                if len(lats) != 2:
+                    continue
+                width = abs(lats[1] - lats[0])
+                if abs(width - mo["width_m"]) > 0.3:
+                    continue                      # not this gate's shutter (another one, nearer or further)
+                lateral = 0.5 * (lats[0] + lats[1])
+                if abs(lateral) > mo["amplitude_m"] + 0.3:
+                    continue
+                err = abs(width - mo["width_m"])
+                if best is None or err < best[0]:
+                    best = (err, lateral)
+            if best is not None:
+                lateral = best[1] - self._post_offset(gmask, row, tr, cam_pos, C)
+                hist = cmap.shutter_obs.setdefault(number, [])
+                if not hist or t_img - hist[-1][0] > 0.03:
+                    hist.append((t_img, lateral))
+                    del hist[:-120]
+                    self._fit_shutter(cmap, number, mo)
+
+    def _post_offset(self, gmask, row, tr, cam_pos, C):
+        """How far (along the gate's lateral axis) the gate's posts seen in this image row lie from where the map puts
+        them: the shutter's lateral position then counts from the posts themselves, not from the map's estimate."""
+        xs = np.nonzero(gmask[row])[0]
+        if not len(xs):
+            return 0.0
+        cut = np.nonzero(np.diff(xs) > 1)[0]
+        runs = [(float(a), float(b)) for a, b in zip(np.r_[xs[0], xs[cut + 1]], np.r_[xs[cut], xs[-1]])]
+        n = tr.normal
+        lat = np.array([-n[1], n[0], 0.0])
+        offs = []
+        for side in (1.0, -1.0):
+            e = side * (self.open / 2 + self.border / 2)
+            p = self.cam.project((tr.center + e * lat)[None, :], cam_pos, C)
+            if p is None:
+                continue
+            u_exp = p[0, 0]
+            run = min(runs, key=lambda r: abs(0.5 * (r[0] + r[1]) - u_exp))
+            u = 0.5 * (run[0] + run[1])
+            if abs(u - u_exp) > 12 or run[1] - run[0] > 25:
+                continue
+            d = self.cam.ray(u + 0.5, float(row), C)
+            den = float(np.dot(d, n))
+            if abs(den) < 0.15:
+                continue
+            s = float(np.dot(tr.center - cam_pos, n)) / den
+            if s <= 0:
+                continue
+            offs.append(float(np.dot(cam_pos + s * d - tr.center, lat)) - e)
+        return float(np.mean(offs)) if offs else 0.0
+
+    @staticmethod
+    def _fit_shutter(cmap, number, mo):
+        data = np.array(cmap.shutter_obs[number])
+        if len(data) < 10 or data[-1, 0] - data[0, 0] < 0.7 * mo["period_range_s"][1]:
+            return                                # less than most of a period: the period is not determined
+        ts, ys = data[:, 0], data[:, 1]
+        A = mo["amplitude_m"]
+        best = None
+        for period in np.linspace(*mo["period_range_s"], 81):
+            om = 2 * math.pi / period
+            B = np.column_stack([np.sin(om * ts), np.cos(om * ts), np.ones(len(ts))])
+            coef = np.linalg.lstsq(B, ys, rcond=None)[0]
+            amp = math.hypot(coef[0], coef[1])
+            rms = float(np.sqrt(np.mean((B @ coef - ys) ** 2)))
+            score = rms + 0.3 * abs(amp - A)
+            if best is None or score < best[0]:
+                best = (score, om, coef, rms, amp)
+        score, om, coef, rms, amp = best
+        if rms < 0.12 and abs(amp - A) < 0.25:
+            cmap.shutter_model[number] = (om, coef, rms)
+
+
+def shutter_lateral(model, t):
+    om, coef, _ = model
+    return coef[0] * math.sin(om * t) + coef[1] * math.cos(om * t) + coef[2]
+
+
+# ------------------------------------------------------------------------------------------------ planning
+def spline_open(P, ds=0.12):
+    """A centripetal Catmull-Rom spline through the points P (no loops or overshoots between unevenly spaced
+    points); the end tangents come from reflected end points."""
+    P = np.asarray(P, float)
+    keep = [P[0]]
+    for p in P[1:]:
+        if np.linalg.norm(p - keep[-1]) > 1e-6:
+            keep.append(p)
+    P = np.array(keep)
+    if len(P) < 2:
+        return P
+    Q = np.vstack([2 * P[0] - P[1], P, 2 * P[-1] - P[-2]])
+    out = []
+    for i in range(1, len(Q) - 2):
+        p0, p1, p2, p3 = Q[i - 1], Q[i], Q[i + 1], Q[i + 2]
+        t1 = math.sqrt(float(np.linalg.norm(p1 - p0)))
+        t2 = t1 + math.sqrt(float(np.linalg.norm(p2 - p1)))
+        t3 = t2 + math.sqrt(float(np.linalg.norm(p3 - p2)))
+        k = max(2, int(np.linalg.norm(p2 - p1) / ds))
+        for t in t1 + (t2 - t1) * np.arange(k) / k:
+            a1 = ((t1 - t) * p0 + t * p1) / t1
+            a2 = ((t2 - t) * p1 + (t - t1) * p2) / (t2 - t1)
+            a3 = ((t3 - t) * p2 + (t - t2) * p3) / (t3 - t2)
+            b1 = ((t2 - t) * a1 + t * a2) / t2
+            b2 = ((t3 - t) * a2 + (t - t1) * a3) / (t3 - t1)
+            out.append(((t2 - t) * b1 + (t - t1) * b2) / (t2 - t1))
+    out.append(P[-1])
+    return np.array(out)
+
+
+def resample(path, step):
+    """The polyline `path` at equal arc-length steps (its first and last points kept)."""
+    path = np.asarray(path, float)
+    seg = np.linalg.norm(np.diff(path, axis=0), axis=1)
+    s = np.r_[0.0, np.cumsum(seg)]
+    if s[-1] < 1e-6:
+        return np.vstack([path[0], path[0] + [step, 0, 0], path[0] + [2 * step, 0, 0]])
+    q = np.r_[np.arange(0.0, s[-1], step), s[-1]]
+    return np.column_stack([np.interp(q, s, path[:, i]) for i in range(3)])
+
+
+class Planner:
+    """Racing line through the next gates (pre, centre, post along each gate's normal; round the panels), a speed
+    profile from the curvature, pure pursuit, and shutter timing."""
+
+    A_LAT, A_ACC, A_DEC = 12.0, 7.0, 7.0           # the speed study (screening report): the fastest setting whose
+    PRE = 1.6                                     # truth variant still wins every event at every level
+    STEP = 0.1
+    V_GATE = 14.0
+    LEAD_S = 0.3
+    K_CROSS = 2.5
+    HOLD = 5.0                                    # m before a shutter gate: the whole frame stays in view (uptilt)
+    CROSS_Y = 0.2                                 # m: a shutter gate may be crossed this far off its centre
+
+    def __init__(self, spec, vmax):
+        self.spec, self.vmax = spec, float(vmax)
+        mo = spec["moving_obstacles"]
+        self.shutter_gates = set(mo["gate_numbers"]) if mo["count"] else set()
+        self.shutter_margin = mo["width_m"] / 2 + 0.19 + 0.15 if mo["count"] else 0.0
+        self.cross_off = {}                       # gate number -> lateral offset of the crossing (shutter gates)
+        b = spec["arena_bounds_m"]                # waypoints stay 1.5 m inside the safety line
+        self.lo = np.array([b["x"][0] + 1.5, b["y"][0] + 1.5, b["z"][0] + 0.6])
+        self.hi = np.array([b["x"][1] - 1.5, b["y"][1] - 1.5, b["z"][1] - 0.8])
+        self.hold = None
+        self.exit_for = None                      # the crossing count whose exit point is still to be flown
+        self.centres = []
+        self.line = self.vprof = self.ds = None
+        self.line_passed, self.line_t, self.j, self.special = -1, -1.0, 0, False
+
+    def points(self, pos, cmap: CourseMap, passed, upcoming=3):
+        """Waypoints from pos through the next `upcoming` crossings; None if the next gate is unknown."""
+        pts = [pos.copy()]
+        self.centres = []
+        prev = cmap.by_number((passed - 1) % cmap.n + 1) if passed else None
+        last = None
+        if prev is not None and self.exit_for == passed:   # leave the gate just passed along its axis first
+            sx = float(np.dot(pos - prev.center, prev.normal))
+            if sx < 1.0:
+                pts.append(prev.center + 1.6 * prev.normal)
             else:
-                age = t - self.search_start
-                point = self.search_origin.copy()
-                point[0] += min(2.0, 0.35 * age)
-                point[2] = 2.1 + 0.65 * math.sin(0.8 * age)
-                look_yaw = math.atan2(-pos[1], 4.0) + 0.65 * math.sin(1.1 * age)
-            if target is not None:
-                delta = target[0] - pos
-                if np.linalg.norm(delta[:2]) > 0.35:
-                    look_yaw = math.atan2(delta[1], delta[0])
-            elif mode == "avoid":
-                look_yaw = math.atan2(point[1] - pos[1], max(0.8, point[0] - pos[0]))
-        if self.rear_guard is not None:
-            center, normal = self.rear_guard
-            sweep = max(self.width / 2, self.shutters.cfg["amplitude_m"] + self.shutters.cfg["width_m"] / 2)
-            if pos[0] > center[0] + abs(normal[1]) * sweep + 0.7:
-                self.rear_guard = None
-            else:                       # a turn may cut a yawed gate / shutter again: push the target along +x
-                signed = np.dot(point - center, normal)
-                point = point + np.array([max(0.0, 0.65 - signed) / max(normal[0], 0.3), 0.0, 0.0])
-        velocity = self.waypoint_velocity(pos, vel, point, self.speed if mode != "search" else 0.8)
+                self.exit_for = None
+        for j in range(upcoming):
+            k = passed + j
+            if k >= cmap.total:
+                break
+            num = k % cmap.n + 1
+            tr = cmap.by_number(num)
+            if tr is None:
+                if j == 0:
+                    return None
+                break
+            c, n = tr.center, tr.normal
+            back = prev.center if prev is not None else pts[0]
+            if j == 0 and prev is not None and float(np.dot(n[:2], (c - back)[:2])) < 0:
+                tr.normal = -tr.normal            # a gate's front faces the previous gate (the circuit's rule)
+                n = tr.normal
+            if tr.near_w == 0 and not cmap.exact:     # a far estimate's yaw is poor: approach along the leg
+                leg = c - (prev.center if prev is not None else pos)
+                if np.linalg.norm(leg[:2]) > 1.0:
+                    n = np.array([leg[0], leg[1], 0.0]) / float(np.linalg.norm(leg[:2]))
+            if self.cross_off.get(num):
+                c = c + self.cross_off[num] * np.array([-n[1], n[0], 0.0])
+            ref = prev.center + 1.6 * prev.normal if prev is not None else pos
+            for p in cmap.panels:
+                if p["dir"] is None or not p.get("ready", True):
+                    continue
+                pc = p["center"]
+                seg = c - ref
+                # a panel on the segment from the previous gate to this one
+                tpar = float(np.dot(pc[:2] - ref[:2], seg[:2]) / max(np.dot(seg[:2], seg[:2]), 1e-9))
+                if not 0.1 < tpar < 0.9:
+                    continue
+                foot = ref[:2] + tpar * seg[:2]
+                if np.linalg.norm(pc[:2] - foot) > self.spec["obstacles"]["width_m"] / 2 + 1.5:
+                    continue                      # the panel is not across this leg
+                d = p["dir"]
+                half = self.spec["obstacles"]["width_m"] / 2 + 1.4
+                ends = [pc + half * d, pc - half * d]
+                goal = c - 2.0 * n
+                e = min(ends, key=lambda q: np.linalg.norm(q[:2] - ref[:2]) + np.linalg.norm(goal[:2] - q[:2]))
+                z = 0.5 * (ref[2] + c[2])
+                u = np.array([-d[1], d[0], 0.0])  # the panel's normal, along the way through
+                if float(u[:2] @ seg[:2]) < 0:
+                    u = -u
+                for off in (-1.5, 0.0, 1.5):
+                    q = e + off * u
+                    q = np.array([q[0], q[1], z])
+                    if j > 0 or np.dot(q - pos, u) > 0.3:
+                        pts.append(q)
+            s = float(np.dot(pos - c, n)) if j == 0 else -10.0
+            back = pts[-1]
+            din = c - back
+            cin = float(np.dot(din[:2], n[:2]) / max(np.linalg.norm(din[:2]), 1e-6))
+            pre = min(1.4 + 2.5 * (1.0 - max(cin, -1.0)), 3.5)
+            nxt = cmap.by_number((k + 1) % cmap.n + 1) if k + 1 < cmap.total else None
+            post = 1.4
+            if nxt is not None:
+                dout = nxt.center - c
+                cout = float(np.dot(dout[:2], n[:2]) / max(np.linalg.norm(dout[:2]), 1e-6))
+                post = min(1.2 + 2.5 * (1.0 - max(cout, -1.0)), 3.5)
+            off_v = (pos - c) - s * n if j == 0 else np.zeros(3)
+            off = float(np.linalg.norm(off_v))
+            self.centres.append(c)
+            lat = np.array([-n[1], n[0], 0.0])
+            side = 1.0 if float(off_v @ lat) >= 0 else -1.0
+            w = self.spec["gates"]["opening_width_m"] / 2 + 1.6
+            if j == 0 and s > 0.3 and off < 2.5 and s < 5.0:   # just past the plane, not counted: round the frame
+                pts += [c + max(s, 2.0) * n + side * w * lat, c - 2.5 * n + side * w * lat, c - 2.5 * n]
+                s = -2.5
+                self.special = True
+            elif j == 0 and s > -0.4 and off >= 2.5:   # on the gate's back side, well off its axis: come round
+                pts += [c - 0.5 * n + side * max(w, min(off, 4.0)) * lat, c - 3.0 * n]
+                s = -3.0
+                self.special = True
+            elif j == 0 and s > -0.4 and off > 0.45:
+                pts.append(c - 1.6 * n)               # at the plane but off its axis: back out and line up
+                self.special = True
+            elif j == 0 and 0.9 < off < 3.0 and -s < 0.6 + 0.8 * off:
+                pts.append(c - (1.5 + 1.2 * off) * n)   # too close for how far off the axis it is: line up first
+                self.special = True
+            elif s < -pre - 0.2 or (s < -0.4 and off > 0.35 + 0.25 * abs(s)):
+                if s < -pre - 4.0 and float(np.linalg.norm((pts[-1] - c)[:2])) > pre + 4.0:
+                    pts.append(c - (pre + 2.5) * n)   # line up (height too) well before the gate
+                pts.append(c - min(pre, max(abs(s) - 0.2, 0.6)) * n if s > -pre - 0.2 else c - pre * n)
+            if s < -0.05:
+                pts.append(c.copy())
+            pts.append(c + post * n)
+            prev, last = tr, (c, n)
+        if len(pts) == 1 and last is not None:
+            pts.append(last[0] + 3 * last[1])
+        lo, hi = self.lo, self.hi
+        centres = [tuple(c) for c in self.centres]
+        keep = [pts[0]]
+        for p in pts[1:]:                         # a waypoint right at the drone would kink the line's start
+            if tuple(p) not in centres and len(keep) == 1 and np.linalg.norm(p - pts[0]) < 1.2:
+                continue
+            keep.append(np.clip(p, lo, hi))
+        pts = keep if len(keep) > 1 else pts
+        if passed >= cmap.total:
+            return None
+        return pts
+
+    def profile(self, path, v0):
+        """Speed along a path resampled every STEP m: the curvature (heading change over +-K samples) limits the
+        lateral acceleration; forward / backward passes limit the acceleration and the braking."""
+        n = len(path)
+        ds = np.full(n, self.STEP)
+        K = 3
+        idx = np.arange(n)
+        a, b = np.clip(idx - K, 0, n - 1), np.clip(idx + K, 0, n - 1)
+        t1 = path[np.clip(idx, 1, n - 1)] - path[a]
+        t2 = path[b] - path[np.clip(idx, 0, n - 2)]
+        n1 = np.linalg.norm(t1, axis=1)
+        n2 = np.linalg.norm(t2, axis=1)
+        cosang = np.sum(t1 * t2, axis=1) / np.maximum(n1 * n2, 1e-9)
+        ang = np.arccos(np.clip(cosang, -1.0, 1.0))
+        kap = ang / np.maximum(0.5 * (n1 + n2), 1e-3)
+        v = np.minimum(self.vmax, np.sqrt(self.A_LAT / np.maximum(kap, 1e-6)))
+        v[0] = min(v[0], max(v0, 0.5))
+        for i in range(1, len(v)):
+            v[i] = min(v[i], math.sqrt(v[i - 1] ** 2 + 2 * self.A_ACC * ds[i - 1]))
+        for i in range(len(v) - 2, -1, -1):
+            v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2 * self.A_DEC * ds[i]))
+        return v, ds
+
+    def command(self, pos, vel, yaw, cmap: CourseMap, passed, t_now, cap=None):
+        """((velocity, look yaw), mode) or None when the next gate is unknown. The line through the next gates is
+        rebuilt when a gate is passed and every 0.5 s (the map improves); between rebuilds the drone tracks it: the
+        closest point, the line's velocity LEAD_S ahead and a pull back onto the line."""
+        speed = float(np.linalg.norm(vel))
+        if self.line is None or passed != self.line_passed or t_now - self.line_t > 0.5 or self.special:
+            self.special = False
+            pts = self.points(pos, cmap, passed)
+            if pts is None:
+                self.line = None
+                return None
+            path = resample(spline_open(pts), self.STEP)
+            if len(path) < 4:
+                path = resample(np.vstack([pos, pts[-1]]), self.STEP)
+            v, ds = self.profile(path, max(speed, 1.0))
+            self.line, self.vprof, self.ds = path, v, ds
+            self.line_passed, self.line_t = passed, t_now
+            half = max(4, len(path) // 2)
+            self.j = int(np.argmin(np.linalg.norm(path[:half] - pos, axis=1)))
+        path, ds = self.line, self.ds
+        lo, hi = self.j, min(len(path), self.j + 80)
+        j = lo + int(np.argmin(np.linalg.norm(path[lo:hi] - pos, axis=1)))
+        self.j = j
+        v = self.vprof.copy()
+        vmax = self.vmax if cap is None else min(self.vmax, cap)
+        mode = "race"
+        num = passed % cmap.n + 1                 # shutter timing on the next gate
+        tr = cmap.by_number(num)
+        if num in self.shutter_gates and tr is not None:
+            s_gate = float(-np.dot(pos - tr.center, tr.normal))
+            if s_gate > -0.2:
+                model = cmap.shutter_model.get(num)
+                wait = model is None
+                if not wait:
+                    cap2, wait, y = self._shutter_cap(path[j:], v[j:], ds[j:], tr, model, t_now, s_gate, num)
+                    if y != self.cross_off.get(num, 0.0) and s_gate > 1.5:
+                        self.cross_off[num] = y           # cross on the other side: rebuild the line
+                        self.special = True
+                    if not wait and cap2 is not None:
+                        vmax = min(vmax, cap2)
+                        mode = "timed"
+                if wait:
+                    hold = self._hold_point(tr, cmap)
+                    ih = j + int(np.argmin(np.linalg.norm(path[j:] - hold, axis=1)))
+                    if np.linalg.norm(hold - pos) < 2.0 or ih <= j + 5 or s_gate < float(tr.center @ tr.normal
+                                                                                         - hold @ tr.normal):
+                        return self._hold(pos, vel, hold, tr), "wait_model" if model is None else "wait_window"
+                    v[ih:] = 0.0                  # on the line until the hold point: stop there
+                    mode = "to_hold"
+        v = np.minimum(v, vmax)
+        for c in self.centres:                    # through a gate at most V_GATE
+            near = np.linalg.norm(path - c, axis=1) < 2.0
+            v[near] = np.minimum(v[near], self.V_GATE)
+        for i in range(len(v) - 2, j - 1, -1):    # brake for it in time
+            v[i] = min(v[i], math.sqrt(v[i + 1] ** 2 + 2 * self.A_DEC * ds[i]))
+        n = len(path)
+        k = min(n - 1, j + int(self.LEAD_S * max(speed, 1.0) / self.STEP))
+        t = path[min(n - 1, k + 1)] - path[max(0, k - 1)]
+        t = t / max(float(np.linalg.norm(t)), 1e-9)
+        corr = self.K_CROSS * (path[j] - pos)
+        cn = float(np.linalg.norm(corr))
+        if cn > 2.5:
+            corr *= 2.5 / cn
+        if j >= n - 2:                            # the end of the line: hold there
+            cmd = 1.5 * (path[-1] - pos)
+        else:
+            cmd = (float(v[k]) if mode == "to_hold" else max(float(v[k]), 0.8)) * t + corr
+        look = math.atan2(t[1], t[0])
+        return (cmd, look), mode
+
+    def _hold_point(self, tr, cmap):
+        """Where to wait for a shutter: HOLD m before the gate on its axis, nearer when a panel stands there."""
+        c, n = tr.center, tr.normal
+        dist = self.HOLD
+        ob = self.spec["obstacles"]
+        for p in cmap.panels:
+            if p["dir"] is None:
+                continue
+            sp = float((c - p["center"]) @ n)     # how far before the gate the panel stands along its axis
+            if 0.0 < sp < self.HOLD + 1.5:
+                q = c - sp * n
+                along = abs(float((p["center"][:2] - q[:2]) @ p["dir"][:2]))
+                if along < ob["width_m"] / 2 + 1.5:
+                    dist = min(dist, max(2.5, sp - 1.3))
+        return c - dist * n
+
+    def _hold(self, pos, vel, point, tr):
+        v = 1.6 * (point - pos) - 0.4 * vel
+        n = float(np.linalg.norm(v))
+        if n > 3.0:
+            v *= 3.0 / n
+        return v, math.atan2(tr.normal[1], tr.normal[0])
+
+    def _shutter_cap(self, path, v, ds, tr, model, t_now, s_gate, num):
+        """(speed cap or None, wait?, lateral crossing offset) so that the drone crosses the shutter gate where and when
+        the shutter is clear of it: through the centre or CROSS_Y to the side away from the shutter."""
+        n = tr.normal
+        rel = path - tr.center
+        along = rel @ n
+        i = int(np.argmax(along >= 0)) if np.any(along >= 0) else len(path) - 1
+        tt = float(np.sum(ds[:i] / np.maximum(v[:i], 0.3)))
+        dist = float(np.sum(ds[:i]))
+        cur = self.cross_off.get(num, 0.0)
+        order = [cur] + [y for y in (0.0, -self.CROSS_Y, self.CROSS_Y) if y != cur]
+
+        def side(t):
+            for y in order:
+                if all(abs(shutter_lateral(model, t_now + t + dt) - y) >= self.shutter_margin
+                       for dt in (-0.45, -0.3, -0.15, 0.0, 0.15, 0.3, 0.45, 0.55)):
+                    return y
+            return None
+        y = side(tt)
+        if y is not None:
+            return None, False, y
+        for extra in np.arange(0.05, 8.0, 0.05):
+            y = side(tt + extra)
+            if y is not None:
+                need = dist / (tt + extra)
+                if need < 1.2 and s_gate < self.HOLD + 2.5:
+                    return None, True, y
+                return max(need, 1.0), False, y
+        return None, True, cur
+
+
+# ------------------------------------------------------------------------------------------------ the pilot
+class Pilot:
+    """The reference pilot: perception (camera) or a given map (truth), the planner, a search when the next gate is
+    not in the map yet, and the commands."""
+
+    def __init__(self, spec, vmax=8.0, truth=None):
+        self.spec = spec
+        self.cam = Cam(spec)
+        self.per = Perception(spec, self.cam)
+        self.map = CourseMap(spec)
+        self.vmax = float(vmax)
+        self.plan = Planner(spec, vmax)
+        self.passed = 0
+        self.mode = "start"
+        self.truth = truth
+        if truth is not None:
+            self._load_truth(truth)
+        self.seeded = False
+        self.last_z = None                        # the height of the last gate passed (the search keeps it)
+        self.search_t0 = None                     # when the current search began
+
+    def _seed_gate1(self, robot):
+        """/spec vehicle start: 5 m before gate 1 on its axis, facing it (+x): gate 1 is known at the start."""
+        if self.seeded or self.map.exact:
+            return
+        self.seeded = True
+        start = np.asarray(robot["position"], float)
+        t = Track(start + np.array([5.0, 0.0, 0.0]), np.array([1.0, 0.0, 0.0]), 0.5, 1, 5.0)
+        t.confirmed = True
+        self.map.tracks.append(t)
+
+    def _load_truth(self, t):
+        self.map.exact = True
+        for k, (c, n) in enumerate(t["gates"]):
+            self.map.tracks.append(Track(np.asarray(c, float), np.asarray(n, float), 1e6, k + 1))
+        for p in t.get("panels", []):
+            self.map.panels.append({"center": np.asarray(p["center"], float), "dir": np.asarray(p["dir"], float),
+                                    "obs": [], "known": True})
+        for s in t.get("shutters", []):
+            om = 2 * math.pi / s["period"]
+            A, ph = s["amplitude"], s["phase"]
+            self.map.shutter_model[s["gate"]] = (om, (A * math.cos(ph), A * math.sin(ph), 0.0), 0.0)
+
+    def command(self, obs, rgb):
+        robot = obs["robot"]
+        if int(obs["gates_passed"]) == 0 and float(obs["time_s"]) < 0.5:
+            self._seed_gate1(robot)
+        pos = np.asarray(robot["position"], float)
+        vel = np.asarray(robot["velocity"], float)
+        R = quat_matrix(robot["quaternion_wxyz"])
         yaw = math.atan2(R[1, 0], R[0, 0])
-        rate = float(np.clip(2.0 * wrap(look_yaw - yaw), -1.2, 1.2))
-        self.last_mode = mode
-        return velocity, rate
+        t = float(obs["time_s"])
+        passed = int(obs["gates_passed"])
+        if passed != self.passed:
+            for k in range(self.passed, passed):
+                self.map.label_nearest(pos, vel, k % self.map.n + 1)
+            self.passed = passed
+            self.plan.exit_for = passed
+            self.plan.cross_off = {}
+            self.last_z = float(pos[2])
+        if rgb is not None and not self.map.exact:
+            cam_pos, C = self.cam.pose(robot)
+            hsv = rgb_to_hsv(rgb)
+            self.per.gates(rgb, hsv, cam_pos, C, self.map)
+            self.per.panels(hsv, cam_pos, C, self.map, self.spec)
+            nxt = [k for k in ((passed + j) % self.map.n + 1 for j in range(2)) if k in self.plan.shutter_gates]
+            if nxt:
+                self.per.shutters(hsv, cam_pos, C, self.map, self.spec, t - self.cam.lat, nxt)
+                self._validate_shutters(nxt, t - self.cam.lat)
+            self.map.merge()
+        self._guess_next(pos, passed)
+        cap = None if self.map.complete() else min(self.vmax, 4.5)
+        out = self.plan.command(pos, vel, yaw, self.map, passed, t, cap)
+        if out is None:
+            v, look = self._search(pos, vel, yaw, t)
+            self.mode = "search"
+        else:
+            self.search_t0 = None
+            (v, look), self.mode = out
+        yr = float(np.clip(3.0 * wrap(look - yaw), -6.0, 6.0))
+        return v, yr
+
+    def _validate_shutters(self, numbers, t_img):
+        """A shutter model must still match the latest observations (the last second), else it is dropped and the
+        pilot waits for a new one."""
+        for k in numbers:
+            model = self.map.shutter_model.get(k)
+            obs = [(t, y) for t, y in self.map.shutter_obs.get(k, []) if t_img - t < 1.0]
+            if model is None or len(obs) < 5:
+                continue
+            res = [y - shutter_lateral(model, t) for t, y in obs]
+            if float(np.sqrt(np.mean(np.square(res)))) > 0.2:
+                del self.map.shutter_model[k]
+                self.map.shutter_obs[k] = obs     # refit from the recent observations only
+
+    def _guess_next(self, pos, passed):
+        """Camera, first lap: when the next gate has no number in the map, the unnumbered track (seen from within
+        15 m, at least 3 times) that comes next along the circuit (counter-clockwise round the hall's centre) from the
+        previous gate gets the number as a guess; its normal points away from the previous gate."""
+        num = passed % self.map.n + 1
+        cur = self.map.by_number(num)
+        if cur is not None and cur.confirmed:
+            return
+        ref = self.map.by_number((num - 2) % self.map.n + 1) if passed else None
+        base = ref.center if ref is not None else pos
+        axis = ref.normal if ref is not None else np.array([1.0, 0.0, 0.0])
+        best = None
+        for tr in self.map.tracks:
+            if (tr.number is not None and tr is not cur) or tr.hits < 3 or tr.min_dist > 15.0:
+                continue
+            d = (tr.center - base)[:2]
+            dist = float(np.linalg.norm(d))
+            leg = 95.0 / self.map.n                # a typical leg: one lap (>= 84 m) over N gates
+            if not 4.0 < dist < min(26.0, 1.6 * leg + 2.0):
+                continue
+            ang = math.acos(max(-1.0, min(1.0, float(d @ axis[:2]) / max(dist, 1e-9))))
+            if ang > 1.35:
+                continue                          # the next gate lies ahead of the previous one's axis
+            a_base = math.atan2(base[1] - self.per.centre[1], base[0] - self.per.centre[0])
+            a_tr = math.atan2(tr.center[1] - self.per.centre[1], tr.center[0] - self.per.centre[0])
+            adv = (a_tr - a_base) % (2 * math.pi)
+            if not 0.1 < adv < 3.0 * math.pi / self.map.n + 0.2:
+                continue                          # and next along the circuit, not across it
+            if any(t is not tr and t.number is not None and np.linalg.norm(t.center - tr.center) < 3.0
+                   for t in self.map.tracks):
+                continue                          # a second estimate of a gate already known
+            score = ang + 0.1 * abs(dist - leg) + 0.6 * adv   # the nearest one along the circuit first
+            if best is None or score < best[0]:
+                best = (score, tr)
+        if best is not None and best[1] is not cur:
+            tr = best[1]
+            if cur is not None:
+                cur.number = None
+            self.map.set_number(tr, num, False)
+            if np.dot(tr.normal[:2], (tr.center - base)[:2]) < 0:
+                tr.normal = -tr.normal
+
+    def _search(self, pos, vel, yaw, t):
+        """No next gate in the map: follow the circuit's typical loop (an ellipse round the hall's centre, 17.5 x 9 m,
+        counter-clockwise) at 2.5 m/s towards a point 0.45 rad ahead, sweeping the view round it."""
+        a, b = 17.5, 9.0
+        c = self.per.centre
+        if self.search_t0 is None:
+            self.search_t0 = t
+        prev = self.map.by_number((self.passed - 1) % self.map.n + 1) if self.passed else None
+        if prev is not None and t - self.search_t0 < 5.0:
+            # first along the way out of the last gate, slowly, the view sweeping round it
+            ax = prev.normal[:2]
+            goal = np.clip(prev.center[:2] + 6.0 * ax, self.per.lo[:2] + 3.0, self.per.hi[:2] - 3.0)
+            d = goal - pos[:2]
+            dn = max(float(np.linalg.norm(d)), 1e-6)
+            sp = 1.5 if dn > 1.0 else 0.0
+            v = np.r_[sp * d / dn, 1.2 * ((self.last_z or 2.4) - pos[2])]
+            return v, math.atan2(ax[1], ax[0]) + 0.9 * math.sin(1.2 * (t - self.search_t0))
+        th = math.atan2((pos[1] - c[1]) / b, (pos[0] - c[0]) / a) + 0.45
+        goal = np.array([c[0] + a * math.cos(th), c[1] + b * math.sin(th)])
+        goal = np.clip(goal, self.per.lo[:2] + 3.0, self.per.hi[:2] - 3.0)
+        for p in self.map.panels:                 # a panel ahead may hide the next gate: go round its end
+            if p["dir"] is None:
+                continue
+            rel = p["center"][:2] - pos[:2]
+            dist = float(np.linalg.norm(rel))
+            ahead = goal - pos[:2]
+            if 1.0 < dist < 15.0 and float(rel @ ahead) > 0:
+                half = self.spec["obstacles"]["width_m"] / 2 + 1.5
+                ends = [p["center"][:2] + s * half * p["dir"][:2] for s in (1.0, -1.0)]
+                goal = min(ends, key=lambda e: float(np.linalg.norm(e - goal)))
+                break
+        d = goal - pos[:2]
+        dn = max(float(np.linalg.norm(d)), 1e-6)
+        z = self.last_z if self.last_z is not None else 2.4
+        v = np.r_[2.5 * d / dn, 1.2 * (z - pos[2])]
+        look = math.atan2(d[1], d[0]) + 0.5 * math.sin(0.8 * t)
+        return v, look
 
 
-def fly(velocity, rate, duration=0.8):
-    v = [float(x) for x in velocity]
-    h = math.hypot(v[0], v[1])
-    if h > 3.99:                        # the limit is 4 m/s; stay clear of it after rounding
-        v[0], v[1] = v[0] * 3.99 / h, v[1] * 3.99 / h
-    return {"type": "fly", "vx": round(v[0], 6), "vy": round(v[1], 6), "vz": round(float(np.clip(v[2], -2, 2)), 6),
-            "yaw_rate": round(float(np.clip(rate, -1.5, 1.5)), 6), "duration": duration}
+CADENCE = 0.1                    # game seconds between commands
+FLY_DURATION = 0.3
+
+
+FLY_LIMITS = (24.99, 4.99, 6.89)   # |vx|, |vy|; |vz|; |yaw_rate| (game spec skill_contract: 25, 5, 6.9)
+
+
+def fly_cmd(v, yaw_rate, duration=FLY_DURATION):
+    h = math.hypot(float(v[0]), float(v[1]))
+    s = min(1.0, 26.0 / h) if h > 0 else 1.0      # the vehicle's top speed is about 26 m/s
+    lxy, lz, lyr = FLY_LIMITS
+    return {"type": "fly", "vx": round(float(np.clip(s * v[0], -lxy, lxy)), 6),
+            "vy": round(float(np.clip(s * v[1], -lxy, lxy)), 6), "vz": round(float(np.clip(v[2], -lz, lz)), 6),
+            "yaw_rate": round(float(np.clip(yaw_rate, -lyr, lyr)), 6), "duration": duration}
 
 
 def image_of(view):
@@ -655,9 +1278,16 @@ def image_of(view):
 
 
 class Reference:
-    def __init__(self, spec, seat, seed=0):
+    """The camera-only reference pilot (truth=None) or its truth variant (truth: a function heat -> the course,
+    set by the screening hooks). It commands `fly` every CADENCE game seconds. In the duel one copy cruises d faster
+    than the other (d from seed and heat; which seat alternates with seed + heat), so two copies fly different heats."""
+
+    VMAX = 25.0                                   # the fly limit: the line's curvature decides
+
+    def __init__(self, spec, seat, seed=0, truth=None):
         self.spec, self.seat, self.seed = spec, seat, int(seed)
         self.duel = (spec.get("event_format") or {}).get("kind") == "duel"
+        self.truth = truth
         self.heat, self.pilot, self.next_t = None, None, 0.0
 
     def act(self, view):
@@ -666,33 +1296,48 @@ class Reference:
             return None
         if st["heat"] != self.heat:
             self.heat = st["heat"]
-            speed = 2.2
-            if self.duel:                   # two copies must not fly identical, tied heats: one copy cruises d faster,
-                d = random.Random(f"{self.seed}/{self.heat}").uniform(0.01, 0.06)    # the other d slower; the faster
-                faster = "A" if (self.seed + self.heat) % 2 == 0 else "B"          # seat alternates with seed + heat
-                speed *= 1 + d if self.seat == faster else 1 - d
-            self.pilot, self.next_t = VisionPilot(self.spec, speed), 0.0
-        if st["time_s"] < self.next_t - 1e-6:   # a command every CADENCE_S game seconds at most (it lasts 0.8 s)
+            f = 1.0
+            if self.duel:
+                d = random.Random(f"{self.seed}/{self.heat}").uniform(0.02, 0.08)
+                faster = "A" if (self.seed + self.heat) % 2 == 0 else "B"
+                f = 1 + d if self.seat == faster else 1 - d
+            truth = self.truth(self.heat) if self.truth is not None else None
+            self.pilot, self.next_t = Pilot(self.spec, self.VMAX * f, truth), 0.0
+            self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed
+        if st["time_s"] < self.next_t - 1e-6:
             return None
-        rgb = image_of(view)
-        if rgb is None:
+        rgb = None if self.truth is not None else image_of(view)
+        if rgb is None and self.truth is None:
             return None
-        self.next_t = st["time_s"] + CADENCE_S
-        velocity, rate = self.pilot.command(st, rgb)
-        return fly(velocity, rate)
+        self.next_t = st["time_s"] + CADENCE
+        v, yr = self.pilot.command(st, rgb)
+        return fly_cmd(v, yr)
 
     def review(self, reply):
-        return ("reference pilot: unit over, gate map rebuilt each unit", "reference pilot: same policy")
+        return ("reference pilot: unit over; the next unit maps the course again",
+                "reference pilot: same policy")
 
 
 class Random:
-    """Random valid commands, by the seed (not the seat)."""
+    """Random valid fly commands (high level) or acro commands (low level), by the seed (not the seat)."""
 
     def __init__(self, spec, seat, seed=0):
         self.g = np.random.default_rng(int(seed) * 7919 + 17)
+        self.low = spec.get("action_level") == "low"
 
     def act(self, view):
         if view["state"].get("flight_over"):
             return None
-        v = self.g.uniform([-1.0, -2.5, -1.5], [3.5, 2.5, 1.5])
-        return fly(v, self.g.uniform(-1.0, 1.0), float(self.g.uniform(0.1, 1.0)))
+        if self.low:
+            th = float(self.g.uniform(0.3, 0.7))
+            r = self.g.uniform(-2.0, 2.0, 3)
+            return {"type": "acro", "throttle": round(th, 4), "rates": [round(float(x), 4) for x in r],
+                    "duration": round(float(self.g.uniform(0.05, 0.5)), 3)}
+        v = self.g.uniform([-3.0, -3.0, -1.5], [3.0, 3.0, 1.5])
+        return fly_cmd(v, self.g.uniform(-1.0, 1.0), float(self.g.uniform(0.1, 1.0)))
+
+
+class SkillReference(Reference):
+    """The skill in the loop's oracle (sport.toml [modes.low.inloop] reference_class): the camera reference's
+    decisions sent as fly calls (the same as Reference: its acts are fly, which the low level lowers through the
+    seat's own fly.py)."""
