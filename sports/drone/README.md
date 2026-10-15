@@ -8,8 +8,8 @@ F9U-sized circuits (the realism study: review-notes `screening/dronereal_zh.md`)
 **Rules**: FAI Sporting Code Section 4, Volume F9 Drone Sports, 2026, class F9U, with the deviations D1-D10 of
 `sport.toml`. A 5-inch racing quad (0.752 kg, thrust to weight 4.6, identified-quad parameters) flies 3 laps of a
 seeded closed circuit (gates with a 1.5 m opening, at least 250 m from start to finish) in a 52 x 28 x 8 m hall:
-level 1: 6 gates; level 2: 8 gates, wind and gusts, two moving shutters; level 3: 10 gates, stronger wind and gusts,
-four shutters, two floor-to-ceiling panels. The player sees only its FPV camera (320 x 240, 110 degrees wide, tilted
+level 1: 6 gates, two slow moving shutters; level 2: 8 gates, wind and gusts, two faster shutters; level 3: 10 gates,
+stronger wind and gusts, four shutters, two floor-to-ceiling panels. The player sees only its FPV camera (320 x 240, 110 degrees wide, tilted
 up 30 degrees, 30 ms late) and its own telemetry.
 
 **The vehicle** (`race.py` VEHICLE, FC; every number is public in `/spec` and in the low level's toolkit): rotors with

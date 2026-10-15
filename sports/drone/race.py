@@ -117,7 +117,7 @@ LEVELS = {
             limit=180.0, wind=3.0, gust=0.9),
 }
 SHUTTERS = {
-    1: dict(gates=[], amplitude=0.0, width=0.0, periods=[1.0, 1.0]),
+    1: dict(gates=[2, 5], amplitude=1.3, width=0.9, periods=[6.5, 8.0]),
     2: dict(gates=[3, 6], amplitude=1.3, width=0.9, periods=[5.2, 6.4]),
     3: dict(gates=[2, 4, 7, 9], amplitude=1.2, width=0.8, periods=[3.6, 5.0]),
 }
