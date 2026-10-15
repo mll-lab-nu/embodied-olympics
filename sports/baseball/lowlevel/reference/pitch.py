@@ -10,7 +10,8 @@ cell and release nearest the request; a swing blends the stored swings around it
 where the arms are and lowered with the legs held where they stand and the gravity fed forward by the practice
 simulator's own team code (g1team: lead_in, Players.lower, release_legs) on a robot placed as this one is (a pitch
 places both: World.stand_ready). One batch: the plan (a pitch's with `open`, the hand's opening) and the legs'
-release after its rows. numpy + the toolkit."""
+release after its rows (a pitch's LEGS_BACK after the opening: the walking policy takes the recoil). numpy + the
+toolkit."""
 from __future__ import annotations
 
 import gzip
@@ -33,6 +34,7 @@ import g1team  # noqa: E402  (the practice simulator's team code)
 
 T = json.load(gzip.open(HERE / "tables.json.gz", "rt"))
 DT, SUB = 0.01, T["sub"]
+LEGS_BACK = 20                                  # control steps after a pitch's release its legs go back to the walker
 _SIM: dict = {}
 
 
@@ -44,10 +46,10 @@ def _robot(role: str):
     return s.w.team, s.you
 
 
-def _batch(team, i, plan: dict, open_s: float | None = None) -> dict:
+def _batch(team, i, plan: dict, open_s: float | None = None, back: int | None = None) -> dict:
     low = team.lower(i, {"goal": None, "face": None, "wait": False, **plan, "legs": "hold"})
     first = low if open_s is None else {**low, "open": round(open_s, 3)}
-    return {"type": "batch", "cmds": [first, team.release_legs(low)]}
+    return {"type": "batch", "cmds": [first, team.release_legs(low, back)]}
 
 
 # ------------------------------------------------------------------ pitch
@@ -85,7 +87,8 @@ def pitch(speed, elevation, azimuth, *, state, spec):
     c, n = _choose(speed, elevation, rel)
     arb = team.arbs[i]
     Q, lead = g1team.lead_in(arb, arb.target()[12:29], _motion(c), T["pitch"]["lead_s"])
-    return _batch(team, i, {"rows": Q, "k0": state["k"] + T["still"]}, (lead * SUB + n) * DT / SUB)
+    m, k0 = lead * SUB + n, state["k"] + T["still"]              # the release: m physics steps after the rows' start
+    return _batch(team, i, {"rows": Q, "k0": k0}, m * DT / SUB, k0 - (-m // SUB) + LEGS_BACK)
 
 
 # ------------------------------------------------------------------ swing

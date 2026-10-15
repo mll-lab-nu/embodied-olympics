@@ -4,8 +4,9 @@ physics model (world.py) and the renderers' scene (Sport.scene).
 
 Contacts are set on the compiled model (contact_bits), every geom's bits by what it is: robot k's collision geoms bit k
 (they meet the other robots, the ground, the ball, the walls and the bat, never their own robot: its self-collision
-pairs are explicit), its glove and hand boxes HANDS (they meet the other robots, the ground and the walls, not the ball:
-catching is hands.py), the ground FLOOR, the ball BALL, the fence and the net WALL, the bat BAT (it meets the ground and
+pairs are explicit), its glove's parts HANDS (they meet the other robots, the ground, the walls and the ball: soft
+leather, the default contact; catching and holding are hands.py) and its throwing hand's box HANDS (not the ball:
+holding is hands.py), the ground FLOOR, the ball BALL, the fence and the net WALL, the bat BAT (it meets the ground and
 the walls; the ball off the bat is ball.impact). The ball's bounces off the ground, the fence and the net are explicit
 pairs with their restitution.
 """
@@ -87,8 +88,7 @@ def scene_xml(n: int = R.N, looks: bool = True) -> str:
                 eq.append(ET.fromstring(f'<weld name="{R.prefix(i)}{side}_ball" body1="{R.prefix(i)}{hand}_wrist_yaw_link" '
                                         'body2="ball" active="false" solref="0.004 1"/>'))
     contact = root.find("contact")
-    for kind, geoms in (("ground", ["ground"]), ("net", ["net"]),
-                        ("fence", [f"fence{k}" for k in range(36)])):
+    for kind, geoms in (("ground", ["ground"]), ("net", ["net"]), ("fence", [f"fence{k}" for k in range(36)])):
         solref, friction = BOUNCE[kind]
         for g in geoms:
             contact.append(ET.fromstring(f'<pair geom1="ball" geom2="{g}" condim="6" solref="{solref}" '
@@ -119,7 +119,9 @@ def contact_bits(m: mujoco.MjModel, n: int = R.N) -> None:
             ct, ca = BAT, 0
         elif name.endswith("_strike"):                     # the library's kick strike boxes: sensing volumes
             ct, ca = 0, 0
-        elif b in owner and name.endswith(("stick", "glove", "hand")) and name.startswith(R.prefix(owner[b])):
+        elif b in owner and name.startswith(R.prefix(owner[b])) and name[len(R.prefix(owner[b])):] in R.GLOVE_GEOMS:
+            ct, ca = HANDS, (ROBOTS & ~(1 << owner[b])) | BALL
+        elif b in owner and name == R.prefix(owner[b]) + "hand":
             ct, ca = HANDS, ROBOTS & ~(1 << owner[b])
         elif b in owner and (m.geom_contype[g] or m.geom_conaffinity[g]):
             k = owner[b]

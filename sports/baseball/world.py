@@ -24,8 +24,10 @@ DT, SUB = 0.01, 10                               # s: the control step; physics 
 WALKING = {"vx_max_m_s": 0.8, "vy_max_m_s": 0.5, "wz_max_rad_s": 1.0, "accel_m_s2": 2.0, "vy_gain": 0.76,
            "min_speed_m_s": 0.2, "min_turn_rad_s": 0.8, "heading_gain_1_s": 3.0}   # navigate.py (field hockey's)
 GROUND_TOL = 0.003                               # m: a ball whose centre is this near its radius is on the ground
-HOLD = 50                                        # control steps placed robots stand, the batter's and the pitcher's
-                                                 # legs held (World.stand_ready)
+HOLD = 300                                       # control steps placed robots stand, the batter's and the pitcher's
+                                                 # legs held (World.stand_ready): their trunks still by then (held
+                                                 # from a shallow stance they sway for 2 s; a pitch at once and one
+                                                 # 1 s later left 5 deg apart)
 GETUP_S = 3.0                                    # s: a fallen robot is stood up where it stands this long after
 BAT_R = [(R.BAT["s"][k][1], R.BAT["r"][k]) for k in ("handle", "taper", "barrel")]   # (end s, radius) along the bat
 BAT_DOWN = (0.7071068, 0.7071068, 0.0, 0.0)      # the bat lying on the ground, its axis along y (a dropped bat's pose)
@@ -44,7 +46,7 @@ class World:
         d = self.data = mujoco.MjData(m)
         self.team = Players(m, d, n, WALKING)
         self.hands = Hands(m, d, n, S.H)
-        self.reacher = Reacher()                 # the platform's reaches of the sticks' pockets (fielding.py)
+        self.reacher = Reacher()                 # the platform's reaches of the gloves' pockets (fielding.py)
         self.ball = m.body("ball").id
         self.ball_geom = m.geom("ball").id
         j = m.body_jntadr[self.ball]
@@ -62,7 +64,9 @@ class World:
                            for i in range(n)]                  # each robot's collision geoms
         feet = [set(range(m.body_geomadr[b], m.body_geomadr[b] + m.body_geomnum[b])) for f in self.team.feet
                 for b in f]
-        self.not_feet = [np.array([g for g in self.body_geoms[i] if not any(g in s for s in feet)]) for i in range(n)]
+        gloves = {m.geom(R.prefix(i) + g).id for i in R.DEFENCE if i < n for g in R.GLOVE_GEOMS}
+        self.not_feet = [np.array([g for g in self.body_geoms[i] if not any(g in s for s in feet) and g not in gloves])
+                         for i in range(n)]             # what down() watches: a glove on the ground is no fall
         self.ground = m.geom("ground").id
         self.step_n = 0                          # physics steps
         self.fell: dict[int, int] = {}           # robot -> physics step it fell
@@ -250,7 +254,8 @@ class World:
         walk_plan; a plan's `open`: its release that long after row 0, its scatter error() drawn then, D9): None, or
         why it was refused."""
         if cmd["type"] == "reach":
-            self.reacher.start(i, (cmd["x"], cmd["y"], cmd["z"]), cmd["s"], k)
+            self.reacher.start(i, (cmd["x"], cmd["y"], cmd["z"]), cmd["s"], max(k, cmd.get("k0") or k),
+                               cmd.get("face"))
             return None
         low = {key: v for key, v in cmd.items() if key != "open"}
         why = self.team.command(i, low)
@@ -281,7 +286,7 @@ class World:
         return i in self.fell
 
     def down(self, i: int) -> bool:
-        """Is robot i down (robots.FALL_Z, FALL_TILT, or a body part but its feet on the ground)?"""
+        """Is robot i down (robots.FALL_Z, FALL_TILT, or a body part but its feet and its glove on the ground)?"""
         d, team = self.data, self.team
         if d.xpos[team.pelvis[i]][2] < R.FALL_Z or d.xmat[team.torso[i]][8] < math.cos(R.FALL_TILT):
             return True
@@ -325,7 +330,8 @@ class World:
 
     def _falls(self):
         """Falls: a pelvis below robots.FALL_Z falls the robot (it drops the ball, the batter its bat); GETUP_S later
-        it is stood up where its feet are, facing as it faces."""
+        it is stood up where its feet are, facing as it faces, in the walking policy's stance (the walking policy has
+        its legs; from a role's deep stance, robots.STANDS, its first steps throw it up and it falls again)."""
         for i in range(self.n):
             if i not in self.fell and self.down(i):
                 self.fell[i] = self.step_n
@@ -335,7 +341,7 @@ class World:
             elif i in self.fell and (self.step_n - self.fell[i]) * S.H >= GETUP_S:
                 x, y = self.team.feet_xy(i)
                 yaw = self.team.heading(i)
-                self.team.place(i, float(x), float(y), yaw)
+                self.team.place(i, float(x), float(y), yaw, stand=False)
                 self.fell.pop(i)
                 self.events.append({"ev": "up", "robot": i, "n": self.step_n})
 

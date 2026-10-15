@@ -1,14 +1,17 @@
 """The platform's throws (the high level's `pitch` and `throw(speed, elevation, azimuth)`): the ball's velocity at the
-release, from where the robot holds it. Two motions from a fielder's ready pose, each optimised under the real limits
-(calibrate.py throw-base): the throwing hand's side-arm throw (throws.json: the pitch, the fastest release that does
-not slip) and the stick's sling (slings.json: a fielder's throw from the stick's head, no transfer; the soonest
-release at a fielder's throwing speed the pocket holds). Each made slower (its swing stretched in time: `scale` < 1),
-its plane tilted (the waist pitched: `tilt`) and turned (the waist's yaw: `yaw`, the aim), calibrated in the world on
-a grid: for each cell the ball's velocity every other physics step of the swing (counted from the motion's first row;
-speed, elevation, azimuth from the robot's facing), its place and the hold's load (the fingers' or the pocket's:
-hands.py). A request takes the safe release nearest in speed, elevation and azimuth (the robot does not turn: a target
-outside the waist's reach needs a turn first); the robot stands still, then throws, letting go at that step (1 ms
-resolution; the release's scatter, D9: hands.py).
+release, from the throwing hand. One motion from the set position (robots.SET), optimised under the real limits
+(calibrate.py throw-base): the throwing hand's side-arm throw (the fastest release that does not slip), made slower
+(its swing stretched in time: `scale` < 1), its plane tilted (the waist pitched: `tilt`) and turned (the waist's yaw:
+`yaw`, the aim), calibrated in the world on a grid: for each cell the ball's velocity every other physics step of the
+swing (counted from the motion's first row; speed, elevation, azimuth from the robot's facing), its place, the hold's
+load (the fingers': hands.py) and its spin. Two tables of it: the pitcher's (throws.json: from the set position,
+standing as placed) and a fielder's (throws_fielder.json: from its ready pose with the ball in its glove: set_up first,
+the hand taking the ball). The pitcher's holds its legs where they stand (placed for the pitch: the walking policy
+would step against the throw) and hands them back just after the release (LEGS_BACK); a fielder's throws on the
+walking policy, which keeps its balance in whatever stance its fielding left it (a table's "legs"). A request takes
+the safe release nearest in speed, elevation and azimuth (the robot does not turn: a target outside the waist's reach
+needs a turn first); the robot stands still, then throws, letting go at that step (1 ms resolution; the release's
+scatter, D9: hands.py).
 """
 from __future__ import annotations
 
@@ -20,21 +23,30 @@ import numpy as np
 
 import ball as BL
 import field as F
+import robots as R
+from fielding import ease
 from g1team import lead_in
-from hands import POCKET_N, SLIP_N
+from hands import SLIP_N
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PATHS = {"hand": os.path.join(HERE, "throws.json"), "glove": os.path.join(HERE, "slings.json")}
+PATHS = {"hand": os.path.join(HERE, "throws.json"), "fielder": os.path.join(HERE, "throws_fielder.json")}
 SPEED_W, ELEV_W, AZ_W = 0.1, 1.0, 1.0            # m/s, deg, deg: the matching's units
 TOLERANCE = (0.3, 3.0, 3.0)                      # m/s, deg, deg: the nearest calibrated release at most this far
-SAFE_LOAD = {"hand": 0.8 * SLIP_N, "glove": 0.8 * POCKET_N}   # N: releases whose hold's load leaves a margin to the
-                                                 # slip or the spill (hands.py): a match's throw differs a little
+SOON_W = {"hand": 0.0, "fielder": 10.0}          # per s: a release this much later weighs as far as a unit of the
+                                                 # matching (a fielder's throw: 0.1 s as 1 deg; a pitch: the nearest)
+SAFE_LOAD = {"hand": 0.8 * SLIP_N, "fielder": 0.8 * SLIP_N}   # N: releases whose hold's load leaves a margin to the
+                                                 # slip (hands.py): a match's throw differs a little
 HOLD_MARGIN = 10                                 # physics steps: and at least this long before the calibration's
-                                                 # hold ended (the ball slipped or spilled)
-COLUMNS = {"hand": 11, "glove": 8}               # a sample's: n, speed, elevation, azimuth, x, y, z, load (the
-                                                 # hand's also its spin in the robot's frame)
+                                                 # hold ended (the ball slipped)
+COLUMNS = {"hand": 11, "fielder": 11}            # a sample's: n, speed, elevation, azimuth, x, y, z, load, its spin
+                                                 # in the robot's frame
 SUB = 10                                         # physics steps per row
 STILL = 30                                       # control steps the thrower stands still before (its legs settle)
+LEGS_BACK = 20                                   # control steps after the release the held legs go back to the
+                                                 # walking policy (it takes the throw's recoil in its stride; held to
+                                                 # the motion's end, it tipped the pitcher over in 3 pitches of 45)
+SET_S, SET_TOL = 0.4, 0.05                       # s: the arms to the set position for a throw; rad: arms this near
+                                                 # it are there
 
 
 def load(side: str) -> dict | None:
@@ -44,7 +56,19 @@ def load(side: str) -> dict | None:
         return json.load(f)
 
 
-TABLES = {side: load(side) for side in PATHS}    # "hand": the pitch's, "glove": the sling's
+TABLES = {side: load(side) for side in PATHS}    # "hand": the pitcher's, "fielder": a fielder's (set_up first)
+
+
+def set_up(team, i) -> tuple[list[dict], np.ndarray, int]:
+    """Robot i to the set position for a throw, its arms over SET_S (the hands together: a ball in the glove goes to
+    the hand there, hands.py), standing on the walking policy: (its commands, the arms' targets then, its rows); none
+    if its arms are there (the pitcher, placed so)."""
+    arb = team.arbs[i]
+    now, start = arb.target()[12:29], np.asarray(R.SET, float)
+    if np.abs(now - start).max() <= SET_TOL:
+        return [], now, 0
+    up = ease(now, start, SET_S)
+    return [team.lower(i, {"goal": None, "face": None, "wait": False, "rows": up})], start, len(up) - 1
 
 
 def safe(c: dict, side: str) -> np.ndarray:
@@ -72,28 +96,31 @@ def motion(base: list, swing_row: int, scale: float, tilt: float, yaw: float) ->
 
 def choose(speed: float, elevation: float, azimuth: float, T: dict) -> dict:
     """Table T's cell and physics step whose release is nearest to (speed, elevation, azimuth: deg from the robot's
-    facing), of the safe ones (safe): {scale, tilt, yaw, n (physics steps from the motion's first row), speed,
-    elevation, azimuth, at (the release point: forward, left of the pelvis, height)}."""
+    facing), and soonest (SOON_W), of the safe ones (safe): {scale, tilt, yaw, n (physics steps from the motion's
+    first row), speed, elevation, azimuth, at (the release point: forward, left of the pelvis, height), spin (rad/s:
+    forward, left, up)}."""
     best = None
     for c in T["cells"]:
         S = np.asarray(c["samples"], float).reshape(-1, COLUMNS[T["side"]])[safe(c, T["side"])]
         if not len(S):
             continue
         err = ((S[:, 1] - speed) / SPEED_W) ** 2 + ((S[:, 2] - elevation) / ELEV_W) ** 2 + \
-            ((S[:, 3] - azimuth) / AZ_W) ** 2
+            ((S[:, 3] - azimuth) / AZ_W) ** 2 + SOON_W[T["side"]] * S[:, 0] / (SUB * 100)
         j = int(np.argmin(err))
         if best is None or err[j] < best[0]:
             best = (float(err[j]), c, S[j])
     _, c, s = best
     return {"scale": c["scale"], "tilt": c["tilt"], "yaw": c["yaw"], "n": int(s[0]), "speed": float(s[1]),
-            "elevation": float(s[2]), "azimuth": float(s[3]), "at": [float(x) for x in s[4:7]]}
+            "elevation": float(s[2]), "azimuth": float(s[3]), "at": [float(x) for x in s[4:7]],
+            "spin": [float(x) for x in s[8:11]]}
 
 
 def plan(speed: float, elevation: float, azimuth: float, facing: float, k: int, arb, now, T: dict):
     """Table T's throw by a robot facing `facing` (rad) with its targets `now`, asked at control step k: (a plan for
     Players.lower: standing (no walking command) STILL steps, then the rows led in from `now` over the table's
-    lead_s, as calibrated; the release in physics steps after the rows' start; the chosen cell), or (None, why) if no
-    calibrated release is near enough (TOLERANCE: turn first, or another speed)."""
+    lead_s, as calibrated, its held legs back LEGS_BACK after the release ("back"); the release in physics steps after
+    the rows' start; the chosen cell), or (None, why) if no calibrated release is near enough (TOLERANCE: turn first,
+    or another speed)."""
     rel = (azimuth - math.degrees(facing) + 180.0) % 360.0 - 180.0
     c = choose(speed, elevation, rel, T)
     miss = (abs(c["speed"] - speed), abs(c["elevation"] - elevation), abs(c["azimuth"] - rel))
@@ -102,15 +129,17 @@ def plan(speed: float, elevation: float, azimuth: float, facing: float, k: int, 
                       f"{c['elevation']:.1f} deg, {c['azimuth']:.1f} deg from the facing ({rel:.1f} asked): "
                       "turn towards the target first, or ask another speed")
     Q, lead = lead_in(arb, now, motion(T["base"], T["swing_row"], c["scale"], c["tilt"], c["yaw"]), T["lead_s"])
-    out = {"goal": None, "face": None, "wait": False, "rows": Q, "k0": k + STILL, "legs": T.get("legs")}
-    return (out, lead * SUB + c["n"], c), None
+    n = lead * SUB + c["n"]
+    out = {"goal": None, "face": None, "wait": False, "rows": Q, "k0": k + STILL, "legs": T.get("legs"),
+           "back": k + STILL + -(-n // SUB) + LEGS_BACK}
+    return (out, n, c), None
 
 
 def commands(team, i, plan: dict) -> list[dict]:
-    """A throw's plan (plan) as robot i's low-level commands: its walk_plan; or (its table's legs "hold": the sling)
-    a plan of every group, the legs held where they stand, and their release after."""
+    """A throw's plan (plan) as robot i's low-level commands: its walk_plan; or (its table's legs "hold") a plan of
+    every group, the legs held where they stand, and their release at plan["back"] (or after its rows)."""
     low = team.lower(i, plan)
-    return [low] if low["type"] == "walk_plan" else [low, team.release_legs(low)]
+    return [low] if low["type"] == "walk_plan" else [low, team.release_legs(low, plan.get("back"))]
 
 
 def release_point(c: dict, xy, facing: float) -> tuple[float, float, float]:

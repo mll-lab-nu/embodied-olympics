@@ -5,7 +5,7 @@ park follows the calibration: the stands, the bullpens, the towers and the score
 the foul lines.
 
 What is drawn:
-  the ground   the grass's mowing stripes (along the line from home to centre field: the ground plane's texture), the
+  the ground   the grass's mowing crosshatch (passes along both foul lines: the ground plane's texture), the
                infield grass's checker, the clay (textured: the skin, the dirt round home, the mound, the cut-outs at
                first and third, the on-deck circles), the warning track in front of the fence (crushed brick);
   chalk        the foul lines to the fence, the batter's boxes, the catcher's box; the bases, home plate and the
@@ -14,17 +14,21 @@ What is drawn:
                foul poles with their screens; the batter's eye: a matte green-black wall beyond centre field between the
                bleachers, high enough to back a pitch's flight seen from the plate;
   the park     a grandstand behind the backstop and along both foul lines (spectators on the front rows, a crowd
-               texture behind, LED ribbon boards "BASEBALL"), the dugouts in front of it (bench, players, bat rack), a
-               bullpen down each line (mound, rubber, plate, bench), bleachers beyond the outfield corners, a scoreboard
-               over the right-field bleachers (a line score: innings 1-9, R H E, two rows; ball, strike, out), six light
-               towers, a sky with clouds (scene/sky.png, a cube map).
+               texture behind, LED ribbon boards "BASEBALL"; a steel roof over its upper rows from third base round to
+               first, the press box under it behind home plate), the dugouts in front of it (bench, players, bat
+               rack), a bullpen down each line (mound, rubber, plate, bench), bleachers beyond the outfield corners, a
+               scoreboard over the right-field bleachers (a line score: innings 1-9, R H E, two rows; ball, strike,
+               out), six light towers, a sky with clouds (scene/sky.png, a cube map);
+  outside      a paved concourse round the park, a lawn with two rows of trees; in the sky's cube map the land, the
+               woods and a hazy skyline on the horizon.
 
 Colour rule: the players find the white ball (0.97 0.97 0.95) by colour, and a lit face is brightened up to about
 1.4x (the headlight and the sun; an emissive one about 2x), so every colour off the ground keeps a channel at most
 MAX_LOW (an emissive one half that): no white or pale shirts, lamps, text, clouds or sky anywhere behind the ball's
-path; white only on the ground (CHALK). The only text is "BASEBALL", digits and the scoreboard's labels. build() checks
-the colours, write_textures() the textures. The many small parts are batched into one mesh per look (a CPU renderer
-pays per geom). Run as a script, it writes the textures into scene/.
+path; white only on the ground (CHALK), and the ground outside the field keeps the rule too. The only text is
+"BASEBALL", digits and the scoreboard's labels. build() checks the colours, write_textures() the textures. The many
+small parts are batched into one mesh per look (a CPU renderer pays per geom). Run as a script, it writes the
+textures into scene/.
 """
 from __future__ import annotations
 
@@ -51,7 +55,7 @@ HOME_R, MOUND_R, CUT_R, DECK_R = 2.0, 0.9, 0.75, 0.5   # m: the dirt circles rou
 CATCHER_HW = 0.546                                # m: the catcher's box's half width (OBR 2.01: 43 in)
 WARNING, FENCE_T = 1.0, 0.15                      # m: the warning track's width; the fence's thickness (scene.py)
 NET_HALF = 3.0                                    # m: the backstop net's half width (scene.py)
-STRIPE = F.BASE / 4                               # m: a mowing stripe's width (the outfield)
+STRIPE = F.BASE / 5                               # m: a mowing pass's width (the outfield: passes along both lines)
 CHECKS = 6                                        # the infield grass's checker: squares along a side
 CLAY_TILE = 2.0                                   # m: the clay's and the track's texture tile
 PANEL = 1.2                                       # m: about a fence pad's width
@@ -62,6 +66,7 @@ EYE_Z, APEX_Z = 1.2, 1.5                          # m: a batter's eyes; a slow p
 STAND_GAP = 0.4                                   # m: the grandstand behind the net and beside its ends
 WALL_H, WALL_T, TREAD, RISE, FLOOR0 = 1.1, 0.25, 0.85, 0.45, 0.5   # m: the stands' front wall; a row; the 1st floor
 SEAT, FULL = 0.55, 0.92                           # m: a seat's width; the share of seats taken
+CROWD_TILE = (16, 4)                              # scene/crowd.png: seats x rows
 RIBBON = (0.45, 0.05, 3.2)                        # m: the ribbon's top and bottom below the wall's top; a print
 DUGOUT = (1.8, 3.4, 1.0)                          # m: from the grandstand's corner along its side, length, depth
 BULLPEN = (0.8, 0.45, 1.5)                        # m: after the dugout along the side; from the wall; the lane's width
@@ -70,10 +75,23 @@ PAD, SEAM, YELLOW = "0.08 0.3 0.2 1", "0.03 0.13 0.08 1", "0.95 0.78 0.1 1"
 CONCRETE, SEATS, STEEL = "0.4 0.4 0.42 1", "0.12 0.22 0.42 1", "0.3 0.32 0.35 1"
 SHADE, BENCH, ROOF, BAT = "0.06 0.07 0.08 1", "0.42 0.27 0.15 1", "0.12 0.17 0.27 1", "0.62 0.42 0.22 1"
 HEDGE = "0.05 0.15 0.07 1"                        # the junipers at the batter's eye's foot
+GLASS, ROOFS = "0.1 0.14 0.2 1", "0.24 0.26 0.29 1"   # the press box's windows; the grandstand's roof
+BARK = "0.28 0.2 0.13 1"                          # the trees' trunks; their leaves (materials leaf0..3)
+LEAVES = ("0.12 0.28 0.11 1", "0.17 0.34 0.13 1", "0.09 0.22 0.1 1", "0.2 0.32 0.1 1")
+ROOF_REACH, ROOF_FRONT, ROOF_Z = 0.55, 0.42, 2.2  # the roof: along each side (a share of it); its front edge (a share
+                                                  # of the stands' depth); its underside above the back wall's top
+PRESS = (1.3, 1.75)                               # m: the press box's depth, height on the back wall behind home
+PARK_C = (5.0, 0.0)                               # the outside's centre (rays from it: the concourse, the lawn)
+PLAZA, OUT_R, PLAZA_Z, LAWN_Z = 4.0, 34.0, 0.02, 0.04   # m: the concourse's width past the park's hull; the lawn's
+                                                  # reach from PARK_C; their heights (above the ground: no z-fighting)
+PAVE_TILE, LAWN_TILE = 3.0, 6.0                   # m: the concourse's and the lawn's texture tiles
 TEAMS = ("0.12 0.2 0.45 1", "0.55 0.1 0.12 1")    # the dugouts' and bullpens' players: third base's, first base's
 SHIRTS = ("0.12 0.2 0.45 1", "0.75 0.15 0.15 1", "0.2 0.35 0.75 1", "0.2 0.5 0.28 1", "0.9 0.45 0.1 1",
-          "0.45 0.45 0.48 1", "0.1 0.1 0.12 1", "0.85 0.68 0.15 1", "0.45 0.12 0.2 1", "0.15 0.45 0.5 1")
-SKINS = ("0.85 0.64 0.5 1", "0.62 0.45 0.33 1", "0.4 0.28 0.2 1")
+          "0.45 0.45 0.48 1", "0.1 0.1 0.12 1", "0.85 0.68 0.15 1", "0.45 0.12 0.2 1", "0.15 0.45 0.5 1",
+          "0.6 0.08 0.1 1", "0.08 0.12 0.3 1", "0.4 0.24 0.5 1", "0.8 0.38 0.5 1", "0.5 0.35 0.2 1",
+          "0.3 0.3 0.32 1", "0.5 0.55 0.3 1", "0.25 0.45 0.65 1", "0.85 0.72 0.3 1", "0.6 0.08 0.1 1")
+SKINS = ("0.85 0.64 0.5 1", "0.62 0.45 0.33 1", "0.4 0.28 0.2 1", "0.75 0.55 0.42 1")
+HAIR = ("0.07 0.05 0.04 1", "0.22 0.13 0.07 1", "0.42 0.28 0.14 1", "0.32 0.31 0.3 1")
 CAPS = ("0.12 0.2 0.45 1", "0.75 0.15 0.15 1")
 # materials: (attributes, kind): "ground" (on the ground: free of the rule), "lit" or "emissive" (an rgba or a texture
 # off the ground, checked against MAX_LOW or MAX_LOW / 2)
@@ -89,10 +107,43 @@ MATERIALS = {
     "ribbon": ('texture="ribbon" emission="0.35" specular="0"', "emissive"),
     "board": ('texture="board" emission="0.4" specular="0"', "emissive"),
     "lamps": ('texture="lamps" emission="0.6" specular="0"', "emissive"),
+    "pave": ('texture="pave" specular="0"', "ground"),
+    "lawn": ('texture="lawn" specular="0"', "ground"),
+    **{f"leaf{k}": (f'rgba="{c}" specular="0.05" shininess="0.1"', "lit") for k, c in enumerate(LEAVES)},
 }
-TEXTURES = {"grass": "ground", "turf": "ground", "clay": "ground", "track": "ground", "pad": "lit", "digits": "lit",
-            "crowd": "lit", "ribbon": "emissive", "board": "emissive", "lamps": "emissive", "sky": "lit"}
+TEXTURES = {"grass": "ground", "turf": "ground", "clay": "ground", "track": "ground", "pave": "ground",
+            "lawn": "ground", "pad": "lit", "digits": "lit", "crowd": "lit", "ribbon": "emissive", "board": "emissive",
+            "lamps": "emissive", "sky": "lit"}
 SKY_LAYOUT = ".U..LFRB.D.."                       # scene/sky.png: the cube's faces in a 4 x 3 cross
+_PHI = (1 + 5 ** 0.5) / 2
+ICO_V = np.array([(-1, _PHI, 0), (1, _PHI, 0), (-1, -_PHI, 0), (1, -_PHI, 0), (0, -1, _PHI), (0, 1, _PHI),
+                  (0, -1, -_PHI), (0, 1, -_PHI), (_PHI, 0, -1), (_PHI, 0, 1), (-_PHI, 0, -1), (-_PHI, 0, 1)]) / \
+    math.hypot(1, _PHI)                               # an icosahedron's corners (unit radius) and faces
+ICO_F = [(0, 11, 5), (0, 5, 1), (0, 1, 7), (0, 7, 10), (0, 10, 11), (1, 5, 9), (5, 11, 4), (11, 10, 2), (10, 7, 6),
+         (7, 1, 8), (3, 9, 4), (3, 4, 2), (3, 2, 6), (3, 6, 8), (3, 8, 9), (4, 9, 5), (2, 4, 11), (6, 2, 10),
+         (8, 6, 7), (9, 8, 1)]
+
+
+def _subdivide(vs, fs):
+    """Each triangle of a unit sphere's mesh cut in four (the new corners pushed onto the sphere)."""
+    vs, cache, out = [tuple(v) for v in vs], {}, []
+
+    def mid(a, b):
+        if (b, a) in cache:
+            return cache[(b, a)]
+        m = np.add(vs[a], vs[b])
+        vs.append(tuple(m / np.linalg.norm(m)))
+        cache[(a, b)] = len(vs) - 1
+        return cache[(a, b)]
+    for a, b, c in fs:
+        ab, bc, ca = mid(a, b), mid(b, c), mid(c, a)
+        out += [(a, ab, ca), (b, bc, ab), (c, ca, bc), (ab, bc, ca)]
+    vs = np.array(vs)
+    return vs, [f if np.cross(vs[f[1]] - vs[f[0]], vs[f[2]] - vs[f[0]]) @ vs[list(f)].sum(0) > 0 else f[::-1]
+                for f in out]                                         # turned outwards
+
+
+BALL_V, BALL_F = _subdivide(ICO_V, ICO_F)         # 42 corners, 80 faces: a tree crown's ball
 
 
 class Batch:
@@ -157,6 +208,12 @@ class Batch:
         ring = [p0 + r * (math.cos(2 * math.pi * k / sides) * u + math.sin(2 * math.pi * k / sides) * w)
                 for k in range(sides)]
         self.prism(look, ring, p1 - p0)
+
+    def blob(self, look, centre, radii, g: random.Random, jitter=0.15):
+        """A lumpy ball (a tree's crown): a sphere's mesh scaled by radii, each corner moved in or out by up to
+        `jitter`."""
+        k = 1 + np.array([g.uniform(-jitter, jitter) for _ in BALL_V])
+        self.add(look, BALL_V * np.asarray(radii, float) * k[:, None] + np.asarray(centre, float), BALL_F)
 
     def xml(self) -> tuple[str, str]:
         """(<asset> meshes, <worldbody> geoms)."""
@@ -231,6 +288,30 @@ def ground_uv(tile, deg=0.0, origin=(0.0, 0.0)):
 
 
 CLAY_UV = ground_uv(CLAY_TILE)
+
+
+def hull(pts):
+    """The convex hull of 2D points, counter-clockwise."""
+    pts = sorted(set(map(tuple, np.round(np.asarray(pts, float), 3))))
+
+    def chain(ps):
+        out = []
+        for p in ps:
+            while len(out) >= 2 and ((out[-1][0] - out[-2][0]) * (p[1] - out[-2][1]) -
+                                     (out[-1][1] - out[-2][1]) * (p[0] - out[-2][0])) <= 0:
+                out.pop()
+            out.append(p)
+        return out[:-1]
+    return np.array(chain(pts) + chain(pts[::-1]))
+
+
+def exit_range(poly, c, d):
+    """How far the ray from c (inside the convex polygon `poly`, counter-clockwise) along the unit vector d runs in
+    it."""
+    e = np.roll(poly, -1, axis=0) - poly
+    n = np.stack([e[:, 1], -e[:, 0]], axis=1)                         # outward normals
+    nd = n @ d
+    return float(np.min(np.einsum("ij,ij->i", n, poly - c)[nd > 1e-12] / nd[nd > 1e-12]))
 
 
 class Side:
@@ -401,14 +482,17 @@ def people(b: Batch, g: random.Random, line, floor):
         for j in range(n):
             if g.random() < FULL:
                 x, y = p + d * (j + 0.5) / n
-                shirt = g.choice(SHIRTS)
-                b.box(shirt, (x, y, floor + 0.68), (0.2, 0.13, 0.26), yaw)
-                b.box(g.choice(SKINS), (x, y, floor + 1.07), (0.1, 0.1, 0.11), yaw)
-                if g.random() < 0.3:
-                    b.box(g.choice(CAPS), (x, y, floor + 1.2), (0.11, 0.11, 0.025), yaw)
+                shirt, k = g.choice(SHIRTS), g.uniform(0.85, 1.1)     # k: a body's size
+                top = floor + 0.42 + 0.52 * k                         # the shoulders
+                b.box(shirt, (x, y, top - 0.26 * k), ((0.17 + 0.03 * k) * k, 0.13, 0.26 * k), yaw)
+                b.box(g.choice(SKINS), (x, y, top + 0.13), (0.1, 0.1, 0.11), yaw)
+                if g.random() < 0.35:
+                    b.box(g.choice(CAPS), (x, y, top + 0.26), (0.11, 0.11, 0.025), yaw)
+                elif g.random() < 0.85:                               # hair
+                    b.box(g.choice(HAIR), (x, y, top + 0.23), (0.105, 0.105, 0.035), yaw)
                 if g.random() < 0.12:                                 # an arm up
                     side = 0.24 if g.random() < 0.5 else -0.24
-                    b.box(shirt, (x + side * math.cos(yaw), y + side * math.sin(yaw), floor + 1.08),
+                    b.box(shirt, (x + side * math.cos(yaw), y + side * math.sin(yaw), top + 0.14),
                           (0.05, 0.05, 0.2), yaw)
 
 
@@ -437,11 +521,11 @@ def stands(b: Batch, g: random.Random, line, rows: int, crowd: int):
     for q in band(line, edge[rows], edge[rows] + 0.05):                 # the crowd's front riser
         b.slab(CONCRETE, q, 0.0, floor[rows])
     lo, hi = offsets(line, edge[rows]), offsets(line, depth)
-    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(lo, axis=0), axis=1))]) / (8 * SEAT)
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(lo, axis=0), axis=1))]) / (CROWD_TILE[0] * SEAT)
+    v = crowd / CROWD_TILE[1]
     for i in range(len(line) - 1):
         b.quad("mat:crowd", [(*lo[i], floor[rows]), (*lo[i + 1], floor[rows]), (*hi[i + 1], floor[-1]),
-                             (*hi[i], floor[-1])], [(s[i], crowd / 2), (s[i + 1], crowd / 2), (s[i + 1], 0), (s[i], 0)],
-               (0, 0, 1))
+                             (*hi[i], floor[-1])], [(s[i], v), (s[i + 1], v), (s[i + 1], 0), (s[i], 0)], (0, 0, 1))
     for q in band(line, depth, depth + 0.3):
         b.slab(CONCRETE, q, 0.0, top)
     for q in band(line, depth - 0.02, depth):                       # a fascia along the back wall's top
@@ -557,6 +641,7 @@ def park(b: Batch):
     sides = {s: Side(s) for s in (-1, 1)}
     grand = [sides[-1].end, sides[-1].corner, sides[1].corner, sides[1].end]
     depth, top = stands(b, g, grand, 4, 6)
+    canopy(b, sides, depth, top)
     r0 = F.FENCE + FENCE_T + 0.3
     for s, sd in sides.items():
         arc = [polar(r0, s * a) for a in np.linspace(EYE_DEG + EYE_GAP, 45, 7)]
@@ -568,6 +653,90 @@ def park(b: Batch):
             tower(b, sd.at(frac * sd.length, depth + 1.5), top + 4 + 0.5 * F.FENCE)
         tower(b, np.array(polar(r0 + bdepth + 1.5, s * 40)), btop + 4 + 0.5 * F.FENCE)
     scoreboard(b, r0 + bdepth + 0.25, -(EYE_DEG + EYE_GAP + 45) / 2, btop - 0.35)
+
+
+def along(line, step):
+    """Points about `step` apart along the polyline `line` (its ends included)."""
+    out = []
+    for p, q in zip(line[:-1], line[1:]):
+        n = max(1, math.ceil(np.linalg.norm(np.subtract(q, p)) / step))
+        out += [np.add(p, np.subtract(q, p) * k / n) for k in range(n)]
+    return np.array(out + [line[-1]], float)
+
+
+def canopy(b: Batch, sides, depth, top):
+    """The grandstand's roof from third base round to first (ROOF_REACH of each side): a steel deck over the upper
+    rows, a navy fascia at its front, columns and struts at the back; the press box on the back wall behind home
+    plate (glass between concrete bands, mullions). Above the broadcast camera and behind it."""
+    t = ROOF_REACH * sides[1].length
+    line = [sides[-1].at(t, 0.0), sides[-1].corner, sides[1].corner, sides[1].at(t, 0.0)]
+    z0, front = top + ROOF_Z, ROOF_FRONT * depth
+    for q in band(line, front, depth + 0.2):
+        b.slab(ROOFS, q, z0, z0 + 0.22)
+    for q in band(line, front - 0.06, front):
+        b.slab(SEATS, q, z0 - 0.3, z0 + 0.26)
+    back, mid = offsets(line, depth + 0.1), offsets(line, 0.62 * depth)
+    for k in range(len(line) - 1):
+        n = max(1, round(np.linalg.norm(back[k + 1] - back[k]) / 4.5))
+        for j in range(n + 1):
+            p = back[k] + (back[k + 1] - back[k]) * j / n
+            q = mid[k] + (mid[k + 1] - mid[k]) * j / n
+            b.rod(STEEL, (*p, top), (*p, z0), 0.09, 6)
+            b.rod(STEEL, (*p, z0 - 1.3), (*q, z0), 0.05, 6)
+    home = [sides[-1].corner, sides[1].corner]
+    d0, d1 = depth - PRESS[0], depth
+    for z, h, inset, look in ((top, 0.45, 0.0, CONCRETE), (top + 0.45, 1.0, 0.06, GLASS),
+                              (top + 0.45 + 1.0, PRESS[1] - 1.45, 0.0, CONCRETE)):
+        for q in band(home, d0 + inset, d1):
+            b.slab(look, q, z, z + h)
+    u = (home[1] - home[0]) / np.linalg.norm(home[1] - home[0])
+    for p in along(offsets(home, d0 + 0.03), 1.1)[1:-1]:
+        b.box(CONCRETE, (*p, top + 0.95), (0.035, 0.035, 0.5), math.atan2(u[1], u[0]))
+
+
+def outline(r0):
+    """Under the park's stands (counter-clockwise about PARK_C): the bleachers and the batter's eye at r0 + 0.35
+    from home, the grandstand 1 m in from its front, across the gaps by the foul poles."""
+    sides = {s: Side(s) for s in (-1, 1)}
+    grand = offsets([sides[-1].end, sides[-1].corner, sides[1].corner, sides[1].end], 1.0)
+    arc = [polar(r0 + 0.35, a) for a in np.linspace(-45, 45, 31)]
+    return along([*arc, *grand[::-1], arc[0]], 2.0)
+
+
+def surroundings(b: Batch):
+    """Outside the park (rays from PARK_C): a paved concourse from under the stands to PLAZA past the park's hull, a
+    lawn out to OUT_R with two staggered rows of trees (low beyond the outfield). Farther off is the sky's (_sky): a
+    renderer hides what lies past about 40 m (the skybox's cube round the camera)."""
+    g = random.Random(23)
+    ring = hull([v[:2] for vs, _, _ in b.parts.values() for v in vs])
+    c = np.array(PARK_C)
+    inner = outline(F.FENCE + FENCE_T + 0.3)
+    dirs = (inner - c) / np.linalg.norm(inner - c, axis=1)[:, None]
+    mid = np.array([c + (exit_range(ring, c, d) + PLAZA) * d for d in dirs])
+    out = c + OUT_R * dirs
+    for i in range(len(inner) - 1):
+        b.flat("mat:pave", [inner[i], inner[i + 1], mid[i + 1], mid[i]], PLAZA_Z, ground_uv(PAVE_TILE))
+        b.flat("mat:lawn", [mid[i], mid[i + 1], out[i + 1], out[i]], LAWN_Z, ground_uv(LAWN_TILE))
+    for row, (step, reach) in enumerate(((4.0, 1.8), (5.0, 4.8))):
+        for deg in np.arange(row * 2.0, 360.0, step):
+            deg += g.uniform(-1, 1)
+            low = abs((deg + 180) % 360 - 180) < 70
+            if low and g.random() < 0.4:
+                continue
+            d = np.array([math.cos(math.radians(deg)), math.sin(math.radians(deg))])
+            p = c + (exit_range(ring, c, d) + PLAZA + reach + g.uniform(-0.8, 0.8)) * d
+            tree(b, p, g.uniform(4.0, 6.0) if low else g.uniform(6.0, 9.5), g)
+
+
+def tree(b: Batch, p, h, g):
+    """A tree h high at p: a trunk, a crown of three lumpy balls (matte leaves)."""
+    b.rod(BARK, (*p, 0.0), (*p, 0.5 * h), 0.08 + 0.012 * h, 6)
+    leaves, w = f"mat:leaf{g.randrange(len(LEAVES))}", g.uniform(0.22, 0.3) * h
+    b.blob(leaves, (*p, 0.64 * h), (w, w, 0.26 * h), g)
+    for _ in range(2):
+        a = g.uniform(0, 2 * math.pi)
+        b.blob(leaves, (p[0] + 0.5 * w * math.cos(a), p[1] + 0.5 * w * math.sin(a), g.uniform(0.55, 0.8) * h),
+               (0.62 * w, 0.62 * w, 0.18 * h), g)
 
 
 def check_colours(b: Batch):
@@ -584,7 +753,7 @@ def check_colours(b: Batch):
 def build() -> tuple[str, str]:
     """(<asset> body, <worldbody> body) of the park."""
     b = Batch()
-    for part in (ground, chalk, fence, park):
+    for part in (ground, chalk, fence, park, surroundings):           # surroundings: last (the park's hull)
         part(b)
     check_colours(b)
     meshes, geoms = b.xml()
@@ -593,7 +762,8 @@ def build() -> tuple[str, str]:
     tex += (f'<texture name="sky" type="skybox" file="{os.path.join(TEX, "sky.png")}" gridsize="3 4" '
             f'gridlayout="{SKY_LAYOUT}"/>')
     mats = "".join(f'<material name="{n}" {a}/>' for n, (a, _) in MATERIALS.items())
-    rep = 1 / STRIPE                                                 # a plane's texrepeat: tiles (2 stripes) per 2 m
+    rep = 1 / (2 * math.sqrt(2) * STRIPE)                            # a plane's texrepeat: tiles per metre (a
+                                                                      # tile: 2 passes each way, along the diagonals)
     mats += f'<material name="grass" texture="grass" texuniform="true" texrepeat="{rep:.5f} {rep:.5f}" specular="0"/>'
     return tex + mats + meshes, geoms
 
@@ -637,12 +807,15 @@ def _save(name, img):
 
 
 def _ground_textures(g):
-    """grass (a tile: two mowing stripes along x, light in the middle), turf (2 x 2 checker squares), clay, track."""
+    """grass (a tile: the mowing crosshatch, two passes each way along the diagonals: light-light, dark-dark and mixed
+    diamonds), turf (2 x 2 checker squares), clay, track, pave (the concourse's slabs), lawn (outside: unmown)."""
     n = 256
     v, u = np.mgrid[0:n, 0:n] / n
     blades = 0.025 * _noise(g, n, 1.5) + 0.02 * _noise(g, n, 8)
-    stripe = np.clip((0.25 - np.abs(v - 0.5)) * 40, -1, 1)           # +1 light, -1 dark, soft edges
-    shade = 1 + 0.075 * stripe + 0.012 * np.sin(2 * np.pi * u) + blades
+
+    def passes(w):                                                    # +1 light, -1 dark, soft edges
+        return np.clip((0.25 - np.abs(w % 1 - 0.5)) * 40, -1, 1)
+    shade = 1 + 0.075 * passes(u + v) + 0.075 * passes(u - v) + blades
     _save("grass", np.array([0.25, 0.51, 0.23]) * shade[..., None])
     cell = np.sign(np.sin(2 * np.pi * u) * np.sin(2 * np.pi * v) + 1e-9)
     _save("turf", np.array([0.25, 0.52, 0.24]) * (1 + 0.06 * cell + blades)[..., None])
@@ -651,11 +824,36 @@ def _ground_textures(g):
     _save("clay", np.array([0.62, 0.43, 0.3]) * (1 + grain + specks)[..., None])
     grit = 0.07 * _noise(g, n, 1) + 0.04 * _noise(g, n, 4) + (g.random((n, n)) < 0.03) * -0.15
     _save("track", np.array([0.47, 0.31, 0.23]) * (1 + grit)[..., None])
+    h = np.random.default_rng(7)                                      # (g's draws stay the sky's)
+    joint = ((u * 2) % 1 < 0.012) | ((v * 2) % 1 < 0.012)             # 2 x 2 slabs, PAVE_TILE / 2 each
+    slab = 0.03 * np.sign(np.sin(np.pi * np.floor(2 * u) + 2.1 * np.floor(2 * v)))
+    _save("pave", np.array([0.42, 0.4, 0.37]) * (1 + slab + 0.03 * _noise(h, n, 3) - 0.25 * joint)[..., None])
+    _save("lawn", np.array([0.21, 0.4, 0.17]) * (1 + 0.06 * _noise(h, n, 6) + 0.04 * _noise(h, n, 1.5))[..., None])
+
+
+def _horizon(az):
+    """The skyline at the azimuths az (deg): (the woods' and the buildings' tops in degrees above the horizon, each
+    azimuth's building tone), downtown round az 0 (beyond centre field), lower blocks all round."""
+    r = random.Random(17)
+    bins = np.zeros(3600)
+    tone = np.ones(3600)
+    for k in range(150):
+        mid = r.uniform(-28, 28) if k < 45 else r.uniform(0, 360)
+        w = r.uniform(0.8, 2.6) if k < 45 else r.uniform(1.0, 3.5)
+        h = r.uniform(2.0, 5.5) if k < 45 else r.uniform(0.8, 2.2)
+        idx = np.arange(int((mid - w / 2) * 10), int((mid + w / 2) * 10)) % 3600
+        taller = bins[idx] < h
+        bins[idx[taller]], tone[idx[taller]] = h, r.uniform(0.82, 1.12)
+    i = (np.asarray(az) * 10).astype(int) % 3600
+    t = np.radians(az)
+    woods = 0.75 + 0.35 * np.sin(3 * t + 1) * np.sin(7 * t) + 0.25 * np.sin(23 * t + 2) + 0.12 * np.sin(61 * t)
+    return woods, bins[i], tone[i]
 
 
 def _sky(g, n=256):
-    """The sky's cube map (SKY_LAYOUT): a blue gradient up from the horizon, cumulus clouds in blue-grey (no white:
-    the red channel at most MAX_LOW)."""
+    """The sky's cube map (SKY_LAYOUT): a blue gradient up from the horizon, cumulus clouds in blue-grey, on the
+    horizon (_horizon) a hazy skyline behind the woods, the land below it (no white: the red channel at most
+    MAX_LOW)."""
     zenith, horizon = np.array([0.24, 0.44, 0.77]), np.array([0.46, 0.63, 0.86])
     top, base = np.array([0.5, 0.67, 0.9]), np.array([0.4, 0.5, 0.66])
     lattice = g.random((4, 64, 64))
@@ -692,7 +890,14 @@ def _sky(g, n=256):
         light = np.clip(0.35 + 1.4 * (fbm(2.3 * px + 3.1, 2.3 * py + 5.7) - 0.5) + 0.45 * dens, 0, 1)
         cloud = base + (top - base) * light[..., None]
         col = col + (cloud - col) * (dens ** 0.8)[..., None]
-        col = np.where((z < 0)[..., None], horizon * 0.85, col)
+        el, az = np.degrees(np.arcsin(z)), np.degrees(np.arctan2(y, x)) % 360
+        woods, city, tone = _horizon(az)
+        haze = np.clip(1 - el / 6, 0, 1)[..., None]                    # hazier low down
+        blocks = (np.array([0.3, 0.34, 0.4]) * tone[..., None]) * (1 - 0.35 * haze) + horizon * 0.35 * haze
+        col = np.where((el < city)[..., None], blocks, col)
+        col = np.where((el < woods)[..., None], np.array([0.2, 0.3, 0.27]) + 0.02 * np.sin(9 * az)[..., None], col)
+        land = np.array([0.23, 0.32, 0.22]) * (1 - 0.25 * np.clip(-z * 3, 0, 1))[..., None]
+        col = np.where((el < 0)[..., None], land, col)
         r0, c0 = divmod(k, 4)
         img[r0 * n:(r0 + 1) * n, c0 * n:(c0 + 1) * n] = col
     img[..., 0] = np.minimum(img[..., 0], MAX_LOW - 0.01)
@@ -700,27 +905,44 @@ def _sky(g, n=256):
 
 
 def _crowd():
-    """scene/crowd.png: 8 seats x 2 rows (a riser, seat backs, spectators: shirts, arms, heads, caps)."""
+    """scene/crowd.png: CROWD_TILE seats x rows, 64 px each (a riser, seat backs, spectators: shirts of every shade,
+    sizes, heads, hair or caps, some arms up; the back rows behind, drawn first)."""
     from PIL import Image, ImageDraw
-    img = Image.new("RGB", (512, 128), (24, 40, 80))
+    cols, rows = CROWD_TILE
+    img = Image.new("RGB", (64 * cols, 64 * rows), (24, 40, 80))
     d = ImageDraw.Draw(img)
     r = random.Random(3)
-    for row in range(2):
+
+    def shade(rgba, k):                                               # a colour a little lighter or darker (the rule)
+        rgb = _rgb(rgba)
+        return tuple(int(c * min(k, 127 / min(rgb))) for c in rgb)
+    for row in range(rows):
         y = 64 * row
-        d.rectangle([0, y + 56, 511, y + 63], fill=(70, 70, 74))                              # the riser
-        for k in range(8):
+        d.rectangle([0, y + 56, 64 * cols - 1, y + 63], fill=(70, 70, 74))                     # the riser
+        for k in range(cols):
             x = 64 * k
             d.rectangle([x + 5, y + 38, x + 59, y + 56], fill=(18, 30, 62), outline=(12, 20, 44))   # the seat
-            if r.random() < FULL:
-                shirt, skin = _rgb(r.choice(SHIRTS)), _rgb(r.choice(SKINS))
-                dx = r.randint(-4, 4)
-                d.rounded_rectangle([x + 16 + dx, y + 26, x + 48 + dx, y + 58], 7, fill=shirt)
-                if r.random() < 0.15:                                                         # an arm up
-                    ax = x + (12 if r.random() < 0.5 else 48) + dx
-                    d.rectangle([ax, y + 4, ax + 5, y + 32], fill=shirt)
-                d.ellipse([x + 22 + dx, y + 6, x + 42 + dx, y + 28], fill=skin)
-                if r.random() < 0.3:
-                    d.rectangle([x + 21 + dx, y + 5, x + 43 + dx, y + 12], fill=_rgb(r.choice(CAPS)))
+            if r.random() >= FULL:
+                continue
+            shirt, skin = shade(r.choice(SHIRTS), r.uniform(0.8, 1.08)), _rgb(r.choice(SKINS))
+            dx, half, lift = r.randint(-5, 5), r.randint(13, 18), r.randint(-3, 4)
+            cx = x + 32 + dx
+            d.rounded_rectangle([cx - half, y + 26 - lift, cx + half, y + 58], 7, fill=shirt)
+            if r.random() < 0.15 and row > 0:                                                     # an arm up
+                ax = cx + (-half - 5 if r.random() < 0.5 else half)
+                d.rectangle([ax, y + 2 - lift, ax + 5, y + 32 - lift], fill=shirt)
+                d.ellipse([ax - 1, y - 3 - lift, ax + 6, y + 4 - lift], fill=skin)
+            hy = y + 6 - lift
+            d.ellipse([cx - 10, hy, cx + 10, hy + 22], fill=skin)
+            if r.random() < 0.35:
+                d.rectangle([cx - 11, hy - 1, cx + 11, hy + 6], fill=_rgb(r.choice(CAPS)))
+                d.rectangle([cx - 4, hy + 5, cx + 15, hy + 8], fill=_rgb(r.choice(CAPS)))          # the bill
+            elif r.random() < 0.85:                                                                # hair
+                hair = _rgb(r.choice(HAIR))
+                d.chord([cx - 11, hy - 1, cx + 11, hy + 16], 180, 360, fill=hair)
+                if r.random() < 0.3:                                                               # long
+                    d.rectangle([cx - 11, hy + 6, cx - 7, hy + 26], fill=hair)
+                    d.rectangle([cx + 7, hy + 6, cx + 11, hy + 26], fill=hair)
     img.save(os.path.join(TEX, "crowd.png"))
 
 

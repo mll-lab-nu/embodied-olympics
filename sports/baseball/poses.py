@@ -1,5 +1,5 @@
 """The ready poses (robots.READY): the batter's load (the bat up behind its right shoulder, both hands on it) and a
-fielder's ready stance (the glove in front of its belt, the throwing hand beside it), solved with the robot library's
+fielder's ready stance (the glove up in front of its chest, open forwards; the throwing hand by the belt), solved with the robot library's
 IK (bodies/control/kinematics.py: every self-collision pair >= 2 cm apart) on the IK model (robots.ik_xml) with the
 pelvis where the walking policy stands it. A developer's tool: `python3 poses.py` prints them for robots.py.
 """
@@ -18,7 +18,8 @@ UPPER = slice(12, 29)
 BASE, QUAT = (0.0, 0.0, R.PELVIS_Z), (1.0, 0.0, 0.0, 0.0)
 # the targets in the robot's frame (x forward, y left, z up; m)
 LOAD = {"waist_yaw": -0.9, "knob": (0.18, -0.12, 0.92), "axis": (-0.5, -0.6, 0.6)}   # the bat up and back
-READY = {"pocket": (0.75, 0.3, 1.3),                  # the stick's head up in front (a lacrosse player's carry)
+READY = {"pocket": (0.35, 0.12, 0.95),                # the glove up in front of the chest,
+         "axes": ((0.0, 0.0, 1.0), (0.0, -1.0, 0.0), (1.0, 0.0, 0.0)),   # its fingers up, its opening forwards
          "right": (0.1959, -0.2659, 0.0725, 0.1813, -0.01, -0.7062, 0.0424)}   # the throwing arm by the belt
 KNOB_LOW = 0.70                                  # m: the hands' lowest at contact
 
@@ -33,7 +34,7 @@ def _kin(r: int) -> Kinematics:
 
 
 def aligned(Rc: np.ndarray, axis) -> np.ndarray:
-    """The rotation closest to Rc whose z points along `axis` (the bat's frame: its axis is -z; the stick's head: z
+    """The rotation closest to Rc whose z points along `axis` (the bat's frame: its axis is -z; the glove's pocket: z
     the net's normal)."""
     a = np.asarray(axis, float) / np.linalg.norm(axis)
     v, c = np.cross(Rc[:, 2], a), float(Rc[:, 2] @ a)
@@ -84,20 +85,43 @@ def contact(height: float, y: float = 0.0) -> tuple:
 
 
 def fielder() -> tuple:
-    """A fielder ready: the scoop stick held up in front (its head at READY["pocket"]), the waist upright, the throwing
-    arm by the belt (the pitcher's ball in its hand)."""
+    """A fielder ready: the glove up in front (its pocket at READY["pocket"], the pocket site's axes READY["axes"]),
+    the waist upright, the throwing arm by the belt (the pitcher's ball in its hand)."""
     K = _kin(R.PITCHER)
     q = np.zeros(29)
     q[:12] = R.STANCE
     q[15:22] = (-1.0, 0.3, 0.0, 0.5, 0.0, 0.0, 0.0)
     q[22:29] = READY["right"]
-    q, e = K.solve([{"site": "pocket", "pos": READY["pocket"]}], BASE, QUAT, q, joints=np.arange(15, 22), iters=300,
-                   max_step=0.1)
+    rot = np.array(READY["axes"], float).T                        # the site's x, y, z as columns
+    q, e = K.solve([{"site": "pocket", "pos": READY["pocket"], "R": rot, "rot_w": 0.3}], BASE, QUAT, q,
+                   joints=np.arange(15, 22), iters=300, max_step=0.1)
     return q[UPPER], e[0], K.min_self_distance(q, BASE, QUAT)
 
 
+SET = {"pocket": (0.30, 0.0, 1.0),                    # the glove in front of the chest's middle,
+            "axes": ((0.0, 0.0, 1.0), (-1.0, 0.0, 0.0), (0.0, -1.0, 0.0)),   # its fingers up, open to the right,
+            "palm_off": 0.045,                       # the throwing palm this far out of the opening,
+            "palm_axes": ((0.0, 0.0, 1.0), (0.0, 1.0, 0.0), (-1.0, 0.0, 0.0))}   # its fingers up, facing the pocket
+
+
+def set_position() -> tuple:
+    """The set position (robots.SET): the glove's pocket and the throwing palm together in front of the chest, the
+    palm facing into the pocket (hands.TRANSFER_R), the waist upright."""
+    K = _kin(R.PITCHER)
+    q = np.zeros(29)
+    q[:12] = R.STANCE
+    q[12:29] = R.READY[R.PITCHER]
+    pocket = np.array(SET["pocket"], float)
+    opening = np.array(SET["axes"][2], float)
+    q, e = K.solve([{"site": "pocket", "pos": pocket, "R": np.array(SET["axes"], float).T, "rot_w": 0.3},
+                    {"site": "right_palm", "pos": pocket + SET["palm_off"] * opening,
+                     "R": np.array(SET["palm_axes"], float).T, "rot_w": 0.3}],
+                   BASE, QUAT, q, joints=np.arange(15, 29), iters=400, max_step=0.1)
+    return q[UPPER], float(max(e)), K.min_self_distance(q, BASE, QUAT)
+
+
 if __name__ == "__main__":
-    for name, f in (("batter", batter), ("fielder", fielder)):
+    for name, f in (("batter", batter), ("fielder", fielder), ("set", set_position)):
         q, err, dmin = f()
         print(name, "error", round(float(err), 4), "closest self-collision pair", round(dmin[0], 4), dmin[1])
         print("   ", tuple(round(float(x), 4) for x in q))

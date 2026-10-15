@@ -1,16 +1,19 @@
-"""The fielders' hands (deviation D7): the glove catches, the throwing hand throws.
+"""The fielders' hands (deviation D7): the glove catches, the throwing hand takes the ball from it and throws.
 
-- The scoop stick (the "glove", D7): a ball whose centre comes within robots.GLOVE["pocket_r"] of the pocket's site
-  (the middle of its head) is caught at any speed, in the air or on the ground (scooped; an estimate: the head's net
-  stops a batted or thrown ball), unless its robot let it go less than EXCLUDE_S ago or has fallen: it is welded to the
-  head where it is (the weld soft for SETTLE_S, which stops it in the pocket and passes its momentum to the arm) and
-  drawn to the pocket meanwhile.
-- The pocket holds the ball while the head pushes it into its net: the ball spills out when the force the head puts
-  on it has more than POCKET_N outside POCKET_CONE of the net's normal (the head's +z; both estimates: a deep pocket's
-  walls, the mesh's give), at any time but the catch's SETTLE_S and while the pocket lies on the ground
-  (GROUNDED_Z: the ground holds the ball in it).
-- Release: the holder lets go at a scheduled physics step (the throwing hand opens; the stick's head turns the ball
-  out: the sling) with the hand's or the head's velocity and spin (a weld, so the ball turns with it), its direction
+- The glove (robots.GLOVE: a G1 hand cannot close one, so the catch stands in for its closing): a ball whose centre
+  comes within CAPTURE_R of the pocket's middle (the site `<p>pocket`) moving into it (its velocity relative to the
+  pocket against the opening's normal, the site's z, or slower than STILL_MPS: picked up), having come within at
+  most CATCH_MPS relative (judged as it comes within: a faster ball is not caught as the leather slows it), is caught, in the air or on the ground, as is a ball at rest the glove touches at most STILL_MPS (trapped on the
+  ground), unless its robot let it go less than EXCLUDE_S ago or has fallen: it is
+  welded to the glove where it is (the weld soft for SETTLE_S, which stops it in the pocket and passes its momentum to
+  the arm) and drawn to the pocket meanwhile. A ball missing the pocket bounces off the glove (scene.contact_bits).
+- The glove, closed on the ball (the catch), holds it as the throwing hand does: it spills out when the glove would
+  have to hold it with more than SLIP_N on average over GLOVE_WINDOW (a jolt of a step or two does not open a glove),
+  at any time but the catch's SETTLE_S.
+- The transfer: a ball held in the glove goes to the throwing hand once its palm's hold point comes within
+  TRANSFER_R of it (the hand reaching into the pocket), settling into the hand as a catch does.
+- Release: the holder lets go at a scheduled physics step (the throwing hand opens, or the glove turns the ball out of
+  its opening) with the hand's or the glove's velocity and spin (a weld, so the ball turns with it), its direction
   scattered (D9: SCATTER, more for a faster ball); a ball in the hand slips out when the fingers would have to hold it
   with more than SLIP_N (basketball's Dex3-1 estimate): the force the hand puts on the ball, less what presses it into
   the palm (the palm bears that).
@@ -30,10 +33,18 @@ EXCLUDE_S = 0.2                                  # s: a robot's glove ignores th
 SETTLE_S = 0.2                                   # s: a caught ball is drawn into the pocket (its impact absorbed:
                                                  # the pocket's hold is judged after; an estimate: a 15 m/s catch
                                                  # stays in, a 20 m/s one still spills)
-POCKET_CONE, POCKET_N = 70.0, 6.0               # deg, N: the stick's pocket holds the ball (estimates: a deep
-                                                 # pocket's walls; the mesh's give, about 4 x the ball's weight)
-GROUNDED_Z = 0.12                                # m: a pocket this low lies on the ground, which holds the ball in it
-SLIP_N = 30.0                                    # N: the throwing hand's hold (Dex3-1, an estimate)
+CAPTURE_R = 0.06                                 # m: the pocket's catching radius: half the web's top, 4.5 in at
+                                                 # most (OBR 3.07(c))
+CATCH_MPS = 25.0                                 # m/s: the fastest catch (relative): the ball's momentum over the
+                                                 # catch's 0.05 s at the pocket's 0.1 m from the wrist within the
+                                                 # wrist's peak torque, 8.6 N m (W4010-25: about 30 m/s), with margin
+GLOVE_WINDOW = 10                                # physics steps: the glove's hold judged on its load's mean over
+                                                 # 10 ms
+STILL_MPS = 0.3                                  # m/s: a ball this slow relative to the pocket is caught from any side
+TRANSFER_R = 0.09                                # m: the throwing palm's hold point this near the ball takes it
+                                                 # (before the hand presses on it: its fingers about the ball)
+SLIP_N = 30.0                                    # N: the throwing hand's hold (Dex3-1, an estimate), and the closed
+                                                 # glove's
 HOLD_GAP = 0.005                                 # m: a held ball's surface off the palm
 SOFT, HARD = 0.02, 0.004                         # s: the welds' time constant (solref, critically damped) at a
                                                  # catch, stiffening to the hold's over its settling
@@ -71,6 +82,8 @@ class Hands:
         self.wrist = {(i, s): m.body(f"{R.prefix(i)}{'left' if s == 'glove' else 'right'}_wrist_yaw_link").id
                       for i in self.fielders for s in ("glove", "hand")}
         self.pocket = {i: m.site(f"{R.prefix(i)}pocket").id for i in self.fielders}
+        self.glove = {m.geom(f"{R.prefix(i)}{g}").id: i for i in self.fielders for g in R.GLOVE_GEOMS}
+        self.ball_geom = m.geom("ball").id
         self.ball = m.body("ball").id
         self.reset()
 
@@ -83,6 +96,8 @@ class Hands:
         self.release_at = None                   # (robot, physics step it lets go, its scatter)
         self.scatter_at = None                   # (physics step, scatter) of the last opening's turn of the ball
         self.released = None                     # (robot, physics step, velocity) of the last release
+        self.glove_load: list[float] = []        # the glove's last GLOVE_WINDOW loads (N)
+        self.entered: dict[int, bool] = {}       # robot -> the ball within its CAPTURE_R: entered slow enough?
 
     # ------------------------------------------------------------------ attaching and letting go
     def _weld(self, key, rel_pos: np.ndarray, rel_quat: np.ndarray, solref: float):
@@ -145,15 +160,14 @@ class Hands:
         return self.d.qvel[v:v + 3].copy()
 
     def schedule_release(self, i: int, step: int, error=(0.0, 0.0)):
-        """Robot i lets the ball go at physics step `step` (a plan's `open`: its throwing hand opens, or its stick's
-        head turns the ball out), its direction scattered by `error` (let_go); if it does not hold it then, nothing
-        happens."""
+        """Robot i lets the ball go at physics step `step` (a plan's `open`: its throwing hand opens, or its glove turns
+        the ball out), its direction scattered by `error` (let_go); if it does not hold it then, nothing happens."""
         self.release_at = (i, step, error)
 
     # ------------------------------------------------------------------ each physics step
     def after_step(self, step: int, fallen) -> list[dict]:
-        """After a physics step: a due release, the settling hold hardens, a held ball slips or spills, a free ball
-        is caught. fallen(i) -> bool. Returns the events."""
+        """After a physics step: a due release, the settling hold hardens, a held ball slips, spills or goes to the
+        throwing hand, a free ball is caught. fallen(i) -> bool. Returns the events."""
         events = []
         if self.scatter_at is not None and step >= self.scatter_at[0]:
             if self.holder is None:
@@ -180,26 +194,70 @@ class Hands:
                 events.append({"ev": "drop", **self.let_go(step, "fall")})
             elif self.settle is None and side == "hand" and self.finger_load(i) > SLIP_N:
                 events.append({"ev": "slip", **self.let_go(step, "slip")})
-            elif (self.settle is None and side == "glove" and self.d.site_xpos[self.pocket[i]][2] > GROUNDED_Z and
-                  self.pocket_load(i) > POCKET_N):
+            elif self.settle is None and side == "glove" and self._palm_near(i):
+                self._take(step, (i, "hand"))
+                events.append({"ev": "transfer", "robot": i})
+            elif self.settle is None and side == "glove" and self._glove_spills():
                 events.append({"ev": "spill", **self.let_go(step, "spill")})
             return events
-        c = self.d.xpos[self.ball]
+        c, v = self.d.xpos[self.ball], self.ball_vel()
         best = None
         for i in self.fielders:
-            if self.excluded.get(i, -1) > step or fallen(i):
-                continue
             dist = float(np.linalg.norm(self.d.site_xpos[self.pocket[i]] - c))
-            if dist <= R.GLOVE["pocket_r"] and (best is None or dist < best[0]):
+            if dist > CAPTURE_R:
+                self.entered.pop(i, None)
+            elif i not in self.entered:
+                self.entered[i] = self._relative_speed(i, v) <= CATCH_MPS
+            if self.excluded.get(i, -1) > step or fallen(i) or self.entered.get(i) is False:
+                continue
+            if (dist <= CAPTURE_R and self._into(i, v) or self._trapped(i, v)) and (best is None or dist < best[0]):
                 best = (dist, i)
         if best is not None:
             i = best[1]
-            pos, q = self._relative((i, "glove"))
-            speed = float(np.linalg.norm(self.ball_vel()))
-            self._weld((i, "glove"), pos, q, SOFT)
-            self.settle = (step + round(SETTLE_S / self.h), pos, SETTLE_S)
-            events.append({"ev": "catch", "robot": i, "speed": round(speed, 3)})
+            self._take(step, (i, "glove"))
+            events.append({"ev": "catch", "robot": i, "speed": round(float(np.linalg.norm(v)), 3)})
         return events
+
+    def _glove_spills(self) -> bool:
+        """The glove's load this step into its window: is the window's mean above SLIP_N?"""
+        self.glove_load = [*self.glove_load[-(GLOVE_WINDOW - 1):], float(np.linalg.norm(self._held_force()))]
+        return len(self.glove_load) == GLOVE_WINDOW and sum(self.glove_load) / GLOVE_WINDOW > SLIP_N
+
+    def _take(self, step: int, key):
+        """`key` holds the ball from where it is: welded softly, drawn to its hold point over SETTLE_S."""
+        self.glove_load, self.entered = [], {}
+        pos, q = self._relative(key)
+        self._weld(key, pos, q, SOFT)
+        self.settle = (step + round(SETTLE_S / self.h), pos, SETTLE_S)
+
+    def _rel(self, i: int, v: np.ndarray) -> np.ndarray:
+        """A ball's velocity v relative to robot i's pocket."""
+        vel = np.zeros(6)
+        mujoco.mj_objectVelocity(self.m, self.d, mujoco.mjtObj.mjOBJ_SITE, self.pocket[i], vel, 0)
+        return v - vel[3:]
+
+    def _relative_speed(self, i: int, v: np.ndarray) -> float:
+        return float(np.linalg.norm(self._rel(i, v)))
+
+    def _into(self, i: int, v: np.ndarray) -> bool:
+        """Does a ball moving at v enter robot i's pocket (relative to it: into its opening, or nearly still, and at
+        most CATCH_MPS)?"""
+        rel = self._rel(i, v)
+        speed = float(np.linalg.norm(rel))
+        n = self.d.site_xmat[self.pocket[i]].reshape(3, 3)[:, 2]
+        return speed <= CATCH_MPS and (speed < STILL_MPS or float(rel @ n) < 0.0)
+
+    def _trapped(self, i: int, v: np.ndarray) -> bool:
+        """Is the ball touching robot i's glove at most STILL_MPS relative to its pocket (a ball at rest trapped)?"""
+        g = self.d.contact.geom[:self.d.ncon]
+        touch = [a if b == self.ball_geom else b for a, b in g if self.ball_geom in (a, b)]
+        return any(self.glove.get(int(x)) == i for x in touch) and self._relative_speed(i, v) < STILL_MPS
+
+    def _palm_near(self, i: int) -> bool:
+        """Is robot i's throwing palm's hold point within TRANSFER_R of the ball?"""
+        b = self.wrist[(i, "hand")]
+        at = self.d.xpos[b] + self.d.xmat[b].reshape(3, 3) @ hold_point("hand")
+        return float(np.linalg.norm(at - self.d.xpos[self.ball])) <= TRANSFER_R
 
     def _held_force(self) -> np.ndarray:
         """The force on the held ball now (N): its mass times its acceleration less gravity's."""
@@ -213,16 +271,7 @@ class Hands:
         n = self.d.xmat[self.wrist[(i, "hand")]].reshape(3, 3)[:, 1] * R.PALM_N["right"]   # out of the palm
         return float(np.linalg.norm(f - max(0.0, float(f @ n)) * n))
 
-    def pocket_load(self, i: int) -> float:
-        """What the pocket cannot bear now (N): the force on the held ball's part outside POCKET_CONE of the net's
-        normal (the head's +z, the left wrist link's), its distance to that cone."""
-        f = self._held_force()
-        size = float(np.linalg.norm(f))
-        n = self.d.xmat[self.wrist[(i, "glove")]].reshape(3, 3)[:, 2]
-        off = math.acos(np.clip(float(f @ n) / max(size, 1e-9), -1.0, 1.0)) - math.radians(POCKET_CONE)
-        return 0.0 if off <= 0 else size if off >= math.pi / 2 else size * math.sin(off)
-
     def memory(self) -> list:
         """The holds' state for a state hash."""
         return [self.holder, None if self.settle is None else self.settle[0], sorted(self.excluded.items()),
-                self.release_at, self.scatter_at]
+                self.release_at, self.scatter_at, [round(x, 4) for x in self.glove_load], sorted(self.entered.items())]

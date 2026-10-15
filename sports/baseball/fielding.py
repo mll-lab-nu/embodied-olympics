@@ -20,34 +20,46 @@ import field as F
 import robots as R
 
 DT = 0.01
-CROUCH_S, STAND_S = 1.5, 1.5                               # s (1.0 s keeps its feet too; 0.8 s falls)
+CROUCH_S, STAND_S = 1.0, 1.0                               # s: down and up (0.8 s falls; at 1.5 s each the
+                                                           # throw to first came too late)
 KNEE, ANKLE, LEAN = 2.4, -0.87, 0.4
 LEG = [-(KNEE + ANKLE) - LEAN, 0.0, 0.0, KNEE, ANKLE, 0.0]
 CROUCH_LEGS = LEG + LEG
-CROUCH_UPPER = (0.0, 0.0, 0.52) + (-0.6, 0.6, 0.0, 0.0, 0.0, 1.1, 0.0) + (0.2, -0.4, 0.0, 1.2, 0.0, 0.0, 0.0)
-# the waist pitched forward, the glove arm reaching down in front with the wrist bent (its pocket ~0.11 m above the
-# ground), the throwing arm tucked out (its hand clear of the knee): every self-collision pair apart (measured)
+CROUCH_UPPER = (0.0, 0.0, 0.52) + (-0.7633, 0.3769, 1.1902, 1.0116, -0.7867, 0.7352, -0.0633) + \
+    (0.2, -0.4, 0.0, 1.2, 0.0, 0.0, 0.0)
+# the waist pitched forward, the glove down on the ground as on a ground ball (its pocket SCOOP_Z up, robots.SCOOP_REACH
+# forward and left of the pelvis less SCOOP_BEHIND, the fingers down: Reacher.facing; the IK on the crouch), the
+# throwing arm tucked out (its hand clear of the knee): every self-collision pair apart (measured)
 KP = [1000.0] * 12 + [500.0] * 3 + [400.0] * 14             # the arbiter's caps: legs, waist, arms
 KD = [20.0] * 12 + [15.0] * 3 + [10.0] * 14
 REACH_S, SCOOP_S = 0.3, 0.65                               # s: the pocket to a point in the air; down to the ground
-SCOOP_Z = 0.05                                             # m: the pocket's height scooping a ball on the ground
+SCOOP_Z = 0.075                                            # m: the pocket's height scooping a ball on the ground
+SCOOP_BEHIND = 0.03                                        # m: and its point this far behind the ball (towards the
+                                                           # robot: the glove comes down clear of it)
+LOW_Z, SCOOP_TILT = 0.3, math.radians(20.0)                # m: a reach this low scoops: the glove's fingers down on
+                                                           # the ground, tilted forwards this much, its opening
+                                                           # forwards (an infielder's glove on a ground ball)
 RESOLVE = 10                                               # control steps between a reach's IK solves
 ARM, WRIST_ROLL = [12, 14, *range(15, 22)], 19                 # the reach's joints: waist yaw, pitch, the left arm
+ARM_CROUCHED = list(range(15, 22))                         # crouched: the left arm only (the waist kept: balance)
 SEED_MISS = 0.05                                           # m: a reach's IK this far off tries the ready pose's seed
-SETTLE_S = 0.5                                             # s: standing still before a stick with the ball lifts
-LIFT_Z, WAYPOINT, ROLL_STEP = 0.7, 5, 0.15                 # m: a pocket with the ball lifted to this first;
-                                                           # control steps between its way's IK solutions; rad: the
-                                                           # wrist's roll from one to the next at most
 HOLD_S = 0.2                                               # s: a reach's arms to rest once its pocket caught the ball
+OPEN_UP = math.radians(45.0)                               # rad: a reach's glove open forwards, tilted up this much
 RETARGET = 0.15                                            # m: a reach's new point this near its old keeps its time
-POCKET_STAND = (0.1, 1.6)                                  # m: the pocket's heights a standing reach covers in the air
-REACH = 0.85                                               # m: the pocket in the air from the pelvis, standing
-SLING_AT = (-0.5, 0.5)                                     # m: a sling's release point (forward, left of the pelvis)
-SLING_AZ = ((5.0, 55.9), (6.0, 50.6), (7.0, 43.7), (8.0, 36.8), (9.0, 29.8), (10.0, 23.3))
-# (m/s, deg): the sling's heading from the facing by its speed (the middle of the calibration's releases 5-35 deg up:
-# slings.json; the faster, the later in the swing)
-THROW_PREP_S = 1.6                                         # s: holding the ball to the sling's release (stand still,
-                                                           # the lead to the load, the swing: throwing.py)
+KEEP_S = 2.0                                               # s: a reach there keeps its point this long (closed loop)
+ROLL_STEP = 0.3                                            # rad: a reach's wrist roll from one solve to the next at
+                                                           # most (the glove's facing turns on, it does not flip)
+POCKET_STAND = (0.45, 1.4)                                 # m: the pocket's heights a standing reach covers in the air
+REACH = 0.65                                               # m: the pocket in the air from the pelvis, standing (both
+                                                           # measured: Reach on the ready pose, within 2 cm)
+RELEASE_AT = (0.21, -0.20, 0.67)                           # m: a fielder's throw's release point (forward, left of
+                                                           # the pelvis, up: the median of throws_fielder.json's
+                                                           # releases at 8-10.5 m/s, 0-30 deg up)
+THROW_AZ = ((5.0, 64.3), (6.0, 59.6), (7.0, 55.2), (8.0, 48.5), (9.0, 33.7), (10.0, 33.6))
+# (m/s, deg): a fielder's throw's heading from its facing by its speed (the median of throws_fielder.json's releases
+# 5-35 deg up: the slower, the earlier in the swing, the more to the left)
+THROW_PREP_S = 2.06                                        # s: a fielder's throw's command to its release (the set
+                                                           # position, standing still, the lead, the swing: the same)
 WALK, TURN_S = 0.7, 0.5                                    # m/s, s: planning's walking speed and turn
 ROLL_DECEL, BOUNCE = 0.5, (0.4, 0.85)                      # m/s^2; normal restitution, tangential speed kept: the
                                                            # ball's bounces and roll as the world gives them (fitted:
@@ -59,9 +71,9 @@ def geometry() -> dict:
     return {"base": F.BASE, "bag": F.BAG, "plate_mid": F.PLATE_FRONT / 2, "pitch": F.PITCH, "zone_x": F.ZONE_X,
             "zone": [F.ZONE_LO, F.ZONE_HI], "fence": F.FENCE, "radius": BL.RADIUS, "drag": BL.K_DRAG / BL.MASS,
             "roll_decel": ROLL_DECEL, "grass": BL.GRASS_K, "bounce": list(BOUNCE), "pocket_stand": list(POCKET_STAND),
-            "reach": REACH, "scoop_reach": list(R.SCOOP_REACH), "scoop_s": SCOOP_S, "walk": WALK, "turn_s": TURN_S,
-            "throw_prep_s": THROW_PREP_S, "sling_at": list(SLING_AT),
-            "sling_az": [list(x) for x in SLING_AZ]}
+            "reach": REACH, "scoop_reach": list(R.SCOOP_REACH), "scoop_s": CROUCH_S + SCOOP_S, "walk": WALK,
+            "turn_s": TURN_S, "throw_prep_s": THROW_PREP_S, "release_at": list(RELEASE_AT),
+            "throw_az": [list(x) for x in THROW_AZ]}
 
 
 def minjerk(s):
@@ -124,16 +136,22 @@ class Reach:
         finally:
             os.unlink(f.name)
 
-    def pose(self, pocket, base_pos, base_quat, q29, face=(0.0, 0.0, 1.0), roll_step=None) -> tuple[np.ndarray,
-                                                                                                       float]:
+    def pose(self, pocket, base_pos, base_quat, q29, face=(0.0, 0.0, 1.0), roll_step=None, joints=ARM,
+             axes=None) -> tuple[np.ndarray, float]:
         """The 17 upper joints putting the pocket at `pocket` (world) for a robot whose pelvis is at base_pos,
-        base_quat with joints q29, its net facing `face` (default up) as far as the wrist's roll turns it (the pocket
-        on the shaft's axis barely moves: a ball in it stays in, hands.POCKET_CONE); solved from q29, or from the ready
-        pose if that misses by more than SEED_MISS (the arm low, the IK stuck); the roll within roll_step of q29's if
-        given (a way of poses: no jump); and the miss (m)."""
+        base_quat with joints q29, its opening facing `face` (default up) as far as the wrist's roll turns it (then
+        the pocket put back on its point); solved from q29, or from the ready pose if that misses by more than
+        SEED_MISS (the arm low, the IK stuck); the roll within roll_step of q29's if given (no jump); over `joints`;
+        and the miss (m). With `axes` (the pocket site's x, y, z as the columns of a 3 x 3) the glove's whole
+        orientation instead of its facing."""
+        if axes is not None:
+            q, err = self.K.solve([{"site": "pocket", "pos": pocket, "R": np.asarray(axes, float), "rot_w": 0.5}],
+                                  base_pos, base_quat, np.asarray(q29, float), joints=np.asarray(joints), iters=80,
+                                  max_step=0.15)
+            return q[12:29], float(err[0])
         best = None
         for seed in (np.asarray(q29, float), np.r_[np.asarray(q29, float)[:12], R.READY[R.PITCHER]]):
-            q, err = self._solve(pocket, base_pos, base_quat, seed, ARM)
+            q, err = self._solve(pocket, base_pos, base_quat, seed, joints)
             if best is None or err < best[1]:
                 best = (q, err)
             if err <= SEED_MISS:
@@ -149,7 +167,7 @@ class Reach:
             self.K.set_state(base_pos, base_quat, q)
             facing.append(float(self.K.site_pose("pocket")[1][:, 2] @ face))
         q[WRIST_ROLL] = rolls[int(np.argmax(facing))]
-        q, err = self._solve(pocket, base_pos, base_quat, q, [j for j in ARM if j != WRIST_ROLL])
+        q, err = self._solve(pocket, base_pos, base_quat, q, [j for j in joints if j != WRIST_ROLL])
         return q[12:29], err
 
     def _solve(self, pocket, base_pos, base_quat, q, joints) -> tuple[np.ndarray, float]:
@@ -158,62 +176,28 @@ class Reach:
         return q, float(err[0])
 
 
-def carry_rows(reacher, team, data, i: int, q0, ready, seconds: float) -> np.ndarray:
-    """Upper-body rows bringing a stick with the ball in its pocket back to the ready pose: SETTLE_S still (the body
-    stops: its walk bounces the ball out of a pocket off the ground), then the pocket on
-    minimum-jerk straight lines, first up to LIFT_Z above where it is, then to the ready pose's pocket, each over
-    `seconds`; at every WAYPOINT control steps the IK (Reach.pose) turns the net towards the force the ball needs
-    there (its planned acceleration less gravity: a feed-forward cradle, POCKET_CONE), the rows between interpolated;
-    then the last of the way to the ready pose."""
-    if reacher.ik is None:
-        reacher.ik = Reach()
-    ik, K = reacher.ik, reacher.ik.K
-    arb = team.arbs[i]
-    base = data.qpos[team.rigs[i].fqadr:team.rigs[i].fqadr + 7]
-    q = data.qpos[arb.qadr].copy()
-    ends = []
-    for upper in (q0, ready):
-        q[12:29] = upper
-        K.set_state(base[:3], base[3:], q)
-        ends.append(K.site_pose("pocket")[0].copy())
-    p0, p2 = ends
-    p1 = np.array([p0[0], p0[1], max(LIFT_Z, p0[2])])
-    q[12:29] = q0
-    n, way = round(seconds / DT), [np.asarray(q0, float)]
-    for a, b in ((p0, p1), (p1, p2)):
-        for j in range(WAYPOINT, n + 1, WAYPOINT):
-            s = j / n
-            acc = (b - a) * (60 * s - 180 * s ** 2 + 120 * s ** 3) / seconds ** 2
-            up, _ = ik.pose(a + (b - a) * minjerk(s), base[:3], base[3:], q, face=acc + (0.0, 0.0, 9.81),
-                            roll_step=ROLL_STEP)
-            q[12:29] = up
-            way.append(up)
-    t = np.arange(len(way)) * WAYPOINT
-    rows = np.array([np.interp(np.arange(t[-1] + 1), t, np.asarray(way)[:, c]) for c in range(17)]).T
-    wait = np.repeat(rows[:1], round(SETTLE_S / DT), axis=0)       # the body stops first, the ball held where it is
-    return np.vstack([wait, rows, ease(rows[-1], np.asarray(ready, float), REACH_S)[1:]])
-
-
 class Reacher:
-    """The platform's reach (the low level's `reach`; the glove and scoop acts): the stick's pocket to a point over
+    """The platform's reach (the low level's `reach`; the glove and scoop acts): the glove's pocket to a point over
     some seconds, the IK (Reach) solved again every RESOLVE control steps for the pelvis as it is (the walking policy
     shifts it as the arm reaches out), each solution a plan of the waist and the arms from their targets (gravity fed
     forward; the legs left to the walking policy or the crouch): a quintic on to it from the targets' velocity (a new
     point while a reach is under way, as tracking a ball, carries its motion on, and keeps its time if within
-    RETARGET). Then its last plan holds the arms (the body may sway the pocket off: a holder of a point sends it
-    again). Any other command of the robot's upper body ends it."""
+    RETARGET). There it keeps the point for KEEP_S (solved again every RESOLVE steps: the walking policy sways the
+    pelvis), then its last plan holds the arms. A catch or any other command of the robot's upper body ends it."""
 
     def __init__(self):
         self.ik = None
         self.jobs: dict = {}         # robot -> {target, end: the step it is there, due: the next solve's step,
                                      # rows, k0: the last plan's rows and its first step}
 
-    def start(self, i: int, target, seconds: float, k: int):
+    def start(self, i: int, target, seconds: float, k: int, face=None):
+        """Robot i's pocket to `target` in `seconds` from control step k (the first solve then), its opening facing
+        `face` (default: facing)."""
         old, end = self.jobs.get(i), k + max(1, round(seconds / DT))
         if old is not None and old["end"] > k and math.dist(old["target"], target) <= RETARGET:
             end = min(end, max(old["end"], k + RESOLVE))
         self.jobs[i] = {**(old or {"rows": None, "k0": k}), "target": tuple(float(x) for x in target), "end": end,
-                        "due": k}
+                        "due": k, "face": None if face is None else tuple(float(x) for x in face)}
 
     def stop(self, i: int):
         self.jobs.pop(i, None)
@@ -238,14 +222,19 @@ class Reacher:
         for i, job in list(self.jobs.items()):
             if k < job["due"]:
                 continue
-            if k > job["end"]:                       # there: its last plan holds the pose
+            if k > job["end"] + round(KEEP_S / DT):  # kept long enough: its last plan holds the pose
                 del self.jobs[i]
                 continue
             if self.ik is None:
                 self.ik = Reach()
             r, arb = team.rigs[i], team.arbs[i]
             base = data.qpos[r.fqadr:r.fqadr + 7]
-            q, _ = self.ik.pose(job["target"], base[:3], base[3:], data.qpos[arb.qadr])
+            now = np.r_[data.qpos[arb.qadr[:12]], arb.target()[12:29]]   # the legs as they are, the rest as aimed
+            facing = self.facing(team.heading(i), job["target"][2])
+            if job.get("face") is not None and "face" in facing:   # asked: the opening towards it (in the air)
+                facing = {"face": job["face"]}
+            q, _ = self.ik.pose(job["target"], base[:3], base[3:], now, roll_step=ROLL_STEP,
+                                joints=ARM_CROUCHED if crouched(base[2]) else ARM, **facing)
             n, rows, row = max(RESOLVE, job["end"] - k), job["rows"], k - job["k0"]
             v0 = 0.0 if rows is None or not 2 <= row <= len(rows) else (rows[row - 1] - rows[row - 2]) / DT
             Q = np.clip(quintic(arb.target()[12:29], v0, q, 0.0, n * DT, np.arange(1, n + 1) * DT), arb.lo[12:29],
@@ -254,7 +243,19 @@ class Reacher:
                              "tau": team.gravity[i](Q).tolist(), "kp": KP[12:], "kd": KD[12:]})
             job.update(rows=Q, k0=k, due=k + RESOLVE)
 
+    @staticmethod
+    def facing(yaw: float, z: float) -> dict:
+        """The glove's facing for a reach to height z by a robot facing yaw: low, scooping (the fingers down,
+        SCOOP_TILT forwards, the opening forwards); else open forwards, OPEN_UP up."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        if z >= LOW_Z:
+            return {"face": (c * math.cos(OPEN_UP), s * math.cos(OPEN_UP), math.sin(OPEN_UP))}
+        a = SCOOP_TILT
+        x = np.array([c * math.sin(a), s * math.sin(a), -math.cos(a)])
+        z_ = np.array([c * math.cos(a), s * math.cos(a), math.sin(a)])
+        return {"axes": np.c_[x, np.cross(z_, x), z_]}
+
     def memory(self) -> list:
-        return sorted((i, [job["target"], job["end"], job["due"], job["k0"],
+        return sorted((i, [job["target"], job.get("face"), job["end"], job["due"], job["k0"],
                            None if job["rows"] is None else np.round(job["rows"][-1], 6).tolist()])
                       for i, job in self.jobs.items())

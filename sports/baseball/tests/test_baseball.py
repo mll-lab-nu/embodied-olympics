@@ -15,6 +15,7 @@ DUEL = MatchConfig(sport="baseball", format="duel", seats=("A", "B"), seed=1, fi
 import b9  # noqa: E402  (the sport's directory is on the path once the plugin is loaded)
 import field as F  # noqa: E402
 import fielding  # noqa: E402
+import hands  # noqa: E402
 import innings as I  # noqa: E402
 import referee  # noqa: E402
 import robots as R  # noqa: E402
@@ -81,6 +82,45 @@ def test_level_game_tiebreaks():
     assert m.inn.lot in ("A", "B")
 
 
+def _pitch_into_the_batter(swung: bool) -> tuple[dict, int]:
+    """A pitch flying into the batter's hip (8 m/s, below its hands and bat): the plate appearance's log entry and the
+    control steps from the release to the call."""
+    m = SPORT.build(DUEL)
+    for _ in range(5):
+        m.step()
+    m.play.released, m.stage, m.play.swung = m.k, "pitch", swung
+    x, y = m.W.team.pos(R.BATTER)
+    m.W.put_ball((x + 1.2, y, 0.7), (-8.0, 0.0, 0.0))
+    k0 = m.k
+    while not m.log and m.k < k0 + 300:
+        m.step()
+    return m.log[-1], m.log[-1]["k"] - k0
+
+
+def test_pitch_touching_the_batter_is_dead():
+    """D12, 5.05(b)(2), 5.09(a)(2): a pitch touching the batter's body is dead at once: unswung a hit by pitch,
+    swung at a strike; never a batted ball."""
+    for swung, call in ((False, "hbp"), (True, "strike")):
+        e, steps = _pitch_into_the_batter(swung)
+        assert (e["call"], e["reached"]) == (call, None) and steps <= 25, (swung, e, steps)
+
+
+def test_batted_ball_touching_the_batter():
+    """D12, 5.09(b)(7): a batted ball touching the batter is foul in its box; out of it, before a fielder touched the
+    ball, the batter-runner is out in fair territory and the ball foul in foul territory."""
+    for where, want in ((None, ("call", "foul")), ((3.0, -1.0), ("play", 0)), ((1.0, -2.5), ("call", "foul"))):
+        m = SPORT.build(DUEL)
+        w = m.W
+        if where is not None:
+            w.team.place(R.BATTER, where[0], where[1], 0.0)
+        x, y = w.team.pos(R.BATTER)
+        w.put_ball((x, y, 0.3))
+        play = referee.Play(m.k, m.dt)
+        play.state = referee.BATTED
+        play.step(m.k, w, [{"ev": "touch", "what": R.BATTER}])
+        assert play.decision == want, (where, play.decision)
+
+
 def test_bad_actions_are_refused():
     m = SPORT.build(DUEL)
     low = SPORT.action_layer("low")
@@ -123,43 +163,102 @@ def test_scatter_trades_speed_for_control():
     assert rates[max(rates)] < rates[min(rates)], rates
 
 
-def test_pocket_holds_a_still_ball_and_spills_a_yanked_one():
-    """D7: the stick's pocket keeps the ball while its fielder stands, and lets it out when the head is yanked down
-    faster than its net holds (hands.POCKET_CONE, POCKET_N)."""
+def test_glove_catches_into_its_opening_and_hands_over():
+    """D7: a ball at the glove's pocket moving into its opening is caught, one coming from behind it or faster than
+    hands.CATCH_MPS is not; the closed glove keeps the ball while its fielder stands, and the throwing hand takes it
+    at the set position (robots.SET, hands.TRANSFER_R)."""
     w = World(2)
     w.place(R.BATTER, -8.0, 8.0, 0.0)
-    w.place(R.PITCHER, 0.0, 0.0, 0.0)
+    w.place(R.PITCHER, 0.0, 0.0, 0.0, upper=R.READY[R.PITCHER])
     w.settle()
+    site = w.model.site(R.prefix(R.PITCHER) + "pocket").id
+    for speed, sign, caught in ((8.0, 1, True), (8.0, -1, False), (hands.CATCH_MPS + 5.0, 1, False)):
+        p, n = w.data.site_xpos[site].copy(), w.data.site_xmat[site].reshape(3, 3)[:, 2].copy()
+        w.hands.reset()
+        w.put_ball(p + 0.05 * sign * n, -sign * speed * n)
+        w.step()
+        assert (w.hands.holder == (R.PITCHER, "glove")) == caught, (speed, sign)
+    w.hands.reset()
     w.hands.give(R.PITCHER, "glove")
     events = [e["ev"] for _ in range(100) for e in w.step()]
     assert w.hands.holder == (R.PITCHER, "glove") and "spill" not in events
-    w.reacher.start(R.PITCHER, (0.6, -0.3, 0.6), 0.2, w.team.k)
-    assert "spill" in [e["ev"] for _ in range(60) for e in w.step()]
+    team = w.team
+    up = fielding.ease(team.arbs[R.PITCHER].target()[12:29], np.asarray(R.SET, float), 0.4)
+    team.command(R.PITCHER, team.lower(R.PITCHER, {"goal": None, "face": None, "wait": False, "rows": up}))
+    assert "transfer" in [e["ev"] for _ in range(80) for e in w.step()]
+    assert w.hands.holder == (R.PITCHER, "hand")
 
 
-def test_slings_reach_first_base():
-    """A fielder at each default station (and the pitcher on the mound) too far to run the ball to first base,
-    turned so that its sling heads there (tactics.sling_heading), has a calibrated sling to the coverer's pocket held
-    out on the bag (scripted.Team.throw_for)."""
+def test_stood_up_robot_walks_on():
+    """A fallen robot is stood up GETUP_S later in the walking policy's stance and walks on (World._falls): sent 2 m
+    away at once, it gets there without falling again."""
+    import world
+    m = b9._fielding_match(7)
+    w, i = m.W, R.PITCHER
+    w.fell[i] = w.step_n - int(world.GETUP_S / world.S.H) - 1          # down long enough: stood up next step
+    m.step()
+    x, y = w.team.pos(i)
+    b9._act(m, {"type": "move", "entity": "pitcher", "x": float(x) + 2.0, "y": float(y), "face": 0.0, "speed": 0.8})
+    assert not [e for _ in range(500) for e in m.step() if e["ev"] == "fall" and e["robot"] == i]
+    assert math.dist((x, y), w.team.pos(i)) > 1.8
+
+
+def test_pitcher_stays_up_after_its_pitch():
+    """The pitcher's held legs go back to the walking policy just after the release (throwing.LEGS_BACK), which takes
+    the throw's recoil: the pitches that tipped it over with its legs held to the motion's end leave it standing."""
+    base = b9.setup()
+    tipped = ((7.0, (-F.ZONE_HALF, F.ZONE_LO)), (7.75, (F.ZONE_HALF, F.ZONE_HI)), (10.0, (-F.ZONE_HALF, F.ZONE_LO)))
+    for speed, spot in tipped:
+        w = base.copy()
+        b9.pitch(w, speed, spot, steps=150)
+        assert not [e for _ in range(400) for e in w.step() if e["ev"] == "fall" and e["robot"] == R.PITCHER], speed
+
+
+def test_tag_with_the_ball_in_the_glove():
+    """A tag (referee.TAG_M) by the glove holding the ball: none with the batter-runner apart, one with it at the
+    glove."""
+    import mujoco
+    w = World(2)
+    w.place(R.BATTER, -8.0, 8.0, 0.0)
+    w.place(R.PITCHER, 0.0, 0.0, 0.0, upper=R.READY[R.PITCHER])
+    w.settle()
+    w.hands.give(R.PITCHER, "glove")
+    play = referee.Play(0, 0.01)
+    assert not play._tag(w, R.PITCHER)
+    x, y, _ = w.data.site_xpos[w.model.site(R.prefix(R.PITCHER) + "pocket").id]
+    w.place(R.BATTER, float(x), float(y), 0.0)
+    mujoco.mj_forward(w.model, w.data)
+    assert play._tag(w, R.PITCHER)
+
+
+THROW_REACH = 8.0                       # m: a fielder's direct throw (stations farther from first base run the ball in)
+
+
+def test_throws_reach_first_base():
+    """A fielder at each default station (and the pitcher on the mound) too far to run the ball to first base and
+    within a throw's reach (THROW_REACH: the fielder's table's fastest releases rise at most about 28 deg), turned for
+    it (tactics.throw_heading), has a calibrated throw to the coverer's glove held out on the bag (scripted.Team.
+    throw_for); one farther runs the ball in."""
     team = scripted.Team(SPORT.build(DUEL), "A", 2)
     bag, _ = tactics.first_base_spots(team.geo)
-    for frm in [p for p in [*F.default_stations(), (F.PITCH, 0.0)] if math.dist(p, bag) >= scripted.RUN_BAG]:
+    for frm in [p for p in [*F.default_stations(), (F.PITCH, 0.0)] if scripted.RUN_BAG <= math.dist(p, bag) <=
+                THROW_REACH]:
         d = math.dist(bag, frm)
         to = tuple(b - scripted.CATCH_OUT * (b - f) / d for b, f in zip(bag, frm))
-        speed = team.sling_speed(frm, to)
-        assert team.throw_for(frm, to, tactics.sling_heading(team.geo, frm, to, speed), speed), frm
+        speed = team.throw_speed(frm, to)
+        assert team.throw_for(frm, to, tactics.throw_heading(team.geo, frm, to, speed), speed), frm
 
 
-def test_sling_geometry_matches_its_calibration():
-    """The sling's release point and headings the planning uses (fielding.SLING_AT, SLING_AZ: /spec geometry) are the
-    calibration's (slings.json: its safe releases 5-35 deg up), within 0.1 m and 2 deg."""
-    T = throwing.TABLES["glove"]
-    S = np.vstack([np.asarray(c["samples"], float).reshape(-1, 8)[throwing.safe(c, "glove")] for c in T["cells"]])
+def test_throw_geometry_matches_its_calibration():
+    """The release point and headings the planning uses (fielding.RELEASE_AT, THROW_AZ: /spec geometry) are a fielder's
+    calibrated throws' (throws_fielder.json: their safe releases 5-35 deg up), within 0.1 m and 2 deg."""
+    T = throwing.TABLES["fielder"]
+    S = np.vstack([np.asarray(c["samples"], float).reshape(-1, 11)[throwing.safe(c, "fielder")] for c in T["cells"]])
     S = S[(S[:, 2] >= 5) & (S[:, 2] <= 35)]
-    band = S[(S[:, 1] >= 7) & (S[:, 1] <= 11)]
-    assert np.abs(np.median(band[:, 4:6], axis=0) - fielding.SLING_AT).max() <= 0.1
-    for v, az in fielding.SLING_AZ:
-        assert abs(np.median(S[np.abs(S[:, 1] - v - 0.5) <= 0.5, 3]) - az) <= 2.0, v
+    band = S[(S[:, 1] >= 8) & (S[:, 1] <= 10.5)]
+    assert np.abs(np.median(band[:, 4:7], axis=0) - fielding.RELEASE_AT).max() <= 0.1
+    for v, az in fielding.THROW_AZ:
+        assert abs(np.median(S[np.abs(S[:, 1] - v) <= 0.25, 3]) - az) <= 2.0, v
 
 
 def test_stations_clear_of_bases_and_paths():

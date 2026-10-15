@@ -3,9 +3,10 @@ state; a camera-only player its own estimates). Its geometry and the ball's flig
 nothing here imports the simulator.
 
 geo: {"base": m, "pitch": m, "zone": [lo, hi], "zone_x": m, "fence": m, "walk": m/s, "pocket_stand": [lo, hi] (the
-      stick's pocket in the air, m), "reach": m (the pocket from the pelvis), "scoop_reach": [forward, left] (the
-      middle of the ground the pocket reaches), "scoop_s": s (down to it), "throw_prep_s": s, "sling_at": [forward,
-      left] (a sling's release point), "sling_az": [[m/s, deg], ...] (its heading from the facing by its speed),
+      glove's pocket in the air standing, m), "reach": m (the pocket from the pelvis), "scoop_reach": [forward, left]
+      (crouched, a ball on the ground the glove takes), "scoop_s": s (from standing: the crouch and the glove down),
+      "throw_prep_s": s (a throw's command to its release), "release_at": [forward, left, up] (its release point),
+      "throw_az": [[m/s, deg], ...] (its heading from the facing by its speed),
       "roll_decel": m/s^2, "grass": 1/s (its drag per m/s), "drag": 1/m (0.5 rho Cd A / mass), "bounce": [e_normal,
       keep_tangential]}
 """
@@ -119,10 +120,10 @@ def spot_for(geo, fielder_xy, ball, low: bool, face: float | None = None) -> tup
     return ball[0] - (fwd * c - left * s), ball[1] - (fwd * s + left * c), face
 
 
-def sling_heading(geo, frm, to, speed: float) -> float:
-    """The heading a fielder at frm faces to sling the ball to `to` at `speed`: its release point (sling_at: forward,
-    left of the pelvis) heading there at sling_az (by the speed) from its facing (fixed-point on the facing)."""
-    (fx, fy), (v, a) = geo["sling_at"], np.asarray(geo["sling_az"], float).T
+def throw_heading(geo, frm, to, speed: float) -> float:
+    """The heading a fielder at frm faces to throw the ball to `to` at `speed`: its release point (release_at: forward,
+    left of the pelvis) heading there at throw_az (by the speed) from its facing (fixed-point on the facing)."""
+    (fx, fy), (v, a) = geo["release_at"][:2], np.asarray(geo["throw_az"], float).T
     az = math.radians(float(np.interp(speed, v, a)))
     h = math.atan2(to[1] - frm[1], to[0] - frm[0]) - az
     for _ in range(5):

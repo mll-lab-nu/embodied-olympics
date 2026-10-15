@@ -9,9 +9,10 @@
                        with two strikes; after a contact the batter runs through first base
              fielding  the pitcher pitches at the zone's middle (away), the elevation and heading solved from where its
                        pitches were seen to leave the hand and corrected by where they were seen to cross; after a hit
-                       the robot nearest the ball chases it and scoops it once it rolls slowly, the fielder nearest
-                       first covers the bag, and the holder runs the ball there when it is close, else throws it to the
-                       coverer, whose pocket waits on the throw's path
+                       the robot nearest the ball goes where the ball (rolling slowly) lies by its glove side
+                       (/spec geometry scoop_reach), facing it, and scoops it crouching, the fielder nearest first
+                       covers the bag, and the holder (stood up) runs the ball there when it is close, else turns to
+                       the coverer and throws it, the coverer's glove waiting on the throw's path
   Random     random moves, swings and pitches (a check policy).
 No simulator import: this file runs in the player's container (numpy + Pillow only).
 """
@@ -44,11 +45,18 @@ PITCH_SPEEDS = (7.5, 8.5)               # m/s
 PITCH_AIM = (-0.05, 0.53)               # (y, z) at the zone's plane: its middle, a little away from the batter
 RELEASE0 = np.array([-0.2, 0.25, 0.7])  # the release from the pitcher's pelvis before any pitch was seen
 GAIN = 0.5                              # of a pitch's seen miss corrected in the next aim
+SEEN_MIN = 6                            # points: a pitch seen at fewer teaches nothing (a flight glimpsed at 4 fitted a
+                                        # crossing metres off, and its correction sent every later pitch high)
 SLOW = 1.0                              # m/s: a ball rolling slower is scooped
-REACH = 0.9                             # m from the pelvis: the scoop is sent
+SPOT_TOL = 0.12                         # m: the chaser this near its spot scoops
+SCOOP_AT = (0.40, 0.30)                 # m: crouched, the ball the glove takes (forward, left of the pelvis: the scoop
+                                        # skill's contract)
+RELEASE_AT = (0.21, -0.20, 0.67)        # m: a throw's release (forward, left of the pelvis, up: the throw's contract)
+THROW_S = 2.06                          # s from a fielder's throw's command to its release (the set, the throw)
+THROW_AZ = 33.7                         # deg: a 9 m/s throw's heading left of the facing (the throw's contract)
 RUN_BAG = 2.5                           # m: a holder this near first runs the ball there
-THROW_SPEED, THROW_Z, CATCH_Z = 9.0, 1.7, 1.2   # m/s; the sling's release height; the pocket's height on a throw
-SLING_S = 1.0                           # s from a throw's command to its release (the skill: about 1 s)
+THROW_SPEED, CATCH_Z = 9.0, 1.0         # m/s; the coverer's glove's height on a throw
+THROW_FACE = 0.25                       # rad: the holder faces the coverer within this before it throws
 COVER = FIRST + 0.6 * FAIR              # the coverer's spot (inside the bag); the runner's: through the bag
 RUN_TO = FIRST + 1.5 * LINE - 0.3 * FAIR
 RESEND = 0.3                            # m: a move or scoop target that moved this much is sent again
@@ -287,6 +295,7 @@ class Reference:
         """A new pitch: nothing seen, sent or under way."""
         self.t_rel, self.pitch_fl, self.ball_fl = None, Flight(), Flight()       # the pitch's; the ball's in play
         self.sent, self.swung, self.pitched, self.roles, self.throw = {}, False, None, {}, None
+        self.down = set()               # the fielders it crouched to scoop
         self.eye.forget()
 
     def review(self, reply):
@@ -393,8 +402,9 @@ class Reference:
 
     def learn(self):
         """The last pitch as seen: batting, what it took to the plate (the next guess); pitching, where it left the
-        hand and crossed the zone's plane (the next pitch's release and corrections)."""
-        if self.t_rel is None or len(self.pitch_fl.pts) < 3:
+        hand and crossed the zone's plane (the next pitch's release and corrections); none from a pitch seen at fewer
+        than SEEN_MIN points."""
+        if self.t_rel is None or len(self.pitch_fl.pts) < SEEN_MIN:
             return
         fl = self.pitch_fl
         fit = fl.fit()
@@ -435,13 +445,16 @@ class Reference:
             chase = min((r for r in FIELDERS if r in robots and r != cover),
                         key=lambda r: np.hypot(robots[r]["x"] - stop[0], robots[r]["y"] - stop[1]))
             me = robots[chase]
-            d = float(np.hypot(me["x"] - ball[0], me["y"] - ball[1]))
-            face = math.atan2(ball[1] - me["y"], ball[0] - me["x"])
-            if d < REACH and ball[2] < 0.15 and np.linalg.norm(vel[:2]) < SLOW:
+            face = math.atan2(stop[1] - me["y"], stop[0] - me["x"])
+            c, s = math.cos(face), math.sin(face)
+            fwd, left = SCOOP_AT
+            spot = stop - np.array([fwd * c - left * s, fwd * s + left * c])      # the ball by its glove side
+            if ball[2] < 0.15 and np.linalg.norm(vel[:2]) < SLOW and \
+                    np.hypot(me["x"] - spot[0], me["y"] - spot[1]) < SPOT_TOL:
                 want[chase] = {"type": "scoop", "entity": chase, "x": float(ball[0]), "y": float(ball[1])}
+                self.down.add(chase)
             else:
-                back = 0.6 * np.array([math.cos(face), math.sin(face)])
-                want[chase] = move(chase, stop - back, face)
+                want[chase] = move(chase, spot, face)
         if self.throw is not None and cover and not holder:
             want[cover] = self.catch_cmd(cover, robots[cover], t)
         return self.next_cmd(want)
@@ -454,34 +467,46 @@ class Reference:
 
     def holder_cmds(self, holder, cover, robots, t):
         me = robots[holder]
+        if holder in self.down:         # up first, the ball in its glove
+            self.down.discard(holder)
+            return {holder: {"type": "stand", "entity": holder}}
         d = float(np.hypot(me["x"] - FIRST[0], me["y"] - FIRST[1]))
         if d < RUN_BAG or not cover or holder == cover:
             return {holder: move(holder, FIRST)}
         if self.throw is not None and self.throw["by"] == holder:
             return {}
         c = robots[cover]
-        frm = np.array([me["x"], me["y"], THROW_Z])
+        to = math.atan2(c["y"] - me["y"], c["x"] - me["x"])
+        face = to - math.radians(THROW_AZ)  # the throw heads THROW_AZ left of the facing
+        if abs((face - me["yaw"] + math.pi) % (2 * math.pi) - math.pi) > THROW_FACE:
+            return {holder: move(holder, (me["x"], me["y"]), face)}            # turned for the throw first
+        fx, fy, fz = RELEASE_AT
+        frm = np.array([me["x"] + fx * math.cos(to) - fy * math.sin(to), me["y"] + fx * math.sin(to) +
+                        fy * math.cos(to), fz])
         got = aim(frm, (c["x"], c["y"], CATCH_Z), THROW_SPEED)
         if got is None:
             return {}
         cmd = {"type": "throw", "entity": holder, "speed": THROW_SPEED, "elevation": float(got[0]),
                "azimuth": float(got[1])}
-        self.throw = {"by": holder, "from": frm, "el": got[0], "az": got[1], "t": t + SLING_S, "cmd": cmd}
+        self.throw = {"by": holder, "from": frm, "el": got[0], "az": got[1], "t": t + THROW_S, "cmd": cmd}
         self.ball_fl = Flight()
         return {holder: cmd}
 
     def catch_cmd(self, cover, me, t):
-        """The pocket on the throw's path where it passes nearest the coverer (seen when it flies, else predicted)."""
+        """The glove's pocket on the throw's path where it passes nearest the coverer (seen when it flies, else
+        predicted), within the standing glove's heights."""
         th = self.throw
         fit = self.ball_fl.fit() if len(self.ball_fl.pts) >= 3 else None
         ts = np.linspace(0.0, 2.0, 81)
         pts = [self.ball_fl.at(th["t"] + s, fit) if fit is not None else
                path(th["from"], THROW_SPEED, th["el"], th["az"], s) for s in ts]
         pelvis = np.array([me["x"], me["y"], 0.9])
-        q = min((p for p in pts if 0.3 < p[2] < 1.6), key=lambda p: np.linalg.norm(p - pelvis), default=None)
+        q = min((p for p in pts if 0.45 < p[2] < 1.4), key=lambda p: np.linalg.norm(p - pelvis), default=None)
         if q is None:
             return {"type": "stand", "entity": cover}
-        return {"type": "glove", "entity": cover, "x": float(q[0]), "y": float(q[1]), "z": float(q[2])}
+        face = np.asarray(th["from"], float) - q                     # the opening towards the throw's release
+        return {"type": "glove", "entity": cover, "x": float(q[0]), "y": float(q[1]), "z": float(q[2]),
+                "face": [round(float(x), 4) for x in face / max(float(np.linalg.norm(face)), 1e-9)]}
 
     def next_cmd(self, want):
         """One command per view: the first wanted one not sent yet (a move or a pocket that moved RESEND)."""

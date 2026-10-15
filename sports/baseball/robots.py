@@ -7,9 +7,10 @@ commands robot 0, the fielding team robots 1-4 (deviation D2).
   a `connect` from the right palm on the handle. Dropping the bat lets both go (the bat falls); the next plate
   appearance puts it back in the hands (world.py). Its self-collision pairs are planned with the bat in the left hand
   (bat_pairs), the right hand excluded (it wraps the handle).
-- A fielder's left hand holds the scoop stick (D7, instead of a glove: a 0.7 m shaft and a lacrosse head of 0.25 x
-  0.16 m, its pocket the site `<p>pocket`; catching and scooping: hands.py), its right hand is the Dex3-1 stand-in of basketball's D18 (a
-  massless collision box of its size, the palm site `<p>right_palm`).
+- A fielder's left hand wears a youth glove (D7: a body welded to the wrist over the robot's own hand: its leather
+  back, thumb and finger walls and web round a pocket open on the palm's side, the site `<p>pocket` at its middle, its
+  z the opening's normal; catching: hands.py), its right hand is the Dex3-1 stand-in of basketball's D18 (a massless
+  collision box of its size, the palm site `<p>right_palm`).
 Contacts are set on the compiled model (scene.contact_bits); the XML's geoms of the sport are visual or neutral.
 """
 from __future__ import annotations
@@ -42,21 +43,47 @@ BAT = {"length": 0.686, "mass": 0.454, "cm": 0.56,            # 27 in, 16 oz (dr
        "s": {"handle": (0.0, 0.30), "taper": (0.30, 0.43), "barrel": (0.43, 0.686)}, "m_taper": 0.08,
        "grip_left": 0.045, "grip_right": 0.135, "sweet_from_end": 0.15}
 SWEET = BAT["length"] - BAT["sweet_from_end"]                 # m from the knob
-GLOVE = {"shaft": (0.10, 0.80), "shaft_r": 0.012,             # the scoop stick in the left hand (D7: instead of the
-         "head": (0.125, 0.08, 0.02), "mass": (0.18, 0.12),  # glove; a lacrosse stick): its shaft along the hand (wrist
-         "pocket": (0.925, 0.0, 0.0), "pocket_r": 0.12}      # frame x), its head (0.25 x 0.16 m, half sizes; a men's
-                                                             # lacrosse head's size), the pocket at its middle, its
-                                                             # catching radius
-SCOOP_REACH = (0.65, -0.1)      # m: standing, the middle of the ground the pocket reaches (forward, left of the pelvis)
+GLOVE = {   # the youth glove on the left hand (D7), in its wrist link's frame (x along the hand, the palm towards -y):
+    # (name, centre, half sizes, kg): 0.40 kg in all (youth leather gloves of 10.5-11.5 in: about 0.35-0.45 kg)
+    "parts": (("glove_back", (0.12, -0.027, 0.0), (0.115, 0.006, 0.085), 0.22),       # over the palm, 0.23 x 0.17 m
+              ("glove_fingers", (0.13, -0.065, -0.085), (0.105, 0.035, 0.008), 0.07),
+              ("glove_thumb", (0.10, -0.065, 0.085), (0.08, 0.035, 0.008), 0.06),
+              ("glove_web", (0.235, -0.065, 0.0), (0.008, 0.035, 0.07), 0.05)),
+    "pocket": (0.17, -0.072, 0.0),          # the pocket's middle, at the web's foot (where a glove catches; with
+                                            # the fingers down on the ground, a hand's width up): a ball there
+                                            # touches no wall
+    "normal": (0.7071068, 0.7071068, 0.0, 0.0)}   # the pocket site's frame: its z = the wrist's -y, out of the opening
+SCOOP_REACH = (0.40, 0.30)      # m: crouched, a ball on the ground the glove takes (forward, left of the pelvis: the
+                                # crouch's glove on the ground just behind it; reached along forwards 0.2-0.45)
 CROUCHED_Z = 0.5                # m: a fielder whose pelvis is below this is crouched
 HAND_BOX = {"size": (0.066, 0.034, 0.053), "centre": (0.10, 0.0, 0.0)}   # Dex3-1: 175 x 88 x 77 mm (half sizes ~)
 GRIPPED = {"bodies": ["right_wrist_yaw_link", "bat"],          # names without the robot's prefix
            "reason": "the right (top) hand holds the handle (an equality connect at its palm): its hull wraps it"}
-LEATHER, BAT_RGBA = "0.55 0.33 0.16 1", "0.78 0.6 0.38 1"
-STICK = "0.25 0.25 0.28 1"
+TAKES = {"bodies": ["right_wrist_yaw_link", "glove"],
+         "reason": "the throwing hand reaches into the glove to take the ball (the set position, hands.TRANSFER_R)"}
+BAT_RGBA = "0.78 0.6 0.38 1"
 JERSEY = {BATTER: "0.13 0.22 0.5 1", PITCHER: "0.62 0.12 0.14 1"}   # the batter navy, the fielders red (by role:
 JERSEY_PARTS = ("pelvis", "torso_link", "hip_roll", "hip_yaw", "knee")   # the model is the same every half-inning)
 NONE = 'contype="0" conaffinity="0"'
+LEATHER, LACE, POCKET_RGBA = "0.71 0.47 0.25 1", "0.36 0.21 0.10 1", "0.55 0.35 0.18 1"   # saddle tan
+GLOVE_LOOKS = (   # the glove as seen (no contact, no mass; its leather parts themselves unseen), in GLOVE's frame: a
+    # youth fielder's glove about 26 cm from the heel to the finger tips: the palm's thin shell and the pocket's darker
+    # leather, the back over the hand with four finger stalls, the little-finger side and the thumb, the web, the heel's
+    # roll, the binding along the opening and the web's laces
+    ('type="ellipsoid" pos="0.125 -0.028 0" size="0.125 0.012 0.092"', LEATHER),
+    ('type="ellipsoid" pos="0.13 -0.041 0" size="0.085 0.006 0.06"', POCKET_RGBA),
+    ('type="ellipsoid" pos="0.09 0 0" size="0.09 0.024 0.085"', LEATHER),
+    *((f'type="capsule" fromto="0.06 0.002 {z} 0.22 0.002 {z}" size="0.017"', LEATHER)
+      for z in (-0.06, -0.02, 0.02, 0.06)),
+    ('type="ellipsoid" pos="0.125 -0.058 -0.082" size="0.115 0.045 0.02"', LEATHER),
+    ('type="ellipsoid" pos="0.095 -0.058 0.082" size="0.09 0.045 0.02"', LEATHER),
+    ('type="ellipsoid" pos="0.235 -0.06 0" size="0.016 0.045 0.08"', LEATHER),
+    ('type="capsule" fromto="0.008 -0.03 -0.08 0.008 -0.03 0.08" size="0.016"', LEATHER),
+    ('type="capsule" fromto="0.035 -0.1 -0.082 0.225 -0.1 -0.082" size="0.005"', LACE),
+    ('type="capsule" fromto="0.03 -0.1 0.082 0.17 -0.1 0.082" size="0.005"', LACE),
+    ('type="capsule" fromto="0.235 -0.102 -0.07 0.235 -0.102 0.07" size="0.005"', LACE),
+    *((f'type="capsule" fromto="0.251 {y} -0.065 0.251 {y} 0.065" size="0.003"', LACE)
+      for y in (-0.04, -0.062, -0.084)))
 
 
 def walker_policy():
@@ -72,18 +99,39 @@ STANCE = [float(x) for x in walker_policy().default]   # the walking policy's st
 READY = {   # the ready poses by role (the arbiter's 17 waist and arm joints; poses.py): the batter's load, a fielder's
     BATTER: (-0.9, 0.0, 0.0, -0.2786, 0.2545, -0.4462, -0.7655, -1.8572, 0.0609,
              0.7719, -0.5052, -0.2361, 0.3559, -0.2433, -0.0979, -0.5926, 0.108),
-    PITCHER: (0.0, 0.0, 0.0, 0.7955, 0.3025, 0.0888, 0.0568, -0.0511, -1.4012,
-              0.186, 0.1959, -0.2659, 0.0725, 0.1813, -0.01, -0.7062, 0.0424)}
+    PITCHER: (0.0, 0.0, 0.0, -0.4906, 0.2439, -0.4356, 0.2925, 1.167, 0.4604,
+              1.5185, 0.1959, -0.2659, 0.0725, 0.1813, -0.01, -0.7062, 0.0424)}
 
-STANDS = {  # the stance a placed robot stands in, by role (calibrate.py stands: the walking policy's after STANDING
-    #         steps standing): its legs' 12 joints, its pelvis's height and tilt (its quaternion without the yaw), and
-    #         where standing moved it (x, y in its frame, heading)
-    BATTER: {"legs": [-0.5691, -0.0993, -0.0998, 1.0378, -0.4942, -0.0151, -0.4929, -0.175, -0.0982, 1.0778,
-                      -0.6013, 0.0555], "z": 0.704, "tilt": [0.99981, 0.01341, 0.01392, -0.00019],
-             "moved": [-0.0335, 0.0015, 0.189]},
-    PITCHER: {"legs": [-0.6401, 0.0143, -0.0368, 1.2091, -0.6348, -0.0353, -0.6441, -0.0069, 0.048, 1.2088,
-                       -0.6307, 0.0371], "z": 0.6786, "tilt": [0.99946, 5e-05, 0.03278, -0.0],
-              "moved": [-0.0306, 0.0008, -0.0083]}}
+SET = (0.0, 0.0, 0.0, -0.9512, 0.298, -0.5508, 0.7875, 0.9242, -1.1814, 1.6144, -1.0588, -0.322, 0.7039, 0.6775,
+       -0.6013, -0.9969, -1.4435)   # the set position: the glove and the throwing palm together before the chest (a
+#                                  pitcher's set, where every throw starts: a fielder's hand takes the ball from its
+#                                  glove there, hands.TRANSFER_R; poses.py set_position)
+
+STANDS = {  # the stances placed robots stand in (calibrate.py stands: the walking policy's after STANDING steps
+    #         standing, a fielder's after FIELDER_STANDING at the set position): its legs' 12 joints, its pelvis's
+    #         height and tilt (its quaternion without the yaw), and where standing moved it (x, y in its frame,
+    #         heading)
+    "batter": {"legs": [-0.2974, 0.0019, -0.0095, 0.6747, -0.362, -0.0178, -0.2928, -0.0613, -0.0926, 0.7066, -0.3964,
+                        -0.0029], "z": 0.754, "tilt": [0.99994, 0.00728, -0.00766, 6e-05],
+               "moved": [-0.0229, -0.0101, 0.05]},
+    "pitcher": {"legs": [-0.3036, 0.0315, 0.038, 0.6577, -0.3657, -0.0101, -0.3036, -0.0283, -0.0364, 0.6572, -0.3654,
+                         0.0085], "z": 0.7576, "tilt": [0.99997, -0.00014, 0.00714, 0.0],
+                "moved": [-0.0166, -0.0006, -0.0002]},
+    "fielder": {"legs": [-0.7097, 0.0387, -0.0231, 1.2604, -0.5846, -0.0434, -0.7098, -0.0368, 0.0235, 1.2614,
+                         -0.5855, 0.0414], "z": 0.6672, "tilt": [0.99985, 0.00024, 0.01707, -0.0],
+                "moved": [-0.071, -0.0008, 0.0007]}}
+
+
+def stance(i: int) -> dict:
+    """Robot i's placed stance (STANDS): the batter's and the pitcher's shallow (held at the pitch: handing the legs
+    back from deeper throws the robot up), a fielder's its ready crouch (on the walking policy: its glove reaches
+    low)."""
+    return STANDS["batter" if i == BATTER else "pitcher" if i == PITCHER else "fielder"]
+
+
+def placed_pose(i: int) -> tuple:
+    """Robot i's waist and arms as placed: the pitcher at the set position, the others at their role's ready pose."""
+    return SET if i == PITCHER else READY[role(i)]
 
 
 def prefix(i: int) -> str:
@@ -142,16 +190,22 @@ def bat_equalities(p: str) -> list[ET.Element]:
                           'solref="0.004 1"/>')]
 
 
-def glove(p: str) -> list[ET.Element]:
-    """The scoop stick in the left hand (GLOVE): its shaft, its head (the geom `<p>glove`, contact bits as the hands')
-    and the pocket's site."""
-    x0, x1 = GLOVE["shaft"]
-    ms, mh = GLOVE["mass"]
-    return [ET.fromstring(f'<geom name="{p}stick" type="capsule" fromto="{x0} 0 0 {x1} 0 0" size="{GLOVE["shaft_r"]}" '
-                          f'mass="{ms}" rgba="{STICK}" {NONE}/>'),
-            ET.fromstring(f'<geom name="{p}glove" type="box" pos="{fmt(GLOVE["pocket"])}" '
-                          f'size="{fmt(GLOVE["head"])}" mass="{mh}" rgba="{LEATHER}" {NONE}/>'),
-            ET.fromstring(f'<site name="{p}pocket" pos="{fmt(GLOVE["pocket"])}" size="0.02"/>')]
+def glove(p: str) -> ET.Element:
+    """The glove (GLOVE) as a body welded to the left wrist link (a child without a joint): its leather parts (geoms
+    `<p>glove_*`, contact bits set by scene.contact_bits: they meet the ball), its looks (GLOVE_LOOKS) and the pocket's
+    site."""
+    body = ET.fromstring(f'<body name="{p}glove"/>')
+    for name, pos, size, mass in GLOVE["parts"]:
+        body.append(ET.fromstring(f'<geom name="{p}{name}" type="box" pos="{fmt(pos)}" size="{fmt(size)}" '
+                                  f'mass="{mass}" rgba="0 0 0 0" {NONE}/>'))      # seen as GLOVE_LOOKS
+    for look, rgba in GLOVE_LOOKS:
+        body.append(ET.fromstring(f'<geom {look} rgba="{rgba}" density="0" {NONE}/>'))
+    body.append(ET.fromstring(f'<site name="{p}pocket" pos="{fmt(GLOVE["pocket"])}" quat="{fmt(GLOVE["normal"])}" '
+                              'size="0.02"/>'))
+    return body
+
+
+GLOVE_GEOMS = tuple(name for name, *_ in GLOVE["parts"])
 
 
 def throwing_hand(p: str) -> list[ET.Element]:
@@ -193,8 +247,7 @@ def dress(root: ET.Element, p: str, i: int) -> None:
         ET.SubElement(bodies[f"{p}{side}_wrist_yaw_link"], "site", name=f"{p}{side}_palm", pos=fmt(PALM), size="0.01")
     if role(i) == BATTER:
         return
-    for el in glove(p):
-        bodies[f"{p}left_wrist_yaw_link"].append(el)
+    bodies[f"{p}left_wrist_yaw_link"].append(glove(p))
     for el in throwing_hand(p):
         bodies[f"{p}right_wrist_yaw_link"].append(el)
 
@@ -211,7 +264,7 @@ def mount(root: ET.Element, i: int) -> None:
         for el in bat_equalities(p):
             eq.append(el)
     else:
-        SC.add_pairs(root, _implement_pairs(root, p, {p + "stick", p + "glove", p + "hand"}, "selfcol_hands"))
+        SC.add_pairs(root, _implement_pairs(root, p, {p + g for g in (*GLOVE_GEOMS, "hand")}, "selfcol_hands", [TAKES]))
 
 
 def ik_xml(r: int) -> str:
@@ -224,7 +277,7 @@ def ik_xml(r: int) -> str:
         hand.append(bat_body("", PALM, GRIP, free=False))
         SC.add_pairs(root, bat_pairs_rigid(root))
     else:
-        SC.add_pairs(root, _implement_pairs(root, "", {"stick", "glove", "hand"}, "selfcol_hands"))
+        SC.add_pairs(root, _implement_pairs(root, "", {*GLOVE_GEOMS, "hand"}, "selfcol_hands", [TAKES]))
     return ET.tostring(root, encoding="unicode")
 
 

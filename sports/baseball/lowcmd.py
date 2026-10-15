@@ -1,8 +1,8 @@
 """The low level's commands (the robot library's arbiter, bodies/control/arbiter.py, and walk_plan, walkplan.py: as in
 every G1 sport of ours, field hockey's plugin), their schema and their form; the arbiter checks their values when they
 are applied. Baseball's own: a plan's or walk_plan's `open` (the robot lets the ball go that many seconds after its
-row 0: its throwing hand opens, or its stick's head turns the ball out; a throw, 1 ms resolution), `drop_bat` and
-`reach` (the platform's IK: the stick's pocket to a point, closed on the pelvis as it moves: fielding.Reacher).
+row 0: its throwing hand opens, or its glove turns the ball out; a throw, 1 ms resolution), `drop_bat` and `reach`
+(the platform's IK: the glove's pocket to a point, closed on the pelvis as it moves: fielding.Reacher).
 """
 from __future__ import annotations
 
@@ -31,7 +31,7 @@ def schema(entities) -> dict:
             "k0": {"type": "integer", "doc": "optional: the control step of row 0 (rows of steps past are skipped)"},
             "open": {"type": "number", "unit": "s",
                      "doc": "optional: the robot lets the ball go this long after row 0 starts (its throwing hand "
-                            "opens, or its stick's head turns it out; 1 ms resolution; the ball's direction "
+                            "opens, or its glove turns it out; 1 ms resolution; the ball's direction "
                             "scattered, D9): a throw"}}
     v = {"type": "vector", "len": 3, "unit": "[m/s, m/s, rad/s]",
          "doc": "the walking policy's velocity command [vx forward, vy left, wz] in the robot's frame"}
@@ -57,7 +57,11 @@ def schema(entities) -> dict:
                           **plan},
             "reach": {"entity": ent, "x": _m(-5, 25, "the pocket's point"), "y": _m(-25, 25, "the pocket's point"),
                       "z": _m(0.03, 1.6, "the pocket's point"),
-                      "s": {"type": "number", "min": 0.1, "max": 2.0, "unit": "s", "doc": "the time to get there"}},
+                      "s": {"type": "number", "min": 0.1, "max": 2.0, "unit": "s", "doc": "the time to get there"},
+                      "k0": {"type": "integer", "default": None,
+                             "doc": "optional: the control step it starts (now if past)"},
+                      "face": {"type": "vector", "len": 3, "default": None,
+                               "doc": "optional: the way the glove's opening faces (default forwards, 45 deg up)"}},
             "drop_bat": {"entity": ent, "k0": {"type": "integer", "default": None,
                                                "doc": "optional: the control step the hands let go (now if past)"}},
             "align": {"stations": {"type": "rows", "max_rows": 3, "unit": "m",

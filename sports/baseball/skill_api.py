@@ -37,15 +37,18 @@ MOVE = SkillContract(
                          "default": None},
           "speed": {**num(0.2, 0.8, "m/s", "at most"), "default": 0.8}},
     returns="a walk_plan: goal [x, y, speed] (the platform's navigation around the other robots) and the upper body "
-    "eased to the ready pose (a ball in the stick's pocket carried up first), once a swing, pitch or sling under way "
-    "has run",
+    "eased to the ready pose, once a swing, pitch or throw under way has run",
     measured=HIGH_ONLY,
 )
 GLOVE = SkillContract(
     name="glove",
     call="glove(entity, x, y, z)",
-    args={**POCKET, "z": num(0.03, 1.6, "m", "the pocket's point")},
-    returns="a reach: the stick's pocket to the point in 0.3 s (the platform's IK, closed on the pelvis as it moves)",
+    args={**POCKET, "z": num(0.03, 1.6, "m", "the pocket's point"),
+          "face": {"type": "vector", "len": 3, "default": None,
+                   "doc": "optional: the way the glove's opening faces (towards the ball coming; default "
+                          "forwards, 45 deg up)"}},
+    returns="a reach: the glove's pocket to the point in 0.3 s and kept there 2 s (the platform's IK, closed on the "
+    "pelvis as it moves; open forwards, 45 deg up; standing it reaches 0.45-1.4 m up within 0.65 m of the pelvis)",
     measured=HIGH_ONLY,
 )
 SCOOP = SkillContract(
@@ -53,13 +56,15 @@ SCOOP = SkillContract(
     call="scoop(entity, x, y)",
     args={"x": num(-5, 25, "m", "the ball's point on the ground"), "y": num(-25, 25, "m", "the ball's point on the "
                                                                                    "ground")},
-    returns="a reach: the stick's pocket down to the ground at the point in 0.65 s",
+    returns="crouched (a crouch first if standing: 1.0 s), the glove down on the ground just behind the ball in "
+    "0.65 s (its fingers down, open forwards: the left arm alone, the waist kept); crouched, the glove takes a ball "
+    "0.25-0.5 m in front of the pelvis and 0.22-0.36 m to its left",
     measured=HIGH_ONLY,
 )
 CROUCH = SkillContract(name="crouch", call="crouch(entity)", args={},
-                       returns="a plan of every group: down to the crouch in 1.5 s", measured=HIGH_ONLY)
+                       returns="a plan of every group: down to the crouch in 1.0 s", measured=HIGH_ONLY)
 STAND = SkillContract(name="stand", call="stand(entity)", args={},
-                      returns="a plan of every group back to the stance in 1.5 s, then the legs released",
+                      returns="a plan of every group back to the stance in 1.0 s, then the legs released",
                       measured=HIGH_ONLY)
 ALIGN = SkillContract(
     name="align",
@@ -72,8 +77,10 @@ THROW = SkillContract(
     name="throw",
     call="throw(entity, speed, elevation, azimuth)",
     args=dict(RELEASE),
-    returns="a fielder's sling from its stick's pocket (the legs held where they stand), its release at the speed and "
-    "direction asked",
+    returns="a fielder's throw, standing: the set position first (the hands together: the ball goes from the glove to "
+    "the throwing hand, 0.4 s), then the hand's throw (the pitcher's motion), its release at the speed and "
+    "direction asked (about 2.1 s after the command, 0.67 m up, 0.21 m in front of the pelvis and 0.2 m to its "
+    "right; the walking policy keeps the robot's balance)",
     measured=HIGH_ONLY,
 )
 PITCH = SkillContract(

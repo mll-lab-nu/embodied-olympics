@@ -33,8 +33,11 @@
    },
    "set": "hidden"
   },
-  "competition_test": null,
-  "date": "2026-10-12",
+  "competition_test": {
+   "n": 0,
+   "note": "the sport has no competition hook"
+  },
+  "date": "2026-10-14",
   "determinism": {
    "calls": 5,
    "checked": 5,
@@ -52,16 +55,16 @@
    "by_skill": {
     "pitch": {
      "azimuth_err_deg": {
-      "max": 1.958,
-      "mean": 1.03168,
-      "median": 1.078,
-      "p90": 1.781
+      "max": 0.782,
+      "mean": 0.3275,
+      "median": 0.245,
+      "p90": 0.782
      },
      "elevation_err_deg": {
-      "max": 0.858,
-      "mean": 0.46675,
-      "median": 0.466,
-      "p90": 0.762
+      "max": 1.249,
+      "mean": 0.25393,
+      "median": 0.237,
+      "p90": 0.594
      },
      "fell_total": 0,
      "measured": 40,
@@ -75,10 +78,10 @@
      "skill_timeouts": 0,
      "slipped_total": 0,
      "speed_err_mps": {
-      "max": 0.1058,
-      "mean": 0.02882,
-      "median": 0.0208,
-      "p90": 0.0591
+      "max": 0.1163,
+      "mean": 0.02124,
+      "median": 0.0107,
+      "p90": 0.0606
      },
      "success": 40,
      "success_rate": 1.0
@@ -87,10 +90,10 @@
      "fell_total": 0,
      "measured": 20,
      "miss_m": {
-      "max": 0.0386,
-      "mean": 0.01778,
-      "median": 0.01905,
-      "p90": 0.02901
+      "max": 0.0354,
+      "mean": 0.0188,
+      "median": 0.019,
+      "p90": 0.02843
      },
      "n": 20,
      "pass_miss_m": 1.0,
@@ -108,17 +111,20 @@
      "success": 20,
      "success_rate": 1.0,
      "time_err_s": {
-      "max": 0.008,
-      "mean": 0.0048,
-      "median": 0.005,
-      "p90": 0.008
+      "max": 0.009,
+      "mean": 0.00525,
+      "median": 0.0055,
+      "p90": 0.0081
      }
     }
    },
    "set": "hidden"
   },
-  "competition_test": null,
-  "date": "2026-10-12",
+  "competition_test": {
+   "n": 0,
+   "note": "the sport has no competition hook"
+  },
+  "date": "2026-10-14",
   "determinism": {
    "checked": 0,
    "deterministic": true
@@ -135,16 +141,16 @@
    "by_skill": {
     "pitch": {
      "azimuth_err_deg": {
-      "max": 1.048,
-      "mean": 0.50432,
-      "median": 0.477,
-      "p90": 0.8335
+      "max": 1.747,
+      "mean": 0.45948,
+      "median": 0.225,
+      "p90": 1.342
      },
      "elevation_err_deg": {
-      "max": 0.619,
-      "mean": 0.3561,
-      "median": 0.329,
-      "p90": 0.525
+      "max": 0.796,
+      "mean": 0.19635,
+      "median": 0.105,
+      "p90": 0.796
      },
      "fell_total": 0,
      "measured": 40,
@@ -158,10 +164,10 @@
      "skill_timeouts": 0,
      "slipped_total": 0,
      "speed_err_mps": {
-      "max": 0.0741,
-      "mean": 0.01542,
-      "median": 0.0038,
-      "p90": 0.0468
+      "max": 0.0848,
+      "mean": 0.01976,
+      "median": 0.00725,
+      "p90": 0.0848
      },
      "success": 40,
      "success_rate": 1.0
@@ -170,10 +176,10 @@
      "fell_total": 0,
      "measured": 20,
      "miss_m": {
-      "max": 0.0376,
-      "mean": 0.01783,
-      "median": 0.0191,
-      "p90": 0.03005
+      "max": 0.0354,
+      "mean": 0.0188,
+      "median": 0.019,
+      "p90": 0.02843
      },
      "n": 20,
      "pass_miss_m": 1.0,
@@ -191,24 +197,27 @@
      "success": 20,
      "success_rate": 1.0,
      "time_err_s": {
-      "max": 0.008,
-      "mean": 0.0048,
-      "median": 0.005,
-      "p90": 0.008
+      "max": 0.009,
+      "mean": 0.00525,
+      "median": 0.0055,
+      "p90": 0.0081
      }
     }
    },
    "set": "hidden"
   },
-  "competition_test": null,
-  "date": "2026-10-12",
+  "competition_test": {
+   "n": 0,
+   "note": "the sport has no competition hook"
+  },
+  "date": "2026-10-14",
   "determinism": {
    "calls": 5,
    "checked": 5,
    "deterministic": true
   },
   "revision": "baseball-g1-1+core-0.2",
-  "skill_sha256": "efbc8b3cec6284208f254922595b6c65341a31ed1044f9687cc9dbfcb48b7a8b",
+  "skill_sha256": "a2ee4ad2c42ba8f35cb99d273e056579d32351e67e42f9eb3e869603d994d0b0",
   "toolkit": {
    "id": "baseball-g1-low",
    "version": "1.0.0"

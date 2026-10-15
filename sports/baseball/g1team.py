@@ -121,12 +121,12 @@ class Players:
 
     # ------------------------------------------------------------------ placement (frozen time)
     def place(self, i, x, y, yaw, upper=None, stand=True):
-        """Player i standing still at (x, y) facing yaw in its role's stance (robots.STANDS: its legs, pelvis height and
-        tilt, moved as standing moves it; stand False: the walking policy's), its waist and arms at `upper` (17: the
-        arbiter's waist and arm joints; default its role's ready pose robots.READY), no plan."""
+        """Player i standing still at (x, y) facing yaw in its stance (robots.stance: its legs, pelvis height and tilt,
+        moved as standing moves it; stand False: the walking policy's), its waist and arms at `upper` (17: the
+        arbiter's waist and arm joints; default robots.placed_pose), no plan."""
         rig, arb, d = self.rigs[i], self.arbs[i], self.data
         if stand:                       # where its stance has taken it
-            s = R.STANDS[R.role(i)]
+            s = R.stance(i)
             (dx, dy, dyaw), c, sn = s["moved"], math.cos(yaw), math.sin(yaw)
             x, y, yaw = x + c * dx - sn * dy, y + sn * dx + c * dy, yaw + dyaw
         rig.place(d, rig.rest, pos=(x, y, STAND_Z), yaw=yaw)
@@ -135,7 +135,7 @@ class Players:
             mujoco.mju_mulQuat(q, np.array(quat_z(yaw)), np.array(s["tilt"]))
             d.qpos[rig.lqadr], d.qpos[rig.fqadr + 2], d.qpos[rig.fqadr + 3:rig.fqadr + 7] = s["legs"], s["z"], q
             rig.leg_targets = np.array(s["legs"], float)
-        d.qpos[arb.qadr[UPPER]] = R.READY[R.role(i)] if upper is None else upper
+        d.qpos[arb.qadr[UPPER]] = R.placed_pose(i) if upper is None else upper
         arb.reset(d)
         self.plans[i] = self.pending[i] = self.refused[i] = None
         self.waiting[i] = Waiting()
@@ -338,15 +338,19 @@ class Players:
         and the upper body's gravity with the implement fed forward (Gravity), as a command sends them (rounded within
         the limits); "hold": one row where the targets are; None: the arms go on. From step plan["k0"] if given (the
         rows joined from plan["now"], the targets then, if given), its rows from then on or (wait) once it faces
-        `face`. plan["legs"] "hold" (no goal, no face): a plan of every group instead, the legs held at their angles
-        now (the walking policy does not step against the arms' motion; release them after: release_legs)."""
-        if plan.get("legs") == "hold":
+        `face`. plan["legs"] "hold" or rows of the 12 leg angles (no goal, no face): a plan of every group instead,
+        the legs held at their angles now, or along the rows (the last held; the walking policy does not step against
+        the arms' motion; release them after: release_legs)."""
+        legs = plan.get("legs")
+        if legs is not None:
             up = self.lower(i, {**plan, "legs": None})
-            n, legs = len(up["q"]), self.data.qpos[self.arbs[i].qadr[:12]]
+            n = len(up["q"])
+            rows = np.atleast_2d(self.data.qpos[self.arbs[i].qadr[:12]] if isinstance(legs, str) else legs)
+            rows = np.round(np.vstack([rows, np.repeat(rows[-1:], max(0, n - len(rows)), axis=0)])[:n], 4)
             cmd = {"type": "plan", "groups": ["legs", "waist", "arms"], "kp": LEGS_KP + up["kp"],
                    "kd": LEGS_KD + up["kd"], **({"k0": up["k0"]} if "k0" in up else {})}
-            for f, first in (("q", np.round(legs, 4)), ("qd", np.zeros(12)), ("tau", np.zeros(12))):
-                cmd[f] = np.c_[np.repeat(first[None], n, axis=0), up[f]].tolist()
+            for f, first in (("q", rows), ("qd", np.zeros((n, 12))), ("tau", np.zeros((n, 12)))):
+                cmd[f] = np.c_[first, up[f]].tolist()
             return cmd
         cmd = {"type": "walk_plan"}
         if plan["goal"] is None:
@@ -388,9 +392,10 @@ class Players:
         """Robot i's legs held at their angles, its upper body where its targets are, until its next command."""
         self.command(i, self.lower(i, {"goal": None, "face": None, "wait": False, "rows": "hold", "legs": "hold"}))
 
-    def release_legs(self, cmd) -> dict:
-        """The legs back to the walking policy once a plan of every group (lower's legs "hold") has run its rows."""
-        return {"type": "release", "group": "legs", "k0": cmd.get("k0", self.k) + len(cmd["q"])}
+    def release_legs(self, cmd, k0: int | None = None) -> dict:
+        """The legs back to the walking policy at control step k0, or once a plan of every group (lower's legs
+        "hold") has run its rows."""
+        return {"type": "release", "group": "legs", "k0": cmd.get("k0", self.k) + len(cmd["q"]) if k0 is None else k0}
 
     def walk_plan(self, i):
         """Player i's walk_plan (walkplan.WalkPlan) or None."""

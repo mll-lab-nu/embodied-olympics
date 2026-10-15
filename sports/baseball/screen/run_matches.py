@@ -26,8 +26,8 @@ import os
 import sys
 import time
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path[:0] = [os.path.dirname(os.path.dirname(HERE)), os.path.dirname(HERE)]       # the repository, the sport
+SPORT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path[:0] = [os.path.dirname(os.path.dirname(SPORT)), SPORT]       # the repository, the sport
 
 import numpy as np  # noqa: E402
 
@@ -47,8 +47,9 @@ FIXED_T, MID = 0.55, 0.53                        # s after the release (a 7 m/s 
 CAPS = {"a1": ((0.03, 0.3), (0.10, 1.0)), "a2": (0.5, 1.0), "a3": (0.5, 0.3), "a4": (0.05, 0.15), "b1": (0.5, 1.0),
         "b2": ("no_learning", "middle")}
 PLAYERS = BASE + tuple(f"{c}_{k}" for c in CAPS for k in (1, 2))
-REFERENCE = {"delay": 1.0, "speeds": (7.0, 8.5), "spread": 0.06, "dt": 0.01, "dh": 0.02, "swing": (0.9, 0.1),
-             "learn": 1}                    # the reference's parameters (the scripted logic's: level 2's)
+# the reference's parameters (the scripted logic's: level 2's)
+REFERENCE = {"delay": 1.0, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.01,
+             "dh": 0.02, "swing": (0.9, 0.1), "learn": 1}
 
 
 def ballistic(p, v, x_stop):
@@ -74,7 +75,7 @@ class Player(scripted.Team):
         if name == "never_swing":
             lv["swing"] = (0.0, 0.0)
         elif self.cap == "b2" and self.k == 1:
-            lv.update(speeds=(7.0,), spread=0.0, learn=0)
+            lv.update(speeds=(7.0,), spots="middle", chase=0.0, spread=0.0, learn=0)
         elif self.cap == "b2":
             lv["learn"] = 0
         elif self.cap == "b1":

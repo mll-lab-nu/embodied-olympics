@@ -1,10 +1,10 @@
 # Toolkit manifest: baseball x the robot library's Unitree G1 (bodies/unitree_g1, no hand attachment: the batter's
-# bat in both hands, the fielders' stick in the left hand and the Dex3-1-sized throwing hand on the right), LOW level
+# bat in both hands, the fielders' glove on the left hand and the Dex3-1-sized throwing hand on the right), LOW level
 # ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema:
 # skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player: the robot
 # library's code as the simulator runs it under /opt/robot (the model's meshes beside it), the walking policies, the
 # match's world (the practice simulator runs it: the same motion bit for bit) under /opt/ro. The platform's pitch, swing
-# and sling (throwing.py, batting.py, their calibrations) and its strategy are not given. The seat has this file as
+# and throw (throwing.py, batting.py, their calibrations) and its strategy are not given. The seat has this file as
 # /opt/ro/toolkit.toml. Changing it changes the task: bump [toolkit] version and the sport's revision, refresh the
 # sha256 (python3 -m skilleval.toolkit check sports/baseball/seat/toolkit.toml --fix) and re-run the evaluations
 # (tools/check baseball --stages 6).
@@ -14,7 +14,7 @@ id = "baseball-g1-low"
 version = "1.0.0"
 sport = "baseball"
 level = "low"
-configuration = "unitree_g1@g1-4 (no attachment: the bat, the stick and the throwing hand are the sport's, robots.py) + arbiter + kinematics, AGILE walking the legs (rig walker='agile': robots.WALKER)"
+configuration = "unitree_g1@g1-4 (no attachment: the bat, the glove and the throwing hand are the sport's, robots.py) + arbiter + kinematics, AGILE walking the legs (rig walker='agile': robots.WALKER)"
 definition = "RoboOlympics two-mode definition, 2026-10-09 (docs/framework_zh.md §6.3)"
 optional = true                              # every tool but the joint interface is optional
 
@@ -22,10 +22,10 @@ optional = true                              # every tool but the joint interfac
 name = "joint_interface"
 kind = "interface"
 api = ["act walk {entity, v: [vx, vy, wz]}: the walking policy's velocity command in the robot's frame (held until replaced; at most 0.8 / 0.5 m/s, 1.0 rad/s); the legs go (back) to the walking policy (a handover when a plan held them: 0.3 s blended to the stance, then the robot confirmed steady, at most 2 s)",
-       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter (bodies/control/arbiter.py); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its stick's head turns it out; 1 ms resolution; the direction scattered 20 ms later, D9)",
+       "act plan {entity, groups: some of legs, waist, arms in that order, q: rows of joint targets (one per 10 ms control step from the next one, or from step k0; <= 300), qd, tau, kp, kd, k0, open}: the library's arbiter (bodies/control/arbiter.py); open: the robot lets the ball go that long after row 0 (its throwing hand opens, or its glove turns it out; 1 ms resolution; the direction scattered 20 ms later, D9)",
        "act release {entity, group, k0}: legs back to the walking policy (the handover), waist / arms held",
        "act walk_plan {entity, v (held, or rows of it) or goal [x, y, speed] with face, hold_face, wait (the platform's navigation: navigate.py, walkplan.py); optionally an upper-body part: groups (some of waist, arms), q, qd, tau, kp, kd, k0, open}",
-       "act reach {entity, x, y, z, s}: the platform's IK (fielding.Reacher): the stick's pocket to the point in s seconds, closed on the pelvis as it moves; any upper-body plan ends it",
+       "act reach {entity, x, y, z, s, k0}: the platform's IK (fielding.Reacher): the glove's pocket to the point in s seconds (from step k0), kept there 2 s, closed on the pelvis as it moves; any upper-body plan ends it",
        "act drop_bat {entity, k0}: the batter's hands let the bat go",
        "act align {stations}: fielder1-3's stations from the next pitch on (D11)",
        "act batch {cmds}: up to 4 of these at one step, in order",
@@ -60,16 +60,16 @@ name = "sim_world"
 kind = "library"
 file = "/opt/ro/sim/world.py"
 source = "world.py"
-sha256 = "a5cefeda1afa97f261151f02dcaa178b940649ca9fdebf322ffef31e576f5500"
+sha256 = "23831d2aebd9eda626b0b8b0105a2ce6f7cd92f3015e5deed858634db02aaf20"
 version = "1.0.0"
-api = ["the match's world (World): the five G1s and their arbiters, the bat, the ball, the hands and the stick's pocket (hands.py), the falls, the events the umpire reads; the practice simulator's"]
+api = ["the match's world (World): the five G1s and their arbiters, the bat, the ball, the gloves and the hands (hands.py), the falls, the events the umpire reads; the practice simulator's"]
 
 [[tools]]
 name = "sim_g1team"
 kind = "library"
 file = "/opt/ro/sim/g1team.py"
 source = "g1team.py"
-sha256 = "245e3a8fab9beca793cd0f8ac83c87e12261d2a5688d3c9dba2c17d4f4184faa"
+sha256 = "89d6cf402258df7b317225388dca119a076bacc12eb9bb6e10764bf8b8fceb01"
 version = "1.0.0"
 api = ["the robots' control (Players): placing, the arbiter commands, walk_plan, lead_in, lower (a plan with the legs held), release_legs"]
 
@@ -114,9 +114,9 @@ name = "sim_hands"
 kind = "library"
 file = "/opt/ro/sim/hands.py"
 source = "hands.py"
-sha256 = "9d7ac4b1dc675be1a2af3c999bf57c1f103ac08f47dd491cf49e8cb718bdab0b"
+sha256 = "d84f49f966c9406492b411de690b23b36c8f7f7987da345a00f53c3749614f41"
 version = "1.0.0"
-api = ["the throwing hand's hold (30 N) and the stick's pocket (D7), a release's scatter (D9)"]
+api = ["the glove's catch and hold, the transfer to the throwing hand, its hold (30 N) (D7), a release's scatter (D9)"]
 
 [[tools]]
 name = "sim_ball"
@@ -141,25 +141,25 @@ name = "sim_fielding"
 kind = "library"
 file = "/opt/ro/sim/fielding.py"
 source = "fielding.py"
-sha256 = "c29ccf519d7016d165c07d8b01b74899fefc74a93c9cf89320278134ec560909"
+sha256 = "69d2908533af53e466b765cdc6ee27183fc0acfb94cea6d3f826bd9c0665f083"
 version = "1.0.0"
-api = ["the platform's reach (the low level's `reach`: the stick's pocket to a point by IK, closed on the pelvis)"]
+api = ["the platform's reach (the low level's `reach`: the glove's pocket to a point by IK, closed on the pelvis; low: the scoop's facing), the crouch and the stand"]
 
 [[tools]]
 name = "sim_robots"
 kind = "library"
 file = "/opt/ro/sim/robots.py"
 source = "robots.py"
-sha256 = "93b41b63c4d8eb9dd4cddd395480c751a663632b7f19ba6e23e13fcdde4d3fb3"
+sha256 = "2ecd921f67072ca5741087081f3b66ce7e40c5be21eb3d383508e75b98a5b8e0"
 version = "1.0.0"
-api = ["the robots' assembly: the bat, the stick, the hands, the ready poses, the stances (STANDS), ik_xml (a robot alone for the IK library)"]
+api = ["the robots' assembly: the bat, the glove, the hands, the ready and set poses, the stances (STANDS), ik_xml (a robot alone for the IK library)"]
 
 [[tools]]
 name = "sim_scene"
 kind = "library"
 file = "/opt/ro/sim/scene.py"
 source = "scene.py"
-sha256 = "b4916bc35f9ecb4de6549ab3e8fae4d8bd8c6775086d75c723923c7e6c26a804"
+sha256 = "550d9a94168c243b5a4f8f6a60bedabbc9452a87d67a8c84127b2f7cc4abd81a"
 version = "1.0.0"
 api = ["the match's MJCF (scene_xml)"]
 
@@ -168,7 +168,7 @@ name = "sim_scenery"
 kind = "library"
 file = "/opt/ro/sim/scenery.py"
 source = "scenery.py"
-sha256 = "eddddd090131684e45bcde93c5d842446b07eee657cc23473bd69d31ab8e69c6"
+sha256 = "9f078aa92331c79e0661ad92d687ecc44cc09a600d00dc2d57df9f7168c4afb5"
 version = "1.0.0"
 api = ["the field's looks (visual only)"]
 
@@ -177,7 +177,7 @@ name = "sim_lowcmd"
 kind = "library"
 file = "/opt/ro/sim/lowcmd.py"
 source = "lowcmd.py"
-sha256 = "3cc460e5839e208eb4c08aa6bc2222ebc9015e6c5cf429a6f5608c104108a233"
+sha256 = "2ca2ad5299bfbea511b152ff307d49a1ca798782b8986eb27ce449ada2d1e9fe"
 version = "1.0.0"
 api = ["the low level's commands: their schema and checks (PlanLayer)"]
 
@@ -195,7 +195,7 @@ name = "bodies_limits"
 kind = "library"
 file = "/opt/robot/bodies/limits.py"
 source = "../../bodies/limits.py"
-sha256 = "dcdc423a355564af0b801d50c0d5e450d62013472f71da297fb2148710bc6cce"
+sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
 version = "g1-4"
 api = ["the library's limit checks"]
 
@@ -204,7 +204,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "36b1b2e3cddeff9367c77036e17d86a65b9543c3af2dc27202557cbe5293bc45"
+sha256 = "23bafacf02d4ff9e4f7086cfd1da459c931f207b75bfe6fa43e05b51c7203e50"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 
@@ -409,9 +409,9 @@ enforced_by = "bodies/control/arbiter.py (the plan checks, the walking command) 
 [forbidden]
 skills = ["pitch: our implementation (skills.py, throwing.py: the hand throws calibrated over a grid, throws.json) - the player implements pitch itself",
           "swing: our implementation (skills.py, batting.py: nine swings blended, swings.json) - the player implements swing itself",
-          "throw: the fielders' sling (throwing.py, slings.json): not given at this level"]
-modules = ["skills.py", "throwing.py", "batting.py", "tactics.py", "scripted.py", "builtin_players.py", "plugin.py", "calibrate.py", "b9.py", "throws.json", "swings.json", "slings.json", "lowlevel/evaluator.py", "lowlevel/reference"]
-develop = "pitch(speed, elevation, azimuth) and swing(t, height, y) (skill_api.py): from the pitcher on the rubber with the ball in its hand, a throw of its own whose release has that speed and direction; from the batter in its box, a swing of its own whose sweet spot passes the pitch's line at t; and, for the match, whatever else the player needs (fielding, slinging, running) from the same interface"
+          "throw: the fielders' throw (throwing.py, throws_fielder.json): not given at this level"]
+modules = ["skills.py", "throwing.py", "batting.py", "tactics.py", "scripted.py", "builtin_players.py", "plugin.py", "calibrate.py", "b9.py", "throws.json", "throws_fielder.json", "swings.json", "lowlevel/evaluator.py", "lowlevel/reference"]
+develop = "pitch(speed, elevation, azimuth) and swing(t, height, y) (skill_api.py): from the pitcher on the rubber with the ball in its hand, a throw of its own whose release has that speed and direction; from the batter in its box, a swing of its own whose sweet spot passes the pitch's line at t; and, for the match, whatever else the player needs (fielding, throwing, running) from the same interface"
 
 [boundary]
 baseline = "lowlevel/boundary"        # the tools used without developing the skill (rule 5)

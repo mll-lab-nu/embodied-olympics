@@ -8,7 +8,8 @@ Rules (MLB Official Baseball Rules 2026 with this sport's deviations, sport.toml
 - the pitch (Definitions: Strike, Ball): crossing the plate's middle plane inside the zone (field.in_zone) is a strike;
   swung at (the bat square before the ball reached the plate) and missed, a strike; touching the ground first, or
   outside the zone, a ball; called once the ball is past the batter (a contact behind the plate's middle is a batted
-  ball); touching the batter before the plate unswung, hit by pitch (5.05(b)(2)); not released
+  ball); touching the batter's body (not the bat) before the plate, a dead ball: unswung a hit by pitch (5.05(b)(2)),
+  swung at a strike; not released
   within PITCH_CLOCK s, a ball (5.07(c), the pitch timer); released off the rubber, a ball (6.02(b): illegal pitch).
 - the batted ball (Definitions: Fair Ball, Foul Ball): caught in the air, the batter is out whether fair or foul
   (5.09(a)(1)); off the net, behind the plate, or first touching the ground (or a robot) in foul territory before
@@ -115,8 +116,8 @@ class Play:
             if e["ev"] == "bat":
                 self.hit_k, self.state = k, BATTED
                 return
-            if e["ev"] == "touch" and e["what"] == R.BATTER and not self.swung:
-                return self._end("call", "hbp")
+            if e["ev"] == "touch" and e["what"] == R.BATTER:          # dead at once (5.05(b)(2), 5.09(a)(2))
+                return self._end("call", "strike" if self.swung else "hbp")
             if e["ev"] == "touch" and e["what"] == GROUND:
                 self.grounded = True
         p, p0 = w.ball_pos(), self.prev_ball
@@ -225,10 +226,12 @@ class Play:
         return 0.0 <= along <= OVERRUN_M and abs(across) <= 1.0
 
     def _tag(self, w, i) -> bool:
-        """Fielder i's holding hand (its glove or throwing hand) within TAG_M of the batter-runner's body."""
+        """Fielder i's holding hand (its glove's leather or its throwing hand) within TAG_M of the batter-runner's
+        body."""
         m, d = w.model, w.data
-        g = m.geom(f"{R.prefix(i)}{'glove' if w.hands.holder[1] == 'glove' else 'hand'}").id
-        return any(mujoco.mj_geomDistance(m, d, g, gb, 0.2, None) <= TAG_M for gb in w.body_geoms[R.BATTER])
+        names = R.GLOVE_GEOMS if w.hands.holder[1] == "glove" else ("hand",)
+        return any(mujoco.mj_geomDistance(m, d, m.geom(R.prefix(i) + n).id, gb, 0.2, None) <= TAG_M
+                   for n in names for gb in w.body_geoms[R.BATTER])
 
     # ------------------------------------------------------------------ contact (D12)
     def _in_box(self, w) -> bool:
