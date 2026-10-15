@@ -159,17 +159,17 @@ digest = "sha256:a6ec25b694cb7284bc11e35287b3af7a1b87f557210b7521c816c0f5463d7ba
 
 [[tasks]]
 name = "robot-coding-bench/baseball-duel-program-lowlevel-standard"
-digest = "sha256:9a29d1dc666b24e58adc257ef6db6721a9db5682b495db53a00b28df812c753d"
+digest = "sha256:e200131a1c7f152deaaa689d9d2dd9527e5a5e3675263906539d99170d1dec14"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-duel-program-standard"
-digest = "sha256:d325be7978e91968b94e981ab732dd6387d44c238bece04424c953c65fdbfb2f"
+digest = "sha256:169e915234956c4cc6641b4356e4f7b7c514dd649c4cccdc2f4f1ad2f57927ae"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-single-program-lowlevel-standard"
-digest = "sha256:d6547db87acfe537fdded3ee487f57aea6cbd82eed1f6877dc3cbd65c8ed43a7"
+digest = "sha256:87219ac63f0f615b619ab0c745641b10faf81d358d1a84e04704beaffb0354a3"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-single-program-standard"
-digest = "sha256:fda6bf6a78ef48bae8f0da2ec331ba5bf19ea726b61d15fd10f823e9c14968b0"
+digest = "sha256:ea215b261e8bf7f2b71618bc3b72126ebf5a9163c0123d0bf3382214e229cee2"
 

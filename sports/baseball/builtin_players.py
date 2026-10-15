@@ -13,6 +13,8 @@
                        (/spec geometry scoop_reach), facing it, and scoops it crouching, the fielder nearest first
                        covers the bag, and the holder (stood up) runs the ball there when it is close, else turns to
                        the coverer and throws it, the coverer's glove waiting on the throw's path
+  SkillReference  the low level's in-loop oracle: the Reference's pitches and swings sent as skill calls, lowered by
+             the seat's own pitch.py in the simulator (the skill in the loop, skilleval/inloop.py).
   Random     random moves, swings and pitches (a check policy).
 No simulator import: this file runs in the player's container (numpy + Pillow only).
 """
@@ -518,6 +520,28 @@ class Reference:
                 continue
             self.sent[role] = cmd
             return cmd
+        return None
+
+
+class SkillReference:
+    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class): the Reference's decisions, its
+    pitches and swings sent as skill calls, which the simulator lowers with the seat's own pitch.py (solution/skill =
+    lowlevel/reference), its moves as walk_plan goals; its scoops, gloves, stands and throws are dropped (no
+    low-level command does them for it: its fielders go to the ball and cover first, its holder never gets one)."""
+
+    def __init__(self, spec, seat, seed=0):
+        self.ref = Reference(dict(spec, action_level="high"), seat, seed)
+
+    def review(self, reply):
+        return self.ref.review(reply)
+
+    def act(self, view):
+        a = self.ref.act(view)
+        if a is None or a["type"] in ("pitch", "swing"):
+            return a
+        if a["type"] == "move":
+            return {"type": "walk_plan", "entity": a["entity"], "goal": [a["x"], a["y"], a["speed"]],
+                    **({"face": a["face"]} if "face" in a else {})}
         return None
 
 

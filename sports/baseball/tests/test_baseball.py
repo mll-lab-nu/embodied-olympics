@@ -62,6 +62,58 @@ def test_exploit_no_pitch_is_a_ball():
     assert m.log[0]["call"] == "ball" and m.log[0]["k"] * m.dt >= 15.0
 
 
+def test_exploit_skill_in_the_loop():
+    """E3: the skill in the loop (sport.toml [modes.low.inloop]): with RCB_SKILL_INLOOP_<seat> set the low level lowers
+    pitch and swing with the player's own pitch.py (its state its robot's, as in the API test); while a pitch is on it
+    refuses the pitcher's and the batter's low-level commands (409, a batch too) and passes the other robots'; between
+    pitches it passes them all; a skill that gives nothing lowers to a no-op. Without the variable the low level is
+    the plan layer, unchanged."""
+    import os
+    import tempfile
+    from core.local import seat_spec
+    loops = type(SPORT).action_layer.__globals__["_INLOOP"]      # the loaded plugin module's
+    loops.clear()
+    assert type(SPORT.action_layer("low")).__name__ == "PlanLayer"
+    loops.clear()
+    tmp = Path(tempfile.mkdtemp())
+    (tmp / "pitch.py").write_text(
+        "def pitch(speed, elevation, azimuth, *, state, spec):\n"
+        "    assert 'swing' in spec['skill_contract'] and state['holding'] == 'hand' and state['k'] == state['step']\n"
+        "    return None\n"
+        "def swing(t, height, y, *, state, spec):\n    return None\n")
+    os.environ.update(RCB_SKILL_INLOOP_A=str(tmp), RCB_SKILL_INLOOP_B=str(tmp), RCB_SKILL_INLOOP_TIMING="free")
+    try:
+        layer = SPORT.action_layer("low")
+        assert type(layer).__name__ == "InLoopLayer"
+        m = SPORT.build(DUEL)
+        bat = next(s for s in DUEL.seats if m.side_of_seat(s) == m.batting())
+        field = next(s for s in DUEL.seats if s != bat)
+        assert m.stage == "ready"
+        legs = {"type": "release", "group": "legs"}
+        for seat, body in ((field, {**legs, "entity": "pitcher"}), (bat, {**legs, "entity": "batter"}),
+                           (field, {"type": "batch", "cmds": [{**legs, "entity": "fielder1"},
+                                                              {**legs, "entity": "pitcher"}]})):
+            try:
+                layer.parse(seat, body, m, {})
+                raise AssertionError(f"accepted while a pitch is on: {body}")
+            except Refused as e:
+                assert e.code == 409 and "pitch" in str(e), e
+        layer.parse(field, {**legs, "entity": "fielder1"}, m, {})
+        cmd = layer.parse(field, {"type": "pitch", "speed": 8.0, "elevation": 0.0, "azimuth": 180.0}, m, {})
+        low, info = layer.lower(field, cmd, None, m)
+        assert low == {"type": "noop"} and info["skill_failed"] and "gave no command" in info["error"], info
+        assert m.apply(field, low) == {}
+        m.stage = "dead"                                  # between pitches
+        layer.parse(field, {**legs, "entity": "pitcher"}, m, {})
+        sp = seat_spec(SPORT, DUEL, "A", plugin=str(HERE / "plugin.py"))
+        assert sp["skill_in_loop"]["skills"] == ["pitch", "swing"] and "pitch" in sp["actions"], sp["skill_in_loop"]
+    finally:
+        for k in ("RCB_SKILL_INLOOP_A", "RCB_SKILL_INLOOP_B", "RCB_SKILL_INLOOP_TIMING"):
+            os.environ.pop(k, None)
+        loops.get("layer") and loops["layer"].close()
+        loops.clear()
+
+
 def test_log_names_the_side_that_batted():
     """The plate appearance that ends a half-inning is logged for the side that batted (grade.py counts by it)."""
     m = SPORT.build(DUEL)

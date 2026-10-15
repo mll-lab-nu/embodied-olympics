@@ -46,6 +46,10 @@ def _robot(role: str):
     return s.w.team, s.you
 
 
+for _role in ("pitcher", "batter"):             # built at load: each takes ~2 s (a call then 6-60 ms), which a match's
+    _robot(_role)                               # first swing, its compute counted in the loop, cannot spare
+
+
 def _batch(team, i, plan: dict, open_s: float | None = None, back: int | None = None) -> dict:
     low = team.lower(i, {"goal": None, "face": None, "wait": False, **plan, "legs": "hold"})
     first = low if open_s is None else {**low, "open": round(open_s, 3)}

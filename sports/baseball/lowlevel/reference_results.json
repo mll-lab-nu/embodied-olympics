@@ -210,14 +210,14 @@
    "n": 0,
    "note": "the sport has no competition hook"
   },
-  "date": "2026-10-14",
+  "date": "2026-10-15",
   "determinism": {
    "calls": 5,
    "checked": 5,
    "deterministic": true
   },
   "revision": "baseball-g1-1+core-0.2",
-  "skill_sha256": "a2ee4ad2c42ba8f35cb99d273e056579d32351e67e42f9eb3e869603d994d0b0",
+  "skill_sha256": "84525baf2ded94f972e5075b76f6d50c767c56e807eb4ec1b4a391386bb5f353",
   "toolkit": {
    "id": "baseball-g1-low",
    "version": "1.0.0"

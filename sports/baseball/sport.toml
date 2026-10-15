@@ -112,15 +112,22 @@ reference_results = "lowlevel/reference_results.json"   # platform / reference /
 thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
 [modes.low.deliverable]               # robot and mode rule 10
 path = "/app/output/skill/pitch.py"
-signature = "pitch(speed, elevation, azimuth, *, state, spec) and swing(t, height, y, *, state, spec), both in this module -> one low-level command (walk | plan | release | walk_plan | reach | batch: the act body) or None"
+signature = "pitch(speed, elevation, azimuth, *, state, spec) and swing(t, height, y, *, state, spec), both in this module -> one low-level command for that robot (walk | plan | release | walk_plan | reach | batch: the act body) or None; t is the match time of the contact (state t counts the same way)"
 optional = []
-allowed = "numpy, mujoco, the toolkit under /opt/ro and /opt/robot and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry) with t (s) and k (the control step a plan's k0 counts in); spec = the game's /spec"
-memory = "per_case"                   # a fresh process per request (API test)
+allowed = "numpy, mujoco, the toolkit under /opt/ro and /opt/robot and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry) with t (s) and k (the control step a plan's k0 counts in); spec = the rule constants of /spec, skill_contract and toolkit (plugin.skill_spec; in the match also timing)"
+memory = "per_case"                   # API test: a fresh process per request; the match: one process (reloaded when the files change)
 time_limits_s = { load = 60, pitch = 60, swing = 60 }
 [modes.low.cases]                     # skilleval/cases.py
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/ro/practice.jsonl"
+[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
+skills = ["pitch", "swing"]           # the match's pitches and swings are the player's own pitch.py
+noop = { type = "noop" }              # a failed call changes nothing (match.do)
+cpus = 1                              # the seat's skill container
+memory = "2g"
+reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the camera-only reference's pitches and swings as skill calls
+raw_rule = "for the pitcher and the batter while a pitch is on (stages ready and pitch: from the pitcher set with the ball until the pitch is decided; they move only by your pitch and swing then); your other robots, and every robot between pitches, take them at any time"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
 files = { "/opt/ro/lib/practice.py" = "seat/lib/practice.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/ro/sim/world.py" = "world.py", "/opt/ro/sim/g1team.py" = "g1team.py", "/opt/ro/sim/walkplan.py" = "walkplan.py", "/opt/ro/sim/waiting.py" = "waiting.py", "/opt/ro/sim/navigate.py" = "navigate.py", "/opt/ro/sim/avoid.py" = "avoid.py", "/opt/ro/sim/hands.py" = "hands.py", "/opt/ro/sim/ball.py" = "ball.py", "/opt/ro/sim/field.py" = "field.py", "/opt/ro/sim/fielding.py" = "fielding.py", "/opt/ro/sim/robots.py" = "robots.py", "/opt/ro/sim/scene.py" = "scene.py", "/opt/ro/sim/scenery.py" = "scenery.py", "/opt/ro/sim/lowcmd.py" = "lowcmd.py", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/falcon.py" = "../../bodies/unitree_g1/falcon.py", "/opt/robot/bodies/unitree_g1/policy/falcon_g1_29dof.npz" = "../../bodies/unitree_g1/policy/falcon_g1_29dof.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.falcon" = "../../bodies/unitree_g1/policy/LICENSE.falcon", "/opt/robot/bodies/unitree_g1/agile.py" = "../../bodies/unitree_g1/agile.py", "/opt/robot/bodies/unitree_g1/policy/agile_g1_velocity_height.npz" = "../../bodies/unitree_g1/policy/agile_g1_velocity_height.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.agile" = "../../bodies/unitree_g1/policy/LICENSE.agile", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/g1_deploy_mujoco.yaml" = "../../bodies/unitree_g1/policy/g1_deploy_mujoco.yaml", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/unitree_g1/kick.py" = "../../bodies/unitree_g1/kick.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
@@ -168,6 +175,10 @@ test = "test_exploit_walks_are_capped"
 id = "E2"
 text = "never pitching gains nothing: the pitch timer calls a ball"
 test = "test_exploit_no_pitch_is_a_ball"
+[[exploits]]
+id = "E3"
+text = "skill in the loop ([modes.low.inloop], skilleval/inloop.py; a generated low task runs each seat's skill in its own skill container: no network, read-only, no simulator files): pitch and swing cannot be bypassed: while a pitch is on the low level refuses the pitcher's and the batter's commands (409), the other robots' pass; a call's state is its robot's own, as in the API test; a call that gives nothing changes nothing"
+test = "test_exploit_skill_in_the_loop"
 
 [players]
 reference = "reference"

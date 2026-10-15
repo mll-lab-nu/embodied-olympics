@@ -2,7 +2,7 @@
 evaluator). The low level implements pitch and swing (skill_api.py), both in the deliverable /app/output/skill/pitch.py;
 a case's `skill` says which.
 
-skill_spec()                  what every call of the skill receives as `spec`: the low-level seat's game spec
+skill_spec()                  what every call of the skill receives as `spec` (plugin.skill_spec, as in the match)
 platform()                    our implementation, in process: the high level's lowering (skills.lower, the calibrated
                               pitches and swings: throwing.py, batting.py) in the world api_case hands it
 api_case(case, skill)         one hidden request on the toolkit's practice simulator (seat/lib/practice.py: the match's
@@ -41,13 +41,11 @@ import lowcmd  # noqa: E402
 import plugin as PL  # noqa: E402
 import robots as R  # noqa: E402
 import skills  # noqa: E402
-from core import local  # noqa: E402
 from core.sport import MatchConfig, Refused  # noqa: E402
 from practice import Practice  # noqa: E402
 from skill_api import CONTRACTS, SWING_MIN_MPS  # noqa: E402, F401  (CONTRACTS: a hook)
 from world import DT  # noqa: E402
 
-PLUGIN = str(SPORT_DIR / "plugin.py")
 STILL = 30                        # control steps standing before the call
 WATCH_S = 3.0                     # s: a pitch's release watched for this long after the call
 WINDOW_S = 0.15                   # s: a swing's pass counted this near t
@@ -61,13 +59,8 @@ def cfg(seed: int, level: str = "low", opponent: int = 1) -> MatchConfig:
                        level=opponent)
 
 
-_SPEC: dict = {}
-
-
 def skill_spec() -> dict:
-    if "s" not in _SPEC:
-        _SPEC["s"] = local.seat_spec(PL.SPORT, cfg(1), "A", plugin=PLUGIN)
-    return _SPEC["s"]
+    return PL.skill_spec()
 
 
 class _Match:
