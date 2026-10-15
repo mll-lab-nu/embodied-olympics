@@ -144,6 +144,8 @@ pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the 
 slowdown = 10
 start_timeout_s = 1800
 ready_timeout_s = 300
+reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step; declared for the
+                                      # freeze, the same as before and as screen/hooks.py DELAY = 0
 
 [observation]
 fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]
@@ -272,8 +274,9 @@ matches_per_order = 20
 max_advantage_pp = 5
 mirror = "statistical"                # one basket for both teams: the seat matters only through the first possession
 
-[official]
-seeds = [1, 2, 3, 101, 111, 121, 202, 212, 222]
+[official]                            # the freeze (the owner, 2026-10-15): 20 hidden seeds in the cell `team`,
+seeds = [1, 2, 3]                     # registered by the maintainer; these public seeds are for development
+slowdowns = { program = [10] }        # the slowdown screened in steps 4 and 5
 first_any = true
 
 [check]
