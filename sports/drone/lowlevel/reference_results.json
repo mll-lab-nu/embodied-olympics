@@ -129,30 +129,30 @@
   },
   "competition_test": {
    "L1": {
-    "finished": "2/3",
-    "mean_time_s": 53.45
+    "finished": "3/3",
+    "mean_time_s": 42.34
    },
    "L2": {
     "finished": "3/3",
-    "mean_time_s": 62.42
+    "mean_time_s": 49.33
    },
    "L3": {
     "finished": "3/3",
-    "mean_time_s": 79.01
+    "mean_time_s": 75.16
    },
    "mean_crashed": 0.0,
-   "mean_fly_calls": 790.7778,
-   "mean_gates": 24.5556,
+   "mean_fly_calls": 556.4444,
+   "mean_gates": 25.0,
    "mean_gates_total": 25.0,
    "mean_level": 2.0,
    "mean_match_seed": 2.0,
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 59.0229,
+   "mean_time_s": 55.6076,
    "n": 9,
-   "success": 8,
-   "success_rate": 0.8889
+   "success": 9,
+   "success_rate": 1.0
   },
   "date": "2026-10-14",
   "determinism": {
@@ -212,30 +212,30 @@
   },
   "competition_test": {
    "L1": {
-    "finished": "2/3",
-    "mean_time_s": 53.45
+    "finished": "3/3",
+    "mean_time_s": 42.34
    },
    "L2": {
     "finished": "3/3",
-    "mean_time_s": 62.42
+    "mean_time_s": 49.33
    },
    "L3": {
     "finished": "3/3",
-    "mean_time_s": 79.01
+    "mean_time_s": 75.16
    },
    "mean_crashed": 0.0,
-   "mean_fly_calls": 790.7778,
-   "mean_gates": 24.5556,
+   "mean_fly_calls": 556.4444,
+   "mean_gates": 25.0,
    "mean_gates_total": 25.0,
    "mean_level": 2.0,
    "mean_match_seed": 2.0,
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 59.0229,
+   "mean_time_s": 55.6076,
    "n": 9,
-   "success": 8,
-   "success_rate": 0.8889
+   "success": 9,
+   "success_rate": 1.0
   },
   "date": "2026-10-14",
   "determinism": {
