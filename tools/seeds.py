@@ -61,14 +61,17 @@ def decl(sport: str) -> dict:
 
 
 def cells(d: dict) -> list[str]:
-    """The cells of a sport: per format, "<format>/L<level>" for each level of a single-seat format with levels (its
+    """The cells of a sport: per format (a preview format has none), "<format>/L<level>" for each level of a one-side format with levels (its
     own `levels`, else [official] levels when it has a scripted opponent; only those in [official] levels: a warm-up
     level has no official seeds), else "<format>" (as scripts/olympiad/plan.py levels_of)."""
     out = []
     off = (d.get("official") or {}).get("levels")
     for name, f in (d.get("formats") or {}).items():
+        if f.get("preview"):                   # a preview format has no official seeds
+            continue
         lv = None
-        if len(f.get("seats", [])) == 1:
+        one_side = len(set((f.get("sides") or {s: s for s in f.get("seats", [])}).values())) == 1
+        if len(f.get("seats", [])) == 1 or (one_side and f.get("opponent")):   # one side (several seats: team_match)
             lv = f.get("levels") or (off if f.get("opponent") else None)
             if lv and off:
                 lv = [x for x in lv if x in off]

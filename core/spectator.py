@@ -23,6 +23,11 @@ the players' scene, untagged: it is the competition picture); otherwise a task's
 re-renders from a checkout get the presentation. Every frame drawn from a spectators-only presentation scene carries
 the presentation tag (renderer rule 6), whatever the renderer.
 The players' images never use it (observe.CameraWorker).
+
+A sport's own spectator scene (core 0.2.28): when the sport defines Sport.spectator_scene(cfg), the video draws that
+scene (no presentation dressing) with Match.spectator_state() (default render_state()) - e.g. bodies the players'
+scene leaves out (e.g. the vehicles, as mocap bodies, over a course scene without them). The players'
+images and the replayed match never use either.
 """
 from __future__ import annotations
 
@@ -93,6 +98,11 @@ def video_camera(sport, cfg, m, decl) -> dict | None:
 def spectator_scene(sport, plugin: str, cfg):
     """(scene, what): the scene spectators see, what = "match" | "presentation" | "match (presentation unavailable:
     ...)". Spectator output only: a failure here falls back to the match scene."""
+    if hasattr(sport, "spectator_scene") and os.environ.get("RO_VIDEO_SCENE", "presentation") != "match":
+        try:
+            return sport.spectator_scene(cfg), "spectator"
+        except Exception as exc:  # noqa: BLE001  (spectator output only: the match scene)
+            return sport.scene(cfg), f"match (spectator scene unavailable: {exc})"
     base = sport.scene(cfg)
     if os.environ.get("RO_VIDEO_SCENE", "presentation") == "match":
         return base, "match"
@@ -142,7 +152,8 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
         nonlocal n
         if sport.protocol == "realtime" and match.k % every and match.phase().state != FINISHED:
             return
-        img = R.render(match.render_state(), [cd])[0]
+        own = scene_what == "spectator" and hasattr(match, "spectator_state")
+        img = R.render(match.spectator_state() if own else match.render_state(), [cd])[0]
         if stamp is not None:
             img = stamp(img, tag)
         for _ in range(repeat):
