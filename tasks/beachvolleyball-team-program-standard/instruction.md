@@ -35,6 +35,10 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 | `game move ENTITY X Y YAW` | `POST /act {"type":"move", ...}` | one action (`game spec` lists the fields and ranges) |
 | `game toss ENTITY HEIGHT` | `POST /act {"type":"toss", ...}` | one action (`game spec` lists the fields and ranges) |
 | `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
+| `game say "TEXT"` | `POST /say {"text":"..."}` | a message to your teammates (at most 120 bytes, one every 1 game seconds, 300 per match; the other side never sees it) |
+| `game team [SINCE]` | `POST /team {"since": SINCE}` | your teammates' messages after seq SINCE (default 0) |
+
+Team messages: `observe` and `status` also show `team_messages` (from, seq, k, text) and `team_seq` (the newest seq). Reading never consumes them: every client of your seat (you, your program, a monitor) sees the same messages; send `team_since` (the largest seq you have: in the `observe` / `wait` body, or `GET /status?team_since=N`) to get only newer ones, else you get those of the last 2 game seconds.
 
 Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
 action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
