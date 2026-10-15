@@ -355,7 +355,8 @@ def course_scene_xml(seed: int, level: int) -> str:
     """race.scene_xml of the event's course without the drone: the players' and the spectators' renderer draws the
     course and the shutters (mocap) only, so no seat ever sees a drone."""
     gates = R.course(seed, level)
-    return R.scene_xml(gates, R.panels_for(gates, seed, level), R.shutters_for(gates, seed, level, 1), drone=False)
+    return R.scene_xml(gates, R.panels_for(gates, seed, level), R.shutters_for(gates, seed, level, 1), drone=False,
+                       dressed=True)
 
 
 class DroneSport:

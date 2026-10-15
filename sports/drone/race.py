@@ -42,6 +42,8 @@ from dataclasses import dataclass
 import mujoco
 import numpy as np
 
+import looks as LOOKS
+
 VERSION = "drone-race/5.0"
 DT = 0.01                  # control step (s)
 SUBSTEPS = 5               # physics at 500 Hz (the flight controller's rate loop runs every physics step)
@@ -345,7 +347,7 @@ def shutters_for(gates, seed, level, round_no=1):
                     float(rng.uniform(0, 2 * math.pi))) for n in cfg["gates"]]
 
 
-def drone_xml():
+def drone_xml(dressed=False):
     v = VEHICLE
     geoms = [
         f'<inertial pos="0 0 0" mass="{v["mass_kg"]}" diaginertia="{" ".join(map(str, v["inertia_kg_m2"]))}"/>',
@@ -367,10 +369,15 @@ def drone_xml():
     xs, ys = CAM_TO_BODY[:, 0], CAM_TO_BODY[:, 1]
     cam = (f'<camera name="fpv" pos="{" ".join(map(str, c["body_position"]))}" '
            f'xyaxes="{" ".join(f"{q:.9f}" for q in (*xs, *ys))}" fovy="{c["fovy_deg"]}"/>')
+    if dressed:                                   # display only: the race's geoms hidden (group 3), the quad's look
+        geoms = [geoms[0]] + [x.replace("<geom ", '<geom group="3" ', 1) for x in geoms[1:]]
+        geoms += LOOKS.drone_parts(v["motor_xy_m"], v["prop_radius_m"], c["body_position"], c["uptilt_deg"])
     return f'<body name="drone" pos="0 0 1.6"><freejoint/>{"".join(geoms)}{cam}</body>'
 
 
-def scene_xml(gates, panels=(), shutters=(), drone=True):
+def scene_xml(gates, panels=(), shutters=(), drone=True, dressed=False):
+    """The MJCF scene. dressed: the display look of looks.py (visual-only geoms and materials; the same bodies,
+    collision geometry and kinematics) for the players' and spectators' images; the physics model is never dressed."""
     parts = []
     for i, g in enumerate(gates):
         geoms = []
@@ -380,8 +387,9 @@ def scene_xml(gates, panels=(), shutters=(), drone=True):
             (0, g.height / 2 + BORDER / 2, g.width / 2, BORDER / 2),
             (0, -g.height / 2 - BORDER / 2, g.width / 2, BORDER / 2),
         ]:
+            look = 'material="look_gate"' if dressed else 'rgba="0.95 0.16 0.025 1"'
             geoms.append(f'<geom name="gate_{i}_{len(geoms)}" type="box" pos="0 {y} {z}" '
-                         f'size="{BORDER / 2} {sy} {sz}" rgba="0.95 0.16 0.025 1"/>')
+                         f'size="{BORDER / 2} {sy} {sz}" {look}/>')
         low = g.center[2] - g.height / 2 - BORDER          # stands: grey posts from the floor to the frame
         if low > 0.05:
             for k, y in enumerate((-g.width / 2 - BORDER / 2, g.width / 2 + BORDER / 2)):
@@ -396,6 +404,8 @@ def scene_xml(gates, panels=(), shutters=(), drone=True):
             if bit:
                 geoms.append(f'<geom type="box" pos="-0.073 {-(j - 3.5) * TAG_PITCH} {tag_z}" '
                              'size="0.006 0.045 0.045" rgba="0.95 0.95 0.95 1" contype="0" conaffinity="0"/>')
+        if dressed:
+            geoms += LOOKS.gate_parts(g, BORDER, STAND)
         c = " ".join(f"{x:.9g}" for x in g.center)
         parts.append(f'<body pos="{c}" euler="0 0 {g.yaw:.12g}">{"".join(geoms)}</body>')
     for i, p in enumerate(panels):
@@ -421,9 +431,17 @@ def scene_xml(gates, panels=(), shutters=(), drone=True):
             'rgba="0.50 0.57 0.61 1"/>'
             f'<geom name="end_wall_near" type="box" pos="{x0 - 0.05} {cy} {z1 / 2}" size="0.05 {hy} {z1 / 2}" '
             'rgba="0.50 0.57 0.61 1"/>')
-    lights = "".join(f'<light pos="{x} {y} {z1 - 0.3}" dir="0 0 -1" diffuse="0.32 0.32 0.32" '
+    light_xy = [(20, 0), (5, -7), (35, -7), (5, 7), (35, 7)]
+    if dressed:
+        hall = (hall.replace('material="floor_mat"', 'material="look_floor"')
+                .replace('rgba="0.30 0.31 0.33 1"', 'material="look_ceiling"')
+                .replace('rgba="0.55 0.62 0.66 1"', 'material="look_net"')
+                .replace('rgba="0.50 0.57 0.61 1"', 'material="look_net"'))
+        hall += "".join(LOOKS.hall_parts(HALL, BOUNDS, start_position(gates), gates[0].yaw, light_xy))
+    dif = "0.42 0.42 0.42" if dressed else "0.32 0.32 0.32"
+    lights = "".join(f'<light pos="{x} {y} {z1 - 0.3}" dir="0 0 -1" diffuse="{dif}" '
                      f'specular="0.05 0.05 0.05" castshadow="{"true" if k == 0 else "false"}"/>'
-                     for k, (x, y) in enumerate([(20, 0), (5, -7), (35, -7), (5, 7), (35, 7)]))
+                     for k, (x, y) in enumerate(light_xy))
     return f'''<mujoco model="original_quadrotor_f9u_circuit">
   <compiler angle="radian"/>
   <option timestep="0.002" gravity="0 0 -9.81" integrator="RK4" solver="Newton" iterations="20" tolerance="1e-10"/>
@@ -431,12 +449,12 @@ def scene_xml(gates, panels=(), shutters=(), drone=True):
     <headlight ambient="0.32 0.32 0.32" diffuse="0.25 0.25 0.25"/></visual>
   <default><geom friction="0.7 0.01 0.001" solref="0.01 1"/></default>
   <asset><texture name="floor_tex" type="2d" builtin="checker" rgb1="0.20 0.27 0.3" rgb2="0.28 0.35 0.38" width="128" height="128"/>
-  <material name="floor_mat" texture="floor_tex" texrepeat="26 14" reflectance="0.05"/></asset>
+  <material name="floor_mat" texture="floor_tex" texrepeat="26 14" reflectance="0.05"/>{LOOKS.ASSETS if dressed else ""}</asset>
   <worldbody>{lights}
     {hall}
     {"".join(parts)}
     <camera name="broadcast" pos="20 -32 24" xyaxes="1 0 0 0 0.6 0.8" fovy="58"/>
-    {drone_xml() if drone else ""}
+    {drone_xml(dressed) if drone else ""}
   </worldbody>
 </mujoco>'''
 
