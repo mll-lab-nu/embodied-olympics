@@ -18,7 +18,8 @@ must be the same, a set that is not the registered one is refused, and an entry 
 frozen (core 0.2.19), the verifier of every planned task and level accepts its cell's commitment only: no public
 [official] seed and no commitment of another cell is official (frozen_only_hidden).
 Also: the default players are players.toml ids with an account lane, and a built-in player plans on lane `builtin`;
-a warm-up level (a format level outside [official] levels) is never planned (warmup_levels).
+a warm-up level (a format level outside [official] levels) is never planned (warmup_levels); a sport whose only
+head-to-head format is a team one (basketball 3x3) is monitored by its team matches, both seat orders (team_only).
 
     python3 scripts/olympiad/test_run_plan.py
 """
@@ -262,6 +263,54 @@ def preview_formats(errors):
             errors.append(f"preview: {sport} with every format preview: plan.preview {flags}")
 
 
+def team_only(errors):
+    """A sport whose only head-to-head format is a team one (basketball 3x3) is monitored by its team matches: every
+    pair of players in both seat orders (run_team.sh --first A: each model's team kicks off first once), the same
+    matches run_round plans, each agreeing with sport.toml and tasks/, a side's seats held by its model. A sport with
+    a duel format keeps its duels (soccer, soccer_ssl: the team format is not monitored). Played on a published sport
+    with a scheduled team format made to declare its team format only."""
+    import copy
+    for s in plan.sports():
+        kinds = {t["kind"] for t in plan.tasks(s) if not plan.preview(t)}
+        want = "single" if kinds <= {"single"} else "duel" if "duel" in kinds else "team" if "team" in kinds else "duel"
+        if monitor.head_kind(s) != want:
+            errors.append(f"team-only: monitor plans {monitor.head_kind(s)} matches of {s} (formats {sorted(kinds)})")
+    sport = next((s for s in plan.sports() if plan.task(s, "team") and not plan.preview(plan.task(s, "team"))), None)
+    if sport is None:
+        return
+    real = plan.decl(sport)
+    team_fmt = plan.task(sport, "team")["format"]
+    d = copy.deepcopy(real)
+    d["tasks"] = [t for t in d["tasks"] if t["format"] == team_fmt]
+    old = plan.decl
+    plan.decl = lambda s: d if s == sport else old(s)
+    players = run_round.PLAYERS
+    try:
+        if monitor.head_kind(sport) != "team":
+            errors.append(f"team-only: {sport} with a team format only is monitored as {monitor.head_kind(sport)}")
+        for r in plan.ROUNDS:
+            ms = run_round.matches(r, sport, None, players)
+            mon = monitor.planned(sport, r)
+            if not mon or mon != ms or any(m["kind"] != "team" for m in mon):
+                errors.append(f"team-only: {sport} round {r}: monitor plans {len(mon)} matches "
+                              f"({sorted({m['kind'] for m in mon})}), run_round {len(ms)}")
+                continue
+            pairs = sorted((m["a"], m["b"]) for m in mon)
+            want = sorted((a, b) for a in players for b in players if a != b)
+            if pairs != want:
+                errors.append(f"team-only: {sport} round {r}: pairs {pairs}, want both seat orders of every pair")
+            if any(Path(m["cmd"][0]).name != "run_team.sh" or arg(m["cmd"], "--first") != "A" for m in mon):
+                errors.append(f"team-only: {sport} round {r}: a team match not run by run_team.sh --first A")
+            for m in mon:
+                check_match(sport, r, m, d, errors)
+                seats = plan.task(sport, "team")["seats"]
+                want_seats = [m["a"] if s[0] == "A" else m["b"] for s in seats]
+                if run_round.team_seats(m) != want_seats:
+                    errors.append(f"team-only: {sport}: run_round holds {run_round.team_seats(m)} for seats {seats}")
+    finally:
+        plan.decl = old
+
+
 def main():
     errors, rows = [], []
     empty = tempfile.mkdtemp(prefix="ro-seeds-none-")
@@ -301,6 +350,7 @@ def main():
             frozen_only_hidden(sport, errors)
     warmup_levels(errors)
     preview_formats(errors)
+    team_only(errors)
     # built-in players need no account lane
     oracle = run_round.matches(1, "darts", None, ["oracle"])
     assert oracle and all(m["lane"] == "builtin" for m in oracle), oracle
