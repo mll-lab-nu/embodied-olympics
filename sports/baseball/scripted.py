@@ -31,15 +31,16 @@ import throwing
 from core.rng import stream
 from world import DT
 
-AWAY = -0.05                                    # m: the pitcher's spots centred this far to the outside (the batter
-                                                # stands close to the plate: a pitch inside hits it)
+AWAY = -0.08                                    # m: the pitcher's spots centred this far to the outside (the batter
+                                                # stands close to the plate: with D9's scatter a pitch aimed inside hit
+                                                # it in 8-22 % of the plate appearances)
 MID = 0.5 * (F.ZONE_LO + F.ZONE_HI)
-OUT_EDGE, IN_EDGE = -F.ZONE_HALF + 0.05, F.ZONE_HALF - 0.09   # m: the zone's sides a pitcher works (inside less far)
+OUT_EDGE = -F.ZONE_HALF + 0.05                 # m: the zone's outer side a pitcher works (none inside: AWAY)
 LOW, HIGH = F.ZONE_LO + 0.06, F.ZONE_HI - 0.06
 SPOTS = {    # the pitcher's spots at the zone's plane (y, z)
     "middle": ((AWAY, MID),),
-    "quadrants": tuple((y, z) for y in (-0.12, 0.04) for z in (MID - 0.08, MID + 0.08)),
-    "edges": tuple((y, z) for y in (OUT_EDGE, AWAY, IN_EDGE) for z in (LOW, MID, HIGH) if (y, z) != (AWAY, MID)),
+    "quadrants": tuple((y, z) for y in (AWAY - 0.07, AWAY + 0.07) for z in (MID - 0.08, MID + 0.08)),
+    "edges": tuple((y, z) for y in (OUT_EDGE, AWAY) for z in (LOW, MID, HIGH) if (y, z) != (AWAY, MID)),
 }
 CHASE = (OUT_EDGE, F.ZONE_LO - 0.10)            # low and away below the zone: ahead in the count, a pitch to chase
 LEARNT = 0.5                                    # the share of pitches at the speed the batter did worst against
@@ -49,7 +50,7 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (those that reach 
     #          strikes and balls it swings at; the pitcher's memory of the batter (LEARNT). Level 2 plays as the
     #          reference does (step 4's true-state reference), level 1 weaker, level 3 stronger (its edges, a change
     #          of pace, a sharper batter)
-    1: {"delay": 2.0, "speeds": (7.0,), "spots": "middle", "chase": 0.0, "spread": 0.20, "dt": 0.04, "dh": 0.06,
+    1: {"delay": 2.0, "speeds": (7.0, 8.0), "spots": "quadrants", "chase": 0.0, "spread": 0.08, "dt": 0.04, "dh": 0.06,
         "swing": (0.6, 0.4), "learn": 0},
     2: {"delay": 1.5, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.01,
         "dh": 0.02, "swing": (0.9, 0.1), "learn": 1},
