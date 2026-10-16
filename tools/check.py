@@ -66,7 +66,7 @@ from core import score as score_mod  # noqa: E402  (core/score.py: standard libr
 sys.path.insert(0, str(sportlib.REPO / "skilleval"))
 import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
 
-FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies",
+FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies", "kit",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
                        "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
