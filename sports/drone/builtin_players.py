@@ -1297,8 +1297,9 @@ DRONE_SIZE_M = 0.22                           # the LED pattern's width seen fro
 
 def keep_clear(v, pos, others):
     """The factor (0..1) that scales a planned velocity so that it closes on no other drone (position, velocity)
-    faster than 1 m/s within 2 m (2 m/s more per metre beyond, up to 8 m) and does not close at all inside 1.5 m: the
-    line is kept, only the speed drops (swerving off the line into a gate is worse)."""
+    faster than 1 m/s within 2 m (2 m/s more per metre beyond, up to 8 m) and does not close at all on a drone in
+    front inside 1.5 m (one side by side, as in the two gate-1 lanes, is passed): the line is kept, only the speed
+    drops (swerving off the line into a gate is worse)."""
     s = 1.0
     for p, vo in others:
         d = np.asarray(p, float) - pos
@@ -1311,8 +1312,8 @@ def keep_clear(v, pos, others):
             continue                              # not flying towards it
         limit = 1.0 if dist < 2.0 else 1.0 + 2.0 * (dist - 2.0)
         s = min(s, max(0.0, (limit + float(np.asarray(vo, float) @ u)) / along))
-        if dist < 1.5:
-            s = 0.0                               # inside 1.5 m: no closer
+        if dist < 1.5 and along > 0.7 * float(np.linalg.norm(v)):
+            s = 0.0                               # inside 1.5 m and in front: no closer (side by side: go on)
     return float(min(1.0, max(0.0, s)))
 
 

@@ -223,8 +223,13 @@ class Drone(MatchBase):
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):
         heat, ev = self.ev.heat, self.ev
-        race = heat.races[seat]
-        st = race.status()
+        race = heat.races.get(seat)
+        if race is None:                                  # race: a retired seat (no drone in this heat)
+            race = next(iter(heat.races.values()))
+            st = {**race.status(), "done": True, "reason": "retired", "finished": False, "gates_passed": 0,
+                  "gate_times": [], "next_gate": 1, "lap": 0, "robot": {}, "command": {}, "command_until_tick": 0}
+        else:
+            st = race.status()
         out = {"heat": heat.number, "heat_tick": heat.k, "tick": st["tick"], "time_s": st["time_s"],
                "gates_passed": st["gates_passed"], "gates_total": st["gates_total"], "next_gate": st["next_gate"],
                "lap": st["lap"], "laps": st["laps"], "gate_times": st["gate_times"], "flight_over": st["done"],
@@ -258,6 +263,8 @@ class Drone(MatchBase):
 
     def cameras(self, seat, query=None):
         """The seat's FPV camera as it was CAMERA latency_steps control steps ago (race.Race.view)."""
+        if seat not in self.ev.heat.races:
+            return []                                     # race: a retired seat has no drone in this heat
         v = self.ev.heat.races[seat].view()
         c = R.CAMERA
         return [{"name": "fpv", "pos": v["pos"].tolist(), "lookat": (v["pos"] + v["forward"]).tolist(),
