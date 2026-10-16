@@ -28,6 +28,13 @@ A sport's own spectator scene (core 0.2.28): when the sport defines Sport.specta
 scene (no presentation dressing) with Match.spectator_state() (default render_state()) - e.g. bodies the players'
 scene leaves out (e.g. the vehicles, as mocap bodies, over a course scene without them). The players'
 images and the replayed match never use either.
+
+Frame rate and event frames (core 0.2.29): the video's frame rate is sport.toml [broadcast] fps (default 10; a
+realtime sport draws every round(1 / (fps x dt)) control steps). A sport may define Match.spectator_frames(): called
+after every replayed step, it returns the extra states (each a render state like render_state()'s, in the scene the
+video draws) to draw before that step's regular frame, e.g. the physics step of a contact that falls between two
+regular frames. Each extra frame lengthens the video by one frame; video.json counts them (event_frames). Sports
+that do not define it are unchanged; the match never calls it.
 """
 from __future__ import annotations
 
@@ -116,13 +123,15 @@ def spectator_scene(sport, plugin: str, cfg):
     return (scene, "presentation") if scene is not None else (base, "match")
 
 
-def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) -> dict:
+def render_video(plugin: str, data: Path, fps: int | None = None, hold_s: float = 1.0) -> dict:
     """Replay data/episode.jsonl and draw the spectator camera -> data/replay.mp4 (+ video.json)."""
     from .episode import header_cfg, load_plugin, read_rows, replay
     sport = load_plugin(plugin)
     decl = spec_mod.load(plugin)
     rows = read_rows(Path(data) / "episode.jsonl")
     cfg = header_cfg(next(r for r in rows if r["ev"] == "header"))
+    if fps is None:
+        fps = int((decl.get("broadcast") or {}).get("fps", 10))
     m0 = sport.build(cfg)
     cam = video_camera(sport, cfg, m0, decl)
     if cam is None or not hasattr(sport, "scene"):
@@ -140,7 +149,7 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
     out = Path(data) / "replay.mp4"
     part = out.with_suffix(".part.mp4")            # renamed once complete: a killed render leaves no replay.mp4
     w = imageio.get_writer(str(part), fps=fps, codec="libx264", quality=7, macro_block_size=8)
-    n = 0
+    n = n_event = 0
     from renderers.label import frame_label
     tag = frame_label(R, scene)                    # None: the default renderer on the match scene (no tag)
     stamp = None
@@ -149,7 +158,13 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
         stamp = stamp_fn
 
     def draw(match, *_):
-        nonlocal n
+        nonlocal n, n_event
+        extra = match.spectator_frames() if hasattr(match, "spectator_frames") else ()
+        for st in extra or ():                     # event frames (e.g. a contact between two regular frames)
+            img = R.render(st, [cd])[0]
+            w.append_data(stamp(img, tag) if stamp is not None else img)
+            n += 1
+            n_event += 1
         if sport.protocol == "realtime" and match.k % every and match.phase().state != FINISHED:
             return
         own = scene_what == "spectator" and hasattr(match, "spectator_state")
@@ -166,7 +181,7 @@ def render_video(plugin: str, data: Path, fps: int = 10, hold_s: float = 1.0) ->
         w.close()
     part.replace(out)
     info = {"video": n > 0, "frames": n, "fps": fps, "renderer": name, "camera": cam["name"] if "name" in cam else "",
-            "scene": scene_what, "label": tag}
+            "scene": scene_what, "label": tag, "event_frames": n_event}
     (Path(data) / "video.json").write_text(json.dumps(info))
     return info
 
