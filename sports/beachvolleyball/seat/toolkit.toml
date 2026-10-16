@@ -60,7 +60,7 @@ name = "sim_world"
 kind = "library"
 file = "/opt/ro/sim/world.py"
 source = "world.py"
-sha256 = "f7dc4896107593db4184f47b71fb55c010d6bb37b4b723da976eeacecddb4dcf"
+sha256 = "dde56cf3439d396e4912d2d8c04da3cd38f6556a8826a613c7251f3a9b90f15f"
 version = "1.0.0"
 api = ["the match's world (World, scene_xml, arm_plan): the robots, their arbiters, the ball and its contacts; the practice simulator's"]
 [[tools]]

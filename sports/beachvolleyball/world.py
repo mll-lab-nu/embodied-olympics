@@ -84,13 +84,12 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
                         for i, p in enumerate(wind_poles))
         venue = f'{scenery.lights()}{scenery.xml()}{socks}'
         shadows = scenery.shadow_bodies()
-        sky = ('<texture name="sky" type="skybox" builtin="gradient" rgb1="0.3 0.53 0.86" rgb2="0.86 0.92 0.98" '
-               f'width="256" height="256"/>{scenery.assets()}')
+        sky = f'{scenery.sky()}{scenery.assets()}'
     root = ET.fromstring(f"""<mujoco model="beachvolleyball">
   <compiler angle="radian" autolimits="true"/>
   <option timestep="{H}" integrator="implicitfast"/>
   <statistic extent="20" center="0 0 1"/>
-  <visual><global offwidth="1280" offheight="800"/><headlight ambient="{scenery.HEADLIGHT if looks else '0.4 0.4 0.4'}"
+  <visual><global offwidth="1280" offheight="800"/><headlight ambient="{scenery.headlight() if looks else '0.4 0.4 0.4'}"
     diffuse="{'0.12 0.12 0.12' if looks else '0.3 0.3 0.3'}" specular="0.05 0.05 0.05"/>
     <map znear="0.001" zfar="20"/></visual>
   <default/>

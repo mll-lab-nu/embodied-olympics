@@ -71,5 +71,12 @@ def wants_images(player, m, seat):
 
 
 def summary(result, players):
+    """The match's result for the gates; necessity_share: the share of the points the program earned itself, without
+    the scripted pair's double faults (its second service failed too: a point given away), for the skill-necessity
+    gate (tools/screen/gates.py)."""
     m = _M["m"]
-    return {"won": result["winner"] == "A", "point_share": round(m.continuous_score()["A"], 4)}
+    mine = [p for p in m.points if p["winner"] == "A"]
+    given = sum(1 for p in mine if p["service_fault"])
+    return {"won": result["winner"] == "A", "point_share": round(m.continuous_score()["A"], 4),
+            "necessity_share": round((len(mine) - given) / max(1, len(m.points)), 4),
+            "points_from_opponent_service_faults": given}

@@ -1,4 +1,7 @@
-"""The venue's looks (MJCF, nothing here collides or touches the physics), a beach centre court: sand with grain and
+"""The venue's looks (MJCF, nothing here collides or touches the physics). Two variants (sport.toml [scene] variant,
+RO_SCENE_VARIANT overrides it for robustness tests; the generated tasks use the default): "arena", the default, an indoor
+beach-volleyball hall (a sand pit on the hall floor, high stands on four sides, a dark roof with its trusses and lamp
+banks, lights on the court, no sky; the windsocks stay: the wind is the game's), and "outdoor", a beach centre court: sand with grain and
 wind ripples, court tapes, a mesh net with its bands, padded posts, striped antennae, a referee's stand, advertising
 boards round the court, stands of spectators behind the far side and both ends, the teams' parasols and chairs, palm
 trees, the sea with its surf and sails, clouds; and soft shadows under the robots and the ball (mocap discs placed by
@@ -11,6 +14,8 @@ import functools
 import math
 import os
 import random
+
+import tomllib
 
 import numpy as np
 
@@ -35,8 +40,39 @@ BUOY = ("0.85 0.15 0.15 1", "0.95 0.95 0.95 1")
 COAST_Y = 290.0                                  # m: the far shore across the bay (inside the cameras' 400 m)
 FOOT = "0.5 0.4 0.26"                            # footprints: darker, damper sand
 CAPS, CHAIR, SAIL = ("0.95 0.95 0.95 1", "0.12 0.22 0.45 1"), "0.12 0.3 0.62 1", "0.96 0.97 0.98 1"
-SUN = (0.35, 0.25, -1.0)                         # the sun's direction (the directional light)
-HEADLIGHT = "0.34 0.34 0.36"                     # the camera's own light: ambient only, nearly (it flattens the shapes)
+VARIANTS = ("arena", "outdoor")
+SUN = (0.35, 0.25, -1.0)                         # outdoor: the sun's direction (the directional light)
+LAMPS = (0.06, 0.04, -1.0)                       # arena: the lamp banks' light, nearly straight down
+HALL_X, HALL_Y, HALL_H = 19.0, 15.0, 15.0        # m: the hall's half lengths and its height
+PIT_X, PIT_Y = 9.0, 6.6                          # m: the sand pit's half lengths (the boards and the free zone inside)
+FLOOR, WALL, ROOF, TRUSS = "0.16 0.17 0.2 1", "0.1 0.11 0.14 1", "0.06 0.065 0.08 1", "0.33 0.35 0.38 1"
+HALL_SEAT, LAMP = "0.2 0.22 0.28 1", "1 0.98 0.93 1"
+
+
+def variant() -> str:
+    """The scene variant: RO_SCENE_VARIANT, else sport.toml [scene] variant, else arena."""
+    v = os.environ.get("RO_SCENE_VARIANT")
+    if not v:
+        with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+            v = (tomllib.load(f).get("scene") or {}).get("variant", "arena")
+    if v not in VARIANTS:
+        raise ValueError(f"scene variant {v!r}: one of {VARIANTS}")
+    return v
+
+
+def light_dir(v=None):
+    return SUN if (v or variant()) == "outdoor" else LAMPS
+
+
+def headlight(v=None) -> str:
+    """The camera's own light: ambient only, nearly (it flattens the shapes); dimmer indoors."""
+    return "0.34 0.34 0.36" if (v or variant()) == "outdoor" else "0.26 0.26 0.28"
+
+
+def sky(v=None) -> str:
+    """The skybox: the sky outdoors; indoors the hall's darkness beyond the walls (the walls close it)."""
+    rgb = ("0.3 0.53 0.86", "0.86 0.92 0.98") if (v or variant()) == "outdoor" else ("0.07 0.075 0.09", "0.03 0.03 0.04")
+    return f'<texture name="sky" type="skybox" builtin="gradient" rgb1="{rgb[0]}" rgb2="{rgb[1]}" width="256" height="256"/>'
 SHADE = "0.25 0.18 0.1"                          # the shadows' colour (baked and the discs)
 CELL = 0.02                                      # m: the raster of the baked shadows
 SHADOWS = ("r0", "r1", "r2", "r3", "ball")       # mocap shadow discs, in this order after the ball
@@ -278,6 +314,48 @@ def palm(b: Batch, x, y, lean):
                0.28, a, 0.35 + 0.35 * low)
 
 
+def hall(b: Batch, lamps: Batch):
+    """arena: the hall round the court: four walls, the roof with its trusses, and the lamp banks over the court (they
+    glow; the lights themselves are lights())."""
+    for s in (-1, 1):
+        b.box(WALL, (s * HALL_X, 0, HALL_H / 2), (0.2, HALL_Y, HALL_H / 2))
+        b.box(WALL, (0, s * HALL_Y, HALL_H / 2), (HALL_X, 0.2, HALL_H / 2))
+    b.box(ROOF, (0, 0, HALL_H), (HALL_X, HALL_Y, 0.2))
+    for y in np.arange(-12.0, 12.1, 4.0):
+        b.rod(TRUSS, (-HALL_X, y, HALL_H - 1.4), (HALL_X, y, HALL_H - 1.4), 0.12, 6)
+    for x in np.arange(-16.0, 16.1, 4.0):
+        b.rod(TRUSS, (x, -HALL_Y, HALL_H - 1.0), (x, HALL_Y, HALL_H - 1.0), 0.1, 6)
+    for x in (-4.5, -1.5, 1.5, 4.5):
+        for y in (-3.0, 0.0, 3.0):
+            lamps.box(LAMP, (x, y, HALL_H - 1.7), (0.7, 0.35, 0.06))
+    for s in (-1, 1):                                   # the sand pit's padded edge
+        b.box(PAD, (0, s * PIT_Y, 0.06), (PIT_X, 0.08, 0.06))
+        b.box(PAD, (s * PIT_X, 0, 0.06), (0.08, PIT_Y, 0.06))
+
+
+def hall_stands(b: Batch):
+    """arena: high stands on four sides, a spectator on most seats: far side and ends from the pit's edge up, the near
+    side behind the sideline and broadcast cameras (y -6.5, -8.5) and not over them."""
+    g = random.Random(11)
+
+    def seats(lo, hi):
+        out, v = [], lo
+        while v < hi:
+            out.append(v)
+            v += 0.48 + g.random() * 0.1
+        return out
+    for side, y0, rows in ((1, PIT_Y + 0.4, 11), (-1, -10.0, 7)):
+        for k in range(rows):
+            y, top = side * (abs(y0) + 0.7 * k), 0.5 * (k + 1)
+            b.box(HALL_SEAT, (0, y, top / 2), (PIT_X + 1.0, 0.35, top / 2))
+            crowd(b, g, [(x, y) for x in seats(-PIT_X, PIT_X + 0.1)], top, False)
+    for s in (-1, 1):
+        for k in range(10):
+            x, top = s * (PIT_X + 0.9 + 0.7 * k), 0.5 * (k + 1)
+            b.box(HALL_SEAT, (x, 0, top / 2), (0.35, PIT_Y + 0.3, top / 2))
+            crowd(b, g, [(x, y) for y in seats(-PIT_Y + 0.4, PIT_Y - 0.3)], top, True)
+
+
 def coast(b: Batch):
     """The far shore across the bay, in the haze: a ridge of low hills and a city's towers on the water."""
     g = random.Random(17)
@@ -349,13 +427,46 @@ def flat(name, v, f, z, rgba) -> tuple[str, str]:
             f'<geom type="mesh" mesh="{name}" rgba="{rgba}" {VIS}/>')
 
 
-@functools.lru_cache(maxsize=1)
-def build():
-    """(<asset> body, <worldbody> body) of the venue."""
-    b = Batch()
-    for part in (tapes, net, antennae, posts, referee_stand, stands, sails):
+@functools.lru_cache(maxsize=2)
+def build(v: str):
+    """(<asset> body, <worldbody> body) of the venue in variant v."""
+    b = Batch()                                        # round the court: they cast the baked shadows
+    for part in (tapes, net, antennae, posts, referee_stand):
         part(b)
     prints = boards(b)
+    textures = (f'<texture name="sand" type="2d" file="{os.path.join(TEX, "sand.png")}"/>'
+                f'<texture name="banner" type="2d" file="{os.path.join(TEX, "banner.png")}"/>'
+                f'<material name="banner" texture="banner" texrepeat="1 1" specular="0"/>'
+                f'<texture name="ads" type="2d" file="{os.path.join(TEX, "ads.png")}"/>'
+                f'<material name="ads_side" texture="ads" texrepeat="{14 / 6:.4f} 1" specular="0.1"/>'   # three panels
+                f'<material name="ads_end" texture="ads" texrepeat="{2 * (BOARD_Y - 0.2) / 6:.4f} 1" specular="0.1"/>')
+    foot_mesh, foot_geom = footprints()
+    if v == "outdoor":
+        return outdoor(b, prints, textures, foot_mesh, foot_geom)
+    room, lamps = Batch(), Batch()
+    hall(room, lamps)
+    hall_stands(room)
+    shade_meshes, shade_geoms = baked_shadows(b.triangles(skip=(NET,)), LAMPS)   # (the hall's own: under it, unseen)
+    meshes, geoms = b.xml()
+    room_meshes, room_geoms = room.xml("hall")
+    lamp_meshes, lamp_geoms = lamps.xml("lamp", 1.0)
+    by = HALL_Y - 0.25                                 # the event's name over the far stand, on the wall
+    banner = (f'<geom type="box" pos="0 {by} 9.5" size="6 0.6 0.01" euler="1.5708 0 0" material="banner" {VIS}/>'
+              f'<geom type="box" pos="0 {by + 0.03} 9.5" size="6.05 0.02 0.65" rgba="0.08 0.12 0.3 1" {VIS}/>')
+    assets = (textures + f'<material name="sand" texture="sand" texrepeat="{2 * PIT_X / 5:.2f} {2 * PIT_Y / 5:.2f}" '
+              f'specular="0" shininess="0"/><material name="floor" rgba="{FLOOR}" specular="0.15" shininess="0.3"/>'
+              f'{meshes}{room_meshes}{lamp_meshes}{shade_meshes}{foot_mesh}')
+    body = (f'<geom name="ground" type="plane" size="{HALL_X} {HALL_Y} 0.1" pos="0 0 -0.002" material="floor" {VIS}/>'
+            f'<geom type="plane" size="{PIT_X} {PIT_Y} 0.1" material="sand" {VIS}/>'
+            + geoms + room_geoms + lamp_geoms + prints + banner + foot_geom + shade_geoms)
+    return assets, body
+
+
+def outdoor(b: Batch, prints, textures, foot_mesh, foot_geom):
+    """The outdoor variant: a beach centre court (stands behind the far side and both ends, palms, parasols, the sea
+    with its boats and buoys, the far shore, clouds)."""
+    for part in (stands, sails):
+        part(b)
     for p in PALMS:
         palm(b, *p)
     for x, y in PARASOLS:
@@ -363,20 +474,13 @@ def build():
     meshes, geoms = b.xml()
     frame = Batch()                                    # the banner's frame casts a shadow too; the net's cords hardly
     frame.box(SHADE, (0, 9.03, 3.1), (6.05, 0.02, 0.65))
-    shade_meshes, shade_geoms = baked_shadows(np.concatenate([b.triangles(skip=(NET,)), frame.triangles()]))
-    far, sky = Batch(), Batch()
+    shade_meshes, shade_geoms = baked_shadows(np.concatenate([b.triangles(skip=(NET,)), frame.triangles()]), SUN)
+    far, sky_b = Batch(), Batch()
     coast(far)
-    clouds(sky)
+    clouds(sky_b)
     far_meshes, far_geoms = far.xml("far", 0.15)
-    cloud_meshes, cloud_geoms = sky.xml("cloud", 0.6)
-    foot_mesh, foot_geom = footprints()
-    assets = (f'<texture name="sand" type="2d" file="{os.path.join(TEX, "sand.png")}"/>'
-              f'<material name="sand" texture="sand" texrepeat="16 16" specular="0" shininess="0"/>'
-              f'<texture name="banner" type="2d" file="{os.path.join(TEX, "banner.png")}"/>'
-              f'<material name="banner" texture="banner" texrepeat="1 1" specular="0"/>'
-              f'<texture name="ads" type="2d" file="{os.path.join(TEX, "ads.png")}"/>'
-              f'<material name="ads_side" texture="ads" texrepeat="{14 / 6:.4f} 1" specular="0.1"/>'   # three panels
-              f'<material name="ads_end" texture="ads" texrepeat="{2 * (BOARD_Y - 0.2) / 6:.4f} 1" specular="0.1"/>'
+    cloud_meshes, cloud_geoms = sky_b.xml("cloud", 0.6)
+    assets = (textures + f'<material name="sand" texture="sand" texrepeat="16 16" specular="0" shininess="0"/>'
               f'<texture name="sea" type="2d" file="{os.path.join(TEX, "sea.png")}"/>'     # swell along the shore
               f'<material name="sea_near" texture="sea" texrepeat="60 6" rgba="0.2 0.62 0.74 1" specular="0.6" '
               f'shininess="0.9"/>'
@@ -394,22 +498,22 @@ def build():
     return assets, body
 
 
-def assets() -> str:
-    return build()[0]
+def assets(v=None) -> str:
+    return build(v or variant())[0]
 
 
-def xml() -> str:
+def xml(v=None) -> str:
     """The venue (but the shadows), for the worldbody."""
-    return build()[1]
+    return build(v or variant())[1]
 
 
-def baked_shadows(tris) -> tuple[str, str]:
+def baked_shadows(tris, light=SUN) -> tuple[str, str]:
     """The static venue's shadows on the sand along SUN (the robots' and the ball's are the discs): its triangles
     projected and rasterized (CELL), so overlaps do not darken twice; a core and a soft rim a cell wide, each one flat
     mesh of rectangles. Flat parts (the tapes) and the boats at sea cast nothing."""
     from PIL import Image, ImageDraw
     t = tris[(tris[..., 2] > 0.05).any(axis=1) & (tris[..., 1].mean(axis=1) < 25)]
-    p = (t[..., :2] + t[..., 2:3] / -SUN[2] * np.array(SUN[:2])).reshape(-1, 3, 2)
+    p = (t[..., :2] + t[..., 2:3] / -light[2] * np.array(light[:2])).reshape(-1, 3, 2)
     lo = p.reshape(-1, 2).min(axis=0) - 2 * CELL
     w, h = (np.ceil((p.reshape(-1, 2).max(axis=0) - lo) / CELL) + 3).astype(int)
     img = Image.new("1", (int(w), int(h)))
@@ -449,9 +553,16 @@ def rectangles(mask) -> list[tuple[int, int, int, int]]:
     return out + [(*r, j0, len(mask)) for r, j0 in sorted(started.items())]
 
 
-def lights() -> str:
-    """The sun (warm, along SUN) and the sky's bluish fill from the other side; no shadow maps (a CPU renderer would
-    draw the scene twice: the shadow discs stand in)."""
+def lights(v=None) -> str:
+    """outdoor: the sun (warm, along SUN) and the sky's bluish fill from the other side; arena: two spots from the lamp
+    banks on the court (the stands darker) and a dim fill. No shadow maps (a CPU renderer would draw the scene twice:
+    the shadow discs stand in)."""
+    if (v or variant()) == "arena":
+        return "".join(f'<light pos="{x} 0 {HALL_H - 2}" dir="{-x / 40:.3f} 0 -1" cutoff="48" exponent="6" '
+                       f'diffuse="0.62 0.6 0.56" specular="0.25 0.25 0.24" attenuation="1 0 0" castshadow="false"/>'
+                       for x in (-3.5, 3.5)) + \
+            ('<light directional="true" pos="0 0 20" dir="0.1 0.3 -1" diffuse="0.18 0.18 0.2" specular="0 0 0" '
+             'castshadow="false"/>')
     fill = (-SUN[0], -SUN[1], 0.6 * SUN[2])
     return (f'<light directional="true" pos="0 0 20" dir="{SUN[0]} {SUN[1]} {SUN[2]}" diffuse="0.8 0.76 0.68" '
             f'specular="0.3 0.3 0.28" castshadow="false"/>'
@@ -479,9 +590,10 @@ def shadow_bodies() -> str:
 
 
 def shadow_at(p, size_height: float = 0.0):
-    """Where the sun puts the shadow of a point p (on the sand, offset along the sun by the height)."""
-    k = max(0.0, p[2] - size_height) / -SUN[2]
-    return [p[0] + SUN[0] * k, p[1] + SUN[1] * k, 0.004]
+    """Where the light puts the shadow of a point p (on the sand, offset along the light by the height)."""
+    d = light_dir()
+    k = max(0.0, p[2] - size_height) / -d[2]
+    return [p[0] + d[0] * k, p[1] + d[1] * k, 0.004]
 
 
 # ------------------------------------------------------------------------------------------------ textures

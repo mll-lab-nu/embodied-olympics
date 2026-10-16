@@ -83,6 +83,11 @@ id = "D12"
 rule = "12.4, 12.6"
 text = "a service rises at least 4 m (the ball's centre) before the receiving side touches it or it lands, and comes down beyond the receiving side's service line, 1.5 m from the net (drawn on the sand); a lower service, or one coming down between the net and that line, is a service fault (D10). Children's mini-volleyball restricts the service in many ways (underhand, from nearer); these two leave a walking G1 the time a service's flight must leave it to be received (D7, b9.py)"
 affects_result = true
+[[deviations]]
+id = "D13"
+rule = "- (the match protocol)"
+text = "after every rally the world freezes for a debrief: each seat must send game ready within 300 s ([timing] ready_timeout_s), otherwise its side forfeits the match"
+affects_result = true
 
 [formats.single]                      # you command both robots of side A against a scripted pair
 seats = ["A"]
@@ -149,11 +154,16 @@ pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import sys; sys.path[:0] = ['/opt/ro', '/opt/ro/lib']; import practice, bodies.control.kinematics\""]
 
+[scene]                               # the venue's looks (scenery.py; visual only: the physics is the same in both)
+variant = "arena"                     # an indoor hall; "outdoor" (the beach) is kept for robustness tests
+                                      # (RO_SCENE_VARIANT=outdoor); the generated tasks use this one
+
 [timing]
 slowdown = 20                         # the generator's default: a player over the network sees and acts often enough
 reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (the rule step 4
                                       # ran with: screen/hooks.py DELAY = 0)
 start_timeout_s = 1800
+ready_timeout_s = 300                 # each debrief (after every rally): game ready within it, else the side forfeits (D13)
 replay_timeout_s = 3600               # the fresh-process replay after the match: a low-level duel of 22:21 (19,753 steps)
                                       # took 980 s on a loaded host (the default 600 s voided it)
 

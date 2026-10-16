@@ -444,6 +444,27 @@ def test_skill_in_the_loop_rules(tmp_path):
         m.step()
     assert layer.tick("A", m) == {"type": "walk", "entity": "2", "v": [0.0, 0.0, 0.0]}
 
+
+def test_scene_variants_play_the_same_and_both_render(monkeypatch):
+    """The scene variants (sport.toml [scene] variant: the arena, the default, and the outdoor beach) are looks only:
+    a match plays bit for bit the same in both, and both render."""
+    import scenery
+    from renderers import load
+    from renderers.base import CameraDef
+    cam = CameraDef("broadcast", pos=(0.0, -8.5, 4.2), lookat=(0.0, 0.4, 1.1), fovy_deg=46, width=160, height=90)
+    digests = {}
+    for v in scenery.VARIANTS:
+        monkeypatch.setenv("RO_SCENE_VARIANT", v)
+        m = SPORT.build(DUEL_HIGH)
+        server = m.robots_of("A").index(m.server) + 1
+        m.apply("A", {"type": "toss", "entity": str(server), "height": 3.0})
+        for _ in range(150):
+            m.step()
+        digests[v] = m.state_digest()
+        img = load("mujoco")(SPORT.scene(DUEL_HIGH)).render(m.render_state(), [cam])[0]
+        assert img.shape == (90, 160, 3) and img.std() > 5, v
+    assert len(set(digests.values())) == 1, digests
+
 def test_digest_same_for_numpy_and_json_commands():
     """A command's values as numpy scalars (a player in this process) or as JSON (over the service, or a replay) leave
     the same state digest (waiting.py's memory; found by the stress test)."""
