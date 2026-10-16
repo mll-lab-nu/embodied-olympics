@@ -187,25 +187,25 @@ digest = "sha256:e01498f94d48279b273c768c7b2b082f2bbf98e35e0d81af1d678e10abe4f5a
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:042b11b2adce0839185bd780c4752547207952721b23f0154618f91a40f8398c"
+digest = "sha256:c20328901c6e7c61e8eb027bfce467299bc8f477afebd25ab648050e777bff91"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-duel-wallclock-program-standard"
-digest = "sha256:9515ae52f2be43efd319c6570b881e3a7c3413654c9ecf37c77156028c2c65a8"
+digest = "sha256:8956b9678a8e1083e6db89dc8b0667dcf5e5e3cd5c5468197d68b4b9a321e162"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-wallclock-program-lowlevel-standard"
-digest = "sha256:732635881c1b626a788c36205110452921fa8626c7967bdb7cb7c22025b1d274"
+digest = "sha256:132cbf1cc80ede8664403bbb6aaaf4b15afbfd335ee1009f450921ce1360a880"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-100m-wallclock-program-standard"
-digest = "sha256:99ed2c881f5805496ed5686abb935dd02a679e04ed38c3c26ef4accb8f16e940"
+digest = "sha256:b36783642c50d568c2d65d5396a1e1d8222d22183f1b085ef0c695e56b259de5"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:c86f850e6d440f4b1e710b5f1d27108b1379736a11819e481c950b74a9390fcc"
+digest = "sha256:ef3dda12205850a2430132dd7c518711d1a9213a70eb5bc63d689a8ef67b0fc0"
 
 [[tasks]]
 name = "robot-coding-bench/athletics-110mh-wallclock-program-lowlevel-standard"
-digest = "sha256:8eda9ad6d95b98c3a11cec982badf81c4aae54dc51355cff39617f7529cab7e5"
+digest = "sha256:3d90df5db33fa2b2742d8ba94d57f4ad51e74c04c5ae05caf3e30bb66c3802b0"
 

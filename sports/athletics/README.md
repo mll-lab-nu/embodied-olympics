@@ -23,9 +23,49 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-100m-wallclock-program-standard` | `100m` | high: A alone in lane 4; success = a valid finish within 120 s (best of six races) |
 | `athletics-100m-duel-wallclock-program-standard` | `100m-duel` | high: A and B in lanes 4 and 5; the first to win two races |
 | `athletics-100m-wallclock-program-lowlevel-standard` | `100m` | low |
-| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.20 m hurdles; success = a valid finish within 150 s (best of six races) |
+| `athletics-110mh-wallclock-program-lowlevel-standard` | `110mh` | low: ten 0.08 m hurdles; success = a valid finish within 150 s (best of six races) |
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
+
+### Revision athletics-7 (2026-10-15): hurdles 0.08 m high, the low level's 110 m hurdles reference
+
+- **Hurdle height 0.08 m** (owner's decision 2026-10-15; was 0.20 m, which no controller of ours cleared: D3). The
+  bar's face is half the height (0.04 m, at most 0.07 m as before); the toppling force at the bar's centre stays
+  17.4 N (`track.TOPPLE_N`): the feet's counterweights scale with the height (0.39 kg each, were 1.00 kg;
+  `track.toppling_force()`). 0.05 m was the other candidate; at 0.08 m our policy still knocks most hurdles down
+  (7-10 of 10 per race), which the rules allow (TR 22.7, D8).
+- **Low level, 110 m hurdles: the built-in `Reference` races** (it was a placeholder that withdrew after the gun). Our
+  hurdle skill `lowlevel/reference_110mh` is the 100 m reference skill's `run.py` with a policy trained further over
+  the match's hinged hurdles in the race's lane (development notes, hurdle_train/: checkpoint h8 @ 120.4 M steps;
+  hurdle heights 0.02-0.12 m); its observation's last two numbers (BAR) are the distance from the pelvis to the next
+  standing hurdle (clipped to [-1, 3] m, a knocked one skipped) and the hurdles' height. The `Reference` runs it at
+  2.5 m/s with the 100 m lane keeping and estimates BAR from what a player has (`builtin_players.HurdleSight`): the
+  head camera, the torso IMU, the race clock, its own command, /spec and its `hurdle_down` events, no position.
+  Odometry integrates the forward command (ramped as the skill ramps it) plus a speed correction; every camera image
+  (every third plan over HTTP) projects the white pixels inside the own lane through the camera model (as the lane
+  keeping: torso IMU x the fixed mount, the camera's height from the lane lines' known spacing) onto the plane of the
+  bar's face, and their median distance near the predicted next hurdle fixes the place (unless it jumps away from the
+  odometry: an arm, a half-visible bar; the bar leaves the image about 1.2 m before the hurdle, and from 1.3 m on the
+  odometry alone). Both skills are packed into `reference_player.py` (float32 weights, 2.7 MB).
+- **Measured** (2026-10-15; the `Reference`'s own HTTP race loop `race_live`, unchanged, in-process through a client
+  with the service's timing, `tests/test_athletics.py ServiceTimed`: a plan every 20 ms, each taking effect at the step
+  of the state it was computed from, as the live service's log shows, the camera every third plan; seeds 1-8, one race
+  each; seeds 1 and 8, 2 and 6 draw the same gun): **vx 2.5: 7/8 finished (seeds 1-4: 4/4), 44.40-45.42 s, 7-10
+  hurdles knocked down** (seed 7 fell at 72 m); vx 3.0: 0/8 (falls at 17-34 m). With the plans one control step late
+  (the low level's evaluator's timing): 8/8 at 2.5 (45.06-46.29 s), 1/8 at 3.0. So the reference runs at 2.5 m/s.
+  The estimate against the truth over the finished races at 2.5, service timing (4239 plans with the true distance in
+  [-1, 3) m): **mean error 0.042 m, 95th percentile 0.13 m, max 0.49 m**; within 1.3 m of a hurdle (odometry only)
+  mean 0.060 m, max 0.49 m; the camera fixes themselves (790 within 3 m) mean 0.022 m, max 0.23 m; 4 plans aimed at
+  another hurdle than the truth (a `hurdle_down` event seen one state later). One step late: mean 0.039 m, p95 0.12 m,
+  max 0.22 m. With the true distance instead (the upper bound, plans one step late): 8/8 at 2.5 (45.5-46.1 s), 2/8
+  at 3.0. The B9 test `test_b9_low_level_reference_runs_110m_hurdles` plays seed 1 with the service's timing. In-process
+  (`core/local.py`, an act every 5 control steps) the gait is too stale, as in the 100 m: seed 1, six races, 25-63 m,
+  no finish.
+- **High level, 110 m hurdles: still none.** The platform's run there would have to be this policy with the camera
+  estimate inside the world (a head-camera render every 60 ms in the platform's loop), at 2.5 m/s only (3/8 at 3.0):
+  the high-level player's main decision, the speed, would be gone, and the running policy of the 100 m (4 m/s) does
+  not clear hurdles. Left for a later revision (a separate task and its live run).
+- The 100 m is unchanged (its world, players and goldens replay identically); the 110 m hurdles golden was re-recorded.
 
 ### Revision athletics-6 (2026-10-10): the library G1 g1-4
 
@@ -98,10 +138,10 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 | `run_policy.py`, `policy/` | high level | the running policy in numpy (shared by the world and the platform row) and its weights, licence, notice |
 | `track.py` | world | the track, the hinged hurdles, one library G1 per lane (mount, rig, arbiter, the run skill), the referee |
 | `seat/` | low level's toolkit | `toolkit.toml` (manifest, sha256-checked), `g1_robot.xml` (`python3 track.py seat`), licence; meshes from `bodies/unitree_g1/meshes` |
-| `lowlevel/` | evaluation | `evaluator.py` (skilleval hooks, `make-cases`), `cases/`, `boundary/`, `reference/` |
-| `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low, 100 m: the same lane keeping drives the reference skill `lowlevel/reference`; low, 110 m hurdles: placeholder), `Stand`, `Random` |
-| `reference_player.py` | the tasks' oracle | `builtin_players.py` with the reference skill packed in (`python3 builtin_players.py pack`; generated, checked by a test): the one file `tools/generate.py` copies into `solution/` |
-| `grade.py`, `tests/` | reward fields, exploit list | `evaluate(final)`; one test per `[[exploits]]` entry and the B9 test |
+| `lowlevel/` | evaluation | `evaluator.py` (skilleval hooks, `make-cases`), `cases/`, `boundary/`, `reference/`; `reference_110mh/` (the hurdle skill of the built-in `Reference`, not evaluated) |
+| `builtin_players.py` | built-in players | `Reference` (high: camera + IMU lane keeping at 4 m/s; low, 100 m: the same lane keeping drives the reference skill `lowlevel/reference`; low, 110 m hurdles: the hurdle skill `lowlevel/reference_110mh` at 2.5 m/s, the next hurdle's distance from the camera, `HurdleSight`), `Stand`, `Random` |
+| `reference_player.py` | the tasks' oracle | `builtin_players.py` with the reference skills packed in (`python3 builtin_players.py pack`; generated, checked by a test): the one file `tools/generate.py` copies into `solution/` |
+| `grade.py`, `tests/` | reward fields, exploit list | `evaluate(final)`; one test per `[[exploits]]` entry and the B9 test (`test_b9_feasible_within_the_real_limits`: the 100 m high level and the 110 m hurdles low level) |
 
 ## Status and open items
 
@@ -123,10 +163,12 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   within 3-30 m (DQ, seed 1, at 3.0 m/s; 3-5 m without the extrapolation, also with the steering off). A plan every
   2 steps in-process needs the core to act a player more often (a per-player act interval in `core/local.py`, a
   core PR of its own); with an act every 2 steps (`local.play(..., every=2)`) the same code finished in 34.675 s.
-- **110 m hurdles low level:** the built-in `Reference` is still the placeholder (withdraws 1 s after the gun): no
-  hurdle skill yet.
-- **110 m hurdles high level: none yet.** The running policy hits the first 0.20 m hurdle and falls (at 3 and
-  4 m/s); a hurdle-capable running policy is being trained (development notes). The world is the same in both modes.
+- **110 m hurdles low level: done (athletics-7, 2026-10-15).** The built-in `Reference` drives our hurdle skill
+  (`lowlevel/reference_110mh`) at 2.5 m/s from the camera (`HurdleSight`): 7/8 races finished (44.4-45.4 s) with the
+  service's timing (above); live over HTTP (the task's oracle) 4/6 races, success 1 (Measurements).
+- **110 m hurdles high level: none.** The platform's running policy (4 m/s) does not clear hurdles (at 0.20 m it hit
+  the first and fell); the hurdle policy holds only 2.5 m/s and would need the camera estimate inside the platform
+  (above, athletics-7). The world is the same in both modes.
 - **Framework doc**: §6.3.3 still lists sprint and hurdles as low level only; this sport offers the high level for
   the 100 m (owner's decision 2026-10-08/09; docs PR #57).
 - **Review time**: 300 s since athletics-5 (owner 2026-10-10; it was 1800 s in athletics-4 after two low-level model
@@ -135,6 +177,13 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   `*-duel`; hyphen, not underscore: tools/live.py finds the sport as `family.rsplit("_", 1)[0]`).
 
 ## Measurements (2026-10-09/10, eai-olympiad:0.1.0, mujoco 3.3.7)
+
+- Low-level built-in `Reference`, 110 m hurdles at 0.08 m, over HTTP (`tools/live.py` on the generated
+  `athletics-110mh-wallclock-program-lowlevel-standard`, the oracle, slowdown 20, seed 1, athletics-7, 2026-10-15):
+  six races, **4/6 finished (44.912, 44.376, 44.777, 45.012 s), success 1**, best 44.376 s; races 2 and 3 fell (at
+  100.5 and 72.9 m, down for 10 s); 7-8 hurdles knocked down per finished race; every plan accepted (0 rejected), 2
+  control steps between plans (3-4 for up to 6 %), each plan from the state of its own effect step. The `nop` player:
+  success 0.
 
 - Low-level built-in `Reference` over HTTP (`tools/live.py`, the generated `-lowlevel` tasks' oracle, slowdown 20,
   seed 1, 2026-10-10). athletics-6: `100m` six races 6/6 finished, 34.690-34.778 s (success 1); `100m-duel` (oracle on
@@ -171,4 +220,4 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   0.31-0.32 s.
 - The previous high level (Unitree's walking policy, revision athletics-2): Codex gpt-6-astra 157.4 s (success 1),
   our reference 159.0 s.
-- A hurdle tips over at about 17 N at the bar's centre (designed: 17.4 N).
+- A hurdle tips over at about 17 N at the bar's centre (designed: 17.4 N; athletics-7, 0.08 m: a steady push at the bar's top centre tips it between 17.2 and 17.6 N).

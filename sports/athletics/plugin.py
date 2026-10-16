@@ -11,7 +11,7 @@ arbiter (bodies/control/arbiter.py). Two action levels (§6.3; sport.toml [modes
         lane. Mixed: the player may also send its own `plan` (the low level's command, the same checks) for any
         joint groups at any time (a start posture, a hurdle step): those groups leave the running policy until the
         plan's rows run out or the next `run`, then the policy drives them again. The 110 m hurdles has no high
-        level yet (no reference hurdle clearance: README)
+        level (the platform's run has no hurdle skill: README)
 Both: {"type": "withdraw"}. The world's commands (Match.apply, the log) are plan / run / withdraw; the low level's
 layer admits plan / withdraw (no run: the gait is the player's), the high level's run / plan / withdraw.
 

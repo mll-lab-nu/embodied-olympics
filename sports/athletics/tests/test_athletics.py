@@ -164,9 +164,9 @@ def test_exploit_going_round_a_hurdle_is_disqualified():
     assert st["status"] == "dq" and st["reason"].startswith("TR22.6.1"), st
     # knocking a hurdle over with a leg is no offence
     m, w, r = started()
-    w.d.qpos[r.rq] += hx - 0.03 - w.toes(r)        # moving into the bar at 1.5 m/s: the lower legs push it over
+    w.d.qpos[r.rq] += hx - 0.03 - w.toes(r)        # moving into the bar at 1.5 m/s: the feet push it over (0.55 s)
     w.d.qvel[r.rv] = 1.5
-    for _ in range(50):
+    for _ in range(80):
         if m.phase().state != "playing":
             break
         m.step()
@@ -348,6 +348,81 @@ def test_b9_platform_runs_100m_within_the_real_limits():
     st = status(m)
     assert st["status"] == "finished" and st["time"] < 30.0, st
     assert r.run_rejected == 0
+
+
+class ServiceTimed:
+    """The live service's timing in-process, for a player's own HTTP race loop (builtin_players Reference.race_live,
+    seat_client), as the service runs it at slowdown 20 (core/realtime.py; the live oracle's log: every plan took
+    effect at the step of the state it was computed from, two steps apart): act -> the plan takes effect at once (the
+    state's own step), the reply after that step; wait -> one control step, that step's state; observe -> the state
+    and the head camera now. Seat A."""
+
+    def __init__(self, m, c):
+        from core.local import Views
+        from core.spec import load
+        decl = load(PLUGIN)
+        self.m, self.unit, self.refused = m, m.unit(), 0
+        self.eyes, self.blind = Views(SPORT, c, m, decl, True, PLUGIN), Views(SPORT, c, m, decl, False, PLUGIN)
+        self.layer = SPORT.action_layer(c.action_level)
+
+    def over(self):
+        return self.m.phase().state != "playing" or self.m.unit() != self.unit
+
+    def view(self, eyes=True):
+        return (self.eyes if eyes else self.blind).view("A", {"world": "frozen" if self.over() else "running",
+                                                              "done": False, "step": self.m.k})
+
+    def call(self, what, body=None):
+        if what == "observe":
+            v = self.view()
+            return {"now": v["state"], "observation": v["observation"]}
+        if what == "wait":
+            if not self.over():
+                self.m.step()
+            return {"now": self.view(False)["state"]}
+        assert what == "act", what
+        if self.over():
+            return {"http_status": 409}
+        try:
+            cmd = self.layer.parse("A", body, self.m, {})
+        except Refused:
+            self.refused += 1
+            return {"http_status": 400}
+        k, res = self.m.k, self.m.apply("A", cmd)   # the effect step = the state's
+        if not self.over():
+            self.m.step()
+        return {"took_effect": {"step": k, **(res if isinstance(res, dict) else {})}, "now": self.view(False)["state"]}
+
+
+def test_b9_low_level_reference_runs_110m_hurdles():
+    """Robot and mode rule 2 (B9) for the 110 m hurdles at the low level: our hurdle skill (lowlevel/reference_110mh)
+    finishes 110 m over ten 0.08 m hurdles within the real limits (the plan interface's checks, the motor curves, the
+    referee), nothing injected: the built-in Reference's run command from the camera lane keeping, the next hurdle's
+    distance from the head camera and odometry (HurdleSight), with the live service's timing (a plan every 20 ms, the
+    camera every third plan); seed 1, vx 2.5."""
+    import builtin_players as BP
+    from core import local
+    c = cfg("110mh", seed=1)
+    m = SPORT.build(c)
+    ref = BP.Reference(dict(local.seat_spec(SPORT, c, "A", plugin=PLUGIN), timing={}), "A", 1)
+    assert ref.live and ref.skill_name == "reference_110mh" and ref.vx == BP.LOW_VX_HURDLES
+    svc = ServiceTimed(m, c)
+    ref.seat_client = svc
+    while not svc.over():
+        if m.k % 5 == 0:
+            ref.act(svc.view())                      # after the gun race_live plays the whole race
+        if not svc.over():
+            m.step()
+    res = m.w.results[0]["A"]
+    assert res["status"] == "finished" and res["time"] < 60.0, res
+    assert svc.refused == 0 and ref.stats[-1]["rejected"] == 0, (svc.refused, ref.stats)
+
+
+def test_b9_feasible_within_the_real_limits():
+    """Robot and mode rule 2 (B9), sport.toml [modes] b9_test: the high level's platform run covers 100 m and the low
+    level's reference skill finishes the 110 m hurdles from the camera, both within the real limits."""
+    test_b9_platform_runs_100m_within_the_real_limits()
+    test_b9_low_level_reference_runs_110m_hurdles()
 
 
 STAND_KP = [float(x) for x in np.resize(LIM["stand_kp"], 12)]       # the stand gains of both legs

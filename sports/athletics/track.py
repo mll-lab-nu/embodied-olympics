@@ -46,7 +46,7 @@ from bodies.unitree_g1 import body as G1B  # noqa: E402  (the G1's joint names a
 
 import run_policy as RP  # noqa: E402
 
-REVISION = "athletics-6"
+REVISION = "athletics-7"
 BODY = load_body("unitree_g1")
 CONTROL_DT = float(BODY.dt)                    # 10 ms: one control step (one command boundary)
 SUB = int(BODY.substeps)                       # 10 physics steps of 1 ms
@@ -63,10 +63,14 @@ EVENTS = {
 
 # The hurdle (TR 22, scaled to the robot: see sport.toml D3). The bar's take-off-side face is at the hurdle's mark;
 # the feet point towards the approaching runner; the counterweights set the toppling force at the bar's centre.
-HURDLE_H = 0.20                               # top of the bar above the track (official 1.067 m)
-BAR = dict(width=1.18, height=0.07, depth=0.02, mass=0.30)
+HURDLE_H = 0.08                               # top of the bar above the track (official 1.067 m; athletics-7, owner
+                                              # 2026-10-15: 0.08 m, was 0.20 m; at 0.05 m a hurdle is mostly run through)
+BAR = dict(width=1.18, height=0.04, depth=0.02, mass=0.30)   # the bar's face: half the hurdle's height (at most 0.07 m)
 UPRIGHT = dict(half=0.015, mass=0.10)
-FOOT = dict(length=0.35, half_w=0.015, half_h=0.01, mass=1.00)
+TOPPLE_N = 17.41                              # the toppling force at the bar's top centre (D3), kept from the 0.20 m
+                                              # hurdle (feet 1.00 kg there): the feet's counterweight scales with the height
+FOOT = dict(length=0.35, half_w=0.015, half_h=0.01)
+FOOT["mass"] = (TOPPLE_N * HURDLE_H / 9.81 - (BAR["mass"] + 2 * UPRIGHT["mass"]) * BAR["depth"] / 2) / FOOT["length"]
 HURDLE_DOWN_DEG = 45.0                        # a hurdle tilted more than this is down
 HURDLE_HITS = 4 | 8                           # contact bits the hurdles accept: the robot's collision meshes (4) and its
                                               # feet's strike boxes (8: the foot's sole is only four contact spheres)

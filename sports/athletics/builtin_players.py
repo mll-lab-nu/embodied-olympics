@@ -11,13 +11,16 @@
              test drives a skill's run the same way.
              low level (100 m): the same lane keeping decides run(vx = LOW_VX, 0, wz) and our reference skill
              (lowlevel/reference/run.py + policy.npz, a fresh module instance per race) turns the latest command
-             into a plan every 20 ms of game time, as lowlevel/evaluator.py's competition test does. Over HTTP (the
+             into a plan every 20 ms of game time, as lowlevel/evaluator.py's competition test does. 110 m hurdles:
+             the same at LOW_VX_HURDLES with the hurdle skill (lowlevel/reference_110mh: the same run.py, a policy
+             trained over the match's hurdles), whose BAR input (the next standing hurdle's distance and height) is
+             HurdleSight's estimate from the head camera, odometry, /spec and the hurdle_down events. Over HTTP (the
              task's oracle) act() runs the race in its own loop (act, wait one control step, act: each plan from the
              state one step before its effect; the head camera every IMAGE_EVERY plans), since core/client.py's
              loop acts every 50 ms of game time at best. In-process (core/local.py: an act every 5 control steps)
              each act sends 5 rows from 3 calls of the skill on that one observation: too stale for this gait,
-             which leaves its lane within a few metres (README). 110 m hurdles: PLACEHOLDER (no hurdle skill yet):
-             it stands and withdraws 1 s after the gun (did not finish).
+             which leaves its lane within a few metres (README). High level, 110 m hurdles: PLACEHOLDER (the high
+             level has no hurdle skill): it stands and withdraws 1 s after the gun (did not finish).
              The task's oracle is reference_player.py: this file with the skill packed in (`pack`), because
              tools/generate.py copies only that one file into solution/.
   Stand      never commands: the robot stands on the stand gains (no false start, no result).
@@ -49,6 +52,8 @@ UPPER_ROWS = tuple(0.10 + 0.02 * i for i in range(23))    # farther rows, used w
 
 
 LOW_VX = 3.0                                      # the low level's forward command (lowlevel/reference's skill)
+LOW_VX_HURDLES = 2.5                              # the 110 m hurdles' (lowlevel/reference_110mh's skill): at 0.08 m
+                                                  # with HurdleSight 7/8 races finished at 2.5, 0/8 at 3.0 (README)
 SKILL_EVERY = 2                                   # control steps per call of the skill (one plan per 20 ms)
 CONTROL_DT = 0.01
 LOCAL_EVERY = 5                                   # core/local.py's act interval (control steps)
@@ -56,11 +61,12 @@ IMAGE_EVERY = 3                                   # over HTTP: the head camera e
 
 
 class _Skill:
-    """One run of the low level's reference skill (lowlevel/reference/run.py, its policy.npz next to it): a fresh
-    module instance (its own module-level memory), called as skilleval calls a deliverable."""
+    """One run of a low-level reference skill (lowlevel/<name>/run.py, its policy.npz next to it: `reference` for the
+    100 m, `reference_110mh` for the hurdles): a fresh module instance (its own module-level memory), called as
+    skilleval calls a deliverable."""
 
-    def __init__(self):
-        path = os.path.join(_skill_dir(), "run.py")
+    def __init__(self, name="reference"):
+        path = os.path.join(_skill_dir(name), "run.py")
         self.ns = {"__file__": path, "__name__": "athletics_reference_skill"}
         with open(path) as f:
             exec(compile(f.read(), path, "exec"), self.ns)   # noqa: S102 (our own file)
@@ -71,15 +77,22 @@ class _Skill:
     def continue_from(self, row):
         self.ns["M"]["row"] = np.array(row, float)   # run.py: each plan continues from the last row sent
 
+    def set_bar(self, bar):
+        self.ns["BAR"][:] = bar                      # run.py: the policy's hurdle input (reference_110mh)
 
-def _skill_dir():
-    """lowlevel/reference next to this file (the sport's directory), or, in the task's oracle (reference_player.py, the
+
+SKILLS = ("reference", "reference_110mh")         # lowlevel/<name>: the reference skills packed into reference_player.py
+
+
+def _skill_dir(name="reference"):
+    """lowlevel/<name> next to this file (the sport's directory), or, in the task's oracle (reference_player.py, the
     one file tools/generate.py copies into solution/), the copy packed into PACKED, unpacked once into a temporary
     directory."""
     packed = globals().get("PACKED")
     if not packed:
-        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "lowlevel", "reference")
-    d = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"athletics-reference-skill-{os.getpid()}")
+        return os.path.join(os.path.dirname(os.path.abspath(__file__)), "lowlevel", name)
+    packed = packed[name]
+    d = os.path.join(os.environ.get("TMPDIR", "/tmp"), f"athletics-{name}-skill-{os.getpid()}")
     if not os.path.exists(os.path.join(d, "policy.npz")):
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "run.py"), "w") as f:
@@ -92,30 +105,30 @@ def _skill_dir():
 
 def pack() -> str:
     """reference_player.py (sport.toml [players] reference_class, the task's oracle): this file with the low level's
-    reference skill (lowlevel/reference: run.py and policy.npz; the layers' weights as float32, exactly their values)
-    appended as PACKED. `python3 builtin_players.py pack` rewrites it; tests/test_athletics.py checks it is current."""
+    reference skills (SKILLS: lowlevel/reference and lowlevel/reference_110mh, each run.py and policy.npz; the layers'
+    weights as float32, exactly their values) appended as PACKED. `python3 builtin_players.py pack` rewrites it;
+    tests/test_athletics.py checks it is current."""
     here = os.path.dirname(os.path.abspath(__file__))
-    ref = os.path.join(here, "lowlevel", "reference")
-    with open(os.path.join(ref, "run.py")) as f:
-        run_src = f.read()
-    pol = np.load(os.path.join(ref, "policy.npz"))
-    arrays = {}
-    for k in pol.files:
-        a = pol[k]
-        if a.dtype == np.float64 and k[:1] in ("w", "b") and np.array_equal(a.astype(np.float32), a):
-            a = a.astype(np.float32)             # x @ w + b in run.py stays float64: the same numbers
-        b = base64.b85encode(np.ascontiguousarray(a).tobytes()).decode()
-        arrays[k] = (a.dtype.str, list(a.shape), [b[i:i + 116] for i in range(0, len(b), 116)])
     with open(os.path.abspath(__file__)) as f:
         src = f.read()
     out = [src.rstrip("\n"), "", "", "# " + "-" * 115,
-           "# Packed by `python3 builtin_players.py pack` (do not edit): the low level's reference skill.",
-           "PACKED = {", f"    \"run.py\": {run_src!r},", "    \"policy.npz\": {"]
-    for k, (t, shape, chunks) in arrays.items():
-        out.append(f"        {k!r}: ({t!r}, {shape!r}, [")
-        out += [f"            {c!r}," for c in chunks]
-        out.append("        ]),")
-    out += ["    },", "}", ""]
+           "# Packed by `python3 builtin_players.py pack` (do not edit): the low level's reference skills.", "PACKED = {"]
+    for name in SKILLS:
+        ref = os.path.join(here, "lowlevel", name)
+        with open(os.path.join(ref, "run.py")) as f:
+            run_src = f.read()
+        pol = np.load(os.path.join(ref, "policy.npz"))
+        out += [f"    {name!r}: {{", f"        \"run.py\": {run_src!r},", "        \"policy.npz\": {"]
+        for k in pol.files:
+            a = pol[k]
+            if a.dtype == np.float64 and k[:1] in ("w", "b") and np.array_equal(a.astype(np.float32), a):
+                a = a.astype(np.float32)             # x @ w + b in run.py stays float64: the same numbers
+            b = base64.b85encode(np.ascontiguousarray(a).tobytes()).decode()
+            out.append(f"            {k!r}: ({a.dtype.str!r}, {list(a.shape)!r}, [")
+            out += [f"                {b[i:i + 116]!r}," for i in range(0, len(b), 116)]
+            out.append("            ]),")
+        out += ["        },", "    },"]
+    out += ["}", ""]
     return "\n".join(out)
 
 
@@ -131,13 +144,14 @@ def _quat_R(q):
                      [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)]])
 
 
-def lane_phase(img: np.ndarray, fovy_deg: float, pitch_down: float, torso_quat):
+def lane_phase(img: np.ndarray, fovy_deg: float, pitch_down: float, torso_quat, out: dict | None = None):
     """The camera's lateral position between the lane lines, in [0, LANE_W) from the line on its right (m), or None.
     Each white run in the rows GROUND_ROWS (UPPER_ROWS if those show no lines) is projected onto the ground through the
     camera (its orientation = the torso IMU's x the fixed mount: pitched `pitch_down` below the torso's forward axis,
     game spec camera), up to the camera's unknown height; the height comes from the lines' known spacing (LANE_W), and
     the camera's position modulo LANE_W is the circular mean over all runs. Robust to the camera's sway and roll (the
-    IMU gives them) and to the robot running on a line (no left/right split of the picture)."""
+    IMU gives them) and to the robot running on a line (no left/right split of the picture). `out`, if given, gets the
+    camera's height above the track (m) as "h"."""
     H, W = img.shape[:2]
     f = (H / 2) / math.tan(math.radians(fovy_deg) / 2)
     cx, cy = (W - 1) / 2, (H - 1) / 2
@@ -167,8 +181,106 @@ def lane_phase(img: np.ndarray, fovy_deg: float, pitch_down: float, torso_quat):
     if not ts or not hs:
         return None
     h = float(np.median(hs))
+    if out is not None:
+        out["h"] = h
     ang = [2 * math.pi * ((-h * t) % LANE_W) / LANE_W for t in ts]
     return (math.atan2(np.mean(np.sin(ang)), np.mean(np.cos(ang))) % (2 * math.pi)) * LANE_W / (2 * math.pi)
+
+
+class HurdleSight:
+    """The distance from the pelvis to the next standing hurdle in the own lane, from what a player has: the head camera,
+    the torso IMU, the race clock, its own run command, /spec (the hurdles' marks and height) and its referee events
+    (`hurdle_down`: a knocked hurdle is skipped, as the hurdle skill was trained). No position or speed is observed.
+
+    Odometry: the pelvis's distance along the track integrates the forward command (ramped as the skill ramps it, 1.5
+    m/s per s, from the first plan) plus a speed correction learned from the camera fixes. Camera fix (every image):
+    the white pixels inside the own lane (the lane's centre from the lane keeping's offset) are projected through the
+    camera model (orientation = torso IMU x the fixed mount, as `lane_phase`, whose lane lines give the camera's
+    height) onto the plane of the bar's white face (3/4 of the hurdle's height: its face is the upper half, D3); the
+    standing bar is the only white across the lane ahead, so their median forward distance near the predicted next
+    hurdle (within GATE_M) is the camera's distance to its near face; plus the camera's lead on the pelvis (CAM_AHEAD_M)
+    it fixes the pelvis's place, unless it disagrees with the odometry by more than JUMP_M (+ JUMP_RATE per second since
+    the last fix: an arm or a half-visible bar). The bar leaves the image about 1.2 m before the hurdle: from NEAR_M on
+    the odometry alone. `bar(state)` gives the skill's BAR input [distance, height] at the plan's effect step."""
+
+    GATE_M = (3.0, 1.0)           # a fix within this of the prediction (camera distance): before / after the first fix
+    MIN_PX = 8                    # white pixels near the prediction for a fix
+    NEAR_M = 1.3                  # no fix nearer than this (camera distance): the bar is cut by the image's lower edge
+    JUMP_M, JUMP_RATE = 0.3, 0.5  # a fix moves the place by at most this (m) + this (m/s) x the time since the last fix
+    LANE_IN = 0.45                # m either side of the lane's centre (the bar spans +-0.59, the lines are at +-0.61)
+    CAM_AHEAD_M = 0.073           # the head camera ahead of the pelvis while running (measured: sd 0.02 m)
+    START_X = -0.17               # the pelvis at the start (the stand pose, toes 2 cm behind the line)
+    PASS_M = 0.45                 # a hurdle is the next one until the pelvis is this far past its near face
+    GAIN, GAIN_V = 0.7, 0.3       # the fix's weight on the place and on the speed correction (per s of fix interval)
+    RAMP = 1.5                    # m/s per s: the skill's command ramp (lowlevel/reference_110mh/run.py RATE)
+
+    def __init__(self, spec):
+        self.xs = [float(x) for x in spec.get("hurdles_m") or []]
+        self.h = float(spec.get("hurdle_height_m") or 0.0)
+        self.s, self.v, self.dv, self.t = self.START_X, 0.0, 0.0, None
+        self.fixed, self.t_fix, self.knocked, self.log = False, None, set(), []
+
+    def _advance(self, t, vx):
+        if self.t is not None:
+            dt = min(max(t - self.t, 0.0), 0.2)
+            self.v = min(vx, self.v + self.RAMP * dt) if vx >= self.v else max(vx, self.v - self.RAMP * dt)
+            self.s += max(self.v + self.dv, 0.0) * dt
+        self.t = t
+
+    def _events(self, state):
+        for e in state.get("events") or []:
+            if e.get("ev") == "hurdle_down" and e.get("hurdle"):
+                self.knocked.add(int(e["hurdle"]) - 1)
+
+    def _next(self, s):
+        for i, x in enumerate(self.xs):
+            if x - s > -self.PASS_M and i not in self.knocked:
+                return i
+        return None
+
+    def see(self, img, state, fovy_deg, pitch_down, torso_quat, cam_h, lane_c, vx):
+        """A camera fix from this image (its state's clock); lane_c = the lane's centre left of the camera (m)."""
+        t = float(state.get("race_t_s") or 0.0)
+        self._advance(t, vx)
+        self._events(state)
+        i = self._next(self.s)
+        if i is None or not cam_h:
+            return None
+        H, W = img.shape[:2]
+        f = (H / 2) / math.tan(math.radians(fovy_deg) / 2)
+        sp, cp = math.sin(pitch_down), math.cos(pitch_down)
+        mount = np.array([[0.0, sp, -cp], [-1.0, 0.0, 0.0], [0.0, cp, sp]])
+        R = _quat_R(torso_quat) @ mount
+        vs, us = np.nonzero((img[..., 0] > 205) & (img[..., 1] > 205) & (img[..., 2] > 205))
+        wv = R @ np.stack([(us - (W - 1) / 2) / f, -(vs - (H - 1) / 2) / f, -np.ones(len(us))])
+        down = wv[2] < -1e-3
+        k = (cam_h - 0.75 * self.h) / -wv[2][down]
+        X, Y = k * wv[0][down], k * wv[1][down]
+        pred = self.xs[i] - self.s - self.CAM_AHEAD_M
+        X = X[(np.abs(Y - lane_c) < self.LANE_IN) & (np.abs(X - pred) < self.GATE_M[self.fixed])]
+        if len(X) < self.MIN_PX:
+            return None
+        z = float(np.median(X))
+        meas = self.xs[i] - z - self.CAM_AHEAD_M
+        e = meas - self.s
+        if z < self.NEAR_M or (self.fixed and abs(e) > self.JUMP_M + self.JUMP_RATE * (t - self.t_fix)):
+            return None
+        if not self.fixed:
+            self.s, self.fixed = meas, True
+        else:
+            self.s += self.GAIN * e
+            self.dv = float(np.clip(self.dv + self.GAIN_V * e / max(t - self.t_fix, 0.05), -0.5, 0.5))
+        self.t_fix = t
+        return z
+
+    def bar(self, state, vx, lead=CONTROL_DT):
+        """The skill's BAR input at the plan's effect step (the state's clock + lead): [distance, hurdle height]."""
+        self._advance(float(state.get("race_t_s") or 0.0), vx)
+        self._events(state)
+        s = self.s + max(self.v + self.dv, 0.0) * lead
+        i = self._next(s)
+        d = 3.0 if i is None else min(max(self.xs[i] - s, -1.0), 3.0)
+        return [d, self.h]
 
 
 def _yaw(q):
@@ -200,7 +312,7 @@ class Reference:
     def __init__(self, spec, seat, seed=0):
         self.spec = spec
         self.high = spec.get("action_level") == "high"
-        self.hurdles = bool(spec.get("hurdles_m"))   # no high level over hurdles: act as the placeholder there
+        self.hurdles = bool(spec.get("hurdles_m"))   # no high level over hurdles: the placeholder there
         self.fovy = float(spec["camera"]["fovy_deg"])
         self.vx = VX                                 # its forward command (lowlevel/evaluator.py varies it for cases)
         self.race = None
@@ -212,8 +324,11 @@ class Reference:
         self.pitch = float(spec["camera"].get("pitch_down_rad", 0.35))
         self.seat = seat
         if not self.high:
-            self.vx = LOW_VX
+            self.vx = LOW_VX_HURDLES if self.hurdles else LOW_VX
+        self.skill_name = "reference_110mh" if self.hurdles else "reference"
+        self.sight = None                            # the low level's 110 m hurdles: HurdleSight, one per race
         self.live = "timing" in spec                 # over HTTP (/spec carries the protocol's timing), not in-process
+        self.seat_client = None                      # race_live's client: None = ro_client's Seat (the service)
         self.skill, self.step, self.cmd = None, None, None
         self.act_every = LOCAL_EVERY                 # in-process: the control steps between its acts (core/local.py)
         self.stats = []                              # the low level's races: plans, steps between plans, rejections
@@ -224,9 +339,10 @@ class Reference:
             self.race, self.last, self.offset, self.integ, self.t = st.get("race"), None, None, 0.0, None
             self.hist = []
             self.skill, self.step = None, None
+            self.sight = HurdleSight(self.spec) if self.hurdles and not self.high else None
         if st.get("race_phase") != "running" or (st.get("you") or {}).get("status") != "running":
             return None
-        if self.hurdles:                             # no hurdle skill at either level yet: the placeholder
+        if self.hurdles and self.high:               # no hurdle skill at the high level: the placeholder
             return {"type": "withdraw"} if (st.get("clock_s") or 0) >= 1.0 else None
         if self.high:
             self.last = self.steer(view)
@@ -247,11 +363,14 @@ class Reference:
         t = float(st.get("clock_s") or 0.0)
         dt = 0.0 if self.t is None else min(max(t - self.t, 0.0), 0.2)
         self.t = t
-        ph = None if img is None or tq is None else lane_phase(img, self.fovy, self.pitch, tq)
+        cam = {}
+        ph = None if img is None or tq is None else lane_phase(img, self.fovy, self.pitch, tq, cam)
         if ph is not None:                           # the offset, unwrapped by continuity from the start (centred)
             e = ph - LANE_W / 2 - CAM_LEFT
             ref = 0.0 if self.offset is None else self.offset
             self.offset = e + LANE_W * round((ref - e) / LANE_W)
+            if self.sight is not None:               # the 110 m hurdles: a camera fix of the next hurdle's distance
+                self.sight.see(img, st, self.fovy, self.pitch, tq, cam["h"], -self.offset - CAM_LEFT, self.vx)
         wz = -K_YAW * yaw - K_GYRO * gyro_z
         if self.offset is not None:
             # the lane centre ahead, seen from the torso's heading (the camera's): with the pelvis's heading here the
@@ -280,7 +399,7 @@ class Reference:
         gap = self.act_every if self.step is None or k is None else max(int(k) - int(self.step), 1)
         self.step = k
         if self.skill is None:
-            self.skill = _Skill()
+            self.skill = _Skill(self.skill_name)
         self.cmd = self.steer(view)
         t0 = float(st.get("race_t_s") or 0.0)
         rows, plan = [], None
@@ -291,6 +410,8 @@ class Reference:
             s_i = dict(st, race_t_s=round(t0 + dt, 3))
             if i:                                    # the joints' positions now, extrapolated by their speeds
                 s_i["robot"] = dict(rob, q=list(q + dq * dt))
+            if self.sight is not None:               # in-process a plan takes effect at once: no lead
+                self.skill.set_bar(self.sight.bar(s_i, self.vx, lead=0.0))
             p = self.skill.run(self.cmd, s_i, self.spec)
             plan = plan or p
             rows += p["q"]
@@ -304,13 +425,17 @@ class Reference:
         step; wait one step: its reply is the state of that step; act again), and every IMAGE_EVERY plans the head
         camera (an observation between an act and the next step) for the lane keeping. Returns None when the race is
         over for this robot; the client's loop then reviews."""
-        cl = sys.modules.get("ro_client") or sys.modules.get("core.client")   # the client that runs this player
-        c = cl.Seat(os.environ.get("SIM_URL", "http://sim:8000"), self.seat)
-        skill = _Skill()
+        c = self.seat_client                         # (tests: the service's timing in-process)
+        if c is None:
+            cl = sys.modules.get("ro_client") or sys.modules.get("core.client")   # the client that runs this player
+            c = cl.Seat(os.environ.get("SIM_URL", "http://sim:8000"), self.seat)
+        skill = _Skill(self.skill_name)
         self.cmd = self.steer(view)
         now = view["state"]
         n, last_k, gaps, rejected, ages = 0, None, [], 0, []
         while _running(now):
+            if self.sight is not None:               # the hurdle's distance at the plan's effect step (next step)
+                skill.set_bar(self.sight.bar(now, self.vx))
             r = c.call("act", skill.run(self.cmd, now, self.spec))
             if r.get("http_status"):
                 if r["http_status"] == 409:          # the race (the world) has stopped
@@ -339,10 +464,11 @@ class Reference:
     def review(self, reply):
         if self.high:
             return "ran at 4 m/s, steering to the centre of the lane seen in the head camera", "the same"
-        if self.hurdles:
-            return "placeholder: stood and withdrew after the gun (no hurdle skill yet)", "the same"
-        return (f"ran the low level's reference skill (lowlevel/reference) at {self.vx} m/s, a plan every 20 ms, "
-                "steering to the centre of the lane seen in the head camera", "the same")
+        if self.hurdles and self.high:
+            return "placeholder: stood and withdrew after the gun (no hurdle skill at the high level)", "the same"
+        return (f"ran the low level's reference skill (lowlevel/{self.skill_name}) at {self.vx} m/s, a plan every 20 "
+                "ms, steering to the centre of the lane seen in the head camera"
+                + (", the next hurdle's distance from the camera and odometry" if self.hurdles else ""), "the same")
 
 
 class Random:
