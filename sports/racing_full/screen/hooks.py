@@ -10,6 +10,11 @@ Simple baselines (truth perception first):
   flat_out       full throttle on the centre line (with the reference's traction control and gears)
   follow         the reference driver that never attacks (stays in the defender's wake)
   random         random pedals, steering and gears
+Narrow play (evidence that the upper levels can be won, the user's rule of 2026-10-16): narrow / narrow_truth is the
+  reference aimed at the defender's habits (it drives a fixed line at a fixed pace, does not defend, and backs off
+  from a car ahead in its lane): it follows at 10 m without a dirty-air margin, tows at 7 m on the long straight,
+  pulls out at 12 m to the inside of the next corner, out-brakes it there instead of giving up ("dive"), and moves
+  back onto the line once 6 m ahead. narrow_truth also knows the defender's true position, speed and pace.
 Necessity: nop (never drives).
 Sensitivity (impair one capability of the camera reference):
   A1 3D perception   a1_blur (image at 1/2 resolution), a1_coarse (1/4)
@@ -34,14 +39,15 @@ REFERENCE = "reference"
 REFERENCE_TRUTH = "reference_truth"
 REPLICAS = ["reference_rep"]
 BASELINES = ["slow", "flat_out", "follow", "random"]
+NARROW = ["narrow", "narrow_truth"]
 NECESSITY = ["nop"]
 SENSITIVITY = {"A2": ["a2_grip_hi", "a2_grip_x13"], "A3": ["a3_noise", "a3_noise_big"], "A4": ["a4_nocomp", "a4_hold3"]}
 # not sensitive in the 2026-10-15 screening (docs/screening/racing_full.md §6), kept as diagnostics: A1 (the defender's
 # line and target speeds are published, so the camera only refines its position) and B2 (an earlier attack changes nothing)
 DIAGNOSTIC = ["a1_blur", "a1_coarse", "b2_early"]
-TRUTH = ["reference_truth", "slow", "flat_out", "follow"]
-VARIANTS = [REFERENCE] + REPLICAS + BASELINES + DIAGNOSTIC + NECESSITY + [v for vs in SENSITIVITY.values() for v in vs] + [REFERENCE_TRUTH]
-NO_IMAGES = {"slow", "flat_out", "follow", "random", "nop", "reference_truth"}
+TRUTH = ["reference_truth", "narrow_truth", "slow", "flat_out", "follow"]
+VARIANTS = [REFERENCE] + REPLICAS + BASELINES + NARROW + DIAGNOSTIC + NECESSITY + [v for vs in SENSITIVITY.values() for v in vs] + [REFERENCE_TRUTH]
+NO_IMAGES = {"slow", "flat_out", "follow", "random", "nop", "reference_truth", "narrow_truth"}
 
 
 class Variant(bp.Reference):
@@ -54,6 +60,15 @@ class Variant(bp.Reference):
             k = 1.15 if variant == "a2_grip_hi" else 1.30
             self.veh.mu_f *= k; self.veh.mu_r *= k
             self.v0, self.a0 = self.veh.profile(self.line)
+        if variant in ("narrow", "narrow_truth"):              # aimed at the defender's habits (see the docstring)
+            import os
+            kf, kt, kp, kr, kg, kd = (float(x) for x in os.environ.get("RF_NARROW", "10,7,12,-6,1.0,1.0").split(","))
+            self.veh.mu_f *= kg; self.veh.mu_r *= kg
+            self.v0, self.a0 = self.veh.profile(self.line)
+            self.k_follow, self.k_dirty, self.k_tow, self.k_pull, self.k_rejoin = kf, kd, kt, kp, kr
+            self.k_dive = os.environ.get("RF_DIVE", "1") == "1"
+            self.k_copy = True
+            self.k_margin = 0.0 if variant == "narrow_truth" else 0.03
         if variant == "slow":
             self.v_scale = 0.6
             self.v0, self.a0 = self.v0 * 0.6, self.a0 * 0.36
@@ -70,13 +85,18 @@ class Variant(bp.Reference):
             self.obs_dt = 0.0
 
     def detect(self, img, ins):
-        if self.variant == "reference_truth" and self.m is not None:
+        if self.variant in ("reference_truth", "narrow_truth") and self.m is not None:
+            self.k_margin = 0.0 if self.variant == "narrow_truth" else self.k_margin
             w = self.m.w
             if 'B' not in w.cars:
                 return None
             sB = w.st['B']['prog'] % w.tr.length
             pa = np.array([ins['x_m'], ins['y_m']])
             pb = np.asarray(w.data.xpos[w.cars['B'].bid][:2])
+            import world as WD                                   # truth: its pace and speed too (screening only)
+            self.b_pace = WD.PACE[w.level]
+            self.b_v = float(np.linalg.norm(w.data.qvel[w.cars['B'].vadr:w.cars['B'].vadr + 2]))
+            self.b_s = sB; self.b_since = 1.0
             return ((sB - 2.6) % w.tr.length, w.st['B']['lat'], float(np.linalg.norm(pb - pa)))
         return super().detect(img, ins)
 
@@ -102,7 +122,7 @@ class Variant(bp.Reference):
                 return None
         if v in ("a1_blur", "a1_coarse"):
             view = degrade(view, 2 if v == "a1_blur" else 4)
-        if v in ("slow", "follow", "flat_out", "reference_truth"):
+        if v in ("slow", "follow", "flat_out", "reference_truth", "narrow_truth"):
             view = dict(view, observation={})                   # no images needed
         out = super().act(view)
         if out and v.startswith("a3_"):
@@ -140,7 +160,7 @@ def make_player(variant, spec, seat, seed, delay, opts):
 
 
 def augment_view(view, m, seat, player):
-    if getattr(player, "variant", None) == "reference_truth":
+    if getattr(player, "variant", None) in ("reference_truth", "narrow_truth"):
         player.m = m
 
 

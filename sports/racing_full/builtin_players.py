@@ -215,20 +215,17 @@ class Reference:
         self.dt = spec['race_timing']['control_dt']
         self.delay = int(D) * self.dt
         self.passing = spec['config']['format'] == 'passing'
+        c4 = self.centre.xy[::2]; n4 = self.centre.normal[::2]           # its own minimum-curvature line
+        off = min_curvature_offsets(c4, n4, self.W / 2 - 1.8)
+        self.line = Path(c4 + off[:, None] * n4, ds=2.0)
         if self.passing:
             dfd = spec['defender']
-            self.line = Path(np.asarray(dfd['line'], float), ds=2.0)
-            self.def_v = np.interp(self.line.s, np.arange(len(dfd['target_speed_m_s'])) * dfd['line_spacing_m'],
-                                   dfd['target_speed_m_s'], period=self.line.length)
             self.pass_lead = dfd['pass_lead_m']
             self.start_gap = float(dfd.get('start_gap_m', 25.0))
-        else:
-            c4 = self.centre.xy[::2]; n4 = self.centre.normal[::2]
-            off = min_curvature_offsets(c4, n4, self.W / 2 - 1.8)
-            self.line = Path(c4 + off[:, None] * n4, ds=2.0)
         # centre-line s of every line point (for the yellow sector and the defender estimate)
         self.line_cs = np.array([self.centre.nearest(p) * self.centre.ds for p in self.line.xy])
         self.v0, self.a0 = self.veh.profile(self.line)
+        self.v_def_base = self.v0.copy()                          # the defender model's speed base (own nominal plan)
         straight = np.abs(self.line.kappa) < 0.003               # the longest straight (where the reference attacks)
         best, cur, start = (0, 0), 0, 0
         for k in range(2 * self.line.n):
@@ -244,6 +241,11 @@ class Reference:
         self.cam_mount = cam['mounts']['front']; self.cam_w, self.cam_h = cam['width'], cam['height']
         self.cam_f = (self.cam_h / 2) / math.tan(math.radians(cam['fovy_deg']) / 2)
         self.h_cg = veh['cg_height_m']
+        # racecraft knobs: follow distance, dirty-air margin, tow distance, pull-out gap, rejoin lead [m]
+        self.k_follow, self.k_dirty, self.k_tow, self.k_pull, self.k_rejoin = 10.0, 0.95, 7.0, 18.0, -15.0
+        self.k_dive = False                                       # out-brake on the inside instead of aborting
+        self.k_margin = 0.06                                      # pace margin behind it (the camera's pace estimate is noisy)
+        self.k_copy = False                                       # follow its speed profile at your position (narrow play)
         self.v_scale = 1.0
         self.reset()
 
@@ -252,12 +254,15 @@ class Reference:
         self.vprof, self.aprof = self.v0, self.a0
         self.yellow = None; self.unit = None
         self.mode = 'follow'; self.b_s = None; self.b_t = None; self.b_lat = 0.0; self.lane = 0.0; self.t = 0.0
+        self.b_pace = getattr(self, 'b_pace', 0.85); self.b_since = 1.0; self.b_hist = []; self.laps_a = 0; self.sa_prev = None
         self.off_hold = 0.0; self.pulled = False; self.obs_dt = self.dt; self.off_cur = 0.0
 
     # ---------------------------------------------------------------- the defender
     def def_speed_at(self, cs):
+        """The defender's expected speed at centre-line s: its estimated pace times the own plan there (it drives a
+        racing line at a fixed share of a reference pace; the share is estimated from the camera track)."""
         i = int(np.argmin(np.abs(((self.line_cs - cs + self.centre.length / 2) % self.centre.length) - self.centre.length / 2)))
-        return float(self.def_v[i])
+        return float(self.b_pace * self.v_def_base[i])
 
     def detect(self, img, ins):
         """The defender (blue paint) in the front image -> (centre-line s of its rear, lateral) or None."""
@@ -343,18 +348,33 @@ class Reference:
         v = math.hypot(ins['vx_m_s'], ins['vy_m_s'])
         if (st.get('passing') or {}).get('pass_complete'):
             return 0.0, None
-        if self.b_s is None:                                   # start: 40 m ahead on its line
+        if self.sa_prev is not None and sa < self.sa_prev - L / 2:
+            self.laps_a += 1
+        self.sa_prev = sa
+        if self.b_s is None:                                   # start: 25 m ahead on its line
             self.b_s, self.b_v = (sa + self.start_gap) % L, 0.0
         else:                                                  # predict: up to its target speed, its acceleration ~ 9 m/s^2
             vt = self.def_speed_at(self.b_s)
             self.b_v = min(vt, self.b_v + 9.0 * dt) if self.b_v < vt else vt
             self.b_s = (self.b_s + self.b_v * dt) % L
         det = self.detect(decode(view), ins)
+        self.b_since += dt
         if det is not None:
             s_rear = det[0]
             meas = (s_rear + 2.6) % L                          # its centre, half a car ahead of its rear
             err = (meas - self.b_s + L / 2) % L - L / 2
             self.b_s = (self.b_s + 0.5 * err) % L
+            if det[2] < 70.0:                                  # its speed: a line fit to the last second of sightings
+                self.b_hist.append((self.t, sa + (meas - sa + L / 2) % L - L / 2 + self.laps_a * L))
+                self.b_hist = [h for h in self.b_hist if self.t - h[0] <= 1.0]
+                if len(self.b_hist) >= 4 and self.b_hist[-1][0] - self.b_hist[0][0] >= 0.6:
+                    tt_, ss_ = np.array(self.b_hist).T
+                    c2, c1, _c0 = np.polyfit(tt_ - tt_[-1], ss_, 2)   # quadratic: the speed now, not the mean
+                    self.b_v = float(max(0.0, c1))
+                    vp = self.def_speed_at(self.b_s) / max(self.b_pace, 1e-3)
+                    if vp > 20.0 and self.b_v > 15.0 and abs(2 * c2) < 4.0:   # its pace, from steady stretches
+                        self.b_pace = float(np.clip(0.9 * self.b_pace + 0.1 * self.b_v / vp, 0.6, 1.05))
+            self.b_since = 0.0
             self.b_lat = det[1]
         gap = (self.b_s - sa + L / 2) % L - L / 2              # > 0: the defender is ahead
         lat_a = float((p - self.centre.xy[ia]) @ self.centre.normal[ia])
@@ -366,9 +386,19 @@ class Reference:
         if self.mode == 'follow':
             v_lim = None
             if 0 < gap < 50:
-                v_lim = max(5.0, vb + 0.5 * (gap - 10.0))
+                if self.k_copy:                                    # its speed where you are now: copy its profile
+                    vb_here = self.def_speed_at(sa) * (1.0 - self.k_margin / max(self.b_pace, 0.5))
+                else:                                              # its speed now
+                    vb_here = vb
+                v_lim = max(5.0, vb_here + 0.5 * (gap - self.k_follow))
+                vb_now = min(self.b_v, vb) if self.b_since < 0.5 else vb
+                closing = v - vb_now
+                if closing > 0 and gap - 6.0 < 2.0 * closing:     # time to contact under 2 s: brake to below its speed
+                    v_lim = min(v_lim, max(5.0, vb_now - 3.0))
+                if closing > 0 and gap - 6.0 < 1.0 * closing:     # under 1 s: full braking
+                    v_lim = 0.0
                 if abs(self.line.kappa[j]) > 0.003:              # dirty air: less downforce behind a car
-                    v_lim = min(v_lim, 0.95 * float(self.vprof[j]))
+                    v_lim = min(v_lim, self.k_dirty * float(self.vprof[j]))
             if 0 < gap < 45 and left > 0.4 * self.straight_len and v > 25.0:
                 self.mode = 'overtake'; self.pulled = False
             if self.mode == 'follow':
@@ -378,23 +408,35 @@ class Reference:
         ic = self.centre.nearest(rl)
         lane_off = self.lane - float((rl - self.centre.xy[ic]) @ self.centre.normal[ic])
         if self.mode == 'overtake':
-            if not self.pulled and gap < 18.0:                 # out of the tow: pull out beside it
+            if not self.pulled and gap < self.k_pull:                 # out of the tow: pull out beside it
                 room = self.W / 2 - 1.6
                 cands = [x for x in (self.b_lat + 5.5, self.b_lat - 5.5) if abs(x) <= room]
                 self.lane = min(cands, key=lambda x: abs(x - lat_a)) if cands else self.lane
+                if self.k_dive:                                  # the inside of the next corner, clear of it
+                    k_next = float(np.mean(self.line.kappa[(st1 + np.arange(5, 30)) % self.line.n]))
+                    inside = math.copysign(room, k_next)
+                    if abs(inside - self.b_lat) >= 3.5:
+                        self.lane = inside
                 self.pulled = True
-            if gap < -15.0:
+            if gap < self.k_rejoin:
                 self.mode = 'rejoin'
             elif left < (v * v - float(self.vprof[st1]) ** 2) / (2 * 34.0) + 0.8 * v and gap > -8.0:
-                self.mode = 'abort'
+                self.mode = 'dive' if (self.k_dive and self.pulled and gap < 12.0) else 'abort'
             elif not self.pulled:                              # in its slipstream, right behind it
                 self.lane = self.b_lat
                 tow = self.lane - float((rl - self.centre.xy[ic]) @ self.centre.normal[ic])
                 self.off_hold = tow
-                return tow, max(5.0, vb + 0.6 * (gap - 7.0))
+                return tow, max(5.0, vb + 0.6 * (gap - self.k_tow))
             else:
                 self.off_hold = lane_off
                 return lane_off, None
+        if self.mode == 'dive':                                # out-brake it on the inside, then take the line
+            if gap < self.k_rejoin:
+                self.mode = 'rejoin'
+            elif gap > 15.0:
+                self.mode = 'follow'
+            self.off_hold = lane_off
+            return lane_off, None
         if self.mode == 'abort':                               # brake and drop back in its own lane, then tuck in
             if gap > 18.0:
                 self.mode = 'follow'

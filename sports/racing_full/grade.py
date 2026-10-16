@@ -1,5 +1,10 @@
 """racing_full's part of reward.json (the common part is core/grading.py): numbers only, from final.json alone (the
-verifier has no simulator)."""
+verifier has no simulator). official_config: an [official] seed (sport.toml) or a hidden official seed, which the core
+records as seed = -1 (core 0.2.14; core/grading.py then requires the seed's registration, core 0.2.19), and an
+official level."""
+
+OFFICIAL_SEEDS = {1, 2, 3, 101, 111, 121, 202, 212, 222, 303, 313, 323, 404, 414, 424}   # sport.toml [official] seeds
+OFFICIAL_LEVELS = {1, 2, 3, 4}
 
 
 def evaluate(d):
@@ -19,6 +24,8 @@ def evaluate(d):
            "dnf": sum(1 for r in res if r.get("dnf") or r.get("why") == "barrier"),
            "track_limits": sum(int(r.get("track_limits") or 0) for r in res),
            "passed": int(bool(f.get("passed"))),
+           "official_config": int((int(d.get("seed") or 0) == -1 or int(d.get("seed") or 0) in OFFICIAL_SEEDS)
+                                  and (int(f.get("level") or 1) in OFFICIAL_LEVELS)),
            "contacts": sum(1 for r in res for c in (r.get("calls") or []) if c.get("type") == "contact"),
            "clock_used_s": float((d.get("clock_used_s") or {}).get(seat, 0.0)), "elapsed_s": float(d.get("elapsed_s") or 0.0),
            "transient_api_errors": int((d.get("transient_api_errors") or {}).get(seat, 0)),

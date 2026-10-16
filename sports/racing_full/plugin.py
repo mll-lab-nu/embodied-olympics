@@ -286,16 +286,12 @@ class RacingFull:
                          reference_lap_s=round(w.t_plan, 3)),
         )
         if w.passing:
-            rl = tr.raceline()
-            idx = np.arange(0, len(rl.s), 2)
             out["defender"] = dict(
-                line=[[round(float(x), 3), round(float(y), 3)] for x, y in rl.xy[idx]],
-                line_spacing_m=round(rl.ds * 2, 6),
-                target_speed_m_s=[round(float(v), 3) for v in w.def_v[idx]],
-                pace=WD.PACE[w.level], start_gap_m=WD.DEF_AHEAD, start=f"{WD.DEF_AHEAD} m ahead of you, at rest, on its line",
-                behaviour="drives its line at the target speed, never blocks, brakes to keep its distance to a car ahead in its lane",
-                pass_lead_m=WD.PASS_LEAD, attempt_laps=WD.DEF_LAPS, pass_clean_s=WD.PASS_CLEAN_S, max_track_limit_calls=WD.MAX_LIMITS,
-                alongside_m=WD.ALONGSIDE_M)
+                car="the scripted car #23 (blue paint), same car as yours",
+                start_gap_m=WD.DEF_AHEAD, start=f"{WD.DEF_AHEAD} m ahead of you, at rest, on its line",
+                behaviour="drives its own racing line at a fixed share of a reference pace that rises with the level; never blocks; brakes to keep its distance to a car ahead in its lane; its line and speeds are not published: find it with your cameras",
+                pass_lead_m=WD.PASS_LEAD, attempt_laps=WD.DEF_LAPS, pass_clean_s=WD.PASS_CLEAN_S,
+                max_track_limit_calls=WD.MAX_LIMITS, alongside_m=WD.ALONGSIDE_M)
         return out
 
     def players(self):
