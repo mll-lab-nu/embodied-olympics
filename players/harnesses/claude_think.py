@@ -15,6 +15,11 @@ import os
 
 from harbor.agents.installed.claude_code import ClaudeCode
 
+try:                                       # the guard against hung model requests (model_guard.py)
+    from .model_guard import GuardedModelRequests
+except ImportError:                        # loaded outside the package
+    from model_guard import GuardedModelRequests
+
 PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
 
 
@@ -31,7 +36,7 @@ def with_web_tools_off(disallowed: str | None) -> str:
     return ",".join(names + [t for t in ("WebSearch", "WebFetch") if t not in names])
 
 
-class ClaudeThink(ClaudeCode):
+class ClaudeThink(GuardedModelRequests, ClaudeCode):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
@@ -48,5 +53,9 @@ class ClaudeThink(ClaudeCode):
         env.pop("ANTHROPIC_API_KEY", None)
         env.pop("ANTHROPIC_AUTH_TOKEN", None)
         env["CLAUDE_CODE_OAUTH_TOKEN"] = PLACEHOLDER_TOKEN
-        env["ANTHROPIC_BASE_URL"] = url
+        env["ANTHROPIC_BASE_URL"] = self.guarded(url)
         return env
+
+    async def run(self, instruction, environment, context) -> None:
+        await self.start_model_guard(environment, _think_url(self._think_proxy_url))
+        await super().run(instruction, environment, context)

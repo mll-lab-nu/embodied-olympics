@@ -25,6 +25,11 @@ from typing import Any
 from harbor.agents.installed.codex import Codex
 from harbor.agents.model_connection import ResolvedModelConnection
 
+try:                                       # the guard against hung model requests (model_guard.py)
+    from .model_guard import GuardedModelRequests
+except ImportError:                        # loaded outside the package
+    from model_guard import GuardedModelRequests
+
 PLACEHOLDER_ACCOUNT = "00000000-0000-4000-8000-000000000000"
 PLACEHOLDER_KEY = "rcb-think-proxy-placeholder"
 
@@ -64,7 +69,7 @@ def placeholder_auth(now: float | None = None) -> dict:
             "last_refresh": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))}
 
 
-class CodexChatGPTThink(Codex):
+class CodexChatGPTThink(GuardedModelRequests, Codex):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL.
@@ -93,7 +98,7 @@ class CodexChatGPTThink(Codex):
         config.setdefault("features", {})["apps"] = False
         config.setdefault("model_providers", {})["chatgpt_think"] = {
             "name": "ChatGPT subscription via the think proxy",
-            "base_url": f"{_think_url(self._think_proxy_url)}/backend-api/codex",
+            "base_url": self.guarded(f"{_think_url(self._think_proxy_url)}/backend-api/codex"),
             "wire_api": "responses",
             "requires_openai_auth": True,
             "supports_websockets": False,
@@ -103,5 +108,5 @@ class CodexChatGPTThink(Codex):
     async def run(self, instruction, environment, context) -> None:
         if not str(self.model_name or "").startswith("openai/"):
             raise ValueError("CodexChatGPTThink model must be openai/<model>, e.g. openai/gpt-6-astra")
-        _think_url(self._think_proxy_url)
+        await self.start_model_guard(environment, _think_url(self._think_proxy_url))
         await super().run(instruction, environment, context)
