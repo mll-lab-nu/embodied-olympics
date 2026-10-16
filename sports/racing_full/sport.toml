@@ -184,7 +184,7 @@ every = 4
 camera = { name = "broadcast", pos = [0.0, -60.0, 40.0], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
-a1 = 0                                # not claimed: the own pose comes from the INS and the defender's line and target speeds are published; blurring the camera changed nothing (screening §6)
+a1 = 1                                # 3D: the defender only from the onboard camera (its line and speeds are not published; 1/4 resolution costs -0.36 at level 2)
 a2 = 2                                # dynamics: tyre grip and slip, load transfer, downforce, drag, slipstream at 300 km/h
 a3 = 2                                # execution: drive-by-wire at the limit: traction, braking, steering rate, gears
 a4 = 2                                # real time: 30 ms command latency at 80 m/s (latency compensation)

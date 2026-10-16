@@ -32,4 +32,6 @@ def evaluate(d):
            "unrecovered_api_errors": int((d.get("unrecovered_api_errors") or {}).get(seat, 0))}
     for k in ("n_reviews", "n_act", "n_observe", "refused_busy", "refused_not_model"):
         out[k] = int(st.get(k, 0))
+    out["n_act"] = out["n_act"] or int(st.get("applied", 0))       # the core's per-seat counter
+    out["n_reviews"] = out["n_reviews"] or len(d.get("reviews") or [])
     return out

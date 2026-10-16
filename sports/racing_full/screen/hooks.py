@@ -41,10 +41,10 @@ REPLICAS = ["reference_rep"]
 BASELINES = ["slow", "flat_out", "follow", "random"]
 NARROW = ["narrow", "narrow_truth"]
 NECESSITY = ["nop"]
-SENSITIVITY = {"A2": ["a2_grip_hi", "a2_grip_x13"], "A3": ["a3_noise", "a3_noise_big"], "A4": ["a4_nocomp", "a4_hold3"]}
-# not sensitive in the 2026-10-15 screening (docs/screening/racing_full.md §6), kept as diagnostics: A1 (the defender's
-# line and target speeds are published, so the camera only refines its position) and B2 (an earlier attack changes nothing)
-DIAGNOSTIC = ["a1_blur", "a1_coarse", "b2_early"]
+SENSITIVITY = {"A1": ["a1_blur", "a1_coarse"], "A2": ["a2_grip_hi", "a2_grip_x13"], "A3": ["a3_noise", "a3_noise_big"],
+               "A4": ["a4_nocomp", "a4_hold3"]}
+# B2 was not sensitive (docs/screening/racing_full.md §6): kept as a diagnostic
+DIAGNOSTIC = ["b2_early"]
 TRUTH = ["reference_truth", "narrow_truth", "slow", "flat_out", "follow"]
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + NARROW + DIAGNOSTIC + NECESSITY + [v for vs in SENSITIVITY.values() for v in vs] + [REFERENCE_TRUTH]
 NO_IMAGES = {"slow", "flat_out", "follow", "random", "nop", "reference_truth", "narrow_truth"}
@@ -75,6 +75,7 @@ class Variant(bp.Reference):
         if variant == "flat_out":
             self.line = self.centre
             self.line_cs = np.arange(self.centre.n) * self.centre.ds
+            self.v_def_base = self.veh.profile(self.centre)[0]   # the defender model on the same points
             self.v0, self.a0 = np.full(self.centre.n, 95.0), np.zeros(self.centre.n)
         self.reset()
 
