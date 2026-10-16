@@ -1,0 +1,873 @@
+"""stuntcar: the world and the referee (MuJoCo). A rocket (cold-gas) stunt car jumps a row of parked vehicles off a
+curved kicker in a closed indoor arena, may roll in the air, and lands on the flat deck (levels 1, 2) or on a downhill
+landing hill (level 3). Design and every parameter's source or estimate: review-notes read/docs/stuntcar_design_zh.md
+(reader doc `stuntcar`), sections 2 and 10 (the realism review: rocket-grade valves, side nozzles).
+
+  Car      one sprung chassis (free body; its centre of mass and inertia follow the air used: two tanks behind the
+           seats) on four suspended, driven wheels (sphere contacts, motor torque <= 2500 N m each)
+  Gas      600 L / 200-250 kg of air (~430 bar), a regulator at 100 bar, two rocket-grade supply valves (9.1 cm^2
+           each, choked at tank pressure: ~184 kg/s full, ~86 kg/s at 200 bar), proportional nozzle valves (20 ms lag +
+           5 ms dead time), Joule-Thomson cooling across the regulator, isentropic nozzles (exit area for 100 -> 1 bar)
+  Nozzles  10: rear main 1 (20 kN), underbody lift 3 (14, 14, 28 kN), vertical attitude 2 on the sills (14 kN each,
+           thrust down), lateral 4 on the fenders (3 kN each, horizontal, outward exhaust); every nozzle has a hidden
+           per-seed thrust bias (3 %) and direction error (<= 1.5 deg) and 3 % thrust noise
+  Course   110 m run-up, a 17 deg circular kicker (R 40 m), parked vehicles crosswise (level 1: 3 cars; 2, 3: 5
+           vehicles with a 4.0 m semi-trailer), a flat landing deck (1, 2) or a landing hill (3), an 8 m wide landing
+           corridor
+  Run      starts at rest on the run-up (seeded small lateral offset and heading error); ends when the car has stood
+           still for 1.5 s after landing, 1 s after a crash, when it leaves the corridor after landing, or at 30 s
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import os
+
+import mujoco
+import numpy as np
+
+VERSION = "stuntcar/1.1"
+HERE = os.path.dirname(os.path.abspath(__file__))
+DT = 0.01                    # control step (s)
+SUB = 10                     # physics substeps per control step (1 kHz)
+G = 9.81
+
+# ------------------------------------------------------------------------------------------------ car (est.)
+CAR = dict(
+    m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.75,
+    track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
+    travel_droop=0.10, mu_tyre=1.0, T_wheel_max=2500.0, CdA=0.60)
+TANKS = ((-0.55, 0.32, 0.05), (-0.55, -0.32, 0.05))      # two 300 L tanks behind the seats (body frame, est.)
+
+# ------------------------------------------------------------------------------------------------ gas (est.)
+R_AIR, GAMMA, P_AMB, T0 = 287.05, 1.4, 1.013e5, 293.0
+V_TANK, P_REG, P_CUT, ETA_N = 0.600, 100e5, 3e5, 0.95
+N_POLY, MU_JT = 1.2, 0.12e-5
+GAS = dict(supply_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.03, noise_sd=0.03,
+           misalign_deg=1.5)
+GAM_FN = math.sqrt(GAMMA) * (2 / (GAMMA + 1)) ** ((GAMMA + 1) / (2 * (GAMMA - 1)))
+
+
+def _cf_ideal(pc, pe):
+    k = (GAMMA - 1) / GAMMA
+    return GAM_FN * math.sqrt(2 * GAMMA / (GAMMA - 1) * (1 - (pe / pc) ** k))
+
+
+def _area_ratio(pc, pe):
+    pr = pe / pc
+    return GAM_FN / (pr ** (1 / GAMMA) * math.sqrt(2 * GAMMA / (GAMMA - 1) * (1 - pr ** ((GAMMA - 1) / GAMMA))))
+
+
+EPS = _area_ratio(P_REG, P_AMB)
+
+
+def _exit_pressure(pc):
+    lo, hi = 1e-6, 0.5
+    for _ in range(60):
+        mid = 0.5 * (lo + hi)
+        if _area_ratio(1.0, mid) > EPS:
+            lo = mid
+        else:
+            hi = mid
+    return pc * 0.5 * (lo + hi)
+
+
+def thrust_coeff(pc):
+    pe = _exit_pressure(pc)
+    return ETA_N * max(_cf_ideal(pc, pe) + (pe - P_AMB) / pc * EPS, 0.0)
+
+
+CF_REG = thrust_coeff(P_REG)
+
+
+def _d_for(F):
+    return 2 * math.sqrt(F / (CF_REG * P_REG) / math.pi)
+
+
+# name, position (body frame, origin = CG with a full tank), thrust direction (body), nominal thrust at 100 bar (N)
+NOZZLES = [
+    ("main_c", (-2.15, 0.0, 0.05), (1, 0, 0), 20e3),
+    ("lift_fl", (1.35, 0.70, -0.30), (0, 0, 1), 14e3),
+    ("lift_fr", (1.35, -0.70, -0.30), (0, 0, 1), 14e3),
+    ("lift_rc", (-1.35, 0.0, -0.30), (0, 0, 1), 28e3),
+    ("att_l", (0.0, 0.99, 0.15), (0, 0, -1), 14e3),
+    ("att_r", (0.0, -0.99, 0.15), (0, 0, -1), 14e3),
+    ("lat_lf", (1.85, 0.99, 0.0), (0, -1, 0), 3e3),
+    ("lat_lr", (-1.85, 0.99, 0.0), (0, -1, 0), 3e3),
+    ("lat_rf", (1.85, -0.99, 0.0), (0, 1, 0), 3e3),
+    ("lat_rr", (-1.85, -0.99, 0.0), (0, 1, 0), 3e3),
+]
+NN = len(NOZZLES)
+GROUPS = {g: [i for i, n in enumerate(NOZZLES) if n[0].startswith(g)] for g in ("main", "lift", "att", "lat")}
+NOZ_POS = np.array([n[1] for n in NOZZLES], float)
+NOZ_DIR = np.array([n[2] for n in NOZZLES], float)
+NOZ_F = np.array([n[3] for n in NOZZLES], float)
+NOZ_AT = NOZ_F / (CF_REG * P_REG)                        # throat areas
+
+
+class Tank:
+    def __init__(self, m_air, T_fill):
+        self.m0, self.m, self.T_fill = float(m_air), float(m_air), float(T_fill)
+
+    @property
+    def T(self):
+        return self.T_fill * (self.m / self.m0) ** (N_POLY - 1)
+
+    @property
+    def p(self):
+        rho, T = self.m / V_TANK, self.T
+        p = rho * R_AIR * T
+        for _ in range(30):
+            p = (1.0 + 1.2e-6 * (p / 1e5) ** 2) * rho * R_AIR * T
+        return p
+
+
+class Thrusters:
+    """Ten nozzles fed from one tank through the supply valves and a 100 bar manifold (sport.toml [spec] gas)."""
+
+    def __init__(self, tank, rng_err):
+        self.tank = tank
+        self.u = np.zeros(NN)
+        self.queue = []
+        self.bias = 1.0 + rng_err.normal(0, GAS["bias_sd"], NN)
+        self.rot = []
+        for _ in range(NN):
+            ax = rng_err.normal(size=3)
+            ax /= np.linalg.norm(ax)
+            ang = math.radians(GAS["misalign_deg"]) * math.sqrt(rng_err.uniform())
+            self.rot.append(_rotmat(ax, ang))
+        self.dir_true = np.array([self.rot[k] @ NOZ_DIR[k] for k in range(NN)])
+        self.noise = np.ones(NN)
+        self.pm, self.T_noz, self.F = P_REG, T0, np.zeros(NN)
+        self._cf = {}
+
+    def new_noise(self, rng):
+        self.noise = 1.0 + rng.normal(0, GAS["noise_sd"], NN)
+
+    def step(self, u_cmd, dt):
+        u_cmd = np.clip(np.asarray(u_cmd, float), 0.0, 1.0)
+        self.queue.append(u_cmd)
+        nd = int(round(GAS["valve_dead"] / dt))
+        u_eff = self.queue.pop(0) if len(self.queue) > nd else np.zeros(NN)
+        self.u += (u_eff - self.u) * min(1.0, dt / GAS["valve_tau"])
+        pt, Tt = self.tank.p, self.tank.T
+        if pt < P_CUT:
+            self.F = np.zeros(NN)
+            return self.F, 0.0
+        pc = min(pt, P_REG)
+        T = max(Tt - MU_JT * max(pt - pc, 0.0), 120.0)
+        cstar = math.sqrt(R_AIR * T) / GAM_FN
+        demand = float((self.u * NOZ_AT).sum()) * pc / cstar
+        supply = pt * GAS["supply_area"] * GAM_FN / math.sqrt(R_AIR * Tt)
+        if demand > supply > 0:
+            pc *= supply / demand
+        if pc < 2.0 * P_AMB:
+            self.F = np.zeros(NN)
+            return self.F, 0.0
+        self.pm, self.T_noz = pc, T
+        key = round(pc / 1e4)
+        cf = self._cf.get(key)
+        if cf is None:
+            cf = self._cf[key] = thrust_coeff(pc)
+        mdot = self.u * NOZ_AT * pc / cstar
+        F = np.maximum(cf * self.u * NOZ_AT * pc * self.bias * self.noise, 0.0)
+        dm = min(float(mdot.sum()) * dt, self.tank.m - 1e-6)
+        self.tank.m -= dm
+        self.F = F
+        return F, dm
+
+
+def _rotmat(ax, ang):
+    x, y, z = ax
+    c, s, C = math.cos(ang), math.sin(ang), 1 - math.cos(ang)
+    return np.array([[c + x * x * C, x * y * C - z * s, x * z * C + y * s],
+                     [y * x * C + z * s, c + y * y * C, y * z * C - x * s],
+                     [z * x * C - y * s, z * y * C + x * s, c + z * z * C]])
+
+
+# ------------------------------------------------------------------------------------------------ course
+import course as C   # noqa: E402  (the seeded course generator)
+
+def _box(name, pos, size, rgba, euler=None, contact=True, extra=""):
+    e = f' euler="{euler[0]:.6f} {euler[1]:.6f} {euler[2]:.6f}"' if euler is not None else ""
+    c = "" if contact else ' contype="0" conaffinity="0"'
+    nm = f'name="{name}" ' if name else ""
+    return (f'<geom {nm}type="box" pos="{pos[0]:.4f} {pos[1]:.4f} {pos[2]:.4f}" size="{size[0]:.4f} {size[1]:.4f} '
+            f'{size[2]:.4f}" rgba="{rgba[0]} {rgba[1]} {rgba[2]} {rgba[3]}"{e}{c} {extra}/>')
+
+
+def _vehicle(v):
+    name, x0, x1, h, ln, rgba, kind = v["name"], v["x_min"], v["x_max"], v["height"], v["length_y"], v["rgba"], v["kind"]
+    cx, w = 0.5 * (x0 + x1), (x1 - x0)
+    g, col = [], 'class="obst"'
+    if kind == "semi":
+        tl = ln - 6.0
+        g.append(_box(f"{name}_trailer", (cx, 3.0 - tl / 2 + 1.0, 0.5 * (1.2 + h)), (w / 2, tl / 2, 0.5 * (h - 1.2)), rgba, extra=col))
+        g.append(_box(f"{name}_chassis", (cx, 0.0, 0.85), (w / 2 * 0.8, ln / 2 - 0.3, 0.25), (0.15, 0.15, 0.16, 1), extra=col))
+        g.append(_box(f"{name}_cab", (cx, 3.8, 2.0), (w / 2, 1.2, 1.05), (0.70, 0.08, 0.08, 1), extra=col))
+        g.append(_box(f"{name}_hood", (cx, 5.8, 1.45), (w / 2 * 0.9, 0.9, 0.5), (0.70, 0.08, 0.08, 1), extra=col))
+        for i, yy in enumerate((-ln / 2 + 1.0, -ln / 2 + 2.3, 1.2, 4.1, 6.6)):
+            for s in (-1, 1):
+                g.append(f'<geom name="{name}_w{i}{s}" type="cylinder" pos="{cx + s * (w / 2 - 0.25):.3f} {yy:.3f} 0.52" '
+                         f'size="0.52 0.14" zaxis="1 0 0" rgba="0.06 0.06 0.06 1" {col}/>')
+    else:
+        hb = 0.45 * h
+        g.append(_box(f"{name}_body", (cx, 0.0, 0.25 + hb / 2 + 0.05), (w / 2, ln / 2, hb / 2), rgba, extra=col))
+        g.append(_box(f"{name}_cabin", (cx, -0.1 * ln, 0.30 + hb + (h - 0.30 - hb) / 2), (w / 2 * 0.86, ln * 0.27, (h - 0.30 - hb) / 2),
+                      (rgba[0] * 0.6, rgba[1] * 0.6, rgba[2] * 0.6, 1), extra=col))
+        for i, yy in enumerate((-ln * 0.33, ln * 0.33)):
+            for s in (-1, 1):
+                g.append(f'<geom name="{name}_w{i}{s}" type="cylinder" pos="{cx + s * (w / 2 - 0.12):.3f} {yy:.3f} 0.33" '
+                         f'size="0.33 0.11" zaxis="1 0 0" rgba="0.05 0.05 0.05 1" {col}/>')
+    return "\n".join(g)
+
+
+def _slabs(prefix, pts, width, rgba, keep_first=False):
+    """Contact slabs along a profile: concave joints overlap 0.3 m (the extension stays under the neighbour), convex
+    joints abut (a sphere wheel rolls over the small kink)."""
+    out, th = [], 2.0
+    for i in range(len(pts) - 1):
+        (x0, z0), (x1, z1) = pts[i], pts[i + 1]
+        ang = math.atan2(z1 - z0, x1 - x0)
+        a_prev = math.atan2(z0 - pts[i - 1][1], x0 - pts[i - 1][0]) if i > 0 else ang
+        a_next = math.atan2(pts[i + 2][1] - z1, pts[i + 2][0] - x1) if i + 2 < len(pts) else ang
+        back = 0.3 if (i > 0 and ang > a_prev + 1e-6) else 0.0
+        fwd = 0.3 if (i + 2 < len(pts) and a_next > ang + 1e-6) else 0.0
+        ln = math.hypot(x1 - x0, z1 - z0) + back + fwd
+        sh = (fwd - back) / 2
+        cx, cz = 0.5 * (x0 + x1) + math.cos(ang) * sh, 0.5 * (z0 + z1) + math.sin(ang) * sh
+        cx += math.sin(ang) * th / 2
+        cz -= math.cos(ang) * th / 2
+        out.append(_box(f"{prefix}_{i}", (cx, 0, cz), (ln / 2, width / 2, th / 2), rgba, euler=(0, -ang, 0), extra='class="deck"'))
+        for sd in (-1, 1):
+            out.append(_box(f"{prefix}_trim{i}_{sd}", (0.5 * (x0 + x1), sd * (width / 2 + 0.05), 0.5 * (z0 + z1) - 0.05),
+                            (math.hypot(x1 - x0, z1 - z0) / 2 + 0.01, 0.05, 0.08), (0.95, 0.55, 0.05, 1), euler=(0, -ang, 0),
+                            contact=False))
+    return out
+
+
+def _car_visual(paint="0.86 0.30 0.07 1"):
+    L, W = CAR["L"], CAR["W"]
+    glass, dark = "0.06 0.08 0.12 1", "0.05 0.05 0.06 1"
+    g = [f'<geom type="box" pos="0 0 -0.10" size="{L/2 - 0.08:.3f} {W/2 - 0.03:.3f} 0.17" rgba="{paint}" class="vis"/>',
+         f'<geom type="ellipsoid" pos="1.15 0 0.02" size="1.05 0.96 0.19" rgba="{paint}" class="vis"/>',
+         f'<geom type="ellipsoid" pos="-1.20 0 0.05" size="1.00 0.97 0.23" rgba="{paint}" class="vis"/>',
+         f'<geom type="ellipsoid" pos="-0.20 0 0.16" size="1.25 0.80 0.36" rgba="{glass}" class="vis"/>',
+         f'<geom type="box" pos="-2.12 0 0.04" size="0.05 0.86 0.05" rgba="1.0 0.15 0.10 1" class="vis"/>',
+         f'<geom type="box" pos="2.10 0 -0.04" size="0.05 0.80 0.03" rgba="0.95 0.95 0.9 1" class="vis"/>',
+         f'<geom type="box" pos="0 {W/2 - 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>',
+         f'<geom type="box" pos="0 {-W/2 + 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>']
+    for name, p, d, _ in NOZZLES:
+        ex = -np.array(d, float)
+        g.append(f'<geom type="cylinder" pos="{p[0]} {p[1]} {p[2]}" size="0.06 0.04" zaxis="{ex[0]} {ex[1]} {ex[2]}" '
+                 f'rgba="0.35 0.35 0.38 1" class="vis"/>')
+    return g
+
+
+def _wheel_visual(r, w):
+    return [f'<geom type="cylinder" size="{r} {w/2}" zaxis="0 1 0" rgba="0.04 0.04 0.04 1" class="vis"/>',
+            f'<geom type="cylinder" size="{r*0.62:.3f} {w/2 + 0.004:.3f}" zaxis="0 1 0" rgba="0.62 0.63 0.66 1" class="vis"/>',
+            f'<geom type="box" size="{r*0.58:.3f} {w/2 + 0.006:.3f} 0.03" rgba="0.25 0.25 0.27 1" class="vis"/>']
+
+
+def _arena(c):
+    a = c["arena"]
+    X0, X1, Y, Hr = a["x0"], a["x1"], a["half_w"], a["height"]
+    out = [_box("wall_n", ((X0 + X1) / 2, Y, Hr / 2), ((X1 - X0) / 2, 0.5, Hr / 2), (0.10, 0.11, 0.13, 1), contact=False),
+           _box("wall_s", ((X0 + X1) / 2, -Y, Hr / 2), ((X1 - X0) / 2, 0.5, Hr / 2), (0.10, 0.11, 0.13, 1), contact=False),
+           _box("wall_w", (X0, 0, Hr / 2), (0.5, Y, Hr / 2), (0.10, 0.11, 0.13, 1), contact=False),
+           _box("wall_e", (X1, 0, Hr / 2), (0.5, Y, Hr / 2), (0.10, 0.11, 0.13, 1), contact=False),
+           _box("roof", ((X0 + X1) / 2, 0, Hr), ((X1 - X0) / 2, Y, 0.5), (0.07, 0.07, 0.08, 1), contact=False)]
+    for s in (-1, 1):
+        for k in range(6):
+            out.append(_box(f"stand_{s}_{k}", ((X0 + X1) / 2, s * (Y - 3.0 - k * 2.2), 0.6 + (5 - k) * 0.9),
+                            ((X1 - X0) / 2 - 2, 1.1, 0.6 + (5 - k) * 0.9), (0.16 + 0.02 * (k % 2), 0.17, 0.21, 1), contact=False))
+        out.append(_box(f"board_{s}", ((X0 + X1) / 2, s * 28.0, 0.6), ((X1 - X0) / 2 - 10, 0.1, 0.6), (0.05, 0.25, 0.55, 1), contact=False))
+    for k, xx in enumerate(np.arange(X0 + 15, X1, 25.0)):
+        out.append(_box(f"truss_{k}", (xx, 0, Hr - 2.0), (0.6, Y - 1, 0.6), (0.25, 0.25, 0.27, 1), contact=False))
+        for yy in (-24, -8, 8, 24):
+            out.append(_box(f"lamp_{k}_{yy}", (xx, yy, Hr - 2.7), (1.2, 1.2, 0.08), (1, 1, 0.95, 1), contact=False,
+                            extra='material="lamp"'))
+    return out
+
+
+def scene_xml(c, physics=True):
+    """The course (kickers, parked rows, landing decks / hills / pad, arena) and the car. physics=True: the simulated
+    car (free chassis, suspended wheels); False: the players' render scene (car and wheels as mocap bodies)."""
+    world = []
+    hw = c["corridor_half_w"]
+    for i, j in enumerate(c["jumps"]):
+        k = j["kicker"]
+        world += _slabs(f"kick{i}", k["pts"], k["w"], (0.42, 0.43, 0.46, 1))
+        xl, zl = k["lip"]
+        world.append(_box(f"kick{i}_back", (xl - 0.15, 0, zl / 2 - 0.05), (0.15, k["w"] / 2, zl / 2), (0.22, 0.22, 0.24, 1),
+                          extra='class="deck"'))
+        world += [_vehicle(v) for v in j["row"]]
+        if j["hill"]:
+            world += _slabs(f"hill{i}", j["hill"], 2 * hw, (0.42, 0.43, 0.46, 1))
+            xk, H = j["hill"][0]
+            world.append(_box(f"hill{i}_back", (xk - 0.6, 0, H / 2 - 0.02), (0.6, hw, H / 2), (0.30, 0.30, 0.33, 1), extra='class="deck"'))
+        else:
+            z = j["zone"]
+            world.append(_box(f"zone{i}", ((z["x0"] + z["x1"]) / 2, 0, 0.002), ((z["x1"] - z["x0"]) / 2, hw, 0.002), (0.20, 0.36, 0.30, 1),
+                              contact=False))
+            world.append(_box(f"zone{i}_line", (z["x0"], 0, 0.004), (0.15, hw, 0.004), (0.95, 0.95, 0.95, 1), contact=False))
+    if c["pad"]:
+        p = c["pad"]
+        world.append(_box("pad", (p["xc"], p["yc"], 0.005), (p["lx"] / 2, p["ly"] / 2, 0.005), (0.85, 0.45, 0.05, 1), contact=False))
+        world.append(_box("pad_x", (p["xc"], p["yc"], 0.007), (0.6, 0.08, 0.007), (0.95, 0.95, 0.95, 1), contact=False))
+        world.append(_box("pad_y", (p["xc"], p["yc"], 0.007), (0.08, 0.6, 0.007), (0.95, 0.95, 0.95, 1), contact=False))
+    for s in (-1, 1):
+        world.append(_box(f"lane_{s}", (-c["runup"] / 2, s * 2.6, 0.003), (c["runup"] / 2, 0.08, 0.003), (0.95, 0.75, 0.1, 1), contact=False))
+        world.append(_box(f"corridor_{s}", ((c["x_end"]) / 2, s * hw, 0.003), (c["x_end"] / 2, 0.06, 0.003), (0.95, 0.95, 0.95, 1),
+                          contact=False))
+    world += _arena(c)
+    lights = "".join(f'<light pos="{xx} -10 34" dir="0.0 0.25 -1" cutoff="60" exponent="4" diffuse="0.75 0.75 0.70" '
+                     f'specular="0.15 0.15 0.15" castshadow="false"/>'
+                     for xx in np.arange(-60.0, c["arena"]["x1"] - 20, 35.0))
+    car = car_xml() if physics else car_mocap_xml()
+    sensors = '<sensor><accelerometer name="acc" site="imu"/></sensor>' if physics else ""
+    act = ""
+    if physics:
+        act = "<actuator>" + "".join(f'<motor name="drive_{w}" joint="spin_{w}" ctrlrange="-{CAR["T_wheel_max"]} {CAR["T_wheel_max"]}"/>'
+                                     for w in WHEELS) + "</actuator>"
+    floor_x = max(200.0, c["arena"]["x1"] + 10)
+    return f"""<mujoco model="stuntcar">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="{DT / SUB}" integrator="implicitfast" cone="elliptic" density="1.2"/>
+  <size memory="64M"/>
+  <visual>
+    <global offwidth="1280" offheight="720" fovy="40"/>
+    <quality shadowsize="2048" offsamples="4"/>
+    <headlight ambient="0.32 0.32 0.34" diffuse="0.40 0.40 0.40" specular="0.05 0.05 0.05"/>
+    <map znear="0.02" zfar="500" haze="0.15" fogstart="150" fogend="350"/>
+    <rgba haze="0.05 0.05 0.06 1" fog="0.05 0.05 0.06 1"/>
+  </visual>
+  <asset>
+    <texture name="concrete" type="2d" builtin="flat" rgb1="0.30 0.30 0.31" rgb2="0.26 0.26 0.27" width="256" height="256" mark="random" random="0.08" markrgb="0.36 0.36 0.37"/>
+    <material name="floor" texture="concrete" texrepeat="80 30" reflectance="0.08"/>
+    <material name="lamp" emission="2.0" rgba="1 1 0.95 1"/>
+  </asset>
+  <default>
+    <default class="vis"><geom contype="0" conaffinity="0" group="1" density="0"/></default>
+    <default class="hull"><geom contype="1" conaffinity="0" group="3" density="0"/></default>
+    <default class="tyre"><geom contype="1" conaffinity="0" group="3" density="0" friction="{CAR['mu_tyre']} 0.005 0.0005" condim="6" solref="0.008 1" solimp="0.95 0.99 0.002"/></default>
+    <default class="deck"><geom contype="0" conaffinity="1" group="0" friction="1.0 0.005 0.0005"/></default>
+    <default class="obst"><geom contype="0" conaffinity="1" group="0"/></default>
+  </default>
+  <worldbody>
+    <geom name="floor" type="plane" pos="{floor_x / 2 - 60:.1f} 0 0" size="{floor_x:.1f} 60 0.1" material="floor" contype="0" conaffinity="1" friction="1.0 0.005 0.0005"/>
+    {chr(10).join(world)}
+    {lights}
+    {car}
+  </worldbody>
+  {sensors}
+  {act}
+</mujoco>"""
+
+
+WHEELS = ("fl", "fr", "rl", "rr")
+
+
+def wheel_layout():
+    lf = lr = CAR["wheelbase"] / 2
+    t2 = CAR["track"] / 2
+    return {"fl": (lf, t2), "fr": (lf, -t2), "rl": (-lr, t2), "rr": (-lr, -t2)}
+
+
+def car_xml():
+    c = CAR
+    r, w = c["r_wheel"], c["w_wheel"]
+    m_spr = c["m_dry"] - 4 * c["m_unsprung"]
+    zw = r - c["h_cg"]
+    sag = (m_spr + 250.0) / 4 * G / c["k_susp"]
+    g = [f'<geom name="hull" type="box" pos="0 0 -0.03" size="{c["L"]/2 - 0.05:.3f} {c["W"]/2 - 0.04:.3f} 0.23" class="hull"/>',
+         '<geom name="hull_cabin" type="box" pos="-0.25 0 0.33" size="0.95 0.70 0.14" class="hull"/>'] + _car_visual()
+    wheels = "".join(f"""
+      <body name="wh_{nm}" pos="{x:.4f} {y:.4f} {zw:.4f}">
+        <joint name="susp_{nm}" type="slide" axis="0 0 1" range="{-c['travel_droop']} {c['travel_bump']}" limited="true"
+               stiffness="{c['k_susp']}" springref="{-sag:.4f}" damping="{c['c_susp']}" solreflimit="0.004 1.0"/>
+        <joint name="spin_{nm}" type="hinge" axis="0 1 0" damping="0.5"/>
+        <inertial pos="0 0 0" mass="{c['m_unsprung']}" diaginertia="1.0 1.6 1.0"/>
+        <geom name="tyre_{nm}" type="sphere" size="{r}" class="tyre"/>
+        {''.join(_wheel_visual(r, w))}
+      </body>""" for nm, (x, y) in wheel_layout().items())
+    return f"""<body name="car" pos="0 0 {c['h_cg']}">
+      <freejoint name="car_free"/>
+      <inertial pos="0 0 0" mass="{m_spr + 250.0:.1f}" diaginertia="{c['I_dry'][0]} {c['I_dry'][1]} {c['I_dry'][2]}"/>
+      {''.join(g)}
+      <site name="imu" pos="0 0 0" size="0.03"/>
+      {wheels}
+    </body>"""
+
+
+def car_mocap_xml():
+    r, w = CAR["r_wheel"], CAR["w_wheel"]
+    out = f'<body name="car" mocap="true" pos="0 0 {CAR["h_cg"]}">{"".join(_car_visual())}</body>'
+    for nm in WHEELS:
+        out += f'<body name="wh_{nm}" mocap="true">{"".join(_wheel_visual(r, w))}</body>'
+    return out
+
+
+_MODELS: dict = {}
+
+
+def compiled(c, physics=True):
+    key = (json.dumps(c, sort_keys=True), physics)
+    if key not in _MODELS:
+        if len(_MODELS) > 16:
+            _MODELS.clear()
+        _MODELS[key] = scene_xml(c, physics)
+    return mujoco.MjModel.from_xml_string(_MODELS[key])
+
+
+def quat_mat(q):
+    m = np.zeros(9)
+    mujoco.mju_quat2Mat(m, np.asarray(q, float))
+    return m.reshape(3, 3)
+
+
+# ------------------------------------------------------------------------------------------------ scoring (est.)
+SCORE = dict(dd_turn=0.6, turn_tol_deg=30.0, peak_ok_g=3.5, peak_fail_g=6.0, sink_ok=1.5, att_ok_deg=5.0,
+             four_wheels_s=0.3, lat_ok=0.5, roll_land_max_deg=10.0, pitch_land_max_deg=15.0, pad_ok_m=0.5, pad_per_m=1.5)
+INS = dict(pos_m=0.02, vel_m_s=0.05, att_deg=0.2, rate_deg_s=0.3, tank_bar=1.0, latency_steps=1)
+RUN_LIMIT_S = {"bigair": 30.0, "standard": 30.0, "precision": 30.0, "slopestyle": 50.0}
+
+
+def conditions(rng, level):
+    """A run's conditions (not published): the air fill and its temperature, head and cross wind, friction, the
+    start offset and heading error. Ranges per level (course.LEVEL)."""
+    p = C.LEVEL[level]
+    return dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))),
+                mu=float(rng.uniform(0.7, 1.0)), m_air=float(rng.uniform(*p["air"])), T_fill=float(rng.uniform(273.0, 303.0)),
+                y0=float(rng.uniform(-0.5, 0.5)), yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
+
+
+def dd_of(c, j, turns):
+    """Degree of difficulty of a jump: 1.0, +0.1 per vehicle beyond two, +0.3 over a semi-trailer, +0.6 per full roll;
+    precision: 1.0 + 0.3 per level above 1 (the pad's size and offset)."""
+    if c["pad"] is not None:
+        return 1.0 + 0.3 * (c["level"] - 1) + SCORE["dd_turn"] * turns
+    row = j["row"]
+    return 1.0 + 0.1 * max(0, len(row) - 2) + (0.3 if any(v["kind"] == "semi" for v in row) else 0.0) + SCORE["dd_turn"] * turns
+
+
+class Jump:
+    def __init__(self, index, t):
+        self.index, self.airborne_t = index, t
+        self.mt = dict(touchdown_t=None, touchdown_x=None, touchdown_y=None, touchdown_vn=None, touchdown_pitch_deg=None,
+                       touchdown_roll_deg=None, touchdown_slope_deg=0.0, four_wheels_t=None, wheel_lift=False,
+                       min_clearance=1e9, peak_g=0.0, roll_deg=0.0, max_height=0.0)
+        self.roll_acc = 0.0
+        self.lift = 0
+
+
+class Run:
+    """One attempt on the course: the car at rest on the run-up, the gas and the conditions of this run; the command
+    in force (ten nozzle throttles, four wheel torques, until a step); the referee's measurements and its result."""
+
+    def __init__(self, course, number, cond, rng_err, rng_noise, rng_ins):
+        self.c, self.number, self.cond = course, number, cond
+        self.fmt = course["format"]
+        self.kind = "bigair" if self.fmt == "standard" else self.fmt
+        self.m = compiled(course)
+        m = self.m
+        self.d = mujoco.MjData(m)
+        self.bid = m.body("car").id
+        self.m_spr_dry = CAR["m_dry"] - 4 * CAR["m_unsprung"]
+        self.tank = Tank(cond["m_air"], cond["T_fill"])
+        self.thr = Thrusters(self.tank, rng_err)
+        self.rng_noise, self.rng_ins = rng_noise, rng_ins
+        self.wind = np.array([cond["wind"][0], cond["wind"][1], 0.0])
+        for gid in range(m.ngeom):
+            if (m.geom_conaffinity[gid] and m.geom_contype[gid] == 0) or m.geom(gid).name.startswith("tyre_"):
+                m.geom_friction[gid, 0] *= cond["mu"]
+        self.tyre_gid = [m.geom(f"tyre_{w}").id for w in WHEELS]
+        self.hull_gid = {m.geom("hull").id, m.geom("hull_cabin").id}
+        rows = tuple(v["name"] for j in course["jumps"] for v in j["row"])
+        self.obst_gid = {g for g in range(m.ngeom) if m.geom_bodyid[g] == 0 and m.geom(g).name.startswith(rows)} if rows else set()
+        self.dadr_spin = [m.jnt_dofadr[m.joint(f"spin_{w}").id] for w in WHEELS]
+        self.acc_adr = m.sensor_adr[m.sensor("acc").id]
+        self.c_dry = -250.0 * np.mean(TANKS, axis=0) / self.m_spr_dry
+        self.com = np.zeros(3)
+        d = self.d
+        d.qpos[0:3] = [course["start_x"], cond["y0"], CAR["h_cg"]]
+        d.qpos[3:7] = [math.cos(cond["yaw0"] / 2), 0, 0, math.sin(cond["yaw0"] / 2)]
+        mujoco.mj_forward(m, d)
+        for _ in range(1000):                      # settle on the springs (1 s, before the clock starts)
+            mujoco.mj_step(m, d)
+        d.time = 0.0
+        self.k = 0
+        self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "until": 0}
+        self.done, self.reason = False, ""
+        self.jumps: list[Jump] = []
+        self.crash = None
+        self.air_used = 0.0
+        self.max_abs_y = 0.0
+        self._acc_hist = []
+        self._still = 0.0
+        self.ins_hist = [self._ins_sample()]
+        self.result = None
+
+    # ------------------------------------------------------------------ physics
+    def _mass_props(self):
+        ma, md = self.tank.m, self.m_spr_dry
+        tp = np.array(TANKS)
+        com = (md * self.c_dry + ma * tp.mean(0)) / (md + ma)
+
+        def par(mass, r):
+            return mass * np.array([r[1] ** 2 + r[2] ** 2, r[0] ** 2 + r[2] ** 2, r[0] ** 2 + r[1] ** 2])
+        I = np.array(CAR["I_dry"]) + par(md, self.c_dry - com)
+        rr, L = 0.30, 1.06
+        for p in tp:
+            I = I + par(ma / 2, p - com) + ma / 2 * np.array([(3 * rr * rr + L * L) / 12, rr * rr / 2, (3 * rr * rr + L * L) / 12])
+        self.m.body_mass[self.bid] = md + ma
+        self.m.body_ipos[self.bid] = com
+        self.m.body_inertia[self.bid] = I
+        self.com = com
+
+    def step(self):
+        m, d = self.m, self.d
+        if self.k >= self.cmd["until"]:
+            self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "until": self.k}
+        u, wheels = self.cmd["u"], self.cmd["wheels"]
+        self.thr.new_noise(self.rng_noise)
+        for _ in range(SUB):
+            F, dm = self.thr.step(u, m.opt.timestep)
+            self.air_used += dm
+            self._mass_props()
+            R = quat_mat(d.qpos[3:7])
+            fb = self.thr.dir_true * F[:, None]
+            v_rel = d.qvel[0:3] - self.wind
+            drag = -0.5 * 1.2 * CAR["CdA"] * np.linalg.norm(v_rel) * v_rel
+            d.xfrc_applied[self.bid, 0:3] = R @ fb.sum(0) + drag
+            d.xfrc_applied[self.bid, 3:6] = R @ np.cross(NOZ_POS - self.com, fb).sum(0)
+            d.ctrl[0:4] = wheels
+            mujoco.mj_step(m, d)
+            self._measure_sub()
+        self.k += 1
+        self._referee()
+        self.ins_hist.append(self._ins_sample())
+        if len(self.ins_hist) > 4:
+            self.ins_hist.pop(0)
+
+    def _measure_sub(self):
+        d = self.d
+        acc = d.sensordata[self.acc_adr:self.acc_adr + 3]
+        R = quat_mat(d.qpos[3:7])
+        self._acc_hist.append(float((R @ acc)[2]) / G)
+        if len(self._acc_hist) > 10:
+            self._acc_hist.pop(0)
+        if self.jumps:
+            j = self.jumps[-1]
+            j.mt["peak_g"] = max(j.mt["peak_g"], sum(self._acc_hist) / len(self._acc_hist))
+            j.mt["max_height"] = max(j.mt["max_height"], float(d.qpos[2]))
+            if j.mt["touchdown_t"] is None:
+                j.roll_acc += float(d.qvel[3]) * self.m.opt.timestep
+
+    def contacts(self):
+        d = self.d
+        tyre, hit = [False] * 4, None
+        for i in range(d.ncon):
+            c = d.contact[i]
+            for k, gid in enumerate(self.tyre_gid):
+                if gid in (c.geom1, c.geom2):
+                    tyre[k] = True
+                    other = c.geom2 if c.geom1 == gid else c.geom1
+                    if other in self.obst_gid:
+                        hit = hit or self.m.geom(other).name
+            if c.geom1 in self.hull_gid or c.geom2 in self.hull_gid:
+                other = c.geom2 if c.geom1 in self.hull_gid else c.geom1
+                hit = hit or (self.m.geom(other).name or f"geom{other}")
+        return tyre, hit
+
+    def _clearance(self, row):
+        d, m = self.d, self.m
+        g = m.geom("hull").id
+        R = d.geom_xmat[g].reshape(3, 3)
+        sz = m.geom_size[g]
+        pts = [d.geom_xpos[g] + R @ (sz * np.array([a, b, c])) for a in (-1, 1) for b in (-1, 1) for c in (-1, 1)]
+        pts += [d.geom_xpos[t] - np.array([0, 0, CAR["r_wheel"]]) for t in self.tyre_gid]
+        best = 1e9
+        for v in row:
+            for p in pts:
+                if v["x_min"] <= p[0] <= v["x_max"] and v["y_extent"][0] <= p[1] <= v["y_extent"][1]:
+                    best = min(best, float(p[2]) - v["height"])
+        return best
+
+    def _referee(self):
+        d, c = self.d, self.c
+        t = self.k * DT
+        tyre, hit = self.contacts()
+        x, y = float(d.qpos[0]), float(d.qpos[1])
+        R = quat_mat(d.qpos[3:7])
+        ji = C.jump_of(c, x)
+        lip_x = c["jumps"][ji]["kicker"]["lip"][0]
+        cur = self.jumps[-1] if self.jumps else None
+        if not any(tyre) and x > lip_x - 2.5 and (cur is None or (cur.index < ji and cur.mt["touchdown_t"] is not None)):
+            self.jumps.append(Jump(ji, t))
+            cur = self.jumps[-1]
+        if cur is not None and cur.mt["touchdown_t"] is None:
+            cur.mt["min_clearance"] = min(cur.mt["min_clearance"], self._clearance(c["jumps"][cur.index]["row"]))
+            if any(tyre) and t > cur.airborne_t + 0.2:
+                b = C.slope(c, x)
+                cur.mt.update(touchdown_t=t, touchdown_x=x, touchdown_y=y,
+                              touchdown_vn=float(d.qvel[0]) * math.sin(b) + float(d.qvel[2]) * math.cos(b),
+                              touchdown_pitch_deg=math.degrees(math.asin(max(-1, min(1, R[2, 0])))),
+                              touchdown_roll_deg=math.degrees(math.atan2(R[2, 1], R[2, 2])), touchdown_slope_deg=math.degrees(b),
+                              roll_deg=math.degrees(cur.roll_acc))
+        if cur is not None and cur.mt["touchdown_t"] is not None:
+            m_ = cur.mt
+            if m_["four_wheels_t"] is None and all(tyre):
+                m_["four_wheels_t"] = t
+            if m_["four_wheels_t"] is not None and t < m_["touchdown_t"] + 2.0:
+                cur.lift = cur.lift + 1 if sum(tyre) < 3 else 0
+                if cur.lift > 10:
+                    m_["wheel_lift"] = True
+        if self.jumps:
+            self.max_abs_y = max(self.max_abs_y, abs(y))
+        sp = float(np.linalg.norm(d.qvel[0:3]))
+        self._still = self._still + DT if sp < 0.2 else 0.0
+        if hit and self.crash is None:
+            self.crash = dict(t=t, with_=hit)
+        last_down = bool(self.jumps) and self.jumps[-1].index == len(c["jumps"]) - 1 and self.jumps[-1].mt["touchdown_t"] is not None
+        end = None
+        if self.crash is not None and t >= self.crash["t"] + 1.0:
+            end = "crash"
+        elif self.jumps and self.max_abs_y > c["corridor_half_w"]:
+            end = "left_corridor"
+        elif last_down and self._still >= 1.5:
+            end = "stopped"
+        elif self.jumps and self._still >= 3.0:
+            end = "stopped_short"
+        elif t >= RUN_LIMIT_S[self.fmt]:
+            end = "time_limit"
+        elif x > c["x_end"] or abs(y) > 30.0 or float(d.qpos[2]) < -1.0:
+            end = "out_of_bounds"
+        if end and not self.done:
+            self.done, self.reason = True, end
+            self.result = self.judge()
+
+    # ------------------------------------------------------------------ referee: the run's score
+    def judge_jump(self, j: Jump):
+        c, sc, spec_j = self.c, SCORE, self.c["jumps"][j.index]
+        mt = j.mt
+        res = dict(jump=j.index + 1, cleared=False, min_clearance_m=round(min(mt["min_clearance"], 99.0), 3),
+                   peak_g=round(mt["peak_g"], 3), touchdown_x=_r(mt["touchdown_x"]), touchdown_y=_r(mt["touchdown_y"]),
+                   sink_m_s=_r(mt["touchdown_vn"]), roll_deg=round(mt["roll_deg"], 1), max_height_m=round(mt["max_height"], 3))
+        turns = round(mt["roll_deg"] / 360.0)
+        res["turns"] = int(abs(turns)) if abs(mt["roll_deg"] - 360.0 * turns) <= sc["turn_tol_deg"] else 0
+        res["trick"] = "straight" if res["turns"] == 0 else f"roll_{res['turns']}"
+        row_end = spec_j["row"][-1]["x_max"] if spec_j["row"] else spec_j["kicker"]["lip"][0]
+        td = mt["touchdown_x"]
+        res["cleared"] = td is not None and mt["min_clearance"] > 0.0 and td > row_end
+        fail = None
+        if td is None:
+            fail = "no landing"
+        elif not res["cleared"]:
+            fail = "did not clear the row"
+        elif mt["peak_g"] > sc["peak_fail_g"]:
+            fail = f"peak load {mt['peak_g']:.1f} g > {sc['peak_fail_g']} g (damage)"
+        elif not spec_j["zone"]["x0"] <= td <= spec_j["zone"]["x1"]:
+            fail = "landed outside the landing zone"
+        else:
+            rel_pitch = mt["touchdown_pitch_deg"] + mt["touchdown_slope_deg"]
+            if abs(rel_pitch) > sc["pitch_land_max_deg"] or abs(mt["touchdown_roll_deg"]) > sc["roll_land_max_deg"]:
+                fail = "landed tilted (beyond 15 deg pitch or 10 deg roll to the surface)"
+        pad = c["pad"]
+        miss = None
+        if pad is not None and td is not None:
+            dx, dy = td - pad["xc"], mt["touchdown_y"] - pad["yc"]
+            miss = math.hypot(dx, dy)
+            res["pad_miss_m"] = round(miss, 3)
+            if fail is None and (abs(dx) > pad["lx"] / 2 or abs(dy) > pad["ly"] / 2):
+                fail = "landed off the pad"
+        res["fail"] = fail
+        if fail:
+            res.update(dd=0.0, execution=0.0, points=0.0, deductions={})
+            return res
+        ded = {}
+        if mt["peak_g"] > sc["peak_ok_g"]:
+            ded["peak_load"] = round((mt["peak_g"] - sc["peak_ok_g"]) / 0.5, 3)
+        if abs(mt["touchdown_vn"]) > sc["sink_ok"]:
+            ded["sink"] = round(abs(mt["touchdown_vn"]) - sc["sink_ok"], 3)
+        att = max(abs(rel_pitch), abs(mt["touchdown_roll_deg"]))
+        if att > sc["att_ok_deg"]:
+            ded["attitude"] = round(0.1 * (att - sc["att_ok_deg"]), 3)
+        if mt["four_wheels_t"] is None or mt["four_wheels_t"] - mt["touchdown_t"] > sc["four_wheels_s"]:
+            ded["four_wheels"] = 1.0
+        if mt["wheel_lift"]:
+            ded["wheel_lift"] = 1.0
+        if pad is not None:
+            if miss > sc["pad_ok_m"]:
+                ded["pad_miss"] = round(sc["pad_per_m"] * (miss - sc["pad_ok_m"]), 3)
+        elif abs(mt["touchdown_y"]) > sc["lat_ok"]:
+            ded["lateral"] = round(abs(mt["touchdown_y"]) - sc["lat_ok"], 3)
+        ex = max(0.0, 10.0 - sum(ded.values()))
+        dd = dd_of(c, spec_j, res["turns"])
+        res.update(dd=round(dd, 3), execution=round(ex, 3), points=round(dd * ex, 3), deductions=ded)
+        return res
+
+    def judge(self):
+        jumps = [self.judge_jump(j) for j in self.jumps if j.mt["touchdown_t"] is not None or j is self.jumps[-1]]
+        res = dict(run=self.number, end=self.reason, crash=(self.crash or {}).get("with_"), air_used_kg=round(self.air_used, 2),
+                   air_left_kg=round(self.tank.m, 2), jumps=jumps, n_jumps=len(self.c["jumps"]))
+        fail = None
+        if res["crash"]:
+            fail = f"crash ({res['crash']})"
+        elif self.reason == "left_corridor":
+            fail = "left the 8 m corridor"
+        elif self.reason not in ("stopped",):
+            fail = f"run ended: {self.reason}"
+        res["fail"] = fail
+        pts = [jj["points"] for jj in jumps]
+        if fail and self.kind != "slopestyle":
+            res.update(points=0.0, trick="none", turns=0, execution=0.0)
+            return res
+        if self.kind == "slopestyle":
+            # every jump scores on its own; a crash or leaving the corridor ends the run (later jumps 0)
+            res.update(points=round(sum(pts), 3), trick="+".join(jj["trick"] for jj in jumps) or "none",
+                       turns=sum(jj["turns"] for jj in jumps), execution=round(min([jj["execution"] for jj in jumps] or [0.0]), 3))
+            if fail:
+                res["points"] = round(sum(jj["points"] for jj in jumps if jj.get("touchdown_x") is not None and not jj["fail"]
+                                          and (self.crash is None or True)), 3)
+            return res
+        j0 = jumps[0] if jumps else dict(points=0.0, trick="none", turns=0, execution=0.0, fail="no jump")
+        res.update(points=j0["points"], trick=j0["trick"] if not j0.get("fail") else "none", turns=j0["turns"],
+                   execution=j0["execution"])
+        if j0.get("fail"):
+            res["fail"] = j0["fail"]
+        return res
+
+    # ------------------------------------------------------------------ the car's estimate (INS + GNSS)
+    def _ins_sample(self):
+        d, r = self.d, self.rng_ins
+        q = np.array(d.qpos[3:7], float)
+        dq = np.concatenate([[1.0], r.normal(0, math.radians(INS["att_deg"]) / 2, 3)])
+        q2 = np.zeros(4)
+        mujoco.mju_mulQuat(q2, q, dq)
+        q2 /= np.linalg.norm(q2)
+        tyre, _ = self.contacts()
+        return dict(pos=[round(float(v), 5) for v in d.qpos[0:3] + r.normal(0, INS["pos_m"], 3)],
+                    vel=[round(float(v), 5) for v in d.qvel[0:3] + r.normal(0, INS["vel_m_s"], 3)],
+                    quat=[round(float(v), 7) for v in q2],
+                    omega=[round(float(v), 5) for v in d.qvel[3:6] + r.normal(0, math.radians(INS["rate_deg_s"]), 3)],
+                    wheel_omega=[round(float(d.qvel[a]), 4) for a in self.dadr_spin], tyre_contact=list(tyre),
+                    tank_bar=round(float(self.tank.p / 1e5 + r.normal(0, INS["tank_bar"])), 3), air_kg=round(float(self.tank.m), 3),
+                    manifold_bar=round(float(self.thr.pm / 1e5), 3), t=round(self.k * DT, 3))
+
+    def ins(self):
+        """The estimate the car's computer has now: INS latency_steps control steps old."""
+        return self.ins_hist[max(0, len(self.ins_hist) - 1 - INS["latency_steps"])]
+
+    def set_command(self, u, wheels, duration_s):
+        self.cmd = {"u": np.clip(np.asarray(u, float), 0, 1), "wheels": np.clip(np.asarray(wheels, float), -CAR["T_wheel_max"],
+                    CAR["T_wheel_max"]), "until": self.k + max(1, int(round(duration_s / DT)))}
+
+    def render_pose(self):
+        d, m = self.d, self.m
+        pos, quat = [d.xpos[self.bid].copy()], [d.xquat[self.bid].copy()]
+        for w in WHEELS:
+            b = m.body(f"wh_{w}").id
+            pos.append(d.xpos[b].copy())
+            quat.append(d.xquat[b].copy())
+        return np.array(pos), np.array(quat)
+
+    def state_hash(self):
+        h = hashlib.sha256()
+        h.update(np.round(self.d.qpos, 9).tobytes())
+        h.update(np.round(self.d.qvel, 7).tobytes())
+        h.update(np.float64(self.tank.m).tobytes())
+        h.update(np.round(self.thr.u, 9).tobytes())
+        return h.hexdigest()
+
+
+def _r(v, n=3):
+    return None if v is None else round(float(v), n)
+
+
+# ------------------------------------------------------------------------------------------------ the event
+FORMATS = {"bigair": dict(practice=2, scored=3), "standard": dict(practice=0, scored=1),
+           "precision": dict(practice=1, scored=3), "slopestyle": dict(practice=1, scored=2)}
+
+
+class Event:
+    """The match: practice runs (not scored) then scored runs. The course and the nozzles' hidden thrust bias and
+    direction errors are fixed by the seed; every run draws its own conditions."""
+
+    def __init__(self, seed, level, fmt, sport="stuntcar"):
+        self.seed, self.level, self.fmt, self.sport = int(seed), int(level), fmt, sport
+        self.course = C.generate(seed, level, fmt)
+        self.f = FORMATS[fmt]
+        self.n_runs = self.f["practice"] + self.f["scored"]
+        self.results = []
+        self.run = None
+        self.over = False
+        self.start_run()
+
+    def _rng(self, name):
+        return C.rng_for(self.seed, name, self.sport)
+
+    def start_run(self):
+        n = len(self.results) + 1
+        self.run = Run(self.course, n, conditions(self._rng(f"cond{n}"), self.level), self._rng("nozzle_errors"),
+                       self._rng(f"noise{n}"), self._rng(f"ins{n}"))
+
+    def is_practice(self, n):
+        return n <= self.f["practice"]
+
+    def close_run(self):
+        res = dict(self.run.result)
+        res["practice"] = self.is_practice(res["run"])
+        self.results.append(res)
+        if len(self.results) >= self.n_runs:
+            self.over = True
+        return res
+
+    def scored(self):
+        return [r for r in self.results if not r["practice"]]
+
+    def total(self):
+        """bigair: the best scored run plus the best scored run of a different trick (0 without one); precision: the
+        best two scored runs; slopestyle: the best scored run; standard: the run's points."""
+        s = sorted(self.scored(), key=lambda r: -r["points"])
+        if not s or s[0]["points"] <= 0:
+            return 0.0
+        if self.fmt in ("standard", "slopestyle"):
+            return round(s[0]["points"], 3)
+        if self.fmt == "precision":
+            return round(sum(r["points"] for r in s[:2]), 3)
+        other = next((r for r in s[1:] if r["trick"] != s[0]["trick"] and r["points"] > 0), None)
+        return round(s[0]["points"] + (other["points"] if other else 0.0), 3)
+
+    def success(self):
+        """The solo success line of every format (sport.toml [formats.*] success): see SUCCESS."""
+        s = self.scored()
+        if self.fmt == "standard":
+            need = 1 if self.level >= 3 else 0
+            return int(bool(s) and not s[0]["fail"] and s[0]["execution"] >= 6.0 and s[0]["turns"] >= need)
+        return int(self.total() >= SUCCESS[self.fmt])
+
+
+SUCCESS = {"bigair": 25.0, "precision": 15.0, "slopestyle": 15.0}
+
+
+def public_spec(course):
+    """The rule constants, the course and the car (/spec): everything but the seed's hidden errors and the run's
+    conditions."""
+    return dict(
+        version=VERSION, level=course["level"], format=course["format"], course=course,
+        car=dict(CAR, tanks_body_frame=TANKS),
+        nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5))
+                 for n in NOZZLES],
+        groups=GROUPS,
+        gas=dict(tank_L=V_TANK * 1e3, regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"],
+                 valve_lag_s=GAS["valve_tau"], valve_dead_s=GAS["valve_dead"], polytropic_n=N_POLY, jt_K_per_bar=MU_JT * 1e5,
+                 nozzle_area_ratio=round(EPS, 4), cf_at_regulator=round(CF_REG, 4),
+                 hidden_per_seed="each nozzle's thrust bias (normal, 3 % 1 sigma) and direction error (uniform in a 1.5 deg "
+                                 "cone) are fixed for the event and not published; thrust noise 3 % per 10 ms"),
+        conditions=dict(level=C.LEVEL[course["level"]], note="air fill, head/cross wind, friction, start offset and "
+                        "heading error are drawn per run from these ranges and not published"),
+        ins=INS, scoring=SCORE, success=SUCCESS, formats=FORMATS,
+        timing=dict(control_dt_s=DT, physics_dt_s=DT / SUB, run_limit_s=RUN_LIMIT_S[course["format"]]))

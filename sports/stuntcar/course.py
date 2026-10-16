@@ -1,0 +1,213 @@
+"""stuntcar: the seeded course generator (every seed a different course; the hidden official seeds as usual) and the
+course geometry the world, the referee and the platform's skills read.
+
+Formats (sport.toml [formats]):
+  bigair      one kicker, a row of parked vehicles, a flat landing deck (levels 1, 2) or a landing hill (3, 4)
+  precision   one kicker, a low row (levels 2-4), a landing pad at a seeded distance and lateral offset (rocket-style
+              recovery: land on the pad)
+  slopestyle  two jumps in a line (kicker + row + deck, then kicker + row + deck or hill) on ONE tank of air
+  standard    = bigair, one scored run (the First Exam form)
+
+What the seed draws (per level ranges in LEVEL): kicker angle and radius, the row (vehicle types, number, gaps, gap
+before it), the landing (deck, or a hill shaped round a nominal path), the pad (distance, lateral offset, size), the
+second jump's distance; per run (stunt.conditions): air fill and its temperature, head and cross wind, friction, the
+start offset and heading error. Levels L1-L4 rank the course difficulty and how tight the air is.
+"""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+G = 9.81
+VEHICLES = {"sedan": (1.85, 1.45, 4.7, "car"), "hatch": (1.80, 1.50, 4.2, "car"), "suv": (1.95, 1.75, 4.8, "car"),
+            "van": (2.00, 2.30, 5.2, "car"), "pickup": (2.00, 1.90, 5.6, "car"), "semi": (2.60, 4.00, 16.0, "semi")}
+PAINTS = [(0.20, 0.32, 0.55, 1), (0.55, 0.55, 0.58, 1), (0.75, 0.40, 0.18, 1), (0.12, 0.12, 0.13, 1), (0.85, 0.85, 0.82, 1),
+          (0.45, 0.10, 0.12, 1), (0.18, 0.40, 0.25, 1)]
+LEVEL = {
+    1: dict(n=(2, 3), pool=["sedan", "hatch", "suv"], semi=False, gap=(0.8, 1.2), hill=False, theta=(15.0, 18.0),
+            air=(230.0, 250.0), cross=1.0, head=3.0, pad=(14.0, 8.0), pad_y=1.0, pad_row=0),
+    2: dict(n=(4, 5), pool=["sedan", "hatch", "suv", "van", "pickup"], semi=True, gap=(0.8, 1.5), hill=False, theta=(15.0, 19.0),
+            air=(210.0, 250.0), cross=2.0, head=4.0, pad=(8.0, 5.0), pad_y=2.0, pad_row=2),
+    3: dict(n=(5, 5), pool=["sedan", "suv", "van", "pickup"], semi=True, gap=(1.0, 1.5), hill=True, theta=(15.0, 20.0),
+            air=(200.0, 250.0), cross=3.0, head=5.0, pad=(6.5, 4.5), pad_y=2.5, pad_row=3),
+    4: dict(n=(5, 6), pool=["suv", "van", "pickup"], semi=True, gap=(1.2, 2.0), hill=True, theta=(16.0, 20.0),
+            air=(180.0, 220.0), cross=4.0, head=5.0, pad=(5.0, 4.0), pad_y=3.0, pad_row=3),
+}
+RUNUP = 110.0
+CORRIDOR = 4.0                       # landing corridor half width (m)
+KICK_W = 5.0
+# the nominal flight a hill is shaped round (point mass): 22 m/s off the lip, the lift's 56 kN for 0.2 s at 85 %
+NOMINAL = dict(v=22.0, boost_s=0.20, F=56e3, eff=0.85, m=2330.0)
+
+
+def rng_for(seed, name, sport="stuntcar"):
+    import hashlib
+    h = hashlib.sha256(f"{sport}|{int(seed)}|{name}".encode()).digest()
+    return np.random.Generator(np.random.PCG64(int.from_bytes(h[:16], "little")))
+
+
+def kicker_pts(x0, R, theta, n=14):
+    a = np.linspace(0.0, theta, n + 1)
+    return [(float(x0 + R * math.sin(t)), float(R * (1 - math.cos(t)))) for t in a]
+
+
+def _row(rng, x, lv, prefix=""):
+    p = LEVEL[lv]
+    n = int(rng.integers(p["n"][0], p["n"][1] + 1))
+    names = [str(rng.choice(p["pool"])) for _ in range(n)]
+    if p["semi"]:
+        names[min(2, n - 1)] = "semi"
+    out = []
+    for i, nm in enumerate(names):
+        w, h, ln, kind = VEHICLES[nm]
+        out.append(dict(name=f"{prefix}{nm}_{len(out) + 1}", type=nm, x_min=round(x, 3), x_max=round(x + w, 3), height=h, length_y=ln,
+                        kind=kind, rgba=PAINTS[int(rng.integers(0, len(PAINTS)))],
+                        y_extent=[-ln / 2, ln / 2] if kind != "semi" else [-ln / 2, ln / 2 + 1.5]))
+        x += w + float(rng.uniform(*p["gap"]))
+    return out
+
+
+def nominal_path(lip_xz, theta, nom=NOMINAL, dt=0.01):
+    """The point-mass nominal path off the lip: [(x, z, angle_deg)] while descending."""
+    x, z = lip_xz
+    vx, vz = nom["v"] * math.cos(theta), nom["v"] * math.sin(theta)
+    t, out = 0.0, []
+    a_b = nom["F"] * nom["eff"] / nom["m"]
+    while z > 0.0 and t < 6.0:
+        az = -G + (a_b if t < nom["boost_s"] else 0.0)
+        vz += az * dt
+        x += vx * dt
+        z += vz * dt
+        t += dt
+        if vz < 0:
+            out.append((x, z, math.degrees(math.atan2(vz, vx))))
+    return out
+
+
+def hill_from_path(path, beta_q=18.0, d0=1.3, d1=0.3, span=8.0, R=50.0, h_cg=0.48, n_curve=8):
+    """A ski-jump landing hill under a nominal path: d below its wheel line, shrinking from d0 at the knuckle to d1 at
+    the design point Q (path angle beta_q), straight on at that angle, then a concave arc of radius R to the floor."""
+    P = np.array(path)
+    iq = int(np.argmin(np.abs(P[:, 2] + beta_q)))
+    xq = P[iq, 0]
+    x0 = xq - span
+    xs = np.linspace(x0, xq, n_curve + 1)
+    zw = np.interp(xs, P[:, 0], P[:, 1]) - h_cg - 0.07
+    d = d0 + (d1 - d0) * (xs - x0) / span
+    pts = [(float(a), float(b)) for a, b in zip(xs, zw - d)]
+    b = math.radians(-P[iq, 2])
+    h_arc = R * (1 - math.cos(b))
+    if pts[-1][1] > h_arc:
+        xs_end = xq + (pts[-1][1] - h_arc) / math.tan(b)
+        pts.append((xs_end, h_arc))
+    else:
+        xs_end = xq
+    x_arc0 = pts[-1][0]
+    z0 = pts[-1][1]
+    for k in range(1, 13):
+        a = b * (1 - k / 12)
+        pts.append((x_arc0 + R * (math.sin(b) - math.sin(a)), max(0.0, z0 - (R * (math.cos(a) - math.cos(b))))))
+    return [(round(float(a), 3), round(max(float(b), 0.0), 3)) for a, b in pts]
+
+
+def _jump(rng, lv, x0, with_row=True, landing="auto", prefix=""):
+    p = LEVEL[lv]
+    theta = math.radians(float(rng.uniform(*p["theta"])))
+    R = float(rng.uniform(36.0, 44.0))
+    kp = kicker_pts(x0, R, theta)
+    lip = kp[-1]
+    row = _row(rng, lip[0] + float(rng.uniform(5.0, 7.0)), lv, prefix) if with_row else []
+    row_end = row[-1]["x_max"] if row else lip[0] + 4.0
+    hill = None
+    use_hill = p["hill"] if landing == "auto" else landing == "hill"
+    if use_hill:
+        path = nominal_path(lip, theta)
+        hill = hill_from_path(path)
+        if hill[0][0] < row_end + 2.0:            # keep the knuckle behind the row
+            sh = row_end + 2.0 - hill[0][0]
+            hill = [(round(a + sh, 3), b) for a, b in hill]
+        zone = dict(x0=hill[0][0], x1=round(float(hill[-1][0]) + 40.0, 3))
+    else:
+        zone = dict(x0=round(row_end + 4.0, 3), x1=round(row_end + 60.0, 3))
+    return dict(kicker=dict(x0=x0, R=round(R, 3), theta_deg=round(math.degrees(theta), 3), pts=kp, lip=list(lip), w=KICK_W),
+                row=row, hill=hill, zone=zone)
+
+
+def generate(seed, level, fmt):
+    """The course of (seed, level, format): {format, level, start_x, jumps: [...], pad, x_end, arena, corridor}."""
+    lv = int(level)
+    if lv not in LEVEL:
+        raise ValueError("level must be 1, 2, 3 or 4")
+    rng = rng_for(seed, f"course/{fmt}/{lv}")
+    kind = "bigair" if fmt == "standard" else fmt
+    jumps, pad = [], None
+    if kind == "bigair":
+        jumps.append(_jump(rng, lv, 0.0))
+    elif kind == "precision":
+        p = LEVEL[lv]
+        j = _jump(rng, lv, 0.0, with_row=p["pad_row"] > 0, landing="deck")
+        if j["row"]:
+            j["row"] = j["row"][:p["pad_row"]]
+            j["row"] = [v for v in j["row"] if v["kind"] != "semi"] or j["row"][:1]
+        row_end = j["row"][-1]["x_max"] if j["row"] else j["kicker"]["lip"][0] + 4.0
+        lx, ly = p["pad"]
+        xc = row_end + float(rng.uniform(10.0, 30.0)) + lx / 2
+        yc = float(rng.uniform(-p["pad_y"], p["pad_y"]))
+        pad = dict(xc=round(xc, 3), yc=round(yc, 3), lx=lx, ly=ly)
+        j["zone"] = dict(x0=round(xc - lx / 2, 3), x1=round(xc + lx / 2 + 50.0, 3))
+        jumps.append(j)
+    elif kind == "slopestyle":
+        j1 = _jump(rng, max(1, lv - 1), 0.0, landing="deck")
+        j1["row"] = [v for v in j1["row"] if v["kind"] != "semi"][:3] or j1["row"][:1]
+        x2 = (j1["row"][-1]["x_max"] if j1["row"] else 20.0) + float(rng.uniform(55.0, 70.0))
+        j1["zone"]["x1"] = round(x2 - 25.0, 3)
+        j2 = _jump(rng, lv, round(x2, 3), prefix="j2_")
+        jumps += [j1, j2]
+    else:
+        raise ValueError(f"unknown format {fmt}")
+    last = jumps[-1]
+    end = float(max(last["zone"]["x1"], (last["hill"][-1][0] if last["hill"] else 0.0) + 40.0))
+    return dict(format=fmt, level=lv, start_x=-RUNUP + 5.0, runup=RUNUP, jumps=jumps,
+                pad=pad, x_end=round(end + 70.0, 3), corridor_half_w=CORRIDOR,
+                arena=dict(x0=-140.0, x1=round(end + 100.0, 1), half_w=45.0, height=38.0))
+
+
+# ------------------------------------------------------------------------------------------------ geometry queries
+def ground_height(c, x):
+    """The riding surface at x (kickers, landing hills; the floor elsewhere), parked vehicles excluded."""
+    for j in c["jumps"]:
+        kp = j["kicker"]["pts"]
+        if kp[0][0] < x < kp[-1][0]:
+            return float(np.interp(x, [p[0] for p in kp], [p[1] for p in kp]))
+        hp = j["hill"]
+        if hp and hp[0][0] <= x <= hp[-1][0]:
+            return float(np.interp(x, [p[0] for p in hp], [p[1] for p in hp]))
+    return 0.0
+
+
+def obstacle_height(c, x, margin=2.5):
+    h = ground_height(c, x)
+    for j in c["jumps"]:
+        for v in j["row"]:
+            if v["x_min"] - margin < x < v["x_max"] + margin:
+                h = max(h, v["height"])
+    return h
+
+
+def slope(c, x):
+    for j in c["jumps"]:
+        hp = j["hill"]
+        if hp and hp[0][0] <= x <= hp[-1][0]:
+            d = (ground_height(c, x - 0.05) - ground_height(c, x + 0.05)) / 0.1
+            return math.atan(max(d, 0.0))
+    return 0.0
+
+
+def jump_of(c, x):
+    """Index of the jump whose take-off (lip) is the last one behind x."""
+    k = 0
+    for i, j in enumerate(c["jumps"]):
+        if x >= j["kicker"]["lip"][0] - 2.5:
+            k = i
+    return k
