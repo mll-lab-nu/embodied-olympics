@@ -185,3 +185,19 @@ digest = "sha256:7d3265742958e921d71a703f81c532ba096864c38363fc3db3ad751306e62d7
 name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
 digest = "sha256:13280bb41839f0c70e73706b2328ca3b012b6da982c09fb0748080ffb4057f79"
 
+[[tasks]]
+name = "robot-coding-bench/discus-single-program-lowlevel-standard"
+digest = "sha256:29ffc3dfe80799a1fe47cc45e173253ea6d79b7476aee4e68f9c29f73de0e760"
+
+[[tasks]]
+name = "robot-coding-bench/discus-single-program-standard"
+digest = "sha256:539bcb207ff322d81f31dfc206f7ef36cc93702652d19db1a522c0dbd926ffd3"
+
+[[tasks]]
+name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
+digest = "sha256:528ce1801705c4bd154a40aaf7550794aa60a332baa11409ede5ec140cfe1b21"
+
+[[tasks]]
+name = "robot-coding-bench/javelin-single-program-standard"
+digest = "sha256:0861e9b04b778e4f9c1a2a208c1766dc2b5dc7549d0346f160e44629f52597b7"
+
