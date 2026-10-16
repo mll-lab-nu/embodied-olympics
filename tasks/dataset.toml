@@ -187,17 +187,17 @@ digest = "sha256:3cd6e890698256fd9c5ea883094caeeb5541533ea08d9ac8b3dca2f3793eb3a
 
 [[tasks]]
 name = "robot-coding-bench/discus-single-program-lowlevel-standard"
-digest = "sha256:29ffc3dfe80799a1fe47cc45e173253ea6d79b7476aee4e68f9c29f73de0e760"
+digest = "sha256:3486006027e1aeb92d011b698126d4938d4efc5c09afdc22443491f8e2f1e767"
 
 [[tasks]]
 name = "robot-coding-bench/discus-single-program-standard"
-digest = "sha256:539bcb207ff322d81f31dfc206f7ef36cc93702652d19db1a522c0dbd926ffd3"
+digest = "sha256:04ff1f8f52473e849a5307ee16837d4b2337a73c2f514c04264746cad7512e1f"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
-digest = "sha256:528ce1801705c4bd154a40aaf7550794aa60a332baa11409ede5ec140cfe1b21"
+digest = "sha256:af049c6e8a39d98599fafe951018d3be65cdfa6ec01e06261e327b28e10a0289"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-standard"
-digest = "sha256:0861e9b04b778e4f9c1a2a208c1766dc2b5dc7549d0346f160e44629f52597b7"
+digest = "sha256:c3409bca53ca15ec6acb5868f66a25e9d7d6d8a9beb2831c1762508d99535f5d"
 
