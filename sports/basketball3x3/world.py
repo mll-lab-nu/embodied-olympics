@@ -388,7 +388,7 @@ class World:
     def _check_ball(self, team, why):
         """The check ball (FIBA 3x3 Art. 9.4: the start and after a dead ball; D5): `team`'s robot 1 holds the ball on
         a seeded spot just outside the arc (2.7-3.0 m from the ring, within 0.6 rad of the top, facing the ring +- 0.35
-        rad), its mates on the wings outside the arc; the defence in front (its robot 1 0.95 m in front of the
+        rad), its mates on the wings outside the arc; the defence in front (its robot 1 1.1 m in front of the
         holder); positions jittered by the seed. The ball is live CHECK live_s after the placement."""
         rng = self.stream(f"check{len(self.stops)}")
         j = CHECK["jitter"]

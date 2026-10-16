@@ -9,7 +9,7 @@ The four groups of contract ②:
   world        BasketballMatch.step() = World.advance() (one 20 ms world step); state_digest() = World.state_sha()
   actions      low (the robot's commands, world.py): walk {v, waist} (FALCON) | plan {groups, q, qd, tau, kp, kd, grip}
                (rows of joint targets through the library's arbiter) | release {group} | grip {left, right}
-  referee      phase(): a stoppage (basket, violation, foul, held ball, end of regulation) is a unit end reviewed by
+  referee      phase(): a stoppage (violation, foul, held ball, end of regulation) is a unit end reviewed by
                every seat; resume() = World.resume() (the check ball); tiebreaks(): points -> overtime -> coin toss
   observation  observe(): the own robot's state, the referee's information, the team's events of the current unit; no
                ball or other robot coordinates; cameras(): the robot's head camera (the G1's D435i colour stand-in)
@@ -535,7 +535,8 @@ class Basketball3x3:
                 "holder_angle_rad": W.CHECK["holder_angle"],
                 "holder_facing_jitter_rad": W.CHECK["holder_yaw"],
                 "mates_xy_m": [list(x) for x in W.CHECK["mates"]],
-                "defence": "its robot 1 0.95 m in front of the holder; the others at "
+                "defence": f"its robot 1 {W.CHECK['guard_ahead']:.1f} m in front of the holder, towards the ring; "
+                "the others at "
                 + str([list(x) for x in W.CHECK["guards"]]),
                 "jitter_m": W.CHECK["jitter"],
                 "holder_pose": "robot 1 of the team with the ball, on a seeded spot outside the arc, its right "

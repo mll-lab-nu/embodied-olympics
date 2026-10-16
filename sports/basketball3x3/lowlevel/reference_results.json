@@ -70,11 +70,11 @@
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-7+core-0.2",
+  "revision": "basketball3x3-low-8+core-0.2",
   "skill_sha256": "f27460348e206f70e8e7fa97921419cfd3a2a980a525e20c8b4d10a37d7eb69f",
   "toolkit": {
    "id": "basketball3x3-g1-low",
-   "version": "1.0.3"
+   "version": "1.0.4"
   }
  },
  "platform": {
@@ -147,11 +147,11 @@
    "checked": 0,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-7+core-0.2",
+  "revision": "basketball3x3-low-8+core-0.2",
   "skill_sha256": null,
   "toolkit": {
    "id": "basketball3x3-g1-low",
-   "version": "1.0.3"
+   "version": "1.0.4"
   }
  },
  "reference": {
@@ -225,11 +225,11 @@
    "checked": 5,
    "deterministic": true
   },
-  "revision": "basketball3x3-low-7+core-0.2",
+  "revision": "basketball3x3-low-8+core-0.2",
   "skill_sha256": "ee047f4ff7d2d62d93160b262e97e0277fc23e42bde477325d26890110378f01",
   "toolkit": {
    "id": "basketball3x3-g1-low",
-   "version": "1.0.3"
+   "version": "1.0.4"
   }
  }
 }
