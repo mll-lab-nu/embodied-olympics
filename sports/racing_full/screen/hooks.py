@@ -34,10 +34,11 @@ REFERENCE = "reference"
 REFERENCE_TRUTH = "reference_truth"
 REPLICAS = ["reference_rep"]
 BASELINES = ["slow", "flat_out", "follow", "random"]
-DIAGNOSTIC = []
 NECESSITY = ["nop"]
-SENSITIVITY = {"A1": ["a1_blur", "a1_coarse"], "A2": ["a2_grip_hi", "a2_grip_x13"], "A3": ["a3_noise", "a3_noise_big"],
-               "A4": ["a4_nocomp", "a4_hold3"], "B2": ["b2_early"]}
+SENSITIVITY = {"A2": ["a2_grip_hi", "a2_grip_x13"], "A3": ["a3_noise", "a3_noise_big"], "A4": ["a4_nocomp", "a4_hold3"]}
+# not sensitive in the 2026-10-15 screening (docs/screening/racing_full.md §6), kept as diagnostics: A1 (the defender's
+# line and target speeds are published, so the camera only refines its position) and B2 (an earlier attack changes nothing)
+DIAGNOSTIC = ["a1_blur", "a1_coarse", "b2_early"]
 TRUTH = ["reference_truth", "slow", "flat_out", "follow"]
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + DIAGNOSTIC + NECESSITY + [v for vs in SENSITIVITY.values() for v in vs] + [REFERENCE_TRUTH]
 NO_IMAGES = {"slow", "flat_out", "follow", "random", "nop", "reference_truth"}
@@ -54,6 +55,7 @@ class Variant(bp.Reference):
             self.veh.mu_f *= k; self.veh.mu_r *= k
             self.v0, self.a0 = self.veh.profile(self.line)
         if variant == "slow":
+            self.v_scale = 0.6
             self.v0, self.a0 = self.v0 * 0.6, self.a0 * 0.36
         if variant == "flat_out":
             self.line = self.centre

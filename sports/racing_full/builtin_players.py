@@ -244,6 +244,7 @@ class Reference:
         self.cam_mount = cam['mounts']['front']; self.cam_w, self.cam_h = cam['width'], cam['height']
         self.cam_f = (self.cam_h / 2) / math.tan(math.radians(cam['fovy_deg']) / 2)
         self.h_cg = veh['cg_height_m']
+        self.v_scale = 1.0
         self.reset()
 
     def reset(self):
@@ -322,7 +323,8 @@ class Reference:
             self.yellow = y
             rel = (self.line_cs - y['start_s_m']) % self.centre.length
             caps = np.where(rel < y['length_m'] + 15, y['limit_kmh'] / 3.6 - 1.5, 1e9)
-            self.vprof, self.aprof = self.veh.profile(self.line, caps=caps)
+            v, a = self.veh.profile(self.line, caps=caps)
+            self.vprof, self.aprof = v * self.v_scale, a * self.v_scale ** 2
         wheel = own.get('wheel_speeds_m_s') or [0, 0, 0, 0]
         offset, v_limit = 0.0, None
         if self.passing:

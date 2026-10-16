@@ -405,13 +405,13 @@ class World:
     def continuous(self):
         """time_trial: T_plan / best valid lap (the reference plan's lap time over yours; the reference driver scores
         about 0.94), else 0.25 x the share of the two laps covered; passing: 1 for a pass in attempt 1, 0.75 in
-        attempt 2, else 0.5 x the best share of the 25 m gap closed (halved for an attempt lost by the attacker's
-        fault: contact, barrier, track limits)."""
+        attempt 2, else 0.5 x the best share of the 25 m gap closed in an attempt not lost by the attacker's fault
+        (an at-fault contact, the barrier, track limits score 0)."""
         if self.passing:
             for r in self.results:
                 if r.get('passed'):
                     return round(1.0 - 0.25 * (r['unit'] - 1), 6)
-            best = max([min(1.0, max(0.0, (DEF_AHEAD - r['min_gap_m']) / DEF_AHEAD)) * (0.5 if r['why'] in FAULTS else 1.0)
+            best = max([min(1.0, max(0.0, (DEF_AHEAD - r['min_gap_m']) / DEF_AHEAD)) * (0.0 if r['why'] in FAULTS else 1.0)
                         for r in self.results] or [0.0])
             return round(0.5 * best, 6)
         valid = [r['best_valid_s'] for r in self.results if r['best_valid_s']]

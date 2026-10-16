@@ -115,7 +115,7 @@ last_resort_in_prompt = false
 
 [score]
 name = "pace_score"
-text = "time_trial: the reference lap time over your best valid lap (about 0.94 for the reference driver; without a valid lap 0.25 x the share of two laps covered); passing: 1 for a pass in attempt 1, 0.75 in attempt 2, else 0.5 x the best share of the 25 m gap closed (halved for an attempt lost by your fault)"
+text = "time_trial: the reference lap time over your best valid lap (about 0.94 for the reference driver; without a valid lap 0.25 x the share of two laps covered); passing: 1 for a pass in attempt 1, 0.75 in attempt 2, else 0.5 x the best share of the 25 m gap closed in an attempt not lost by your fault (an at-fault contact, the barrier or track limits score 0)"
 from = "hook"
 forfeit = 0.0
 range = [0, 1.5]
@@ -184,11 +184,11 @@ every = 4
 camera = { name = "broadcast", pos = [0.0, -60.0, 40.0], lookat = [0.0, 0.0, 0.0], fovy_deg = 50, width = 640, height = 360 }
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
-a1 = 1                                # 3D: the defender from the onboard camera (passing); the own pose comes from the INS
+a1 = 0                                # not claimed: the own pose comes from the INS and the defender's line and target speeds are published; blurring the camera changed nothing (screening §6)
 a2 = 2                                # dynamics: tyre grip and slip, load transfer, downforce, drag, slipstream at 300 km/h
 a3 = 2                                # execution: drive-by-wire at the limit: traction, braking, steering rate, gears
 a4 = 2                                # real time: 30 ms command latency at 80 m/s (latency compensation)
 b1 = 1                                # track limits, yellow flags, contact rules
-b2 = 1                                # passing: when and where to attack
+b2 = 0                                # not claimed yet: the defender has no habits to read; attacking earlier or later changed nothing (screening §6)
 b3 = 0
 physics = ["inertia_latency", "friction_rolling", "drag"]
