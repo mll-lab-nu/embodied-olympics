@@ -31,7 +31,7 @@ python3 tools/screen/gates.py SPORT --data DIR --out DIR/gates.md --json DIR/gat
 |---|---|
 | reference | wins and mean point share per level (P4: the reference completes meaningful matches) |
 | simple baselines | every baseline loses the majority of its matches at every level (wins < n / 2) |
-| skill necessity | a program with only the non-core actions: no win, point share <= 0.05 |
+| skill necessity | a program with only the non-core actions: no win, point share <= 0.05 (or, when the sport's `summary()` gives `necessity_share`, the share of the points it earned itself, e.g. without the opponent's own service faults; the plain share is still reported) |
 | capability sensitivity | per capability, its strong impairment scores below the reference (paired over seeds, 95 % bootstrap interval below 0) and the weak one not above it by more than the replicas' noise floor, at all levels but one |
 
 ## What a sport provides: `sports/<sport>/screen/hooks.py`
