@@ -4,7 +4,7 @@
     python3 tools/screen/gates.py SPORT --data DIR [--out report.md] [--json gates.json] [--boot 10000]
 
 Reads DIR/runs/<variant>/L<level>_s<seed>/result.json (tools/screen/batch.py) and the sport's hooks
-(sports/SPORT/screen/hooks.py: REFERENCE, REPLICAS, BASELINES, NECESSITY, SENSITIVITY, LEVELS; read without importing
+(sports/SPORT/screen/hooks.py: REFERENCE, REPLICAS, BASELINES, CONTROLS, NECESSITY, SENSITIVITY, LEVELS; read without importing
 them) and reports four gates, per level of the scripted opponent:
 
   reference      the reference player's wins and point share (P4: it completes meaningful matches; it should win the
@@ -192,6 +192,24 @@ def main(argv=None):
         w(f"| {b} | " + " | ".join(cells) + f" | {'yes' if ok else 'NO'} |")
     w("\n(cells: wins/matches (mean point share); `truth` = the baseline with the ball's true position)")
     J["baselines_pass"] = all_ok
+    controls = H.get("CONTROLS", [])       # reported, not gated: competent simple programs (the sport says why)
+    if controls:
+        w("\n## Controls (reported, not gated: simple programs that perceive and hit; the sport's hooks give the reason)"
+          "\n\n| control | " + " | ".join(f"L{lv} wins" for lv in levels) + " | reference L-level wins |\n|---|" +
+          "---|" * (len(levels) + 1))
+        J["controls"] = {}
+        for b in controls:
+            cells = []
+            for var in [truth_of.get(b, b)] + ([b] if truth_of.get(b, b) != b else []):
+                row = []
+                for lv in levels:
+                    k, n, ps = cell(var, lv)
+                    J["controls"].setdefault(var, {})[lv] = {"wins": k, "n": n, "point_share": ps}
+                    row.append(f"{k}/{n} ({ps:.2f})")
+                cells.append((var, row))
+            for var, row in cells:
+                refrow = [f"{cell(ref, lv)[0]}/{cell(ref, lv)[1]}" for lv in levels]
+                w(f"| {var} | " + " | ".join(row) + " | " + ", ".join(refrow) + " |")
 
     w("\n## Skill necessity (gate: point share <= %.2f, no win; a sport may judge the share its program earned itself,"
       " shown as `earned`)\n\n| program | " % a.necessity_max +

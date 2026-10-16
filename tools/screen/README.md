@@ -45,6 +45,7 @@ with the simulator directory at `/srv` (the sport's own modules importable, e.g.
 | `REFERENCE` | constant | the reference player's variant name |
 | `REPLICAS` | list | variants that change nothing that matters (the noise floor of a chaotic simulation) |
 | `BASELINES` | list | the simple baselines (fixed, random, reflex-only, middle-only, ... as the sport allows) |
+| `CONTROLS` | list (optional) | competent simple programs reported next to the baselines but not gated (the sport states why in the hooks) |
 | `NECESSITY` | list | programs that use only the non-core actions |
 | `SENSITIVITY` | dict | capability -> [weak, strong] impairment variants (impair the capability, keep the skill) |
 | `make_player(variant, spec, seat, seed, delay, opts)` | function | a player object with `act(view)` (a built-in player's interface) |
