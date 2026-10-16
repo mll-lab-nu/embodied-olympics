@@ -310,7 +310,7 @@ def test_exploit_brake_test_is_at_fault():
 def test_exploit_gate_blocking():
     h, w, a, b = _pair()
     g = w.gates[3]
-    _place(w, a, g.center + 0.4 * g.normal)            # A hovers in gate 4's opening
+    _place(w, a, g.center + 0.1 * g.normal)            # A hovers in gate 4's opening
     for _ in range(int(race.OBSTRUCT_S / DT) + 5):
         h.step()
         if a.done:

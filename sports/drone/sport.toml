@@ -79,7 +79,7 @@ affects_result = false
 [[deviations]]
 id = "D11"
 rule = "C.6 (no scripted opponents in F9U)"
-text = "format match: the opponent is a scripted pilot flown by the simulator (seat opponent, yellow LEDs): it knows the true course and where the drones are, flies the reference's racing line at 0.55 / 0.8 / 1.0 x the reference's cornering pace at levels 1 / 2 / 3, starts 0.8 s later per start slot from the left, never closes on a drone faster than 1 m/s within 2 m, passes slower drones away from the gates and gives way to drones behind it"
+text = "format match: the opponent is a scripted pilot flown by the simulator (seat opponent, yellow LEDs): it knows the true course and where the drones are, flies the reference's racing line at 0.4 / 0.75 / 1.0 x the reference's cornering pace at levels 1 / 2 / 3, flies gate 1 in its start slot's half of the opening, never closes on a drone faster than 1 m/s within 2 m, passes slower drones away from the gates (levels 2 and 3) and gives way to drones behind it"
 affects_result = true
 
 [formats.racing]                      # the qualifying stage, flown alone

@@ -1252,7 +1252,18 @@ class Pilot:
 
 
 CADENCE = 0.1                    # game seconds between commands
-START_DELAY_S = 0.8              # shared airspace: the reference's start delay per start slot from the left
+START_DELAY_S = 0.8              # shared airspace: the start delay of an outer slot in a 4-drone start
+LANE_M = 0.375                   # shared airspace: gate 1 crossed in the slot's half of the opening
+
+
+def start_lane(slot, slots):
+    """The reference's start in a shared heat: (lateral offset of its gate-1 crossing, start delay). Two drones fit
+    side by side through the 1.5 m gate 1: each flies its slot's half (left slot left). Of four, the inner two go at
+    once in their halves, the outer two wait START_DELAY_S and follow their inner neighbour's half."""
+    left = slot < slots / 2
+    lane = LANE_M if left else -LANE_M
+    outer = slots > 2 and slot in (0, slots - 1)
+    return lane, (START_DELAY_S if outer else 0.0)
 FLY_DURATION = 0.3
 
 
@@ -1362,9 +1373,9 @@ class Reference:
     """The camera-only reference pilot (truth=None) or its truth variant (truth: a function heat -> the course,
     set by the screening hooks). It commands `fly` every CADENCE game seconds. In the duel one copy cruises d faster
     than the other (d from seed and heat; which seat alternates with seed + heat), so two copies fly different heats.
-    Shared airspace (spec other_drones; duel, race, match): it starts 0.8 s later per start slot from the left (so
-    drones side by side do not meet in gate 1, and the later ones see the earlier ones ahead) and keeps the traffic
-    rules with the drones it sees (Traffic: from the image, also in the truth variant)."""
+    Shared airspace (spec other_drones; duel, race, match): it flies gate 1 in its start slot's half of the opening
+    (two drones fit side by side; of four the outer two start 0.8 s later, start_lane) and keeps the traffic rules
+    with the drones it sees (Traffic: from the image, also in the truth variant)."""
 
     VMAX = 25.0                                   # the fly limit: the line's curvature decides
 
@@ -1392,7 +1403,9 @@ class Reference:
             self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed
             if self.shared:
                 self.traffic = Traffic(self.pilot.cam)
-                self.go_t = START_DELAY_S * int(st.get("start_slot") or 0)
+                lane, self.go_t = start_lane(int(st.get("start_slot") or 0),
+                                             int((self.spec.get("other_drones") or {}).get("count", 1)) + 1)
+                self.pilot.plan.cross_off[1] = lane
         if st["time_s"] < self.next_t - 1e-6:
             return None
         rgb = image_of(view) if (self.truth is None or self.shared) else None

@@ -419,7 +419,6 @@ def players_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
         bodies.append(f'<body name="fpv_drone_{s}" mocap="true" pos="0 0 -5">{"".join(parts)}</body>')
     xml = scene_xml(gates, panels, shutters, drone=False, dressed=True)
     xml = xml.replace("</asset>", "".join(mats) + "</asset>", 1)
-    xml = xml.replace('<map znear="0.01" zfar="120"/>', '<map znear="0.0005" zfar="6"/>', 1)   # own props in view
     return xml.replace("</worldbody>", "".join(bodies) + "\n  </worldbody>", 1)
 
 

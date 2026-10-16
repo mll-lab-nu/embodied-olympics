@@ -5,19 +5,19 @@ through the platform's fly controller (flyskill.FlyController: a fly every 0.1 s
 20 ms, applied at once), at a pace set by the level, and keeps to traffic rules so that it is never the drone at
 fault in a mid-air collision:
 
-  start        it waits 0.8 s per start slot from the left (as the reference player)
+  start        it flies gate 1 in its start slot's half of the opening (as the reference player)
   separation   it never closes on another drone faster than 1 m/s within 2 m (the allowed closing speed grows by
                2 m/s per metre beyond that) and does not close at all inside 1.5 m: it slows down on its line
                (builtin_players.keep_clear)
-  overtaking   faster than a drone up to 6 m ahead on its line, and more than 4 m before its next gate: it moves
-               sideways (1.5 m/s) to the side away from that drone to pass it
+  overtaking   (L2, L3) faster than a drone up to 6 m ahead on its line, and more than 4 m before its next gate: it
+               moves sideways (1.5 m/s) to the side away from that drone to pass it; at L1 it never overtakes
   yielding     a drone up to 4 m behind (any drone at L1 and L2, a faster one at L3): it moves sideways (1.2 m/s)
                away from the hall's centre to let it by; at L1 and L2 it also eases off to 0.75 x its speed
                (no sideways moves within 4 m of its next gate)
   braking      its speed profile brakes at most 7 m/s^2 (below the brake-test rule's 8)
 
 Levels (the course level of the match, sport.toml [formats.match]): the planner's lateral acceleration and gate speed
-scaled for 0.55 / 0.8 / 1.0 x the reference's cornering speed at L1 / L2 / L3. Deterministic (no randomness)."""
+scaled for 0.4 / 0.75 / 1.0 x the reference's cornering speed at L1 / L2 / L3. Deterministic (no randomness)."""
 from __future__ import annotations
 
 import math
@@ -28,8 +28,8 @@ import builtin_players as bp
 import flyskill
 import race as R
 
-PACE = {1: 0.55, 2: 0.8, 3: 1.0}
-PASS_AHEAD_M, PASS_GATE_M, PASS_V = 6.0, 4.0, 1.5
+PACE = {1: 0.4, 2: 0.75, 3: 1.0}
+PASS_AHEAD_M, PASS_GATE_M, PASS_V, PASS_PACE = 6.0, 4.0, 1.5, 0.75
 YIELD_BEHIND_M, YIELD_V, YIELD_SLOW = 4.0, 1.2, 0.75
 
 
@@ -52,7 +52,9 @@ class ScriptedPilot:
         self.pilot.plan.V_GATE = bp.Planner.V_GATE * self.pace
         self.ctl = flyskill.FlyController(_skill_spec())
         self.next_k = 0
-        self.go_k = round(bp.START_DELAY_S * world.slot_of[R.NPC] / R.DT)   # the start delay per slot (as the reference)
+        lane, delay = bp.start_lane(world.slot_of[R.NPC], len(world.seats))   # gate 1 in its slot's half (as the reference)
+        self.pilot.plan.cross_off[1] = lane
+        self.go_k = round(delay / R.DT)
 
     def control(self, world):
         me = world.crafts[R.NPC]
@@ -95,7 +97,7 @@ class ScriptedPilot:
                 continue
             ahead = float(d @ heading) / dist
             o_speed = float(np.linalg.norm(ov))
-            if ahead > 0.7 and dist < PASS_AHEAD_M and speed > o_speed + 0.5:
+            if self.pace >= PASS_PACE and ahead > 0.7 and dist < PASS_AHEAD_M and speed > o_speed + 0.5:
                 out += (-PASS_V if float(d @ side) > 0 else PASS_V) * side
             elif ahead < -0.5 and dist < YIELD_BEHIND_M and (o_speed > float(np.linalg.norm(own)) + 0.5
                                                               or self.pace < 1.0):
