@@ -143,6 +143,14 @@ slowdown = 20                         # RCB_SLOWDOWN: one 10 ms control step eve
                                       # running policy as a live low-level player finished 3/3 races at 20, 1/3 at 10)
 start_timeout_s = 1800
 ready_timeout_s = 300                 # each review (between races), as the other real-time sports (owner 2026-10-10)
+reaction_delay_steps = 0              # declared reaction delay D (core 0.2.18; CONTRIBUTING.md "Declare the reaction
+                                      # delay"): the median observe-to-effect latency of our programs through the
+                                      # service at x20 is 0 control steps (an act lands in the step it saw: a step
+                                      # is 200 ms of wall time): tools/live.py, final.json `reaction`, 2026-10-15: the
+                                      # low-level 110 m hurdles oracle (athletics-7, seed 1) 13184 acts, 99.7 %
+                                      # within 0, max 2; the high-level Reference (the same player, in 100m-race on
+                                      # athletics-heats) 452 acts, all within 0. Declaring 0 changes nothing: it is
+                                      # the rule of an undeclared sport (the next control-step boundary)
 
 [observation]
 fields = ["event", "race", "races", "round", "lane", "race_phase", "clock_s", "race_t_s", "you", "robot", "events", "results"]
@@ -163,6 +171,12 @@ observation = "robot: joint positions q, velocities dq, motor torques tau, the j
 meeting = "alone: six races (race 1 to race 6); the duel: three races (heat, semi-final, final); after each race the world freezes and every player reviews: you may change, test and restart your program, then game ready WHY PLAN and the robots are placed for the next race (your lane may change: `your_lanes` in /spec)"
 single_format = "100m / 110mh: your robot runs alone in lane 4; your result is your best valid time of the six races; success = a valid finish within the time limit"
 duel_format = "100m-duel / 110mh-duel: two robots in lanes 4 and 5 (FIRST_PLAYER in lane 4 in race 1, swapped in race 2, drawn in race 3); each race is won by the faster finisher, else by the farther robot that did not finish (a disqualified robot is last); the first to win two races wins the meeting"
+
+[score]                               # the continuous score (core/score.py; CONTRIBUTING.md "Freeze a sport")
+name = "performance"
+text = "the best valid performance of the meeting, larger is better: the race distance divided by the best valid time, in m/s (0 without a valid finish)"
+from = "hook"                         # plugin.py continuous_score(): one definition per event
+forfeit = 0.0
 
 [tiebreaks]
 order = ["races", "best_time", "progress", "draw"]

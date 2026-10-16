@@ -67,6 +67,19 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
   not clear hurdles. Left for a later revision (a separate task and its live run).
 - The 100 m is unchanged (its world, players and goldens replay identically); the 110 m hurdles golden was re-recorded.
 
+### The continuous score and the reaction delay (core 0.2.14, 0.2.18; 2026-10-16, no change to the game)
+
+- **`[score]` `performance`** (`plugin.py continuous_score`): the race distance divided by the best valid time of the
+  meeting, in m/s (100 m in 27.093 s: 3.691), 0 without a valid finish and for a side that forfeits. Higher is
+  better, as the time limit's success line; in a duel it follows the best time, which the race wins usually but not
+  always agree with. The long jump (#111) uses the same name for its best mark in metres.
+- **`[timing] reaction_delay_steps = 0`**: measured through the service at x20 (tools/live.py, final.json
+  `reaction`): the low-level 110 m hurdles oracle's 13184 acts took effect 0 control steps after the state they
+  answered in 99.7 % (max 2), the high-level Reference's 452 acts (the same player, 100m-race on athletics-heats) all
+  at 0. A step is 200 ms of wall time, so a program answers within the step it saw; D = 0 is also what an undeclared
+  sport had, so nothing in a match changes (the goldens replay identically) and stage 1 no longer warns.
+- The screening report is `docs/screening/athletics.md`.
+
 ### Revision athletics-6 (2026-10-10): the library G1 g1-4
 
 After merging main: the robot library's G1 (g1-4) carries its own self-collision (bodies/unitree_g1 [self_collision]:
@@ -132,7 +145,7 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 
 | File | Part of contract ② | What it is |
 |---|---|---|
-| `sport.toml` | declarations | rule book and deviations D1-D10, formats, `[modes]` / `[modes.high]` / `[modes.low]`, `[body]`, `[seat.low]`, timing, observation, constants, tiebreaks, exploits E1-E11, players, fairness, tasks |
+| `sport.toml` | declarations | rule book and deviations D1-D10, formats, `[modes]` / `[modes.high]` / `[modes.low]`, `[body]`, `[seat.low]`, timing (slowdown, reaction delay), observation, constants, `[score]`, tiebreaks, exploits E1-E11, players, fairness, tasks |
 | `plugin.py` | world, actions, referee, observation | `AthleticsMatch` around `track.World`; `PlanLayer` (low: `plan`, `withdraw`), `RunLayer` (high: `run`, `withdraw`; its schema = the skill API's request) |
 | `skill_api.py` | skill API | the `run` contract (skilleval `SkillContract`) |
 | `run_policy.py`, `policy/` | high level | the running policy in numpy (shared by the world and the platform row) and its weights, licence, notice |

@@ -262,6 +262,12 @@ class AthleticsMatch(MatchBase):
             return {s: NO_RESULT if t is None else t}
         return dict(self.w.race_wins())
 
+    def continuous_score(self):
+        """sport.toml [score] `performance`: the race distance / the best valid time (m/s), 0 without a valid finish."""
+        dist = T.EVENTS[self.event]["distance"]
+        best = {s: self.best_time(s) for s in self.sides}
+        return {s: 0.0 if t is None else round(dist / t, 6) for s, t in best.items()}
+
     def tiebreaks(self):
         if len(self.sides) == 1:
             return []
