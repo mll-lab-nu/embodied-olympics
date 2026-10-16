@@ -43,11 +43,11 @@ digest = "sha256:fcf6378d94cd15987726ace42ef10d4510132b23cd8aa3f199c814d54c70c96
 
 [[tasks]]
 name = "robot-coding-bench/curling-duel-program-standard"
-digest = "sha256:530ff648cc77cd8cedb8c9657efaac5d9adeeb1456b5929cbea5c2c9c7559e04"
+digest = "sha256:d0c115f8abb84cd30b89d757d3733a42bf619905146c07f2c4ea0e0c3264b5eb"
 
 [[tasks]]
 name = "robot-coding-bench/curling-match-program-standard"
-digest = "sha256:4ff0b5cafe7e5f7ef2e6ffca9fa9d02895b98254108e5447cf55c5afa231e863"
+digest = "sha256:ec04dd8e0323370069d27ad5fb3b326beef5335068480fcabfc5f428081eb1f0"
 
 [[tasks]]
 name = "robot-coding-bench/darts-501-program-standard"
