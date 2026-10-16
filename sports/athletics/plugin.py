@@ -11,7 +11,8 @@ arbiter (bodies/control/arbiter.py). Two action levels (§6.3; sport.toml [modes
         lane. Mixed: the player may also send its own `plan` (the low level's command, the same checks) for any
         joint groups at any time (a start posture, a hurdle step): those groups leave the running policy until the
         plan's rows run out or the next `run`, then the policy drives them again. The 110 m hurdles has no high
-        level (the platform's run has no hurdle skill: README)
+        level (the platform's run has no hurdle skill: README): there the high level refuses every command but
+        withdraw (so the built-in placeholder's meeting ends instead of running each race to its time limit)
 Both: {"type": "withdraw"}. The world's commands (Match.apply, the log) are plan / run / withdraw; the low level's
 layer admits plan / withdraw (no run: the gait is the player's), the high level's run / plan / withdraw.
 
@@ -397,6 +398,8 @@ class RunLayer(LowLayer):
     @staticmethod
     def _parse(seat, body, match, ctx):
         if match.event != "100m":
+            if isinstance(body, dict) and body.get("type") == "withdraw":
+                return check_command(SCHEMA_RUN, body)   # leaving the race: so a meeting at this level can end
             raise Refused("the high level has no hurdle skill: the 110 m hurdles is offered at the low level only")
         if isinstance(body, dict) and body.get("type") == "plan":
             return validate_plan(body)                 # the player's own plan: the low level's checks

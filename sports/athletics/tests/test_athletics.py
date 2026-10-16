@@ -84,6 +84,9 @@ def test_exploit_bad_commands_are_refused():
         assert refused(high, m, body), f"high accepted {str(body)[:90]}"
     mh = SPORT.build(cfg("110mh", level="high"))                 # no hurdle skill: no high level over hurdles
     assert refused(high, mh, {"type": "run", "vx": 0.5})
+    assert refused(high, mh, {"type": "plan", "groups": ["legs"], "q": [target(mh)[:12]]})
+    assert high.parse("A", {"type": "withdraw"}, mh, {}) == {"type": "withdraw"}   # leaving the race: allowed
+    assert refused(high, mh, {"type": "withdraw", "now": 1})
     assert m.state_digest() == d0 and m.k == 0
     good = low.parse("A", {"type": "plan", "groups": ["legs", "arms"], "q": [legs + target(m)[15:]] * 300,
                            "kp": [100.0] * 26}, m, {})
@@ -518,3 +521,24 @@ def test_low_level_reference_drives_the_reference_skill():
     st = status(m)
     assert plans >= 70 and rejected == 0, (plans, rejected)
     assert st["status"] == "running" and st["progress"] > 0.5, st
+
+
+def test_reference_meetings_end_without_running_to_the_time_limit():
+    """The built-in Reference's in-process meetings (the generic tests play every format at both levels) end when its
+    races do: at the 110 m hurdles' high level (no hurdle skill, not offered) its placeholder's withdraw is accepted, so
+    each race ends 1 s after the gun (it ran every race to the 150 s limit when the withdraw was refused); alone, with
+    a valid time banked, it withdraws from the next race as it is called."""
+    import builtin_players as BP
+    from core import local
+    c = cfg("110mh", level="high")
+    r = local.play(SPORT, c, local.make_players(SPORT, c, {"A": "reference"}, plugin=PLUGIN), render=False,
+                   plugin=PLUGIN)
+    assert r["finished"] and r["k"] < 6 * 600 and r["scores"] == {"A": 9999.0}, r["k"]
+    done = {"race": 1, "round": "race 1", "places": ["you"], "you": {"status": "finished", "time": 27.1}}
+    st = {"race": 2, "races": 6, "race_phase": "on_your_marks", "you": {"status": "marks"}, "results": [done]}
+    ref = BP.Reference(local.seat_spec(SPORT, cfg("100m", level="high"), "A", plugin=PLUGIN), "A", 1)
+    assert BP.banked(st) and ref.act({"state": st, "observation": {}}) == {"type": "withdraw"}
+    for other in ({**st, "results": [{**done, "you": {"status": "dq"}}]},                 # no valid time yet
+                  {**st, "races": 3, "results": [{**done, "places": ["you", "opponent"]}]}):   # a duel
+        assert not BP.banked(other)
+
