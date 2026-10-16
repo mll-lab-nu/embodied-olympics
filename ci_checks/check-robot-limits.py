@@ -22,7 +22,11 @@ Sports (every sports/<sport>/sport.toml that references a library robot: [arm] b
   S1  the robot is in the library (bodies/<name>/body.toml)
   S2  the sport's code imports the library's limit path (bodies.limits / bodies.servo, or load_body for [body]) and
       uses it: [arm] JerkLimiter and TorqueRateLimiter (or servo.Servo); [legs] servo.Actuators (the legs' motors) and
-      servo.WalkCommand (the walking command); [body] the robot's rig (`.rig(`) or the servo
+      servo.WalkCommand (the walking command); [body] the robot's rig (`.rig(`) or the servo. A replayed preview
+      sport only warns: a [body] sport (no [arm] / [legs]) declaring no controller ([body] controllers = []) whose
+      every format is a preview ([formats.<f>] preview = true: never official) and whose README says where the replayed
+      motion was measured (the word "replay"): its robot is not driven at run time (fencing-7, D12: phrases measured
+      once in the library's world through its rig and replayed); without that README sentence S2 still fails
   S3  no bypass: the sport defines no class of the same name as a trusted limiter (bodies/sources.py TRUSTED), does
       not assign to attributes of the limits / servo modules or of a rig's servo, and does not loosen the limits
       (`.scaled(k)` with k > 1)
@@ -54,6 +58,21 @@ import sources  # noqa: E402  (bodies/sources.py: stdlib only)
 HINTS = {"franka_panda": r"\bPanda\b|Franka", "kuka_iiwa14": r"iiwa|KUKA", "wheeled_humanoid": r"RB-Y1",
          "unitree_g1": r"Unitree G1", "unitree_h1": r"Unitree H1", "galaxea_r1pro": r"R1 Pro",
          "tianji_marvin_pro": r"Marvin", "abb_irb1100": r"IRB ?1100", "booster_t1": r"Booster T1"}
+
+
+def replay_preview(d: dict, sport_dir: Path) -> str | None:
+    """Why a sport's S2 findings only warn (see S2 above), or None. Raises ValueError when the sport is a replayed
+    preview but its README does not say the motion is replayed (where it was measured)."""
+    body, fm = d.get("body") or {}, d.get("formats") or {}
+    if d.get("arm") or d.get("legs") or not body.get("name") or body.get("controllers") != []:
+        return None
+    if not fm or not all((f or {}).get("preview") for f in fm.values()):
+        return None
+    readme = sport_dir / "README.md"
+    if not readme.exists() or not re.search(r"replay", readme.read_text(), re.I):
+        raise ValueError("a replayed preview sport ([body] controllers = [], every format preview) must say in its "
+                         "README.md where the replayed motion was measured (no \"replay\" there)")
+    return "replayed preview sport: [body] controllers = [], every format preview, README names the replay"
 
 
 def registry(name: str):
@@ -192,18 +211,24 @@ def main() -> int:
             continue
         code = code_of(st.parent)
         allc = "\n".join(code.values())
+        try:
+            why = replay_preview(d, st.parent)
+        except ValueError as e:
+            why = None
+            F(f"S2 sports/{sport}: {e}")
+        S2 = (lambda m: W(f"{m} [only a warning: {why}]")) if why else F
         imports = re.search(r"from bodies import [^\n]*\b(limits|servo|load_body)\b|import bodies\.(limits|servo)\b|"
                             r"from bodies\.(limits|servo) import", allc)
         if not imports:
-            F(f"S2 sports/{sport}: references {name} but imports no bodies.limits / bodies.servo / load_body")
+            S2(f"S2 sports/{sport}: references {name} but imports no bodies.limits / bodies.servo / load_body")
         if arm and not (("JerkLimiter" in allc and "TorqueRateLimiter" in allc) or "Servo(" in allc):
-            F(f"S2 sports/{sport}: [arm] {name}: the arm's setpoints and torques do not go through "
-              "JerkLimiter + TorqueRateLimiter (or servo.Servo)")
+            S2(f"S2 sports/{sport}: [arm] {name}: the arm's setpoints and torques do not go through "
+               "JerkLimiter + TorqueRateLimiter (or servo.Servo)")
         if legs and not ("Actuators(" in allc and "WalkCommand(" in allc):
-            F(f"S2 sports/{sport}: [legs] {name}: the legs' motors and walking command do not go through "
-              "servo.Actuators and servo.WalkCommand")
+            S2(f"S2 sports/{sport}: [legs] {name}: the legs' motors and walking command do not go through "
+               "servo.Actuators and servo.WalkCommand")
         if body and not (".rig(" in allc or "Servo(" in allc):
-            F(f"S2 sports/{sport}: [body] {name}: the robot is not driven through its rig (rig.apply) or servo.Servo")
+            S2(f"S2 sports/{sport}: [body] {name}: the robot is not driven through its rig (rig.apply) or servo.Servo")
         for p, s in code.items():
             rel = p.relative_to(ROOT)
             try:
