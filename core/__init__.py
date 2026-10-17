@@ -4,7 +4,11 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.29"   # 0.2.29: the replay video's frame rate from sport.toml [broadcast] fps (default 10) and
+VERSION = "0.2.33"   # 0.2.33: model-API validity (api_errors.py): recovered transient errors are only recorded
+# (final.json api_retries / api_wait_s / api_failure_reason per seat, reward <seat>_api_retries / _api_wait_s); a seat's
+# API fails the trial on an unrecovered error, or above the sanity cap (> 50 transient errors, or >= 60 s and > 20% of
+# its model session lost to errors); before, > 5 transient errors did (0.2.30-0.2.32 are taken by unmerged branches)
+# 0.2.29: the replay video's frame rate from sport.toml [broadcast] fps (default 10) and
 # event frames (Match.spectator_frames(), drawn before a step's regular frame; core/spectator.py), spectators only
 # 0.2.28: a sport's own spectator scene for the replay video (Sport.spectator_scene(cfg) with
 # Match.spectator_state(); core/spectator.py), never the players' images (0.2.27 is skipped: an unmerged branch uses it)
