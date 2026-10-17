@@ -186,6 +186,10 @@ name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
 digest = "sha256:3cd6e890698256fd9c5ea883094caeeb5541533ea08d9ac8b3dca2f3793eb3a7"
 
 [[tasks]]
+name = "robot-coding-bench/basketball3x3-team-program-standard"
+digest = "sha256:62d2867f7db2b35e817949b6f030f1d18cd72394a8098bb3e90fb0493db28d4b"
+
+[[tasks]]
 name = "robot-coding-bench/racing-alpine-duel-wallclock-program-standard"
 digest = "sha256:c759b76d6cdcdbf83de484d801ff106d6fbf13df1e774a12fa36849d990c25ae"
 
