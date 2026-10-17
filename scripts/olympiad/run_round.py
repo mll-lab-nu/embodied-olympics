@@ -10,8 +10,9 @@ The plan comes from the sport's declarations (plan.py: sports/<sport>/sport.toml
 format and level, the r-th official seed in sport.toml order. Matches:
   * single player (a one-seat format: against the scripted opponent, or a solo score): every level x every player;
   * duels: every pair of players, both seat orders (the first player/receiver is seat A);
-  * team matches (a format of two sides with several seats each, e.g. soccer `team`): every pair, both orders, two
-    seats per model;
+  * team matches (a format of two sides with several seats each, e.g. soccer `team`, basketball 3x3 `team`): every
+    pair, both orders (run_team.sh --first A: each model's team kicks off first once), a side's seats played by one
+    model;
   * multi-car races (a format of more than two sides, e.g. racing `race`): one race per round with one car per player
     of --race-players (default --players), in that seat order; only when there is one player per seat of the task.
 The task of a format is the sport's first [[tasks]] entry of that kind (or of --action-level). Real-time sports run at
@@ -170,13 +171,21 @@ def run(m, log):
         lock.unlink(missing_ok=True)
 
 
+def team_seats(m):
+    """The model of each seat of a team match: --a plays side A's seats, --b side B's (soccer 2 + 2, basketball 3x3
+    3 + 3)."""
+    t = plan.task_by_id(m["task"])
+    sides = t.get("sides") or {s: s[0] for s in t["seats"]}
+    return [m["a"] if sides[s] == "A" else m["b"] for s in t["seats"]]
+
+
 def _run(m, log):
     attempt, waits = 0, 0
     while attempt < 2:
         attempt += 1
-        players = ([m["player"]] if m["kind"] == "single" else [m["a"], m["a"], m["b"], m["b"]] if m["kind"] == "team"
+        players = ([m["player"]] if m["kind"] == "single" else team_seats(m) if m["kind"] == "team"
                    else list(m["players"]) if m["kind"] == "race"
-                   else [m["a"], m["b"]])          # a team match holds two seats per model; a race one per listed player
+                   else [m["a"], m["b"]])          # a team match: a seat per robot (team_seats); a race one per player
         while True:                   # every Claude player of the match needs an account with headroom
             got = DISPATCH.claude_env(players)
             if got is not None:
