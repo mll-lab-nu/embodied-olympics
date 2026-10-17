@@ -13,7 +13,8 @@
              Calibration (10-17): each boost's vertical speed gain over the model's gives the lift scale (cautious 0.90
              before the first), each touchdown's error the landing bias. Run orders: bigair: practice straight + roll,
              scored straight, roll, then the trick that has not scored yet; slopestyle: practice the roll on the last
-             jump, scored straight, then the roll again if it ever landed; precision and standard: the level's trick.
+             jump, scored straight, then the roll again if it ever landed; precision: the same with one jump (10-17: the
+             practice roll shows whether a roll lands on this pad); standard: the level's trick.
              It reads only its INS estimate, the referee's calls and /spec.
   Random     random valid skill (high) or thrust (low) commands.
 No simulator import: this file runs in the player's container as the task's oracle (standard library + numpy)."""
@@ -257,8 +258,18 @@ class Reference:
         return {"type": "land", "sink": sink, "decel": round(frac, 3)}
 
     def trick_for(self, run, practice_runs, results=()):
-        if self.kind == "precision":
-            return "straight"
+        if self.kind == "precision":                      # practise the roll; a scored straight banks the score; the
+            if run <= practice_runs:                      # later scored runs roll if a roll landed on the pad (one retry)
+                return "roll"
+            if run - practice_runs == 1:
+                return "straight"
+            rolls = [jj for r in results for jj in (r.get("jumps") or []) if str(jj.get("trick", "")).startswith("roll")]
+            if any((jj.get("points") or 0) > 0 for jj in rolls):
+                return "roll"
+            # one more try after a miss on a big pad (>= 8 m long): the first roll lands far from the model (no
+            # touchdown data for a roll yet); on a small pad the retry costs more than it brings (10-17 data)
+            big = (self.c["pad"] or {}).get("lx", 0.0) >= 8.0
+            return "roll" if big and run - practice_runs == 2 and len(rolls) < 2 else "straight"
         if self.kind == "slopestyle":                     # the roll on the last jump (when air and the plan allow):
             if run <= practice_runs:                      # practised, then a straight run banks the score, then the
                 return "roll"                             # roll again if it ever landed (or was never tried)
@@ -741,6 +752,12 @@ class LowReference(Reference):
     for the valve and sensor latency in the landing law)."""
 
     LOW_LEAD = 0.14              # s: valves 25 ms + sensor 10 ms + its own 30 ms decision period + the 30 ms reaction delay
+
+    def trick_for(self, run, practice_runs, results=()):
+        """Precision: straight only (its own landing law lands a roll on the pad less often than the platform's)."""
+        if self.kind == "precision":
+            return "straight"
+        return super().trick_for(run, practice_runs, results)
 
     def __init__(self, spec, seat, seed=0, lat_on=True, lead=None, **kw):
         super().__init__(spec, seat, seed, **kw)
