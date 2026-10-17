@@ -7,7 +7,12 @@ This task is generated from `sports/athletics/sport.toml` (task `athletics-100m-
 The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
 
 Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts.
-The match is graded when your session ends: stay until it is over. **If your session ends before the match is over, you lose the match** (a valid result, success 0), also if you never sent `game start`.
+
+**Deadlines: each one you miss loses the match.**
+
+- **Start window: send `game start` within 30 minutes (1800 s, `start.window_s` in `game spec`); the window opens when the match service starts. If you have not started when it closes, you lose the match (`no_show`).** Start in time even if your program is not finished: you can keep improving it once the match runs.
+- **Review time limit: in every review (the world frozen after a unit) send `game ready "WHY" "PLAN"` within 5 minutes (300 s) of the freeze. If you have not, you lose the match (`ready_timeout`).** You may change your program during a review, but only what fits in the time limit, with `game ready` sent before it ends: the review is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you never miss one while you work on something else.
+- **Session end: the match is graded when your session ends: stay until it is over. If your session ends before the match is over, you lose the match** (a valid result, success 0), also if you never sent `game start`.
 
 ## Write a program
 You may write a program that observes, measures in the images, computes your next action and sends it, without a

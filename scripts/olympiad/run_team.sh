@@ -24,7 +24,9 @@ seats=$(task_seats "$(task_dir "$task")")
 case " $seats " in *" B1 "*) [ -n "$b" ] || { echo "--b is required: the task has B seats" >&2; exit 2; }; [ -z "$level" ] || { echo "--level: only for a task against the scripted team" >&2; exit 2; };;
   *) [ -z "$b" ] || { echo "--b: the task has no B seats (team A plays the scripted team)" >&2; exit 2; }; level=${level:-2}; export RCB_LEVEL=$level;; esac
 run_seed DUEL_SEED "$seed" "$(task_dir "$task")" $level     # a number, or hidden:I (v02_run.sh)
-export FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
+# FIRST_PLAYER: what the v0.2 tasks read (docker-compose.yaml RO_FIRST -> core/serve.py -> the soccer plugin's kick-off);
+# FIRST_KICKOFF: the legacy name sports/soccer/soccer.py still reads from the environment (as run_duel.sh exports both)
+export FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).

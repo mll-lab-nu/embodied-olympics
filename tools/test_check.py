@@ -371,6 +371,20 @@ class CapabilitiesPreview(unittest.TestCase):
         self.assertEqual(check.capabilities.warnings(d), [])
 
 
+class Kit(unittest.TestCase):
+    """sportlib.uses_kit: a sport that imports kit/ gets a copy of it in its simulator (assemble_sim)."""
+
+    def test_uses_kit(self):
+        import sportlib
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, src in (("a", "from kit import aero\n"), ("b", "import kit.throwing\n"), ("c", "import kitchen\n"),
+                              ("d", "# from kit import aero\n")):
+                (Path(tmp) / name / "sub").mkdir(parents=True)
+                (Path(tmp) / name / "sub" / "m.py").write_text(src)
+            with mock.patch.object(sportlib, "SPORTS", Path(tmp)):
+                self.assertEqual([s for s in "abcd" if sportlib.uses_kit(s)], ["a", "b"])
+
+
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401

@@ -11,8 +11,13 @@ from typing import Any
 from harbor.agents.installed.codex import Codex
 from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelConnection
 
+try:                                       # the guard against hung model requests (model_guard.py)
+    from .model_guard import GuardedModelRequests
+except ImportError:                        # loaded outside the package
+    from model_guard import GuardedModelRequests
 
-class CodexAzureThink(Codex):
+
+class CodexAzureThink(GuardedModelRequests, Codex):
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="azure")
 
     def __init__(self, *args, **kwargs):
@@ -46,7 +51,7 @@ class CodexAzureThink(Codex):
         config["model_providers"] = {
             "azure": {
                 "name": "Azure (simulator meter)",
-                "base_url": self._think_url(),
+                "base_url": self.guarded(self._think_url()),
                 "env_key": "OPENAI_API_KEY",
                 "wire_api": "responses",
                 "supports_websockets": False,
@@ -57,5 +62,5 @@ class CodexAzureThink(Codex):
     async def run(self, instruction, environment, context) -> None:
         if not re.fullmatch(r"azure/[A-Za-z0-9_.-]+", str(self.model_name or "")):
             raise ValueError("Expected azure/<deployment-name>")
-        self._think_url()
+        await self.start_model_guard(environment, self._think_url())
         await super().run(instruction, environment, context)
