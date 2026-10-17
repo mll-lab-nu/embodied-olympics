@@ -27,6 +27,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
 
 REPO = sportlib.REPO
@@ -144,6 +145,7 @@ def main(argv=None):
             for o in a.opt:
                 args += ["--opt", o]
             cmd = ["docker", "run", "--rm", "--name", name, "--cpus", str(a.cpus), "--network", "none",
+                   *docker_limits.args(a.sport),
                    "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "OMP_NUM_THREADS=1",
                    "-e", "LP_NUM_THREADS=1", "-e", "PYTHONDONTWRITEBYTECODE=1",
                    "-v", f"{data / 'sim'}:/srv:ro", "-v", f"{data / 'code'}:/code:ro", "-v", f"{d}:/out",
