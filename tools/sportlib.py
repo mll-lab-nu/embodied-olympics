@@ -52,6 +52,13 @@ def decl(sport: str) -> dict:
     return tomllib.loads((SPORTS / sport / "sport.toml").read_text())
 
 
+def uses_kit(sport: str) -> bool:
+    """Does the sport import the shared toolbox kit/ (anywhere in its directory)? Then its simulator gets a copy of
+    kit/ (assemble_sim), as it gets core/ and bodies/. Interim until #56 (A4) settles where kit/ lives."""
+    pat = re.compile(r"^\s*(from|import)\s+kit\b", re.M)
+    return any(pat.search(p.read_text()) for p in (SPORTS / sport).rglob("*.py"))
+
+
 def image(sport: str) -> str:
     return decl(sport)["sport"]["image"]
 
@@ -151,6 +158,8 @@ def assemble_sim(sport: str, out: Path, with_tests: bool = False, hidden: bool |
         copy_body(d["body"], out / "bodies")
     if (d.get("self_collision") or {}).get("body"):
         copy_self_collision(d["self_collision"]["body"], out / "bodies")
+    if uses_kit(sport):
+        shutil.copytree(REPO / "kit", out / "kit", ignore=shutil.ignore_patterns("__pycache__", "*.pyc", "tests"))
     if with_tests and (src / "tests").is_dir():
         shutil.copytree(src / "tests", dst / "tests", ignore=IGNORE)
     return out
