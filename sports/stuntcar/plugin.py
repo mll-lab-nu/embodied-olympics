@@ -37,20 +37,25 @@ LOW_SCHEMA = {
                            "att_l, att_r, lat_lf, lat_lr, lat_rf, lat_rr); the valves follow with 20 ms lag + 5 ms dead time"},
         "wheels": {"type": "vector", "len": 4, "min": -S.CAR["T_wheel_max"], "max": S.CAR["T_wheel_max"], "unit": "N m",
                    "doc": "motor torque of the wheels fl, fr, rl, rr (+ = forward)"},
-        "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s", "doc": "game seconds; then every valve closes and the motors stop"}},
+        "duration": {**NUM, "min": 0.01, "max": 1.0, "unit": "s", "doc": "game seconds; then every valve closes and the motors stop"},
+        "steer": {**NUM, "min": -S.STEER_MAX, "max": S.STEER_MAX, "default": 0.0, "unit": "rad",
+                  "doc": "front road-wheel angle (+ = left); holds until the next command"}},
     "noop": {},
 }
+AIR = {"throttle": {**NUM, "min": 0.0, "max": 1.0, "default": 1.0,
+                    "doc": "the most the platform may open the nozzles for this skill (its authority)"},
+       "air_kg": {**NUM, "min": 0.0, "max": 300.0, "default": 0.0,
+                  "doc": "the air this skill may use, kg (0 = no budget); the skill stops when it has used it"}}
 HIGH_SCHEMA = {
     "drive": {"speed": {**NUM, "min": 0.0, "max": 30.0, "unit": "m/s", "doc": "wheel speed on the ground (0 = brake); in the air the wheels follow the car"}},
-    "boost": {"duration": {**NUM, "min": 0.01, "max": 2.0, "unit": "s"},
-              "throttle": {**NUM, "min": 0.0, "max": 1.0, "default": 1.0, "doc": "the lift nozzles' opening"}},
-    "attitude": {"roll_deg": {**NUM, "min": -45.0, "max": 45.0}, "pitch_deg": {**NUM, "min": -40.0, "max": 40.0, "doc": "+ = nose up"}},
+    "boost": {"duration": {**NUM, "min": 0.01, "max": 2.0, "unit": "s"}, **AIR},
+    "attitude": {"roll_deg": {**NUM, "min": -45.0, "max": 45.0}, "pitch_deg": {**NUM, "min": -40.0, "max": 40.0, "doc": "+ = nose up"}, **AIR},
     "roll": {"turns": {**NUM, "min": -3.0, "max": 3.0, "doc": "full turns about the long axis, + = right side down first"},
-             "duration": {**NUM, "min": 0.5, "max": 4.0, "unit": "s"}},
+             "duration": {**NUM, "min": 0.5, "max": 4.0, "unit": "s"}, **AIR},
     "land": {"sink": {**NUM, "min": -1.0, "max": 5.0, "unit": "m/s", "doc": "the sink rate to reach the surface with; < 0 = off"},
-             "decel": {**NUM, "min": 0.1, "max": 1.0, "default": 0.4, "doc": "the share of the spare lift used to brake (lower = earlier, gentler)"}},
-    "line": {"y": {**NUM, "min": -10.0, "max": 10.0, "unit": "m"}, "on": {"type": "boolean", "default": True}},
-    "main": {"duration": {**NUM, "min": 0.01, "max": 2.0, "unit": "s"}, "throttle": {**NUM, "min": 0.0, "max": 1.0, "default": 1.0}},
+             "decel": {**NUM, "min": 0.1, "max": 1.0, "default": 0.4, "doc": "the share of the spare lift used to brake (lower = earlier, gentler)"}, **AIR},
+    "line": {"y": {**NUM, "min": -10.0, "max": 10.0, "unit": "m"}, "on": {"type": "boolean", "default": True}, **AIR},
+    "main": {"duration": {**NUM, "min": 0.01, "max": 2.0, "unit": "s"}, **AIR},
     "cut": {},
 }
 SEATS = ("A",)
@@ -77,9 +82,13 @@ class Stunt(MatchBase):
         if self.seats != SEATS:
             raise ValueError("stuntcar: one seat (A)")
         self.level, self.fmt = level_of(cfg), fmt_of(cfg)
-        self.ev = S.Event(int(cfg.seed), self.level, self.fmt)
+        prm = cfg.params or {}
+        self.ev = S.Event(int(cfg.seed), self.level, self.fmt, practice=prm.get("practice_runs"))
+        self.reveal = bool(prm.get("reveal_errors"))     # an experiment: the hidden nozzle errors in /spec
         self.k, self.dt = 0, S.DT
         self.review = False
+        self.skill_air = {}            # high level: the platform's air per skill in this run (not part of the digest)
+        self.skill_air_runs = []
 
     # ------------------------------------------------------------------ world
     def step(self):
@@ -99,6 +108,8 @@ class Stunt(MatchBase):
             events.append({"kind": "crash", "run": run.number, "with": run.crash["with_"]})
         if run.done:
             res = self.ev.close_run()
+            self.skill_air_runs.append({"run": res["run"], **{k: round(v, 2) for k, v in self.skill_air.items()}})
+            self.skill_air = {}
             events.append({"kind": "run_over", "run": run.number, "points": res["points"], "end": res["end"]})
             self.review = not self.ev.over
         return events
@@ -118,7 +129,7 @@ class Stunt(MatchBase):
             return {"rejected": "the world is frozen"} if (self.review or self.ev.over) else {"ignored": "the run is over"}
         if cmd.get("type") == "noop":
             return {"noop": True}
-        self.ev.run.set_command(cmd["nozzles"], cmd["wheels"], cmd["duration"])
+        self.ev.run.set_command(cmd["nozzles"], cmd["wheels"], cmd["duration"], cmd.get("steer", 0.0))
         return {"applied_step": self.ev.run.k, "run": self.ev.run.number}
 
     # ------------------------------------------------------------------ referee
@@ -158,8 +169,10 @@ class Stunt(MatchBase):
                 "run_time_s": round(run.k * S.DT, 3), "run_over": bool(run.done), "run_end": run.reason or None,
                 "ins": run.ins(),
                 "command": {"nozzles": [round(float(v), 4) for v in cmd["u"]], "wheels": [round(float(v), 2) for v in cmd["wheels"]],
+                            "steer": round(float(cmd.get("steer", 0.0)), 4),
                             "until_s": round(cmd["until"] * S.DT, 3)},
                 "jumps_landed": sum(1 for j in run.jumps if j.mt["touchdown_t"] is not None),
+                "skill_air": {"this_run": {k: round(v, 2) for k, v in self.skill_air.items()}, "runs": self.skill_air_runs},
                 "results": [_public_result(r) for r in ev.results], "total": ev.total(), "level": self.level,
                 "format": self.fmt, "event_over": ev.over}
 
@@ -186,13 +199,14 @@ class Stunt(MatchBase):
     def final_fields(self):
         ev = self.ev
         return {"version": S.VERSION, "format": self.fmt, "level": self.level, "results": ev.results, "total": ev.total(),
+                "skill_air_runs": self.skill_air_runs,
                 "success": ev.success(), "event_over": ev.over, "n_jumps": len(ev.course["jumps"]),
                 "final_hash": ev.run.state_hash()}
 
 
 def _public_result(r):
     return {k: r[k] for k in ("run", "practice", "end", "fail", "points", "trick", "turns", "execution", "air_used_kg",
-                              "air_left_kg", "jumps") if k in r}
+                              "air_left_kg", "air_start_kg", "air_by_nozzle_group_kg", "jumps") if k in r}
 
 
 class ThrustLayer:
@@ -262,9 +276,9 @@ class SkillLayer:
 
     def _low(self, plat, match):
         run = match.ev.run
-        u, w = plat.command(run.ins(), run.k * S.DT)
+        u, w, st = plat.command(run.ins(), run.k * S.DT)
         return {"type": "thrust", "nozzles": [round(float(v), 6) for v in u], "wheels": [round(float(v), 4) for v in w],
-                "duration": S.DT}
+                "duration": S.DT, "steer": round(float(st), 5)}
 
     def lower(self, seat, cmd, prepared, match):
         if not match.running():
@@ -279,7 +293,10 @@ class SkillLayer:
     def tick(self, seat, match):
         if not match.running():
             return None
-        return self._low(self._platform(seat, match), match)
+        plat = self._platform(seat, match)
+        low = self._low(plat, match)
+        match.skill_air = dict(plat.used)
+        return low
 
     def reply(self, seat, cmd, info, match):
         return info
@@ -309,6 +326,9 @@ class StuntSport:
                                                      "(levels 3-4: a full roll)"}[match.fmt],
                                 "success": S.SUCCESS.get(match.fmt)},
                "skills": {k: list(v) for k, v in HIGH_SCHEMA.items()}}
+        if getattr(match, "reveal", False):              # experiment only (never in a task): the errors made public
+            t = match.ev.run.thr
+            out["revealed_errors"] = {"bias": [round(float(b), 5) for b in t.bias], "regulator_scale": round(t.reg_scale, 5)}
         return out
 
     def players(self):

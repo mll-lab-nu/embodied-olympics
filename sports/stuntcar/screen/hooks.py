@@ -27,9 +27,15 @@ REFERENCE = "reference"
 REPLICAS = ["ctrl"]
 BASELINES = ["nop", "drive", "driveland", "maxboost", "random"]
 NECESSITY: list = []
-SENSITIVITY = {"A2": ["a2_e13", "a2_e16"], "A4": ["a4_c20", "a4_c40"], "B2": ["b2_roll", "b2_always"]}
+SENSITIVITY = {"A2": ["a2_e13", "a2_e16"], "A4": ["a4_c20", "a4_c40"], "B2": ["b2_roll", "b2_always"],
+               "ID": ["ref_nocal", "ref_p0"], "NOISE_HIGH": ["hi_noline"], "NOISE_LOW": ["low_nolead", "low_nolat"]}
+# 10-17 controls: practice identification (ref_oracle: the hidden errors published; ref_p4: 4 practice runs) and the low
+# level's reference (low_ref) that the NOISE_LOW impairments compare against
+CONTROLS = ["ref_oracle", "ref_p4", "low_ref"]
+PARAMS = {"ref_oracle": {"reveal_errors": 1}, "ref_p0": {"practice_runs": 0}, "ref_p4": {"practice_runs": 4}}
+ACTION_LEVELS = {"low_ref": "low", "low_nolat": "low", "low_nolead": "low"}
 TRUTH: list = []
-VARIANTS = [REFERENCE] + REPLICAS + BASELINES + [v for vs in SENSITIVITY.values() for v in vs]
+VARIANTS = [REFERENCE] + REPLICAS + BASELINES + [v for vs in SENSITIVITY.values() for v in vs] + CONTROLS
 
 
 class Rounded(bp.Reference):
@@ -69,16 +75,16 @@ class Greedy(bp.Reference):
     def __init__(self, spec, seat, seed=0, always=False):
         super().__init__(spec, seat, seed)
         self.always = always
-        self.ROLL_AIR_MIN = 0.0
+        self.RESERVE = -1e9                  # no air check
 
-    def trick_for(self, run, practice_runs):
-        return "roll" if self.always else super().trick_for(run, practice_runs) if self.kind == "bigair" else "roll"
+    def trick_for(self, run, practice_runs, results=()):
+        return "roll" if self.always else super().trick_for(run, practice_runs, results) if self.kind == "bigair" else "roll"
 
     def _plan_jump(self, ji, air):
         if not self.always:
             return super()._plan_jump(ji, air)
         trick = "roll" if ji == len(self.c["jumps"]) - 1 else "straight"
-        pl = bp.plan(self.c, ji, trick, self.m_dry + air, self.F_lift, pad=self.c["pad"]) or (22.0, 0.25)
+        pl = bp.plan(self.c, ji, trick, self.m_dry + air, self.F_lift * self.scale, pad=self.c["pad"], roll_dur=self.roll_dur()) or (22.0, 0.25)
         return trick, pl[0], pl[1]
 
 
@@ -146,7 +152,26 @@ def make_player(variant, spec, seat, seed, delay=0, opts=None):
         return Greedy(spec, seat, seed)
     if variant == "b2_always":
         return Greedy(spec, seat, seed, always=True)
+    if variant in ("ref_oracle", "ref_p0", "ref_p4"):
+        return bp.Reference(spec, seat, seed)
+    if variant == "ref_nocal":
+        return bp.Reference(spec, seat, seed, calibrate=False)
+    if variant == "hi_noline":
+        return NoLine(spec, seat, seed)
+    if variant == "low_ref":
+        return bp.LowReference(spec, seat, seed)
+    if variant == "low_nolat":
+        return bp.LowReference(spec, seat, seed, lat_on=False)
+    if variant == "low_nolead":
+        return bp.LowReference(spec, seat, seed, lead=0.0)
     raise ValueError(variant)
+
+
+class NoLine(bp.Reference):
+    """The reference without the side nozzles' lateral loop (it switches the platform's line off)."""
+
+    def _start_cmds(self, v, line):
+        return [{"type": "drive", "speed": round(v, 3)}, {"type": "line", "y": 0.0, "on": False}]
 
 
 def prepare(variant, opts):
@@ -155,12 +180,15 @@ def prepare(variant, opts):
     if str(opts.get("calm", "0")) == "1":
         import stunt as S
         S.INS.update(pos_m=0.0, vel_m_s=0.0, att_deg=0.0, rate_deg_s=0.0, tank_bar=0.0)
-        S.GAS.update(bias_sd=0.0, noise_sd=0.0, misalign_deg=0.0)
-        S.C.LEVEL = {k: dict(v, cross=0.0, head=0.0) for k, v in S.C.LEVEL.items()}
+        S.GAS.update(bias_sd=0.0, noise_sd=0.0, misalign_deg=0.0, reg_scale=(1.0, 1.0))
+        S.C.LEVEL = {k: dict(v, cross=0.0, head=0.0, gust=0.0) for k, v in S.C.LEVEL.items()}
 
 
 def summary(result, players):
     f = result.get("sport_fields") or {}
     total = float(f.get("total") or 0.0)
     return {"won": bool(f.get("success")), "point_share": round(min(total / 40.0, 1.0), 4), "total": total,
-            "runs": [(r.get("points"), r.get("trick"), r.get("fail")) for r in f.get("results") or []]}
+            "runs": [(r.get("points"), r.get("trick"), r.get("fail"), r.get("air_used_kg"), r.get("air_start_kg"),
+                      r.get("practice"), [(j.get("trick"), j.get("points")) for j in r.get("jumps") or []])
+                     for r in f.get("results") or []],
+            "skill_air": f.get("skill_air_runs")}

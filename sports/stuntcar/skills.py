@@ -13,6 +13,10 @@ Skills (the high level's acts; they combine, a new request of a kind replaces th
   line      {y}: the side nozzles steer the car to the lateral line y in the air (default 0; off with y = null)
   main      {duration, throttle}: the rear main thruster
   cut       {}: every nozzle off, every skill above except drive cancelled
+Every nozzle skill (boost, attitude, roll, land, line, main) also takes throttle (0-1, default 1: the most the platform
+may open the nozzles for it; the closed loop works within it) and air_kg (default 0 = no budget: the skill stops once it
+has used that much air; the platform attributes the air used each step to the skills by their share of the openings).
+On the ground with a line set, drive steers the front wheels to the line.
 The platform's controllers use only what the seat itself sees (its INS estimate and the public spec).
 """
 from __future__ import annotations
@@ -25,10 +29,11 @@ import course as CO
 import stunt as S
 
 G = S.G
+AIR_SKILLS = ("boost", "attitude", "roll", "land", "line", "main")
 
 
-def nnls_box(A, b, iters=60):
-    """min ||A u - b||^2 for 0 <= u <= 1 by projected coordinate descent (small problems, deterministic)."""
+def nnls_box(A, b, iters=60, ub=1.0):
+    """min ||A u - b||^2 for 0 <= u <= ub by projected coordinate descent (small problems, deterministic)."""
     n = A.shape[1]
     u = np.zeros(n)
     AtA = A.T @ A
@@ -38,7 +43,7 @@ def nnls_box(A, b, iters=60):
             if AtA[j, j] <= 0:
                 continue
             r = Atb[j] - AtA[j] @ u + AtA[j, j] * u[j]
-            u[j] = min(1.0, max(0.0, r / AtA[j, j]))
+            u[j] = min(ub, max(0.0, r / AtA[j, j]))
     return u
 
 
@@ -76,6 +81,7 @@ class Platform:
         self.Alat = np.array([[self.F[k] * dirs[k][1] for k in self.LAT], [self.F[k] * dirs[k][1] * pos[k][0] for k in self.LAT]])
         self.F_lift = float(self.F[self.LIFT].sum())
         self.At_lift = sum(math.pi * (noz[k]["throat_d_m"] / 2) ** 2 for k in self.LIFT)
+        self.At = np.array([math.pi * (n["throat_d_m"] / 2) ** 2 for n in noz])
         gas = spec["gas"]
         self.p_reg, self.supply_area = gas["regulator_bar"] * 1e5, gas["supply_area_m2"]
         self.reset()
@@ -92,14 +98,28 @@ class Platform:
         self.main = None
         self.roll_acc = 0.0
         self.t_prev = None
+        # the athlete's authority (10-17): a throttle cap and an optional air budget per nozzle skill
+        self.cap = {k: 1.0 for k in AIR_SKILLS}
+        self.budget = {k: None for k in AIR_SKILLS}
+        self.used = {k: 0.0 for k in AIR_SKILLS}
+        self.att_on = True
+        self.prev_air = None
+        self.prev_share = None
 
     # ------------------------------------------------------------------ requests
     def request(self, cmd, t):
         k = cmd["type"]
+        if k in AIR_SKILLS:
+            self.cap[k] = float(cmd.get("throttle", 1.0))
+            b = float(cmd.get("air_kg", 0.0) or 0.0)
+            self.budget[k] = b if b > 0 else None
+            self.used[k] = 0.0
+            if k == "attitude":
+                self.att_on = True
         if k == "drive":
             self.speed = float(cmd["speed"])
         elif k == "boost":
-            self.boost = (t + float(cmd["duration"]), float(cmd.get("throttle", 1.0)))
+            self.boost = (t + float(cmd["duration"]), 1.0)
         elif k == "attitude":
             self.att = (math.radians(float(cmd["roll_deg"])), math.radians(float(cmd["pitch_deg"])))
             self.roll_base = self.att[0] + 2 * math.pi * round((self.roll_acc - self.att[0]) / (2 * math.pi))
@@ -114,7 +134,7 @@ class Platform:
         elif k == "line":
             self.line_y = None if cmd.get("y") is None else float(cmd["y"])
         elif k == "main":
-            self.main = (t + float(cmd["duration"]), float(cmd.get("throttle", 1.0)))
+            self.main = (t + float(cmd["duration"]), 1.0)
         elif k == "cut":
             self.boost = self.main = self.roll_prof = None
             self.land_sink = None
@@ -134,7 +154,8 @@ class Platform:
 
     # ------------------------------------------------------------------ the command
     def command(self, ins, t):
-        """ins: the seat's INS estimate (sport observation `ins`); returns (nozzle throttles[10], wheel torques[4])."""
+        """ins: the seat's INS estimate (sport observation `ins`); returns (nozzle throttles[10], wheel torques[4],
+        front steering angle)."""
         dt = DT if self.t_prev is None else max(t - self.t_prev, 0.0)
         self.t_prev = t
         q = np.array(ins["quat"])
@@ -147,6 +168,7 @@ class Platform:
         m = self.m_dry + ins["air_kg"]
         p = ins["tank_bar"] * 1e5
         self.roll_acc += float(om[0]) * dt
+        self._account(ins["air_kg"])
         u = np.zeros(len(self.F))
         # wheels
         w = np.array(ins["wheel_omega"])
@@ -162,9 +184,15 @@ class Platform:
             wheels = np.clip(900.0 * ((vx + dv) / self.r - w), -self.Tw, self.Tw)
         boosting = self.boost is not None and t < self.boost[0]
         if self.main is not None and t < self.main[0]:
-            u[self.MAIN] = self.main[1]
+            u[self.MAIN] = self.cap["main"]
+        steer = 0.0
+        if not air and self.line_y is not None and vx > 3.0:
+            # on the ground the line is held by steering: aim the heading at the line, damp the yaw rate
+            psi_g = math.atan2(R[1, 0], R[0, 0])
+            psi_d = float(np.clip(0.08 * (self.line_y - y) - 0.5 * vy / vx, -0.08, 0.08))
+            steer = float(np.clip(1.2 * (psi_d - psi_g) - 0.1 * float(om[2]), -0.1, 0.1))
         if not air and not boosting:
-            return u, wheels
+            return u, wheels, steer
         # attitude
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
         roll_ref, rr, ra = self.roll_base + self.att[0], 0.0, 0.0
@@ -177,6 +205,8 @@ class Platform:
         wn, ze = self.WN, self.ZETA
         tx = self.Ix * (ra + wn * wn * (roll_ref - self.roll_acc) + 2 * ze * wn * (rr - om[0]))
         tx = float(np.clip(tx, -self.TX_MAX, self.TX_MAX))
+        if not self.att_on:
+            tx = 0.0
         pitch_ref = self.att[1]
         beta = 0.0
         if any(j["hill"] for j in self.course["jumps"]) and vz < 0:
@@ -185,7 +215,7 @@ class Platform:
                 beta = imp[2]
                 if imp[0] < 0.9:
                     pitch_ref = -beta
-        ty = self.Iy * (-wn * wn * (pitch_ref - pitch_up) - 2 * ze * wn * om[1])
+        ty = self.Iy * (-wn * wn * (pitch_ref - pitch_up) - 2 * ze * wn * om[1]) if self.att_on else 0.0
         fz = 0.0
         if boosting:
             fz = self.boost[1] * self.F_lift
@@ -201,6 +231,7 @@ class Platform:
             if v_rel < v_ref + 0.2:
                 fz = max(m * (G + a_d + 8.0 * (v_ref - v_rel)) / tilt, 0.0)
         pure = flipping and fz == 0.0
+        owner = "boost" if boosting else "land" if fz > 0 else "roll" if flipping else "attitude"
         sc = self.supply_scale(p)
         if sc > 0:
             W = np.diag([1 / 2e3 if pure else 1 / 2e4, 1 / 2e3, 1 / 2e3])
@@ -208,7 +239,7 @@ class Platform:
             n = A.shape[1]
             Aw = np.vstack([W @ A, 0.005 * np.eye(n)])
             bw = np.concatenate([W @ np.array([fz, tx, ty]), np.zeros(n)])
-            u[self.VERT] = nnls_box(Aw, bw)
+            u[self.VERT] = nnls_box(Aw, bw, ub=self.cap[owner])
             # lateral line (only near upright)
             if self.line_y is not None and R[2, 2] > 0.5:
                 ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy
@@ -218,9 +249,49 @@ class Platform:
                 Al = self.Alat * sc
                 nl = Al.shape[1]
                 Wl = np.diag([1 / 2e3, 1 / 2e3])
-                ul = nnls_box(np.vstack([Wl @ Al, 0.01 * np.eye(nl)]), np.concatenate([Wl @ np.array([Fy_b, tz]), np.zeros(nl)]))
-                u[self.LAT] = ul * (0.3 if fz > 0 else 1.0)
-        return u, wheels
+                ul = nnls_box(np.vstack([Wl @ Al, 0.01 * np.eye(nl)]), np.concatenate([Wl @ np.array([Fy_b, tz]), np.zeros(nl)]),
+                              ub=self.cap["line"])
+                u[self.LAT] = ul
+        self._remember(u, owner)
+        return u, wheels, steer
+
+    # ------------------------------------------------------------------ air per skill
+    def _remember(self, u, owner):
+        """The command's flow shares (opening x throat area) by skill, for the next step's air accounting."""
+        a = np.asarray(u) * self.At
+        tot = float(a.sum())
+        if tot <= 0:
+            self.prev_share = None
+            return
+        sh = {owner: float(a[self.VERT].sum()) / tot, "line": float(a[self.LAT].sum()) / tot,
+              "main": float(a[self.MAIN].sum()) / tot}
+        self.prev_share = sh
+
+    def _account(self, air_kg):
+        """Attribute the air used since the last step to the skills that opened the nozzles; a skill that has used its
+        budget stops (boost, roll, land, line, main end; attitude stops holding)."""
+        if self.prev_air is not None and self.prev_share is not None:
+            dm = max(self.prev_air - air_kg, 0.0)
+            for k, f in self.prev_share.items():
+                if k in self.used:
+                    self.used[k] += dm * f
+        self.prev_air = air_kg
+        for k, b in self.budget.items():
+            if b is not None and self.used[k] >= b:
+                self.budget[k] = None
+                if k == "boost":
+                    self.boost = None
+                elif k == "roll":
+                    self.roll_prof = None
+                    self.roll_base = self.roll_acc - self.att[0]
+                elif k == "land":
+                    self.land_sink = None
+                elif k == "line":
+                    self.line_y = None
+                elif k == "main":
+                    self.main = None
+                elif k == "attitude":
+                    self.att_on = False
 
     def predict_impact(self, x, z, vx, vz, dt=0.02, t_max=3.0):
         t = 0.0

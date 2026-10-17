@@ -44,8 +44,14 @@ TANKS = ((-0.55, 0.32, 0.05), (-0.55, -0.32, 0.05))      # two 300 L tanks behin
 R_AIR, GAMMA, P_AMB, T0 = 287.05, 1.4, 1.013e5, 293.0
 V_TANK, P_REG, P_CUT, ETA_N = 0.600, 100e5, 3e5, 0.95
 N_POLY, MU_JT = 1.2, 0.12e-5
-GAS = dict(supply_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.03, noise_sd=0.03,
-           misalign_deg=1.5)
+# 10-17: hidden errors strengthened (still within real hardware spreads, est.): per nozzle thrust bias 6 % (1 sigma:
+# uncalibrated cold-gas nozzles and valves), direction error <= 2.5 deg (mounting), thrust noise 5 % per 10 ms (valve
+# flutter, turbulent flow), and a per-car regulator set point 88-108 bar (a dome regulator's tolerance and droop, est.)
+GAS = dict(supply_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.06, noise_sd=0.05,
+           misalign_deg=2.5, reg_scale=(0.88, 1.08))
+# wind gusts (10-17): an Ornstein-Uhlenbeck gust on the mean wind of a run, per axis, time constant 1.5 s; its 1-sigma
+# by level (course.LEVEL gust) (est.: a hall with its doors and air handling, 1-3 m/s gusts)
+GUST_TAU = 1.5
 GAM_FN = math.sqrt(GAMMA) * (2 / (GAMMA + 1)) ** ((GAMMA + 1) / (2 * (GAMMA - 1)))
 
 
@@ -131,6 +137,8 @@ class Thrusters:
         self.u = np.zeros(NN)
         self.queue = []
         self.bias = 1.0 + rng_err.normal(0, GAS["bias_sd"], NN)
+        self.reg_scale = float(rng_err.uniform(*GAS["reg_scale"]))   # this car's regulator set point (hidden)
+        self.p_reg = P_REG * self.reg_scale
         self.rot = []
         for _ in range(NN):
             ax = rng_err.normal(size=3)
@@ -155,7 +163,7 @@ class Thrusters:
         if pt < P_CUT:
             self.F = np.zeros(NN)
             return self.F, 0.0
-        pc = min(pt, P_REG)
+        pc = min(pt, self.p_reg)
         T = max(Tt - MU_JT * max(pt - pc, 0.0), 120.0)
         cstar = math.sqrt(R_AIR * T) / GAM_FN
         demand = float((self.u * NOZ_AT).sum()) * pc / cstar
@@ -331,7 +339,8 @@ def scene_xml(c, physics=True):
     act = ""
     if physics:
         act = "<actuator>" + "".join(f'<motor name="drive_{w}" joint="spin_{w}" ctrlrange="-{CAR["T_wheel_max"]} {CAR["T_wheel_max"]}"/>'
-                                     for w in WHEELS) + "</actuator>"
+                                     for w in WHEELS) + "".join(f'<position name="steer_{w}" joint="steer_{w}" kp="3000" '
+                                                                f'ctrlrange="-{STEER_MAX} {STEER_MAX}"/>' for w in ("fl", "fr")) + "</actuator>"
     floor_x = max(200.0, c["arena"]["x1"] + 10)
     return f"""<mujoco model="stuntcar">
   <compiler angle="radian" autolimits="true"/>
@@ -368,6 +377,7 @@ def scene_xml(c, physics=True):
 
 
 WHEELS = ("fl", "fr", "rl", "rr")
+STEER_MAX = 0.35                   # rad front road-wheel angle (est., a sports car's ~20 deg lock)
 
 
 def wheel_layout():
@@ -384,15 +394,28 @@ def car_xml():
     sag = (m_spr + 250.0) / 4 * G / c["k_susp"]
     g = [f'<geom name="hull" type="box" pos="0 0 -0.03" size="{c["L"]/2 - 0.05:.3f} {c["W"]/2 - 0.04:.3f} 0.23" class="hull"/>',
          '<geom name="hull_cabin" type="box" pos="-0.25 0 0.33" size="0.95 0.70 0.14" class="hull"/>'] + _car_visual()
-    wheels = "".join(f"""
+    wheels = ""
+    for nm, (x, y) in wheel_layout().items():
+        inner = f"""<joint name="spin_{nm}" type="hinge" axis="0 1 0" damping="0.5"/>
+          <inertial pos="0 0 0" mass="{c['m_unsprung'] - (2.0 if nm[0] == 'f' else 0.0)}" diaginertia="1.0 1.6 1.0"/>
+          <geom name="tyre_{nm}" type="sphere" size="{r}" class="tyre"/>
+          {''.join(_wheel_visual(r, w))}"""
+        if nm[0] == "f":        # front: a steering knuckle (hinge about z) between the suspension and the spinning wheel
+            inner = f"""<body name="knuckle_{nm}">
+          <joint name="steer_{nm}" type="hinge" axis="0 0 1" range="-{STEER_MAX} {STEER_MAX}" limited="true" damping="40"/>
+          <inertial pos="0 0 0" mass="1.0" diaginertia="0.05 0.05 0.05"/>
+          <body name="whs_{nm}">
+          {inner}
+          </body>
+        </body>"""
+        hub = '<inertial pos="0 0 0" mass="1.0" diaginertia="0.05 0.05 0.05"/>' if nm[0] == "f" else ""
+        wheels += f"""
       <body name="wh_{nm}" pos="{x:.4f} {y:.4f} {zw:.4f}">
         <joint name="susp_{nm}" type="slide" axis="0 0 1" range="{-c['travel_droop']} {c['travel_bump']}" limited="true"
                stiffness="{c['k_susp']}" springref="{-sag:.4f}" damping="{c['c_susp']}" solreflimit="0.004 1.0"/>
-        <joint name="spin_{nm}" type="hinge" axis="0 1 0" damping="0.5"/>
-        <inertial pos="0 0 0" mass="{c['m_unsprung']}" diaginertia="1.0 1.6 1.0"/>
-        <geom name="tyre_{nm}" type="sphere" size="{r}" class="tyre"/>
-        {''.join(_wheel_visual(r, w))}
-      </body>""" for nm, (x, y) in wheel_layout().items())
+        {hub}
+        {inner}
+      </body>"""
     return f"""<body name="car" pos="0 0 {c['h_cg']}">
       <freejoint name="car_free"/>
       <inertial pos="0 0 0" mass="{m_spr + 250.0:.1f}" diaginertia="{c['I_dry'][0]} {c['I_dry'][1]} {c['I_dry'][2]}"/>
@@ -439,7 +462,7 @@ def conditions(rng, level):
     """A run's conditions (not published): the air fill and its temperature, head and cross wind, friction, the
     start offset and heading error. Ranges per level (course.LEVEL)."""
     p = C.LEVEL[level]
-    return dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))),
+    return dict(wind=(float(rng.uniform(-p["head"], p["head"])), float(rng.uniform(-p["cross"], p["cross"]))), gust=float(p["gust"]),
                 mu=float(rng.uniform(0.7, 1.0)), m_air=float(rng.uniform(*p["air"])), T_fill=float(rng.uniform(273.0, 303.0)),
                 y0=float(rng.uniform(-0.5, 0.5)), yaw0=math.radians(float(rng.uniform(-0.5, 0.5))))
 
@@ -479,7 +502,10 @@ class Run:
         self.tank = Tank(cond["m_air"], cond["T_fill"])
         self.thr = Thrusters(self.tank, rng_err)
         self.rng_noise, self.rng_ins = rng_noise, rng_ins
-        self.wind = np.array([cond["wind"][0], cond["wind"][1], 0.0])
+        self.wind_mean = np.array([cond["wind"][0], cond["wind"][1], 0.0])
+        self.gust_sd = float(cond.get("gust", 0.0))
+        self.gust = np.zeros(3)
+        self.wind = self.wind_mean.copy()
         for gid in range(m.ngeom):
             if (m.geom_conaffinity[gid] and m.geom_contype[gid] == 0) or m.geom(gid).name.startswith("tyre_"):
                 m.geom_friction[gid, 0] *= cond["mu"]
@@ -488,6 +514,7 @@ class Run:
         rows = tuple(v["name"] for j in course["jumps"] for v in j["row"])
         self.obst_gid = {g for g in range(m.ngeom) if m.geom_bodyid[g] == 0 and m.geom(g).name.startswith(rows)} if rows else set()
         self.dadr_spin = [m.jnt_dofadr[m.joint(f"spin_{w}").id] for w in WHEELS]
+        self.qadr_steer = m.jnt_qposadr[m.joint("steer_fl").id]
         self.acc_adr = m.sensor_adr[m.sensor("acc").id]
         self.c_dry = -250.0 * np.mean(TANKS, axis=0) / self.m_spr_dry
         self.com = np.zeros(3)
@@ -499,11 +526,12 @@ class Run:
             mujoco.mj_step(m, d)
         d.time = 0.0
         self.k = 0
-        self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "until": 0}
+        self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "steer": 0.0, "until": 0}
         self.done, self.reason = False, ""
         self.jumps: list[Jump] = []
         self.crash = None
         self.air_used = 0.0
+        self.air_by_group = {g: 0.0 for g in GROUPS}
         self.max_abs_y = 0.0
         self._acc_hist = []
         self._still = 0.0
@@ -530,12 +558,22 @@ class Run:
     def step(self):
         m, d = self.m, self.d
         if self.k >= self.cmd["until"]:
-            self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "until": self.k}
+            self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "steer": self.cmd.get("steer", 0.0), "until": self.k}
         u, wheels = self.cmd["u"], self.cmd["wheels"]
         self.thr.new_noise(self.rng_noise)
+        if self.gust_sd > 0:                         # Ornstein-Uhlenbeck gust, exact discretisation per control step
+            a = math.exp(-DT / GUST_TAU)
+            self.gust[:2] = a * self.gust[:2] + self.gust_sd * math.sqrt(1 - a * a) * self.rng_noise.normal(0, 1, 2)
+            self.wind = self.wind_mean + self.gust
         for _ in range(SUB):
             F, dm = self.thr.step(u, m.opt.timestep)
             self.air_used += dm
+            if dm > 0:
+                a = self.thr.u * NOZ_AT
+                tot = float(a.sum())
+                if tot > 0:
+                    for g, ids in GROUPS.items():
+                        self.air_by_group[g] += dm * float(a[ids].sum()) / tot
             self._mass_props()
             R = quat_mat(d.qpos[3:7])
             fb = self.thr.dir_true * F[:, None]
@@ -544,6 +582,7 @@ class Run:
             d.xfrc_applied[self.bid, 0:3] = R @ fb.sum(0) + drag
             d.xfrc_applied[self.bid, 3:6] = R @ np.cross(NOZ_POS - self.com, fb).sum(0)
             d.ctrl[0:4] = wheels
+            d.ctrl[4:6] = self.cmd.get("steer", 0.0)
             mujoco.mj_step(m, d)
             self._measure_sub()
         self.k += 1
@@ -712,6 +751,7 @@ class Run:
     def judge(self):
         jumps = [self.judge_jump(j) for j in self.jumps if j.mt["touchdown_t"] is not None or j is self.jumps[-1]]
         res = dict(run=self.number, end=self.reason, crash=(self.crash or {}).get("with_"), air_used_kg=round(self.air_used, 2),
+                   air_by_nozzle_group_kg={g: round(v, 2) for g, v in self.air_by_group.items()}, air_start_kg=round(self.tank.m0, 2),
                    air_left_kg=round(self.tank.m, 2), jumps=jumps, n_jumps=len(self.c["jumps"]))
         fail = None
         if res["crash"]:
@@ -754,6 +794,7 @@ class Run:
                     quat=[round(float(v), 7) for v in q2],
                     omega=[round(float(v), 5) for v in d.qvel[3:6] + r.normal(0, math.radians(INS["rate_deg_s"]), 3)],
                     wheel_omega=[round(float(d.qvel[a]), 4) for a in self.dadr_spin], tyre_contact=list(tyre),
+                    steer=round(float(d.qpos[self.qadr_steer]), 4),
                     tank_bar=round(float(self.tank.p / 1e5 + r.normal(0, INS["tank_bar"])), 3), air_kg=round(float(self.tank.m), 3),
                     manifold_bar=round(float(self.thr.pm / 1e5), 3), t=round(self.k * DT, 3))
 
@@ -761,15 +802,18 @@ class Run:
         """The estimate the car's computer has now: INS latency_steps control steps old."""
         return self.ins_hist[max(0, len(self.ins_hist) - 1 - INS["latency_steps"])]
 
-    def set_command(self, u, wheels, duration_s):
+    def set_command(self, u, wheels, duration_s, steer=0.0):
+        """The command in force: valve openings, wheel torques until the duration ends (then closed / 0); the steering
+        angle holds until the next command."""
         self.cmd = {"u": np.clip(np.asarray(u, float), 0, 1), "wheels": np.clip(np.asarray(wheels, float), -CAR["T_wheel_max"],
-                    CAR["T_wheel_max"]), "until": self.k + max(1, int(round(duration_s / DT)))}
+                    CAR["T_wheel_max"]), "steer": float(np.clip(steer, -STEER_MAX, STEER_MAX)),
+                    "until": self.k + max(1, int(round(duration_s / DT)))}
 
     def render_pose(self):
         d, m = self.d, self.m
         pos, quat = [d.xpos[self.bid].copy()], [d.xquat[self.bid].copy()]
         for w in WHEELS:
-            b = m.body(f"wh_{w}").id
+            b = m.body(f"whs_{w}" if w[0] == "f" else f"wh_{w}").id
             pos.append(d.xpos[b].copy())
             quat.append(d.xquat[b].copy())
         return np.array(pos), np.array(quat)
@@ -796,10 +840,12 @@ class Event:
     """The match: practice runs (not scored) then scored runs. The course and the nozzles' hidden thrust bias and
     direction errors are fixed by the seed; every run draws its own conditions."""
 
-    def __init__(self, seed, level, fmt, sport="stuntcar"):
+    def __init__(self, seed, level, fmt, sport="stuntcar", practice=None):
         self.seed, self.level, self.fmt, self.sport = int(seed), int(level), fmt, sport
         self.course = C.generate(seed, level, fmt)
-        self.f = FORMATS[fmt]
+        self.f = dict(FORMATS[fmt])
+        if practice is not None:                     # an experiment's number of practice runs (cfg.params practice_runs)
+            self.f["practice"] = int(practice)
         self.n_runs = self.f["practice"] + self.f["scored"]
         self.results = []
         self.run = None
@@ -858,16 +904,19 @@ def public_spec(course):
     conditions."""
     return dict(
         version=VERSION, level=course["level"], format=course["format"], course=course,
-        car=dict(CAR, tanks_body_frame=TANKS),
+        car=dict(CAR, tanks_body_frame=TANKS, steer_max_rad=STEER_MAX),
         nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5))
                  for n in NOZZLES],
         groups=GROUPS,
         gas=dict(tank_L=V_TANK * 1e3, regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"],
                  valve_lag_s=GAS["valve_tau"], valve_dead_s=GAS["valve_dead"], polytropic_n=N_POLY, jt_K_per_bar=MU_JT * 1e5,
                  nozzle_area_ratio=round(EPS, 4), cf_at_regulator=round(CF_REG, 4),
-                 hidden_per_seed="each nozzle's thrust bias (normal, 3 % 1 sigma) and direction error (uniform in a 1.5 deg "
-                                 "cone) are fixed for the event and not published; thrust noise 3 % per 10 ms"),
+                 hidden_per_seed="each nozzle's thrust bias (normal, 6 % 1 sigma), its direction error (uniform in a 2.5 deg cone) "
+                                 "and the car's regulator set point (uniform 88-108 bar: every nozzle's thrust scales with it) "
+                                 "are fixed for the event and not published; thrust noise 5 % per 10 ms",
+                 gust_time_constant_s=GUST_TAU),
         conditions=dict(level=C.LEVEL[course["level"]], note="air fill, head/cross wind, friction, start offset and "
-                        "heading error are drawn per run from these ranges and not published"),
+                        "heading error are drawn per run from these ranges and not published; gusts (1-sigma `gust` m/s per "
+                        "axis, time constant 1.5 s) blow on top of the run's mean wind"),
         ins=INS, scoring=SCORE, success=SUCCESS, formats=FORMATS,
         timing=dict(control_dt_s=DT, physics_dt_s=DT / SUB, run_limit_s=RUN_LIMIT_S[course["format"]]))

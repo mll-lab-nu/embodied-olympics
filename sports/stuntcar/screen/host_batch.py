@@ -38,12 +38,16 @@ def one(args):
     import plugin as P
     from core.sport import MatchConfig
     t0 = time.time()
-    cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="high", level=level)
+    alevel = getattr(hooks, "ACTION_LEVELS", {}).get(variant, "high")
+    params = dict(getattr(hooks, "PARAMS", {}).get(variant, {}))
+    cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level=alevel, level=level,
+                      params=params)
     m = P.SPORT.build(cfg)
-    layer = P.SPORT.action_layer("high")
+    layer = P.SPORT.action_layer(alevel)
     spec = P.SPORT.spec(cfg, "A", m)
+    spec["action_level"] = alevel
     player = hooks.make_player(variant, spec, "A", seed, 3, opts)
-    D, every = 3, 5
+    D, every = 3, (3 if alevel == "low" else 5)       # tools/screen/play.py: a seat with nothing in flight observes every D steps
     pending = []
     while not m.ev.over:
         if m.review:
@@ -51,22 +55,21 @@ def one(args):
             pending = []
             continue
         k = m.k
-        if k % every == 0:
+        tick = layer.tick("A", m) if hasattr(layer, "tick") else None
+        if tick is not None:
+            m.apply("A", tick)
+        due = [c for (kk, c) in pending if kk <= k]
+        pending = [(kk, c) for (kk, c) in pending if kk > k]
+        for c in due:                                       # an act takes effect D steps after the state it answered
+            low, _ = layer.lower("A", c, None, m)
+            if low.get("type") != "noop":
+                m.apply("A", low)
+        if k % every == 0 and not pending:                  # one act in flight; observe again once it took effect
             st = m.observe("A")
             st["world"] = "running"
             a = player.act({"state": st, "observation": {}})
             if a is not None:
-                cmd = layer.parse("A", a, m, {})
-                pending = [(k + D, cmd)]                    # one act in flight: a new act replaces one not yet in effect
-        tick = layer.tick("A", m)
-        if tick is not None:
-            m.apply("A", tick)
-        due = [c for (kk, c) in pending if kk <= m.k]
-        pending = [(kk, c) for (kk, c) in pending if kk > m.k]
-        for c in due:
-            low, _ = layer.lower("A", c, None, m)
-            if low.get("type") != "noop":
-                m.apply("A", low)
+                pending = [(k + D, layer.parse("A", a, m, {}))]
         m.step()
     f = m.final_fields()
     res = {"sport_fields": f}

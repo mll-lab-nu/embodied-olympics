@@ -26,13 +26,13 @@ PAINTS = [(0.20, 0.32, 0.55, 1), (0.55, 0.55, 0.58, 1), (0.75, 0.40, 0.18, 1), (
           (0.45, 0.10, 0.12, 1), (0.18, 0.40, 0.25, 1)]
 LEVEL = {
     1: dict(n=(2, 3), pool=["sedan", "hatch", "suv"], semi=False, gap=(0.8, 1.2), hill=False, theta=(15.0, 18.0),
-            air=(230.0, 250.0), cross=1.0, head=3.0, pad=(14.0, 8.0), pad_y=1.0, pad_row=0),
+            air=(230.0, 250.0), cross=1.5, head=3.0, gust=0.6, pad=(14.0, 8.0), pad_y=1.0, pad_row=0),
     2: dict(n=(4, 5), pool=["sedan", "hatch", "suv", "van", "pickup"], semi=True, gap=(0.8, 1.5), hill=False, theta=(15.0, 19.0),
-            air=(210.0, 250.0), cross=2.0, head=4.0, pad=(8.0, 5.0), pad_y=2.0, pad_row=2),
+            air=(210.0, 250.0), cross=3.0, head=4.0, gust=1.0, pad=(8.0, 5.0), pad_y=2.0, pad_row=2),
     3: dict(n=(5, 5), pool=["sedan", "suv", "van", "pickup"], semi=True, gap=(1.0, 1.5), hill=True, theta=(15.0, 20.0),
-            air=(200.0, 250.0), cross=3.0, head=5.0, pad=(6.5, 4.5), pad_y=2.5, pad_row=3),
+            air=(175.0, 215.0), cross=4.0, head=5.0, gust=1.5, pad=(6.5, 4.5), pad_y=2.5, pad_row=3),
     4: dict(n=(5, 6), pool=["suv", "van", "pickup"], semi=True, gap=(1.2, 2.0), hill=True, theta=(16.0, 20.0),
-            air=(180.0, 220.0), cross=4.0, head=5.0, pad=(5.0, 4.0), pad_y=3.0, pad_row=3),
+            air=(150.0, 190.0), cross=5.0, head=5.0, gust=2.0, pad=(5.0, 4.0), pad_y=3.0, pad_row=3),
 }
 RUNUP = 110.0
 CORRIDOR = 4.0                       # landing corridor half width (m)
