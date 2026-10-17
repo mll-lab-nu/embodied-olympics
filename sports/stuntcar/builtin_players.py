@@ -1,15 +1,20 @@
 """stuntcar's built-in players (same action interface as a model's program; core/client.py plays them over HTTP).
 
   Reference  the reference program (high level, Agent as Athlete). Before each jump it plans the run-up speed and the
-             boost length with a point-mass model of the take-off (the kicker from /spec, the lift's published thrust
-             at 80 % effectiveness, fitted once to the platform's flights): the lowest-air plan that clears the row with
-             0.5 m to spare (0.5 m more for a roll) and lands where it should (flat deck: beyond its start; landing
-             hill: crossing its steep part; precision: at the pad's centre; slopestyle: each jump in turn). In the run
-             it drives, starts the boost when its own INS says the car left the lip, rolls if the trick asks for it,
-             engages the platform's landing law and brakes after the last landing (slopestyle: drives on to the next
-             kicker); the side nozzles hold the centre line (precision: the pad's line). bigair: practice straight +
-             roll, scored straight, roll, straight; precision and standard: the level's trick; slopestyle: a roll on
-             the second jump when it lands on a hill. It reads only its INS estimate, the referee's calls and /spec.
+             boost length with a point-mass model of the take-off (the kicker from /spec; the lift at 80 % of its
+             published thrust times the scale it has measured; the tank's supply limit, polytropic from the pressure it
+             reads; the platform's landing law; a roll after the boost, with the rolled car's outline): the lowest-air
+             plan that clears the row with 0.5 m to spare (0.25 m if none does) and lands where it should (flat deck:
+             beyond its start; landing hill: on its steep part, past the knoll's wall; precision: the pad's centre;
+             slopestyle: each jump in turn), the touchdown corrected by what its earlier runs showed. In the run it
+             drives, starts the boost when its own INS says the car left the lip, rolls if the trick asks for it (with
+             a throttle cap and an air budget from the air its rolls used so far), engages the landing law and brakes
+             after the last landing (slopestyle: drives on to the next kicker); the side nozzles hold the line.
+             Calibration (10-17): each boost's vertical speed gain over the model's gives the lift scale (cautious 0.90
+             before the first), each touchdown's error the landing bias. Run orders: bigair: practice straight + roll,
+             scored straight, roll, then the trick that has not scored yet; slopestyle: practice the roll on the last
+             jump, scored straight, then the roll again if it ever landed; precision and standard: the level's trick.
+             It reads only its INS estimate, the referee's calls and /spec.
   Random     random valid skill (high) or thrust (low) commands.
 No simulator import: this file runs in the player's container as the task's oracle (standard library + numpy)."""
 from __future__ import annotations

@@ -174,12 +174,14 @@ live_player_timeout_s = 9000
 [broadcast]
 camera = { name = "broadcast", pos = [20.0, -40.0, 14.0], lookat = [30.0, 0.0, 3.0], fovy_deg = 55, width = 640, height = 360 }
 
-[capabilities]                        # step 4 (screening/stuntcar_walkthrough_zh.md 4.3): only what tested sensitive
+[capabilities]                        # step 4 round 3 (screening/stuntcar_walkthrough_zh.md 4.3): only what tested sensitive
 a1 = 0                                # not tested (the car's pose comes from its estimate, the course from /spec)
-a2 = 2                                # take-off dynamics with thrust, a tank that empties: sensitive in every format
-a3 = 2                                # execution: thrust timing, attitude, landing (high: the platform; low: the agent)
-a4 = 2                                # real time: late decisions cost points (bigair, slopestyle)
+a2 = 2                                # take-off dynamics with thrust and an emptying tank (bigair, precision); the hidden
+                                      # nozzle/regulator errors identified from the run's own boosts (ref_nocal, bigair)
+a3 = 2                                # execution under wind, gusts, noise and latency: high level the line skill
+                                      # (hi_noline), low level the latency lead and the side-nozzle loop (low_nolead/nolat)
+a4 = 2                                # real time: late decisions cost points in every format
 b1 = 0
-b2 = 1                                # strategy: trick and risk choice, air budget (bigair, precision)
+b2 = 2                                # strategy: trick and risk choice, air per skill (every format; slopestyle L2-L4)
 b3 = 0
 physics = ["ballistics", "wind", "drag", "inertia_latency", "contact"]

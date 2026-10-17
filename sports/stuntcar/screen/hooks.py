@@ -13,6 +13,13 @@ capability sensitivity (each changes one capability of the reference)
   a2_e13, a2_e16  A2 dynamics: the planner believes the lift is 1.3x / 1.6x as effective as it is
   a4_c20, a4_c40  A4 time: a decision every 0.2 / 0.4 game seconds instead of every 0.03 (late boost, late landing)
   b2_roll, b2_always  B2 strategy: a roll whenever the planner finds any plan ignoring the air check / always a roll
+  ref_nocal, ref_p0   ID: no calibration from its own boosts and touchdowns (the published lift) / no practice runs
+  hi_noline           NOISE_HIGH: the high level without the line skill (no lateral loop against wind and gusts)
+  low_nolead, low_nolat  NOISE_LOW (vs low_ref, the low-level reference): no lead for the valve and sensor latency in
+                      the landing law / no side-nozzle loop
+controls
+  ref_oracle, ref_p4  the hidden errors published in /spec (reveal_errors) / 4 practice runs
+  low_ref             the low-level reference (builtin_players.LowReference: its own copy of the platform controller)
 world options (--opt): calm=1 (no wind, no sensor or thrust noise, no nozzle errors), reveal=1 (the per-seed nozzle
 errors in the observation's spec), runs=N (more practice runs)
 """
@@ -185,7 +192,7 @@ def prepare(variant, opts):
 
 
 def summary(result, players):
-    f = result.get("sport_fields") or {}
+    f = result.get("sport_fields") or result.get("final_fields") or {}      # host_batch / tools/screen/play.py
     total = float(f.get("total") or 0.0)
     return {"won": bool(f.get("success")), "point_share": round(min(total / 40.0, 1.0), 4), "total": total,
             "runs": [(r.get("points"), r.get("trick"), r.get("fail"), r.get("air_used_kg"), r.get("air_start_kg"),
