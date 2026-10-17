@@ -142,7 +142,7 @@ def probe_egl(image):
     name = f"eai-broadcast-probe-{os.getuid()}-{os.getpid()}-{threading.get_ident()}"
     try:
         result = subprocess.run(
-            ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", "1", "--memory", "1g",
+            ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", "1", "--memory", "1g", "--pids-limit", "64",
              *egl_args(), "-v", f"{HERE / 'broadcast'}:/bc:ro", image, "python3", "/bc/egl_probe.py"],
             capture_output=True, timeout=25)
         if result.returncode == 0:
