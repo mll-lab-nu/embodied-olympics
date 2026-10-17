@@ -5,12 +5,14 @@ landing hill (level 3). Design and every parameter's source or estimate: review-
 
   Car      one sprung chassis (free body; its centre of mass and inertia follow the air used: two tanks behind the
            seats) on four suspended, driven wheels (sphere contacts, motor torque <= 2500 N m each)
-  Gas      600 L / 200-250 kg of air (~430 bar), a regulator at 100 bar, two rocket-grade supply valves (9.1 cm^2
-           each, choked at tank pressure: ~184 kg/s full, ~86 kg/s at 200 bar), proportional nozzle valves (20 ms lag +
-           5 ms dead time), Joule-Thomson cooling across the regulator, isentropic nozzles (exit area for 100 -> 1 bar)
-  Nozzles  10: rear main 1 (20 kN), underbody lift 3 (14, 14, 28 kN), vertical attitude 2 on the sills (14 kN each,
-           thrust down), lateral 4 on the fenders (3 kN each, horizontal, outward exhaust); every nozzle has a hidden
-           per-seed thrust bias (3 %) and direction error (<= 1.5 deg) and 3 % thrust noise
+  Gas      the official two COPVs: 200 L (thrust system: the four rear bells) and 400 L (flight system: the four corner
+           and two yaw nozzles), 600 L, rated 690 bar (10,000 psi), ~250 kg of air (~430 bar, real-gas Z); two separate
+           circuits, each with a regulator at 100 bar and two rocket-grade supply valves (9.1 cm^2 each, choked at tank
+           pressure), proportional nozzle valves (20 ms lag + 5 ms dead time), Joule-Thomson cooling across the
+           regulator, isentropic nozzles (exit area for 100 -> 1 bar)
+  Nozzles  10 (official layout, 10-17): rear main bells 4 (21 kN each, "over 80 kN"), downward at the four wheel corners
+           4 (16 kN each, est.), front-corner yaw 2 (4 kN each, est., horizontal, outward exhaust); every nozzle has a
+           hidden per-seed thrust bias (6 %) and direction error (<= 2.5 deg) and 5 % thrust noise
   Course   110 m run-up, a 17 deg circular kicker (R 40 m), parked vehicles crosswise (level 1: 3 cars; 2, 3: 5
            vehicles with a 4.0 m semi-trailer), a flat landing deck (1, 2) or a landing hill (3), an 8 m wide landing
            corridor
@@ -38,21 +40,38 @@ CAR = dict(
     m_dry=2100.0, m_unsprung=50.0, I_dry=(700.0, 3100.0, 3500.0), L=4.40, W=1.98, H=1.10, wheelbase=2.75,
     track=1.70, h_cg=0.48, r_wheel=0.352, w_wheel=0.27, k_susp=80e3, c_susp=5.0e3, travel_bump=0.15,
     travel_droop=0.10, mu_tyre=1.0, T_wheel_max=2500.0, CdA=0.60)
-TANKS = ((-0.55, 0.32, 0.05), (-0.55, -0.32, 0.05))      # two 300 L tanks behind the seats (body frame, est.)
+TANKS = {"thrust": (-1.45, 0.0, 0.0), "flight": (-0.55, 0.0, 0.05)}   # COPV centres (body frame, est.): 200 L ahead of the
+                                                                    # rear axle, 400 L behind the seats
 
-# ------------------------------------------------------------------------------------------------ gas (est.)
+# ------------------------------------------------------------------------------------------------ gas
+# 10-17 (user: the official hardware): two COPVs, 200 L for the thrust system (the four rear bells) and 400 L for the
+# flight system (the four corner nozzles and the two front yaw nozzles), 600 L in all, rated 10,000 psi (690 bar),
+# "about 250 kilos of air" on stage (engineer interview: nitrogen; we use air: gamma 1.40 for both). Two separate
+# circuits (the engineer describes the flight system as an add-on with its own COPV and six thrusters): each tank feeds
+# its own regulator (100 bar, est.) through two rocket-grade supply valves (9.1 cm^2 each, est.).
 R_AIR, GAMMA, P_AMB, T0 = 287.05, 1.4, 1.013e5, 293.0
-V_TANK, P_REG, P_CUT, ETA_N = 0.600, 100e5, 3e5, 0.95
+P_REG, P_CUT, ETA_N = 100e5, 3e5, 0.95
+P_RATED = 690e5                        # 10,000 psi (official)
+TANK_V = {"thrust": 0.200, "flight": 0.400}   # m^3 (official)
+V_TANK = sum(TANK_V.values())
 N_POLY, MU_JT = 1.2, 0.12e-5
-# 10-17: hidden errors strengthened (still within real hardware spreads, est.): per nozzle thrust bias 6 % (1 sigma:
-# uncalibrated cold-gas nozzles and valves), direction error <= 2.5 deg (mounting), thrust noise 5 % per 10 ms (valve
-# flutter, turbulent flow), and a per-car regulator set point 88-108 bar (a dome regulator's tolerance and droop, est.)
+# real-gas compressibility of air (nitrogen-like) at ~293 K: Z = 1 + a p + b p^2 (p in bar), fitted to Z(430 bar) = 1.21
+# and Z(690 bar) = 1.48 (NIST nitrogen at 300 K: 1.20 / 1.47); 250 kg in 600 L sits at ~430 bar, a full 690 bar
+# fill would hold ~330 kg
+Z_A, Z_B = 1.46e-4, 7.97e-7
+# 10-17: hidden errors (est., real hardware spreads): per nozzle thrust bias 6 % (1 sigma), direction error <= 2.5 deg,
+# thrust noise 5 % per 10 ms, and each circuit's regulator set point 88-108 bar
 GAS = dict(supply_area=2 * 9.1e-4, valve_tau=0.020, valve_dead=0.005, bias_sd=0.06, noise_sd=0.05,
            misalign_deg=2.5, reg_scale=(0.88, 1.08))
 # wind gusts (10-17): an Ornstein-Uhlenbeck gust on the mean wind of a run, per axis, time constant 1.5 s; its 1-sigma
 # by level (course.LEVEL gust) (est.: a hall with its doors and air handling, 1-3 m/s gusts)
 GUST_TAU = 1.5
 GAM_FN = math.sqrt(GAMMA) * (2 / (GAMMA + 1)) ** ((GAMMA + 1) / (2 * (GAMMA - 1)))
+
+
+def z_air(p_pa):
+    pb = p_pa / 1e5
+    return 1.0 + Z_A * pb + Z_B * pb * pb
 
 
 def _cf_ideal(pc, pe):
@@ -91,21 +110,26 @@ def _d_for(F):
     return 2 * math.sqrt(F / (CF_REG * P_REG) / math.pi)
 
 
-# name, position (body frame, origin = CG with a full tank), thrust direction (body), nominal thrust at 100 bar (N)
+# name, position (body frame: origin = CG with full tanks, x forward, y left, z up), thrust direction (body), nominal
+# thrust at 100 bar (N), circuit. 10-17 (official layout, review-notes handoff/stunt_nozzles_count_zh.md): four rear
+# main bells in the diffuser (two left, two right; "over 80 kN" together: 4 x 21 kN), four downward nozzles at the
+# wheel corners (est. 16 kN each: 64 kN, T/W 2.8 at 2.35 t, enough to hop a row of cars from flat ground and to land it,
+# see design doc section 12), two front-corner yaw nozzles exhausting sideways outward (est. 4 kN each).
 NOZZLES = [
-    ("main_c", (-2.15, 0.0, 0.05), (1, 0, 0), 20e3),
-    ("lift_fl", (1.35, 0.70, -0.30), (0, 0, 1), 14e3),
-    ("lift_fr", (1.35, -0.70, -0.30), (0, 0, 1), 14e3),
-    ("lift_rc", (-1.35, 0.0, -0.30), (0, 0, 1), 28e3),
-    ("att_l", (0.0, 0.99, 0.15), (0, 0, -1), 14e3),
-    ("att_r", (0.0, -0.99, 0.15), (0, 0, -1), 14e3),
-    ("lat_lf", (1.85, 0.99, 0.0), (0, -1, 0), 3e3),
-    ("lat_lr", (-1.85, 0.99, 0.0), (0, -1, 0), 3e3),
-    ("lat_rf", (1.85, -0.99, 0.0), (0, 1, 0), 3e3),
-    ("lat_rr", (-1.85, -0.99, 0.0), (0, 1, 0), 3e3),
+    ("main_l2", (-2.20, 0.42, -0.05), (1, 0, 0), 21e3, "thrust"),
+    ("main_l1", (-2.20, 0.14, -0.05), (1, 0, 0), 21e3, "thrust"),
+    ("main_r1", (-2.20, -0.14, -0.05), (1, 0, 0), 21e3, "thrust"),
+    ("main_r2", (-2.20, -0.42, -0.05), (1, 0, 0), 21e3, "thrust"),
+    ("lift_fl", (1.375, 0.70, -0.25), (0, 0, 1), 16e3, "flight"),
+    ("lift_fr", (1.375, -0.70, -0.25), (0, 0, 1), 16e3, "flight"),
+    ("lift_rl", (-1.375, 0.70, -0.25), (0, 0, 1), 16e3, "flight"),
+    ("lift_rr", (-1.375, -0.70, -0.25), (0, 0, 1), 16e3, "flight"),
+    ("yaw_l", (2.00, 0.85, -0.15), (0, -1, 0), 4e3, "flight"),
+    ("yaw_r", (2.00, -0.85, -0.15), (0, 1, 0), 4e3, "flight"),
 ]
 NN = len(NOZZLES)
-GROUPS = {g: [i for i, n in enumerate(NOZZLES) if n[0].startswith(g)] for g in ("main", "lift", "att", "lat")}
+GROUPS = {g: [i for i, n in enumerate(NOZZLES) if n[0].startswith(g)] for g in ("main", "lift", "yaw")}
+CIRCUITS = {c: [i for i, n in enumerate(NOZZLES) if n[4] == c] for c in ("thrust", "flight")}
 NOZ_POS = np.array([n[1] for n in NOZZLES], float)
 NOZ_DIR = np.array([n[2] for n in NOZZLES], float)
 NOZ_F = np.array([n[3] for n in NOZZLES], float)
@@ -113,32 +137,46 @@ NOZ_AT = NOZ_F / (CF_REG * P_REG)                        # throat areas
 
 
 class Tank:
-    def __init__(self, m_air, T_fill):
-        self.m0, self.m, self.T_fill = float(m_air), float(m_air), float(T_fill)
+    """One COPV: polytropic expansion (n = 1.2) from its fill, real-gas pressure (z_air)."""
+
+    def __init__(self, m_air, T_fill, volume):
+        self.m0, self.m, self.T_fill, self.V = float(m_air), float(m_air), float(T_fill), float(volume)
 
     @property
     def T(self):
-        return self.T_fill * (self.m / self.m0) ** (N_POLY - 1)
+        return self.T_fill * (self.m / self.m0) ** (N_POLY - 1) if self.m0 > 0 else self.T_fill
 
     @property
     def p(self):
-        rho, T = self.m / V_TANK, self.T
+        rho, T = self.m / self.V, self.T
         p = rho * R_AIR * T
         for _ in range(30):
-            p = (1.0 + 1.2e-6 * (p / 1e5) ** 2) * rho * R_AIR * T
+            p = z_air(p) * rho * R_AIR * T
         return p
 
 
-class Thrusters:
-    """Ten nozzles fed from one tank through the supply valves and a 100 bar manifold (sport.toml [spec] gas)."""
+class Tanks:
+    """The car's two COPVs; the run's fill is split by volume (the same fill pressure in both)."""
 
-    def __init__(self, tank, rng_err):
-        self.tank = tank
+    def __init__(self, m_air, T_fill):
+        self.by = {c: Tank(m_air * v / V_TANK, T_fill, v) for c, v in TANK_V.items()}
+        self.m0 = float(m_air)
+
+    @property
+    def m(self):
+        return sum(t.m for t in self.by.values())
+
+
+class Thrusters:
+    """Ten nozzles on two circuits; each circuit: its tank, two supply valves, a regulator (sport.toml [spec] gas)."""
+
+    def __init__(self, tanks, rng_err):
+        self.tanks = tanks
         self.u = np.zeros(NN)
         self.queue = []
         self.bias = 1.0 + rng_err.normal(0, GAS["bias_sd"], NN)
-        self.reg_scale = float(rng_err.uniform(*GAS["reg_scale"]))   # this car's regulator set point (hidden)
-        self.p_reg = P_REG * self.reg_scale
+        self.reg_scale = {c: float(rng_err.uniform(*GAS["reg_scale"])) for c in CIRCUITS}   # hidden, per circuit
+        self.p_reg = {c: P_REG * s for c, s in self.reg_scale.items()}
         self.rot = []
         for _ in range(NN):
             ax = rng_err.normal(size=3)
@@ -147,7 +185,9 @@ class Thrusters:
             self.rot.append(_rotmat(ax, ang))
         self.dir_true = np.array([self.rot[k] @ NOZ_DIR[k] for k in range(NN)])
         self.noise = np.ones(NN)
-        self.pm, self.T_noz, self.F = P_REG, T0, np.zeros(NN)
+        self.pm = {c: P_REG for c in CIRCUITS}
+        self.T_noz, self.F = T0, np.zeros(NN)
+        self.dm_by = {c: 0.0 for c in CIRCUITS}
         self._cf = {}
 
     def new_noise(self, rng):
@@ -159,31 +199,39 @@ class Thrusters:
         nd = int(round(GAS["valve_dead"] / dt))
         u_eff = self.queue.pop(0) if len(self.queue) > nd else np.zeros(NN)
         self.u += (u_eff - self.u) * min(1.0, dt / GAS["valve_tau"])
-        pt, Tt = self.tank.p, self.tank.T
-        if pt < P_CUT:
-            self.F = np.zeros(NN)
-            return self.F, 0.0
-        pc = min(pt, self.p_reg)
-        T = max(Tt - MU_JT * max(pt - pc, 0.0), 120.0)
-        cstar = math.sqrt(R_AIR * T) / GAM_FN
-        demand = float((self.u * NOZ_AT).sum()) * pc / cstar
-        supply = pt * GAS["supply_area"] * GAM_FN / math.sqrt(R_AIR * Tt)
-        if demand > supply > 0:
-            pc *= supply / demand
-        if pc < 2.0 * P_AMB:
-            self.F = np.zeros(NN)
-            return self.F, 0.0
-        self.pm, self.T_noz = pc, T
-        key = round(pc / 1e4)
-        cf = self._cf.get(key)
-        if cf is None:
-            cf = self._cf[key] = thrust_coeff(pc)
-        mdot = self.u * NOZ_AT * pc / cstar
-        F = np.maximum(cf * self.u * NOZ_AT * pc * self.bias * self.noise, 0.0)
-        dm = min(float(mdot.sum()) * dt, self.tank.m - 1e-6)
-        self.tank.m -= dm
+        F = np.zeros(NN)
+        dm_all = 0.0
+        for c, ids in CIRCUITS.items():
+            tank = self.tanks.by[c]
+            self.dm_by[c] = 0.0
+            pt, Tt = tank.p, tank.T
+            if pt < P_CUT:
+                continue
+            pc = min(pt, self.p_reg[c])
+            T = max(Tt - MU_JT * max(pt - pc, 0.0), 120.0)
+            cstar = math.sqrt(R_AIR * T) / GAM_FN
+            u = self.u[ids]
+            demand = float((u * NOZ_AT[ids]).sum()) * pc / cstar
+            supply = pt * GAS["supply_area"] * GAM_FN / math.sqrt(R_AIR * Tt)
+            if demand > supply > 0:
+                pc *= supply / demand
+            if pc < 2.0 * P_AMB:
+                continue
+            self.pm[c] = pc
+            if c == "flight":
+                self.T_noz = T
+            key = round(pc / 1e4)
+            cf = self._cf.get(key)
+            if cf is None:
+                cf = self._cf[key] = thrust_coeff(pc)
+            mdot = u * NOZ_AT[ids] * pc / cstar
+            F[ids] = np.maximum(cf * u * NOZ_AT[ids] * pc * self.bias[ids] * self.noise[ids], 0.0)
+            dm = min(float(mdot.sum()) * dt, tank.m - 1e-6)
+            tank.m -= dm
+            self.dm_by[c] = dm
+            dm_all += dm
         self.F = F
-        return F, dm
+        return F, dm_all
 
 
 def _rotmat(ax, ang):
@@ -266,7 +314,7 @@ def _car_visual(paint="0.86 0.30 0.07 1"):
          f'<geom type="box" pos="2.10 0 -0.04" size="0.05 0.80 0.03" rgba="0.95 0.95 0.9 1" class="vis"/>',
          f'<geom type="box" pos="0 {W/2 - 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>',
          f'<geom type="box" pos="0 {-W/2 + 0.02:.3f} -0.22" size="1.00 0.03 0.06" rgba="{dark}" class="vis"/>']
-    for name, p, d, _ in NOZZLES:
+    for name, p, d, *_ in NOZZLES:
         ex = -np.array(d, float)
         g.append(f'<geom type="cylinder" pos="{p[0]} {p[1]} {p[2]}" size="0.06 0.04" zaxis="{ex[0]} {ex[1]} {ex[2]}" '
                  f'rgba="0.35 0.35 0.38 1" class="vis"/>')
@@ -499,7 +547,7 @@ class Run:
         self.d = mujoco.MjData(m)
         self.bid = m.body("car").id
         self.m_spr_dry = CAR["m_dry"] - 4 * CAR["m_unsprung"]
-        self.tank = Tank(cond["m_air"], cond["T_fill"])
+        self.tank = Tanks(cond["m_air"], cond["T_fill"])
         self.thr = Thrusters(self.tank, rng_err)
         self.rng_noise, self.rng_ins = rng_noise, rng_ins
         self.wind_mean = np.array([cond["wind"][0], cond["wind"][1], 0.0])
@@ -516,7 +564,8 @@ class Run:
         self.dadr_spin = [m.jnt_dofadr[m.joint(f"spin_{w}").id] for w in WHEELS]
         self.qadr_steer = m.jnt_qposadr[m.joint("steer_fl").id]
         self.acc_adr = m.sensor_adr[m.sensor("acc").id]
-        self.c_dry = -250.0 * np.mean(TANKS, axis=0) / self.m_spr_dry
+        full = sum(250.0 * TANK_V[c] / V_TANK * np.array(TANKS[c]) for c in TANK_V)
+        self.c_dry = -full / self.m_spr_dry        # the CG with full tanks (250 kg) at the body origin
         self.com = np.zeros(3)
         d = self.d
         d.qpos[0:3] = [course["start_x"], cond["y0"], CAR["h_cg"]]
@@ -540,16 +589,19 @@ class Run:
 
     # ------------------------------------------------------------------ physics
     def _mass_props(self):
-        ma, md = self.tank.m, self.m_spr_dry
-        tp = np.array(TANKS)
-        com = (md * self.c_dry + ma * tp.mean(0)) / (md + ma)
+        md = self.m_spr_dry
+        ms = {c: t.m for c, t in self.tank.by.items()}
+        ma = sum(ms.values())
+        com = (md * self.c_dry + sum(ms[c] * np.array(TANKS[c]) for c in ms)) / (md + ma)
 
         def par(mass, r):
             return mass * np.array([r[1] ** 2 + r[2] ** 2, r[0] ** 2 + r[2] ** 2, r[0] ** 2 + r[1] ** 2])
         I = np.array(CAR["I_dry"]) + par(md, self.c_dry - com)
-        rr, L = 0.30, 1.06
-        for p in tp:
-            I = I + par(ma / 2, p - com) + ma / 2 * np.array([(3 * rr * rr + L * L) / 12, rr * rr / 2, (3 * rr * rr + L * L) / 12])
+        for c, mc in ms.items():                    # each COPV a cylinder across the car (r 0.25 / 0.30 m)
+            rr = 0.25 if c == "thrust" else 0.30
+            L = TANK_V[c] / (math.pi * rr * rr)
+            I = I + par(mc, np.array(TANKS[c]) - com) + mc * np.array([rr * rr / 2, (3 * rr * rr + L * L) / 12,
+                                                                        (3 * rr * rr + L * L) / 12])
         self.m.body_mass[self.bid] = md + ma
         self.m.body_ipos[self.bid] = com
         self.m.body_inertia[self.bid] = I
@@ -570,10 +622,13 @@ class Run:
             self.air_used += dm
             if dm > 0:
                 a = self.thr.u * NOZ_AT
-                tot = float(a.sum())
-                if tot > 0:
-                    for g, ids in GROUPS.items():
-                        self.air_by_group[g] += dm * float(a[ids].sum()) / tot
+                for c, ids in CIRCUITS.items():                  # each circuit's flow, shared by its open nozzles
+                    tot = float(a[ids].sum())
+                    if tot > 0 and self.thr.dm_by[c] > 0:
+                        for g, gids in GROUPS.items():
+                            share = float(sum(a[k] for k in gids if k in ids)) / tot
+                            if share:
+                                self.air_by_group[g] += self.thr.dm_by[c] * share
             self._mass_props()
             R = quat_mat(d.qpos[3:7])
             fb = self.thr.dir_true * F[:, None]
@@ -752,7 +807,9 @@ class Run:
         jumps = [self.judge_jump(j) for j in self.jumps if j.mt["touchdown_t"] is not None or j is self.jumps[-1]]
         res = dict(run=self.number, end=self.reason, crash=(self.crash or {}).get("with_"), air_used_kg=round(self.air_used, 2),
                    air_by_nozzle_group_kg={g: round(v, 2) for g, v in self.air_by_group.items()}, air_start_kg=round(self.tank.m0, 2),
-                   air_left_kg=round(self.tank.m, 2), jumps=jumps, n_jumps=len(self.c["jumps"]))
+                   air_left_kg=round(self.tank.m, 2),
+                   air_left_by_tank_kg={c: round(t.m, 2) for c, t in self.tank.by.items()},
+                   jumps=jumps, n_jumps=len(self.c["jumps"]))
         fail = None
         if res["crash"]:
             fail = f"crash ({res['crash']})"
@@ -795,8 +852,12 @@ class Run:
                     omega=[round(float(v), 5) for v in d.qvel[3:6] + r.normal(0, math.radians(INS["rate_deg_s"]), 3)],
                     wheel_omega=[round(float(d.qvel[a]), 4) for a in self.dadr_spin], tyre_contact=list(tyre),
                     steer=round(float(d.qpos[self.qadr_steer]), 4),
-                    tank_bar=round(float(self.tank.p / 1e5 + r.normal(0, INS["tank_bar"])), 3), air_kg=round(float(self.tank.m), 3),
-                    manifold_bar=round(float(self.thr.pm / 1e5), 3), t=round(self.k * DT, 3))
+                    tank_bar=round(float(self.tank.by["flight"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
+                    main_tank_bar=round(float(self.tank.by["thrust"].p / 1e5 + r.normal(0, INS["tank_bar"])), 3),
+                    air_kg=round(float(self.tank.m), 3), flight_air_kg=round(float(self.tank.by["flight"].m), 3),
+                    main_air_kg=round(float(self.tank.by["thrust"].m), 3),
+                    manifold_bar=round(float(self.thr.pm["flight"] / 1e5), 3),
+                    main_manifold_bar=round(float(self.thr.pm["thrust"] / 1e5), 3), t=round(self.k * DT, 3))
 
     def ins(self):
         """The estimate the car's computer has now: INS latency_steps control steps old."""
@@ -905,14 +966,16 @@ def public_spec(course):
     return dict(
         version=VERSION, level=course["level"], format=course["format"], course=course,
         car=dict(CAR, tanks_body_frame=TANKS, steer_max_rad=STEER_MAX),
-        nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5))
-                 for n in NOZZLES],
-        groups=GROUPS,
-        gas=dict(tank_L=V_TANK * 1e3, regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"],
+        nozzles=[dict(name=n[0], pos=list(n[1]), dir=list(n[2]), thrust_100bar_N=n[3], throat_d_m=round(_d_for(n[3]), 5),
+                      circuit=n[4]) for n in NOZZLES],
+        groups=GROUPS, circuits=CIRCUITS,
+        gas=dict(tank_L=V_TANK * 1e3, tanks_L={c: v * 1e3 for c, v in TANK_V.items()}, rated_bar=P_RATED / 1e5,
+                 fill_split="the run's air is split by volume (the same fill pressure in both tanks)",
+                 compressibility=f"Z = 1 + {Z_A} p + {Z_B} p^2 (p in bar)", medium="air", regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"], supply_note="per circuit (two valves per tank)",
                  valve_lag_s=GAS["valve_tau"], valve_dead_s=GAS["valve_dead"], polytropic_n=N_POLY, jt_K_per_bar=MU_JT * 1e5,
                  nozzle_area_ratio=round(EPS, 4), cf_at_regulator=round(CF_REG, 4),
                  hidden_per_seed="each nozzle's thrust bias (normal, 6 % 1 sigma), its direction error (uniform in a 2.5 deg cone) "
-                                 "and the car's regulator set point (uniform 88-108 bar: every nozzle's thrust scales with it) "
+                                 "and each circuit's regulator set point (uniform 88-108 bar: its nozzles' thrust scales with it) "
                                  "are fixed for the event and not published; thrust noise 5 % per 10 ms",
                  gust_time_constant_s=GUST_TAU),
         conditions=dict(level=C.LEVEL[course["level"]], note="air fill, head/cross wind, friction, start offset and "

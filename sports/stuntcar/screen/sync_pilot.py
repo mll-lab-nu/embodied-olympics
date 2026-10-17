@@ -22,6 +22,8 @@ def main():
                  ("CO.slope(self.course, xa)", "slope_at(self.course, xa)"), ("CO.slope(self.course, xt)", "slope_at(self.course, xt)"),
                  ("dt = DT if self.t_prev is None", "dt = 0.01 if self.t_prev is None"),
                  ("if self.line_y is not None and R[2, 2] > 0.5:", "if self.lat_on and self.line_y is not None and R[2, 2] > 0.5:"),
+                 ("if self.line_y is not None and self.roll_prof is None and R[2, 2] > 0.5:",
+                  "if self.lat_on and self.line_y is not None and self.roll_prof is None and R[2, 2] > 0.5:"),
                  ("    LEAD = 0.08\n", "    LEAD = 0.08\n    lat_on = True\n")):
         assert a in plat, a
         plat = plat.replace(a, b)

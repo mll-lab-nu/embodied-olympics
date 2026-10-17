@@ -328,7 +328,8 @@ class StuntSport:
             out["skill_contract"] = {k: c.describe() for k, c in CONTRACTS.items()}
         if getattr(match, "reveal", False):              # experiment only (never in a task): the errors made public
             t = match.ev.run.thr
-            out["revealed_errors"] = {"bias": [round(float(b), 5) for b in t.bias], "regulator_scale": round(t.reg_scale, 5)}
+            out["revealed_errors"] = {"bias": [round(float(b), 5) for b in t.bias],
+                                      "regulator_scale": {c: round(v, 5) for c, v in t.reg_scale.items()}}
         return out
 
     def players(self):

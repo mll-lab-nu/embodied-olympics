@@ -30,6 +30,7 @@ class Controller:
     WN, ZETA = 5.0, 0.9
     TX_MAX = 22e3
     KP_Y, KD_Y, WN_YAW = 1.2, 2.2, 3.0
+    BANK_MAX = math.radians(12.0)
     LEAD = 0.14
     AD_FRAC = 0.4
 
@@ -123,7 +124,11 @@ class Controller:
         if not air and not boosting:
             return u, wheels, steer
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
-        roll_ref, rr, ra = self.roll_base + self.att[0], 0.0, 0.0
+        bank = 0.0
+        if self.line_y is not None and self.roll_prof is None and R[2, 2] > 0.5:
+            ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy     # bank the lift towards the line
+            bank = -float(np.clip(math.atan2(ay, G), -self.BANK_MAX, self.BANK_MAX))
+        roll_ref, rr, ra = self.roll_base + self.att[0] + bank, 0.0, 0.0
         flipping = False
         if self.roll_prof is not None:
             t0, dur, ang = self.roll_prof
@@ -162,16 +167,13 @@ class Controller:
             nv = A.shape[1]
             u[c.VERT] = L.nnls_box(np.vstack([W @ A, 0.005 * np.eye(nv)]),
                                    np.concatenate([W @ np.array([fz, tx, ty]), np.zeros(nv)]), ub=self.cap[owner])
-            if self.line_y is not None and R[2, 2] > 0.5:
-                ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy
-                Fy_b = float(R[:, 1] @ np.array([0.0, m * ay, 0.0]))
+            if self.line_y is not None and R[2, 2] > 0.5:               # heading: the front yaw nozzles
                 psi = math.atan2(R[1, 0], R[0, 0])
                 tz = c.Iz * (-self.WN_YAW ** 2 * psi - 2 * 0.9 * self.WN_YAW * float(om[2]))
-                Al = c.Alat * sc
-                nl = Al.shape[1]
-                Wl = np.diag([1 / 2e3, 1 / 2e3])
-                u[c.LAT] = L.nnls_box(np.vstack([Wl @ Al, 0.01 * np.eye(nl)]),
-                                      np.concatenate([Wl @ np.array([Fy_b, tz]), np.zeros(nl)]), ub=self.cap["line"])
+                for k in c.YAW:
+                    arm = c.yaw_arm[k] * sc
+                    if arm * tz > 0:
+                        u[k] = float(np.clip(tz / arm, 0.0, self.cap["line"]))
         self._remember(u, owner)
         return u, wheels, steer
 
@@ -179,7 +181,7 @@ class Controller:
         c = self.car
         a = np.asarray(u) * c.At
         tot = float(a.sum())
-        self.prev_share = None if tot <= 0 else {owner: float(a[c.VERT].sum()) / tot, "line": float(a[c.LAT].sum()) / tot,
+        self.prev_share = None if tot <= 0 else {owner: float(a[c.VERT].sum()) / tot, "line": float(a[c.YAW].sum()) / tot,
                                                   "main": float(a[c.MAIN].sum()) / tot}
 
     def _account(self, air_kg):

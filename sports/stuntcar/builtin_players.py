@@ -44,15 +44,21 @@ def ground(c, x):
 
 
 def lift_available(F_lift, air_kg, tank=None):
-    """The lift the tank can feed (N): the published lift, or less when the supply valves (choked at tank pressure)
-    cannot pass its flow: supply ~ p A Gamma / sqrt(R T), thrust ~ flow x exhaust speed (~ sqrt T), so ~ p. The tank
-    pressure: tank = (bar, kg) measured at planning time, expanding polytropically (n = 1.2, /spec stunt.gas) as the
-    air is used; without it, from the air mass (ideal gas, 600 L, ~260 K). The gas numbers are /spec stunt.gas."""
-    m = max(air_kg, 1.0)
-    if tank is not None and tank[1] > 1.0:
-        p = tank[0] * 1e5 * (m / tank[1]) ** 1.2
+    """The lift the flight tank can feed (N): the published lift, or less when its supply valves (choked at tank
+    pressure) cannot pass the flow: supply ~ p A Gamma / sqrt(R T), thrust ~ flow x exhaust speed (~ sqrt T), so ~ p.
+    air_kg: the car's air (both tanks); the flight circuit (400 L of the 600 L) feeds the lift. tank = (bar, flight kg,
+    total kg) measured at planning time: the flight tank expands polytropically (n = 1.2) as the air is used (all of it
+    from that tank while the rear bells are idle); without it, two thirds of the air in 400 L at ~260 K (real gas)."""
+    if tank is not None and len(tank) >= 3 and tank[1] > 1.0:
+        mf = max(tank[1] - max(tank[2] - air_kg, 0.0), 1.0)
+        p = tank[0] * 1e5 * (mf / tank[1]) ** 1.2
     else:
-        p = m / 0.6 * 287.05 * 260.0 * (1.0 + 1.2e-6 * (m / 0.6 * 287.05 * 260.0 / 1e5) ** 2)
+        mf = max(air_kg * 2.0 / 3.0, 1.0)
+        p0 = mf / 0.4 * 287.05 * 260.0
+        p = p0
+        for _ in range(20):
+            pb = p / 1e5
+            p = (1.0 + 1.46e-4 * pb + 7.97e-7 * pb * pb) * p0
     supply = p * 2 * 9.1e-4 * 0.6847 / math.sqrt(287.05 * 260.0)
     return min(F_lift, supply * 560.0 * LIFT_FIT)
 
@@ -213,7 +219,7 @@ class Reference:
         rev = spec.get("revealed_errors") if use_reveal else None
         if rev:                                          # oracle: the true lift of this car
             b = rev["bias"]
-            self.scale = sum(f * b[k] for f, k in zip(self.F_nom, self.lift_ids)) / self.F_lift * rev["regulator_scale"]
+            self.scale = sum(f * b[k] for f, k in zip(self.F_nom, self.lift_ids)) / self.F_lift * (rev["regulator_scale"]["flight"] if isinstance(rev["regulator_scale"], dict) else rev["regulator_scale"])
             self.calibrate = False
 
     X_BIAS0 = 2.0                 # m: the point-mass model lands this much short of the platform (10-17 reference runs)
@@ -392,7 +398,7 @@ class Reference:
         x = ins["pos"][0]
         air = not any(ins["tyre_contact"])
         if s["phase"] == "start":
-            self.tank = (ins["tank_bar"], ins["air_kg"])
+            self.tank = (ins["tank_bar"], ins.get("flight_air_kg", ins["air_kg"]), ins["air_kg"])
             trick, v, tb = self._plan_jump(0, ins["air_kg"])
             s.update(phase="drive", v=v, tb=tb, jtrick=trick)
             return self._start_cmds(v, 0.0)        # on the ground: the kicker's centre line
@@ -421,7 +427,7 @@ class Reference:
             if not air and t > s["t_air"] + 0.3:
                 if s["ji"] + 1 < len(self.c["jumps"]):
                     nji = s["ji"] + 1
-                    self.tank = (ins["tank_bar"], ins["air_kg"])
+                    self.tank = (ins["tank_bar"], ins.get("flight_air_kg", ins["air_kg"]), ins["air_kg"])
                     trick, v, tb = self._plan_jump(nji, ins["air_kg"])
                     for k in ("vz0", "t0", "cal_done", "t_air"):
                         s.pop(k, None)
@@ -493,6 +499,7 @@ class Pilot:
     WN, ZETA = 5.0, 0.9
     TX_MAX = 22e3
     KP_Y, KD_Y, WN_YAW = 1.2, 2.2, 3.0
+    BANK_MAX = math.radians(12.0)    # the line's bank limit
     LEAD = 0.08
     lat_on = True
     AD_FRAC = 0.4
@@ -512,11 +519,13 @@ class Pilot:
         pos = np.array([n["pos"] for n in noz])
         dirs = np.array([n["dir"] for n in noz])
         g = spec["groups"]
-        self.LIFT, self.ATT, self.LAT, self.MAIN = g["lift"], g["att"], g["lat"], g["main"]
-        self.VERT = self.LIFT + self.ATT
+        # 10-17 official layout: the four corner nozzles carry lift, roll (left-right) and pitch (front-rear); the two
+        # front yaw nozzles turn the car (a side force comes with them); the line is held by banking the lift
+        self.LIFT, self.YAW, self.MAIN = g["lift"], g["yaw"], g["main"]
+        self.VERT = list(self.LIFT)
         self.A = np.array([self.F[k] * np.array([dirs[k][2], pos[k][1] * dirs[k][2], -pos[k][0] * dirs[k][2]])
                            for k in self.VERT]).T
-        self.Alat = np.array([[self.F[k] * dirs[k][1] for k in self.LAT], [self.F[k] * dirs[k][1] * pos[k][0] for k in self.LAT]])
+        self.yaw_arm = {k: float(pos[k][0] * dirs[k][1] - pos[k][1] * dirs[k][0]) for k in self.YAW}   # Mz per N
         self.F_lift = float(self.F[self.LIFT].sum())
         self.At_lift = sum(math.pi * (noz[k]["throat_d_m"] / 2) ** 2 for k in self.LIFT)
         self.At = np.array([math.pi * (n["throat_d_m"] / 2) ** 2 for n in noz])
@@ -633,7 +642,12 @@ class Pilot:
             return u, wheels, steer
         # attitude
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
-        roll_ref, rr, ra = self.roll_base + self.att[0], 0.0, 0.0
+        bank = 0.0
+        if self.lat_on and self.line_y is not None and self.roll_prof is None and R[2, 2] > 0.5:
+            # the line: bank the lift towards it (a positive roll tilts the lift to -y)
+            ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy
+            bank = -float(np.clip(math.atan2(ay, G), -self.BANK_MAX, self.BANK_MAX))
+        roll_ref, rr, ra = self.roll_base + self.att[0] + bank, 0.0, 0.0
         flipping = False
         if self.roll_prof is not None:
             t0, dur, ang = self.roll_prof
@@ -678,18 +692,14 @@ class Pilot:
             Aw = np.vstack([W @ A, 0.005 * np.eye(n)])
             bw = np.concatenate([W @ np.array([fz, tx, ty]), np.zeros(n)])
             u[self.VERT] = nnls_box(Aw, bw, ub=self.cap[owner])
-            # lateral line (only near upright)
+            # heading (only near upright): the yaw nozzle on the side the nose must turn away from
             if self.lat_on and self.line_y is not None and R[2, 2] > 0.5:
-                ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy
-                Fy_b = float(R[:, 1] @ np.array([0.0, m * ay, 0.0]))
                 psi = math.atan2(R[1, 0], R[0, 0])
                 tz = self.Iz * (-self.WN_YAW ** 2 * psi - 2 * 0.9 * self.WN_YAW * float(om[2]))
-                Al = self.Alat * sc
-                nl = Al.shape[1]
-                Wl = np.diag([1 / 2e3, 1 / 2e3])
-                ul = nnls_box(np.vstack([Wl @ Al, 0.01 * np.eye(nl)]), np.concatenate([Wl @ np.array([Fy_b, tz]), np.zeros(nl)]),
-                              ub=self.cap["line"])
-                u[self.LAT] = ul
+                for k in self.YAW:
+                    arm = self.yaw_arm[k] * self.F[k] * sc
+                    if arm * tz > 0:
+                        u[k] = float(np.clip(tz / arm, 0.0, self.cap["line"]))
         self._remember(u, owner)
         return u, wheels, steer
 
@@ -701,7 +711,7 @@ class Pilot:
         if tot <= 0:
             self.prev_share = None
             return
-        sh = {owner: float(a[self.VERT].sum()) / tot, "line": float(a[self.LAT].sum()) / tot,
+        sh = {owner: float(a[self.VERT].sum()) / tot, "line": float(a[self.YAW].sum()) / tot,
               "main": float(a[self.MAIN].sum()) / tot}
         self.prev_share = sh
 

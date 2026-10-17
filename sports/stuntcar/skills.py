@@ -10,7 +10,8 @@ Skills (the high level's acts; they combine, a new request of a kind replaces th
   land      {sink, decel}: the landing law: from now on, while descending, the lift brakes the fall to reach the surface
             (flat deck or the landing hill, from the course in /spec) at about `sink` m/s, planning the braking at
             `decel` (0.1-1, default 0.4) of the spare lift acceleration (lower = earlier and gentler); off with sink < 0
-  line      {y}: the side nozzles steer the car to the lateral line y in the air (default 0; off with y = null)
+  line      {y}: in the air the lift is banked (<= 12 deg) towards the lateral line y and the front yaw nozzles hold
+            the heading (default 0; off with y = null); its throttle caps the yaw nozzles
   main      {duration, throttle}: the rear main thruster
   cut       {}: every nozzle off, every skill above except drive cancelled
 Every nozzle skill (boost, attitude, roll, land, line, main) also takes throttle (0-1, default 1: the most the platform
@@ -56,6 +57,7 @@ class Platform:
     WN, ZETA = 5.0, 0.9
     TX_MAX = 22e3
     KP_Y, KD_Y, WN_YAW = 1.2, 2.2, 3.0
+    BANK_MAX = math.radians(12.0)    # the line's bank limit
     LEAD = 0.08
     AD_FRAC = 0.4
 
@@ -74,11 +76,13 @@ class Platform:
         pos = np.array([n["pos"] for n in noz])
         dirs = np.array([n["dir"] for n in noz])
         g = spec["groups"]
-        self.LIFT, self.ATT, self.LAT, self.MAIN = g["lift"], g["att"], g["lat"], g["main"]
-        self.VERT = self.LIFT + self.ATT
+        # 10-17 official layout: the four corner nozzles carry lift, roll (left-right) and pitch (front-rear); the two
+        # front yaw nozzles turn the car (a side force comes with them); the line is held by banking the lift
+        self.LIFT, self.YAW, self.MAIN = g["lift"], g["yaw"], g["main"]
+        self.VERT = list(self.LIFT)
         self.A = np.array([self.F[k] * np.array([dirs[k][2], pos[k][1] * dirs[k][2], -pos[k][0] * dirs[k][2]])
                            for k in self.VERT]).T
-        self.Alat = np.array([[self.F[k] * dirs[k][1] for k in self.LAT], [self.F[k] * dirs[k][1] * pos[k][0] for k in self.LAT]])
+        self.yaw_arm = {k: float(pos[k][0] * dirs[k][1] - pos[k][1] * dirs[k][0]) for k in self.YAW}   # Mz per N
         self.F_lift = float(self.F[self.LIFT].sum())
         self.At_lift = sum(math.pi * (noz[k]["throat_d_m"] / 2) ** 2 for k in self.LIFT)
         self.At = np.array([math.pi * (n["throat_d_m"] / 2) ** 2 for n in noz])
@@ -195,7 +199,12 @@ class Platform:
             return u, wheels, steer
         # attitude
         pitch_up = math.asin(max(-1.0, min(1.0, R[2, 0])))
-        roll_ref, rr, ra = self.roll_base + self.att[0], 0.0, 0.0
+        bank = 0.0
+        if self.line_y is not None and self.roll_prof is None and R[2, 2] > 0.5:
+            # the line: bank the lift towards it (a positive roll tilts the lift to -y)
+            ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy
+            bank = -float(np.clip(math.atan2(ay, G), -self.BANK_MAX, self.BANK_MAX))
+        roll_ref, rr, ra = self.roll_base + self.att[0] + bank, 0.0, 0.0
         flipping = False
         if self.roll_prof is not None:
             t0, dur, ang = self.roll_prof
@@ -240,18 +249,14 @@ class Platform:
             Aw = np.vstack([W @ A, 0.005 * np.eye(n)])
             bw = np.concatenate([W @ np.array([fz, tx, ty]), np.zeros(n)])
             u[self.VERT] = nnls_box(Aw, bw, ub=self.cap[owner])
-            # lateral line (only near upright)
+            # heading (only near upright): the yaw nozzle on the side the nose must turn away from
             if self.line_y is not None and R[2, 2] > 0.5:
-                ay = -self.KP_Y * (y - self.line_y) - self.KD_Y * vy
-                Fy_b = float(R[:, 1] @ np.array([0.0, m * ay, 0.0]))
                 psi = math.atan2(R[1, 0], R[0, 0])
                 tz = self.Iz * (-self.WN_YAW ** 2 * psi - 2 * 0.9 * self.WN_YAW * float(om[2]))
-                Al = self.Alat * sc
-                nl = Al.shape[1]
-                Wl = np.diag([1 / 2e3, 1 / 2e3])
-                ul = nnls_box(np.vstack([Wl @ Al, 0.01 * np.eye(nl)]), np.concatenate([Wl @ np.array([Fy_b, tz]), np.zeros(nl)]),
-                              ub=self.cap["line"])
-                u[self.LAT] = ul
+                for k in self.YAW:
+                    arm = self.yaw_arm[k] * self.F[k] * sc
+                    if arm * tz > 0:
+                        u[k] = float(np.clip(tz / arm, 0.0, self.cap["line"]))
         self._remember(u, owner)
         return u, wheels, steer
 
@@ -263,7 +268,7 @@ class Platform:
         if tot <= 0:
             self.prev_share = None
             return
-        sh = {owner: float(a[self.VERT].sum()) / tot, "line": float(a[self.LAT].sum()) / tot,
+        sh = {owner: float(a[self.VERT].sum()) / tot, "line": float(a[self.YAW].sum()) / tot,
               "main": float(a[self.MAIN].sum()) / tot}
         self.prev_share = sh
 

@@ -7,7 +7,7 @@
 
 [toolkit]
 id = "stuntcar-coldgas-low"
-version = "1.0.0"
+version = "1.1.0"
 sport = "stuntcar"
 level = "low"
 configuration = "the cold-gas stunt car of /spec stunt (car, nozzles, groups, gas; sport.toml [modes.low] machine)"
@@ -25,9 +25,9 @@ name = "car_model"
 kind = "library"
 file = "/opt/ro/lib/stunt_lib.py"
 source = "seat/lib/stunt_lib.py"
-sha256 = "95c6f476258928e4742399945a88738271c2e4e0e55c8238c7ee7a9112726b04"
+sha256 = "ed4613b91067d272d8bffed0de001ca5c188bac074ecb55e3eb444700df88543"
 version = "1.0.0"
-api = ["Car(spec): m_dry, I (Ix, Iy, Iz), r, h_rest, Tw, the nozzle groups LIFT/ATT/LAT/MAIN/VERT, A (vertical nozzles -> Fz, Mx, My per unit opening), Alat (side nozzles -> Fy, Mz), F_lift, At (throat areas)", "Car.supply_scale(p_tank_pa) -> the share of the published lift the tank can feed", "Car.ground(x), Car.surface(x), Car.slope(x), Car.impact(x, z, vx, vz) -> (t, x, slope, normal speed) or None", "nnls_box(A, b, iters, ub) -> u", "min_jerk(s) -> (value, rate, acceleration)", "quat_mat(q) -> R"]
+api = ["Car(spec): m_dry, I (Ix, Iy, Iz), r, h_rest, Tw, the nozzle groups LIFT/YAW/MAIN (VERT = LIFT), A (corner nozzles -> Fz, Mx, My per unit opening), yaw_arm (yaw nozzle -> Mz per unit opening), F_lift, At (throat areas)", "Car.supply_scale(p_tank_pa) -> the share of the published lift the tank can feed", "Car.ground(x), Car.surface(x), Car.slope(x), Car.impact(x, z, vx, vz) -> (t, x, slope, normal speed) or None", "nnls_box(A, b, iters, ub) -> u", "min_jerk(s) -> (value, rate, acceleration)", "quat_mat(q) -> R"]
 license = "the repository's"
 notes = "models and numerics from the public spec only, no control law; standard library + numpy, deterministic"
 

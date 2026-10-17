@@ -5,7 +5,7 @@ engineer would have on the bench. It contains no control law: the landing law, t
 lateral loop and the wheel control are the skill the player develops (sport.toml [modes.low] develop).
 
     car = Car(spec)                         # spec: the game spec's stunt part (the low-level seat's /spec)
-    car.A, car.Alat                         # vertical nozzles -> [Fz, Mx, My] per unit opening; side nozzles -> [Fy, Mz]
+    car.A, car.yaw_arm                      # corner nozzles -> [Fz, Mx, My] per unit opening; yaw nozzles -> Mz
     car.supply_scale(p_tank_pa)             # the share of the published lift the tank can feed at that pressure
     car.surface(x), car.slope(x)            # the riding surface's height (parked vehicles included) and downhill slope
     car.impact(x, z, vx, vz)                # ballistic touchdown: (t, x, slope, normal speed) or None
@@ -70,13 +70,13 @@ class Car:
         pos = np.array([n["pos"] for n in noz])
         dirs = np.array([n["dir"] for n in noz])
         g = sp["groups"]
-        self.LIFT, self.ATT, self.LAT, self.MAIN = g["lift"], g["att"], g["lat"], g["main"]
-        self.VERT = self.LIFT + self.ATT
+        self.LIFT, self.YAW, self.MAIN = g["lift"], g["yaw"], g["main"]
+        self.VERT = list(self.LIFT)
         # per unit opening at 100 bar: vertical force, roll moment, pitch moment (body axes) of the vertical nozzles
         self.A = np.array([self.F[k] * np.array([dirs[k][2], pos[k][1] * dirs[k][2], -pos[k][0] * dirs[k][2]])
                            for k in self.VERT]).T
-        # side force and yaw moment of the lateral nozzles
-        self.Alat = np.array([[self.F[k] * dirs[k][1] for k in self.LAT], [self.F[k] * dirs[k][1] * pos[k][0] for k in self.LAT]])
+        # yaw moment per unit opening of the front yaw nozzles (each also pushes the nose sideways)
+        self.yaw_arm = {k: float(self.F[k] * (pos[k][0] * dirs[k][1] - pos[k][1] * dirs[k][0])) for k in self.YAW}
         self.F_lift = float(self.F[self.LIFT].sum())
         self.At = np.array([math.pi * (n["throat_d_m"] / 2) ** 2 for n in noz])
         self.At_lift = float(self.At[self.LIFT].sum())

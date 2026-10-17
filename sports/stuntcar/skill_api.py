@@ -76,7 +76,7 @@ LINE = SkillContract(
     name="line", call="line(y, on, throttle, air_kg)",
     args={"y": {**NUM, "min": -10.0, "max": 10.0, "unit": "m"},
           "on": {"type": "enum", "values": [True, False], "default": True,
-                 "doc": "false = no lateral loop (the side nozzles idle, no steering to the line on the ground)"}, **AIR},
+                 "doc": "false = no lateral loop (no bank towards the line, the yaw nozzles idle, no steering on the ground)"}, **AIR},
     returns=RETURNS, measured="part of every case (wind, gusts and the hidden misalignment push the car off the line)",
     must_be_zero=("refused",))
 MAIN = SkillContract(

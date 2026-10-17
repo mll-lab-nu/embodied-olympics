@@ -27,9 +27,11 @@ def test_exploit_thrust_limits_hold():
         m.step()
         peak = max(peak, float(run.thr.F.sum()))
         assert np.all(run.thr.F <= S.NOZ_F * 1.2 + 1e-6)          # never above the 100 bar thrust (+ the 3 % bias spread)
-    assert run.tank.m < air0 - 50                                   # one second of all ten: the tank empties fast
-    supply = run.tank.p * S.GAS["supply_area"] * S.GAM_FN / np.sqrt(S.R_AIR * run.tank.T)
-    assert supply < 200.0 and peak < S.NOZ_F.sum()                  # supply-limited: not all nozzles at full
+    assert run.tank.m < air0 - 50                                   # one second of all ten: the tanks empty fast
+    for c, tank in run.tank.by.items():                             # each circuit: its own tank and supply valves
+        supply = tank.p * S.GAS["supply_area"] * S.GAM_FN / np.sqrt(S.R_AIR * tank.T)
+        assert supply < 200.0
+    assert peak < S.NOZ_F.sum()                                     # supply-limited: not all nozzles at full
 
 
 def test_exploit_stalling_scores_zero():
