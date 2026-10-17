@@ -144,7 +144,12 @@ class Harness:
             mine = [r for r, case in zip(rows, cases) if case.get("skill", self.fn) == name]
             if mine:
                 by_skill[name] = c.aggregate(mine)
-        summary = by_skill[self.fn] if list(by_skill) == [self.fn] else {"by_skill": by_skill}
+        if list(by_skill) == [self.fn]:
+            summary = by_skill[self.fn]
+        else:                           # several skills tested: the totals over every case, then each skill's summary
+            n = len(rows)
+            ok = sum(bool(r.get("success")) for r in rows)
+            summary = {"n": n, "success": ok, "success_rate": round(ok / n, 4) if n else 0.0, "by_skill": by_skill}
         summary["set"] = which
         return summary, rows, cases
 
