@@ -35,7 +35,9 @@
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
                the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
 
-Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
+Needs python >= 3.11 and docker. Exit 0 iff every stage run passed. Every container gets --pids-limit and --memory
+(tools/docker_limits.py: 1024 / 16g, sport.toml [check] pids_limit / memory for a heavy sport, $RO_DOCKER_PIDS_LIMIT /
+$RO_DOCKER_MEMORY over both).
 """
 from __future__ import annotations
 
@@ -55,6 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capabilities  # noqa: E402
+import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import golden  # noqa: E402
 import live  # noqa: E402
@@ -66,7 +69,7 @@ from core import score as score_mod  # noqa: E402  (core/score.py: standard libr
 sys.path.insert(0, str(sportlib.REPO / "skilleval"))
 import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
 
-FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies",
+FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies", "kit",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
 CAMERA_ONLY_IMPORTS = {"numpy", "PIL", "scipy", "math", "base64", "io", "json", "os", "sys", "time", "collections",
                        "itertools", "functools", "dataclasses", "typing", "random", "statistics", "__future__"}
@@ -151,6 +154,8 @@ def contract(sport: str, R: Report):
     cap = capabilities.problems(d)
     R.add(S, "[capabilities] a1..b3 in {2,1,0}, physics from the vocabulary", not cap,
           "; ".join(cap) or {k: d["capabilities"].get(k) for k in [*capabilities.CAPABILITIES, "physics"]})
+    for w in capabilities.warnings(d):                     # an all-preview sport (fencing D12): not counted, so a WARN
+        R.add(S, "[capabilities] one of a1-a3 primary", True, "PREVIEW sport, not official (WARN): " + w, warn=True)
     wl = (d.get("observation") or {}).get("fields")
     R.add(S, "[observation] fields (whitelist)", isinstance(wl, list) and wl and all(isinstance(x, str) for x in wl),
           f"{len(wl or [])} fields")
@@ -358,7 +363,7 @@ def in_image(sport: str, args: list[str], timeout=None, module: str = "core.test
         if script is not None:
             (out / "run.py").write_text(script)
         cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}",
-               "--network", "none",
+               "--network", "none", *docker_limits.args(sport),
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
                "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
                sportlib.image(sport), "python3", *(["/out/run.py"] if script is not None else ["-m", module]), *args]
@@ -585,8 +590,11 @@ def stage_reference(sport, R: Report, fmt: str, jobs: int = 1):
           ok and real, detail + (f"; truth reference: {rep}" if rep else "") + note + f" ({time.time() - t0:.0f} s)")
     cam = tally(res[-1])
     good, bad = registered_wins(d, fmt, levels)
+    cok, cdetail = camera_verdict(cam, good, bad, levels[0])
+    preview = bool(d["formats"][fmt].get("preview"))       # a preview format: not official yet, so a WARN
     R.add(S, f"{fmt}: camera-only can win (camera reference majority at L{levels[0]}, or a registered model win)",
-          *camera_verdict(cam, good, bad, levels[0]))
+          cok or preview, ("" if cok or not preview else "PREVIEW format, not official (WARN; required once official): ")
+          + cdetail, warn=preview and not cok)
     err = cam["errors"]
     R.add(S, f"{fmt}: end to end: the camera reference's matches run (report only, no numeric gate)", not err,
           f"L{levels[0]} {cam['wins']}/{cam['n']} won, point share {cam['share']}"

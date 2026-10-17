@@ -24,6 +24,7 @@ read -r -a SEATS <<< "$(task_seats "$tdir")"
 [ "$n" -eq "${#SEATS[@]}" ] || { echo "$task has ${#SEATS[@]} seats (${SEATS[*]}): give one player per seat" >&2; exit 2; }
 export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
 HARBOR=${HARBOR:-harbor}
+harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would run the agent with internet (v02_run.sh)
 run_seed DUEL_SEED "$seed" "$tdir"     # a number, or hidden:I (v02_run.sh)
 export FIRST_PLAYER=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
@@ -50,12 +51,14 @@ for s in "${SEATS[@]}"; do
   export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
   seat_account $s $(account $p)
   seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
+  seat_codex $s $p     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
   args="$args $(seat $s $p)"
   i=$((i + 1))
 done
 job=$tag-${task%%-*}-race${slowdown:+-x$slowdown}-s$seed_tag-$(echo "$players" | tr , -)-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 # shellcheck disable=SC2086
+snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
 $HARBOR run -p "$tdir" $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"

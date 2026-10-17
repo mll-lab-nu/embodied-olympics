@@ -38,6 +38,8 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.append(str(HERE.parents[1] / "tools"))
+import docker_limits  # noqa: E402  (tools/docker_limits.py: standard library only)
 
 
 def regen(trial, sim, out, sport="tabletennis"):
@@ -46,7 +48,8 @@ def regen(trial, sim, out, sport="tabletennis"):
         data = Path(trial) / "verifier"
     out.mkdir(parents=True, exist_ok=True)
     script = ["/bc/regen_rt.py", sport] if sport in ("racing", "airhockey") else ["/bc/regen_log.py"]
-    subprocess.run(["docker", "run", "--rm", "--network", "none", "--cpus", "1", "-u", f"{os.getuid()}:{os.getgid()}",
+    subprocess.run(["docker", "run", "--rm", "--network", "none", "--cpus", "1", *docker_limits.args(sport),
+                    "-u", f"{os.getuid()}:{os.getgid()}",
                     "-e", "PYTHONDONTWRITEBYTECODE=1",
                     "-v", f"{sim}:/sim:ro", "-v", f"{data}:/data_in:ro", "-v", f"{HERE / 'broadcast'}:/bc:ro",
                     "-v", f"{out}:/out", "-e", "MUJOCO_GL=osmesa", IMAGE, "nice", "-n", "10", "python3",

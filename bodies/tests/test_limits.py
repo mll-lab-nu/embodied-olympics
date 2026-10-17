@@ -217,6 +217,55 @@ def test_servo_generators_track_moving_references():
         assert rms < 0.005, (L["mode"], rms)
 
 
+class _Model:
+    """the one field of an MjModel that servo.Actuators reads"""
+    def __init__(self, n):
+        self.actuator_ctrlrange = np.tile([-1e3, 1e3], (n, 1))
+
+
+class _Data:
+    def __init__(self, n):
+        self.qvel = np.zeros(n)
+        self.ctrl = np.zeros(n)
+
+
+def test_motor_model_thermal_and_power():
+    """booster_t1 [motors.thermal] / [motors.bus] (t1-2): the peak torque from cold lasts about peak_s, then the I^2 t
+    foldback brings the limit down to the rated torque; the rated torque holds for good; the summed positive power of a
+    group never exceeds the bus cap; a torque against the motion is never power-capped; cool_down() restores the peak"""
+    import tomllib
+    decl = tomllib.loads((Path(__file__).resolve().parents[1] / "booster_t1" / "body.toml").read_text())
+    keys = ["hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"] * 2
+    kw = SV.motor_model(decl, keys, groups=[np.arange(12)])
+    peak = np.tile(np.asarray(decl["limits"]["leg"]["torque_nm"], float), 2)
+    rated = decl["motors"]["thermal"]["rated_frac"] * peak
+    dt = 0.002
+    act = SV.Actuators(_Model(12), np.arange(12), np.arange(12), peak, dt, **kw)
+    d = _Data(12)
+    full = []                                      # the knee held at the peak torque from cold, joints still
+    for i in range(int(3.0 * decl["motors"]["thermal"]["peak_s"] / dt)):
+        full.append(act.write(d, peak * 2.0)[3])
+    full = np.array(full)
+    t_full = float(np.argmax(full < peak[3] - 1e-6) * dt)
+    assert 1.0 < t_full < decl["motors"]["thermal"]["peak_s"] + 0.2, t_full
+    assert abs(full[-1] - rated[3]) < 0.02 * peak[3], (full[-1], rated[3])
+    act.cool_down()
+    for i in range(int(30.0 / dt)):               # the rated torque is continuous
+        t = act.write(d, rated * 0.999)
+    assert np.allclose(t, rated * 0.999), t
+    act.cool_down()
+    rng = np.random.default_rng(3)
+    cap = decl["motors"]["bus"]["power_w"]
+    worst = 0.0
+    for i in range(3000):
+        d.qvel[:] = rng.uniform(-1, 1, 12) * np.tile(np.asarray(decl["limits"]["leg"]["speed_rad_s"], float), 2)
+        t = act.write(d, rng.uniform(-1, 1, 12) * peak)
+        worst = max(worst, float(np.maximum(t * d.qvel, 0).sum()) - cap)
+        braking = t * d.qvel < 0
+        assert np.all(np.abs(t[braking]) <= peak[braking] + 1e-9)
+    assert worst <= 1e-6, worst
+
+
 if __name__ == "__main__":
     tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
     for k, f in tests:

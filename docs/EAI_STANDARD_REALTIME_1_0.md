@@ -25,7 +25,7 @@ They differ in the time model and the wire format below. They are named `-standa
 | Endpoints | Single player: `http://sim:8000`. `GET /spec`, `GET /status`, `POST /start`, `POST /observe`, `POST /act`, `POST /wait`, `POST /ready`. Two players: the same calls under `http://sim:8000/<seat>/` (`observe` is a GET). A thin `game` CLI wraps them. |
 | Actions | A command takes effect at the next control step, replaces the one under way, and is refused while the world is frozen. **One action in flight per seat** (HTTP 429). A sport may declare a reaction delay D (`timing.reaction_delay_steps` in `/spec`, `sport.toml [timing] reaction_delay_steps`, core 0.2.18): a command then takes effect at step max(next control step, s + D), s = the step of the latest world state sent to the seat (`now.step` of any reply; `took_effect.seen_step`), the same D for every seat. |
 | Who acts | Program play: the agent's own program may act without a new model response per action. The service requires a live, metered model session (`RCB_ACT_RULE=program`). |
-| Model access | Only through the sidecar's metering proxy (`think_proxy.py`), which records every model call. Azure deployments may fail over between replicas (`AZURE_DEPLOYMENTS`); switches are recorded and are not failures. |
+| Model access | Only through the sidecar's metering proxy (`think_proxy.py`), which records every model call. Azure deployments may fail over between replicas (`AZURE_DEPLOYMENTS`) when a deployment fails before the first byte reaches the agent (HTTP 408/429/5xx, a timeout or dropped connection, a rate-limited, server-failed or empty stream); switches are recorded and are not failures. A failure after the stream began, or on the last deployment, reaches the agent. |
 | Isolation | The agent runs in a Harbor seat whose container shares only an internal network with `sim`. Internet is attached only while the agent is installed (`setup_networks`). The sidecar keeps the internet for the model APIs. |
 | Configuration | Chosen at run time, not by directory. Single player: `RCB_LEVEL`, `RCB_SLOWDOWN`, `RCB_SEED`. Duel: `RCB_SLOWDOWN`, `DUEL_SEED`, `FIRST_RECEIVER`. |
 | Verifier | Reports `success`, `valid_trial` and `technical_failure` (simulator, model-API, metering or replay failure; not a loss; model-API errors as in [Validity](#validity-model-api-errors)), the configuration (`level`, `seed`, `slowdown`) and `official_config`. The replay must be deterministic. |
@@ -47,8 +47,13 @@ stream error, a broken connection) or a 429 retried inside the proxy. Each error
   (`unrecovered_api_errors`).
 
 The model API fails the trial (`proxy_error`, per seat in a duel; a technical failure, not a loss) only if a seat had
-an unrecovered error or more than `MAX_TRANSIENT_API_ERRORS = 5` transient errors in the match. Azure deployment
-switches (`azure_failovers`) are not errors. The service applies the rule when it writes `final.json`; the verifier
+an unrecovered error, i.e. the agent got no answer for a call after all retries (rule of 2026-10-17; from 2026-10-03,
+also more than 5 transient errors did). Transient errors are only recorded: their count, the proxy's 429 retries
+(`api_retries`) and the wall time they cost (`api_wait_s`: each failed call from its start to the next call's start,
+plus the proxy's 429 waits). A sanity cap catches pathological sessions (`api_failure_reason` `transient_cap` /
+`wait_cap`): more than `MAX_TRANSIENT_API_ERRORS = 50` transient errors (above the harness's 40 retries of one call),
+or at least `MIN_API_WAIT_S = 60` s and more than `MAX_API_WAIT_FRACTION = 20%` of the seat's model session (first call
+start to last call end) lost to errors. Azure deployment switches (`azure_failovers`) are not errors. The service applies the rule when it writes `final.json`; the verifier
 requires `proxy_error` to be false. Trials graded before this rule can be re-graded with
 `scripts/olympiad/regrade_transient.py` (it re-runs the task's own grader on a patched copy of `final.json`).
 
