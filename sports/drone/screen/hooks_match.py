@@ -17,6 +17,12 @@ simple baselines (they must lose the majority against the scripted pilot at ever
 capability sensitivity (B2 racecraft in one airspace; each changes reference_truth)
   b2_close3        it closes on a drone at up to 3 m/s within 2 m (the rule: 1 m/s) and never passes
   b2_blind         no traffic rules at all (no start delay, no keeping clear, no passing)
+
+can L3 be won (a search over the reference's tunables, truth; screening only)
+  tune_f<F>_l<L>_d<D>  reference_truth with its cornering limit A_LAT x F (its speed through the turns), its gate-1
+                   lane L m off the centre (its slot's side) and its start D s late
+  solo_truth       reference_truth with the scripted pilot left on the start line (its flight alone in the shared
+                   world: the diagnosis of the L3 crashes)
 """
 from __future__ import annotations
 
@@ -135,8 +141,51 @@ class Tuned(bp.Reference):
         return self.mode != "blind" or self.truth is None
 
 
+class Search(bp.Reference):
+    """tune_f<F>_l<L>_d<D>: the reference's cornering limit x F, gate-1 lane L, start delay D (set for each heat)."""
+
+    def __init__(self, spec, seat, seed=0, truth=None, f=1.0, lane=None, delay=None):
+        super().__init__(spec, seat, seed, truth)
+        self.f, self.lane, self.delay = float(f), lane, delay
+
+    def act(self, view):
+        if view["state"].get("heat") == self.heat or "robot" not in view["state"]:
+            return super().act(view)
+        a_lat, lane_fn = bp.Planner.A_LAT, bp.start_lane
+
+        def start_lane(slot, slots, exact=True):
+            lane, go = lane_fn(slot, slots, exact)
+            return ((lane if self.lane is None else math.copysign(self.lane, lane)),
+                    (go if self.delay is None else self.delay))
+        bp.Planner.A_LAT, bp.start_lane = a_lat * self.f, start_lane   # only while this heat's pilot is built
+        try:
+            return super().act(view)
+        finally:
+            bp.Planner.A_LAT, bp.start_lane = a_lat, lane_fn
+
+
+def _search(variant):
+    """tune_f1.05_l0.2_d0 -> (1.05, 0.2, 0.0)"""
+    f, l, d = variant.split("_")[1:]
+    return float(f[1:]), float(l[1:]), float(d[1:])
+
+
+def prepare(variant, opts):
+    """solo_truth: the scripted pilot never leaves the start line (process-wide: one match per process)."""
+    if variant == "solo_truth":
+        import npc
+        for lv in (1, 2, 3):
+            npc.GIVE_START_S[lv] = 1e4
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
     H = _hooks()
+    if variant.startswith("tune_"):
+        f, lane, d = _search(variant)
+        return Search(spec, seat, seed, truth=truth_fn(seed, int(spec["configuration"]["level"])), f=f, lane=lane,
+                      delay=d)
+    if variant == "solo_truth":
+        variant = "reference_truth"
     level = int(spec["configuration"]["level"])
     if variant == "rammer_truth":
         return Rammer(spec, seat, seed, truth=truth_fn(seed, level))

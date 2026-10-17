@@ -414,7 +414,8 @@ def players_scene_xml(gates, panels=(), shutters=(), seats=("A",)):
     for s in seats:
         r, g_, b = FPV_COLOURS[s]
         mats.append(f'<material name="led_{s}" rgba="{r} {g_} {b} 1" emission="0.9"/>')
-        parts = LOOKS.drone_parts(v["motor_xy_m"], v["prop_radius_m"], c["body_position"], c["uptilt_deg"])
+        parts = LOOKS.drone_parts(v["motor_xy_m"], v["prop_radius_m"], c["body_position"], c["uptilt_deg"],
+                                  orange_props=False)    # nothing of another drone in the gates' orange hue band
         parts += LOOKS.seat_leds(v["motor_xy_m"], f"led_{s}")
         bodies.append(f'<body name="fpv_drone_{s}" mocap="true" pos="0 0 -5">{"".join(parts)}</body>')
     xml = scene_xml(gates, panels, shutters, drone=False, dressed=True)
@@ -1166,15 +1167,21 @@ class Race:
                         rates_max_rad_s=FC["rate_max_rad_s"], duration_range=[0.01, 1.0],
                         expiry="after its duration: body rates 0, the throttle stays (sticks centred)"),
         )
-        off = self.gates[0].center - self.crafts[seat].start if seat in self.crafts else np.array([START_BACK, 0, 0])
-        out["start"] = dict(gate1_offset_m=[round(float(x), 9) for x in off],
-                            text="gate 1's centre relative to your start position (world frame)")
+        g = self.gates[0]
+        if self.shared:
+            side = np.array([-math.sin(g.yaw), math.cos(g.yaw), 0.0])
+            offs = [self.back * g.normal - y * side for y in slot_offsets(len(self.seats))]
+        else:
+            offs = [g.center - self.crafts["A"].start]
+        out["start"] = dict(gate1_offset_m_by_slot=[[round(float(x), 9) for x in o] for o in offs],
+                            text="gate 1's centre relative to your start position (world frame), for each start slot "
+                                 "(your slot in a heat: the observation's start_slot; racing: slot 0)")
         if self.shared:
             n = len(self.seats)
             out["vehicle"]["start"] = (f"on a start line {self.back:g} m before gate 1, perpendicular to its axis: {n} "
                                        f"slots {SLOT_SPACING:g} m apart (slot 0 leftmost seen facing gate 1), level, "
-                                       "hovering at the hover throttle, facing gate 1 (+x); your slot this heat: "
-                                       f"{self.slot_of[seat]}")
+                                       "hovering at the hover throttle, facing gate 1 (+x); your slot in a heat: the "
+                                       "observation's start_slot")
             out["other_drones"] = dict(
                 count=n - 1, colours={s: FPV_COLOURS_NAME[s] for s in self.seats if s != seat},
                 your_colour=FPV_COLOURS_NAME[seat],
@@ -1197,11 +1204,11 @@ def placing_key(result):
     return (1, -g, result["last_gate_time_s"] if g else math.inf)
 
 
-def heat_slots(kind, seats, number, seed, restart_of=None):
-    """Start slots of a shared heat (slot 0 = leftmost facing gate 1). race: rotated by one slot per heat, so every
-    seat starts once from every slot in 4 heats; duel and match: heat 1 in seat order, heat 2 swapped, later heats
-    by a seeded lot. A restart keeps the slots of the heat it restarts."""
-    n = restart_of if restart_of is not None else number
+def heat_slots(kind, seats, n, seed):
+    """Start slots of the n-th counted heat of a shared event (slot 0 = leftmost facing gate 1; a restart keeps the
+    slots of the heat it restarts and does not advance n). race: rotated by one slot per heat, so every seat starts
+    once from every slot in 4 heats; duel and match: heat 1 in seat order, heat 2 swapped, later heats by a seeded
+    lot."""
     if kind == "race":
         return {s: (i + n - 1) % len(seats) for i, s in enumerate(seats)}
     if n == 1:
@@ -1220,8 +1227,9 @@ class Heat:
     clock. A shared heat ends when every flight is over, when its placing is decided (two drones), RACE_GRACE_S after
     the first finish (race), or at once for a restart (a mid-air collision before gate 1, F9U C.6.2 / C.8.2)."""
 
-    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, npc=None):
-        self.number, self.kind = number, kind
+    def __init__(self, seed, level, number, seats, kind="single", restart_of=None, npc=None, index=None):
+        self.number, self.kind, self.seed = number, kind, seed
+        self.index = number if index is None else index   # the counted heat this is (a restart: the one it restarts)
         self.seats = tuple(seats)
         self.restart_of = restart_of
         self.npc = npc
@@ -1230,7 +1238,7 @@ class Heat:
             self.races = {s: Race(seed, level, number) for s in self.seats}
         else:
             everyone = self.seats + ((NPC,) if npc is not None else ())
-            self.slots = heat_slots(kind, everyone, number, seed, restart_of)
+            self.slots = heat_slots(kind, everyone, self.index, seed)
             self.world = Race(seed, level, number, seats=everyone, slots=self.slots)
             self.races = dict(self.world.crafts)
             if npc is not None:
@@ -1303,9 +1311,12 @@ class Heat:
         return {s: r.result() for s, r in self.races.items()}
 
     def placing(self):
-        """The seats (and the scripted pilot) in placing order, ties by the seeded order of the seats."""
+        """The seats (and the scripted pilot) in placing order, ties (e.g. two drones disqualified in the heat) by a
+        seeded lot of the heat (not by the seat names)."""
         res = self.results()
-        return sorted(res, key=lambda s: (placing_key(res[s]), list(res).index(s)))
+        lot = list(np.random.Generator(np.random.PCG64([self.seed, self.number, 0x71E])).permutation(len(res)))
+        order = list(res)
+        return sorted(res, key=lambda s: (placing_key(res[s]), lot[order.index(s)]))
 
     def winner(self):
         if len(self.races) != 2:
@@ -1350,7 +1361,7 @@ class Event:
         self.warnings = {s: 0 for s in self.sides}
         self.retired = {}                            # race: seat -> (heat number, why)
         self.out = None                              # duel / match: the seat disqualified from the event
-        self.heat = self._new_heat(1)
+        self.heat = self._new_heat(1, index=1)
         first = self.heat.races[self.seats[0]]
         self.fingerprint = hashlib.sha256(canonical(dict(
             version=VERSION, kind=self.kind, rounds=ROUNDS, heats_to_win=HEATS_TO_WIN, max_heats=MAX_HEATS,
@@ -1359,11 +1370,11 @@ class Event:
         self.closed_heats = []
         self.over = False
 
-    def _new_heat(self, number, restart_of=None):
+    def _new_heat(self, number, restart_of=None, index=None):
         if self.kind == "single":
             return Heat(self.seed, self.level, number, self.seats)
         flying = tuple(s for s in self.order if s not in self.retired)
-        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.npc)
+        return Heat(self.seed, self.level, number, flying, self.kind, restart_of, self.npc, index)
 
     def counted(self):
         """The closed heats that count (not the ones restarted)."""
@@ -1397,7 +1408,8 @@ class Event:
             self.over = True
         if not self.over:
             restart = s["number"] if s["end"] == "restart" else None
-            self.heat = self._new_heat(len(self.closed) + 1, restart)
+            index = self.heat.index if restart is not None else n + 1   # slots: by the counted heat, not the number
+            self.heat = self._new_heat(len(self.closed) + 1, restart, index)
         return self.closed[-1]
 
     def retire(self, seat, why):
