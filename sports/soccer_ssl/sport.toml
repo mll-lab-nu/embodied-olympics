@@ -271,7 +271,13 @@ check = []                            # no extra check policy: a match draws abo
 
 [fairness]
 policy = "reference"
-matches_per_order = 20                # the contract's minimum; realtime: a CI wider than 5 pp warns
+matches_per_order = 100               # SSLBIAS (2026-10-17): N = 200 per format, 95 % CI about +-6.9 pp; finds a 10 pp seat
+                                      # or first-move edge with about 80 % power, the world's 3.5 pp colour edge (truth
+                                      # players, review ?doc=sslbias) with about 17 %. 400 per order (+-3.5 pp, 51 %) would
+                                      # cost about 3000 core-h for the duel alone (a camera-reference duel match: median
+                                      # 3.7 core-h on cluster A) and more for the team format: too slow for one in-image
+                                      # process, so it is played sharded (docs/screening/soccer_ssl.md "Fairness check");
+                                      # official schedules swap the seats on every seed (seasons/PREP_zh.md S1) anyway
 max_advantage_pp = 5
 mirror = "statistical"                # the kick-off formation's seeded jitter differs between the teams
 
