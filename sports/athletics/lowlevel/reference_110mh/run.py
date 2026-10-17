@@ -5,8 +5,12 @@ three groups.
 The policy (policy.npz, numpy): the 100 m reference policy (lowlevel/reference, run12 @ 127.8 M steps) trained on
 (development notes, hurdle_train/: hurdle_env.py) with the match's hinged hurdle (track.py _hurdle, its toppling force
 17.4 N at the bar's centre, heights 0.02-0.12 m per environment) in the race's lane, the turn command from the camera
-Reference's steering law, the targets applied after a random 0-20 ms delay; checkpoint h8 @ 120.4 M steps (picked in
-110 m hurdles races at 0.08 m). Its observation is lowlevel/reference's, whose last two numbers BAR are here the
+Reference's steering law, the targets applied after a random 0-20 ms delay (checkpoint h8 @ 120.4 M steps), then
+retrained from h8 for reliability (h11, 152.5 M steps, final): the hurdle touched by the match's foot strike boxes
+(the library G1's 0.21 x 0.08 x 0.044 m `_foot_strike` boxes; Playground's foot is a thin sole plate), a random push
+after a hurdle event (touch, knock, pass: p 0.5, 0.1-0.6 m/s, within 0.8 s), the BAR distance with the camera
+estimate's errors (a bias per hurdle, a drift near it, glitches), the PD gains and joint damping randomised, heights
+0.05-0.11 m, speeds 1.4-3.25 m/s (picked in 110 m hurdles races at 0.08 m: README). Its observation is lowlevel/reference's, whose last two numbers BAR are here the
 distance from the pelvis to the near face of the next STANDING hurdle along the robot's heading (m, clipped to
 [-1, 3]; 3 = none near; a hurdle stays the next one until the pelvis is 0.45 m past it, a knocked one is skipped) and
 the hurdles' height (m). The caller sets BAR before each call (module-level memory): the built-in Reference estimates

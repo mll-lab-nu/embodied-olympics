@@ -36,8 +36,8 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
   (7-10 of 10 per race), which the rules allow (TR 22.7, D8).
 - **Low level, 110 m hurdles: the built-in `Reference` races** (it was a placeholder that withdrew after the gun). Our
   hurdle skill `lowlevel/reference_110mh` is the 100 m reference skill's `run.py` with a policy trained further over
-  the match's hinged hurdles in the race's lane (development notes, hurdle_train/: checkpoint h8 @ 120.4 M steps;
-  hurdle heights 0.02-0.12 m); its observation's last two numbers (BAR) are the distance from the pelvis to the next
+  the match's hinged hurdles in the race's lane (development notes, hurdle_train/: checkpoint h8 @ 120.4 M steps,
+  hurdle heights 0.02-0.12 m; since 2026-10-16 the retrained h11, below); its observation's last two numbers (BAR) are the distance from the pelvis to the next
   standing hurdle (clipped to [-1, 3] m, a knocked one skipped) and the hurdles' height. The `Reference` runs it at
   2.5 m/s with the 100 m lane keeping and estimates BAR from what a player has (`builtin_players.HurdleSight`): the
   head camera, the torso IMU, the race clock, its own command, /spec and its `hurdle_down` events, no position.
@@ -61,6 +61,30 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
   at 3.0. The B9 test `test_b9_low_level_reference_runs_110m_hurdles` plays seed 1 with the service's timing. In-process
   (`core/local.py`, an act every 5 control steps) the gait is too stale, as in the 100 m: seed 1, six races, 25-63 m,
   no finish.
+- **The hurdle skill retrained for reliability (2026-10-16, h11; no change to the game: revision stays athletics-7).**
+  The 2026-10-15 skill (h8) fell or left its lane now and then shortly after a hurdle; the cause found in the match:
+  the library G1's foot strike box (`<side>_foot_strike`, 0.21 x 0.08 x 0.044 m, what a hurdle touches) is much
+  taller than the training model's sole plate (0.016 m), so a toe that skimmed the bar in training caught it, and a
+  toe under the bar's face wedged the foot (seed 12 at 69 m: the foot held 0.6 s, the robot turned and fell out of
+  the lane). Retrained from h8 (hurdle_train/ h10.sh, 152.5 M steps on the GPU, about 70 min): the strike boxes on
+  the training model's feet (touching the bar only), a random push after each hurdle event (touch, knock, pass:
+  probability 0.5, 0.1-0.6 m/s, within 0.8 s), the BAR distance with the camera estimate's errors (a bias per hurdle
+  N(0.04, 0.05) m, a drift within 1.3 m of it, glitches of up to 0.5 m), the PD gains (x 0.85-1.15) and joint damping
+  (x 0.7-1.3) randomised, heights 0.05-0.11 m, speeds 1.4-3.25 m/s. Measured as above (the service's timing,
+  in-process, the camera estimate), h8 -> h11:
+
+  | vx | seeds | h8 finished | h11 finished | h11 time (s) | h11 hurdles down |
+  |---|---|---|---|---|---|
+  | 2.5 | 1-20 | 19/20 (44.35-45.02 s) | **20/20** | 46.37-47.37 | 7-10 (mean 7.8) |
+  | 2.5 | 21-40 | 16/20 | **20/20** | 46.44-47.39 | 7-10 |
+  | 2.75 | 1-20 | 10/20 | **20/20** | 43.29-43.68 | 1-9 (mean 5.2) |
+  | 2.75 | 21-40 | 6/20 | **18/20** | 43.28-43.68 | 2-9 |
+  | 3.0 | 1-20 | 2/20 | **14/20** | 41.98-42.46 | 5-8 |
+
+  With the plans one control step late (the evaluator's timing, seeds 1-20): 2.5 h8 19/20, h11 18/20 (seeds 10 and
+  19, one gun draw, fell at the first hurdle); 3.0 h8 0/20, h11 14/20. The new skill is slower at the same command
+  (46.8 s against 44.7 s at 2.5) and knocks as many hurdles; the `Reference` keeps vx 2.5. The B9 test (seed 1)
+  finishes; live over HTTP see Measurements.
 - **High level, 110 m hurdles: still none.** The platform's run there would have to be this policy with the camera
   estimate inside the world (a head-camera render every 60 ms in the platform's loop), at 2.5 m/s only (3/8 at 3.0):
   the high-level player's main decision, the speed, would be gone, and the running policy of the 100 m (4 m/s) does
@@ -177,8 +201,9 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
   2 steps in-process needs the core to act a player more often (a per-player act interval in `core/local.py`, a
   core PR of its own); with an act every 2 steps (`local.play(..., every=2)`) the same code finished in 34.675 s.
 - **110 m hurdles low level: done (athletics-7, 2026-10-15).** The built-in `Reference` drives our hurdle skill
-  (`lowlevel/reference_110mh`) at 2.5 m/s from the camera (`HurdleSight`): 7/8 races finished (44.4-45.4 s) with the
-  service's timing (above); live over HTTP (the task's oracle) 4/6 races, success 1 (Measurements).
+  (`lowlevel/reference_110mh`) at 2.5 m/s from the camera (`HurdleSight`): since the retrained skill (h11,
+  2026-10-16) 40/40 races finished (46.4-47.4 s) with the service's timing, 38/40 at 2.75, 14/20 at 3.0 (above; h8:
+  35/40, 16/40, 2/20); live over HTTP (the task's oracle) finished, success 1 (Measurements).
 - **110 m hurdles high level: none.** The platform's running policy (4 m/s) does not clear hurdles (at 0.20 m it hit
   the first and fell); the hurdle policy holds only 2.5 m/s and would need the camera estimate inside the platform
   (above, athletics-7). The world is the same in both modes.
@@ -191,7 +216,11 @@ Rows (`lowlevel/reference_results.json`): **platform** (our running policy throu
 
 ## Measurements (2026-10-09/10, eai-olympiad:0.1.0, mujoco 3.3.7)
 
-- Low-level built-in `Reference`, 110 m hurdles at 0.08 m, over HTTP (`tools/live.py` on the generated
+- Low-level built-in `Reference`, 110 m hurdles at 0.08 m, the retrained skill (h11), over HTTP (`tools/live.py`,
+  the same task, the oracle, slowdown 20, seed 1, 2026-10-16): race 1 **finished in 46.802 s** with 10 hurdles knocked
+  down, 2340 plans, none rejected, each from the state of its own effect step but one; then it withdrew from races
+  2-6 (a valid time banked); **success 1**. The `nop` player: success 0.
+- The same with the first skill (h8; `tools/live.py` on the generated
   `athletics-110mh-wallclock-program-lowlevel-standard`, the oracle, slowdown 20, seed 1, athletics-7, 2026-10-15):
   six races, **4/6 finished (44.912, 44.376, 44.777, 45.012 s), success 1**, best 44.376 s; races 2 and 3 fell (at
   100.5 and 72.9 m, down for 10 s); 7-8 hurdles knocked down per finished race; every plan accepted (0 rejected), 2

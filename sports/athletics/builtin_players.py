@@ -55,7 +55,8 @@ UPPER_ROWS = tuple(0.10 + 0.02 * i for i in range(23))    # farther rows, used w
 
 LOW_VX = 3.0                                      # the low level's forward command (lowlevel/reference's skill)
 LOW_VX_HURDLES = 2.5                              # the 110 m hurdles' (lowlevel/reference_110mh's skill): at 0.08 m
-                                                  # with HurdleSight 7/8 races finished at 2.5, 0/8 at 3.0 (README)
+                                                  # with HurdleSight 40/40 races finished at 2.5, 38/40 at 2.75,
+                                                  # 14/20 at 3.0 (README)
 SKILL_EVERY = 2                                   # control steps per call of the skill (one plan per 20 ms)
 CONTROL_DT = 0.01
 LOCAL_EVERY = 5                                   # core/local.py's act interval (control steps)
