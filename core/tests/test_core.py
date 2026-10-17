@@ -2076,5 +2076,37 @@ def test_video_fps_from_sport_toml_and_event_frames():
             os.environ.pop(k, None)
 
 
+
+def test_client_realtime_loop_uses_the_players_declared_cadence():
+    """core/client.py play_realtime waits the player's every_s after each decision (default 0.05 game s)."""
+    from core import client
+
+    class FakeSeat:
+        seat = "A"
+
+        def __init__(self):
+            self.waits, self.n = [], 0
+
+        def call(self, name, body):
+            if name == "wait":
+                self.waits.append(body["dt"])
+            if name == "observe":
+                self.n += 1
+                return {"now": {"done": self.n > 3, "world": "running"}}
+            return {}
+
+    class Plain:
+        def act(self, view):
+            return None
+
+    class Fast(Plain):
+        every_s = 0.01
+
+    for player, want in ((Plain(), 0.05), (Fast(), 0.01)):
+        seat = FakeSeat()
+        client.play_realtime(seat, player)
+        assert seat.waits and all(abs(w - want) < 1e-12 for w in seat.waits), (type(player).__name__, seat.waits)
+
+
 if __name__ == "__main__":
     sys.exit(main())

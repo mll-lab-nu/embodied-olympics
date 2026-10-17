@@ -21,6 +21,11 @@ from typing import Any
 from harbor.agents.installed.codex import Codex
 from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelConnection
 
+try:                                       # the guard against hung model requests (model_guard.py)
+    from .model_guard import GuardedModelRequests
+except ImportError:                        # loaded outside the package
+    from model_guard import GuardedModelRequests
+
 
 class _OpenRouterModelName(str):
     """Make Harbor's final-component split retain OpenRouter's nested ID."""
@@ -54,7 +59,7 @@ def _think_url(override: str | None = None) -> str | None:
     return url or None
 
 
-class CodexOpenRouter(Codex):
+class CodexOpenRouter(GuardedModelRequests, Codex):
     """Codex harness connected to OpenRouter's OpenAI-compatible endpoint."""
 
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="openrouter")
@@ -113,7 +118,7 @@ class CodexOpenRouter(Codex):
             base_url = f"http://127.0.0.1:{PROXY_PORT}/v1"
         providers["openrouter"] = {
             "name": "OpenRouter",
-            "base_url": base_url,
+            "base_url": self.guarded(base_url),
             "env_key": "OPENAI_API_KEY",
             "wire_api": "responses",
             "supports_websockets": False,
@@ -159,6 +164,8 @@ class CodexOpenRouter(Codex):
         try:
             if self._use_proxy() and not self._think():
                 await self._start_proxy(environment)
+            await self.start_model_guard(environment, self._think() or (
+                f"http://127.0.0.1:{PROXY_PORT}/v1" if self._use_proxy() else "https://openrouter.ai/api/v1"))
             await super().run(instruction, environment, context)
         finally:
             self.model_name = original_model_name

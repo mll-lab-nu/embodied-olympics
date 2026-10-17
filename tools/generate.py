@@ -210,6 +210,46 @@ def reaction_delay_text(d) -> str:
             f"its own time counts instead. The act's reply says when it took effect (`took_effect.step`).")
 
 
+def minutes(s, key: str = "") -> str:
+    """A time limit in seconds as the prompt states it, with its `game spec` key if any: "30 minutes (1800 s, KEY)"."""
+    s, m = float(s), float(s) / 60
+    if s >= 60 and m == int(m):
+        return f"{m:g} minute{'s' if m != 1 else ''} ({s:g} s{', ' + key if key else ''})"
+    return f"{s:g} s" + (f" ({key})" if key else "")
+
+
+def deadlines(d, fmt) -> str:
+    """The match's deadlines, each a loss when missed, with the values the sim service runs with (sport.toml [timing]
+    start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
+    of a realtime sport (ready_timeout) or the chess clock of a turn sport (clock), and the session's end."""
+    tm, proto, solo = d.get("timing", {}), d["sport"]["protocol"], one_side(d, fmt)
+    opens = ("when the match service starts" if solo else
+             "when the first seat sends `game start` (the match begins when every seat has started)")
+    lines = [f"- **Start window: send `game start` within "
+             f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, you lose the match "
+             "(`no_show`).** Start in time even if your program is not finished: you can keep improving it once the "
+             "match runs."]
+    if proto == "turn":
+        lines.append(f"- **Chess clock: "
+                     f"{minutes(tm.get('clock_s', 3600), '`clock.total_s` in `game spec`')} for the whole match, running on your turn only: your thinking, your programs and the review after each "
+                     "of your actions (`game ready`) all count. If your clock runs out, you lose the match "
+                     "(`clock`).** There is no separate review time limit, but the game waits for your review while "
+                     "your clock runs: send `game ready` promptly after each action.")
+    else:
+        lines.append(f"- **Review time limit: in every review (the world frozen after a unit) send "
+                     f"`game ready \"WHY\" \"PLAN\"` within {minutes(tm.get('ready_timeout_s', 300))} of the freeze. "
+                     "If you have not, you lose the match (`ready_timeout`).** You may change your program during a "
+                     "review, but only what fits in the time limit, with `game ready` sent before it ends: the review "
+                     "is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you "
+                     "never miss one while you work on something else.")
+    lines.append("- **Session end: the match is graded when your session ends: stay until it is over. If your session "
+                 "ends before the match is over, you lose the match" +
+                 ("** (a valid result, success 0), also if you never sent `game start`." if solo else
+                  ".** If you never send `game start`, your side loses the match (unless no side started), also when the "
+                  "sessions end before the start window closes."))
+    return "**Deadlines: each one you miss loses the match.**\n\n" + "\n".join(lines)
+
+
 def instruction(d, t, tid) -> str:
     fmt, proto = t["format"], d["sport"]["protocol"]
     clock = d.get("timing", {}).get("clock_s", 3600)
@@ -233,12 +273,6 @@ def instruction(d, t, tid) -> str:
               'before the game goes on.' if proto == "turn" else
               'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
               '`game ready "WHY" "PLAN"` (a short review) before the next unit starts.')
-    session_end = ("The match is graded when your session ends: stay until it is over. **If your session ends before "
-                   "the match is over, you lose the match** (a valid result, success 0), also if you never sent "
-                   "`game start`."
-                   if one_side(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
-                   "you never send `game start`, your side loses the match** (unless no side started), also when the "
-                   "sessions end before the start window closes.")
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
@@ -275,7 +309,8 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 {timing}
 
 {review}
-{session_end}
+
+{deadlines(d, fmt)}
 
 {play_section}
 
