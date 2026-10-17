@@ -126,8 +126,9 @@ forward and closed. No passes.
 
 ## Known issues
 
-* **Not published yet** (`publish = false`): the sport goes through the screening process (docs/screening/README.md,
-  report: docs/screening/basketball3x3.md); the court scale and a high level are open decisions.
+* **Frozen** (2026-10-16, revision `basketball3x3-low-8+core-0.2`, 20 hidden seeds in the cell `team`): the court,
+  the ring and the walking policy as they are (the owner's decisions of 2026-10-15); no high level (screening report:
+  docs/screening/basketball3x3.md).
 * **The reference plays no team game yet, and the game is mostly check balls.** Reference vs reference (screening step
   4 on low-6): live-ball shots 11 of 2051 in 800 games (both teams press; a pressing robot a step away blocks the 1.4
   s throw); check-ball shots 57 %. After a made basket the referee hands the ball to the other team under the ring,

@@ -15,7 +15,7 @@ revision = "basketball3x3-low-8+core-0.2"   # = plugin.REVISION; bump on any cha
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = false                       # until its screening report passes (docs/screening/README.md; the #58 pre-review)
+publish = true                        # frozen 2026-10-16 (#58 reviewed; screening report docs/screening/basketball3x3.md)
 category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the robot, its control library
@@ -278,6 +278,10 @@ mirror = "statistical"                # one basket for both teams: the seat matt
 seeds = [1, 2, 3]                     # registered by the maintainer; these public seeds are for development
 slowdowns = { program = [10] }        # the slowdown screened in steps 4 and 5
 first_any = true
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3"
+counts = { "team" = 20 }
 
 [check]
 stage_timeout_s = 129600
