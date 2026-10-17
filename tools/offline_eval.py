@@ -44,6 +44,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
@@ -319,7 +320,8 @@ def match_metrics(task, sport, d, out: Path, seat: str, image_sim: str, diag: bo
         args += ["--diagnose", "/diag/diagnose.py"]
     else:
         args += ["--no-sport"]
-    r = sh(["docker", "run", "--rm", "--network", "none", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
+    r = sh(["docker", "run", "--rm", "--network", "none", *docker_limits.args(sport),
+            "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp",
             "-e", "MUJOCO_GL=osmesa", "-e", "PYOPENGL_PLATFORM=osmesa", *vols, "-w", "/srv", image_sim, *args],
            timeout=3600)
     try:

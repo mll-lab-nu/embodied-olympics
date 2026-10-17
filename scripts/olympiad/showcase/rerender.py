@@ -35,6 +35,8 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", "..", ".."))
+sys.path.append(os.path.join(REPO, "tools"))
+import docker_limits  # noqa: E402  (tools/docker_limits.py: standard library only)
 IMAGES = {"tabletennis": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
           "tennis": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0",
           "soccer": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"}
@@ -49,7 +51,7 @@ def run(cmd, **kw):
 
 
 def docker(image, mounts, cmd, gpu=None, name="rcb-showcase", env=()):
-    c = ["docker", "run", "--rm", "--name", f"{name}-{os.getpid()}", "--network", "none",
+    c = ["docker", "run", "--rm", "--name", f"{name}-{os.getpid()}", "--network", "none", *docker_limits.args(),
          "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MPLCONFIGDIR=/tmp"]
     if gpu is not None:
         c += ["--gpus", f"device={gpu}", "-e", "NVIDIA_DRIVER_CAPABILITIES=all"]
@@ -68,6 +70,7 @@ def isaac(mounts, gpu, args):
     """Isaac Sim runs as root in its image; its shader caches persist in ISAAC_CACHE (the first start compiles
     shaders for ~10 min, later starts take ~20 s). The OptiX denoiser weights come from the host driver."""
     c = ["docker", "run", "--rm", "--name", f"rcb-showcase-isaac-{os.getpid()}", "--network", "none",
+         *docker_limits.args(pids=4096, memory="64g"),      # Isaac Sim: many threads, ~30 GB resident while it renders
          "--gpus", f"device={gpu}", "-e", "NVIDIA_DRIVER_CAPABILITIES=all", "-e", "ACCEPT_EULA=Y",
          "-e", "PRIVACY_CONSENT=Y", "-e", "OMNI_KIT_ACCEPT_EULA=YES"]
     for sub, dst in (("kit", "/isaac-sim/kit/cache"), ("ov", "/root/.cache/ov"), ("glcache", "/root/.cache/nvidia/GLCache"),
@@ -80,7 +83,8 @@ def isaac(mounts, gpu, args):
     for src, dst in mounts:
         c += ["-v", f"{src}:{dst}"]
     run(c + ["--entrypoint", "/isaac-sim/python.sh", ISAAC_IMAGE] + args)
-    run(["docker", "run", "--rm", "-v", f"{mounts[0][0]}:/s", "--entrypoint", "chown", ISAAC_IMAGE, "-R",
+    run(["docker", "run", "--rm", *docker_limits.args(pids=64, memory="1g"), "-v", f"{mounts[0][0]}:/s",
+         "--entrypoint", "chown", ISAAC_IMAGE, "-R",
          f"{os.getuid()}:{os.getgid()}", "/s"])                # Isaac wrote as root
 
 
