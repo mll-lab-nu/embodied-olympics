@@ -47,8 +47,13 @@ stream error, a broken connection) or a 429 retried inside the proxy. Each error
   (`unrecovered_api_errors`).
 
 The model API fails the trial (`proxy_error`, per seat in a duel; a technical failure, not a loss) only if a seat had
-an unrecovered error or more than `MAX_TRANSIENT_API_ERRORS = 5` transient errors in the match. Azure deployment
-switches (`azure_failovers`) are not errors. The service applies the rule when it writes `final.json`; the verifier
+an unrecovered error, i.e. the agent got no answer for a call after all retries (rule of 2026-10-17; from 2026-10-03,
+also more than 5 transient errors did). Transient errors are only recorded: their count, the proxy's 429 retries
+(`api_retries`) and the wall time they cost (`api_wait_s`: each failed call from its start to the next call's start,
+plus the proxy's 429 waits). A sanity cap catches pathological sessions (`api_failure_reason` `transient_cap` /
+`wait_cap`): more than `MAX_TRANSIENT_API_ERRORS = 50` transient errors (above the harness's 40 retries of one call),
+or at least `MIN_API_WAIT_S = 60` s and more than `MAX_API_WAIT_FRACTION = 20%` of the seat's model session (first call
+start to last call end) lost to errors. Azure deployment switches (`azure_failovers`) are not errors. The service applies the rule when it writes `final.json`; the verifier
 requires `proxy_error` to be false. Trials graded before this rule can be re-graded with
 `scripts/olympiad/regrade_transient.py` (it re-runs the task's own grader on a patched copy of `final.json`).
 

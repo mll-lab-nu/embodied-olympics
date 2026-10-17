@@ -240,7 +240,7 @@ def page():
         t = re.search(r"(\d{8}T\d{6})Z", x.get("job", ""))
         ts = bj(calendar.timegm(time.strptime(t.group(1), "%Y%m%dT%H%M%S")), "%m-%d %H:%M") if t else "—"
         ok = w.get("valid_trial") == 1
-        why = "" if ok else ("模型额度用完" if w.get("proxy_error") else ("技术故障" if w else "没有结果"))
+        why = "" if ok else ("模型 API 故障" if w.get("proxy_error") else ("技术故障" if w else "没有结果"))
         h.append(f"<tr><td>{ts}</td><td>{NAMES.get(x['sport'], x['sport'])}</td><td>{x['round']}</td><td>{html.escape(who(x))}</td>"
                  f"<td>{x.get('seed')}</td><td>{html.escape(score(x)) if ok else '—'}</td>"
                  f"<td class={'tok' if ok else 'tbad'}>{'有效' if ok else '无效 · ' + why}</td>"
