@@ -246,6 +246,7 @@ class Reference:
         self.k_dive = False                                       # out-brake on the inside instead of aborting
         self.k_margin = 0.06                                      # pace margin behind it (the camera's pace estimate is noisy)
         self.k_copy = False                                       # follow its speed profile at your position (narrow play)
+        self.k_window, self.k_start, self.k_decel, self.k_bmargin = 45.0, 0.4, 34.0, 0.8   # when to attack, when to give up
         self.v_scale = 1.0
         self.reset()
 
@@ -399,7 +400,7 @@ class Reference:
                     v_lim = 0.0
                 if abs(self.line.kappa[j]) > 0.003:              # dirty air: less downforce behind a car
                     v_lim = min(v_lim, self.k_dirty * float(self.vprof[j]))
-            if 0 < gap < 45 and left > 0.4 * self.straight_len and v > 25.0:
+            if 0 < gap < self.k_window and left > self.k_start * self.straight_len and v > 25.0:
                 self.mode = 'overtake'; self.pulled = False
             if self.mode == 'follow':
                 self.off_hold *= math.exp(-dt / 1.0)
@@ -420,7 +421,7 @@ class Reference:
                 self.pulled = True
             if gap < self.k_rejoin:
                 self.mode = 'rejoin'
-            elif left < (v * v - float(self.vprof[st1]) ** 2) / (2 * 34.0) + 0.8 * v and gap > -8.0:
+            elif left < (v * v - float(self.vprof[st1]) ** 2) / (2 * self.k_decel) + self.k_bmargin * v and gap > -8.0:
                 self.mode = 'dive' if (self.k_dive and self.pulled and gap < 12.0) else 'abort'
             elif not self.pulled:                              # in its slipstream, right behind it
                 self.lane = self.b_lat

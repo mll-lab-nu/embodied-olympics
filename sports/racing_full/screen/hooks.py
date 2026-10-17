@@ -68,6 +68,8 @@ class Variant(bp.Reference):
             self.k_follow, self.k_dirty, self.k_tow, self.k_pull, self.k_rejoin = kf, kd, kt, kp, kr
             self.k_dive = os.environ.get("RF_DIVE", "1") == "1"
             self.k_copy = True
+            if os.environ.get("RF_NARROW2"):                   # attack window, start fraction, dive braking (decel, margin)
+                self.k_window, self.k_start, self.k_decel, self.k_bmargin = (float(x) for x in os.environ["RF_NARROW2"].split(","))
             self.k_margin = 0.0 if variant == "narrow_truth" else 0.03
         if variant == "slow":
             self.v_scale = 0.6
