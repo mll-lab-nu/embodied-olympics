@@ -752,6 +752,7 @@ class LowReference(Reference):
     for the valve and sensor latency in the landing law)."""
 
     LOW_LEAD = 0.14              # s: valves 25 ms + sensor 10 ms + its own 30 ms decision period + the 30 ms reaction delay
+    every_s = 0.01               # core/client.py play_realtime: decide again 10 ms after each act (a valve controller)
 
     def trick_for(self, run, practice_runs, results=()):
         """Precision: straight only (its own landing law lands a roll on the pad less often than the platform's)."""
