@@ -360,6 +360,7 @@ def in_image(sport: str, args: list[str], timeout=None, module: str = "core.test
         if script is not None:
             (out / "run.py").write_text(script)
         cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}",
+               *os.environ.get("RO_DOCKER_LIMITS", "").split(),   # e.g. "--pids-limit 512 --memory 16g" (shared host)
                "--network", "none",
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
                "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
