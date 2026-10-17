@@ -201,3 +201,11 @@ digest = "sha256:590c5b1a62fc1aac6f2baf2cf2111c682b6cdc763fbabc6ef9fd0b404483525
 name = "robot-coding-bench/racing-alpine-race-wallclock-program-standard"
 digest = "sha256:c45e7ba1b95ef12819d27e3f2f3598716900a05751c97a973a391dc13a6ea7d4"
 
+[[tasks]]
+name = "robot-coding-bench/racing_full-passing-wallclock-program-standard"
+digest = "sha256:af0240290f765141e54c89743eb002f465e95d9ead37d193d655a5d2c26a1ef9"
+
+[[tasks]]
+name = "robot-coding-bench/racing_full-time_trial-wallclock-program-standard"
+digest = "sha256:400759dddc7716794b981ef8daf5816235440ec71b4368e2c1c6ea13a5f2e242"
+

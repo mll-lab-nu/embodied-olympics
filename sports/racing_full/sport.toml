@@ -13,7 +13,7 @@ revision = "racing-full-1+core-0.2"   # plugin.REVISION; bump on any change that
 physics = "mujoco (CPU, 500 Hz rigid-body car on ray-cast suspension corners; per-wheel combined-slip Magic-Formula tyre forces with load sensitivity, v^2 downforce and drag, engine, six-speed gearbox, brakes and steering actuator models)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
-publish = false
+publish = true
 category = "robotics-sports-arena"
 
 [rulebook]
