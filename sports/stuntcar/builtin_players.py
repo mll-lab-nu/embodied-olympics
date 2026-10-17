@@ -785,9 +785,14 @@ class LowReference(Reference):
         for cmd in (new if isinstance(new, list) else [new] if new else []):
             self.pilot.request(dict(cmd, y=(cmd.get("y") if cmd.get("on", True) else None)) if cmd["type"] == "line" else cmd,
                                st["ins"]["t"])
+        t = st["ins"]["t"]
+        if self.lead and getattr(self, "t_last", None) is not None and t > self.t_last:   # its own decision period
+            self.period = 0.8 * getattr(self, "period", 0.03) + 0.2 * (t - self.t_last)   # (30 ms in the host loop,
+            self.pilot.LEAD = self.lead + max(0.0, self.period - 0.03)                     # ~90 ms over HTTP)
+        self.t_last = t
         u, w, sa = self.pilot.command(st["ins"], st["ins"]["t"])
         return {"type": "thrust", "nozzles": [round(float(v), 4) for v in u], "wheels": [round(float(v), 2) for v in w],
-                "duration": 0.06, "steer": round(float(sa), 4)}
+                "duration": 0.25, "steer": round(float(sa), 4)}   # held until replaced (a late decision keeps thrust)
 
 
 class Random:
@@ -812,3 +817,12 @@ class Random:
         if k == 2:
             return {"type": "roll", "turns": round(float(g.uniform(-1, 1)), 2), "duration": round(float(g.uniform(0.6, 2.0)), 2)}
         return {"type": "land", "sink": round(float(g.uniform(0.0, 3.0)), 2)}
+
+
+class Oracle:
+    """The task oracle on any action level: Reference at the high level (the platform's skills), LowReference at the
+    low level (its own controller, thrust commands). sport.toml [players] reference_class."""
+
+    def __new__(cls, spec, seat, seed=0, **kw):
+        low = (spec or {}).get("action_level") == "low"
+        return (LowReference if low else Reference)(spec, seat, seed, **kw)

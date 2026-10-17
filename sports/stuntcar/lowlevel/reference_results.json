@@ -4,32 +4,32 @@
    "by_skill": {
     "land": {
      "air_used_kg": {
-      "max": 37.85,
-      "mean": 10.95475,
-      "median": 9.38,
-      "p90": 23.002
+      "max": 31.83,
+      "mean": 9.16647,
+      "median": 6.755,
+      "p90": 20.235
      },
-     "failed_total": 40,
-     "measured": 40,
-     "n": 40,
+     "failed_total": 68,
+     "measured": 68,
+     "n": 68,
      "pass_peak_g": 0.0,
-     "pass_sink_excess_m_s": 0.075,
+     "pass_sink_excess_m_s": 0.1029,
      "peak_g": {
-      "max": 107.33,
-      "mean": 66.8378,
-      "median": 64.947,
-      "p90": 83.0024
+      "max": 98.542,
+      "mean": 67.87296,
+      "median": 65.8965,
+      "p90": 85.4901
      },
      "refused_total": 0,
      "sink_excess_m_s": {
-      "max": 98.2,
-      "mean": 81.45285,
+      "max": 98.8,
+      "mean": 81.1095,
       "median": 98.2,
       "p90": 98.2
      },
      "sink_m_s": {
       "max": 99.0,
-      "mean": 82.23785,
+      "mean": 81.85244,
       "median": 99.0,
       "p90": 99.0
      },
@@ -40,27 +40,27 @@
     },
     "roll": {
      "air_used_kg": {
-      "max": 35.92,
-      "mean": 27.89929,
-      "median": 28.31,
-      "p90": 32.238
+      "max": 35.72,
+      "mean": 27.44222,
+      "median": 25.65,
+      "p90": 34.687
      },
-     "failed_total": 14,
-     "measured": 14,
-     "n": 14,
+     "failed_total": 18,
+     "measured": 18,
+     "n": 18,
      "pass_peak_g": 0.0,
      "pass_turn_err_deg": 0.0,
      "peak_g": {
-      "max": 159.906,
-      "mean": 70.27879,
-      "median": 67.4025,
-      "p90": 86.9948
+      "max": 86.234,
+      "mean": 64.195,
+      "median": 63.422,
+      "p90": 79.2868
      },
      "refused_total": 0,
      "sink_m_s": {
       "max": 99.0,
-      "mean": 51.07414,
-      "median": 52.287,
+      "mean": 77.51406,
+      "median": 99.0,
       "p90": 99.0
      },
      "skill_errors": 0,
@@ -68,14 +68,17 @@
      "success": 0,
      "success_rate": 0.0,
      "turn_err_deg": {
-      "max": 430.4,
-      "mean": 370.73571,
+      "max": 416.5,
+      "mean": 362.18333,
       "median": 360.0,
-      "p90": 416.67
+      "p90": 378.5
      }
     }
    },
-   "set": "hidden"
+   "n": 86,
+   "set": "hidden",
+   "success": 0,
+   "success_rate": 0.0
   },
   "competition_test": {
    "mean_score": 0.0,
@@ -88,7 +91,7 @@
   },
   "date": "2026-10-17",
   "determinism": {
-   "calls": 1692,
+   "calls": 1693,
    "checked": 5,
    "deterministic": true
   },
@@ -104,78 +107,81 @@
    "by_skill": {
     "land": {
      "air_used_kg": {
-      "max": 145.6,
-      "mean": 82.41375,
-      "median": 76.855,
-      "p90": 135.818
+      "max": 141.79,
+      "mean": 83.2425,
+      "median": 76.45,
+      "p90": 132.045
      },
      "failed_total": 0,
-     "measured": 40,
-     "n": 40,
+     "measured": 68,
+     "n": 68,
      "pass_peak_g": 1.0,
      "pass_sink_excess_m_s": 1.0,
      "peak_g": {
-      "max": 2.992,
-      "mean": 2.42745,
-      "median": 2.3725,
-      "p90": 2.6785
+      "max": 3.419,
+      "mean": 2.42193,
+      "median": 2.375,
+      "p90": 2.7171
      },
      "refused_total": 0,
      "sink_excess_m_s": {
-      "max": 0.91,
-      "mean": 0.2933,
-      "median": 0.194,
-      "p90": 0.7401
+      "max": 0.99,
+      "mean": 0.26376,
+      "median": 0.178,
+      "p90": 0.8039
      },
      "sink_m_s": {
-      "max": 1.71,
-      "mean": 0.98808,
-      "median": 0.9525,
-      "p90": 1.5401
+      "max": 1.79,
+      "mean": 0.95785,
+      "median": 0.975,
+      "p90": 1.6039
      },
      "skill_errors": 0,
      "skill_timeouts": 0,
-     "success": 40,
+     "success": 68,
      "success_rate": 1.0
     },
     "roll": {
      "air_used_kg": {
-      "max": 146.83,
-      "mean": 130.16143,
-      "median": 131.34,
-      "p90": 145.719
+      "max": 143.48,
+      "mean": 123.40556,
+      "median": 118.295,
+      "p90": 141.982
      },
      "failed_total": 0,
-     "measured": 14,
-     "n": 14,
+     "measured": 18,
+     "n": 18,
      "pass_peak_g": 1.0,
      "pass_turn_err_deg": 1.0,
      "peak_g": {
-      "max": 4.974,
-      "mean": 3.40264,
-      "median": 3.294,
-      "p90": 4.7113
+      "max": 5.454,
+      "mean": 3.21872,
+      "median": 2.8815,
+      "p90": 4.5078
      },
      "refused_total": 0,
      "sink_m_s": {
-      "max": 3.613,
-      "mean": 1.96114,
-      "median": 1.8175,
-      "p90": 3.2934
+      "max": 3.247,
+      "mean": 1.99261,
+      "median": 1.831,
+      "p90": 3.0373
      },
      "skill_errors": 0,
      "skill_timeouts": 0,
-     "success": 14,
+     "success": 18,
      "success_rate": 1.0,
      "turn_err_deg": {
-      "max": 6.9,
-      "mean": 1.82857,
-      "median": 0.95,
-      "p90": 4.73
+      "max": 4.2,
+      "mean": 1.27222,
+      "median": 0.75,
+      "p90": 2.97
      }
     }
    },
-   "set": "hidden"
+   "n": 86,
+   "set": "hidden",
+   "success": 86,
+   "success_rate": 1.0
   },
   "competition_test": {
    "mean_score": 23.3173,
@@ -203,78 +209,81 @@
    "by_skill": {
     "land": {
      "air_used_kg": {
-      "max": 145.6,
-      "mean": 82.41375,
-      "median": 76.855,
-      "p90": 135.818
+      "max": 141.79,
+      "mean": 83.2425,
+      "median": 76.45,
+      "p90": 132.045
      },
      "failed_total": 0,
-     "measured": 40,
-     "n": 40,
+     "measured": 68,
+     "n": 68,
      "pass_peak_g": 1.0,
      "pass_sink_excess_m_s": 1.0,
      "peak_g": {
-      "max": 2.992,
-      "mean": 2.42745,
-      "median": 2.3725,
-      "p90": 2.6785
+      "max": 3.419,
+      "mean": 2.42193,
+      "median": 2.375,
+      "p90": 2.7171
      },
      "refused_total": 0,
      "sink_excess_m_s": {
-      "max": 0.91,
-      "mean": 0.2933,
-      "median": 0.194,
-      "p90": 0.7401
+      "max": 0.99,
+      "mean": 0.26376,
+      "median": 0.178,
+      "p90": 0.8039
      },
      "sink_m_s": {
-      "max": 1.71,
-      "mean": 0.98808,
-      "median": 0.9525,
-      "p90": 1.5401
+      "max": 1.79,
+      "mean": 0.95785,
+      "median": 0.975,
+      "p90": 1.6039
      },
      "skill_errors": 0,
      "skill_timeouts": 0,
-     "success": 40,
+     "success": 68,
      "success_rate": 1.0
     },
     "roll": {
      "air_used_kg": {
-      "max": 146.83,
-      "mean": 130.16143,
-      "median": 131.34,
-      "p90": 145.719
+      "max": 143.48,
+      "mean": 123.40556,
+      "median": 118.295,
+      "p90": 141.982
      },
      "failed_total": 0,
-     "measured": 14,
-     "n": 14,
+     "measured": 18,
+     "n": 18,
      "pass_peak_g": 1.0,
      "pass_turn_err_deg": 1.0,
      "peak_g": {
-      "max": 4.974,
-      "mean": 3.40264,
-      "median": 3.294,
-      "p90": 4.7113
+      "max": 5.454,
+      "mean": 3.21872,
+      "median": 2.8815,
+      "p90": 4.5078
      },
      "refused_total": 0,
      "sink_m_s": {
-      "max": 3.613,
-      "mean": 1.96114,
-      "median": 1.8175,
-      "p90": 3.2934
+      "max": 3.247,
+      "mean": 1.99261,
+      "median": 1.831,
+      "p90": 3.0373
      },
      "skill_errors": 0,
      "skill_timeouts": 0,
-     "success": 14,
+     "success": 18,
      "success_rate": 1.0,
      "turn_err_deg": {
-      "max": 6.9,
-      "mean": 1.82857,
-      "median": 0.95,
-      "p90": 4.73
+      "max": 4.2,
+      "mean": 1.27222,
+      "median": 0.75,
+      "p90": 2.97
      }
     }
    },
-   "set": "hidden"
+   "n": 86,
+   "set": "hidden",
+   "success": 86,
+   "success_rate": 1.0
   },
   "competition_test": {
    "mean_score": 23.3173,

@@ -48,7 +48,8 @@ def one(args):
     spec["action_level"] = alevel
     player = hooks.make_player(variant, spec, "A", seed, 3, opts)
     D = 3                                              # sport.toml [timing] reaction_delay_steps
-    every = D                                          # tools/screen/play.py: a seat with nothing in flight observes every D steps
+    every = int(opts.get("every", D))                  # tools/screen/play.py: a seat with nothing in flight observes every D
+    # steps; --opt every=9: the core client's loop over HTTP in a Harbor match (wait 0.05 s + the act's round trip)
     pending = []
     while not m.ev.over:
         if m.review:

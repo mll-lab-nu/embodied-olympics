@@ -173,7 +173,7 @@ camera_seeds = 10
 
 [players]
 reference = "reference"
-reference_class = "builtin_players:Reference"
+reference_class = "builtin_players:Oracle"   # Reference (high) or LowReference (low)
 check = ["random"]
 
 [official]

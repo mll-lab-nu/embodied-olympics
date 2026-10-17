@@ -333,7 +333,7 @@ class StuntSport:
 
     def players(self):
         import builtin_players as bp
-        return {"reference": bp.Reference, "random": bp.Random}
+        return {"reference": bp.Oracle, "random": bp.Random}       # Oracle: Reference or LowReference by level
 
 
 SPORT = StuntSport()

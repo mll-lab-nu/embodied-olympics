@@ -47,8 +47,8 @@ D = 3                                     # sport.toml [timing] reaction_delay_s
 COMPETITION_SEEDS = [1, 2, 3, 4, 5, 6, 7, 8]
 COMPETITION = ("bigair", 2)
 CASE_FORMATS = ("bigair", "precision", "slopestyle")
-CASE_LEVELS = (2, 3)
-CASE_SEEDS = range(1001, 1007)            # the reference player's matches the API-test requests come from
+CASE_LEVELS = (2, 3, 4)
+CASE_SEEDS = range(1001, 1009)            # the low-level reference player's matches the API-test requests come from
 NOOP = {"type": "noop"}
 
 
@@ -336,38 +336,95 @@ def record_reference(fmt, level, seed):
     return runs, m.ev.results
 
 
-def make_cases(share: float = 0.3) -> tuple[int, int]:
-    """One case per run of our reference player's matches (CASE_SEEDS x CASE_FORMATS x CASE_LEVELS) that ends with a
-    land (straight) or a roll; kept if our reference skill (lowlevel/reference) delivers it within the contract."""
+class _RecordingLow(bp.LowReference):
+    """The low-level reference player, recording its skill decisions (what it asks its own controller) with their
+    anchors: the effect step is D steps after the decision (the thrust command it sends acts then)."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self.calls, self.match = {}, None
+
+    def _decide(self, view):
+        new = super()._decide(view)
+        if new and self.match is not None:
+            run = self.match.ev.run
+            kind, ji, off = anchor(run, run.k)
+            for cmd in (new if isinstance(new, list) else [new]):
+                self.calls.setdefault(run.number, []).append([kind, ji, off + D, dict(cmd)])
+        return new
+
+
+def record_low(fmt, level, seed):
+    """Our low-level reference player's match (its own controller, the low level's timing): per run, its skill
+    decisions anchored to the run's events."""
+    c = cfg(fmt, level, seed, "low")
+    m = P.SPORT.build(c)
+    layer = P.SPORT.action_layer("low")
+    spec = local.seat_spec(P.SPORT, c, "A", plugin=PLUGIN)
+    spec["action_level"] = "low"
+    player = _RecordingLow(spec, "A", seed)
+    player.match = m
+    pending = []
+    while not m.ev.over:
+        if m.review:
+            m.resume()
+            pending = []
+            continue
+        k = m.k
+        due = [c2 for kk, c2 in pending if kk <= k]
+        pending = [(kk, c2) for kk, c2 in pending if kk > k]
+        for cmd in due:
+            low, _ = layer.lower("A", cmd, None, m)
+            if low.get("type") != "noop":
+                m.apply("A", low)
+        if k % D == 0 and not pending:
+            st = m.observe("A")
+            st["world"] = "running"
+            a = player.act({"state": st, "observation": {}})
+            if a is not None:
+                pending = [(k + D, layer.parse("A", a, m, {}))]
+        m.step()
+    return player.calls, m.ev.results
+
+
+def _cases_of(args):
+    fmt, level, seed = args
     ref = reference_module()
     rows = []
-    for fmt in CASE_FORMATS:
-        for level in CASE_LEVELS:
-            for seed in CASE_SEEDS:
-                runs, results = record_reference(fmt, level, seed)
-                spec = local.seat_spec(P.SPORT, cfg(fmt, level, seed), "A", plugin=PLUGIN)
-                for res in results:
-                    n = res["run"]
-                    calls = runs.get(n) or []
-                    rolls = [c4[3] for c4 in calls if c4[3]["type"] == "roll"]
-                    lands = [c4[3] for c4 in calls if c4[3]["type"] == "land" and float(c4[3].get("sink", -1)) >= 0]
-                    jumps = res.get("jumps") or []
-                    if not lands or not jumps:
-                        continue
-                    last_trick = str(jumps[-1].get("trick") or "")
-                    skill = "roll" if rolls and last_trick.startswith("roll") else "land"
-                    req = rolls[-1] if skill == "roll" else lands[-1]
-                    c = CONTRACTS[skill]
-                    request = {f: req.get(f, c.args[f].get("default")) for f in c.args}
-                    case = {"id": f"{fmt}-L{level}-s{seed}-r{n}", "skill": skill, "request": request, "format": fmt,
-                            "level": level, "seed": seed, "run": n, "calls": calls}
-                    ref._ctl, ref._run = None, None
-                    r, cnt = replay(case, InProcessSkill(ref), spec=spec)
-                    meas = measure(case, r, cnt)
-                    if c.judge(meas)["success"]:
-                        case["reference"] = {k: meas[k] for k in ("peak_g", "sink_m_s") if k in meas}
-                        rows.append(case)
-                print(fmt, level, seed, "cases", len(rows), flush=True)
+    runs, results = record_low(fmt, level, seed)
+    spec = local.seat_spec(P.SPORT, cfg(fmt, level, seed), "A", plugin=PLUGIN)
+    for res in results:
+        n = res["run"]
+        calls = runs.get(n) or []
+        rolls = [c4[3] for c4 in calls if c4[3]["type"] == "roll"]
+        lands = [c4[3] for c4 in calls if c4[3]["type"] == "land" and float(c4[3].get("sink", -1)) >= 0]
+        jumps = res.get("jumps") or []
+        if not lands or not jumps:
+            continue
+        skill = "roll" if rolls and str(jumps[-1].get("trick") or "").startswith("roll") else "land"
+        req = rolls[-1] if skill == "roll" else lands[-1]
+        c = CONTRACTS[skill]
+        request = {f: req.get(f, c.args[f].get("default")) for f in c.args}
+        case = {"id": f"{fmt}-L{level}-s{seed}-r{n}", "skill": skill, "request": request, "format": fmt,
+                "level": level, "seed": seed, "run": n, "calls": calls}
+        ref._ctl, ref._run = None, None
+        r, cnt = replay(case, InProcessSkill(ref), spec=spec)
+        meas = measure(case, r, cnt)
+        if c.judge(meas)["success"]:
+            case["reference"] = {k: meas[k] for k in ("peak_g", "sink_m_s") if k in meas}
+            rows.append(case)
+    return rows
+
+
+def make_cases(share: float = 0.3, jobs: int = 12) -> tuple[int, int]:
+    """One case per run of our low-level reference player's matches (CASE_SEEDS x CASE_FORMATS x CASE_LEVELS) that
+    ends with a land (straight) or a roll; kept if our reference skill (lowlevel/reference) delivers it within the
+    contract when replayed."""
+    from multiprocessing import Pool
+    grid = [(f, lv, sd) for f in CASE_FORMATS for lv in CASE_LEVELS for sd in CASE_SEEDS]
+    with Pool(jobs) as pool:
+        parts = pool.map(_cases_of, grid)
+    rows = [r for part in parts for r in part]
     public, hidden = C.split(rows, share)
     C.write(HERE / "cases" / "hidden.jsonl", hidden)
     C.write(HERE / "cases" / "public.jsonl", [C.practice_view(r) for r in public])
