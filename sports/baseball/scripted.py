@@ -23,6 +23,7 @@ import ball as BL
 import batting
 import field as F
 import fielding
+import hands
 import poses
 import robots as R
 import skills
@@ -52,10 +53,10 @@ LEVELS = {   # the pitcher's delay into the clock (s), speeds (those that reach 
     #          of pace, a sharper batter)
     1: {"delay": 2.0, "speeds": (7.0, 8.0), "spots": "quadrants", "chase": 0.0, "spread": 0.08, "dt": 0.04, "dh": 0.06,
         "swing": (0.6, 0.4), "learn": 0},
-    2: {"delay": 1.5, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.01,
-        "dh": 0.02, "swing": (0.9, 0.1), "learn": 1},
-    3: {"delay": 1.0, "speeds": (7.0, 8.5, 10.0), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.005,
-        "dh": 0.01, "swing": (0.95, 0.05), "learn": 1},
+    2: {"delay": 1.5, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.005,
+        "dh": 0.01, "swing": (0.95, 0.1), "learn": 1},
+    3: {"delay": 1.0, "speeds": (7.0, 8.5, 10.0), "spots": "edges", "chase": 0.5, "spread": 0.04, "dt": 0.003,
+        "dh": 0.006, "swing": (0.95, 0.05), "learn": 1},
 }
 REPLAN = 10                                     # control steps between fielding plans
 
@@ -130,14 +131,14 @@ class Team:
     # ------------------------------------------------------------------ batting
     def bat(self):
         m, W = self.m, self.m.W
-        if m.stage == "pitch" and "swing" not in self.done:
-            self.done.add("swing")
-            p, v = W.ball_pos(), W.ball_vel()
-            hit = BL.fly_to_x(p, v, x_stop=batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"])
+        if m.stage == "pitch" and "swing" not in self.done and (m.k - m.play.released) * DT > hands.CLEAR_S:
+            self.done.add("swing")                                           # (the release's scatter turned the ball)
+            p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()               # its spin's lift too (without it the
+            hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"])   # swings missed)
             if hit is None:
                 return
             _, q, _ = hit
-            hit = BL.fly_to_x(p, v, x_stop=batting.contact(q[2], q[1])["x"])  # the contact plane where it comes
+            hit = BL.fly_to_x(p, v, w, x_stop=batting.contact(q[2], q[1])["x"])   # the contact plane where it comes
             if hit is None:
                 return
             t, q, _ = hit

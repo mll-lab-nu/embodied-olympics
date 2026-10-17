@@ -34,6 +34,7 @@ import numpy as np  # noqa: E402
 import ball as BL  # noqa: E402
 import batting  # noqa: E402
 import field as F  # noqa: E402
+import hands  # noqa: E402
 from innings import ON_BASE  # noqa: E402
 import match as M  # noqa: E402
 import scripted  # noqa: E402
@@ -48,8 +49,8 @@ CAPS = {"a1": ((0.03, 0.3), (0.10, 1.0)), "a2": (0.5, 1.0), "a3": (0.5, 0.3), "a
         "b2": ("no_learning", "middle")}
 PLAYERS = BASE + tuple(f"{c}_{k}" for c in CAPS for k in (1, 2))
 # the reference's parameters (the scripted logic's: level 2's)
-REFERENCE = {"delay": 1.0, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.01,
-             "dh": 0.02, "swing": (0.9, 0.1), "learn": 1}
+REFERENCE = {"delay": 1.0, "speeds": (7.0, 8.5), "spots": "quadrants", "chase": 0.0, "spread": 0.06, "dt": 0.005,
+             "dh": 0.01, "swing": (0.95, 0.1), "learn": 1}
 
 
 def ballistic(p, v, x_stop):
@@ -101,15 +102,15 @@ class Player(scripted.Team):
         if self.cap not in ("a1", "a2", "a4"):
             return super().bat()
         m, W = self.m, self.m.W
-        if m.stage == "pitch" and "swing" not in self.done:
+        if m.stage == "pitch" and "swing" not in self.done and (m.k - m.play.released) * DT > hands.CLEAR_S:
             if self.cap == "a4" and (m.k - m.play.released) * DT < CAPS["a4"][self.k]:
                 return                                         # decides later
             self.done.add("swing")
-            p, v = W.ball_pos(), W.ball_vel()
+            p, v, w = W.ball_pos(), W.ball_vel(), W.ball_spin()
             if self.cap == "a1":
                 sp, sv = CAPS["a1"][self.k]
                 p, v = p + self.noise.normal(0.0, sp, 3), v + self.noise.normal(0.0, sv, 3)
-            q = self.predict(p, v)
+            q = self.predict(p, v, w)
             if q is None:
                 return
             t, q = q
@@ -141,12 +142,12 @@ class Player(scripted.Team):
             _, (x, y) = tactics.first_base_spots(self.geo)
             self.send({"type": "move", "entity": "batter", "x": x, "y": y, "face": -math.pi / 4, "speed": 0.8})
 
-    def predict(self, p, v):
+    def predict(self, p, v, w):
         """The ball's crossing of the swing's contact plane: (time, point), the flight model weakened for a2."""
         x0 = batting.contact(0.5 * (F.ZONE_LO + F.ZONE_HI))["x"]
-        full = BL.fly_to_x(p, v, x_stop=x0)
+        full = BL.fly_to_x(p, v, w, x_stop=x0)
         if full is not None:
-            full = BL.fly_to_x(p, v, x_stop=batting.contact(full[1][2], full[1][1])["x"])
+            full = BL.fly_to_x(p, v, w, x_stop=batting.contact(full[1][2], full[1][1])["x"])
         if self.cap != "a2":
             return None if full is None else (full[0], full[1])
         crude = ballistic(np.asarray(p, float), np.asarray(v, float), x0)
