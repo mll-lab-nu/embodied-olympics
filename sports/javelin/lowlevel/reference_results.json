@@ -42,13 +42,13 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-12",
+  "date": "2026-10-17",
   "determinism": {
    "calls": 415,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "javelin-10",
+  "revision": "javelin-12",
   "skill_sha256": "833c3d106b960a5881ae65b89f71a5d86085c9a256d34e118aced15076a4123e",
   "toolkit": {
    "id": "javelin-g1-low",
@@ -98,12 +98,12 @@
    "success": 8,
    "success_rate": 1.0
   },
-  "date": "2026-10-12",
+  "date": "2026-10-17",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "javelin-10",
+  "revision": "javelin-12",
   "skill_sha256": null,
   "toolkit": {
    "id": "javelin-g1-low",
@@ -153,13 +153,13 @@
    "success": 8,
    "success_rate": 1.0
   },
-  "date": "2026-10-12",
+  "date": "2026-10-17",
   "determinism": {
    "calls": 953,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "javelin-10",
+  "revision": "javelin-12",
   "skill_sha256": "52678954b45b123cc198a0ff88040ff94605d425dc6bc84596e2d24bfa4a17b8",
   "toolkit": {
    "id": "javelin-g1-low",
