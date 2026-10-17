@@ -185,3 +185,7 @@ digest = "sha256:983241b45a04bde74a9c8f24abeea912c444ff55e9fed88e71531a2bb3ed59f
 name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
 digest = "sha256:3cd6e890698256fd9c5ea883094caeeb5541533ea08d9ac8b3dca2f3793eb3a7"
 
+[[tasks]]
+name = "robot-coding-bench/basketball3x3-team-program-standard"
+digest = "sha256:62d2867f7db2b35e817949b6f030f1d18cd72394a8098bb3e90fb0493db28d4b"
+
