@@ -241,6 +241,10 @@ class Reference:
                     self.dx_obs.setdefault((ji, p["trick"]), []).append(float(td) - (p["xl"] - p["xb"]))
         self.seen_res = len(res)
 
+    def lip_lead(self):
+        """Seconds before the lip to send the boost (0: at the lip, the platform acts on the next control step)."""
+        return 0.0
+
     def roll_dur(self):
         """A weaker car (measured lift scale < 1: the same nozzles, the same bias) rolls slower: the roll's torque
         demand falls with the square of its duration."""
@@ -393,7 +397,8 @@ class Reference:
             s.update(phase="drive", v=v, tb=tb, jtrick=trick)
             return self._start_cmds(v, 0.0)        # on the ground: the kicker's centre line
         lip_x = self.c["jumps"][s["ji"]]["kicker"]["lip"][0]
-        if s["phase"] == "drive" and air and x > lip_x - 0.3:
+        lead_x = ins["vel"][0] * self.lip_lead()          # a late controller fires early: its command acts later
+        if s["phase"] == "drive" and ((air and x > lip_x - 0.3) or (lead_x > 0 and x > lip_x - lead_x)):
             s["phase"], s["t_air"] = "air", t
             out = []
             if s["tb"] > 0:
@@ -771,6 +776,11 @@ class LowReference(Reference):
     def _usage_runs(self, st):
         return self.my_usage
 
+    def lip_lead(self):
+        """Its thrust acts D = 3 steps after the state it answers, and it decides every `period`: the boost is sent so
+        that it acts at the lip."""
+        return 0.03 + getattr(self, "period", 0.03) - 0.03 if self.lead else 0.0
+
     def act(self, view):
         st = view["state"]
         if st.get("world", "running") != "running" or st.get("run_over") or "ins" not in st:
@@ -792,6 +802,16 @@ class LowReference(Reference):
             self.pilot.LEAD = self.lead + max(0.0, self.period - 0.03)                     # ~90 ms over HTTP)
         self.t_last = t
         u, w, sa = self.pilot.command(st["ins"], st["ins"]["t"])
+        ins, P = st["ins"], self.pilot
+        if any(ins["tyre_contact"]) and P.speed is not None and getattr(self, "period", 0.03) > 0.035:
+            # the platform's per-wheel traction loop (gain 900) runs every 10 ms; held for a slower decision period
+            # it limit-cycles between full drive and full brake: a slower loop sets one torque for all four wheels
+            # from the car's own speed error (the acceleration asked for x mass x wheel radius / 4)
+            vx, m = ins["vel"][0], P.m_dry + ins["air_kg"]
+            a = -6.0 if P.speed <= 0.05 and vx > 2.0 else float(np.clip(1.5 * (P.speed - vx), -6.0, 3.5))
+            if P.speed <= 0.05 and vx <= 2.0:
+                a = -2.0 * vx
+            w = np.full(4, float(np.clip(m * a * P.r / 4, -P.Tw, P.Tw)))
         return {"type": "thrust", "nozzles": [round(float(v), 4) for v in u], "wheels": [round(float(v), 2) for v in w],
                 "duration": 0.25, "steer": round(float(sa), 4)}   # held until replaced (a late decision keeps thrust)
 
