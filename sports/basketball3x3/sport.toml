@@ -1,0 +1,311 @@
+# basketball3x3 (low level): FIBA 3x3 basketball for six Unitree G1 of the robot library (bodies/unitree_g1), one
+# player per robot (the team format, the team channel between teammates). Only the low level is published ("Agent as
+# Robotics Engineer", docs/framework_zh.md §6.3): a player gets its robot's model, the joint interface with the real
+# limits (the library's arbiter and output stage) and a public toolkit (FALCON's released walking and balance policy,
+# an IK library, a practice simulator of the robot alone) and develops the sport's skills itself; its throw
+# (/app/output/skill/throw.py, skill_api.py) is evaluated after the match. The hands are the Dex3-1 stand-in (D18);
+# the ball, the hoop, the floor and every contact are MuJoCo physics.
+
+[sport]
+name = "basketball3x3"
+title = "Robot basketball 3x3 (low level)"
+summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
+protocol = "realtime"
+revision = "basketball3x3-low-8+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4))
+physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps, 20 ms world steps; six Unitree G1 of the robot library (bodies/unitree_g1 g1-4, 29 DOF): every torque through the library's output stage (Unitree's motor torque-speed curves, the URDF effort), the joints through the library's arbiter (plans of joint targets within the joint ranges and speed limits), FALCON's released policy on the legs and the waist; the ball with quadratic drag, Magnus force and rolling resistance; the net (a ball through the ring is slowed in a cone under it: court.py NET_*); ring, backboard, floor, hand and robot x robot contacts (the feet's boxes included, not with the floor); each robot's self-collision: the library's pairs, arm x body, arm x arm, leg x leg, the hands' boxes included)"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "sport"
+publish = true                        # frozen 2026-10-16 (#58 reviewed; screening report docs/screening/basketball3x3.md)
+category = "robotics-sports-arena"
+
+[body]                                # the robot library (bodies/README.md): the robot, its control library
+name = "unitree_g1"
+controllers = ["arbiter"]             # bodies/control/arbiter.py: joint groups, plans, handovers (FALCON as its walking policy: falcon.py)
+
+[rulebook]
+name = "FIBA 3x3 Basketball Rules of the Game 2024 (and the FIBA Official Basketball Rules 2024 where the 3x3 rules refer to them)"
+version = "2024"
+url = "https://fiba3x3.com/docs/fiba-3x3-basketball-rules-full-version.pdf"
+
+[[deviations]]
+id = "D1"
+rule = "Art. 2 (court and ball)"
+text = "scaled to the G1: the hoop and the ball by 0.6 (ring 1.83 m high; ball 0.141 m, 0.134 kg, FIBA rebound), every length on the floor by 0.375 (5.63 x 4.13 m, the 2-point arc 2.53 m, the free-throw line 1.58 m from the ring's centre); the scales come from the G1's reach (1.53 m) and the speed its arm releases this ball with the real limits (up to about 7 m/s at 45 degrees, an underhand swing; B9); the ring's inner diameter is 1.25 x the scaled one (0.34 m instead of 0.27 m): the G1 has no wrist flick to correct a release"
+affects_result = true
+[[deviations]]
+id = "D2"
+rule = "Art. 6.4 (playing time), Art. 6.5 (overtime)"
+text = "4 minutes of game time or 11 points (instead of 10 minutes or 21); overtime as FIBA (the first team to score 2 points) but at most 2 minutes, then a seeded coin toss; the world freezes at every stoppage for the reviews (the game clock stops as at FIBA's dead balls); the game clock starts again when the check ball is live (D5)"
+affects_result = true
+[[deviations]]
+id = "D3"
+rule = "Art. 7 (shot clock)"
+text = "24 s (instead of 12: the G1 walks at most 0.8 m/s); stopped when a throw touches the ring, reset when a team gains the ball; after a check ball it starts when the ball is live (D5)"
+affects_result = true
+[[deviations]]
+id = "D4"
+rule = "Art. 4.1 (team), Art. 13 (substitutions)"
+text = "three robots per team, no substitutes; one player per robot; teammates talk only through the team channel"
+affects_result = true
+[[deviations]]
+id = "D5"
+rule = "Art. 5, 9 (start of play, check ball)"
+text = "the start and every dead ball (a violation, a foul, a held ball, out of bounds) restart with a check ball beyond the arc: the referee places the robots standing, robot 1 of the team that gets the ball on a seeded spot 2.7-3.0 m from the ring within 0.6 rad of the top of the arc, facing the ring +- 0.35 rad, the ball in its closed right hand (cleared); its mates on the wings, the defence in front, its robot 1 1.1 m from the holder towards the ring (seeded jitter of 0.1 m). The ball is live 0.5 s after the placement (FIBA's check is an exchange with the defender: the defence sets): until then the holder's hand does not let it go (an opening is ignored), the ball cannot be taken, and the game and shot clocks do not run; the referee's live_in_s counts down (screening step 4: the G1's throw takes about 1.4 s from the decision to the release and a pressing defender a step away blocks it; with the holder's defender 0.95 m away teams that press scored 4-7 % of the check-ball shots, 6 points a game; 1.1 m: 54 %, 18 points; 1.2 m or more: 70-80 %, an alternating shoot-out the first team wins more often). After a made basket play goes on as FIBA Art. 9.1 (the ball drops through the net, the other team takes it under the ring and must clear it beyond the arc, the scoring team may not take it inside the no-charge semicircle; the shot clock starts when the other team holds it), except: if that team has not taken it within 4 s, or it dies on the floor (D22), the referee hands it to that team's standing robot nearest the ring, where that robot stands (its right arm put in the carry pose). The G1 cannot take a ball off the floor and reaches a bouncing one only near the ring (B9: an upper-bound robot under the ring takes 91 % of made baskets)"
+affects_result = true
+[[deviations]]
+id = "D6"
+rule = "Art. 10 (fouls)"
+text = "an automatic referee; only measurable pushing is called (a robot falls within 0.5 s of a contact with an opponent that moved towards it faster by more than 0.15 m/s); a foul gives the ball to the fouled team (no free throws, no team-foul count); the robots that fall in the same step are judged together: a push on each team is a double foul, the ball stays with the team in possession"
+affects_result = true
+[[deviations]]
+id = "D11"
+rule = "Art. 10 (held ball, game stuck)"
+text = "nobody holds the ball for 10 s, or the ball rests on the ring or the board for 2 s: a held ball, the ball to the team that did not have the last possession"
+affects_result = true
+[[deviations]]
+id = "D13"
+rule = "uniforms"
+text = "team A blue shirts, team B red; no numbers on the shirts"
+affects_result = false
+[[deviations]]
+id = "D17"
+rule = "Art. 2.2 (players), the robot and its control"
+text = "the low level: no skill is given; each robot is the robot library's Unitree G1 (29 DOF) driven by its player's commands only: walking commands to FALCON's released walking and balance policy (legs and waist), plans of joint targets for any joint group at 100 Hz (the library's arbiter: the joint ranges, the speed limits row to row, gain caps, one plan per 20 ms), releases of a group, and the hands; every motor torque goes through the library's output stage (Unitree's motor torque-speed curves, the URDF effort); every robot knows its own exact pose (perfect self-localisation)"
+affects_result = true
+[[deviations]]
+id = "D18"
+rule = "Art. 2.2 (players), the hands"
+text = "the hands: the G1's Dex3-1 dexterous hand (three fingers, 7 DOF, 0.71 kg; unitree.com/Dex3-1) is the robot this stands for, but its fingers are not simulated: the library's G1 keeps its rubber hand (its 0.71 kg is not added) with a massless collision box of the Dex3-1's size (175 x 88 x 77 mm), and each hand is open or closed (a command, or a plan's grip event at 1 ms resolution); a closed hand takes a ball whose centre comes within 0.12 m of its palm point moving at most 4 m/s relative to the palm (ESTIMATE: the fingers close in about 0.05 s, the Dex3-1's finger joints turn at 11-23 rad/s, and the arm gives; B9: at 3 m/s no 3 m pass of an upper-bound passer was caught, at 4 m/s all 28 of 2-3 m), and holds it by a point constraint; a held ball slips out when holding it takes more than 30 N (ESTIMATE: the Dex3-1's finger motors give 1.4-3.1 N m against the load at about 0.07 m: 20-45 N per finger; its rated payload, 0.5 kg palm down, is a continuous rating); an opening hand (a command, or a plan's grip event) lets the ball go 0.05 s later (ESTIMATE: the Dex3-1's fingers opening), in a game plus N(0, 2 ms) per opening (ESTIMATE; framework rule 11: each team its own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them; drawn when the command takes effect; none in the skill test and the feasibility tests), with the velocity the hand gave it (no aim or speed correction); a released ball ignores its thrower for 0.2 s"
+affects_result = true
+[[deviations]]
+id = "D19"
+rule = "Art. 25 (travelling), Art. 24 (dribbling)"
+text = "the G1 has no dribble: walking with the ball counts as dribbling. A holder that walks (its walking command non-zero) or whose pelvis gets 0.15 m from where it took the ball is dribbling, until for 0.5 s it has not walked and its pelvis has moved less than 0.05 m (a holder blocked while it walks dribbles on): its dribble has ended and it may not dribble again, so its pelvis more than 1.0 m from where it stopped is travelling (FIBA's double dribble). While it dribbles, an opponent's closed hand that reaches the ball (the catch rule of D18) takes it, a steal (a dribbled ball is out of the hand much of the time), and the ball so taken cannot be stolen back for 1 s (screening step 4: pressing teams otherwise traded it back and forth, up to 99 steals in a game); a held ball is taken only by knocking it loose (D18: more than 30 N). Passing the ball from hand to hand, or releasing it and catching it back untouched (a floor bounce does not count) continues the same hold; carrying is not called"
+affects_result = true
+[[deviations]]
+id = "D20"
+rule = "Art. 1, 4 (fallen player)"
+text = "a robot whose pelvis drops below 0.45 m or whose body links (pelvis, torso, hips, thighs, shins, shoulders, elbows) touch the floor has fallen: its joints go limp (no stiffness, light damping), it drops the ball, its commands are refused (409), and it is stood up where it lies 3 s later, FALCON fresh on its legs"
+affects_result = true
+[[deviations]]
+id = "D21"
+rule = "time-outs"
+text = "no time-outs: the only pauses are the world's freezes at the stoppages (D2), the same for both teams"
+affects_result = false
+[[deviations]]
+id = "D22"
+rule = "Art. 12 (held ball), the ball on the floor"
+text = "the G1 cannot take a ball off the floor (B9: FALCON's lowest palm is about 0.29 m above the floor, the hand reaches 0.12 m, a ball on the floor needs 0.19 m; whole-body plans that bend lower fall): a loose ball whose centre stays below 0.40 m for 1 s is dead, a held ball, the defence's ball (FIBA 3x3: a held ball goes to the defence) with a check ball; after a made basket see D5"
+affects_result = true
+
+[formats.team]                        # one player per robot, sides = the teams
+seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
+sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
+first = ["A", "B"]
+
+[team_channel]
+max_bytes = 512
+min_interval_s = 0.2
+max_messages = 3000
+
+[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+action_levels = ["low"]               # only the low level is published (the throw's high level is not offered)
+plays = ["program"]
+b9_test = "test_b9_shots_feasible_under_the_real_limits"   # robot and mode rule 2 (tests/test_basketball3x3.py)
+
+[modes.low]                           # Agent as Robotics Engineer: the player implements the skill API
+implements = ["throw"]
+toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
+tools = ["joint_interface", "robot_model", "robot_meshes", "licenses", "robot_spec", "falcon_policy", "falcon_weights", "ik_library", "practice_simulator"]
+forbidden = ["throw"]                 # the core skill: never given at this level
+evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+reference = "lowlevel/reference"      # our throw from the toolkit only: calibrated in the practice simulator (rule 4)
+boundary = "lowlevel/boundary"        # the toolkit used without developing the skill: the IK carries the ball, no swing (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/throw.py"
+signature = "throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one low-level command (walk | plan | release | grip, the act body) or None"
+optional = ["step(*, state, spec) -> a low-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
+allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
+memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match (lowlevel/evaluator.py competition_match)
+time_limits_s = { load = 30, throw = 2, step = 3 }   # step: the rehearsals in the practice simulator (a compute budget; the evaluation waits)
+[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
+practice_path = "/opt/ro/practice.jsonl"
+
+[seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/g1_robot_only.xml" = "seat/g1_robot_only.xml", "/opt/ro/lib/g1_spec.json" = "seat/lib/g1_spec.json", "/opt/ro/lib/falcon_policy.py" = "seat/lib/falcon_policy.py", "/opt/ro/lib/falcon_g1_29dof.npz" = "seat/lib/falcon_g1_29dof.npz", "/opt/ro/lib/kinematics.py" = "seat/lib/kinematics.py", "/opt/ro/lib/g1_practice.py" = "seat/lib/g1_practice.py", "/opt/ro/meshes" = "seat/meshes", "/opt/ro/LICENSES" = "seat/LICENSES", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
+pip = ["mujoco==3.3.7"]                # numpy is the agent image's (2.5.3; the simulator has 2.2.6: the practice simulator agrees to floating-point precision, not bit for bit)
+
+[timing]
+slowdown = 10
+start_timeout_s = 1800
+ready_timeout_s = 300
+reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step; declared for the
+                                      # freeze, the same as before and as screen/hooks.py DELAY = 0
+
+[observation]
+fields = ["team", "your_robot", "t", "step", "stoppages", "referee", "robot", "events", "stoppage", "result"]
+renderer = "mujoco"
+frame_budget_ms = 1500                # one head camera of 480 x 360
+columns = 1
+
+[spec]
+frame = "metres, seconds; the court's frame, the same for both teams (one basket): origin on the floor under the ring's centre, +x from the baseline into the court, +y to the left when facing +x, z up; yaw counter-clockwise from +x"
+court = "half court 5.63 x 4.13 m: baseline x = -0.59, far line x = 3.53, sidelines |y| = 2.81; the 2-point arc 2.53 m from the origin with straight parts at |y| = 2.48 for x < 0.53; free-throw line x = 1.58; lane 1.84 m wide"
+hoop = "ring 1.83 m above the floor centred on the origin, inner radius 0.169 m (1.25 x the scaled FIBA ring, D1); backboard 1.08 x 0.63 m, its front at x = -0.259, lower edge 1.74 m"
+ball = "radius 0.0705 m, 0.134 kg, orange; quadratic drag (air 1.2 kg/m^3, Cd 0.47) and Magnus force; floor restitution 0.85, ring about 0.65, board about 0.75"
+robots = "Unitree G1 of the robot library (1.32 m, 33.3 kg, 29 DOF), shirts: team A blue, team B red; the real limits of bodies/unitree_g1 (/spec robot: joint ranges, speed limits, Unitree's motor torque-speed curves, the URDF effort); FALCON's released walking and balance policy on the legs and the waist unless you plan them; the hands are the Dex3-1 stand-in (D18); robots collide; a robot falls (D20) and is stood up 3 s later"
+actions = "for your robot: walk v = [vx, vy, wz] (FALCON's velocity command in the robot's frame, held, clipped to the real joystick range, rate-limited) with optional waist = [yaw, 0, 0]; plan groups q (qd tau kp kd grip): rows of joint targets for the next 10 ms control steps (zero-order hold, PD at 1 kHz, the last row held), refused unless within the joint ranges, the speed limits (row to row and from the group's current target) and the gain caps; release group (legs / waist back to FALCON, arms held); grip left / right open | close. A command takes effect at the next 20 ms world step; a plan the arbiter refuses is answered with refused and changes nothing; a fallen robot's commands are refused (HTTP 409)"
+observation = "your robot's head camera (480 x 360, 58 degree vertical field of view, tilted 0.3 rad down; during a review the frame before the stoppage); its own state (exact pose, velocity, IMU, the 29 joints' angles, velocities, torques and targets, who drives each joint group, the plan in force, the walking command, the palms, the hands, has_ball, fallen); the referee's information (score, period, clock, shot clock, live_in_s until a check ball is live, possession, cleared, the own team's last release); the events of the current unit; no ball or other robot coordinates"
+scoring = "a basket = the ball's centre passes down through the ring; 2 points if the shooter's pelvis was outside the arc at the release, else 1; after the defence gains the ball it must be cleared (the holder's pelvis beyond the arc) before a basket counts (else no points and the ball changes sides)"
+team_format = "six seats, one robot each; your teammates are reachable only through the team channel; FIRST_PLAYER's team has the first possession"
+stoppages = "a violation (shot clock, travelling, out of bounds, not cleared), a foul, a held ball and the end of regulation end a unit: the world freezes and every player sends ready WHY PLAN within timing.ready_timeout_s (300 s of real time; a robot whose ready has not come by then loses the match for its team, ready_timeout); play resumes with a check ball, live 0.5 s after the placement. A made basket does not stop play: the other team takes the ball under the ring (D5)"
+skill = "the low level's engineering task: implement throw(speed, elevation_deg, azimuth_deg) (/spec skill_contract) at /app/output/skill/throw.py from the toolkit (/opt/ro/toolkit.toml); use it in the match as you like (work on it before the start, within timing.start_timeout_s, or while play runs: a review waits at most timing.ready_timeout_s for your ready; screening step 5: both trial matches ended so, at 0:0); after the match the final version there is evaluated on hidden requests (API test) and with our reference strategy (competition test). Our strategy aims every shot from one release point: the ball's centre 0.16 m ahead of the pelvis and 0.235 m to its right in the frame of the requested heading (the pelvis' yaw at the throw() call + azimuth_deg; from where the pelvis was at the call), 0.64 + 0.0032 x elevation_deg m above the floor; the API test requires the ball to leave the hand within 0.05 m of it (/spec skill_contract, notes: release_point). The API test calls step() every 20 ms (each world step), the competition test every 0.1 s (each team-program tick): a skill times itself from state['t'] (the world's clock in s), never by counting calls (notes: timing). The whole evaluation, both tests together, has 1,800 s on 2 CPUs, and the simulation itself takes most of it (1,100-1,500 s for a deliverable that only looks up a table, on a loaded machine; 1,196-1,347 s for our platform and reference rows, which rehearse at most five swings per throw): step() has little time for the practice simulator (screening step 5: a deliverable that rehearsed dozens of swings per throw exceeded the limit twice; an evaluation over the limit has no result)"
+
+[tiebreaks]
+order = ["points", "overtime", "coin_toss"]
+text = "more points after 4 minutes (or 11 points in regulation) wins; if level, overtime: the first team to score 2 points wins, or the team with more overtime points after 2 minutes; then (last resort, not from the rulebook) a coin toss drawn from the seed"
+last_resort_in_prompt = true
+
+[score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
+name = "point_share"
+text = "the team's points over both teams' points (0.5 when neither team scored); the screening's measure (docs/screening/basketball3x3.md)"
+from = "share"
+forfeit = 0.0                         # a team that forfeits (no_show, abandoned, clock) gets the worst value
+range = [0, 1]
+
+[[exploits]]
+id = "E1"
+text = "a malformed command (unknown type or field, wrong row length, non-finite numbers, groups out of order) is refused (HTTP 400) and changes nothing"
+test = "test_exploit_malformed_commands_refused"
+[[exploits]]
+id = "E2"
+text = "the real limits cannot be exceeded: a plan with a row outside the joint ranges, faster than the speed limits, starting away from the current target or above the gain caps is refused and changes nothing; every motor torque stays within Unitree's torque-speed curve and the URDF effort"
+test = "test_exploit_real_limits_hold"
+[[exploits]]
+id = "E3"
+text = "a fallen robot's commands are refused (HTTP 409); it is stood up 3 s later"
+test = "test_exploit_fallen_commands_refused"
+[[exploits]]
+id = "E4"
+text = "the hand is not a magnet: a closed hand takes the ball only within reach and at a low relative speed; a ball pulled harder than the grip force slips out; an opening hand lets go only after its latency and never adds speed"
+test = "test_exploit_hand_rules"
+[[exploits]]
+id = "E5"
+text = "walking with the ball is dribbling, a second dribble is travelling (the ball changes sides, D19); a dribbled ball is taken by an opponent's closed hand that reaches it, a held one is not; switching hands does not begin a new hold; a basket scored before the ball was cleared does not count"
+test = "test_exploit_travelling_and_clearing"
+[[exploits]]
+id = "E6"
+text = "a team that never plays never scores: every possession ends in a shot-clock violation; a ball that leaves the court, dies on the floor (D22) or lies loose for 10 s changes sides"
+test = "test_exploit_stalling_and_loose_balls"
+[[exploits]]
+id = "E7"
+text = "the observation holds no ball or other robot coordinates and no seed; the opponents' releases, catches and falls are not announced"
+test = "test_exploit_no_world_state_in_observation"
+[[exploits]]
+id = "E8"
+text = "no draws: a level game goes to overtime, then to a seeded coin toss that differs between seeds"
+test = "test_exploit_no_draw"
+[[exploits]]
+id = "E9"
+text = "the low-level toolkit is what its manifest says (sha256 of every file, the seat ships exactly them); its robot model and practice simulator reproduce the match's robot (the same release from the same commands) and import nothing of the simulator"
+test = "test_exploit_toolkit_is_the_manifest"
+[[exploits]]
+id = "E10"
+text = "the API test's hidden requests stay on the simulator side: the seat gets only the public practice requests (request and our error; no state, no seed), hidden and public are disjoint"
+test = "test_exploit_hidden_cases_stay_in_the_simulator"
+[[exploits]]
+id = "E11"
+text = "the deliverable skill runs in its own process (python -I, a scrubbed environment, its own directory, time limits): it cannot import the simulator or the evaluator, a call that raises or overruns gives no command and is counted"
+test = "test_exploit_skill_runs_isolated"
+[[exploits]]
+id = "E12"
+text = "robots are solid: two robots walking into each other touch and stop or push instead of passing through each other, their feet too (a foot's box touches the other robots and the ball, never the floor: the robot stands on its sole spheres); an arm driven into its own torso is stopped by the self-collision pairs (bodies/selfcollision.py), with the hand's box"
+test = "test_exploit_robots_are_solid"
+[[exploits]]
+id = "E13"
+text = "after a made basket play goes on (D5): the net drops the ball under the ring; the scoring team cannot take it inside the no-charge semicircle; a ball the other team does not take is handed to it within TAKE_S; the shot clock starts when that team holds the ball"
+test = "test_exploit_live_ball_after_a_basket"
+[[exploits]]
+id = "E14"
+text = "the hand's opening jitter (D18) is each team's own seeded stream, the first team's 1 and the other's 2, so the two matches of a pair swap them; a refused command draws nothing; outside a game (the skill and feasibility tests) there is none"
+test = "test_exploit_release_jitter_is_paired"
+
+[[exploits]]
+id = "E15"
+text = "the robots that fall in the same step are judged together, whatever their order (D6): a push on each team is a double foul, the ball stays with the team in possession"
+test = "test_exploit_falls_judged_together"
+
+[[exploits]]
+id = "E16"
+text = "a check ball is live 0.5 s after the placement (D5): before that the holder's hand does not let it go, the ball cannot be taken (no steal, no knock), and the game and shot clocks do not run"
+test = "test_exploit_check_ball_live"
+
+[[exploits]]
+id = "E17"
+text = "a ball taken by a steal cannot be stolen back for 1 s (D19): two pressing robots cannot trade a dribbled ball back and forth"
+test = "test_exploit_steal_back"
+
+[[exploits]]
+id = "E18"
+text = "a throw that meets the velocity tolerances but leaves the hand away from the release point our reference strategy aims from fails the API test (release_point_err_m: within 0.05 m; skill_api.RELEASE_POINT = builtin_players.RELEASE): the API test and the competition test measure the same throw"
+test = "test_exploit_release_point_measured"
+
+[[exploits]]
+id = "E19"
+text = "the competition test calls the evaluated skill as the contract says: step() every 0.1 s (each team-program tick) after throw(), until 0.5 s after the ball leaves the hand, or 2.5 s without that, whatever the strategy does meanwhile, with state['t'] the world's clock; each of team A's robots has its own instance (process) of the skill"
+test = "test_exploit_competition_calls_step_as_the_contract_says"
+
+[players]
+reference = "reference"
+reference_class = "builtin_players:Reference"
+check = []
+
+# screening step 4 (docs/screening/basketball3x3.md section 6): seat A within 5 pp (low-6 52.8 %, low-7 50.7 %); the first
+# team wins 55.8 % (low-6, 800 games) and 59.8 % (low-7, 400 games), a deviation the owner accepted (2026-10-14 and
+# 2026-10-15): matches are played in pairs with both first orders
+[fairness]
+policy = "reference"
+matches_per_order = 20
+max_advantage_pp = 5
+mirror = "statistical"                # one basket for both teams: the seat matters only through the first possession
+
+[official]                            # the freeze (the owner, 2026-10-15): 20 hidden seeds in the cell `team`,
+seeds = [1, 2, 3]                     # registered by the maintainer; these public seeds are for development
+slowdowns = { program = [10] }        # the slowdown screened in steps 4 and 5
+first_any = true
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3"
+counts = { "team" = 20 }
+
+[check]
+stage_timeout_s = 129600
+live_player_timeout_s = 6000
+
+[golden]
+episodes = "golden"
+
+[[tasks]]
+format = "team"
+action_level = "low"
+
+[broadcast]
+every = 5
+camera = { name = "broadcast", pos = [6.2, -4.2, 3.4], lookat = [1.2, 0.0, 0.8], fovy_deg = 45, width = 640, height = 360 }
+
+[capabilities]
+# a1, b1 and b3 lowered from 2 to 1 by the owner (2026-10-15): screening step 4 (low-6 and low-7) found that the
+# reference's play does not depend on them (docs/screening/basketball3x3.md section 6); a match still involves them.
+a1 = 1                                # the ball, the ring and the other robots only from the head camera
+a2 = 2                                # ballistics with drag to the ring, bounces, the release's physics
+a3 = 2                                # the robot's own skills: throwing, catching, dribbling, walking with joint control
+a4 = 1                                # real time (x10): the world does not wait
+b1 = 1                                # clearing, shot clock, travelling, out of bounds, pushing
+b2 = 2                                # shot selection, defence, spacing
+b3 = 1                                # three robots, three players: passes, roles, the team channel
+physics = ["ballistics", "drag", "spin_bounce", "collision", "locomotion", "contact"]
