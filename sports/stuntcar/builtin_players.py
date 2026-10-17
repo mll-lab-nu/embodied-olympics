@@ -22,6 +22,7 @@ G = 9.81
 CADENCE = 0.05
 ROLL = dict(start=0.10, duration=1.30)
 CAL_NOMINAL = 0.97        # the measured / predicted boost ratio of a car without errors (calm world, straight boosts)
+LIFT_FIT = 1.11          # the supply-limited lift, fitted to the simulated lift (sync with stunt.Thrusters)
 PM = dict(eff=0.80, d_theta_deg=0.5, v_loss=0.97, h_cg=0.48)   # the point-mass take-off model (fitted, see doc)
 
 
@@ -36,16 +37,21 @@ def ground(c, x):
     return 0.0
 
 
-def lift_available(F_lift, air_kg):
+def lift_available(F_lift, air_kg, tank=None):
     """The lift the tank can feed (N): the published lift, or less when the supply valves (choked at tank pressure)
-    cannot pass its flow: tank pressure from the air mass (ideal gas, 600 L, ~260 K), supply ~ p A Gamma / sqrt(R T),
-    thrust ~ flow x 560 m/s. The gas numbers are /spec stunt.gas (the reference keeps them as constants)."""
-    p = max(air_kg, 1.0) / 0.6 * 287.05 * 260.0 * (1.0 + 1.2e-6 * (max(air_kg, 1.0) / 0.6 * 287.05 * 260.0 / 1e5) ** 2)
+    cannot pass its flow: supply ~ p A Gamma / sqrt(R T), thrust ~ flow x exhaust speed (~ sqrt T), so ~ p. The tank
+    pressure: tank = (bar, kg) measured at planning time, expanding polytropically (n = 1.2, /spec stunt.gas) as the
+    air is used; without it, from the air mass (ideal gas, 600 L, ~260 K). The gas numbers are /spec stunt.gas."""
+    m = max(air_kg, 1.0)
+    if tank is not None and tank[1] > 1.0:
+        p = tank[0] * 1e5 * (m / tank[1]) ** 1.2
+    else:
+        p = m / 0.6 * 287.05 * 260.0 * (1.0 + 1.2e-6 * (m / 0.6 * 287.05 * 260.0 / 1e5) ** 2)
     supply = p * 2 * 9.1e-4 * 0.6847 / math.sqrt(287.05 * 260.0)
-    return min(F_lift, supply * 560.0 * 1.11)     # 1.11: fitted to the simulated lift at 100-130 kg (sync with stunt.Thrusters)
+    return min(F_lift, supply * 560.0 * LIFT_FIT)
 
 
-def flight(c, j, v, tb, m, F_lift, dt=0.01, land=None, air=None, law_from=0.0, roll=None, F_pub=None):
+def flight(c, j, v, tb, m, F_lift, dt=0.01, land=None, air=None, law_from=0.0, roll=None, F_pub=None, tank=None):
     """Point-mass take-off: [(x, z_cg, vx, vz, t)] from the lip until the car is back on the ground. land = (sink,
     decel): the platform's landing law on the way down (its vertical braking, as the skill applies it); air: the air
     on board (kg): the lift the tank can feed falls as it empties (lift_available); law_from: the law brakes only from
@@ -59,7 +65,7 @@ def flight(c, j, v, tb, m, F_lift, dt=0.01, land=None, air=None, law_from=0.0, r
     x, z, vx, vz, t = lx, lz + PM["h_cg"], vl * math.cos(th), vl * math.sin(th), 0.0
     out = []
     while t < 8.0:
-        Fa = F_lift if air is None else lift_available(F_lift, air)
+        Fa = F_lift if air is None else lift_available(F_lift, air, tank)
         a_b = Fa * PM["eff"] / m
         tilt = 1.0
         if roll is not None and t < tb:
@@ -77,7 +83,7 @@ def flight(c, j, v, tb, m, F_lift, dt=0.01, land=None, air=None, law_from=0.0, r
                 v_rel = vz
                 h = z - PM["h_cg"] - 0.15 - ground(c, x + vx * 0.38)
             Fp = F_pub or F_lift
-            a_d = max(land[1] * ((Fp if air is None else lift_available(Fp, air)) / m - G), 0.5)
+            a_d = max(land[1] * ((Fp if air is None else lift_available(Fp, air, tank)) / m - G), 0.5)
             v_ref = -(land[0] + math.sqrt(2 * a_d * max(h, 0.0)))
             if v_rel < v_ref + 0.2:
                 acc = min(a_b, G + a_d + 8.0 * (v_ref - v_rel))
@@ -103,7 +109,7 @@ def hill_q(hp):
     return float(a[i, 0]), float(a[i + 1, 0])
 
 
-def plan(c, ji, trick, m, F_lift, pad=None, air=None, roll_dur=None, land_flat=(0.8, 0.4), land_hill=(0.2, 0.25), F_pub=None, full=False, x_bias=0.0):
+def plan(c, ji, trick, m, F_lift, pad=None, air=None, roll_dur=None, land_flat=(0.8, 0.4), land_hill=(0.2, 0.25), F_pub=None, full=False, x_bias=0.0, margin=0.5, tank=None):
     """(run-up speed, boost seconds) for jump ji: the lowest-air plan that clears and lands where it should."""
     j = c["jumps"][ji]
     row = j["row"]
@@ -113,7 +119,7 @@ def plan(c, ji, trick, m, F_lift, pad=None, air=None, roll_dur=None, land_flat=(
 
     def low(t):
         """How far the car reaches below its centre at time t after the lip: 0.55 m level, ~1.0 m on its side."""
-        if trick != "roll":
+        if trick != "roll" or t <= roll_start:
             return 0.55
         s = min(max((t - roll_start) / roll_dur, 0.0), 1.0)
         phi = 2 * math.pi * (10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5)
@@ -125,11 +131,11 @@ def plan(c, ji, trick, m, F_lift, pad=None, air=None, roll_dur=None, land_flat=(
             roll_start = max(ROLL["start"], tb + 0.05)
             P = flight(c, j, float(v), float(tb), m, F_lift, land=land_hill if j["hill"] else land_flat, air=air,
                        law_from=roll_start + roll_dur if trick == "roll" else 0.0,
-                       roll=(roll_start, roll_dur) if trick == "roll" else None, F_pub=F_pub)
+                       roll=(roll_start, roll_dur) if trick == "roll" else None, F_pub=F_pub, tank=tank)
             ok = True
             for vh in row:
                 seg = [p for p in P if vh["x_min"] - 2.4 <= p[0] <= vh["x_max"] + 2.4]
-                if not seg or min(p[1] - low(p[4]) for p in seg) - 0.5 < vh["height"]:
+                if not seg or min(p[1] - low(p[4]) for p in seg) - margin < vh["height"]:
                     ok = False
                     break
             if not ok:
@@ -187,6 +193,7 @@ class Reference:
         self.F_lift = sum(self.F_nom)
         self.m_dry = sp["car"]["m_dry"]
         self.run, self.st = None, None
+        self.tank = None                                  # (bar, kg) when the jump was planned
         self.p = dict(perturb or {})
         self.calibrate = calibrate
         self.ratios = []
@@ -247,8 +254,13 @@ class Reference:
     def trick_for(self, run, practice_runs, results=()):
         if self.kind == "precision":
             return "straight"
-        if self.kind == "slopestyle":
-            return "roll"                                 # on the last jump, when air and the plan allow (else straight)
+        if self.kind == "slopestyle":                     # the roll on the last jump (when air and the plan allow):
+            if run <= practice_runs:                      # practised, then a straight run banks the score, then the
+                return "roll"                             # roll again if it ever landed (or was never tried)
+            if run - practice_runs == 1:
+                return "straight"
+            last = [jj for r in results for jj in (r.get("jumps") or [])[-1:] if str(jj.get("trick", "")).startswith("roll")]
+            return "roll" if not last or any((jj.get("points") or 0) > 0 for jj in last) else "straight"
         if self.fmt == "standard":
             return "roll" if self.level >= 3 else "straight"
         if run <= practice_runs:
@@ -299,12 +311,17 @@ class Reference:
         lands = {k: (lc["sink"], lc["decel"]) for k, lc in (("land_flat", self.land_cmd(False, self.m_dry + air)),
                                                              ("land_hill", self.land_cmd(True, self.m_dry + air)))}
         lands["F_pub"] = self.F_lift
-        pl = plan(self.c, ji, trick, self.m_dry + air, F, pad=self.c["pad"], air=air, roll_dur=self.roll_dur(), full=True,
-                  x_bias=self.x_bias(ji, trick), **lands)
-        if pl is None and trick == "roll":                      # no safe roll on this course: go straight
+        lands["tank"] = self.tank if self.p.get("tank_model", 1) else None
+        pl = None
+        # the clearance margin over the row: 0.5 m, else 0.25 m (a row parked close to the lip)
+        for tr, margin in ((trick, 0.5), (trick, 0.25), ("straight", 0.5), ("straight", 0.25)):
+            pl = plan(self.c, ji, tr, self.m_dry + air, F, pad=self.c["pad"], air=air, roll_dur=self.roll_dur(), full=True,
+                      x_bias=self.x_bias(ji, tr), margin=margin, **lands)
+            if pl is not None:
+                trick = tr
+                break
+        if pl is None:
             trick = "straight"
-            pl = plan(self.c, ji, trick, self.m_dry + air, F, pad=self.c["pad"], air=air, full=True,
-                      x_bias=self.x_bias(ji, trick), **lands)
         v, tb = pl[:2] if pl is not None else (22.0, 0.25)
         self.plans.append(dict(run=self.run, ji=ji, trick=trick, v=v, tb=tb, air=air, scale=self.scale,
                                xl=pl[2] if pl else None, apex=pl[3] if pl else None, xb=self.x_bias(ji, trick)))
@@ -355,6 +372,7 @@ class Reference:
         x = ins["pos"][0]
         air = not any(ins["tyre_contact"])
         if s["phase"] == "start":
+            self.tank = (ins["tank_bar"], ins["air_kg"])
             trick, v, tb = self._plan_jump(0, ins["air_kg"])
             s.update(phase="drive", v=v, tb=tb, jtrick=trick)
             return self._start_cmds(v, 0.0)        # on the ground: the kicker's centre line
@@ -382,6 +400,7 @@ class Reference:
             if not air and t > s["t_air"] + 0.3:
                 if s["ji"] + 1 < len(self.c["jumps"]):
                     nji = s["ji"] + 1
+                    self.tank = (ins["tank_bar"], ins["air_kg"])
                     trick, v, tb = self._plan_jump(nji, ins["air_kg"])
                     for k in ("vz0", "t0", "cal_done", "t_air"):
                         s.pop(k, None)

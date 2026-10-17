@@ -1,6 +1,6 @@
 """Host-side batch for step 4 (fast path; the official loop is tools/screen/play.py in the sport's image, one container
-per match). The same loop model: the player decides every `every` control steps (50 ms); an act takes effect D = 3
-steps after the state it answers (sport.toml [timing] reaction_delay_steps); the high level's tick runs every step.
+per match). The same loop model: a seat with nothing in flight observes every D = 3 control steps (30 ms); an act takes
+effect D steps after the state it answers (sport.toml [timing] reaction_delay_steps); the layer's tick runs every step.
 Matches run in worker processes (no containers). Usage:
 
     python screen/host_batch.py --formats bigair --levels 1-4 --seeds 1-20 --variants reference,nop,... --out FILE.jsonl [--opt calm=1]
@@ -47,7 +47,8 @@ def one(args):
     spec = P.SPORT.spec(cfg, "A", m)
     spec["action_level"] = alevel
     player = hooks.make_player(variant, spec, "A", seed, 3, opts)
-    D, every = 3, (3 if alevel == "low" else 5)       # tools/screen/play.py: a seat with nothing in flight observes every D steps
+    D = 3                                              # sport.toml [timing] reaction_delay_steps
+    every = D                                          # tools/screen/play.py: a seat with nothing in flight observes every D steps
     pending = []
     while not m.ev.over:
         if m.review:

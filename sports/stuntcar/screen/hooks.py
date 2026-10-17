@@ -11,7 +11,7 @@ baselines
   random        random skill commands (builtin_players.Random)
 capability sensitivity (each changes one capability of the reference)
   a2_e13, a2_e16  A2 dynamics: the planner believes the lift is 1.3x / 1.6x as effective as it is
-  a4_c20, a4_c40  A4 time: a decision every 0.2 / 0.4 game seconds instead of 0.05 (late boost, late landing)
+  a4_c20, a4_c40  A4 time: a decision every 0.2 / 0.4 game seconds instead of every 0.03 (late boost, late landing)
   b2_roll, b2_always  B2 strategy: a roll whenever the planner finds any plan ignoring the air check / always a roll
 world options (--opt): calm=1 (no wind, no sensor or thrust noise, no nozzle errors), reveal=1 (the per-seed nozzle
 errors in the observation's spec), runs=N (more practice runs)
