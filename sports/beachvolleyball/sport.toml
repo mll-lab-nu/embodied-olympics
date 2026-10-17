@@ -5,7 +5,8 @@ name = "beachvolleyball"
 title = "Beach volleyball 2 v 2"
 summary = "two Unitree G1 humanoids a side on sand, on a children's-size 2 v 2 court (6 x 3.05 m, net 1.60 m, high services past a service line): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive the robots through the robot library's joint interface and write the hit yourself; they play the ball with their rubber palms; three hits a side, the net and the wind (FIVB beach rules, one set to 15)"
 protocol = "realtime"
-revision = "beachvolleyball-4"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter)
+revision = "beachvolleyball-5"        # bump on any change that alters play (4: the robot library's G1, FALCON, the arbiter;
+                                      # 5: the indoor arena the players see, the deadlines in the instruction, L1 a warm-up)
 physics = "MuJoCo 3.3.7, 1 ms steps: four Unitree G1s of the robot library (bodies/unitree_g1: MuJoCo Menagerie's model, Unitree's motor torque-speed curves and limits), each driven through the library's joint-group arbiter with FALCON's released walking policy on the legs (50 Hz); the ball outside MuJoCo: a point mass with drag in the match's wind meeting palms, bodies and the net by an impulse law"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -305,7 +306,12 @@ mirror = "exact"
 [official]
 seeds = [1, 2, 3]                     # public development seeds (official only while no hidden set is registered)
 first_any = true
-levels = [1, 2, 3]
+levels = [2, 3]                       # L1 is a warm-up: the reflect baseline (never walks) beats it with cameras 10/20
+                                      # (19/40 over seeds 1-40; docs/screening/beachvolleyball.md section 6)
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "91e8bf07bdf8b2b2ba95ee3c091fb28b535fa17983b20ccc84a7f37e221c0af0"
+counts = { "duel" = 20, "single/L2" = 20, "single/L3" = 20, "team" = 20 }
 
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "reference_check:reference_match"
