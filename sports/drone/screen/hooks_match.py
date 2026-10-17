@@ -23,6 +23,10 @@ can L3 be won (a search over the reference's tunables, truth; screening only)
                    lane L m off the centre (its slot's side) and its start D s late
   solo_truth       reference_truth with the scripted pilot left on the start line (its flight alone in the shared
                    world: the diagnosis of the L3 crashes)
+  kcaxis_truth[_p<P>]  reference_truth whose keep_clear limits only its velocity towards the drone ahead (the
+                   sideways part, its line-keeping against the wind, kept), optionally against an L3 pilot at pace P
+  npc3_p<P>_g<G>[_cam]  reference_truth (camera reference with _cam) against an L3 scripted pilot at pace P that
+                   leaves the start line G s late (the candidates for a lower L3)
 """
 from __future__ import annotations
 
@@ -164,6 +168,45 @@ class Search(bp.Reference):
             bp.Planner.A_LAT, bp.start_lane = a_lat, lane_fn
 
 
+def keep_clear_axis(v, pos, others):
+    """keep_clear (builtin_players) that removes only the excess closing speed along the line to the drone it would
+    meet (the rest of v, e.g. the correction back to the racing line, stays)."""
+    v = np.asarray(v, float).copy()
+    for p, vo in others:
+        d = np.asarray(p, float) - pos
+        dist = float(np.linalg.norm(d))
+        if dist > 8.0 or dist < 1e-6:
+            continue
+        vr = np.asarray(vo, float) - v
+        vv = float(vr @ vr)
+        t = 0.0 if vv < 1e-9 else min(max(-float(d @ vr) / vv, 0.0), bp.CPA_S)
+        if float(np.linalg.norm(d + vr * t)) > bp.CLEAR_M:
+            continue
+        u = d / dist
+        along = float(v @ u)
+        if along <= 1e-6:
+            continue
+        limit = 0.0 if dist < 1.5 else (1.0 if dist < 2.0 else 1.0 + 2.0 * (dist - 2.0))
+        allowed = max(0.0, limit + float(np.asarray(vo, float) @ u))
+        if along > allowed:
+            v = v - (along - allowed) * u
+    return v
+
+
+class KcAxis(bp.Reference):
+    def act(self, view):
+        if self.traffic is not None and not getattr(self.traffic, "_axis", False):
+            tr = self.traffic
+            tr.adjust = lambda v, pos, gate=None, tr=tr: keep_clear_axis(v, pos, [(p, vo) for p, vo, _ in tr.tracks])
+            tr._axis = True
+        a = super().act(view)
+        if self.traffic is not None and not getattr(self.traffic, "_axis", False):
+            tr = self.traffic                     # a new heat built a new Traffic in this act: patched from now on
+            tr.adjust = lambda v, pos, gate=None, tr=tr: keep_clear_axis(v, pos, [(p, vo) for p, vo, _ in tr.tracks])
+            tr._axis = True
+        return a
+
+
 def _search(variant):
     """tune_f1.05_l0.2_d0 -> (1.05, 0.2, 0.0)"""
     f, l, d = variant.split("_")[1:]
@@ -176,16 +219,27 @@ def prepare(variant, opts):
         import npc
         for lv in (1, 2, 3):
             npc.GIVE_START_S[lv] = 1e4
+    if variant.startswith("kcaxis_truth_p"):
+        import npc
+        npc.PACE[3] = float(variant.rsplit("_p", 1)[1])
+    if variant.startswith("npc3_"):
+        import npc
+        p, g = variant.split("_")[1:3]
+        npc.PACE[3], npc.GIVE_START_S[3] = float(p[1:]), float(g[1:])
 
 
 def make_player(variant, spec, seat, seed, delay, opts):
     H = _hooks()
+    if variant.startswith("kcaxis_truth"):
+        return KcAxis(spec, seat, seed, truth=truth_fn(seed, int(spec["configuration"]["level"])))
     if variant.startswith("tune_"):
         f, lane, d = _search(variant)
         return Search(spec, seat, seed, truth=truth_fn(seed, int(spec["configuration"]["level"])), f=f, lane=lane,
                       delay=d)
-    if variant == "solo_truth":
+    if variant == "solo_truth" or (variant.startswith("npc3_") and not variant.endswith("_cam")):
         variant = "reference_truth"
+    elif variant.startswith("npc3_"):
+        variant = "reference"
     level = int(spec["configuration"]["level"])
     if variant == "rammer_truth":
         return Rammer(spec, seat, seed, truth=truth_fn(seed, level))
