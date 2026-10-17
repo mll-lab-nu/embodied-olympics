@@ -329,19 +329,16 @@ def main() -> int:
         p5, pool = start_proxy(tmp, base, AZURE_DEPLOYMENTS="dep-1,dep-2", **azure_env)
         p6, nopool = start_proxy(tmp, base, **azure_env)                     # Azure route, AZURE_DEPLOYMENTS empty
         p7, orouter = start_proxy(tmp, azbase, THINK_RETRY_WAITS_S="0.05,0.05", THINK_UPSTREAM_TIMEOUT_S="1")
-        p8, waitpool = start_proxy(tmp, base, AZURE_DEPLOYMENTS="dep-1,dep-2", AZURE_POOL_WAITS_S="0.05,0.05", **azure_env)
-        procs += [p5, p6, p7, p8]
+        procs += [p5, p6, p7]
 
         def az_call(port, first_act, second_act=None, stream=True, model="dep-1"):
             """One Responses call; on the pool proxy, `first_act` is what its current deployment does and `second_act`
             what the other one does. Returns (status, body bytes, the call's record, deployments hit, usage)."""
             AZ_PLAN.clear(); AZ_HITS.clear()
-            if port in (pool, waitpool) and not isinstance(first_act, dict):
-                recs = [r for r in calls(tmp, port) if r.get("azure_deployment")] if (tmp / f"calls_{port}.jsonl").exists() else []
+            if port == pool:
+                recs = [r for r in calls(tmp, pool) if r.get("azure_deployment")] if (tmp / f"calls_{pool}.jsonl").exists() else []
                 cur = recs[-1]["azure_deployment"] if recs else "dep-1"
                 AZ_PLAN[cur], AZ_PLAN["dep-2" if cur == "dep-1" else "dep-1"] = first_act, second_act or "ok"
-            elif isinstance(first_act, dict):                  # an explicit plan per deployment
-                AZ_PLAN.update(first_act)
             else:
                 AZ_PLAN[model] = first_act
             status, _, out = raw_call(port, "POST", "/v1/responses", {"model": model, "stream": stream, "input": "hi"},
@@ -397,25 +394,13 @@ def main() -> int:
             assert status == 200 and len(hits) == 3 and [r["status"] for r in rec["retries"]] == [429, 429], (status, rec)
             assert [r["wait_s"] for r in rec["retries"]] == [0.05, 0.05] and rec["completed"], rec
 
-        def azure_pool_waits_when_every_deployment_fails():
-            _, _, _, _, u0 = az_call(waitpool, {"dep-1": "ok", "dep-2": "ok"})
-            status, out, rec, hits, u = az_call(waitpool, {"dep-1": [429, "ok"], "dep-2": [429, "ok"]})
-            assert status == 200 and b"response.completed" in out and rec["completed"] is True, (status, out, rec)
-            assert len(hits) == 3 and [w["wait_s"] for w in rec["azure_pool_waits"]] == [0.05], (hits, rec)
-            assert u["azure_pool_waits"] == u0.get("azure_pool_waits", 0) + 1 and not rec.get("retries"), (u0, u)
-            assert u["failed_model_calls"] == u0["failed_model_calls"] == 0, u
-            status, out, rec, hits, u = az_call(waitpool, {"dep-1": [429], "dep-2": [429]})   # every round fails
-            assert status == 429 and len(hits) == 6 and len(rec["azure_pool_waits"]) == 2, (status, hits, rec)
-            status, out, rec, hits, _ = az_call(pool, {"dep-1": [429], "dep-2": [429]})        # waits off: one round
-            assert status == 429 and len(hits) == 2 and not rec.get("azure_pool_waits"), (status, hits, rec)
-
         for f in (paths_outside_the_allowlist_are_refused_and_never_forwarded, server_tools_are_stripped_client_tools_kept,
                   first_model_locks_the_seat, explicit_lock_and_openrouter_web_options,
                   chatgpt_backend_paths_and_bad_bodies, chatgpt_route_reaches_the_chatgpt_backend_only,
                   upstream_redirects_are_returned_not_followed, usage_counts_blocked_requests,
                   azure_transient_failures_fail_over_before_the_first_byte,
                   azure_failure_after_the_stream_began_is_not_retried, azure_last_deployment_failure_reaches_the_agent,
-                  no_failover_without_a_pool_or_off_azure, azure_pool_waits_when_every_deployment_fails):
+                  no_failover_without_a_pool_or_off_azure):
             check(f.__name__, f)
             n += 1
     finally:

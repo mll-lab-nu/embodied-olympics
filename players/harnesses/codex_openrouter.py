@@ -122,10 +122,6 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
             "env_key": "OPENAI_API_KEY",
             "wire_api": "responses",
             "supports_websockets": False,
-            # as codex_azure_direct (c240c923, FEXTURN): Azure's token-rate 429s and dropped long streams wait and retry
-            # instead of ending the session after Codex's default 5 tries
-            "request_max_retries": 40,
-            "stream_max_retries": 40,
         }
         return config
 
