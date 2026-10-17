@@ -1,0 +1,301 @@
+{
+ "boundary": {
+  "api_test": {
+   "by_skill": {
+    "land": {
+     "air_used_kg": {
+      "max": 37.85,
+      "mean": 10.95475,
+      "median": 9.38,
+      "p90": 23.002
+     },
+     "failed_total": 40,
+     "measured": 40,
+     "n": 40,
+     "pass_peak_g": 0.0,
+     "pass_sink_excess_m_s": 0.075,
+     "peak_g": {
+      "max": 107.33,
+      "mean": 66.8378,
+      "median": 64.947,
+      "p90": 83.0024
+     },
+     "refused_total": 0,
+     "sink_excess_m_s": {
+      "max": 98.2,
+      "mean": 81.45285,
+      "median": 98.2,
+      "p90": 98.2
+     },
+     "sink_m_s": {
+      "max": 99.0,
+      "mean": 82.23785,
+      "median": 99.0,
+      "p90": 99.0
+     },
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 0,
+     "success_rate": 0.0
+    },
+    "roll": {
+     "air_used_kg": {
+      "max": 35.92,
+      "mean": 27.89929,
+      "median": 28.31,
+      "p90": 32.238
+     },
+     "failed_total": 14,
+     "measured": 14,
+     "n": 14,
+     "pass_peak_g": 0.0,
+     "pass_turn_err_deg": 0.0,
+     "peak_g": {
+      "max": 159.906,
+      "mean": 70.27879,
+      "median": 67.4025,
+      "p90": 86.9948
+     },
+     "refused_total": 0,
+     "sink_m_s": {
+      "max": 99.0,
+      "mean": 51.07414,
+      "median": 52.287,
+      "p90": 99.0
+     },
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 0,
+     "success_rate": 0.0,
+     "turn_err_deg": {
+      "max": 430.4,
+      "mean": 370.73571,
+      "median": 360.0,
+      "p90": 416.67
+     }
+    }
+   },
+   "set": "hidden"
+  },
+  "competition_test": {
+   "mean_score": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_failures": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "n": 8,
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "date": "2026-10-17",
+  "determinism": {
+   "calls": 1692,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "stuntcar-1+core-0.2",
+  "skill_sha256": "6bd745b61d6c0d964c7363f800429e33c17207f0bbfdbe10f28b14f6b6eb491f",
+  "toolkit": {
+   "id": "stuntcar-coldgas-low",
+   "version": "1.0.0"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "by_skill": {
+    "land": {
+     "air_used_kg": {
+      "max": 145.6,
+      "mean": 82.41375,
+      "median": 76.855,
+      "p90": 135.818
+     },
+     "failed_total": 0,
+     "measured": 40,
+     "n": 40,
+     "pass_peak_g": 1.0,
+     "pass_sink_excess_m_s": 1.0,
+     "peak_g": {
+      "max": 2.992,
+      "mean": 2.42745,
+      "median": 2.3725,
+      "p90": 2.6785
+     },
+     "refused_total": 0,
+     "sink_excess_m_s": {
+      "max": 0.91,
+      "mean": 0.2933,
+      "median": 0.194,
+      "p90": 0.7401
+     },
+     "sink_m_s": {
+      "max": 1.71,
+      "mean": 0.98808,
+      "median": 0.9525,
+      "p90": 1.5401
+     },
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 40,
+     "success_rate": 1.0
+    },
+    "roll": {
+     "air_used_kg": {
+      "max": 146.83,
+      "mean": 130.16143,
+      "median": 131.34,
+      "p90": 145.719
+     },
+     "failed_total": 0,
+     "measured": 14,
+     "n": 14,
+     "pass_peak_g": 1.0,
+     "pass_turn_err_deg": 1.0,
+     "peak_g": {
+      "max": 4.974,
+      "mean": 3.40264,
+      "median": 3.294,
+      "p90": 4.7113
+     },
+     "refused_total": 0,
+     "sink_m_s": {
+      "max": 3.613,
+      "mean": 1.96114,
+      "median": 1.8175,
+      "p90": 3.2934
+     },
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 14,
+     "success_rate": 1.0,
+     "turn_err_deg": {
+      "max": 6.9,
+      "mean": 1.82857,
+      "median": 0.95,
+      "p90": 4.73
+     }
+    }
+   },
+   "set": "hidden"
+  },
+  "competition_test": {
+   "mean_score": 23.3173,
+   "mean_skill_errors": 0.0,
+   "mean_skill_failures": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "n": 8,
+   "success": 3,
+   "success_rate": 0.375
+  },
+  "date": "2026-10-17",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "revision": "stuntcar-1+core-0.2",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "stuntcar-coldgas-low",
+   "version": "1.0.0"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "by_skill": {
+    "land": {
+     "air_used_kg": {
+      "max": 145.6,
+      "mean": 82.41375,
+      "median": 76.855,
+      "p90": 135.818
+     },
+     "failed_total": 0,
+     "measured": 40,
+     "n": 40,
+     "pass_peak_g": 1.0,
+     "pass_sink_excess_m_s": 1.0,
+     "peak_g": {
+      "max": 2.992,
+      "mean": 2.42745,
+      "median": 2.3725,
+      "p90": 2.6785
+     },
+     "refused_total": 0,
+     "sink_excess_m_s": {
+      "max": 0.91,
+      "mean": 0.2933,
+      "median": 0.194,
+      "p90": 0.7401
+     },
+     "sink_m_s": {
+      "max": 1.71,
+      "mean": 0.98808,
+      "median": 0.9525,
+      "p90": 1.5401
+     },
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 40,
+     "success_rate": 1.0
+    },
+    "roll": {
+     "air_used_kg": {
+      "max": 146.83,
+      "mean": 130.16143,
+      "median": 131.34,
+      "p90": 145.719
+     },
+     "failed_total": 0,
+     "measured": 14,
+     "n": 14,
+     "pass_peak_g": 1.0,
+     "pass_turn_err_deg": 1.0,
+     "peak_g": {
+      "max": 4.974,
+      "mean": 3.40264,
+      "median": 3.294,
+      "p90": 4.7113
+     },
+     "refused_total": 0,
+     "sink_m_s": {
+      "max": 3.613,
+      "mean": 1.96114,
+      "median": 1.8175,
+      "p90": 3.2934
+     },
+     "skill_errors": 0,
+     "skill_timeouts": 0,
+     "success": 14,
+     "success_rate": 1.0,
+     "turn_err_deg": {
+      "max": 6.9,
+      "mean": 1.82857,
+      "median": 0.95,
+      "p90": 4.73
+     }
+    }
+   },
+   "set": "hidden"
+  },
+  "competition_test": {
+   "mean_score": 23.3173,
+   "mean_skill_errors": 0.0,
+   "mean_skill_failures": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "n": 8,
+   "success": 3,
+   "success_rate": 0.375
+  },
+  "date": "2026-10-17",
+  "determinism": {
+   "calls": 2952,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "stuntcar-1+core-0.2",
+  "skill_sha256": "4eb72b4431d662992cbb5f5c935d0ecc7f9894186ea02ae5b873491a5dd0b65c",
+  "toolkit": {
+   "id": "stuntcar-coldgas-low",
+   "version": "1.0.0"
+  }
+ }
+}

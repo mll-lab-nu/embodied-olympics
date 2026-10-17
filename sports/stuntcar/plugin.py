@@ -26,6 +26,7 @@ import numpy as np
 import course as C
 import skills as K
 import stunt as S
+from skill_api import CONTRACTS
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command, sha_json
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -42,23 +43,15 @@ LOW_SCHEMA = {
                   "doc": "front road-wheel angle (+ = left); holds until the next command"}},
     "noop": {},
 }
-AIR = {"throttle": {**NUM, "min": 0.0, "max": 1.0, "default": 1.0,
-                    "doc": "the most the platform may open the nozzles for this skill (its authority)"},
-       "air_kg": {**NUM, "min": 0.0, "max": 300.0, "default": 0.0,
-                  "doc": "the air this skill may use, kg (0 = no budget); the skill stops when it has used it"}}
-HIGH_SCHEMA = {
-    "drive": {"speed": {**NUM, "min": 0.0, "max": 30.0, "unit": "m/s", "doc": "wheel speed on the ground (0 = brake); in the air the wheels follow the car"}},
-    "boost": {"duration": {**NUM, "min": 0.01, "max": 2.0, "unit": "s"}, **AIR},
-    "attitude": {"roll_deg": {**NUM, "min": -45.0, "max": 45.0}, "pitch_deg": {**NUM, "min": -40.0, "max": 40.0, "doc": "+ = nose up"}, **AIR},
-    "roll": {"turns": {**NUM, "min": -3.0, "max": 3.0, "doc": "full turns about the long axis, + = right side down first"},
-             "duration": {**NUM, "min": 0.5, "max": 4.0, "unit": "s"}, **AIR},
-    "land": {"sink": {**NUM, "min": -1.0, "max": 5.0, "unit": "m/s", "doc": "the sink rate to reach the surface with; < 0 = off"},
-             "decel": {**NUM, "min": 0.1, "max": 1.0, "default": 0.4, "doc": "the share of the spare lift used to brake (lower = earlier, gentler)"}, **AIR},
-    "line": {"y": {**NUM, "min": -10.0, "max": 10.0, "unit": "m"}, "on": {"type": "boolean", "default": True}, **AIR},
-    "main": {"duration": {**NUM, "min": 0.01, "max": 2.0, "unit": "s"}, **AIR},
-    "cut": {},
-}
+HIGH_SCHEMA = {k: {f: dict(v) for f, v in c.args.items()} for k, c in CONTRACTS.items()}   # skill_api.py: one source
 SEATS = ("A",)
+
+
+def _modes_low():
+    """sport.toml [modes.low] (the deliverable and the toolkit the low level's /spec names)."""
+    import tomllib
+    with open(os.path.join(HERE, "sport.toml"), "rb") as f:
+        return ((tomllib.load(f).get("modes") or {}).get("low")) or {}
 CHASE = dict(back=11.0, up=3.5, ahead=4.0, fovy_deg=50, width=320, height=240)
 
 
@@ -326,6 +319,13 @@ class StuntSport:
                                                      "(levels 3-4: a full roll)"}[match.fmt],
                                 "success": S.SUCCESS.get(match.fmt)},
                "skills": {k: list(v) for k, v in HIGH_SCHEMA.items()}}
+        lo = _modes_low()
+        if cfg.action_level == "low" and lo:              # the skill API to implement, the deliverable, the toolkit
+            out["skill_contract"] = {k: c.describe(lo["deliverable"]) for k, c in CONTRACTS.items()}
+            out["toolkit"] = {"manifest": lo["toolkit_path"], "practice_requests": lo["cases"]["practice_path"],
+                              "tools": lo["tools"], "forbidden": lo["forbidden"]}
+        else:
+            out["skill_contract"] = {k: c.describe() for k, c in CONTRACTS.items()}
         if getattr(match, "reveal", False):              # experiment only (never in a task): the errors made public
             t = match.ev.run.thr
             out["revealed_errors"] = {"bias": [round(float(b), 5) for b in t.bias], "regulator_scale": round(t.reg_scale, 5)}

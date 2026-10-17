@@ -67,9 +67,42 @@ opponent = false
 success = { score_at_least = 1 }      # scores() = 1 for a clean landing of the level's trick (levels 3-4: a full roll)
 levels = [1, 2, 3, 4]
 
-[modes]
+[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: the platform's skills (plugin.SkillLayer); low: the thrust command
 plays = ["program"]
+b9_test = "test_b9_reference_skill_flies_every_case"   # robot and mode rule 2 (tests/test_stuntcar.py)
+
+[modes.high]                          # Agent as Athlete: the platform provides the skill API
+skills = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]   # the high level's acts
+contract = "skill_api.py"             # CONTRACTS (skilleval/contract.py); plugin.HIGH_SCHEMA is built from it
+implementation = "skills.py:Platform" # our implementation (run by plugin.SkillLayer every control step)
+
+[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+implements = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]
+machine = "the cold-gas stunt car: 10 valves (main 1, lift 3, attitude 2, side 4) on one air tank, 4 wheel motors, front steering; limits = the thrust schema (no library robot)"
+toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
+tools = ["thrust_interface", "car_model", "game_spec"]
+forbidden = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]   # never given at the low level
+evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+reference = "lowlevel/reference"      # our controller from the toolkit only (rule 4)
+boundary = "lowlevel/boundary"        # the toolkit used open loop, no control law (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/land.py"
+signature = "land(sink, decel, throttle, air_kg, *, state, spec) -> the thrust command for now ({'type': 'thrust', 'nozzles', 'wheels', 'duration', 'steer'} or {'type': 'noop'}); the same module (one controller) also defines drive(speed), boost(duration, throttle, air_kg), attitude(roll_deg, pitch_deg, throttle, air_kg), roll(turns, duration, throttle, air_kg), line(y, on, throttle, air_kg), main(duration, throttle, air_kg) and cut(), each with the keywords state and spec and the same return"
+optional = ["step(*, state, spec) -> the thrust command for now (called every 3 control steps)"]
+allowed = "the Python standard library, numpy, the toolkit under /opt/ro (lib/stunt_lib.py) and files inside /app/output/skill; module-level memory within a run; no network, no other files, no other processes"
+memory = "per_case"                   # one process per API-test case (one run)
+time_limits_s = { load = 30, drive = 1, boost = 1, attitude = 1, roll = 1, land = 1, line = 1, main = 1, cut = 1, step = 1 }
+[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (request + calls + our implementation's result)
+practice_path = "/opt/ro/practice.jsonl"
+
+[seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
+files = { "/opt/ro/toolkit.toml" = "seat/toolkit.toml", "/opt/ro/lib/stunt_lib.py" = "seat/lib/stunt_lib.py", "/opt/ro/practice.jsonl" = "lowlevel/cases/public.jsonl" }
 
 [timing]
 slowdown = 10
@@ -166,6 +199,18 @@ action_level = "high"
 id = "stuntcar-standard-wallclock-program-standard"
 format = "standard"
 action_level = "high"
+[[tasks]]
+id = "stuntcar-bigair-wallclock-program-lowlevel-standard"
+format = "bigair"
+action_level = "low"
+[[tasks]]
+id = "stuntcar-precision-wallclock-program-lowlevel-standard"
+format = "precision"
+action_level = "low"
+[[tasks]]
+id = "stuntcar-slopestyle-wallclock-program-lowlevel-standard"
+format = "slopestyle"
+action_level = "low"
 
 [check]
 stage_timeout_s = 28800

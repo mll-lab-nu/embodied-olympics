@@ -118,3 +118,26 @@ def test_exploit_contact_and_zone_rules():
     j.mt.update(min_clearance=0.4)
     ok = run.judge_jump(j)
     assert not ok["fail"] and ok["points"] > 0
+
+
+def test_b9_reference_skill_flies_every_case():
+    """Robot and mode rule 2 (B9) for the car: a sample of the API-test cases (hidden and public: runs of our reference
+    player's matches) is flown by our low-level reference controller (lowlevel/reference, from the toolkit only) within
+    the contract, with commands inside the thrust schema (no refusal)."""
+    import importlib.util
+    import tomllib
+    from skilleval import cases as C
+    from skilleval.sandbox import InProcessSkill
+    here = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location("stuntcar_evaluator", here / "lowlevel" / "evaluator.py")
+    ev = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ev)
+    lo = tomllib.loads((here / "sport.toml").read_text())["modes"]["low"]["cases"]
+    rows = C.load(here / lo["hidden"])
+    assert rows, "no API-test cases (python3 lowlevel/evaluator.py make-cases)"
+    ref = ev.reference_module()
+    for case in rows[:: max(1, len(rows) // 6)]:
+        ref._ctl = None
+        m = ev.api_case(case, InProcessSkill(ref))
+        assert m["refused"] == 0, case["id"]
+        assert ev.CONTRACTS[case["skill"]].judge(m)["success"], (case["id"], m)
