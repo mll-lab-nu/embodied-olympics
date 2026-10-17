@@ -51,7 +51,8 @@ SCHEMA = {
     "noop": {},
 }
 HIGH_SCHEMA = FLY.request_schema()             # the skill API fly(vx, vy, vz, yaw_rate, duration) (skill_api.py)
-TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "lot")
+TIEBREAKS = ("disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
+             "last_heat_placing", "lot")
 SEATS = ("A", "B", "C", "D")
 KINDS = {"racing": "single", "duel": "duel", "race": "race", "match": "match"}
 
@@ -210,15 +211,37 @@ class Drone(MatchBase):
         return out
 
     def tiebreaks(self):
-        if self.kind not in ("duel", "match"):
+        """One rulebook for the shared formats (each rule names the winner only where it decides): duel and match by
+        Event.duel_winner(); race by its classification (Match.ranking gives the same winner): the only seat left
+        running when the others retired ("disqualification"), fewer points, the better placing in the last counted
+        heat, the seeded lot."""
+        if self.kind not in ("duel", "match", "race"):
             return []
 
         def by(how):
             def rule(m):
-                w, h = m.ev.duel_winner()
+                w, h = m.ev.duel_winner() if m.kind != "race" else m._race_decision()
                 return w if h == how else None
             return rule
         return [(name, by(name)) for name in TIEBREAKS]
+
+    def _race_decision(self):
+        """race: (the winner, the rule that put it ahead of the next running seat), or (None, None) before the end."""
+        ev = self.ev
+        if not ev.over:
+            return None, None
+        cls = ev.classification()
+        running = [s for s in cls if s not in ev.retired]
+        if len(running) <= 1:
+            return (cls[0] if cls else None), "disqualification"
+        a, b = running[0], running[1]
+        pts = ev.points()
+        if pts[a] != pts[b]:
+            return a, "points"
+        last = ev.counted()[-1]["placing"] if ev.counted() else []
+        if a in last and b in last and last.index(a) != last.index(b):
+            return a, "last_heat_placing"
+        return a, "lot"
 
     # ------------------------------------------------------------------ observation
     def observe(self, seat, query=None):

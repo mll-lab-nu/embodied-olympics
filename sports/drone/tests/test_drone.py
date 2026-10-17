@@ -396,7 +396,20 @@ def test_exploit_no_draw_tiebreak_chain():
     res = lambda g, last: dict(finished=False, finish_time_s=None, gates_passed=g, last_gate_time_s=last)  # noqa: E731
     m = SPORT.build(DUEL)
     names = [n for n, _ in m.tiebreaks()]
-    assert names == ["disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "lot"]
+    assert names == ["disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
+                     "last_heat_placing", "lot"]
+    rm = SPORT.build(MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A",
+                                 action_level="high"))
+    assert [n for n, _ in rm.tiebreaks()] == names     # one rulebook for every shared format
+    rev = rm.ev
+    rev.over = True
+    for placings, want in (([list("ABCD")] * 4, ("A", "points")),
+                           ([list("ABCD"), list("BACD")], ("B", "last_heat_placing"))):
+        rev.closed = [dict(number=i + 1, end="all_done", placing=p, results={}) for i, p in enumerate(placings)]
+        assert rm._race_decision() == want and dict(rm.tiebreaks())[want[1]](rm) == want[0] == rm.ranking()[0]
+    rev.closed = [dict(number=1, end="all_done", placing=list("ABCD"), results={})]
+    rev.retired = {"B": (1, "warnings"), "C": (1, "warnings"), "D": (1, "warnings")}
+    assert rm._race_decision() == ("A", "disqualification")
     ev = m.ev
     ev.over = True
     for closed, want in ((_closed(["A", None, "A"]), ("A", "heat_wins")),
