@@ -72,7 +72,8 @@ PILOTS = {
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None,           # the soccer pilot's own task dir
            "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume"},
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive",
-           "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}},
+           "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}, "opponent": "none,L1",
+           "drill_timeout": 7200},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial",
            "copy": ["skill=/app/output/skill"], "swap": "inplace,onboard:skill/fly.py"},  # + the on-board fly.py
     "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
@@ -201,10 +202,11 @@ def cmd_practice(d, conf):
     if conf.get("acts") is not None:
         seq.append(("step", {"id": wid, "acts": conf["acts"], "n": conf.get("n", 5)}))
     seq.append(("observe", {"id": wid}))
-    seq.append(("set", dict(conf.get("set") or {}, id=wid)))
-    seq.append(("observe_after_set", {"id": wid}))
-    if conf.get("acts") is not None:
-        seq.append(("step_after_set", {"id": wid, "acts": conf["acts"], "n": conf.get("n", 5)}))
+    if not conf.get("noset"):
+        seq.append(("set", dict(conf.get("set") or {}, id=wid)))
+        seq.append(("observe_after_set", {"id": wid}))
+        if conf.get("acts") is not None:
+            seq.append(("step_after_set", {"id": wid, "acts": conf["acts"], "n": conf.get("n", 5)}))
     seq.append(("close", {"id": wid}))
     for name, body in seq:
         ep = name.split("_after")[0]
@@ -661,11 +663,13 @@ class Run:
         obs_dir = "/tmp/pilot_obs"
         if "obs" in self.checks:
             self.obs_rows += self.seat_py(self.seats[0], f"match {obs_dir} prep", timeout=300) or []
-            conf = {"seed": self.a.practice_seed, "opponent": self.a.opponent, "n": 5,
-                    "acts": None if self.task.turn and self.a.practice_acts is None else (self.a.practice_acts or []),
-                    "set": self.a.set_body}
-            self.practice = self.seat_py(self.seats[0], f"practice {obs_dir} {shlex.quote(json.dumps(conf))}",
-                                         timeout=900)
+            self.practice = {}
+            for i, opp in enumerate(self.a.opponent.split(",")):   # /set (the machine / launcher) with the first only
+                conf = {"seed": self.a.practice_seed, "opponent": opp, "n": 5, "noset": i > 0,
+                        "acts": None if self.task.turn and self.a.practice_acts is None else (self.a.practice_acts or []),
+                        "set": self.a.set_body}
+                self.practice[opp] = self.seat_py(
+                    self.seats[0], f"practice {obs_dir}/opp_{opp} {shlex.quote(json.dumps(conf))}", timeout=900)
         if not (set(self.checks) & PLAY_CHECKS):
             if "obs" in self.checks:
                 self.finish_obs()
@@ -720,7 +724,22 @@ class Run:
     def finish_obs(self):
         d = self.out / "obs"
         self.stack.cp_out(self.svc[self.seats[0]], "/tmp/pilot_obs/.", d)
-        self.rows.append(self.obs_check(d))
+        per, oks, notes = {}, [], []
+        for i, (opp, pr) in enumerate(self.practice.items()):
+            flat = self.out / f"obs_{opp}"                  # the match's replies + this opponent's practice replies
+            if flat.exists():
+                shutil.rmtree(flat)
+            flat.mkdir(parents=True)
+            for f in list(d.glob("match_*.json")) + list((d / f"opp_{opp}").glob("*.json")):
+                shutil.copy2(f, flat / f.name)
+            self.practice_cur, self.set_sent = pr, i == 0
+            r = self.obs_check(flat)
+            per[opp] = r["numbers"]
+            oks.append(r["pass"])
+            if r["note"]:
+                notes.append(f"{opp}: {r['note']}")
+        ok = None if all(x is None for x in oks) else all(x is not False for x in oks) and None not in oks
+        self.rows.append(row("obs", ok, per if len(per) > 1 else next(iter(per.values()), {}), "; ".join(notes)))
 
     def wait_first_review(self):
         """Until every due seat sent a ready at a review (the reference program's own calls) and the world ran again."""
@@ -775,7 +794,7 @@ class Run:
 
     # -- obs
     def obs_check(self, d: Path) -> dict:
-        pr = getattr(self, "practice", None) or {}
+        pr = getattr(self, "practice_cur", None) or {}
         if not pr.get("available"):
             return na("obs", f"no practice service reachable from seat {self.seats[0]} "
                              f"(http://practice:{PRACTICE_PORT}: {pr.get('error') or pr})")
@@ -816,8 +835,8 @@ class Run:
               and not obs_diff["match_only"] and img_same and tiles_same and not set_extra
               and not set_leaks)        # compare_shapes compares single replies (state-dependent keys, e.g. TT
                                          # serve_in_s): reported, the key unions above decide
-        if set_row.get("http") not in (200, None) and self.a.set_body is None:
-            ok = ok and False
+        if self.set_sent and set_row.get("http") != 200:
+            ok = False
         numbers = {"http_not_200": bad, "now_leak": leak, "now_missing": missing, "nested_extra": nested_extra[:40],
                    "obs_keys": obs_diff, "images": img, "tiles_same": tiles_same, "set_reply_extra": set_extra,
                    "set_http": set_row.get("http"), "match_samples": [r["name"] for r in mrows],
@@ -828,7 +847,7 @@ class Run:
             note.append("compare_shapes reports per-pair differences (single replies; see numbers.helper)")
         if nested_extra:
             note.append(f"{len(nested_extra)} nested key path(s) seen only in practice (state-dependent? see numbers)")
-        if self.a.set_body is None:
+        if self.a.set_body is None and self.set_sent:
             note.append("/set tried with {} (no per-pilot body given)")
         return row("obs", ok, numbers, "; ".join(note))
 
@@ -1190,6 +1209,8 @@ class Run:
                str(self.a.drill_seed), "--drill", name, "--out", str(out), "--timeout-s", str(self.a.drill_timeout)]
         if self.a.drill_n:
             cmd += ["--drill-n", str(self.a.drill_n)]
+        if self.a.drill_cases:
+            cmd += ["--drill-cases", self.a.drill_cases]
         log("drill:", " ".join(cmd[1:]))
         t = time.time()
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=self.a.drill_timeout + 1200,
@@ -1395,7 +1416,7 @@ def main(argv):
     ap.add_argument("--seed", type=int, default=None, help="the match seed (RCB_SEED / DUEL_SEED)")
     ap.add_argument("--player-seed", type=int, default=0)
     ap.add_argument("--practice-seed", type=int, default=7)
-    ap.add_argument("--opponent", default="none", help="practice /new opponent")
+    ap.add_argument("--opponent", default=None, help="practice /new opponent(s), comma-separated (/set with the first)")
     ap.add_argument("--set-body", default=None, help="practice /set body (JSON, without id)")
     ap.add_argument("--set-reply-keys", default="queued,placed",
                     help="keys a /set reply may carry besides ok / now (bookkeeping, not world state)")
@@ -1413,10 +1434,11 @@ def main(argv):
     ap.add_argument("--collect-timeout", type=float, default=900)
     ap.add_argument("--drill", default=None)
     ap.add_argument("--drill-n", type=int, default=None)
+    ap.add_argument("--drill-cases", default=None, help="offline_eval --drill-cases (e.g. drone trial: 0)")
     ap.add_argument("--drill-seed", type=int, default=121)
     ap.add_argument("--drill-task", default=None, help="drill: a task id (generated here) or task dir to run it in")
     ap.add_argument("--snapshot", help="drill: a seat's /app/output with prog/ (default: this run's seat A, else solution/)")
-    ap.add_argument("--drill-timeout", type=float, default=3600)
+    ap.add_argument("--drill-timeout", type=float, default=None)
     ap.add_argument("--golden-cpus", type=float, default=4)
     ap.add_argument("--keep", action="store_true", help="leave the stack up (debug)")
     ap.add_argument("--remote", help="run on this host (ssh + rsync), e.g. host-3.example.org")
@@ -1428,6 +1450,8 @@ def main(argv):
     if a.drill is None:
         a.drill = p.get("drill")
     a.prog = a.prog or p.get("prog")
+    a.opponent = a.opponent or p.get("opponent") or "none"
+    a.drill_timeout = a.drill_timeout or p.get("drill_timeout") or 3600
     a.copy = a.copy if a.copy is not None else list(p.get("copy") or [])
     a.swap = a.swap or p.get("swap") or "inplace"
     a.prog_v2 = a.prog_v2 or p.get("prog_v2")
