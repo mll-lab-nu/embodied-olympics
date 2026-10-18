@@ -25,7 +25,7 @@ from bodies import load_body  # noqa: E402
 from bodies.conformance import WORLD  # noqa: E402
 from bodies.control import kinematics as KIN  # noqa: E402
 from bodies.control.arbiter import CODE, Arbiter  # noqa: E402
-from bodies.control.opencontrol import OpenArbiter  # noqa: E402
+from bodies.control.opencontrol import OpenArbiter, walker_usage  # noqa: E402
 
 TMP = Path(tempfile.mkdtemp(prefix="opencontrol_"))
 ROBOTS = ("unitree_g1", "unitree_h1")
@@ -140,6 +140,8 @@ def test_walker_path_is_the_arbiters_walking():
                 run(m, d, arb, n)
             out.append(np.r_[d.qpos, d.qvel])
         assert np.array_equal(out[0], out[1]), (robot, walker)
+        u = walker_usage(arb)                                  # the same record for a plain Arbiter
+        assert u["used"] and u["walker_steps"] == u["steps"] == len(arb.owner_log) and u["switches"] == 0
 
 
 def test_ownership():

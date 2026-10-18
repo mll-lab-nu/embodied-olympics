@@ -13,6 +13,7 @@ PD law, output stage and owner log); a sport that does not construct OpenArbiter
     arb.observe(d)                          # what the agent's program may read (a sport picks the fields it shows)
     arb.spec()                              # the interface's numbers for a sport's /spec (JSON-able)
     arb.walker_usage()                      # whether the walker was used (steps, share, switches): the match record
+                                            # (also walker_usage(arb) for a plain Arbiter or a sport's subclass)
 
 The command. q: joint position targets in the arbiter's order (legs left 6, right 6; waist / torso; left arm 7; right
 arm 7): one row of all n joints, or one row of the n - 12 upper-body joints (waist and arms; the legs keep their
@@ -322,12 +323,8 @@ class OpenArbiter(Arbiter):
         return {k: {self.JOINTS[j]: int(c[j]) for j in np.flatnonzero(c)} for k, c in zip(SAT_KINDS, self.sat_counts)}
 
     def walker_usage(self) -> dict:
-        """Whether the agent used the walking service (for the match record, not the score; 2026-10-18 P2): control
-        steps with the legs on the walker / the agent, the walker's share, the legs' owner switches."""
-        legs = [o[0] for o in self.owner_log]
-        w = sum(1 for c in legs if c == CODE["walk"])
-        return dict(steps=len(legs), walker_steps=w, agent_steps=len(legs) - w,
-                    walker_share=round(w / len(legs), 6) if legs else 0.0, used=w > 0, switches=self.switches())
+        """walker_usage(self): see the module function."""
+        return walker_usage(self)
 
     def spec(self) -> dict:
         """The interface's numbers for a sport's /spec: joints and groups, limits, the platform's PD, the walker."""
@@ -354,3 +351,15 @@ class OpenArbiter(Arbiter):
     def memory(self):
         return np.r_[super().memory(), self.walker_q]
 
+
+def walker_usage(arb) -> dict:
+    """Whether the agent used the walking policy, for the match record and final.json (not the score; 2026-10-18 P2,
+    ENGPRINC S3). Works on any arbiter (arbiter.Arbiter, a sport's subclass, OpenArbiter): control steps with the legs
+    per owner (walk: the policy; plan: the agent; handover: the arbiter's blend back to the policy; skill; hold),
+    the policy's share (walk + handover), used, and the legs' owner switches."""
+    from .arbiter import OWNERS
+    legs = [OWNERS[o[0]] for o in arb.owner_log]
+    by = {o: legs.count(o) for o in OWNERS}
+    w = by["walk"] + by["handover"]
+    return dict(steps=len(legs), legs_steps=by, walker_steps=w, agent_steps=by["plan"],
+                walker_share=round(w / len(legs), 6) if legs else 0.0, used=by["walk"] > 0, switches=arb.switches())
