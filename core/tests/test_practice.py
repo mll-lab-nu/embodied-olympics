@@ -195,6 +195,33 @@ def test_http_service():
     srv.shutdown()
 
 
+def test_first_to_the_hook():
+    cfg = rt_cfg(("A",), fmt="single")
+    try:
+        practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="opponent")
+        raise AssertionError("without a hook taking first=, only a side is accepted")
+    except practice.Refused:
+        pass
+    assert practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="A").cfg.first == "A"
+    import core.episode as episode
+    seen, load = {}, episode.load_plugin
+
+    def hook(c, seat, opponent, seed, scene, first=None):
+        seen["first"] = first
+        return c
+
+    def loaded(path):
+        sport = load(path)
+        sport.practice_config = hook
+        return sport
+    episode.load_plugin = loaded
+    try:
+        w2 = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 3, first="opponent")
+    finally:
+        episode.load_plugin = load
+    assert seen["first"] == "opponent" and w2.cfg.first == cfg.first and w2.cfg.seed == practice.SEED_BASE + 3
+
+
 def test_idle_worlds_close():
     cfg = rt_cfg(("A",), fmt="single")
     worlds = practice.Worlds(FIXTURE, cfg, "A", {})
