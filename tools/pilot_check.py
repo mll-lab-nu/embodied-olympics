@@ -70,7 +70,8 @@ PILOTS = {
            "drill_task": "tabletennis-match-wallclock-program-lowlevel-standard",   # the drill is a format-match world
            "set": {"balls": 10, "preset": "medium"}},
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None,           # the soccer pilot's own task dir
-           "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume"},
+           "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume",
+           "set": {"ball": {"xy": [1.0, 0.5]}}},   # the match also shows `truth` (Q2): no leak search on it
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive",
            "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}, "opponent": "none,L1",
            "drill_timeout": 7200},
