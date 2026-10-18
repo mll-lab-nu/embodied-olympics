@@ -7,12 +7,13 @@ and write the per-match and pooled results. Use held-out seeds (never the hidden
     python3 tools/offline_eval.py --task TASK_DIR --snapshot SNAP --seeds 121,131 [--level L] --out DIR
         [--cmd "python3 play.py 0.42"] [--cwd /app/output] [--slowdown S] [--repeat N]
         [--opponent builtin|SNAP2 [--opponent-cmd ...]] [--relaunch review|never] [--player-image IMG]
-        [--timeout-s T] [--diagnose]
+        [--timeout-s T] [--diagnose] [--drill NAME [--drill-n N]]
 
 SNAP: a snapshot of tools/snapshot_watch.py (snap_NNN.tar.gz, or its seat directory + --n NNN; the files relative to /:
 app/..., tmp/...) or a plain directory that becomes /app/output. Without --cmd the program's command line and working
-directory are taken from the seat's procs.jsonl (the last process set recorded at or before the snapshot): the newest
-process whose working directory is under /app or /tmp and that runs a python / shell script (not a model harness).
+directory are taken from the seat's procs.jsonl (the last process set recorded at or before the snapshot, or, when no
+program runs then, the newest earlier set that has one): the newest process whose working directory is under /app or
+/tmp and that runs a python / shell script (not a model harness, not the harness's model_guard).
 
 Per match: a private internal network, the task's sim (environment/sim read-only, the compose environment with every
 seat in `oracle` mode: no model meter, the program acts by itself; video off) and one player container per seat (the
@@ -26,6 +27,11 @@ DIR/s<seed>[_r<i>]/run.json    command, seed, containers, driver log tail, timin
 DIR/metrics.json               per match: valid, reason, scores, won, score share, the core's act linkage and C1
                                description (core/diagnose.py), with --diagnose the sport's metrics; pooled: matches,
                                valid, wins, win rate, mean score share (own / (own + opponent))
+--drill NAME runs the final program in a training-ground drill of the sport instead of the match (the user's decision
+of 2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
+RCB_DRILL_N), the sport's plugin swaps the opponent for the drill's scenario (e.g. sports/tabletennis/sim/drill.py: a
+ball machine), the program and the driver are unchanged; final.json `drill` (per ball / attempt rows and a summary)
+goes into metrics.json (per match `drill`, pooled `drill` = the first valid match's summary per seed).
 Needs docker and python >= 3.11 (tomllib).
 """
 from __future__ import annotations
@@ -49,7 +55,7 @@ import generate  # noqa: E402
 import sportlib  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-HARNESS = re.compile(r"(claude|codex|node|npm|/usr/local/bin/game|think_proxy|core\.serve|core/launch|sleep |tail |"
+HARNESS = re.compile(r"(claude|codex|node|npm|/usr/local/bin/game|think_proxy|model_guard|core\.serve|core/launch|sleep |tail |"
                      r"inner\.sh)")
 PROGRAM = re.compile(r"^(\S*/)?(python3?(\.\d+)?|bash|sh)\s+(-u\s+)?\S+\.(py|sh)\b")
 
@@ -157,7 +163,7 @@ def player_image(task: Path, given: str | None) -> str:
 def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
     """Unpack a snapshot into dest/ (dest/app, dest/tmp); {"tar", "ts", "procs"} of its record when known."""
     p = Path(snap)
-    info: dict = {"tar": None, "ts": None, "procs": None}
+    info: dict = {"tar": None, "ts": None, "procs": None, "procs_hist": []}
     if p.is_dir() and (p / "snapshots.jsonl").exists():
         rows = [json.loads(x) for x in (p / "snapshots.jsonl").read_text().splitlines() if x.strip()]
         saved = [r for r in rows if r.get("tar")]
@@ -179,6 +185,7 @@ def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
             recs = [json.loads(x) for x in procs_file.read_text().splitlines() if x.strip()]
             before = [r for r in recs if info["ts"] is None or r["ts"] <= info["ts"] + 1]
             info["procs"] = (before or recs or [None])[-1]
+            info["procs_hist"] = before or recs          # older records: the program may have stopped by the end
     else:                                        # a plain directory: /app/output
         shutil.copytree(p, dest / "app" / "output", ignore=shutil.ignore_patterns("__pycache__", "*.pid"))
     for x in dest.rglob("*.pid"):
@@ -209,6 +216,10 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
             **({"RCB_SLOWDOWN": str(a.slowdown)} if a.slowdown else {}),
             **({"FIRST_PLAYER": a.first} if a.first else {})}
     env = {k: _resolve(v, over) for k, v in generate.sim_env(d, t).items()}
+    if getattr(a, "drill", None):                       # a training-ground drill (the sport's plugin reads it)
+        env["RCB_DRILL"] = a.drill
+        if getattr(a, "drill_n", None):
+            env["RCB_DRILL_N"] = str(a.drill_n)
     seats = d["formats"][t["format"]]["seats"]
     env.update({f"PLAYER_MODE_{s}": "oracle" for s in seats})
     env["HOME"] = "/tmp"
@@ -313,6 +324,8 @@ def match_metrics(task, sport, d, out: Path, seat: str, image_sim: str, diag: bo
          "won": fin.get("winner") == side if fin.get("winner") is not None else None,
          "share": own / (own + opp) if isinstance(own, (int, float)) and (own + opp) > 0 else None,
          "steps": fin.get("steps"), "reaction": (fin.get("reaction") or {}).get("by_seat", {}).get(seat)}
+    if fin.get("drill") is not None:
+        m["drill"] = fin["drill"]
     args = ["python3", "-m", "core.diagnose", "/srv/sport/plugin.py", "/d"]
     vols = ["-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/d"]
     if diag and (REPO / "sports" / sport / "diagnose.py").exists():
@@ -355,6 +368,8 @@ def main(argv=None):
     ap.add_argument("--player-image")
     ap.add_argument("--timeout-s", type=float, default=7200)
     ap.add_argument("--diagnose", action="store_true", help="also the sport's diagnose.py metrics per match")
+    ap.add_argument("--drill", default=None, help="a training-ground drill of the sport (e.g. tabletennis: machine)")
+    ap.add_argument("--drill-n", type=int, default=None, help="with --drill: the number of balls / attempts")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
@@ -372,6 +387,10 @@ def main(argv=None):
         root.mkdir(parents=True)
         info = snapshot_files(snap, n, root)
         picked = pick_program(info["procs"])
+        for rec in reversed(info.get("procs_hist") or []):    # not running at the snapshot: the newest one before it
+            if picked is not None:
+                break
+            picked = pick_program(rec)
         if cmd is None and picked is None:
             raise SystemExit(f"{label}: no program command in the snapshot's procs.jsonl: give --cmd / --cwd")
         return {"root": str(root), "snapshot": info["tar"] or str(snap), "cmd": cmd or picked[0],
@@ -389,7 +408,7 @@ def main(argv=None):
             seats_prog[s] = prog(a.opponent, None, a.opponent_cmd, a.opponent_cwd, s)
     (out / "plan.json").write_text(json.dumps({"task": task.name, "sport": sport, "seats": {
         s: {k: v for k, v in p.items() if k != "root"} for s, p in seats_prog.items()}, "seeds": a.seeds,
-        "level": a.level, "repeat": a.repeat, "image": image}, indent=1))
+        "level": a.level, "repeat": a.repeat, "image": image, "drill": a.drill}, indent=1))
     rows = []
     for seed in [int(x) for x in a.seeds.split(",") if x]:
         for i in range(a.repeat):
@@ -413,10 +432,13 @@ def main(argv=None):
     pooled = {"matches": len(rows), "valid": len(valid), "wins": sum(1 for r in valid if r.get("won")),
               "win_rate": (sum(1 for r in valid if r.get("won")) / len(valid)) if valid else None,
               "mean_share": sum(shares) / len(shares) if shares else None}
+    if a.drill:
+        pooled["drill"] = {str(r["seed"]): (r.get("drill") or {}).get("summary") for r in valid}
     (out / "metrics.json").write_text(json.dumps({"task": task.name, "sport": sport, "seat": a.seat,
                                                    "program": {k: v for k, v in seats_prog[a.seat].items()
                                                                if k != "root"},
-                                                   "level": a.level, "pooled": pooled, "matches": rows}, indent=1))
+                                                   "level": a.level, "drill": a.drill, "pooled": pooled,
+                                                   "matches": rows}, indent=1))
     print(json.dumps(pooled))
     return 0
 
