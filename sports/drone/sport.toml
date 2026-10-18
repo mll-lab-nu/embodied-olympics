@@ -162,6 +162,10 @@ failure_rule = "If your program stops sending commands, your last acro command r
 replay_timeout_s = 1800               # the fresh-process replay of a long event (3 x up to 180 s of world time)
 video_timeout_s = 1800                # the spectator video of such an event
 
+[pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
+cpus = 6
+memory = "16g"
+
 [actions.cli]                         # the `game` shortcuts per action level (anything else: game act JSON)
 high = { fly = ["vx", "vy", "vz", "yaw_rate", "duration"] }
 low = { noop = [] }
