@@ -12,8 +12,8 @@ Drill `receive` (the ball machine): each unit one machine ball of a fixed set (d
 `python3 drill.py build`, seed BUILD_SEED): your robots stand where the match's receivers stand (1.8 m off the net,
 y = -+0.75), the ball rests on the palm of a parked opponent robot (the observation reads as the opponent's service:
 situation "service", serving false); LAUNCH_S after the whistle the machine puts the ball in flight from its launch
-point (the world's ball let go at p0 with velocity v0, as b9.receive launches its services) towards your half: an
-opponent's ball in play (situation "rally"); you play it as in the match: up to three hits, then over the net. Ball
+point (plugin.Volley.launch, the practice world's launcher: the world's ball let go at p0 with velocity v0) towards your
+half: an opponent's ball in play (situation "rally"); you play it as in the match: up to three hits, then over the net. Ball
 set: easy / medium / hard x 10 (TIERS: services at the receivers, services anywhere and free balls, the L2 / L3
 scripted pair's drives), interleaved; each ball checked to cross the net inside the crossing space with room to spare,
 to land in your court clear of the lines, and to be received by the upper-bound receivers of b9.py (the scripted pair
@@ -149,8 +149,9 @@ def feasible(sport, p0, v0, seed: int) -> tuple[bool, str]:
 
 
 def launch(m, p, v, from_side: int) -> None:
-    """The machine's ball: the world's ball let go at p with velocity v (as b9.receive launches its services); the
-    rally as after an attack hit of the side on half from_side (it holds the ball: one hit, its attack made; the
+    """The feasibility check's launch (the ball towards the scripted pair, from side A's half): plugin.Volley.launch
+    (the drill's and the practice world's launcher, always towards side A) mirrored: the world's ball let go at p with
+    velocity v, the rally as after an attack hit of the side on half from_side (one hit, its attack made; the
     receiving side's first touch is a new possession), so the match's referee judges the rest."""
     W, r = m.W, m.rally
     W.ball.held, W.ball.p, W.ball.v = None, np.array(p, float), np.array(v, float)
@@ -305,7 +306,7 @@ def make(name: str, cfg, base):
             s = 1.0 + float(self.scatter.normal(0.0, SCATTER[0]))
             ca, sa = math.cos(a), math.sin(a)
             v0 = s * np.array([ca * v0[0] - sa * v0[1], sa * v0[0] + ca * v0[1], v0[2]])
-            launch(self, p0, v0, -h)
+            self.launch(p0, v0)                                   # the world's launcher (plugin.Volley.launch)
             c["launched_k"] = self.k
             c["launch"] = {"p0": [round(float(x), 4) for x in p0], "v0": [round(float(x), 4) for x in v0]}
 
