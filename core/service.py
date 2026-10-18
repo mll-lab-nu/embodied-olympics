@@ -64,72 +64,29 @@ def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
     return out
 
 
-class Service:
-    protocol = ""
+class Views:
+    """The observation path of a seat (D1, pilot-1018): the sport's whitelisted observation (+ the team channel), the
+    camera job and its drawing (the seat's render worker, the core's camera worker with the task's renderer and the
+    players' scene, or the sport's own drawing) and the reply images. The match service (Service) and the practice
+    service (core/practice.py) both run THIS code, so that what a seat sees in a practice world is what it sees in the
+    match (the same keys, the same cameras, the same renderer, images of the same size). Needs self.sport, plugin,
+    cfg, m, decl, allowed, errors, finalized; init_views() sets the rest."""
 
-    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
-        self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
-        self.data.mkdir(parents=True, exist_ok=True)
-        self.decl = spec_mod.load(plugin)
-        self.allowed = spec_mod.whitelist(self.decl)
-        self.m = sport.build(cfg)
-        self.layer = sport.action_layer(cfg.action_level)
-        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s)) for s in cfg.seats}
-        self.cond = threading.Condition(threading.RLock())
-        self.t0 = time.monotonic()
-        self.phase, self.reason, self.forfeiting = "prepare", None, None
-        self.retired: list[str] = []
-        self.errors, self.reviews, self.replay = [], [], {}
-        self.finalizing = self.finalized = False
-        self.channel = TeamChannel(cfg, self.decl.get("team_channel"))
+    def init_views(self, seats):
+        """The observation state and the seats' worker processes (render / plan / camera, one per kind and seat)."""
+        self.channel = TeamChannel(self.cfg, self.decl.get("team_channel"))
         self.columns = int((self.decl.get("observation") or {}).get("columns", 2))
-        self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
-        self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
-                         "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
-        salt = os.environ.get("RO_SEED_SALT", "")            # a hidden official seed (core/seeds.py, core 0.2.14)
-        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
-                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
-        self.ep = Episode(self.data / "episode.jsonl")
-        self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
-        self.acts = Acts(cfg.seats)
-        self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
-                      source_sha=self.source_sha, versions=self.versions,
-                      player_modes={s: st.mode for s, st in self.seats.items()},
-                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
-                      **self.header_extra())
         self.workers = {}
         self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
-        self.renderer_name = cfg.renderer
+        self.renderer_name = self.cfg.renderer
         self.camera = None                       # in-process CameraWorker (turn protocol, or no render worker)
         self.render_lock = threading.Lock()      # in-process drawing: one at a time (it runs off the world lock)
         self.replies = own_hook(self.m, "reply_views") and self.cameras      # reply images (core 0.2.8)
-        for kind in getattr(sport, "workers", ()):
-            for s in cfg.seats:
+        for kind in getattr(self.sport, "workers", ()):
+            for s in seats:
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
-                self.workers[kind, s] = ProcessWorker(plugin, k, s, cfg.to_json())
-        self.video_info: dict = {}
-        self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
-        self.bc.clean = self.public
+                self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
 
-    def cfg_json(self) -> dict:
-        """The match configuration as the records show it: a hidden seed is written as -1 (core/seeds.py)."""
-        d = self.cfg.to_json()
-        if self.hidden:
-            d["seed"] = seeds_mod.HIDDEN
-        return d
-
-    def public(self, obj):
-        """What leaves the sim service (replies, final.json, the broadcast log): without a hidden seed or its salt
-        (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
-        if not self.hidden:
-            return obj
-        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
-
-    def extra_source_dirs(self):
-        """The renderer code is part of the match only when it draws the players' images."""
-        return []
-
-    # ------------------------------------------------------------------ helpers
     def camera_job(self, seat, query=None):
         """Under the lock: the job that draws `seat`'s images, and the metadata for the reply."""
         if not self.cameras:
@@ -169,8 +126,9 @@ class Service:
             return None
         return reply_job(self.m, self.m.reply_views(seat, cmd, info), self.columns)
 
-    def reply_images(self, seat, job) -> dict:
-        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe)."""
+    def render_reply(self, seat, job) -> dict:
+        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe; the key
+        _png_bytes is for the caller's log and is removed by it)."""
         out = self.draw(seat, job) or {}
         obs = {"of": "the result of this action", "render_wall_s": round(out.get("worker_s", 0.0), 3)}
         if out.get("png"):
@@ -178,12 +136,7 @@ class Service:
         for k in ("tiles", "note"):
             if out.get(k):
                 obs[k] = out[k]
-        with self.cond:                          # information only (not replayed): what the seat was shown
-            st = self.seats[seat]
-            st.count("reply_images")
-            st.sample("reply_render_s", obs["render_wall_s"])
-            self.ep.write("reply_images", seat=seat, k=self.m.k, tiles=len(obs.get("tiles") or []),
-                          png_bytes=len(out.get("png") or b""), render_wall_s=obs["render_wall_s"])
+        obs["_png_bytes"] = len(out.get("png") or b"")
         return obs
 
     def observation(self, seat, query=None, since=None) -> dict:
@@ -195,6 +148,77 @@ class Service:
         if self.channel.enabled:
             obs["team_messages"], obs["team_seq"] = self.channel.messages(seat, self.m.k, self.m.dt or 1.0, since)
             self.delivered(seat, obs["team_messages"])
+        return obs
+
+    def delivered(self, seat, rows):
+        """With the lock held: the teammates' messages `seat` gets for the first time (the match logs them)."""
+
+
+class Service(Views):
+    protocol = ""
+
+    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
+        self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.decl = spec_mod.load(plugin)
+        self.allowed = spec_mod.whitelist(self.decl)
+        self.m = sport.build(cfg)
+        self.layer = sport.action_layer(cfg.action_level)
+        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s)) for s in cfg.seats}
+        self.cond = threading.Condition(threading.RLock())
+        self.t0 = time.monotonic()
+        self.phase, self.reason, self.forfeiting = "prepare", None, None
+        self.retired: list[str] = []
+        self.errors, self.reviews, self.replay = [], [], {}
+        self.finalizing = self.finalized = False
+        self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
+        self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
+                         "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
+        salt = os.environ.get("RO_SEED_SALT", "")            # a hidden official seed (core/seeds.py, core 0.2.14)
+        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
+                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
+        self.ep = Episode(self.data / "episode.jsonl")
+        self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
+        self.acts = Acts(cfg.seats)
+        self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
+                      source_sha=self.source_sha, versions=self.versions,
+                      player_modes={s: st.mode for s, st in self.seats.items()},
+                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
+                      **self.header_extra())
+        self.init_views(cfg.seats)
+        self.video_info: dict = {}
+        self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
+        self.bc.clean = self.public
+
+    def cfg_json(self) -> dict:
+        """The match configuration as the records show it: a hidden seed is written as -1 (core/seeds.py)."""
+        d = self.cfg.to_json()
+        if self.hidden:
+            d["seed"] = seeds_mod.HIDDEN
+        return d
+
+    def public(self, obj):
+        """What leaves the sim service (replies, final.json, the broadcast log): without a hidden seed or its salt
+        (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
+        if not self.hidden:
+            return obj
+        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
+
+    def extra_source_dirs(self):
+        """The renderer code is part of the match only when it draws the players' images."""
+        return []
+
+    # ------------------------------------------------------------------ helpers
+    def reply_images(self, seat, job) -> dict:
+        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe), logged."""
+        obs = self.render_reply(seat, job)
+        png_bytes = obs.pop("_png_bytes", 0)
+        with self.cond:                          # information only (not replayed): what the seat was shown
+            st = self.seats[seat]
+            st.count("reply_images")
+            st.sample("reply_render_s", obs["render_wall_s"])
+            self.ep.write("reply_images", seat=seat, k=self.m.k, tiles=len(obs.get("tiles") or []),
+                          png_bytes=png_bytes, render_wall_s=obs["render_wall_s"])
         return obs
 
     def delivered(self, seat, rows):
