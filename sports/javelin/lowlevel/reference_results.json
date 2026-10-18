@@ -1,0 +1,169 @@
+{
+ "boundary": {
+  "api_test": {
+   "angle_err_deg": {
+    "max": 77.3828,
+    "mean": 59.39913,
+    "median": 56.8318,
+    "p90": 72.9244
+   },
+   "fouls_total": 0,
+   "heading_err_deg": {
+    "max": 29.0759,
+    "mean": 24.24844,
+    "median": 29.0759,
+    "p90": 29.0759
+   },
+   "measured": 41,
+   "n": 41,
+   "pass_angle_err_deg": 0.0,
+   "pass_heading_err_deg": 0.0,
+   "pass_speed_err_m_s": 0.0,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_err_m_s": {
+    "max": 16.1838,
+    "mean": 13.58102,
+    "median": 13.3441,
+    "p90": 16.0385
+   },
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "competition_test": {
+   "mean_best_m": 0.0,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_valid": 0.0,
+   "n": 8,
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "date": "2026-10-17",
+  "determinism": {
+   "calls": 415,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "javelin-12",
+  "skill_sha256": "833c3d106b960a5881ae65b89f71a5d86085c9a256d34e118aced15076a4123e",
+  "toolkit": {
+   "id": "javelin-g1-low",
+   "version": "1.0.0"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "angle_err_deg": {
+    "max": 2.2218,
+    "mean": 0.19139,
+    "median": 0.0054,
+    "p90": 0.1453
+   },
+   "fouls_total": 0,
+   "heading_err_deg": {
+    "max": 2.515,
+    "mean": 0.26063,
+    "median": 0.0271,
+    "p90": 0.8026
+   },
+   "measured": 41,
+   "n": 41,
+   "pass_angle_err_deg": 1.0,
+   "pass_heading_err_deg": 1.0,
+   "pass_speed_err_m_s": 1.0,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_err_m_s": {
+    "max": 0.6336,
+    "mean": 0.04155,
+    "median": 0.0013,
+    "p90": 0.0231
+   },
+   "success": 41,
+   "success_rate": 1.0
+  },
+  "competition_test": {
+   "mean_best_m": 18.6137,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_valid": 3.625,
+   "n": 8,
+   "success": 8,
+   "success_rate": 1.0
+  },
+  "date": "2026-10-17",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "revision": "javelin-12",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "javelin-g1-low",
+   "version": "1.0.0"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "angle_err_deg": {
+    "max": 2.1709,
+    "mean": 0.23993,
+    "median": 0.073,
+    "p90": 0.1846
+   },
+   "fouls_total": 0,
+   "heading_err_deg": {
+    "max": 2.4877,
+    "mean": 0.34975,
+    "median": 0.2105,
+    "p90": 0.5576
+   },
+   "measured": 41,
+   "n": 41,
+   "pass_angle_err_deg": 1.0,
+   "pass_heading_err_deg": 1.0,
+   "pass_speed_err_m_s": 1.0,
+   "refused_total": 0,
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_err_m_s": {
+    "max": 0.659,
+    "mean": 0.04859,
+    "median": 0.0101,
+    "p90": 0.0282
+   },
+   "success": 41,
+   "success_rate": 1.0
+  },
+  "competition_test": {
+   "mean_best_m": 18.6225,
+   "mean_refused": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_valid": 3.625,
+   "n": 8,
+   "success": 8,
+   "success_rate": 1.0
+  },
+  "date": "2026-10-17",
+  "determinism": {
+   "calls": 953,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "javelin-12",
+  "skill_sha256": "52678954b45b123cc198a0ff88040ff94605d425dc6bc84596e2d24bfa4a17b8",
+  "toolkit": {
+   "id": "javelin-g1-low",
+   "version": "1.0.0"
+  }
+ }
+}

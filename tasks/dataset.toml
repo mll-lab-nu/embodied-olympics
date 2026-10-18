@@ -209,3 +209,18 @@ digest = "sha256:b4bfb0947826af5477e0b9973ca7e1dc8ad80225eed8dd71edf2bd5b43146ca
 name = "robot-coding-bench/racing_full-time_trial-wallclock-program-standard"
 digest = "sha256:8fee81d091a2b5f7c02ee36beb484abfcd2f6f798d673735ef71d6c45b9f582c"
 
+[[tasks]]
+name = "robot-coding-bench/discus-single-program-lowlevel-standard"
+digest = "sha256:bc666b77fc4b22d37a6930a66c3ec34ae084772b00830c98885dd5dd4353bc69"
+
+[[tasks]]
+name = "robot-coding-bench/discus-single-program-standard"
+digest = "sha256:6bb5574f2236b499c25a728d1365e82024a47e892ec6bf3bdcc49bba1121b158"
+
+[[tasks]]
+name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
+digest = "sha256:918d6a4ada44fd4758e951c0e3cd7e270e77bc1849a9329bce4746fa3f5eb8eb"
+
+[[tasks]]
+name = "robot-coding-bench/javelin-single-program-standard"
+digest = "sha256:7d2825c444e4a6e393be34b98fab8e054942badf1df50706ddc56bb4094c4c6a"
