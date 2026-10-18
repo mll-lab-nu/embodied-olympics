@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from . import deploys as deploys_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
 from . import spec as spec_mod
@@ -64,72 +65,29 @@ def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
     return out
 
 
-class Service:
-    protocol = ""
+class Views:
+    """The observation path of a seat (D1, pilot-1018): the sport's whitelisted observation (+ the team channel), the
+    camera job and its drawing (the seat's render worker, the core's camera worker with the task's renderer and the
+    players' scene, or the sport's own drawing) and the reply images. The match service (Service) and the practice
+    service (core/practice.py) both run THIS code, so that what a seat sees in a practice world is what it sees in the
+    match (the same keys, the same cameras, the same renderer, images of the same size). Needs self.sport, plugin,
+    cfg, m, decl, allowed, errors, finalized; init_views() sets the rest."""
 
-    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
-        self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
-        self.data.mkdir(parents=True, exist_ok=True)
-        self.decl = spec_mod.load(plugin)
-        self.allowed = spec_mod.whitelist(self.decl)
-        self.m = sport.build(cfg)
-        self.layer = sport.action_layer(cfg.action_level)
-        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s)) for s in cfg.seats}
-        self.cond = threading.Condition(threading.RLock())
-        self.t0 = time.monotonic()
-        self.phase, self.reason, self.forfeiting = "prepare", None, None
-        self.retired: list[str] = []
-        self.errors, self.reviews, self.replay = [], [], {}
-        self.finalizing = self.finalized = False
-        self.channel = TeamChannel(cfg, self.decl.get("team_channel"))
+    def init_views(self, seats):
+        """The observation state and the seats' worker processes (render / plan / camera, one per kind and seat)."""
+        self.channel = TeamChannel(self.cfg, self.decl.get("team_channel"))
         self.columns = int((self.decl.get("observation") or {}).get("columns", 2))
-        self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
-        self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
-                         "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
-        salt = os.environ.get("RO_SEED_SALT", "")            # a hidden official seed (core/seeds.py, core 0.2.14)
-        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
-                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
-        self.ep = Episode(self.data / "episode.jsonl")
-        self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
-        self.acts = Acts(cfg.seats)
-        self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
-                      source_sha=self.source_sha, versions=self.versions,
-                      player_modes={s: st.mode for s, st in self.seats.items()},
-                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
-                      **self.header_extra())
         self.workers = {}
         self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
-        self.renderer_name = cfg.renderer
+        self.renderer_name = self.cfg.renderer
         self.camera = None                       # in-process CameraWorker (turn protocol, or no render worker)
         self.render_lock = threading.Lock()      # in-process drawing: one at a time (it runs off the world lock)
         self.replies = own_hook(self.m, "reply_views") and self.cameras      # reply images (core 0.2.8)
-        for kind in getattr(sport, "workers", ()):
-            for s in cfg.seats:
+        for kind in getattr(self.sport, "workers", ()):
+            for s in seats:
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
-                self.workers[kind, s] = ProcessWorker(plugin, k, s, cfg.to_json())
-        self.video_info: dict = {}
-        self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
-        self.bc.clean = self.public
+                self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
 
-    def cfg_json(self) -> dict:
-        """The match configuration as the records show it: a hidden seed is written as -1 (core/seeds.py)."""
-        d = self.cfg.to_json()
-        if self.hidden:
-            d["seed"] = seeds_mod.HIDDEN
-        return d
-
-    def public(self, obj):
-        """What leaves the sim service (replies, final.json, the broadcast log): without a hidden seed or its salt
-        (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
-        if not self.hidden:
-            return obj
-        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
-
-    def extra_source_dirs(self):
-        """The renderer code is part of the match only when it draws the players' images."""
-        return []
-
-    # ------------------------------------------------------------------ helpers
     def camera_job(self, seat, query=None):
         """Under the lock: the job that draws `seat`'s images, and the metadata for the reply."""
         if not self.cameras:
@@ -169,8 +127,9 @@ class Service:
             return None
         return reply_job(self.m, self.m.reply_views(seat, cmd, info), self.columns)
 
-    def reply_images(self, seat, job) -> dict:
-        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe)."""
+    def render_reply(self, seat, job) -> dict:
+        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe; the key
+        _png_bytes is for the caller's log and is removed by it)."""
         out = self.draw(seat, job) or {}
         obs = {"of": "the result of this action", "render_wall_s": round(out.get("worker_s", 0.0), 3)}
         if out.get("png"):
@@ -178,12 +137,7 @@ class Service:
         for k in ("tiles", "note"):
             if out.get(k):
                 obs[k] = out[k]
-        with self.cond:                          # information only (not replayed): what the seat was shown
-            st = self.seats[seat]
-            st.count("reply_images")
-            st.sample("reply_render_s", obs["render_wall_s"])
-            self.ep.write("reply_images", seat=seat, k=self.m.k, tiles=len(obs.get("tiles") or []),
-                          png_bytes=len(out.get("png") or b""), render_wall_s=obs["render_wall_s"])
+        obs["_png_bytes"] = len(out.get("png") or b"")
         return obs
 
     def observation(self, seat, query=None, since=None) -> dict:
@@ -195,6 +149,79 @@ class Service:
         if self.channel.enabled:
             obs["team_messages"], obs["team_seq"] = self.channel.messages(seat, self.m.k, self.m.dt or 1.0, since)
             self.delivered(seat, obs["team_messages"])
+        return obs
+
+    def delivered(self, seat, rows):
+        """With the lock held: the teammates' messages `seat` gets for the first time (the match logs them)."""
+
+
+class Service(Views):
+    protocol = ""
+
+    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
+        self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
+        self.data.mkdir(parents=True, exist_ok=True)
+        self.decl = spec_mod.load(plugin)
+        self.allowed = spec_mod.whitelist(self.decl)
+        self.m = sport.build(cfg)
+        self.layer = sport.action_layer(cfg.action_level)
+        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s)) for s in cfg.seats}
+        self.cond = threading.Condition(threading.RLock())
+        self.t0 = time.monotonic()
+        self.phase, self.reason, self.forfeiting = "prepare", None, None
+        self.match_t0 = None                     # D2: monotonic time of the match start (the first run / begin)
+        self.retired: list[str] = []
+        self.errors, self.reviews, self.replay = [], [], {}
+        self.finalizing = self.finalized = False
+        self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
+        self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
+                         "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
+        salt = os.environ.get("RO_SEED_SALT", "")            # a hidden official seed (core/seeds.py, core 0.2.14)
+        self.hidden = ({"seed": int(cfg.seed), "salt": salt,
+                        "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
+        self.ep = Episode(self.data / "episode.jsonl")
+        self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
+        self.acts = Acts(cfg.seats)
+        self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
+        self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
+                      source_sha=self.source_sha, versions=self.versions,
+                      player_modes={s: st.mode for s, st in self.seats.items()},
+                      **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
+                      **self.header_extra())
+        self.init_views(cfg.seats)
+        self.video_info: dict = {}
+        self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
+        self.bc.clean = self.public
+
+    def cfg_json(self) -> dict:
+        """The match configuration as the records show it: a hidden seed is written as -1 (core/seeds.py)."""
+        d = self.cfg.to_json()
+        if self.hidden:
+            d["seed"] = seeds_mod.HIDDEN
+        return d
+
+    def public(self, obj):
+        """What leaves the sim service (replies, final.json, the broadcast log): without a hidden seed or its salt
+        (core/seeds.py scrub; core 0.2.14). Unchanged otherwise."""
+        if not self.hidden:
+            return obj
+        return seeds_mod.scrub(obj, self.hidden["seed"], self.hidden["salt"])
+
+    def extra_source_dirs(self):
+        """The renderer code is part of the match only when it draws the players' images."""
+        return []
+
+    # ------------------------------------------------------------------ helpers
+    def reply_images(self, seat, job) -> dict:
+        """Off the lock: draw a reply job -> the reply's `observation` (image_png_b64 + tiles, as /observe), logged."""
+        obs = self.render_reply(seat, job)
+        png_bytes = obs.pop("_png_bytes", 0)
+        with self.cond:                          # information only (not replayed): what the seat was shown
+            st = self.seats[seat]
+            st.count("reply_images")
+            st.sample("reply_render_s", obs["render_wall_s"])
+            self.ep.write("reply_images", seat=seat, k=self.m.k, tiles=len(obs.get("tiles") or []),
+                          png_bytes=png_bytes, render_wall_s=obs["render_wall_s"])
         return obs
 
     def delivered(self, seat, rows):
@@ -286,8 +313,98 @@ class Service:
     def start_window(self) -> float:
         return float(os.environ.get("START_TIMEOUT_S", "1800"))
 
+    # ------------------------------------------------------------------ D2: two-phase timing (pilot 2026-10-18)
+    @staticmethod
+    def prepare_window() -> float | None:
+        """PREPARE_TIMEOUT_S (D2): the preparation phase, counted from the match service start, the same moment for
+        every seat (they all got the task then); a side with a seat that has not sent start by then loses (no_show).
+        Not set: the old start window (START_TIMEOUT_S from the first start; a single side's from the service start)."""
+        v = os.environ.get("PREPARE_TIMEOUT_S")
+        return float(v) if v else None
+
+    @staticmethod
+    def match_window() -> float | None:
+        """MATCH_TIMEOUT_S (D2): the match phase, counted from the match start (the first run); when it runs out the
+        match ends as at the collect (Service.time_up). Not set: no limit but the session's."""
+        v = os.environ.get("MATCH_TIMEOUT_S")
+        return float(v) if v else None
+
+    def deadlines_now(self) -> dict:
+        """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
+        now = time.monotonic()
+        p, m = self.prepare_window(), self.match_window()
+        prep = (max(0.0, round(self.t0 + p - now, 1)) if p is not None and self.match_t0 is None
+                and self.phase != "over" else None)
+        match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
+                 and self.phase != "over" else None)
+        return {"prepare_left_s": prep, "match_left_s": match}
+
+    def failure_rule(self) -> str:
+        """N18: what happens to a seat whose program crashes, goes silent or answers late (sport.toml [timing]
+        failure_rule, else the protocol's generic rule)."""
+        own = (self.decl.get("timing") or {}).get("failure_rule")
+        if own:
+            return str(own)
+        if self.protocol == "turn":
+            return ("nothing is played for you: if your program crashes or stops, the game waits for your action "
+                    "while your chess clock runs; when it runs out you lose the match (clock)")
+        return ("nothing is sent for you: if your program crashes, stops sending acts or answers late, the world goes "
+                "on with the commands already in force (the action layer's own rule: a target or setpoint holds "
+                "until a new act replaces it); a late act takes effect when it arrives, at the next control step; "
+                "an on-board controller (step()) keeps running if you deployed one")
+
+    def phase_rules(self) -> dict:
+        """/spec `phases` (D2): the two phases and how play resumes after ready."""
+        p, m = self.prepare_window(), self.match_window()
+        out = {"prepare": {"timeout_s": p if p is not None else self.start_window(),
+                           "from": "service_start" if p is not None or len(self.cfg.side_list()) == 1
+                           else "first_start",
+                           "rule": self.start_rule()["rule"]},
+               "match": {"timeout_s": m, "from": "match_start",
+                         "rule": ("no limit of its own: the match ends by the rules or when your session ends"
+                                  if m is None else
+                                  f"the match must end within {m:g} s of wall time from its start; when that runs "
+                                  "out it ends as when the player sessions end: a single side loses (abandoned), "
+                                  "otherwise the match ends unfinished (collected: no winner, not a valid trial)")},
+               "left": self.deadlines_now(), "failure_rule": self.failure_rule()}
+        return out
+
+    def time_up(self):
+        """With the lock held: MATCH_TIMEOUT_S ran out (D2). Conservative, as at the collect: a single side whose
+        match runs loses ("abandoned", a valid loss; Service.abandon_single); otherwise the match ends "collected"
+        (unfinished, no winner, not a valid trial). No sport declares a time rule of its own yet."""
+        self.diag("match_timeout", k=self.m.k, phase=self.phase)
+        if not self.abandon_single():
+            self.end("collected")
+
+    # ------------------------------------------------------------------ D3: the deployment record
+    def deploy_client(self, seat, k):
+        """With the lock held: an act of `seat` arrived at step k from the program the request headers name
+        (core/deploys.py; None headers: unidentified). Its version's row (a diagnostic `deploy` row when new)."""
+        before = len(self.deploys.rows)
+        row = self.deploys.client(seat, deploys_mod.current(), k)
+        for r in self.deploys.rows[before:]:
+            self.diag("deploy", **r)
+        return row
+
+    def deploy_onboard(self, seat, sha, k, first_k=None):
+        """With the lock held: a command of `seat`'s on-board controller (files `sha`) took effect before step k."""
+        before = len(self.deploys.rows)
+        row = self.deploys.onboard(seat, sha, k, first_k)
+        for r in self.deploys.rows[before:]:
+            self.diag("deploy", **r)
+        return row
+
     def start_rule(self) -> dict:
         """The start window as /spec states it (both protocols)."""
+        p = self.prepare_window()
+        if p is not None:
+            return {"window_s": p, "opens": "service_start",
+                    "rule": "preparation: the window opens when the match service starts, the same moment for every "
+                            "seat; send start (you are ready) before it closes; the match begins as soon as every "
+                            "seat has started (start returns at once: learn when play begins from status or wait); "
+                            "a side with a seat that has not started when it closes, or when every player session "
+                            "has ended, loses the match (no_show); if no side starts, the match does not count"}
         if len(self.cfg.side_list()) == 1:
             return {"window_s": self.start_window(),
                     "rule": "the window opens when the match service starts; if you have not started when it closes, "
@@ -477,6 +594,8 @@ class Service:
                      "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
                      "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                      "continuous": cont, "seed_proof": self.seed_proof(),
+                     "deploys": self.deploys.final(),
+                     **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
             if "score" not in final and "score" not in compat:
