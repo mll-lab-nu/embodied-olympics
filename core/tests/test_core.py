@@ -2197,7 +2197,7 @@ def test_client_realtime_loop_uses_the_players_declared_cadence():
 def test_client_retries_a_connection_dropped_before_the_reply():
     """core 0.2.35: a connection the service closes before its reply (http.client.RemoteDisconnected, raised while
     urllib reads the reply, so not wrapped in URLError) is retried like a reset connection (a realtime oracle seat
-    ended on it in a 4-drone race); act and say are never sent twice: they return http_status -1."""
+    ended on it in a four-seat match); act and say are never sent twice: they return http_status -1."""
     import socket
     from core import client
     srv = socket.socket()
