@@ -76,7 +76,8 @@ PILOTS = {
            "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}, "opponent": "none,L1",
            "drill_timeout": 7200},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial",
-           "copy": ["skill=/app/output/skill"], "swap": "inplace,onboard:skill/fly.py"},  # + the on-board fly.py
+           "copy": ["skill=/app/output/skill"], "swap": "inplace,onboard:skill/fly.py",  # + the on-board fly.py
+           "set": {"gate": 3, "lap": 1, "back_m": 2.0}, "review_timeout": 2400},  # a round: up to 180 s x10
     "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
            "set": {"stones": [{"team": "opponent", "x": 0.1234, "y": 38.3011},
                               {"team": "opponent", "x": -0.6123, "y": 36.0417}], "hammer": "you"},
@@ -1423,7 +1424,7 @@ def main(argv):
                     help="keys a /set reply may carry besides ok / now (bookkeeping, not world state)")
     ap.add_argument("--practice-acts", default=None, help="practice /step acts (JSON list; turn-based: one action)")
     ap.add_argument("--start-gap", type=float, default=2.0)
-    ap.add_argument("--review-timeout", type=float, default=900)
+    ap.add_argument("--review-timeout", type=float, default=None)
     ap.add_argument("--pool-window", type=float, default=20)
     ap.add_argument("--pool-cores", type=float, default=6)
     ap.add_argument("--prog", default=None, help="the program's entry + args in the solution (default oracle_play.py)")
@@ -1452,6 +1453,7 @@ def main(argv):
         a.drill = p.get("drill")
     a.prog = a.prog or p.get("prog")
     a.opponent = a.opponent or p.get("opponent") or "none"
+    a.review_timeout = a.review_timeout or p.get("review_timeout") or 900
     a.drill_timeout = a.drill_timeout or p.get("drill_timeout") or 3600
     a.copy = a.copy if a.copy is not None else list(p.get("copy") or [])
     a.swap = a.swap or p.get("swap") or "inplace"
