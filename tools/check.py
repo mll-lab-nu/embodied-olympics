@@ -240,7 +240,7 @@ def contract(sport: str, R: Report):
         tk_mods = set()                 # open control (2026-10-18): the low oracle may use the seat's toolkit libraries
         if isinstance(lo, dict) and lo.get("official") == "open" and lo.get("toolkit") and (src / lo["toolkit"]).exists():
             tk_mods = {t["module"] for t in tomllib.loads((src / lo["toolkit"]).read_text()).get("tools", [])
-                       if t.get("kind") == "library" or t.get("module")} | {"importlib"}
+                       if t.get("module")} | {"importlib"}      # (a library without `module` names none)
         bad = sorted(imps - CAMERA_ONLY_IMPORTS - tk_mods)
         R.add(S, "reference player imports no simulator or framework (camera-only)" +
               (" (open control: + the toolkit's libraries)" if tk_mods else ""), not bad, bad or sorted(imps))
