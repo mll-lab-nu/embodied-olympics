@@ -28,7 +28,7 @@ W, H = 1280, 720
 FONT = "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc"
 TITLES = {"S1": "S1 浪形墙：吸附爬墙、倒挂、退回（不喷气）", "S2": "S2 浪形墙：顶端脱离、翻正、动力缓降",
           "S3": "S3 越过一台大车：慢速起跳、横滚一圈、动力软着陆", "S3b": "S3b 对照：同一越车，短推弹道飞行",
-          "S4": "S4 原地弹起横滚、动力软着陆"}
+          "S4": "S4 原地弹起横滚、动力软着陆", "S5": "S5 后喷弹射：0–60 mph 直线加速", "S6": "S6 后喷助推远跳：越过大车和两辆轿车"}
 
 
 def font(sz):
@@ -76,7 +76,7 @@ def hud(img, stunt, t, row, nozzle_on, air0):
     d.rounded_rectangle([x0 - 8, y0 - 8, x0 + 430, H - 14], 8, fill=(0, 0, 0, 150))
     f = font(19)
     lines = [f"t {t:5.2f} s     高度 {row['h']:5.2f} m  ({row['h'] / 0.3048:4.1f} ft)",
-             f"G {row['g']:4.2f}      速度 {row['v']:5.2f} m/s  (竖直 {row['vz']:+5.2f})",
+             f"G {row['g']:4.2f}      速度 {row['v']:5.2f} m/s  {row['v'] * 2.237:5.1f} mph",
              f"吸附 {row['D']:5.0f} kg   风扇 {row['P']:5.1f} kW",
              f"用气 {air0 - row['air']:5.1f} kg   飞行罐余 {row['airf']:5.1f} kg"]
     for i, s in enumerate(lines):
@@ -108,6 +108,10 @@ def cams_for(stunt, P):
     if stunt in ("S1", "S2"):
         side_look = np.tile(np.array([[-5.0 if stunt == "S2" else 1.0, 0.0, 9.8]]), (len(P), 1))
         return dict(chase=(look, 17.0, 0.0, -14.0), side=(side_look, 43.0, 90.0, -3.0))   # inside the hall (walls at 45 m)
+    if stunt in ("S5", "S6"):                          # fast along x: the side camera pans with the car
+        side_look = np.stack([smooth(P, 15)[:, 0], np.zeros(len(P)), np.clip(smooth(P, 25)[:, 2], 1.0, 8) * 0.6 + 1.5], 1)
+        return dict(chase=(look, 13.0 if stunt == "S5" else 16.0, 0.0, -9.0 if stunt == "S5" else -15.0),
+                    side=(side_look, 22.0 if stunt == "S5" else 32.0, 90.0, -4.0))
     side_look = np.stack([smooth(P, 25)[:, 0] * 0.6 + 4.0, np.zeros(len(P)), np.clip(smooth(P, 25)[:, 2], 1.5, 8) * 0.5 + 2.0], 1)
     return dict(chase=(look, 16.0, 0.0, -17.0), side=(side_look, 30.0, 90.0, -5.0))
 
@@ -153,7 +157,16 @@ def render(rec_dir, stunt, out_dir, cams=("chase", "side"), fps=25, every=None):
                     continue
                 a = o + R @ np.array(pos)
                 ex = -(R @ np.array(dr, float))
-                L = 0.35 + (2.6 if nm.startswith("lift") else 3.2 if nm.startswith("main") else 1.6) * f
+                if nm.startswith("main"):
+                    # the rear bells: a long bright core, a wide outer plume and a chain of shock diamonds
+                    L = 1.0 + 5.5 * f
+                    add_capsule(scn, a, a + ex * L, 0.10 + 0.16 * f, (1.0, 0.72, 0.45, 0.20 + 0.25 * f))
+                    add_capsule(scn, a, a + ex * L * 0.6, 0.05 + 0.07 * f, (1.0, 0.95, 0.85, 0.55 + 0.35 * f))
+                    for j in range(1, 5):
+                        c = a + ex * (0.45 * j * (0.6 + 0.6 * f))
+                        add_capsule(scn, c - ex * 0.08, c + ex * 0.08, 0.07 + 0.05 * f, (1.0, 1.0, 0.9, 0.75 * f))
+                    continue
+                L = 0.35 + (2.6 if nm.startswith("lift") else 1.6) * f
                 add_capsule(scn, a, a + ex * L, 0.05 + 0.10 * f, (0.80, 0.90, 1.0, 0.25 + 0.35 * f))
                 add_capsule(scn, a, a + ex * L * 0.45, 0.03 + 0.05 * f, (1.0, 1.0, 1.0, 0.55 + 0.3 * f))
             D = float(Z["fan_D"][i]) / S.G

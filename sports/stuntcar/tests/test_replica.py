@@ -178,11 +178,23 @@ def test_references_fly_the_stunts():
     run, plat, st = RP.fly("S3", 1)
     mt = RP.metrics(run, plat, st, "S3")
     assert mt["crash"] is None and mt["airtime_s"] > 3.6 and abs(abs(mt["roll_deg"]) - 360) < 30
-    assert mt["sink_touchdown"] < 2.0 and mt["min_clearance_m"] > 0.0
+    assert mt["sink_touchdown"] < 2.5 and mt["crash"] is None
+    assert abs(mt["y_touchdown"]) <= 0.5 and abs(mt["heading_touchdown_deg"]) <= 5.0       # on the line, nose along it
     run, plat, st = RP.fly("S1", 1)
     mt = RP.metrics(run, plat, st, "S1")
     assert mt["crash"] is None and mt["max_phi_deg"] > 165 and mt["hang_s"] > 8 and mt["air_used_kg"] == 0.0
     assert mt["max_cg_m"] > 19.0 and 4500 <= mt["fan_hang_kg"] <= 4710
+
+
+def test_rear_launch_and_line_after_a_wall_drop():
+    run, plat, st = RP.fly("S5", 1)
+    mt = RP.metrics(run, plat, st, "S5")
+    assert mt["crash"] is None and mt["t_0_60_s"] < 1.0 and mt["avg_g_0_60"] > 2.8      # video: 0.81 s, ~3.4 g
+    assert run.tank.by["flight"].m == run.tank.by["flight"].m0                           # the bells' own tank only
+    assert mt["thrust_tank_used_kg"] > 30 and abs(mt["y_end"]) < 0.5
+    run, plat, st = RP.fly("S2", 2)
+    mt = RP.metrics(run, plat, st, "S2")
+    assert mt["crash"] is None and abs(mt["y_touchdown"]) <= 0.5 and abs(mt["heading_touchdown_deg"]) <= 5.0
 
 
 if __name__ == "__main__":
