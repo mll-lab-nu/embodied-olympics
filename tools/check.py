@@ -529,22 +529,14 @@ SHARED_HOOK = (Path(__file__).resolve().parent / "screen" / "play.py",          
                Path(__file__).resolve().parent / "screen" / "reference_hook.py")  # (docs/screening/README.md)
 
 
-HOOK_CHUNK = 20                         # seeds per container: dozens of in-process matches in one process can exhaust
-                                        # a process-wide resource (tabletennis: the camera reference stopped after 37)
-
-
 def run_hook(sport: str, hook: str, fmt: str, level, seeds: list[int], perception: str) -> list[dict]:
-    out = []
-    for i in range(0, len(seeds), HOOK_CHUNK):
-        part = seeds[i:i + HOOK_CHUNK]
-        r = in_image(sport, [hook, fmt, "none" if level is None else str(level), perception, ",".join(map(str, part))],
-                     script=REF_RUNNER, files=SHARED_HOOK, screen=True)
-        rows = r.rows or []
-        done = {x["seed"] for x in rows}
-        tail = (r.stderr or r.stdout or "")[-600:]
-        out += rows + [{"seed": s, "error": f"not played (container exit {r.returncode}): {tail}"} for s in part
-                       if s not in done]
-    return out
+    r = in_image(sport, [hook, fmt, "none" if level is None else str(level), perception, ",".join(map(str, seeds))],
+                 script=REF_RUNNER, files=SHARED_HOOK, screen=True)
+    rows = r.rows or []
+    done = {x["seed"] for x in rows}
+    tail = (r.stderr or r.stdout or "")[-600:]
+    return rows + [{"seed": s, "error": f"not played (container exit {r.returncode}): {tail}"} for s in seeds
+                   if s not in done]
 
 
 def stand_in(by_level: dict, frozen: bool = False) -> tuple[bool, str]:
