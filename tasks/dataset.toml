@@ -79,15 +79,15 @@ digest = "sha256:fc74db376cf5e346b9ace301a52eceb6e1cf927d627845fe5d6e66fe255b845
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-standard"
-digest = "sha256:0e16f6c8072305b6e33600a46d05faecb514fb23085867bb8cb58277bb2eb5fe"
+digest = "sha256:2d7b21baff6d0c03920ef7d23e51f0883187a63eda380f47bbc77dd794034c4c"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-match-wallclock-program-standard"
-digest = "sha256:2f81d240cc6d28c13f3cbd1a7f4ad679a68c9e991b24fd08cc197edbfd7e98f4"
+digest = "sha256:a1a7c035eebccd6402a7b4e4454465f4bee3afdb20e59e62cda6f55644462979"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-team-wallclock-program-standard"
-digest = "sha256:ac4de7746e73578edff93deb2f837fd4049ab87fabfb0cc694e1d6458b472021"
+digest = "sha256:e3a5d6e4365083f1f42399d3c99180f5440f71ffb9bd2b411da9a3172d46bfb4"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-standard"
@@ -167,15 +167,15 @@ digest = "sha256:9a2ecb5505fef7fb584dc0c2f71bc77230c97e91201b2aee515f21f98285ec9
 
 [[tasks]]
 name = "robot-coding-bench/soccer-team-match-wallclock-program-standard"
-digest = "sha256:0b361c2c0e6e8cf99abb2c543d245af854d960f14d609d51c1c3f796228ea638"
+digest = "sha256:48aa3d06f9832ff049d8e680535da24b040d018ef9ea986b7df07a673c77ca88"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-overhead-wallclock-program-standard"
-digest = "sha256:65cf85bfab47476a76f5e96031992ff2c7383ec5d2d31c7f3783228f10a20bc7"
+digest = "sha256:ad0f90b9eb7b25bd1b8b87c2c2d2e0de403a41e056494de13cf958095a22f463"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-match-overhead-wallclock-program-standard"
-digest = "sha256:966bfafaf7759336092f8e014a021dc2c077590c4a79041e7bd044af2408d191"
+digest = "sha256:2704ea00209dc5bcd35eca6c645008df560f53488514160e31c80e43876a4b96"
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-lowlevel-standard"
@@ -224,3 +224,11 @@ digest = "sha256:ba679ae9bfec73097b5fec3bfb755af3b8e74d70a6e1d20819c0e8acbc86eb4
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-standard"
 digest = "sha256:3ca7a7f8e90b49acf235e8ff266cb1b89cd27a4fcbdde2fb4618cabaefa18255"
+
+[[tasks]]
+name = "robot-coding-bench/soccer-duel-wallclock-program-lowlevel-standard"
+digest = "sha256:0ca69185f17c9b4020ae64b30bd5d4c0bca06205c4ee73789ef11405c75fb7b2"
+
+[[tasks]]
+name = "robot-coding-bench/soccer-match-wallclock-program-lowlevel-standard"
+digest = "sha256:82ef12b6a5b67718ceaaed7b73fd0ae1bbc0f28ac8a4ae32406b70f1ddff7e7d"
