@@ -668,13 +668,16 @@ class Run:
         if "obs" in self.checks:
             self.obs_rows += self.seat_py(self.seats[0], f"match {obs_dir} run", timeout=300) or []
             self.finish_obs()
-        if "ready" in self.checks:
+        if "ready" in self.checks or "deploy" in self.checks:
             self.wait_first_review()
+        t_swap = None
+        if "deploy" in self.checks:           # early (a short turn-based match may be over in two minutes)
+            self.swap()
+            t_swap = time.time()
         if "pool" in self.checks:
             self.pool()
-        if "deploy" in self.checks:
-            self.swap()
-            time.sleep(self.a.after_swap)
+        if t_swap is not None:
+            time.sleep(max(0.0, self.a.after_swap - (time.time() - t_swap)))
         self.end_match()
 
     def finish_obs(self):
@@ -969,6 +972,8 @@ class Run:
         time.sleep(max(0.0, 92 - (time.time() - t_busy)))
         probe = self.probe_rows()
         rate = {k: self.step_rate(probe, w["t0"], w["t1"]) for k, w in (("base", base), ("stress", stress))}
+        live = {k: any(w["t0"] <= r["t"] <= w["t1"] and not r.get("done") and r.get("phase") not in (None, "over")
+                       for r in probe) for k, w in (("base", base), ("stress", stress))}
         a_cores = {k: round(sum(w["cores"].get(s, 0) for s in group_a), 3) for k, w in (("base", base),
                                                                                       ("stress", stress))}
         # isolation: the other seats' CPU throughput (a 1 s loop inside them, median), the sim's step rate (realtime)
@@ -994,7 +999,7 @@ class Run:
             all(v["running"] for s, v in alive.items())
         self.pool_row = row("pool", cpu_ok and iso_ok and mem_ok, {
             "group_A": group_a, "others": others, "cap_cores": cap, "cap_source": src,
-            "A_cores": a_cores, "cores_by_service": {"base": base["cores"], "stress": stress["cores"]},
+            "match_live": live, "A_cores": a_cores, "cores_by_service": {"base": base["cores"], "stress": stress["cores"]},
             "change": chg, "stall_share_increase": stall_up, "info_change": info,
             "stall_share": {"base": base["stall"], "stress": stress["stall"]}, "bench_n_per_s": {"base": base["bench"], "stress": stress["bench"]},
             "sim_step_rate_per_s": rate, "sim_lag_before_base": lag0, "sim_lag_after_base": lag1,
@@ -1002,7 +1007,8 @@ class Run:
             "hog_rc": rc[-1] if rc else None, "hog_s": round(hog_s, 1), "hog_tail": r.stdout.strip()[-200:],
             "A_memory_peak": (peak or "").strip() or None, "oom_kill_A": oom_a, "oom_kill_others": oom_other,
             "alive_after": alive},
-            f"cpu {'ok' if cpu_ok else 'over cap'}; isolation {'ok' if iso_ok else '>= 5 % change'}; "
+            ("" if all(live.values()) else "the match was not running during a window (isolation measured on an idle "
+             "sim); ") + f"cpu {'ok' if cpu_ok else 'over cap'}; isolation {'ok' if iso_ok else '>= 5 % change'}; "
             f"memory {'ok' if mem_ok else 'cap not hit in A only'}")
 
     def pool_cap(self, group) -> tuple[float, str]:
