@@ -9,6 +9,15 @@ while the others go on) -> running ... -> over. The collect (every player sessio
 the start a side that has not started loses at once ("no_show", core 0.2.7; if no side started, "collected"); a single
 side whose match has started loses ("abandoned", a valid loss, core 0.2.6); otherwise the match ends "collected"
 (unfinished, not a valid trial).
+Two-phase timing and ready (D2, pilot 2026-10-18): start and ready return at once once recorded (they used to block
+until the next run); the world runs again as soon as every seat due has sent it (barrier + BARRIER_LEAD_S), which the
+seat learns from status or wait (a wait while the world is frozen returns when it runs again, when the match is over,
+or at once if a ready is due from the seat; at most WAIT_FROZEN_MAX_S). With PREPARE_TIMEOUT_S set, the start window
+opens for every seat at the service start (the same moment for all; a side with a seat that has not started by then
+loses, "no_show"; nobody is ever made ready); without it, the START_TIMEOUT_S rule above. MATCH_TIMEOUT_S (optional)
+counts from the match start (the first run); when it runs out the match ends as at the collect (Service.time_up).
+Deployment record (D3, core/deploys.py): every act's program identity (request headers) on its act_received row and
+final.json `deploys` (+ the on-board controller's versions); record only.
 Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
 completed model response (think_clock.py); the high action layer prepares off the world lock (in the seat's plan
 worker) and is lowered at the next control-step boundary, where the whole batch of ready acts takes effect together,
@@ -33,6 +42,7 @@ import time
 
 import numpy as np
 
+from . import deploys as deploys_mod
 from . import spec as spec_mod
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
@@ -49,6 +59,9 @@ def query_of(body) -> dict | None:
     return q
 
 
+WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
+
+
 class RealtimeService(Service):
     protocol = "realtime"
     protocol_id = "eai-standard-realtime/1.0"
@@ -60,8 +73,11 @@ class RealtimeService(Service):
             raise ValueError("invalid slowdown")
         self.period = self.m.dt * self.slowdown
         self.ready_deadline = self.resume_at = self.anchor = self.segment_start = None
-        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
+        if self.prepare_window() is not None:     # D2: one preparation deadline for every seat, from the start
+            self.ready_deadline = self.t0 + self.prepare_window()
+        elif len(self.cfg.side_list()) == 1:      # nobody to wait for: the start window opens now
             self.ready_deadline = time.monotonic() + self.start_window()
+        self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
         self.pending: dict = {}                  # (seat, entity) -> act waiting for the next boundary
         self.scheduled: list = []                # [effect_k, seat, low] lowered acts with a delayed effect
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
@@ -83,6 +99,16 @@ class RealtimeService(Service):
                            "policy": "report_only", "effect_delay_steps": self.delay,
                            "reaction_delay_steps": self.react},
                 "start": self.start_rule(),
+                "ready": {"returns": "at once, once recorded (start and review alike)",
+                          "resume": "the world runs again as soon as every seat due has sent ready (start in the "
+                                    "preparation, ready WHY PLAN in a review); learn it from status (phase, world) or "
+                                    "wait, which while the world is frozen returns when it runs again, when the match "
+                                    "is over, or at once if a ready is due from you",
+                          "review_timeout_s": float(os.environ.get("READY_TIMEOUT_S", "60")),
+                          "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
+                                         "review_timeout_s of the freeze, else its side loses (ready_timeout)"},
+                "phases": self.phase_rules(),
+                "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
                                   "one act per seat in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
                                   "one fresh completed model response per act, after both players resume")}
@@ -133,9 +159,12 @@ class RealtimeService(Service):
             self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan)
             self.barrier()
             self.cond.notify_all()
-            while self.phase in ("prepare", "review") and self.m.unit() == unit:   # one start event releases all
-                self.cond.wait(.5)
-            return 200, {"accepted": "ready", "now": self.state(seat)}
+            # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
+            # due is ready (barrier + BARRIER_LEAD_S): status / wait tell the seat
+            return 200, {"accepted": "ready", "now": self.state(seat),
+                         "resume": "when every required seat is ready",
+                         "waiting_for": [s for s in self.due() if not self.seats[s].ready],
+                         "deadlines": self.deadlines_now()}
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):
@@ -179,9 +208,11 @@ class RealtimeService(Service):
                     return 409, {"error": "unit ended during response confirmation"}
                 job = self.layer.snapshot(seat, cmd, self.m, st.stats["attempts"])
                 act_id = self.acts.new(seat)            # diagnostics (core 0.2.25): act -> observation -> effect
+                dep = self.deploy_client(seat, self.m.k)        # D3: the program version that sent it
                 self.ep.write("act_received", seat=seat, unit=unit, decision=cmd, model_call=receipt, k=self.m.k,
                               act_id=act_id, obs_id_last=self.acts.last_obs.get(seat), seen=seen,
-                              entity=entity or None)
+                              entity=entity or None, client=deploys_mod.current(),
+                              deploy=dep["n"] if dep else None)
             prepared = None
             if job is not None:
                 prepared = (self.workers["plan", seat].call(job) if self.layer.worker else self.layer.prepare(job))
@@ -193,7 +224,7 @@ class RealtimeService(Service):
                     self.dropped({"act_id": act_id}, seat, "unit_over_planning" if self.phase != "over" else "match_over")
                     return 409, {"error": "unit ended during planning", "now": self.state(seat)}
                 item = {"unit": unit, "cmd": cmd, "prepared": prepared, "arrived": arrived, "result": None,
-                        "act_id": act_id, "entity": entity}
+                        "act_id": act_id, "entity": entity, "deploy": dep}
                 if seen is not None:
                     item["seen"] = seen                 # the reaction report (core 0.2.23), any D
                     if self.react:
@@ -219,10 +250,18 @@ class RealtimeService(Service):
         the world state the act answered (None if the seat had been sent none): the reaction report (core 0.2.23)."""
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, **({"seen": act.get("seen")} if act is not None else {}))
         info = self.m.apply(seat, low) or {}
+        if act is not None and act.get("deploy") is not None:       # D3: its version's first effect step
+            self.deploys.effect(act["deploy"], self.m.k)
         if act is not None and act.get("act_id") is not None:       # diagnostics (core 0.2.25): not in the cmd row
             self.diag("effect", seat=seat, act_id=act["act_id"], k=self.m.k, entity=act.get("entity") or None,
                       **({"rejected": True} if "rejected" in info else {}))
         return info
+
+    def onboard_sha(self, seat):
+        """D3: the sha256 of `seat`'s on-board controller files (skill in the loop, skilleval/inloop.py), or None."""
+        loops = getattr(self.layer, "loops", None)
+        loop = loops.get(seat) if isinstance(loops, dict) else None
+        return getattr(loop, "sha", None)
 
     def dropped(self, item, seat, why):
         """An accepted act that will never take effect (diagnostics, core 0.2.25)."""
@@ -238,6 +277,8 @@ class RealtimeService(Service):
                 low = tick(seat, self.m)
                 if low is not None and "rejected" in self.apply_now(seat, low):
                     self.seats[seat].count("rejected")
+                if low is not None:                     # D3: the on-board controller's version (record only)
+                    self.deploy_onboard(seat, self.onboard_sha(seat), self.m.k)
         due = [x for x in self.scheduled if x[0] <= self.m.k]
         self.scheduled = [x for x in self.scheduled if x[0] > self.m.k]
         for _, seat, low, act in due:
@@ -255,10 +296,14 @@ class RealtimeService(Service):
                 self.pending[seat, _entity] = item
                 continue
             low, info = self.layer.lower(seat, item["cmd"], item["prepared"], self.m)
+            if isinstance(info, dict) and info.get("skill") and info.get("sha256"):   # D3: an on-board skill call
+                self.deploy_onboard(seat, info["sha256"], self.m.k + self.delay,
+                                    info.get("k_call") if isinstance(info.get("k_call"), int) else None)
             if self.delay:
                 self.scheduled.append([self.m.k + self.delay, seat, low, {"seen": item.get("seen"),
                                                                            "act_id": item["act_id"],
-                                                                           "entity": item["entity"]}])
+                                                                           "entity": item["entity"],
+                                                                           "deploy": item.get("deploy")}])
                 info = {"effect_step": self.m.k + self.delay, **info}
             else:
                 applied = self.apply_now(seat, low, item)
@@ -315,10 +360,21 @@ class RealtimeService(Service):
             return 400, {"error": "dt must be 0..1 game seconds"}
         since = self.team_since(body)
         with self.cond:
+            if self.phase in ("prepare", "review"):          # D2: frozen: until the world runs again
+                end = time.monotonic() + WAIT_FROZEN_MAX_S
+                while (self.phase in ("prepare", "review") and not self.owes_ready(seat)
+                       and time.monotonic() < end):
+                    self.cond.wait(min(.5, max(.01, end - time.monotonic())))
+                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now()}
             target, unit = self.m.k + int(np.ceil(d / self.m.dt)), self.m.unit()
             while self.phase == "running" and self.m.unit() == unit and self.m.k < target:
                 self.cond.wait(.5)
             return 200, {"now": self.state(seat, since=since)}
+
+    def owes_ready(self, seat) -> bool:
+        """With the lock held: the world waits for this seat (prepare: its start; review: its ready)."""
+        st = self.seats[seat]
+        return not st.retired and not st.ready and seat in self.due()
 
     # ------------------------------------------------------------------ the world loop
     def on_end(self):
@@ -366,6 +422,10 @@ class RealtimeService(Service):
                     if self.phase == "over":
                         return
                     now = time.monotonic()
+                    if self.match_deadline is not None and now > self.match_deadline:
+                        self.match_deadline = None
+                        self.time_up()                              # D2: MATCH_TIMEOUT_S ran out
+                        continue
                     if self.phase in ("prepare", "review"):
                         if self.resume_at is not None and now >= self.resume_at:
                             if self.m.phase().state == UNIT_OVER:
@@ -376,6 +436,10 @@ class RealtimeService(Service):
                                 st.meter.begin_segment(epoch)
                                 st.ready = False
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
+                            if self.match_t0 is None:                   # D2: the match starts
+                                self.match_t0 = now
+                                if self.match_window() is not None:
+                                    self.match_deadline = now + self.match_window()
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
                             self.bc.event("run")

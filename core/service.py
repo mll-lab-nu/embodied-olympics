@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from . import VERSION
+from . import deploys as deploys_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
 from . import spec as spec_mod
@@ -78,6 +79,7 @@ class Service:
         self.cond = threading.Condition(threading.RLock())
         self.t0 = time.monotonic()
         self.phase, self.reason, self.forfeiting = "prepare", None, None
+        self.match_t0 = None                     # D2: monotonic time of the match start (the first run / begin)
         self.retired: list[str] = []
         self.errors, self.reviews, self.replay = [], [], {}
         self.finalizing = self.finalized = False
@@ -92,6 +94,7 @@ class Service:
         self.ep = Episode(self.data / "episode.jsonl")
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
+        self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
@@ -286,8 +289,98 @@ class Service:
     def start_window(self) -> float:
         return float(os.environ.get("START_TIMEOUT_S", "1800"))
 
+    # ------------------------------------------------------------------ D2: two-phase timing (pilot 2026-10-18)
+    @staticmethod
+    def prepare_window() -> float | None:
+        """PREPARE_TIMEOUT_S (D2): the preparation phase, counted from the match service start, the same moment for
+        every seat (they all got the task then); a side with a seat that has not sent start by then loses (no_show).
+        Not set: the old start window (START_TIMEOUT_S from the first start; a single side's from the service start)."""
+        v = os.environ.get("PREPARE_TIMEOUT_S")
+        return float(v) if v else None
+
+    @staticmethod
+    def match_window() -> float | None:
+        """MATCH_TIMEOUT_S (D2): the match phase, counted from the match start (the first run); when it runs out the
+        match ends as at the collect (Service.time_up). Not set: no limit but the session's."""
+        v = os.environ.get("MATCH_TIMEOUT_S")
+        return float(v) if v else None
+
+    def deadlines_now(self) -> dict:
+        """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
+        now = time.monotonic()
+        p, m = self.prepare_window(), self.match_window()
+        prep = (max(0.0, round(self.t0 + p - now, 1)) if p is not None and self.match_t0 is None
+                and self.phase != "over" else None)
+        match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
+                 and self.phase != "over" else None)
+        return {"prepare_left_s": prep, "match_left_s": match}
+
+    def failure_rule(self) -> str:
+        """N18: what happens to a seat whose program crashes, goes silent or answers late (sport.toml [timing]
+        failure_rule, else the protocol's generic rule)."""
+        own = (self.decl.get("timing") or {}).get("failure_rule")
+        if own:
+            return str(own)
+        if self.protocol == "turn":
+            return ("nothing is played for you: if your program crashes or stops, the game waits for your action "
+                    "while your chess clock runs; when it runs out you lose the match (clock)")
+        return ("nothing is sent for you: if your program crashes, stops sending acts or answers late, the world goes "
+                "on with the commands already in force (the action layer's own rule: a target or setpoint holds "
+                "until a new act replaces it); a late act takes effect when it arrives, at the next control step; "
+                "an on-board controller (step()) keeps running if you deployed one")
+
+    def phase_rules(self) -> dict:
+        """/spec `phases` (D2): the two phases and how play resumes after ready."""
+        p, m = self.prepare_window(), self.match_window()
+        out = {"prepare": {"timeout_s": p if p is not None else self.start_window(),
+                           "from": "service_start" if p is not None or len(self.cfg.side_list()) == 1
+                           else "first_start",
+                           "rule": self.start_rule()["rule"]},
+               "match": {"timeout_s": m, "from": "match_start",
+                         "rule": ("no limit of its own: the match ends by the rules or when your session ends"
+                                  if m is None else
+                                  f"the match must end within {m:g} s of wall time from its start; when that runs "
+                                  "out it ends as when the player sessions end: a single side loses (abandoned), "
+                                  "otherwise the match ends unfinished (collected: no winner, not a valid trial)")},
+               "left": self.deadlines_now(), "failure_rule": self.failure_rule()}
+        return out
+
+    def time_up(self):
+        """With the lock held: MATCH_TIMEOUT_S ran out (D2). Conservative, as at the collect: a single side whose
+        match runs loses ("abandoned", a valid loss; Service.abandon_single); otherwise the match ends "collected"
+        (unfinished, no winner, not a valid trial). No sport declares a time rule of its own yet."""
+        self.diag("match_timeout", k=self.m.k, phase=self.phase)
+        if not self.abandon_single():
+            self.end("collected")
+
+    # ------------------------------------------------------------------ D3: the deployment record
+    def deploy_client(self, seat, k):
+        """With the lock held: an act of `seat` arrived at step k from the program the request headers name
+        (core/deploys.py; None headers: unidentified). Its version's row (a diagnostic `deploy` row when new)."""
+        before = len(self.deploys.rows)
+        row = self.deploys.client(seat, deploys_mod.current(), k)
+        for r in self.deploys.rows[before:]:
+            self.diag("deploy", **r)
+        return row
+
+    def deploy_onboard(self, seat, sha, k, first_k=None):
+        """With the lock held: a command of `seat`'s on-board controller (files `sha`) took effect before step k."""
+        before = len(self.deploys.rows)
+        row = self.deploys.onboard(seat, sha, k, first_k)
+        for r in self.deploys.rows[before:]:
+            self.diag("deploy", **r)
+        return row
+
     def start_rule(self) -> dict:
         """The start window as /spec states it (both protocols)."""
+        p = self.prepare_window()
+        if p is not None:
+            return {"window_s": p, "opens": "service_start",
+                    "rule": "preparation: the window opens when the match service starts, the same moment for every "
+                            "seat; send start (you are ready) before it closes; the match begins as soon as every "
+                            "seat has started (start returns at once: learn when play begins from status or wait); "
+                            "a side with a seat that has not started when it closes, or when every player session "
+                            "has ended, loses the match (no_show); if no side starts, the match does not count"}
         if len(self.cfg.side_list()) == 1:
             return {"window_s": self.start_window(),
                     "rule": "the window opens when the match service starts; if you have not started when it closes, "
@@ -477,6 +570,8 @@ class Service:
                      "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
                      "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                      "continuous": cont, "seed_proof": self.seed_proof(),
+                     "deploys": self.deploys.final(),
+                     **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
             if "score" not in final and "score" not in compat:
