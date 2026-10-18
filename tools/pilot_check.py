@@ -1054,7 +1054,7 @@ class Run:
         name = self.a.drill
         if not name:
             return na("drill", "no drill named for this pilot (--drill NAME)")
-        snap = self.out / f"seat_{self.seats[0]}" / "output"
+        snap = Path(self.a.snapshot) if self.a.snapshot else self.out / f"seat_{self.seats[0]}" / "output"
         if not (snap / "prog" / "oracle_play.py").exists():
             snap = self.out / "drill_prog"
             if snap.exists():
@@ -1219,7 +1219,13 @@ def remote(a, argv) -> int:
         "--exclude", "__pycache__", f"{REPO}/", f"{host}:{rrepo}/"], check=True, timeout=1200)
     sh(["rsync", "-a", "--delete", f"{task}/", f"{host}:{rtask}/"], check=True, timeout=1200)
     rout = f"{REMOTE_ROOT}/out/{Path(a.out).name}"
-    skip = {"--remote", "--task", "--out"}
+    skip = {"--remote", "--task", "--out", "--snapshot"}
+    extra = ""
+    if a.snapshot:
+        rsnap = f"{REMOTE_ROOT}/snap/{Path(a.out).name}"
+        sh(["ssh", "-o", "BatchMode=yes", host, f"mkdir -p {rsnap}"], check=True, timeout=60)
+        sh(["rsync", "-a", "--delete", f"{Path(a.snapshot).resolve()}/", f"{host}:{rsnap}/"], check=True, timeout=1200)
+        extra = f" --snapshot {rsnap}"
     rest, it = [], iter(argv)
     for x in it:
         if x in skip:
@@ -1232,7 +1238,7 @@ def remote(a, argv) -> int:
     gs = shlex.quote(f"{g['branch']} {g['commit']}")
     cmd = (f"{py}; cd {rrepo} && PILOT_CHECK_GIT={gs} "
            f"$PY tools/pilot_check.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
-           f"--out {rout}")
+           f"--out {rout}{extra}")
     log(f"remote run on {host}: {cmd}")
     r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", host, cmd])
     Path(a.out).mkdir(parents=True, exist_ok=True)
@@ -1266,6 +1272,7 @@ def main(argv):
     ap.add_argument("--drill", default=None)
     ap.add_argument("--drill-n", type=int, default=None)
     ap.add_argument("--drill-seed", type=int, default=121)
+    ap.add_argument("--snapshot", help="drill: a seat's /app/output with prog/ (default: this run's seat A, else solution/)")
     ap.add_argument("--drill-timeout", type=float, default=3600)
     ap.add_argument("--golden-cpus", type=float, default=4)
     ap.add_argument("--keep", action="store_true", help="leave the stack up (debug)")
