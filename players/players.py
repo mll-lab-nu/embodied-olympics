@@ -5,6 +5,8 @@ scripts' `think-model` also works on python 3.10, with a reader of the few strin
     python3 players/players.py check              # exit 1 on any problem
     python3 players/players.py list               # id, model, harness, version
     python3 players/players.py think-model ID     # the seat's model lock THINK_MODEL_<seat> (empty for built-ins)
+    python3 players/players.py chatgpt-model ID   # the ChatGPT-backend model a subscription seat is pinned to
+                                                  # (THINK_CHATGPT_MODEL_<seat>; empty: no pin)
 """
 from __future__ import annotations
 
@@ -32,12 +34,12 @@ def load(path: Path = HERE / "players.toml") -> list[dict]:
     return tomllib.loads(path.read_text())["player"]
 
 
-SIMPLE_FIELDS = ("id", "model", "deployment", "harness")
+SIMPLE_FIELDS = ("id", "model", "deployment", "harness", "route")
 _SIMPLE = re.compile(r'^(%s)\s*=\s*"([^"\\]*)"\s*(#.*)?$' % "|".join(SIMPLE_FIELDS))
 
 
 def load_simple(path: Path = HERE / "players.toml") -> list[dict]:
-    """Without tomllib: the [[player]] tables with their one-line plain string fields id, model, deployment, harness
+    """Without tomllib: the [[player]] tables with their one-line plain string fields id, model, deployment, harness, route
     (a CI test keeps this equal to tomllib's reading of the same fields)."""
     players: list[dict] = []
     for line in path.read_text().splitlines():
@@ -65,6 +67,12 @@ def think_model(p: dict) -> str:
         raise ValueError(f"{p.get('id')}: no fixed model to lock (model {p.get('model')!r})")
     names = [bare_model(p["model"])] + ([bare_model(p["deployment"])] if p.get("deployment") else [])
     return ",".join(dict.fromkeys(n for n in names if n))
+
+
+def chatgpt_model(p: dict) -> str:
+    """The model a ChatGPT subscription player's seat is pinned to (THINK_CHATGPT_MODEL_<seat>, think_proxy): its
+    `deployment` (bare) for route "chatgpt"; empty otherwise (no pin)."""
+    return bare_model(p.get("deployment")) if p.get("route") == "chatgpt" and p.get("deployment") else ""
 
 
 def module_file(import_path: str) -> Path | None:
@@ -106,6 +114,16 @@ def validate(players: list[dict] | None = None, text: str | None = None) -> list
         for name in p.get("account_env", []):
             if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
                 errs.append(f"{who}: account_env holds variable names only, got {name!r}")
+        if p.get("route") == "chatgpt" and p.get("account_scope") != "seat":
+            errs.append(f"{who}: a ChatGPT subscription player (route chatgpt) needs account_scope = \"seat\"")
+        if p.get("account_scope", "task") not in ("task", "seat"):
+            errs.append(f"{who}: account_scope must be \"seat\" (or absent), got {p.get('account_scope')!r}")
+    seat_only = {v for p in players if p.get("account_scope") == "seat" for v in p.get("account_env", [])}
+    for p in players:                        # a seat-scoped variable is never also passed to every proxy
+        shared = seat_only & set(p.get("account_env", [])) if p.get("account_scope", "task") != "seat" else set()
+        if shared:
+            errs.append(f"{p.get('id')}: account_env {sorted(shared)} is seat-scoped by another player "
+                        "(account_scope = \"seat\")")
     if SECRET.search(text):
         errs.append("players.toml contains something that looks like a secret or a host path")
     return errs
@@ -126,6 +144,13 @@ def main(argv: list[str]) -> int:
         except ValueError as e:
             print(f"think-model: {e}", file=sys.stderr)
             return 1
+        return 0
+    if argv[:1] == ["chatgpt-model"] and len(argv) == 2:
+        found = [p for p in load() if p.get("id") == argv[1]]
+        if not found:
+            print(f"chatgpt-model: no player {argv[1]!r} in players.toml", file=sys.stderr)
+            return 1
+        print(chatgpt_model(found[0]))
         return 0
     if argv[:1] == ["check"]:
         if tomllib is None:

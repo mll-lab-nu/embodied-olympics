@@ -334,6 +334,57 @@ class TestReactionDelay(unittest.TestCase):
             {"timing": {"reaction_delay_steps": 2}}))
 
 
+class CapabilitiesPreview(unittest.TestCase):
+    """tools/capabilities.py: a sport whose every format is a preview (fencing D12) may test no physical-world
+    capability as primary: that rule warns instead of failing; any official format, or any other problem, still fails."""
+    CAPS = {"a1": 0, "a2": 0, "a3": 1, "a4": 0, "b1": 1, "b2": 2, "b3": 0, "physics": ["contact"]}
+
+    def decl(self, previews=(True, True), **caps):
+        fm = {f"f{i}": ({"seats": ["A"], "preview": True} if p else {"seats": ["A"]}) for i, p in enumerate(previews)}
+        return {"sport": {"protocol": "turn"}, "formats": fm, "capabilities": {**self.CAPS, **caps}}
+
+    def test_all_preview_warns(self):
+        d = self.decl()
+        self.assertTrue(check.capabilities.all_preview(d))
+        self.assertEqual(check.capabilities.problems(d), [])
+        self.assertEqual(len(check.capabilities.warnings(d)), 1)
+
+    def test_one_official_format_fails(self):
+        d = self.decl(previews=(True, False))
+        self.assertFalse(check.capabilities.all_preview(d))
+        self.assertEqual(check.capabilities.problems(d), [check.capabilities.PRIMARY])
+        self.assertEqual(check.capabilities.warnings(d), [])
+
+    def test_no_formats_is_not_preview(self):
+        d = {**self.decl(), "formats": {}}
+        self.assertEqual(check.capabilities.problems(d), [check.capabilities.PRIMARY])
+
+    def test_other_problems_still_fail(self):
+        d = self.decl(a4=1, physics=["teleport"])
+        bad = check.capabilities.problems(d)
+        self.assertEqual(len(bad), 2, bad)
+        self.assertNotIn(check.capabilities.PRIMARY, bad)
+
+    def test_primary_declared_no_warning(self):
+        d = self.decl(a3=2)
+        self.assertEqual(check.capabilities.problems(d), [])
+        self.assertEqual(check.capabilities.warnings(d), [])
+
+
+class Kit(unittest.TestCase):
+    """sportlib.uses_kit: a sport that imports kit/ gets a copy of it in its simulator (assemble_sim)."""
+
+    def test_uses_kit(self):
+        import sportlib
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, src in (("a", "from kit import aero\n"), ("b", "import kit.throwing\n"), ("c", "import kitchen\n"),
+                              ("d", "# from kit import aero\n")):
+                (Path(tmp) / name / "sub").mkdir(parents=True)
+                (Path(tmp) / name / "sub" / "m.py").write_text(src)
+            with mock.patch.object(sportlib, "SPORTS", Path(tmp)):
+                self.assertEqual([s for s in "abcd" if sportlib.uses_kit(s)], ["a", "b"])
+
+
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401

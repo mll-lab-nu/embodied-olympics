@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Re-grade finished Olympiad trials under the model-API validity rule of 2026-10-03 (scripts/olympiad/api_errors.py).
+"""Re-grade finished Olympiad trials under the current model-API validity rule (scripts/olympiad/api_errors.py;
+2026-10-03, recovered errors only recorded since 2026-10-17).
 
     python3 scripts/olympiad/regrade_transient.py [--write] [--json] <trial_dir or job_dir>...
 
 Before the rule, any failed model call or 429 retry of a seat made the trial a technical failure (proxy_error). Now an
 error the harness recovered from (a later model call of the same seat completed) is only counted; the model API fails
-the trial only if a seat had an unrecovered error or more than MAX_TRANSIENT_API_ERRORS transient ones.
+the trial only if a seat had an unrecovered error (2026-10-03 to 10-16: also more than 5 transient ones), or above
+the sanity cap (more than MAX_TRANSIENT_API_ERRORS transient errors, or more than MAX_API_WAIT_FRACTION of the
+session lost).
 
 For each trial the tool
   1. classifies every seat's calls from the trial's own think_calls*.jsonl (and think_usage*.json counters);
@@ -37,7 +40,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
-from api_errors import classify_file, MAX_TRANSIENT_API_ERRORS  # noqa: E402
+from api_errors import classify_file, MAX_API_WAIT_FRACTION, MAX_TRANSIENT_API_ERRORS  # noqa: E402
 
 SIDES = ("A", "B")
 OTHER = {"A": "B", "B": "A"}
@@ -61,6 +64,7 @@ DUEL_COMPLETE = {
         d.get("reason") == "ready_timeout" and d.get("forfeiting") in SIDES),
 }
 SINGLE_FLAGS = ("replay_error", "sim_error", "meter_error", "timing_invalid")
+V02_FORFEITS = ("ready_timeout", "clock", "abandoned", "no_show")      # core/service.py FORFEIT_REASONS
 
 
 def duel_winner(sport: str, d: dict, r: dict):
@@ -160,6 +164,8 @@ def regrade(trial: Path) -> dict:
         d["proxy_error"] = {s: api[s]["api_failure"] for s in seats}
         d["transient_api_errors"] = {s: api[s]["transient_api_errors"] for s in seats}
         d["unrecovered_api_errors"] = {s: api[s]["unrecovered_api_errors"] for s in seats}
+        for k in ("api_retries", "api_wait_s", "api_failure_reason"):     # recorded only (core/seats.py)
+            d[k] = {s: api[s][k] for s in seats}
         new_api = any(d["proxy_error"].values())
     else:
         d["proxy_error"] = api[None]["api_failure"]
@@ -169,7 +175,16 @@ def regrade(trial: Path) -> dict:
     derived = []
     if old_api and not new_api and not d0.get("valid_trial", True):
         # the fields the service derives from proxy_error (golf and bowling services derive none)
-        if duel_dict and "valid_trial" in d0 and sport in DUEL_COMPLETE:
+        if d0.get("compat"):                       # the v0.2 core service (core/service.py write_final)
+            single = len(set((d0.get("sides") or {}).values())) <= 1
+            complete = d0.get("reason") == "match_over" or (d0.get("reason") in V02_FORFEITS and (
+                d0.get("match_winner") is not None or single))
+            others = bool(d0.get("finalized") and complete and d0.get("deterministic") and not d0.get("errors")
+                          and not any((d0.get("meter_error") or {}).values()))
+            d["valid_trial"], d["technical_failure"] = others, not others
+            d["winner"] = d0.get("match_winner") if others else None
+            derived += [f"valid_trial={others}", f"winner={d['winner']}"]
+        elif duel_dict and "valid_trial" in d0 and sport in DUEL_COMPLETE:
             r = load(data / "replay_check.json", {})
             others = bool(DUEL_COMPLETE[sport](d0) and d0.get("finalized") and d0.get("deterministic")
                           and not d0.get("errors") and not any((d0.get("meter_error") or {}).values()))
@@ -186,8 +201,8 @@ def regrade(trial: Path) -> dict:
     # the same grader on the unpatched final.json must reproduce the recorded reward (apart from the new count fields):
     # then every difference between before and after comes from the API rule alone
     same = run_grader(grader, data, None)
-    drift = sorted(k for k in set(same) | set(before) if not k.startswith("_") and not k.endswith("api_errors")
-                   and same.get(k) != before.get(k))
+    drift = sorted(k for k in set(same) | set(before) if not k.startswith("_")
+                   and not k.endswith(("api_errors", "api_retries", "api_wait_s")) and same.get(k) != before.get(k))
     return {"trial": str(trial), "task": task, "seats": {str(s or "single"): api[s] for s in seats},
             "old_proxy_error": old_api, "new_proxy_error": new_api, "derived": derived,
             "before": before, "after": after, "grader_drift": drift}
@@ -201,8 +216,9 @@ def show(res: dict) -> None:
     b, a = res["before"], res["after"]
     print(f"== {res['trial']}\n   task {res['task']}")
     for s, v in res["seats"].items():
-        print(f"   seat {s}: transient {v['transient_api_errors']}, unrecovered {v['unrecovered_api_errors']} "
-              f"(limit {MAX_TRANSIENT_API_ERRORS}) -> api_failure {v['api_failure']}")
+        print(f"   seat {s}: transient {v['transient_api_errors']}, unrecovered {v['unrecovered_api_errors']}, "
+              f"lost {v['api_wait_s']} s of {v['api_session_s']} s (cap {MAX_TRANSIENT_API_ERRORS} errors / "
+              f"{MAX_API_WAIT_FRACTION:.0%}) -> api_failure {v['api_failure']} ({v['api_failure_reason']})")
     print(f"   proxy_error {int(res['old_proxy_error'])} -> {int(res['new_proxy_error'])}"
           + (f"; service fields: {', '.join(res['derived'])}" if res["derived"] else ""))
     for k in KEYS:

@@ -27,13 +27,15 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
 
 KEYS = ("state_sha", "scores", "winner", "k")
 
 
 def docker(sport, sim, case, cmd, name):
-    return subprocess.run(["docker", "run", "--rm", "--name", name, "--network", "none", "-v", f"{sim}:/srv:ro",
+    return subprocess.run(["docker", "run", "--rm", "--name", name, "--network", "none", *docker_limits.args(sport),
+                           "-v", f"{sim}:/srv:ro",
                            "-v", f"{case}:/ep", "-w", "/srv", "-e", "MUJOCO_GL=osmesa", "-e", "PYOPENGL_PLATFORM=osmesa",
                            "--user", f"{os.getuid()}:{os.getgid()}", sportlib.image(sport), "sh", "-c", cmd],
                           capture_output=True, text=True, timeout=sportlib.stage_timeout(sport))

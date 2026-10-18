@@ -1,0 +1,235 @@
+{
+ "boundary": {
+  "api_test": {
+   "azimuth_err_deg": {
+    "max": 172.888,
+    "mean": 172.31144,
+    "median": 172.393,
+    "p90": 172.7621
+   },
+   "elevation_err_deg": {
+    "max": 7.25,
+    "mean": 4.22115,
+    "median": 4.72,
+    "p90": 7.216
+   },
+   "fell_total": 0,
+   "measured": 52,
+   "n": 52,
+   "no_release_total": 0,
+   "pass_azimuth_err_deg": 0.0,
+   "pass_elevation_err_deg": 0.25,
+   "pass_release_point_err_m": 0.0,
+   "pass_speed_err_mps": 0.0,
+   "refused_total": 0,
+   "release_height_m": {
+    "max": 1.21,
+    "mean": 1.20815,
+    "median": 1.209,
+    "p90": 1.21
+   },
+   "release_point_err_m": {
+    "max": 0.4417,
+    "mean": 0.41992,
+    "median": 0.42,
+    "p90": 0.4307
+   },
+   "release_s": {
+    "max": 0.71,
+    "mean": 0.71,
+    "median": 0.71,
+    "p90": 0.71
+   },
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "slipped_total": 0,
+   "speed_err_mps": {
+    "max": 2.099,
+    "mean": 1.91102,
+    "median": 1.8955,
+    "p90": 2.0259
+   },
+   "success": 0,
+   "success_rate": 0.0,
+   "travelled_total": 0
+  },
+  "competition_test": {
+   "mean_finished": 1.0,
+   "mean_points": 0.0,
+   "mean_points_against": 12.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "n": 2,
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "date": "2026-10-15",
+  "determinism": {
+   "calls": 305,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "basketball3x3-low-8+core-0.2",
+  "skill_sha256": "f27460348e206f70e8e7fa97921419cfd3a2a980a525e20c8b4d10a37d7eb69f",
+  "toolkit": {
+   "id": "basketball3x3-g1-low",
+   "version": "1.0.4"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "azimuth_err_deg": {
+    "max": 0.597,
+    "mean": 0.23563,
+    "median": 0.2055,
+    "p90": 0.44
+   },
+   "elevation_err_deg": {
+    "max": 0.98,
+    "mean": 0.31346,
+    "median": 0.31,
+    "p90": 0.539
+   },
+   "fell_total": 0,
+   "measured": 52,
+   "n": 52,
+   "no_release_total": 0,
+   "pass_azimuth_err_deg": 1.0,
+   "pass_elevation_err_deg": 1.0,
+   "pass_release_point_err_m": 1.0,
+   "pass_speed_err_mps": 1.0,
+   "refused_total": 0,
+   "release_height_m": {
+    "max": 0.847,
+    "mean": 0.82952,
+    "median": 0.831,
+    "p90": 0.845
+   },
+   "release_point_err_m": {
+    "max": 0.045,
+    "mean": 0.02691,
+    "median": 0.02705,
+    "p90": 0.0351
+   },
+   "release_s": {
+    "max": 1.482,
+    "mean": 1.39002,
+    "median": 1.4,
+    "p90": 1.4575
+   },
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "slipped_total": 0,
+   "speed_err_mps": {
+    "max": 0.076,
+    "mean": 0.02271,
+    "median": 0.018,
+    "p90": 0.0457
+   },
+   "success": 52,
+   "success_rate": 1.0,
+   "travelled_total": 0
+  },
+  "competition_test": {
+   "mean_finished": 1.0,
+   "mean_points": 12.0,
+   "mean_points_against": 3.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "n": 2,
+   "success": 2,
+   "success_rate": 1.0
+  },
+  "date": "2026-10-15",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "revision": "basketball3x3-low-8+core-0.2",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "basketball3x3-g1-low",
+   "version": "1.0.4"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "azimuth_err_deg": {
+    "max": 0.597,
+    "mean": 0.23563,
+    "median": 0.2055,
+    "p90": 0.44
+   },
+   "elevation_err_deg": {
+    "max": 0.98,
+    "mean": 0.31346,
+    "median": 0.31,
+    "p90": 0.539
+   },
+   "fell_total": 0,
+   "measured": 52,
+   "n": 52,
+   "no_release_total": 0,
+   "pass_azimuth_err_deg": 1.0,
+   "pass_elevation_err_deg": 1.0,
+   "pass_release_point_err_m": 1.0,
+   "pass_speed_err_mps": 1.0,
+   "refused_total": 0,
+   "release_height_m": {
+    "max": 0.847,
+    "mean": 0.82952,
+    "median": 0.831,
+    "p90": 0.845
+   },
+   "release_point_err_m": {
+    "max": 0.045,
+    "mean": 0.02691,
+    "median": 0.02705,
+    "p90": 0.0351
+   },
+   "release_s": {
+    "max": 1.482,
+    "mean": 1.39002,
+    "median": 1.4,
+    "p90": 1.4575
+   },
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "slipped_total": 0,
+   "speed_err_mps": {
+    "max": 0.076,
+    "mean": 0.02271,
+    "median": 0.018,
+    "p90": 0.0457
+   },
+   "success": 52,
+   "success_rate": 1.0,
+   "travelled_total": 0
+  },
+  "competition_test": {
+   "mean_finished": 1.0,
+   "mean_points": 12.0,
+   "mean_points_against": 3.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "n": 2,
+   "success": 2,
+   "success_rate": 1.0
+  },
+  "date": "2026-10-15",
+  "determinism": {
+   "calls": 479,
+   "checked": 5,
+   "deterministic": true
+  },
+  "revision": "basketball3x3-low-8+core-0.2",
+  "skill_sha256": "ee047f4ff7d2d62d93160b262e97e0277fc23e42bde477325d26890110378f01",
+  "toolkit": {
+   "id": "basketball3x3-g1-low",
+   "version": "1.0.4"
+  }
+ }
+}
