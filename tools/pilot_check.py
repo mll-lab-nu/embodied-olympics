@@ -796,7 +796,8 @@ class Run:
         else:
             tiles_same = img_same = False
         set_row = prow.get("practice_set") or {}
-        set_extra = sorted(set(set_row.get("reply_keys", [])) - {"ok", "now", "id", "error", "http_status"})
+        set_extra = sorted(set(set_row.get("reply_keys", [])) - {"ok", "now", "id", "error", "http_status"} -
+                           set(self.a.set_reply_keys))
         helper = self.compare_helper(d)
         set_leaks = self.set_leaks(d)
         ok = (not bad and not leak and not missing and obs_diff is not None and not obs_diff["practice_only"]
@@ -1004,15 +1005,15 @@ class Run:
                        for r in probe) for k, w in (("base", base), ("stress", stress))}
         a_cores = {k: round(sum(w["cores"].get(s, 0) for s in group_a), 3) for k, w in (("base", base),
                                                                                       ("stress", stress))}
-        # isolation: the other seats' CPU throughput (a 1 s loop inside them, median), the sim's step rate (realtime)
-        # and the CPU stall share (PSI: the fraction of wall time some task of the container waited for a CPU) of the
-        # sim and the other seats' containers; the sim's own loop benchmark is reported only (it mostly measures the
-        # sim's own load, e.g. an opponent's planning)
+        # isolation: the sim's step rate (realtime) and the CPU stall share (PSI: the fraction of wall time some task
+        # of the container waited for a CPU) of the sim and the other seats' containers. The 1 s loop benchmarks in
+        # the sim and the other seats are reported only: they also move with the host's all-core clock (12 more busy
+        # threads lower every core's turbo frequency) and the sim's own load (an opponent's planning)
         chg, info = {}, {}
         for s in bench_svcs:
             b0, b1 = base["bench"].get(s), stress["bench"].get(s)
             v = None if not b0 or not b1 else round(b1 / b0 - 1, 4)
-            (info if s == "sim" else chg)[f"bench_{s}"] = v
+            info[f"bench_{s}"] = v
         if rate["base"] and rate["stress"]:
             chg["sim_step_rate"] = round(rate["stress"] / rate["base"] - 1, 4)
         stall_up = {s: round(stress["stall"][s] - base["stall"][s], 4) for s in all_svcs if s not in group_a
@@ -1378,6 +1379,8 @@ def main(argv):
     ap.add_argument("--practice-seed", type=int, default=7)
     ap.add_argument("--opponent", default="none", help="practice /new opponent")
     ap.add_argument("--set-body", default=None, help="practice /set body (JSON, without id)")
+    ap.add_argument("--set-reply-keys", default="queued,placed",
+                    help="keys a /set reply may carry besides ok / now (bookkeeping, not world state)")
     ap.add_argument("--practice-acts", default=None, help="practice /step acts (JSON list; turn-based: one action)")
     ap.add_argument("--start-gap", type=float, default=2.0)
     ap.add_argument("--review-timeout", type=float, default=900)
@@ -1409,6 +1412,7 @@ def main(argv):
         if c not in ALL_CHECKS:
             ap.error(f"unknown check {c}")
     a.set_body = json.loads(a.set_body) if a.set_body else p.get("set")
+    a.set_reply_keys = [k for k in a.set_reply_keys.split(",") if k]
     a.practice_acts = json.loads(a.practice_acts) if a.practice_acts else p.get("acts")
     a.env_over = dict(kv.split("=", 1) for kv in a.env)
     if a.seed is not None:
