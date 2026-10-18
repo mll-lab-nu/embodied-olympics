@@ -158,6 +158,7 @@ class StuntPlatform:
         self.roll_drift = None      # its predicted side drift (y(t), v(t))
         self.roll_sy = None
         self.main = None            # the rear bells: (t_end, throttle)
+        self.n_free = 0             # control steps without tyre contact
         self.debug = None           # a list to log (t, y_ref, ay, roll error, lift accel) into
         self.t_prev = None
         self.line_y = 0.0           # the lateral line held in the air (None = off)
@@ -169,7 +170,7 @@ class StuntPlatform:
         k = cmd["type"]
         self.events.append(dict(t=round(t, 3), **cmd))
         if k in ("drive", "climb"):
-            self.speed = float(cmd["speed"])
+            self.speed = None if cmd.get("speed") is None else float(cmd["speed"])     # None: wheels free
         elif k == "fan":
             self.fan_kg = max(0.0, float(cmd["downforce_kg"]))
         elif k == "fan_off":
@@ -311,7 +312,9 @@ class StuntPlatform:
         vz = float(vel[2])
         om = np.array(ins["omega"])
         tyres = ins["tyre_contact"]
-        air = not any(tyres)
+        # airborne: no tyre contact for 3 control steps in a row (a wheel bouncing off a bump is not a flight)
+        self.n_free = self.n_free + 1 if not any(tyres) else 0
+        air = self.n_free >= 3
         m = self.m_dry + ins["air_kg"]
         self.roll_acc += float(om[0]) * dt
         u = np.zeros(len(self.F))
@@ -502,7 +505,7 @@ def course_for(stunt, seed=1):
     if stunt == "S6":
         bv = FE.big_vehicle(seed, x0=30.0, n_sedans=2)
         return FE.course([bv, dict(type="zone", name="land_zone", x0=bv["obstacles"][-1]["x_max"] + 3.0, x1=110.0, half_w=4.0)],
-                         -40.0, 140.0, arena_x=(-70.0, 150.0))
+                         -15.0, 140.0, arena_x=(-70.0, 150.0))
     if stunt == "S4":
         return FE.course([dict(type="zone", name="land_zone", x0=3.0, x1=25.0, half_w=4.0)], -8.0, 50.0, arena_x=(-70.0, 70.0))
     raise ValueError(stunt)
@@ -675,10 +678,14 @@ def script_S4(run, plat, st, t, ins):
 V60 = 26.82                  # 60 mph (m/s)
 
 
+MAIN_CUT_BAR = 45.0           # S5: the bells burn on past 60 mph until the 200 L tank falls to this (est.: below it the
+                              # supply valves pass too little for a visible plume / useful thrust)
+
+
 def script_S5(run, plat, st, t, ins):
     """Rear-thrust launch (video S5: 0-60 mph in 0.81 s on stage): held on the brakes with the fan spun up to 4,700 kg
-    (grip), then the four rear bells at full and the wheels at their traction limit; the bells close at 60 mph, the
-    fan drops, the car brakes to a stop."""
+    (grip), then the four rear bells at full and the wheels at their traction limit; past 60 mph the bells burn on
+    until the thrust tank cannot hold them up (MAIN_CUT_BAR), then the fan drops and the car brakes to a stop."""
     ph = st["phase"]
     vx = ins["vel"][0]
     if ph == "start":
@@ -686,18 +693,22 @@ def script_S5(run, plat, st, t, ins):
         plat.request({"type": "climb", "speed": 0.0}, t)
         st["phase"] = "spool"
     elif ph == "spool" and t >= 1.5:
-        plat.request({"type": "main", "throttle": 1.0, "duration": 3.0}, t)
-        plat.request({"type": "drive", "speed": 60.0}, t)
+        plat.request({"type": "main", "throttle": 1.0, "duration": 6.0}, t)
+        plat.request({"type": "drive", "speed": 80.0}, t)
         st["phase"] = "launch"
         st["t_launch"] = t
         st["x_launch"] = ins["pos"][0]
-    elif ph == "launch" and vx >= V60:
-        plat.request({"type": "main", "throttle": 0.0, "duration": 0.0}, t)
-        plat.request({"type": "fan", "downforce_kg": 2500.0}, t)
-        plat.request({"type": "drive", "speed": 0.0}, t)
-        st["phase"] = "brake"
-        st["t60"] = t
-        st["x60"] = ins["pos"][0]
+    elif ph == "launch":
+        if vx >= V60 and "t60" not in st:
+            st["t60"] = t
+            st["x60"] = ins["pos"][0]
+        if ins["main_tank_bar"] < MAIN_CUT_BAR:
+            plat.request({"type": "main", "throttle": 0.0, "duration": 0.0}, t)
+            plat.request({"type": "fan", "downforce_kg": 2500.0}, t)
+            plat.request({"type": "drive", "speed": 0.0}, t)
+            st["phase"] = "brake"
+            st["t_main_off"] = t
+            st["v_main_off"] = vx
     elif ph == "brake" and abs(vx) < 0.3:
         plat.request({"type": "fan_off"}, t)
         st["phase"] = "stop"
@@ -705,32 +716,50 @@ def script_S5(run, plat, st, t, ins):
         _stop_after(st, t, "t_stop", 1.0, plat)
 
 
+S6_PLAN = dict(v0=4.0, v_to=15.0, a_burn=8.0, post_throttle=0.2, post_s=1.3, H=6.0, v_up=7.3)
+
+
+def _s6_plan(run, p=S6_PLAN):
+    """Where the bells light and the corners lift: the car creeps at v0 on its wheels, the bells light late and push it
+    (closed loop on a constant-acceleration speed profile) to v_to exactly at the lift-off point, burn on through the
+    lift-off and post_s s into the climb at post_throttle (so the plume never stops), and the apex sits over the tractor
+    (the post-lift-off push included)."""
+    obst = FE.obstacles(run.c["features"])
+    tr = obst[-1]
+    t_apex = 0.35 + max(p["H"] - p["v_up"] ** 2 / (2 * G) - 1.3, 0.0) / p["v_up"] + p["v_up"] / G
+    a_post = p["post_throttle"] * 84e3 / 2430.0
+    extra = a_post * p["post_s"] * (t_apex - p["post_s"] / 2)
+    x_to = 0.5 * (tr["x_min"] + tr["x_max"]) - p["v_to"] * t_apex - extra
+    x_ign = x_to - (p["v_to"] ** 2 - p["v0"] ** 2) / (2 * p["a_burn"])
+    return x_ign, x_to
+
+
 def script_S6(run, plat, st, t, ins):
-    """Rear-boosted jump over the big vehicle and two sedans: the rear bells push the car to ~15 m/s, the corners lift it
-    near the row (no roll), a powered landing well past it; the line and heading held as in S3."""
+    """Rear-boosted jump over the big vehicle and two sedans (10-18 c: one unbroken burn): creep on the wheels, the rear
+    bells light late and push the car to 15 m/s right at the lift-off point, keep burning through the corners' lift-off
+    and into the climb, then a powered landing well past the row (no roll); the line and heading held as in S3."""
+    p = S6_PLAN
     ph = st["phase"]
     x, vx = ins["pos"][0], ins["vel"][0]
-    obst = FE.obstacles(run.c["features"])
-    v_run, H, v_up = 15.0, 6.0, 7.3
-    # the apex over the tractor: launch ~0.35 s (to ~1.3 m), climb at v_up to H - v_up^2/2g, coast v_up/g
-    t_apex = 0.35 + max(H - v_up ** 2 / (2 * G) - 1.3, 0.0) / v_up + v_up / G
-    tr = obst[-1]
-    x_to = 0.5 * (tr["x_min"] + tr["x_max"]) - v_run * t_apex
+    x_ign, x_to = st.setdefault("plan", _s6_plan(run))
     if ph == "start":
-        plat.request({"type": "drive", "speed": v_run}, t)
-        plat.request({"type": "fan", "downforce_kg": 1500.0}, t)
-        plat.request({"type": "main", "throttle": 0.6, "duration": 4.0}, t)
-        st["phase"] = "boost"
-    elif ph == "boost" and vx >= v_run - 0.3:
-        plat.request({"type": "main", "throttle": 0.0, "duration": 0.0}, t)
-        st["phase"] = "approach"
-    if st["phase"] in ("boost", "approach") and x >= x_to:
-        plat.request({"type": "main", "throttle": 0.0, "duration": 0.0}, t)
-        plat.request({"type": "fan_off"}, t)
-        plat.request({"type": "hop", "height": H, "v_up": v_up}, t)
-        plat.request({"type": "land", "sink": 0.9, "v_down": 5.7, "decel": 4.5}, t)
-        st["phase"] = "launch"
-        st["t_hop"] = t
+        plat.request({"type": "drive", "speed": p["v0"]}, t)
+        st["phase"] = "creep"
+    elif ph == "creep" and x >= x_ign:
+        plat.request({"type": "drive", "speed": None}, t)              # wheels free: the bells do the work
+        st["phase"] = "burn"
+        st["t_ign"] = t
+    if st["phase"] == "burn":
+        v_ref = math.sqrt(p["v0"] ** 2 + 2 * p["a_burn"] * max(x - x_ign, 0.0))
+        m = plat.m_dry + ins["air_kg"]
+        thr = float(np.clip(m * p["a_burn"] / (0.95 * 84e3) + 0.5 * (v_ref - vx), 0.15, 1.0))
+        plat.request({"type": "main", "throttle": thr, "duration": 0.05}, t)
+        if x >= x_to:
+            plat.request({"type": "main", "throttle": p["post_throttle"], "duration": p["post_s"] + 0.1}, t)
+            plat.request({"type": "hop", "height": p["H"], "v_up": p["v_up"]}, t)
+            plat.request({"type": "land", "sink": 0.9, "v_down": 5.7, "decel": 4.5}, t)
+            st["phase"] = "launch"
+            st["t_hop"] = t
     elif st["phase"] == "launch" and not any(ins["tyre_contact"]):
         st["phase"] = "air"
         st["t_lo"] = t
@@ -837,6 +866,27 @@ def metrics(run, plat, st, stunt):
                    thrust_tank_bar_end=round(run.tank.by["thrust"].p / 1e5, 1),
                    y_end=round(float(log[-1]["pos"][1]), 3), heading_end_deg=round(_heading_err(log[-1]["quat"]), 2),
                    stop_x=round(float(log[-1]["pos"][0]), 1))
+    Fm = np.array([float(r["F"][S.GROUPS["main"]].sum()) for r in log])
+    Fl = np.array([float(r["F"][S.GROUPS["lift"]].sum()) for r in log])
+    if Fm.max() > 1e3:                                   # the rear bells: one unbroken burn?
+        on = np.where(Fm > 1e3)[0]
+        i_ign = int(on[0])
+        i_end = int(on[-1])
+        out.update(main_burn_s=round((i_end - i_ign + 1) * DT, 2), main_ign_t=round(float(t[i_ign]), 2),
+                   main_off_t=round(float(t[i_end]), 2), main_used_kg=round(run.tank.by["thrust"].m0 - run.tank.by["thrust"].m, 1))
+        i_lo = int(round(st["t_lo"] / DT)) if "t_lo" in st else None
+        hi = min(len(log) - 1, (i_lo + 30) if i_lo is not None else i_end)
+        quiet, run_q = 0, 0
+        for k in range(i_ign, hi + 1):                   # the longest stretch with no plume (< 1 kN of all nozzles)
+            run_q = run_q + 1 if Fm[k] + Fl[k] < 1e3 else 0
+            quiet = max(quiet, run_q)
+        out["plume_gap_s"] = round(quiet * DT, 2)
+        if i_lo is not None:
+            out["main_kN_at_liftoff"] = round(float(Fm[i_lo]) / 1e3, 1)
+            out["main_after_liftoff_s"] = round(max(0, i_end - i_lo) * DT, 2)
+        if "v_main_off" in st:
+            out["v_main_off"] = round(float(st["v_main_off"]), 2)
+            out["v_main_off_mph"] = round(float(st["v_main_off"]) * 2.237, 1)
     D = np.array([r["fan_D"] for r in log]) / G
     on_wall = np.array([any(r["tyre"]) for r in log])
     phi = np.where(on_wall, np.array([r["phi"] for r in log]), -999.0)      # the surface angle: only with tyres on it

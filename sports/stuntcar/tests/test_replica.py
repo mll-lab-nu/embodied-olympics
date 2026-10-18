@@ -192,6 +192,12 @@ def test_rear_launch_and_line_after_a_wall_drop():
     assert mt["crash"] is None and mt["t_0_60_s"] < 1.0 and mt["avg_g_0_60"] > 2.8      # video: 0.81 s, ~3.4 g
     assert run.tank.by["flight"].m == run.tank.by["flight"].m0                           # the bells' own tank only
     assert mt["thrust_tank_used_kg"] > 30 and abs(mt["y_end"]) < 0.5
+    assert mt["plume_gap_s"] == 0.0 and mt["v_main_off_mph"] > 65                         # burns on past 60 mph
+    run, plat, st = RP.fly("S6", 3)
+    mt = RP.metrics(run, plat, st, "S6")
+    assert mt["crash"] is None and mt["plume_gap_s"] == 0.0 and mt["main_kN_at_liftoff"] > 10  # one unbroken burn
+    assert mt["main_after_liftoff_s"] > 0.3 and mt["main_ign_t"] < mt["liftoff_t"] - 1.0      # lit late, on past lift-off
+    assert abs(mt["y_touchdown"]) <= 0.5 and abs(mt["heading_touchdown_deg"]) <= 5.0
     run, plat, st = RP.fly("S2", 2)
     mt = RP.metrics(run, plat, st, "S2")
     assert mt["crash"] is None and abs(mt["y_touchdown"]) <= 0.5 and abs(mt["heading_touchdown_deg"]) <= 5.0
