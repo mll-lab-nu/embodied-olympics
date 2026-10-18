@@ -90,7 +90,11 @@ def call(url, body=None, timeout=600, method=None):
                                  headers={"Content-Type": "application/json"}, method=method)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
-            out, code = json.load(r), r.status
+            raw, code = r.read(), r.status
+        try:
+            out = json.loads(raw)
+        except ValueError:
+            out = {"text": raw[:2000].decode("utf-8", "replace")}
     except urllib.error.HTTPError as e:
         try:
             out = json.load(e)
@@ -507,6 +511,11 @@ class Stack:
         m = re.search(r"usage_usec (\d+)", out or "")
         return float(m.group(1)) if m else None
 
+    def cpu_stall_usec(self, svc) -> float | None:
+        """cgroup v2 PSI: the total time some task of the container waited for a CPU (cpu.pressure some total)."""
+        m = re.search(r"some .*total=(\d+)", self.read(svc, "/sys/fs/cgroup/cpu.pressure") or "")
+        return float(m.group(1)) if m else None
+
     def mem_events(self, svc) -> dict:
         out = self.read(svc, "/sys/fs/cgroup/memory.events") or ""
         return {k: int(v) for k, v in (l.split() for l in out.splitlines() if len(l.split()) == 2)}
@@ -885,6 +894,7 @@ class Run:
 
         def window(secs):
             u0 = {s: st.cpu_usec(s) for s in all_svcs}
+            p0 = {s: st.cpu_stall_usec(s) for s in all_svcs}
             t0 = time.time()
             bench = {s: [] for s in bench_svcs}
             while time.time() - t0 < secs:
@@ -896,10 +906,13 @@ class Run:
                         bench[s].append(b["n_per_s"])
             t1 = time.time()
             u1 = {s: st.cpu_usec(s) for s in all_svcs}
+            p1 = {s: st.cpu_stall_usec(s) for s in all_svcs}
             cores = {s: round((u1[s] - u0[s]) / 1e6 / (t1 - t0), 3) for s in all_svcs
                      if u0.get(s) is not None and u1.get(s) is not None}
-            return {"t0": t0, "t1": t1, "cores": cores,
-                    "bench": {s: (sum(v) / len(v) if v else None) for s, v in bench.items()}}
+            stall = {s: round((p1[s] - p0[s]) / 1e6 / (t1 - t0), 4) for s in all_svcs
+                     if p0.get(s) is not None and p1.get(s) is not None}
+            med = lambda v: sorted(v)[len(v) // 2] if v else None
+            return {"t0": t0, "t1": t1, "cores": cores, "stall": stall, "bench": {s: med(v) for s, v in bench.items()}}
 
         def fin_lag():
             try:
@@ -937,14 +950,22 @@ class Run:
         rate = {k: self.step_rate(probe, w["t0"], w["t1"]) for k, w in (("base", base), ("stress", stress))}
         a_cores = {k: round(sum(w["cores"].get(s, 0) for s in group_a), 3) for k, w in (("base", base),
                                                                                       ("stress", stress))}
-        chg = {}
+        # isolation: the other seats' CPU throughput (a 1 s loop inside them, median), the sim's step rate (realtime)
+        # and the CPU stall share (PSI: the fraction of wall time some task of the container waited for a CPU) of the
+        # sim and the other seats' containers; the sim's own loop benchmark is reported only (it mostly measures the
+        # sim's own load, e.g. an opponent's planning)
+        chg, info = {}, {}
         for s in bench_svcs:
             b0, b1 = base["bench"].get(s), stress["bench"].get(s)
-            chg[f"bench_{s}"] = None if not b0 or not b1 else round(b1 / b0 - 1, 4)
+            v = None if not b0 or not b1 else round(b1 / b0 - 1, 4)
+            (info if s == "sim" else chg)[f"bench_{s}"] = v
         if rate["base"] and rate["stress"]:
             chg["sim_step_rate"] = round(rate["stress"] / rate["base"] - 1, 4)
+        stall_up = {s: round(stress["stall"][s] - base["stall"][s], 4) for s in all_svcs if s not in group_a
+                    and s in stress["stall"] and s in base["stall"]}
         cpu_ok = a_cores["stress"] <= cap * 1.05
-        iso_ok = all(v is not None and abs(v) < 0.05 for v in chg.values())
+        iso_ok = all(v is not None and abs(v) < 0.05 for v in chg.values()) and \
+            all(v < 0.05 for v in stall_up.values())
         oom_a = sum(ev1.get(s, 0) - ev0.get(s, 0) for s in group_a)
         oom_other = {s: ev1.get(s, 0) - ev0.get(s, 0) for s in all_svcs if s not in group_a
                      and ev1.get(s, 0) != ev0.get(s, 0)}
@@ -953,7 +974,8 @@ class Run:
         self.pool_row = row("pool", cpu_ok and iso_ok and mem_ok, {
             "group_A": group_a, "others": others, "cap_cores": cap, "cap_source": src,
             "A_cores": a_cores, "cores_by_service": {"base": base["cores"], "stress": stress["cores"]},
-            "change": chg, "bench_n_per_s": {"base": base["bench"], "stress": stress["bench"]},
+            "change": chg, "stall_share_increase": stall_up, "info_change": info,
+            "stall_share": {"base": base["stall"], "stress": stress["stall"]}, "bench_n_per_s": {"base": base["bench"], "stress": stress["bench"]},
             "sim_step_rate_per_s": rate, "sim_lag_before_base": lag0, "sim_lag_after_base": lag1,
             "sim_lag_after_stress": lag2, "mem_cap_bytes": mem_cap, "hog_limit_gib": round(limit_gib, 1),
             "hog_rc": rc[-1] if rc else None, "hog_s": round(hog_s, 1), "hog_tail": r.stdout.strip()[-200:],
@@ -1044,7 +1066,10 @@ class Run:
         pid_ok = str((new.get("proc") or {}).get("pid")) == str(self.new_pid) if new.get("proc") else None
         n["new_row"] = {k: new.get(k) for k in ("n", "program_sha", "first_k", "effect_k", "acts", "source")}
         n["new_row_pid_is_v2"] = pid_ok
-        ok = eff is not None and self.k_swap is not None and eff > self.k_swap and not old_after and pid_ok is not False
+        old_rows = [d for d in dep if d.get("program_sha") == shas[0] and d.get("source", "client") == "client"]
+        k_ref = self.k_swap if self.k_swap is not None else max((d.get("last_k") or 0 for d in old_rows), default=None)
+        n["k_ref"] = k_ref
+        ok = eff is not None and k_ref is not None and eff > k_ref and not old_after and pid_ok is not False
         # the server's side (episode.jsonl act_received rows carry `deploy` = the version's n): every act of seat A that
         # arrived after the new version's first act comes from it
         ep = jsonl(self.out / "data" / "episode.jsonl")
@@ -1061,8 +1086,8 @@ class Run:
         if onboard:
             n["onboard_rows"] = [{k: d.get(k) for k in ("n", "program_sha", "first_k", "effect_k", "acts")}
                                  for d in onboard]
-        return row("deploy", ok, n, f"new hash {str(new.get('program_sha'))[:12]} effect_k {eff} > swap step "
-                                    f"{self.k_swap}")
+        return row("deploy", ok, n, f"new hash {str(new.get('program_sha'))[:12]} effect_k {eff} vs swap step "
+                                    f"{k_ref} ({'probe' if self.k_swap is not None else 'old version last_k'})")
 
     # -- drill and golden (no stack)
     def drill(self) -> dict:
@@ -1185,7 +1210,7 @@ def brief(r: dict) -> dict:
     keys = {"limits": [], "obs": ["now_leak", "now_missing", "obs_keys", "images", "set_reply_extra"],
             "ready": ["start_s", "resume_after_last_start_s", "review_ready_s", "resume_after_last_ready_s"],
             "deploy": ["k_swap", "acts_after_swap_from_old_pid_client"],
-            "pool": ["cap_cores", "A_cores", "change", "hog_rc", "oom_kill_A", "oom_kill_others"],
+            "pool": ["cap_cores", "A_cores", "change", "stall_share_increase", "hog_rc", "oom_kill_A", "oom_kill_others"],
             "drill": ["drill", "summary"], "golden": ["cases", "identical", "differing"]}.get(r["check"], list(n)[:4])
     return {k: n[k] for k in keys if k in n}
 
