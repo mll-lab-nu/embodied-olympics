@@ -72,7 +72,8 @@ PILOTS = {
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None,           # the soccer pilot's own task dir
            "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume"},
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive"},
-    "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial"},
+    "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial",
+           "copy": ["skill=/app/output/skill"], "swap": "inplace,onboard:skill/fly.py"},  # + the on-board fly.py
     "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
            "set": {"stones": [{"team": "opponent", "x": 0.1234, "y": 38.3011},
                               {"team": "opponent", "x": -0.6123, "y": 36.0417}], "hammer": "you"},
@@ -673,6 +674,10 @@ class Run:
             st.exec(self.svc[seat], "rm -rf /app/output/prog /app/output/pilot_calls.jsonl; mkdir -p /app/output/prog")
             st.cp_in(self.task.solution, self.svc[seat], "/app/output/prog", contents=True)
             st.cp_in(wrapper, self.svc[seat], "/app/output/prog/pilot_play.py")
+            for spec in self.a.copy:          # e.g. skill=/app/output/skill: the on-board controller deployed
+                src, _, dst = spec.partition("=")
+                st.exec(self.svc[seat], f"rm -rf {shlex.quote(dst)} && mkdir -p {shlex.quote(dst)}")
+                st.cp_in(self.task.solution / src, self.svc[seat], dst, contents=True)
         st.exec(self.svc[self.probe_seat], "rm -f /tmp/pilot_probe.jsonl*; exec python3 /tmp/pilot_seat.py probe "
                 "/tmp/pilot_probe.jsonl 0.25 7200", detach=True)
         starts = {}
@@ -1400,7 +1405,9 @@ def main(argv):
     ap.add_argument("--pool-cores", type=float, default=6)
     ap.add_argument("--prog", default=None, help="the program's entry + args in the solution (default oracle_play.py)")
     ap.add_argument("--prog-v2", default=None, help="the v2 process's entry + args (default: --prog)")
-    ap.add_argument("--swap", default="inplace", help="inplace[,onboard:REL] (REL under /app/output)")
+    ap.add_argument("--copy", action="append", default=None,
+                    help="SRC=DST: also copy solution/SRC to DST in every seat before the start (e.g. skill=/app/output/skill)")
+    ap.add_argument("--swap", default=None, help="inplace[,onboard:REL] (REL under /app/output)")
     ap.add_argument("--after-swap", type=float, default=30)
     ap.add_argument("--collect-timeout", type=float, default=900)
     ap.add_argument("--drill", default=None)
@@ -1420,6 +1427,8 @@ def main(argv):
     if a.drill is None:
         a.drill = p.get("drill")
     a.prog = a.prog or p.get("prog")
+    a.copy = a.copy if a.copy is not None else list(p.get("copy") or [])
+    a.swap = a.swap or p.get("swap") or "inplace"
     a.prog_v2 = a.prog_v2 or p.get("prog_v2")
     if a.drill_task is None:
         a.drill_task = p.get("drill_task")
