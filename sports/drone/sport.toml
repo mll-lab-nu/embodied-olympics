@@ -165,6 +165,9 @@ fields = ["heat", "heat_tick", "tick", "time_s", "gates_passed", "gates_total", 
 renderer = "mujoco"
 frame_budget_ms = 500                 # one 320 x 240 FPV tile with one shadowed light and the floor reflection (CPU, osmesa)
 columns = 1
+render_threads = 2                    # llvmpipe threads per render process (LP_NUM_THREADS; one render process per seat): unset,
+                                      # each starts 2 x host cores (64 on a 32-core host) and the 4-seat race used up the sim's
+                                      # pids_limit 256 ("can't start new thread": the seats' requests were dropped; step 5, 10-17)
 
 [spec]                                # the rules (also /spec); the geometry, vehicle and limits come from race.py (/spec)
 real_time = "this sport is real time (where the generic text above says otherwise, this line holds): `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets the world run DT game seconds; `game ready \"WHY\" \"PLAN\"` is due only after each round or heat, not after each action; acts are never out of turn, one in flight at a time; in the duel, the race and the match all drones fly the same world at the same time; there is no release point and no execution scatter"
