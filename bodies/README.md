@@ -18,7 +18,7 @@ RoboOlympics 的框架仍然是四部分：**players / sports / core / tools**�
 | `assembly.py` | 装配配置：机器人 + 附件 + 控制库 → 带版本哈希的配置 |
 | `conformance.py` | 准入一致性测试（每个机器人同一套检查，见 §6） |
 | `lod.py` | 选手画面用的网格级别（`meshes_25k/`）的生成工具（开发者步骤，比赛从不运行） |
-| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1） |
+| `control/` | 可选控制库：`wholebody.py`（全身规划器）、`arbiter.py`（腿式机器人的关节组仲裁 + 关节目标计划接口）、`kinematics.py`（低层玩家用的 FK / IK 库，独立文件；模型带自碰撞对时 IK 默认避开自碰撞，§4.1）、`opencontrol.py`（G1 / H1-2 的开放全身关节控制，行走策略变成可选服务，§5 第 7 条） |
 | `hands/` | 附件：`hands.toml` + 每个附件一个 MJCF 片段（`paddle` 已用；`racket`、`board`、`suction`、`epee`、`gripper` 是草稿，只有几何；`epee` 另有带出处的质量分布：0.455 kg，标准件重剑） |
 | `wheeled_humanoid/` | Rainbow Robotics **RB-Y1 M**（轮式人形；MuJoCo Menagerie，Apache-2.0） |
 | `unitree_g1/` | **Unitree G1** 29 自由度（腿式；Menagerie，BSD-3-Clause），含 Unitree 行走策略、可选的 FALCON / AGILE 行走策略（`falcon.py`，MIT；`agile.py`，Apache-2.0；见 §5 第 6 条）和踢球 `kick.py` |
@@ -241,6 +241,39 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
      时骨盆 0.67–0.70 m，比 FALCON（0.74 m）低约 5 cm（Unitree 的策略 0.78 m）。默认仍是 Unitree 的策略，main 上的
      行为不变。
    改用 FALCON / AGILE 的运动在自己的 PR 里重录金标准。
+
+7. **开放全身关节控制**（`control/opencontrol.py`，2026-10-18 用户决定：工程师模式下 G1 / H1-2 的所有关节都由智能体
+   直接给，腿也一样；预训练行走策略变成可选服务）。运动在 `sport.toml [body] controllers` 里写 `["arbiter",
+   "opencontrol"]`（它建在仲裁器上，两个文件都要复制），构造 `OpenArbiter(rig, gains="fixed", feedforward=False)`
+   代替 `Arbiter(rig)`；不构造它的运动一点不变（新文件，没有改动任何已有文件，金标准逐位不变）。
+   - **指令** `arb.command(d, q=..., walk=..., qd=..., tau=..., kp=..., kd=...)`：`q` 是仲裁器顺序的关节位置目标
+     （腿左 6 右 6、腰 / 躯干、左臂 7、右臂 7；G1 29 个，H1-2 27 个），一行全部关节，或一行只有腰和手臂（n − 12，
+     腿保持原来的归属），或最多 300 行（每 10 ms 控制步一行；行用完后最后一行一直是目标，像 Unitree 的 LowCmd）。
+     指令一直有效，直到下一条；运动按自己的控制频率调用。
+   - **归属**（每个控制步，记在 `owner_log`）：腿 = 行走服务（`walk`）或智能体（`plan`），由最近一条涉及腿的指令决定：
+     带 `walk` 的指令下一步起把腿交给行走服务（不渐变、不等稳定确认，时机由智能体决定）；带全部 n 个目标、不带
+     `walk` 的指令下一步起把腿交给智能体。腰和手臂：智能体一旦给过目标就是智能体的；在那之前（以及 `release` 之后）
+     由本体保持（仲裁器的 hold，和现在一样）。行走服务从不驱动腰和手臂；唯一例外是 G1 的 `walker="falcon"`（带手臂
+     执行器的 FALCON）在它管腿时给手腕加残差（≤ 0.05 rad × kp），要手臂完全归智能体就用 `falcon_legs` / `agile` /
+     Unitree 策略。没有技能：`kick()` 被拒绝。
+   - **行走服务**：机器人的行走策略照常每 20 ms 运行一次，不管腿归谁；智能体管腿时它在"影子"里运行（读真实状态，
+     记忆保持最新，输出不执行），所以 `walk` 立即接管，`observe()["walker"]["targets"]` 给出它最新的腿目标（可以照抄、
+     混合或忽略）。行走指令照旧截到真机摇杆范围并限变化率；智能体接管腿时清零。
+   - **限位**（B0）：目标**饱和而不拒绝**——每行先截到关节范围，再按速度上限截到离上一步目标 ≤ 速度 × 10 ms（从
+     行走服务接管腿后的第一行从实测位置算，同 `arbiter.plan`）；`qd` 截到速度上限，`tau` 截到 URDF 力矩；每个关节
+     的饱和次数可查（`saturation()`），一组开始饱和记一条事件。格式不对的指令（形状、非有限数、运动没开的字段）
+     被拒绝，什么都不变。所有力矩照旧经过 `servo.Actuators`（电机曲线、力矩上限）。
+   - **PD 由平台固定**（默认 `gains="fixed"`）：腿用本体的部署增益（`body.toml [walk] kp / kd`，Unitree 的 sim-to-real
+     行走 PD），腰和手臂用伺服增益（`[controller]`）；智能体管的关节没有重力补偿。运动可选 `gains="capped"`（智能体在
+     `[lowlevel] kp_max / kd_max` 内自己给增益）和 `feedforward=True`（允许前馈力矩，例如 `kinematics.py bias()`
+     算的重力补偿）。默认不是力矩控制。
+   - **观测** `arb.observe(d)`：关节位置、速度、电机力矩、当前目标、各组归属、行走服务（是否在管腿、指令、最新腿
+     目标）、骨盆 IMU（四元数、角速度、机体系重力）、本步饱和；`base`（骨盆世界位置和速度）不是真机传感器，由运动
+     决定给不给。`arb.spec()`：给 `/spec` 用的数字（关节、组、范围、速度、力矩、平台增益、电机曲线、行走服务）。
+   - **工具包**（通用，不含任何技能）：`kinematics.py`（全身 FK / IK / 雅可比 / 质心 / `bias()`）和单独机器人模型
+     （`kinematics.export_robot_only`，浮动基座、带腿）。
+   - 测试与可行性：`python bodies/tests/test_opencontrol.py`（只有行走指令时和 `Arbiter` 逐位一致；归属；限位；
+     智能体站立 + 下蹲；智能体照抄影子行走不爆；行走 → 智能体 → 行走切换不倒；确定性），`--report` 给出数字。
 
 ## 6. 怎么加一个机器人（准入）
 
