@@ -187,7 +187,7 @@ check = ["random"]
 
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "reference_check:reference_match"   # the reference with the cameras, or with the ball's true position
-seeds = 20                            # per level: the truth reference, seeds 1-20
+seeds = 40                            # per level: the truth reference, seeds 1-40 (wins-not-rising is strict: 20 left L2 8 / L3 9 within noise)
 camera_seeds = 5                      # the camera reference at level 1
 
 [fairness]
