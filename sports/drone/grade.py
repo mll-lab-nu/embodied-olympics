@@ -5,11 +5,14 @@ value; official_config is replaced by the sport's own rule (the seeds of sport.t
 slowdowns). A hidden official seed (core 0.2.14, frozen sport) is recorded as seed = -1: the public-seed rule lets it
 through and core/grading.py makes official_config 1 only for a seed registered in the match's cell (core 0.2.19).
 Revision 7: the shared formats duel, race (A-D: F9U points, place, retired) and match (A against the scripted
-pilot: heat wins of both sides) share one branch; every seat's warnings and at-fault collisions."""
+pilot: heat wins of both sides) share one branch; every seat's warnings and at-fault collisions. The duel and the race
+fly their own fixed level (FIXED_LEVEL): their official_config does not check a level (seeds registered 2026-10-18;
+scripts/olympiad/test_run_plan.py checks the verifier with a minimal final.json that records no level for them)."""
 
 OFFICIAL_SEEDS = [1, 2, 3]
 OFFICIAL_LEVELS = [1, 2, 3]
 OFFICIAL_SLOWDOWNS = {"single": [1, 2, 5, 10, 20], "duel": [10, 20], "race": [20], "match": [10]}   # the tasks' own
+FIXED_LEVEL = ("duel", "race")        # formats flown at their own fixed level (2): no level to check
 TIEBREAK = ("most_heat_wins", "best_results", "last_heat_winner", "lot")
 
 
@@ -22,7 +25,8 @@ def evaluate(d):
     ev = f.get("event") or {}
     heats = ev.get("heats") or []
     seats = (d.get("cfg") or {}).get("seats") or ["A"]
-    kind = ev.get("kind") or ("single" if len(seats) == 1 else "duel")
+    fmt = d.get("format") or (d.get("cfg") or {}).get("format")
+    kind = ev.get("kind") or {"racing": "single"}.get(fmt, fmt) or ("single" if len(seats) == 1 else "duel")
     seed = int(d.get("seed") or 0)
     stats = d.get("seats") or {}
     lag = d.get("sim_lag") or {}
@@ -35,7 +39,7 @@ def evaluate(d):
                replay_error=int(not d.get("deterministic")), timing_invalid=0,
                sim_lag_max_s=float(lag.get("late_max_s", 0.0)), sim_lag_p99_s=float(lag.get("late_p99_s", 0.0)),
                official_config=int((seed == -1 or seed in OFFICIAL_SEEDS)
-                                   and int(f.get("level") or 0) in OFFICIAL_LEVELS
+                                   and (kind in FIXED_LEVEL or int(f.get("level") or 0) in OFFICIAL_LEVELS)
                                    and float(d.get("slowdown") or 0) in OFFICIAL_SLOWDOWNS.get(kind, [])))
     for s in seats:
         st = stats.get(s) or {}

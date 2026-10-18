@@ -111,11 +111,11 @@ digest = "sha256:33ee50a667baa92636149bd1c3320c25bc9221cfac94362ec89e261c7ac5f14
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-standard"
-digest = "sha256:27a590fe9903aa335d3d88a892fb683d2f4e9c3d2d07880f3dbd160f0f2da75a"
+digest = "sha256:56657b5adb7d700d66ed4f532e16e366b28a09c4569b8296a90ac24282fc2612"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-wallclock-program-standard"
-digest = "sha256:755e82db9dbc03bda0259503c699a386ffee9d293596936726832e6da9f44075"
+digest = "sha256:e22d876560491fdded0bd5ab4aedc1b730bdfef03b4ba3573ceb1d694aa44ac2"
 
 [[tasks]]
 name = "robot-coding-bench/discgolf-course-program-standard"
@@ -179,11 +179,11 @@ digest = "sha256:8fabcef83ab4ba17f4af24c75bb89eebac9ca1fc3c34a962d0182260bbbd13e
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:02e140e8fb7f74ac74aa73a9613f3cc2168b72973ba56b59d9ae1d1edbc7a0bc"
+digest = "sha256:f6325e73735b292cb7c326fc397d43234579b9efacb10332b7b90e9cfcba1f98"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
-digest = "sha256:c7eaaad0928a53b4f5bde6c636e22818418078fd878eb0b6508af6f13ffe2dd9"
+digest = "sha256:ca9520811de671d64dfc020b2e65151e133051e3b76332a535632459929ffb6f"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-team-program-standard"
@@ -263,17 +263,17 @@ digest = "sha256:4d027d001da51fdd59cbbd0f76c8b10899a70527a06edd55c0eecc657f050cb
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-wallclock-program-lowlevel-standard"
-digest = "sha256:6c9c2b414627c745e8231fdb761d0628e60a850736911e0c139a589fc4914a9e"
+digest = "sha256:c3b6fcd9f6125bb286fc16b18f1b27aadea3f5038709c73eeb5e90af25e9ec0f"
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-wallclock-program-standard"
-digest = "sha256:8eef240804316098808e4c6d216a4f42a70e9083d76275916e1aad5a02bc24f3"
+digest = "sha256:be4ca92060f5f2b6145113432c8f5f6b91525dad4790344beae9c202ebe64bf9"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-wallclock-program-lowlevel-standard"
-digest = "sha256:b85369e25f25f690a53bec4008a6b4a61164a76fe413b2977192b3a6f596e999"
+digest = "sha256:d019eda3a06f49d88aa22ea5a475df2d214067616ed37db86983df24efc2c082"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-wallclock-program-standard"
-digest = "sha256:f8e062c2ba074514b50f048fb4351baff407319df4eaffb752d83ea9e855116f"
+digest = "sha256:a8b4d7b25f268e10d384aafefe2fe91a8bc25f597d07c130f158f83480cddbb1"
 

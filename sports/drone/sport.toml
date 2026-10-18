@@ -297,6 +297,10 @@ mirror = "statistical"
 seeds = [1, 2, 3]
 levels = [1, 2, 3]
 
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "6ffec0ea4e89ca11df375264f7573e5dfa72752603bcead9840bf0f0aeb6dd46"
+counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "race" = 20, "racing/L1" = 20, "racing/L2" = 20, "racing/L3" = 20 }
+
 [golden]
 episodes = "golden"
 
