@@ -685,7 +685,13 @@ def devworld(d, t) -> dict | None:
     if dw.get("levels") and t.get("action_level", "high") not in dw["levels"]:
         return None
     opp = [str(x) for x in dw.get("opponents") or ["none"]]
-    return {"opponents": opp if "none" in opp else ["none", *opp], "set": dw.get("set", ""),
+    opp = opp if "none" in opp else ["none", *opp]
+    by = dw.get("opponents_by_format") or {}       # per task ("format.level" or "format"), explicit list (core/practice.py)
+    for key in (f"{t['format']}.{t.get('action_level', 'high')}", t["format"]):
+        if key in by:
+            opp = [str(x) for x in by[key]]
+            break
+    return {"opponents": opp, "set": dw.get("set", ""),
             "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", "")}
 
 
@@ -741,7 +747,7 @@ after you have started, and during the match.{clock} Nothing in it is scored or 
   renderer and image sizes as `game observe` (images saved as `/app/output/views/practice_*.png`), and each act's reply
   is the match's.
 - Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S: practice worlds never coincide with a match.
-- Opponents: {opp} (`none`: no opponent). An opponent is a black box: you see its behaviour, never its code.
+- Opponents: {opp}{' (`none`: no opponent)' if 'none' in dw['opponents'] else ''}. An opponent is a black box: you see its behaviour, never its code.
 - {step}.{sets}{note}"""
 
 
