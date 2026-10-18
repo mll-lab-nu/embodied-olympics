@@ -12,6 +12,7 @@ PD law, output stage and owner log); a sport that does not construct OpenArbiter
     arb.begin_step(d); for j in 1..substeps: arb.apply(d, j); mj_step   # every 10 ms control step, 1 ms physics
     arb.observe(d)                          # what the agent's program may read (a sport picks the fields it shows)
     arb.spec()                              # the interface's numbers for a sport's /spec (JSON-able)
+    arb.walker_usage()                      # whether the walker was used (steps, share, switches): the match record
 
 The command. q: joint position targets in the arbiter's order (legs left 6, right 6; waist / torso; left arm 7; right
 arm 7): one row of all n joints, or one row of the n - 12 upper-body joints (waist and arms; the legs keep their
@@ -319,6 +320,14 @@ class OpenArbiter(Arbiter):
     def saturation(self) -> dict:
         """Per joint, how many control steps had a target saturated, by kind (range, speed, qd, tau)."""
         return {k: {self.JOINTS[j]: int(c[j]) for j in np.flatnonzero(c)} for k, c in zip(SAT_KINDS, self.sat_counts)}
+
+    def walker_usage(self) -> dict:
+        """Whether the agent used the walking service (for the match record, not the score; 2026-10-18 P2): control
+        steps with the legs on the walker / the agent, the walker's share, the legs' owner switches."""
+        legs = [o[0] for o in self.owner_log]
+        w = sum(1 for c in legs if c == CODE["walk"])
+        return dict(steps=len(legs), walker_steps=w, agent_steps=len(legs) - w,
+                    walker_share=round(w / len(legs), 6) if legs else 0.0, used=w > 0, switches=self.switches())
 
     def spec(self) -> dict:
         """The interface's numbers for a sport's /spec: joints and groups, limits, the platform's PD, the walker."""

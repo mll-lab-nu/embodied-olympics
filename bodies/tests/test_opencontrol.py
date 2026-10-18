@@ -229,7 +229,7 @@ def test_agent_stands_and_squats():
         h = load_body(robot).decl["body"]["height_m"]
         assert zmin > 0.5 * h and tmax < 0.35 and drift < 0.3, (robot, zmin, tmax, drift)
         assert zmax - zmin > 0.02, (robot, zmin, zmax)        # it did squat
-        assert all(o[0] == CODE["plan"] for o in arb.owner_log)
+        assert all(o[0] == CODE["plan"] for o in arb.owner_log) and not arb.walker_usage()["used"]
 
 
 def test_agent_stepping_does_not_explode():
@@ -261,6 +261,9 @@ def test_switching_walker_agent_walker():
         h = load_body(robot).decl["body"]["height_m"]
         assert min(z for _, z in out) > 0.5 * h and out[0][0] > 0.5 and out[4][0] > 0.3, (robot, walker, out)
         assert arb.switches() == 2
+        u = arb.walker_usage()
+        assert u["used"] and u["switches"] == 2
+        assert u["walker_steps"] + u["agent_steps"] == u["steps"] == len(arb.owner_log)
 
 
 def _replay():
