@@ -168,7 +168,7 @@ def ident_headers():
 
 
 def call(ep, body=None, base=None):
-    extra = ident_headers() if ep == "act" else {}
+    extra = ident_headers() if ep == "act" and base is None else {}
     req = urllib.request.Request((base or BASE) + "/" + ep, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", **extra})
     try:

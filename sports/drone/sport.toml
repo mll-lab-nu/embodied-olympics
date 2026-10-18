@@ -157,8 +157,14 @@ slowdown = 10                         # RCB_SLOWDOWN default (the racing task; t
 reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
+prepare_timeout_s = 1800              # D2 (pilots 10-18, N9)
+failure_rule = "If your program stops sending commands, your last acro command runs to the end of its duration (at most 1 s); then the body rates are 0 and the throttle stays, so the drone keeps its tilt and throttle and drifts until it crashes, leaves the arena or reaches the 180 s limit; an on-board step() keeps running."
 replay_timeout_s = 1800               # the fresh-process replay of a long event (3 x up to 180 s of world time)
 video_timeout_s = 1800                # the spectator video of such an event
+
+[pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
+cpus = 6
+memory = "16g"
 
 [actions.cli]                         # the `game` shortcuts per action level (anything else: game act JSON)
 high = { fly = ["vx", "vy", "vz", "yaw_rate", "duration"] }
