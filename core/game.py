@@ -51,8 +51,8 @@ PROG_SKIP = ("views", "frames", "snapshots", "__pycache__", ".git", "node_module
 MAX_FILES, MAX_HASH_BYTES = 4000, 32 << 20
 WRAPPERS = ("sh", "bash", "dash", "zsh", "ash", "env", "timeout", "nohup", "setsid", "stdbuf", "nice", "time",
             "xargs", "flock", "taskset", "chrt", "ionice")
-AGENT_SHELLS = ("node", "codex", "claude", "tmux", "tmux: server", "script", "sshd", "tini", "dumb-init",
-                "docker-init")
+AGENT_SHELLS = tuple(os.environ.get("RO_AGENT_SHELLS", "node,tmux,tmux: server,script,sshd,tini,dumb-init,"
+                                     "docker-init").split(","))   # + the harness's own binary names, if the seat sets them
 
 
 def program_sha(root=None, cache=None):
