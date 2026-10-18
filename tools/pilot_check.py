@@ -1037,21 +1037,30 @@ class Run:
         shas = [d.get("program_sha") for d in dep]
         if len(set(shas)) < 2:
             return row("deploy", False, n, "deploys[] does not hold two program hashes for seat " + seat)
-        new = [d for d in dep if d.get("program_sha") != shas[0]][-1]
+        new = [d for d in dep if d.get("program_sha") != shas[0] and d.get("source", "client") == "client"] or \
+            [d for d in dep if d.get("program_sha") != shas[0]]
+        new = new[-1]
         eff = new.get("effect_k")
-        ok = eff is not None and self.k_swap is not None and eff > self.k_swap and not old_after
-        # the server's side: command rows after the new version's effect step carry the new process / hash
+        pid_ok = str((new.get("proc") or {}).get("pid")) == str(self.new_pid) if new.get("proc") else None
+        n["new_row"] = {k: new.get(k) for k in ("n", "program_sha", "first_k", "effect_k", "acts", "source")}
+        n["new_row_pid_is_v2"] = pid_ok
+        ok = eff is not None and self.k_swap is not None and eff > self.k_swap and not old_after and pid_ok is not False
+        # the server's side (episode.jsonl act_received rows carry `deploy` = the version's n): every act of seat A that
+        # arrived after the new version's first act comes from it
         ep = jsonl(self.out / "data" / "episode.jsonl")
-        tagged = [r for r in ep if r.get("seat") == seat and any(k in r for k in ("proc", "program_sha", "sha"))
-                  and isinstance(r.get("k"), int) and eff is not None and r["k"] >= eff]
-        if tagged:
-            stale = [r for r in tagged if (r.get("program_sha") or r.get("sha")) not in (None, new.get("program_sha"))
-                     or (new.get("proc") and r.get("proc") not in (None, new.get("proc")))]
-            n["episode_rows_after_effect"] = len(tagged)
-            n["episode_rows_after_effect_stale"] = len(stale)
+        rec = [r for r in ep if r.get("ev") == "act_received" and r.get("seat") == seat and "deploy" in r
+               and isinstance(r.get("k"), int) and r["k"] >= (new.get("first_k") or 0)]
+        if rec:
+            stale = [r for r in rec if r.get("deploy") != new.get("n")]
+            n["acts_after_new_first_k"] = len(rec)
+            n["acts_after_new_first_k_other_version"] = len(stale)
             ok = ok and not stale
         else:
-            n["episode_rows_after_effect"] = "no per-command process tag in episode.jsonl; checked on the client side"
+            n["acts_after_new_first_k"] = "no act_received rows with `deploy` in episode.jsonl; checked on the client side"
+        onboard = [d for d in dep if d.get("source") == "onboard"]
+        if onboard:
+            n["onboard_rows"] = [{k: d.get(k) for k in ("n", "program_sha", "first_k", "effect_k", "acts")}
+                                 for d in onboard]
         return row("deploy", ok, n, f"new hash {str(new.get('program_sha'))[:12]} effect_k {eff} > swap step "
                                     f"{self.k_swap}")
 
