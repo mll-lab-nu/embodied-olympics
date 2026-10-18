@@ -12,6 +12,13 @@
   game say "TEXT"            team formats: a message to your teammates (never shown to the other side)
   game team [SINCE]          team formats: your teammates' messages after seq SINCE (default 0); reading never
                              consumes them (observe / status show the recent ones and team_seq, the newest seq)
+Development world (tasks that have one: http://practice:8100/, GET / explains it; not scored):
+  game practice new [SEED [OPPONENT]] | new BODY_JSON     open a practice world -> its id (BODY: seed, opponent,
+                                                          scene, first)
+  game practice step ID ACTS_JSON [N]   acts ([act, ...] or {"SEAT": [...]}), then N control steps (real time)
+  game practice observe ID [QUERY_JSON] the state and the camera images, exactly as in the match (practice_*.png)
+  game practice set ID BODY_JSON        the sport's /set (e.g. a ball machine, a placement)
+  game practice close ID | worlds
 Sport shortcuts (generated from the sport's declaration):
 @@SHORTCUTS@@"""
 import base64
@@ -25,14 +32,16 @@ import urllib.request
 COMMANDS = json.loads('@@COMMANDS@@')       # shortcut -> [action type, field, field, ...]
 VIEWS = "/app/output/views"
 BASE = os.environ.get("SIM_URL", "http://sim:8000") + "/" + os.environ.get("SEAT", "A")
+PRACTICE = os.environ.get("PRACTICE_URL", "http://practice:8100")
 
 
-def call(ep, body=None):
-    req = urllib.request.Request(BASE + "/" + ep, data=None if body is None else json.dumps(body).encode(),
+def call(ep, body=None, base=None):
+    req = urllib.request.Request((base or BASE) + "/" + ep, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(req, timeout=600) as r:
-            return json.load(r)
+            raw = r.read()
+            return json.loads(raw) if raw[:1] in (b"{", b"[") else {"text": raw.decode()}
     except urllib.error.HTTPError as e:
         try:
             out = json.load(e)
@@ -50,10 +59,17 @@ def save(b64, name):
     return p
 
 
-def show(o):
+def show(o, prefix=""):
+    if set(o) == {"text"}:
+        print(o["text"])
+        return
     ob = o.get("observation")
     if isinstance(ob, dict) and ob.get("image_png_b64"):
-        ob["image_file"] = save(ob.pop("image_png_b64"), "reply" if ob.get("of") else "obs")
+        ob["image_file"] = save(ob.pop("image_png_b64"), prefix + ("reply" if ob.get("of") else "obs"))
+    for r in (o.get("results") or []) + (o.get("earlier") or []):      # practice /step: reply images per act
+        rb = r.get("observation") if isinstance(r, dict) else None
+        if isinstance(rb, dict) and rb.get("image_png_b64"):
+            rb["image_file"] = save(rb.pop("image_png_b64"), prefix + "reply")
     for k in [k for k in o if k.endswith("_image_b64")]:
         if o[k]:
             o[k[:-4] + "_file"] = save(o.pop(k), k[:-10])
@@ -75,7 +91,37 @@ def arg(name, x):
         return x
 
 
+def practice(a):
+    """game practice ...: the development world's service (core/practice.py)."""
+    p = lambda ep, body=None: call(ep, body, PRACTICE)  # noqa: E731
+    if a[:1] == ["new"] and len(a) == 2 and a[1].lstrip().startswith("{"):
+        return p("new", json.loads(a[1]))
+    if a[:1] == ["new"] and len(a) <= 3:
+        body = {"seed": int(a[1]) if len(a) > 1 else 0}
+        if len(a) == 3:
+            body["opponent"] = a[2]
+        return p("new", body)
+    if a[:1] == ["step"] and len(a) in (3, 4):
+        body = {"id": a[1], "acts": json.loads(a[2])}
+        if len(a) == 4:
+            body["n"] = int(a[3])
+        return p("step", body)
+    if a[:1] == ["observe"] and len(a) in (2, 3):
+        return p("observe", {"id": a[1], **({"query": json.loads(a[2])} if len(a) == 3 else {})})
+    if a[:1] == ["set"] and len(a) == 3:
+        return p("set", {**json.loads(a[2]), "id": a[1]})
+    if a[:1] == ["close"] and len(a) == 2:
+        return p("close", {"id": a[1]})
+    if a == ["worlds"]:
+        return p("worlds")
+    if a == [] or a == ["help"]:
+        return p("")
+    sys.exit(__doc__)
+
+
 def main(a):
+    if a[:1] == ["practice"]:
+        return show(practice(a[1:]), "practice_")
     turn = call("spec").get("protocol", "").startswith("eai-standard-turn") if a[:1] == ["wait"] else None
     if a == ["spec"]:
         show(call("spec"))
