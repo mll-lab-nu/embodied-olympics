@@ -119,6 +119,12 @@ HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", 
 # worked. Switches are recorded (rec["azure_failovers"] with the reason, USAGE["azure_failovers"]); they are not model
 # failures and do not count as rate_limit_retries. Empty AZURE_DEPLOYMENTS, and every non-Azure upstream: no failover.
 AZURE_POOL = [d.strip() for d in os.environ.get(AZURE_POOL_VAR, "").split(",") if d.strip()]
+# When EVERY deployment of the pool fails this way in one round (e.g. all their per-minute token limits used up), the
+# proxy waits AZURE_POOL_WAITS_S[k] seconds (comma list; empty = off, the default) and tries the pool again, still before
+# any byte reached the agent; only the last round's answer goes to the agent. The waits are recorded
+# (rec["azure_pool_waits"], USAGE["azure_pool_waits"]); like failovers they are not model-API errors: the agent sees one
+# slower call, as from a slow model. Set per task (the v4 rerun on soccer-2v2-11: Azure TPM limits in long matches).
+AZURE_POOL_WAITS_S = tuple(float(x) for x in os.environ.get("AZURE_POOL_WAITS_S", "").split(",") if x.strip())
 AZURE_CURRENT = [0]
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
     """Follow no redirect: a 30x goes back to the client as it is, so the credentials this proxy adds (Authorization,
@@ -686,44 +692,58 @@ class Handler(BaseHTTPRequestHandler):
                 return None                                # not a pooled model: the ordinary path
             rec["model_alias"] = data.get("model")         # pinned route: served by the pool's deployment
         n = len(AZURE_POOL)
-        start = AZURE_CURRENT[0]
         resp = None
-        for i in range(n):
-            idx = (start + i) % n
-            data["model"] = AZURE_POOL[idx]
-            payload = json.dumps(data).encode()
-            h = dict(headers); h["Content-Length"] = str(len(payload))
-            req = urllib.request.Request(url, data=payload, method="POST", headers=h)
-            last = i == n - 1
-            try:
-                resp = OPENER.open(req, timeout=UPSTREAM_TIMEOUT_S)
-            except urllib.error.HTTPError as err:
-                resp = err
-                if err.code in AZURE_FAILOVER_STATUS and not last:
-                    err.close()
-                    self._azure_switch(rec, idx, f"HTTP {err.code}")
-                    continue
-                break
-            except Exception as exc:  # noqa: BLE001
-                fault = upstream_fault(exc)
-                if fault is None or last:
-                    raise
-                self._azure_switch(rec, idx, fault)
-                continue
-            if data.get("stream") and not last:
+        for rnd in range(len(AZURE_POOL_WAITS_S) + 1):
+            again = rnd < len(AZURE_POOL_WAITS_S)          # another round follows if this whole round fails
+            start = AZURE_CURRENT[0]
+            ok = False
+            for i in range(n):
+                idx = (start + i) % n
+                data["model"] = AZURE_POOL[idx]
+                payload = json.dumps(data).encode()
+                h = dict(headers); h["Content-Length"] = str(len(payload))
+                req = urllib.request.Request(url, data=payload, method="POST", headers=h)
+                last = i == n - 1 and not again            # the answer that goes to the agent, whatever it is
                 try:
-                    head, failed = azure_peek(resp)        # nothing has been relayed to the agent yet
+                    resp = OPENER.open(req, timeout=UPSTREAM_TIMEOUT_S)
+                except urllib.error.HTTPError as err:
+                    resp = err
+                    if err.code in AZURE_FAILOVER_STATUS and not last:
+                        err.close()
+                        self._azure_switch(rec, idx, f"HTTP {err.code}")
+                        continue
+                    ok = True
+                    break
                 except Exception as exc:  # noqa: BLE001
-                    failed = upstream_fault(exc)
-                    if failed is None:
-                        resp.close()
+                    fault = upstream_fault(exc)
+                    if fault is None or last:
                         raise
-                if failed:
-                    resp.close()
-                    self._azure_switch(rec, idx, failed)
+                    self._azure_switch(rec, idx, fault)
                     continue
-                resp = PrefixedResponse(resp, head)
-            break
+                if data.get("stream") and not last:
+                    try:
+                        head, failed = azure_peek(resp)    # nothing has been relayed to the agent yet
+                    except Exception as exc:  # noqa: BLE001
+                        failed = upstream_fault(exc)
+                        if failed is None:
+                            resp.close()
+                            raise
+                    if failed:
+                        resp.close()
+                        self._azure_switch(rec, idx, failed)
+                        continue
+                    resp = PrefixedResponse(resp, head)
+                ok = True
+                break
+            if ok or not again:
+                break
+            wait = AZURE_POOL_WAITS_S[rnd]                 # every deployment failed: wait, then the pool again
+            rec.setdefault("azure_pool_waits", []).append({"round": rnd + 1, "wait_s": wait, "at": time.time()})
+            with LOCK:
+                USAGE["azure_pool_waits"] = USAGE.get("azure_pool_waits", 0) + 1
+                publish()
+            AZURE_CURRENT[0] = start
+            time.sleep(wait)
         AZURE_CURRENT[0] = AZURE_POOL.index(data["model"])
         rec["azure_deployment"] = data["model"]
         return resp
