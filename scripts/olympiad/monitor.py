@@ -8,8 +8,10 @@ lists the matches running on every host (their run_single.sh / run_duel.sh / run
 page (Chinese) is rebuilt on each request: progress per sport and round against the plan, the matches running now, and
 the latest results. The plan (planned()): rounds 1-3 of run_round.py, i.e. of the sports' declarations (plan.py:
 sports/<sport>/sport.toml and tasks/), for every published sport with run_round's default players; a sport with a
-head-to-head format plays its duels, a sport of solo formats only (a score, no interaction) its singles (Season 1,
-plan A). A sport whose plan cannot be made shows the error on the page. Nothing here changes an experiment.
+head-to-head format plays its duels (or, with no duel format, its team matches: basketball 3x3), a sport of solo
+formats only (a score, no interaction) its singles (Season 1, plan A); duels and team matches are every pair of
+players in both seat orders, so each player's side starts first once. A sport whose plan cannot be made shows the
+error on the page. Nothing here changes an experiment.
 """
 import argparse
 import calendar
@@ -29,10 +31,22 @@ import run_round  # noqa: E402
 
 plan = run_round.plan
 # Season 1 (decided 2026-10-04, plan A): every sport with all the players; the head-to-head sports play a round robin of
-# duels (both seat orders), the scoring sports (no interaction between players) play singles only.
+# duels (both seat orders; a sport without a duel format: its team matches), the scoring sports (no interaction
+# between players) play singles only.
 SPORTS = plan.sports()                                   # sports/*/sport.toml, published (tasks/)
 PLAN = {s: list(run_round.PLAYERS) for s in SPORTS}
-SCORING = {s for s in SPORTS if all(t["kind"] == "single" for t in plan.tasks(s))}   # singles only; the others: duels
+
+
+def head_kind(sport):
+    """The kind of match monitored for a sport: single for a scoring sport (no interaction between players), else its
+    head-to-head kind: duel, or team for a sport whose only head-to-head format is a team one (basketball 3x3)."""
+    kinds = {t["kind"] for t in plan.tasks(sport) if not plan.preview(t)}
+    if kinds <= {"single"}:
+        return "single"
+    return "duel" if "duel" in kinds or "team" not in kinds else "team"
+
+
+SCORING = {s for s in SPORTS if head_kind(s) == "single"}           # singles only; the others: duels or team matches
 # Chinese labels for the page (display only; a sport without one shows its sport.toml title)
 LABELS = {"tabletennis": "乒乓球", "tennis": "网球", "badminton": "羽毛球", "baseball": "棒球", "darts": "飞镖",
           "archery": "射箭", "basketball": "篮球投篮", "bowling": "保龄球", "golf": "高尔夫推杆", "billiards": "台球（八球）",
@@ -55,8 +69,8 @@ def bj(ts, fmt):
 def planned(sport, r):
     """The matches of a sport and round in the plan (run_round.matches at each task's default slowdown); raises when
     the plan cannot be made (the page shows the error instead of an empty plan)."""
-    kind = "single" if sport in SCORING else "duel"
-    return [m for m in run_round.matches(r, sport, None, PLAN[sport]) if m["kind"] == kind]
+    kind = head_kind(sport)
+    return [m for m in run_round.matches(r, sport, None, PLAN.get(sport, run_round.PLAYERS)) if m["kind"] == kind]
 
 
 key = run_round.key
@@ -121,10 +135,10 @@ def parse_run(line):
 
 def score(rec):
     w = rec.get("reward") or {}
-    if rec["kind"] == "duel":
+    if rec["kind"] in ("duel", "team"):
         a, b = w.get("A_points"), w.get("B_points")
         if a is None:
-            for k in ("A_legs", "A_total", "A_score", "A_bases", "A_balls_left", "A_strokes", "A_made"):
+            for k in ("A_legs", "A_goals", "A_total", "A_score", "A_bases", "A_balls_left", "A_strokes", "A_made"):
                 if k in w:
                     a, b = w[k], w.get("B" + k[1:])
                     break
@@ -226,13 +240,13 @@ def page():
         t = re.search(r"(\d{8}T\d{6})Z", x.get("job", ""))
         ts = bj(calendar.timegm(time.strptime(t.group(1), "%Y%m%dT%H%M%S")), "%m-%d %H:%M") if t else "—"
         ok = w.get("valid_trial") == 1
-        why = "" if ok else ("模型额度用完" if w.get("proxy_error") else ("技术故障" if w else "没有结果"))
+        why = "" if ok else ("模型 API 故障" if w.get("proxy_error") else ("技术故障" if w else "没有结果"))
         h.append(f"<tr><td>{ts}</td><td>{NAMES.get(x['sport'], x['sport'])}</td><td>{x['round']}</td><td>{html.escape(who(x))}</td>"
                  f"<td>{x.get('seed')}</td><td>{html.escape(score(x)) if ok else '—'}</td>"
                  f"<td class={'tok' if ok else 'tbad'}>{'有效' if ok else '无效 · ' + why}</td>"
                  f"<td>{x.get('minutes')} 分钟</td><td class=mut>{x['host']}</td></tr>")
     h.append("</table></div><p class=mut>规则与任务说明见 <a href='http://host-1.example.org:8042/agent-sports-site/'>奥赛网站</a>。"
-             "单人赛结果为 选手:对手；对打为 A:B。</p></main></body></html>")
+             "单人赛结果为 选手:对手；对打和团体赛为 A:B。</p></main></body></html>")
     return "".join(h)
 
 

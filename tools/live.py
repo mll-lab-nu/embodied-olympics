@@ -28,6 +28,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
@@ -107,7 +108,7 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     (out / "inner.sh").write_text(INNER)
     name = f"ro-live-{task.name}-{os.getpid()}"
     cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", os.environ.get("RO_LIVE_CPUS", "4"),
-           *os.environ.get("RO_DOCKER_LIMITS", "").split(),       # e.g. "--pids-limit 512 --memory 16g" (shared host)
+           *docker_limits.args(sport),
            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]

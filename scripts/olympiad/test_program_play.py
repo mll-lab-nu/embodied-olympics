@@ -11,8 +11,9 @@
 2. failover: the task's think_proxy.py runs against a fake Azure upstream whose first deployment fails inside the
    stream (rate_limit_exceeded), the second answers 429 and the third succeeds. Expected: both requests end on the
    third, 2 recorded switches, 0 failed calls, 0 rate-limit retries; the second request goes straight to the third.
-3. API errors (api_errors.py, the model-API validity rule): a recovered stream error is transient (valid), 6
-   transient errors fail the trial (> MAX_TRANSIENT_API_ERRORS), trailing 429s are unrecovered (invalid); the
+3. API errors (api_errors.py, the model-API validity rule): a recovered stream error is transient (valid), so are 6
+   and 50 (only recorded since 2026-10-17); above the sanity cap (> MAX_TRANSIENT_API_ERRORS, or too much of the session
+   lost) the trial fails, trailing 429s are unrecovered (invalid); the
    incremental reader waits for a whole line; the failover log of check 2 has no errors.
 4. shared files: the task's think_clock.py, api_errors.py and think_proxy.py are byte-identical to the sources
    (core/metering/think_clock.py, core/metering/api_errors.py, players/metering/think_proxy.py).
@@ -95,20 +96,31 @@ def check_api_errors(meter, calls_file=None):
     t = [0.0]
 
     def call(status=200, completed=True, stream_error=False, model_call=True, **kw):
+        """A 5 s call; the next one starts 5 s after a completed call, 1 s after a failed one (the harness's retry)."""
         t[0] += 10
-        return dict(t0=t[0] - 5, t1=t[0], status=status, completed=completed, stream_error=stream_error,
-                    model_call=model_call, **kw)
+        rec = dict(t0=t[0] - 5, t1=t[0], status=status, completed=completed, stream_error=stream_error,
+                   model_call=model_call, **kw)
+        if not completed:
+            t[0] -= 4
+        return rec
     ok_ = call
     recovered = [ok_(), ok_(), call(200, False, True), ok_(), ok_()]
     six = [ok_()] + [x for _ in range(6) for x in (call(502, False, True), ok_())]
-    five = [ok_()] + [x for _ in range(5) for x in (call(502, False, True), ok_())]
+    cap = ae.MAX_TRANSIENT_API_ERRORS
+    at_cap = [ok_() for _ in range(200)] + [x for _ in range(cap) for x in (call(502, False, True), ok_())]
+    over_cap = [ok_() for _ in range(200)] + [x for _ in range(cap + 1) for x in (call(502, False, True), ok_())]
+    # each failed call (5 s) is retried 30 s after it started: 4 x 35 s lost in a 170 s session
+    slow = [dict(ok_(), t0=0, t1=5)] + [x for i in range(4) for x in (
+        dict(call(502, False, True), t0=10 + 40 * i, t1=15 + 40 * i), dict(ok_(), t0=45 + 40 * i, t1=50 + 40 * i))]
     trailing = [ok_(), ok_(), call(429, False, True), call(429, False, True), call(429, False, True)]
     retried = [ok_(retries=[{"status": 429, "at": t[0] - 7, "wait_s": 1}])]
     not_model = [ok_(), call(404, False, True, model_call=False)]
     cases = {
         "recovered stream error -> transient, valid": (recovered, None, (1, 0, False)),
-        "5 transient -> valid": (five, None, (5, 0, False)),
-        "6 transient -> invalid": (six, None, (6, 0, True)),
+        "6 transient -> valid (recorded only)": (six, None, (6, 0, False)),
+        f"{cap} transient -> valid": (at_cap, None, (cap, 0, False)),
+        f"{cap + 1} transient -> invalid (sanity cap)": (over_cap, None, (cap + 1, 0, True)),
+        "4 recovered errors, most of the session lost -> invalid (wait cap)": (slow, None, (4, 0, True)),
         "trailing 429s -> unrecovered, invalid": (trailing, None, (0, 3, True)),
         "429 retried inside the proxy, call completed -> transient": (retried, None, (1, 0, False)),
         "non-model request failing -> no error": (not_model, None, (0, 0, False)),
@@ -124,10 +136,11 @@ def check_api_errors(meter, calls_file=None):
     usage_file = os.path.join(tmp, "think_usage_A.json")
     path = ae.calls_file_for(usage_file)
     with open(path, "w") as f:
-        f.write("".join(json.dumps(r) + "\n" for r in trailing[:3]) + json.dumps(ok_())[:20])
+        retry = json.dumps(dict(ok_(), t0=trailing[2]["t1"] + 1, t1=trailing[2]["t1"] + 6))   # its retry
+        f.write("".join(json.dumps(r) + "\n" for r in trailing[:3]) + retry[:20])
     first = ae.seat_api_errors(usage_file)
     with open(path, "a") as f:
-        f.write(json.dumps(ok_())[20:] + "\n")
+        f.write(retry[20:] + "\n")
     second = ae.seat_api_errors(usage_file)
     inc = (path.endswith("think_calls_A.jsonl") and (first["unrecovered_api_errors"], first["api_failure"]) == (1, True)
            and (second["transient_api_errors"], second["api_failure"]) == (1, False))

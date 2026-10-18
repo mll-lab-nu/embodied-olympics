@@ -153,9 +153,7 @@ def main(argv=None):
         log = ep.write
         views.log = safe(ep.write)
     dlog = safe(log)
-    variants = {"A": a.variant}
-    if len(seats) > 1:
-        variants["B"] = a.opp_variant or a.variant
+    variants = {s: (a.variant if s == "A" else a.opp_variant or a.variant) for s in seats}   # every seat (4-car race)
     players = {s: H.make_player(v, local.seat_spec(sport, cfg, s, plugin=plugin), s, a.seed, delay, opts)
                for s, v in variants.items()}
     plan = {s: sport.worker_init("plan", s, cfg) for s in seats} if getattr(layer, "worker", None) else {}
