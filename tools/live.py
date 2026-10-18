@@ -9,7 +9,8 @@ the task's own grader (tests/) -> reward.json. No Harbor, no model, no network: 
 A low task with the skill in the loop (sport.toml [modes.low.inloop]): each seat's skill host runs as its own process
 in the same container (skilleval's skillhost.py from environment/skill/, the same Unix-socket protocol as the task's
 skill containers; the toolkit at the seat's paths; the evaluation image, [modes.low] eval_pip), on --skill SEAT=DIR or,
-for an oracle seat, the task's solution/skill (our reference skill); every call lands in OUT_DIR/data/inloop_<seat>.jsonl.
+for an oracle seat, the task's solution/skill (our reference skill; under open control, [modes.low] official = "open",
+only with [modes.low] oracle_skill = true, as solve.sh); every call lands in OUT_DIR/data/inloop_<seat>.jsonl.
 The isolation of the real task (no network, read-only, nobody, no simulator files) is the compose file's, not this.
 
 --harbor runs the same match through Harbor instead (`harbor run` with the built-in agents oracle / nop per seat;
@@ -120,8 +121,9 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
         for top in sorted((ctx / "files").iterdir()) if (ctx / "files").is_dir() else []:
             for sub in sorted(top.iterdir()):        # the toolkit at the seat's paths (e.g. /opt/robot)
                 cmd += ["-v", f"{sub}:/{top.name}/{sub.name}:ro"]
-        for s, p in zip(seats, players):
-            src = (skills or {}).get(s) or (task / "solution" / "skill" if p == "oracle" else None)
+        onboard = not generate.open_control(d, t) or d["modes"]["low"].get("oracle_skill")   # open control: the
+        for s, p in zip(seats, players):              # oracle's on-board controller only with [modes.low] oracle_skill
+            src = (skills or {}).get(s) or (task / "solution" / "skill" if p == "oracle" and onboard else None)
             if src is None:                          # a nop seat without a skill: an empty directory (no hit.py)
                 src = out / f"no_skill_{s}"
                 src.mkdir(parents=True, exist_ok=True)

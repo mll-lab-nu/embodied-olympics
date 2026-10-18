@@ -438,7 +438,8 @@ and controlling are all yours.
   (a separate container: no network, no simulator files, a private copy of `{sdir}/`, the toolkit at the same paths as
   in your container). If it defines `{step}`, that is called every {int(il.get('step_every', 2))} control steps
   with `state` = {state} (`state["step"]` = the control step) and `spec` (`game spec`'s robot, limits, toolkit and
-  `timing`); a command it returns is applied when it returns. This is the shortest path to the robot (no network
+  `timing`); a command it returns is applied when it returns and replaces the command in force (also one your
+  program sent), so return None while it should not act. This is the shortest path to the robot (no network
   round trip); using it is up to you. Its computation counts: the world runs on while it computes (1 wall second =
   1/S game seconds, S = `timing.slowdown`).
 - If it defines {', '.join(f'`{x}`' for x in sk)} (`{dl['signature']}`), you may send that as an action
