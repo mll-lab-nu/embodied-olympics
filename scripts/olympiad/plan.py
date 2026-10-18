@@ -215,8 +215,12 @@ def hidden_entry(sport: str, cell: str, i: int) -> tuple[int, str]:
 
 
 def preview(t: dict) -> bool:
-    """A format of a frozen sport (registered hidden seed set) without a cell at any of its levels: playable, never
-    official (its verifier never marks a match official), never scheduled (e.g. soccer team, 2026-10-13)."""
+    """A preview format: playable, never official (its verifier never marks a match official), never scheduled.
+    Either declared so ([formats.<f>] preview = true, core 0.2.21: a sport whose every format is a preview, fencing
+    D12, has no official seeds at all) or a format of a frozen sport (registered hidden seed set) without a cell at
+    any of its levels (e.g. soccer team, 2026-10-13)."""
+    if ((decl(t["sport"]).get("formats") or {}).get(t["format"]) or {}).get("preview"):
+        return True
     if not hidden(t["sport"]):
         return False
     return all(hidden_cell(t, lv) is None for lv in (t.get("levels") or [None]))

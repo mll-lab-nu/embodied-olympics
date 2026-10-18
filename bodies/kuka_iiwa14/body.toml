@@ -2,12 +2,14 @@
 # publishes the axis ranges, maximum velocities and maximum torques; it publishes no joint acceleration, jerk or
 # torque-rate limits (the Sunrise controller plans its own). The accelerations are the Air Hockey Challenge's, the
 # only values tied to the real iiwa 14 (S2); the jerks an estimate (audit 2026-10-08 section 5, approved); the
-# torque rate stays unset (None in bodies/limits.py: not enforced). Data only.
+# torque rates an estimate too (iiwa14-limits-3, 2026-10-11): the Franka's published torque rate scaled by the maximum
+# torque (each joint reaches its maximum torque as fast as the Franka's joint of the same class), enforced by
+# bodies/limits.TorqueRateLimiter. Data only.
 
 [body]
 name = "kuka_iiwa14"
 title = "KUKA LBR iiwa 14 R820"
-revision = "iiwa14-limits-2"            # iiwa14-limits-2: accelerations (S2) and jerks (estimate) added
+revision = "iiwa14-limits-3"            # iiwa14-limits-2: accelerations (S2) and jerks (estimate) added; -3: torque rates (estimate)
 kind = "arm"
 
 [limits.arm]                           # axes A1..A7 (S1, "Axis data", LBR iiwa 14 kg column); degrees converted to rad
@@ -17,12 +19,13 @@ speed_rad_s = [1.48353, 1.48353, 1.74533, 1.30900, 2.26893, 2.35619, 2.35619]   
 accel_rad_s2 = [14.8353, 14.8353, 17.4533, 13.0900, 22.6893, 23.5619, 23.5619]     # 10 x the speed limit (S2)
 jerk_rad_s3 = [741.77, 741.77, 872.67, 654.50, 1134.47, 1178.10, 1178.10]             # 50 x the acceleration (estimate)
 torque_nm = [320.0, 320.0, 176.0, 176.0, 110.0, 40.0, 40.0]
+torque_rate_nm_s = [3678.2, 3678.2, 2023.0, 2023.0, 1264.4, 3333.3, 3333.3]   # estimate: torque_nm x 1000/87 (A1-A5), x 1000/12 (A6-A7)
 [limits.arm.source]
 speed_rad_s = "S1"
 accel_rad_s2 = "S2 (Air Hockey Challenge env_base.py joint_acc_limit = 10 x the velocity limit: a competition constant of the real iiwa 14 setup; KUKA publishes none)"
 jerk_rad_s3 = "ESTIMATE: 50 x the acceleration (full acceleration within 20 ms; no source anywhere; audit D3, approved)"
 torque_nm = "S1"
-torque_rate_nm_s = "NOT PUBLISHED: neither KUKA nor the Air Hockey Challenge gives one (recorded, not limited)"
+torque_rate_nm_s = "ESTIMATE: neither KUKA nor the Air Hockey Challenge publishes one; the Franka's published torque rate (1000 N m/s on every joint, bodies/franka_panda S1/S2 kMaxTorqueRate) scaled by the maximum torque of the joint of the same class: A1-A5 (the Franka's 87 N m class by motor and gear size; A5's 110 N m drive is a large joint although its index matches the Franka's small joints) torque x 1000/87 /s, A6-A7 (its 12 N m class) torque x 1000/12 /s, i.e. each joint reaches its maximum torque in 87 ms / 12 ms as the Franka's do. Measured 2026-10-11 (air hockey reference games, every physics step): the servo asks p99 4080 / 2960 / 2730 / 1500 / 550 / 490 / 50 N m/s; the limit clips about 1.5 % of the steps (A1, A3, A4 transients)"
 
 [sources]
 S1 = "KUKA Roboter GmbH, brochure 'Sensitive robotics - LBR iiwa' (EN, (c) 2017 KUKA Roboter GmbH), technical data table 'Axis data / Range of motion, Maximum torque, Maximum velocity' for the LBR iiwa 7 R800 and LBR iiwa 14 R820"

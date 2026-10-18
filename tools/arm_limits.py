@@ -32,6 +32,7 @@ import tempfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
 
 # sports measured before they declare [arm] (phase 1 of the arm-limits work): body + the arm-joint pattern (basketball
@@ -158,6 +159,7 @@ def run_case(sport, sim, src: Path, work: Path, pattern: str) -> dict:
             f"armlim-{sport}-{src.name}-{os.getpid()}",
             "--network",
             "none",
+            *docker_limits.args(sport),
             "-v",
             f"{sim}:/srv:ro",
             "-v",
@@ -257,6 +259,7 @@ def analyse(sport, work: Path, cases: list[dict], body: str, decimate: int = 1) 
             f"armlim-an-{sport}-{os.getpid()}",
             "--network",
             "none",
+            *docker_limits.args(sport),
             "-v",
             f"{work}:/work",
             "-v",

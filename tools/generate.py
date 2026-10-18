@@ -72,7 +72,8 @@ PINS = REPO / "scripts" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
             "f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f")
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
-PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL")      # THINK_MODEL_<seat>: the seat's model lock (think_proxy)
+PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL",       # THINK_MODEL_<seat>: the seat's model lock (think_proxy)
+            "THINK_CHATGPT_MODEL")                    # the ChatGPT-backend model a subscription seat is pinned to
 
 
 def credentials() -> list[str]:
@@ -81,6 +82,15 @@ def credentials() -> list[str]:
     import tomllib
     plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
     return sorted({v for p in plist for v in p.get("account_env", [])})
+
+
+def seat_only_credentials() -> set[str]:
+    """The credential NAMES of players with account_scope = "seat" (e.g. a ChatGPT subscription): the sim container
+    passes them per seat only (RO_SEAT_ENV_<VAR>_<seat> from <VAR>_<seat>), never unsuffixed, so in a multi-seat task
+    no other seat's metering proxy has them."""
+    import tomllib
+    plist = tomllib.loads((REPO / "players" / "players.toml").read_text()).get("player", [])
+    return {v for p in plist if p.get("account_scope") == "seat" for v in p.get("account_env", [])}
 
 
 def agent_timeout(t) -> int:
@@ -165,6 +175,12 @@ def solo_seat(d, fmt) -> bool:
     return len(d["formats"][fmt]["seats"]) == 1
 
 
+def one_side(d, fmt) -> bool:
+    """Every seat on one side (alone, against a scripted opponent, or several seats of one team against it)."""
+    f = d["formats"][fmt]
+    return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
+
+
 def rules_text(d, fmt) -> str:
     sp, f = d.get("spec", {}), d["formats"][fmt]
     lines = [f"- {d['sport']['summary']}."]
@@ -194,6 +210,46 @@ def reaction_delay_text(d) -> str:
             f"its own time counts instead. The act's reply says when it took effect (`took_effect.step`).")
 
 
+def minutes(s, key: str = "") -> str:
+    """A time limit in seconds as the prompt states it, with its `game spec` key if any: "30 minutes (1800 s, KEY)"."""
+    s, m = float(s), float(s) / 60
+    if s >= 60 and m == int(m):
+        return f"{m:g} minute{'s' if m != 1 else ''} ({s:g} s{', ' + key if key else ''})"
+    return f"{s:g} s" + (f" ({key})" if key else "")
+
+
+def deadlines(d, fmt) -> str:
+    """The match's deadlines, each a loss when missed, with the values the sim service runs with (sport.toml [timing]
+    start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
+    of a realtime sport (ready_timeout) or the chess clock of a turn sport (clock), and the session's end."""
+    tm, proto, solo = d.get("timing", {}), d["sport"]["protocol"], one_side(d, fmt)
+    opens = ("when the match service starts" if solo else
+             "when the first seat sends `game start` (the match begins when every seat has started)")
+    lines = [f"- **Start window: send `game start` within "
+             f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, you lose the match "
+             "(`no_show`).** Start in time even if your program is not finished: you can keep improving it once the "
+             "match runs."]
+    if proto == "turn":
+        lines.append(f"- **Chess clock: "
+                     f"{minutes(tm.get('clock_s', 3600), '`clock.total_s` in `game spec`')} for the whole match, running on your turn only: your thinking, your programs and the review after each "
+                     "of your actions (`game ready`) all count. If your clock runs out, you lose the match "
+                     "(`clock`).** There is no separate review time limit, but the game waits for your review while "
+                     "your clock runs: send `game ready` promptly after each action.")
+    else:
+        lines.append(f"- **Review time limit: in every review (the world frozen after a unit) send "
+                     f"`game ready \"WHY\" \"PLAN\"` within {minutes(tm.get('ready_timeout_s', 300))} of the freeze. "
+                     "If you have not, you lose the match (`ready_timeout`).** You may change your program during a "
+                     "review, but only what fits in the time limit, with `game ready` sent before it ends: the review "
+                     "is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you "
+                     "never miss one while you work on something else.")
+    lines.append("- **Session end: the match is graded when your session ends: stay until it is over. If your session "
+                 "ends before the match is over, you lose the match" +
+                 ("** (a valid result, success 0), also if you never sent `game start`." if solo else
+                  ".** If you never send `game start`, your side loses the match (unless no side started), also when the "
+                  "sessions end before the start window closes."))
+    return "**Deadlines: each one you miss loses the match.**\n\n" + "\n".join(lines)
+
+
 def instruction(d, t, tid) -> str:
     fmt, proto = t["format"], d["sport"]["protocol"]
     clock = d.get("timing", {}).get("clock_s", 3600)
@@ -201,8 +257,13 @@ def instruction(d, t, tid) -> str:
     shortcuts = "\n".join(f"| `game {k} {' '.join(x.upper() for x in v)}` | `POST /act {{\"type\":\"{k}\", ...}}` | "
                           f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
     f = d["formats"][fmt]
-    vs = ("against an opponent model in the same world (seat `A` or `B`)" if not solo_seat(d, fmt) else
-          "against a scripted opponent (you are seat `A`)" if f.get("opponent", False) else "alone")
+    seats = ", ".join(f"`{x}`" for x in f["seats"])
+    opp = f.get("opponent_name", "a scripted opponent")   # optional [formats.X] opponent_name (default unchanged)
+    vs = (f"against {opp} (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
+          "alone" if solo_seat(d, fmt) else
+          f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
+          if one_side(d, fmt) and f.get("opponent", False) else
+          "against an opponent model in the same world (seat `A` or `B`)")
     timing = (f"Nothing moves while you think: the world waits for the player whose turn it is. Each player has a "
               f"chess clock of {clock // 60} minutes of real time, running only on its own turn (thinking, tool "
               f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
@@ -213,23 +274,30 @@ def instruction(d, t, tid) -> str:
               'before the game goes on.' if proto == "turn" else
               'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
               '`game ready "WHY" "PLAN"` (a short review) before the next unit starts.')
-    session_end = ("The match is graded when your session ends: stay until it is over. **If your session ends before "
-                   "the match is over, you lose the match** (a valid result, success 0), also if you never sent "
-                   "`game start`."
-                   if solo_seat(d, fmt) else "The match is graded when your session ends: stay until it is over. **If "
-                   "you never send `game start`, your side loses the match** (unless no side started), also when the "
-                   "sessions end before the start window closes.")
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
     play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t)
     head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
-    act_rows = "| `game act JSON` | `POST /act JSON` | one action |\n" + shortcuts
+    act_rows = "| `game act JSON` | `POST /act JSON` | one action |" + ("\n" + shortcuts if shortcuts else "")
     ri = d.get("observation", {}).get("reply_images")
     reply_images = (f"The reply to an action also carries images of its result, in the format of `game observe` "
                     f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
                     f"{ri}.\n\n" if ri else "")
+    tc = d.get("team_channel")
+    side_of = f.get("sides") or {}
+    team_fmt = bool(tc) and any(list(side_of.values()).count(x) > 1 for x in set(side_of.values()))
+    team_rows = ("\n| `game say \"TEXT\"` | `POST /say {\"text\":\"...\"}` | a message to your teammates (at most "
+                 f"{tc.get('max_bytes', 120)} bytes, one every {tc.get('min_interval_s', 1.0):g} game seconds, "
+                 f"{tc.get('max_messages', 200)} per match; the other side never sees it) |\n"
+                 "| `game team [SINCE]` | `POST /team {\"since\": SINCE}` | your teammates' messages after seq SINCE "
+                 "(default 0) |" if team_fmt else "")
+    team_note = ("Team messages: `observe` and `status` also show `team_messages` (from, seq, k, text) and `team_seq` (the "
+                 "newest seq). Reading never consumes them: every client of your seat (you, your program, a monitor) "
+                 "sees the same messages; send `team_since` (the largest seq you have: in the `observe` / `wait` body, "
+                 "or `GET /status?team_since=N`) to get only newer ones, else you get those of the last "
+                 f"{float(tc.get('recent_s', 2.0)):g} game seconds.\n\n" if team_fmt else "")
     wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
                 if proto == "realtime" else
                 '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
@@ -242,7 +310,8 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 {timing}
 
 {review}
-{session_end}
+
+{deadlines(d, fmt)}
 
 {play_section}
 
@@ -257,9 +326,9 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 {wait_row}
 | `game observe` | `POST /observe {{}}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
 {act_rows}
-| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |
+| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |{team_rows}
 
-{reply_images}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
+{reply_images}{team_note}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
 action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
 
 ## Rules
@@ -283,7 +352,7 @@ def modes_section(d, t) -> str:
     if level != "low" or not isinstance(lo, dict):
         return ""
     dl, cs = lo["deliverable"], lo["cases"]
-    fn = Path(dl["path"]).stem
+    fn = "`, `".join(dl.get("functions") or [Path(dl["path"]).stem])
     tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
     opt = "; optional: " + "; ".join(f"`{x}`" for x in dl["optional"]) if dl.get("optional") else ""
     il = inloop(d, t)
@@ -314,11 +383,16 @@ def inloop_section(d, lo, il, fn, tl, opt) -> str:
     names = ", ".join(f"`{s}`" for s in sk)
     sdir = str(Path(dl["path"]).parent)
     free = il.get("free") or []
+    mod = Path(dl["path"]).name                    # the deliverable (one file, possibly several skill functions)
+    step = next((x.split(")")[0] + ")" for x in dl.get("optional") or [] if str(x).startswith("step(")),
+                "step(*, state, spec)")
+    state = il.get("state") or "your observation\n  without images"
+    given = (" (the high level's\naction);" if isinstance((d.get("modes") or {}).get("high"), dict) else
+             " (no action level\ngives it):")
     return f"""
 
 ## Your engineering task (low level): your skill plays the match
-At this level you are the robotics engineer: the platform does not give you the skill {names} (the high level's
-action); you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
+At this level you are the robotics engineer: the platform does not give you the skill {names}{given} you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
 your program decides when and where, your skill turns each decision into the robot's commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
@@ -329,15 +403,14 @@ your program decides when and where, your skill turns each decision into the rob
 
 ### The skill in the loop
 - To play {names}, send it as an action: `game act '{{"type": "{sk[0]}", ...}}'` with the fields of `skill_contract`. The
-  simulator calls your `{fn}.py` in a sandbox of its own (a separate container: no network, no simulator files, a
-  private copy of `{sdir}/`, the toolkit at the same paths as in your container) with `state` = your observation
-  without images (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
+  simulator calls your `{mod}` in a sandbox of its own (a separate container: no network, no simulator files, a
+  private copy of `{sdir}/`, the toolkit at the same paths as in your container) with `state` = {state} (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
   robot's kinematics and limits, and `timing`), and applies the low-level command your function returns.
 - **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
   `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
   `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
   nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
-- If your module defines `step(*, state, spec)`, it is called every {int(il.get('step_every', 2))} control steps during
+- If your module defines `{step}`, it is called every {int(il.get('step_every', 2))} control steps during
   the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
 - Low-level commands that bypass the skill are refused (HTTP 409) {il.get('raw_rule', 'while the sport says the core skill is in play (see `game spec`)')}{(';' + ' ' + ', '.join(f'`{x}`' for x in free) + ' at any time') if free else ''}.
 - The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
@@ -473,6 +546,7 @@ def sim_env(d, t) -> dict:
            "CLOCK_S": str(d.get("timing", {}).get("clock_s", 3600)),
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
+           "AZURE_POOL_WAITS_S": "${AZURE_POOL_WAITS_S:-}",   # think_proxy: wait + retry when every Azure deployment fails
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
@@ -488,8 +562,10 @@ def sim_env(d, t) -> dict:
         env[f"RO_SEAT_SELECT_{s}"] = f"${{RO_SEAT_SELECT_{s}:-}}"      # "VAR=SOURCE,..." (e.g. a second account)
         for k in PER_SEAT + tuple(creds):          # any of them may be set per seat as <VAR>_<SEAT>
             env[f"RO_SEAT_ENV_{k}_{s}"] = f"${{{k}_{s}:-}}"
+    seat_only = seat_only_credentials()
     for k in creds:
-        env[k] = f"${{{k}:-}}"
+        if k not in seat_only:                     # seat-scoped credentials: only the per-seat copies above
+            env[k] = f"${{{k}:-}}"
     env["THINK_OPENAI_ROUTE"] = "${THINK_OPENAI_ROUTE:-openrouter}"
     return env
 
@@ -577,7 +653,11 @@ def skill_services(d, il, seats, single) -> list[str]:
 def task_toml(d, t, tid) -> str:
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
-    arts = ['"/app/output/"'] + [f'{{ source = "/data/{f}", service = "sim" }}' for f in
+    arts = ['"/app/output/"']
+    if not single:                                 # every seat's own /app/output (its program, logs, notes): one
+        arts += [f'{{ source = "/app/output/", service = "seat_{s.lower()}", destination = "seats/{s}/app/output" }}'
+                 for s in seats]                   # entry per seat service, to its own place (Harbor destination)
+    arts += [f'{{ source = "/data/{f}", service = "sim" }}' for f in
                                  ("final.json", "episode.jsonl", "replay_check.json", "replay.mp4", "video.json",
                                   "broadcast.jsonl")]
     for s in seats:

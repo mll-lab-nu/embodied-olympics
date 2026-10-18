@@ -1,0 +1,11 @@
+{
+ "expect": {
+  "state_sha": "d19b3e1f003395266f7b569568d3ee1e7fb5f158f7855e48d00ba24e59cee243",
+  "scores": {
+   "A": 0
+  },
+  "winner": null,
+  "k": 1018
+ },
+ "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'drone', 'format': 'racing', 'seats': ['A'], 'seed': 2, 'first': 'A', 'action_level': 'low', 'sides': None}"
+}

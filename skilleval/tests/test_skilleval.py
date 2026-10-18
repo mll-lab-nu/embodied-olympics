@@ -125,6 +125,52 @@ def test_inloop_lowers_with_the_players_skill():
     loop.close()
 
 
+def test_one_deliverable_with_several_skill_functions():
+    """[modes.low.deliverable] functions: one file implements several skills (its stem need not be a skill); every
+    listed function must be in implements (which, without [modes.high], are the sport's own skills), in the
+    signature and in the time limits; the evaluator asks the deliverable for each function, and a case without a
+    `skill` goes to the first. The one-skill form (no functions) is unchanged."""
+    import shutil
+    import tempfile
+    from skilleval import declare
+    with tempfile.TemporaryDirectory() as tmp:
+        sd = Path(tmp) / "sport"
+        shutil.copytree(FIXTURE, sd)
+        (sd / "seat").mkdir()
+        (sd / "seat" / "toolkit.toml").write_text('[toolkit]\nid = "x"\n')
+        low = {"implements": ["hit", "defend"], "toolkit": "seat/toolkit.toml", "evaluator": "evaluator.py",
+               "deliverable": {"path": "/app/output/skill/skill.py", "functions": ["hit", "defend"],
+                               "signature": "hit(x, *, state, spec) -> cmd; defend(y, *, state, spec) -> cmd",
+                               "allowed": "numpy", "time_limits_s": {"load": 30, "hit": 1, "defend": 1}}}
+        d = {"modes": {"action_levels": ["high", "low"], "low": low}, "arm": {"body": "x"}}
+
+        def rows_of(dd):
+            return {n: ok for n, ok, _ in declare.check("x", dd, sd)}
+        r = rows_of(d)
+        dl_row = next(n for n in r if n.startswith("[modes.low.deliverable]"))
+        assert r["[modes.low] implements skills of [modes.high]"] and r[dl_row], r
+        for bad in ({"functions": ["hit", "prepare"]},                       # not implemented
+                    {"signature": "hit(x, *, state, spec) -> cmd"},           # defend missing from the signature
+                    {"time_limits_s": {"load": 30, "hit": 1}}):               # no time limit for defend
+            dd = {**d, "modes": {**d["modes"], "low": {**low, "deliverable": {**low["deliverable"], **bad}}}}
+            assert not rows_of(dd)[dl_row], bad
+        one = {**low, "implements": ["skill"], "deliverable": {**low["deliverable"], "functions": None,
+                                                                 "signature": "skill(x, *, state, spec) -> cmd",
+                                                                 "time_limits_s": {"load": 30, "skill": 1}}}
+        assert rows_of({**d, "modes": {**d["modes"], "low": one}})[dl_row]       # the one-skill form as before
+        toml = (sd / "sport.toml").read_text().replace('path = "/app/output/skill/swing.py"',
+                                                       'path = "/app/output/skill/skill.py"\nfunctions = ["swing", "aim"]')
+        (sd / "sport.toml").write_text(toml)
+        skill = Path(tmp) / "skill"
+        skill.mkdir()
+        (skill / "skill.py").write_text("def swing(arm, t, *, state, spec):\n    return None\n")
+        h = Harness(sd, "skill", skill)
+        assert h.functions == ["swing", "aim"] and h.skill == "swing" and h.fn == "skill"
+        why = h.deliverable_problem()
+        assert why and "aim" in why and "swing" not in why.split("function")[-1], why
+        (skill / "skill.py").write_text("def swing(arm, t, *, state, spec):\n    return None\n"
+                                        "def aim(x, *, state, spec):\n    return None\n")
+        assert h.deliverable_problem() is None
 
 # ------------------------------------------------------------------ the skill in the loop: hosts, timing, rules
 def _aim_contract():

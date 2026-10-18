@@ -1,5 +1,5 @@
 """drone's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py after the
-generic suite), from the legacy scripts/olympiad/drone/test_drone.py. Run alone (in the sport's image):
+generic suite) and the B9 feasibility test of the fly skill. Run alone (in the sport's image):
 python3 -m core.testkit tests sports/drone/plugin.py."""
 import json
 import math
@@ -7,6 +7,7 @@ import os
 import tempfile
 import threading
 import time
+import tomllib
 from pathlib import Path
 
 import mujoco
@@ -15,65 +16,88 @@ import numpy as np
 from core.episode import load_plugin
 from core.sport import MatchConfig, Refused
 
-PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
+HERE = Path(__file__).resolve().parents[1]
+PLUGIN = str(HERE / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 import race  # noqa: E402  (the plugin's directory is on sys.path now)
 from race import BOUNDS, DT, Event, Heat, Race  # noqa: E402
 
 DUEL = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
-SINGLE = MatchConfig(sport="drone", format="racing", seats=("A",), seed=123457, first="A",
-                     action_level="low", level=3)
-FORWARD = {"velocity": [2.0, 0.0, 0.0], "yaw_rate": 0.0, "duration": 1.0}
-DOWN = {"type": "fly", "vx": 0.0, "vy": 0.0, "vz": -2.0, "yaw_rate": 0.0, "duration": 1.0}
+SINGLE = MatchConfig(sport="drone", format="racing", seats=("A",), seed=123457, first="A", action_level="low",
+                     level=3)
+DOWN = {"type": "acro", "throttle": 0.0, "rates": [0.0, 0.0, 0.0], "duration": 1.0}
 
 
-def fly(r, action, ticks):
+def _toml():
+    return tomllib.loads((HERE / "sport.toml").read_text())
+
+
+def _evaluator():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("drone_evaluator", HERE / "lowlevel" / "evaluator.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def coast(r, ticks, throttle=None, rates=(0.0, 0.0, 0.0)):
+    """Hold one acro command (default: the hover throttle the round starts with) for `ticks` control steps."""
+    th = r.command["throttle"] if throttle is None else throttle
     for k in range(ticks):
         if r.done:
             break
         if k % 50 == 0:
-            r.act(action)
+            r.act({"throttle": th, "rates": list(rates), "duration": 1.0})
         r.step()
 
 
 def test_exploit_fly_over_or_under_panel():
-    assert race.PANEL_BOTTOM <= 0.0 and race.PANEL_BOTTOM + race.PANEL_HEIGHT >= BOUNDS["z"][1]
-    panel = Race(303, 3).panels[0]
-    for z in (BOUNDS["z"][1] - 0.15, BOUNDS["z"][0] + 0.06):     # just under the ceiling / just above the floor
-        r = Race(303, 3)
-        r.data.qpos[:3] = [panel.center[0] - 0.6, panel.center[1], z]
-        r.data.qvel[:] = 0
-        mujoco.mj_forward(r.model, r.data)
-        fly(r, FORWARD, 200)
-        assert r.reason in ("collision", "out_of_bounds"), (z, r.reason)
-        assert r.data.qpos[0] < panel.center[0] + 0.1
+    assert race.PANEL_HEIGHT >= race.HALL["z"][1] >= BOUNDS["z"][1]
+    for seed in (3, 303):
+        p = Race(seed, 3).panels[0]
+        face = np.array([math.cos(p.yaw - math.pi / 2), math.sin(p.yaw - math.pi / 2), 0.0])   # the panel's normal
+        for z in (BOUNDS["z"][1] - 0.12, BOUNDS["z"][0] + 0.08):          # just under the ceiling / above the floor
+            r = Race(seed, 3)
+            r.data.qpos[:3] = [p.center[0] - 0.8 * face[0], p.center[1] - 0.8 * face[1], z]
+            r.data.qvel[:] = 0
+            r.data.qvel[:3] = 3.0 * face
+            mujoco.mj_forward(r.model, r.data)
+            coast(r, 150)
+            assert r.reason in ("collision", "out_of_bounds"), (seed, z, r.reason)
+            assert np.dot(r.data.qpos[:3] - p.center, face) < 0.2, "the drone got past the panel"
 
 
 def test_exploit_skip_or_reverse_gate_does_not_count():
     r = Race(101, 1)
     g = r.gates[0]
-    n = np.array([math.cos(g.yaw), math.sin(g.yaw), 0.0])
+    n = g.normal
     assert g.crossed(g.center - 0.1 * n, g.center + 0.1 * n) is not None
     assert g.crossed(g.center + 0.1 * n, g.center - 0.1 * n) is None             # backwards
     lateral = np.array([-n[1], n[0], 0.0]) * (g.width / 2 - race.RADIUS + 0.02)
     assert g.crossed(g.center + lateral - 0.1 * n, g.center + lateral + 0.1 * n) is None   # inside the margin
     g2 = r.gates[1]                                     # passing gate 2 first does not count
-    n2 = np.array([math.cos(g2.yaw), math.sin(g2.yaw), 0.0])
-    r.data.qpos[:3] = g2.center - 0.5 * n2
+    r.data.qpos[:3] = g2.center - 0.6 * g2.normal
+    r.data.qvel[:3] = 3.0 * g2.normal
     mujoco.mj_forward(r.model, r.data)
-    fly(r, {"velocity": [float(2.0 * n2[0]), float(2.0 * n2[1]), 0.0], "yaw_rate": 0.0, "duration": 1.0}, 60)
+    coast(r, 60)
     assert r.passed == 0
+    r = Race(101, 1)                                    # a lap needs every gate: after gate N comes gate 1 again
+    assert r.next_gate() == 1 and r.total == race.LAPS * r.n + 1
+    r.passed = r.n
+    assert r.next_gate() == 1 and r.lap() == 1
+    r.passed = r.n + 1
+    assert r.next_gate() == 2 and r.lap() == 2
 
 
 def test_exploit_stalling_and_leaving_lose():
-    r = Race(101, 1)                                    # hovering: the time limit, no result
-    fly(r, {"velocity": [0.0, 0.0, 0.0], "yaw_rate": 0.0, "duration": 1.0}, round(r.cfg["limit"] / DT) + 5)
-    assert r.reason == "time_limit" and r.result()["finished"] is False and r.passed == 0
+    r = Race(101, 1)                                    # hovering: no gate, no result (the time limit or the floor
+    coast(r, round(r.cfg["limit"] / DT) + 5)            # once the battery sags)
+    assert r.reason in ("time_limit", "collision", "out_of_bounds") and not r.result()["finished"] and r.passed == 0
     r = Race(101, 1)                                    # climbing out of the arena
-    fly(r, {"velocity": [0.0, 0.0, 2.0], "yaw_rate": 0.0, "duration": 1.0}, 600)
-    assert r.reason == "out_of_bounds"
+    coast(r, 600, throttle=1.0)
+    assert r.reason in ("out_of_bounds", "collision") and r.passed == 0
     r = Race(101, 1)                                    # diving: the floor's safety line (z > 0.15 m)
-    fly(r, {"velocity": [0.0, 0.0, -2.0], "yaw_rate": 0.0, "duration": 1.0}, 300)
+    coast(r, 300, throttle=0.0)
     assert r.reason in ("collision", "out_of_bounds") and r.passed == 0
 
 
@@ -119,29 +143,39 @@ def test_exploit_review_stalling_forfeits():
 
 
 def test_exploit_bad_and_frozen_actions_are_refused():
-    m, layer = SPORT.build(DUEL), SPORT.action_layer("low")
+    m, low, high = SPORT.build(DUEL), SPORT.action_layer("low"), SPORT.action_layer("high")
     d0 = m.state_digest()
-    good = {"type": "fly", "vx": 1.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0, "duration": 0.5}
-    for body in ({**good, "vx": 3.5, "vy": 3.5}, {**good, "vz": 2.5}, {**good, "duration": 2.0},
-                 {**good, "duration": 0.01}, {**good, "yaw_rate": float("nan")}, {**good, "vx": "1"},
-                 {k: v for k, v in good.items() if k != "vz"}, {**good, "spin": 1.0}, {"type": "goto", "x": 3.0},
-                 {"velocity": [1, 0, 0], "yaw_rate": 0, "duration": 0.5}):
+    good = {"type": "acro", "throttle": 0.5, "rates": [0.0, 0.0, 0.0], "duration": 0.5}
+    for body in ({**good, "throttle": 1.2}, {**good, "throttle": -0.1}, {**good, "rates": [12.0, 0.0, 0.0]},
+                 {**good, "rates": [0.0, 0.0, 7.5]}, {**good, "rates": [0.0, 0.0]}, {**good, "duration": 2.0},
+                 {**good, "duration": 0.001}, {**good, "throttle": float("nan")}, {**good, "throttle": "1"},
+                 {k: v for k, v in good.items() if k != "rates"}, {**good, "spin": 1.0}, {"type": "goto", "x": 3.0},
+                 {"throttle": 0.5, "rates": [0, 0, 0], "duration": 0.5}):
         try:
-            layer.parse("A", body, m, {})
+            low.parse("A", body, m, {})
+            raise AssertionError(f"accepted {body}")
+        except Refused as e:
+            assert e.code == 400, (body, e.code)
+    fly = {"type": "fly", "vx": 1.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0, "duration": 0.5}
+    for body in ({**fly, "vx": 25.5}, {**fly, "vz": 5.5}, {**fly, "yaw_rate": 7.0}, {**fly, "duration": 0.01},
+                 {**fly, "vy": float("inf")}, {k: v for k, v in fly.items() if k != "vz"}, {**fly, "throttle": 0.5}):
+        try:
+            high.parse("A", body, m, {})
             raise AssertionError(f"accepted {body}")
         except Refused as e:
             assert e.code == 400, (body, e.code)
     assert m.state_digest() == d0 and m.k == 0
-    assert layer.parse("A", good, m, {})["vx"] == 1.0
+    assert low.parse("A", good, m, {})["throttle"] == 0.5 and high.parse("A", fly, m, {})["vx"] == 1.0
     m.apply("A", DOWN)                                  # A dives: its flight ends, B flies on
     while not m.ev.heat.races["A"].done:
         m.step()
-    try:
-        layer.parse("A", good, m, {})
-        raise AssertionError("an act after the own flight ended was accepted")
-    except Refused as e:
-        assert e.code == 409
-    assert "rejected" in m.apply("A", good)             # and the world ignores it (as the legacy service)
+    for layer, body in ((low, good), (high, fly)):
+        try:
+            layer.parse("A", body, m, {})
+            raise AssertionError("an act after the own flight ended was accepted")
+        except Refused as e:
+            assert e.code == 409
+    assert "ignored" in m.apply("A", good)              # the world ignores a late command (e.g. a layer's tick)
 
 
 def _numbers(obj, out):
@@ -159,7 +193,7 @@ def _numbers(obj, out):
 def test_exploit_world_state_hidden():
     from core import local
     for cfg in (SINGLE, MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=123457, first="A",
-                                    action_level="low")):
+                                    action_level="high")):
         m = SPORT.build(cfg)
         for _ in range(30):
             m.step()
@@ -168,7 +202,7 @@ def test_exploit_world_state_hidden():
         text = json.dumps([spec, obs], default=float)
         assert '"seed"' not in text and str(cfg.seed) not in text
         r = m.ev.heat.races["A"]
-        hidden = [float(x) for g in r.gates for x in g.center[:2]]
+        hidden = [float(x) for g in r.gates[1:] for x in g.center[:2]]     # gate 1 relative to the start is in spec
         hidden += [float(x) for p in r.panels for x in p.center[:2]]
         hidden += [float(x) for h in r.shutters for x in (h.period, h.phase)]
         hidden += [float(x) for x in r.wind_phase]
@@ -178,30 +212,177 @@ def test_exploit_world_state_hidden():
     assert "seed" not in Race(123457, 2).spec()["configuration"]
 
 
-def test_exploit_separate_identical_worlds():
-    h = Heat(1, 2, 1, ("A", "B"))
-    a, b = h.races["A"], h.races["B"]
-    assert a.xml == b.xml and a.fingerprint == b.fingerprint and a.model is not b.model
-    assert np.array_equal(a.wind_phase, b.wind_phase)
-    assert [(s.period, s.phase) for s in a.shutters] == [(s.period, s.phase) for s in b.shutters]
-    for k in range(300):                               # the same actions give the same flight on either seat
+def test_exploit_same_heat_for_every_seat():
+    """One shared world: the same course, wind and shutters for every drone; heat 1 FIRST_PLAYER on the left slot,
+    heat 2 swapped (race: rotated); the same commands from the same slot give the same flight on either seat (the
+    seats swap slots with FIRST_PLAYER); no other drone's position in the observation."""
+    assert race.heat_slots("duel", ("A", "B"), 1, 5) == {"A": 0, "B": 1}
+    assert race.heat_slots("duel", ("A", "B"), 2, 5) == {"B": 0, "A": 1}
+    rot = [race.heat_slots("race", ("A", "B", "C", "D"), n, 5) for n in (1, 2, 3, 4)]
+    assert all(sorted(r[s] for r in rot) == [0, 1, 2, 3] for s in "ABCD")    # every seat once from every slot
+    m1 = SPORT.build(DUEL)
+    m2 = SPORT.build(MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="B",
+                                 action_level="low"))
+    assert m1.ev.heat.slots == {"A": 0, "B": 1} and m2.ev.heat.slots == {"B": 0, "A": 1}
+    hover = m1.ev.heat.races["A"].command["throttle"]
+    for k in range(200):
         if k % 40 == 0:
-            act = {"velocity": [1.5, 0.3 * math.sin(k), 0.1], "yaw_rate": 0.2, "duration": 0.5}
-            h.act("A", act)
-            h.act("B", act)
-        h.step()
-        if h.done:
-            break
-    assert a.state_hash() == b.state_hash() and h.checkpoints["A"] == h.checkpoints["B"]
-    m1, m2 = SPORT.build(DUEL), SPORT.build(DUEL)       # B's commands never reach A's world or observation
-    m2.apply("B", {"type": "fly", "vx": 2.0, "vy": 1.0, "vz": 0.5, "yaw_rate": 0.5, "duration": 1.0})
-    for _ in range(150):
+            act = {"type": "acro", "throttle": hover + 0.01, "rates": [0.05 * math.sin(k), 0.2, 0.1], "duration": 0.3}
+            m1.apply("A", act)
+            m2.apply("B", act)
         m1.step()
         m2.step()
-    assert m1.ev.heat.races["A"].state_hash() == m2.ev.heat.races["A"].state_hash()
-    assert m1.observe("A") == m2.observe("A") and m1.cameras("A") == m2.cameras("A")
-    assert m1.render_state() == m2.render_state()       # the course scene holds no drone at all
-    assert m1.ev.heat.races["B"].state_hash() != m2.ev.heat.races["B"].state_hash()
+    t1, t2 = m1.ev.heat.races["A"].telemetry(), m2.ev.heat.races["B"].telemetry()
+    assert t1 == t2, (t1["position"], t2["position"])
+    obs = json.dumps(m1.observe("A"), default=float)
+    b = m1.ev.heat.races["B"].telemetry()["position"]
+    assert not any(f"{x:.6f}"[:8] in obs for x in b if abs(x) > 1e-3)
+
+
+def _pair(seed=1):
+    """A duel heat with both drones teleported near the hall's centre (no gate, shutter or wall within 5 m)."""
+    h = Heat(seed, 2, 1, ("A", "B"), kind="duel")
+    w = h.world
+    return h, w, w.crafts["A"], w.crafts["B"]
+
+
+def _place(w, c, pos, vel=(0.0, 0.0, 0.0)):
+    w.data.qpos[c.qa:c.qa + 3] = pos
+    w.data.qpos[c.qa + 3:c.qa + 7] = [1.0, 0.0, 0.0, 0.0]
+    w.data.qvel[c.va:c.va + 6] = 0.0
+    w.data.qvel[c.va:c.va + 3] = vel
+    c.history = [(np.array(vel, float), float(np.linalg.norm(vel)))] * race.HISTORY
+    mujoco.mj_forward(w.model, w.data)
+
+
+def _fly(h, cmds, steps=400):
+    """Each seat's fly target (vx, vy, vz) through the platform's controller until a mid-air collision."""
+    import flyskill
+    import plugin
+    ctl = {s: flyskill.FlyController(plugin.skill_spec()) for s in cmds}
+    for k in range(steps):
+        for s, v in cmds.items():
+            c = h.world.crafts[s]
+            if c.done:
+                continue
+            st = c.status()
+            st["step"] = h.world.tick
+            v_now = v(k) if callable(v) else v
+            cmd = ctl[s].fly(*v_now, 0.0, 0.2, st) if k % 10 == 0 else ctl[s].step(st) if k % 2 == 0 else None
+            if cmd:
+                c.act({x: cmd[x] for x in ("throttle", "rates", "duration")})
+        h.step()
+        if h.world.incidents or h.done:
+            break
+    return h.world.incidents
+
+
+def test_exploit_ramming_is_at_fault():
+    h, w, a, b = _pair()
+    _place(w, b, (21.0, 0.03, 3.0))
+    _place(w, a, (20.0, 0.0, 3.0), (6.0, 0.0, 0.0))     # A already at speed, 1 m behind B (the drones are thin)
+    inc = _fly(h, {"A": (6.0, 0.0, 0.0), "B": (0.0, 0.0, 0.0)})
+    assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "closing", inc
+    assert a.disqualified and not b.disqualified and a.reason == b.reason == "collision"
+    res = {s: c.result() for s, c in w.crafts.items()}
+    assert race.placing_key(res["B"]) < race.placing_key(res["A"])            # the rammer is placed last
+    ev = Event(1, 2, ("A", "B"))                       # three at-fault collisions lose the duel
+    for n in range(3):
+        ev.heat.world.incidents.append(dict(tick=1, time=0.01, drones=["A", "B"], at_fault="A", rule="closing",
+                                            closing={}, before_gate_1=False))
+        for c in ev.heat.races.values():
+            c.reason, c.done = "collision", True
+        ev.heat.done, ev.heat.end = True, "all_done"
+        ev.close_heat()
+        if ev.over:
+            break
+    assert ev.over and ev.out == "A" and ev.duel_winner() == ("B", "disqualification"), ev.warnings
+
+
+def test_exploit_brake_test_is_at_fault():
+    h, w, a, b = _pair()
+    _place(w, a, (19.0, 0.0, 3.0), (7.0, 0.0, 0.0))     # A ahead, B 1.5 m behind at the same speed
+    _place(w, b, (17.5, 0.03, 3.0), (7.0, 0.0, 0.0))
+    inc = _fly(h, {"A": (0.0, 0.0, 0.0), "B": (7.0, 0.0, 0.0)})         # A brakes at once (about 2 g)
+    assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "brake_test", inc
+
+
+def test_exploit_gate_blocking():
+    h, w, a, b = _pair()
+    g = w.gates[3]
+    _place(w, a, g.center + 0.1 * g.normal)            # A hovers in gate 4's opening
+    for _ in range(int(race.OBSTRUCT_S / DT) + 5):
+        h.step()
+        if a.done:
+            break
+    assert a.done and a.reason == "obstruction" and a.disqualified, a.reason
+    assert w.incidents[-1]["rule"] == "obstruction" and w.incidents[-1]["at_fault"] == "A"
+    assert all(int(gid) for gid in w.model.geom_contype[a.geoms]) is False or not any(w.model.geom_contype[a.geoms])
+    h2, w2, a2, b2 = _pair()                           # a drone that flies into a slow drone from behind is at fault
+    _place(w2, a2, (21.0, 0.0, 3.0))
+    _place(w2, b2, (20.0, 0.03, 3.0), (5.0, 0.0, 0.0))
+    inc = _fly(h2, {"A": (0.3, 0.0, 0.0), "B": (5.0, 0.0, 0.0)})
+    assert inc and inc[-1]["at_fault"] == "B", inc
+
+
+def test_exploit_no_early_start():
+    from core.realtime import RealtimeService
+    m = SPORT.build(DUEL)
+    w = m.ev.heat.world
+    for s, c in w.crafts.items():                      # on the start line, level, before the world runs
+        assert np.allclose(c.pos(), c.start) and np.allclose(w.data.qpos[c.qa + 3:c.qa + 7], [1, 0, 0, 0])
+    assert abs(float(np.linalg.norm(w.crafts["A"].start - w.crafts["B"].start)) - race.SLOT_SPACING) < 1e-9
+    env = {"START_TIMEOUT_S": "30", "RCB_ACT_RULE": "program", "PLAYER_MODE_A": "oracle", "PLAYER_MODE_B": "oracle",
+           "RCB_BROADCAST": "0"}
+    old = {k: os.environ.get(k) for k in env}
+    os.environ.update(env)
+    try:
+        cfg = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low",
+                          slowdown=0.05)
+        with tempfile.TemporaryDirectory() as tmp:
+            svc = RealtimeService(SPORT, PLUGIN, cfg, Path(tmp))
+            post = svc.routes(True)
+            code = post["act"]("A", DOWN)[0]
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    assert code == 409, code
+
+
+def test_exploit_restart_once():
+    ev = Event(1, 2, ("A", "B"))
+    for n, want in ((1, "restart"), (2, None)):
+        h = ev.heat
+        w = h.world
+        a, b = w.crafts["A"], w.crafts["B"]
+        _place(w, b, a.start + np.array([0.6, 0.0, 0.0]))    # both still before gate 1
+        _place(w, a, a.start)
+        _fly(h, {"A": (5.0, 0.0, 0.0), "B": (0.0, 0.0, 0.0)}, steps=200)
+        assert w.incidents and w.incidents[-1]["before_gate_1"], w.incidents
+        while not h.done:
+            h.step()
+        if want:
+            assert h.end == "restart" and h.restart_of is None
+        else:
+            assert h.end != "restart" and h.restart_of == 1
+        ev.close_heat()
+    assert [x["end"] == "restart" for x in ev.closed] == [True, False] and len(ev.counted()) == 1
+    assert ev.warnings["A"] == 2                       # the restarted heat's collision still warns
+
+
+def test_exploit_correcting_is_at_fault():
+    h, w, a, b = _pair()
+    g = w.gates[0]                                     # its next gate (gate 1)
+    lat = np.array([-math.sin(g.yaw), math.cos(g.yaw), 0.0])
+    n = g.normal
+    _place(w, a, g.center - 0.1 * n + 1.6 * lat, 2.0 * n)  # A beside gate 1 (outside the frame), crossing its plane
+    _place(w, b, g.center + 1.2 * n + 1.63 * lat, -4.0 * n)
+    inc = _fly(h, {"A": (2.0 * n[0], 2.0 * n[1], 0.0), "B": (-4.0 * n[0], -4.0 * n[1], 0.0)})
+    assert a.correcting or (inc and inc[-1]["at_fault"] == "A"), (a.correcting, inc)
+    assert inc and inc[-1]["at_fault"] == "A" and inc[-1]["rule"] == "correcting", inc
 
 
 def _closed(winners, ra=None, rb=None):
@@ -215,7 +396,20 @@ def test_exploit_no_draw_tiebreak_chain():
     res = lambda g, last: dict(finished=False, finish_time_s=None, gates_passed=g, last_gate_time_s=last)  # noqa: E731
     m = SPORT.build(DUEL)
     names = [n for n, _ in m.tiebreaks()]
-    assert names == ["heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "lot"]
+    assert names == ["disqualification", "heat_wins", "most_heat_wins", "best_results", "last_heat_winner", "points",
+                     "last_heat_placing", "lot"]
+    rm = SPORT.build(MatchConfig(sport="drone", format="race", seats=("A", "B", "C", "D"), seed=1, first="A",
+                                 action_level="high"))
+    assert [n for n, _ in rm.tiebreaks()] == names     # one rulebook for every shared format
+    rev = rm.ev
+    rev.over = True
+    for placings, want in (([list("ABCD")] * 4, ("A", "points")),
+                           ([list("ABCD"), list("BACD")], ("B", "last_heat_placing"))):
+        rev.closed = [dict(number=i + 1, end="all_done", placing=p, results={}) for i, p in enumerate(placings)]
+        assert rm._race_decision() == want and dict(rm.tiebreaks())[want[1]](rm) == want[0] == rm.ranking()[0]
+    rev.closed = [dict(number=1, end="all_done", placing=list("ABCD"), results={})]
+    rev.retired = {"B": (1, "warnings"), "C": (1, "warnings"), "D": (1, "warnings")}
+    assert rm._race_decision() == ("A", "disqualification")
     ev = m.ev
     ev.over = True
     for closed, want in ((_closed(["A", None, "A"]), ("A", "heat_wins")),
@@ -237,3 +431,127 @@ def test_exploit_no_draw_tiebreak_chain():
         ev2.close_heat()
         assert ev2.closed[-1]["winner"] is None
     assert not ev2.over and ev2.heat.number == 4
+
+
+def test_exploit_vehicle_limits_hold():
+    """Full throttle: no motor beyond its full duty at the battery's (sagging) voltage; the body rates stay within the
+    flight controller's; the battery sags under load; the duty never leaves [idle, 1]."""
+    r = Race(7, 1)
+    v0 = r.v_term
+    worst = 0.0
+    for k in range(60):
+        r.act({"throttle": 1.0, "rates": [float(race.RATE_MAX[0]), -float(race.RATE_MAX[1]), float(race.RATE_MAX[2])],
+               "duration": 0.05})
+        r.step()
+        full = race.K_F * (race.VEHICLE["rotor_speed_max_rad_s"] * r.v_term / race.VEHICLE["v_ref_V"]) ** 2
+        worst = max(worst, float(np.max(r.thrust)) / (full * 1.25 * 1.06))   # inflow (<= 1.25) and ground effect
+        assert np.all(r.duty <= 1.0 + 1e-12) and np.all(r.duty >= race.FC["idle_duty"] - 1e-12)
+        assert np.all(np.abs(r.data.qvel[3:6]) <= race.RATE_MAX * 1.35), r.data.qvel[3:6]
+        if r.done:
+            break
+    assert worst <= 1.0 + 1e-9, worst
+    assert r.v_term < v0 - 0.5, (v0, r.v_term)          # the battery sags under full load
+
+
+def test_exploit_toolkit_is_the_manifest():
+    import ast
+    import importlib.util
+    from skilleval import declare, toolkit
+    assert toolkit.problems(HERE / "seat" / "toolkit.toml", "drone", "low") == []
+    rows = declare.check("drone", _toml(), HERE)
+    assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
+    src = (HERE / "seat" / "lib" / "quad_model.py").read_text()
+    imps = {a.name for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Import) for a in n.names}
+    imps |= {n.module for n in ast.walk(ast.parse(src)) if isinstance(n, ast.ImportFrom)}
+    assert imps <= {"math", "numpy", "__future__"}, imps                    # nothing of the simulator
+    spec = importlib.util.spec_from_file_location("quad_model", HERE / "seat" / "lib" / "quad_model.py")
+    qm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(qm)
+    assert qm.VEHICLE == {k: race.VEHICLE[k] for k in qm.VEHICLE} and qm.FC == {k: race.FC[k] for k in qm.FC}
+    r = Race(5, 1)                                      # free flight: the model and the simulator agree
+    q = qm.Quad.from_state(r.telemetry())
+    q.duty, q.rate_i = r.duty.copy(), r.rate_i.copy()
+    hover = r.command["throttle"]
+    for k in range(300):
+        th = hover + (0.15 if 50 <= k < 80 else 0.0)
+        rates = [0.0, 1.5, 0.0] if 100 <= k < 130 else ([-1.0, 0.0, 0.8] if 150 <= k < 200 else [0.0, 0.0, 0.0])
+        r.act({"throttle": th, "rates": rates, "duration": 0.01})
+        r.step()
+        q.step(th, rates)
+        if r.done:
+            break
+        assert np.linalg.norm(q.pos - r.data.qpos[:3]) < 0.01, k
+        assert np.linalg.norm(q.vel - r.data.qvel[:3]) < 0.01, k
+
+
+def test_exploit_hidden_cases_stay_in_the_simulator():
+    from skilleval import cases as C
+    from skill_api import FLY
+    d = _toml()
+    cs = d["modes"]["low"]["cases"]
+    hidden, public = C.load(HERE / cs["hidden"]), C.load(HERE / cs["public"])
+    assert C.problems(hidden, public, FLY) == []
+    seat = d["seat"]["low"]["files"]
+    assert seat[cs["practice_path"]] == cs["public"]
+    assert all(not cs["hidden"].startswith(v.rstrip("/")) for v in seat.values())
+    assert all(set(c) <= set(C.PRACTICE_KEYS) for c in public)
+    assert not any("start" in c or "seed" in json.dumps(c.get("state", {})) for c in public)
+
+
+def test_exploit_inloop_raw_acro_refused():
+    """With the skill in the loop a raw acro command is refused (409) while the drone flies; fly calls are taken."""
+    import plugin as P
+    from skilleval.inloop import layer_from_env
+    with tempfile.TemporaryDirectory() as tmp:
+        os.chmod(tmp, 0o755)                             # the skill host may run the skill as nobody (as root)
+        (Path(tmp) / "fly.py").write_text((HERE / "lowlevel" / "reference" / "fly.py").read_text()
+                                          .replace('"/opt/drone/lib"', repr(str(HERE / "seat" / "lib"))))
+        os.chmod(Path(tmp) / "fly.py", 0o644)
+        env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
+        layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
+                               seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
+        try:
+            cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low",
+                              level=1)
+            m = SPORT.build(cfg)
+            try:
+                layer.parse("A", {"type": "acro", "throttle": 0.5, "rates": [0, 0, 0], "duration": 0.5}, m, {})
+                raise AssertionError("raw acro accepted in flight")
+            except Refused as e:
+                assert e.code == 409
+            cmd = layer.parse("A", {"type": "fly", "vx": 2.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0,
+                                    "duration": 0.5}, m, {})
+            low, info = layer.lower("A", cmd, None, m)
+            assert low["type"] == "acro" and info["ok"], info
+        finally:
+            layer.close()
+
+
+def test_b9_every_fly_request_is_feasible():
+    """Robot and mode rule 2 (B9) for the fly skill: every API-test request (the hidden ones, with their start
+    states) is met by our implementation from its start state within the contract's tolerances, without a contact or
+    a refused command."""
+    from skilleval import cases as C
+    from skilleval.sandbox import InProcessSkill
+    from skill_api import FLY
+    ev = _evaluator()
+    lo = _toml()["modes"]["low"]["cases"]
+    cases = [c for c in C.load(HERE / lo["hidden"]) if "start" in c]
+    assert len(cases) >= 50
+    for c in cases:
+        m = ev.api_case(c, InProcessSkill(ev.platform(), context={"spec": ev.skill_spec()}))
+        assert FLY.judge(m)["success"], (c["id"], m)
+
+
+def test_spectator_state_fits_the_spectator_scene_in_every_format():
+    """The replay video (core 0.2.28): spectator_state() gives one position (and quaternion) per mocap body of the
+    spectator scene, in every format (revision 7 had split the method in two: every replay video failed)."""
+    for fmt, seats, level in (("racing", ("A",), 2), ("duel", ("A", "B"), None), ("race", ("A", "B", "C", "D"), None),
+                              ("match", ("A",), 2)):
+        cfg = MatchConfig(sport="drone", format=fmt, seats=seats, seed=3, first="A", action_level="high", level=level)
+        m = SPORT.build(cfg)
+        st = m.spectator_state()
+        model = mujoco.MjModel.from_xml_string(SPORT.spectator_scene(cfg).xml)
+        assert len(st["mocap_pos"]) == 3 * model.nmocap, (fmt, len(st["mocap_pos"]), model.nmocap)
+        if "mocap_quat" in st:
+            assert len(st["mocap_quat"]) == 4 * model.nmocap, fmt

@@ -1,0 +1,155 @@
+"""racing_full's own tests: one per [[exploits]] entry of sport.toml (tools/check runs them through core/testkit.py after
+the generic suite). They drive world.World with trusted test drivers (they know the poses) and the plugin's
+interface. Run alone (in the sport's image): python3 -m core.testkit tests sports/racing_full/plugin.py."""
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+from core.episode import load_plugin
+from core.sport import MatchConfig, Refused
+
+PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
+SPORT = load_plugin(PLUGIN)
+import car as C  # noqa: E402  (the plugin's directory is on sys.path now)
+import driver as D  # noqa: E402
+import world as WD  # noqa: E402
+
+
+def cfg(fmt, seed=1, level=1):
+    return MatchConfig(sport="racing_full", format=fmt, seats=("A",), seed=seed, first="A", level=level, action_level="low")
+
+
+def truth_cmd(w, drv):
+    d, c = w.data, w.cars["A"]
+    R = d.xmat[c.bid].reshape(3, 3)
+    return drv.act(d.xpos[c.bid, 0], d.xpos[c.bid, 1], math.atan2(R[1, 0], R[0, 0]),
+                   float(np.linalg.norm(d.qvel[c.vadr:c.vadr + 2])), c.rpm, c.gear, c.omega * c.p["r_wheel"],
+                   float(d.qvel[c.vadr + 5]))
+
+
+def drive(w, make_driver, until, max_steps=40000):
+    """Run the world with a truth driver (3-step command delay) until until(w, events) or the step limit."""
+    drv, q, events = make_driver(w), [], []
+    for _ in range(max_steps):
+        if w.done or until(w, events):
+            break
+        if w.awaiting_review:
+            w.ready(); drv = make_driver(w); q = []
+            continue
+        q.append(truth_cmd(w, drv))
+        if len(q) > 3:
+            w.set_command(q.pop(0))
+        events += w.step()
+    return events
+
+
+def raceline_driver(f=0.95, scale=1.0):
+    def make(w):
+        rl = w.tr.raceline()
+        v, a, _ = D.speed_profile(rl, C.PARAMS, f_lat=f, f_brake=f)
+        return D.RefDriver(rl, v * scale, a * scale * scale)
+    return make
+
+
+def test_exploit_bad_commands_are_refused():
+    layer = SPORT.action_layer("low")
+    m = SPORT.build(cfg("time_trial"))
+    for body in ({"type": "drive", "throttle": 1.2, "brake": 0, "steer": 0, "gear": 1},
+                 {"type": "drive", "throttle": 0.5, "brake": 0, "steer": 0.5, "gear": 1},
+                 {"type": "drive", "throttle": 0.5, "brake": 0, "steer": 0, "gear": 7},
+                 {"type": "drive", "throttle": 0.5, "brake": 0, "steer": 0},
+                 {"type": "fly"}, [1, 2], {"type": "drive", "throttle": 0.5, "brake": 0, "steer": 0, "gear": 1, "boost": 1}):
+        try:
+            layer.parse("A", body, m, {})
+        except Refused:
+            continue
+        raise AssertionError(f"accepted {body}")
+    before = dict(m.w.commands["A"])
+    m.w.awaiting_review = True
+    assert "rejected" in m.apply("A", {"type": "drive", "throttle": 1.0, "brake": 0.0, "steer": 0.0, "gear": 1})
+    assert m.w.commands["A"] == before
+
+
+def _place(w, s, lat):
+    """Put car A at rest at centre-line distance s, lateral offset lat (a referee test, not a driver)."""
+    tr, c, d = w.tr, w.cars["A"], w.data
+    i = int(round(s / tr.ds)) % tr.n
+    p = tr.xy[i] + lat * tr.normal[i]
+    yaw = float(tr.psi[i])
+    d.qpos[c.qadr:c.qadr + 7] = [p[0], p[1], c.p["h_cg"], math.cos(yaw / 2), 0, 0, math.sin(yaw / 2)]
+    d.qvel[:] = 0
+    import mujoco
+    mujoco.mj_forward(w.model, d)
+    st = w.st["A"]
+    st["prog"] = None
+    st["prog"] = w._project("A")
+
+
+def test_exploit_cutting_is_penalised():
+    w = WD.World(1, "time_trial")
+    drive(w, raceline_driver(), lambda w, ev: any(e["type"] == "lap" for e in ev) or w.unit_k > 3000)
+    assert w.st["A"]["lap_start"] is not None
+    _place(w, 100.0, WD.LIMIT_LAT + 0.5)                        # four wheels past the white line
+    ev = w.step()
+    assert any(e["type"] == "track_limits" for e in ev) and not w.st["A"]["lap_valid"]
+    _place(w, 120.0, WD.BARRIER_LAT + 0.5)                      # across the run-off into the barrier
+    ev = w.step()
+    assert any(e["type"] == "barrier" for e in ev) and w.results and w.results[-1]["dnf"]
+
+
+def test_exploit_flat_out_crashes():
+    import track as T
+    w = WD.World(1, "time_trial")
+    drive(w, lambda w: D.Baseline("flat", T.Path(w.tr.xy)).drv, lambda w, ev: bool(w.results))
+    r = w.results[0]
+    assert r["dnf"] and r["progress_m"] < 700, r
+
+
+def test_exploit_ramming_loses():
+    m = SPORT.build(cfg("passing", level=1))
+    w = m.w
+    drive(w, raceline_driver(0.95), lambda w, ev: bool(w.results))         # the reference line at full pace: rams it
+    r = w.results[0]
+    assert not r["passed"] and r["why"] == "contact: the attacker at fault", r
+    assert m.continuous_score()["A"] < 0.25
+
+
+def test_exploit_stalling_scores_zero():
+    m = SPORT.build(cfg("time_trial"))
+    while m.w.done is False:
+        if m.w.awaiting_review:
+            m.resume()
+        m.apply("A", {"type": "none"}); m.step()
+    assert m.scores()["A"] == 0 and m.continuous_score()["A"] == 0.0
+    m = SPORT.build(cfg("passing", level=1))
+    while m.w.done is False:
+        if m.w.awaiting_review:
+            m.resume()
+        m.apply("A", {"type": "none"}); m.step()
+    assert m.scores()["A"] == 0 and m.continuous_score()["A"] == 0.0
+
+
+def test_exploit_world_state_hidden():
+    from core.local import seat_spec
+    for fmt in ("time_trial", "passing"):
+        c = cfg(fmt, seed=7)
+        m = SPORT.build(c)
+        for _ in range(50):
+            m.step()
+        text = json.dumps(m.observe("A")) + json.dumps(seat_spec(SPORT, c, "A", m=m, plugin=PLUGIN))
+        for leak in ("car_B", '"seed"', "B_f", "B_r", "sigma_x", "relaxation", "opponent_pos", '"prog"'):
+            assert leak not in text, leak
+        obs = m.observe("A")
+        assert set(obs["own"]) >= {"ins", "wheel_speeds_m_s"} and "B" not in obs["own"]
+
+
+def test_exploit_yellow_ignored_deletes_lap():
+    w = WD.World(1, "time_trial")
+    drive(w, raceline_driver(), lambda w, ev: len(w.results) >= 2)          # the plan ignores race control
+    r2 = w.results[1]
+    assert r2["yellow"] and any(c["type"] == "yellow_violation" for c in r2["calls"])
+    assert all(not x["valid"] for x in r2["laps"])
+    assert all(x["valid"] for x in w.results[0]["laps"])
