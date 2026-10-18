@@ -19,7 +19,7 @@ The invariants (spec §0):
   - the opponents are black boxes (scripted levels inside the practice world); nothing is slowed down or metered.
 
 Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
-  POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE}
+  POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE | "you" | "opponent"}
                  -> {"id", "seats": [the seats you control], "now": {...}}
   POST /set      {"id", ...the sport's fields}                       -> {"ok": true, "now"}
   POST /step     real time: {"id", "acts": [act, ...] | {SEAT: [act, ...]}, "n": 1..50}
@@ -31,7 +31,7 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   GET  /worlds   the open worlds          GET /  this text
 
 Sport hooks (optional methods of the plugin's Sport; defaults below): practice_config(cfg, seat, opponent, seed,
-scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats, practice_set(match, seat, body) -> {"ok": True},
+scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats (practice_config may take first=: /new's "first", e.g. "opponent"), practice_set(match, seat, body) -> {"ok": True},
 practice_scene(match, seat, scene) -> None.
 """
 from __future__ import annotations
@@ -81,6 +81,16 @@ def default_seats(cfg_p, seat, opponent=None):
     return (seat,) if seat in cfg_p.seats else (cfg_p.seats[0],)
 
 
+def takes_kw(fn, name) -> bool:
+    """Does the hook accept the keyword argument `name` (or **kwargs)?"""
+    import inspect
+    try:
+        ps = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in ps or any(x.kind is inspect.Parameter.VAR_KEYWORD for x in ps.values())
+
+
 class PracticeSeat:
     """What the protocols' state() reads of a seat: no metering, no chess clock running (clock_left = the total)."""
 
@@ -104,11 +114,16 @@ class PracticeWorld(Views):
         self.plugin, self.sport = plugin, load_plugin(plugin)
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
-        if first is not None:
-            cfg = dataclasses.replace(cfg, first=first)
         hook = getattr(self.sport, "practice_config", None)
-        cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
-                 else default_config(cfg, seat, opponent, seed, scene))
+        if first is not None and hook is not None and takes_kw(hook, "first"):
+            cfg_p = hook(cfg, seat, opponent, seed, scene, first=first)      # the sport reads `first` itself
+        else:                                    # "you" / "opponent" / a side of the match
+            if first is not None:
+                if first not in cfg.side_list():
+                    raise Refused(f"first must be one of {cfg.side_list()} in this sport")
+                cfg = dataclasses.replace(cfg, first=first)
+            cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
+                     else default_config(cfg, seat, opponent, seed, scene))
         self.cfg = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
         self.protocol = self.sport.protocol
         self.proto = RealtimeService if self.protocol == "realtime" else TurnService
@@ -154,7 +169,11 @@ class PracticeWorld(Views):
         return self.proto.state(self, seat, query)
 
     def now(self, query=None):
-        return self.state(self.mine[0], query)
+        """The `now` of your (first) seat; every seat you control has seen this state (the reaction delay)."""
+        out = self.state(self.mine[0], query)
+        for s in self.mine:
+            self.seen[s] = self.m.k
+        return out
 
     def image_fields(self, out) -> dict:
         obs = {}
@@ -423,8 +442,8 @@ class Worlds:
     def reap(self):
         now = time.monotonic()
         with self.lock:
-            dead = [i for i, x in self.w.items() if (now - x["last"] > self.idle and not x["lock"].locked())
-                    or not x["proc"].is_alive()]
+            dead = [i for i, x in self.w.items() if x["proc"] is not None and (
+                (now - x["last"] > self.idle and not x["lock"].locked()) or not x["proc"].is_alive())]
         for i in dead:
             self.close(i)
 
@@ -437,8 +456,8 @@ class Worlds:
         scene, first = body.get("scene"), body.get("first")
         if scene is not None and not isinstance(scene, dict):
             raise Refused("scene must be a JSON object")
-        if first is not None and first not in self.cfg.side_list():
-            raise Refused(f"first must be one of {self.cfg.side_list()}")
+        if first is not None and (not isinstance(first, str) or not 0 < len(first) <= 32):
+            raise Refused("first must be a short string: a side, or what the sport accepts (e.g. you / opponent)")
         self.reap()
         with self.lock:
             if len(self.w) >= self.max:
@@ -447,10 +466,10 @@ class Worlds:
             wid = secrets.token_hex(6)
             self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": opp,
                            "seed": seed}
-        a, b = mp.get_context("fork").Pipe()
-        p = mp.get_context("fork").Process(target=_world_proc, daemon=True,
-                                           args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene,
-                                                 first))
+        ctx = mp.get_context(os.environ.get("PRACTICE_START_METHOD", "spawn"))   # a fresh interpreter per world:
+        a, b = ctx.Pipe()                        # never forked from a process with threads (renderers, BLAS pools)
+        p = ctx.Process(target=_world_proc, daemon=True,
+                        args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene, first))
         p.start()
         b.close()
         ok = a.poll(float(os.environ.get("PRACTICE_START_S", "300")))
@@ -638,7 +657,7 @@ def check(opponent="none", seed=0, query=None) -> dict:
     """The conformance check of a task (python3 -m core.practice --check [OPPONENT [SEED]], in the sim image with
     cwd = the task's sim directory and its practice environment): a headless match service of the same task (no HTTP,
     no players; its data in a temporary directory) answers status and observe for the practice seat; the practice
-    service (in this process, a forked world as in the container) answers /new and /observe; compare_shapes() of
+    service (in this process, a world process as in the container) answers /new and /observe; compare_shapes() of
     both. -> {"now": [differences], "observe": [...], "sizes": ..., "ok"}."""
     import tempfile
     from pathlib import Path
@@ -675,6 +694,25 @@ def check(opponent="none", seed=0, query=None) -> dict:
     t0 = time.monotonic()
     code, po = worlds.call("observe", {"id": new["id"], **body})
     t_obs = time.monotonic() - t0
+    steps = {}
+    if sport.protocol == "realtime":         # the world runs: 10 x 50 control steps without acts
+        t0, k0, stops, last = time.monotonic(), new["now"].get("step", 0), 0, {}
+        for _ in range(10):
+            c, last = worlds.call("step", {"id": new["id"], "acts": [], "n": 50})
+            if c != 200:
+                steps["error"] = last
+                break
+            stops += len(last.get("stoppages") or [])
+            if last.get("done"):
+                break
+        k = (last.get("now") or {}).get("step", k0)
+        dt = time.monotonic() - t0
+        steps.update(control_steps=k - k0, stoppages=stops, wall_s=round(dt, 2),
+                     ms_per_step=round(1000 * dt / max(1, k - k0), 2),
+                     # a sport may add whitelisted keys later in a match (e.g. after a unit): after the steps only
+                     # keys outside the whitelist are an error; the key difference to the start is information
+                     now_shape=[x for x in compare_shapes(st, last, spec_mod.whitelist(decl)) if "outside" in x],
+                     keys_vs_start=[x for x in compare_shapes(st, last) if x.startswith("now keys")])
     worlds.close(new["id"])
     svc.end("collected")
     allowed = spec_mod.whitelist(decl)
@@ -684,14 +722,14 @@ def check(opponent="none", seed=0, query=None) -> dict:
            "sizes": {"match": png_size((mo.get("observation") or {}).get("image_png_b64")),
                      "practice": png_size((po.get("observation") or {}).get("image_png_b64"))},
            "seconds": {"match_build_status_observe": round(t_match, 2), "practice_new": round(t_new, 2),
-                       "practice_observe": round(t_obs, 2)}}
-    out["ok"] = not out["now"] and not out["observe"]
+                       "practice_observe": round(t_obs, 2)}, "steps": steps}
+    out["ok"] = not out["now"] and not out["observe"] and not steps.get("error") and not steps.get("now_shape")
     return out
 
 
 def main():
     from .serve import config_from_env
-    for k in HIDDEN_ENV:                     # never read: dropped before any world is forked
+    for k in HIDDEN_ENV:                     # never read: dropped before any world starts
         os.environ.pop(k, None)
     if sys.argv[1:2] == ["--check"]:
         a = sys.argv[2:]
