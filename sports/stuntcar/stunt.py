@@ -11,13 +11,19 @@ landing hill (level 3). Design and every parameter's source or estimate: review-
            pressure), proportional nozzle valves (20 ms lag + 5 ms dead time), Joule-Thomson cooling across the
            regulator, isentropic nozzles (exit area for 100 -> 1 bar)
   Nozzles  10 (official layout, 10-17): rear main bells 4 (21 kN each, "over 80 kN"), downward at the four wheel corners
-           4 (16 kN each, est.), front-corner yaw 2 (4 kN each, est., horizontal, outward exhaust); every nozzle has a
+           4 (19.5 kN each, est. from the launch telemetry, 10-18), front-corner yaw 2 (4 kN each, est., horizontal, outward exhaust); every nozzle has a
            hidden per-seed thrust bias (6 %) and direction error (<= 2.5 deg) and 5 % thrust noise
   Course   110 m run-up, a 17 deg circular kicker (R 40 m), parked vehicles crosswise (level 1: 3 cars; 2, 3: 5
            vehicles with a 4.0 m semi-trailer), a flat landing deck (1, 2) or a landing hill (3), an 8 m wide landing
            corridor
   Run      starts at rest on the run-up (seeded small lateral offset and heading error); ends when the car has stood
            still for 1.5 s after landing, 1 s after a crash, when it leaves the corridor after landing, or at 30 s
+
+10-18 replica stunts (the reference video, no rules yet): features.py (one big vehicle, the curling wave wall, built
+through course["features"]), fan.py (the underbody suction fan: Run.fan, applied every control step), replica.py (the
+replica skills and a scripted reference per stunt), replica_render.py (a rough MuJoCo preview); fills by pressure up
+to the rated 690 bar (Tanks.at_pressure), a pressure-dependent Joule-Thomson drop (jt_drop), the wall setup of the car
+(CAR_SETUPS). Notes: review-notes handoff/stunt_replica_zh.md; page :8042/stuntcar/replica/ (internal).
 """
 from __future__ import annotations
 
@@ -29,7 +35,7 @@ import os
 import mujoco
 import numpy as np
 
-VERSION = "stuntcar/1.1"
+VERSION = "stuntcar/1.2"
 HERE = os.path.dirname(os.path.abspath(__file__))
 DT = 0.01                    # control step (s)
 SUB = 10                     # physics substeps per control step (1 kHz)
@@ -54,7 +60,28 @@ P_REG, P_CUT, ETA_N = 100e5, 3e5, 0.95
 P_RATED = 690e5                        # 10,000 psi (official)
 TANK_V = {"thrust": 0.200, "flight": 0.400}   # m^3 (official)
 V_TANK = sum(TANK_V.values())
-N_POLY, MU_JT = 1.2, 0.12e-5
+N_POLY, MU_JT = 1.2, 0.12e-5     # MU_JT: the old constant (0.12 K/bar), kept for reference; see jt_drop
+# 10-18: the Joule-Thomson drop across the regulator now follows the pressure (a constant 0.12 K/bar over-cooled a 690 bar
+# fill by ~60 K). mu_JT(p) for nitrogen-like air at ~295 K (fit, est., to NIST nitrogen isenthalps: ~0.21 K/bar at 1 bar,
+# 0.13 at 100, 0.07 at 200, 0.03 at 300, ~0 at 400-450 bar (the inversion), slightly negative above):
+#   mu(p) = 0.21 - 9.0e-4 p + 9.5e-7 p^2 (p <= 450 bar), -1.5e-4 (p - 450) above; drop = integral from p_out to p_in
+# (690 -> 100 bar: 11 K; 430 -> 100: 16 K; 200 -> 100: 10 K)
+JT_A, JT_B, JT_C, JT_PI, JT_D = 0.21, 9.0e-4, 9.5e-7, 450.0, 1.5e-4
+
+
+def _jt_F(pb):
+    q = min(pb, JT_PI)
+    F = JT_A * q - JT_B / 2 * q * q + JT_C / 3 * q ** 3
+    if pb > JT_PI:
+        F -= JT_D / 2 * (pb - JT_PI) ** 2
+    return F
+
+
+def jt_drop(p_in, p_out):
+    """Temperature drop (K) of the gas throttled from p_in to p_out (Pa) across the regulator."""
+    if p_in <= p_out:
+        return 0.0
+    return _jt_F(p_in / 1e5) - _jt_F(p_out / 1e5)
 # real-gas compressibility of air (nitrogen-like) at ~293 K: Z = 1 + a p + b p^2 (p in bar), fitted to Z(430 bar) = 1.21
 # and Z(690 bar) = 1.48 (NIST nitrogen at 300 K: 1.20 / 1.47); 250 kg in 600 L sits at ~430 bar, a full 690 bar
 # fill would hold ~330 kg
@@ -113,17 +140,20 @@ def _d_for(F):
 # name, position (body frame: origin = CG with full tanks, x forward, y left, z up), thrust direction (body), nominal
 # thrust at 100 bar (N), circuit. 10-17 (official layout, review-notes handoff/stunt_nozzles_count_zh.md): four rear
 # main bells in the diffuser (two left, two right; "over 80 kN" together: 4 x 21 kN), four downward nozzles at the
-# wheel corners (est. 16 kN each: 64 kN, T/W 2.8 at 2.35 t, enough to hop a row of cars from flat ground and to land it,
-# see design doc section 12), two front-corner yaw nozzles exhausting sideways outward (est. 4 kN each).
+# wheel corners, two front-corner yaw nozzles exhausting sideways outward (est. 4 kN each).
+# Corner thrust (10-18, est.): 19.5 kN each (78 kN, T/W 3.4 at 2.35 t). Source: the launch-stream telemetry (review-notes
+# handoff/stunt_refvideo_zh.md): 3.2 g specific force in the air with all four corners lit during the wall-drop braking
+# (S2, 0:54.5) and 3.6 g at the truck hop launch -> >= 74 kN at 2,350 kg; was 16 kN (64 kN, 2.8 g) on 10-17.
+LIFT_F = 19.5e3
 NOZZLES = [
     ("main_l2", (-2.20, 0.42, -0.05), (1, 0, 0), 21e3, "thrust"),
     ("main_l1", (-2.20, 0.14, -0.05), (1, 0, 0), 21e3, "thrust"),
     ("main_r1", (-2.20, -0.14, -0.05), (1, 0, 0), 21e3, "thrust"),
     ("main_r2", (-2.20, -0.42, -0.05), (1, 0, 0), 21e3, "thrust"),
-    ("lift_fl", (1.375, 0.70, -0.25), (0, 0, 1), 16e3, "flight"),
-    ("lift_fr", (1.375, -0.70, -0.25), (0, 0, 1), 16e3, "flight"),
-    ("lift_rl", (-1.375, 0.70, -0.25), (0, 0, 1), 16e3, "flight"),
-    ("lift_rr", (-1.375, -0.70, -0.25), (0, 0, 1), 16e3, "flight"),
+    ("lift_fl", (1.375, 0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_fr", (1.375, -0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_rl", (-1.375, 0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
+    ("lift_rr", (-1.375, -0.70, -0.25), (0, 0, 1), LIFT_F, "flight"),
     ("yaw_l", (2.00, 0.85, -0.15), (0, -1, 0), 4e3, "flight"),
     ("yaw_r", (2.00, -0.85, -0.15), (0, 1, 0), 4e3, "flight"),
 ]
@@ -155,12 +185,38 @@ class Tank:
         return p
 
 
-class Tanks:
-    """The car's two COPVs; the run's fill is split by volume (the same fill pressure in both)."""
+def fill_mass(p_bar, T, volume):
+    """The air (kg) a tank of `volume` m^3 holds at p_bar and T (real gas: z_air). 10-18: 690 bar at 293 K -> 111 kg
+    in the 200 L tank and 222 kg in the 400 L tank (333 kg); 250 kg in both sits at ~422 bar."""
+    p = float(p_bar) * 1e5
+    return p * volume / (z_air(p) * R_AIR * T)
 
-    def __init__(self, m_air, T_fill):
-        self.by = {c: Tank(m_air * v / V_TANK, T_fill, v) for c, v in TANK_V.items()}
-        self.m0 = float(m_air)
+
+class Tanks:
+    """The car's two COPVs. Fill by mass (split by volume: the same fill pressure in both), per tank ({circuit: kg}),
+    or by pressure (`Tanks.at_pressure`, up to the rated 690 bar). A fill above the rating is refused."""
+
+    def __init__(self, m_air, T_fill, by=None):
+        if by is None:
+            by = {c: m_air * v / V_TANK for c, v in TANK_V.items()}
+        self.by = {c: Tank(float(by[c]), T_fill, v) for c, v in TANK_V.items()}
+        self.m0 = float(sum(by[c] for c in TANK_V))
+        for c, t in self.by.items():
+            if t.p > P_RATED * 1.005:
+                raise ValueError(f"{c} tank fill {t.m:.1f} kg is {t.p / 1e5:.0f} bar > rated {P_RATED / 1e5:.0f} bar")
+
+    @classmethod
+    def at_pressure(cls, p_bar, T_fill, circuits=None):
+        """Both tanks (or only `circuits`; the others empty) filled to p_bar at T_fill."""
+        cs = tuple(TANK_V) if circuits is None else tuple(circuits)
+        return cls(0.0, T_fill, by={c: (fill_mass(p_bar, T_fill, v) if c in cs else 0.0) for c, v in TANK_V.items()})
+
+    @classmethod
+    def from_cond(cls, cond):
+        """A run's fill: cond["fill_bar"] (both tanks at that pressure) or cond["m_air"] (kg, split by volume)."""
+        if cond.get("fill_bar") is not None:
+            return cls.at_pressure(cond["fill_bar"], cond["T_fill"])
+        return cls(cond["m_air"], cond["T_fill"])
 
     @property
     def m(self):
@@ -208,7 +264,7 @@ class Thrusters:
             if pt < P_CUT:
                 continue
             pc = min(pt, self.p_reg[c])
-            T = max(Tt - MU_JT * max(pt - pc, 0.0), 120.0)
+            T = max(Tt - jt_drop(pt, pc), 120.0)
             cstar = math.sqrt(R_AIR * T) / GAM_FN
             u = self.u[ids]
             demand = float((u * NOZ_AT[ids]).sum()) * pc / cstar
@@ -279,10 +335,10 @@ def _vehicle(v):
     return "\n".join(g)
 
 
-def _slabs(prefix, pts, width, rgba, keep_first=False):
+def _slabs(prefix, pts, width, rgba, keep_first=False, th=2.0, trim=True):
     """Contact slabs along a profile: concave joints overlap 0.3 m (the extension stays under the neighbour), convex
     joints abut (a sphere wheel rolls over the small kink)."""
-    out, th = [], 2.0
+    out = []
     for i in range(len(pts) - 1):
         (x0, z0), (x1, z1) = pts[i], pts[i + 1]
         ang = math.atan2(z1 - z0, x1 - x0)
@@ -296,7 +352,7 @@ def _slabs(prefix, pts, width, rgba, keep_first=False):
         cx += math.sin(ang) * th / 2
         cz -= math.cos(ang) * th / 2
         out.append(_box(f"{prefix}_{i}", (cx, 0, cz), (ln / 2, width / 2, th / 2), rgba, euler=(0, -ang, 0), extra='class="deck"'))
-        for sd in (-1, 1):
+        for sd in ((-1, 1) if trim else ()):
             out.append(_box(f"{prefix}_trim{i}_{sd}", (0.5 * (x0 + x1), sd * (width / 2 + 0.05), 0.5 * (z0 + z1) - 0.05),
                             (math.hypot(x1 - x0, z1 - z0) / 2 + 0.01, 0.05, 0.08), (0.95, 0.55, 0.05, 1), euler=(0, -ang, 0),
                             contact=False))
@@ -378,11 +434,14 @@ def scene_xml(c, physics=True):
         world.append(_box(f"lane_{s}", (-c["runup"] / 2, s * 2.6, 0.003), (c["runup"] / 2, 0.08, 0.003), (0.95, 0.75, 0.1, 1), contact=False))
         world.append(_box(f"corridor_{s}", ((c["x_end"]) / 2, s * hw, 0.003), (c["x_end"] / 2, 0.06, 0.003), (0.95, 0.95, 0.95, 1),
                           contact=False))
+    if c.get("features"):                     # replica stunt elements (features.py: a big vehicle, the wave wall)
+        import features as FE
+        world += FE.geoms(c["features"])
     world += _arena(c)
     lights = "".join(f'<light pos="{xx} -10 34" dir="0.0 0.25 -1" cutoff="60" exponent="4" diffuse="0.75 0.75 0.70" '
                      f'specular="0.15 0.15 0.15" castshadow="false"/>'
                      for xx in np.arange(-60.0, c["arena"]["x1"] - 20, 35.0))
-    car = car_xml() if physics else car_mocap_xml()
+    car = car_xml(c.get("car_setup")) if physics else car_mocap_xml()
     sensors = '<sensor><accelerometer name="acc" site="imu"/></sensor>' if physics else ""
     act = ""
     if physics:
@@ -434,14 +493,30 @@ def wheel_layout():
     return {"fl": (lf, t2), "fr": (lf, -t2), "rl": (-lr, t2), "rr": (-lr, -t2)}
 
 
-def car_xml():
-    c = CAR
+# 10-18 replica stunts: the wall setup (course["car_setup"] = "wall"; est.): springs stiffened so that 2 G of fan suction
+# compresses the suspension ~6 cm (not 14+ cm onto the bump stops), and the hull's collision shape gets the overhangs a
+# real car has (the floor between the axles at -0.26 m, the front and rear overhangs raised 0.13 m: approach and
+# departure angles ~9 deg) so the nose clears a 9 m concave wall. The sport's formats keep the default.
+CAR_SETUPS = {"wall": dict(k_susp=200e3, c_susp=8.0e3, overhang_lift=0.13)}
+
+
+def car_xml(setup=None):
+    c = dict(CAR, **{k: v for k, v in CAR_SETUPS.get(setup, {}).items() if k in CAR})
+    oh = CAR_SETUPS.get(setup, {}).get("overhang_lift", 0.0)
     r, w = c["r_wheel"], c["w_wheel"]
     m_spr = c["m_dry"] - 4 * c["m_unsprung"]
     zw = r - c["h_cg"]
     sag = (m_spr + 250.0) / 4 * G / c["k_susp"]
-    g = [f'<geom name="hull" type="box" pos="0 0 -0.03" size="{c["L"]/2 - 0.05:.3f} {c["W"]/2 - 0.04:.3f} 0.23" class="hull"/>',
-         '<geom name="hull_cabin" type="box" pos="-0.25 0 0.33" size="0.95 0.70 0.14" class="hull"/>'] + _car_visual()
+    if oh > 0:
+        xa = c["wheelbase"] / 2 + 0.05                      # the floor between the axles, the overhangs raised
+        xo = (c["L"] / 2 - 0.05 - xa) / 2
+        hz = 0.23 - oh / 2
+        hull = [f'<geom name="hull" type="box" pos="0 0 -0.03" size="{xa:.3f} {c["W"]/2 - 0.04:.3f} 0.23" class="hull"/>',
+                f'<geom name="hull_front" type="box" pos="{xa + xo:.3f} 0 {-0.03 + oh / 2:.3f}" size="{xo:.3f} {c["W"]/2 - 0.04:.3f} {hz:.3f}" class="hull"/>',
+                f'<geom name="hull_rear" type="box" pos="{-xa - xo:.3f} 0 {-0.03 + oh / 2:.3f}" size="{xo:.3f} {c["W"]/2 - 0.04:.3f} {hz:.3f}" class="hull"/>']
+    else:
+        hull = [f'<geom name="hull" type="box" pos="0 0 -0.03" size="{c["L"]/2 - 0.05:.3f} {c["W"]/2 - 0.04:.3f} 0.23" class="hull"/>']
+    g = hull + ['<geom name="hull_cabin" type="box" pos="-0.25 0 0.33" size="0.95 0.70 0.14" class="hull"/>'] + _car_visual()
     wheels = ""
     for nm, (x, y) in wheel_layout().items():
         inner = f"""<joint name="spin_{nm}" type="hinge" axis="0 1 0" damping="0.5"/>
@@ -547,8 +622,9 @@ class Run:
         self.d = mujoco.MjData(m)
         self.bid = m.body("car").id
         self.m_spr_dry = CAR["m_dry"] - 4 * CAR["m_unsprung"]
-        self.tank = Tanks(cond["m_air"], cond["T_fill"])
+        self.tank = Tanks.from_cond(cond)
         self.thr = Thrusters(self.tank, rng_err)
+        self.fan = None                            # an underbody suction fan (fan.Fan), off in the sport's formats
         self.rng_noise, self.rng_ins = rng_noise, rng_ins
         self.wind_mean = np.array([cond["wind"][0], cond["wind"][1], 0.0])
         self.gust_sd = float(cond.get("gust", 0.0))
@@ -558,7 +634,7 @@ class Run:
             if (m.geom_conaffinity[gid] and m.geom_contype[gid] == 0) or m.geom(gid).name.startswith("tyre_"):
                 m.geom_friction[gid, 0] *= cond["mu"]
         self.tyre_gid = [m.geom(f"tyre_{w}").id for w in WHEELS]
-        self.hull_gid = {m.geom("hull").id, m.geom("hull_cabin").id}
+        self.hull_gid = {g for g in range(m.ngeom) if m.geom(g).name.startswith("hull")}
         rows = tuple(v["name"] for j in course["jumps"] for v in j["row"])
         self.obst_gid = {g for g in range(m.ngeom) if m.geom_bodyid[g] == 0 and m.geom(g).name.startswith(rows)} if rows else set()
         self.dadr_spin = [m.jnt_dofadr[m.joint(f"spin_{w}").id] for w in WHEELS]
@@ -613,6 +689,7 @@ class Run:
             self.cmd = {"u": np.zeros(NN), "wheels": np.zeros(4), "steer": self.cmd.get("steer", 0.0), "until": self.k}
         u, wheels = self.cmd["u"], self.cmd["wheels"]
         self.thr.new_noise(self.rng_noise)
+        fan_fb = self.fan.update(m, d, DT) if self.fan is not None else None
         if self.gust_sd > 0:                         # Ornstein-Uhlenbeck gust, exact discretisation per control step
             a = math.exp(-DT / GUST_TAU)
             self.gust[:2] = a * self.gust[:2] + self.gust_sd * math.sqrt(1 - a * a) * self.rng_noise.normal(0, 1, 2)
@@ -634,8 +711,12 @@ class Run:
             fb = self.thr.dir_true * F[:, None]
             v_rel = d.qvel[0:3] - self.wind
             drag = -0.5 * 1.2 * CAR["CdA"] * np.linalg.norm(v_rel) * v_rel
-            d.xfrc_applied[self.bid, 0:3] = R @ fb.sum(0) + drag
-            d.xfrc_applied[self.bid, 3:6] = R @ np.cross(NOZ_POS - self.com, fb).sum(0)
+            f_b, t_b = fb.sum(0), np.cross(NOZ_POS - self.com, fb).sum(0)
+            if fan_fb is not None:                       # suction along the underbody normal, at the floor pan centre
+                f_b = f_b + fan_fb[0]
+                t_b = t_b + np.cross(fan_fb[1] - self.com, fan_fb[0])
+            d.xfrc_applied[self.bid, 0:3] = R @ f_b + drag
+            d.xfrc_applied[self.bid, 3:6] = R @ t_b
             d.ctrl[0:4] = wheels
             d.ctrl[4:6] = self.cmd.get("steer", 0.0)
             mujoco.mj_step(m, d)
@@ -863,9 +944,11 @@ class Run:
         """The estimate the car's computer has now: INS latency_steps control steps old."""
         return self.ins_hist[max(0, len(self.ins_hist) - 1 - INS["latency_steps"])]
 
-    def set_command(self, u, wheels, duration_s, steer=0.0):
+    def set_command(self, u, wheels, duration_s, steer=0.0, fan_kg=None):
         """The command in force: valve openings, wheel torques until the duration ends (then closed / 0); the steering
-        angle holds until the next command."""
+        angle holds until the next command; fan_kg (with a fan fitted): the suction set point (kgf), holds."""
+        if fan_kg is not None and self.fan is not None:
+            self.fan.command(fan_kg)
         self.cmd = {"u": np.clip(np.asarray(u, float), 0, 1), "wheels": np.clip(np.asarray(wheels, float), -CAR["T_wheel_max"],
                     CAR["T_wheel_max"]), "steer": float(np.clip(steer, -STEER_MAX, STEER_MAX)),
                     "until": self.k + max(1, int(round(duration_s / DT)))}
@@ -972,7 +1055,7 @@ def public_spec(course):
         gas=dict(tank_L=V_TANK * 1e3, tanks_L={c: v * 1e3 for c, v in TANK_V.items()}, rated_bar=P_RATED / 1e5,
                  fill_split="the run's air is split by volume (the same fill pressure in both tanks)",
                  compressibility=f"Z = 1 + {Z_A} p + {Z_B} p^2 (p in bar)", medium="air", regulator_bar=P_REG / 1e5, cut_bar=P_CUT / 1e5, supply_area_m2=GAS["supply_area"], supply_note="per circuit (two valves per tank)",
-                 valve_lag_s=GAS["valve_tau"], valve_dead_s=GAS["valve_dead"], polytropic_n=N_POLY, jt_K_per_bar=MU_JT * 1e5,
+                 valve_lag_s=GAS["valve_tau"], valve_dead_s=GAS["valve_dead"], polytropic_n=N_POLY, jt_model="drop = integral of mu(p) dp, mu = 0.21 - 9.0e-4 p + 9.5e-7 p^2 K/bar (p <= 450 bar), -1.5e-4 (p - 450) above",
                  nozzle_area_ratio=round(EPS, 4), cf_at_regulator=round(CF_REG, 4),
                  hidden_per_seed="each nozzle's thrust bias (normal, 6 % 1 sigma), its direction error (uniform in a 2.5 deg cone) "
                                  "and each circuit's regulator set point (uniform 88-108 bar: its nozzles' thrust scales with it) "
