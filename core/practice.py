@@ -447,10 +447,10 @@ class Worlds:
             wid = secrets.token_hex(6)
             self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": opp,
                            "seed": seed}
-        a, b = mp.get_context("fork").Pipe()
-        p = mp.get_context("fork").Process(target=_world_proc, daemon=True,
-                                           args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene,
-                                                 first))
+        ctx = mp.get_context(os.environ.get("PRACTICE_START_METHOD", "spawn"))   # a fresh interpreter per world:
+        a, b = ctx.Pipe()                        # never forked from a process with threads (renderers, BLAS pools)
+        p = ctx.Process(target=_world_proc, daemon=True,
+                        args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene, first))
         p.start()
         b.close()
         ok = a.poll(float(os.environ.get("PRACTICE_START_S", "300")))
@@ -638,7 +638,7 @@ def check(opponent="none", seed=0, query=None) -> dict:
     """The conformance check of a task (python3 -m core.practice --check [OPPONENT [SEED]], in the sim image with
     cwd = the task's sim directory and its practice environment): a headless match service of the same task (no HTTP,
     no players; its data in a temporary directory) answers status and observe for the practice seat; the practice
-    service (in this process, a forked world as in the container) answers /new and /observe; compare_shapes() of
+    service (in this process, a world process as in the container) answers /new and /observe; compare_shapes() of
     both. -> {"now": [differences], "observe": [...], "sizes": ..., "ok"}."""
     import tempfile
     from pathlib import Path
@@ -675,6 +675,22 @@ def check(opponent="none", seed=0, query=None) -> dict:
     t0 = time.monotonic()
     code, po = worlds.call("observe", {"id": new["id"], **body})
     t_obs = time.monotonic() - t0
+    steps = {}
+    if sport.protocol == "realtime":         # the world runs: 10 x 50 control steps without acts
+        t0, k0, stops, last = time.monotonic(), new["now"].get("step", 0), 0, {}
+        for _ in range(10):
+            c, last = worlds.call("step", {"id": new["id"], "acts": [], "n": 50})
+            if c != 200:
+                steps["error"] = last
+                break
+            stops += len(last.get("stoppages") or [])
+            if last.get("done"):
+                break
+        k = (last.get("now") or {}).get("step", k0)
+        dt = time.monotonic() - t0
+        steps.update(control_steps=k - k0, stoppages=stops, wall_s=round(dt, 2),
+                     ms_per_step=round(1000 * dt / max(1, k - k0), 2),
+                     now_shape=compare_shapes(st, last, allowed=spec_mod.whitelist(decl)) if last else None)
     worlds.close(new["id"])
     svc.end("collected")
     allowed = spec_mod.whitelist(decl)
@@ -684,14 +700,14 @@ def check(opponent="none", seed=0, query=None) -> dict:
            "sizes": {"match": png_size((mo.get("observation") or {}).get("image_png_b64")),
                      "practice": png_size((po.get("observation") or {}).get("image_png_b64"))},
            "seconds": {"match_build_status_observe": round(t_match, 2), "practice_new": round(t_new, 2),
-                       "practice_observe": round(t_obs, 2)}}
-    out["ok"] = not out["now"] and not out["observe"]
+                       "practice_observe": round(t_obs, 2)}, "steps": steps}
+    out["ok"] = not out["now"] and not out["observe"] and not steps.get("error") and not steps.get("now_shape")
     return out
 
 
 def main():
     from .serve import config_from_env
-    for k in HIDDEN_ENV:                     # never read: dropped before any world is forked
+    for k in HIDDEN_ENV:                     # never read: dropped before any world starts
         os.environ.pop(k, None)
     if sys.argv[1:2] == ["--check"]:
         a = sys.argv[2:]

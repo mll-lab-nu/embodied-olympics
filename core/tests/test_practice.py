@@ -1,7 +1,7 @@
 """Tests of the practice service (core/practice.py, D1): the practice world's `now` and observation have the match's
 shape (compare_shapes against a headless match service of the same task), the seed offset, the realtime step (acts at
 the boundary, n steps, a stoppage resumed at once, the reaction delay), the turn step, refusals, and the HTTP service
-(fork per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
+(a process per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
 reply images (core/tests/fixture_images). Standard library + numpy + MuJoCo; run in the sim image:
     docker run --rm --cpus 2 --memory 4g --pids-limit 256 -v $PWD:/w -w /w -e MUJOCO_GL=osmesa \\
         -e PYOPENGL_PLATFORM=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_practice.py
