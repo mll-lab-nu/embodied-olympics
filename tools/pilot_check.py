@@ -65,7 +65,8 @@ PLAY_CHECKS = {"ready", "deploy", "pool"}
 # /app/output, e.g. the drone's fly.py) and extra compose variables.
 PILOTS = {
     "P0": {"task": "tabletennis-match-wallclock-program-standard", "sport": "tabletennis", "drill": "machine"},
-    "P1": {"task": "tabletennis-duel-wallclock-program-lowlevel-standard", "sport": "tabletennis", "drill": "machine"},
+    "P1": {"task": "tabletennis-duel-wallclock-program-lowlevel-standard", "sport": "tabletennis", "drill": "machine",
+           "drill_task": "tabletennis-match-wallclock-program-lowlevel-standard"},   # the drill is a format-match world
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None},          # the soccer pilot's own task dir
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive"},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial"},
@@ -1121,7 +1122,17 @@ class Run:
                 shutil.rmtree(snap)
             shutil.copytree(self.task.solution, snap / "prog")
         out = self.out / "drill"
-        cmd = [sys.executable, str(REPO / "tools" / "offline_eval.py"), "--task", str(self.task.path), "--snapshot",
+        dtask = self.task.path
+        if self.a.drill_task:                 # a sibling task the drill runs in (e.g. the format-match task of a duel)
+            dtask = Path(self.a.drill_task)
+            if not dtask.is_dir():
+                gen = self.out / "drill_task"
+                r = sh([sys.executable, str(REPO / "tools" / "generate.py"), "--out", str(gen), "--task",
+                        self.a.drill_task, self.task.sport], timeout=600)
+                if r.returncode != 0:
+                    return row("drill", False, {}, f"generating {self.a.drill_task} failed: {r.stderr[-400:]}")
+                dtask = gen / self.a.drill_task
+        cmd = [sys.executable, str(REPO / "tools" / "offline_eval.py"), "--task", str(dtask), "--snapshot",
                str(snap), "--cmd", "python3 oracle_play.py", "--cwd", "/app/output/prog", "--seeds",
                str(self.a.drill_seed), "--drill", name, "--out", str(out), "--timeout-s", str(self.a.drill_timeout)]
         if self.a.drill_n:
@@ -1141,7 +1152,7 @@ class Run:
         pooled = met.get("pooled", {})
         summ = (pooled.get("drill") or {})
         ok = r.returncode == 0 and any(v for v in summ.values())
-        return row("drill", ok, {"drill": name, "snapshot": str(snap), "summary": summ,
+        return row("drill", ok, {"drill": name, "task": dtask.name, "snapshot": str(snap), "summary": summ,
                                  "valid": pooled.get("valid"), "matches": pooled.get("matches"),
                                  "wall_s": round(time.time() - t, 1)},
                    "summary per seed (compare with the pilot's reference numbers)")
@@ -1344,6 +1355,7 @@ def main(argv):
     ap.add_argument("--drill", default=None)
     ap.add_argument("--drill-n", type=int, default=None)
     ap.add_argument("--drill-seed", type=int, default=121)
+    ap.add_argument("--drill-task", default=None, help="drill: a task id (generated here) or task dir to run it in")
     ap.add_argument("--snapshot", help="drill: a seat's /app/output with prog/ (default: this run's seat A, else solution/)")
     ap.add_argument("--drill-timeout", type=float, default=3600)
     ap.add_argument("--golden-cpus", type=float, default=4)
@@ -1356,6 +1368,8 @@ def main(argv):
     a.sport = a.sport or p.get("sport")
     if a.drill is None:
         a.drill = p.get("drill")
+    if a.drill_task is None:
+        a.drill_task = p.get("drill_task")
     a.checks = [c.strip() for c in a.checks.split(",") if c.strip()]
     for c in a.checks:
         if c not in ALL_CHECKS:
