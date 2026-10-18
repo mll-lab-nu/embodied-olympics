@@ -78,7 +78,7 @@ them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad
   files; a non-editable install from a directory is refused.
 
 - The simulator images `ghcr.io/mll-lab-nu/eai-olympiad:0.1.0`,
-  `eai-olympiad-billiards:0.1.0`, `eai-olympiad-soccer:0.1.0` and `eai-olympiad-tennis-h1:0.1.0`. They are visible to members of the mll-lab-nu
+  `eai-olympiad-billiards:0.1.0` and `eai-olympiad-soccer:0.1.0`. They are visible to members of the mll-lab-nu
   GitHub organisation: log in once with a GitHub token that has `read:packages`, then pull
   (or build them locally with `scripts/build_images.sh`):
 
@@ -127,7 +127,7 @@ environment variables only).
 | `scripts/task_conventions.py`, `scripts/eai_standard/` | task layout conventions; the standard client pins |
 | `tasks/` | generated Harbor tasks (do not edit by hand) and `dataset.toml` |
 | `players/harnesses/` (old import path `harbor_agents/`, shims) | Harbor agent adapters for metered model players (Claude Code, Codex) |
-| `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU; soccer adds CPU torch, tennis-h1 adds SciPy) |
+| `images/olympiad*/` | simulator images (MuJoCo 3.3.7, OSMesa, CPU; soccer adds CPU torch) |
 | `ci_checks/` | static checks; `run_all.sh` runs them all (the sport rules: `tools/check <sport>`) |
 | `docs/` | the rules contract, protocols (PROTOCOL.md, real-time standard) and benchmark notes |
 | `prototypes/` (not on main) | research prototypes moved off main on 2026-10-10, kept on branch `archive/prototypes`: the table-tennis serve study (`tabletennis_serve/`: serve lab, serve library builder, real-limits and receive studies, fairness runs, results) and the tennis player-serve study (`tennis/`: serve duels, grids, fairness runs, pro statistics, results) |
