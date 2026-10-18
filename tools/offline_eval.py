@@ -11,8 +11,9 @@ and write the per-match and pooled results. Use held-out seeds (never the hidden
 
 SNAP: a snapshot of tools/snapshot_watch.py (snap_NNN.tar.gz, or its seat directory + --n NNN; the files relative to /:
 app/..., tmp/...) or a plain directory that becomes /app/output. Without --cmd the program's command line and working
-directory are taken from the seat's procs.jsonl (the last process set recorded at or before the snapshot): the newest
-process whose working directory is under /app or /tmp and that runs a python / shell script (not a model harness).
+directory are taken from the seat's procs.jsonl (the last process set recorded at or before the snapshot, or, when no
+program runs then, the newest earlier set that has one): the newest process whose working directory is under /app or
+/tmp and that runs a python / shell script (not a model harness, not the harness's model_guard).
 
 Per match: a private internal network, the task's sim (environment/sim read-only, the compose environment with every
 seat in `oracle` mode: no model meter, the program acts by itself; video off) and one player container per seat (the
@@ -54,7 +55,7 @@ import generate  # noqa: E402
 import sportlib  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-HARNESS = re.compile(r"(claude|codex|node|npm|/usr/local/bin/game|think_proxy|core\.serve|core/launch|sleep |tail |"
+HARNESS = re.compile(r"(claude|codex|node|npm|/usr/local/bin/game|think_proxy|model_guard|core\.serve|core/launch|sleep |tail |"
                      r"inner\.sh)")
 PROGRAM = re.compile(r"^(\S*/)?(python3?(\.\d+)?|bash|sh)\s+(-u\s+)?\S+\.(py|sh)\b")
 
@@ -162,7 +163,7 @@ def player_image(task: Path, given: str | None) -> str:
 def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
     """Unpack a snapshot into dest/ (dest/app, dest/tmp); {"tar", "ts", "procs"} of its record when known."""
     p = Path(snap)
-    info: dict = {"tar": None, "ts": None, "procs": None}
+    info: dict = {"tar": None, "ts": None, "procs": None, "procs_hist": []}
     if p.is_dir() and (p / "snapshots.jsonl").exists():
         rows = [json.loads(x) for x in (p / "snapshots.jsonl").read_text().splitlines() if x.strip()]
         saved = [r for r in rows if r.get("tar")]
@@ -184,6 +185,7 @@ def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
             recs = [json.loads(x) for x in procs_file.read_text().splitlines() if x.strip()]
             before = [r for r in recs if info["ts"] is None or r["ts"] <= info["ts"] + 1]
             info["procs"] = (before or recs or [None])[-1]
+            info["procs_hist"] = before or recs          # older records: the program may have stopped by the end
     else:                                        # a plain directory: /app/output
         shutil.copytree(p, dest / "app" / "output", ignore=shutil.ignore_patterns("__pycache__", "*.pid"))
     for x in dest.rglob("*.pid"):
@@ -385,6 +387,10 @@ def main(argv=None):
         root.mkdir(parents=True)
         info = snapshot_files(snap, n, root)
         picked = pick_program(info["procs"])
+        for rec in reversed(info.get("procs_hist") or []):    # not running at the snapshot: the newest one before it
+            if picked is not None:
+                break
+            picked = pick_program(rec)
         if cmd is None and picked is None:
             raise SystemExit(f"{label}: no program command in the snapshot's procs.jsonl: give --cmd / --cwd")
         return {"root": str(root), "snapshot": info["tar"] or str(snap), "cmd": cmd or picked[0],
