@@ -14,6 +14,7 @@ A built-in player is an object made by factory(spec, seat, seed) with
 """
 from __future__ import annotations
 
+import http.client
 import importlib
 import json
 import os
@@ -26,8 +27,13 @@ import urllib.request
 class Seat:
     """One seat's calls. The service allows 20 requests per second and 4 open requests per seat: the client keeps
     under that (MIN_GAP_S between calls) and retries a request the HTTP layer refused before reading it (a bare 429
-    or a reset connection), which never reached the match."""
+    or a reset connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
+    http.client.RemoteDisconnected, ConnectionResetError or BrokenPipeError raised while the reply is read, which
+    urllib does not wrap) is retried the same way, except for the calls that change the match (NOT_REPEATED: the
+    request may have reached it, so it is never sent twice): those return {"error", "http_status": -1}, and the
+    loop goes on as after a refused call."""
     MIN_GAP_S = 0.06
+    NOT_REPEATED = ("act", "say")
 
     def __init__(self, base: str, seat: str, timeout: float = 600):
         self.base, self.seat, self.timeout, self.last = base.rstrip("/"), seat, timeout, 0.0
@@ -56,6 +62,14 @@ class Seat:
             except urllib.error.URLError as e:
                 if isinstance(e.reason, (BrokenPipeError, ConnectionResetError, ConnectionRefusedError)) and \
                         i + 1 < tries:
+                    time.sleep(0.25 * (i + 1))
+                    continue
+                raise
+            except (http.client.RemoteDisconnected, ConnectionResetError, BrokenPipeError) as e:
+                if ep in self.NOT_REPEATED:     # it may have reached the match: report it, never send it twice
+                    return {"error": f"the connection dropped before the reply ({type(e).__name__})",
+                            "http_status": -1}
+                if i + 1 < tries:
                     time.sleep(0.25 * (i + 1))
                     continue
                 raise
