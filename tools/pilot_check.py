@@ -350,7 +350,7 @@ def minimal_env() -> dict:
 def sh(cmd, timeout=None, check=False, env=None, input=None) -> subprocess.CompletedProcess:
     r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env or minimal_env(), input=input)
     if check and r.returncode != 0:
-        raise RuntimeError(f"{' '.join(map(str, cmd))[:300]} -> {r.returncode}: {(r.stderr or r.stdout)[-1500:]}")
+        raise RuntimeError(f"rc {r.returncode}: {(r.stderr or r.stdout)[-700:]} [{' '.join(map(str, cmd))[-200:]}]")
     return r
 
 
@@ -462,8 +462,15 @@ class Stack:
 
     def up(self):
         log(f"compose up {self.project}: {', '.join(self.services)}")
-        self.dc("up", "-d", "--no-build", "--pull", "never", *self.services, check=True, timeout=600)
-        self.up_ok = True
+        for i in range(3):                # a busy host may run out of network address pools for a moment: retry
+            r = self.dc("up", "-d", "--no-build", "--pull", "never", *self.services, timeout=600)
+            if r.returncode == 0:
+                self.up_ok = True
+                return
+            log(f"compose up failed (try {i + 1}/3): {r.stderr.strip()[-400:]}")
+            sh(["docker", "compose", "-p", self.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
+            time.sleep(30)
+        raise RuntimeError(f"compose up failed: {r.stderr.strip()[-700:]}")
 
     def down(self):
         if self.keep:
