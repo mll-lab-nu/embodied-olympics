@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import urllib.request
 from pathlib import Path
@@ -192,6 +193,20 @@ def test_http_service():
     assert call("step", {"id": w1["id"]})[0] == 404
     assert call("close", {"id": w2["id"]})[0] == 200
     srv.shutdown()
+
+
+def test_idle_worlds_close():
+    cfg = rt_cfg(("A",), fmt="single")
+    worlds = practice.Worlds(FIXTURE, cfg, "A", {})
+    assert worlds.opponents == ["none"] and worlds.max == 4
+    code, w = worlds.new({"seed": 0})
+    assert code == 200
+    proc = worlds.w[w["id"]]["proc"]
+    worlds.idle = 0.2
+    time.sleep(0.5)
+    worlds.reap()
+    assert worlds.w == {} and not proc.is_alive()
+    assert worlds.call("step", {"id": w["id"]})[0] == 404
 
 
 def main():
