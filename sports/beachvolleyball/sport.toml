@@ -20,8 +20,9 @@ category = "robotics-sports-arena"
 
 [body]                                # the robot library (bodies/README.md): the robot, its control library
 name = "unitree_g1"
-controllers = ["arbiter", "opencontrol"]   # bodies/control/arbiter.py: joint groups, plans, handovers (the walker walks the
-                                      # legs); opencontrol.py: OpenArbiter, the low level's open robot control
+controllers = ["arbiter", "opencontrol", "kinematics"]   # arbiter.py: joint groups, plans, handovers (the walker walks the
+                                      # legs); opencontrol.py: OpenArbiter, the low level's open robot control; kinematics.py:
+                                      # the IK library (the open reference's hits when it runs next to the simulator)
 walker = "falcon"                     # the legs' walking policy (bodies/unitree_g1: "falcon" or "agile"); its limits and
                                       # calibration: [walking.<walker>]. The high level and the scripted pair; the low
                                       # level's players: [modes.low] walker
