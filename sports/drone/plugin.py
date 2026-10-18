@@ -615,6 +615,10 @@ class DroneSport:
         return replace(cfg, format="racing", seats=("A",), sides=None, first="A", level=level,
                        seed=PRACTICE_SEED0 + seed)
 
+    def practice_scene(self, match, seat, scene):
+        """/new scene: already applied by practice_config (the circuit level is part of the world's config)."""
+        return None
+
     def practice_seats(self, cfg_practice, seat):
         """The practising seat flies the practice world's only drone (seat A), whatever its seat in the task."""
         return ("A",)
