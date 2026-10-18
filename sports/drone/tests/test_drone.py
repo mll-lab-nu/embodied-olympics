@@ -580,3 +580,47 @@ def test_spectator_state_fits_the_spectator_scene_in_every_format():
         assert len(st["mocap_pos"]) == 3 * model.nmocap, (fmt, len(st["mocap_pos"]), model.nmocap)
         if "mocap_quat" in st:
             assert len(st["mocap_quat"]) == 4 * model.nmocap, fmt
+
+
+def test_practice_hooks():
+    """D1 development world (pilot 2026-10-18): practice_config maps any task to a solo racing world on the public
+    generator with seed 1 000 000 + S (never a six-digit hidden seed); /set places the drone and replies {"ok": True}
+    only; the practice world's observation keys are the match's."""
+    import plugin as P
+    match = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=2)
+    c = SPORT.practice_config(match, "A", "none", 7, None)
+    assert (c.format, c.seats, c.seed, c.level) == ("racing", ("A",), 1_000_007, 2)
+    assert SPORT.practice_config(match, "A", "none", 7, {"level": 3}).level == 3
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    assert SPORT.practice_config(duel, "B", "none", 0, None).level == 2 and SPORT.practice_seats(c, "B") == ("A",)
+    for bad in (("L1", 1, None), ("none", -1, None), ("none", 10 ** 6, None), ("none", 1, {"level": 4}),
+                ("none", 1, {"wind": 0})):
+        try:
+            SPORT.practice_config(match, "A", *bad)
+            raise AssertionError(bad)
+        except Refused:
+            pass
+    m, mm = SPORT.build(c), SPORT.build(match)
+    assert set(m.observe("A")) == set(mm.observe("A"))
+    r = m.ev.heat.races["A"]
+    assert SPORT.practice_set(m, "A", {"id": "w1", "gate": 3, "back_m": 4.0, "speed": 6.0}) == {"ok": True}
+    g = r.gates[2]
+    assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and m.observe("A")["next_gate"] == 3
+    assert r.views[0]["tick"] == r.tick                   # the camera history restarts at the new pose
+    for _ in range(100):
+        m.step()
+        if r.passed >= 3 or r.done:
+            break
+    assert r.passed == 3 and not r.done                   # flown through gate 3 at 6 m/s
+    n = r.n
+    assert SPORT.practice_set(m, "A", {"pos": [20.0, 0.0, 3.0], "yaw": 1.0, "crossing": 2 * n + 1,
+                                       "battery": "full"}) == {"ok": True}
+    assert m.observe("A")["lap"] == 2 and r.passed == 2 * n
+    for bad in ({"gate": 0}, {"gate": n + 1}, {"gate": 1, "pos": [1, 1, 1]}, {"pos": [50, 0, 2]}, {"foo": 1}, {},
+                {"gate": 1, "lap": 4}, {"gate": 2, "speed": 20}, {"pos": [20, 0, 3], "crossing": 999}):
+        try:
+            SPORT.practice_set(m, "A", bad)
+            raise AssertionError(bad)
+        except Refused:
+            pass
+    assert P.PRACTICE_SEED0 > 999999                      # above core/seeds.py SEED_RANGE
