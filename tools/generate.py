@@ -247,7 +247,7 @@ def minutes(s, key: str = "") -> str:
     return f"{s:g} s" + (f" ({key})" if key else "")
 
 
-def deadlines(d, fmt) -> str:
+def deadlines(d, fmt, t=None) -> str:
     """The match's deadlines, each a loss when missed, with the values the sim service runs with (sport.toml [timing]
     start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
     of a realtime sport (ready_timeout) or the chess clock of a turn sport (clock), and the session's end."""
@@ -258,6 +258,20 @@ def deadlines(d, fmt) -> str:
              f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, you lose the match "
              "(`no_show`).** Start in time even if your program is not finished: you can keep improving it once the "
              "match runs."]
+    if "prepare_timeout_s" in tm:                  # D2 two-phase timing (PILOTS: line B changed only this branch)
+        env = timing_env(d, t or {})
+        match = env.get("MATCH_TIMEOUT_S")
+        lines = [f"- **Preparation: send `game start` within "
+                 f"{minutes(tm['prepare_timeout_s'], '`start.window_s` in `game spec`')} of the match service start "
+                 "(the same moment for every seat, when you got this task). If you have not started when it closes, "
+                 "you lose the match (`no_show`).** `game start` returns at once; the match begins as soon as every "
+                 "seat has started (`game status`, or `game wait`, which returns when play begins). Start in time "
+                 "even if your program is not finished: you can keep improving it once the match runs."]
+        if match:
+            lines.append(f"- **Match time: {minutes(match, '`phases.match.timeout_s` in `game spec`')} of real "
+                         "time from the match start. If the match is not over by then it ends as when the sessions "
+                         "end" + (": you lose the match (`abandoned`).**" if solo else
+                                  ": unfinished, no winner.**"))
     if proto == "turn":
         lines.append(f"- **Chess clock: "
                      f"{minutes(tm.get('clock_s', 3600), '`clock.total_s` in `game spec`')} for the whole match, running on your turn only: your thinking, your programs and the review after each "
@@ -271,6 +285,13 @@ def deadlines(d, fmt) -> str:
                      "review, but only what fits in the time limit, with `game ready` sent before it ends: the review "
                      "is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you "
                      "never miss one while you work on something else.")
+    if "prepare_timeout_s" in tm:                  # D2 (line B): ready semantics and the program-failure rule (N18)
+        lines.append("- " + ("Your chess clock starts with play, never in the preparation; on your turn it runs "
+                             "whatever you do, also while you use the development world." if proto == "turn" else
+                             "`game ready` returns at once; the world runs again as soon as every seat due has sent "
+                             "it (`game status`: `world`; `game wait` returns when it runs).") +
+                     " If your program crashes, goes silent or answers late, nothing is played for you: see "
+                     "`failure_rule` in `game spec`.")
     lines.append("- **Session end: the match is graded when your session ends: stay until it is over. If your session "
                  "ends before the match is over, you lose the match" +
                  ("** (a valid result, success 0), also if you never sent `game start`." if solo else
@@ -340,7 +361,7 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 
 {review}
 
-{deadlines(d, fmt)}
+{deadlines(d, fmt, t)}
 
 {play_section}
 
@@ -746,8 +767,23 @@ after you have started, and during the match.{clock} Nothing in it is scored or 
 
 
 def timing_env(d, t) -> dict:
-    """Extra sim environment of the two-phase timing (D2): PREPARE_TIMEOUT_S, MATCH_TIMEOUT_S; {} = unchanged."""
-    return {}
+    """Extra sim environment of the two-phase timing (D2): PREPARE_TIMEOUT_S, MATCH_TIMEOUT_S; {} = unchanged.
+    sport.toml [timing] prepare_timeout_s (the preparation, from the service start, the same moment for every seat)
+    and match_timeout_s (from the match start; default with a prepare_timeout_s, realtime only: the task's agent time
+    budget minus the preparation, N9; a turn sport's match phase is bounded by its chess clocks, no default; 0 = no
+    match limit). Neither key: {} (the old start window, START_TIMEOUT_S)."""
+    tm = d.get("timing", {})
+    if "prepare_timeout_s" not in tm and "match_timeout_s" not in tm:
+        return {}
+    env = {}
+    if "prepare_timeout_s" in tm:
+        env["PREPARE_TIMEOUT_S"] = str(tm["prepare_timeout_s"])
+    match = tm.get("match_timeout_s")
+    if match is None and d["sport"]["protocol"] == "realtime":
+        match = max(0, agent_timeout(t) - int(tm["prepare_timeout_s"]))
+    if match:
+        env["MATCH_TIMEOUT_S"] = str(match)
+    return env
 
 
 def pool(d, t) -> dict | None:
