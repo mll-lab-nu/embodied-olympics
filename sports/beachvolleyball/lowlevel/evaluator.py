@@ -5,7 +5,7 @@ skill_spec()                  what every call of the skill receives as `spec`: t
 platform()                    our implementation of hit, in process: the high level's (plan.swing: the swing by IK and
                               a timed stroke from plan.LEAD steps on, previewed on the world and planned again on the
                               trunk it will have), lowered to one arm walk_plan with k0
-api_case(case, skill)         one hidden request on the toolkit's practice simulator (seat/lib/practice.py: the
+api_case(case, skill)         one hidden request on the match's world for one robot (lowlevel/practice_world.py: the
                               match's own world, robot 1 alone): standing at the case's spot, arms at rest, still for
                               0.3 s; hit() then step() every 20 ms (each command through the low level's checks and the
                               arbiter) until 0.3 s after the contact; measured at the contact's control step: the
@@ -26,7 +26,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 SPORT_DIR = HERE.parent
-for p in (SPORT_DIR, SPORT_DIR / "seat" / "lib", *(q for q in (SPORT_DIR.parent, SPORT_DIR.parents[1])
+for p in (SPORT_DIR, HERE, *(q for q in (SPORT_DIR.parent, SPORT_DIR.parents[1])
                                                    if (q / "core").is_dir())):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
@@ -38,7 +38,7 @@ import plugin as P  # noqa: E402
 import world  # noqa: E402
 from core import local  # noqa: E402
 from core.sport import MatchConfig, Refused  # noqa: E402
-from practice import Practice  # noqa: E402
+from practice_world import Practice  # noqa: E402
 from skill_api import AFTER_S, CONTRACTS, HIT  # noqa: E402, F401  (CONTRACTS: a hook)
 
 PLUGIN = str(SPORT_DIR / "plugin.py")

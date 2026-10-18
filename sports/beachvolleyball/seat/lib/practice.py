@@ -1,73 +1,79 @@
-"""The low level's practice simulator (toolkit: /opt/ro/lib/practice.py): your G1 in the match's own world, built by
-the match's own code (world.py and its modules under /opt/ro/sim, the robot library under /opt/ro/bodies: the same
-robots, arbiters, FALCON, servo and ball physics; the venue's looks left out, which moves nothing: a robot moves the
-same, bit for bit). Robot 1 is yours, the other three stand parked out of the way; no referee, no opponents.
+"""The practice service's client (toolkit: /opt/ro/lib/practice.py). Since 2026-10-18 (the development world, D1)
+the match's world with the ball is not in your container: practice worlds run in the practice service next to it
+(http://practice:8100/, the same simulator and physics as your match: the same robots, arbiters, walker, ball, wind
+and referee, other seeds). What you get back is what a match gives you: the observation (`now`, as game status) and
+the images (as game observe); no ball or palm coordinates, no wind.
 
     from practice import Practice
-    sim = Practice(spec, x=3.0, y=0.0, yaw=math.pi)   # spec: the game's /spec (its ball, its robot)
-    sim.act({"type": "plan", "groups": ["arms"], "q": rows, ...})   # the low level's commands: None or why refused
-    sim.launch(p, v)                 # a ball launcher: the ball in flight from p (m) at velocity v (m/s)
-    events = sim.step(n)             # n control steps of 10 ms: the ball's events (touch, net, cross, land ...)
-    sim.state()                      # your robot as the match observes it, with t (s)
-    sim.palms()                      # practice only: each palm's centre, normal (its y axis) and velocity
-    sim.ball()                       # practice only: the ball's position and velocity
+    sim = Practice(seed=0, opponent="none")      # a new practice world: opponent "none" (a ball launcher) or "L1"
+                                                 # (the public scripted pair, a black box)
+    sim.serve()                                  # opponent "none": a legal service at your side, from the public
+                                                 # distribution (depth=[lo, hi], apex=[lo, hi], seed=n optional)
+    sim.launch(p, v)                             # opponent "none": a ball in flight from p (their side) at v
+    sim.act({"type": "joints", "entity": "1", "q": [...]})   # your match's low-level actions, sent with the next step
+    got = sim.step(n)                            # n control steps (1..50): now, results (one per act), stoppages, done
+    sim.now, sim.state("1")                      # the latest observation; your robot 1 in it (+ t)
+    sim.observe()                                # the observation with the images (image_png_b64, tiles)
+    sim.close()
 
-numpy + mujoco only (the simulator's versions: [seat.low] pip).
+Python standard library only (urllib). PRACTICE_URL overrides the address.
 """
 from __future__ import annotations
 
-import sys
-from pathlib import Path
+import json
+import os
+import urllib.error
+import urllib.request
 
-HERE = Path(__file__).resolve().parent
-SEAT = (HERE.parent / "sim").is_dir()                # the seat (/opt/ro/sim, /opt/ro) or the repository (the sport,
-for d in (HERE.parent / "sim", HERE.parent) if SEAT else (HERE.parents[1], HERE.parents[3]):          # its root)
-    if str(d) not in sys.path:
-        sys.path.insert(0, str(d))
+URL = os.environ.get("PRACTICE_URL", "http://practice:8100")
 
-import mujoco  # noqa: E402
-import numpy as np  # noqa: E402
 
-import world as W  # noqa: E402
-
-PARKED = ((-7.0, 4.0), (7.0, 4.0), (7.0, -4.0))      # the other robots, standing out of the way
-YOU = 0
+def call(path: str, body: dict | None = None, url: str = URL, timeout: float = 120.0) -> dict:
+    """One request to the practice service: POST with a JSON body (GET without one); its JSON reply."""
+    data = None if body is None else json.dumps(body).encode()
+    req = urllib.request.Request(url.rstrip("/") + path, data=data, headers={"Content-Type": "application/json"},
+                                 method="GET" if body is None else "POST")
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+    except urllib.error.HTTPError as e:                     # a refused request: the service says why
+        raise RuntimeError(f"practice {path}: HTTP {e.code}: {e.read().decode(errors='replace')[:500]}") from None
 
 
 class Practice:
-    def __init__(self, spec, x: float = 3.0, y: float = 0.0, yaw: float = 0.0, wind=(0.0, 0.0)):
-        self.w = W.World(spec, [wind[0], wind[1], 0.0], [], looks=False)
-        self.w.place(YOU, x, y, yaw)
-        for i, (px, py) in zip(range(1, 4), PARKED):
-            self.w.place(i, px, py, 0.0)
-        mujoco.mj_forward(self.w.model, self.w.data)
+    def __init__(self, seed: int = 0, opponent: str = "none", scene: dict | None = None, url: str = URL):
+        self.url, self.queue = url, []
+        got = call("/new", {"seed": int(seed), "opponent": opponent, **({"scene": scene} if scene else {})}, url)
+        self.id, self.seats, self.now = got["id"], got.get("seats"), got.get("now")
 
-    def act(self, cmd: dict) -> str | None:
-        """A low-level command of your robot (walk, plan, release) from the next control step: None, or why the
-        arbiter refused it (it then changes nothing)."""
-        return self.w.command(YOU, cmd)
+    def _set(self, **body) -> dict:
+        got = call("/set", {"id": self.id, **body}, self.url)
+        self.now = got.get("now", self.now)
+        return got
 
-    def launch(self, p, v) -> None:
-        b = self.w.ball
-        b.held, b.p, b.v = None, np.array(p, float), np.array(v, float)
+    def serve(self, **kw) -> dict:
+        return self._set(serve=kw)
 
-    def step(self, n: int = 1) -> list[dict]:
-        out = []
-        for _ in range(n):
-            out += self.w.step()
-        return out
+    def launch(self, p, v) -> dict:
+        return self._set(launch={"p": [float(x) for x in p], "v": [float(x) for x in v]})
 
-    def state(self) -> dict:
-        return self.w.robot_state(YOU) | {"t": round(float(self.w.data.time), 3)}
+    def act(self, cmd: dict) -> None:
+        """A low-level action of your match (walk, plan, walk_plan, release, joints, toss), sent with the next step."""
+        self.queue.append(cmd)
 
-    def palms(self) -> dict:
-        m, d, out = self.w.model, self.w.data, {}
-        for side, g in zip(("left", "right"), self.w.palms[YOU]):
-            v = np.zeros(6)
-            mujoco.mj_objectVelocity(m, d, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
-            out[side] = {"centre": d.geom_xpos[g].copy(), "normal": d.geom_xmat[g].reshape(3, 3)[:, 1].copy(),
-                         "velocity": v[3:].copy()}
-        return out
+    def step(self, n: int = 1) -> dict:
+        acts, self.queue = self.queue, []
+        got = call("/step", {"id": self.id, "acts": acts, "n": int(n)}, self.url)
+        self.now = got.get("now", self.now)
+        return got
 
-    def ball(self) -> tuple[np.ndarray, np.ndarray]:
-        return self.w.ball.p.copy(), self.w.ball.v.copy()
+    def state(self, entity: str = "1") -> dict:
+        return self.now["robots"][entity] | {"t": self.now["time_s"]}
+
+    def observe(self, query: dict | None = None) -> dict:
+        got = call("/observe", {"id": self.id, **({"query": query} if query else {})}, self.url)
+        self.now = got.get("now", self.now)
+        return got
+
+    def close(self) -> None:
+        call("/close", {"id": self.id}, self.url)

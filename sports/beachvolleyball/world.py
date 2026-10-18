@@ -7,6 +7,10 @@ torque through the library's output stage, bodies/servo.py), by the low level's 
     walk       the walking command, held
     plan       rows of joint targets for some of legs / waist / arms
     release    a group back (the legs to FALCON)
+    joints     open robot control (the low level of [modes.low] official = "open"; bodies/control/opencontrol.py):
+               q (all 29 joint targets, or the 17 of the waist and arms; one row or rows, one per control step),
+               walk (the walking service's command: the legs to the walker) and qd, passed unchanged to the robot's
+               OpenArbiter.command (targets saturated at the ranges and speed limits, the platform's gains)
     walk_plan  a walk and a plan together (what the high level lowers to): the walk one of v (a walking command,
                held), v as rows (one per control step, then standing), goal [x, y, speed] with face and hold_face (the
                world walks the robot there: navigate.Navigator, a command every control step, until it is within
@@ -24,12 +28,14 @@ import copy
 import math
 import sys
 import threading
+from types import SimpleNamespace
 import xml.etree.ElementTree as ET
 
 import mujoco
 import numpy as np
 
 from bodies.control.arbiter import Arbiter
+from bodies.control.opencontrol import OpenArbiter, walker_usage
 
 import court
 import impact
@@ -50,7 +56,9 @@ NEAR = 1.8                                       # m: the ball is checked agains
 VIS = 'contype="0" conaffinity="0"'               # looks only
 ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
                  "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
+OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenArbiter besides
 POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the walking policy's memory (solo copies it)
+                "falcon_legs": ("action", "history", "heading", "targets"),
                 "agile": ("action", "hist", "fresh", "targets")}
 KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
               "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
@@ -112,13 +120,20 @@ def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
 
 
 class World:
-    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N):
+    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=()):
+        """open_robots: the robots under open robot control (the low level's players when sport.toml [modes.low]
+        official = "open"): an OpenArbiter at the platform's fixed gains, no feed-forward, the walker
+        spec["open_walker"] (FALCON on the legs only: no wrist residual, the arms wholly the player's); the others
+        (the high level's, the scripted pair) the arbiter with spec["walker"], as before."""
         self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
+        self.open = frozenset(int(i) for i in open_robots)
         self.model = m = mujoco.MjModel.from_xml_string(scene_xml(spec, wind_poles, looks, n))
         RB.contact_bits(m, n)
         self.data = mujoco.MjData(m)
-        self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=spec["walker"]) for i in range(n)]
-        self.arbs = [Arbiter(r) for r in self.rigs]
+        self.walkers = [spec.get("open_walker", "falcon_legs") if i in self.open else spec["walker"] for i in range(n)]
+        self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
+        self.arbs = [OpenArbiter(r, gains="fixed", feedforward=False) if i in self.open else Arbiter(r)
+                     for i, r in enumerate(self.rigs)]
         self.arm_rest = self.arbs[0].rest[ARM].copy()
         self.pelvis = [r.base_body for r in self.rigs]
         self.torso = [m.body(f"{RB.prefix(i)}torso_link").id for i in range(n)]
@@ -136,6 +151,8 @@ class World:
         self.waiting = [waiting.Waiting() for _ in range(n)]    # the commands waiting for their step (k0)
         self.refused = [None] * n                         # why the arbiter refused a robot's last arm plan
         self.placed = [0] * n                             # times each robot has been placed (a planner's cue)
+        self.owner_logs = [[] for _ in range(n)]          # open robots: the arbiter's owner log before each placement
+                                                          # (its reset starts a new one): the match's, for walker_usage
         self.k = 0
 
     # ------------------------------------------------------------------ robots
@@ -143,6 +160,8 @@ class World:
         """Put robot i standing at (x, y) facing yaw, its legs in the walking stance, arms at rest (or `arms`), FALCON
         fresh, no plan (between rallies, frozen)."""
         rig, arb, d = self.rigs[i], self.arbs[i], self.data
+        if i in self.open:
+            self.owner_logs[i] += arb.owner_log
         rig.place(d, rig.rest, pos=(x, y, RB.STAND_Z), yaw=yaw)
         d.qpos[arb.qadr[ARM]] = self.arm_rest if arms is None else arms
         arb.reset(d)
@@ -171,7 +190,26 @@ class World:
                 "pelvis_gyro": [pos(x) for x in v[3:6]],
                 "arm_targets": [pos(x) for x in arb.target()[ARM]],
                 "arm_target_rates": [rate(x) for x in arb.qd_des[ARM]],
-                "walk": [rate(x) for x in arb.cmd], "fallen": self.fallen(i)}
+                "walk": [rate(x) for x in arb.cmd], "fallen": self.fallen(i), **self.open_state(i)}
+
+    def walker_usage(self, i) -> dict:
+        """Robot i's use of the walker over the whole match (opencontrol.walker_usage on its owner log since the
+        start: the arbiter's own restarts at each placement)."""
+        log = SimpleNamespace(owner_log=self.owner_logs[i] + self.arbs[i].owner_log)
+        log.switches = lambda: Arbiter.switches(log)
+        return walker_usage(log)
+
+    def open_state(self, i) -> dict:
+        """Open control's own sensors and control state (OpenArbiter.observe; nothing for the other robots): the 29
+        targets in force, who has each joint group, the walker (whether it has the legs, its latest 12 leg targets,
+        computed in the shadow while you have them) and the joints whose targets were saturated this step."""
+        if i not in self.open:
+            return {}
+        a = self.arbs[i]
+        pos = lambda v: [round(float(x), 4) for x in v]
+        return {"targets": pos(a.q_b), "owners": dict(a.owner),
+                "walker": {"name": self.walkers[i], "active": a.owner["legs"] == "walk", "targets": pos(a.walker_q)},
+                "saturated": sorted({j for j, _ in a.saturated})}
 
     def fallen(self, i) -> bool:
         return bool(self.data.xpos[self.pelvis[i]][2] < RB.FALL_Z)
@@ -193,6 +231,16 @@ class World:
     def take(self, i, cmd) -> str | None:
         """Robot i's command taking over now (command)."""
         arb, d = self.arbs[i], self.data
+        if cmd["type"] == "joints":                          # open control: the robot's OpenArbiter, unchanged
+            if i not in self.open:
+                return "joints is the open robot control's command (the low level's players)"
+            why = arb.command(d, **{k: cmd.get(k) for k in ("q", "walk", "qd", "tau", "kp", "kd")})
+            if why is None:
+                if "walk" in cmd or np.shape(cmd["q"])[-1] == arb.n:     # the legs: the walker's or yours now
+                    self.rows[i] = self.goals[i] = None
+                if "q" in cmd:
+                    self.pending[i] = None                   # (a plan waiting for its 20 ms is replaced)
+            return why
         if cmd["type"] == "walk":
             self.rows[i] = self.goals[i] = None
             return arb.walk(d, cmd["v"])
@@ -266,9 +314,14 @@ class World:
         """A world of robot i alone (cached per thread: the practice simulator's kind), its state set to robot i's:
         the joints, the velocities, the solver's warm start and the bias forces, the last step's poses (KINEMATICS),
         the arbiter's state and FALCON's memory, the walk and the plan under way or waiting."""
+        is_open = i in self.open                         # (an open robot's solo world is open too)
         if not hasattr(_SOLO, "w"):
-            _SOLO.w = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1)
-        w, d, sd = _SOLO.w, self.data, _SOLO.w.data
+            _SOLO.w = {}
+        if is_open not in _SOLO.w:
+            _SOLO.w[is_open] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1,
+                                     open_robots=(0,) if is_open else ())
+        w, d = _SOLO.w[is_open], self.data
+        sd = w.data
         r, a, sr, sa = self.rigs[i], self.arbs[i], w.rigs[0], w.arbs[0]
         for src, dst in ((np.r_[r.fqadr:r.fqadr + 7], np.r_[sr.fqadr:sr.fqadr + 7]), (a.qadr, sa.qadr)):
             sd.qpos[dst] = d.qpos[src]
@@ -280,10 +333,10 @@ class World:
             for name in names:
                 getattr(sd, name)[dst[kind]] = getattr(d, name)[src[kind]]
         sd.time, w.k, w.wind = d.time, self.k, self.wind
-        for k in ARBITER_STATE:
+        for k in ARBITER_STATE + (OPEN_STATE if is_open else ()):
             setattr(sa, k, copy.deepcopy(getattr(a, k)))
         sa.act.tau = a.act.tau.copy()
-        for k in POLICY_STATE[self.spec["walker"]]:
+        for k in POLICY_STATE[self.walkers[i]]:
             setattr(sa.rig.policy, k, copy.deepcopy(getattr(a.rig.policy, k)))
         w.rows[0], w.goals[0], w.pending[0], w.waiting[0] = (copy.deepcopy(x[i]) for x in (self.rows, self.goals,
                                                                                             self.pending, self.waiting))
