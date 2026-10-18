@@ -541,3 +541,17 @@ def test_b9_every_fly_request_is_feasible():
     for c in cases:
         m = ev.api_case(c, InProcessSkill(ev.platform(), context={"spec": ev.skill_spec()}))
         assert FLY.judge(m)["success"], (c["id"], m)
+
+
+def test_spectator_state_fits_the_spectator_scene_in_every_format():
+    """The replay video (core 0.2.28): spectator_state() gives one position (and quaternion) per mocap body of the
+    spectator scene, in every format (revision 7 had split the method in two: every replay video failed)."""
+    for fmt, seats, level in (("racing", ("A",), 2), ("duel", ("A", "B"), None), ("race", ("A", "B", "C", "D"), None),
+                              ("match", ("A",), 2)):
+        cfg = MatchConfig(sport="drone", format=fmt, seats=seats, seed=3, first="A", action_level="high", level=level)
+        m = SPORT.build(cfg)
+        st = m.spectator_state()
+        model = mujoco.MjModel.from_xml_string(SPORT.spectator_scene(cfg).xml)
+        assert len(st["mocap_pos"]) == 3 * model.nmocap, (fmt, len(st["mocap_pos"]), model.nmocap)
+        if "mocap_quat" in st:
+            assert len(st["mocap_quat"]) == 4 * model.nmocap, fmt

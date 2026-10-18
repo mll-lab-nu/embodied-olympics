@@ -310,18 +310,15 @@ class Drone(MatchBase):
 
     def spectator_state(self):
         """The replay video's state (core 0.2.28, spectators only): the shutters now and every drone where it is
-        (mocap bodies of plugin.DroneSport.spectator_scene, after the shutters)."""
+        (mocap bodies of plugin.DroneSport.spectator_scene, after the shutters): the shared world's drones (duel, race,
+        match), or every seat's drone from its own world (racing)."""
         heat = self.ev.heat
         if heat.world is not None:
             w = heat.world
             now = {s: (w.data.qpos[c.qa:c.qa + 3].copy(), w.data.qpos[c.qa + 3:c.qa + 7].copy())
                    for s, c in w.crafts.items()}
             return _mocap_state(w, w.data.mocap_pos, now, self.drawn())
-        races = heat.races
-
-    def spectator_state(self):
-        """The replay video's state (core 0.2.28, spectators only): the shutters now and every seat's drone where it is
-        (mocap bodies of plugin.DroneSport.spectator_scene, after the shutters)."""
+        races = heat.races                                # racing: one world per seat, drawn together
         r = max(races.values(), key=lambda x: float(x.data.time))
         pos = [np.asarray(r.data.mocap_pos).reshape(-1, 3)]
         quat = [np.array([[math.cos(h.gate.yaw / 2), 0.0, 0.0, math.sin(h.gate.yaw / 2)] for h in r.shutters]
