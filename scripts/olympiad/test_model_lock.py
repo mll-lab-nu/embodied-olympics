@@ -213,7 +213,7 @@ def main() -> int:
         for a, b in itertools.product(RACE_TEAM_PLAYERS + ("oracle",), repeat=2):
             rc, calls = run(tmp, repo, "run_team.sh", "--a", a, "--b", b)
             assert rc == 0 and len(calls) == 1, (a, b, rc, calls)
-            check_call(calls[0], {"A1": a, "A2": a, "A3": a, "B1": b, "B2": b, "B3": b}, toml)   # 3 v 3 since soccer-rc-1
+            check_call(calls[0], {"A1": a, "A2": a, "B1": b, "B2": b}, toml)
             n += 1
         return n
 
