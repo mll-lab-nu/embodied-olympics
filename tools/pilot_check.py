@@ -396,7 +396,18 @@ class Stack:
         self.project = f"pc-{slug(task.path.name, 28)}-{os.getpid()}-{int(time.time()) % 100000}"
         self.override = out / "compose.override.yaml"
         self.env_file = out / "compose.env"
-        self.env_file.write_text("".join(f"{k}={v}\n" for k, v in env.items()))
+        self.env = dict(env)
+        self.pool_alloc = None
+        if "RCB_POOL_CPUS_" in task.compose.read_text():     # D4: disjoint cpusets for this trial (scripts/pool_alloc.py)
+            r = sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "alloc", "--trial", self.project,
+                    "--compose", str(task.compose), "--json"], timeout=120)
+            if r.returncode != 0:
+                raise RuntimeError(f"pool_alloc: no room on this host ({(r.stderr or r.stdout).strip()[-300:]})")
+            self.pool_alloc = json.loads(r.stdout)
+            for k, v in self.pool_alloc.items():
+                self.env.setdefault(k, v)
+            log(f"pool cpusets: {self.pool_alloc}")
+        self.env_file.write_text("".join(f"{k}={v}\n" for k, v in self.env.items()))
         self.services: dict = {}
         self.limit_rows: list = []
         self.up_ok = False
@@ -473,6 +484,8 @@ class Stack:
         raise RuntimeError(f"compose up failed: {r.stderr.strip()[-700:]}")
 
     def down(self):
+        if self.pool_alloc is not None and not self.keep:
+            sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "release", "--trial", self.project], timeout=60)
         if self.keep:
             log(f"--keep: project {self.project} left running; stop it with: docker compose -p {self.project} down -v")
             return
@@ -1157,7 +1170,11 @@ class Run:
         if need_stack:
             env = {"RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0",
                    **{f"PLAYER_MODE_{s}": "oracle" for s in self.seats}, **self.a.env_over}
-            self.stack = Stack(self.task, self.out, env, keep=self.a.keep)
+            try:
+                self.stack = Stack(self.task, self.out, env, keep=self.a.keep)
+            except RuntimeError as e:
+                self.rows.append(row("stack", False, {}, str(e)))
+                return self.rows
 
             def stop(signum, _frame):          # SIGINT / SIGTERM / SIGHUP: the stack goes down, the rows are written
                 raise Interrupted(signal.Signals(signum).name)
