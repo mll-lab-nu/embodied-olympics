@@ -1,7 +1,7 @@
 """Tests of the practice service (core/practice.py, D1): the practice world's `now` and observation have the match's
 shape (compare_shapes against a headless match service of the same task), the seed offset, the realtime step (acts at
 the boundary, n steps, a stoppage resumed at once, the reaction delay), the turn step, refusals, and the HTTP service
-(fork per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
+(a process per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
 reply images (core/tests/fixture_images). Standard library + numpy + MuJoCo; run in the sim image:
     docker run --rm --cpus 2 --memory 4g --pids-limit 256 -v $PWD:/w -w /w -e MUJOCO_GL=osmesa \\
         -e PYOPENGL_PLATFORM=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_practice.py
@@ -13,6 +13,7 @@ import os
 import sys
 import tempfile
 import threading
+import time
 import traceback
 import urllib.request
 from pathlib import Path
@@ -192,6 +193,47 @@ def test_http_service():
     assert call("step", {"id": w1["id"]})[0] == 404
     assert call("close", {"id": w2["id"]})[0] == 200
     srv.shutdown()
+
+
+def test_first_to_the_hook():
+    cfg = rt_cfg(("A",), fmt="single")
+    try:
+        practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="opponent")
+        raise AssertionError("without a hook taking first=, only a side is accepted")
+    except practice.Refused:
+        pass
+    assert practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="A").cfg.first == "A"
+    import core.episode as episode
+    seen, load = {}, episode.load_plugin
+
+    def hook(c, seat, opponent, seed, scene, first=None):
+        seen["first"] = first
+        return c
+
+    def loaded(path):
+        sport = load(path)
+        sport.practice_config = hook
+        return sport
+    episode.load_plugin = loaded
+    try:
+        w2 = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 3, first="opponent")
+    finally:
+        episode.load_plugin = load
+    assert seen["first"] == "opponent" and w2.cfg.first == cfg.first and w2.cfg.seed == practice.SEED_BASE + 3
+
+
+def test_idle_worlds_close():
+    cfg = rt_cfg(("A",), fmt="single")
+    worlds = practice.Worlds(FIXTURE, cfg, "A", {})
+    assert worlds.opponents == ["none"] and worlds.max == 4
+    code, w = worlds.new({"seed": 0})
+    assert code == 200
+    proc = worlds.w[w["id"]]["proc"]
+    worlds.idle = 0.2
+    time.sleep(0.5)
+    worlds.reap()
+    assert worlds.w == {} and not proc.is_alive()
+    assert worlds.call("step", {"id": w["id"]})[0] == 404
 
 
 def main():
