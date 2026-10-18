@@ -1,4 +1,5 @@
-"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 7 (race.py drone-race/7.0):
+"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 8 (race.py drone-race/7.0;
+revision 8 = open robot control at the low level, the world unchanged):
 a 5-inch racing quadrotor with a Betaflight-like acro flight controller on an F9U-sized closed circuit (3 laps).
 The four groups of contract ② (core/sport.py):
 
@@ -7,8 +8,10 @@ The four groups of contract ② (core/sport.py):
                seat's drone (and the scripted pilot's, npc.py, in the match): they can collide (race.Race.blame) and
                see each other. One control step = race.Heat.step() (10 ms, 5 physics substeps)
   actions      low (Agent as Robotics Engineer): {"type": "acro", throttle, rates [p, q, r], duration}, the flight
-               controller's stick command, applied at the next control step; with the skill in the loop
-               (sport.toml [modes.low.inloop]) the seat's `fly` calls are lowered by the player's own fly.py.
+               controller's stick command, applied at the next control step, sent by the player's program at any
+               time (open robot control, sport.toml [modes.low] official = "open"); with the optional on-board
+               controller (sport.toml [modes.low.inloop]) the player's own fly.py's step() also sends acro commands
+               and a `fly` action is lowered by its fly().
                high (Agent as Athlete): {"type": "fly", vx, vy, vz, yaw_rate, duration}, the platform's fly skill
                (flyskill.FlyController): lowered to an acro command now and, every 2 control steps, the layer's tick
                sends the controller's next acro command (logged like any other: the episode replays from the acro
@@ -482,9 +485,10 @@ _INLOOP: dict = {}
 
 
 def inloop_layer():
-    """The low level with `fly` lowered by the player's own /app/output/skill/fly.py (skilleval/inloop.py,
-    sport.toml [modes.low.inloop]) when the environment names a seat's skill, else None. Raw acro commands are
-    refused while the seat's drone flies (the core skill cannot be bypassed); noop at any time."""
+    """The low level with the player's optional on-board controller /app/output/skill/fly.py (skilleval/inloop.py,
+    sport.toml [modes.low.inloop]: its step() every 2 control steps, a `fly` action lowered by its fly()) when the
+    environment names a seat's skill, else None. Under open robot control ([modes.low] official = "open") raw acro
+    commands pass at any time (skilleval/inloop.py ignores raw_allowed); raw_allowed is the skill-contract rule."""
     if "layer" not in _INLOOP:
         from skilleval.inloop import layer_from_env
         _INLOOP["layer"] = layer_from_env(AcroLayer(), CONTRACTS, _decl(), spec=inloop_skill_spec, control_dt=R.DT,
@@ -517,7 +521,7 @@ def sides_of(cfg):
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-7+core-0.2", [HERE], ("render",)
+    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-8+core-0.2", [HERE], ("render",)
 
     def build(self, cfg):
         return Drone(cfg)
@@ -553,9 +557,13 @@ class DroneSport:
                       "high_level": "the platform's velocity controller (flyskill.py) on the acro flight controller: "
                                     "a new acro command every 20 ms; after the duration zero velocity and the heading "
                                     "held (it brakes; it does not hold a position)",
-                      "low_level": "your own fly.py lowers each fly call (and step() every 20 ms) to acro commands "
-                                   "(the skill in the loop)"}
+                      "low_level": "open robot control: your program sends acro commands at any time; optionally "
+                                   "your own on-board controller /app/output/skill/fly.py runs next to the simulator "
+                                   "(its step() every 20 ms; a fly action is lowered by its fly())"}
         out["skill_contract"] = FLY.describe()
+        if cfg.action_level == "low":
+            out["skill_contract"]["status"] = ("low level: an optional diagnostic (the post-match test of your fly.py, "
+                                               "reported separately, not scored), not a rule of the match")
         shared = ("all drones fly one world: they can collide, and each pilot's FPV image shows the others in "
                   "their seat's LED colour; a mid-air collision ends both flights and the referee names the one at "
                   "fault (placed last in the heat and warned; the third warning disqualifies from the event); a "

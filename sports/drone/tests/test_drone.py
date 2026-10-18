@@ -498,33 +498,55 @@ def test_exploit_hidden_cases_stay_in_the_simulator():
     assert not any("start" in c or "seed" in json.dumps(c.get("state", {})) for c in public)
 
 
-def test_exploit_inloop_raw_acro_refused():
-    """With the skill in the loop a raw acro command is refused (409) while the drone flies; fly calls are taken."""
+def test_exploit_open_control_acro_at_any_time():
+    """E12, open robot control (sport.toml [modes.low] official = "open"): acro commands are accepted while the drone
+    flies, without and with the on-board controller in the loop; an out-of-range one is refused (400); with a fly.py a
+    fly action is lowered by it; without one the match plays on and a fly action changes nothing."""
     import plugin as P
     from skilleval.inloop import layer_from_env
-    with tempfile.TemporaryDirectory() as tmp:
-        os.chmod(tmp, 0o755)                             # the skill host may run the skill as nobody (as root)
-        (Path(tmp) / "fly.py").write_text((HERE / "lowlevel" / "reference" / "fly.py").read_text()
-                                          .replace('"/opt/drone/lib"', repr(str(HERE / "seat" / "lib"))))
-        os.chmod(Path(tmp) / "fly.py", 0o644)
-        env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
-        layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
-                               seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
+    assert _toml()["modes"]["low"].get("official") == "open"
+    acro = {"type": "acro", "throttle": 0.5, "rates": [0.1, 0.0, 0.0], "duration": 0.5}
+    bad = {"type": "acro", "throttle": 1.5, "rates": [0, 0, 0], "duration": 0.5}
+    fly = {"type": "fly", "vx": 2.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0, "duration": 0.5}
+    cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
+
+    def refused(layer, body, m, code):
         try:
-            cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low",
-                              level=1)
-            m = SPORT.build(cfg)
+            layer.parse("A", body, m, {})
+        except Refused as e:
+            assert e.code == code, (e.code, body)
+            return
+        raise AssertionError(f"accepted: {body}")
+
+    m = SPORT.build(cfg)
+    assert m.flying("A")
+    layer = SPORT.action_layer("low")                    # no skill container: the plain acro layer
+    assert layer.parse("A", acro, m, {})["type"] == "acro"
+    refused(layer, bad, m, 400)
+    for with_file in (True, False):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chmod(tmp, 0o755)                         # the skill host may run the skill as nobody (as root)
+            if with_file:
+                (Path(tmp) / "fly.py").write_text((HERE / "lowlevel" / "reference" / "fly.py").read_text()
+                                                  .replace('"/opt/drone/lib"', repr(str(HERE / "seat" / "lib"))))
+                os.chmod(Path(tmp) / "fly.py", 0o644)
+            env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
+            layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
+                                   seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
             try:
-                layer.parse("A", {"type": "acro", "throttle": 0.5, "rates": [0, 0, 0], "duration": 0.5}, m, {})
-                raise AssertionError("raw acro accepted in flight")
-            except Refused as e:
-                assert e.code == 409
-            cmd = layer.parse("A", {"type": "fly", "vx": 2.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0,
-                                    "duration": 0.5}, m, {})
-            low, info = layer.lower("A", cmd, None, m)
-            assert low["type"] == "acro" and info["ok"], info
-        finally:
-            layer.close()
+                m = SPORT.build(cfg)
+                cmd = layer.parse("A", acro, m, {})      # in flight: accepted (the skill-contract rule would refuse)
+                low, _ = layer.lower("A", cmd, None, m)
+                assert low["type"] == "acro" and low["throttle"] == 0.5
+                refused(layer, bad, m, 400)
+                cmd = layer.parse("A", fly, m, {})
+                low, info = layer.lower("A", cmd, None, m)
+                if with_file:
+                    assert low["type"] == "acro" and info["ok"], info
+                else:
+                    assert low["type"] == "noop", (low, info)
+            finally:
+                layer.close()
 
 
 def test_b9_every_fly_request_is_feasible():

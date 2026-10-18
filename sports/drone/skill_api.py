@@ -5,8 +5,10 @@ modes.
         it (flyskill.FlyController: a velocity controller on the acro flight controller, plugin.FlyLayer)
   low   Agent as Robotics Engineer: the player implements fly(vx, vy, vz, yaw_rate, duration, *, state, spec) (and
         step(*, state, spec), every 20 ms) itself from the toolkit (seat/toolkit.toml: the vehicle's own model, the
-        acro interface with the flight controller's limits), at /app/output/skill/fly.py; the match's fly calls go
-        through it (the skill in the loop) and it is evaluated after the match (lowlevel/evaluator.py)
+        acro interface with the flight controller's limits), at /app/output/skill/fly.py. Since 2026-10-18 (open
+        robot control, sport.toml [modes.low] official = "open") this is optional: the player's program flies the
+        drone with acro commands; a fly.py is an on-board controller (its step() next to the simulator, a fly action
+        lowered by its fly()) and its post-match evaluation (lowlevel/evaluator.py) an optional diagnostic
 
 This file is the contract's single source (P6). Standard library only."""
 
