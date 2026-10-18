@@ -19,7 +19,7 @@ The invariants (spec §0):
   - the opponents are black boxes (scripted levels inside the practice world); nothing is slowed down or metered.
 
 Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
-  POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE}
+  POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE | "you" | "opponent"}
                  -> {"id", "seats": [the seats you control], "now": {...}}
   POST /set      {"id", ...the sport's fields}                       -> {"ok": true, "now"}
   POST /step     real time: {"id", "acts": [act, ...] | {SEAT: [act, ...]}, "n": 1..50}
@@ -31,7 +31,7 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   GET  /worlds   the open worlds          GET /  this text
 
 Sport hooks (optional methods of the plugin's Sport; defaults below): practice_config(cfg, seat, opponent, seed,
-scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats, practice_set(match, seat, body) -> {"ok": True},
+scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats (practice_config may take first=: /new's "first", e.g. "opponent"), practice_set(match, seat, body) -> {"ok": True},
 practice_scene(match, seat, scene) -> None.
 """
 from __future__ import annotations
@@ -81,6 +81,16 @@ def default_seats(cfg_p, seat, opponent=None):
     return (seat,) if seat in cfg_p.seats else (cfg_p.seats[0],)
 
 
+def takes_kw(fn, name) -> bool:
+    """Does the hook accept the keyword argument `name` (or **kwargs)?"""
+    import inspect
+    try:
+        ps = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return False
+    return name in ps or any(x.kind is inspect.Parameter.VAR_KEYWORD for x in ps.values())
+
+
 class PracticeSeat:
     """What the protocols' state() reads of a seat: no metering, no chess clock running (clock_left = the total)."""
 
@@ -104,11 +114,16 @@ class PracticeWorld(Views):
         self.plugin, self.sport = plugin, load_plugin(plugin)
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
-        if first is not None:
-            cfg = dataclasses.replace(cfg, first=first)
         hook = getattr(self.sport, "practice_config", None)
-        cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
-                 else default_config(cfg, seat, opponent, seed, scene))
+        if first is not None and hook is not None and takes_kw(hook, "first"):
+            cfg_p = hook(cfg, seat, opponent, seed, scene, first=first)      # the sport reads `first` itself
+        else:                                    # "you" / "opponent" / a side of the match
+            if first is not None:
+                if first not in cfg.side_list():
+                    raise Refused(f"first must be one of {cfg.side_list()} in this sport")
+                cfg = dataclasses.replace(cfg, first=first)
+            cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
+                     else default_config(cfg, seat, opponent, seed, scene))
         self.cfg = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
         self.protocol = self.sport.protocol
         self.proto = RealtimeService if self.protocol == "realtime" else TurnService
@@ -441,8 +456,8 @@ class Worlds:
         scene, first = body.get("scene"), body.get("first")
         if scene is not None and not isinstance(scene, dict):
             raise Refused("scene must be a JSON object")
-        if first is not None and first not in self.cfg.side_list():
-            raise Refused(f"first must be one of {self.cfg.side_list()}")
+        if first is not None and (not isinstance(first, str) or not 0 < len(first) <= 32):
+            raise Refused("first must be a short string: a side, or what the sport accepts (e.g. you / opponent)")
         self.reap()
         with self.lock:
             if len(self.w) >= self.max:
