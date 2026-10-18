@@ -91,11 +91,11 @@ digest = "sha256:685cbcbcc254a94359afc3214c31f9f6fb3ad17ce5303f53b6f3d1b78b3ff62
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-standard"
-digest = "sha256:9b6a6078f38fc4758987d7806e32c055af0455e1677bcc62ec99d03edce982cb"
+digest = "sha256:fcba0dea9cf00952ab3be81fb41158dc13aff18d7d648ab9801a623ba377335b"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-match-wallclock-program-standard"
-digest = "sha256:6029e238203741fbee7d54a1c413fa413301b9557d20b71c10040f33fc7d8b67"
+digest = "sha256:7e61877cf0eda258dce9a39ffde5dd0a405c37533ea7d290e5dcf64d398781c4"
 
 [[tasks]]
 name = "robot-coding-bench/racing-duel-wallclock-program-standard"
@@ -255,8 +255,8 @@ digest = "sha256:58b493b111cb38fead0910f7899397ed07bad4cc8038dadbebd80da8b53ec6e
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:bc6259c69a66b4e84a86827fd697d2561c4b3b749b93ef5a4808a2d4a9f7d719"
+digest = "sha256:982ee54c10e4ba78683146a44f022e7919cb05def4a04f637222bcb8a631f11b"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-match-wallclock-program-lowlevel-standard"
-digest = "sha256:881c610cb90c83d4c82d89d058e646aa5a7b42370bae5ea76696600a36b28c05"
+digest = "sha256:4d027d001da51fdd59cbbd0f76c8b10899a70527a06edd55c0eecc657f050cb6"
