@@ -69,7 +69,10 @@ PILOTS = {
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None},          # the soccer pilot's own task dir
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive"},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial"},
-    "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw"},
+    "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
+           "set": {"stones": [{"team": "opponent", "x": 0.1234, "y": 38.3011},
+                              {"team": "opponent", "x": -0.6123, "y": 36.0417}], "hammer": "you"},
+           "acts": [{"type": "throw", "speed": 2.4, "angle": 2.0, "spin": "ccw"}]},
 }
 PRACTICE_PORT = 8100
 REMOTE_ROOT = "/data/user/pilot-check-remote"
@@ -731,22 +734,53 @@ class Run:
         set_row = prow.get("practice_set") or {}
         set_extra = sorted(set(set_row.get("reply_keys", [])) - {"ok", "now", "id", "error", "http_status"})
         helper = self.compare_helper(d)
+        set_leaks = self.set_leaks(d)
         ok = (not bad and not leak and not missing and obs_diff is not None and not obs_diff["practice_only"]
               and not obs_diff["match_only"] and img_same and tiles_same and not set_extra
-              and (helper.get("ok") is not False))
+              and (helper.get("ok") is not False) and not set_leaks)
         if set_row.get("http") not in (200, None) and self.a.set_body is None:
             ok = ok and False
         numbers = {"http_not_200": bad, "now_leak": leak, "now_missing": missing, "nested_extra": nested_extra[:40],
                    "obs_keys": obs_diff, "images": img, "tiles_same": tiles_same, "set_reply_extra": set_extra,
                    "set_http": set_row.get("http"), "match_samples": [r["name"] for r in mrows],
                    "practice_calls": {n: {"http": r["http"], "dt": r["dt"]} for n, r in prow.items()},
-                   "helper": helper, "ignored_volatile": sorted(vol)}
+                   "set_value_leaks": set_leaks, "helper": helper, "ignored_volatile": sorted(vol)}
         note = []
         if nested_extra:
             note.append(f"{len(nested_extra)} nested key path(s) seen only in practice (state-dependent? see numbers)")
         if self.a.set_body is None:
             note.append("/set tried with {} (no per-pilot body given)")
         return row("obs", ok, numbers, "; ".join(note))
+
+    def set_leaks(self, d: Path) -> list:
+        """The /set body's own numbers (3+ decimals, e.g. placed stone coordinates) found again in a practice reply
+        after the /set (images left out): the reply must not echo derived world quantities."""
+        nums = []
+        def walk(x):
+            if isinstance(x, dict):
+                for v in x.values():
+                    walk(v)
+            elif isinstance(x, list):
+                for v in x:
+                    walk(v)
+            elif isinstance(x, float) and abs(x * 1000 - round(x * 1000)) > 1e-9:
+                nums.append(x)
+        walk(self.a.set_body or {})
+        out = []
+        for f in sorted(d.glob("practice_*.json")):
+            if not any(k in f.stem for k in ("set", "after_set")):
+                continue
+            try:
+                r = json.loads(f.read_text())
+            except ValueError:
+                continue
+            if isinstance(r.get("observation"), dict):
+                r["observation"] = {k: v for k, v in r["observation"].items() if not k.endswith("_b64")}
+            found = [float(x) for x in re.findall(r"-?\d+\.\d+", json.dumps(r))]
+            hit = sorted({n for n in nums for x in found if abs(x - n) < 5e-4})
+            if hit:
+                out.append({"reply": f.stem, "values": hit})
+        return out
 
     def compare_helper(self, d: Path) -> dict:
         """pilot-d1's core.practice.compare_shapes, run in the sim container on the saved replies, when shipped."""
@@ -759,16 +793,18 @@ class Run:
         code = ("import json, glob, os, sys\nsys.path.insert(0, '/srv')\nfrom core.practice import compare_shapes\n"
                 "L = lambda n: json.load(open('/tmp/pilot_obs/' + n + '.json'))\n"
                 "names = sorted(os.path.basename(p)[:-5] for p in glob.glob('/tmp/pilot_obs/*.json'))\n"
-                "m = [n for n in names if n.startswith('match_') and n.endswith('_observe')]\n"
-                "p = [n for n in names if n.startswith('practice_observe')]\n"
+                "pick = lambda suf: ([n for n in names if n == 'match_run_' + suf] or\n"
+                "                    [n for n in names if n.startswith('match_') and n.endswith('_' + suf)])[-1:]\n"
+                "pairs = [(a, b) for a in pick('status') for b in names if b in ('practice_new', 'practice_set',\n"
+                "         'practice_step', 'practice_step_after_set')]\n"
+                "pairs += [(a, b) for a in pick('observe') for b in names if b.startswith('practice_observe')]\n"
                 "res = {}\n"
-                "for a in m[-1:]:\n"
-                "    for b in p:\n"
-                "        try:\n"
-                "            r = compare_shapes(L(a), L(b))\n"
-                "        except Exception as e:\n"
-                "            r = {'error': repr(e)}\n"
-                "        res[a + ' vs ' + b] = r\n"
+                "for a, b in pairs:\n"
+                "    try:\n"
+                "        r = compare_shapes(L(a), L(b))\n"
+                "    except Exception as e:\n"
+                "        r = {'error': repr(e)}\n"
+                "    res[a + ' vs ' + b] = r\n"
                 "print(json.dumps(res, default=str))\n")
         r = st.exec("sim", f"cd /srv && python3 -c {shlex.quote(code)}", timeout=120)
         try:
@@ -1141,6 +1177,9 @@ def brief(r: dict) -> dict:
 
 
 def git_info() -> dict:
+    if os.environ.get("PILOT_CHECK_GIT"):          # --remote: the caller's checkout (the copy has no .git)
+        b, _, c = os.environ["PILOT_CHECK_GIT"].partition(" ")
+        return {"branch": b, "commit": c}
     r = sh(["git", "-C", str(REPO), "rev-parse", "--abbrev-ref", "HEAD"])
     c = sh(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"])
     return {"branch": r.stdout.strip() or None, "commit": c.stdout.strip() or None}
@@ -1189,13 +1228,17 @@ def remote(a, argv) -> int:
             rest.append(x)
     py = ("PY=$(ls -d ~/.local/share/uv/python/cpython-3.1[1-9]*/bin/python3 2>/dev/null | sort -V | tail -1); "
           "[ -n \"$PY\" ] || PY=python3")
-    cmd = (f"{py}; cd {rrepo} && $PY tools/pilot_check.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
+    g = git_info()
+    gs = shlex.quote(f"{g['branch']} {g['commit']}")
+    cmd = (f"{py}; cd {rrepo} && PILOT_CHECK_GIT={gs} "
+           f"$PY tools/pilot_check.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
            f"--out {rout}")
     log(f"remote run on {host}: {cmd}")
     r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", host, cmd])
     Path(a.out).mkdir(parents=True, exist_ok=True)
     sh(["rsync", "-a", f"{host}:{rout}/", f"{a.out}/"], timeout=1200)
-    print((Path(a.out) / "results.md").read_text() if (Path(a.out) / "results.md").exists() else "no results")
+    if not (Path(a.out) / "results.md").exists():
+        print("no results copied back")
     return r.returncode
 
 
@@ -1238,8 +1281,8 @@ def main(argv):
     for c in a.checks:
         if c not in ALL_CHECKS:
             ap.error(f"unknown check {c}")
-    a.set_body = json.loads(a.set_body) if a.set_body else None
-    a.practice_acts = json.loads(a.practice_acts) if a.practice_acts else None
+    a.set_body = json.loads(a.set_body) if a.set_body else p.get("set")
+    a.practice_acts = json.loads(a.practice_acts) if a.practice_acts else p.get("acts")
     a.env_over = dict(kv.split("=", 1) for kv in a.env)
     if a.seed is not None:
         a.env_over.setdefault("RCB_SEED", str(a.seed))
