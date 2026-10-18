@@ -423,8 +423,8 @@ class Worlds:
     def reap(self):
         now = time.monotonic()
         with self.lock:
-            dead = [i for i, x in self.w.items() if (now - x["last"] > self.idle and not x["lock"].locked())
-                    or not x["proc"].is_alive()]
+            dead = [i for i, x in self.w.items() if x["proc"] is not None and (
+                (now - x["last"] > self.idle and not x["lock"].locked()) or not x["proc"].is_alive())]
         for i in dead:
             self.close(i)
 
@@ -690,7 +690,10 @@ def check(opponent="none", seed=0, query=None) -> dict:
         dt = time.monotonic() - t0
         steps.update(control_steps=k - k0, stoppages=stops, wall_s=round(dt, 2),
                      ms_per_step=round(1000 * dt / max(1, k - k0), 2),
-                     now_shape=compare_shapes(st, last, allowed=spec_mod.whitelist(decl)) if last else None)
+                     # a sport may add whitelisted keys later in a match (e.g. after a unit): after the steps only
+                     # keys outside the whitelist are an error; the key difference to the start is information
+                     now_shape=[x for x in compare_shapes(st, last, spec_mod.whitelist(decl)) if "outside" in x],
+                     keys_vs_start=[x for x in compare_shapes(st, last) if x.startswith("now keys")])
     worlds.close(new["id"])
     svc.end("collected")
     allowed = spec_mod.whitelist(decl)
