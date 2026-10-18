@@ -69,7 +69,8 @@ PILOTS = {
     "P1": {"task": "tabletennis-duel-wallclock-program-lowlevel-standard", "sport": "tabletennis", "drill": "machine",
            "drill_task": "tabletennis-match-wallclock-program-lowlevel-standard",   # the drill is a format-match world
            "set": {"balls": 10, "preset": "medium"}},
-    "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None},          # the soccer pilot's own task dir
+    "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None,           # the soccer pilot's own task dir
+           "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume"},
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive"},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial"},
     "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
@@ -271,7 +272,9 @@ def call(self, ep, body=None, tries=20):
     return out
 
 ro_client.Seat.call = call
-runpy.run_path(os.path.join(HERE, "oracle_play.py"), run_name="__main__")
+MAIN = os.environ.get("PILOT_MAIN") or "oracle_play.py"     # the reference program's entry (default: oracle_play.py)
+sys.argv = [os.path.join(HERE, MAIN)] + json.loads(os.environ.get("PILOT_ARGS") or "[]")
+runpy.run_path(os.path.join(HERE, MAIN), run_name="__main__")
 '''
 
 MEM_HOG = r'''
@@ -611,12 +614,15 @@ class Run:
         txt = self.stack.read(self.svc[seat], "/app/output/pilot_calls.jsonl") or ""
         return [json.loads(x) for x in txt.splitlines() if x.strip().startswith("{")]
 
-    def launch(self, seat):
-        """The seat's program (the wrapper around the task's oracle_play.py) from /app/output/prog, its PID in /tmp."""
+    def launch(self, seat, v2: bool = False):
+        """The seat's program (the wrapper around the task's reference entry, --prog / --prog-v2) from
+        /app/output/prog, its PID in /tmp."""
         cmd = ("cd /app/output/prog && echo $$ > /tmp/pilot_prog.pid && "
                "exec python3 pilot_play.py >> /tmp/pilot_prog.log 2>&1")
+        argv = shlex.split((self.a.prog_v2 if v2 and self.a.prog_v2 else self.a.prog) or "oracle_play.py")
         self.stack.exec(self.svc[seat], cmd, detach=True, timeout=60,
-                        env={"SEAT": seat, "RO_PLAYER_SEED": str(self.a.player_seed)})
+                        env={"SEAT": seat, "RO_PLAYER_SEED": str(self.a.player_seed), "PILOT_MAIN": argv[0],
+                             "PILOT_ARGS": json.dumps(argv[1:])})
         self.t_prog.setdefault(seat, []).append(time.time())
 
     def prog_pid(self, seat) -> str | None:
@@ -1086,7 +1092,7 @@ class Run:
         if old:
             st.exec(svc, f"kill {old}; for i in $(seq 1 50); do kill -0 {old} 2>/dev/null || break; sleep 0.1; done",
                     timeout=60)
-        self.launch(seat)
+        self.launch(seat, v2=True)
         self.old_pid = old
         self.new_pid = None
         for _ in range(30):
@@ -1151,7 +1157,8 @@ class Run:
         if not name:
             return na("drill", "no drill named for this pilot (--drill NAME)")
         snap = Path(self.a.snapshot) if self.a.snapshot else self.out / f"seat_{self.seats[0]}" / "output"
-        if not (snap / "prog" / "oracle_play.py").exists():
+        entry = shlex.split(self.a.prog or "oracle_play.py")
+        if not (snap / "prog" / entry[0]).exists():
             snap = self.out / "drill_prog"
             if snap.exists():
                 shutil.rmtree(snap)
@@ -1168,7 +1175,7 @@ class Run:
                     return row("drill", False, {}, f"generating {self.a.drill_task} failed: {r.stderr[-400:]}")
                 dtask = gen / self.a.drill_task
         cmd = [sys.executable, str(REPO / "tools" / "offline_eval.py"), "--task", str(dtask), "--snapshot",
-               str(snap), "--cmd", "python3 oracle_play.py", "--cwd", "/app/output/prog", "--seeds",
+               str(snap), "--cmd", "python3 " + shlex.join(entry), "--cwd", "/app/output/prog", "--seeds",
                str(self.a.drill_seed), "--drill", name, "--out", str(out), "--timeout-s", str(self.a.drill_timeout)]
         if self.a.drill_n:
             cmd += ["--drill-n", str(self.a.drill_n)]
@@ -1386,6 +1393,8 @@ def main(argv):
     ap.add_argument("--review-timeout", type=float, default=900)
     ap.add_argument("--pool-window", type=float, default=20)
     ap.add_argument("--pool-cores", type=float, default=6)
+    ap.add_argument("--prog", default=None, help="the program's entry + args in the solution (default oracle_play.py)")
+    ap.add_argument("--prog-v2", default=None, help="the v2 process's entry + args (default: --prog)")
     ap.add_argument("--swap", default="inplace", help="inplace[,onboard:REL] (REL under /app/output)")
     ap.add_argument("--after-swap", type=float, default=30)
     ap.add_argument("--collect-timeout", type=float, default=900)
@@ -1405,6 +1414,8 @@ def main(argv):
     a.sport = a.sport or p.get("sport")
     if a.drill is None:
         a.drill = p.get("drill")
+    a.prog = a.prog or p.get("prog")
+    a.prog_v2 = a.prog_v2 or p.get("prog_v2")
     if a.drill_task is None:
         a.drill_task = p.get("drill_task")
     a.checks = [c.strip() for c in a.checks.split(",") if c.strip()]
