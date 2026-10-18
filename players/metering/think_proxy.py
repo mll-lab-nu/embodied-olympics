@@ -10,7 +10,9 @@ subscription). The proxy
   * routes by request: Anthropic-style requests (an `anthropic-version` header, or a /v1/messages path)
     go to https://api.anthropic.com with the subscription token as Bearer; /backend-api/* (Codex logged in with a
     ChatGPT subscription, see harbor_agents/codex_chatgpt_think.py) goes to https://chatgpt.com with the sidecar's
-    CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID; everything else goes to OpenRouter;
+    CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID; everything else goes to OpenRouter (or Azure, THINK_OPENAI_ROUTE). A seat
+    on THINK_OPENAI_ROUTE=chatgpt gets the ChatGPT backend only: any other request is refused (403);
+  * follows no upstream redirect: a 30x goes back to the agent, never with the real credentials to another host;
   * forwards everything to OpenRouter unchanged, except the model-turn repair that Gemini needs
     (same rule as harbor_agents/or_proxy.py);
   * reads the `usage` of every completed response (streamed or not) and keeps cumulative counts:
@@ -35,6 +37,7 @@ Standard library only.
 """
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import uuid
@@ -49,6 +52,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 UPSTREAM = os.environ.get("THINK_UPSTREAM", "https://openrouter.ai/api")
 ANTHROPIC_UPSTREAM = os.environ.get("THINK_ANTHROPIC_UPSTREAM", "https://api.anthropic.com")
 CHATGPT_UPSTREAM = os.environ.get("THINK_CHATGPT_UPSTREAM", "https://chatgpt.com")   # Codex on a ChatGPT subscription
+# THINK_CHATGPT_MODEL (per seat: RO_SEAT_ENV_THINK_CHATGPT_MODEL_<seat>, from players.toml `deployment` of a ChatGPT
+# subscription player) pins the seat's ChatGPT-backend calls to that model: a request the model lock admitted is sent
+# with this model (rec["model_alias"] keeps the name the agent sent). The harness can then use its own slug for the
+# model family (Codex 0.158.0 has metadata for "gpt-6-sol", none for "gpt-6.1-sol") while the backend serves the pinned
+# model ("gpt-6.1-sol"). Empty: no pin.
+CHATGPT_MODEL = os.environ.get("THINK_CHATGPT_MODEL", "").strip()
+
+
+def chatgpt_pin(body: bytes, rec: dict) -> bytes:
+    """The ChatGPT backend's pinned model (THINK_CHATGPT_MODEL) in place of the model the agent named."""
+    try:
+        d = json.loads(body)
+    except ValueError:
+        return body
+    if not isinstance(d, dict) or not isinstance(d.get("model"), str) or d["model"] == CHATGPT_MODEL:
+        return body
+    rec["model_alias"] = d["model"]
+    d["model"] = CHATGPT_MODEL
+    return json.dumps(d).encode()
 # OpenAI-style requests (Codex) go to OpenRouter unless THINK_OPENAI_ROUTE=azure: then to an Azure AI Foundry resource
 # (AZURE_AI_ENDPOINT, e.g. https://<res>.services.ai.azure.com/models, key AZURE_AI_API_KEY), /v1/... -> /openai/v1/...,
 # the model's provider prefix dropped ("openai/gpt-6-astra" -> deployment "gpt-6-astra").
@@ -58,6 +80,10 @@ CHATGPT_UPSTREAM = os.environ.get("THINK_CHATGPT_UPSTREAM", "https://chatgpt.com
 # On azure_sol the deployments are pinned: a request for a model that is not one of AZURE_SOL_DEPLOYMENTS goes to them
 # anyway (rec["model_alias"] keeps the name the agent sent). The agent can then use its harness's own name for the
 # model family (Codex knows "gpt-6-sol" and has its metadata) while the resource serves its deployment ("gpt-6.1-sol").
+# THINK_OPENAI_ROUTE=chatgpt: the seat plays on a ChatGPT subscription only. Its proxy forwards the ChatGPT backend
+# (/backend-api/*) and refuses every other request (OpenRouter / Azure / Anthropic paths) before any credential is
+# touched, so a program in that seat cannot reach another provider with a task-wide key (core/launch.py also drops those
+# keys from the seat's proxy).
 AZURE_ROUTES = {"azure": ("AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"),
                 "azure_sol": ("AZURE_SOL_ENDPOINT", "AZURE_SOL_API_KEY", "AZURE_SOL_DEPLOYMENTS")}
 ROUTE = os.environ.get("THINK_OPENAI_ROUTE", "openrouter").strip().lower()
@@ -65,6 +91,7 @@ AZURE = ROUTE in AZURE_ROUTES
 AZURE_ROUTE = ROUTE if AZURE else "azure"
 AZURE_ENDPOINT_VAR, AZURE_KEY_VAR, AZURE_POOL_VAR = AZURE_ROUTES[AZURE_ROUTE]
 AZURE_PINNED = AZURE_ROUTE == "azure_sol"
+CHATGPT_ONLY = ROUTE == "chatgpt"
 AZURE_BASE = os.environ.get(AZURE_ENDPOINT_VAR, "").strip().rstrip("/").removesuffix("/models")
 USAGE_FILE = os.environ.get("THINK_USAGE_FILE", "/data/think_usage.json")
 CALLS_FILE = os.environ.get("THINK_CALLS_FILE") or (USAGE_FILE.replace("think_usage", "think_calls").rsplit(".json", 1)[0] + ".jsonl"
@@ -80,13 +107,50 @@ HOP_BY_HOP = {"connection", "keep-alive", "transfer-encoding", "te", "trailer", 
               "content-length", "host", "accept-encoding", "authorization", "x-api-key", "api-key", "chatgpt-account-id"}
 # Azure deployment failover (program play tasks): AZURE_DEPLOYMENTS lists replicas of one model (e.g.
 # "gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3"; empty = no failover). Each deployment has its own per-minute token
-# limit, and Azure may report an exceeded limit inside an HTTP 200 stream. When a deployment answers 429/503, or its
-# stream opens with a rate-limit failure, the request is sent to the next deployment before any byte reaches the agent;
-# the proxy then stays on the deployment that worked. Switches are recorded (rec["azure_failovers"],
-# USAGE["azure_failovers"]); they are not model failures and do not count as rate_limit_retries.
+# limit, and Azure may report an exceeded limit inside an HTTP 200 stream. The request is sent to the next deployment,
+# before any byte reaches the agent, when a deployment
+#   * answers HTTP 408, 429, 500, 502, 503 or 504 (AZURE_FAILOVER_STATUS; Azure's own 408 "The operation was timeout."
+#     came ~21 s into a request in the 2026-10-14 soccer pilots),
+#   * times out or drops the connection (socket timeout, connection reset) before its response headers, or during the
+#     first events of a stream, which the proxy reads before it relays anything (azure_peek),
+#   * opens its stream with a rate-limit / overload / server-error failure, or closes it before any output.
+# A failure after the first byte was relayed to the agent is never retried: the agent sees it as before. The last
+# deployment tried answers the agent whatever it is (its error included). The proxy then stays on the deployment that
+# worked. Switches are recorded (rec["azure_failovers"] with the reason, USAGE["azure_failovers"]); they are not model
+# failures and do not count as rate_limit_retries. Empty AZURE_DEPLOYMENTS, and every non-Azure upstream: no failover.
 AZURE_POOL = [d.strip() for d in os.environ.get(AZURE_POOL_VAR, "").split(",") if d.strip()]
+# When EVERY deployment of the pool fails this way in one round (e.g. all their per-minute token limits used up), the
+# proxy waits AZURE_POOL_WAITS_S[k] seconds (comma list; empty = off, the default) and tries the pool again, still before
+# any byte reached the agent; only the last round's answer goes to the agent. The waits are recorded
+# (rec["azure_pool_waits"], USAGE["azure_pool_waits"]); like failovers they are not model-API errors: the agent sees one
+# slower call, as from a slow model. Set per task (the v4 rerun on soccer-2v2-11: Azure TPM limits in long matches).
+AZURE_POOL_WAITS_S = tuple(float(x) for x in os.environ.get("AZURE_POOL_WAITS_S", "").split(",") if x.strip())
 AZURE_CURRENT = [0]
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow no redirect: a 30x goes back to the client as it is, so the credentials this proxy adds (Authorization,
+    api-key, chatgpt-account-id) never travel to a host the redirect names."""
+    def redirect_request(self, *a, **kw):
+        return None
+
+
+OPENER = urllib.request.build_opener(_NoRedirect)            # replaces the default (following) redirect handler
 AZURE_RATE_WORDS = ("rate limit", "rate_limit", "too_many_requests", "server_is_overloaded", '"429"')
+# A failed stream's error object (not the whole response, which echoes the instructions) naming a server-side fault.
+AZURE_SERVER_WORDS = ("server_error", "internal_error", "service_unavailable", "overloaded", "timeout", "timed out",
+                      '"408"', '"500"', '"502"', '"503"', '"504"')
+AZURE_FAILOVER_STATUS = (408, 429, 500, 502, 503, 504)
+UPSTREAM_TIMEOUT_S = float(os.environ.get("THINK_UPSTREAM_TIMEOUT_S", "") or 600)   # socket timeout per upstream read
+
+
+def upstream_fault(exc) -> str | None:
+    """A short reason when `exc` is a timeout or a dropped connection of the upstream (worth another deployment)."""
+    if isinstance(exc, urllib.error.HTTPError):
+        return None
+    if isinstance(exc, urllib.error.URLError) and isinstance(exc.reason, BaseException):
+        exc = exc.reason
+    if isinstance(exc, (TimeoutError, ConnectionError, http.client.IncompleteRead)):
+        return type(exc).__name__
+    return None
 
 
 def azure_peek(resp, limit=1 << 20):
@@ -96,8 +160,9 @@ def azure_peek(resp, limit=1 << 20):
     read = getattr(resp, "read1", resp.read)
     while len(buf) < limit:
         chunk = read(65536)
-        if not chunk:
-            return buf, None
+        if not chunk:                                    # closed before any output: a stream always ends with an event
+            head = buf.lstrip()
+            return buf, ("stream closed before output" if not head or head.startswith((b"event:", b"data:")) else None)
         buf += chunk
         events = buf.replace(b"\r\n", b"\n").split(b"\n\n")[:-1]
         for ev in events[seen:]:
@@ -111,9 +176,12 @@ def azure_peek(resp, limit=1 << 20):
             if t in ("response.created", "response.in_progress", ""):
                 continue
             text = json.dumps(d).lower()
-            if t in ("error", "response.failed") and any(k in text for k in AZURE_RATE_WORDS):
-                err = (d.get("response") or {}).get("error") or d.get("error") or {}
-                return buf, f"{t} ({(err.get('code') if isinstance(err, dict) else '') or 'rate limit'})"
+            if t in ("error", "response.failed"):
+                err = (d.get("response") or {}).get("error") or d.get("error") or (d if t == "error" else {})
+                if any(k in text for k in AZURE_RATE_WORDS):
+                    return buf, f"{t} ({(err.get('code') if isinstance(err, dict) else '') or 'rate limit'})"
+                if any(k in json.dumps(err).lower() for k in AZURE_SERVER_WORDS):
+                    return buf, f"{t} ({(err.get('code') if isinstance(err, dict) else '') or 'server error'})"
             return buf, None
     return buf, None
 
@@ -438,6 +506,8 @@ class Handler(BaseHTTPRequestHandler):
     def _forward(self, body: bytes | None) -> None:
         pre = {}
         code, why, body = screen(self.command, self.path, body, pre)
+        if not code and CHATGPT_ONLY and not self.path.startswith("/backend-api/"):
+            code, why = 403, "route chatgpt: only the ChatGPT backend (/backend-api/*) is forwarded for this seat"
         if code:                                               # refused before any credential is touched
             rec = {"t0": round(time.time(), 3), "client": self.client_address[0], "method": self.command,
                    "path": self.path.split("?")[0][:200], "user_agent": self.headers.get("User-Agent", ""),
@@ -456,6 +526,8 @@ class Handler(BaseHTTPRequestHandler):
         key = os.environ.get(name, "")
         if body and azure:
             body = azure_model(body)
+        elif body and chatgpt and CHATGPT_MODEL:               # after the model lock admitted the agent's name
+            body = chatgpt_pin(body, pre)
         elif body and not anthropic and not chatgpt:
             body = repair(body, self.path)
         model_call = is_model_call(self.command, self.path)
@@ -533,7 +605,7 @@ class Handler(BaseHTTPRequestHandler):
         try:
             for attempt in (range(len(RATE_LIMIT_WAITS_S) + 1) if resp is None else ()):
                 try:
-                    resp = urllib.request.urlopen(req, timeout=600); break
+                    resp = OPENER.open(req, timeout=UPSTREAM_TIMEOUT_S); break
                 except urllib.error.HTTPError as err:
                     resp = err
                     if err.code != 429 or attempt >= len(RATE_LIMIT_WAITS_S):
@@ -549,6 +621,13 @@ class Handler(BaseHTTPRequestHandler):
             rec["status"] = 502; rec["error"] = repr(exc)[:200]
             return self._json(502, {"error": {"message": f"think_proxy upstream failure: {exc!r}"}})
         rec["status"] = resp.status
+        if chatgpt:                                            # subscription usage (x-codex-primary-used-percent, ...)
+            limits = {k.lower(): v for k, v in resp.headers.items() if k.lower().startswith("x-codex-")}
+            if limits:
+                rec["codex_limits"] = limits
+                with LOCK:
+                    USAGE["codex_limits"] = limits
+                    publish()
         self.send_response(resp.status)
         ctype = resp.headers.get("Content-Type", "")
         for k, v in resp.headers.items():
@@ -599,7 +678,9 @@ class Handler(BaseHTTPRequestHandler):
 
 
     def _azure_failover(self, url, body, headers, rec):
-        '''Send to the current deployment; on 429/503 or an in-stream rate-limit failure, try the next one.'''
+        '''Send to the current deployment; on a transient failure before any byte was relayed (HTTP 408/429/5xx, a
+        timeout or dropped connection, an in-stream rate-limit / server failure or an empty stream), try the next one.
+        The last deployment's answer, or its exception, goes to the agent as it is.'''
         try:
             data = json.loads(body)
         except ValueError:
@@ -611,32 +692,58 @@ class Handler(BaseHTTPRequestHandler):
                 return None                                # not a pooled model: the ordinary path
             rec["model_alias"] = data.get("model")         # pinned route: served by the pool's deployment
         n = len(AZURE_POOL)
-        start = AZURE_CURRENT[0]
         resp = None
-        for i in range(n):
-            idx = (start + i) % n
-            data["model"] = AZURE_POOL[idx]
-            payload = json.dumps(data).encode()
-            h = dict(headers); h["Content-Length"] = str(len(payload))
-            req = urllib.request.Request(url, data=payload, method="POST", headers=h)
-            last = i == n - 1
-            try:
-                resp = urllib.request.urlopen(req, timeout=600)
-            except urllib.error.HTTPError as err:
-                resp = err
-                if err.code in (429, 503) and not last:
-                    err.close()
-                    self._azure_switch(rec, idx, f"HTTP {err.code}")
+        for rnd in range(len(AZURE_POOL_WAITS_S) + 1):
+            again = rnd < len(AZURE_POOL_WAITS_S)          # another round follows if this whole round fails
+            start = AZURE_CURRENT[0]
+            ok = False
+            for i in range(n):
+                idx = (start + i) % n
+                data["model"] = AZURE_POOL[idx]
+                payload = json.dumps(data).encode()
+                h = dict(headers); h["Content-Length"] = str(len(payload))
+                req = urllib.request.Request(url, data=payload, method="POST", headers=h)
+                last = i == n - 1 and not again            # the answer that goes to the agent, whatever it is
+                try:
+                    resp = OPENER.open(req, timeout=UPSTREAM_TIMEOUT_S)
+                except urllib.error.HTTPError as err:
+                    resp = err
+                    if err.code in AZURE_FAILOVER_STATUS and not last:
+                        err.close()
+                        self._azure_switch(rec, idx, f"HTTP {err.code}")
+                        continue
+                    ok = True
+                    break
+                except Exception as exc:  # noqa: BLE001
+                    fault = upstream_fault(exc)
+                    if fault is None or last:
+                        raise
+                    self._azure_switch(rec, idx, fault)
                     continue
+                if data.get("stream") and not last:
+                    try:
+                        head, failed = azure_peek(resp)    # nothing has been relayed to the agent yet
+                    except Exception as exc:  # noqa: BLE001
+                        failed = upstream_fault(exc)
+                        if failed is None:
+                            resp.close()
+                            raise
+                    if failed:
+                        resp.close()
+                        self._azure_switch(rec, idx, failed)
+                        continue
+                    resp = PrefixedResponse(resp, head)
+                ok = True
                 break
-            if data.get("stream") and not last:
-                head, failed = azure_peek(resp)
-                if failed:
-                    resp.close()
-                    self._azure_switch(rec, idx, failed)
-                    continue
-                resp = PrefixedResponse(resp, head)
-            break
+            if ok or not again:
+                break
+            wait = AZURE_POOL_WAITS_S[rnd]                 # every deployment failed: wait, then the pool again
+            rec.setdefault("azure_pool_waits", []).append({"round": rnd + 1, "wait_s": wait, "at": time.time()})
+            with LOCK:
+                USAGE["azure_pool_waits"] = USAGE.get("azure_pool_waits", 0) + 1
+                publish()
+            AZURE_CURRENT[0] = start
+            time.sleep(wait)
         AZURE_CURRENT[0] = AZURE_POOL.index(data["model"])
         rec["azure_deployment"] = data["model"]
         return resp

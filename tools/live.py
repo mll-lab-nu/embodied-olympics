@@ -28,6 +28,7 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
@@ -68,11 +69,13 @@ def resolve(v: str, over: dict) -> str:
 
 def task_entry(task: Path):
     meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
-    sport = meta["family"].rsplit("_", 1)[0]
-    for tid, t in generate.tasks_of(sport):
-        if tid == task.name:
-            return sport, t
-    raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
+    fam = meta["family"]                 # "<sport>_<format>"; a format name may itself hold "_" (soccer match_overhead)
+    for sport in sorted(sportlib.names(), key=len, reverse=True):
+        if fam.startswith(sport + "_"):
+            for tid, t in generate.tasks_of(sport):
+                if tid == task.name:
+                    return sport, t
+    raise SystemExit(f"{task.name} is not a task of any sports/*/sport.toml (family {fam})")
 
 
 def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: float | None = None,
@@ -105,6 +108,7 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     (out / "inner.sh").write_text(INNER)
     name = f"ro-live-{task.name}-{os.getpid()}"
     cmd = ["docker", "run", "--rm", "--name", name, "--network", "none", "--cpus", os.environ.get("RO_LIVE_CPUS", "4"),
+           *docker_limits.args(sport),
            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]

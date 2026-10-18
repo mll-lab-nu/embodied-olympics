@@ -1,0 +1,56 @@
+# Toolkit manifest: drone x the 5-inch racing quad with its Betaflight-like acro flight controller (a declared machine,
+# no library robot), LOW level ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, robot and mode rules 3-5, 10;
+# schema: skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player; the
+# platform's fly (flyskill.py, plugin.FlyLayer) is not. The seat has this file as /opt/drone/toolkit.toml. Changing it
+# changes the task: bump [toolkit] version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit
+# check sports/drone/seat/toolkit.toml --fix) and re-run the evaluations (tools/check drone --stages 6).
+
+[toolkit]
+id = "drone-racer5-acro-low"
+version = "1.0.0"
+sport = "drone"
+level = "low"
+configuration = "5-inch racing quad (0.752 kg, F9U class) with a Betaflight-like acro flight controller (sport.toml [modes.low] machine), revision drone-race-5"
+definition = "RoboOlympics two-mode definition (docs/construction_zh.md step 3): the machine's command interface + the machine's own model"
+decision = "2026-10-14 (the user, dronereal): the velocity interface is the high level, the acro interface (throttle + body rates) the low level; the vehicle's parameters are not hidden"
+
+[[tools]]
+name = "acro_interface"
+kind = "interface"
+api = ["act acro {throttle: 0-1, rates: [roll, pitch, yaw] rad/s within 670 / 670 / 400 deg/s, duration: 0.01-1 s} (after its duration the rates are 0 and the throttle stays)",
+       "act noop",
+       "observe: robot {position, quaternion_wxyz, velocity, angular_velocity_body, battery_v, current_a, used_mah, rotor_speed_rad_s}, command (the acro command in force), command_until_tick, tick, time_s (+ the FPV camera and the referee's fields)"]
+rate = "100 Hz control steps; the flight controller's rate loop at 500 Hz"
+checks = ["finite numbers", "throttle in [0, 1]", "body rates within the flight controller's max rates", "duration in [0.01, 1]"]
+controller = "Betaflight-like acro: PI rate loop on the gyro (kp 25 / 25 / 12 per s, ki 60 / 60 / 30 per s^2), per-motor thrust by the allocation's pseudo-inverse, duty linearised at the throttle, airmode (game spec vehicle.flight_controller)"
+
+[[tools]]
+name = "vehicle_model"
+kind = "library"
+file = "/opt/drone/lib/quad_model.py"
+source = "seat/lib/quad_model.py"
+sha256 = "690ecf308a72583715e40edca046948dc35d80b44cb54612f45e924dfa763f34"
+version = "1.0.0"
+module = "quad_model"
+class = "Quad"
+needs = ["numpy"]
+api = ["Quad(spec=None): the vehicle and flight controller (VEHICLE, FC, or the game spec's vehicle)",
+       "Quad.from_state(robot, spec=None, rate_i=None): the drone as the observe state's robot shows it",
+       "step(throttle, rates, wind=(0, 0, 0)): one 10 ms control step (rate loop + rotors + battery + drag + rigid body, RK4 at 2 ms)",
+       "rollout([(throttle, rates), ...], wind) -> states", "full_thrust(battery_v=None) -> N", "throttle_for(collective_N, battery_v=None)",
+       "hover_throttle()", "rate_loop(throttle, rates, h)", "constants VEHICLE, FC, G, RHO, DT, SUBSTEPS; quat_matrix(q)"]
+license = "the repository's"
+notes = "the simulator's own vehicle equations (race.py) without contacts; numpy only, deterministic; it reproduces the simulator's free flight (tests/test_drone.py)"
+
+[limits]
+source = "the vehicle: identified 5-inch research quads (kingfisher / Agilicious / NeuroBEM; the screening report); the flight controller's max rates 670 / 670 / 400 deg/s (Betaflight's defaults)"
+enforced_by = "the simulator's command schema and race.validate_action (an out-of-range acro command is refused); the motors' full duty and the battery's sag in race.py"
+
+[forbidden]
+skills = ["fly: our implementation (flyskill.py, plugin.FlyLayer, the high level's act) - the player implements fly itself"]
+modules = ["flyskill.py", "plugin.py", "lowlevel/evaluator.py"]
+develop = "fly(vx, vy, vz, yaw_rate, duration) and step(): the acro commands that bring the drone to the world-frame velocity (vx, vy, vz) and turn its heading at yaw_rate for the duration, then brake to zero velocity holding the heading"
+
+[boundary]
+baseline = "lowlevel/boundary"        # the vehicle model's hover throttle with the sticks centred: no velocity loop
+threshold = 0.05                      # its API-test success rate must stay at or below this (rule 5)
