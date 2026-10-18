@@ -5,6 +5,7 @@
 """
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
@@ -2191,6 +2192,59 @@ def test_client_realtime_loop_uses_the_players_declared_cadence():
         client.play_realtime(seat, player)
         assert seat.waits and all(abs(w - want) < 1e-12 for w in seat.waits), (type(player).__name__, seat.waits)
 
+
+
+def test_client_retries_a_connection_dropped_before_the_reply():
+    """core 0.2.35: a connection the service closes before its reply (http.client.RemoteDisconnected, raised while
+    urllib reads the reply, so not wrapped in URLError) is retried like a reset connection (a realtime oracle seat
+    ended on it in a 4-drone race); act and say are never sent twice: they return http_status -1."""
+    import socket
+    from core import client
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(16)
+    port = srv.getsockname()[1]
+    seen = []
+
+    def serve():
+        while True:
+            try:
+                conn, _ = srv.accept()
+            except OSError:
+                return
+            with conn:
+                conn.settimeout(5)
+                data = b""
+                while b"\r\n\r\n" not in data:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        break
+                    data += chunk
+                path = data.split(b" ")[1].decode() if data.count(b" ") >= 2 else ""
+                seen.append(path)
+                if len([p for p in seen if p == path]) <= 2:
+                    continue                       # read the request, close without a reply
+                body = b'{"ok": true}'
+                conn.sendall(b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: "
+                             + str(len(body)).encode() + b"\r\nConnection: close\r\n\r\n" + body)
+
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        seat = client.Seat(f"http://127.0.0.1:{port}", "A", timeout=5)
+        seat.MIN_GAP_S = 0.0
+        assert seat.call("wait", {"dt": 0.05}) == {"ok": True}
+        assert seen.count("/A/wait") == 3, seen         # two dropped, the third answered
+        out = seat.call("act", {"type": "noop"})
+        assert out["http_status"] == -1 and "dropped" in out["error"], out
+        assert seen.count("/A/act") == 1, seen           # never sent twice
+        try:
+            client.Seat(f"http://127.0.0.1:{port}", "A", timeout=5).call("observe", None, tries=2)
+        except http.client.RemoteDisconnected:
+            pass
+        else:
+            raise AssertionError("a drop on the last try is raised")
+    finally:
+        srv.close()
 
 if __name__ == "__main__":
     sys.exit(main())
