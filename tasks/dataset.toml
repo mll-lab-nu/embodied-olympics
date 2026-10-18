@@ -234,6 +234,26 @@ name = "robot-coding-bench/soccer-match-wallclock-program-lowlevel-standard"
 digest = "sha256:fa312a1b1c8f0d728ec87470e3a2d21ca16c0edca0f137f1916e2101535e77c1"
 
 [[tasks]]
+name = "robot-coding-bench/beachvolleyball-duel-program-lowlevel-standard"
+digest = "sha256:e0d7865e968981f70c9fdce2350595ba6d3d8301bc4e4e2fdb7ca13c13b38862"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-duel-program-standard"
+digest = "sha256:56f346c02c949f43ddadbaccb68330ee5bcd92417b348a384a255eca715f2898"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-single-program-lowlevel-standard"
+digest = "sha256:3917ddebcaadea21990f45f1bb1ae16495472c5914eeff816c84bb1568560106"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-single-program-standard"
+digest = "sha256:96a489168743d3790200c6229238ca294c083894eff390bd23dd0f9fed9be4df"
+
+[[tasks]]
+name = "robot-coding-bench/beachvolleyball-team-program-standard"
+digest = "sha256:b69117d6cfb7147ecd997e8fea18382c407a9f19b91e81c66424ebeffbf80307"
+
+[[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-standard"
 digest = "sha256:887be4a728a0781b898483cabc503fe5436f69646b58d494800fe8b2556211a0"
 
