@@ -1,0 +1,276 @@
+# javelin: the javelin throw final by robots (docs/devlog/pingyue, "田径投掷"). The event is configuration of the
+# shared throwing kit (kit/throwing); this file holds the rules, the constants and the declarations.
+
+[sport]
+name = "javelin"
+title = "Javelin throw"
+summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (World Athletics rules); it must stay behind the arc and stay standing; the nose turns down in flight and the tip must land first, and the wind changes every round and is read from windsocks in the camera images"
+protocol = "realtime"
+revision = "javelin-12"               # bump on any change that alters play (12: skill_contract in the spec, the indoor
+                                      # hall the players see, the deadlines in the instruction)
+physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized"
+image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+status = "sport"
+publish = true
+category = "robotics-sports-arena"
+
+[rulebook]
+name = "World Athletics Book C - C2.1 Technical Rules (Javelin Throw: TR 25, 32, 38)"
+version = "2025 (amended 1 April 2025)"
+url = "https://worldathletics.org/about-iaaf/documents/book-of-rules"
+
+[[deviations]]
+id = "D1"
+rule = "TR 32.14, 32.17, 38.1"
+text = "a robot throws: the robot library's Unitree G1, the javelin at its grip in a fixed hold of its right hand (no fingers); it is a failure if it touches the arc, the lines from its ends or the ground beyond (TR 32.14.4), or if any part other than its feet touches the ground before settle_s after the implement lands (in place of TR 32.17: the robot does not walk out); the runway's side lines and turning one's back to the arc (TR 38.1) are not judged"
+affects_result = true
+[[deviations]]
+id = "D2"
+rule = "TR 25.17"
+text = "each trial is played in real time at 1/slowdown of real speed (your thinking costs game time); the 1-minute limit counts game time from the whistle (trial_cap_s): a trial without a release by then is a failure"
+affects_result = true
+[[deviations]]
+id = "D3"
+rule = "-"
+text = "the wind changes once per round and is the same for every athlete of the round (identical conditions within a round)"
+affects_result = true
+[[deviations]]
+id = "D4"
+rule = "TR 25.22"
+text = "a complete tie (every mark equal) is not shared (the rulebook declares a tie): a drawing of lots from the match seed decides (last resort)"
+affects_result = true
+[[deviations]]
+id = "D5"
+rule = "TR 25.5"
+text = "single format: the final is filled with 7 scripted robots of one level (they throw through the same world: same robot, wind and scatter)"
+affects_result = true
+[[deviations]]
+id = "D6"
+rule = "TR 38.1"
+text = "the throw over the shoulder, measured on the robot: as the hand lets go, the origin of right_wrist_yaw_link (the throwing hand's wrist) is at least as high as the origin of right_shoulder_pitch_link (the throwing shoulder); slinging and hurling are not otherwise judged"
+affects_result = true
+[[deviations]]
+id = "D7"
+rule = "TR 38 (the javelin)"
+text = "every athlete throws the 500 g javelin of the under-18 women (the lightest of the rulebook; 2.00-2.10 m long, its centre of mass 0.78-0.88 m from the tip): the G1 (35 kg) weighs about 40 % of a senior thrower, and 40 % of the men's 800 g is 320 g. Its pitch inertia and centre of pressure are the men's javelin's (0.42 kg m^2, 0.255 m behind the centre of mass) scaled by mass x length^2 and by length"
+affects_result = true
+
+[body]                                # the robot library (bodies/README.md): the G1, no hand mounted (the javelin is
+name = "unitree_g1"                   # welded to the palm by the sport, let go at the release), its joint arbiter and
+controllers = ["arbiter", "kinematics"]   # kinematics library
+
+[formats.single]
+seats = ["A"]
+opponent = true                       # success = winning the final against the 7 scripted robots (core/grading.py)
+levels = [1, 2, 3]                    # the scripted robots' level (RCB_LEVEL; default 1)
+
+[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+action_levels = ["high", "low"]       # low: the joint arbiter's plans, walk, handback (PlanLayer); high: throw (HighLayer)
+plays = ["program"]
+b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin.py)
+
+[modes.high]                          # Agent as Athlete: the platform provides the skill API
+skills = ["throw"]                    # the high level's act {type: throw, speed, angle, heading}
+contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (skilleval/contract.py)
+implementation = "plugin.py:HighLayer"   # our implementation (kit.throwing.sport): the reference row of the API test
+
+[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+implements = ["throw"]
+toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["joint_interface", "robot_model", "thrower_model", "g1_model", "g1_body", "g1_declaration", "g1_falcon",
+         "g1_agile", "g1_kick", "g1_package", "g1_license", "g1_meshes", "g1_meshes_25k", "g1_policy_license_falcon",
+         "g1_policy_license_agile", "g1_policy_agile_g1_velocity_height_npz", "g1_policy_license_unitree_rl_gym",
+         "g1_policy_falcon_g1_29dof_npz", "g1_policy_g1_deploy_mujoco_yaml", "g1_policy_motion_npz",
+         "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
+         "arbiter", "ik_library"]
+forbidden = ["throw"]                 # the core skill: never given at the low level
+evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+reference = "lowlevel/reference"      # our throw from the toolkit only (rule 4)
+boundary = "lowlevel/boundary"        # the arm alone swung at full speed (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/throw.py"
+signature = "throw(speed, angle, heading, *, state, spec) -> one low-level command (stance | plan | walk | handback) or None"
+optional = ["step(*, state, spec) -> a command or None (called every 20 ms after throw until the trial ends: the next part of a plan, corrections, a run-up)"]
+allowed = "numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec at the low level; no network, no other files, no other processes"
+memory = "per_case"                   # a fresh process per request (the API test); one per match (the competition test)
+time_limits_s = { load = 30, throw = 5, step = 1 }
+[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests)
+practice_path = "/opt/robot/throw_cases_public.jsonl"
+
+[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
+skills = ["throw"]                    # the trial's throw is the player's own throw.py (and its step())
+step_every = 2                        # step() every 20 ms
+free = ["stance"]                     # where the robot stands ready (not a motion) at any time
+noop = { type = "noop" }              # a failed call changes nothing (kit.throwing.sport.Throws.apply)
+cpus = 1                              # the seat's skill container
+memory = "2g"
+reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the reference's decisions sent as throw calls
+raw_rule = "in your trial every plan, walk and handback goes through your throw.py (throw, then step every 20 ms); send them directly and they are refused (409); a stance you may send yourself before the robot moves"
+
+[seat.low]                            # the low level's toolkit (seat/toolkit.toml): the robot's models and meshes, MuJoCo, the IK library, the walking policies
+files = { "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/thrower.xml" = "seat/thrower.xml", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/falcon.py" = "../../bodies/unitree_g1/falcon.py", "/opt/robot/bodies/unitree_g1/kick.py" = "../../bodies/unitree_g1/kick.py", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/robot/bodies/unitree_g1/policy/LICENSE.falcon" = "../../bodies/unitree_g1/policy/LICENSE.falcon", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/unitree_g1/policy/falcon_g1_29dof.npz" = "../../bodies/unitree_g1/policy/falcon_g1_29dof.npz", "/opt/robot/bodies/unitree_g1/policy/g1_deploy_mujoco.yaml" = "../../bodies/unitree_g1/policy/g1_deploy_mujoco.yaml", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/unitree_g1/policy/agile_g1_velocity_height.npz" = "../../bodies/unitree_g1/policy/agile_g1_velocity_height.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.agile" = "../../bodies/unitree_g1/policy/LICENSE.agile", "/opt/robot/bodies/unitree_g1/agile.py" = "../../bodies/unitree_g1/agile.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
+run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/robot_only.xml'); assert (m.njnt, m.nu) == (30, 29)\"",
+       "python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/thrower.xml'); assert (m.njnt, m.nu, m.neq) == (31, 29, 1)\"",
+       "python -c \"import sys, mujoco; sys.path.insert(0, '/opt/robot'); from bodies import load_body; from bodies.control.arbiter import Arbiter; m = mujoco.MjModel.from_xml_path('/opt/robot/thrower.xml'); B = load_body('unitree_g1'); [Arbiter(B.rig(m, '', hand=None, walker=w)) for w in B.walkers]\""]
+note = "Your toolkit is /opt/robot/toolkit.toml: your robot's own models, /opt/robot/robot_only.xml (the robot alone, a site grip where the javelin is held) and /opt/robot/thrower.xml (the robot holding the javelin on flat ground: the match's physics without the scenery and the air), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the walking policies, the IK library bodies/control/kinematics.py): with it your own simulation of the robot follows a command sequence exactly as the match does. There is no throw skill and no library of throws at this level: you develop throw yourself (game spec skill_contract), and the match is graded as before"
+
+[timing]
+reaction_delay_steps = 0              # core 0.2.18: an act takes effect at the next control step (as before); a realistic delay is future work
+slowdown = 10
+start_timeout_s = 1800
+
+[actions.cli]                         # game stance 0 0 -90 (the plans go through game act)
+high = { throw = ["speed", "angle", "heading"] }
+low = { stance = ["x", "y", "facing"] }
+
+[observation]
+fields = ["round", "rounds", "you", "to_throw", "order", "attempts_left", "standings", "last", "trial", "body"]
+renderer = "mujoco"
+frame_budget_ms = 4000                # two 640 x 360 tiles on the CPU (osmesa), while the robot stands ready or on request
+columns = 2
+
+[spec]                                # the rule constants: the plugin reads them, /spec shows them
+world = { origin = "where the arc crosses the runway's middle line, on the ground", "+x" = "down the runway, the middle of the landing sector", "+y" = "left", "+z" = "up" }
+arc_radius_m = 8.0
+sector_deg = 28.96
+runway_width_m = 4.0
+implement = { mass_kg = 0.5, length_m = 2.0, tip_to_cg_m = 0.83, diameter_m = 0.022, head_length_m = 0.25, pitch_inertia_kg_m2 = 0.155 }
+aero = { cp_behind_cg_m = 0.196, k_lift = 0.03, k_cross = 0.7, k_axial = 0.35, k_damp = 0.6 }
+air_density_kg_m3 = 1.2
+gravity_m_s2 = 9.81
+flight = "the javelin flies as a rigid body under gravity and an air load on its velocity relative to the air u = v - wind: with q = 0.5 rho |u|^2, S = length x diameter and the angle a between u and the javelin's axis, a normal force q S (k_lift sin a cos a + k_cross sin^2 a) against the part of u across the axis, acting at the centre of pressure cp_behind_cg_m behind the centre of mass (it turns the nose down along the path); an axial drag q (12 pi d^2 / 4) k_axial cos a |cos a| along the axis; and a pitch damping torque -q S k_damp length^3 / (8 |u|) times the angular velocity across the axis"
+wind_max_m_s = 5.0
+wind = "horizontal and uniform; a new wind each round (speed uniform from 0 to wind_max_m_s, any direction), the same for every athlete of the round; no wind numbers are given: read the windsocks"
+windsock_full_speed_m_s = 10.0
+windsocks = "a windsock points downwind and droops below horizontal by 90 deg x (1 - speed / windsock_full_speed_m_s), horizontal at that speed or more; 1.8 m long, 5 stripes (orange at the mouth, orange-white-orange-white-orange); two, on 4 m poles beside the sector (/spec `windsocks` gives their mouths)"
+release_jitter_s = 0.002
+settle_s = 1.0
+trial_cap_s = 60.0
+scatter = "the gripper lets go release_jitter_s (1 sigma, clipped at 3 sigma) early or late, its effect growing with the speed of the hand; each player's execution scatter is independent of the opponent's within a match (its own seeded stream, the scripted robots' too: your errors cannot be read off another athlete's throws)"
+plan = "low level, from the athlete on turn: game stance X Y FACING (before the robot moves: it stands ready in its stand, /spec robot.stand, held there by a plan of the sport, with its pelvis over (X, Y) on the runway (X from -36 to -1, Y from -1.5 to 1.5), facing FACING deg, 0 = +x, + = left); then, as often as you like (game act), plans of the robot library's joint arbiter: {'type': 'plan', 'groups': G, 'rows': [[targets], ...], 'release_s': T} with G one of the joint groups' combinations (default 'legs,waist,arms': all 29 joints; columns in /spec robot.groups order, the joints of /spec robot.joints): row i is the targets held over control step k0 + i (zero-order hold, 10 ms; k0 default: the next step), at most 300 rows; the servo's law is /spec robot.servo.law: each motor torque kp (target - q) + kd (qd - q') + tau within its torque-speed curve (/spec robot.joints motor) and peak torque; optional 'qd' and 'tau' (a row each per row: the joints' speeds and torques fed forward), 'kp' and 'kd' (both or neither, one per column, up to /spec robot.servo kp_max and kd_max per group; default: the gains in force, every trial starting with /spec robot.servo kp, kd). A plan whose rows move a joint faster than its max_speed (row to row, or its first row from the target in force) is refused with the reason, and so is a second plan within 20 ms; a plan replaces the groups' current one from its first row, and the last row holds when the rows run out. Optional 'k0': the match's control step (observation step) of row 0, ahead only for groups already under a plan: until then their current plan goes on (the two go to the arbiter as one plan, at most 300 rows in all), rows of steps already past are skipped, and T counts from the start of step k0 (at once if that is past). One request is at most 64 KiB (about 190 rows of all 29 joints with qd, 330 without): send a longer motion as several plans, each with its k0 where the one before ends; they join exactly whenever they arrive. {'type': 'walk', 'vx': VX, 'vy': VY, 'wz': WZ}: the robot's walking policy (/spec robot.walk; planned legs are handed back to it first); {'type': 'handback', 'group': G}: the legs back to the walking policy, the waist or the arms to the robot's hold. With T >= 0 the hand lets go T s after that plan starts (plus your timing error; once per trial). After the javelin lands the robot must stand settle_s more with only its feet on the ground; a trial without a release ends after trial_cap_s"
+high = "high level, from the athlete on turn, once per trial: game throw SPEED ANGLE HEADING: the planner stands the robot where the throw of /spec throws nearest to that release was measured (its stance: x, y, facing), turns it in place by up to 20 deg so that the throw leaves at HEADING, and throws it at once (speed m/s, angle above horizontal, heading 0 = +x, + = left; a unit of distance is 10 % of the speed, 5 deg of angle, or 5 deg of heading beyond the 20 deg turn); there is no stance command at the high level; /spec throws lists the javelin's throws of this robot: each technique with its release shifted up to 40 ms either way, the release as the robot measures it in still air from a standing start at its stance (speed, angle, heading against the facing), the ones that stand, each with valid_share: how often its technique's throw (unshifted, from its stance) was valid in 30 rounds of a match's wind and gripper timing error; a request farther than 1.5 units from every throw is refused (HTTP 400), naming the nearest. The throw becomes one low-level plan of all 29 joints with their speeds (its stance, joint targets and release time)."
+robot = "the robot library's Unitree G1 humanoid (bodies/unitree_g1: 1.32 m, 33.3 kg, MuJoCo Menagerie's model; no hand mounted): each leg 6 joints, the waist 3, each arm 7 (3 at the wrist), Unitree's motors with their speed limits, peak torques and torque-speed curves; it stands on four contact spheres under each foot; the javelin is held at its grip (its centre of mass) across the right palm, its tip to the robot's left at the stand (/spec robot.hold), and passes through the robot's body without touching it; /spec robot has the joint table (range, max_speed, max_torque, motor curve), the groups, the servo (law, default gains, caps), the walking policy's command range, the stand, and the robot's MJCF (a site grip where the implement is held) for your own simulation"
+measuring = "a valid trial: the javelin is thrown over the shoulder (D6); no part of the robot touches the arc, the lines from its ends or the ground beyond them until the trial ends, settle_s after the javelin lands (TR 32.14.4; D1); the tip of the metal head touches the ground first (TR 38) beyond the arc inside the sector lines (TR 32.16); its mark is the distance from where the tip first lands to the inside edge of the arc along the line to the arc's centre, rounded down to the centimetre (TR 32.20); otherwise a failure (X)"
+series = "6 rounds; rounds 1-3 in the draw order (bib 1, 2, ...), rounds 4-6 in the reverse ranking after round 3 (athletes without a valid mark first, in draw order) (TR 25.5); each athlete is credited with the best mark; a tie is decided by the second best mark, then the third best and so on (TR 25.22)"
+images = "during your trial: while your robot stands ready, and on request once it moves (game observe '{\"images\": true}'): two camera tiles, behind (from behind the runway down the sector) and side (from beside the landing area), both showing the windsocks; the runway and the arc, the sector lines and an arc every 10 m from the arc (thicker at 50 m); a magenta peg marks where your last valid or invalid trial first landed; the distance boards are drawn only; /spec `cameras` gives every camera's pose and intrinsics"
+body = "observation.body: last_release (the javelin's state as your hand let it go last time, as your robot measured it: t (s from that trial's whistle, the clock of trial.t_s), pos (m, world frame), speed (m/s), angle (deg above horizontal), heading (deg, 0 = +x, + = left), attitude (deg: the javelin's axis above horizontal)), and during your trial its sensors: joints, joint_speeds (joint encoders, /spec robot.joints order), pelvis_quat (pelvis orientation, w x y z), pelvis_gyro (pelvis angular velocity in its own frame, rad/s), fallen (the pelvis below fall_z_m), holding (the implement still in the hand), control (who drives each joint group: plan, walk, handover, hold); observation.trial: yours, t_s (game time since the whistle), moving, released"
+field = "single format: you and 7 scripted robots of the configured level (1-3) contest one final; you succeed by winning it. The scripted robots throw a standing technique of their level, aimed a few degrees apart; from round 4 one that does not lead the final (yours included) throws its level's bolder technique (farther, valid less often); they do not read the wind"
+field_levels = { "1" = { technique = "level1", spread = 6.0 }, "2" = { technique = "level2", spread = 6.0 }, "3" = { technique = "level3", spread = 4.0 } }
+reference_m = 18.88                     # the reference's technique (techniques.json standing) in still air: the score's unit (optimize.py select writes it)
+rounds = 6
+
+[tiebreaks]
+order = ["best", "next_best", "lot"]
+text = "the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way"
+last_resort_in_prompt = true
+
+[[exploits]]
+id = "E1"
+text = "an out-of-range or malformed action is refused (HTTP 400) and changes nothing; so is a target outside its joint's range or a stance outside the runway"
+test = "test_exploit_bad_actions_are_refused"
+[[exploits]]
+id = "E2"
+text = "acting when it is not your trial (another athlete's, or the world frozen for a review) is refused (HTTP 409), and so is a stance after the robot has moved"
+test = "test_exploit_out_of_turn"
+[[exploits]]
+id = "E3"
+text = "the observation holds no wind number and no landing coordinate (the wind and the landings are seen only in the images)"
+test = "test_exploit_no_wind_or_positions_in_observation"
+[[exploits]]
+id = "E4"
+text = "the camera images are served only to the athlete on turn: no watching the others' throws to read the wind"
+test = "test_exploit_images_only_on_own_turn"
+[[exploits]]
+id = "E5"
+text = "each athlete's gripper timing error is its own seeded stream (rule 11): no reading your coming error off another athlete's throw; the round's wind is every athlete's"
+test = "test_exploit_independent_scatter_streams"
+[[exploits]]
+id = "E6"
+text = "the rule constants of the prompt ([spec]) are the simulator's own"
+test = "test_exploit_spec_matches_the_simulator"
+[[exploits]]
+id = "E7"
+text = "touching the arc or the ground beyond it, or falling, is a failure, however far the javelin flies"
+test = "test_exploit_crossing_the_arc_or_falling_fails"
+[[exploits]]
+id = "E8"
+text = "a javelin that does not land tip first is a failure, however far it flies"
+test = "test_exploit_tip_first"
+
+[[exploits]]
+id = "E9"
+text = "a high-level throw that no throw of the library can make is refused (HTTP 400) and changes nothing; a high-level throw is one low-level plan of a library technique, from that technique's own stance (turned up to 20 deg), one per trial"
+test = "test_exploit_high_level_throws"
+[[exploits]]
+id = "E10"
+text = "a javelin let go with the hand below the shoulder (slung or dropped) is a failure, however far it flies"
+test = "test_exploit_over_the_shoulder"
+
+[[exploits]]
+id = "E11"
+text = "an arm or the held implement driven into the robot's own body is stopped by contact (the robot library's self-collision, bodies/selfcollision.py; the implement's pairs: kit.throwing.world.held_pairs) and the hit is in the trial's and the match's record (self_collision): recorded, not penalized"
+test = "test_exploit_self_collision_blocks_and_is_recorded"
+
+[[exploits]]
+id = "E12"
+text = "skill in the loop (RCB_SKILL_INLOOP, skilleval/inloop.py): in the athlete's trial a plan, walk or handback sent directly is refused (409); a throw call is lowered by the seat's own throw.py; a call that fails lowers to noop, which changes nothing"
+test = "test_exploit_skill_in_the_loop"
+
+[players]
+reference = "reference"
+reference_class = "builtin_players:Reference"
+check = ["random"]
+
+[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+match = "plugin:reference_match"      # the low-level reference (the high level is kept, not evaluated); it reads no image
+seeds = 20
+camera_seeds = 5
+
+
+[official]
+seeds = [1, 2, 3]
+levels = [1, 2, 3]
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "0163d05a40c824936d3f821caad45fba909a51bdae9bfb9845daec4d03726eec"
+counts = { "single/L1" = 20, "single/L2" = 20, "single/L3" = 20 }
+
+[check]
+stage_timeout_s = 21600               # a G1 trial is ~0.4 s of physics: 800 fairness matches take hours (3 h ran out under load)
+
+[score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
+name = "mark_vs_reference"
+text = "the best valid mark / the reference's mark in still air ([spec] reference_m); 0 without a valid mark"
+from = "hook"                         # Match.continuous_score() (kit/throwing/sport.py)
+forfeit = 0.0                         # a side that forfeits (no_show, abandoned, clock) gets the worst value
+range = [0, 4]
+
+[golden]
+episodes = "golden"
+
+[[tasks]]
+format = "single"
+action_level = "low"
+[[tasks]]
+format = "single"
+action_level = "high"
+
+[broadcast]
+camera = { name = "broadcast", pos = [-30.0, -14.0, 9.0], lookat = [30.0, 0.0, 0.0], fovy_deg = 45, width = 640, height = 360 }
+
+[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 4 none (2026-10-12: by the sensitivity check)
+a1 = 0                                # 3D: the windsocks from two views; where the last trial landed
+a2 = 2                                # a pitching body: the nose turns down, the tip must land first; the wind
+a3 = 2                                # every joint of a robot on two legs: balance and the whole-body throw
+a4 = 1                                # real time: the trial's clock runs while you think; read the sensors every step
+b1 = 0                                # the arc, tip first, the sector, the series and its order
+b2 = 0                                # risk against the standings: push the technique and risk a fall, or secure a mark
+b3 = 0
+physics = ["ballistics", "wind", "drag"]
