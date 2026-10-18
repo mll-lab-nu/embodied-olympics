@@ -669,19 +669,80 @@ def sim_env(d, t) -> dict:
 #   line C (D4 per-seat resource pool): pool, pool_lines
 
 
+PRACTICE_ENV = ("MUJOCO_GL", "PYOPENGL_PLATFORM", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "RO_PLUGIN", "RO_SPORT",
+                "RO_FORMAT", "RO_SEATS", "RO_SIDES", "RO_TEAM_CHANNEL", "RO_FIRST", "RO_LEVEL", "RO_RENDERER",
+                "RCB_ACTION_LEVEL", "RCB_PLAY", "CLOCK_S", "LP_NUM_THREADS")   # never a seed, salt or credential
+
+
 def devworld(d, t) -> dict | None:
-    """The task's development world (sport.toml [devworld]; D1), or None: no practice service."""
-    return None
+    """The task's development world (sport.toml [devworld]; D1), or None: no practice service. Optional `formats` /
+    `levels` (high | low) restrict it to those tasks."""
+    dw = d.get("devworld")
+    if not isinstance(dw, dict):
+        return None
+    if dw.get("formats") and t["format"] not in dw["formats"]:
+        return None
+    if dw.get("levels") and t.get("action_level", "high") not in dw["levels"]:
+        return None
+    opp = [str(x) for x in dw.get("opponents") or ["none"]]
+    return {"opponents": opp if "none" in opp else ["none", *opp], "set": dw.get("set", ""),
+            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", "")}
 
 
 def practice_services(d, t, seats, single) -> list[str]:
-    """Compose lines of the seats' practice services (D1): one per seat, on that seat's network only."""
-    return []
+    """Compose lines of the seats' practice services (D1): one per seat, on that seat's network only (alias
+    `practice`, port 8100), the sim image with the task's sim directory read-only, the match's configuration without
+    its seed, salt or credentials (core/practice.py)."""
+    dw = devworld(d, t)
+    if dw is None:
+        return []
+    env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV}
+    lines = []
+    for s in seats:
+        name, net = ("practice", "play") if single else (f"practice_{s.lower()}", f"net_{s.lower()}")
+        lines += [f"  {name}:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
+                  "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
+                  *pool_lines(d, t, "practice", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 256"]),
+                  "    cap_drop: [NET_RAW]", "    networks:", f"      {net}:", "        aliases: [practice]",
+                  "    environment:"]
+        lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
+        lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
+                  f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}"]
+    return lines
 
 
 def devworld_section(d, t) -> str:
     """The instruction's paragraph on the development world (D1); "" without one."""
-    return ""
+    dw = devworld(d, t)
+    if dw is None:
+        return ""
+    turn = d["sport"]["protocol"] == "turn"
+    opp = ", ".join(f"`{x}`" for x in dw["opponents"])
+    step = ("`game practice step ID '[ACT]'` plays your one action and returns when it is your turn again\n"
+            "  (the opponent's turns run inside) or the game is over" if turn else
+            "`game practice step ID '[ACT, ...]' N` applies your acts at this control step (after the declared\n"
+            "  reaction delay, as in the match) and runs N control steps (1-50); at the end of a unit (a point, a goal,\n"
+            "  a heat) the world goes on at once, without reviews, and the reply lists it in `stoppages`")
+    clock = ("\nOn your own turn your chess clock keeps running while you practise." if turn else
+             "\nThe match does not wait for you while you practise.")
+    sets = (f"\n- `game practice set ID JSON` (`POST /set`): {dw['set']}" if dw["set"] else "")
+    note = f"\n\n{dw['note']}" if dw["note"] else ""
+    return f"""
+
+## Development world (practice; not scored)
+Besides the match you have your own development world at `http://practice:8100/` (`game practice ...`; `GET /`
+explains every call): copies of this match's world (the same robot, physics, referee and action layer, built by the
+same simulator) that you play synchronously, as fast as your program runs. Use it at any time: while you prepare,
+after you have started, and during the match.{clock} Nothing in it is scored or recorded.
+
+- `game practice new SEED [OPPONENT]` opens a world (at most {dw['max_worlds']} at a time; a world idle for 30 minutes
+  is closed) and returns its id; `game practice close ID` closes it.
+- The observations are exactly the match's: `game practice observe ID` returns the same fields, the same cameras,
+  renderer and image sizes as `game observe` (images saved as `/app/output/views/practice_*.png`), and each act's reply
+  is the match's.
+- Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S: practice worlds never coincide with a match.
+- Opponents: {opp} (`none`: no opponent). An opponent is a black box: you see its behaviour, never its code.
+- {step}.{sets}{note}"""
 
 
 def timing_env(d, t) -> dict:
