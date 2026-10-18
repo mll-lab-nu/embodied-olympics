@@ -101,6 +101,31 @@ def test_self_opponent():
     r = w.step({"acts": {"A": [{"type": "move", "v": 1}], "B": [{"type": "move", "v": -1}]}, "n": 1})
     assert all("took_effect" in x for x in r["results"]), r
     assert w.m.scores() == {"A": 1.0, "B": -1.0}
+    nb = r["now_by_seat"]                              # every controlled seat's `now`, without images
+    assert set(nb) == {"A", "B"} and nb["B"]["pos"]["e0"] == -1.0 and nb["A"] == r["now"], r
+    w1 = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
+    assert "now_by_seat" not in w1.step({"n": 1})
+
+
+def test_render_worker_starts_lazily():
+    import core.episode as episode
+    load = episode.load_plugin
+
+    def loaded(path):
+        sport = load(path)
+        sport.workers = ("render",)                    # the cameras drawn in the seat's (camera) worker process
+        return sport
+    episode.load_plugin = loaded
+    try:
+        w = practice.PracticeWorld(IMAGES, img_cfg(), "A", "self", 0)
+    finally:
+        episode.load_plugin = load
+    assert ("render", "A") not in w.workers and ("render", "A") in w.lazy
+    w.step({"acts": {"A": [{"v": 0.5}]}})               # reply images: the worker starts now
+    assert ("render", "A") in w.workers and ("render", "B") not in w.workers
+    o = w.observe({"seat": "B"})
+    assert practice.png_size(o["observation"]["image_png_b64"]) == (80, 60) and ("render", "B") in w.workers
+    w.close()
 
 
 def test_turn_now_and_observe_shape():
