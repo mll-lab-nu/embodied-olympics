@@ -418,7 +418,9 @@ class Stack:
     def dc(self, *args, timeout=600, check=False, input=None, files=True) -> subprocess.CompletedProcess:
         cmd = ["docker", "compose", "-p", self.project, "--project-directory", str(self.task.env_dir),
                "--env-file", str(self.env_file)]
-        if files:
+        if files and getattr(self, "lean_file", None):
+            cmd += ["-f", str(self.lean_file)]
+        elif files:
             cmd += ["-f", str(self.task.compose)] + (["-f", str(self.override)] if self.override.exists() else [])
         return sh(cmd + list(args), timeout=timeout, check=check, input=input)
 
@@ -467,6 +469,24 @@ class Stack:
                 log(f"pulling {img}")
                 sh(["docker", "pull", img], timeout=3600, check=True)
 
+    def lean(self):
+        """A flattened compose file without the networks only Harbor / a model needs (egress_<seat>: the agent's
+        install; the sim's `default`: the model API): no-model runs need only the seat networks (net_<seat> / play)."""
+        cfg = self.config()
+        cfg.pop("name", None)
+        drop = {n for n in cfg.get("networks", {}) if n == "default" or n.startswith("egress")}
+        for n, svc in cfg["services"].items():
+            nets = svc.get("networks")
+            if isinstance(nets, dict):
+                svc["networks"] = {k: v for k, v in nets.items() if k not in drop}
+            elif isinstance(nets, list):
+                svc["networks"] = [k for k in nets if k not in drop]
+        cfg["networks"] = {k: v for k, v in cfg.get("networks", {}).items() if k not in drop}
+        self.lean_file = self.out / "compose.lean.json"
+        self.lean_file.write_text(json.dumps(cfg, indent=1))
+        self.lean_dropped = sorted(drop)
+        log(f"lean compose: dropped networks {sorted(drop)}")
+
     def limits_row(self) -> dict:
         bad = [r for r in self.limit_rows if r["missing"]]
         return row("limits", not bad, {"services": self.limit_rows},
@@ -483,6 +503,9 @@ class Stack:
                 return
             log(f"compose up failed (try {i + 1}/3): {r.stderr.strip()[-400:]}")
             sh(["docker", "compose", "-p", self.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
+            if "address pools" in r.stderr and not getattr(self, "lean_file", None):
+                self.lean()                   # the host is out of network subnets: drop the networks no check needs
+                continue
             time.sleep(30)
         raise RuntimeError(f"compose up failed: {r.stderr.strip()[-700:]}")
 
