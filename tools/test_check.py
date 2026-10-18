@@ -386,6 +386,48 @@ class Kit(unittest.TestCase):
 
 
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
+class OpenControl(unittest.TestCase):
+    """[modes.low] official = "open" (the user's decision of 2026-10-18): the low task is open robot control: the
+    prompt's open section, no deliverable in task.toml, no skill in the loop; the high task and a "skill" low task
+    unchanged."""
+
+    LOW = {"implements": ["hit"], "forbidden": ["hit"], "toolkit_path": "/opt/robot/toolkit.toml",
+           "tools": ["joint_interface", "ik_library"], "inloop": {"skills": ["hit"]},
+           "deliverable": {"path": "/app/output/skill/hit.py", "signature": "hit(t, *, state, spec)",
+                           "allowed": "numpy", "time_limits_s": {"load": 30, "hit": 5}},
+           "cases": {"practice_path": "/opt/robot/cases.jsonl"}}
+
+    def decl(self, official):
+        low = dict(self.LOW, **({"official": official} if official else {}))
+        return {"sport": {"name": "x"}, "modes": {"action_levels": ["high", "low"], "high": {"skills": ["hit"]},
+                                                  "low": low}}
+
+    def test_open_low_task(self):
+        import generate
+        d, t = self.decl("open"), {"action_level": "low", "format": "match"}
+        self.assertTrue(generate.open_control(d, t))
+        self.assertIsNone(generate.inloop(d, t))
+        self.assertEqual(generate.skill_lines(d, t), '\nengineer_task = "open"')
+        sec = generate.modes_section(d, t)
+        self.assertIn("open robot control", sec)
+        self.assertNotIn("/app/output/skill", sec)
+        self.assertNotIn("Practice requests", sec)
+        d["seat"] = {"low": {"files": {"/opt/robot/cases.jsonl": "cases.jsonl", "/opt/robot/lib/k.py": "k.py"}}}
+        self.assertEqual(list(generate.seat_extras(d, t)["files"]), ["/opt/robot/lib/k.py"])
+        hi = {"action_level": "high", "format": "match"}
+        self.assertFalse(generate.open_control(d, hi))
+        self.assertIn("skill API", generate.modes_section(d, hi))
+
+    def test_skill_low_task_unchanged(self):
+        import generate
+        for official in (None, "skill"):
+            d, t = self.decl(official), {"action_level": "low", "format": "match"}
+            self.assertFalse(generate.open_control(d, t))
+            self.assertIsNotNone(generate.inloop(d, t))
+            self.assertIn("skill_in_loop = true", generate.skill_lines(d, t))
+            self.assertIn("The skill in the loop", generate.modes_section(d, t))
+
+
 sys.path.insert(0, str(Path(__file__).resolve().parent / "screen"))
 from test_reference_hook import Hook, PlayOne, ReadResult, Stage5  # noqa: E402,F401
 

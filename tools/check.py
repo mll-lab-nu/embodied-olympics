@@ -33,7 +33,10 @@
                evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
                feasible, the contract's request schema = the high level's act schema), on the reference skill (API
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
-               the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
+               the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network).
+               Under open robot control ([modes.low] official = "open", 2026-10-18) the skill contract is an optional
+               diagnostic: the B9 test, the probe and the evaluator runs still gate, the success-rate thresholds are
+               reported only
 
 Needs python >= 3.11 and docker. Exit 0 iff every stage run passed. Every container gets --pids-limit and --memory
 (tools/docker_limits.py: 1024 / 16g, sport.toml [check] pids_limit / memory for a heavy sport, $RO_DOCKER_PIDS_LIMIT /
@@ -278,6 +281,17 @@ def contract(sport: str, R: Report):
                  "published", *body_problems(bd, d))
     for name, ok, det in skilleval_declare.check(sport, d, src):
         R.add(S, name, ok, det)
+    lo = (d.get("modes") or {}).get("low")
+    if isinstance(lo, dict):                    # the official engineer task (tools/generate.py open_control)
+        off = lo.get("official", "skill")
+        R.add(S, '[modes.low] official is "skill" or "open" (the official engineer task, 2026-10-18)',
+              off in ("skill", "open"), off)
+        if off == "open" and lo.get("oracle_class"):
+            f, _, obj = str(lo["oracle_class"]).partition(":")
+            f = f if f.endswith(".py") else f + ".py"
+            ok = (src / f).is_file() and bool(obj) and f"class {obj}" in (src / f).read_text()
+            R.add(S, "[modes.low] oracle_class (module:Name): the open-control task's oracle exists", ok,
+                  lo["oracle_class"])
     tk = d.get("tasks", [])
     R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
         t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
@@ -651,6 +665,14 @@ def stage_modes(sport, R: Report):
         return R.add(S, "no [modes.low]: no skill to evaluate", True)
     th = lo.get("thresholds") or {}
     rmin, bmax = th.get("reference_min", 1.0), th.get("boundary_max", 0.0)
+    diag = lo.get("official", "skill") == "open"        # open control: the contract's rates are a diagnostic only
+    if diag:
+        R.add(S, "open robot control ([modes.low] official = \"open\"): the skill contract is an optional diagnostic "
+              "(its success-rate thresholds are reported, not gated)", True)
+
+    def gate(name, ok, detail):
+        R.add(S, ("diagnostic (reported): " if diag else "") + name, True if diag else ok,
+              (("met; " if ok else "NOT met; ") if diag else "") + str(detail))
     b9 = (sportlib.decl(sport).get("modes") or {}).get("b9_test")
     r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
     R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
@@ -664,15 +686,15 @@ def stage_modes(sport, R: Report):
         rate = (r.get("api_test") or {}).get("success_rate", 0.0)
         R.add(S, f"{who}: the evaluator ran (API test + competition test)", bool(r.get("valid")), skill_eval.summary(r))
         if who == "platform":
-            R.add(S, f"platform: every hidden request feasible (API test >= reference_min {rmin})", rate >= rmin, rate)
+            gate(f"platform: every hidden request feasible (API test >= reference_min {rmin})", rate >= rmin, rate)
             for c in r.get("checks", []):
                 R.add(S, f"platform: {c['name']}", c["ok"], "" if c["ok"] else c["detail"])
         elif who == "reference":
-            R.add(S, f"reference skill (toolkit only): API test >= {rmin} (rule 4)", rate >= rmin, rate)
+            gate(f"reference skill (toolkit only): API test >= {rmin} (rule 4)", rate >= rmin, rate)
             R.add(S, "reference skill: deterministic (rule 10)",
                   (r.get("determinism") or {}).get("deterministic") is True, r.get("determinism"))
         else:
-            R.add(S, f"boundary baseline: API test <= {bmax} (core-skill boundary, rule 5)", rate <= bmax, rate)
+            gate(f"boundary baseline: API test <= {bmax} (core-skill boundary, rule 5)", rate <= bmax, rate)
 
 
 def main(argv):
