@@ -434,6 +434,11 @@ class Worlds:
         self.opponents = list(dw.get("opponents") or ["none"])
         if "none" not in self.opponents:
             self.opponents.insert(0, "none")
+        by = dw.get("opponents_by_format") or {}      # per task: "format.level" or "format" -> names (explicit:
+        for key in (f"{cfg.format}.{cfg.action_level}", cfg.format):     # "none" only if listed)
+            if key in by:
+                self.opponents = [str(x) for x in by[key]]
+                break
         self.max = int(os.environ.get("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
         self.idle = float(os.environ.get("PRACTICE_IDLE_S", "1800"))
         self.lock = threading.Lock()
