@@ -1406,18 +1406,20 @@ class LocalSkill:
     """Our reference skill (the toolkit-only hit: lowlevel/reference/hit.py; in a task solution/skill/hit.py) called in
     the player's own process: a library of the open reference's program, not a skill of the platform's."""
 
-    def __init__(self, spec):
-        import importlib.util
-        from pathlib import Path
-        here = Path(__file__).resolve().parent
-        for f in (here / "skill" / "hit.py", here / "lowlevel" / "reference" / "hit.py"):
-            if f.is_file():
+    def __init__(self, spec, tag="ref"):
+        import os
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
+            f = os.path.join(d, "hit.py")
+            if os.path.isfile(f):
                 break
         else:
-            raise FileNotFoundError("the reference skill (skill/hit.py) is not next to this file")
-        sp = importlib.util.spec_from_file_location("bv_reference_hit", f)
-        self.mod = importlib.util.module_from_spec(sp)
-        sp.loader.exec_module(self.mod)
+            raise FileNotFoundError("hit.py: neither solution/skill nor lowlevel/reference")
+        self.mod = type(sys)(f"bv_open_hit_{tag}")          # a fresh module per player (its memory is its own)
+        self.mod.__file__ = f
+        with open(f) as fh:
+            exec(compile(fh.read(), f, "exec"), self.mod.__dict__)
         self.spec = spec
 
     def call(self, fn, *args, state):
@@ -1432,7 +1434,7 @@ class OpenReference(Reference):
     the platform's gains, the swing's torques as target offsets) and sent as plan commands, the toss."""
 
     def __init__(self, spec, seat, seed=0):
-        super().__init__(spec, seat, seed, skill=LocalSkill(spec))
+        super().__init__(spec, seat, seed, skill=LocalSkill(spec, f"{seat}_{id(self)}"))
 
 
 class Random:
