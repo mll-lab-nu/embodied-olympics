@@ -306,7 +306,7 @@ def instruction(d, t, tid) -> str:
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
-    play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t)
+    play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t) + devworld_section(d, t)
     head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
     act_rows = "| `game act JSON` | `POST /act JSON` | one action |" + ("\n" + shortcuts if shortcuts else "")
@@ -642,6 +642,7 @@ def sim_env(d, t) -> dict:
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
               if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
+    env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
     if inloop(d, t) is not None:                   # the skill in the loop: each seat's skill container's socket
         for s in seats:
             env[f"RCB_SKILL_INLOOP_{s}"] = f"unix:/skillipc/{s}/skill.sock"
@@ -658,6 +659,45 @@ def sim_env(d, t) -> dict:
             env[k] = f"${{{k}:-}}"
     env["THINK_OPENAI_ROUTE"] = "${THINK_OPENAI_ROUTE:-openrouter}"
     return env
+
+
+# ---------------------------------------------------------------------------------------------------- pilot-1018 hooks
+# Integration stubs (PILOTS, 2026-10-18; spec: review-notes/handoff/pilot_d1_spec.md). Each line of work fills only
+# its own functions below; with no [devworld] / [pool] / [timing] prepare_timeout_s in sport.toml they change nothing.
+#   line A (D1 practice service): devworld, practice_services, devworld_section
+#   line B (D2 two-phase timing): timing_env
+#   line C (D4 per-seat resource pool): pool, pool_lines
+
+
+def devworld(d, t) -> dict | None:
+    """The task's development world (sport.toml [devworld]; D1), or None: no practice service."""
+    return None
+
+
+def practice_services(d, t, seats, single) -> list[str]:
+    """Compose lines of the seats' practice services (D1): one per seat, on that seat's network only."""
+    return []
+
+
+def devworld_section(d, t) -> str:
+    """The instruction's paragraph on the development world (D1); "" without one."""
+    return ""
+
+
+def timing_env(d, t) -> dict:
+    """Extra sim environment of the two-phase timing (D2): PREPARE_TIMEOUT_S, MATCH_TIMEOUT_S; {} = unchanged."""
+    return {}
+
+
+def pool(d, t) -> dict | None:
+    """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits."""
+    return None
+
+
+def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
+    """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
+    per-container lines (cpus / mem_limit / pids_limit)."""
+    return default
 
 
 def sim_cpus(d) -> int:
@@ -695,7 +735,8 @@ def compose(d, t) -> str:
     for s in seats:
         name = "player" if single else f"seat_{s.lower()}"
         lines += [f"  {name}:", "    build:", f"      context: {'.' if single else './seat'}", "    depends_on: [sim]",
-                  '    command: ["sh", "-c", "sleep infinity"]', "    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128",
+                  '    command: ["sh", "-c", "sleep infinity"]',
+                  *pool_lines(d, t, "player", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128"]),
                   "    cap_drop: [NET_RAW]"]
         if single:
             lines += ["    volumes: [agent_output:/app/output]", "    networks: [play, egress]"]
@@ -705,7 +746,8 @@ def compose(d, t) -> str:
             lines += [f"    networks: [net_{s.lower()}, egress_{s.lower()}]"]
         lines += ["    environment:", f"      SEAT: {s}"]
     if il is not None:
-        lines += skill_services(d, il, seats, single)
+        lines += skill_services(d, il, seats, single, t)
+    lines += practice_services(d, t, seats, single)
     lines.append("networks:")
     isolated = ["    driver_opts:", "      com.docker.network.bridge.gateway_mode_ipv4: isolated"]
     ipc = [f"  skillipc_{s.lower()}_trusted: {{}}" for s in seats] if il is not None else []
@@ -719,7 +761,7 @@ def compose(d, t) -> str:
     return "\n".join(lines) + "\n"
 
 
-def skill_services(d, il, seats, single) -> list[str]:
+def skill_services(d, il, seats, single, t=None) -> list[str]:
     """The seats' skill containers (the skill in the loop): the player's skill directory read-only, the socket on a
     volume shared with the sim only; no network, read-only root, no capability but the host's (start the skill as
     nobody, read the player's files), small tmpfs for the private copy (at the seat's own path) and /tmp."""
@@ -733,7 +775,8 @@ def skill_services(d, il, seats, single) -> list[str]:
                 "    network_mode: none", "    read_only: true", "    tmpfs:", "      - /tmp:size=256m",
                 "      - /app/output:size=320m,mode=755", "    cap_drop: [ALL]",
                 "    cap_add: [SETUID, SETGID, DAC_READ_SEARCH]", '    security_opt: ["no-new-privileges:true"]',
-                f"    cpus: {il.get('cpus', 1)}", f"    mem_limit: {il.get('memory', '2g')}", "    pids_limit: 64",
+                *pool_lines(d, t, "skill", s, [f"    cpus: {il.get('cpus', 1)}", f"    mem_limit: {il.get('memory', '2g')}",
+                                                 "    pids_limit: 64"]),
                 "    volumes:", f"      - {vol}:/player_output:ro", f"      - skillipc_{s.lower()}_trusted:/ipc",
                 "    environment:", f"      SEAT: {s}", "      HOME: /tmp", "      MUJOCO_GL: osmesa",
                 "      PYOPENGL_PLATFORM: osmesa"]
@@ -992,9 +1035,14 @@ def main(argv):
                         print(f"DIFF {tid}: {diff[:5]}")
         print("v0.2 generator: tasks match" if not bad else "v0.2 generator: run tools/generate.py")
         return bad
+    only = None
+    if "--task" in argv:                           # regenerate only the named task ids (pilot-1018: the pilot tasks)
+        i = argv.index("--task")
+        only, argv = set(argv[i + 1].split(",")), argv[:i] + argv[i + 2:]
     for s in generated_sports(argv):
         for tid, t in tasks_of(s):
-            print("wrote", write_task(s, tid, t, out or out_root(s)))
+            if only is None or tid in only:
+                print("wrote", write_task(s, tid, t, out or out_root(s)))
     return 0
 
 
