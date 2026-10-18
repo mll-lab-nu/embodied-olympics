@@ -4,7 +4,10 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.35"   # 0.2.35: core/client.py retries a connection that drops before its reply (http.client.
+VERSION = "0.2.37"   # 0.2.37 (pilot-1018, local integration branch, not on main): the practice service core/practice.py
+# (D1; the observation path shared through service.Views), ready / start return at once with PREPARE_TIMEOUT_S /
+# MATCH_TIMEOUT_S two-phase timing (D2), final.json deploys[] (D3, core/deploys.py); 0.2.36 is taken by #223
+# 0.2.35: core/client.py retries a connection that drops before its reply (http.client.
 # RemoteDisconnected, ConnectionResetError, BrokenPipeError raised while reading the reply, which urllib does not wrap),
 # except act / say, which return http_status -1 instead of being sent twice (0.2.34 is taken by unmerged branches)
 # 0.2.33: model-API validity (api_errors.py): recovered transient errors are only recorded

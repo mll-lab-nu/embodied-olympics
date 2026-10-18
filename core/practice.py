@@ -316,6 +316,15 @@ class PracticeWorld(Views):
 
     def apply_pending(self, earlier):
         """RealtimeService.apply_pending, synchronously: at this control-step boundary."""
+        tick = getattr(self.layer, "tick", None)       # a layer's per-step command (e.g. a high-level controller loop,
+        if tick is not None:                            # a flight controller): applied every step, as in the match
+            for seat in self.mine:
+                try:
+                    low = tick(seat, self.m)
+                except Exception:  # noqa: BLE001     # e.g. a skill-in-the-loop layer without its socket here
+                    low = None
+                if low is not None:
+                    self.m.apply(seat, low)
         due = [x for x in self.scheduled if x[0] <= self.m.k]
         self.scheduled = [x for x in self.scheduled if x[0] > self.m.k]
         for _, seat, low in due:

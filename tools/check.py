@@ -236,8 +236,14 @@ def contract(sport: str, R: Report):
         tree = ast.parse(mod_file.read_text())
         imps = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         imps |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-        bad = sorted(imps - CAMERA_ONLY_IMPORTS)
-        R.add(S, "reference player imports no simulator or framework (camera-only)", not bad, bad or sorted(imps))
+        lo = (d.get("modes") or {}).get("low")
+        tk_mods = set()                 # open control (2026-10-18): the low oracle may use the seat's toolkit libraries
+        if isinstance(lo, dict) and lo.get("official") == "open" and lo.get("toolkit") and (src / lo["toolkit"]).exists():
+            tk_mods = {t["module"] for t in tomllib.loads((src / lo["toolkit"]).read_text()).get("tools", [])
+                       if t.get("module")} | {"importlib"}      # (a library without `module` names none)
+        bad = sorted(imps - CAMERA_ONLY_IMPORTS - tk_mods)
+        R.add(S, "reference player imports no simulator or framework (camera-only)" +
+              (" (open control: + the toolkit's libraries)" if tk_mods else ""), not bad, bad or sorted(imps))
     fa = d.get("fairness", {})
     if multi or fa:
         R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
