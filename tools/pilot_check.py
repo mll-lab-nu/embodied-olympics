@@ -521,6 +521,10 @@ class Stack:
 
 
 # ------------------------------------------------------------------ the run
+class Interrupted(Exception):
+    pass
+
+
 class Run:
     def __init__(self, a, task: Task, out: Path):
         self.a, self.task, self.out = a, task, out
@@ -656,6 +660,8 @@ class Run:
             rv = {s: [c for c in self.calls(s) if c["ep"] == "ready"] for s in self.seats}
             rows = self.probe_rows()
             if rows and rows[-1].get("done"):
+                break
+            if any(rv.values()) and self.task.turn:      # turn-based: a ready after the first own action
                 break
             if any(rv.values()):
                 t_last = max(c["t1"] for v in rv.values() for c in v)
@@ -1111,27 +1117,24 @@ class Run:
             env = {"RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0",
                    **{f"PLAYER_MODE_{s}": "oracle" for s in self.seats}, **self.a.env_over}
             self.stack = Stack(self.task, self.out, env, keep=self.a.keep)
-            done = {"x": False}
 
-            def stop(*_):
-                if not done["x"]:
-                    done["x"] = True
-                    self.stack.down()
-                sys.exit(130)
-            old = {s: signal.signal(s, stop) for s in (signal.SIGINT, signal.SIGTERM)}
+            def stop(signum, _frame):          # SIGINT / SIGTERM / SIGHUP: the stack goes down, the rows are written
+                raise Interrupted(signal.Signals(signum).name)
+            old = {s: signal.signal(s, stop) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
             try:
                 self.run_stack()
             except Exception as e:   # noqa: BLE001  (the stack goes down, the error becomes a row)
                 log("stack run failed:", repr(e))
                 self.rows.append(row("stack", False, {}, f"{type(e).__name__}: {str(e)[-800:]}"))
+                self.interrupted = isinstance(e, Interrupted)
                 try:
                     self.collect()
                 except Exception:   # noqa: BLE001
                     pass
             finally:
-                if not done["x"]:
-                    done["x"] = True
-                    self.stack.down()
+                for s, h in old.items():
+                    signal.signal(s, signal.SIG_IGN)
+                self.stack.down()
                 for s, h in old.items():
                     signal.signal(s, h)
             if "ready" in self.checks:
@@ -1140,6 +1143,8 @@ class Run:
                 self.rows.append(getattr(self, "pool_row", None) or row("pool", False, {}, "the pool test did not run"))
             if "deploy" in self.checks:
                 self.rows.append(self.safe(self.deploy_check, "deploy"))
+        if getattr(self, "interrupted", False):
+            return self.rows
         if "drill" in self.checks:
             self.rows.append(self.safe(self.drill, "drill"))
         if "golden" in self.checks:
@@ -1236,16 +1241,25 @@ def remote(a, argv) -> int:
           "[ -n \"$PY\" ] || PY=python3")
     g = git_info()
     gs = shlex.quote(f"{g['branch']} {g['commit']}")
-    cmd = (f"{py}; cd {rrepo} && PILOT_CHECK_GIT={gs} "
-           f"$PY tools/pilot_check.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
+    pidf = f"{REMOTE_ROOT}/{Path(a.out).name}.pid"
+    cmd = (f"{py}; cd {rrepo} && echo $$ > {pidf} && PILOT_CHECK_GIT={gs} "
+           f"exec $PY tools/pilot_check.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
            f"--out {rout}{extra}")
     log(f"remote run on {host}: {cmd}")
-    r = subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", host, cmd])
+    proc = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", host, cmd])
+
+    def stop(signum, _frame):            # forward the stop to the remote run (by its PID): it downs its stack
+        sh(["ssh", "-o", "BatchMode=yes", host, f"kill -TERM $(cat {pidf})"], timeout=60)
+    for sig in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(sig, stop)
+    rc = proc.wait()
+    while proc.poll() is None:
+        rc = proc.wait()
     Path(a.out).mkdir(parents=True, exist_ok=True)
     sh(["rsync", "-a", f"{host}:{rout}/", f"{a.out}/"], timeout=1200)
     if not (Path(a.out) / "results.md").exists():
         print("no results copied back")
-    return r.returncode
+    return rc
 
 
 def main(argv):
