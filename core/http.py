@@ -20,6 +20,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl
 
+from . import deploys
 from .sport import Refused, check_body
 
 SLOTS, RATE = 4, 20                       # per seat: open requests, requests per second
@@ -105,6 +106,7 @@ def make_server(service, seats, hosts, port=8000):
                 return self.send(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
                 return self.send(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
+            deploys.bind(deploys.from_headers(self.headers) if ep == "act" else None)   # D3: the act's program
             try:
                 fn = service.routes(post).get(ep)
                 code, out = (404, {"error": "unknown endpoint"}) if fn is None else fn(seat, body)

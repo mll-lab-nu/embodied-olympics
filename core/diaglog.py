@@ -16,6 +16,10 @@ Rows (every row also has the episode's "ev", "ts", "wall"):
   {"ev": "act_dropped", "seat", "act_id", "k", "why"}  that act never took effect; why: unit_over (the unit ended
         before its effect step), unit_over_planning (it ended while the act was planned), unit_changed, match_over
   {"ev": "event", "k", "events"}  what Match.step() returned for the step that ended at k (non-empty lists only)
+  {"ev": "deploy", "seat", "n", "source", "program_sha", ...}  a new program version of the seat (D3, core/deploys.py;
+        written when its first act arrives, the final row with effect_k is final.json `deploys`); act_received rows
+        also carry `client` (the request headers' identity) and `deploy` (its n)
+  {"ev": "match_timeout", "k", "phase"}  MATCH_TIMEOUT_S ran out (D2; the `end` row follows)
   {"ev": "team_delivered", "seat", "from", "seq", "sent_k", "k"}  a teammate's message first returned to `seat` at
         step k (sent at sent_k), once per recipient and message
 """
@@ -23,7 +27,8 @@ from __future__ import annotations
 
 import math
 
-DIAG_ROWS = ("observe", "act_received", "effect", "act_dropped", "event", "team_delivered")
+DIAG_ROWS = ("observe", "act_received", "effect", "act_dropped", "event", "team_delivered", "deploy",
+             "match_timeout")
 
 
 def jsonable(x, depth: int = 0):

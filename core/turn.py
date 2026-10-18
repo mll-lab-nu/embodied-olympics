@@ -5,6 +5,11 @@ action that does not end the match its actor reviews (ready WHY PLAN) before pla
 Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: a side that has not started by then
 loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
 loses; the collect before the start decides the same at once, core 0.2.7) -> play -> over.
+Two-phase timing (D2, pilot 2026-10-18): with PREPARE_TIMEOUT_S set, the start window opens for every seat at the
+service start (the same moment for all), not at the first start; the chess clocks start only with play, so the
+preparation is never charged to a clock; MATCH_TIMEOUT_S (optional) counts from the match start and ends the match
+as at the collect (Service.time_up). On its own turn a seat's clock runs whatever it does, also while it uses the
+development world (N16). Deployment record (D3, core/deploys.py): every act's program identity; record only.
 An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
 (collect hook) loses ("abandoned"); a single side whose match has started loses at the collect whoever is on turn
 (core 0.2.6). With more than two sides a side that loses on the clock may retire while the
@@ -21,6 +26,7 @@ import threading
 import time
 import traceback
 
+from . import deploys as deploys_mod
 from .diaglog import jsonable, view_steps
 from .service import Service
 from .realtime import query_of
@@ -38,8 +44,11 @@ class TurnService(Service):
         self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
-        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
+        if self.prepare_window() is not None:     # D2: one preparation deadline for every seat, from the start
+            self.start_deadline = time.time() - (time.monotonic() - self.t0) + self.prepare_window()
+        elif len(self.cfg.side_list()) == 1:      # nobody to wait for: the start window opens now
             self.start_deadline = time.time() + self.start_window()
+        self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start (begin)
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
                             refused_invalid=0, n_reviews=0)
@@ -130,8 +139,13 @@ class TurnService(Service):
     def spec_core(self):
         return {"clock": {"total_s": self.clock_s, "runs": "on your turn only (your actions and your reviews); the "
                           "time the service is busy does not count; out of time = you lose the match",
-                          "start_window_s": self.start_window()},
+                          "starts": "with play (after every seat has started): the preparation deadline is separate",
+                          "development_world": "whatever you do on your turn counts, also using the development "
+                                               "world (practice service); on the opponent's turn nothing is charged",
+                          "start_window_s": self.prepare_window() or self.start_window()},
                 "start": self.start_rule(),
+                "phases": self.phase_rules(),
+                "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may act without a new model response; one action "
                                   "in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
                                   "a new model response before every action")}
@@ -192,7 +206,7 @@ class TurnService(Service):
         return out
 
     def status(self, seat, body=None):
-        return 200, {"state": self.state(seat, since=self.team_since(body))}
+        return 200, {"state": self.state(seat, since=self.team_since(body)), "deadlines": self.deadlines_now()}
 
     def gate(self, seat):
         if self.phase == "over":                   # core 0.2.26: 409 and the final state, nothing drawn
@@ -210,13 +224,16 @@ class TurnService(Service):
         self.ep.write("start", seat=seat)
         if all(s.joined for s in self.seats.values()):
             self.begin()
-        else:
+        elif self.prepare_window() is None:      # the old window: from the first start
             self.start_deadline = time.time() + self.start_window()
         self.cond.notify_all()
-        return 200, {"started": True, "state": self.state(seat)}
+        return 200, {"started": True, "state": self.state(seat), "deadlines": self.deadlines_now()}
 
     def begin(self):
         self.phase, self.start_deadline = "play", None
+        self.match_t0 = time.monotonic()                  # D2: the match starts (the chess clocks start with it)
+        if self.match_window() is not None:
+            self.match_deadline = time.time() + self.match_window()
         self.bc.event("run")
         self.bc.frame(force=True)
         self.set_turn(self.m.to_move())
@@ -260,12 +277,16 @@ class TurnService(Service):
             return 200, {"clock_forfeit": "your clock ran out: you lose the match", "state": self.state(seat)}
         low, info = self.layer.lower(seat, cmd, None, self.m)
         act_id = self.acts.new(seat)                           # diagnostics (core 0.2.25): act -> observation -> effect
+        dep = self.deploy_client(seat, self.m.k)               # D3: the program version that sent it
         self.diag("act_received", seat=seat, k=self.m.k, act_id=act_id, obs_id_last=self.acts.last_obs.get(seat),
-                  decision=cmd)
+                  decision=cmd, client=deploys_mod.current(), deploy=dep["n"] if dep else None)
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
                       clock_used_s=round(st.clock_used(), 1))
         k_cmd = self.m.k
         applied = self.m.apply(seat, low) or {}
+        self.deploys.effect(dep, k_cmd)
+        if isinstance(info, dict) and info.get("skill") and info.get("sha256"):     # D3: an on-board skill call
+            self.deploy_onboard(seat, info["sha256"], k_cmd)
         self.diag("effect", seat=seat, act_id=act_id, k=k_cmd, info=jsonable(applied),
                   **({"rejected": True} if "rejected" in applied else {}))
         job = self.reply_job(seat, low, applied)              # the result's images: snapshot now, drawn off the lock
@@ -325,6 +346,11 @@ class TurnService(Service):
             with self.cond:
                 if self.finalizing:
                     return
+                if self.match_deadline is not None and time.time() > self.match_deadline:
+                    self.match_deadline = None
+                    if self.phase == "play":
+                        self.time_up()                  # D2: MATCH_TIMEOUT_S ran out
+                    continue
                 if self.phase == "prepare" and self.start_deadline and time.time() > self.start_deadline:
                     self.start_deadline = None
                     if self.close_start_window():
