@@ -247,7 +247,7 @@ def minutes(s, key: str = "") -> str:
     return f"{s:g} s" + (f" ({key})" if key else "")
 
 
-def deadlines(d, fmt) -> str:
+def deadlines(d, fmt, t=None) -> str:
     """The match's deadlines, each a loss when missed, with the values the sim service runs with (sport.toml [timing]
     start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
     of a realtime sport (ready_timeout) or the chess clock of a turn sport (clock), and the session's end."""
@@ -258,6 +258,20 @@ def deadlines(d, fmt) -> str:
              f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, you lose the match "
              "(`no_show`).** Start in time even if your program is not finished: you can keep improving it once the "
              "match runs."]
+    if "prepare_timeout_s" in tm:                  # D2 two-phase timing (PILOTS: line B changed only this branch)
+        env = timing_env(d, t or {})
+        match = env.get("MATCH_TIMEOUT_S")
+        lines = [f"- **Preparation: send `game start` within "
+                 f"{minutes(tm['prepare_timeout_s'], '`start.window_s` in `game spec`')} of the match service start "
+                 "(the same moment for every seat, when you got this task). If you have not started when it closes, "
+                 "you lose the match (`no_show`).** `game start` returns at once; the match begins as soon as every "
+                 "seat has started (`game status`, or `game wait`, which returns when play begins). Start in time "
+                 "even if your program is not finished: you can keep improving it once the match runs."]
+        if match:
+            lines.append(f"- **Match time: {minutes(match, '`phases.match.timeout_s` in `game spec`')} of real "
+                         "time from the match start. If the match is not over by then it ends as when the sessions "
+                         "end" + (": you lose the match (`abandoned`).**" if solo else
+                                  ": unfinished, no winner.**"))
     if proto == "turn":
         lines.append(f"- **Chess clock: "
                      f"{minutes(tm.get('clock_s', 3600), '`clock.total_s` in `game spec`')} for the whole match, running on your turn only: your thinking, your programs and the review after each "
@@ -271,6 +285,13 @@ def deadlines(d, fmt) -> str:
                      "review, but only what fits in the time limit, with `game ready` sent before it ends: the review "
                      "is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you "
                      "never miss one while you work on something else.")
+    if "prepare_timeout_s" in tm:                  # D2 (line B): ready semantics and the program-failure rule (N18)
+        lines.append("- " + ("Your chess clock starts with play, never in the preparation; on your turn it runs "
+                             "whatever you do, also while you use the development world." if proto == "turn" else
+                             "`game ready` returns at once; the world runs again as soon as every seat due has sent "
+                             "it (`game status`: `world`; `game wait` returns when it runs).") +
+                     " If your program crashes, goes silent or answers late, nothing is played for you: see "
+                     "`failure_rule` in `game spec`.")
     lines.append("- **Session end: the match is graded when your session ends: stay until it is over. If your session "
                  "ends before the match is over, you lose the match" +
                  ("** (a valid result, success 0), also if you never sent `game start`." if solo else
@@ -340,7 +361,7 @@ This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid
 
 {review}
 
-{deadlines(d, fmt)}
+{deadlines(d, fmt, t)}
 
 {play_section}
 
@@ -685,7 +706,13 @@ def devworld(d, t) -> dict | None:
     if dw.get("levels") and t.get("action_level", "high") not in dw["levels"]:
         return None
     opp = [str(x) for x in dw.get("opponents") or ["none"]]
-    return {"opponents": opp if "none" in opp else ["none", *opp], "set": dw.get("set", ""),
+    opp = opp if "none" in opp else ["none", *opp]
+    by = dw.get("opponents_by_format") or {}       # per task ("format.level" or "format"), explicit list (core/practice.py)
+    for key in (f"{t['format']}.{t.get('action_level', 'high')}", t["format"]):
+        if key in by:
+            opp = [str(x) for x in by[key]]
+            break
+    return {"opponents": opp, "set": dw.get("set", ""),
             "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", "")}
 
 
@@ -741,24 +768,108 @@ after you have started, and during the match.{clock} Nothing in it is scored or 
   renderer and image sizes as `game observe` (images saved as `/app/output/views/practice_*.png`), and each act's reply
   is the match's.
 - Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S: practice worlds never coincide with a match.
-- Opponents: {opp} (`none`: no opponent). An opponent is a black box: you see its behaviour, never its code.
+- Opponents: {opp}{' (`none`: no opponent)' if 'none' in dw['opponents'] else ''}. An opponent is a black box: you see its behaviour, never its code.
 - {step}.{sets}{note}"""
 
 
 def timing_env(d, t) -> dict:
-    """Extra sim environment of the two-phase timing (D2): PREPARE_TIMEOUT_S, MATCH_TIMEOUT_S; {} = unchanged."""
-    return {}
+    """Extra sim environment of the two-phase timing (D2): PREPARE_TIMEOUT_S, MATCH_TIMEOUT_S; {} = unchanged.
+    sport.toml [timing] prepare_timeout_s (the preparation, from the service start, the same moment for every seat)
+    and match_timeout_s (from the match start; default with a prepare_timeout_s, realtime only: the task's agent time
+    budget minus the preparation, N9; a turn sport's match phase is bounded by its chess clocks, no default; 0 = no
+    match limit). Neither key: {} (the old start window, START_TIMEOUT_S)."""
+    tm = d.get("timing", {})
+    if "prepare_timeout_s" not in tm and "match_timeout_s" not in tm:
+        return {}
+    env = {}
+    if "prepare_timeout_s" in tm:
+        env["PREPARE_TIMEOUT_S"] = str(tm["prepare_timeout_s"])
+    match = tm.get("match_timeout_s")
+    if match is None and d["sport"]["protocol"] == "realtime":
+        match = max(0, agent_timeout(t) - int(tm["prepare_timeout_s"]))
+    if match:
+        env["MATCH_TIMEOUT_S"] = str(match)
+    return env
 
 
 def pool(d, t) -> dict | None:
-    """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits."""
-    return None
+    """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits.
+
+    One pool per seat, shared by the seat's containers (player, its practice service, its skill container): `cpus`
+    logical CPUs as ONE cpuset (all of the seat's containers pinned to the same CPUs, disjoint from the other seats'
+    and the sim's; chosen at run time: RCB_POOL_CPUS_<SEAT>, RCB_SIM_CPUS, scripts/pool_alloc.py), `memory` split per
+    container (docker has no shared memory limit without a parent cgroup, which needs root: see
+    review-notes/handoff/pilot_pilot-d4.md), `gpus` = 1: the GPU tier, one GPU (RCB_POOL_GPU_<SEAT>) seen by the
+    player and its practice service. sport.toml [pool] (a task entry's `pool = {...}` over it):
+        cpus = 6, memory = "16g", gpus = 0,
+        split = {player = "10g", practice = "4g", skill = "2g"}   # memory; a role the task lacks gives its share to
+                                                                  # the player; default practice 4g, skill = inloop's
+        pids = {player = 512, practice = 256, skill = 64}
+    Returns {"cpus", "gpus", "memory_mib": {role: MiB}, "pids": {role: n}, "roles": [...]} for the task's roles."""
+    if d.get("pool") is None and t.get("pool") is None:
+        return None
+
+    def mib(v) -> int:
+        s = str(v).strip().lower().rstrip("b")
+        mult = {"g": 1024, "m": 1}
+        if s[-1:] in mult:
+            return int(float(s[:-1]) * mult[s[-1]])
+        raise ValueError(f"[pool] memory {v!r}: write it as <n>g or <n>m")
+
+    p = {"cpus": 6, "memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    unknown = set(p) - {"cpus", "memory", "gpus", "split", "pids"}
+    if unknown:
+        raise ValueError(f"[pool]: unknown keys {sorted(unknown)}")
+    il = inloop(d, t)
+    roles = ["player"] + (["practice"] if devworld(d, t) is not None else []) + (["skill"] if il is not None else [])
+    split = {"practice": "4g", "skill": (il or {}).get("memory", "2g"), **(p.get("split") or {})}
+    pids = {"player": 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
+    for k in (set(split) | set(pids)) - {"player", "practice", "skill"}:
+        raise ValueError(f"[pool] split/pids: unknown role {k!r} (player | practice | skill)")
+    total = mib(p["memory"])
+    mem = {r: mib(split[r]) for r in roles if r != "player"}
+    mem["player"] = mib(split["player"]) if "player" in split else total - sum(mem.values())
+    if mem["player"] <= 0 or sum(mem.values()) > total:
+        raise ValueError(f"[pool] split {mem} MiB does not fit the pool's {p['memory']}")
+    cpus, gpus = int(p["cpus"]), int(p["gpus"])
+    if cpus < 1 or gpus not in (0, 1):
+        raise ValueError(f"[pool]: cpus >= 1 and gpus 0 or 1 (got {cpus}, {gpus})")
+    return {"cpus": cpus, "gpus": gpus, "memory_mib": {r: mem[r] for r in roles},
+            "pids": {r: int(pids[r]) for r in roles}, "roles": roles}
 
 
 def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
-    per-container lines (cpus / mem_limit / pids_limit)."""
-    return default
+    per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
+    its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
+
+    Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
+    then the seats in order, `cpus` each; the runner overrides them per trial (scripts/pool_alloc.py)."""
+    p = pool(d, t)
+    if p is None:
+        return default
+    seats = d["formats"][t["format"]]["seats"]
+    sc = sim_cpus(d)
+
+    def span(a: int, n: int) -> str:
+        return f"{a}-{a + n - 1}" if n > 1 else str(a)
+
+    if role == "sim":
+        return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']
+    if role not in p["roles"]:
+        raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
+    i = seats.index(seat)
+    m = p["memory_mib"][role]
+    mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
+    lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
+             f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + i * p["cpus"], p["cpus"])}}}"',   # shared limit
+             f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
+             f"    pids_limit: {p['pids'][role]}"]
+    if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both
+        lines += ["    deploy:", "      resources:", "        reservations:", "          devices:",
+                  "            - driver: nvidia", f'              device_ids: ["${{RCB_POOL_GPU_{seat}:-0}}"]',
+                  "              capabilities: [gpu]"]
+    return lines
 
 
 def sim_cpus(d) -> int:
@@ -789,8 +900,9 @@ def compose(d, t) -> str:
     lines += ["    volumes:", "      - ./sim:/srv:ro"]
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
-    lines += ["    working_dir: /srv", f"    command: {command}", f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g",
-              "    pids_limit: 256", "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
+    lines += ["    working_dir: /srv", f"    command: {command}",
+              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g", "    pids_limit: 256"]),
+              "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
     for s in seats:

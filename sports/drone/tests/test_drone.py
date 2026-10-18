@@ -120,6 +120,9 @@ def test_exploit_review_stalling_forfeits():
                 t.start()
             for t in th:
                 t.join(30)
+            t0 = time.time()                     # start returns at once (D2): the world runs after the barrier
+            while svc.phase != "running" and time.time() - t0 < 30:
+                time.sleep(0.01)
             for s in "AB":
                 assert post["act"](s, DOWN)[0] == 200
             t0 = time.time()
