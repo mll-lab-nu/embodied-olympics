@@ -498,7 +498,10 @@ class Worlds:
         p.start()
         b.close()
         ok = a.poll(float(os.environ.get("PRACTICE_START_S", "300")))
-        code, out = a.recv() if ok else (500, {"error": "the practice world did not start in time"})
+        try:
+            code, out = a.recv() if ok else (500, {"error": "the practice world did not start in time"})
+        except (EOFError, OSError):
+            code, out = 500, {"error": "the practice world's process ended while starting (see the service log)"}
         if code != 200:
             with self.lock:
                 self.w.pop(wid, None)
