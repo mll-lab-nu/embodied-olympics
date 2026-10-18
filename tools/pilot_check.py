@@ -64,9 +64,11 @@ PLAY_CHECKS = {"ready", "deploy", "pool"}
 # the v2 swap method (inplace = the program's own files; onboard:REL = also a file of the on-board controller under
 # /app/output, e.g. the drone's fly.py) and extra compose variables.
 PILOTS = {
-    "P0": {"task": "tabletennis-match-wallclock-program-standard", "sport": "tabletennis", "drill": "machine"},
+    "P0": {"task": "tabletennis-match-wallclock-program-standard", "sport": "tabletennis", "drill": "machine",
+           "set": {"balls": 10, "preset": "medium"}},
     "P1": {"task": "tabletennis-duel-wallclock-program-lowlevel-standard", "sport": "tabletennis", "drill": "machine",
-           "drill_task": "tabletennis-match-wallclock-program-lowlevel-standard"},   # the drill is a format-match world
+           "drill_task": "tabletennis-match-wallclock-program-lowlevel-standard",   # the drill is a format-match world
+           "set": {"balls": 10, "preset": "medium"}},
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None},          # the soccer pilot's own task dir
     "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive"},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial"},
