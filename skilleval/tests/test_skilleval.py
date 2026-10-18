@@ -322,6 +322,22 @@ def test_inloop_rules_free_types_entity_and_state():
         low, info = lay.lower("A", cmd, None, m)
         assert low == {"type": "move", "v": v, "entity": ent} and info["ok"], (low, info)
     loop.close()
+    # open control ([modes.low] official = "open", 2026-10-18): every low-level command passes at any time, a missing
+    # skill file only makes a contract call a no-op (the match plays on)
+    for opened in (InLoopLayer(Low(), {"push": _aim_contract()}, {"A": loop}, {"modes": {"low": {"official": "open"}}},
+                               raw_allowed=lambda seat, match, cmd: False, noop={"type": "noop"}),
+                   InLoopLayer(Low(), {"push": _aim_contract()}, {"A": loop}, {}, raw_allowed=lambda s, m, c: False,
+                               open_control=True)):
+        assert opened.open and opened.parse("A", {"type": "move", "v": 0.1}, m, {})["type"] == "move"
+    empty = InLoop(Path(tempfile.mkdtemp()), "push", spec={}, timeouts={"push": 5})
+    opened = InLoopLayer(Low(), {"push": _aim_contract()}, {"A": empty}, {"modes": {"low": {"official": "open"}}},
+                         noop={"type": "noop"})
+    m.u = 1
+    cmd = opened.parse("A", {"type": "push", "v": 0.2, "entity": "e0"}, m, {})
+    low, info = opened.lower("A", cmd, None, m)
+    assert low == {"type": "noop"} and info.get("skill_failed"), (low, info)
+    assert opened.tick("A", m) is None
+    empty.close()
 
 
 def test_inloop_wall_timing_in_the_realtime_service():

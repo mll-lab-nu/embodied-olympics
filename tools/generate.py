@@ -46,17 +46,16 @@ Optional declarations (absent = nothing changes in the written task):
                                   toolkit, practice requests, the post-match evaluation) and its task.toml the
                                   deliverable and the evaluation command
   [modes.low] official            the official engineer task (the user's decision of 2026-10-18): "open" = open robot
-                                  control: the agent's program drives the robot through the low action level (joint
-                                  targets, or the sport's own legal low-level commands) in the match; the toolkit keeps
-                                  the generic tools; no skill is given and none is delivered; the prompt gets the open
-                                  section, task.toml no deliverable, no skill container ([modes.low.inloop] stays a
-                                  diagnostic for tools and pilots only); the declared skill contract ([modes.low]
-                                  deliverable, cases, evaluator) is an optional diagnostic (tools/skill_eval.py), not
-                                  part of the score. The oracle is [modes.low] oracle_class (default [players]
-                                  reference_class) with our reference skill in solution/skill (a library it may use);
-                                  the seat gets no practice requests ([modes.low.cases] practice_path); optional
-                                  [modes.low] open_note: a line for the prompt. "skill" (default): the skill-contract
-                                  task below
+                                  control: the agent's program drives the robot through the low action level at any
+                                  time (no prescribed skill); the prompt gets the open section; the deliverable becomes
+                                  OPTIONAL: with [modes.low.inloop] the skill container stays (an optional on-board
+                                  controller: step() and the contract functions; raw commands pass at any time,
+                                  skilleval/inloop.py), and the post-match hidden-request test is an optional
+                                  diagnostic, not scored; task.toml engineer_task = "open", skill_deliverable_required =
+                                  false. The oracle is [modes.low] oracle_class (default [players] reference_class) with
+                                  our reference skill in solution/skill (a library it may use); oracle_skill = true also
+                                  installs it as the oracle's on-board controller; optional open_note: a prompt line.
+                                  "skill" (default): the skill-contract task below
   [modes.low.inloop]              the skill in the loop (skilleval/inloop.py): a low task gets one skill container per
                                   seat (environment/skill/: the sim image + [modes.low] eval_pip, the toolkit at the
                                   seat's paths, skilleval's host; no network, read-only, no simulator directory) that
@@ -114,8 +113,6 @@ def seat_extras(d, t) -> dict:
     top = d.get("seat") or {}
     lv = top.get(t.get("action_level", "high")) or {}
     files = {**(top.get("files") or {}), **(lv.get("files") or {})}
-    if open_control(d, t):                         # open control: the contract's practice requests are a diagnostic
-        files.pop(str(((d["modes"]["low"].get("cases") or {}).get("practice_path", ""))), None)   # (not in the seat)
     return {"pip": list(top.get("pip", [])) + list(lv.get("pip", [])),
             "files": files,
             "run": list(top.get("run", [])) + list(lv.get("run", [])),
@@ -143,8 +140,13 @@ def skill_lines(d, t) -> str:
     lo = (d.get("modes") or {}).get("low")
     if t.get("action_level", "high") != "low" or not isinstance(lo, dict):
         return ""
-    if open_control(d, t):
-        return '\nengineer_task = "open"'
+    if open_control(d, t):                         # open control: the deliverable is optional, its test a diagnostic
+        il = isinstance(lo.get("inloop"), dict)
+        return (f'\nengineer_task = "open"\nskill_deliverable = "{lo["deliverable"]["path"]}"\n'
+                f'skill_deliverable_required = false' + ('\nskill_in_loop = true' if il else '') +
+                f'\nskill_evaluation = "optional diagnostic (reported separately, not scored): python3 tools/'
+                f'skill_eval.py {d["sport"]["name"]} <the trial\'s artifact app/output/skill>'
+                + (" --inloop-log <the trial's artifact inloop_<seat>.jsonl>" if il else "") + '"')
     if isinstance(lo.get("inloop"), dict):
         return (f'\nskill_deliverable = "{lo["deliverable"]["path"]}"\nskill_in_loop = true\nskill_evaluation = '
                 f'"python3 tools/skill_eval.py {d["sport"]["name"]} <the trial\'s artifact app/output/skill> '
@@ -157,8 +159,6 @@ def inloop(d, t) -> dict | None:
     """[modes.low.inloop] of a low task of a two-mode sport (the skill in the loop), else None."""
     lo = (d.get("modes") or {}).get("low")
     if t.get("action_level", "high") != "low" or not isinstance(lo, dict) or not isinstance(lo.get("inloop"), dict):
-        return None
-    if open_control(d, t):                         # open control: the in-loop declaration is a diagnostic only
         return None
     return lo["inloop"]
 
@@ -380,13 +380,13 @@ def modes_section(d, t) -> str:
                 "(`skill_contract`) says exactly what it delivers.")
     if level != "low" or not isinstance(lo, dict):
         return ""
-    if open_control(d, t):
-        return open_section(d, lo)
     dl, cs = lo["deliverable"], lo["cases"]
     fn = "`, `".join(dl.get("functions") or [Path(dl["path"]).stem])
     tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
     opt = "; optional: " + "; ".join(f"`{x}`" for x in dl["optional"]) if dl.get("optional") else ""
     il = inloop(d, t)
+    if open_control(d, t):
+        return open_section(d, lo, il, fn, tl)
     if il is not None:
         return inloop_section(d, lo, il, fn, tl, opt)
     return f"""
@@ -407,21 +407,55 @@ and your own commands.
   your skill and your strategy after every review."""
 
 
-def open_section(d, lo) -> str:
-    """The low task's engineering section under open robot control ([modes.low] official = "open")."""
+def open_section(d, lo, il, fn, tl) -> str:
+    """The low task's engineering section under open robot control ([modes.low] official = "open"): the program drives
+    the robot; the skill file is an optional on-board controller (with [modes.low.inloop]) and an optional diagnostic."""
+    dl, cs = lo["deliverable"], lo["cases"]
     given = ", ".join(f"`{s}`" for s in (lo.get("forbidden") or lo.get("implements") or []))
     high = " and the high level's controller" if isinstance((d.get("modes") or {}).get("high"), dict) else ""
     extra = f"\n- {lo['open_note']}" if lo.get("open_note") else ""
-    return f"""
+    sdir, mod = str(Path(dl["path"]).parent), Path(dl["path"]).name
+    out = f"""
 
 ## Your engineering task (low level): open robot control
-At this level you are the robotics engineer: the platform gives you no skill ({given}{high}
-are not available) and asks for none. **Your program drives the robot itself** through the low level's actions (`game
-spec`; the robot's real limits apply) and plays the match with them: seeing, deciding and controlling are all yours.
+At this level you are the robotics engineer: the platform gives you no skill ({given}{high} are not
+available) and does not prescribe how you split the task into skills. **Your program drives the robot itself** through
+the low level's actions (`game spec`; the robot's real limits apply), at any time during the match: seeing, deciding
+and controlling are all yours.
 
 - Toolkit: `{lo['toolkit_path']}` lists everything you are given ({', '.join(lo['tools'])}); every tool but the
   interface is optional, and how you use them is up to you.
-- Nothing is delivered besides the match: the match result is your score. Keep your programs in `/app/output/`.{extra}"""
+- The match result is your score; nothing has to be delivered. Keep your programs in `/app/output/`.{extra}"""
+    if il is not None:
+        sk = list(il.get("skills") or lo["implements"])
+        step = next((x.split(")")[0] + ")" for x in dl.get("optional") or [] if str(x).startswith("step(")),
+                    "step(*, state, spec)")
+        state = il.get("state") or "your observation without images"
+        out += f"""
+
+### Optional: an on-board controller next to the simulator
+- You may place `{dl['path']}` (plus any files it needs in `{sdir}/`). The simulator runs it in a sandbox of its own
+  (a separate container: no network, no simulator files, a private copy of `{sdir}/`, the toolkit at the same paths as
+  in your container). If it defines `{step}`, that is called every {int(il.get('step_every', 2))} control steps
+  with `state` = {state} (`state["step"]` = the control step) and `spec` (`game spec`'s robot, limits, toolkit and
+  `timing`); a command it returns is applied when it returns. This is the shortest path to the robot (no network
+  round trip); using it is up to you. Its computation counts: the world runs on while it computes (1 wall second =
+  1/S game seconds, S = `timing.slowdown`).
+- If it defines {', '.join(f'`{x}`' for x in sk)} (`{dl['signature']}`), you may send that as an action
+  (`game act '{{"type": "{sk[0]}", ...}}'`, the fields of `skill_contract` in `game spec`) and it turns the call into a
+  command; if it fails, nothing happens (the reply says why).
+- Your own low-level commands are accepted at any time, with or without this file; without it the match plays
+  normally. It is loaded when the match starts and reloaded at the start of a unit if its files changed (write each
+  file completely, e.g. write and rename); every call is logged with the sha256 of its files (artifact
+  `inloop_<seat>.jsonl`). It may use {dl['allowed']}; time limits per call: {tl}."""
+    sig = "the signature above" if il is not None else f"`{dl['signature']}`"
+    out += f"""
+
+### Optional diagnostic (not scored)
+If your final `{sdir}/` holds `{mod}` with `{fn}` ({sig}), the platform also evaluates it after the
+match in a separate isolated container on hidden requests of the contract (`skill_contract` in `game spec`; practice
+requests: `{cs['practice_path']}`). The result is reported separately and does not change your score."""
+    return out
 
 
 def inloop_section(d, lo, il, fn, tl, opt) -> str:
@@ -502,6 +536,13 @@ def score_note(d) -> str:
 
 
 def inloop_note(d, t) -> str:
+    if open_control(d, t):
+        return ("\n\nOpen robot control (`[modes.low] official = \"open\"`): the player's program drives the robot "
+                "through the low level's actions at any time; `" + d['modes']['low']['deliverable']['path'] + "` is "
+                "optional" + (" (an on-board controller run from a skill container per seat, `skill_<seat>`, built "
+                "from `environment/skill/`: no network, read-only, no simulator files; every call is logged in "
+                "`inloop_<seat>.jsonl`)" if inloop(d, t) is not None else "") + "; the post-match skill test is "
+                "an optional diagnostic, not scored.")
     if inloop(d, t) is None:
         return ""
     return ("\n\nSkill in the loop (`[modes.low.inloop]`, `skilleval/inloop.py`): the player's own skill "
@@ -883,14 +924,19 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     sol.mkdir()
     ref = il["reference_class"] if il is not None else d.get("players", {}).get("reference_class",
                                                                                   "builtin_players:Reference")
-    if open_control(d, t):                         # open control: the low task's own oracle (our reference program)
-        ref = d["modes"]["low"].get("oracle_class") or ref
+    opened = open_control(d, t)
+    if opened:                                     # open control: the low task's own oracle (our reference program)
+        ref = d["modes"]["low"].get("oracle_class") or d.get("players", {}).get("reference_class",
+                                                                                 "builtin_players:Reference")
     mod = ref.split(":")[0]
     shutil.copy2(src / f"{mod}.py", sol / f"{mod}.py")
     install = ""
-    if open_control(d, t) and d["modes"]["low"].get("reference"):    # our reference skill: a library the open
-        shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)   # oracle may use
-    if il is not None:                             # the oracle's skill: our reference implementation (toolkit only)
+    if opened and d["modes"]["low"].get("reference"):    # our reference skill: a library the open oracle may use
+        shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)
+        if il is not None and d["modes"]["low"].get("oracle_skill"):    # and its on-board controller
+            install = (f"mkdir -p /app/output/{skill_subdir(d)}\ncp -r /solution/skill/. /app/output/"
+                       f"{skill_subdir(d)}/   # our reference skill: the oracle's on-board controller\n")
+    elif il is not None:                           # the oracle's skill: our reference implementation (toolkit only)
         sub = skill_subdir(d)
         shutil.copytree(src / d["modes"]["low"]["reference"], sol / "skill", ignore=sportlib.IGNORE)
         install = (f"mkdir -p /app/output/{sub}\ncp -r /solution/skill/. /app/output/{sub}/   # the reference skill: it "

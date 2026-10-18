@@ -388,8 +388,9 @@ class Kit(unittest.TestCase):
 # the shared [reference] match hook's tests (tools/screen/test_reference_hook.py) run with these (CI runs this file)
 class OpenControl(unittest.TestCase):
     """[modes.low] official = "open" (the user's decision of 2026-10-18): the low task is open robot control: the
-    prompt's open section, no deliverable in task.toml, no skill in the loop; the high task and a "skill" low task
-    unchanged."""
+    prompt's open section (the skill file an optional on-board controller and an optional diagnostic), task.toml
+    engineer_task = "open" with an optional deliverable; the skill container stays; the high task and a "skill" low
+    task unchanged."""
 
     LOW = {"implements": ["hit"], "forbidden": ["hit"], "toolkit_path": "/opt/robot/toolkit.toml",
            "tools": ["joint_interface", "ik_library"], "inloop": {"skills": ["hit"]},
@@ -397,26 +398,34 @@ class OpenControl(unittest.TestCase):
                            "allowed": "numpy", "time_limits_s": {"load": 30, "hit": 5}},
            "cases": {"practice_path": "/opt/robot/cases.jsonl"}}
 
-    def decl(self, official):
+    def decl(self, official, inloop=True):
         low = dict(self.LOW, **({"official": official} if official else {}))
+        if not inloop:
+            low.pop("inloop")
         return {"sport": {"name": "x"}, "modes": {"action_levels": ["high", "low"], "high": {"skills": ["hit"]},
                                                   "low": low}}
 
     def test_open_low_task(self):
         import generate
-        d, t = self.decl("open"), {"action_level": "low", "format": "match"}
+        t, hi = {"action_level": "low", "format": "match"}, {"action_level": "high", "format": "match"}
+        d = self.decl("open")
         self.assertTrue(generate.open_control(d, t))
-        self.assertIsNone(generate.inloop(d, t))
-        self.assertEqual(generate.skill_lines(d, t), '\nengineer_task = "open"')
+        self.assertIsNotNone(generate.inloop(d, t))            # the skill container stays (on-board controller)
+        lines = generate.skill_lines(d, t)
+        for x in ('engineer_task = "open"', "skill_deliverable_required = false", "skill_in_loop = true",
+                  "optional diagnostic"):
+            self.assertIn(x, lines)
         sec = generate.modes_section(d, t)
-        self.assertIn("open robot control", sec)
-        self.assertNotIn("/app/output/skill", sec)
-        self.assertNotIn("Practice requests", sec)
-        d["seat"] = {"low": {"files": {"/opt/robot/cases.jsonl": "cases.jsonl", "/opt/robot/lib/k.py": "k.py"}}}
-        self.assertEqual(list(generate.seat_extras(d, t)["files"]), ["/opt/robot/lib/k.py"])
-        hi = {"action_level": "high", "format": "match"}
+        for x in ("open robot control", "on-board controller", "accepted at any time", "not scored"):
+            self.assertIn(x, sec)
+        self.assertNotIn("Low-level commands that bypass the skill are refused", sec)
         self.assertFalse(generate.open_control(d, hi))
         self.assertIn("skill API", generate.modes_section(d, hi))
+        d = self.decl("open", inloop=False)                    # without the skill in the loop: only the diagnostic
+        sec = generate.modes_section(d, t)
+        self.assertNotIn("on-board controller", sec)
+        self.assertIn("Optional diagnostic", sec)
+        self.assertNotIn("skill_in_loop", generate.skill_lines(d, t))
 
     def test_skill_low_task_unchanged(self):
         import generate
@@ -425,6 +434,7 @@ class OpenControl(unittest.TestCase):
             self.assertFalse(generate.open_control(d, t))
             self.assertIsNotNone(generate.inloop(d, t))
             self.assertIn("skill_in_loop = true", generate.skill_lines(d, t))
+            self.assertNotIn("engineer_task", generate.skill_lines(d, t))
             self.assertIn("The skill in the loop", generate.modes_section(d, t))
 
 
