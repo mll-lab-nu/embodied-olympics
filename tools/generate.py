@@ -787,14 +787,83 @@ def timing_env(d, t) -> dict:
 
 
 def pool(d, t) -> dict | None:
-    """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits."""
-    return None
+    """The per-seat resource pool (D4; sport.toml [pool] over the defaults), or None: the old per-container limits.
+
+    One pool per seat, shared by the seat's containers (player, its practice service, its skill container): `cpus`
+    logical CPUs as ONE cpuset (all of the seat's containers pinned to the same CPUs, disjoint from the other seats'
+    and the sim's; chosen at run time: RCB_POOL_CPUS_<SEAT>, RCB_SIM_CPUS, scripts/pool_alloc.py), `memory` split per
+    container (docker has no shared memory limit without a parent cgroup, which needs root: see
+    review-notes/handoff/pilot_pilot-d4.md), `gpus` = 1: the GPU tier, one GPU (RCB_POOL_GPU_<SEAT>) seen by the
+    player and its practice service. sport.toml [pool] (a task entry's `pool = {...}` over it):
+        cpus = 6, memory = "16g", gpus = 0,
+        split = {player = "10g", practice = "4g", skill = "2g"}   # memory; a role the task lacks gives its share to
+                                                                  # the player; default practice 4g, skill = inloop's
+        pids = {player = 512, practice = 256, skill = 64}
+    Returns {"cpus", "gpus", "memory_mib": {role: MiB}, "pids": {role: n}, "roles": [...]} for the task's roles."""
+    if d.get("pool") is None and t.get("pool") is None:
+        return None
+
+    def mib(v) -> int:
+        s = str(v).strip().lower().rstrip("b")
+        mult = {"g": 1024, "m": 1}
+        if s[-1:] in mult:
+            return int(float(s[:-1]) * mult[s[-1]])
+        raise ValueError(f"[pool] memory {v!r}: write it as <n>g or <n>m")
+
+    p = {"cpus": 6, "memory": "16g", "gpus": 0, **(d.get("pool") or {}), **(t.get("pool") or {})}
+    unknown = set(p) - {"cpus", "memory", "gpus", "split", "pids"}
+    if unknown:
+        raise ValueError(f"[pool]: unknown keys {sorted(unknown)}")
+    il = inloop(d, t)
+    roles = ["player"] + (["practice"] if devworld(d, t) is not None else []) + (["skill"] if il is not None else [])
+    split = {"practice": "4g", "skill": (il or {}).get("memory", "2g"), **(p.get("split") or {})}
+    pids = {"player": 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
+    for k in (set(split) | set(pids)) - {"player", "practice", "skill"}:
+        raise ValueError(f"[pool] split/pids: unknown role {k!r} (player | practice | skill)")
+    total = mib(p["memory"])
+    mem = {r: mib(split[r]) for r in roles if r != "player"}
+    mem["player"] = mib(split["player"]) if "player" in split else total - sum(mem.values())
+    if mem["player"] <= 0 or sum(mem.values()) > total:
+        raise ValueError(f"[pool] split {mem} MiB does not fit the pool's {p['memory']}")
+    cpus, gpus = int(p["cpus"]), int(p["gpus"])
+    if cpus < 1 or gpus not in (0, 1):
+        raise ValueError(f"[pool]: cpus >= 1 and gpus 0 or 1 (got {cpus}, {gpus})")
+    return {"cpus": cpus, "gpus": gpus, "memory_mib": {r: mem[r] for r in roles},
+            "pids": {r: int(pids[r]) for r in roles}, "roles": roles}
 
 
 def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     """Compose limit lines of one container of `seat`'s pool (role: player | practice | skill); `default` = the old
-    per-container lines (cpus / mem_limit / pids_limit)."""
-    return default
+    per-container lines (cpus / mem_limit / pids_limit). role "sim": the sim's own lines (`default`, unchanged) plus
+    its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
+
+    Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
+    then the seats in order, `cpus` each; the runner overrides them per trial (scripts/pool_alloc.py)."""
+    p = pool(d, t)
+    if p is None:
+        return default
+    seats = d["formats"][t["format"]]["seats"]
+    sc = sim_cpus(d)
+
+    def span(a: int, n: int) -> str:
+        return f"{a}-{a + n - 1}" if n > 1 else str(a)
+
+    if role == "sim":
+        return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']
+    if role not in p["roles"]:
+        raise ValueError(f"pool_lines: role {role!r} is not in this task's pool {p['roles']}")
+    i = seats.index(seat)
+    m = p["memory_mib"][role]
+    mem = f"{m // 1024}g" if m % 1024 == 0 else f"{m}m"
+    lines = [f"    cpus: {p['cpus']}",                       # a cap if the cpuset is ever left out; the cpuset is the
+             f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + i * p["cpus"], p["cpus"])}}}"',   # shared limit
+             f"    mem_limit: {mem}", f"    memswap_limit: {mem}",       # no swap beyond the limit
+             f"    pids_limit: {p['pids'][role]}"]
+    if p["gpus"] and role in ("player", "practice"):          # the GPU tier: the same single GPU for both
+        lines += ["    deploy:", "      resources:", "        reservations:", "          devices:",
+                  "            - driver: nvidia", f'              device_ids: ["${{RCB_POOL_GPU_{seat}:-0}}"]',
+                  "              capabilities: [gpu]"]
+    return lines
 
 
 def sim_cpus(d) -> int:
@@ -825,8 +894,9 @@ def compose(d, t) -> str:
     lines += ["    volumes:", "      - ./sim:/srv:ro"]
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
-    lines += ["    working_dir: /srv", f"    command: {command}", f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g",
-              "    pids_limit: 256", "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
+    lines += ["    working_dir: /srv", f"    command: {command}",
+              *pool_lines(d, t, "sim", "", [f"    cpus: {sim_cpus(d)}", "    mem_limit: 8g", "    pids_limit: 256"]),
+              "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
     for s in seats:
