@@ -258,7 +258,8 @@ def instruction(d, t, tid) -> str:
                           f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
     f = d["formats"][fmt]
     seats = ", ".join(f"`{x}`" for x in f["seats"])
-    vs = ("against a scripted opponent (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
+    opp = f.get("opponent_name", "a scripted opponent")   # optional [formats.X] opponent_name (default unchanged)
+    vs = (f"against {opp} (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
           "alone" if solo_seat(d, fmt) else
           f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
           if one_side(d, fmt) and f.get("opponent", False) else
