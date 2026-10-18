@@ -99,7 +99,12 @@ class Drone(MatchBase):
         if self.kind == "match":
             import npc as NPCMOD
             npc = NPCMOD.ScriptedPilot(self.level)
-        self.ev = R.Event(int(cfg.seed), self.level, self.seats, self.kind, npc, cfg.first)
+        self.drill = os.environ.get("RCB_DRILL") or None   # a training-ground drill (drill.py), never a match
+        if self.drill:
+            import drill
+            self.ev = drill.make_event(self.drill, cfg, self.level, self.seats, self.kind)
+        else:
+            self.ev = R.Event(int(cfg.seed), self.level, self.seats, self.kind, npc, cfg.first)
         self.incidents_seen = 0
         self.k, self.dt = 0, R.DT
         self.review = False
@@ -352,7 +357,8 @@ class Drone(MatchBase):
         summary = self.ev.summary()
         return {"version": R.VERSION, "kind": self.ev.kind, "level": self.level, "fingerprint": self.ev.fingerprint,
                 "event": summary, "event_over": self.ev.over,
-                "final_hash": {s: r.state_hash() for s, r in self.last_heat().races.items()}}
+                "final_hash": {s: r.state_hash() for s, r in self.last_heat().races.items()},
+                **({"drill": self.ev.drill_summary()} if self.drill else {})}
 
 
 def _mocap_state(world, shutters, drones, order):
@@ -512,6 +518,14 @@ def course_scene_xml(seed: int, level: int, sides=None) -> str:
     return R.players_scene_xml(gates, panels, shutters, tuple(sides))
 
 
+def _course_seed(cfg) -> int:
+    """The seed of the course: the match seed, or under RCB_DRILL the drill circuit's (drill.py)."""
+    if not os.environ.get("RCB_DRILL"):
+        return int(cfg.seed)
+    import drill
+    return drill.course_seed(cfg, level_of(cfg))
+
+
 def sides_of(cfg):
     """The drones of a shared format's scenes in body order (the seats, then the scripted pilot); None for racing."""
     k = kind_of(cfg)
@@ -533,12 +547,12 @@ class DroneSport:
 
     def scene(self, cfg):
         from renderers.base import Scene
-        return Scene(xml=course_scene_xml(int(cfg.seed), level_of(cfg), sides_of(cfg)))
+        return Scene(xml=course_scene_xml(_course_seed(cfg), level_of(cfg), sides_of(cfg)))
 
     def spectator_scene(self, cfg):
         """The replay video's scene (core 0.2.28): the course the pilots see plus the drones (spectators only)."""
         from renderers.base import Scene
-        seed, level = int(cfg.seed), level_of(cfg)
+        seed, level = _course_seed(cfg), level_of(cfg)
         gates = R.course(seed, level)
         return Scene(xml=R.spectator_scene_xml(gates, R.panels_for(gates, seed, level),
                                                R.shutters_for(gates, seed, level, 1),
@@ -583,7 +597,7 @@ class DroneSport:
                                    "every slot)", "heat_end": f"every flight over, or {R.RACE_GRACE_S:g} s after the "
                                    "first finish (the others placed by progress)", "airspace": shared}
         else:
-            out["event_format"] = {"kind": "single", "rounds": R.ROUNDS,
+            out["event_format"] = {"kind": "single", "rounds": getattr(match.ev, "rounds", R.ROUNDS),
                                    "rule": "qualifying rounds: the best round ranks; second and third best split ties"}
         return out
 
