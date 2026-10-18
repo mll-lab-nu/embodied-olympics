@@ -1420,7 +1420,7 @@ def main(argv):
     ap.add_argument("--practice-seed", type=int, default=7)
     ap.add_argument("--opponent", default=None, help="practice /new opponent(s), comma-separated (/set with the first)")
     ap.add_argument("--set-body", default=None, help="practice /set body (JSON, without id)")
-    ap.add_argument("--set-reply-keys", default="queued,placed",
+    ap.add_argument("--set-reply-keys", default="queued,placed,launched",
                     help="keys a /set reply may carry besides ok / now (bookkeeping, not world state)")
     ap.add_argument("--practice-acts", default=None, help="practice /step acts (JSON list; turn-based: one action)")
     ap.add_argument("--start-gap", type=float, default=2.0)
