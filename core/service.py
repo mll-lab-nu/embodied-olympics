@@ -73,8 +73,10 @@ class Views:
     match (the same keys, the same cameras, the same renderer, images of the same size). Needs self.sport, plugin,
     cfg, m, decl, allowed, errors, finalized; init_views() sets the rest."""
 
-    def init_views(self, seats):
-        """The observation state and the seats' worker processes (render / plan / camera, one per kind and seat)."""
+    def init_views(self, seats, lazy_render=False):
+        """The observation state and the seats' worker processes (render / plan / camera, one per kind and seat).
+        lazy_render (the practice service): a seat's render worker starts with its first drawing, not here."""
+        self.lazy = {}                           # (kind, seat) -> worker kind, started on first use
         self.channel = TeamChannel(self.cfg, self.decl.get("team_channel"))
         self.columns = int((self.decl.get("observation") or {}).get("columns", 2))
         self.workers = {}
@@ -86,7 +88,10 @@ class Views:
         for kind in getattr(self.sport, "workers", ()):
             for s in seats:
                 k = CAMERA_KIND if (kind == "render" and self.cameras) else kind
-                self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
+                if lazy_render and kind == "render":
+                    self.lazy[kind, s] = k
+                else:
+                    self.workers[kind, s] = ProcessWorker(self.plugin, k, s, self.cfg.to_json())
 
     def camera_job(self, seat, query=None):
         """Under the lock: the job that draws `seat`'s images, and the metadata for the reply."""
@@ -102,6 +107,11 @@ class Views:
         sport has one, where a second job of the seat queues; in-process jobs are drawn one at a time)."""
         if job is None or self.finalized:      # core 0.2.26: after finalization the render workers are closed
             return None
+        if ("render", seat) in getattr(self, "lazy", {}):           # lazy_render: start it now
+            with self.render_lock:
+                k = self.lazy.pop(("render", seat), None)
+                if k is not None:
+                    self.workers["render", seat] = ProcessWorker(self.plugin, k, seat, self.cfg.to_json())
         if ("render", seat) in self.workers:
             try:
                 return self.workers["render", seat].call(job, wait=True)

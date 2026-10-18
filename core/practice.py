@@ -25,7 +25,7 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   POST /step     real time: {"id", "acts": [act, ...] | {SEAT: [act, ...]}, "n": 1..50}
                  turn-based: {"id", "acts": [one act]}
                  -> {"now", "results": [per act: the match's act reply, or {"error"}], "stoppages": [...], "done",
-                     "result"?}
+                     "result"?}   (several seats under your control, "self": also "now_by_seat": {SEAT: now})
   POST /observe  {"id", "query"?: {...}}  -> {"call": "observe", "now", "observation": {"image_png_b64", "tiles", ...}}
   POST /close    {"id"}                   -> {"closed": id}
   GET  /worlds   the open worlds          GET /  this text
@@ -144,7 +144,7 @@ class PracticeWorld(Views):
         self.attempts = {s: 0 for s in self.mine}
         self.n_obs = 0
         self.on_turn = self.review_due = None
-        self.init_views(self.mine)               # the seats' render / plan workers, as the match starts them
+        self.init_views(self.mine, lazy_render=True)   # the seats' plan workers now; a render worker on first use
         if scene:
             hk = getattr(self.sport, "practice_scene", None)
             if hk is None:
@@ -167,6 +167,15 @@ class PracticeWorld(Views):
         """The match's `now` (realtime: the status reply; turn: its `state`), by the protocol's own code."""
         self.turn()
         return self.proto.state(self, seat, query)
+
+    def by_seat(self) -> dict:
+        """Several seats under your control ("self"): {"now_by_seat": {seat: its `now`}} (no images), else {}."""
+        if len(self.mine) < 2:
+            return {}
+        out = {s: self.state(s) for s in self.mine}
+        for s in self.mine:
+            self.seen[s] = self.m.k
+        return {"now_by_seat": out}
 
     def now(self, query=None):
         """The `now` of your (first) seat; every seat you control has seen this state (the reaction delay)."""
@@ -220,7 +229,7 @@ class PracticeWorld(Views):
         if hook is None:
             raise Refused("this sport has no /set (see GET / of the practice service)")
         out = hook(self.m, self.mine[0], {k: v for k, v in body.items() if k != "id"}) or {}
-        return {**out, "ok": bool(out.get("ok", True)), "now": self.now()}
+        return {**out, "ok": bool(out.get("ok", True)), "now": self.now(), **self.by_seat()}
 
     # acts ---------------------------------------------------------------------------------------------
     def acts_of(self, acts):
@@ -307,7 +316,8 @@ class PracticeWorld(Views):
             if job is not None:
                 e["observation"] = self.images(e.pop("_seat"), job)
             e.pop("_seat", None)
-        out = {"now": self.now(), "results": results, "stoppages": stoppages, "done": self.phase == "over"}
+        out = {"now": self.now(), **self.by_seat(), "results": results, "stoppages": stoppages,
+               "done": self.phase == "over"}
         if earlier:
             out["earlier"] = earlier
         if self.phase == "over":
@@ -383,7 +393,8 @@ class PracticeWorld(Views):
             self.phase, self.reason = "over", "match_over"
         if job is not None:
             res["observation"] = self.images(seat, job)
-        out = {"now": self.state(seat), "results": [res], "stoppages": [], "done": self.phase == "over"}
+        out = {"now": self.state(seat), **self.by_seat(), "results": [res], "stoppages": [],
+               "done": self.phase == "over"}
         self.turn()
         if self.phase != "over" and self.on_turn not in self.mine:
             out["waiting_for"] = self.on_turn    # a seat nobody drives in this world (the sport's practice_config)
@@ -407,7 +418,7 @@ def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     try:
         w = PracticeWorld(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene, first)
-        conn.send((200, {"seats": list(w.mine), "now": w.now()}))
+        conn.send((200, {"seats": list(w.mine), "now": w.now(), **w.by_seat()}))
     except Refused as exc:
         conn.send((exc.code, {"error": str(exc)}))
         return
@@ -487,7 +498,10 @@ class Worlds:
         p.start()
         b.close()
         ok = a.poll(float(os.environ.get("PRACTICE_START_S", "300")))
-        code, out = a.recv() if ok else (500, {"error": "the practice world did not start in time"})
+        try:
+            code, out = a.recv() if ok else (500, {"error": "the practice world did not start in time"})
+        except (EOFError, OSError):
+            code, out = 500, {"error": "the practice world's process ended while starting (see the service log)"}
         if code != 200:
             with self.lock:
                 self.w.pop(wid, None)
