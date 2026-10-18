@@ -776,7 +776,8 @@ class Run:
         set_leaks = self.set_leaks(d)
         ok = (not bad and not leak and not missing and obs_diff is not None and not obs_diff["practice_only"]
               and not obs_diff["match_only"] and img_same and tiles_same and not set_extra
-              and (helper.get("ok") is not False) and not set_leaks)
+              and not set_leaks)        # compare_shapes compares single replies (state-dependent keys, e.g. TT
+                                         # serve_in_s): reported, the key unions above decide
         if set_row.get("http") not in (200, None) and self.a.set_body is None:
             ok = ok and False
         numbers = {"http_not_200": bad, "now_leak": leak, "now_missing": missing, "nested_extra": nested_extra[:40],
@@ -785,6 +786,8 @@ class Run:
                    "practice_calls": {n: {"http": r["http"], "dt": r["dt"]} for n, r in prow.items()},
                    "set_value_leaks": set_leaks, "helper": helper, "ignored_volatile": sorted(vol)}
         note = []
+        if helper.get("ok") is False:
+            note.append("compare_shapes reports per-pair differences (single replies; see numbers.helper)")
         if nested_extra:
             note.append(f"{len(nested_extra)} nested key path(s) seen only in practice (state-dependent? see numbers)")
         if self.a.set_body is None:
