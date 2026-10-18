@@ -114,6 +114,11 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
     image = d["sport"]["image"]
+    sf = task / "environment" / "seat_files"           # the seat's files at their seat paths (e.g. the low level's
+    for top in sorted(sf.iterdir()) if sf.is_dir() and generate.inloop(d, t) is None else []:   # toolkit at
+        # /opt/robot), as the player container has them (with the skill in the loop: mounted below)
+        for sub in sorted(top.iterdir()):              # (an open-control oracle uses them as the player does)
+            cmd += ["-v", f"{sub.resolve()}:/{top.name}/{sub.name}:ro"]
     if generate.inloop(d, t) is not None:            # the skill in the loop: the skill hosts in this container
         import skill_eval
         ctx = task / "environment" / "skill"

@@ -617,6 +617,10 @@ class VolleySport:
     name, protocol, revision, source_dirs, workers = "beachvolleyball", "realtime", REVISION, [HERE], ()
 
     def build(self, cfg):
+        drill = os.environ.get("RCB_DRILL")               # a training-ground drill (drill.py), never a match
+        if drill:
+            import drill as D
+            return D.make(drill, cfg, Volley)
         return Volley(cfg)
 
     def action_layer(self, level):

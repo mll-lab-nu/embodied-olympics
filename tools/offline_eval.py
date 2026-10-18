@@ -7,7 +7,7 @@ and write the per-match and pooled results. Use held-out seeds (never the hidden
     python3 tools/offline_eval.py --task TASK_DIR --snapshot SNAP --seeds 121,131 [--level L] --out DIR
         [--cmd "python3 play.py 0.42"] [--cwd /app/output] [--slowdown S] [--repeat N]
         [--opponent builtin|SNAP2 [--opponent-cmd ...]] [--relaunch review|never] [--player-image IMG]
-        [--timeout-s T] [--diagnose] [--drill NAME [--drill-n N]]
+        [--timeout-s T] [--diagnose] [--drill NAME [--drill-n N] [--drill-cases C1,C2,...]]
 
 SNAP: a snapshot of tools/snapshot_watch.py (snap_NNN.tar.gz, or its seat directory + --n NNN; the files relative to /:
 app/..., tmp/...) or a plain directory that becomes /app/output. Without --cmd the program's command line and working
@@ -31,7 +31,11 @@ DIR/metrics.json               per match: valid, reason, scores, won, score shar
 of 2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
 RCB_DRILL_N), the sport's plugin swaps the opponent for the drill's scenario (e.g. sports/tabletennis/sim/drill.py: a
 ball machine), the program and the driver are unchanged; final.json `drill` (per ball / attempt rows and a summary)
-goes into metrics.json (per match `drill`, pooled `drill` = the first valid match's summary per seed).
+goes into metrics.json (per match `drill`, pooled `drill` = the first valid match's summary per seed). A drill of
+several scenario matches (its scenario file drill_<name>.json in the task's simulator lists `matches`, e.g. drone
+`trial`: one event per fixed circuit; or --drill-cases) runs one match per (seed, case) with RCB_DRILL_CASE=<case>
+(DIR/s<seed>_c<case>/); pooled `drill` then holds per seed every case's summary and the rows of all its cases pooled
+(pool_rows: the rate of each boolean field, the mean of each numeric one), and `all` over every seed.
 Needs docker and python >= 3.11 (tomllib).
 """
 from __future__ import annotations
@@ -220,6 +224,8 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
         env["RCB_DRILL"] = a.drill
         if getattr(a, "drill_n", None):
             env["RCB_DRILL_N"] = str(a.drill_n)
+        if getattr(a, "drill_case", None) is not None:          # a drill of several scenario matches (drill_cases)
+            env["RCB_DRILL_CASE"] = str(a.drill_case)
     seats = d["formats"][t["format"]]["seats"]
     env.update({f"PLAYER_MODE_{s}": "oracle" for s in seats})
     env["HOME"] = "/tmp"
@@ -348,6 +354,43 @@ def match_metrics(task, sport, d, out: Path, seat: str, image_sim: str, diag: bo
     return m
 
 
+def drill_cases(task: Path, name: str, given: str | None) -> list:
+    """The scenario matches of a drill: --drill-cases, else the `matches` list of the sport's scenario file
+    drill_<name>.json in the task's simulator (e.g. drone trial: one match per fixed circuit), else [None] (one match
+    per seed holds the whole drill, e.g. tabletennis machine)."""
+    if given:
+        return [x for x in given.split(",") if x]
+    for p in sorted((task / "environment" / "sim" / "sport").rglob(f"drill_{name}.json")):
+        try:
+            m = json.loads(p.read_text()).get("matches")
+        except (OSError, json.JSONDecodeError, AttributeError):
+            m = None
+        if m:
+            return [str(x) for x in m]
+    return [None]
+
+
+ROW_IDS = {"ball", "case", "circuit", "circuit_seed", "end", "round", "seed", "spot", "throw_in_end", "unit"}   # labels
+
+
+def pool_rows(rows: list) -> dict:
+    """Pooled drill rows (a drill summary's `rows`, any sport): n, the rate of every boolean field and the mean of
+    every numeric field (over the rows where it is a number)."""
+    out: dict = {"n": len(rows)}
+    keys = sorted({k for r in rows for k in r} - ROW_IDS)
+    for k in keys:
+        vals = [r.get(k) for r in rows]
+        if all(isinstance(v, bool) for v in vals if v is not None) and any(isinstance(v, bool) for v in vals):
+            b = [v for v in vals if v is not None]
+            out[f"{k}_rate"] = round(sum(b) / len(b), 4)
+        else:
+            num = [v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            if num and len(num) >= len([v for v in vals if v is not None]):
+                out[f"{k}_mean"] = round(sum(num) / len(num), 4)
+                out[f"{k}_n"] = len(num)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", required=True)
@@ -370,6 +413,8 @@ def main(argv=None):
     ap.add_argument("--diagnose", action="store_true", help="also the sport's diagnose.py metrics per match")
     ap.add_argument("--drill", default=None, help="a training-ground drill of the sport (e.g. tabletennis: machine)")
     ap.add_argument("--drill-n", type=int, default=None, help="with --drill: the number of balls / attempts")
+    ap.add_argument("--drill-cases", default=None, help="with --drill: the scenario matches to run (default: the "
+                    "drill's drill_<name>.json `matches`, else one match per seed)")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
@@ -410,9 +455,11 @@ def main(argv=None):
         s: {k: v for k, v in p.items() if k != "root"} for s, p in seats_prog.items()}, "seeds": a.seeds,
         "level": a.level, "repeat": a.repeat, "image": image, "drill": a.drill}, indent=1))
     rows = []
-    for seed in [int(x) for x in a.seeds.split(",") if x]:
+    cases = drill_cases(task, a.drill, a.drill_cases) if a.drill else [None]
+    for seed, case in [(int(x), c) for x in a.seeds.split(",") if x for c in cases]:
+        a.drill_case = case
         for i in range(a.repeat):
-            mdir = out / (f"s{seed}" + (f"_r{i}" if a.repeat > 1 else ""))
+            mdir = out / (f"s{seed}" + (f"_c{case}" if case is not None else "") + (f"_r{i}" if a.repeat > 1 else ""))
             for s, p in seats_prog.items():           # a fresh copy of the snapshot per match
                 if p.get("root"):
                     fresh = mdir / f"root_{s}"
@@ -423,17 +470,27 @@ def main(argv=None):
                       {s: ({**p, "root": str(mdir / f"root_{s}")} if p.get("root") else p)
                        for s, p in seats_prog.items()})
             row = match_metrics(task, sport, d, mdir, a.seat, d["sport"]["image"], a.diagnose)
-            row.update(seed=seed, repeat=i)
+            row.update(seed=seed, repeat=i, **({"case": case} if case is not None else {}))
             rows.append(row)
-            print(json.dumps({k: row.get(k) for k in ("seed", "repeat", "valid", "scores", "won", "share")}),
-                  flush=True)
+            print(json.dumps({k: row.get(k) for k in ("seed", "case", "repeat", "valid", "scores", "won", "share")
+                              if k in row}), flush=True)
     valid = [r for r in rows if r.get("valid")]
     shares = [r["share"] for r in valid if r.get("share") is not None]
     pooled = {"matches": len(rows), "valid": len(valid), "wins": sum(1 for r in valid if r.get("won")),
               "win_rate": (sum(1 for r in valid if r.get("won")) / len(valid)) if valid else None,
               "mean_share": sum(shares) / len(shares) if shares else None}
     if a.drill:
-        pooled["drill"] = {str(r["seed"]): (r.get("drill") or {}).get("summary") for r in valid}
+        if cases == [None]:
+            pooled["drill"] = {str(r["seed"]): (r.get("drill") or {}).get("summary") for r in valid}
+        else:                                          # scenario matches: every match's rows pooled per seed, and all
+            pooled["drill"] = {}
+            for sd in sorted({r["seed"] for r in rows}):
+                mine = [r for r in rows if r["seed"] == sd]
+                pooled["drill"][str(sd)] = {
+                    "matches": len(mine), "valid": sum(1 for r in mine if r.get("valid")),
+                    "rows": pool_rows([x for r in mine if r.get("valid") for x in (r.get("drill") or {}).get("rows", [])]),
+                    "cases": {str(r["case"]): (r.get("drill") or {}).get("summary") for r in mine}}
+            pooled["drill"]["all"] = pool_rows([x for r in valid for x in (r.get("drill") or {}).get("rows", [])])
     (out / "metrics.json").write_text(json.dumps({"task": task.name, "sport": sport, "seat": a.seat,
                                                    "program": {k: v for k, v in seats_prog[a.seat].items()
                                                                if k != "root"},
