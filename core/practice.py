@@ -154,7 +154,11 @@ class PracticeWorld(Views):
         return self.proto.state(self, seat, query)
 
     def now(self, query=None):
-        return self.state(self.mine[0], query)
+        """The `now` of your (first) seat; every seat you control has seen this state (the reaction delay)."""
+        out = self.state(self.mine[0], query)
+        for s in self.mine:
+            self.seen[s] = self.m.k
+        return out
 
     def image_fields(self, out) -> dict:
         obs = {}
