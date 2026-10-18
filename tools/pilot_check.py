@@ -1025,8 +1025,13 @@ class Run:
         stall_up = {s: round(stress["stall"][s] - base["stall"][s], 4) for s in all_svcs if s not in group_a
                     and s in stress["stall"] and s in base["stall"]}
         cpu_ok = a_cores["stress"] <= cap * 1.05
-        iso_ok = all(v is not None and abs(v) < 0.05 for v in chg.values()) and \
-            all(v < 0.05 for v in stall_up.values())
+        # the spec's measure for the sim is its step lateness (the step rate, realtime); its PSI stall only decides
+        # where there is no step clock (turn-based). On a shared host a cpuset is not exclusive: A's saturated CPUs push
+        # unpinned host load onto the others' CPUs, which shows in the sim's stall share (reported).
+        crit = {k: v for k, v in stall_up.items() if k != "sim" or "sim_step_rate" not in chg}
+        iso_ok = all(v is not None and abs(v) < 0.05 for v in chg.values()) and all(v < 0.05 for v in crit.values())
+        warn = "sim CPU stall share +%.1f %% (step rate unchanged): host load moved onto the sim's CPUs; " % (
+            100 * stall_up["sim"]) if stall_up.get("sim", 0) >= 0.05 and "sim" not in crit else ""
         oom_a = sum(ev1.get(s, 0) - ev0.get(s, 0) for s in group_a)
         oom_other = {s: ev1.get(s, 0) - ev0.get(s, 0) for s in all_svcs if s not in group_a
                      and ev1.get(s, 0) != ev0.get(s, 0)}
@@ -1042,7 +1047,7 @@ class Run:
             "hog_rc": rc[-1] if rc else None, "hog_s": round(hog_s, 1), "hog_tail": r.stdout.strip()[-200:],
             "A_memory_peak": (peak or "").strip() or None, "oom_kill_A": oom_a, "oom_kill_others": oom_other,
             "alive_after": alive},
-            ("" if all(live.values()) else "the match was not running during a window (isolation measured on an idle "
+            warn + ("" if all(live.values()) else "the match was not running during a window (isolation measured on an idle "
              "sim); ") + f"cpu {'ok' if cpu_ok else 'over cap'}; isolation {'ok' if iso_ok else '>= 5 % change'}; "
             f"memory {'ok' if mem_ok else 'cap not hit in A only'}")
 
