@@ -71,7 +71,8 @@ PILOTS = {
            "set": {"balls": 10, "preset": "medium"}},
     "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None,           # the soccer pilot's own task dir
            "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume"},
-    "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive"},
+    "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive",
+           "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial",
            "copy": ["skill=/app/output/skill"], "swap": "inplace,onboard:skill/fly.py"},  # + the on-board fly.py
     "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
