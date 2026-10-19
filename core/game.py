@@ -51,6 +51,8 @@ PROG_SKIP = ("views", "frames", "snapshots", "__pycache__", ".git", "node_module
 MAX_FILES, MAX_HASH_BYTES = 4000, 32 << 20
 WRAPPERS = ("sh", "bash", "dash", "zsh", "ash", "env", "timeout", "nohup", "setsid", "stdbuf", "nice", "time",
             "xargs", "flock", "taskset", "chrt", "ionice")
+HARNESS_PREFIXES = ("codex", "claude")    # the harness binaries themselves (Codex runs `bash -lc CMD` under
+                                          # its own binary: core 0.2.39, the review from the shell)
 AGENT_SHELLS = tuple(os.environ.get("RO_AGENT_SHELLS", "node,tmux,tmux: server,script,sshd,tini,dumb-init,"
                                      "docker-init").split(","))   # + the harness's own binary names, if the seat sets them
 
@@ -120,7 +122,7 @@ def proc_ident(via, pid=None):
                                         argv[1].startswith("-"))
         if not wrapper or ppid <= 1:
             return {"pid": pid, "start": start, "argv": [a[:200] for a in argv[:8]], "via": via,
-                    "interactive": base in AGENT_SHELLS or wrapper}
+                    "interactive": base in AGENT_SHELLS or base.startswith(HARNESS_PREFIXES) or wrapper}
         pid = ppid
     return None
 
@@ -168,7 +170,7 @@ def ident_headers():
 
 
 def call(ep, body=None, base=None):
-    extra = ident_headers() if ep == "act" and base is None else {}
+    extra = ident_headers() if ep in ("act", "ready") and base is None else {}   # ready: from your shell only
     req = urllib.request.Request((base or BASE) + "/" + ep, data=None if body is None else json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", **extra})
     try:

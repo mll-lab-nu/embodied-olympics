@@ -106,7 +106,7 @@ def make_server(service, seats, hosts, port=8000):
                 return self.send(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
                 return self.send(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
-            deploys.bind(deploys.from_headers(self.headers) if ep == "act" else None)   # D3: the act's program
+            deploys.bind(deploys.from_headers(self.headers) if ep in ("act", "ready") else None)   # D3; ready: the review comes from the agent's shell (core 0.2.39)
             try:
                 fn = service.routes(post).get(ep)
                 code, out = (404, {"error": "unknown endpoint"}) if fn is None else fn(seat, body)

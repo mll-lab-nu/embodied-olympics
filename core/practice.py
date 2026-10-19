@@ -28,7 +28,23 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
                      "result"?}   (several seats under your control, "self": also "now_by_seat": {SEAT: now})
   POST /observe  {"id", "query"?: {...}}  -> {"call": "observe", "now", "observation": {"image_png_b64", "tiles", ...}}
   POST /close    {"id"}                   -> {"closed": id}
-  GET  /worlds   the open worlds          GET /  this text
+  POST /truth    {"id"}                   -> {"truth": {...}}  (package 1 only, PRACTICE_TRUTH=1: the practice world's
+                 ground truth, e.g. the ball's position, velocity and spin; /step and /observe also take "truth": true)
+  GET  /worlds   the open worlds and this service's call counts          GET /  this text
+
+Realtime practice worlds (the user's decision of 2026-10-19; real-time sports): `/new {"realtime": true, ...}` opens a
+world that is a match service of its own (core.realtime.RealtimeService on the practice config, in the world's process,
+behind core.http's server on the world's loopback port): it waits for your `start`, then advances on the wall clock at
+the match's pace (the task's slowdown), with the match's rate limits (core.http: 20 requests per second, 4 open
+requests, one act in flight per entity), act timing and image costs, because it is the same code. Its seat API is
+proxied at /rt/<id>/<SEAT>/<endpoint> (status, observe, act, wait, start, ready, spec): point `game` (RO_SIM_BASE) or
+ro_client at http://practice:8100/rt/<id> for a dress rehearsal. Reviews are answered for you at once (no review time),
+nothing is graded or replayed. /set and /truth work on it; /step and /observe do not (it runs by itself).
+
+Package 1 (the fully open practice, 2026-10-19; PRACTICE_TRUTH=1): the practice worlds may return ground truth (the
+sport's practice_truth hook, else the world's render state); the seat also has the practice library in its own
+container (core/sandbox.py, `import ro_practice`). The match never does: the deployed program sees the match observation
+only.
 
 Development access window (core 0.2.38; a task option, tools/generate.py `devworld_access`): DEVWORLD_ACCESS =
 "throughout" (default: open for the whole trial) | "preparation" (open until the match starts) | "preparation_review"
@@ -47,7 +63,7 @@ still edit and deploy programs in the match.
 
 Sport hooks (optional methods of the plugin's Sport; defaults below): practice_config(cfg, seat, opponent, seed,
 scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats (practice_config may take first=: /new's "first", e.g. "opponent"), practice_set(match, seat, body) -> {"ok": True},
-practice_scene(match, seat, scene) -> None.
+practice_scene(match, seat, scene) -> None, practice_truth(match, seat) -> dict (package 1).
 """
 from __future__ import annotations
 
@@ -136,20 +152,10 @@ class PracticeWorld(Views):
         from .realtime import RealtimeService
         from .service import Service
         from .turn import TurnService
-        self.plugin, self.sport = plugin, load_plugin(plugin)
+        self.plugin = plugin
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
-        hook = getattr(self.sport, "practice_config", None)
-        if first is not None and hook is not None and takes_kw(hook, "first"):
-            cfg_p = hook(cfg, seat, opponent, seed, scene, first=first)      # the sport reads `first` itself
-        else:                                    # "you" / "opponent" / a side of the match
-            if first is not None:
-                if first not in cfg.side_list():
-                    raise Refused(f"first must be one of {cfg.side_list()} in this sport")
-                cfg = dataclasses.replace(cfg, first=first)
-            cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
-                     else default_config(cfg, seat, opponent, seed, scene))
-        self.cfg = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
+        self.cfg, _, self.sport = self.practice_cfg(plugin, cfg, seat, opponent, seed, scene, first)
         self.protocol = self.sport.protocol
         self.proto = RealtimeService if self.protocol == "realtime" else TurnService
         self._outcome = Service.outcome
@@ -179,6 +185,32 @@ class PracticeWorld(Views):
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
         self.turn()
+
+    @staticmethod
+    def practice_cfg(plugin, cfg, seat, opponent, seed, scene, first):
+        """(the practice world's cfg, the seats you control, the sport) by the sport's hooks; "first": "you" /
+        "opponent" / a side (sports that read it themselves), else a side of the match (A / B), translated here."""
+        from .episode import load_plugin
+        sport = load_plugin(plugin)
+        hook = getattr(sport, "practice_config", None)
+        if first is not None and hook is not None and takes_kw(hook, "first"):
+            cfg_p = hook(cfg, seat, opponent, seed, scene, first=first)      # the sport reads `first` itself
+        else:
+            if first in ("you", "opponent") and len(cfg.side_list()) > 1:      # PILOTRUN 10-19: accept you / opponent
+                me = cfg.side_of(seat) if seat in cfg.seats else cfg.side_list()[0]
+                first = me if first == "you" else next(x for x in cfg.side_list() if x != me)
+            if first is not None:
+                if first not in cfg.side_list():
+                    raise Refused(f"first must be you, opponent or one of {cfg.side_list()} in this sport" if
+                                  len(cfg.side_list()) > 1 else "first: this sport takes it in scene "
+                                  "({\"scene\": {\"first\": \"you\" | \"opponent\"}}), if at all (GET /)")
+                cfg = dataclasses.replace(cfg, first=first)
+            cfg_p = (hook(cfg, seat, opponent, seed, scene) if hook is not None
+                     else default_config(cfg, seat, opponent, seed, scene))
+        cfg_p = dataclasses.replace(cfg_p, seed=SEED_BASE + int(seed))      # invariant 2, whatever the hook did
+        hs = getattr(sport, "practice_seats", None)
+        mine = tuple(hs(cfg_p, seat) if hs is not None else default_seats(cfg_p, seat, opponent))
+        return cfg_p, mine, sport
 
     # the protocol's own replies --------------------------------------------------------------------
     def outcome(self):
@@ -247,7 +279,20 @@ class PracticeWorld(Views):
                 obs = {"image_png_b64": base64.b64encode(out["png"]).decode(), **meta}
                 if out.get("tiles"):
                     obs["tiles"] = out["tiles"]
-        return {"call": "observe", "now": now, "observation": obs}
+        out = {"call": "observe", "now": now, "observation": obs}
+        if body.get("truth"):
+            out["truth"] = self.truth_of()
+        return out
+
+    def truth_of(self) -> dict:
+        """The practice world's ground truth (package 1): the sport's practice_truth(match, seat), else its render
+        state, with the step and the scores."""
+        hook = getattr(self.sport, "practice_truth", None)
+        out = hook(self.m, self.mine[0]) if hook is not None else {"render_state": self.m.render_state()}
+        return {"k": int(self.m.k), "scores": self.m.scores(), **out}
+
+    def truth(self, body):
+        return {"truth": self.truth_of(), "now": self.now()}
 
     def set(self, body):
         hook = getattr(self.sport, "practice_set", None)
@@ -285,8 +330,12 @@ class PracticeWorld(Views):
             n = body.get("n", 1)
             if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= N_MAX:
                 raise Refused(f"n must be an integer in [1, {N_MAX}]")
-            return self.step_realtime(acts, n)
-        return self.step_turn(acts)
+            out = self.step_realtime(acts, n)
+        else:
+            out = self.step_turn(acts)
+        if body.get("truth"):
+            out["truth"] = self.truth_of()
+        return out
 
     def step_realtime(self, acts, n):
         t0 = time.monotonic()
@@ -437,6 +486,115 @@ class PracticeWorld(Views):
             w.close()
 
 
+class _RTService:
+    """A realtime practice world: the match's RealtimeService on the practice config, no replay check at the end."""
+
+    @staticmethod
+    def make(sport, plugin, cfg_p, data):
+        from .realtime import RealtimeService
+
+        class PracticeMatch(RealtimeService):
+            def finalize(self):                  # practice: nothing graded, replayed or filmed
+                with self.cond:
+                    self.finalized = True
+                    self.cond.notify_all()
+                for w in self.workers.values():
+                    w.close()
+        return PracticeMatch(sport, plugin, cfg_p, data)
+
+
+def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
+    """A realtime practice world's process: a RealtimeService on the practice config behind core.http on a loopback
+    port (the rate limits, act timing and images are the match's code), reviews answered at once."""
+    import tempfile
+    from pathlib import Path
+    from .http import make_server
+    from .sport import MatchConfig
+    for k, v in (("RCB_RENDER_VIDEO", "0"), ("RCB_BROADCAST", "0"), ("RO_DEVWORLD_GATE", ""), ("SEAT_HOSTS", ""),
+                 ("RO_READY_FROM_SHELL", "0"),
+                 ("PREPARE_TIMEOUT_S", os.environ.get("PRACTICE_IDLE_S", "1800"))):
+        os.environ[k] = v
+    os.environ.pop("MATCH_TIMEOUT_S", None)      # no match limit: the world lives until closed or idle
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    try:
+        probe = PracticeWorld.__new__(PracticeWorld)
+        cfg_p, mine, sport = probe.practice_cfg(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene,
+                                                first)
+        if sport.protocol != "realtime":
+            raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
+        if len(mine) != 1:
+            raise Refused("a realtime practice world has one seat of yours (not opponent self)")
+        for s in cfg_p.seats:
+            os.environ[f"PLAYER_MODE_{s}"] = "oracle"      # no metering in practice
+        data = Path(tempfile.mkdtemp(prefix="rtworld-"))
+        svc = _RTService.make(sport, plugin, cfg_p, data)
+        if scene:
+            hk = getattr(sport, "practice_scene", None)
+            if hk is not None:
+                hk(svc.m, mine[0], scene)
+        threading.Thread(target=svc.loop, daemon=True).start()
+        for s2 in cfg_p.seats:                    # seats nobody drives in this world are started at once
+            if s2 not in mine:
+                svc.routes(True)["start"](s2, {})
+        srv = make_server(svc, cfg_p.seats, {}, 0)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+        def reviews():                            # practice has no review time: every review is answered at once
+            post = svc.routes(True)
+            while svc.phase != "over":
+                if svc.phase == "review":
+                    for s2 in list(svc.due()):
+                        try:
+                            post["ready"](s2, {"why": "practice", "plan": "practice"})
+                        except Exception:  # noqa: BLE001
+                            pass
+                time.sleep(0.02)
+        threading.Thread(target=reviews, daemon=True).start()
+        conn.send((200, {"seats": list(mine), "realtime": True, "port": srv.server_address[1],
+                         "now": svc.state(mine[0])}))
+    except Refused as exc:
+        conn.send((exc.code, {"error": str(exc)}))
+        return
+    except Exception as exc:  # noqa: BLE001
+        traceback.print_exc()
+        conn.send((500, {"error": f"the practice world did not start: {type(exc).__name__}: {str(exc)[:300]}"}))
+        return
+    truth_hook = getattr(sport, "practice_truth", None)
+    while True:
+        try:
+            msg = conn.recv()
+        except EOFError:
+            break
+        if msg is None:
+            break
+        op, body = msg
+        try:
+            with svc.cond:
+                if op == "set":
+                    hook = getattr(sport, "practice_set", None)
+                    if hook is None:
+                        raise Refused("this sport has no /set")
+                    out = hook(svc.m, mine[0], {k: v for k, v in body.items() if k != "id"}) or {}
+                    res = {**out, "ok": bool(out.get("ok", True))}
+                elif op == "truth":
+                    t = truth_hook(svc.m, mine[0]) if truth_hook else {"render_state": svc.m.render_state()}
+                    res = {"truth": {"k": int(svc.m.k), "scores": svc.m.scores(), **t}}
+                else:
+                    raise Refused(f"a realtime practice world runs by itself: use /rt/<id>/{mine[0]}/... "
+                                  "(status, observe, act, wait, start) instead of /step and /observe", 409)
+            conn.send((200, res))
+        except Refused as exc:
+            conn.send((exc.code, {"error": str(exc)}))
+        except Exception as exc:  # noqa: BLE001
+            traceback.print_exc()
+            conn.send((500, {"error": f"practice world failed: {type(exc).__name__}: {str(exc)[:300]}"}))
+    try:
+        svc.end("collected") if svc.phase != "over" else None
+    except Exception:  # noqa: BLE001
+        pass
+    srv.shutdown()
+
+
 def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     """One world's process: build it, then answer {"op", "body"} messages until None / EOF."""
     from .sport import MatchConfig
@@ -498,6 +656,9 @@ class Worlds:
                              "DEVWORLD_GATE (the file the sim writes)")
         self.shut = False                       # preparation: closed for good
         self.paused = None                      # why the worlds are paused now (None: open)
+        self.truth = os.environ.get("PRACTICE_TRUTH", "") == "1"      # package 1: ground truth on request
+        self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
+                      "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
 
     def match_info(self) -> dict:
         """The match's state from the gate file: {"state": "prepare" (no file yet) | "running" | "review" | "over",
@@ -566,6 +727,14 @@ class Worlds:
         for i in dead:
             self.close(i)
 
+    def count(self, op, body, opponent=None):
+        with self.lock:
+            self.calls[op] = self.calls.get(op, 0) + 1
+            if op == "truth" or (isinstance(body, dict) and body.get("truth")):
+                self.calls["with_truth"] += 1
+            if opponent is not None:
+                self.calls["by_opponent"][opponent] = self.calls["by_opponent"].get(opponent, 0) + 1
+
     def new(self, body):
         self.refuse_closed()
         seed, opp = body.get("seed", 0), body.get("opponent", "none")
@@ -573,22 +742,25 @@ class Worlds:
             raise Refused(f"seed must be an integer in [0, {SEED_BASE})")
         if opp not in self.opponents:
             raise Refused(f"opponent must be one of {self.opponents}")
-        scene, first = body.get("scene"), body.get("first")
+        scene, first, rt = body.get("scene"), body.get("first"), body.get("realtime", False)
+        if not isinstance(rt, bool):
+            raise Refused("realtime must be true or false")
         if scene is not None and not isinstance(scene, dict):
             raise Refused("scene must be a JSON object")
         if first is not None and (not isinstance(first, str) or not 0 < len(first) <= 32):
             raise Refused("first must be a short string: a side, or what the sport accepts (e.g. you / opponent)")
         self.reap()
+        self.count("new", body, opp)
         with self.lock:
             if len(self.w) >= self.max:
                 return 429, {"error": f"at most {self.max} practice worlds at a time: close one first",
                              "open": list(self.w)}
             wid = secrets.token_hex(6)
             self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": opp,
-                           "seed": seed}
+                           "seed": seed, "realtime": rt}
         ctx = mp.get_context(os.environ.get("PRACTICE_START_METHOD", "spawn"))   # a fresh interpreter per world:
         a, b = ctx.Pipe()                        # never forked from a process with threads (renderers, BLAS pools)
-        p = ctx.Process(target=_world_proc, daemon=True,
+        p = ctx.Process(target=_rt_world_proc if rt else _world_proc, daemon=True,
                         args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene, first))
         p.start()
         b.close()
@@ -605,11 +777,42 @@ class Worlds:
                 p.kill()
             return code, out
         with self.lock:
-            self.w[wid].update(proc=p, conn=a)
+            self.w[wid].update(proc=p, conn=a, port=out.pop("port", None))
+        if rt:
+            out["seat_api"] = f"/rt/{wid}/{out['seats'][0]}/"
         return 200, {"id": wid, **out}
+
+    def forward(self, path, method, raw, headers):
+        """/rt/<id>/<SEAT>/<endpoint>: a realtime world's seat API (its own core.http server on loopback)."""
+        import urllib.error
+        import urllib.request
+        self.refuse_closed()
+        parts = path.split("?", 1)[0].strip("/").split("/", 2)
+        if len(parts) < 3:
+            raise Refused("use /rt/<id>/<SEAT>/<endpoint>", 404)
+        with self.lock:
+            x = self.w.get(parts[1])
+        if x is None or not x.get("port"):
+            return 404, {"error": "no such realtime practice world"}
+        x["last"] = time.monotonic()
+        rest = path.split("/", 3)[3] if path.count("/") >= 3 else ""
+        url = f"http://127.0.0.1:{x['port']}/{rest}"
+        hdr = {k: v for k, v in headers.items() if k.lower().startswith("x-ro-") or k.lower() == "content-type"}
+        req = urllib.request.Request(url, data=raw if method == "POST" else None, headers=hdr, method=method)
+        self.count("rt_" + (rest.split("/")[1].split("?")[0] if "/" in rest else rest), {})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                return r.status, r.read()
+        except urllib.error.HTTPError as e:
+            return e.code, e.read()
+        except (urllib.error.URLError, OSError) as e:
+            return 502, json.dumps({"error": f"the realtime practice world did not answer: {e}"}).encode()
 
     def call(self, op, body):
         self.refuse_closed()
+        if (op == "truth" or body.get("truth")) and not self.truth:
+            raise Refused("this task's practice service gives no ground truth (the observation is the match's)")
+        self.count(op, body)
         wid = str(body.get("id"))
         with self.lock:
             x = self.w.get(wid)
@@ -649,22 +852,60 @@ class Worlds:
         with self.lock:
             return {"worlds": {i: {"opponent": x["opponent"], "seed": x["seed"],
                                    "idle_s": round(time.monotonic() - x["last"], 1)} for i, x in self.w.items()},
-                    "max_worlds": self.max, "access": self.access, "now": closed or "open"}
+                    "max_worlds": self.max, "access": self.access, "now": closed or "open",
+                    "realtime_worlds": [i for i, x in self.w.items() if x.get("realtime")],
+                    "truth": self.truth, "calls": json.loads(json.dumps(self.calls))}
 
 
-def help_text(decl, worlds) -> str:
+def help_text(decl, worlds, protocol="realtime") -> str:
+    """GET /: the player-facing usage (operations, parameters and their ranges, limits); no internals (the user's
+    decision of 2026-10-19: no developer text, paths or environment names)."""
     dw = decl.get("devworld") or {}
-    lines = [__doc__.split("\n\nDevelopment access window")[0], "", f"This task: opponents {worlds.opponents}; at most "
-             f"{worlds.max} worlds; worlds idle for {worlds.idle:g} s are closed; development access window: "
-             + {"throughout": "the whole trial (throughout).",
-                "preparation": "the preparation only: when the match starts this service closes every world and "
-                               "refuses new ones.",
-                "preparation_review": "the preparation and the reviews: while the match plays every call is refused "
-                                      "(409) and your open worlds wait, unchanged, for the next review."}[worlds.access]]
+    turn = protocol == "turn"
+    when = {"throughout": "open the whole time: before you start, after you start and during the match.",
+            "preparation": "open until the match starts; then every world is closed and calls are refused (403).",
+            "preparation_review": "open while you prepare and in every review; while the match plays calls are "
+                                  "refused (409) and your open worlds wait unchanged."}[worlds.access]
+    if turn:
+        when += " During the match it is closed while the opponent is on turn (409; your worlds are kept)."
+    lines = [
+        "Practice service: copies of this match's world (same robot, physics, referee, action layer, cameras) to "
+        "develop and test your program. Nothing here is scored or recorded in the match.",
+        "",
+        f"When: {when}",
+        f"Opponents: {', '.join(worlds.opponents)} (an opponent is a black box: behaviour only, never code).",
+        f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
+        f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
+        f"(the world seed is {SEED_BASE} + S, never a match's).",
+        "",
+        "POST /new {\"seed\": S, \"opponent\"?: one of the opponents (default none), \"scene\"?: {...}, "
+        "\"first\"?: \"you\" | \"opponent\" (who serves / throws first, where the sport lets you choose)"
+        + (", \"realtime\"?: true" if not turn else "") + "}  -> {id, seats, now}",
+        "POST /set {\"id\", ...}            the sport's set-up call (below)  -> {ok, now}",
+        ("POST /step {\"id\", \"acts\": [ONE act]}   your one action; the world then plays until it is your turn "
+         "again or the game is over  -> {now, results, done, result?}" if turn else
+         f"POST /step {{\"id\", \"acts\": [act, ...], \"n\": 1..{N_MAX}}}   the acts take effect at this control step "
+         "(after the declared reaction delay, as in the match), then n control steps run; a unit's end (a point, a "
+         "goal) is listed in stoppages and play goes on at once (no reviews)  -> {now, results, stoppages, done}"),
+        "POST /observe {\"id\", \"query\"?: {...}}   the match's observation (same fields, cameras and image size)",
+        "POST /close {\"id\"}               close a world",
+        "GET  /worlds                     your open worlds and your call counts",
+    ]
+    if worlds.truth:
+        lines += ["POST /truth {\"id\"}               the practice world's ground truth; /step and /observe "
+                  "also take \"truth\": true"]
+    if not turn:
+        lines += ["", "Synchronous worlds (default) run only when you call /step, as fast as you like: use them for fast "
+                  "iteration. Realtime worlds (/new with \"realtime\": true) are a dress rehearsal: after your start "
+                  "the world runs on the wall clock at the match's pace, with the match's rate limits (20 requests "
+                  "per second, 4 open requests, one act in flight), act timing and image costs. Their seat API is at "
+                  "/rt/<id>/<SEAT>/<endpoint> (status, spec, observe, act, wait, start, ready): run your program with "
+                  "SIM_URL=http://practice:8100/rt/<id> (the `game` command and ro_client read it). Reviews there "
+                  "are answered for you; /set and /truth work, /step and /observe do not."]
     if dw.get("set"):
-        lines.append(f"/set: {dw['set']}")
+        lines += ["", f"/set in this sport: {dw['set']}"]
     if dw.get("note"):
-        lines.append(str(dw["note"]))
+        lines += ["", str(dw["note"])]
     return "\n".join(lines) + "\n"
 
 
@@ -689,7 +930,34 @@ def make_server(worlds, text, port):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
+        def proxy(self, method):
+            raw = b""
+            if method == "POST":
+                n = int(self.headers.get("Content-Length", "0") or 0)
+                if not 0 <= n <= BODY_MAX:
+                    return self.reply(400, {"error": "request too large (at most 64 KiB)"})
+                raw = self.rfile.read(n)
+            try:
+                code, out = worlds.forward(self.path, method, raw, self.headers)
+            except Refused as exc:
+                return self.reply(exc.code, {"error": str(exc)})
+            if isinstance(out, (bytes, bytearray)):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(out)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.close_connection = True
+                try:
+                    self.wfile.write(out)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass
+                return None
+            return self.reply(code, out)
+
         def do_GET(self):
+            if self.path.startswith("/rt/"):
+                return self.proxy("GET")
             if self.path.split("?")[0].rstrip("/") == "/worlds":
                 return self.reply(200, worlds.list())
             why = worlds.closed()
@@ -698,6 +966,8 @@ def make_server(worlds, text, port):
                                            "not_your_turn": "\nNOW CLOSED: " + TURN_MSG + "\n"}.get(why, ""))
 
         def do_POST(self):
+            if self.path.startswith("/rt/"):
+                return self.proxy("POST")
             try:
                 n = int(self.headers.get("Content-Length", "0"))
                 if not 0 <= n <= BODY_MAX:
@@ -714,7 +984,7 @@ def make_server(worlds, text, port):
             try:
                 if ep == "new":
                     code, out = worlds.new(body)
-                elif ep in ("set", "step", "observe"):
+                elif ep in ("set", "step", "observe", "truth"):
                     code, out = worlds.call(ep, body)
                 elif ep == "close":
                     code, out = worlds.close(str(body.get("id")))
@@ -893,7 +1163,9 @@ def main():
     threading.Thread(target=reaper, daemon=True).start()
     print(f"practice service for seat {seat} on :{port} ({cfg.sport} {cfg.format}), at most {worlds.max} worlds",
           flush=True)
-    make_server(worlds, help_text(decl, worlds), port).serve_forever()
+    from .episode import load_plugin
+    proto = getattr(load_plugin(plugin), "protocol", "realtime")
+    make_server(worlds, help_text(decl, worlds, proto), port).serve_forever()
 
 
 if __name__ == "__main__":

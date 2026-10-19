@@ -326,6 +326,12 @@ class TurnService(Service):
             return 400, {"error": "ready needs two non-empty texts: WHY and PLAN"}
         if len(why) > REVIEW_MAX_CHARS or len(plan) > REVIEW_MAX_CHARS:
             return 400, {"error": f"WHY and PLAN are limited to {REVIEW_MAX_CHARS} characters each"}
+        refusal = deploys_mod.review_refusal(st)          # core 0.2.39: the review from the agent's own shell
+        if refusal:
+            st.count("refused_ready_program")
+            self.diag("ready_refused", seat=seat, after_action=self.m.k,
+                         proc=(deploys_mod.current() or {}).get("proc"))
+            return 403, {"error": refusal, "state": self.state(seat)}
         rv = {"seat": seat, "after_action": self.m.k, "why": why.strip(), "plan": plan.strip(),
               "clock_used_s": round(st.clock_used(), 1)}
         self.reviews.append(rv)

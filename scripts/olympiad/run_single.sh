@@ -90,6 +90,9 @@ if grep -q 'RCB_POOL_CPUS_' "$task/environment/docker-compose.yaml" 2>/dev/null;
   env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$job.pool" || true
 fi
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
+if [ -d "$task/environment/practice_sandbox" ]; then     # package 1 (fully open practice): the audit, record only
+  python3 tools/pkg1_audit.py --job-dir "jobs/$job" --runner-pid $$ > "jobs/$job.audit.log" 2>&1 &
+fi
 case $agent in
   opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
   fable) claude claude-fable-5-1 ${FABLE_ACCOUNT:-1} ;;

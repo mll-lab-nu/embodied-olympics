@@ -38,6 +38,8 @@ counts the versions left out).
 """
 from __future__ import annotations
 
+import os
+
 import json
 import threading
 
@@ -158,6 +160,25 @@ class Deploys:
 
 
 ACTORS = ("agent", "program", "program_raw", "onboard")
+
+# The review from the agent's own shell (the user's decision of 2026-10-19, core 0.2.39 on pilot-pkg1): a review
+# (`game ready "WHY" "PLAN"`) is accepted from a model seat only when the request's process identity (X-RO-Proc, sent by
+# `game` and the client module) says the caller is the agent's own interactive shell (the program-process walk ended at
+# the harness: core/client.py AGENT_SHELLS / HARNESS_PREFIXES). A program's ready, or one without identity headers, is
+# refused (403) and the review deadline keeps running, so the agent can still send it. RO_READY_FROM_SHELL = "1" turns
+# it on (generated tasks; the sim's environment); built-in players (PLAYER_MODE oracle / builtin) are never refused.
+READY_SHELL_MSG = ("the review must be written by you, from your own shell, not by your program: send "
+                   "`game ready \"WHY\" \"PLAN\"` from your shell yourself (the review deadline keeps running)")
+
+
+def review_refusal(seat_state) -> str | None:
+    """READY_SHELL_MSG if this review request (the request thread's identity, bind()) must be refused, else None."""
+    if os.environ.get("RO_READY_FROM_SHELL", "0") != "1":
+        return None
+    if getattr(seat_state, "mode", "model") != "model":
+        return None
+    proc = (current() or {}).get("proc") or {}
+    return None if proc.get("interactive") is True else READY_SHELL_MSG
 
 
 def actor_of(ident: dict | None) -> str:

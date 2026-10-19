@@ -47,6 +47,8 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
 
     def _resolve_auth_env(self) -> dict[str, str]:
         env = super()._resolve_auth_env()
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"    # no auto memory in a player seat (10-19: a session directory
+                                                        # reused across trials would be a cross-trial channel)
         url = _think_url(self._think_proxy_url)
         if not url:
             return env

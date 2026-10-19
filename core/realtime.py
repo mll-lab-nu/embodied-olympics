@@ -167,6 +167,12 @@ class RealtimeService(Service):
                 return 400, {"error": "why and plan must be strings of at most 2000 characters"}
             if self.phase == "review" and (not why.strip() or not plan.strip()):
                 return 400, {"error": "both review fields required"}
+            if self.phase == "review":
+                refusal = deploys_mod.review_refusal(st)      # core 0.2.39: the review from the agent's own shell
+                if refusal:
+                    st.count("refused_ready_program")
+                    self.diag("ready_refused", seat=seat, unit=unit, proc=(deploys_mod.current() or {}).get("proc"))
+                    return 403, {"error": refusal, "now": self.state(seat)}
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them

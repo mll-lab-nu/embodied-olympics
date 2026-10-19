@@ -184,7 +184,7 @@ render_threads = 2                    # llvmpipe threads per render process (LP_
 
 [devworld]                            # D1 development world (core/practice.py; pilot 2026-10-18: the racing tasks)
 opponents = ["none"]                  # a solo time trial; the scripted pilot of the match format is not offered yet
-set = "place your drone hovering (or flying along the gate's axis) before any gate of any lap of the practice circuit, or at a pose inside the safety line, and choose the crossing it flies next (/set {gate, lap, back_m, speed} or {pos, yaw, vel, crossing}; battery \"full\" recharges it)"
+set = "place your drone hovering (or flying along the gate's axis) before any gate of any lap of the practice circuit, or at a pose inside the safety line, and choose the crossing it flies next (/set {gate, lap, back_m, speed} or {pos, yaw, vel, crossing}; battery \"full\" recharges it; back_m: 1.0-10.0 m before the gate)"
 max_worlds = 4
 formats = ["racing"]
 note = "Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {\"level\": 1-3} picks the generator's level (default: the task's). A practice world is the match's racing event (3 rounds; each crash or finish starts the next round, then open a new world). It runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act."

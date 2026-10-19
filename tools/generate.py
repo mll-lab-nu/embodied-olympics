@@ -254,6 +254,21 @@ def minutes(s, key: str = "") -> str:
     return f"{s:g} s" + (f" ({key})" if key else "")
 
 
+def start_note(d, window_s) -> str:
+    """What to do before `game start` (the user's decision of 2026-10-19, replacing "start in time even if your
+    program is not finished"): real time: the world runs as soon as every seat has started; turn-based: the clock."""
+    if d["sport"]["protocol"] == "turn":
+        return ("Your chess clock runs only on your turn: preparing before `game start` costs no clock time, but the "
+                "start window above still applies.")
+    return ("In real-time tasks the world starts running as soon as all seats have started. Get your control program "
+            f"running first, then start. The preparation window is {float(window_s) / 60:g} minutes; check "
+            "`prepare_left_s` (`game status`: `deadlines`).")
+
+
+SESSION_NOTE = ("Your session is your seat: if your session ends, your seat ends and unfinished matches count as "
+                "abandoned. While a match is running, keep the session alive and wait with sleep or `game wait`.")
+
+
 def deadlines(d, fmt, t=None) -> str:
     """The match's deadlines, each a loss when missed, with the values the sim service runs with (sport.toml [timing]
     start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
@@ -263,8 +278,7 @@ def deadlines(d, fmt, t=None) -> str:
              "when the first seat sends `game start` (the match begins when every seat has started)")
     lines = [f"- **Start window: send `game start` within "
              f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, you lose the match "
-             "(`no_show`).** Start in time even if your program is not finished: you can keep improving it once the "
-             "match runs."]
+             "(`no_show`).** " + start_note(d, tm.get('start_timeout_s', 1800))]
     if "prepare_timeout_s" in tm:                  # D2 two-phase timing (PILOTS: line B changed only this branch)
         env = timing_env(d, t or {})
         match = env.get("MATCH_TIMEOUT_S")
@@ -272,8 +286,8 @@ def deadlines(d, fmt, t=None) -> str:
                  f"{minutes(tm['prepare_timeout_s'], '`start.window_s` in `game spec`')} of the match service start "
                  "(the same moment for every seat, when you got this task). If you have not started when it closes, "
                  "you lose the match (`no_show`).** `game start` returns at once; the match begins as soon as every "
-                 "seat has started (`game status`, or `game wait`, which returns when play begins). Start in time "
-                 "even if your program is not finished: you can keep improving it once the match runs."]
+                 "seat has started (`game status`, or `game wait`, which returns when play begins). "
+                 + start_note(d, tm['prepare_timeout_s'])]
         if match:
             lines.append(f"- **Match time: {minutes(match, '`phases.match.timeout_s` in `game spec`')} of real "
                          "time from the match start. If the match is not over by then it ends as when the sessions "
@@ -303,7 +317,7 @@ def deadlines(d, fmt, t=None) -> str:
                  "ends before the match is over, you lose the match" +
                  ("** (a valid result, success 0), also if you never sent `game start`." if solo else
                   ".** If you never send `game start`, your side loses the match (unless no side started), also when the "
-                  "sessions end before the start window closes."))
+                  "sessions end before the start window closes.") + " " + SESSION_NOTE)
     return "**Deadlines: each one you miss loses the match.**\n\n" + "\n".join(lines)
 
 
@@ -331,6 +345,9 @@ def instruction(d, t, tid) -> str:
               'before the game goes on.' if proto == "turn" else
               'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
               '`game ready "WHY" "PLAN"` (a short review) before the next unit starts.')
+    review += (" Write the review yourself and send it from your own shell: a `game ready` sent by a program (or a "
+               "request without the identity headers that `game` adds) is refused (403) and the review deadline "
+               "keeps running.")
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
@@ -677,6 +694,7 @@ def sim_env(d, t) -> dict:
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
+           "RO_READY_FROM_SHELL": "1",                    # core 0.2.39: a model seat's review only from its own shell
            **({"LP_NUM_THREADS": str(int(d["observation"]["render_threads"]))}     # llvmpipe threads per render
               if d.get("observation", {}).get("render_threads") else {})}         # process (osmesa)
     env.update(timing_env(d, t))                   # D2 two-phase timing ({} = unchanged)
@@ -707,7 +725,7 @@ def sim_env(d, t) -> dict:
 
 
 PRACTICE_ENV = ("MUJOCO_GL", "PYOPENGL_PLATFORM", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "RO_PLUGIN", "RO_SPORT",
-                "RO_FORMAT", "RO_SEATS", "RO_SIDES", "RO_TEAM_CHANNEL", "RO_FIRST", "RO_LEVEL", "RO_RENDERER",
+                "RO_FORMAT", "RO_SEATS", "RO_SIDES", "RO_TEAM_CHANNEL", "RO_FIRST", "RO_LEVEL", "RO_RENDERER", "RO_SLOWDOWN",
                 "RCB_ACTION_LEVEL", "RCB_PLAY", "CLOCK_S", "LP_NUM_THREADS")   # never a seed, salt or credential
 
 
@@ -757,7 +775,123 @@ def access_line(d, t) -> str:
 
 def devworld_gated(d, t) -> bool:
     dw = devworld(d, t)
-    return dw is not None and (dw["access"] != "throughout" or d["sport"]["protocol"] == "turn")
+    return dw is not None and (dw["access"] != "throughout" or d["sport"]["protocol"] == "turn" or pkg_open(d, t))
+
+
+# ------------------------------------------------------------------------------------------- package 1 (10-19)
+# The practice package (the design report's "练习场给多大权限：两个套餐"; the user's decision of 2026-10-19: implement
+# package 1 and pilot it): "interface" (default: the practice service only, the observation of the match) | "open"
+# (package 1, fully open practice: the seat's container also holds the practice sandbox - the match's simulator code,
+# scene, robot and MuJoCo, minus the official opponents' policy (the `# >>> sandbox-cut` regions of the sport's source),
+# the training ground's fixed scenes and the reference players - importable as `ro_practice` (core/sandbox.py), and the
+# practice service answers with ground truth on request (PRACTICE_TRUTH=1)). The sim also writes the gate (the match's
+# phase) so that the pilot's audit (tools/pkg1_audit.py) can split the seat's resource use by phase.
+# sport.toml [devworld] package / [devworld.sandbox] exclude (paths under the sim directory) and opponents (what the
+# sandbox can build itself, default ["none"]); a task entry's practice_package; `--practice-package open` (with --out
+# and --task) writes a copy of a task.
+PRACTICE_PACKAGE_OVERRIDE = None
+SANDBOX_EXCLUDE = ("metering", "spectator", "core/tests", "skilleval/tests", "sport/builtin_players.py", "sport/grade.py")
+SANDBOX_PIP = ("mujoco==3.3.7", "imageio==2.37.0", "imageio-ffmpeg==0.6.0", "PyOpenGL==3.1.10", "absl-py==2.5.0",
+               "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "typing_extensions==4.16.0", "zipp==4.1.0")
+
+
+def practice_package(d, t) -> str:
+    return (PRACTICE_PACKAGE_OVERRIDE or t.get("practice_package") or (d.get("devworld") or {}).get("package")
+            or "interface")
+
+
+def pkg_open(d, t) -> bool:
+    return isinstance(d.get("devworld"), dict) and devworld_base(d, t) and practice_package(d, t) == "open"
+
+
+def devworld_base(d, t) -> bool:
+    dw = d["devworld"]
+    return not ((dw.get("formats") and t["format"] not in dw["formats"]) or
+                (dw.get("levels") and t.get("action_level", "high") not in dw["levels"]))
+
+
+def sandbox_cut(text: str) -> str:
+    """The sandbox's copy of a source file: every `# >>> sandbox-cut` ... `# <<< sandbox-cut` region replaced by its
+    `# sandbox: ` lines (uncommented)."""
+    out, cut = [], False
+    for line in text.split("\n"):
+        st = line.strip()
+        if st.startswith("# >>> sandbox-cut"):
+            cut = True
+            continue
+        if st.startswith("# <<< sandbox-cut"):
+            cut = False
+            continue
+        if cut:
+            if st.startswith("# sandbox: "):
+                out.append(line[:len(line) - len(line.lstrip())] + st[len("# sandbox: "):])
+            continue
+        out.append(line)
+    if cut:
+        raise ValueError("an unterminated # >>> sandbox-cut region")
+    return "\n".join(out)
+
+
+def sandbox_tree(d, t, sim: Path, out: Path) -> dict:
+    """environment/practice_sandbox: the task's sim directory minus SANDBOX_EXCLUDE and [devworld.sandbox] exclude,
+    with the sandbox cuts applied; MANIFEST.json = {path: sha256} (the audit's copy check). -> the manifest."""
+    import hashlib
+    sb = (d.get("devworld") or {}).get("sandbox") or {}
+    excl = {*SANDBOX_EXCLUDE, *sb.get("exclude", [])}
+    if out.exists():
+        shutil.rmtree(out)
+    man = {}
+    for f in sorted(sim.rglob("*")):
+        rel = f.relative_to(sim).as_posix()
+        if f.is_dir() or any(rel == x or rel.startswith(x.rstrip("/") + "/") for x in excl) or "__pycache__" in rel:
+            continue
+        dst = out / rel
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        if f.suffix == ".py":
+            txt = f.read_text()
+            dst.write_text(sandbox_cut(txt) if "sandbox-cut" in txt else txt)
+        else:
+            shutil.copy2(f, dst)
+        man[rel] = hashlib.sha256(dst.read_bytes()).hexdigest()
+    (out / "MANIFEST.json").write_text(json.dumps(man, indent=0, sort_keys=True) + "\n")
+    return man
+
+
+def sandbox_layers(d, t) -> str:
+    """The player image's package-1 layers: the rendering libraries and MuJoCo of the sim image, the sandbox tree at
+    /opt/practice, `ro_practice`, its environment (the match's configuration without any seed, salt or credential) and
+    a smoke test (a practice world is built and stepped at build time)."""
+    env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV and k not in ("RO_PLUGIN", "OMP_NUM_THREADS",
+                                                                              "OPENBLAS_NUM_THREADS")}
+    sb = (d.get("devworld") or {}).get("sandbox") or {}
+    opp = ",".join(sb.get("opponents", ["none"]))
+    dw = devworld(d, t)
+    envl = " ".join(f"{k}={json.dumps(str(v))}" for k, v in {
+        **env, "RO_PRACTICE_HOME": "/opt/practice", "RO_PLUGIN_REL": "sport/plugin.py", "RO_SANDBOX_OPPONENTS": opp,
+        "RO_SERVICE_OPPONENTS": ",".join(dw["opponents"]), "RO_PRACTICE_LOG": "/var/log/ro_practice/usage.jsonl"}.items())
+    step = "w.step([], n=5, truth=True)" if d["sport"]["protocol"] == "realtime" else "w.truth()"
+    return ("# package 1 (fully open practice): the practice sandbox (core/sandbox.py; tools/generate.py sandbox_tree)\n"
+            "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libosmesa6 libgl1 "
+            "&& rm -rf /var/lib/apt/lists/*\n"
+            f"RUN pip install --no-cache-dir -c /opt/client-requirements.txt {' '.join(SANDBOX_PIP)} && pip check\n"
+            "COPY practice_sandbox /opt/practice\n"
+            "COPY ro_practice.py /usr/local/lib/python3.12/site-packages/ro_practice.py\n"
+            "RUN mkdir -p /var/log/ro_practice && chmod 1777 /var/log/ro_practice\n"
+            f"ENV {envl}\n"
+            f"RUN python -c \"import ro_practice as rp; w = rp.new(0); {step}; w.close()\" "
+            "&& rm -f /var/log/ro_practice/usage.jsonl\n")
+
+
+RO_PRACTICE = '''"""ro_practice: your practice sandbox (package 1; the code: /opt/practice/core/sandbox.py, the world: /opt/practice)."""
+import os as _os
+import sys as _sys
+
+_home = _os.environ.get("RO_PRACTICE_HOME", "/opt/practice")
+if _home not in _sys.path:
+    _sys.path.insert(0, _home)
+from core.sandbox import *  # noqa: E402,F401,F403
+from core.sandbox import World, info, new, opponents  # noqa: E402,F401
+'''
 
 
 def practice_services(d, t, seats, single) -> list[str]:
@@ -781,6 +915,8 @@ def practice_services(d, t, seats, single) -> list[str]:
         lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
         lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
                   f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}"]
+        if pkg_open(d, t):
+            lines.append('      PRACTICE_TRUTH: "1"')
         if devworld_gated(d, t):
             lines += [f"      DEVWORLD_ACCESS: {json.dumps(dw['access'])}", f"      DEVWORLD_GATE: {json.dumps(DEVWORLD_GATE)}"]
             if d["sport"]["protocol"] == "turn":
@@ -819,6 +955,8 @@ def devworld_section(d, t) -> str:
             "deploy programs during the match and the\nreviews."}[dw["access"]]
     sets = (f"\n- `game practice set ID JSON` (`POST /set`): {dw['set']}" if dw["set"] else "")
     note = f"\n\n{dw['note']}" if dw["note"] else ""
+    if pkg_open(d, t):
+        return package1_section(d, t, dw, opp, step, sets, note, turn)
     return f"""
 
 ## Development world (practice; not scored)
@@ -834,6 +972,50 @@ same simulator) that you play synchronously, as fast as your program runs.{when}
 - Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S: practice worlds never coincide with a match.
 - Opponents: {opp}{' (`none`: no opponent)' if 'none' in dw['opponents'] else ''}. An opponent is a black box: you see its behaviour, never its code.
 - {step}.{sets}{note}"""
+
+
+def package1_section(d, t, dw, opp, step, sets, note, turn) -> str:
+    """The instruction's practice section of package 1 (fully open practice, 2026-10-19)."""
+    sb = (d.get("devworld") or {}).get("sandbox") or {}
+    here = ", ".join(f"`{x}`" for x in sb.get("opponents", ["none"]))
+    realtime = ("" if turn else
+                "\n   - Two modes. Synchronous (default): the world moves only when you step it, as fast as you like; "
+                "use it for\n     fast iteration. Realtime (`game practice new '{\"seed\": S, \"realtime\": true}'`): "
+                "a dress rehearsal before the\n     match: after your `start` it runs on the wall clock at the match's "
+                "pace, with the match's rate limits,\n     act timing and image costs; run your program against it with "
+                "`SIM_URL=http://practice:8100/rt/ID`\n     (`game` and `ro_client` read SIM_URL). Its reviews are "
+                "answered for you; `/set` and `/truth` work there.")
+    clock = ("\n- Turn-based: the practice service is closed during the opponent's turn (your worlds are kept); your own "
+             "sandbox\n  is yours at any time, and on your turn everything you do runs on your own chess clock." if turn
+             else "")
+    step = step.replace("\n  ", "\n     ")
+    sets = sets.replace("\n- ", "\n   - ")
+    return f"""
+
+## Practice (fully open; not scored)
+**Your practice is fully open, including ground truth.** You get two things, both copies of this match's world (the
+same robot, physics, field, referee and action layer, built by the same simulator code):
+
+1. **Your own practice sandbox, in your container**: the simulator's code, scene and robot at `/opt/practice` and
+   MuJoCo 3.3.7, importable as `ro_practice` (read `/opt/practice/core/sandbox.py`):
+   `import ro_practice as rp; w = rp.new(seed=0); w.set({{...}}); r = w.step([act, ...], n=10, truth=True);
+   o = w.observe(truth=True); w.truth(); w.reset(); w.close()`. `w.match` is the world object itself (its MuJoCo
+   model and data, its referee): read it, set any state you like, write your own training, search or self-play on
+   it. You may copy and change these files. Opponents here: {here}.
+2. **The practice service** at `http://practice:8100/` (`game practice ...`; `GET /` explains every call), with the
+   opponents {opp}. An opponent is a black box: you see its behaviour, never its code or parameters. Add `"truth": true`
+   to `/step` or `/observe` (or `POST /truth {{"id": ID}}`) for the practice world's ground truth.
+   - `game practice new SEED [OPPONENT]` opens a world (at most {dw['max_worlds']} at a time; a world idle for 30
+     minutes is closed); `game practice close ID` closes it.
+   - {step}.{sets}{realtime}
+
+Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S. The official match is a separate world in another
+container, with a hidden seed and the official opponent, whose code and parameters you do not get.
+
+**What counts:** practice is fully open, including ground truth. Your deployed program may use only the match's
+observation (`game observe` / `game status` and the act replies): there is no other channel to the match. You may run
+your own models and simulators (this sandbox or anything you build) at any time, also during the match and the
+reviews, within your container's resources and your clocks: the match does not wait for you.{clock}{note}"""
 
 
 def timing_env(d, t) -> dict:
@@ -1180,7 +1362,10 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
-        f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
+        (sandbox_layers(d, t) if pkg_open(d, t) else "") + f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
+    if pkg_open(d, t):
+        sandbox_tree(d, t, env / "sim", player / "practice_sandbox")
+        (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:
         (env / "Dockerfile").write_text("# `main` idles in this multi-seat task: the players run in the seat "
                                         f"containers (docker-compose.yaml).\nFROM {PY_IMAGE}\nWORKDIR /app\n")
@@ -1285,6 +1470,12 @@ def main(argv):
         DEVWORLD_ACCESS_OVERRIDE, argv = argv[i + 1], argv[:i] + argv[i + 2:]
         if DEVWORLD_ACCESS_OVERRIDE not in DEVWORLD_ACCESS or out is None or "--task" not in argv:
             raise SystemExit(f"--devworld-access {DEVWORLD_ACCESS} needs --out DIR and --task TID")
+    global PRACTICE_PACKAGE_OVERRIDE
+    if "--practice-package" in argv:               # a copy of a task with another practice package (package 1 pilot)
+        i = argv.index("--practice-package")
+        PRACTICE_PACKAGE_OVERRIDE, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+        if PRACTICE_PACKAGE_OVERRIDE not in ("interface", "open") or out is None or "--task" not in argv:
+            raise SystemExit("--practice-package interface|open needs --out DIR and --task TID")
     only = None
     if "--task" in argv:                           # regenerate only the named task ids (pilot-1018: the pilot tasks)
         i = argv.index("--task")
