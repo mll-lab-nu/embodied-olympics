@@ -39,6 +39,8 @@ LINE, FAIR = np.array([1.0, -1.0]) / math.sqrt(2), np.array([1.0, 1.0]) / math.s
 FIELDERS = ("pitcher", "fielder1", "fielder2", "fielder3")
 
 # ------------------------------------------------------------------------------------------- the player's own choices
+CONTACT_X = 0.28                        # m: where a swing's sweet spot meets the pitch's line, on average (the swings'
+                                        # contacts lie 0.17-0.36 m in front of the plate's apex: its t is that time)
 SWING_S = (0.40, 0.46)                  # s from a swing's start to its contact, at the least and the most (the
                                         # skill refuses a later one and says by how much)
 VIEW_S = 0.05                           # s between views (measured from the views' times when there are two)
@@ -211,7 +213,9 @@ class Eye:
 
 
 class Flight:
-    """Points (t, p) of one flight, fitted under gravity: p(t) = p0 + v (t - t0) - g/2 (t - t0)^2 z."""
+    """Points (t, p) of one flight, fitted with a constant acceleration from three points on (gravity, and the drag
+    and the spin's lift as they act over a pitch's half second), under gravity alone from two:
+    p(t) = p0 + v (t - t0) + a/2 (t - t0)^2."""
 
     def __init__(self):
         self.pts = []
@@ -226,23 +230,38 @@ class Flight:
         t0 = self.pts[0][0]
         T = np.array([t - t0 for t, _ in self.pts])
         P = np.array([p for _, p in self.pts])
-        P[:, 2] += 0.5 * G * T * T
-        A = np.stack([np.ones_like(T), T], 1)
-        (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
-        return t0, p0, v
+        if len(self.pts) >= 3:
+            A = np.stack([np.ones_like(T), T, 0.5 * T * T], 1)
+            (p0, v, a), *_ = np.linalg.lstsq(A, P, rcond=None)
+        else:
+            P[:, 2] += 0.5 * G * T * T
+            A = np.stack([np.ones_like(T), T], 1)
+            (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
+            a = np.array([0.0, 0.0, -G])
+        return t0, p0, v, a
 
     def at(self, t, fit=None):
-        t0, p0, v = fit or self.fit()
+        t0, p0, v, a = fit or self.fit()
         s = t - t0
-        return p0 + v * s - np.array([0.0, 0.0, 0.5 * G * s * s])
+        return p0 + v * s + 0.5 * a * s * s
 
     def cross_x(self, x, fit=None):
-        """(time, point) where the fitted flight reaches x, or None."""
+        """(time, point) where the fitted flight reaches x (its first time there), or None."""
         fit = fit or self.fit()
         if fit is None or abs(fit[2][0]) < 0.5:
             return None
-        t = fit[0] + (x - fit[1][0]) / fit[2][0]
-        return t, self.at(t, fit)
+        t0, p0, v, a = fit
+        if abs(a[0]) < 1e-6:
+            s = (x - p0[0]) / v[0]
+        else:
+            disc = v[0] * v[0] + 2.0 * a[0] * (x - p0[0])
+            if disc < 0:
+                return None
+            roots = [(-v[0] + sg * math.sqrt(disc)) / a[0] for sg in (1.0, -1.0)]
+            s = min((r for r in roots if r >= 0), default=None)
+            if s is None:
+                return None
+        return t0 + s, self.at(t0 + s, fit)
 
 
 def aim(p0, target, speed):
@@ -359,9 +378,11 @@ class Reference:
     def bat(self, g, t, stage):
         if stage == "pitch" and not self.swung:
             fit = self.pitch_fl.fit()
-            hit = self.pitch_fl.cross_x(ZONE_X, fit) if fit is not None else None
+            hit = self.pitch_fl.cross_x(ZONE_X, fit) if fit is not None else None      # the call
+            meet = self.pitch_fl.cross_x(CONTACT_X, fit) if hit is not None else None  # the swing's contact
+            hit = hit if meet is not None else None
             if hit is not None:
-                t_c = hit[0]
+                t_c = meet[0]
                 if t_c - t - SWING_S[1] > 1.5 * self.view_s and len(self.pitch_fl.pts) < 4:
                     return None         # another view still leaves the swing its time
             else:                       # not seen enough yet: the pitch's time to the plate as before
@@ -378,6 +399,7 @@ class Reference:
                 m = MARGIN[1] if g.get("strikes", 0) >= 2 else MARGIN[0]
                 if abs(y) > ZONE_Y + m or not ZONE_Z[0] - m <= z <= ZONE_Z[1] + m:
                     return None         # a ball: taken
+                y, z = float(meet[1][1]), float(meet[1][2])
             return {"type": "swing", "t": round(float(t_c), 3), "height": float(np.clip(z, 0.3, 0.8)),
                     "y": float(np.clip(y, -0.4, 0.4))}
         if stage == "play" and not self.sent.get("run"):
