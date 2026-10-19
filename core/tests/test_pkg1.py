@@ -214,7 +214,7 @@ def test_realtime_practice_world_pace_and_limits():
         rate_rt, rate_match = (k1 - k0) / (t1 - t0), (m1 - m0) / (s1 - s0)
         assert rate_match > 0 and abs(rate_rt - rate_match) / rate_match < 0.25, (rate_rt, rate_match)
         # the match's limits (core 0.3.0): derived for the practice world's seat (2 robots, 0.01 s x 1)
-        lim = http("GET", rt + "/spec")[1]["limits"]
+        lim = http("GET", rt + "/spec")[1]["request_limits"]
         want = derive_limits(0.01, 1.0, {"A": 2})["A"]
         assert (lim["rate_per_s"], lim["open_requests"]) == (want["rate_per_s"], want["open_requests"]), lim
         assert w.list()["calls"].get("rt_status", 0) >= 2

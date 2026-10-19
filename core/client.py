@@ -152,7 +152,7 @@ def new_request_id() -> str:
 
 class Seat:
     """One seat's calls. The service allows at least 20 requests per second and 4 open requests per seat (core 0.3.0:
-    more for a seat with several robots or a short control step, /spec `limits`): the client keeps under the floor
+    more for a seat with several robots or a short control step, /spec `request_limits`): the client keeps under the floor
     (MIN_GAP_S between calls) and retries a request the HTTP layer refused before reading it (a bare 429 or a reset
     connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
     http.client.RemoteDisconnected, ConnectionResetError or BrokenPipeError raised while the reply is read, which

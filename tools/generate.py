@@ -529,7 +529,7 @@ def one_action_text(d) -> str:
 
 def limits_text(d, t) -> str:
     """The instruction's 429 line: a realtime task's limits are derived per seat (core 0.3.0: from the control period,
-    the slowdown and the seat's robots, act.limits = "derived"; `game spec` -> `limits`), a turn-based one keeps
+    the slowdown and the seat's robots, act.limits = "derived"; `game spec` -> `request_limits`), a turn-based one keeps
     20 requests per second and 4 open requests; an explicit act.limits states its numbers."""
     lim = task_options(d, t)["act.limits"]
     if isinstance(lim, dict):
@@ -541,7 +541,7 @@ def limits_text(d, t) -> str:
         return ("429 = one\naction in flight, or more than 20 requests per second or 4 open requests from your seat "
                 "(empty body: retry more slowly).")
     return ("429 = an action\nfor a robot whose previous action is still in flight, or more requests than your seat's "
-            "limits (`game spec` -> `limits`:\nrequests per second and open requests, derived from the control "
+            "limits (`game spec` -> `request_limits`:\nrequests per second and open requests, derived from the control "
             "period, the slowdown and your robots; empty body: retry more slowly).")
 
 

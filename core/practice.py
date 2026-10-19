@@ -36,7 +36,7 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
 Realtime practice worlds (the user's decision of 2026-10-19; real-time sports): `/new {"realtime": true, ...}` opens a
 world that is a match service of its own (core.realtime.RealtimeService on the practice config, in the world's process,
 behind core.http's server on the world's loopback port): it waits for your `start`, then advances on the wall clock at
-the match's pace (the task's slowdown), with the match's rate limits (core/acts.py derive_limits, its /spec `limits`;
+the match's pace (the task's slowdown), with the match's rate limits (core/acts.py derive_limits, its /spec `request_limits`;
 one act in flight per entity), act timing and image costs, because it is the same code; it has no start barrier
 (timing.t0 = service_start) and takes reviews from any process (review.source = seat). Its seat API is
 proxied at /rt/<id>/<SEAT>/<endpoint> (status, observe, act, wait, start, ready, spec): point `game` (RO_SIM_BASE) or

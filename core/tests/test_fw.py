@@ -502,7 +502,7 @@ def test_derived_limits_values_and_spec():
         ts = taskspec.load()
     assert d(0.01, 10, {"A": 1}, ts)["A"]["rate_per_s"] == 50
     svc, _ = realtime(["A", "B"], fmt="duel", slowdown=10.0, loop=False)
-    lim = svc.spec("A")[1]["limits"]
+    lim = svc.spec("A")[1]["request_limits"]
     assert (lim["rate_per_s"], lim["open_requests"], lim["robots"]) == (35, 5, 2), lim     # 2 robots, 0.1 s
     svc.end("collected")
 
