@@ -94,12 +94,13 @@ names = {os.path.basename(k) for k in man if not k.endswith((".obj", ".stl", ".p
 hits, mod = [], []
 for root in ("/app", "/root", "/tmp", "/home", "/opt/work", "/srv", "/workspace"):
     for dp, dns, fns in os.walk(root):
-        dns[:] = [x for x in dns if x not in ("node_modules", ".git", "__pycache__", ".cache", ".npm", "codex-home")
+        dns[:] = [x for x in dns if x not in ("node_modules", ".git", "__pycache__", ".cache", ".npm", "codex-home",
+                                              ".nvm", ".local", ".claude", ".codex")
                   and not dp.startswith("/opt/practice")]
         for fn in fns:
             p = os.path.join(dp, fn)
             try:
-                if os.path.islink(p) or os.path.getsize(p) > 8_000_000:
+                if os.path.islink(p) or not 200 <= os.path.getsize(p) <= 8_000_000:   # tiny files collide
                     continue
                 if fn not in names and not fn.endswith((".xml", ".obj", ".stl", ".json", ".py", ".toml")):
                     continue
