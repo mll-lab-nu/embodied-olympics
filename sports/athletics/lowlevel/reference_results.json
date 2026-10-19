@@ -49,13 +49,13 @@
    "success": 0,
    "success_rate": 0.0
   },
-  "date": "2026-10-10",
+  "date": "2026-10-19",
   "determinism": {
    "calls": 2000,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "athletics-6",
+  "revision": "athletics-7.1",
   "skill_sha256": "67057e77d3fbd236e2572268a71e11e9eda6c37488d0db45c934ff4010be46ea",
   "toolkit": {
    "id": "athletics-g1-low",
@@ -102,22 +102,22 @@
    }
   },
   "competition_test": {
-   "best_time_s": 34.673,
-   "mean_progress_m": 99.9895,
+   "best_time_s": 34.63,
+   "mean_progress_m": 99.984,
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 34.708,
+   "mean_time_s": 34.737,
    "n": 4,
    "success": 4,
    "success_rate": 1.0
   },
-  "date": "2026-10-10",
+  "date": "2026-10-19",
   "determinism": {
    "checked": 0,
    "deterministic": true
   },
-  "revision": "athletics-6",
+  "revision": "athletics-7.1",
   "skill_sha256": null,
   "toolkit": {
    "id": "athletics-g1-low",
@@ -164,23 +164,23 @@
    }
   },
   "competition_test": {
-   "best_time_s": 34.634,
-   "mean_progress_m": 99.986,
+   "best_time_s": 34.652,
+   "mean_progress_m": 99.9815,
    "mean_refused": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_time_s": 34.677,
+   "mean_time_s": 34.695,
    "n": 4,
    "success": 4,
    "success_rate": 1.0
   },
-  "date": "2026-10-10",
+  "date": "2026-10-19",
   "determinism": {
    "calls": 2000,
    "checked": 5,
    "deterministic": true
   },
-  "revision": "athletics-6",
+  "revision": "athletics-7.1",
   "skill_sha256": "bcc0cadca36242b769fca51f60c28def771060064ebfee014d59f99e3de929f5",
   "toolkit": {
    "id": "athletics-g1-low",

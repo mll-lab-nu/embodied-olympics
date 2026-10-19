@@ -26,6 +26,7 @@ line's near edge x = the race distance. Lane n (1-8) is centred at y = (4.5 - n)
 """
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import math
@@ -91,6 +92,8 @@ TRACK_RGBA = (0.72, 0.25, 0.18, 1)            # the red-brown synthetic surface
 HEAD_PITCH_RAD = 0.35                         # the head camera's tilt (a mount parameter of the G1: body.toml [mounts])
 HEAD_CAM = dict(name="head_left", width=480, height=270)
 LOD = "standard"                              # the simulation's meshes (bodies/unitree_g1 meshes/)
+NEAR_M = 0.10                                 # the cameras' near plane (m; MuJoCo's default 0.01 x extent is 1.5-2.8 m here)
+FAR_X = 2.0                                   # the far plane, x the model's extent (the renderer widens it when needed)
 
 JOINTS = list(G1B.LEGS) + list(G1B.TORSO) + [f"left_{j}_joint" for j in G1B.ARM] + \
     [f"right_{j}_joint" for j in G1B.ARM]
@@ -229,9 +232,30 @@ def _track_spec(event: str, lanes: tuple[int, ...]) -> mujoco.MjSpec:
     return spec
 
 
+def camera_planes(xml: str) -> str:
+    """The scene with its cameras' near plane at NEAR_M and far plane at FAR_X x extent. MuJoCo's planes are fractions
+    of the model's extent (vis.map.znear 0.01, zfar 50), which in these worlds of 30-300 m put the near plane 1.5-2.8 m
+    in front of the head camera, beyond the ground at the bottom of its picture (1.41 m): a band of the image showed
+    no ground, and hurdles, barriers and runners closer than that vanished. The extent is the compiled model's (the
+    planes do not change it)."""
+    ext = float(mujoco.MjModel.from_xml_string(xml).stat.extent)
+    root = ET.fromstring(xml)
+    vis = root.find("visual")
+    if vis is None:
+        vis = ET.SubElement(root, "visual")
+    mp = vis.find("map")
+    if mp is None:
+        mp = ET.SubElement(vis, "map")
+    mp.set("znear", f"{NEAR_M / ext:.8g}")
+    mp.set("zfar", f"{FAR_X:g}")
+    return ET.tostring(root, encoding="unicode")
+
+
+@functools.lru_cache(maxsize=16)
 def scene_xml(event: str, lanes: tuple[int, ...], lod: str = LOD) -> str:
     """The match scene: the track and one library G1 per lane (bodies/unitree_g1 mount: prefix L<n>_, the lane's
-    colour on the torso, the library's self-collision pairs, legs x legs among them), its IMU sensors."""
+    colour on the torso, the library's self-collision pairs, legs x legs among them), its IMU sensors; the cameras'
+    planes (camera_planes)."""
     root = ET.fromstring(_track_spec(event, lanes).to_xml())
     for sec in ("default", "asset", "actuator", "sensor", "contact"):
         if root.find(sec) is None:
@@ -246,7 +270,7 @@ def scene_xml(event: str, lanes: tuple[int, ...], lod: str = LOD) -> str:
             ET.SubElement(sens, "framequat", name=f"{p}orientation_{where}", objtype="site", objname=s)
             ET.SubElement(sens, "gyro", name=f"{p}gyro_{where}", site=s)
             ET.SubElement(sens, "accelerometer", name=f"{p}accelerometer_{where}", site=s)
-    return ET.tostring(root, encoding="unicode")
+    return camera_planes(ET.tostring(root, encoding="unicode"))
 
 
 def build_model(event: str, lanes: tuple[int, ...], lod: str = LOD) -> mujoco.MjModel:

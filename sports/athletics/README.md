@@ -27,6 +27,24 @@ The skill API is one skill, **`run(vx, vy, wz)`** (`skill_api.py`: ranges 0 <= v
 | `athletics-100m-duel-wallclock-program-lowlevel-standard` | `100m-duel` | low |
 | `athletics-110mh-duel-wallclock-program-lowlevel-standard` | `110mh-duel` | low |
 
+### Revision athletics-7.1 (2026-10-19): the cameras' near plane 0.1 m
+
+- **The head camera's near plane is 0.1 m** (`track.camera_planes`: `vis.map.znear` = 0.1 m / the model's extent,
+  `zfar` 2 x extent). MuJoCo's planes are fractions of the extent (default `znear` 0.01): 1.47 m in the 100 m worlds
+  (extent 146.8 m), 1.57 m in the 110 m hurdles' (156.8 m), while the ground at the bottom row of the head camera
+  (1.22 m high, 0.35 rad + the torso's lean down, 58 degree field of view) lies 1.41 m ahead: the lowest rows showed
+  the sky instead of the track (the 110 m hurdles: about 20 rows, with a hurdle's feet in them), and anything nearer
+  than 1.5 m (a hurdle, a runner in the next lane) vanished. Measured on the players' own renderer
+  (`renderers/mujoco`, the players' scene) with the old and the new plane: 3.4 % of the 100 m picture and 8.2 % of
+  the 110 m hurdles' changed; after the change nothing in front of the camera is cut.
+- **The references hold** (the same harness before / after, seeds 1-20): high level 100 m in-process (`core/local.py`,
+  images rendered) 20/20 finished before and after, best of the meeting 27.13-27.34 s before, 27.10-27.55 s after;
+  low level 110 m hurdles with the service's timing (the B9 test's loop) 20/20 before (46.59-47.62 s) and 20/20
+  after (46.55-47.62 s), no plan refused; the low level's evaluation (`tools/skill_eval.py athletics ... --record`,
+  `lowlevel/reference_results.json`, the competition test's camera lane keeping): our reference API test 51/54 (as
+  athletics-6), competition test 4/4, best 34.652 s (was 34.634 s); the platform 54/54, 4/4, best 34.630 s (was
+  34.673 s); the boundary 0/54, 0/4. The goldens replay unchanged (the camera does not enter the physics).
+
 ### Revision athletics-7 (2026-10-15): hurdles 0.08 m high, the low level's 110 m hurdles reference
 
 - **Hurdle height 0.08 m** (owner's decision 2026-10-15; was 0.20 m, which no controller of ours cleared: D3). The
