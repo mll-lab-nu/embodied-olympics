@@ -308,22 +308,22 @@ episodes = "golden"                   # recorded on host-1 (a recording on anoth
 id = "soccer_hsl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
-agent_timeout_s = 14400                # the 4 h cap: 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews (the step-5 matches took 3.9 h)
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 [[tasks]]
 id = "soccer_hsl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
-agent_timeout_s = 14400                # the 4 h cap: 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews (the step-5 matches took 3.9 h)
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 [[tasks]]
 id = "soccer_hsl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"
-agent_timeout_s = 14400                # the 4 h cap: 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews (the step-5 matches took 3.9 h)
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 [[tasks]]
 id = "soccer_hsl-team-match-wallclock-program-standard"
 format = "team_match"
 action_level = "high"
-agent_timeout_s = 14400                # the 4 h cap: 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews (the step-5 matches took 3.9 h)
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 
 # no low-level task: the joint-level pilot (soccer-match / soccer-duel ...-lowlevel-standard, the RL opponents L4 / L5)
 # is sports/soccer's (soccer-2v2-11): it was trained and screened on the 2 v 2 pitch
