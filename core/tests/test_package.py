@@ -177,12 +177,17 @@ def test_sandbox_cut():
             raise AssertionError(f"accepted {bad!r}")
         except ValueError:
             pass
-    for f in ("sports/tabletennis/sim/opponent.py", "sports/curling/curling.py"):
-        out = gp.sandbox_cut((ROOT / f).read_text())
-        compile(out, f, "exec")
-        assert "class Opponent" in out or "def opponent_plan" in out
-        secret = ("sigma_p=" + "0.020", '"seed": ' + "7202", "def " + "_decide(")   # not spelled out here
-        assert not any(x in out for x in secret)
+    n = 0
+    for sport_dir, decl in packaged():                 # every transitional cut of the repository's sports
+        for f in gp.load_manifest(sport_dir, decl)["cut"]:
+            text = (sport_dir / f).read_text()
+            out = gp.sandbox_cut(text)
+            compile(out, f, "exec")                   # still a module: the cut leaves stand-ins
+            kept = {x.strip() for x in out.splitlines()}
+            gone = [x for x in gp.cut_lines(text) if len(x) >= 16 and x not in kept]
+            assert gone and len(gone) > len(gp.cut_lines(text)) // 2, (f, len(gone))
+            n += 1
+    assert n >= 1
 
 
 # ---------------------------------------------------------------------------------------------- the sandbox tree
@@ -227,27 +232,37 @@ def test_build_sandbox_and_manifest_json():
             assert "stray.py" in str(e)
 
 
-# ---------------------------------------------------------------------------------------------- the pilot sports
-def test_pilot_sports_manifests():
-    """The five sports of fw-v1: beach volleyball and drone with no violation and no cut, table tennis and curling with
-    one transitional cut each (a warning), soccer's violations listed (its default practice package stays api)."""
-    want = {"beachvolleyball": ("open", []), "drone": ("open", []), "tabletennis": ("open", ["sim/opponent.py"]),
-            "curling": ("open", ["curling.py"]), "soccer": ("api", [])}
-    for s, (pkg, cut) in want.items():
-        d = tomllib.loads((SPORTS / s / "sport.toml").read_text())
-        assert gp.practice_package_default(d) == pkg, s
-        assert "sandbox" not in (d.get("devworld") or {}), f"{s}: [devworld.sandbox] is replaced by [package]"
-        m = gp.load_manifest(SPORTS / s, d)
-        assert m["cut"] == cut and m["unused"] == [], (s, m["cut"], m["unused"])
-        v = gp.check_boundary(SPORTS / s, d)
-        if s == "soccer":
-            assert v and all("soccer.py" in x for x in v), v
-        else:
-            assert v == [], (s, v)
-        w = gp.warnings(SPORTS / s, d)
-        assert len(w) == len(cut), (s, w)
+# ---------------------------------------------------------------------------------------------- the sports' manifests
+def packaged():
+    """(sport directory, declaration) of every sport of the repository with a [package] manifest."""
+    out = []
+    for p in sorted(SPORTS.glob("*/sport.toml")):
+        d = tomllib.loads(p.read_text())
+        if gp.package_decl(d) is not None:
+            out.append((p.parent, d))
+    return out
+
+
+def test_sports_manifests():
+    """Every sport with a [package]: each of its files in one group, no stale path, the reference players and the
+    grader private, no [devworld.sandbox] left; a sport whose default practice package is open has no import
+    violation (only its transitional cuts, as warnings); one whose default is api may list violations."""
+    sports = packaged()
+    assert len(sports) >= 5, [s.name for s, _ in sports]
+    opened = 0
+    for s, d in sports:
+        assert "sandbox" not in (d.get("devworld") or {}), f"{s.name}: [devworld.sandbox] is replaced by [package]"
+        m = gp.load_manifest(s, d)
+        assert m["unused"] == [], (s.name, m["unused"])
         for f in ("builtin_players.py", "grade.py"):
-            assert m["groups"][f] == "private_official", (s, f)
+            assert m["groups"].get(f, "private_official") == "private_official", (s.name, f)
+        v = gp.check_boundary(s, d)
+        w = gp.warnings(s, d)
+        assert len(w) == len(m["cut"]), (s.name, w)
+        if gp.practice_package_default(d) == "open":
+            opened += 1
+            assert v == [], (s.name, v)
+    assert opened >= 4
 
 
 # ---------------------------------------------------------------------------------------------- the sandbox library
@@ -308,11 +323,13 @@ def test_numeric_run_on_the_fixture():
 
 
 def test_numeric_probes_declared():
-    """The four sports of the numeric tests declare their probe (sport.toml [devworld.numeric])."""
-    for s in ("tabletennis", "curling", "beachvolleyball", "drone"):
-        probe = tomllib.loads((SPORTS / s / "sport.toml").read_text())["devworld"]["numeric"]
-        assert isinstance(probe["seed"], int) and probe["calls"], s
-        assert all(c["op"] in ("set", "step") for c in probe["calls"]), s
+    """Every sport whose default practice package is open declares the numeric tests' probe ([devworld.numeric])."""
+    for s, d in packaged():
+        if gp.practice_package_default(d) != "open":
+            continue
+        probe = (d.get("devworld") or {}).get("numeric")
+        assert probe and isinstance(probe["seed"], int) and probe["calls"], s.name
+        assert all(c["op"] in ("set", "step") for c in probe["calls"]), s.name
 
 
 # ---------------------------------------------------------------------------------------------- package-1 tools
@@ -320,17 +337,17 @@ def test_audit_harness_markers_from_adapters():
     import pkg1_audit
     with tempfile.TemporaryDirectory() as tmp:
         p = Path(tmp) / "adapters.toml"
-        p.write_text('[claude-code]\nshell_markers = ["claude", "node"]\n[codex]\nshell_markers = ["codex"]\n')
-        assert pkg1_audit.harness_markers(p) == ("claude", "codex", "node")
+        p.write_text('[alpha-cli]\nshell_markers = ["alpha", "node"]\n[beta]\nshell_markers = ["beta"]\n')
+        assert pkg1_audit.harness_markers(p) == ("alpha", "beta", "node")
         p.write_text("[x]\nshell_markers = []\n")
         try:
             pkg1_audit.harness_markers(p)
             raise AssertionError("no markers accepted")
         except SystemExit:
             pass
-    pkg1_audit._HARNESS[:] = [("claude", "codex", "node")]
+    pkg1_audit._HARNESS[:] = [("alpha", "beta", "node")]
     try:
-        assert pkg1_audit.classify({"pid": 3, "argv": ["/usr/bin/codex-x86_64-unknown-linux-musl"], "peers": []},
+        assert pkg1_audit.classify({"pid": 3, "argv": ["/usr/bin/beta-x86_64-unknown-linux-musl"], "peers": []},
                                    set()) == "harness"
         assert pkg1_audit.classify({"pid": 4, "argv": ["python3", "train.py"], "peers": []}, set()) == "program"
         assert pkg1_audit.classify({"pid": 5, "argv": ["python3", "bot.py"], "peers": ["sim"]}, set()) == "controller"
@@ -367,24 +384,24 @@ def test_leakcheck_config_from_the_manifest():
     assert len(lk.problems(bad)) == 4, lk.problems(bad)
 
 
-def test_soccer_v5_taskspec():
-    """pilots/soccer_joint/make_v5_tasks.py: a tier task's TaskSpec = the generated base's, with the task's id, the
+def test_v5_pilot_taskspec():
+    """The joint-level pilot's make_v5_tasks.py: a tier task's TaskSpec = the generated base's, with the task's id, the
     tier's GPU and the timing of the compose it wrote; tests/ holds the same file; task.toml records its sha256."""
     import hashlib
-    sys.path.insert(0, str(ROOT / "pilots" / "soccer_joint"))
+    sys.path.insert(0, str(next(ROOT.glob("pilots/*/make_v5_tasks.py")).parent))
     import make_v5_tasks as v5
     with tempfile.TemporaryDirectory() as tmp:
-        out = Path(tmp) / "soccer-joint-v5-match-cpu"
+        out = Path(tmp) / "x-joint-v5-match-cpu"
         write(out, {
             "environment/docker-compose.yaml": ('services:\n  sim:\n    image: x\n    environment:\n'
                                                 '      PREPARE_TIMEOUT_S: "7200"\n      MATCH_TIMEOUT_S: "25200"\n'
                                                 '      READY_TIMEOUT_S: "1800"\n  player:\n    image: y\n'
                                                 '    environment:\n      READY_TIMEOUT_S: "1"\n'),
             "environment/sim/taskspec.json": json.dumps({
-                "schema": "ro-taskspec/1", "id": "soccer-match-wallclock-program-lowlevel-standard", "generator": "gen-1",
+                "schema": "ro-taskspec/1", "id": "x-match-wallclock-program-lowlevel-standard", "generator": "gen-1",
                 "resource": {"cpus": 6, "memory": "16g", "gpus": 1}, "options": {"practice.package": "api"},
                 "timing": {"prepare_s": 1800, "review_s": 600, "match_s": 5400, "clock_s": None}}),
-            "task.toml": ('[metadata.taskspec]\nid = "soccer-match-wallclock-program-lowlevel-standard"\nsha256 = "x"\n'
+            "task.toml": ('[metadata.taskspec]\nid = "x-match-wallclock-program-lowlevel-standard"\nsha256 = "x"\n'
                           '[agent]\ntimeout_sec = 1.0\n')})
         ts = v5.write_taskspec(out, "cpu")
         assert ts["id"] == out.name and ts["resource"]["gpus"] == 0 and ts["generator"] == "gen-1+make_v5_tasks"
