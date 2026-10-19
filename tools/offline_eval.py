@@ -116,17 +116,20 @@ while time.time() - t0 < TIMEOUT:
     if code != 200:
         time.sleep(1); continue
     phase = st.get("phase")
+    # the turn protocol (core/turn.py) has no "review"/"running" phases: phase "play" with awaiting_review / your_turn
+    review_due = phase == "review" or st.get("awaiting_review") is True
+    running = phase == "running" or (phase == "play" and st.get("your_turn") is True and not review_due)
     if st.get("done") or phase == "over":
         rc = prog.stop(); ru = resource.getrusage(resource.RUSAGE_CHILDREN)
         log("over", rc=rc, reason=st.get("reason"), program_cpu_s=round(ru.ru_utime + ru.ru_stime, 1)); sys.exit(0)
-    if phase == "review" and not (st.get("ready") or {}).get(os.environ["SEAT"]):
+    if review_due and not (st.get("ready") or {}).get(os.environ["SEAT"]):
         if RELAUNCH == "review":
             rc = prog.stop(); log("review", step=st.get("step"), prev_rc=rc)
             log("launch", pid=prog.start(), why="review"); time.sleep(1.0)
         code, r = call("ready", {"why": "offline replay of a frozen program version",
                                  "plan": "same program, relaunched by the offline driver"}, timeout=600)
         log("ready", code=code, err=(r or {}).get("error")); checked = False; continue
-    if phase == "running" and not checked:
+    if running and not checked:
         time.sleep(1.0); checked = True
         if not prog.alive():
             log("launch", pid=prog.start(), why="exited_before_unit", prev_rc=prog.p.returncode if prog.p else None)
