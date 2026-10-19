@@ -71,7 +71,11 @@ BRIGHT = 232                            # a ball's spot: its pixels' darkest cha
 BLOB_PX = (2, 160)                      # a ball's spot in the fixed cameras, in pixels
 NEAR_PX = 40                            # px: a white spot this near the ball's last spot is the ball (rolling slowly)
 PAIR_M = 0.15                           # m: two rays that pass this close see the same ball
+PAIR_FLIGHT = 0.05                      # m: the same for a pitch in flight (its rays pass within about 2 cm; within
+                                        # 0.15 m other white spots paired into points metres off)
+PITCH_V = ((-12.0, -5.0), (-2.0, 2.0), (-3.0, 4.0))   # m/s: a pitch's velocity between its first two points
 GATE = 0.6                              # m: a point this near the flight's prediction continues it
+OUTLIER = 0.1                           # m: a point this far from a flight's fit under gravity is left out of it
 FIXED = ("broadcast", "centrefield")
 
 
@@ -160,8 +164,13 @@ def closest(o1, d1, o2, d2):
 
 
 class Eye:
-    """The ball in 3-D from the fixed cameras: two rays that meet, else (on the ground) the broadcast ray's point on
-    it. see() picks the point nearest a guess (within GATE of it), else the first that `ok` accepts."""
+    """The ball in 3-D from the fixed cameras: two rays that meet, else (on the ground; not for a ball in flight,
+    ground=False) the broadcast ray's point on it. see() picks the point nearest a guess (within GATE of it), else the
+    first that `ok` accepts. Its points are about 1.5 cm off (EXACT: False, see Flight); a pitch's first point is
+    taken nearer the plate than FIRST_X, clear of the pitcher's hand and past D9's scatter (at the release the ball's
+    spot and the hand's paired into points 0.3-0.5 m off)."""
+    EXACT = False
+    FIRST_X = 3.9
 
     def __init__(self, spec):
         self.cams = {c["name"]: Cam(c) for c in spec.get("cameras", []) if c.get("name") in FIXED}
@@ -172,7 +181,7 @@ class Eye:
     def forget(self):
         self.last, self.slow = None, False
 
-    def points(self, view) -> list:
+    def points(self, view, ground: bool = True, pair: float = PAIR_M) -> list:
         imgs = tiles(view)
         cands = {}
         for name, cam in self.cams.items():
@@ -187,12 +196,14 @@ class Eye:
         out = []
         if len(cands) == 2:
             a, b = (self.cams[n] for n in FIXED)
+            pairs = []
             for ua in cands["broadcast"]:
                 for ub in cands["centrefield"]:
                     p, gap = closest(a.pos, a.ray(*ua), b.pos, b.ray(*ub))
-                    if p is not None and gap < PAIR_M and -0.1 < p[2] < 6.0:
-                        out.append(p)
-        if not out and "broadcast" in self.cams:          # one camera: the ball on the ground
+                    if p is not None and gap < pair and -0.1 < p[2] < 6.0:
+                        pairs.append((gap, p))
+            out = [p for _, p in sorted(pairs, key=lambda x: x[0])]          # the closest pair first
+        if ground and not out and "broadcast" in self.cams:   # one camera: the ball on the ground
             cam = self.cams["broadcast"]
             for uv in cands.get("broadcast", []):
                 d = cam.ray(*uv)
@@ -200,8 +211,8 @@ class Eye:
                     out.append(cam.pos + d * (R_BALL - cam.pos[2]) / d[2])
         return out
 
-    def see(self, view, guess=None, ok=None, gate=GATE):
-        pts = self.points(view)
+    def see(self, view, guess=None, ok=None, gate=GATE, ground=True, pair=PAIR_M):
+        pts = self.points(view, ground, pair)
         if guess is not None:
             pts = [p for p in pts if np.linalg.norm(p - guess) < gate]
             best = min(pts, key=lambda p: np.linalg.norm(p - guess), default=None)
@@ -213,12 +224,13 @@ class Eye:
 
 
 class Flight:
-    """Points (t, p) of one flight, fitted with a constant acceleration from three points on (gravity, and the drag
-    and the spin's lift as they act over a pitch's half second), under gravity alone from two:
-    p(t) = p0 + v (t - t0) + a/2 (t - t0)^2."""
+    """Points (t, p) of one flight, p(t) = p0 + v (t - t0) + a/2 (t - t0)^2: exact points (accel) fitted with a constant
+    acceleration from three points on (gravity, and the drag and the spin's lift as they act over a pitch's half
+    second), else under gravity alone: from the cameras' points (about 1.5 cm off, 0.05 s apart) a fitted acceleration
+    is 10 m/s^2 and more off over a pitch's first 0.1 s, while drag and lift move a pitch's crossing by centimetres."""
 
-    def __init__(self):
-        self.pts = []
+    def __init__(self, accel: bool = False):
+        self.pts, self.accel = [], accel
 
     def add(self, t, p):
         if p is not None and (not self.pts or t > self.pts[-1][0]):
@@ -230,13 +242,16 @@ class Flight:
         t0 = self.pts[0][0]
         T = np.array([t - t0 for t, _ in self.pts])
         P = np.array([p for _, p in self.pts])
-        if len(self.pts) >= 3:
+        if self.accel and len(self.pts) >= 3:
             A = np.stack([np.ones_like(T), T, 0.5 * T * T], 1)
             (p0, v, a), *_ = np.linalg.lstsq(A, P, rcond=None)
         else:
             P[:, 2] += 0.5 * G * T * T
             A = np.stack([np.ones_like(T), T], 1)
             (p0, v), *_ = np.linalg.lstsq(A, P, rcond=None)
+            r = np.linalg.norm(A @ np.stack([p0, v]) - P, axis=1)
+            if len(T) >= 3 and r.max() > OUTLIER:                  # one point off the flight: fitted without it
+                (p0, v), *_ = np.linalg.lstsq(A[r < r.max()], P[r < r.max()], rcond=None)
             a = np.array([0.0, 0.0, -G])
         return t0, p0, v, a
 
@@ -314,7 +329,8 @@ class Reference:
 
     def fresh(self):
         """A new pitch: nothing seen, sent or under way."""
-        self.t_rel, self.pitch_fl, self.ball_fl = None, Flight(), Flight()       # the pitch's; the ball's in play
+        exact = self.eye.EXACT
+        self.t_rel, self.pitch_fl, self.ball_fl = None, Flight(exact), Flight(exact)  # the pitch's; the ball's in play
         self.sent, self.swung, self.pitched, self.roles, self.throw = {}, False, None, {}, None
         self.down = set()               # the fielders it crouched to scoop
         self.eye.forget()
@@ -354,14 +370,19 @@ class Reference:
         predicts; after a contact the points near the last one (by its speed), the ground near it once it rolls
         slowly."""
         fl, eye = (self.pitch_fl if stage == "pitch" else self.ball_fl), self.eye
-        if stage == "pitch":
-            if len(fl.pts) >= 2:
-                p = eye.see(view, guess=fl.at(t))
-            elif fl.pts:
-                q = fl.pts[0][1]
-                p = eye.see(view, ok=lambda p: q[0] - 1.5 < p[0] < q[0] - 0.1 and np.linalg.norm(p - q) < 1.5)
+        if stage == "pitch":            # in flight: closely paired points of the two cameras only (a ground point
+            pitch = {"ground": False, "pair": PAIR_FLIGHT}   # from one camera, the centre-field view hidden behind
+            if len(fl.pts) >= 2:                             # the pitcher, was metres off)
+                p = eye.see(view, guess=fl.at(t), **pitch)
+            elif fl.pts:                # the second point: a pitch's velocity from the first, else the first was not it
+                t0, q = fl.pts[0]
+                p = eye.see(view, ok=lambda p: all(lo < x < hi for x, (lo, hi) in zip((p - q) / (t - t0), PITCH_V)),
+                            **pitch)
+                if p is None and t - t0 > 2.5 * self.view_s:
+                    fl.pts.clear()
             else:
-                p = eye.see(view, ok=lambda p: 2.5 < p[0] < 4.8 and abs(p[1]) < 1.2 and 0.3 < p[2] < 2.2)
+                p = eye.see(view, ok=lambda p: 2.5 < p[0] < eye.FIRST_X and abs(p[1]) < 1.2 and 0.3 < p[2] < 2.2,
+                            **pitch)
         else:
             v = self.ball_velocity()
             eye.slow = eye.last is not None and np.linalg.norm(v) < 2.0
@@ -513,7 +534,7 @@ class Reference:
         cmd = {"type": "throw", "entity": holder, "speed": THROW_SPEED, "elevation": float(got[0]),
                "azimuth": float(got[1])}
         self.throw = {"by": holder, "from": frm, "el": got[0], "az": got[1], "t": t + THROW_S, "cmd": cmd}
-        self.ball_fl = Flight()
+        self.ball_fl = Flight(self.eye.EXACT)
         return {holder: cmd}
 
     def catch_cmd(self, cover, me, t):

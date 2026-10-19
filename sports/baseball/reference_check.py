@@ -14,12 +14,13 @@ from core.sport import MatchConfig
 
 class TruthEye(BP.Eye):
     """The reference's eye with the ball's true position as its only point (the same gates and guesses)."""
+    EXACT, FIRST_X = True, 4.8
 
     def __init__(self, ball):
         super().__init__({})
         self.ball = ball
 
-    def points(self, view) -> list:
+    def points(self, view, ground: bool = True, pair: float = BP.PAIR_M) -> list:
         return [np.asarray(self.ball(), float)]
 
 

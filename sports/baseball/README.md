@@ -31,3 +31,8 @@ replay.
 | `screen/` | step 4 | the model-free screening: the variants (`hooks.py`), their matches, results for `tools/screen/gates.py`, skill necessity |
 | `grade.py` | reward fields | `evaluate(final)` |
 | `tests/` | tests | the exploits, B9, the scatter, the glove (D7), stations and contact (D11, D12), `innings.py` |
+
+Known limitations ([docs/screening/baseball.md](../../docs/screening/baseball.md) §1, §6): fielding does not pass
+the skill-necessity gate (fielders at their stations catch line drives passively), and capabilities a2, a4 and b2 are
+not kept (0/3, 1/3, 0/3 levels). Stage 5's camera evidence is not met: the camera reference wins L1 2/5 on the
+declared seeds (8/25 on seeds 1-25), and no model has won L1 (Luna 0/8).
