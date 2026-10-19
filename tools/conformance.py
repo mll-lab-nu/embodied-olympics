@@ -1,12 +1,20 @@
 #!/usr/bin/env python3
-"""No-model checks of a generated task's real compose stack (pilot plan 2026-10-18 §三, D1 spec §0): the task's
-environment/docker-compose.yaml (sim, every seat, practice_<seat>, skill_<seat>; the seat images built locally; no
-Harbor, no model: every seat in PLAYER_MODE oracle, the task's solution/ as each seat's program), one unique compose
-project per run, always `docker compose down -v` by project name at the end.
+"""The framework conformance tests on a generated task's real compose stack (fw-v1; review-notes/handoff/
+fw_code_design_zh.md "测试计划", framework_arch_zh.md "框架一致性测试"; from tools/pilot_check.py, pilot plan 2026-10-18
+§三): the task's environment/docker-compose.yaml (sim, every seat, practice_<seat>; the seat images built locally; no
+Harbor, no model: every seat in PLAYER_MODE oracle, the task's solution/ as each seat's program, or the check's own
+synthetic program), one unique compose project per stack, always `docker compose down -v` by project name at the end.
 
-    python3 tools/pilot_check.py --pilot P1 [--task DIR] [--checks obs,ready,deploy,pool,drill,golden] [--out OUT]
-        [--env K=V ...] [--seed N] [--remote host-3.example.org] [--keep]
-    python3 tools/pilot_check.py --task DIR --sport SPORT ...        (any generated task, options by flag)
+    python3 tools/conformance.py --case P1 [--checks ready,barrier,...] [--out OUT] [--env K=V ...] [--seed N]
+        [--remote host-3.example.org] [--keep]
+    python3 tools/conformance.py --task DIR --sport SPORT ...        (any generated task, options by flag)
+    python3 tools/conformance.py --list                              (the cases of tools/conformance.toml)
+
+The cases (tasks, settings, the checks of this round per case) are tools/conformance.toml. --pilot is the old name of
+--case. Three stacks at most per run, each only for its checks: the barrier check's (the start barrier on: RO_T0 =
+barrier, the task's default), the synthetic programs' (rate, idempotency; no reference program) and the reference
+programs' (ready, deploy, pool, obs, manifest); the last two run with RO_T0=service_start (no Harbor opens the seats'
+sessions; core/taskspec.py records it as an override).
 
 Checks (each one a row {check, pass, numbers, note}; pass null = not available yet, e.g. a feature of an unmerged line):
   limits  always with a stack: every started service has a cpu (cpus / cpuset), memory and pids limit in the compose
@@ -29,6 +37,23 @@ Checks (each one a row {check, pass, numbers, note}; pass null = not available y
           must hit A's cap (OOM in A only, nothing else killed)
   drill   tools/offline_eval.py --drill NAME on the final snapshot of seat A's /app/output (or the task's solution/)
   golden  tools/golden.py replay SPORT (every case bit-identical, else the differing ones)
+  barrier (fw-v1, its own stack, the start barrier on) the seats open their sessions (`python3 -m ro_client --session`
+          semantics: POST /<seat>/session, repeated until t0) `barrier_gap` s apart; the first seat's `start` before
+          the last session is refused (409); every session returns at the same t0 = the last arrival (+- 1 s);
+          final.json t0 {epoch, source barrier, arrivals} matches what the seats saw; the preparation counts from
+          t0 (status deadlines.prepare_left_s); episode.jsonl has the t0 row
+  rate    (fw-v1, the synthetic stack) a program in seat A reads /spec (limits, timing) and, while the world runs,
+          sends one act per robot per control step (case `rate.act` to each of `rate.entities`; mode separate: one
+          request per robot, batch: one batch per step) and observes 2 / s, for `rate.seconds` per mode: no 429, and
+          >= 99 % of the acts take effect within the reaction delay (took_effect.step - took_effect.seen_step <=
+          max(D, 1) + 1; final.json reaction is reported too)
+  idempotency (fw-v1, the synthetic stack) the same request_id twice in a row and twice at once: the second reply
+          says duplicate, episode.jsonl has one act_received and the act_duplicate rows for each id
+  manifest (fw-v1, the reference stack's match) taskspec.json has every TaskSpec field and final.json taskspec.sha256
+          is its hash; final.json has the ro-final/1 fields (t0, limits, seat_status, side_outcome); the task's
+          verifier (tests/grade.py on the host) writes reward.json and verdict.json with their fields; the MatchRun
+          record (scripts/olympiad/matchrun.py --no-harbor) has its fields
+The obs check also runs tools/pkg1_leakcheck.py in the seat container of a package-1 task (a practice sandbox).
 A run writes OUT/results.json, OUT/results.md (a short table) and the run's files (OUT/data: final.json, episode.jsonl;
 OUT/seat_<s>: the seat's /app/output, the call log, the probe; OUT/obs: the raw replies). Standard library only,
 python >= 3.11, docker + docker compose v2 on the host that runs it (--remote: rsync this repo and the task to HOST,
@@ -55,36 +80,24 @@ sys.path.insert(0, str(REPO / "tools"))
 import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
 
-ALL_CHECKS = ("obs", "ready", "deploy", "pool", "drill", "golden")
-STACK_CHECKS = {"obs", "ready", "deploy", "pool"}
-PLAY_CHECKS = {"ready", "deploy", "pool"}
+ALL_CHECKS = ("obs", "ready", "deploy", "pool", "drill", "golden", "barrier", "rate", "idempotency", "manifest")
+STACK_CHECKS = {"obs", "ready", "deploy", "pool", "manifest"}          # the reference programs' stack
+PLAY_CHECKS = {"ready", "deploy", "pool", "manifest"}
+SYNTH_CHECKS = {"rate", "idempotency"}                                  # the synthetic programs' stack
+BARRIER_CHECKS = {"barrier"}                                            # the start barrier's stack
 
-# Per pilot (pilot_plan_1018.md §三 + P0): the task (a task id generated into build/pilot_check/, or a directory),
-# the drill, the practice /new opponent, the /set body (the sport's; None = /set tried with {} and only reported),
-# the v2 swap method (inplace = the program's own files; onboard:REL = also a file of the on-board controller under
-# /app/output, e.g. the drone's fly.py) and extra compose variables.
-PILOTS = {
-    "P0": {"task": "tabletennis-match-wallclock-program-standard", "sport": "tabletennis", "drill": "machine",
-           "set": {"balls": 10, "preset": "medium"}},
-    "P1": {"task": "tabletennis-duel-wallclock-program-lowlevel-standard", "sport": "tabletennis", "drill": "machine",
-           "drill_task": "tabletennis-match-wallclock-program-lowlevel-standard",   # the drill is a format-match world
-           "set": {"balls": 10, "preset": "medium"}},
-    "P2": {"task": "build/pilot_tasks", "sport": "soccer", "drill": None,           # the soccer pilot's own task dir
-           "prog": "joint_oracle.py --no-practice", "prog_v2": "joint_oracle.py --no-practice --resume",
-           "set": {"ball": {"xy": [1.0, 0.5]}}},   # the match also shows `truth` (Q2): no leak search on it
-    "P3": {"task": "beachvolleyball-single-program-lowlevel-standard", "sport": "beachvolleyball", "drill": "receive",
-           "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}, "opponent": "none,L1",
-           "drill_timeout": 7200},
-    "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial",
-           # no on-board fly.py since 2026-10-19 (the new framework has no on-board controller: /act only)
-           "set": {"gate": 3, "lap": 1, "back_m": 2.0}, "review_timeout": 2400},  # a round: up to 180 s x10
-    "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
-           "set": {"stones": [{"team": "opponent", "x": 0.1234, "y": 38.3011},
-                              {"team": "opponent", "x": -0.6123, "y": 36.0417}], "hammer": "you"},
-           "acts": [{"type": "throw", "speed": 2.4, "angle": 2.0, "spin": "ccw"}]},
-}
+CASES_FILE = REPO / "tools" / "conformance.toml"
+
+
+def cases() -> dict:
+    """tools/conformance.toml [case.<name>]: the task (an id generated into build/conformance/, or a directory), the
+    sport, the checks of this round and the per-case settings (drill, /set body, practice opponents, the swap, the
+    rate and idempotency acts)."""
+    return tomllib.loads(CASES_FILE.read_text()).get("case", {})
+
+
 PRACTICE_PORT = 8100
-REMOTE_ROOT = "/data/user/pilot-check-remote"
+REMOTE_ROOT = "/data/user/conformance-remote"
 
 # ------------------------------------------------------------------ the helper that runs inside a seat container
 SEAT_PY = r'''
@@ -245,10 +258,172 @@ def cmd_bench(secs):
         n += 1
     print(json.dumps({"t": time.time(), "n_per_s": n / float(secs)}))
 
+def cmd_session(timeout):
+    """POST /session until the match opens (t0), as `python3 -m ro_client --session` does."""
+    t, calls, last = time.time(), 0, (None, {})
+    while time.time() - t < float(timeout):
+        code, out, t0, t1 = call(SIM + "/session", {}, 60)
+        calls += 1
+        last = (code, out)
+        if code == 200 and out.get("t0") is not None:
+            print(json.dumps({"seat": SEAT, "http": code, "t_first": t, "t_reply": t1, "t0": out.get("t0"),
+                              "source": out.get("source"), "phase": out.get("phase"), "calls": calls}))
+            return
+        if code != 200:
+            time.sleep(1)
+    print(json.dumps({"seat": SEAT, "http": last[0], "t_first": t, "t0": None, "calls": calls,
+                      "error": last[1].get("error"), "reply": {k: last[1].get(k) for k in ("phase", "waiting_for")}}))
+
+def cmd_status():
+    code, out, t0, t1 = call(SIM + "/status", None, 30)
+    now = now_of(out) or {}
+    print(json.dumps({"http": code, "t": t1, "phase": now.get("phase"), "world": now.get("world"),
+                      "deadlines": now.get("deadlines") or out.get("deadlines")}))
+
+import threading
+
+class Watch:
+    """The synthetic program's shared state: the world's phase from a 2 / s status poll, the review answers."""
+    def __init__(self):
+        self.running, self.done, self.lock, self.calls = False, False, threading.Lock(), {"status": 0, "ready": 0}
+        self.http = {}
+
+    def count(self, code):
+        with self.lock:
+            self.http[str(code)] = self.http.get(str(code), 0) + 1
+
+    def poll(self, stop):
+        while not stop.is_set() and not self.done:
+            code, out, t0, t1 = call(SIM + "/status", None, 30)
+            self.count(code)
+            self.calls["status"] += 1
+            now = now_of(out) or {}
+            self.running = now.get("world") == "running" or now.get("phase") == "running"
+            self.done = bool(now.get("done")) or now.get("phase") == "over"
+            due = now.get("ready")
+            if now.get("phase") == "review" and isinstance(due, dict) and due.get(SEAT) is False:
+                c, o, _, _ = call(SIM + "/ready", {"why": "conformance check", "plan": "unchanged"})
+                self.count(c)
+                self.calls["ready"] += 1
+            time.sleep(max(0.0, 0.5 - (time.time() - t0)))
+
+def wait_running(run, timeout=600):
+    t = time.time()
+    while time.time() - t < timeout and not run.running and not run.done:
+        time.sleep(0.2)
+    return run.running
+
+def act_row(code, out, t0, t1, n):
+    te = out.get("took_effect") or {}
+    rows = []
+    for r in (out.get("results") or [out]):
+        e = r.get("took_effect") or te
+        rows.append({"http": code, "dt": round(t1 - t0, 4), "step": e.get("step"), "seen": e.get("seen_step"),
+                     "D": e.get("reaction_delay_steps"), "error": (r.get("error") or out.get("error") or "")[:80] or None,
+                     "n": n})
+    return rows
+
+def cmd_rate(conf):
+    """The rate check's program: one act per robot per control step while the world runs (separate requests or one
+    batch per step), status 2 / s (answering reviews), for `seconds` per mode."""
+    conf = json.loads(conf)
+    code, spec, *_ = call(SIM + "/spec", None, 30)
+    tm = spec.get("timing") or {}
+    period = float(tm.get("period_s") or float(tm.get("control_dt", 0.01)) * float(tm.get("slowdown", 10)))
+    D = int(tm.get("reaction_delay_steps") or 0)
+    ents = list(conf.get("entities") or [])
+    act = conf["act"]
+    run, stop = Watch(), threading.Event()
+    threading.Thread(target=run.poll, args=(stop,), daemon=True).start()
+    c, o, _, _ = call(SIM + "/start", {})
+    run.count(c)
+    wait_running(run)
+    out = {"limits": spec.get("limits"), "period_s": period, "D": D, "entities": ents, "start_http": c, "modes": {}}
+    for mode in conf.get("modes") or ["separate"]:
+        rows, lock = [], threading.Lock()
+        end = time.time() + float(conf.get("seconds", 60))
+        def sender(targets, n):
+            k = 0
+            while time.time() < end and not run.done:
+                t_next = time.time() + period
+                if run.running:
+                    if mode == "batch" and len(targets) > 1:
+                        body = {"acts": [dict(act, entity=e) for e in targets], "request_id": f"rate-{SEAT}-{k}"}
+                    else:
+                        body = dict(act, **({"entity": targets[0]} if targets and targets[0] else {}))
+                        body["request_id"] = f"rate-{SEAT}-{targets[0] or 'x'}-{k}"
+                    code, o, t0, t1 = call(SIM + "/act", body, 120)
+                    run.count(code)
+                    with lock:
+                        rows.extend(act_row(code, o, t0, t1, len(targets)))
+                    k += 1
+                time.sleep(max(0.0, t_next - time.time()))
+        groups = [ents] if mode == "batch" and len(ents) > 1 else [[e] for e in ents] or [[None]]
+        th = [threading.Thread(target=sender, args=(g, len(g))) for g in groups]
+        t_start = time.time()
+        for x in th:
+            x.start()
+        for x in th:
+            x.join()
+        wall = time.time() - t_start
+        ok = [r for r in rows if r["http"] == 200 and r["step"] is not None and r["seen"] is not None]
+        lag = sorted(r["step"] - r["seen"] for r in ok)
+        within = [x for x in lag if x <= max(D, 1) + 1]
+        out["modes"][mode] = {"acts": len(rows), "requests_per_s": round(len(rows) / wall, 2) if wall else None,
+                              "http": dict(sorted({str(r["http"]): sum(1 for x in rows if x["http"] == r["http"])
+                                                   for r in rows}.items())),
+                              "n429": sum(1 for r in rows if r["http"] == 429), "measured": len(ok),
+                              "within_share": round(len(within) / len(ok), 4) if ok else None,
+                              "lag_p50": lag[len(lag) // 2] if lag else None,
+                              "lag_p90": lag[int(len(lag) * 0.9)] if lag else None, "lag_max": lag[-1] if lag else None,
+                              "errors": sorted({r["error"] for r in rows if r["error"]})[:5], "wall_s": round(wall, 1)}
+    stop.set()
+    out["status_calls"], out["ready_calls"], out["http_all"] = run.calls["status"], run.calls["ready"], run.http
+    print(json.dumps(out))
+
+def cmd_idle(secs):
+    """A seat that only starts and answers its reviews (the other seats of the synthetic stack)."""
+    run, stop = Watch(), threading.Event()
+    threading.Thread(target=run.poll, args=(stop,), daemon=True).start()
+    call(SIM + "/start", {})
+    t = time.time()
+    while time.time() - t < float(secs) and not run.done:
+        time.sleep(1)
+    stop.set()
+    print(json.dumps({"seat": SEAT, "done": run.done, "calls": run.calls}))
+
+def cmd_idem(conf):
+    """The idempotency check's program: one act sent twice with the same request_id (in a row), then twice at once
+    with another id."""
+    conf = json.loads(conf)
+    act = conf["act"]
+    run, stop = Watch(), threading.Event()
+    threading.Thread(target=run.poll, args=(stop,), daemon=True).start()
+    call(SIM + "/start", {})
+    wait_running(run)
+    rid = f"idem-{SEAT}-seq"
+    a = call(SIM + "/act", dict(act, request_id=rid), 120)
+    b = call(SIM + "/act", dict(act, request_id=rid), 120)
+    rid2 = f"idem-{SEAT}-par"
+    got = {}
+    def one(i):
+        got[i] = call(SIM + "/act", dict(act, request_id=rid2), 120)
+    th = [threading.Thread(target=one, args=(i,)) for i in (0, 1)]
+    for x in th:
+        x.start()
+    for x in th:
+        x.join()
+    stop.set()
+    pick = lambda r: {"http": r[0], "request_id": r[1].get("request_id"), "duplicate": r[1].get("duplicate"),
+                      "took_effect": (r[1].get("took_effect") or {}).get("step"), "error": r[1].get("error")}
+    print(json.dumps({"seq": {"id": rid, "first": pick(a), "second": pick(b)},
+                      "par": {"id": rid2, "replies": [pick(got[i]) for i in (0, 1)]}}))
+
 if __name__ == "__main__":
     c, a = sys.argv[1], sys.argv[2:]
     {"spec": cmd_spec, "match": cmd_match, "practice": cmd_practice, "start": cmd_start, "probe": cmd_probe,
-     "bench": cmd_bench}[c](*a)
+     "bench": cmd_bench, "session": cmd_session, "status": cmd_status, "rate": cmd_rate, "idem": cmd_idem,
+     "idle": cmd_idle}[c](*a)
 ''' % PRACTICE_PORT
 
 # the reference program's wrapper (in the program directory, so a v2 edit changes the program's hash): ro_client's
@@ -340,6 +515,13 @@ def cpuset_count(s: str) -> int:
         elif part.strip():
             n += 1
     return n
+
+
+def load_json(p: Path):
+    try:
+        return json.loads(Path(p).read_text())
+    except (OSError, ValueError):
+        return None
 
 
 def jsonl(p: Path) -> list[dict]:
@@ -592,6 +774,7 @@ class Interrupted(Exception):
 class Run:
     def __init__(self, a, task: Task, out: Path):
         self.a, self.task, self.out = a, task, out
+        self.case = getattr(a, "case_conf", None) or {}
         self.checks = a.checks
         self.rows: list[dict] = []
         self.seats = [s for s, _ in task.seats]
@@ -741,7 +924,43 @@ class Run:
             if r["note"]:
                 notes.append(f"{opp}: {r['note']}")
         ok = None if all(x is None for x in oks) else all(x is not False for x in oks) and None not in oks
-        self.rows.append(row("obs", ok, per if len(per) > 1 else next(iter(per.values()), {}), "; ".join(notes)))
+        nums = per if len(per) > 1 else next(iter(per.values()), {})
+        leak = self.leakcheck()
+        if leak is not None:                       # package 1: tools/pkg1_leakcheck.py in the seat
+            nums = {**nums, "leakcheck": leak}
+            ok = (ok is not False) and leak["pass"]
+            if not leak["pass"]:
+                notes.append("pkg1_leakcheck: " + "; ".join(leak["problems"])[:300])
+        self.rows.append(row("obs", ok, nums, "; ".join(notes)))
+
+    def leakcheck(self) -> dict | None:
+        """tools/pkg1_leakcheck.py against the first seat's container when it holds a practice sandbox (package 1),
+        else None: no seed or salt in its environment, no simulator mount, other seats' and internal paths refused,
+        /spec and /status without the seed, the sandbox without private files, the practice service's text without
+        internal names (its own verdict when it gives one)."""
+        svc = self.svc[self.seats[0]]
+        if self.stack.exec(svc, "test -d /opt/practice", timeout=30).returncode != 0:
+            return None
+        cid = self.stack.cid(svc)
+        r = sh([sys.executable, str(REPO / "tools" / "pkg1_leakcheck.py"), cid], timeout=300)
+        try:
+            out = json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"pass": False, "problems": [f"no JSON from pkg1_leakcheck: {(r.stderr or r.stdout)[-300:]}"]}
+        if "pass" in out:
+            return {"pass": bool(out["pass"]), "problems": list(out.get("problems") or []), "result": out}
+        bad = []
+        bad += [f"seed / salt in the environment: {out['env_seed_names']}"] if out.get("env_seed_names") else []
+        bad += [f"visible: {p}" for p, v in (out.get("mounts_visible") or {}).items() if v]
+        if out.get("other_seat_status") == 200:
+            bad.append("another seat's /status answered 200")
+        bad += [f"internal path {p}: {c}" for p, c in (out.get("sim_internal_paths") or {}).items() if c == 200]
+        bad += ["seed in /spec"] if out.get("spec_has_seed") else []
+        bad += ["seed in /status"] if out.get("status_has_seed") else []
+        bad += [f"sandbox: {k} {v[:3]}" for k, v in (out.get("sandbox_leaks") or {}).items() if v]
+        bad += [f"practice text names {out['practice_root_internal_names']}"] if out.get("practice_root_internal_names") \
+            else []
+        return {"pass": not bad, "problems": bad, "result": out}
 
     def wait_first_review(self):
         """Until every due seat sent a ready at a review (the reference program's own calls) and the world ran again."""
@@ -793,6 +1012,13 @@ class Run:
             self.final = json.loads((data / "final.json").read_text())
         except (OSError, ValueError):
             self.final = None
+        if "manifest" in self.checks and self.final is not None:   # the task's verifier (tests/) in the sim container
+            st.exec("sim", "rm -rf /tmp/ctests /tmp/cverifier && mkdir -p /tmp/ctests /tmp/cverifier", timeout=60)
+            st.cp_in(self.task.path / "tests", "sim", "/tmp/ctests", contents=True)
+            g = st.exec("sim", "cd /tmp/ctests && RCB_DATA=/data RCB_LOG=/tmp/cverifier python3 /tmp/ctests/grade.py "
+                        "> /tmp/cverifier/grade.log 2>&1; echo rc=$?", timeout=600)
+            self.grade_rc = (re.findall(r"rc=(\d+)", g.stdout) or [None])[-1]
+            st.cp_out("sim", "/tmp/cverifier/.", self.out / "verifier")
 
     # -- obs
     def obs_check(self, d: Path) -> dict:
@@ -1183,6 +1409,205 @@ class Run:
         return row("deploy", ok, n, f"new hash {str(new.get('program_sha'))[:12]} effect_k {eff} vs swap step "
                                     f"{k_ref} ({'probe' if self.k_swap is not None else 'old version last_k'})")
 
+    # -- the start barrier (its own stack: RO_T0 = barrier)
+    def run_barrier(self):
+        """Seat A opens its session; 5 s later its `start` must be refused (409); `barrier_gap` s after A the last
+        seat opens its session; both return at t0 = the last arrival. Then each seat's status, the session end, the
+        records. No request of any seat before its session: the sim's readiness is read inside the sim."""
+        st = self.stack
+        st.prepare()
+        self.rows.append(st.limits_row())
+        st.up()
+        helper = self.out / "pilot_seat.py"
+        helper.write_text(SEAT_PY)
+        for seat in self.seats:
+            st.cp_in(helper, self.svc[seat], "/tmp/pilot_seat.py")
+        t = time.time()
+        while time.time() - t < 300 and st.exec("sim", "test -f /data/server.pid", timeout=30).returncode != 0:
+            time.sleep(1)
+        time.sleep(3)                                  # the HTTP server listens just after the pid file
+        gap = float(self.a.barrier_gap)
+        b = {"t_session": {}, "early_start": None}
+        for i, seat in enumerate(self.seats):
+            if i:
+                time.sleep(max(0.0, gap - 5.0) if i == 1 else gap)
+            b["t_session"][seat] = time.time()
+            st.exec(self.svc[seat], "python3 /tmp/pilot_seat.py session 900 > /tmp/pilot_session.json 2>&1", detach=True)
+            if i == 0 and len(self.seats) > 1:         # before the last seat's session: start is refused
+                time.sleep(5.0)
+                b["early_start"] = self.seat_py(seat, "start", timeout=120)
+        got, t = {}, time.time()
+        while time.time() - t < 960 and len(got) < len(self.seats):
+            for seat in self.seats:
+                txt = st.read(self.svc[seat], "/tmp/pilot_session.json")
+                if seat not in got and txt and txt.strip().startswith("{"):
+                    got[seat] = json.loads(txt.strip().splitlines()[-1])
+            time.sleep(0.5)
+        b["sessions"] = got
+        b["status"] = {seat: self.seat_py(seat, "status", timeout=120) for seat in self.seats}
+        self.barrier_data = b
+        self.end_match()
+
+    def barrier_check(self) -> dict:
+        b = getattr(self, "barrier_data", None)
+        if not b:
+            return row("barrier", False, {}, "the barrier stack did not run")
+        fin = self.final or {}
+        ses = b.get("sessions") or {}
+        t0s = {s: v.get("t0") for s, v in ses.items()}
+        last = max(b["t_session"].values())
+        ft0 = fin.get("t0") or {}
+        prep = (json.loads((self.task.env_dir / "sim" / "taskspec.json").read_text()).get("timing") or {}).get("prepare_s") \
+            if (self.task.env_dir / "sim" / "taskspec.json").is_file() else None
+        n = {"t_session": b["t_session"], "sessions": ses, "early_start": b.get("early_start"), "final_t0": ft0}
+        same = len(set(t0s.values())) == 1 and None not in t0s.values() and len(t0s) == len(self.seats)
+        t0 = next(iter(t0s.values()), None) if same else None
+        n["t0_minus_last_session_s"] = None if t0 is None else round(t0 - last, 3)
+        released = {s: round(v["t_reply"] - t0, 3) for s, v in ses.items() if t0 is not None and v.get("t_reply")}
+        n["released_after_t0_s"] = released
+        arr = ft0.get("arrivals") or {}
+        n["arrival_vs_session_s"] = {s: round(arr[s] - b["t_session"][s], 3) for s in arr if s in b["t_session"]}
+        left = {}
+        for s, v in (b.get("status") or {}).items():
+            dl = (v or {}).get("deadlines") or {}
+            if prep is not None and t0 is not None and dl.get("prepare_left_s") is not None:
+                left[s] = round(dl["prepare_left_s"] - (prep - (v["t"] - t0)), 2)
+        n["prepare_left_error_s"] = left
+        ep = jsonl(self.out / "data" / "episode.jsonl")
+        n["t0_rows"] = [{k: r.get(k) for k in ("epoch", "source", "arrivals")} for r in ep if r.get("ev") == "t0"]
+        early = b.get("early_start")
+        ok = (same and abs(t0 - last) <= 1.5 and all(x <= 1.5 for x in released.values())
+              and ft0.get("source") == "barrier" and ft0.get("epoch") is not None and abs(ft0["epoch"] - t0) <= 0.01
+              and all(abs(x) <= 1.5 for x in n["arrival_vs_session_s"].values()) and len(arr) == len(self.seats)
+              and (early is None or early.get("http") == 409)
+              and all(abs(x) <= 2.0 for x in left.values()) and bool(left) and bool(n["t0_rows"]))
+        return row("barrier", ok, n, f"sessions {self.a.barrier_gap:g} s apart; t0 - last session "
+                                     f"{n['t0_minus_last_session_s']} s; early start {early and early.get('http')}")
+
+    # -- the synthetic programs (rate, idempotency; their own stack, no reference program)
+    def run_synth(self):
+        st = self.stack
+        st.prepare()
+        self.rows.append(st.limits_row())
+        st.up()
+        helper = self.out / "pilot_seat.py"
+        helper.write_text(SEAT_PY)
+        for seat in self.seats:
+            st.cp_in(helper, self.svc[seat], "/tmp/pilot_seat.py")
+        spec = self.seat_py(self.seats[0], "spec 240", timeout=300)
+        if not spec.get("ok"):
+            raise RuntimeError(f"the match service did not answer: {spec}")
+        conf = self.case
+        for seat in self.seats[1:]:                     # the other seats start and answer their reviews
+            st.exec(self.svc[seat], "python3 /tmp/pilot_seat.py idle 7200 > /tmp/pilot_idle.json 2>&1", detach=True)
+        if "rate" in self.checks:
+            rc = conf.get("rate") or {}
+            secs = float(rc.get("seconds", 60)) * len(rc.get("modes") or ["separate"])
+            self.rate_data = self.seat_py(self.seats[0], "rate " + shlex.quote(json.dumps(rc)), timeout=secs + 900)
+        if "idempotency" in self.checks:
+            ic = conf.get("idempotency") or {"act": (conf.get("rate") or {}).get("act", {"type": "noop"})}
+            self.idem_data = self.seat_py(self.seats[0], "idem " + shlex.quote(json.dumps(ic)), timeout=900)
+        self.end_match()
+
+    def rate_check(self) -> dict:
+        r = getattr(self, "rate_data", None)
+        if not r or "modes" not in r:
+            return row("rate", False, {"program": r}, "the rate program did not report")
+        fin = self.final or {}
+        rx = (fin.get("reaction") or {}).get(self.seats[0]) if isinstance(fin.get("reaction"), dict) else None
+        n = {**r, "final_reaction": rx, "slowdown": self.a.env_over.get("RCB_SLOWDOWN") or "task default"}
+        modes = r["modes"]
+        ok = bool(modes) and all(m["n429"] == 0 and m["measured"] > 0 and (m["within_share"] or 0) >= 0.99
+                                 for m in modes.values())
+        return row("rate", ok, n, "; ".join(f"{k}: {m['requests_per_s']} acts/s, 429 x{m['n429']}, within "
+                                            f"{m['within_share']}" for k, m in modes.items()))
+
+    def idempotency_check(self) -> dict:
+        r = getattr(self, "idem_data", None)
+        if not r or "seq" not in r:
+            return row("idempotency", False, {"program": r}, "the idempotency program did not report")
+        ep = jsonl(self.out / "data" / "episode.jsonl")
+        n = {"replies": r}
+        ok = True
+        for key in ("seq", "par"):
+            rid = r[key]["id"]
+            rec = sum(1 for x in ep if x.get("ev") == "act_received" and x.get("request_id") == rid)
+            dup = sum(1 for x in ep if x.get("ev") == "act_duplicate" and x.get("request_id") == rid)
+            n[f"{key}_act_received"], n[f"{key}_act_duplicate"] = rec, dup
+            replies = [r[key]["first"], r[key]["second"]] if key == "seq" else r[key]["replies"]
+            ok = ok and rec == 1 and dup >= 1 and all(x["http"] == 200 for x in replies) and \
+                sum(1 for x in replies if x.get("duplicate")) == 1 and len({x.get("took_effect") for x in replies}) == 1
+        return row("idempotency", ok, n, "one act_received and its act_duplicate per request_id, in a row and at once")
+
+    # -- the TaskSpec / final.json / verdict / MatchRun fields
+    TASKSPEC_FIELDS = ("schema", "id", "variant_of", "arm", "sport", "revision", "core", "generator", "track", "format",
+                       "seats", "sides", "level", "protocol", "resource", "timing", "options", "practice", "seed_cell")
+    FINAL_FIELDS = ("schema", "taskspec", "t0", "limits", "seat_status", "side_outcome")
+    VERDICT_FIELDS = ("status", "valid_trial", "failure", "taskspec_sha256", "overrides")
+    REWARD_FLAGS = ("failure_agent", "failure_infrastructure", "failure_external", "void", "t0_barrier",
+                    "technical_failure", "valid_trial")
+    MATCHRUN_FIELDS = ("schema", "id", "taskspec", "agents", "sides", "first", "seed", "host", "pool", "harbor", "t0",
+                       "rerun_of", "rerun_reason", "result", "failure", "files")
+
+    def manifest_check(self) -> dict:
+        n, bad = {}, []
+        f = self.task.env_dir / "sim" / "taskspec.json"
+        if not f.is_file():
+            return row("manifest", False, {}, "the task has no environment/sim/taskspec.json")
+        raw = f.read_bytes()
+        spec = json.loads(raw)
+        sha = hashlib.sha256(raw).hexdigest()
+        bad += [f"taskspec.json lacks {k}" for k in self.TASKSPEC_FIELDS if k not in spec]
+        tests = self.task.path / "tests" / "taskspec.json"
+        if not tests.is_file() or tests.read_bytes() != raw:
+            bad.append("tests/taskspec.json is not the same file")
+        meta = tomllib.loads((self.task.path / "task.toml").read_text()).get("metadata", {}).get("taskspec") or {}
+        if meta.get("sha256") != sha:
+            bad.append("task.toml [metadata.taskspec] sha256 is not the file's")
+        fin = self.final or {}
+        bad += [f"final.json lacks {k}" for k in self.FINAL_FIELDS if k not in fin]
+        if (fin.get("taskspec") or {}).get("sha256") != sha:
+            bad.append(f"final.json taskspec.sha256 {(fin.get('taskspec') or {}).get('sha256')} != the file's {sha}")
+        if fin.get("schema") != "ro-final/1":
+            bad.append(f"final.json schema {fin.get('schema')!r}")
+        ver = load_json(self.out / "verifier" / "verdict.json")
+        rew = load_json(self.out / "verifier" / "reward.json")
+        n["grade_rc"] = getattr(self, "grade_rc", None)
+        if ver is None or rew is None:
+            bad.append("the verifier wrote no verdict.json / reward.json")
+        else:
+            bad += [f"verdict.json lacks {k}" for k in self.VERDICT_FIELDS if k not in ver]
+            bad += [f"verdict.json failure lacks {k}" for k in ("class", "reason", "evidence")
+                    if k not in (ver.get("failure") or {})]
+            if ver.get("taskspec_sha256") != sha:
+                bad.append("verdict.json taskspec_sha256 is not the file's")
+            bad += [f"reward.json lacks {k}" for k in self.REWARD_FLAGS if k not in rew]
+            bad += [f"reward.json {k} is not a number" for k, v in rew.items() if not isinstance(v, (int, float))]
+            n["verdict"] = ver
+        job = self.out / "manifest_job"                 # the MatchRun of this match, as a run script writes it
+        trial = job / f"{self.task.path.name[:32]}__conformance"
+        (trial / "verifier").mkdir(parents=True, exist_ok=True)
+        for src, dst in ((self.out / "data" / "final.json", "final.json"), (self.out / "data" / "episode.jsonl",
+                                                                             "episode.jsonl"),
+                         (self.out / "verifier" / "reward.json", "reward.json"),
+                         (self.out / "verifier" / "verdict.json", "verdict.json")):
+            if src.is_file():
+                shutil.copy2(src, trial / "verifier" / dst)
+        (trial / "trial.log").write_text("conformance: no Harbor\n")
+        cmd = [sys.executable, str(REPO / "scripts" / "olympiad" / "matchrun.py"), "--job-dir", str(job), "--task",
+               str(self.task.path), "--no-harbor", *[x for s in self.seats for x in ("--seat", f"{s}=oracle")]]
+        r = sh(cmd, timeout=120)
+        mr = load_json(trial / "matchrun.json")
+        if mr is None:
+            bad.append(f"matchrun.py wrote nothing: {(r.stderr or r.stdout)[-300:]}")
+        else:
+            bad += [f"matchrun.json lacks {k}" for k in self.MATCHRUN_FIELDS if k not in mr]
+            if (mr.get("taskspec") or {}).get("sha256") != sha:
+                bad.append("matchrun.json taskspec.sha256 is not the file's")
+            n["matchrun"] = {k: mr.get(k) for k in ("id", "result", "failure", "t0", "seed")}
+        n["taskspec_sha256"] = sha
+        return row("manifest", not bad, n, "; ".join(bad)[:600] or "TaskSpec, final.json, verdict, MatchRun complete")
+
     # -- drill and golden (no stack)
     def drill(self) -> dict:
         name = self.a.drill
@@ -1253,24 +1678,34 @@ class Run:
 
     # -- the whole run
     def main(self) -> list[dict]:
-        need_stack = bool(set(self.checks) & STACK_CHECKS)
-        if need_stack:
+        groups = []                                     # (name, runner, extra compose variables, its checks)
+        if set(self.checks) & BARRIER_CHECKS:
+            groups.append(("barrier", self.run_barrier, {}, BARRIER_CHECKS))
+        if set(self.checks) & SYNTH_CHECKS:
+            groups.append(("synthetic", self.run_synth, {"RO_T0": "service_start"}, SYNTH_CHECKS))
+        if set(self.checks) & STACK_CHECKS:
+            groups.append(("programs", self.run_stack, {"RO_T0": "service_start"}, STACK_CHECKS))
+        root = self.out
+        for gname, runner, extra, gchecks in groups:
+            self.out = root / gname if len(groups) > 1 else root
+            self.out.mkdir(parents=True, exist_ok=True)
+            self.final = None
             env = {"RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0",
-                   **{f"PLAYER_MODE_{s}": "oracle" for s in self.seats}, **self.a.env_over}
+                   **{f"PLAYER_MODE_{s}": "oracle" for s in self.seats}, **extra, **self.a.env_over}
             try:
                 self.stack = Stack(self.task, self.out, env, keep=self.a.keep)
             except RuntimeError as e:
-                self.rows.append(row("stack", False, {}, str(e)))
-                return self.rows
+                self.rows.append(row("stack", False, {"stack": gname}, str(e)))
+                continue
 
             def stop(signum, _frame):          # SIGINT / SIGTERM / SIGHUP: the stack goes down, the rows are written
                 raise Interrupted(signal.Signals(signum).name)
             old = {s: signal.signal(s, stop) for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP)}
             try:
-                self.run_stack()
+                runner()
             except Exception as e:   # noqa: BLE001  (the stack goes down, the error becomes a row)
-                log("stack run failed:", repr(e))
-                self.rows.append(row("stack", False, {}, f"{type(e).__name__}: {str(e)[-800:]}"))
+                log(f"{gname} stack run failed:", repr(e))
+                self.rows.append(row("stack", False, {"stack": gname}, f"{type(e).__name__}: {str(e)[-800:]}"))
                 self.interrupted = isinstance(e, Interrupted)
                 try:
                     self.collect()
@@ -1282,12 +1717,16 @@ class Run:
                 self.stack.down()
                 for s, h in old.items():
                     signal.signal(s, h)
-            if "ready" in self.checks:
-                self.rows.append(self.safe(self.ready_check, "ready"))
-            if "pool" in self.checks:
+            for name, fn in (("barrier", self.barrier_check), ("rate", self.rate_check),
+                             ("idempotency", self.idempotency_check), ("ready", self.ready_check),
+                             ("deploy", self.deploy_check), ("manifest", self.manifest_check)):
+                if name in self.checks and name in gchecks:
+                    self.rows.append(self.safe(fn, name))
+            if "pool" in self.checks and "pool" in gchecks:
                 self.rows.append(getattr(self, "pool_row", None) or row("pool", False, {}, "the pool test did not run"))
-            if "deploy" in self.checks:
-                self.rows.append(self.safe(self.deploy_check, "deploy"))
+            if getattr(self, "interrupted", False):
+                break
+        self.out = root
         if getattr(self, "interrupted", False):
             return self.rows
         if "drill" in self.checks:
@@ -1306,7 +1745,7 @@ class Run:
 # ------------------------------------------------------------------ output
 def markdown(meta: dict, rows: list[dict]) -> str:
     mark = {True: "PASS", False: "FAIL", None: "n/a"}
-    out = [f"# pilot_check {meta.get('pilot') or ''} {meta['task']}", "",
+    out = [f"# conformance {meta.get('case') or ''} {meta['task']}", "",
            f"{meta['started']} on {meta['host']}, branch {meta.get('branch')} {meta.get('commit')}, "
            f"checks {','.join(meta['checks'])}", "", "| check | result | key numbers | note |", "|---|---|---|---|"]
     for r in rows:
@@ -1322,13 +1761,17 @@ def brief(r: dict) -> dict:
             "ready": ["start_s", "resume_after_last_start_s", "review_ready_s", "resume_after_last_ready_s"],
             "deploy": ["k_swap", "acts_after_swap_from_old_pid_client"],
             "pool": ["cap_cores", "A_cores", "change", "stall_share_increase", "hog_rc", "oom_kill_A", "oom_kill_others"],
-            "drill": ["drill", "summary"], "golden": ["cases", "identical", "differing"]}.get(r["check"], list(n)[:4])
+            "drill": ["drill", "summary"], "golden": ["cases", "identical", "differing"],
+            "barrier": ["t0_minus_last_session_s", "released_after_t0_s", "prepare_left_error_s"],
+            "rate": ["limits", "period_s", "D"], "idempotency": ["seq_act_received", "seq_act_duplicate",
+                                                                   "par_act_received", "par_act_duplicate"],
+            "manifest": ["taskspec_sha256", "grade_rc"]}.get(r["check"], list(n)[:4])
     return {k: n[k] for k in keys if k in n}
 
 
 def git_info() -> dict:
-    if os.environ.get("PILOT_CHECK_GIT"):          # --remote: the caller's checkout (the copy has no .git)
-        b, _, c = os.environ["PILOT_CHECK_GIT"].partition(" ")
+    if os.environ.get("CONFORMANCE_GIT"):          # --remote: the caller's checkout (the copy has no .git)
+        b, _, c = os.environ["CONFORMANCE_GIT"].partition(" ")
         return {"branch": b, "commit": c}
     r = sh(["git", "-C", str(REPO), "rev-parse", "--abbrev-ref", "HEAD"])
     c = sh(["git", "-C", str(REPO), "rev-parse", "--short", "HEAD"])
@@ -1338,15 +1781,16 @@ def git_info() -> dict:
 def resolve_task(a) -> Path:
     if a.task:
         return Path(a.task).resolve()
-    p = PILOTS[a.pilot]
+    p = cases()[a.case]
     t = p["task"]
     if "/" in t:                          # a directory relative to the repo (the soccer pilot's own generator)
         d = (REPO / t)
         cands = [x for x in sorted(d.glob("*")) if (x / "task.toml").exists()] if d.is_dir() else []
+        cands = [x for x in cands if x.name.endswith("-cpu")] or cands     # soccer v5: the CPU tier by default
         if len(cands) == 1:
             return cands[0]
-        raise SystemExit(f"{a.pilot}: give --task (the pilot's task directory under {d}: {[c.name for c in cands]})")
-    out = REPO / "build" / "pilot_check"
+        raise SystemExit(f"{a.case}: give --task (the case's task directory under {d}: {[c.name for c in cands]})")
+    out = REPO / "build" / "conformance"
     r = sh([sys.executable, str(REPO / "tools" / "generate.py"), "--out", str(out), "--task", t, p["sport"]],
            timeout=600, env={**minimal_env()})
     if r.returncode != 0:
@@ -1362,7 +1806,7 @@ def remote(a, argv) -> int:
     try:
         rel = task.relative_to(REPO)
     except ValueError:
-        rel = Path("build/pilot_check_ext") / task.name
+        rel = Path("build/conformance_ext") / task.name
     rtask = f"{rrepo}/{rel}"
     sh(["ssh", "-o", "BatchMode=yes", host, f"mkdir -p {rrepo} {Path(rtask).parent}"], check=True, timeout=60)
     sh(["rsync", "-a", "--delete", "--exclude", ".git", "--exclude", "/tasks/", "--exclude", "/build/",
@@ -1387,8 +1831,8 @@ def remote(a, argv) -> int:
     g = git_info()
     gs = shlex.quote(f"{g['branch']} {g['commit']}")
     pidf = f"{REMOTE_ROOT}/{Path(a.out).name}.pid"
-    cmd = (f"{py}; cd {rrepo} && echo $$ > {pidf} && PILOT_CHECK_GIT={gs} "
-           f"exec $PY tools/pilot_check.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
+    cmd = (f"{py}; cd {rrepo} && echo $$ > {pidf} && CONFORMANCE_GIT={gs} "
+           f"exec $PY tools/conformance.py {' '.join(map(shlex.quote, rest))} --task {rtask} "
            f"--out {rout}{extra}")
     log(f"remote run on {host}: {cmd}")
     proc = subprocess.Popen(["ssh", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30", host, cmd])
@@ -1409,10 +1853,14 @@ def remote(a, argv) -> int:
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--pilot", choices=sorted(PILOTS), help="per-pilot defaults (task, sport, drill)")
+    table = cases()
+    ap.add_argument("--case", "--pilot", dest="case", choices=sorted(table),
+                    help="a case of tools/conformance.toml (task, sport, its checks and settings)")
+    ap.add_argument("--list", action="store_true", help="print the cases and their checks")
     ap.add_argument("--task", help="a generated task directory")
     ap.add_argument("--sport")
-    ap.add_argument("--checks", default=",".join(ALL_CHECKS))
+    ap.add_argument("--checks", default=None, help="comma-separated (default: the case's checks, else all)")
+    ap.add_argument("--barrier-gap", type=float, default=None, help="barrier: seconds between the sessions (20)")
     ap.add_argument("--out")
     ap.add_argument("--env", action="append", default=[], help="K=V: a compose variable (e.g. RCB_SLOWDOWN=5)")
     ap.add_argument("--seed", type=int, default=None, help="the match seed (RCB_SEED / DUEL_SEED)")
@@ -1445,9 +1893,16 @@ def main(argv):
     ap.add_argument("--keep", action="store_true", help="leave the stack up (debug)")
     ap.add_argument("--remote", help="run on this host (ssh + rsync), e.g. host-3.example.org")
     a = ap.parse_args(argv)
-    if not a.task and not a.pilot:
-        ap.error("give --pilot or --task")
-    p = PILOTS.get(a.pilot or "", {})
+    if a.list:
+        for name, c in sorted(table.items()):
+            print(f"{name}  {c['task']}  ({c['sport']}): {', '.join(c.get('checks') or ALL_CHECKS)}")
+        return 0
+    if not a.task and not a.case:
+        ap.error("give --case or --task")
+    p = table.get(a.case or "", {})
+    a.case_conf = p
+    a.checks = a.checks or ",".join(p.get("checks") or ALL_CHECKS)
+    a.barrier_gap = a.barrier_gap if a.barrier_gap is not None else float(p.get("barrier_gap", 20))
     a.sport = a.sport or p.get("sport")
     if a.drill is None:
         a.drill = p.get("drill")
@@ -1472,13 +1927,13 @@ def main(argv):
         a.env_over.setdefault("RCB_SEED", str(a.seed))
         a.env_over.setdefault("DUEL_SEED", str(a.seed))
     if not a.out:
-        a.out = str(REPO / "build" / "pilot_check_out" / f"{a.pilot or 'task'}-{time.strftime('%m%d-%H%M%S')}")
+        a.out = str(REPO / "build" / "conformance_out" / f"{a.case or 'task'}-{time.strftime('%m%d-%H%M%S')}")
     if a.remote:
         return remote(a, argv)
     task = Task(resolve_task(a), a.sport)
     out = Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
-    meta = {"pilot": a.pilot, "task": task.path.name, "task_dir": str(task.path), "sport": task.sport,
+    meta = {"case": a.case, "task": task.path.name, "task_dir": str(task.path), "sport": task.sport,
             "seats": task.seats, "checks": a.checks, "started": time.strftime("%Y-%m-%d %H:%M:%S %Z"),
             "host": os.uname().nodename, **git_info(), "env": a.env_over}
     log(f"{task.path.name} ({task.sport}, seats {task.seats}) checks {a.checks} -> {out}")

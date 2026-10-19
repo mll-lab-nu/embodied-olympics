@@ -8,6 +8,7 @@ jobs/<job>/matchrun.json when Harbor made no trial).
 
     python3 scripts/olympiad/matchrun.py --job-dir jobs/JOB --task TASK_DIR --seat A=opus [--seat B=astra ...]
         [--seed-tag 48213|h7] [--harbor-pin PIN] [--rerun-of MR_ID] [--rerun-reason TEXT] [--first A] [--print]
+        [--no-harbor]      (a match without Harbor, e.g. tools/conformance.py's: no Harbor layer to merge)
 
     {"schema": "ro-matchrun/1", "id": "mr-<12 hex>",
      "taskspec": {"id", "sha256", "variant_of", "options", "overrides"} | null (a task without taskspec.json: tasks/STALE),
@@ -171,17 +172,21 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
         str((meta.get("metadata") or {}).get("family", "")).split("_", 1)[-1] or None
     seed = seed_of(final, a.seed_tag, fmt, level)
     first = (final or {}).get("first") or a.first or os.environ.get("FIRST_PLAYER") or sorted(seats)[0]
-    fail_h = harbor_failure(result, trial) if trial else {"class": "infrastructure",
-                                                          "reason": "Harbor made no trial directory",
-                                                          "evidence": [f"{job_dir}/ has no trial"]}
+    if a.no_harbor:
+        fail_h = None
+    elif trial:
+        fail_h = harbor_failure(result, trial)
+    else:
+        fail_h = {"class": "infrastructure", "reason": "Harbor made no trial directory",
+                  "evidence": [f"{job_dir}/ has no trial"]}
     if verdict:
         failure = verdict.get("failure") or {"class": "none", "reason": None, "evidence": []}
         status = verdict.get("status")
     elif reward:
         failure = legacy_failure(reward, final)
         status = "decided" if reward.get("valid_trial") == 1 else "void"
-    else:
-        failure, status = {"class": "infrastructure", "reason": "no verifier output", "evidence": []}, "void"
+    else:                                          # no verifier output: the Harbor layer says why, if it can
+        failure, status = fail_h or {"class": "infrastructure", "reason": "no verifier output", "evidence": []}, "void"
     decided = bool(reward and reward.get("valid_trial") == 1)
     if fail_h:                                     # the Harbor layer's failures (infrastructure)
         ev = list(failure.get("evidence") or []) + [e for e in fail_h["evidence"] if e not in (failure.get("evidence") or [])]
@@ -201,7 +206,7 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
     return {"schema": SCHEMA, "id": "mr-" + hashlib.sha256(key.encode()).hexdigest()[:12], "taskspec": ts,
             "agents": agents, "sides": {s: sides.get(s, s) for s in seats}, "first": first, "seed": seed,
             "level": level, "host": socket.gethostname(), "pool": pool_of(job_dir),
-            "harbor": {"job": job_dir.name, "trial": trial_name, "pin": a.harbor_pin or None},
+            "harbor": None if a.no_harbor else {"job": job_dir.name, "trial": trial_name, "pin": a.harbor_pin or None},
             "t0": (final or {}).get("t0"), "rerun_of": a.rerun_of or os.environ.get("RO_RERUN_OF") or None,
             "rerun_reason": a.rerun_reason or os.environ.get("RO_RERUN_REASON") or None,
             "result": {"status": status, "reason": (final or {}).get("reason"), "winner": winner, "valid_trial": valid},
@@ -229,6 +234,7 @@ def main(argv: list[str]) -> int:
     ap.add_argument("--rerun-of", default=None)
     ap.add_argument("--rerun-reason", default=None)
     ap.add_argument("--print", action="store_true", help="also print the records")
+    ap.add_argument("--no-harbor", action="store_true", help="no Harbor layer (a conformance or live match)")
     a = ap.parse_args(argv)
     seats = dict(x.split("=", 1) for x in a.seat if "=" in x)
     job_dir, task = Path(a.job_dir), Path(a.task)
