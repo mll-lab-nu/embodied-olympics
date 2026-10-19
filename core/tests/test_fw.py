@@ -593,6 +593,23 @@ def test_refusals_are_counted_in_the_seat_stats():
             tc.finish(svc)
 
 
+def test_prepare_left_is_in_spec_start_and_wait_not_in_realtime_status():
+    """FWTEST 10-19: where the instruction sends a real-time seat for prepare_left_s: /spec phases.left and the
+    deadlines of the start / wait replies; /status stays the bare `now` state (its key set is the practice world's)."""
+    svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
+    try:
+        assert "prepare_left_s" in svc.spec("A")[1]["phases"]["left"], svc.spec("A")[1]["phases"]
+        code, out = post["start"]("A", {})
+        assert code == 200 and "prepare_left_s" in out["deadlines"], out
+        code, out = post["wait"]("B", {"dt": 0.1})          # B still owes its start: wait answers at once
+        assert code == 200 and "prepare_left_s" in out["deadlines"], out
+        code, out = svc.routes(False)["status"]("A", {})
+        assert code == 200 and "deadlines" not in out and "phase" in out, sorted(out)
+    finally:
+        svc.end("collected")
+        tc.finish(svc)
+
+
 def test_start_row_records_its_source_over_http():
     """FWTEST 10-19: `start` over HTTP records who sent it (the ready row of the preparation, unit 0): before, the HTTP
     layer bound the caller's identity for act and ready only, so every start row said program_raw."""

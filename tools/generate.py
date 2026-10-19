@@ -279,7 +279,8 @@ def start_note(d, window_s) -> str:
                 "start window above still applies.")
     return ("In real-time tasks the world starts running as soon as all seats have started. Get your control program "
             f"running first, then start. The preparation window is {float(window_s) / 60:g} minutes; check "
-            "`prepare_left_s` (`game status`: `deadlines`).")
+            "`prepare_left_s` (`game spec`: `phases.left`; the replies of `game start` and `game wait` carry it in "
+            "`deadlines`).")   # FWTEST 10-19: real-time /status is the `now` state only (no deadlines)
 
 
 SESSION_NOTE = ("Your session is your seat: if your session ends, your seat ends and unfinished matches count as "

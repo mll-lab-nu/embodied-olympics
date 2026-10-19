@@ -147,6 +147,15 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertIn(f"Access window of the practice service: {words}", text)
             self.assertIn("Your own sandbox (1.) is code in your container", text)
 
+    def test_prepare_left_named_where_it_is(self):
+        """FWTEST 10-19: a real-time task's /status is the `now` state only (core/realtime.py; the practice service
+        checks `now`'s key set against the match), so the instruction points to /spec phases.left and the deadlines of
+        the start / wait replies, never to `game status`."""
+        d, t = tt()
+        text = g.instruction(d, t, TT_HIGH)
+        self.assertNotIn("`game status`: `deadlines`", text)
+        self.assertIn("`prepare_left_s` (`game spec`: `phases.left`", text)
+
     def test_variant_written(self):
         d, t = tt()
         with tempfile.TemporaryDirectory() as tmp:
@@ -174,6 +183,22 @@ class TaskSpecFiles(unittest.TestCase):
         hd = copy.deepcopy(d)
         tid_h, th = next((i, x) for i, x in g.tasks_of("javelin") if x.get("action_level", "high") == "high")
         self.assertFalse(g.legacy(hd, th))
+
+
+class SolveSession(unittest.TestCase):
+    def test_v5_solve_opens_the_session_first(self):
+        """FWTEST 10-19: pilots/soccer_joint/make_v5_tasks.py rewrote solve.sh without the session line every generated
+        solve.sh starts with (the oracle seat's arrival at the start barrier)."""
+        import subprocess
+        v5 = TOOLS.parent / "pilots" / "soccer_joint"
+        with tempfile.TemporaryDirectory() as tmp:
+            r = subprocess.run([sys.executable, "make_v5_tasks.py", tmp, "--level", "2"], cwd=v5, capture_output=True,
+                               text=True)
+            self.assertEqual(r.returncode, 0, r.stderr[-2000:])
+            for tier in ("cpu", "gpu"):
+                lines = (Path(tmp) / f"soccer-joint-v5-match-{tier}" / "solution" / "solve.sh").read_text().splitlines()
+                cmds = [x for x in lines if x.strip() and not x.startswith("#") and not x.startswith("set ")]
+                self.assertEqual(cmds[0] + "\n", g.SESSION_LINE)
 
 
 class Stale(unittest.TestCase):
