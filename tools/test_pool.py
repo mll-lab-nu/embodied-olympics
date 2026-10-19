@@ -18,7 +18,12 @@ TID = "tabletennis-duel-wallclock-program-lowlevel-standard"
 
 
 def tt(pool=None, practice=False):
+    """The low duel with the sport's own [pool] replaced by `pool` (None: no pool), as a skill-contract task (a legacy
+    one, tools/legacy/skill_gen.py: under open control there is no skill container, fw-v1), so that the pool has all
+    three roles."""
     d = sportlib.decl("tabletennis")
+    d["modes"]["low"]["official"] = "skill"
+    d.pop("pool", None)
     if pool is not None:
         d["pool"] = pool
     t = dict(g.tasks_of("tabletennis"))[TID]

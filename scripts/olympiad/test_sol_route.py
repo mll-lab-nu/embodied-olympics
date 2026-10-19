@@ -196,7 +196,10 @@ def test_sol_player_config_matches_the_runner():
     for key in ("harness_version", "agent_import_path", "agent_kwargs"):
         assert re.search(key + r" = .*", sol).group(0) == re.search(key + r" = .*", astra).group(0), key
     sh = (REPO / "scripts" / "olympiad" / "run_duel.sh").read_text()
-    assert "CodexOpenRouter@openrouter/openai/gpt-6-sol " in sh and "SOL_DEPLOYMENT:-gpt-6.1-sol" in sh
+    args = subprocess.run([sys.executable, str(REPO / "players" / "players.py"), "seat-args", "sol", "A"],
+                          capture_output=True, text=True).stdout.split()      # fw-v1: the runners' seat arguments
+    assert args[1] == "A=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol", args
+    assert 'sa=$(seat_args A "$a")' in sh and "SOL_DEPLOYMENT:-gpt-6.1-sol" in sh
     assert '"AZURE_SOL_DEPLOYMENTS_$1=${vals[2]:-$SOL_DEPLOYMENT}"' in sh
 
 

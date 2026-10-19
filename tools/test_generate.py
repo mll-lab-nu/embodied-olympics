@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Unit tests of the generator's TaskSpec (fw-v1; tools/generate.py): the options and their precedence, --variant,
+taskspec.json = tests/taskspec.json with task.toml [metadata.taskspec], the compose mapping (RO_T0, RO_AGENT_SHELLS,
+RO_READY_FROM_SHELL), solve.sh's session, the legacy marking and `generate.py check` with tasks/STALE. No docker.
+
+    python3.11+ tools/test_generate.py
+"""
+from __future__ import annotations
+
+import copy
+import hashlib
+import json
+import re
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+TOOLS = Path(__file__).resolve().parent
+sys.path.insert(0, str(TOOLS))
+import generate as g  # noqa: E402
+import sportlib  # noqa: E402
+
+TT = "tabletennis"
+TT_HIGH = "tabletennis-match-wallclock-program-standard"
+TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
+
+
+def tt(tid=TT_HIGH):
+    return sportlib.decl(TT), dict(dict(g.tasks_of(TT))[tid])
+
+
+class Options(unittest.TestCase):
+    def test_layer_names(self):
+        a = g.option_layer({"practice_package": "open", "devworld_access": "preparation", "review_source": "seat"}, "x")
+        b = g.option_layer({"practice.package": "open", "practice.access": "preparation", "review.source": "seat"}, "x")
+        c = g.option_layer({"practice": {"package": "open", "access": "preparation"}, "review": {"source": "seat"}}, "x")
+        self.assertEqual(a, b)
+        self.assertEqual(b, c)
+        self.assertEqual(g.option_layer({"practice_package": "interface"}, "x"), {"practice.package": "api"})
+        self.assertEqual(g.option_layer({"act_limits": {"rate_per_s": 30, "open_requests": 6}}, "x"),
+                         {"act.limits": {"rate_per_s": 30, "open_requests": 6}})
+        with self.assertRaises(ValueError):
+            g.option_layer({"practice.packag": "open"}, "x")
+        with self.assertRaises(ValueError):
+            g.option_layer({"review.source": "anyone"}, "x")
+        with self.assertRaises(ValueError):
+            g.option_layer({"timing.slowdown": -1}, "x")
+
+    def test_precedence(self):
+        d, t = tt()
+        d.setdefault("devworld", {})["access"] = "preparation"          # legacy sport key
+        self.assertEqual(g.task_options(d, t)["practice.access"], "preparation")
+        d["options"] = {"devworld_access": "preparation_review"}       # [options] over the legacy key
+        self.assertEqual(g.task_options(d, t)["practice.access"], "preparation_review")
+        t["devworld_access"] = "throughout"                             # the task entry over the sport
+        self.assertEqual(g.task_options(d, t)["practice.access"], "throughout")
+        t["options"] = {"practice.access": "preparation"}               # its options = {...} over its legacy key
+        self.assertEqual(g.task_options(d, t)["practice.access"], "preparation")
+        t["_variant"] = {"practice.access": "preparation_review"}       # --variant over everything
+        self.assertEqual(g.task_options(d, t)["practice.access"], "preparation_review")
+
+    def test_defaults_and_applicability(self):
+        d, t = tt()
+        o = g.task_options(d, t)
+        self.assertEqual(set(o), set(g.core_taskspec().DEFAULTS))
+        self.assertEqual((o["timing.t0"], o["review.source"], o["final_program"], o["act.limits"]),
+                         ("barrier", "shell", "optional", "derived"))
+        self.assertEqual(o["timing.slowdown"], 10.0)                    # [timing] slowdown
+        cd = sportlib.decl("curling")                                    # turn-based: no slowdown
+        ct = dict(g.tasks_of("curling"))["curling-match-program-standard"]
+        self.assertIsNone(g.task_options(cd, ct)["timing.slowdown"])
+        with self.assertRaises(ValueError):
+            g.task_options(cd, dict(ct, _variant={"timing.slowdown": 5}))
+        sd = sportlib.decl("soccer")                                     # a task without a practice world
+        st = dict(g.tasks_of("soccer"))["soccer-match-wallclock-program-standard"]
+        sd["options"] = {"practice_package": "open"}
+        self.assertEqual(g.task_options(sd, st)["practice.package"], "api")
+        with self.assertRaises(ValueError):
+            g.task_options(sd, dict(st, _variant={"practice.access": "preparation"}))
+
+    def test_variant_id(self):
+        v = g.option_layer({"timing.slowdown": 5, "practice.access": "preparation"}, "x")
+        self.assertEqual(g.variant_id("T-standard", v), "T-standard~access-preparation~slowdown-5")
+        v = g.option_layer({"act.limits": {"rate_per_s": 30, "open_requests": 6}, "timing.slowdown": 2.5}, "x")
+        self.assertEqual(g.variant_id("T", v), "T~limits-30-6~slowdown-2.5")
+
+
+class TaskSpecFiles(unittest.TestCase):
+    def test_taskspec(self):
+        d, t = tt()
+        spec = g.taskspec(d, t, TT_HIGH)
+        for k in ("schema", "id", "variant_of", "arm", "sport", "revision", "core", "generator", "track", "format",
+                  "seats", "sides", "level", "protocol", "resource", "timing", "options", "practice", "seed_cell"):
+            self.assertIn(k, spec)
+        self.assertEqual(spec["schema"], "ro-taskspec/1")
+        self.assertEqual(spec["generator"], g.GENERATOR)
+        self.assertEqual(spec["track"], "athlete")
+        self.assertEqual(spec["timing"]["prepare_s"], d["timing"]["prepare_timeout_s"])
+        self.assertIsNone(spec["timing"]["clock_s"])
+        self.assertEqual(g.taskspec(*tt(TT_LOW), TT_LOW)["track"], "engineer")
+
+    def test_written_task(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            a = (out / "environment" / "sim" / "taskspec.json").read_bytes()
+            self.assertEqual(a, (out / "tests" / "taskspec.json").read_bytes())
+            meta = tomllib.loads((out / "task.toml").read_text())["metadata"]
+            self.assertEqual(meta["taskspec"]["sha256"], hashlib.sha256(a).hexdigest())
+            self.assertEqual(meta["taskspec"]["id"], TT_HIGH)
+            spec = json.loads(a)
+            self.assertEqual(meta["taskspec"]["options"], {k: v for k, v in spec["options"].items() if v is not None})
+            self.assertIn("COPY taskspec.json /tests/taskspec.json", (out / "tests" / "Dockerfile").read_text())
+            compose = (out / "environment" / "docker-compose.yaml").read_text()
+            self.assertIn('RO_T0: "${RO_T0:-barrier}"', compose)
+            self.assertIn('RO_AGENT_SHELLS: "${RO_AGENT_SHELLS_A:-}"', compose)
+            self.assertIn('RO_READY_FROM_SHELL: "1"', compose)
+            solve = (out / "solution" / "solve.sh").read_text().splitlines()
+            first = next(x for x in solve if x.strip() and not x.startswith("#") and x != "set -e")
+            self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
+            self.assertIn("match's opening", (out / "instruction.md").read_text())
+            self.assertNotIn("legacy", meta)
+            # a task built on a generated one rewrites its TaskSpec (pilots/soccer_joint/make_v5_tasks.py)
+            spec2 = dict(spec, id="other-standard")
+            sha2 = g.write_taskspec(out, spec2)
+            meta2 = tomllib.loads((out / "task.toml").read_text())["metadata"]
+            self.assertEqual((meta2["taskspec"]["id"], meta2["taskspec"]["sha256"]), ("other-standard", sha2))
+            self.assertEqual((out / "task.toml").read_text().count("[metadata.taskspec]"), 1)
+
+    def test_review_source_seat(self):
+        d, t = tt()
+        t["options"] = {"review_source": "seat"}
+        env = g.sim_env(d, t)
+        self.assertEqual(env["RO_READY_FROM_SHELL"], "0")
+        self.assertIn("accepts it from any process of your seat", g.instruction(d, t, TT_HIGH))
+
+    def test_variant_written(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            rc = g.main(["--out", tmp, "--task", TT_HIGH, "--variant", "practice.access=preparation", TT])
+            self.assertEqual(rc, 0)
+            out = Path(tmp) / f"{TT_HIGH}~access-preparation"
+            spec = json.loads((out / "environment" / "sim" / "taskspec.json").read_text())
+            self.assertEqual((spec["id"], spec["variant_of"], spec["arm"]),
+                             (out.name, TT_HIGH, {"practice.access": "preparation"}))
+            self.assertIn(f'name = "robot-coding-bench/{out.name}"', (out / "task.toml").read_text())
+            self.assertTrue((out / "README.md").read_text().startswith(f"# {out.name}\n"))
+            with self.assertRaises(SystemExit):        # never into tasks/
+                g.main(["--task", TT_HIGH, "--variant", "practice.access=preparation", TT])
+
+    def test_legacy_marked(self):
+        d = sportlib.decl("javelin")
+        tid, t = next((i, x) for i, x in g.tasks_of("javelin") if x.get("action_level") == "low")
+        self.assertTrue(g.legacy(d, t))
+        self.assertIn("legacy = true", g.task_toml(d, t, tid))
+        hd = copy.deepcopy(d)
+        tid_h, th = next((i, x) for i, x in g.tasks_of("javelin") if x.get("action_level", "high") == "high")
+        self.assertFalse(g.legacy(hd, th))
+
+
+class Stale(unittest.TestCase):
+    def test_stale_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "STALE"
+            f.write_text("# comment\na-standard\n\nb-standard  # why\n")
+            self.assertEqual(g.stale_ids(f), {"a-standard", "b-standard"})
+            self.assertEqual(g.stale_ids(Path(tmp) / "none"), set())
+
+    def test_check_does_not_fail_on_stale(self):
+        """`generate.py check` of one sport: every DIFF task listed in STALE -> exit 0; one not listed -> 1."""
+        root = g.out_root(TT)
+        ids = [tid for tid, _ in g.tasks_of(TT)]
+        with tempfile.TemporaryDirectory() as tmp:
+            diff = [tid for tid in ids if not (root / tid).is_dir() or g.same_tree(
+                root / tid, g.write_task(TT, tid, dict(g.tasks_of(TT))[tid], Path(tmp)))]
+        if not diff:
+            self.skipTest("every tabletennis task is up to date")
+        self.assertEqual(g.check([TT], set(ids)), 0)
+        self.assertEqual(g.check([TT], set(ids) - {diff[0]}), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

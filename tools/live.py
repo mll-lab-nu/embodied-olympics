@@ -6,12 +6,14 @@ the task's own grader (tests/) -> reward.json. No Harbor, no model, no network: 
 
     python3 tools/live.py TASK_DIR OUT_DIR oracle|nop [oracle|nop ...] [--env K=V ...] [--skill SEAT=DIR] [--harbor]
 
-A low task with the skill in the loop (sport.toml [modes.low.inloop]): each seat's skill host runs as its own process
-in the same container (skilleval's skillhost.py from environment/skill/, the same Unix-socket protocol as the task's
-skill containers; the toolkit at the seat's paths; the evaluation image, [modes.low] eval_pip), on --skill SEAT=DIR or,
-for an oracle seat, the task's solution/skill (our reference skill; under open control, [modes.low] official = "open",
-only with [modes.low] oracle_skill = true, as solve.sh); every call lands in OUT_DIR/data/inloop_<seat>.jsonl.
+A legacy low task with the skill in the loop (a skill-contract task, task.toml legacy = true; tools/legacy/skill_gen.py):
+each seat's skill host runs as its own process in the same container (skilleval's skillhost.py from environment/skill/,
+the same Unix-socket protocol as the task's skill containers; the toolkit at the seat's paths; the evaluation image,
+[modes.low] eval_pip), on --skill SEAT=DIR or, for an oracle seat, the task's solution/skill (our reference skill, as
+solve.sh); every call lands in OUT_DIR/data/inloop_<seat>.jsonl. Open robot control has no skill container.
 The isolation of the real task (no network, read-only, nobody, no simulator files) is the compose file's, not this.
+No Harbor here, so no seat opens a session: the run sets RO_T0=service_start (no start barrier; core/taskspec.py
+records it as an override). --harbor keeps the barrier unless a seat is nop (it never arrives).
 
 --harbor runs the same match through Harbor instead (`harbor run` with the built-in agents oracle / nop per seat;
 needs Harbor with multi-seat support, see README; $HARBOR names the binary). Prints reward.json; exit 0 when it was written.
@@ -92,15 +94,17 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
     seats = d["formats"][t["format"]]["seats"]
     if len(players) != len(seats):
         raise SystemExit(f"{len(seats)} seat(s): give one player per seat")
-    over = {**{f"PLAYER_MODE_{s}": "oracle" for s in seats}, **over}
+    over = {"RO_T0": "service_start", **{f"PLAYER_MODE_{s}": "oracle" for s in seats}, **over}
     env = {k: resolve(v, over) for k, v in generate.sim_env(d, t).items()}
     env.update({k: v for k, v in over.items() if not k.startswith("PLAYER_MODE_")})
     env["PLAYER_TIMEOUT_S"] = str(int(player_timeout))
     env.update({"RCB_RENDER_VIDEO": over.get("RCB_RENDER_VIDEO", "0"), "RCB_BROADCAST": over.get("RCB_BROADCAST", "0"),
                 "HOME": "/tmp", "SEAT_HOSTS": "",   # localhost seats
                 "SEATS_ORACLE": " ".join(s for s, p in zip(seats, players) if p == "oracle")})
-    if all(p == "nop" for p in players):
+    if all(p == "nop" for p in players):          # nobody starts: the preparation window ends the match early
         env.setdefault("START_TIMEOUT_S", "20")
+        if "PREPARE_TIMEOUT_S" in env and "PREPARE_TIMEOUT_S" not in over:
+            env["PREPARE_TIMEOUT_S"] = "20"
     data = out / "data"
     data.mkdir(parents=True, exist_ok=True)
     for f in data.iterdir():
@@ -126,9 +130,8 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
         for top in sorted((ctx / "files").iterdir()) if (ctx / "files").is_dir() else []:
             for sub in sorted(top.iterdir()):        # the toolkit at the seat's paths (e.g. /opt/robot)
                 cmd += ["-v", f"{sub}:/{top.name}/{sub.name}:ro"]
-        onboard = not generate.open_control(d, t) or d["modes"]["low"].get("oracle_skill")   # open control: the
-        for s, p in zip(seats, players):              # oracle's on-board controller only with [modes.low] oracle_skill
-            src = (skills or {}).get(s) or (task / "solution" / "skill" if p == "oracle" and onboard else None)
+        for s, p in zip(seats, players):              # a legacy task: the oracle's skill is our reference skill
+            src = (skills or {}).get(s) or (task / "solution" / "skill" if p == "oracle" else None)
             if src is None:                          # a nop seat without a skill: an empty directory (no hit.py)
                 src = out / f"no_skill_{s}"
                 src.mkdir(parents=True, exist_ok=True)
@@ -153,8 +156,9 @@ def run_harbor(task: Path, out: Path, players: list[str], over: dict) -> dict:
     """The same match through Harbor (multi-seat fork, $HARBOR or `harbor`): built-in agents oracle / nop per seat."""
     sport, t = task_entry(task)
     seats = sportlib.decl(sport)["formats"][t["format"]]["seats"]
-    env = {**os.environ, "RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0", **over,
-           **{f"PLAYER_MODE_{s}": "oracle" for s in seats}}
+    env = {**os.environ, "RCB_PLAYER_MODE": "oracle", "RCB_RENDER_VIDEO": "0",
+           **({"RO_T0": "service_start"} if "nop" in players else {}),   # a nop seat never opens its session
+           **over, **{f"PLAYER_MODE_{s}": "oracle" for s in seats}}
     job = f"live-{task.name}-{'-'.join(players)}-{time.strftime('%Y%m%dT%H%M%S')}"
     cmd = [os.environ.get("HARBOR", "harbor"), "run", "-p", str(task)]
     for s, p in zip(seats, players):

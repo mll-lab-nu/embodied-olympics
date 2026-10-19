@@ -16,10 +16,11 @@ part of a match record, a replay or a hash; offline evaluation (tools/offline_ev
 OUT/<seat>/snapshots.jsonl   one row per check that found a change or a ready / start / end:
     {n, ts, k (the sim's latest step, None if unknown), why (start | files | ready | end), tar (snap_NNN.tar.gz, or
      None when the files are those of the previous saved snapshot), files_sha, program_sha, n_files, n_program_files,
-     bytes, changed [program files changed since the previous row], files {path: sha256[:16]}, procs_sha}
+     bytes, changed [program files changed since the previous row], files {path: sha256[:16]}, procs_sha,
+     src "runner", trust "sampled" (fw-v1: the evidence level, framework_arch_zh.md "证据的可信度")}
 OUT/<seat>/snap_NNN.tar.gz   the files (relative to /: app/..., tmp/...), each < --max-file-kb, without images,
                              arrays, videos, caches, .git, pycache, Codex / Node caches
-OUT/<seat>/procs.jsonl       {ts, k, procs: [{pid, ppid, cwd, args}]} whenever the seat's process set changes (the
+OUT/<seat>/procs.jsonl       {ts, k, procs: [{pid, ppid, cwd, args}], src, trust} whenever the process set changes (the
                              model's launch command: arguments such as aiming constants live here, not in files)
 OUT/<seat>/frozen.json       the two controller snapshots of the evaluation unit (core 0.2.38), for the post-trial
                              retest (tools/offline_eval.py --at match_start | match_end | both):
@@ -47,8 +48,23 @@ import tarfile
 import time
 from pathlib import Path
 
-SKIP = ("! -path '*/__pycache__/*' ! -path '*/.git/*' ! -path 'tmp/codex*' ! -path 'tmp/node-compile-cache/*' "
-        "! -path 'tmp/.cache/*' ! -path 'tmp/.claude*' ! -path 'tmp/.codex*' ! -path 'tmp/.npm/*' ! -path 'tmp/.config/*' ! -path '*/node_modules/*' ! -path 'app/output/frames/*' ! -path 'tmp/claude*' "
+def harness_markers() -> list[str]:
+    """The harnesses' process / cache names (players/adapters.toml shell_markers, the union; fw-v1: no harness name in
+    this file): their caches under /tmp (tmp/<name>*, tmp/.<name>*) are never part of a snapshot. Python 3.10 reads
+    the file with players.py's TOML subset."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "players"))
+    try:
+        import players
+        return players.shell_markers()
+    except Exception as e:  # noqa: BLE001  (no adapters.toml: snapshots keep the harness caches, nothing else changes)
+        print(f"snapshot_watch: players/adapters.toml unreadable ({e}); harness caches are not skipped", flush=True)
+        return []
+
+
+HARNESS_SKIP = " ".join(f"! -path 'tmp/{m}*' ! -path 'tmp/.{m}*'" for m in harness_markers())
+SKIP = (f"! -path '*/__pycache__/*' ! -path '*/.git/*' {HARNESS_SKIP} "
+        "! -path 'tmp/.cache/*' ! -path 'tmp/.npm/*' ! -path 'tmp/.config/*' ! -path '*/node_modules/*' ! -path 'app/output/frames/*' "
         "! -iname '*.png' ! -iname '*.jpg' ! -iname '*.jpeg' ! -name '*.npy' ! -name '*.npz' ! -name '*.mp4' "
         "! -name '*.pyc' ! -name '*.so' ! -name '*.pid' ! -name '*.sock'")
 # program files: a change of one of these is a new program version (logs, images and state files are not)
@@ -57,6 +73,9 @@ PROG_EXT = ("py", "sh", "bash", "js", "mjs", "ts", "toml", "yaml", "yml", "cfg",
 PROG_NAMES = ("Makefile",)
 OUT_PREFIX = "app/output/"                       # core/client.py program_sha: the seat's program files there
 CLIENT_SKIP = ("views", "frames", "snapshots", "__pycache__", ".git", "node_modules", ".cache")   # = client PROG_SKIP
+SAMPLED = {"src": "runner", "trust": "sampled"}   # the evidence level of every row written here (core/episode.py schema:
+                                                  # platform-sampled facts, polled every --poll s; short-lived files may
+                                                  # be missed)
 # the processes of the container, without this watcher's own shell and its children
 PROCS = r"""me=$$
 for d in /proc/[0-9]*; do
@@ -109,7 +128,8 @@ class Seat:
         key = hashlib.sha256(json.dumps(sorted((x["pid"], x["cwd"], x["args"]) for x in procs)).encode()).hexdigest()[:16]
         if key != self.procs_key:
             self.procs_key = key
-            self.plog.write(json.dumps({"ts": round(time.time(), 3), "k": k, "procs_sha": key, "procs": procs}) + "\n")
+            self.plog.write(json.dumps({"ts": round(time.time(), 3), "k": k, "procs_sha": key, "procs": procs,
+                                        **SAMPLED}) + "\n")
             self.plog.flush()
         rc, man = sh(["docker", "exec", self.c, "sh", "-c", self.find + " -printf '%p\\t%s\\t%T@\\n' | sort"],
                      timeout=60)
@@ -146,7 +166,7 @@ class Seat:
         row = {"n": self.n, "ts": round(t0, 3), "k": k, "why": why or ("start" if self.n == 1 else "files"),
                "tar": tar, "files_sha": sha, "program_sha": prog_sha, "output_sha": out_sha, "n_files": len(files),
                "n_program_files": len(prog), "bytes": len(blob), "changed": changed if self.n > 1 else [],
-               "files": files, "procs_sha": self.procs_key}
+               "files": files, "procs_sha": self.procs_key, **SAMPLED}
         self.rows.write(json.dumps(row) + "\n")
         self.rows.flush()
         self.last_row = row

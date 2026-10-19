@@ -2,12 +2,16 @@
 """Every model seat a run script starts carries its model lock THINK_MODEL_<seat> (user decision 2026-10-08, P21 point
 2: the runners set the lock explicitly; the metering proxy's first-model lock is only the safety net).
 
-  1. players.py: the python 3.10 reader of players.toml gives what tomllib gives (the run scripts' hosts have 3.10).
+  1. players.py: the python 3.10 reader of players.toml (and adapters.toml) gives what tomllib gives (the run scripts'
+     hosts have 3.10).
   2. run_single.sh / run_duel.sh / run_race.sh / run_team.sh, run with a FAKE Harbor (the pinned fork's, so it passes
      harbor_guard; test_harbor_guard.py) in a scratch copy of the scripts:
      every seat that runs a model (`--seat X=<agent>@<model>`) has a non-empty THINK_MODEL_X equal to players.toml's
      lock for that player, and the lock admits the model the seat actually runs (as the proxy compares them); every
-     built-in seat (oracle, nop) has an empty one. An unknown player stops the run before Harbor starts.
+     built-in seat (oracle, nop) has an empty one. An unknown player stops the run before Harbor starts. fw-v1: the
+     seat arguments are players.py seat-args (every Claude Code seat disables WebSearch, WebFetch, ScheduleWakeup,
+     Cron*, RemoteTrigger: run_team.sh / run_race.sh did not), and RO_AGENT_SHELLS_<seat> is the seat's harness shell
+     markers (players/adapters.toml; empty for a built-in seat).
   3. The metering proxy with a runner's lock (fake upstream, no model API is called): the seat's model is forwarded,
      any other model is refused (403) and never reaches the upstream.
 
@@ -65,8 +69,11 @@ def scratch_repo(tmp: Path) -> Path:
     for f in RUNNERS:
         shutil.copy2(ROOT / "scripts" / "olympiad" / f, repo / "scripts" / "olympiad" / f)
     (repo / "players").mkdir()
-    for f in ("players.py", "players.toml"):
+    for f in ("players.py", "players.toml", "adapters.toml"):
         shutil.copy2(ROOT / "players" / f, repo / "players" / f)
+    for f in ("matchrun.py",):                    # the run scripts' MatchRun record at exit (v02_run.sh)
+        shutil.copy2(ROOT / "scripts" / "olympiad" / f, repo / "scripts" / "olympiad" / f)
+    shutil.copy2(ROOT / "scripts" / "pool_alloc.py", repo / "scripts" / "pool_alloc.py")
     for t in ROOT.glob("tasks/*/task.toml"):
         (repo / "tasks" / t.parent.name).mkdir(parents=True)
         shutil.copy2(t, repo / "tasks" / t.parent.name / "task.toml")
@@ -106,6 +113,18 @@ def check_call(call: dict, players_by_seat: dict[str, str], toml: dict[str, dict
     for seat, spec in seats.items():
         lock = call["env"].get(f"THINK_MODEL_{seat}")
         who = players_by_seat.get(seat, "nop")
+        # fw-v1: the seat's arguments are players.toml's (players.py seat-args), the tool bans included
+        argv = call["argv"]
+        mine = [x for k, x in zip(argv, argv[1:]) if k in ("--seat", "--seat-kwarg") and x.startswith(f"{seat}=")
+                or k == "--seat-kwarg" and x.startswith(f"{seat}:")]
+        want = PLAYERS.seat_args(toml[who], seat)
+        assert mine == want[1::2], (seat, who, mine, want)
+        if toml[who].get("harness") == "claude-code":
+            banned = next(x for x in mine if x.startswith(f"{seat}:disallowed_tools=")).split("=", 1)[1].split(",")
+            assert set(PLAYERS.REQUIRED_DISABLED["claude-code"]) <= set(banned), (seat, who, banned)
+        shells = call["env"].get(f"RO_AGENT_SHELLS_{seat}")
+        want_shells = ",".join(PLAYERS.shell_markers(toml[who]["harness"])) if toml[who]["harness"] != "builtin" else ""
+        assert shells == want_shells, (seat, who, shells, want_shells)
         if "@" in spec:                                   # a model seat
             model = spec.rsplit("@", 1)[1]
             assert lock, f"seat {seat} ({who}, {model}) starts without THINK_MODEL_{seat}"
@@ -154,7 +173,9 @@ def main() -> int:
             raise RuntimeError("needs python >= 3.11 (tomllib) to compare against")
         full = PLAYERS.load()
         simple = PLAYERS.load_simple()
-        assert [{k: p[k] for k in PLAYERS.SIMPLE_FIELDS if k in p} for p in full] == simple, simple
+        assert full == simple, simple                     # every field (seat-args and entry read them on 3.10)
+        text = (ROOT / "players" / "adapters.toml").read_text()
+        assert PLAYERS.tomllib.loads(text) == PLAYERS.simple_toml(text), PLAYERS.simple_toml(text)
         assert [PLAYERS.think_model(p) for p in full if p["model"] != "*"] == \
                [PLAYERS.think_model(p) for p in simple if p["model"] != "*"]
         for pid in MODEL_PLAYERS:

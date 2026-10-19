@@ -2,7 +2,7 @@ name: static-checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, fw-v1]           # fw-v1: the framework refactor's integration base (PRs of any base run anyway)
 permissions:
   contents: read
 concurrency:
@@ -44,6 +44,10 @@ jobs:
           python3 bodies/tests/test_opencontrol.py              # open full-body control (G1, H1-2): walker parity, ownership, limits, standing
           python3 skilleval/tests/test_skilleval.py             # skilleval: contracts, the skill in the loop (hosts, socket, timing, rules)
           python3 tools/test_check.py                            # tools/check stage 5 verdicts (no docker)
+          python3 tools/test_generate.py                         # fw-v1: TaskSpec, options, --variant, tasks/STALE
+          python3 tools/test_conformance.py                      # fw-v1: the conformance cases and verdicts (no docker)
+          python3 tools/test_pool.py                             # the per-seat resource pool (generate.py, pool_alloc.py)
+          python3 scripts/olympiad/test_matchrun.py              # fw-v1: the MatchRun record, run_round's rerun rule
           for t in airhockey audience billiards delivery program quality racing soccer; do
             python3 scripts/olympiad/test_broadcast_$t.py
           done
