@@ -37,8 +37,8 @@ SOL_DEPLOYMENT=${SOL_DEPLOYMENT:-gpt-6.1-sol}
 # Direct (no-code) play and its harness switches (DIRECT_HARNESS) are on branch archive/direct-play.
 seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
   case $2 in
-    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
-    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
+    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger";;
+    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger";;
     astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     astra-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     sol-sub)   echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;

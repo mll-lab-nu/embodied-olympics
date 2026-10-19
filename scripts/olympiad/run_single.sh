@@ -58,7 +58,7 @@ claude() {   # claude <model> <account 1|2>: account 2 runs from .env.acct2 (.en
   envf=.env; [ "$2" = 2 ] && envf=.env.acct2
   RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
     --seat A=players.harnesses.claude_think:ClaudeThink@anthropic/$1 --seat-kwarg A:version=2.1.284 \
-    --seat-kwarg A:disallowed_tools=WebSearch,WebFetch \
+    --seat-kwarg A:disallowed_tools=WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger \
     --env-file $envf -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
 codex() {   # codex <route azure|openrouter> <openrouter-style model>
