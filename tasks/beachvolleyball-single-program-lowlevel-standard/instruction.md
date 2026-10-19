@@ -100,7 +100,7 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 | `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
 
 Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = an action
-for a robot whose previous action is still in flight, or more requests than your seat's limits (`game spec` -> `limits`:
+for a robot whose previous action is still in flight, or more requests than your seat's limits (`game spec` -> `request_limits`:
 requests per second and open requests, derived from the control period, the slowdown and your robots; empty body: retry more slowly).
 
 ## Rules
