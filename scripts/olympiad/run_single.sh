@@ -85,7 +85,7 @@ codex_sub() {   # Codex logged in with ChatGPT; its seat's proxy holds the subsc
 pool_alloc_job "$job" "$task"     # D4 per-seat pool: disjoint cpusets per trial on this host (v02_run.sh)
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
 matchrun_at_exit "$job" "$task" "A=$agent"     # the MatchRun record of the trial, also after a failed run (v02_run.sh)
-if [ -d "$task/environment/practice_sandbox" ]; then     # package 1 (fully open practice): the audit, record only
+if [ -d "$task/environment/practice_sandbox" ] || grep -q 'DEVWORLD_GATE' "$task/environment/docker-compose.yaml"; then     # package 1 (fully open practice), or a gated practice service (FWTEST 10-19): the audit, record only
   python3 tools/pkg1_audit.py --job-dir "jobs/$job" --runner-pid $$ > "jobs/$job.audit.log" 2>&1 &
 fi
 case $agent in
