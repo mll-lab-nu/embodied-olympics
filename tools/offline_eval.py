@@ -69,8 +69,13 @@ import generate  # noqa: E402
 import sportlib  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
-HARNESS = re.compile(r"(claude|codex|node|npm|/usr/local/bin/game|think_proxy|model_guard|core\.serve|core/launch|sleep |tail |"
-                     r"inner\.sh)")
+sys.path.insert(0, str(REPO / "players"))
+import players as player_list  # noqa: E402  (players/adapters.toml: the harnesses' process names; fw-v1)
+
+# not a program of the player's: a harness process (players/adapters.toml shell_markers, the union) or the platform's
+HARNESS = re.compile("(" + "|".join([*map(re.escape, player_list.shell_markers()), "npm", "/usr/local/bin/game",
+                                     "think_proxy", "model_guard", r"core\.serve", "core/launch", "sleep ", "tail ",
+                                     r"inner\.sh"]) + ")")
 PROGRAM = re.compile(r"^(\S*/)?(python3?(\.\d+)?|bash|sh)\s+(-u\s+)?\S+\.(py|sh)\b")
 
 DRIVER = r'''
@@ -230,6 +235,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
         if f.is_file():
             f.unlink()
     over = {"RCB_SEED": str(seed), "DUEL_SEED": str(seed), "RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0",
+            "RO_T0": "service_start",              # no Harbor, no seat session: no start barrier (core/taskspec.py)
             **({"RCB_LEVEL": str(a.level)} if a.level is not None else {}),
             **({"RCB_SLOWDOWN": str(a.slowdown)} if a.slowdown else {}),
             **({"FIRST_PLAYER": a.first} if a.first else {})}
