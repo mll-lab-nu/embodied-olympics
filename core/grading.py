@@ -169,6 +169,8 @@ def grade(d, r, contract, evaluate, audits=None):
     if ((d.get("taskspec") or {}).get("overrides")):
         out["official_config"] = 0             # core 0.3.0: an experiment (runtime overrides) is never official
     v = verdict_of(d, out)                     # core 0.3.0: the failure class as numbers (verdict.json: the text)
+    if v["status"] == "void" and out["valid_trial"]:   # a no_show without a session: void, never a result
+        out.update(valid_trial=0, technical_failure=1, success=0, **{s + "_won": 0 for s in seats})
     out.update(failure_agent=int(v["failure"]["class"] == "agent"),
                failure_infrastructure=int(v["failure"]["class"] == "infrastructure"),
                failure_external=int(v["failure"]["class"] == "external_provider"), void=int(v["status"] == "void"),
@@ -226,6 +228,14 @@ def verdict_of(d, out, error: str | None = None) -> dict:
         if bad:
             return verdict("decided", "agent", "nocode_violation", [f"seat {s}" for s in bad])
         return verdict("decided", "none", None)
+    t0 = d.get("t0") or {}
+    if reason == "no_show" and t0.get("source") in ("barrier", "barrier_timeout"):
+        # a seat that never opened its session (the harness adapter opens it before the agent starts): the harness or
+        # its container never came up, not the agent's failure (the coordinator's decision of 2026-10-19). A seat that
+        # opened its session and never started stays the agent's no_show.
+        never = [s for s in seats if not joined.get(s, True) and s not in (t0.get("arrivals") or {})]
+        if never:
+            return verdict("void", "infrastructure", "no_session", [f"seat {s} never opened its session" for s in never])
     if valid and reason in FORFEITS:
         return verdict("decided", "agent", reason, [f"seat {d.get('forfeiting')}"] if d.get("forfeiting") else [])
     return verdict("void", "infrastructure", str(reason or "invalid"), [f"reason {reason}, valid_trial 0"])

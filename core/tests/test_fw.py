@@ -677,6 +677,24 @@ def test_rows_have_src_and_trust_and_old_records_replay():
     assert fin["schema"] == "ro-final/1" and fin["taskspec"]["overrides"] == {} and fin["limits"]["A"]["robots"] == 2
 
 
+def test_no_show_without_a_session_is_infrastructure():
+    """The coordinator's decision of 2026-10-19 (fw-v1-int): a no_show seat that never opened its session (the
+    adapter opens it before the agent starts) is void / infrastructure; one that opened it and never started stays
+    the agent's no_show (a decided loss)."""
+    from core import grading
+    base = {"cfg": {"seats": ["A", "B"]}, "reason": "no_show", "finalized": True, "forfeiting": "B",
+            "joined": {"A": True, "B": False}, "errors": [], "taskspec": {"sha256": "x", "overrides": {}}}
+    out = {"valid_trial": 1, "deterministic": 1}
+    never = dict(base, t0={"epoch": 1.0, "source": "barrier_timeout", "arrivals": {"A": 0.5}})
+    v = grading.verdict_of(never, out)
+    assert (v["status"], v["failure"]["class"], v["failure"]["reason"]) == ("void", "infrastructure", "no_session"), v
+    came = dict(base, t0={"epoch": 1.0, "source": "barrier", "arrivals": {"A": 0.5, "B": 0.9}})
+    v = grading.verdict_of(came, out)
+    assert (v["status"], v["failure"]["class"]) == ("decided", "agent"), v
+    old = dict(base, t0={"epoch": 1.0, "source": "service_start", "arrivals": {}})   # no barrier: as before
+    assert grading.verdict_of(old, out)["failure"]["class"] == "agent"
+
+
 def test_taskspec_file_overrides_and_record():
     d = Path(tempfile.mkdtemp(prefix="fw-ts-"))
     spec = {"schema": "ro-taskspec/1", "id": "fixture-duel", "protocol": "eai-standard-realtime/1.0",

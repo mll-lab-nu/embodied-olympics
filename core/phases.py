@@ -420,6 +420,9 @@ class PhaseRules:
             return {"class": "infrastructure", "reason": "metering"}
         if self.finalized and not f.get("replay_ok"):
             return {"class": "infrastructure", "reason": "replay"}
+        if self.reason == "no_show" and self.t0_source in ("barrier", "barrier_timeout") and any(
+                s not in self.t0_arrivals and not getattr(self.seats.get(s), "joined", True) for s in self.cfg.seats):
+            return {"class": "infrastructure", "reason": "no_session"}   # never opened a session (decision 10-19)
         if self.reason in FORFEIT_REASONS:
             return {"class": "agent", "reason": self.reason}
         if self.reason in ("collected", "incomplete") and self.match_t0 is None:
