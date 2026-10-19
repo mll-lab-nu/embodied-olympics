@@ -1,14 +1,17 @@
 """Protocol eai-standard-realtime/1.0: a continuous world paced at slowdown S (one control step every dt x S wall
 seconds), frozen at every unit end for the reviews of the seats the referee names (Phase.review).
 
-Phases: prepare (until every seat sent start/ready; after the first, START_TIMEOUT_S: a side that has not started by
-then loses, "no_show"; if none started, the match does not count; a single side has START_TIMEOUT_S from the service
-start, else it loses) -> running -> review (each seat
+Phases: prepare (until every seat sent start/ready; PREPARE_TIMEOUT_S, else START_TIMEOUT_S, from the service start:
+a side that has not started by then loses, "no_show"; if none started, the match does not count) -> running -> review
+(each seat
 in Phase.review sends ready WHY PLAN within READY_TIMEOUT_S, else its side loses, or with more than two sides retires
 while the others go on) -> running ... -> over. The collect (every player session has ended) before the end: before
 the start a side that has not started loses at once ("no_show", core 0.2.7; if no side started, "collected"); a single
 side whose match has started loses ("abandoned", a valid loss, core 0.2.6); otherwise the match ends "collected"
 (unfinished, not a valid trial).
+Ready barriers (core 0.2.38): the preparation deadline counts from the service start (the common moment), the review
+deadline from the freeze at the unit end; no seat's start or ready moves either; every seat due ready -> the world runs
+(again) at once; a seat that misses a deadline gets the rules below. One action interface: see ARBITRATION (/spec).
 Two-phase timing and ready (D2, pilot 2026-10-18): start and ready return at once once recorded (they used to block
 until the next run); the world runs again as soon as every seat due has sent it (barrier + BARRIER_LEAD_S), which the
 seat learns from status or wait (a wait while the world is frozen returns when it runs again, when the match is over,
@@ -60,6 +63,16 @@ def query_of(body) -> dict | None:
 
 
 WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
+# One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (docs/framework_zh.md §4.1).
+ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
+               "the same act endpoint under the same rules: no other or faster channel. One act per seat and entity "
+               "may be in flight; another one sent meanwhile is refused (429) and never queued. An accepted act takes "
+               "effect at the next control-step boundary (after the declared reaction delay, if any); at a boundary "
+               "the on-board controller's command (if you deployed one) is applied first, then the acts due, in "
+               "arrival order; a command stays in force until a later applied command replaces it (the action "
+               "layer's rule), so the latest applied command wins. The record (final.json deploys / control_sources) "
+               "names the source of every applied act: agent (your own shell), program (a program process, via game "
+               "or the client module), program_raw (no identity headers: a program speaking HTTP itself), onboard")
 
 
 class RealtimeService(Service):
@@ -73,10 +86,9 @@ class RealtimeService(Service):
             raise ValueError("invalid slowdown")
         self.period = self.m.dt * self.slowdown
         self.ready_deadline = self.resume_at = self.anchor = self.segment_start = None
-        if self.prepare_window() is not None:     # D2: one preparation deadline for every seat, from the start
-            self.ready_deadline = self.t0 + self.prepare_window()
-        elif len(self.cfg.side_list()) == 1:      # nobody to wait for: the start window opens now
-            self.ready_deadline = time.monotonic() + self.start_window()
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the service start (the common
+        # moment); no seat's start moves it (it used to open with the first start without PREPARE_TIMEOUT_S)
+        self.ready_deadline = self.t0 + self.prep_window()
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
         self.pending: dict = {}                  # (seat, entity) -> act waiting for the next boundary
         self.scheduled: list = []                # [effect_k, seat, low] lowered acts with a delayed effect
@@ -106,7 +118,10 @@ class RealtimeService(Service):
                                     "is over, or at once if a ready is due from you",
                           "review_timeout_s": float(os.environ.get("READY_TIMEOUT_S", "60")),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
-                                         "review_timeout_s of the freeze, else its side loses (ready_timeout)"},
+                                         "review_timeout_s of the freeze (the end of the unit, the same moment for "
+                                         "every seat; no seat's ready moves it), else its side loses (ready_timeout); "
+                                         "the world runs again as soon as every seat due is ready"},
+                "arbitration": ARBITRATION,
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
@@ -151,9 +166,8 @@ class RealtimeService(Service):
             if self.phase == "review" and (not why.strip() or not plan.strip()):
                 return 400, {"error": "both review fields required"}
             st.joined = st.ready = True
-            if self.ready_deadline is None:
-                self.ready_deadline = time.monotonic() + (self.start_window() if self.phase == "prepare" else
-                                                          float(os.environ.get("READY_TIMEOUT_S", "60")))
+            # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
+            # review: the freeze at the unit end); a ready never sets or moves them
             if self.phase == "review":
                 self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan})
             self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan)
@@ -212,7 +226,7 @@ class RealtimeService(Service):
                 self.ep.write("act_received", seat=seat, unit=unit, decision=cmd, model_call=receipt, k=self.m.k,
                               act_id=act_id, obs_id_last=self.acts.last_obs.get(seat), seen=seen,
                               entity=entity or None, client=deploys_mod.current(),
-                              deploy=dep["n"] if dep else None)
+                              deploy=dep["n"] if dep else None, actor=dep["actor"] if dep else None)
             prepared = None
             if job is not None:
                 prepared = (self.workers["plan", seat].call(job) if self.layer.worker else self.layer.prepare(job))
@@ -254,6 +268,7 @@ class RealtimeService(Service):
             self.deploys.effect(act["deploy"], self.m.k)
         if act is not None and act.get("act_id") is not None:       # diagnostics (core 0.2.25): not in the cmd row
             self.diag("effect", seat=seat, act_id=act["act_id"], k=self.m.k, entity=act.get("entity") or None,
+                      **({"actor": act["deploy"]["actor"]} if act.get("deploy") else {}),
                       **({"rejected": True} if "rejected" in info else {}))
         return info
 
@@ -371,6 +386,13 @@ class RealtimeService(Service):
                 self.cond.wait(.5)
             return 200, {"now": self.state(seat, since=since)}
 
+    def deadlines_now(self) -> dict:
+        """With the lock held: Service.deadlines_now + `review_left_s` in a review (from the freeze; core 0.2.38)."""
+        out = super().deadlines_now()
+        out["review_left_s"] = (max(0.0, round(self.ready_deadline - time.monotonic(), 1))
+                                if self.phase == "review" and self.ready_deadline is not None else None)
+        return out
+
     def owes_ready(self, seat) -> bool:
         """With the lock held: the world waits for this seat (prepare: its start; review: its ready)."""
         st = self.seats[seat]
@@ -440,7 +462,10 @@ class RealtimeService(Service):
                                 self.match_t0 = now
                                 if self.match_window() is not None:
                                     self.match_deadline = now + self.match_window()
+                                self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             self.resume_at = self.ready_deadline = None
+                            if self.match_t0 != now:                    # a resume (the start's gate is above)
+                                self.devgate("running")
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
                             self.bc.event("run")
                             self.cond.notify_all()
@@ -477,6 +502,7 @@ class RealtimeService(Service):
                             self.end("match_over")
                         else:
                             self.phase = "review"
+                            self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
                             self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))

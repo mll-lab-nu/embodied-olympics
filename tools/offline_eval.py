@@ -36,6 +36,16 @@ several scenario matches (its scenario file drill_<name>.json in the task's simu
 `trial`: one event per fixed circuit; or --drill-cases) runs one match per (seed, case) with RCB_DRILL_CASE=<case>
 (DIR/s<seed>_c<case>/); pooled `drill` then holds per seed every case's summary and the rows of all its cases pooled
 (pool_rows: the rate of each boolean field, the mean of each numeric one), and `all` over every seed.
+Two controller snapshots (core 0.2.38, the evaluation unit): tools/snapshot_watch.py freezes every seat's files at the
+match start (all required seats ready) and at the match end (OUT/<seat>/frozen.json, with the deploys[] history).
+    --at match_start | match_end      SNAP = that seat directory: run the frozen version of that moment (its tar, and
+                                      its program command from procs.jsonl at that moment)
+    --at both                         both, on the SAME seeds and settings, into DIR/match_start/ and DIR/match_end/,
+                                      and DIR/compare.json: each pooled result, the change (end - start), the frozen
+                                      rows and the deploys between the two
+Use held-out seeds: never the hidden official ones, never a practice world's (the practice service plays 1000000 + S
+for S < 1000000: those seeds are refused with --at). The results stay on this host: they are never shown to the agent
+(its trial is over) and never change its match result.
 Needs docker and python >= 3.11 (tomllib).
 """
 from __future__ import annotations
@@ -164,10 +174,11 @@ def player_image(task: Path, given: str | None) -> str:
     return tag
 
 
-def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
-    """Unpack a snapshot into dest/ (dest/app, dest/tmp); {"tar", "ts", "procs"} of its record when known."""
+def snapshot_files(snap: str, n: int | None, dest: Path, ts: float | None = None) -> dict:
+    """Unpack a snapshot into dest/ (dest/app, dest/tmp); {"tar", "ts", "procs"} of its record when known. ts: the
+    moment whose processes give the program command (a frozen point: its own time, not the tar's)."""
     p = Path(snap)
-    info: dict = {"tar": None, "ts": None, "procs": None, "procs_hist": []}
+    info: dict = {"tar": None, "ts": ts, "procs": None, "procs_hist": []}
     if p.is_dir() and (p / "snapshots.jsonl").exists():
         rows = [json.loads(x) for x in (p / "snapshots.jsonl").read_text().splitlines() if x.strip()]
         saved = [r for r in rows if r.get("tar")]
@@ -415,22 +426,37 @@ def main(argv=None):
     ap.add_argument("--drill-n", type=int, default=None, help="with --drill: the number of balls / attempts")
     ap.add_argument("--drill-cases", default=None, help="with --drill: the scenario matches to run (default: the "
                     "drill's drill_<name>.json `matches`, else one match per seed)")
+    ap.add_argument("--at", choices=("match_start", "match_end", "both"), default=None,
+                    help="SNAP is a seat directory of tools/snapshot_watch.py: run its frozen controller of that "
+                         "moment (frozen.json); both: the two on the same seeds, and compare.json")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    frozen_at = None
+    if a.at:
+        bad = [x for x in a.seeds.split(",") if x and 1_000_000 <= int(x) < 2_000_000]
+        if bad:
+            raise SystemExit(f"--at: seeds {bad} are practice-world seeds (1000000 + S): use held-out seeds")
+        fz = frozen_points(Path(a.snapshot))
+        if a.at == "both":
+            return compare_both(argv, a, out, fz)
+        frozen_at = fz.get(a.at)
+        if not frozen_at or not frozen_at.get("tar"):
+            raise SystemExit(f"{a.snapshot}: no {a.at} snapshot in frozen.json")
+        a.snapshot, a.n = str(Path(a.snapshot) / frozen_at["tar"]), None
     sport, d, t = task_info(task)
     seats = d["formats"][t["format"]]["seats"]
     if a.seat not in seats:
         raise SystemExit(f"seat {a.seat} is not a seat of format {t['format']} ({seats})")
     image = player_image(task, a.player_image)
 
-    def prog(snap, n, cmd, cwd, label):
+    def prog(snap, n, cmd, cwd, label, ts=None):
         root = out / f"snap_{label}"
         if root.exists():
             shutil.rmtree(root)
         root.mkdir(parents=True)
-        info = snapshot_files(snap, n, root)
+        info = snapshot_files(snap, n, root, ts)
         picked = pick_program(info["procs"])
         for rec in reversed(info.get("procs_hist") or []):    # not running at the snapshot: the newest one before it
             if picked is not None:
@@ -442,7 +468,9 @@ def main(argv=None):
                 "cwd": cwd or (picked[1] if picked and cmd is None else "/app/output"),
                 "cmd_source": "given" if cmd else "procs.jsonl"}
 
-    seats_prog = {a.seat: prog(a.snapshot, a.n, a.cmd, a.cwd, a.seat)}
+    seats_prog = {a.seat: prog(a.snapshot, a.n, a.cmd, a.cwd, a.seat, (frozen_at or {}).get("ts"))}
+    if frozen_at:
+        seats_prog[a.seat]["frozen"] = {"at": a.at, **frozen_at}
     for s in seats:
         if s == a.seat:
             continue
@@ -498,6 +526,70 @@ def main(argv=None):
                                                    "matches": rows}, indent=1))
     print(json.dumps(pooled))
     return 0
+
+
+def frozen_points(seat_dir: Path) -> dict:
+    """frozen.json of a seat directory (tools/snapshot_watch.py)."""
+    f = seat_dir / "frozen.json"
+    if not f.exists():
+        raise SystemExit(f"{seat_dir}: no frozen.json (a seat directory of tools/snapshot_watch.py, core 0.2.38)")
+    return json.loads(f.read_text())
+
+
+def strip_arg(argv, name) -> list:
+    out, skip = [], False
+    for i, x in enumerate(argv):
+        if skip:
+            skip = False
+            continue
+        if x == name:
+            skip = True
+            continue
+        if x.startswith(name + "="):
+            continue
+        out.append(x)
+    return out
+
+
+def compare_both(argv, a, out: Path, fz: dict) -> int:
+    """--at both: the match-start and the match-end controllers on the same seeds and settings; compare.json."""
+    base = strip_arg(strip_arg(argv if argv is not None else sys.argv[1:], "--at"), "--out")
+    res = {}
+    for point in ("match_start", "match_end"):
+        if not (fz.get(point) or {}).get("tar"):
+            raise SystemExit(f"{a.snapshot}: no {point} snapshot in frozen.json")
+        rc = main(base + ["--at", point, "--out", str(out / point)])
+        if rc:
+            return rc
+        res[point] = json.loads((out / point / "metrics.json").read_text())
+    comp = compare_pooled(res["match_start"]["pooled"], res["match_end"]["pooled"])
+    k0, k1 = (fz["match_start"] or {}).get("k"), (fz["match_end"] or {}).get("k")
+    deploys = [d for d in fz.get("deploys") or [] if k0 is None or (d.get("first_k") or 0) >= k0]
+    (out / "compare.json").write_text(json.dumps({
+        "task": res["match_end"]["task"], "seat": a.seat, "seeds": a.seeds, "level": a.level, "drill": a.drill,
+        "frozen": {p: fz.get(p) for p in ("match_start", "match_end")},
+        "same_files": (fz["match_start"] or {}).get("program_sha") == (fz["match_end"] or {}).get("program_sha"),
+        "pooled": {p: res[p]["pooled"] for p in res}, "change": comp,
+        "deploys_in_match": deploys, "k_range": [k0, k1],
+        "note": "a change between the two snapshots is the system's change during the match (in-match feedback, "
+                "the development world, or both); it does not by itself attribute the change to the match feedback"},
+        indent=1))
+    print(json.dumps({"change": comp}))
+    return 0
+
+
+def compare_pooled(p0: dict, p1: dict) -> dict:
+    """end - start of every number both pooled results have (win_rate, mean_share, drill rates and means)."""
+    out = {}
+    for k in sorted(set(p0) & set(p1)):
+        x, y = p0[k], p1[k]
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)) and not isinstance(x, bool):
+            out[k] = round(y - x, 4)
+        elif isinstance(x, dict) and isinstance(y, dict):
+            sub = compare_pooled(x, y)
+            if sub:
+                out[k] = sub
+    return out
 
 
 if __name__ == "__main__":

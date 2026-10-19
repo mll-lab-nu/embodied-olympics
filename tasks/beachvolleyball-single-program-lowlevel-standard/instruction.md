@@ -23,6 +23,9 @@ needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
+- You may also send actions yourself (`game act ...`) while a program runs: both use the same `act` endpoint under
+  the same rules (no other or faster channel; `game spec` -> `arbitration` states the rule). The
+  match records which actions came from your own shell and which from a program (final.json `control_sources`).
 - Your container: Python 3.12 with numpy, SciPy and Pillow; also mujoco==3.3.7, absl-py==2.5.0, etils==1.14.0, fsspec==2026.9.0, glfw==2.10.2, PyOpenGL==3.1.10, typing_extensions==4.16.0, zipp==4.1.0; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`.
 

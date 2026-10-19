@@ -193,6 +193,7 @@ class Service(Views):
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
+        self.gate_path = os.environ.get("RO_DEVWORLD_GATE") or None     # the development-world gate (Service.devgate)
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
@@ -328,9 +329,17 @@ class Service(Views):
     def prepare_window() -> float | None:
         """PREPARE_TIMEOUT_S (D2): the preparation phase, counted from the match service start, the same moment for
         every seat (they all got the task then); a side with a seat that has not sent start by then loses (no_show).
-        Not set: the old start window (START_TIMEOUT_S from the first start; a single side's from the service start)."""
+        Not set: START_TIMEOUT_S is the window (Service.prep_window), from the same moment (core 0.2.38: it used to
+        open with the first start, so that an early start moved the other seats' deadline)."""
         v = os.environ.get("PREPARE_TIMEOUT_S")
         return float(v) if v else None
+
+    def prep_window(self) -> float:
+        """The preparation window in seconds (core 0.2.38, ready barrier): PREPARE_TIMEOUT_S, else the start window
+        START_TIMEOUT_S. Always counted from the service start (self.t0), the common moment of every seat; no seat's
+        start or ready ever moves it."""
+        p = self.prepare_window()
+        return p if p is not None else self.start_window()
 
     @staticmethod
     def match_window() -> float | None:
@@ -342,9 +351,9 @@ class Service(Views):
     def deadlines_now(self) -> dict:
         """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
         now = time.monotonic()
-        p, m = self.prepare_window(), self.match_window()
-        prep = (max(0.0, round(self.t0 + p - now, 1)) if p is not None and self.match_t0 is None
-                and self.phase != "over" else None)
+        p, m = self.prep_window(), self.match_window()
+        prep = (max(0.0, round(self.t0 + p - now, 1)) if self.match_t0 is None and self.phase == "prepare"
+                else None)
         match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
                  and self.phase != "over" else None)
         return {"prepare_left_s": prep, "match_left_s": match}
@@ -365,11 +374,8 @@ class Service(Views):
 
     def phase_rules(self) -> dict:
         """/spec `phases` (D2): the two phases and how play resumes after ready."""
-        p, m = self.prepare_window(), self.match_window()
-        out = {"prepare": {"timeout_s": p if p is not None else self.start_window(),
-                           "from": "service_start" if p is not None or len(self.cfg.side_list()) == 1
-                           else "first_start",
-                           "rule": self.start_rule()["rule"]},
+        p, m = self.prep_window(), self.match_window()
+        out = {"prepare": {"timeout_s": p, "from": "service_start", "rule": self.start_rule()["rule"]},
                "match": {"timeout_s": m, "from": "match_start",
                          "rule": ("no limit of its own: the match ends by the rules or when your session ends"
                                   if m is None else
@@ -386,6 +392,38 @@ class Service(Views):
         self.diag("match_timeout", k=self.m.k, phase=self.phase)
         if not self.abandon_single():
             self.end("collected")
+
+    def mark_match_start(self):
+        """With the lock held, once: the match starts (every required seat is ready: the first run / begin). A
+        diagnostic `match_start` row (never replayed; tools/snapshot_watch.py freezes the seats' programs on it: the
+        match-start snapshot), and the development-world gate says "running" (Service.devgate)."""
+        self.diag("match_start", k=self.m.k, wall_s=round(time.monotonic() - self.t0, 3))
+        self.devgate("running")
+
+    def devgate(self, state, **extra):
+        """With the lock held: the development-world gate (core 0.2.38, devworld_access; core/practice.py). When
+        RO_DEVWORLD_GATE names a file (the generator's compose, devworld_access != throughout: a volume shared with the
+        seats' practice services only, never the seats), write the world's state there: "running" (the match runs:
+        at its start and at every resume), "review" (frozen for a review), "over". No file yet = the preparation. The
+        practice service closes ("preparation": from the match start on) or pauses ("preparation_review": while the
+        state is running or over) the development world. A write failure is a technical failure (the trial's access
+        window would not hold)."""
+        path = self.gate_path
+        if not path:
+            return
+        self.gate_seq = getattr(self, "gate_seq", 0) + 1
+        try:
+            tmp = path + ".tmp"
+            with open(tmp, "w") as f:
+                json.dump({"state": state, "match_started": True, "seq": self.gate_seq, "k": self.m.k,
+                           "ts": round(time.time(), 3), **self.gate_extra(), **extra}, f)
+            os.replace(tmp, path)
+        except OSError as exc:
+            self.errors.append({"where": "devworld_gate", "error": str(exc)[:300]})
+
+    def gate_extra(self) -> dict:
+        """Protocol fields of the gate (turn: the seat on turn)."""
+        return {}
 
     # ------------------------------------------------------------------ D3: the deployment record
     def deploy_client(self, seat, k):
@@ -406,23 +444,20 @@ class Service(Views):
         return row
 
     def start_rule(self) -> dict:
-        """The start window as /spec states it (both protocols)."""
-        p = self.prepare_window()
-        if p is not None:
-            return {"window_s": p, "opens": "service_start",
-                    "rule": "preparation: the window opens when the match service starts, the same moment for every "
-                            "seat; send start (you are ready) before it closes; the match begins as soon as every "
-                            "seat has started (start returns at once: learn when play begins from status or wait); "
-                            "a side with a seat that has not started when it closes, or when every player session "
-                            "has ended, loses the match (no_show); if no side starts, the match does not count"}
+        """The start window as /spec states it (both protocols). Core 0.2.38: it always opens at the service start
+        (the common moment), whether PREPARE_TIMEOUT_S or only START_TIMEOUT_S is set."""
         if len(self.cfg.side_list()) == 1:
-            return {"window_s": self.start_window(),
-                    "rule": "the window opens when the match service starts; if you have not started when it closes, "
-                            "or your session ends before you start, you lose the match (no_show)"}
-        return {"window_s": self.start_window(),
-                "rule": "the match begins when every seat has started; the window opens with the first start; a side "
-                        "that has not started when it closes, or when every player session has ended, loses the match "
-                        "(no_show); if no side starts, the match does not count"}
+            return {"window_s": self.prep_window(), "opens": "service_start",
+                    "rule": "the window opens when the match service starts; send start (you are ready) before it "
+                            "closes, else, or if your session ends before you start, you lose the match (no_show); "
+                            "start returns at once and the match begins right after it"}
+        return {"window_s": self.prep_window(), "opens": "service_start",
+                "rule": "preparation: the window opens when the match service starts, the same moment for every "
+                        "seat, and no seat's start moves it; send start (you are ready) before it closes; the match "
+                        "begins as soon as every seat has started (start returns at once: learn when play begins "
+                        "from status or wait; you may go on developing meanwhile); a side with a seat that has not "
+                        "started when it closes, or when every player session has ended, loses the match (no_show); "
+                        "if no side starts, the match does not count"}
 
     def absent_sides(self) -> list:
         """With the lock held: the sides (not retired) of which some seat has not started, in seat order."""
@@ -503,6 +538,7 @@ class Service(Views):
             self.on_end()
             self.phase, self.reason, self.finalizing = "over", reason, True
             self.ep.write("end", k=self.m.k, reason=reason)
+            self.devgate("over")
             self.bc.frame(force=True)
             self.bc.event("end", reason=reason)
             self.cond.notify_all()
@@ -604,7 +640,7 @@ class Service(Views):
                      "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
                      "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
                      "continuous": cont, "seed_proof": self.seed_proof(),
-                     "deploys": self.deploys.final(),
+                     "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
                      **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below

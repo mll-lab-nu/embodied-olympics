@@ -15,8 +15,18 @@ program in request headers:
                         the walk starts at its parent)
 A program that speaks HTTP itself sends none of them: its acts count as one unidentified version (program_sha None).
 
+The source of a command (core 0.2.38, one action interface: the agent's own commands and its deployed programs use the
+same act endpoint, realtime.ARBITRATION): every row has an `actor`,
+    "agent"        the act came from the agent's own shell: `game act ...` run by the harness (X-RO-Proc interactive:
+                   the program-process walk ended at the agent's shell / harness, core/client.py AGENT_SHELLS)
+    "program"      a program process the agent wrote and runs (via `game` from that program, or core/client.py)
+    "program_raw"  no identity headers: `game` and the client module always send them, so this is a program speaking
+                   HTTP itself (one row per seat; its version is unknown, program_sha None)
+    "onboard"      the on-board controller (skill in the loop)
+and final.json `control_sources` = {seat: {actor: applied acts}} (Deploys.sources).
+
 The sim builds `deploys` (final.json): one row per seat and distinct version, in order of appearance,
-    {"seat", "n" (1, 2, ... per seat), "program_sha", "source": "client" | "onboard", "proc" (client rows),
+    {"seat", "n" (1, 2, ... per seat), "program_sha", "source": "client" | "onboard", "actor", "proc" (client rows),
      "first_k" (the step when the version's first act arrived; onboard: when the core first met the version),
      "effect_k" (the effect step of its first applied act, None if none took effect), "acts", "last_k"}
 A client version is (program_sha, pid, start): a new program file hash or a new program process is a new row.
@@ -107,7 +117,8 @@ class Deploys:
         ident = ident or {}
         proc = ident.get("proc") or None
         key = (ident.get("program_sha"), (proc or {}).get("pid"), (proc or {}).get("start"))
-        fields = {"program_sha": ident.get("program_sha"), "program_files": ident.get("program_files")}
+        fields = {"program_sha": ident.get("program_sha"), "program_files": ident.get("program_files"),
+                  "actor": actor_of(ident)}
         if proc:
             fields["proc"] = proc
         return self._row(seat, "client", key, k, **fields)
@@ -125,7 +136,7 @@ class Deploys:
         """A command of the on-board controller with files `sha` took effect before step k."""
         if not sha:
             return None
-        row = self._row(seat, "onboard", sha, k if first_k is None else first_k, program_sha=sha)
+        row = self._row(seat, "onboard", sha, k if first_k is None else first_k, program_sha=sha, actor="onboard")
         self.effect(row, k)
         return row
 
@@ -134,3 +145,22 @@ class Deploys:
 
     def final(self) -> list[dict]:
         return [dict(r) for r in self.rows]
+
+    def sources(self) -> dict:
+        """final.json `control_sources`: {seat: {actor: applied acts}} over the rows (core 0.2.38)."""
+        out: dict = {}
+        for r in self.rows:
+            mine = out.setdefault(r["seat"], {})
+            mine[r["actor"]] = mine.get(r["actor"], 0) + r["acts"]
+        return out
+
+
+ACTORS = ("agent", "program", "program_raw", "onboard")
+
+
+def actor_of(ident: dict | None) -> str:
+    """The source of a client act (see the module text): agent | program | program_raw."""
+    if not ident:
+        return "program_raw"
+    proc = ident.get("proc") or {}
+    return "agent" if proc.get("interactive") is True else "program"

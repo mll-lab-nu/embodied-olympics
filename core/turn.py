@@ -2,11 +2,11 @@
 wall time, running only on its own turn, service time excluded; out of time = the match is lost), and after every
 action that does not end the match its actor reviews (ready WHY PLAN) before play goes on.
 
-Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: a side that has not started by then
-loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
-loses; the collect before the start decides the same at once, core 0.2.7) -> play -> over.
-Two-phase timing (D2, pilot 2026-10-18): with PREPARE_TIMEOUT_S set, the start window opens for every seat at the
-service start (the same moment for all), not at the first start; the chess clocks start only with play, so the
+Phases: prepare (until every seat sent start; the start window from the service start: a side that has not started
+by then loses, "no_show"; if none started, incomplete; the collect before the start decides the same at once, core
+0.2.7) -> play -> over.
+Two-phase timing (D2, pilot 2026-10-18; core 0.2.38: always): the start window (PREPARE_TIMEOUT_S, else
+START_TIMEOUT_S) opens for every seat at the service start (the same moment for all), never at the first start; the chess clocks start only with play, so the
 preparation is never charged to a clock; MATCH_TIMEOUT_S (optional) counts from the match start and ends the match
 as at the collect (Service.time_up). On its own turn a seat's clock runs whatever it does, also while it uses the
 development world (N16). Deployment record (D3, core/deploys.py): every act's program identity; record only.
@@ -33,6 +33,13 @@ from .realtime import query_of
 from .sport import FINISHED, Refused, parse_action
 
 WAIT_MAX_S = 60.0
+# One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration`.
+ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
+               "the same act endpoint under the same rules: no other or faster channel. One action may be in flight "
+               "(429 otherwise, never queued) and only on your turn; the first valid action of the turn is played "
+               "and the turn passes to its review. The record (final.json deploys / control_sources) names the "
+               "source of every played action: agent (your own shell), program (a program process, via game or the "
+               "client module), program_raw (no identity headers: a program speaking HTTP itself), onboard")
 REVIEW_MAX_CHARS = 2000
 
 
@@ -44,10 +51,9 @@ class TurnService(Service):
         self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
-        if self.prepare_window() is not None:     # D2: one preparation deadline for every seat, from the start
-            self.start_deadline = time.time() - (time.monotonic() - self.t0) + self.prepare_window()
-        elif len(self.cfg.side_list()) == 1:      # nobody to wait for: the start window opens now
-            self.start_deadline = time.time() + self.start_window()
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the service start (the common
+        # moment); no seat's start moves it (it used to open with the first start without PREPARE_TIMEOUT_S)
+        self.start_deadline = time.time() - (time.monotonic() - self.t0) + self.prep_window()
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start (begin)
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
@@ -142,8 +148,9 @@ class TurnService(Service):
                           "starts": "with play (after every seat has started): the preparation deadline is separate",
                           "development_world": "whatever you do on your turn counts, also using the development "
                                                "world (practice service); on the opponent's turn nothing is charged",
-                          "start_window_s": self.prepare_window() or self.start_window()},
+                          "start_window_s": self.prep_window()},
                 "start": self.start_rule(),
+                "arbitration": ARBITRATION,
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may act without a new model response; one action "
@@ -159,7 +166,12 @@ class TurnService(Service):
         if seat is not None:
             self.seats[seat].start_turn(now)
             self.ep.write("turn", seat=seat, clock_left_s=round(self.seats[seat].clock_left(), 1))
+            if self.phase == "play":            # the development world of the seat on turn opens (core/practice.py)
+                self.devgate("running")
         self.cond.notify_all()
+
+    def gate_extra(self) -> dict:
+        return {"on_turn": self.on_turn}
 
     def busy(self, seat, t):
         st = self.seats[seat]
@@ -224,8 +236,6 @@ class TurnService(Service):
         self.ep.write("start", seat=seat)
         if all(s.joined for s in self.seats.values()):
             self.begin()
-        elif self.prepare_window() is None:      # the old window: from the first start
-            self.start_deadline = time.time() + self.start_window()
         self.cond.notify_all()
         return 200, {"started": True, "state": self.state(seat), "deadlines": self.deadlines_now()}
 
@@ -234,6 +244,7 @@ class TurnService(Service):
         self.match_t0 = time.monotonic()                  # D2: the match starts (the chess clocks start with it)
         if self.match_window() is not None:
             self.match_deadline = time.time() + self.match_window()
+        self.mark_match_start()                           # snapshot point (a); devworld gate (core 0.2.38)
         self.bc.event("run")
         self.bc.frame(force=True)
         self.set_turn(self.m.to_move())
@@ -279,7 +290,8 @@ class TurnService(Service):
         act_id = self.acts.new(seat)                           # diagnostics (core 0.2.25): act -> observation -> effect
         dep = self.deploy_client(seat, self.m.k)               # D3: the program version that sent it
         self.diag("act_received", seat=seat, k=self.m.k, act_id=act_id, obs_id_last=self.acts.last_obs.get(seat),
-                  decision=cmd, client=deploys_mod.current(), deploy=dep["n"] if dep else None)
+                  decision=cmd, client=deploys_mod.current(), deploy=dep["n"] if dep else None,
+                  actor=dep["actor"] if dep else None)
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
                       clock_used_s=round(st.clock_used(), 1))
         k_cmd = self.m.k

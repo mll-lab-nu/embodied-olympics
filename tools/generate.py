@@ -5,6 +5,8 @@ x the core -> self-contained Harbor task directories. Only this writes generated
     python3 tools/generate.py [SPORT ...]          write the tasks of every sport with status "sport"
     python3 tools/generate.py check [SPORT ...]    exit 1 if a written task differs from what would be written
     python3 tools/generate.py --out DIR SPORT      write into DIR (the checks' build directory)
+    python3 tools/generate.py --out DIR --task TID --devworld-access preparation|preparation_review SPORT
+                                                   a copy of task TID with another development access window
 
 Where: tasks/<id>/ for a sport with publish = true, build/tasks/<id>/ (gitignored) for publish = false (the
 example sport). Task id: <sport>-<format>-<play>[-lowlevel]-standard ("-lowlevel" only when the sport also
@@ -533,6 +535,9 @@ needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
+- You may also send actions yourself (`game act ...`) while a program runs: both use the same `act` endpoint under
+  the same rules (no other or faster channel; `game spec` -> `arbitration` states the rule). The
+  match records which actions came from your own shell and which from a program (final.json `control_sources`).
 - Your container: {container}; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`."""
 
@@ -712,8 +717,36 @@ def devworld(d, t) -> dict | None:
         if key in by:
             opp = [str(x) for x in by[key]]
             break
+    access = DEVWORLD_ACCESS_OVERRIDE or t.get("devworld_access") or dw.get("access") or "throughout"
+    if access not in DEVWORLD_ACCESS:
+        raise ValueError(f"devworld_access must be one of {DEVWORLD_ACCESS}, not {access!r}")
     return {"opponents": opp, "set": dw.get("set", ""),
-            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", "")}
+            "max_worlds": int(dw.get("max_worlds", 4)), "note": dw.get("note", ""), "access": access}
+
+
+# The development access window (core 0.2.38, core/practice.py): a task option, sport.toml [devworld] access or a task
+# entry's devworld_access = "throughout" (default: the development world is open for the whole trial) | "preparation"
+# (it closes when the match starts) | "preparation_review" (realtime only: open in the preparation and in every review,
+# paused while the match plays); the sim writes its state to DEVWORLD_GATE on a volume shared with the practice
+# services only. A turn sport always has the gate (the user's decision of 2026-10-19): its development world is closed
+# during the opponent's turn, whatever the access value, so that all development time in the match is charged to the
+# seat's own chess clock; on the seat's own turn it follows the value (preparation_review = throughout there).
+# `--devworld-access VALUE` (with --out and --task) writes a copy of a task with another value, e.g. the arm of an A/B
+# experiment, without a new task entry.
+DEVWORLD_ACCESS = ("throughout", "preparation", "preparation_review")
+DEVWORLD_ACCESS_OVERRIDE = None
+DEVWORLD_GATE = "/devgate/state.json"
+
+
+def access_line(d, t) -> str:
+    """task.toml [metadata] devworld_access, only when it is not the default (throughout)."""
+    dw = devworld(d, t)
+    return f'\ndevworld_access = "{dw["access"]}"' if dw is not None and dw["access"] != "throughout" else ""
+
+
+def devworld_gated(d, t) -> bool:
+    dw = devworld(d, t)
+    return dw is not None and (dw["access"] != "throughout" or d["sport"]["protocol"] == "turn")
 
 
 def practice_services(d, t, seats, single) -> list[str]:
@@ -728,6 +761,8 @@ def practice_services(d, t, seats, single) -> list[str]:
     for s in seats:
         name, net = ("practice", "play") if single else (f"practice_{s.lower()}", f"net_{s.lower()}")
         lines += [f"  {name}:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
+                  *([f"      - devworld_gate:{DEVWORLD_GATE.rsplit('/', 1)[0]}:ro"] if devworld_gated(d, t)
+                    else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 256"]),
                   "    cap_drop: [NET_RAW]", "    networks:", f"      {net}:", "        aliases: [practice]",
@@ -735,6 +770,10 @@ def practice_services(d, t, seats, single) -> list[str]:
         lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
         lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
                   f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}"]
+        if devworld_gated(d, t):
+            lines += [f"      DEVWORLD_ACCESS: {json.dumps(dw['access'])}", f"      DEVWORLD_GATE: {json.dumps(DEVWORLD_GATE)}"]
+            if d["sport"]["protocol"] == "turn":
+                lines.append('      DEVWORLD_PROTOCOL: "turn"')
     return lines
 
 
@@ -750,8 +789,23 @@ def devworld_section(d, t) -> str:
             "`game practice step ID '[ACT, ...]' N` applies your acts at this control step (after the declared\n"
             "  reaction delay, as in the match) and runs N control steps (1-50); at the end of a unit (a point, a goal,\n"
             "  a heat) the world goes on at once, without reviews, and the reply lists it in `stoppages`")
-    clock = ("\nOn your own turn your chess clock keeps running while you practise." if turn else
+    clock = ("\nDuring the match the development world is open on your own turn only (closed, with your worlds kept, "
+             "while\nthe opponent is on turn): all your development time in the match is charged to your own chess "
+             "clock,\nwhich keeps running while you practise." if turn else
              "\nThe match does not wait for you while you practise.")
+    when = {"throughout": " Use it at any time: while you prepare,\nafter you have started, and during the match.",
+            "preparation_review":
+            "\nDevelopment access window: the preparation and the reviews. Use it while you prepare (also after you have "
+            "sent start, until the match begins) and\nin every review (until the world runs again). While the match "
+            "plays it is paused: every call is\nrefused (409) and your open worlds wait, unchanged, for the next "
+            "review (nothing runs in them meanwhile).\nYour programs, trained weights and logs stay in your container, "
+            "and you may still edit, test offline\nand deploy programs during play.",
+            "preparation":
+            "\nUse it while you prepare (also after you have sent start, until the match begins). Development access "
+            "window: the preparation only. When the match\nstarts (every seat has started) the development world "
+            "closes for good: its open worlds are closed and\nnew worlds, set, step and observe are refused (403). "
+            "Your programs, trained weights and logs stay in\nyour container, and you may still edit, test offline and "
+            "deploy programs during the match and the\nreviews."}[dw["access"]]
     sets = (f"\n- `game practice set ID JSON` (`POST /set`): {dw['set']}" if dw["set"] else "")
     note = f"\n\n{dw['note']}" if dw["note"] else ""
     return f"""
@@ -759,8 +813,7 @@ def devworld_section(d, t) -> str:
 ## Development world (practice; not scored)
 Besides the match you have your own development world at `http://practice:8100/` (`game practice ...`; `GET /`
 explains every call): copies of this match's world (the same robot, physics, referee and action layer, built by the
-same simulator) that you play synchronously, as fast as your program runs. Use it at any time: while you prepare,
-after you have started, and during the match.{clock} Nothing in it is scored or recorded.
+same simulator) that you play synchronously, as fast as your program runs.{when}{clock} Nothing in it is scored or recorded.
 
 - `game practice new SEED [OPPONENT]` opens a world (at most {dw['max_worlds']} at a time; a world idle for 30 minutes
   is closed) and returns its id; `game practice close ID` closes it.
@@ -898,6 +951,10 @@ def compose(d, t) -> str:
     if il is not None:
         lines.append(f"    depends_on: [{', '.join(f'skill_{s.lower()}' for s in seats)}]")
     lines += ["    volumes:", "      - ./sim:/srv:ro"]
+    gated = devworld_gated(d, t)
+    if gated:                                       # devworld_access = preparation: the gate (core/practice.py)
+        lines.append(f"      - devworld_gate:{DEVWORLD_GATE.rsplit('/', 1)[0]}")
+        env["RO_DEVWORLD_GATE"] = json.dumps(DEVWORLD_GATE)
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
     lines += ["    working_dir: /srv", f"    command: {command}",
@@ -924,13 +981,14 @@ def compose(d, t) -> str:
     lines.append("networks:")
     isolated = ["    driver_opts:", "      com.docker.network.bridge.gateway_mode_ipv4: isolated"]
     ipc = [f"  skillipc_{s.lower()}_trusted: {{}}" for s in seats] if il is not None else []
+    ipc += ["  devworld_gate: {}"] if gated else []
     if single:
         lines += ["  play:", "    internal: true", *isolated, "  egress: {}", "volumes:", "  agent_output: {}", *ipc]
     else:
         lines += [line for s in seats for line in (f"  net_{s.lower()}:", "    internal: true", *isolated)]
         lines += [f"  egress_{s.lower()}: {{}}" for s in seats]
-        if il is not None:
-            lines += ["volumes:", *[f"  output_{s.lower()}: {{}}" for s in seats], *ipc]
+        if il is not None or gated:
+            lines += ["volumes:", *([f"  output_{s.lower()}: {{}}" for s in seats] if il is not None else []), *ipc]
     return "\n".join(lines) + "\n"
 
 
@@ -1011,7 +1069,7 @@ action_level = "{t.get('action_level', 'high')}"
 oracle = "full"
 oracle_evidence = "solution/: the sport's reference player (camera images and /spec only); tools/check runs it live and it wins the default configuration"
 parameters = "{'RCB_SEED' if single else 'DUEL_SEED, FIRST_PLAYER'}, RO_RENDERER (the players' image renderer)"
-expert_time_estimate_hours = 0.5{skill_lines(d, t)}
+expert_time_estimate_hours = 0.5{skill_lines(d, t)}{access_line(d, t)}
 {seat_rows}
 [verifier]
 timeout_sec = 900.0
@@ -1208,6 +1266,12 @@ def main(argv):
                         print(f"DIFF {tid}: {diff[:5]}")
         print("v0.2 generator: tasks match" if not bad else "v0.2 generator: run tools/generate.py")
         return bad
+    global DEVWORLD_ACCESS_OVERRIDE
+    if "--devworld-access" in argv:                # a copy of a task with another development access window (A/B arm)
+        i = argv.index("--devworld-access")
+        DEVWORLD_ACCESS_OVERRIDE, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+        if DEVWORLD_ACCESS_OVERRIDE not in DEVWORLD_ACCESS or out is None or "--task" not in argv:
+            raise SystemExit(f"--devworld-access {DEVWORLD_ACCESS} needs --out DIR and --task TID")
     only = None
     if "--task" in argv:                           # regenerate only the named task ids (pilot-1018: the pilot tasks)
         i = argv.index("--task")

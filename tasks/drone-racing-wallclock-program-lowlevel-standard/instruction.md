@@ -23,6 +23,9 @@ needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
+- You may also send actions yourself (`game act ...`) while a program runs: both use the same `act` endpoint under
+  the same rules (no other or faster channel; `game spec` -> `arbitration` states the rule). The
+  match records which actions came from your own shell and which from a program (final.json `control_sources`).
 - Your container: Python 3.12 with numpy, SciPy and Pillow. Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). Open robot control: your program flies the drone with acro commands (`game act '{"type": "acro", "throttle": ..., "rates": [p, q, r], "duration": ...}'`) at any time, as often as it likes (each takes effect at the next control step at least 3 steps after the state it answers); no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`.
 

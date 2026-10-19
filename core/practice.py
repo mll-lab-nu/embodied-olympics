@@ -30,6 +30,21 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   POST /close    {"id"}                   -> {"closed": id}
   GET  /worlds   the open worlds          GET /  this text
 
+Development access window (core 0.2.38; a task option, tools/generate.py `devworld_access`): DEVWORLD_ACCESS =
+"throughout" (default: open for the whole trial) | "preparation" (open until the match starts) | "preparation_review"
+(open in the preparation and in every review, paused while the match plays). The sim writes its state ("running",
+"review", "over"; Service.devgate) to the gate file DEVWORLD_GATE, on a volume shared by the sim and the practice services
+only (never the seats); no file = the preparation. "preparation": from the match start on the service closes every
+open world and refuses /new, /set, /step and /observe (403). "preparation_review": while the match plays (and after it)
+the same calls are refused (409, "paused"), but the open worlds are kept as they are (a practice world only advances on
+/step: nothing runs in it meanwhile, and the idle timer stands still) and are usable again in the next review. GET / and
+/worlds say which. Turn sports (DEVWORLD_PROTOCOL = turn; the user's decision of 2026-10-19), whatever the access
+value: the development world is also closed during the opponent's turn, when this seat's chess clock does not run, so
+that all development time in the match is charged to the seat's own clock (409, "not your turn"; the worlds are kept);
+on its own turn it follows the access value ("throughout" and "preparation_review" alike: open; "preparation": closed
+since the match start). The sim's gate then also names the seat on turn ("on_turn"). The seat's own programs, weights and logs (in its container) stay usable in every mode, and it may
+still edit and deploy programs in the match.
+
 Sport hooks (optional methods of the plugin's Sport; defaults below): practice_config(cfg, seat, opponent, seed,
 scene) -> MatchConfig, practice_seats(cfg_practice, seat) -> seats (practice_config may take first=: /new's "first", e.g. "opponent"), practice_set(match, seat, body) -> {"ok": True},
 practice_scene(match, seat, scene) -> None.
@@ -57,6 +72,16 @@ SEED_BASE = 1_000_000
 N_MAX = 50
 BODY_MAX = 65536
 HIDDEN_ENV = ("RO_SEED_SALT", "RO_SEED_INDEX", "RCB_SEED_SALT", "RCB_SEED", "RO_SEED", "DUEL_SEED")
+ACCESS = ("throughout", "preparation", "preparation_review")      # the development access window (core 0.2.38)
+TURN_MSG = ("the development world is closed during the opponent's turn (your chess clock does not run then, so all "
+            "your development time in the match is charged to your own clock); your open worlds are kept as they are "
+            "and usable again when your turn begins")
+PAUSED_MSG = ("the development world is paused while the match plays: this task's development access window is the "
+              "preparation and the reviews (devworld_access = preparation_review); your open worlds are kept as they "
+              "are and usable again in the next review; your programs, weights and logs stay usable")
+CLOSED_MSG = ("the development world is closed: this task's development access window is the preparation "
+              "(devworld_access = preparation) and the match has started; your programs, weights and logs stay "
+              "usable, and you may still edit and deploy programs")
 
 
 # ---------------------------------------------------------------------------------------------- default sport hooks
@@ -463,8 +488,77 @@ class Worlds:
         self.idle = float(os.environ.get("PRACTICE_IDLE_S", "1800"))
         self.lock = threading.Lock()
         self.w: dict = {}
+        self.access = os.environ.get("DEVWORLD_ACCESS", "throughout") or "throughout"
+        if self.access not in ACCESS:
+            raise ValueError(f"DEVWORLD_ACCESS must be one of {ACCESS}")
+        self.gate = os.environ.get("DEVWORLD_GATE", "")
+        self.turn = os.environ.get("DEVWORLD_PROTOCOL", "") == "turn"     # turn sports: closed off your own turn
+        if (self.access != "throughout" or self.turn) and not self.gate:
+            raise ValueError(f"DEVWORLD_ACCESS={self.access} (protocol {'turn' if self.turn else 'realtime'}) needs "
+                             "DEVWORLD_GATE (the file the sim writes)")
+        self.shut = False                       # preparation: closed for good
+        self.paused = None                      # why the worlds are paused now (None: open)
+
+    def match_info(self) -> dict:
+        """The match's state from the gate file: {"state": "prepare" (no file yet) | "running" | "review" | "over",
+        "on_turn": the seat on turn (turn sports)}."""
+        try:
+            with open(self.gate) as f:
+                d = json.load(f)
+            return d if isinstance(d, dict) else {"state": "running"}
+        except FileNotFoundError:
+            return {"state": "prepare"}
+        except (OSError, ValueError):
+            return {"state": "running"}         # unreadable: the sim has written it, so the match has started
+
+    def match_state(self) -> str:
+        return str(self.match_info().get("state", "running"))
+
+    def closed(self) -> str | None:
+        """None if the development world is usable now, else "closed" (preparation, after the match start: every open
+        world closed the first time), "paused" (preparation_review while the match plays: the worlds are kept) or
+        "not_your_turn" (a turn sport, any access: during the opponent's turn, when your chess clock does not run, so
+        that all development time in the match is charged to your own clock; the worlds are kept)."""
+        if self.access == "throughout" and not self.turn:
+            return None
+        if self.shut:
+            return "closed"
+        info = self.match_info()
+        state = str(info.get("state", "running"))
+        if self.access == "preparation":
+            if state == "prepare":
+                return None
+            self.shut = True
+            for wid in list(self.w):
+                self.close(wid)
+            print("practice: the match has started; devworld_access = preparation: closed", flush=True)
+            return "closed"
+        if self.turn:                           # throughout / preparation_review: open on your own turn only
+            pause = (None if state == "prepare" else "paused" if state == "over" else
+                     None if info.get("on_turn") == self.seat else "not_your_turn")
+        else:
+            pause = "paused" if state in ("running", "over") else None
+        if pause != self.paused:
+            if pause is None:                   # reopened: the paused time is not idle time
+                with self.lock:
+                    for x in self.w.values():
+                        x["last"] = time.monotonic()
+            self.paused = pause
+            print(f"practice: devworld_access = {self.access}: {pause or 'open'} ({state})", flush=True)
+        return pause
+
+    def refuse_closed(self):
+        why = self.closed()
+        if why == "closed":
+            raise Refused(CLOSED_MSG, 403)
+        if why == "paused":
+            raise Refused(PAUSED_MSG, 409)
+        if why == "not_your_turn":
+            raise Refused(TURN_MSG, 409)
 
     def reap(self):
+        if self.closed() in ("paused", "not_your_turn"):     # paused worlds are kept until they reopen
+            return
         now = time.monotonic()
         with self.lock:
             dead = [i for i, x in self.w.items() if x["proc"] is not None and (
@@ -473,6 +567,7 @@ class Worlds:
             self.close(i)
 
     def new(self, body):
+        self.refuse_closed()
         seed, opp = body.get("seed", 0), body.get("opponent", "none")
         if isinstance(seed, bool) or not isinstance(seed, int) or not 0 <= seed < SEED_BASE:
             raise Refused(f"seed must be an integer in [0, {SEED_BASE})")
@@ -514,6 +609,7 @@ class Worlds:
         return 200, {"id": wid, **out}
 
     def call(self, op, body):
+        self.refuse_closed()
         wid = str(body.get("id"))
         with self.lock:
             x = self.w.get(wid)
@@ -549,16 +645,22 @@ class Worlds:
 
     def list(self):
         self.reap()
+        closed = self.closed()
         with self.lock:
             return {"worlds": {i: {"opponent": x["opponent"], "seed": x["seed"],
                                    "idle_s": round(time.monotonic() - x["last"], 1)} for i, x in self.w.items()},
-                    "max_worlds": self.max}
+                    "max_worlds": self.max, "access": self.access, "now": closed or "open"}
 
 
 def help_text(decl, worlds) -> str:
     dw = decl.get("devworld") or {}
-    lines = [__doc__.split("\n\nSport hooks")[0], "", f"This task: opponents {worlds.opponents}; at most {worlds.max} "
-             f"worlds; worlds idle for {worlds.idle:g} s are closed."]
+    lines = [__doc__.split("\n\nDevelopment access window")[0], "", f"This task: opponents {worlds.opponents}; at most "
+             f"{worlds.max} worlds; worlds idle for {worlds.idle:g} s are closed; development access window: "
+             + {"throughout": "the whole trial (throughout).",
+                "preparation": "the preparation only: when the match starts this service closes every world and "
+                               "refuses new ones.",
+                "preparation_review": "the preparation and the reviews: while the match plays every call is refused "
+                                      "(409) and your open worlds wait, unchanged, for the next review."}[worlds.access]]
     if dw.get("set"):
         lines.append(f"/set: {dw['set']}")
     if dw.get("note"):
@@ -590,7 +692,10 @@ def make_server(worlds, text, port):
         def do_GET(self):
             if self.path.split("?")[0].rstrip("/") == "/worlds":
                 return self.reply(200, worlds.list())
-            return self.reply(200, text)
+            why = worlds.closed()
+            return self.reply(200, text + {"closed": "\nNOW CLOSED: " + CLOSED_MSG + "\n",
+                                           "paused": "\nNOW PAUSED: " + PAUSED_MSG + "\n",
+                                           "not_your_turn": "\nNOW CLOSED: " + TURN_MSG + "\n"}.get(why, ""))
 
         def do_POST(self):
             try:
@@ -774,10 +879,14 @@ def main():
     port = int(os.environ.get("PRACTICE_PORT", "8100"))
 
     def reaper():
+        n = 0
         while True:
-            time.sleep(30)
+            time.sleep(1)                    # the gate (devworld_access = preparation) every second, idle worlds every 30
+            n += 1
             try:
-                worlds.reap()
+                worlds.closed()
+                if n % 30 == 0:
+                    worlds.reap()
             except Exception:  # noqa: BLE001
                 traceback.print_exc()
 

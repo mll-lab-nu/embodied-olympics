@@ -4,7 +4,14 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.37"   # 0.2.37 (pilot-1018, local integration branch, not on main): the practice service core/practice.py
+VERSION = "0.2.38"   # 0.2.38 (pilot-evalunit, on top of pilot-1018, not on main): the evaluation unit. Ready
+# barriers: the preparation window (PREPARE_TIMEOUT_S, else START_TIMEOUT_S) always counts from the service start, the
+# review window from the freeze, no seat's start / ready moves either (status / wait `review_left_s`); one action
+# interface: /spec `arbitration`, deploys[] rows and act_received / effect rows name the `actor` (agent | program |
+# program_raw | onboard), final.json control_sources; a diagnostic match_start row (tools/snapshot_watch.py freezes the
+# controllers at the match start and end); the development access window devworld_access = throughout (default) |
+# preparation | preparation_review (Service.devgate -> core/practice.py)
+# 0.2.37 (pilot-1018, local integration branch, not on main): the practice service core/practice.py
 # (D1; the observation path shared through service.Views), ready / start return at once with PREPARE_TIMEOUT_S /
 # MATCH_TIMEOUT_S two-phase timing (D2), final.json deploys[] (D3, core/deploys.py); 0.2.36 is taken by #223
 # 0.2.35: core/client.py retries a connection that drops before its reply (http.client.

@@ -118,16 +118,15 @@ def test_prepare_deadline_counts_from_the_common_moment():
     tc.check_no_show(svc, fin)
 
 
-def test_prepare_deadline_old_rule_without_prepare_timeout():
+def test_prepare_deadline_without_prepare_timeout_from_the_service_start():
+    """Core 0.2.38: without PREPARE_TIMEOUT_S the window (START_TIMEOUT_S) also opens at the service start (it used to
+    open with the first start); see core/tests/test_evalunit.py."""
     with env(PREPARE_TIMEOUT_S=None, START_TIMEOUT_S=1):
         svc, post = tc.service(["A", "B"], fmt="duel")
-        time.sleep(1.2)                          # the window opens with the first start
-        post["start"]("A", {})
-        time.sleep(0.5)
-        assert svc.phase == "prepare"
-        assert svc.spec("A")[1]["phases"]["prepare"]["from"] == "first_start"
+        time.sleep(1.2)                          # the window has closed: nobody started, the match does not count
+        assert svc.spec("A")[1]["phases"]["prepare"]["from"] == "service_start"
         fin = tc.finish(svc)
-    tc.check_no_show(svc, fin)
+    assert fin["reason"] == "incomplete" and not fin["valid_trial"], fin
 
 
 def test_match_timeout_two_sides_ends_collected():
