@@ -258,7 +258,8 @@ def instruction(d, t, tid) -> str:
                           f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
     f = d["formats"][fmt]
     seats = ", ".join(f"`{x}`" for x in f["seats"])
-    vs = ("against a scripted opponent (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
+    opp = f.get("opponent_name", "a scripted opponent")   # optional [formats.X] opponent_name (default unchanged)
+    vs = (f"against {opp} (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
           "alone" if solo_seat(d, fmt) else
           f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
           if one_side(d, fmt) and f.get("opponent", False) else
@@ -351,7 +352,7 @@ def modes_section(d, t) -> str:
     if level != "low" or not isinstance(lo, dict):
         return ""
     dl, cs = lo["deliverable"], lo["cases"]
-    fn = Path(dl["path"]).stem
+    fn = "`, `".join(dl.get("functions") or [Path(dl["path"]).stem])
     tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
     opt = "; optional: " + "; ".join(f"`{x}`" for x in dl["optional"]) if dl.get("optional") else ""
     il = inloop(d, t)
@@ -382,11 +383,16 @@ def inloop_section(d, lo, il, fn, tl, opt) -> str:
     names = ", ".join(f"`{s}`" for s in sk)
     sdir = str(Path(dl["path"]).parent)
     free = il.get("free") or []
+    mod = Path(dl["path"]).name                    # the deliverable (one file, possibly several skill functions)
+    step = next((x.split(")")[0] + ")" for x in dl.get("optional") or [] if str(x).startswith("step(")),
+                "step(*, state, spec)")
+    state = il.get("state") or "your observation\n  without images"
+    given = (" (the high level's\naction);" if isinstance((d.get("modes") or {}).get("high"), dict) else
+             " (no action level\ngives it):")
     return f"""
 
 ## Your engineering task (low level): your skill plays the match
-At this level you are the robotics engineer: the platform does not give you the skill {names} (the high level's
-action); you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
+At this level you are the robotics engineer: the platform does not give you the skill {names}{given} you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
 your program decides when and where, your skill turns each decision into the robot's commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
@@ -397,15 +403,14 @@ your program decides when and where, your skill turns each decision into the rob
 
 ### The skill in the loop
 - To play {names}, send it as an action: `game act '{{"type": "{sk[0]}", ...}}'` with the fields of `skill_contract`. The
-  simulator calls your `{fn}.py` in a sandbox of its own (a separate container: no network, no simulator files, a
-  private copy of `{sdir}/`, the toolkit at the same paths as in your container) with `state` = your observation
-  without images (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
+  simulator calls your `{mod}` in a sandbox of its own (a separate container: no network, no simulator files, a
+  private copy of `{sdir}/`, the toolkit at the same paths as in your container) with `state` = {state} (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
   robot's kinematics and limits, and `timing`), and applies the low-level command your function returns.
 - **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
   `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
   `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
   nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
-- If your module defines `step(*, state, spec)`, it is called every {int(il.get('step_every', 2))} control steps during
+- If your module defines `{step}`, it is called every {int(il.get('step_every', 2))} control steps during
   the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
 - Low-level commands that bypass the skill are refused (HTTP 409) {il.get('raw_rule', 'while the sport says the core skill is in play (see `game spec`)')}{(';' + ' ' + ', '.join(f'`{x}`' for x in free) + ' at any time') if free else ''}.
 - The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
@@ -541,6 +546,7 @@ def sim_env(d, t) -> dict:
            "CLOCK_S": str(d.get("timing", {}).get("clock_s", 3600)),
            "START_TIMEOUT_S": str(d.get("timing", {}).get("start_timeout_s", 1800)),
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
+           "AZURE_POOL_WAITS_S": "${AZURE_POOL_WAITS_S:-}",   # think_proxy: wait + retry when every Azure deployment fails
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",

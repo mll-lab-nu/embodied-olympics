@@ -35,7 +35,9 @@
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
                the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
 
-Needs python >= 3.11 and docker. Exit 0 iff every stage run passed.
+Needs python >= 3.11 and docker. Exit 0 iff every stage run passed. Every container gets --pids-limit and --memory
+(tools/docker_limits.py: 1024 / 16g, sport.toml [check] pids_limit / memory for a heavy sport, $RO_DOCKER_PIDS_LIMIT /
+$RO_DOCKER_MEMORY over both).
 """
 from __future__ import annotations
 
@@ -55,6 +57,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import capabilities  # noqa: E402
+import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import golden  # noqa: E402
 import live  # noqa: E402
@@ -360,7 +363,7 @@ def in_image(sport: str, args: list[str], timeout=None, module: str = "core.test
         if script is not None:
             (out / "run.py").write_text(script)
         cmd = ["docker", "run", "--rm", "--name", f"check-{sport}-{os.getpid()}-{int(time.time())}-{next(_RUNS)}",
-               "--network", "none",
+               "--network", "none", *docker_limits.args(sport),
                "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "MUJOCO_GL=osmesa",
                "-e", "PYOPENGL_PLATFORM=osmesa", "-v", f"{sim}:/srv:ro", "-v", f"{out}:/out", "-w", "/srv",
                sportlib.image(sport), "python3", *(["/out/run.py"] if script is not None else ["-m", module]), *args]

@@ -327,6 +327,7 @@ class Track:
         self.center, self.normal, self.weight, self.number = center, normal, weight, number
         self.hits, self.min_dist, self.confirmed = 1, dist, number is not None
         self.near_w = weight if dist < self.NEAR else 0.0
+        self.exact = False                        # known exactly (gate 1 from spec start): views do not move it
 
 
 class CourseMap:
@@ -375,7 +376,7 @@ class CourseMap:
         if number is not None and (t.number != number or not t.confirmed):
             self.set_number(t, number, True)
             t.normal = normal.copy()              # the tag shows the front: its yaw is the gate's
-        if dist >= Track.NEAR and t.near_w > 0:
+        if t.exact or (dist >= Track.NEAR and t.near_w > 0):
             t.hits += 1                           # a far view adds nothing to a near estimate
             return
         if dist < Track.NEAR:
@@ -404,7 +405,7 @@ class CourseMap:
     def merge(self):
         """Join tracks closer than 1.5 m (two estimates of one gate)."""
         keep = []
-        for t in sorted(self.tracks, key=lambda t: -t.weight):
+        for t in sorted(self.tracks, key=lambda t: (not t.exact, -t.weight)):     # an exact track stays
             m = next((k for k in keep if np.linalg.norm(k.center - t.center) < 1.5), None)
             if m is None:
                 keep.append(t)
@@ -1094,14 +1095,20 @@ class Pilot:
         self.last_z = None                        # the height of the last gate passed (the search keeps it)
         self.search_t0 = None                     # when the current search began
 
+    slot = 0                                      # the start slot of this heat (shared formats; set by Reference)
+
     def _seed_gate1(self, robot):
-        """/spec vehicle start: 5 m before gate 1 on its axis, facing it (+x): gate 1 is known at the start."""
+        """/spec start: gate 1's centre relative to the start (5 m ahead alone, a shared start line further back and to
+        the side), facing it (+x): gate 1 is known at the start."""
         if self.seeded or self.map.exact:
             return
         self.seeded = True
         start = np.asarray(robot["position"], float)
-        t = Track(start + np.array([5.0, 0.0, 0.0]), np.array([1.0, 0.0, 0.0]), 0.5, 1, 5.0)
+        offs = (self.spec.get("start") or {}).get("gate1_offset_m_by_slot") or [[5.0, 0.0, 0.0]]
+        off = np.asarray(offs[min(int(self.slot or 0), len(offs) - 1)], float)
+        t = Track(start + off, np.array([1.0, 0.0, 0.0]), 0.5, 1, float(np.linalg.norm(off)))
         t.confirmed = True
+        t.exact = True                            # spec start: gate 1's centre and axis exactly
         self.map.tracks.append(t)
 
     def _load_truth(self, t):
@@ -1250,6 +1257,22 @@ class Pilot:
 
 
 CADENCE = 0.1                    # game seconds between commands
+START_DELAY_S = 0.8              # shared airspace: the start delay of an outer slot in a 4-drone start
+LANE_M = 0.375                   # shared airspace: gate 1 crossed in the slot's half of the opening
+CAMERA_LANE_M = 0.2              # the same from the camera map (an estimated gate pose)
+
+
+def start_lane(slot, slots, exact=True):
+    """The reference's start in a shared heat: (lateral offset of its gate-1 crossing, start delay). With the exact
+    course (the truth variant, the scripted pilot): two drones fit side by side through the 1.5 m gate 1, each flies
+    its slot's half (left slot left); of four, the inner two go at once in their halves, the outer two wait
+    START_DELAY_S and follow their inner neighbour's half. From the camera (its gate-1 pose is an estimate): the same
+    with the lane only CAMERA_LANE_M off the centre (more room to the frame, still clear of a drone in the other
+    lane)."""
+    left = slot < slots / 2
+    lane = (LANE_M if exact else CAMERA_LANE_M) * (1 if left else -1)
+    outer = slots > 2 and slot in (0, slots - 1)
+    return lane, (START_DELAY_S if outer else 0.0)
 FLY_DURATION = 0.3
 
 
@@ -1277,18 +1300,99 @@ def image_of(view):
     return img
 
 
+DRONE_HSV = ((22, 100, 60), (90, 255, 255))   # the other drones' LED colours (spec other_drones): green .. lime
+DRONE_SIZE_M = 0.22                           # the LED pattern's width seen from any side (range from the image)
+
+
+def keep_clear(v, pos, others):
+    """The factor (0..1) that scales a planned velocity v so that it closes on no drone it is on course to meet: a
+    drone whose closest approach within the next CPA_S, at v and its own velocity, comes nearer than CLEAR_M (one in
+    the other gate-1 lane, flying parallel, is not). On such a drone it closes no faster than 1 m/s within 2 m (2 m/s
+    more per metre beyond, up to 8 m) and not at all inside 1.5 m: the line is kept, only the speed drops (swerving
+    off the line into a gate is worse)."""
+    s = 1.0
+    for p, vo in others:
+        d = np.asarray(p, float) - pos
+        dist = float(np.linalg.norm(d))
+        if dist > 8.0 or dist < 1e-6:
+            continue
+        vr = np.asarray(vo, float) - v                # the other's velocity relative to ours
+        vv = float(vr @ vr)
+        t = 0.0 if vv < 1e-9 else min(max(-float(d @ vr) / vv, 0.0), CPA_S)
+        if float(np.linalg.norm(d + vr * t)) > CLEAR_M:
+            continue                              # not on course to meet it
+        u = d / dist
+        along = float(v @ u)
+        if along <= 1e-6:
+            continue                              # it is closing on us: its own business (the follower keeps clear)
+        limit = 1.0 if dist < 2.0 else 1.0 + 2.0 * (dist - 2.0)
+        s = min(s, max(0.0, (limit + float(np.asarray(vo, float) @ u)) / along))
+        if dist < 1.5:
+            s = 0.0
+    return float(min(1.0, max(0.0, s)))
+
+
+CPA_S, CLEAR_M = 1.5, 0.6                     # look-ahead (s) and the closest approach that counts as meeting
+
+
+class Traffic:
+    """Shared airspace (spec other_drones): the other drones from the FPV image (LED blobs in DRONE_HSV: bearing from
+    the blob's centre, range from its width), tracked over the frames for a velocity, and the traffic rules the
+    reference keeps (as the scripted pilot, npc.py): never close faster than 1 m/s within 2 m (2 m/s more per metre
+    beyond), back off inside 1.5 m. Drones outside the 110-degree view are unknown (the follower keeps clear)."""
+
+    def __init__(self, cam):
+        self.cam = cam
+        self.tracks = []                          # [position, velocity, time]
+
+    def see(self, rgb, hsv, robot, t):
+        cam_pos, C = self.cam.pose(robot)
+        mask = in_range(hsv, *DRONE_HSV)
+        seen = []
+        if mask.sum() >= 3:
+            for c in components(closing(mask, 2)):
+                if count(c) < 3:
+                    continue
+                ys, x0, x1 = c[:, 0], c[:, 1], c[:, 2]
+                w = float(max(x1.max() - x0.min() + 1, ys.max() - ys.min() + 1))
+                u = float((x0.min() + x1.max()) / 2)
+                v = float((ys.min() + ys.max()) / 2)
+                r = float(np.clip(self.cam.f * DRONE_SIZE_M / w, 0.5, 30.0))
+                seen.append(cam_pos + self.cam.ray(u, v, C) * r)
+        tracks = []
+        for p in seen:
+            near = min(self.tracks, key=lambda q: np.linalg.norm(q[0] - p), default=None)
+            vel = np.zeros(3)
+            if near is not None and np.linalg.norm(near[0] - p) < 2.0 and t > near[2]:
+                vel = 0.5 * near[1] + 0.5 * (p - near[0]) / (t - near[2])
+            tracks.append([p, vel, t])
+        self.tracks = tracks
+
+    def adjust(self, v, pos, gate=None):
+        """keep_clear with the drones it sees (it does not swerve to pass: sideways moves near gates cost more than
+        they gain; a slower drone ahead that gives way is passed on the line)."""
+        v = np.asarray(v, float)
+        return v * keep_clear(v, pos, [(p, vo) for p, vo, _ in self.tracks])
+
+
 class Reference:
     """The camera-only reference pilot (truth=None) or its truth variant (truth: a function heat -> the course,
     set by the screening hooks). It commands `fly` every CADENCE game seconds. In the duel one copy cruises d faster
-    than the other (d from seed and heat; which seat alternates with seed + heat), so two copies fly different heats."""
+    than the other (d from seed and heat; which seat alternates with seed + heat), so two copies fly different heats.
+    Shared airspace (spec other_drones; duel, race, match): with the true course it flies gate 1 in its start slot's
+    half of the opening (two drones fit side by side; of four the outer two start 0.8 s later; from the camera map the
+    lane is closer to the centre, start_lane), and it keeps the traffic rules
+    with the drones it sees (Traffic: from the image, also in the truth variant)."""
 
     VMAX = 25.0                                   # the fly limit: the line's curvature decides
 
     def __init__(self, spec, seat, seed=0, truth=None):
         self.spec, self.seat, self.seed = spec, seat, int(seed)
         self.duel = (spec.get("event_format") or {}).get("kind") == "duel"
+        self.shared = "other_drones" in spec
         self.truth = truth
         self.heat, self.pilot, self.next_t = None, None, 0.0
+        self.traffic, self.go_t = None, 0.0
 
     def act(self, view):
         st = view["state"]
@@ -1304,13 +1408,27 @@ class Reference:
             truth = self.truth(self.heat) if self.truth is not None else None
             self.pilot, self.next_t = Pilot(self.spec, self.VMAX * f, truth), 0.0
             self.pilot.plan.A_LAT = Planner.A_LAT * f    # the line's curvature, not VMAX, limits the speed
+            if self.shared:
+                self.pilot.slot = int(st.get("start_slot") or 0)
+                self.traffic = Traffic(self.pilot.cam)
+                lane, self.go_t = start_lane(int(st.get("start_slot") or 0),
+                                             int((self.spec.get("other_drones") or {}).get("count", 1)) + 1,
+                                             exact=self.truth is not None)
+                self.pilot.plan.cross_off[1] = lane
         if st["time_s"] < self.next_t - 1e-6:
             return None
-        rgb = None if self.truth is not None else image_of(view)
-        if rgb is None and self.truth is None:
+        rgb = image_of(view) if (self.truth is None or self.shared) else None
+        if rgb is None and (self.truth is None or self.shared):
             return None
         self.next_t = st["time_s"] + CADENCE
-        v, yr = self.pilot.command(st, rgb)
+        if self.shared and st["time_s"] < self.go_t:
+            return fly_cmd(np.zeros(3), 0.0)
+        v, yr = self.pilot.command(st, rgb if self.truth is None else None)
+        if self.traffic is not None:
+            self.traffic.see(rgb, rgb_to_hsv(rgb), st["robot"], float(st["time_s"]) - self.pilot.cam.lat)
+            tr = self.pilot.map.by_number(int(st["next_gate"]))
+            v = self.traffic.adjust(v, np.asarray(st["robot"]["position"], float),
+                                    None if tr is None else (tr.center, tr.normal))
         return fly_cmd(v, yr)
 
     def review(self, reply):
