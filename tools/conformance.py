@@ -53,6 +53,9 @@ Checks (each one a row {check, pass, numbers, note}; pass null = not available y
           is its hash; final.json has the ro-final/1 fields (t0, limits, seat_status, side_outcome); the task's
           verifier (tests/grade.py on the host) writes reward.json and verdict.json with their fields; the MatchRun
           record (scripts/olympiad/matchrun.py --no-harbor) has its fields
+  numeric (no stack; a package-1 task) tools/practice_check.py TASK --numeric --build-seat (R2): the practice
+          world in the seat image and in the official world's image within 1e-9, the public-only sandbox and the full
+          code to the same state hash (a transitional cut may differ: reported)
 The obs check also runs tools/pkg1_leakcheck.py in the seat container of a package-1 task (a practice sandbox).
 A run writes OUT/results.json, OUT/results.md (a short table) and the run's files (OUT/data: final.json, episode.jsonl;
 OUT/seat_<s>: the seat's /app/output, the call log, the probe; OUT/obs: the raw replies). Standard library only,
@@ -80,7 +83,8 @@ sys.path.insert(0, str(REPO / "tools"))
 import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
 
-ALL_CHECKS = ("obs", "ready", "deploy", "pool", "drill", "golden", "barrier", "rate", "idempotency", "manifest")
+ALL_CHECKS = ("obs", "ready", "deploy", "pool", "drill", "golden", "barrier", "rate", "idempotency", "manifest",
+              "numeric")
 STACK_CHECKS = {"obs", "ready", "deploy", "pool", "manifest"}          # the reference programs' stack
 PLAY_CHECKS = {"ready", "deploy", "pool", "manifest"}
 SYNTH_CHECKS = {"rate", "idempotency"}                                  # the synthetic programs' stack
@@ -1733,7 +1737,26 @@ class Run:
             self.rows.append(self.safe(self.drill, "drill"))
         if "golden" in self.checks:
             self.rows.append(self.safe(self.golden, "golden"))
+        if "numeric" in self.checks:
+            self.rows.append(self.safe(self.numeric, "numeric"))
         return self.rows
+
+    def numeric(self) -> dict:
+        """R2's numeric consistency tests of the fully open practice (tools/practice_check.py --numeric)."""
+        sb = [p for p in (self.task.env_dir / "practice_sandbox", self.task.env_dir / "seat" / "practice_sandbox")
+              if p.is_dir()]
+        if not sb:
+            return na("numeric", "no practice sandbox (practice.package api)")
+        t = time.time()
+        r = sh([sys.executable, str(REPO / "tools" / "practice_check.py"), str(self.task.path), "--numeric",
+                "--build-seat"], timeout=7200)
+        (self.out / "numeric.log").write_text(r.stdout + r.stderr)
+        try:
+            rep = json.loads(r.stdout[r.stdout.index("{"):])
+        except ValueError:
+            rep = {"tail": (r.stderr or r.stdout)[-600:]}
+        return row("numeric", r.returncode == 0, {"report": rep, "wall_s": round(time.time() - t, 1)},
+                   "seat vs sandbox within 1e-9; sandbox vs full code: the same state hash")
 
     def safe(self, f, name):
         try:

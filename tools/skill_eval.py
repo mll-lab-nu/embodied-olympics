@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Post-match evaluation of a low-level skill in an isolated container (docs/framework_zh.md §6.3.7, §9 robot and mode
 rule 10; skilleval/README.md). Host side, standard library only (python >= 3.11) + docker; the evaluation itself is
-skilleval/evaluate.py inside the sport's image.
+skilleval/evaluate.py inside the sport's image. The legacy framework's tool (fw-v1): the skill evaluation of the
+skill-contract low tasks (task.toml legacy = true; tools/legacy/stage6_skill.py runs it in tools/check stage 6); under
+open robot control only the optional post-match diagnostic of a task's skill file uses it.
 
     python3 tools/skill_eval.py SPORT SKILL [--out DIR] [--set hidden|public|all] [--no-competition] [--checks]
                                 [--label NAME] [--cpus 2] [--memory 4g] [--timeout 1800] [--inloop-log FILE]

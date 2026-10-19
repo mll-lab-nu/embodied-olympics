@@ -19,7 +19,7 @@
 [case.P0]                     # table tennis, high level, one seat against the in-world opponent
 task = "tabletennis-match-wallclock-program-standard"
 sport = "tabletennis"
-checks = ["ready", "obs", "deploy", "manifest", "golden"]
+checks = ["ready", "obs", "deploy", "manifest", "numeric", "golden"]
 drill = "machine"
 set = { balls = 10, preset = "medium" }
 
@@ -44,7 +44,7 @@ rate = { act = { type = "hold" }, entities = ["1", "2"], modes = ["separate", "b
 [case.P3]                     # beach volleyball, low level, single (two robots of one seat)
 task = "beachvolleyball-single-program-lowlevel-standard"
 sport = "beachvolleyball"
-checks = ["ready", "obs", "manifest", "golden"]
+checks = ["ready", "obs", "manifest", "numeric", "golden"]
 drill = "receive"
 drill_timeout = 7200
 opponent = "none,L1"
@@ -53,7 +53,7 @@ set = { serve = { depth = [1.5, 2.8], apex = [4.0, 4.6], seed = 3 } }
 [case.P4]                     # drone racing, low level: the rate at x10, request idempotency, the pool (host-3)
 task = "drone-racing-wallclock-program-lowlevel-standard"
 sport = "drone"
-checks = ["rate", "idempotency", "pool", "manifest", "golden"]
+checks = ["rate", "idempotency", "pool", "manifest", "numeric", "golden"]
 drill = "trial"
 review_timeout = 2400                                      # a round: up to 180 s x10
 set = { gate = 3, lap = 1, back_m = 2.0 }
@@ -63,7 +63,7 @@ idempotency = { act = { type = "noop" } }
 [case.P5]                     # curling (turn-based)
 task = "curling-match-program-standard"
 sport = "curling"
-checks = ["ready", "obs", "manifest", "golden"]
+checks = ["ready", "obs", "manifest", "numeric", "golden"]
 drill = "draw"
 set = { stones = [{ team = "opponent", x = 0.1234, y = 38.3011 }, { team = "opponent", x = -0.6123, y = 36.0417 }], hammer = "you" }
 acts = [{ type = "throw", speed = 2.4, angle = 2.0, spin = "ccw" }]
