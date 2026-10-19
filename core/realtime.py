@@ -514,15 +514,19 @@ class RealtimeService(Service):
                             for st in self.seats.values():
                                 st.meter.begin_segment(epoch)
                                 st.ready = False
+                            # the development-world gate says "running" BEFORE the world runs (FWTEST 10-19: it was
+                            # written after the phase switch, so practice calls in that window still went through)
+                            starting = self.match_t0 is None
+                            if starting:
+                                self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
+                            else:
+                                self.devgate("running")     # a resume
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
-                            if self.match_t0 is None:                   # D2: the match starts
+                            if starting:                                # D2: the match starts
                                 self.match_t0 = now
                                 if self.match_window() is not None:
                                     self.match_deadline = now + self.match_window()
-                                self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
                             self.resume_at = self.ready_deadline = None
-                            if self.match_t0 != now:                    # a resume (the start's gate is above)
-                                self.devgate("running")
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
                             self.bc.event("run")
                             self.cond.notify_all()

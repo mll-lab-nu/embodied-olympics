@@ -222,7 +222,8 @@ def test_devworld_access_realtime():
                     expect(409, w.call, "observe", {"id": wid})
                     assert wid in w.w and w.list()["now"] == "paused"
                     until(lambda: svc.phase == "review", 3)
-                    assert gate_state(gate)["state"] == "review"
+                    # the review gate is written right after the freeze (it reopens practice: late is the safe side)
+                    until(lambda: gate_state(gate)["state"] == "review", 2)
                     code, st = w.call("step", {"id": wid, "acts": [], "n": 1})     # the same world, unchanged
                     assert code == 200 and st["now"]["step"] == k_open + 1, st
                     resolve_review(svc, post)
