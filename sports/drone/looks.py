@@ -135,8 +135,10 @@ def hall_parts(hall, bounds, start, gate1_yaw, lights, cutaway=False):
     return out
 
 
-def drone_parts(motor_xy, prop_radius, cam_pos, uptilt_deg):
-    """A 5-inch freestyle quad in the drone body's frame (x forward, z up; origin at the centre of mass)."""
+def drone_parts(motor_xy, prop_radius, cam_pos, uptilt_deg, orange_props=True):
+    """A 5-inch freestyle quad in the drone body's frame (x forward, z up; origin at the centre of mass).
+    orange_props False (the players' images of the shared formats): no red, orange or amber parts, so that no
+    pixel of another drone falls into the gates' hue band (its seat colour comes from seat_leds)."""
     out = []
     for i, (x, y) in enumerate(motor_xy):          # bottom plate: four 5 mm carbon arms and the centre plate
         L = math.hypot(x, y)
@@ -146,7 +148,8 @@ def drone_parts(motor_xy, prop_radius, cam_pos, uptilt_deg):
     out.append(_box((-0.002, 0, 0.026), (0.048, 0.025, 0.0015), mat="look_carbon"))       # top plate
     for x in (-0.038, 0.032):                      # aluminium standoffs
         for y in (-0.02, 0.02):
-            out.append(_cyl((x, y, -0.0015, x, y, 0.0245), 0.0028, rgba="0.75 0.12 0.12 1"))
+            out.append(_cyl((x, y, -0.0015, x, y, 0.0245), 0.0028,
+                            rgba="0.75 0.12 0.12 1" if orange_props else "0.55 0.56 0.6 1"))
     out.append(_box((-0.004, 0, 0.008), (0.016, 0.016, 0.006), rgba="0.08 0.28 0.14 1"))   # FC / ESC stack
     out.append(_box((-0.004, 0, 0.0145), (0.013, 0.013, 0.0012), rgba="0.12 0.12 0.13 1"))
     for i, (x, y) in enumerate(motor_xy):          # motors: stator base, bell, cap; prop hub and the spinning disc
@@ -155,27 +158,44 @@ def drone_parts(motor_xy, prop_radius, cam_pos, uptilt_deg):
         out.append(_cyl((x, y, 0.0175, x, y, 0.0195), 0.0095, rgba="0.70 0.72 0.75 1"))
         out.append(_cyl((x, y, 0.0195, x, y, 0.0255), 0.0042, rgba="0.80 0.80 0.82 1"))
         out.append(_cyl((x, y, 0.0195, x, y, 0.0225), 0.011, rgba="0.12 0.12 0.13 1"))
-        tint = "0.95 0.42 0.25 0.20" if x > 0 else "0.82 0.86 0.92 0.18"
+        tint = "0.95 0.42 0.25 0.20" if x > 0 and orange_props else "0.82 0.86 0.92 0.18"
         out.append(_cyl((x, y, 0.0205, x, y, 0.0215), prop_radius, rgba=tint))
         out.append(_cyl((x, y, 0.0206, x, y, 0.0214), 0.62 * prop_radius, rgba=tint[:-4] + "0.14"))
     cx, cy, cz = cam_pos                           # FPV camera in its cage, tilted up
     t = math.radians(uptilt_deg)
     out.append(_box((cx - 0.01, cy + 0.0145, cz - 0.004), (0.016, 0.0015, 0.013), rgba="0.10 0.10 0.11 1"))
     out.append(_box((cx - 0.01, cy - 0.0145, cz - 0.004), (0.016, 0.0015, 0.013), rgba="0.10 0.10 0.11 1"))
-    out.append(_box((cx - 0.008, cy, cz), (0.0095, 0.0095, 0.0095), rgba="0.16 0.16 0.17 1",
+    d = (math.cos(t), 0.0, math.sin(t))              # the lens ends at the camera's position: nothing in its view
+    out.append(_box((cx - 0.0125 * d[0], cy, cz - 0.0125 * d[2]), (0.0095, 0.0095, 0.0095), rgba="0.16 0.16 0.17 1",
                     euler=(0, -t, 0)))
-    d = (math.cos(t), 0.0, math.sin(t))
-    p0 = (cx + 0.001 * d[0], cy, cz + 0.001 * d[2])
-    out.append(_cyl((*p0, cx + 0.011 * d[0], cy, cz + 0.011 * d[2]), 0.0068, rgba="0.05 0.05 0.06 1"))
-    out.append(_cyl((cx + 0.011 * d[0], cy, cz + 0.011 * d[2], cx + 0.0125 * d[0], cy, cz + 0.0125 * d[2]), 0.005,
+    out.append(_cyl((cx - 0.004 * d[0], cy, cz - 0.004 * d[2], cx - 0.0015 * d[0], cy, cz - 0.0015 * d[2]), 0.0068,
+                    rgba="0.05 0.05 0.06 1"))
+    out.append(_cyl((cx - 0.0015 * d[0], cy, cz - 0.0015 * d[2], cx - 0.0005 * d[0], cy, cz - 0.0005 * d[2]), 0.005,
                     rgba="0.15 0.25 0.45 1"))
     out.append(_box((-0.006, 0, 0.0445), (0.037, 0.0175, 0.0175), rgba="0.07 0.07 0.08 1"))   # 4S 1800 mAh pack
-    out.append(_box((-0.006, 0, 0.0445), (0.009, 0.0178, 0.0178), rgba="0.85 0.66 0.12 1"))
+    out.append(_box((-0.006, 0, 0.0445), (0.009, 0.0178, 0.0178),
+                    rgba="0.85 0.66 0.12 1" if orange_props else "0.55 0.56 0.6 1"))
     for x in (-0.026, 0.014):                      # battery strap
-        out.append(_box((x, 0, 0.0445), (0.005, 0.0182, 0.0182), rgba="0.32 0.05 0.05 1"))
-    out.append(_box((-0.05, 0, 0.034), (0.008, 0.007, 0.004), rgba="0.92 0.72 0.10 1"))     # XT60 lead
+        out.append(_box((x, 0, 0.0445), (0.005, 0.0182, 0.0182),
+                        rgba="0.32 0.05 0.05 1" if orange_props else "0.12 0.12 0.13 1"))
+    out.append(_box((-0.05, 0, 0.034), (0.008, 0.007, 0.004),
+                    rgba="0.92 0.72 0.10 1" if orange_props else "0.55 0.56 0.6 1"))     # XT60 lead
     out.append(_cyl((-0.048, 0, 0.026, -0.078, 0, 0.072), 0.0028, rgba="0.06 0.06 0.065 1"))  # VTX antenna
-    out.append(_cyl((-0.078, 0, 0.072, -0.081, 0, 0.077), 0.009, rgba="0.80 0.10 0.10 1", kind="capsule"))
+    out.append(_cyl((-0.078, 0, 0.072, -0.081, 0, 0.077), 0.009,
+                    rgba="0.80 0.10 0.10 1" if orange_props else "0.12 0.12 0.13 1", kind="capsule"))
     for s in (-1, 1):                              # receiver antennas in a V
         out.append(_cyl((-0.045, 0.01 * s, 0.026, -0.07, 0.045 * s, 0.05), 0.0012, rgba="0.9 0.9 0.92 1"))
+    return out
+
+
+def seat_leds(motor_xy, material):
+    """LED lighting in a seat's colour (shared formats: how pilots see and tell the drones apart in their FPV
+    images): lit arms (as racing drones' LED arm strips), a tail light bar and the top plate's edge."""
+    out = []
+    for x, y in motor_xy:
+        L = math.hypot(x, y)
+        out.append(_box((x / 2, y / 2, -0.004), (L / 2 - 0.012, 0.011, 0.006), mat=material,
+                        euler=(0, 0, math.atan2(y, x))))
+    out.append(_box((-0.062, 0, 0.018), (0.004, 0.055, 0.014), mat=material))
+    out.append(_box((-0.002, 0, 0.0285), (0.044, 0.023, 0.001), mat=material))
     return out

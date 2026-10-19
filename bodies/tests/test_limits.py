@@ -130,6 +130,15 @@ def test_torque_rate_limiter_within_the_limits():
     assert pr <= 1.0 + 1e-9 and pt <= 1.0, (pr, pt)
 
 
+def test_iiwa14_torque_rate_scaled_by_joint_class():
+    """iiwa 14: each joint's torque rate is its maximum torque x 1000/87 /s (Franka's 87 N m class: A1-A5, A5 by motor
+    and gear size) or x 1000/12 /s (12 N m class: A6-A7), in joint order (the Panda's identical joints hide order or
+    scaling errors)."""
+    lim = AL.load("kuka_iiwa14")
+    want = np.asarray(lim.tau) * np.array([1000 / 87] * 5 + [1000 / 12] * 2)
+    assert np.allclose(lim.dtau, want, atol=0.05), (lim.dtau, want)
+
+
 def test_one_braking_law():
     assert SV.brake_speed is AL.brake_speed
     d = np.array([0.0, 1e-6, 1e-3, 0.1, 2.0])

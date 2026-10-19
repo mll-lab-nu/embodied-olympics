@@ -4,7 +4,7 @@
     python3 tools/screen/gates.py SPORT --data DIR [--out report.md] [--json gates.json] [--boot 10000]
 
 Reads DIR/runs/<variant>/L<level>_s<seed>/result.json (tools/screen/batch.py) and the sport's hooks
-(sports/SPORT/screen/hooks.py: REFERENCE, REPLICAS, BASELINES, NECESSITY, SENSITIVITY, LEVELS; read without importing
+(sports/SPORT/screen/hooks.py: REFERENCE, REPLICAS, BASELINES, CONTROLS, NECESSITY, SENSITIVITY, LEVELS; read without importing
 them) and reports four gates, per level of the scripted opponent:
 
   reference      the reference player's wins and point share (P4: it completes meaningful matches; it should win the
@@ -192,8 +192,27 @@ def main(argv=None):
         w(f"| {b} | " + " | ".join(cells) + f" | {'yes' if ok else 'NO'} |")
     w("\n(cells: wins/matches (mean point share); `truth` = the baseline with the ball's true position)")
     J["baselines_pass"] = all_ok
+    controls = H.get("CONTROLS", [])       # reported, not gated: competent simple programs (the sport says why)
+    if controls:
+        w("\n## Controls (reported, not gated: simple programs that perceive and hit; the sport's hooks give the reason)"
+          "\n\n| control | " + " | ".join(f"L{lv} wins" for lv in levels) + " | reference L-level wins |\n|---|" +
+          "---|" * (len(levels) + 1))
+        J["controls"] = {}
+        for b in controls:
+            cells = []
+            for var in [truth_of.get(b, b)] + ([b] if truth_of.get(b, b) != b else []):
+                row = []
+                for lv in levels:
+                    k, n, ps = cell(var, lv)
+                    J["controls"].setdefault(var, {})[lv] = {"wins": k, "n": n, "point_share": ps}
+                    row.append(f"{k}/{n} ({ps:.2f})")
+                cells.append((var, row))
+            for var, row in cells:
+                refrow = [f"{cell(ref, lv)[0]}/{cell(ref, lv)[1]}" for lv in levels]
+                w(f"| {var} | " + " | ".join(row) + " | " + ", ".join(refrow) + " |")
 
-    w("\n## Skill necessity (gate: point share <= %.2f, no win)\n\n| program | " % a.necessity_max +
+    w("\n## Skill necessity (gate: point share <= %.2f, no win; a sport may judge the share its program earned itself,"
+      " shown as `earned`)\n\n| program | " % a.necessity_max +
       " | ".join(f"L{lv}" for lv in levels) + " | pass |\n|---|" + "---|" * (len(levels) + 1))
     nec_ok = True
     for b in H.get("NECESSITY", []):
@@ -203,10 +222,17 @@ def main(argv=None):
             n = len(x)
             k = sum(v[1] for v in x.values())
             ps = sum(v[0] for v in x.values()) / n if n else float("nan")
-            good = n > 0 and k == 0 and ps <= a.necessity_max
+            # a sport whose summary gives `necessity_share` (the share of the points the program earned itself, e.g.
+            # without the opponent's own service faults) is judged on it; the plain point share is still shown
+            ns = [(v[2].get("summary") or {}).get("necessity_share") for v in x.values()]
+            earned = sum(ns) / n if n and all(z is not None for z in ns) else None
+            judged = ps if earned is None else earned
+            good = n > 0 and k == 0 and judged <= a.necessity_max
             ok &= good
-            J["necessity"].setdefault(b, {})[lv] = {"wins": k, "n": n, "point_share": ps, "pass": good}
-            cells.append(f"{ps:.3f}, {k}/{n} won" + ("" if good else " **FAIL**"))
+            J["necessity"].setdefault(b, {})[lv] = {"wins": k, "n": n, "point_share": ps, "earned_share": earned,
+                                                     "pass": good}
+            cells.append((f"{ps:.3f}" if earned is None else f"{ps:.3f} (earned {earned:.3f})") + f", {k}/{n} won"
+                         + ("" if good else " **FAIL**"))
         nec_ok &= ok
         w(f"| {b} | " + " | ".join(cells) + f" | {'yes' if ok else 'NO'} |")
     J["necessity_pass"] = nec_ok
