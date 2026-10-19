@@ -149,6 +149,7 @@ def test_actor_of_every_applied_act():
     assert sorted(r.get("actor") for r in ep if r["ev"] == "effect") == ["agent", "program", "program", "program_raw"]
     spec = svc.spec("A")[1]
     assert "same act endpoint" in spec["arbitration"] and "latest applied command wins" in spec["arbitration"]
+    assert "on-board" not in spec["arbitration"]           # the new framework: no on-board controller
     tsvc, tpost = tc.turn_service(["A", "B"])
     assert "same act endpoint" in tsvc.spec("A")[1]["arbitration"]
     tsvc.end("collected")

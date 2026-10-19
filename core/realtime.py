@@ -63,16 +63,18 @@ def query_of(body) -> dict | None:
 
 
 WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
-# One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (docs/framework_zh.md §4.1).
+# One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (RealtimeService.arbitration).
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
                "the same act endpoint under the same rules: no other or faster channel. One act per seat and entity "
                "may be in flight; another one sent meanwhile is refused (429) and never queued. An accepted act takes "
-               "effect at the next control-step boundary (after the declared reaction delay, if any); at a boundary "
-               "the on-board controller's command (if you deployed one) is applied first, then the acts due, in "
-               "arrival order; a command stays in force until a later applied command replaces it (the action "
-               "layer's rule), so the latest applied command wins. The record (final.json deploys / control_sources) "
-               "names the source of every applied act: agent (your own shell), program (a program process, via game "
-               "or the client module), program_raw (no identity headers: a program speaking HTTP itself), onboard")
+               "effect at the next control-step boundary (after the declared reaction delay, if any); the acts due at "
+               "a boundary are applied in arrival order; a command stays in force until a later applied command "
+               "replaces it (the action layer's rule), so the latest applied command wins. The record (final.json "
+               "deploys / control_sources) names the source of every applied act: agent (your own shell), program (a "
+               "program process, via game act or the ro_client module), program_raw (no identity headers: a program "
+               "speaking HTTP itself; it works the same, recorded as a program of unknown version)")
+ONBOARD = (" This task also runs an on-board controller (the skill in the loop, a task of the older framework): at a "
+           "boundary its command is applied first, then the acts due; its rows are source onboard.")
 
 
 class RealtimeService(Service):
@@ -121,7 +123,7 @@ class RealtimeService(Service):
                                          "review_timeout_s of the freeze (the end of the unit, the same moment for "
                                          "every seat; no seat's ready moves it), else its side loses (ready_timeout); "
                                          "the world runs again as soon as every seat due is ready"},
-                "arbitration": ARBITRATION,
+                "arbitration": ARBITRATION + (ONBOARD if getattr(self.layer, "loops", None) else ""),
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "

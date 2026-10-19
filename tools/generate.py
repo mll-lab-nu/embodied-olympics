@@ -143,7 +143,7 @@ def skill_lines(d, t) -> str:
     if t.get("action_level", "high") != "low" or not isinstance(lo, dict):
         return ""
     if open_control(d, t):                         # open control: the deliverable is optional, its test a diagnostic
-        il = isinstance(lo.get("inloop"), dict)
+        il = inloop(d, t) is not None              # always False: no on-board controller under open control
         return (f'\nengineer_task = "open"\nskill_deliverable = "{lo["deliverable"]["path"]}"\n'
                 f'skill_deliverable_required = false' + ('\nskill_in_loop = true' if il else '') +
                 f'\nskill_evaluation = "optional diagnostic (reported separately, not scored): python3 tools/'
@@ -158,9 +158,14 @@ def skill_lines(d, t) -> str:
 
 
 def inloop(d, t) -> dict | None:
-    """[modes.low.inloop] of a low task of a two-mode sport (the skill in the loop), else None."""
+    """[modes.low.inloop] of a low task of a two-mode sport (the skill in the loop), else None. Open robot control
+    (the new framework) has no on-board controller (the user's decision of 2026-10-19: every action goes through /act;
+    no skill container, no step() called by the sim): None there. The skill-contract tasks (official = "skill") keep
+    it; tasks already exported or frozen keep their own copies."""
     lo = (d.get("modes") or {}).get("low")
     if t.get("action_level", "high") != "low" or not isinstance(lo, dict) or not isinstance(lo.get("inloop"), dict):
+        return None
+    if open_control(d, t):
         return None
     return lo["inloop"]
 
@@ -535,9 +540,15 @@ needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
-- You may also send actions yourself (`game act ...`) while a program runs: both use the same `act` endpoint under
-  the same rules (no other or faster channel; `game spec` -> `arbitration` states the rule). The
-  match records which actions came from your own shell and which from a program (final.json `control_sources`).
+- Send every action with `game act` or the platform's client module, from your shell or from your program:
+  `game act '{{"type": ...}}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
+  `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
+  (the module is installed in your container's Python). Both tell the match which program (its files' hash and its
+  process) sent the action. Any other way of sending it (your own HTTP request) still
+  works, but is recorded as "program, version unknown".
+- You may also send actions yourself while a program runs: both use the same `act` endpoint under the same rules
+  (no other or faster channel; `game spec` -> `arbitration` states the rule). The match records which actions came
+  from your own shell and which from a program (final.json `control_sources`).
 - Your container: {container}; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`."""
 
@@ -1160,12 +1171,14 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
                                                    cli.items()) or "  (none)")
     (player / "game").write_text(game)
     (player / "game").chmod(0o755)
+    shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
     shutil.copy2(PINS, player / "client-requirements.txt")
     (player / "Dockerfile").write_text(
         "# The player's container: no simulator, only Python with the standard client pins and the generic `game`\n"
         "# command of the core (core/game.py, the sport's shortcuts filled in by tools/generate.py).\n"
         f"FROM {PY_IMAGE}\nCOPY client-requirements.txt /opt/client-requirements.txt\n"
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
+        "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
     if not single:

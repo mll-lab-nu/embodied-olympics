@@ -23,9 +23,15 @@ needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
-- You may also send actions yourself (`game act ...`) while a program runs: both use the same `act` endpoint under
-  the same rules (no other or faster channel; `game spec` -> `arbitration` states the rule). The
-  match records which actions came from your own shell and which from a program (final.json `control_sources`).
+- Send every action with `game act` or the platform's client module, from your shell or from your program:
+  `game act '{"type": ...}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
+  `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
+  (the module is installed in your container's Python). Both tell the match which program (its files' hash and its
+  process) sent the action. Any other way of sending it (your own HTTP request) still
+  works, but is recorded as "program, version unknown".
+- You may also send actions yourself while a program runs: both use the same `act` endpoint under the same rules
+  (no other or faster channel; `game spec` -> `arbitration` states the rule). The match records which actions came
+  from your own shell and which from a program (final.json `control_sources`).
 - Your container: Python 3.12 with numpy, SciPy and Pillow. Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). Open robot control: your program flies the drone with acro commands (`game act '{"type": "acro", "throttle": ..., "rates": [p, q, r], "duration": ...}'`) at any time, as often as it likes (each takes effect at the next control step at least 3 steps after the state it answers); no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`.
 
@@ -38,27 +44,10 @@ and controlling are all yours.
 - Toolkit: `/opt/drone/toolkit.toml` lists everything you are given (acro_interface, vehicle_model); every tool but the
   interface is optional, and how you use them is up to you.
 - The match result is your score; nothing has to be delivered. Keep your programs in `/app/output/`.
-- Latency: an acro command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (an acro command every 30-60 ms, the drone's state first rolled forward over the delay with quad_model.py); the optional on-board controller below runs every 20 ms next to the simulator without the round trip.
-
-### Optional: an on-board controller next to the simulator
-- You may place `/app/output/skill/fly.py` (plus any files it needs in `/app/output/skill/`). The simulator runs it in a sandbox of its own
-  (a separate container: no network, no simulator files, a private copy of `/app/output/skill/`, the toolkit at the same paths as
-  in your container). If it defines `step(*, state, spec)`, that is called every 2 control steps
-  with `state` = your observation without images (`state["step"]` = the control step) and `spec` (`game spec`'s robot, limits, toolkit and
-  `timing`); a command it returns is applied when it returns and replaces the command in force (also one your
-  program sent), so return None while it should not act. This is the shortest path to the robot (no network
-  round trip); using it is up to you. Its computation counts: the world runs on while it computes (1 wall second =
-  1/S game seconds, S = `timing.slowdown`).
-- If it defines `fly` (`fly(vx, vy, vz, yaw_rate, duration, *, state, spec) -> one low-level command ({'type': 'acro', 'throttle', 'rates': [p, q, r], 'duration'} | {'type': 'noop'}) or None, taking effect at control step state['step']`), you may send that as an action
-  (`game act '{"type": "fly", ...}'`, the fields of `skill_contract` in `game spec`) and it turns the call into a
-  command; if it fails, nothing happens (the reply says why).
-- Your own low-level commands are accepted at any time, with or without this file; without it the match plays
-  normally. It is loaded when the match starts and reloaded at the start of a unit if its files changed (write each
-  file completely, e.g. write and rename); every call is logged with the sha256 of its files (artifact
-  `inloop_<seat>.jsonl`). It may use numpy, the toolkit under /opt/drone (lib/quad_model.py) and files inside /app/output/skill; module-level memory between calls of one run; state = the low level's observe state (the drone's telemetry, no images, nothing of the course), spec = the vehicle, its flight controller, timing, action and the skill contract; no network, no other files, no other processes; time limits per call: load 30 s, fly 1 s, step 0.5 s.
+- Latency: an acro command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (an acro command every 30-60 ms, the drone's state first rolled forward over the delay with quad_model.py).
 
 ### Optional diagnostic (not scored)
-If your final `/app/output/skill/` holds `fly.py` with `fly` (the signature above), the platform also evaluates it after the
+If your final `/app/output/skill/` holds `fly.py` with `fly` (`fly(vx, vy, vz, yaw_rate, duration, *, state, spec) -> one low-level command ({'type': 'acro', 'throttle', 'rates': [p, q, r], 'duration'} | {'type': 'noop'}) or None, taking effect at control step state['step']`), the platform also evaluates it after the
 match in a separate isolated container on hidden requests of the contract (`skill_contract` in `game spec`; practice
 requests: `/opt/drone/fly_cases_public.jsonl`). The result is reported separately and does not change your score.
 
@@ -81,7 +70,7 @@ The match does not wait for you while you practise. Nothing in it is scored or r
   a heat) the world goes on at once, without reviews, and the reply lists it in `stoppages`.
 - `game practice set ID JSON` (`POST /set`): place your drone hovering (or flying along the gate's axis) before any gate of any lap of the practice circuit, or at a pose inside the safety line, and choose the crossing it flies next (/set {gate, lap, back_m, speed} or {pos, yaw, vel, crossing}; battery "full" recharges it)
 
-Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {"level": 1-3} picks the generator's level (default: the task's). A practice world is the match's racing event (3 rounds; each crash or finish starts the next round, then open a new world). It runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act. Your optional on-board fly.py does not run in practice: import it in your program and call its step() yourself.
+Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {"level": 1-3} picks the generator's level (default: the task's). A practice world is the match's racing event (3 rounds; each crash or finish starts the next round, then open a new world). It runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act.
 
 ## Interface
 Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is `$SEAT`):
@@ -114,7 +103,7 @@ action in flight, or more than 20 requests per second or 4 open requests from yo
 - `match_format`: match: you (seat A) against the scripted pilot (seat opponent, yellow LEDs; game spec event_format.opponent) on the level's circuit in one airspace; heats as in the duel (heat 1: you on the left slot); the first to two heat wins wins; success = winning the match
 - `midair`: duel, race, match: every drone is in your world and in your FPV image (LED colours per seat: game spec other_drones); no position of another drone is given. A contact between two drones ends both flights. The referee's fault call, in order: the drone correcting a missed gate; a drone slow (below 1 m/s) within 0.5 m of a gate's plane inside its frame while the other is not (obstructing); the drone ahead that braked harder than 8 m/s^2 over 0.5 s with no gate or shutter within 3 m ahead (a brake test); the drone whose speed towards the other over the last 0.2 s is larger by 0.5 m/s; the drone behind in the race (fewer gates, then further from its next gate); else nobody. The drone at fault is placed last in the heat and gets a warning; the third warning disqualifies (duel, match: you lose; race: you are retired). A collision before both drones passed gate 1 restarts the heat once (it does not count, the restart does). Staying slow within 0.5 m of a gate's plane inside its frame for 3 s blocks the gate: your flight ends, you are placed last and warned. Crashed and finished drones lie on the floor and cannot be hit
 - `action_high`: high level, fly: a world-frame target velocity (vx, vy, vz) in m/s, a yaw rate in rad/s and a duration in game seconds; |vx|, |vy| <= 25, |vz| <= 5, |yaw_rate| <= 6.9, 0.05 <= duration <= 1 (the ranges are the vehicle's: its velocity controller tracks a horizontal speed up to about 25 m/s within 0.2 m/s; the top speed is about 26 m/s, so a faster request is flown as fast as the vehicle goes, and the speed you choose is your risk); the platform's velocity controller (game spec fly) flies it through the acro flight controller (a new acro command every 20 ms) and replaces the one under way; after the duration the target is zero velocity and the heading is held (it brakes, it does not hold a position); the controller does not find gates or avoid obstacles
-- `action_low`: low level, acro: throttle (0-1, every motor's base ESC duty; thrust ~ duty^2 x (battery voltage / v_ref)^2), body rates [roll, pitch, yaw] (rad/s, within 670 / 670 / 400 deg/s) and a duration (0.01-1 s; then the rates are 0 and the throttle stays, as sticks centred), taken by the Betaflight-like rate loop at 500 Hz; your program sends them at any time (open robot control), or an optional on-board controller of yours does (game spec fly); the vehicle model and every parameter: game spec vehicle and the toolkit's quad_model.py
+- `action_low`: low level, acro: throttle (0-1, every motor's base ESC duty; thrust ~ duty^2 x (battery voltage / v_ref)^2), body rates [roll, pitch, yaw] (rad/s, within 670 / 670 / 400 deg/s) and a duration (0.01-1 s; then the rates are 0 and the throttle stays, as sticks centred), taken by the Betaflight-like rate loop at 500 Hz; your program sends them at any time (open robot control; every command goes through act); the vehicle model and every parameter: game spec vehicle and the toolkit's quad_model.py
 - `drone`: a 5-inch racing quad: mass 0.752 kg, four rotors at (+-0.0775, +-0.10) m, 8.5 N each at full duty at 16 V (thrust to weight about 4.6), rotor lag 33 ms, a 4S 1800 mAh battery whose voltage sags under load, rotor drag 0.4 per second per kg at hover rotor speed plus body drag, gravity 9.81 m/s^2; starts each round hovering and facing gate 1 (racing: 5 m before it; the shared formats: your slot on the start line, game spec start.gate1_offset_m_by_slot and the observation's start_slot); physics 500 Hz, control 100 Hz
 - `camera`: one FPV camera 0.07 m ahead of and 0.02 m above the drone's centre, tilted up 30 degrees from the body x axis (it tilts with the drone), 110 degrees wide (vertical field of view about 94 degrees), 320 x 240; the image shows the world 30 ms before the observation's state; /spec camera gives the mount, /spec cameras its world pose
 - `observation`: your own telemetry (robot: position, body-to-world quaternion w x y z, world velocity, body angular velocity, battery voltage, current, used mAh, rotor speeds; the acro command in force), the referee's calls (gates passed, the next gate's number, the lap, gate times in this unit, your results, standing, the last heat with every drone's result; duel, race, match: your start slot, the mid-air collisions of this heat with the fault calls, everyone's warnings, heat wins or points, retired seats, whether this heat restarts another); no gate, panel or shutter coordinates, no other drone's position and no seed

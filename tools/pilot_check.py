@@ -76,7 +76,7 @@ PILOTS = {
            "set": {"serve": {"depth": [1.5, 2.8], "apex": [4.0, 4.6], "seed": 3}}, "opponent": "none,L1",
            "drill_timeout": 7200},
     "P4": {"task": "drone-racing-wallclock-program-lowlevel-standard", "sport": "drone", "drill": "trial",
-           "copy": ["skill=/app/output/skill"], "swap": "inplace,onboard:skill/fly.py",  # + the on-board fly.py
+           # no on-board fly.py since 2026-10-19 (the new framework has no on-board controller: /act only)
            "set": {"gate": 3, "lap": 1, "back_m": 2.0}, "review_timeout": 2400},  # a round: up to 180 s x10
     "P5": {"task": "curling-match-program-standard", "sport": "curling", "drill": "draw",
            "set": {"stones": [{"team": "opponent", "x": 0.1234, "y": 38.3011},

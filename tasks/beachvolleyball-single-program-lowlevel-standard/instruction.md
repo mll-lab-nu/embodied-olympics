@@ -23,9 +23,15 @@ needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
 - One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
-- You may also send actions yourself (`game act ...`) while a program runs: both use the same `act` endpoint under
-  the same rules (no other or faster channel; `game spec` -> `arbitration` states the rule). The
-  match records which actions came from your own shell and which from a program (final.json `control_sources`).
+- Send every action with `game act` or the platform's client module, from your shell or from your program:
+  `game act '{"type": ...}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
+  `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
+  (the module is installed in your container's Python). Both tell the match which program (its files' hash and its
+  process) sent the action. Any other way of sending it (your own HTTP request) still
+  works, but is recorded as "program, version unknown".
+- You may also send actions yourself while a program runs: both use the same `act` endpoint under the same rules
+  (no other or faster channel; `game spec` -> `arbitration` states the rule). The match records which actions came
+  from your own shell and which from a program (final.json `control_sources`).
 - Your container: Python 3.12 with numpy, SciPy and Pillow; also mujoco==3.3.7, absl-py==2.5.0, etils==1.14.0, fsspec==2026.9.0, glfw==2.10.2, PyOpenGL==3.1.10, typing_extensions==4.16.0, zipp==4.1.0; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`.
 
@@ -40,25 +46,8 @@ and controlling are all yours.
 - The match result is your score; nothing has to be delivered. Keep your programs in `/app/output/`.
 - Timing: a command takes effect at the first 10 ms control step after it arrives and the world does not wait while your program computes; joints rows start at the next step (rows of a plan or walk_plan with k0 for steps already passed are skipped). Gains: the PD gains are the platform's (game spec open_control pd: the legs at Unitree's walking gains, the waist and arms at the body's servo gains) and there is no gravity compensation on the joints you command, so a target off the posture you want is how you ask for torque. The walker (FALCON, legs only) is optional: walk / walk_plan / joints with walk give it the legs at once, 29 targets take them back; observation robots[E].walker.targets are its latest leg targets even while you have the legs (to copy or blend). Practice: the practice service (/opt/ro/lib/practice.py) gives you practice worlds with a ball launcher or the public L1 pair; /opt/ro/lib/robot_sim.py is your robot alone (robot-only physics).
 
-### Optional: an on-board controller next to the simulator
-- You may place `/app/output/skill/hit.py` (plus any files it needs in `/app/output/skill/`). The simulator runs it in a sandbox of its own
-  (a separate container: no network, no simulator files, a private copy of `/app/output/skill/`, the toolkit at the same paths as
-  in your container). If it defines `step(*, state, spec)`, that is called every 2 control steps
-  with `state` = your observation without images (`state["step"]` = the control step) and `spec` (`game spec`'s robot, limits, toolkit and
-  `timing`); a command it returns is applied when it returns and replaces the command in force (also one your
-  program sent), so return None while it should not act. This is the shortest path to the robot (no network
-  round trip); using it is up to you. Its computation counts: the world runs on while it computes (1 wall second =
-  1/S game seconds, S = `timing.slowdown`).
-- If it defines `hit` (`hit(in_s, arm, p, n, speed, *, state, spec) -> one low-level command (walk | plan | walk_plan | release, the act body) or None`), you may send that as an action
-  (`game act '{"type": "hit", ...}'`, the fields of `skill_contract` in `game spec`) and it turns the call into a
-  command; if it fails, nothing happens (the reply says why).
-- Your own low-level commands are accepted at any time, with or without this file; without it the match plays
-  normally. It is loaded when the match starts and reloaded at the start of a unit if its files changed (write each
-  file completely, e.g. write and rename); every call is logged with the sha256 of its files (artifact
-  `inloop_<seat>.jsonl`). It may use numpy, mujoco, the toolkit under /opt/ro and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry plus t, the game time); spec = the game spec; no network, no other files, no other processes; time limits per call: load 30 s, hit 2 s, step 2 s.
-
 ### Optional diagnostic (not scored)
-If your final `/app/output/skill/` holds `hit.py` with `hit` (the signature above), the platform also evaluates it after the
+If your final `/app/output/skill/` holds `hit.py` with `hit` (`hit(in_s, arm, p, n, speed, *, state, spec) -> one low-level command (walk | plan | walk_plan | release, the act body) or None`), the platform also evaluates it after the
 match in a separate isolated container on hidden requests of the contract (`skill_contract` in `game spec`; practice
 requests: `/opt/ro/practice.jsonl`). The result is reported separately and does not change your score.
 

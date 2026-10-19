@@ -22,7 +22,9 @@ same act endpoint, realtime.ARBITRATION): every row has an `actor`,
     "program"      a program process the agent wrote and runs (via `game` from that program, or core/client.py)
     "program_raw"  no identity headers: `game` and the client module always send them, so this is a program speaking
                    HTTP itself (one row per seat; its version is unknown, program_sha None)
-    "onboard"      the on-board controller (skill in the loop)
+    "onboard"      the on-board controller (skill in the loop): tasks of the older framework only; the new framework
+                   (open control, the user's decision of 2026-10-19) has no on-board controller: every act goes
+                   through /act
 and final.json `control_sources` = {seat: {actor: applied acts}} (Deploys.sources).
 
 The sim builds `deploys` (final.json): one row per seat and distinct version, in order of appearance,

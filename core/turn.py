@@ -38,8 +38,9 @@ ARBITRATION = ("every action of a seat, sent by you from your shell (game act) o
                "the same act endpoint under the same rules: no other or faster channel. One action may be in flight "
                "(429 otherwise, never queued) and only on your turn; the first valid action of the turn is played "
                "and the turn passes to its review. The record (final.json deploys / control_sources) names the "
-               "source of every played action: agent (your own shell), program (a program process, via game or the "
-               "client module), program_raw (no identity headers: a program speaking HTTP itself), onboard")
+               "source of every played action: agent (your own shell), program (a program process, via game act or "
+               "the ro_client module), program_raw (no identity headers: a program speaking HTTP itself; it works the "
+               "same, recorded as a program of unknown version)")
 REVIEW_MAX_CHARS = 2000
 
 
