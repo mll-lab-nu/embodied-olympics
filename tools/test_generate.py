@@ -82,9 +82,9 @@ class Options(unittest.TestCase):
 
     def test_variant_id(self):
         v = g.option_layer({"timing.slowdown": 5, "practice.access": "preparation"}, "x")
-        self.assertEqual(g.variant_id("T-standard", v), "T-standard~access-preparation~slowdown-5")
+        self.assertEqual(g.variant_id("T-standard", v), "T-standard__access-preparation__slowdown-5")
         v = g.option_layer({"act.limits": {"rate_per_s": 30, "open_requests": 6}, "timing.slowdown": 2.5}, "x")
-        self.assertEqual(g.variant_id("T", v), "T~limits-30-6~slowdown-2.5")
+        self.assertEqual(g.variant_id("T", v), "T__limits-30-6__slowdown-2.5")
 
 
 class TaskSpecFiles(unittest.TestCase):
@@ -152,11 +152,16 @@ class TaskSpecFiles(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             rc = g.main(["--out", tmp, "--task", TT_HIGH, "--variant", "practice.access=preparation", TT])
             self.assertEqual(rc, 0)
-            out = Path(tmp) / f"{TT_HIGH}~access-preparation"
+            out = Path(tmp) / f"{TT_HIGH}__access-preparation"
             spec = json.loads((out / "environment" / "sim" / "taskspec.json").read_text())
             self.assertEqual((spec["id"], spec["variant_of"], spec["arm"]),
                              (out.name, TT_HIGH, {"practice.access": "preparation"}))
             self.assertIn(f'name = "robot-coding-bench/{out.name}"', (out / "task.toml").read_text())
+            # Harbor's task name rule (harbor.models.task.config: "org/name", letters, digits, -, _, .; no leading
+            # dot, no ".."): a tilde variant was refused, so Harbor could run no experiment arm (FWTEST 10-19)
+            name = re.search(r'^name = "([^"]+)"', (out / "task.toml").read_text(), re.M).group(1)
+            self.assertRegex(name, r"^[A-Za-z0-9_-][A-Za-z0-9_.-]*/[A-Za-z0-9_-][A-Za-z0-9_.-]*$")
+            self.assertNotIn("..", name)
             self.assertTrue((out / "README.md").read_text().startswith(f"# {out.name}\n"))
             with self.assertRaises(SystemExit):        # never into tasks/
                 g.main(["--task", TT_HIGH, "--variant", "practice.access=preparation", TT])

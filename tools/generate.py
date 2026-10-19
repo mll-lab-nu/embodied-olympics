@@ -10,9 +10,9 @@ task directories.
     python3 tools/generate.py [--out DIR] --task TID[,TID...] SPORT    only these tasks
     python3 tools/generate.py --out DIR --task TID --variant KEY=VALUE [--variant ...] SPORT
                                                    an experiment arm: task TID with these TaskSpec options, written as
-                                                   TID~<key>-<value>[~...] (keys sorted; variant_of = TID, arm = the
+                                                   TID__<key>-<value>[__...] (keys sorted; variant_of = TID, arm = the
                                                    options); e.g. --variant practice.access=preparation ->
-                                                   TID~access-preparation. Variants are never committed.
+                                                   TID__access-preparation. Variants are never committed.
                                                    --devworld-access V / --practice-package V: the same as --variant
                                                    practice.access=V / practice.package=V
 
@@ -803,15 +803,20 @@ def jsonable(v):
     return v
 
 
+VARIANT_SEP = "__"                                   # TID__arm (Harbor-legal; never in a base task id)
+
+
 def variant_id(tid: str, variant: dict) -> str:
-    """TID~<tag>-<value>[~...]: the experiment arm's task id, its parts in the order of the option keys."""
+    """TID__<tag>-<value>[__...]: the experiment arm's task id, its parts in the order of the option keys. The separator
+    is "__" (FWTEST 10-19; it was a tilde): Harbor's task name (task.toml name, "org/name") allows only letters,
+    digits, "-", "_" and ".", and refused every tilde variant, so no experiment arm could run."""
     parts = []
     for k in sorted(variant):
         v = jsonable(variant[k])
         val = (f"{v['rate_per_s']}-{v['open_requests']}" if isinstance(v, dict) else f"{v:g}" if isinstance(v, float)
                else str(v))
         parts.append(f"{VARIANT_TAGS[k]}-{val}")
-    return tid + "".join("~" + x for x in parts)
+    return tid + "".join(VARIANT_SEP + x for x in parts)
 
 
 def resource(d, t) -> dict:
@@ -1537,13 +1542,13 @@ SESSION_LINE = ("python3 -m ro_client --session || echo \"solve.sh: ro_client --
 
 def normalize(out: Path):
     """scripts/task_conventions.py on a written task. The conventions read the mode from the directory's suffix
-    (-standard): a variant (TID~arm) is normalized under its base id, then its own id is put back in task.toml and the
+    (-standard): a variant (TID__arm) is normalized under its base id, then its own id is put back in task.toml and the
     README title."""
     conv = _conventions()
     if out.name.endswith(("-standard", "-privileged")):
         conv.normalize(out)
         return
-    base = out.name.split("~", 1)[0]
+    base = out.name.split(VARIANT_SEP, 1)[0]
     with tempfile.TemporaryDirectory() as tmp:
         link = Path(tmp) / base
         link.symlink_to(out.resolve(), target_is_directory=True)
