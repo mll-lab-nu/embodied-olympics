@@ -1,0 +1,267 @@
+"""One action pipeline (core 0.3.0, fw-v1): every act of a seat, sent from the agent's shell (`game act`) or by a
+program (`game`, ro_client, raw HTTP), goes through the same steps, in the match (realtime and turn-based) and, for the
+boundary step, in the practice service's synchronous worlds (core/practice.py):
+
+    parse_action -> request_id (duplicates) -> admission per (seat, entity) -> Scheduler.submit -> wait for the
+    effect -> record (act_received, cmd, effect rows; the deploy record)
+
+Request ids. An act may carry `request_id` (1-64 characters of [A-Za-z0-9_-]); the reply carries it back. The same id
+from the same seat again: while the first request is in flight the second waits for it; once it is done the first
+reply comes back with "duplicate": true; either way the act takes effect at most once (an `act_duplicate` row). A
+seat's latest MAX_IDS ids are kept. An id is bound to the first request that passes the duplicate check; a request
+refused before admission (400, 409, 429) frees its id, so a retry with that id is a new request. ro_client sends an id
+with every act and resends with the same id when the connection drops before the reply.
+
+Batches (realtime only). {"acts": [act, ...], "request_id": ...}: every act names its `entity`; an entity twice is a
+400 for the whole batch, an entity with an act in flight a 429 for the whole batch; the whole batch takes effect at
+the same control-step boundary; the reply is {"call": "act", "results": [{"entity", "took_effect"} | {"entity",
+"error"}], "now", "request_id"}.
+
+Admission. One act in flight per (seat, entity) (a seat without entities: one per seat); another one meanwhile is
+refused (429), never queued. The HTTP limits of a seat (core/http.py) are derived from its robots (derive_limits),
+so that a program that sends one act per robot per control step (and observes) never meets a 429.
+
+Boundaries (Scheduler). At a control-step boundary the order is fixed: the layer's per-step command (layer.tick, a
+platform resource such as a flight controller's velocity loop) for every seat, then the delayed commands due, then the
+pending acts in arrival order; an act held back by the declared reaction delay keeps its place before later arrivals.
+"""
+from __future__ import annotations
+
+import math
+import re
+import threading
+import time
+from collections import OrderedDict
+from dataclasses import dataclass
+
+REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
+MAX_IDS = 512                    # request ids kept per seat
+DUPLICATE_WAIT_S = 600.0         # a duplicate waits at most this long for the first request's reply
+TURN_LIMITS = {"rate_per_s": 20, "open_requests": 4}        # the turn protocol: the limits before core 0.3.0
+RATE_FLOOR, OPEN_FLOOR, RATE_SPARE, RATE_MARGIN = 20, 4, 10, 1.25
+
+
+@dataclass
+class Act:
+    """One act as the pipeline handles it (a batch is several, sharing request_id and arrival)."""
+    seat: str
+    entity: str
+    cmd: dict
+    request_id: str | None
+    seen: int | None
+    arrived: float
+    batch: tuple[int, int] = (0, 1)              # (position, batch size)
+
+
+def derive_limits(dt: float, slowdown: float, entities: dict[str, int], spec=None, protocol: str = "realtime"
+                  ) -> dict:
+    """The HTTP limits of every seat: {seat: {"rate_per_s", "open_requests", "in_flight_per_entity": 1, "from"}}.
+
+    act.limits = "derived" (TaskSpec, default): period_s = dt x slowdown, n = the seat's robots (len(Match.entities),
+    a seat without entities counts 1); rate_per_s = max(20, ceil(1.25 n / period_s) + 10) (10: observations and
+    status), open_requests = max(4, n + 3). The turn protocol keeps 20 / s and 4. The floors are the limits before
+    core 0.3.0, so no task is tighter than it was. act.limits = {"rate_per_s", "open_requests"}: those, for every seat.
+    `spec`: the TaskSpec (core/taskspec.py) or None (derived)."""
+    fixed = (getattr(spec, "options", None) or {}).get("act.limits", "derived") if spec is not None else "derived"
+    out = {}
+    for seat, n in entities.items():
+        n = max(1, int(n or 0))
+        if isinstance(fixed, dict):
+            lim = {"rate_per_s": int(fixed["rate_per_s"]), "open_requests": int(fixed["open_requests"]),
+                   "from": "taskspec"}
+        elif protocol == "turn":
+            lim = {**TURN_LIMITS, "from": "turn"}
+        else:
+            period = float(dt) * float(slowdown)
+            if not period > 0:
+                raise ValueError("derive_limits: dt x slowdown must be positive")
+            per_s = round(RATE_MARGIN * n / period, 9)          # 1.25 x 2 / 0.02 must give 125, not 125.00000000000001
+            lim = {"rate_per_s": max(RATE_FLOOR, math.ceil(per_s) + RATE_SPARE), "open_requests": max(OPEN_FLOOR, n + 3),
+                   "from": "derived"}
+        out[seat] = {**lim, "in_flight_per_entity": 1, "robots": n}
+    return out
+
+
+class Scheduler:
+    """The boundary step, shared by the match (core/realtime.py) and the practice service's synchronous worlds
+    (core/practice.py). Items are dicts the caller makes: {"seat", "entity", "cmd", "prepared", "unit", "arrived"
+    (clock() of the arrival), "seen" (optional: the step of the latest world state the seat had been sent; None or
+    absent: unknown)} plus anything the caller needs back. The scheduler sets "earliest" (a declared reaction delay D:
+    seen + D), and when an item is resolved either "result" (the reply's took_effect: step, t_sim,
+    wall_s_after_request, seen_step / reaction_delay_steps with D, and the layer's reply fields; a delayed effect also
+    names its effect_step) and "images" (reply_job's job, immediate effects only) or "dropped" (why).
+
+    The caller's hooks:
+        apply(seat, low, item, when) -> info   apply one low-level command to the match (and record it); when =
+                                               "tick" (item None), "delayed" (the act's item) or "now"
+        seats() -> [seat, ...]                 the seats whose layer.tick runs (in order)
+        reply_job(seat, low, info) -> job      optional: the reply images' job of an immediate effect
+        on_effect(item, info)                  optional: item["result"] was just set (info: what took effect)
+        on_drop(item, why)                     optional: the item will never take effect (or, for a scheduled
+                                               item, its delayed command is cancelled)
+    """
+
+    def __init__(self, layer, react: int = 0, delay: int = 0, *, apply, seats, reply_job=None, on_effect=None,
+                 on_drop=None, tick_errors: str = "raise", clock=time.monotonic):
+        if tick_errors not in ("raise", "ignore"):
+            raise ValueError("tick_errors must be raise or ignore")
+        self.layer, self.react, self.delay = layer, int(react or 0), int(delay or 0)
+        self.apply, self.seats, self.reply_job = apply, seats, reply_job
+        self.on_effect, self.on_drop = on_effect, on_drop
+        self.tick_errors, self.clock = tick_errors, clock
+        self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
+        self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
+
+    def submit(self, items: list[dict]) -> None:
+        """Queue acts for the next boundary (a batch: all of them, in order, so they take effect together)."""
+        for item in items:
+            if self.react and item.get("seen") is not None:
+                item["earliest"] = item["seen"] + self.react
+            self.pending.append(item)
+
+    def apply_due(self, match, k: int | None = None) -> list[dict]:
+        """At the boundary before control step k (default match.k): layer.tick for every seat, the delayed commands
+        due, then the pending acts in arrival order (an act whose reaction delay has not passed stays, in its place).
+        Returns the items resolved here (took effect, scheduled for a delayed effect, or dropped), in order."""
+        k = match.k if k is None else k
+        tick = getattr(self.layer, "tick", None)
+        if tick is not None:
+            for seat in self.seats():
+                try:
+                    low = tick(seat, match)
+                except Exception:  # noqa: BLE001
+                    if self.tick_errors == "raise":
+                        raise
+                    low = None
+                if low is not None:
+                    self.apply(seat, low, None, "tick")
+        due = [x for x in self.scheduled if x[0] <= k]
+        self.scheduled = [x for x in self.scheduled if x[0] > k]
+        for _k, seat, low, item in due:
+            self.apply(seat, low, item, "delayed")
+        done, batch, self.pending = [], self.pending, []
+        for item in batch:
+            seat = item["seat"]
+            if item["unit"] != match.unit():
+                item["dropped"] = "unit_changed"
+                if self.on_drop is not None:
+                    self.on_drop(item, "unit_changed")
+                done.append(item)
+                continue
+            if item.get("earliest", 0) > k:          # held until its reaction delay has passed (core 0.2.18)
+                self.pending.append(item)
+                continue
+            low, info = self.layer.lower(seat, item["cmd"], item["prepared"], match)
+            if self.delay:
+                self.scheduled.append([k + self.delay, seat, low, item])
+                info = {"effect_step": k + self.delay, **info}
+            else:
+                applied = self.apply(seat, low, item, "now") or {}
+                if self.reply_job is not None:
+                    item["images"] = self.reply_job(seat, low, applied)
+                info = {**applied, **info}
+            elapsed = self.clock() - item["arrived"]
+            seen = item.get("seen")
+            item["result"] = {"step": k, "t_sim": k * match.dt, "wall_s_after_request": elapsed,
+                              **({"seen_step": seen, "reaction_delay_steps": self.react}
+                                 if self.react and seen is not None else {}),
+                              **self.layer.reply(seat, item["cmd"], info, match)}
+            if self.on_effect is not None:
+                self.on_effect(item, info)
+            done.append(item)
+        return done
+
+    def drop_all(self, why: str) -> list[dict]:
+        """Every act waiting for its boundary or its delayed effect will never take effect (the unit or the match is
+        over): the queues are cleared; returns the items (pending first, then scheduled)."""
+        out = []
+        for item in self.pending:
+            item["dropped"] = why
+            out.append(item)
+        out += [x[3] for x in self.scheduled]
+        self.pending, self.scheduled = [], []
+        if self.on_drop is not None:
+            for item in out:
+                self.on_drop(item, why)
+        return out
+
+
+class RequestLog:
+    """A seat's request ids (the latest MAX_IDS): id -> {"done": bool, "code", "reply"}. Used with the service's
+    condition (`cond`, held by the caller)."""
+
+    def __init__(self, cond, size: int = MAX_IDS):
+        self.cond, self.size, self.ids = cond, size, OrderedDict()
+
+    def claim(self, rid: str) -> dict | None:
+        """With cond held: None = a new id, now in flight; else the entry of the earlier request with this id."""
+        got = self.ids.get(rid)
+        if got is not None:
+            return got
+        self.ids[rid] = {"done": False, "code": None, "reply": None}
+        while len(self.ids) > self.size:
+            old = next(iter(self.ids))
+            if not self.ids[old]["done"]:            # never forget a request in flight
+                break
+            self.ids.popitem(last=False)
+        return None
+
+    def finish(self, rid: str, code: int, reply: dict, keep: bool = True):
+        """With cond held: the request with this id is done. keep=False (refused before admission): the id is free
+        again (a waiting duplicate still gets this reply)."""
+        e = self.ids.get(rid)
+        if e is None:
+            return
+        e.update(done=True, code=code, reply=reply)
+        if not keep:
+            del self.ids[rid]
+        self.cond.notify_all()
+
+    def wait(self, entry: dict, timeout: float = DUPLICATE_WAIT_S) -> tuple[int, dict] | None:
+        """With cond held: the first request's (code, reply) once it is done; None if it is still in flight after
+        `timeout` seconds."""
+        end = time.monotonic() + timeout
+        while not entry["done"]:
+            left = end - time.monotonic()
+            if left <= 0:
+                return None
+            self.cond.wait(min(.5, left))
+        return entry["code"], entry["reply"]
+
+
+def request_id_of(body) -> str | None:
+    """The request id of an act body (None without one); a malformed one is the player's 400 (Refused)."""
+    from .sport import Refused
+    rid = body.get("request_id") if isinstance(body, dict) else None
+    if rid is None:
+        return None
+    if not isinstance(rid, str) or not REQUEST_ID.fullmatch(rid):
+        raise Refused("request_id must be 1-64 characters of A-Z, a-z, 0-9, _ and -")
+    return rid
+
+
+class ActPipeline:
+    """The match's request entry for /act (realtime and turn-based); the service (core/realtime.py, core/turn.py)
+    owns the world, the lock (`cond`), the seats and the records, and gives the pipeline its protocol step:
+
+        handle(seat, body, ident) -> (code, reply)
+            1. the request id (request_id_of): a duplicate waits for the first reply or returns it ("duplicate":
+               true, an act_duplicate row)
+            2. parse_action (core/sport.py) of each act (a batch: every act, entity required and unique; turn: a
+               single act only)
+            3. admission: one act in flight per (seat, entity) -> 429
+            4. the protocol step: realtime -> Scheduler.submit, wait for the boundary; turn -> the act takes effect
+               at once
+            5. records: act_received (with request_id), cmd, effect; the deploy record (core/deploys.py)
+    The reply carries `request_id` when the request had one. See the module text for batches and request ids."""
+
+    def __init__(self, service):
+        self.svc = service
+        self.ids = {s: RequestLog(service.cond) for s in service.cfg.seats}
+
+    def handle(self, seat: str, body: dict, ident: dict | None = None) -> tuple[int, dict]:
+        raise NotImplementedError("core 0.3.0: filled in by the R1 implementation commit")
+
+
+__all__ = ["Act", "Scheduler", "ActPipeline", "RequestLog", "derive_limits", "request_id_of", "REQUEST_ID",
+           "MAX_IDS", "TURN_LIMITS"]
