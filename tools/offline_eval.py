@@ -126,17 +126,20 @@ while time.time() - t0 < TIMEOUT:
     if code != 200:
         time.sleep(1); continue
     phase = st.get("phase")
+    # the turn protocol (core/turn.py) has no "review"/"running" phases: phase "play" with awaiting_review / your_turn
+    review_due = phase == "review" or st.get("awaiting_review") is True
+    running = phase == "running" or (phase == "play" and st.get("your_turn") is True and not review_due)
     if st.get("done") or phase == "over":
         rc = prog.stop(); ru = resource.getrusage(resource.RUSAGE_CHILDREN)
         log("over", rc=rc, reason=st.get("reason"), program_cpu_s=round(ru.ru_utime + ru.ru_stime, 1)); sys.exit(0)
-    if phase == "review" and not (st.get("ready") or {}).get(os.environ["SEAT"]):
+    if review_due and not (st.get("ready") or {}).get(os.environ["SEAT"]):
         if RELAUNCH == "review":
             rc = prog.stop(); log("review", step=st.get("step"), prev_rc=rc)
             log("launch", pid=prog.start(), why="review"); time.sleep(1.0)
         code, r = call("ready", {"why": "offline replay of a frozen program version",
                                  "plan": "same program, relaunched by the offline driver"}, timeout=600)
         log("ready", code=code, err=(r or {}).get("error")); checked = False; continue
-    if phase == "running" and not checked:
+    if running and not checked:
         time.sleep(1.0); checked = True
         if not prog.alive():
             log("launch", pid=prog.start(), why="exited_before_unit", prev_rc=prog.p.returncode if prog.p else None)
@@ -250,7 +253,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
     players = {}
     try:
         sh(["docker", "network", "create", "--internal", net], check=True)
-        cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6",
+        cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6", *(["--cpuset-cpus", os.environ["RO_OFFLINE_SIM_CPUS"]] if os.environ.get("RO_OFFLINE_SIM_CPUS") else []),
                "--memory", "8g", "--pids-limit", "256", "--cap-drop", "NET_RAW", "--user", uid,
                "-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/data", "-w", "/srv"]
         for k, v in env.items():
@@ -276,6 +279,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
                 vols += ["-v", f"{root / 'app'}:/app", "-v", f"{root / 'tmp'}:/tmp"]
             sh(["docker", "run", "-d", "--name", name, "--hostname", hosts.get(s, "player"), "--network", net,
                 "--network-alias", hosts.get(s, "player"), "--cpus", "2", "--memory", "4g", "--pids-limit", "128",
+                *(["--cpuset-cpus", os.environ["RO_OFFLINE_PLAYER_CPUS"]] if os.environ.get("RO_OFFLINE_PLAYER_CPUS") else []),
                 "--cap-drop", "NET_RAW", "--user", uid, "-e", f"SEAT={s}", "-e", "HOME=/tmp",
                 "-e", "SIM_URL=http://sim:8000", "-e", f"DRIVER_LOG=/offline/out/driver_{s}.jsonl", *vols,
                 "-w", "/app", image, "python3", "/offline/driver.py", p["cmd"], p["cwd"], a.relaunch,
