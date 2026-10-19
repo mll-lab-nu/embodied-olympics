@@ -28,27 +28,29 @@ Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
                      "result"?}   (several seats under your control, "self": also "now_by_seat": {SEAT: now})
   POST /observe  {"id", "query"?: {...}}  -> {"call": "observe", "now", "observation": {"image_png_b64", "tiles", ...}}
   POST /close    {"id"}                   -> {"closed": id}
-  POST /truth    {"id"}                   -> {"truth": {...}}  (package 1 only, PRACTICE_TRUTH=1: the practice world's
-                 ground truth, e.g. the ball's position, velocity and spin; /step and /observe also take "truth": true)
+  POST /truth    {"id"}                   -> {"truth": {...}}  (package 1 only: TaskSpec practice.package = open, or
+                 PRACTICE_TRUTH=1; the practice world's ground truth, e.g. the ball's position, velocity and spin;
+                 /step and /observe also take "truth": true)
   GET  /worlds   the open worlds and this service's call counts          GET /  this text
 
 Realtime practice worlds (the user's decision of 2026-10-19; real-time sports): `/new {"realtime": true, ...}` opens a
 world that is a match service of its own (core.realtime.RealtimeService on the practice config, in the world's process,
 behind core.http's server on the world's loopback port): it waits for your `start`, then advances on the wall clock at
-the match's pace (the task's slowdown), with the match's rate limits (core.http: 20 requests per second, 4 open
-requests, one act in flight per entity), act timing and image costs, because it is the same code. Its seat API is
+the match's pace (the task's slowdown), with the match's rate limits (core/acts.py derive_limits, its /spec `limits`;
+one act in flight per entity), act timing and image costs, because it is the same code; it has no start barrier
+(timing.t0 = service_start) and takes reviews from any process (review.source = seat). Its seat API is
 proxied at /rt/<id>/<SEAT>/<endpoint> (status, observe, act, wait, start, ready, spec): point `game` (RO_SIM_BASE) or
 ro_client at http://practice:8100/rt/<id> for a dress rehearsal. Reviews are answered for you at once (no review time),
 nothing is graded or replayed. /set and /truth work on it; /step and /observe do not (it runs by itself).
 
-Package 1 (the fully open practice, 2026-10-19; PRACTICE_TRUTH=1): the practice worlds may return ground truth (the
-sport's practice_truth hook, else the world's render state); the seat also has the practice library in its own
-container (core/sandbox.py, `import ro_practice`). The match never does: the deployed program sees the match observation
-only.
+Package 1 (the fully open practice, 2026-10-19; TaskSpec practice.package = open, core/taskspec.py, or the pilot's
+PRACTICE_TRUTH=1): the practice worlds may return ground truth (the sport's practice_truth hook, else the world's render
+state); the seat also has the practice library in its own container (core/sandbox.py, `import ro_practice`). The match
+never does: the deployed program sees the match observation only.
 
-Development access window (core 0.2.38; a task option, tools/generate.py `devworld_access`): DEVWORLD_ACCESS =
-"throughout" (default: open for the whole trial) | "preparation" (open until the match starts) | "preparation_review"
-(open in the preparation and in every review, paused while the match plays). The sim writes its state ("running",
+Development access window (core 0.2.38; the TaskSpec option practice.access, core/taskspec.py, which the environment's
+DEVWORLD_ACCESS overrides) = "throughout" (default: open for the whole trial) | "preparation" (open until the match
+starts) | "preparation_review" (open in the preparation and in every review, paused while the match plays). The sim writes its state ("running",
 "review", "over"; Service.devgate) to the gate file DEVWORLD_GATE, on a volume shared by the sim and the practice services
 only (never the seats); no file = the preparation. "preparation": from the match start on the service closes every
 open world and refuses /new, /set, /step and /observe (403). "preparation_review": while the match plays (and after it)
@@ -148,7 +150,8 @@ class PracticeWorld(Views):
     """One practice world (in its own process): the plugin's world under the match's observation path."""
 
     def __init__(self, plugin, cfg, seat, opponent="none", seed=0, scene=None, first=None):
-        from .episode import load_plugin
+        from . import taskspec
+        from .acts import Scheduler
         from .realtime import RealtimeService
         from .service import Service
         from .turn import TurnService
@@ -165,13 +168,14 @@ class PracticeWorld(Views):
         self.layer = self.sport.action_layer(self.cfg.action_level)
         hs = getattr(self.sport, "practice_seats", None)
         self.mine = tuple(hs(self.cfg, seat) if hs is not None else default_seats(self.cfg, seat, opponent))
-        clock = float(os.environ.get("CLOCK_S", "3600"))
+        clock = float(taskspec.load().timing.get("clock_s") or 3600)
         self.seats = {s: PracticeSeat(s, clock) for s in self.cfg.seats}
         self.seen: dict = {}
-        self.react = spec_mod.reaction_delay(self.decl)
-        self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
-        self.pending: list = []                  # realtime acts waiting for their effect step
-        self.scheduled: list = []                # lowered acts with a delayed effect (layer.delay_steps)
+        # the match's boundary step (core/acts.py, as the match service runs it): tick, delayed commands, then the
+        # acts in arrival order; a tick that fails here is no command (a layer whose loop has no socket in practice)
+        self.sched = Scheduler(self.layer, spec_mod.reaction_delay(self.decl),
+                               int(getattr(self.layer, "delay_steps", 0) or 0), apply=self.apply_low,
+                               seats=lambda: self.mine, reply_job=self.reply_job, tick_errors="ignore")
         self.attempts = {s: 0 for s in self.mine}
         self.n_obs = 0
         self.on_turn = self.review_due = None
@@ -185,6 +189,20 @@ class PracticeWorld(Views):
         if self.protocol == "realtime" and self.m.phase().state == UNIT_OVER:
             self.m.resume()                      # as the match's start leaves a frozen first unit
         self.turn()
+
+    @property
+    def react(self) -> int:
+        """The sport's declared reaction delay D in control steps (the scheduler's)."""
+        return self.sched.react
+
+    @react.setter
+    def react(self, steps):
+        self.sched.react = int(steps or 0)
+
+    @property
+    def delay(self) -> int:
+        """The action layer's delayed effect in control steps (the scheduler's)."""
+        return self.sched.delay
 
     @staticmethod
     def practice_cfg(plugin, cfg, seat, opponent, seed, scene, first):
@@ -356,27 +374,25 @@ class PracticeWorld(Views):
                 prepared = (self.workers["plan", seat].call(job, wait=True) if self.layer.worker
                             else self.layer.prepare(job))
             entry = {"call": "act", "pending": True}
-            item = {"seat": seat, "cmd": cmd, "prepared": prepared, "unit": self.m.unit(), "arrived": t0,
-                    "entry": entry, "seen": self.seen.get(seat), "now": True}
-            if self.react and item["seen"] is not None:
-                item["earliest"] = item["seen"] + self.react
+            item = {"seat": seat, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
+                    "unit": self.m.unit(), "arrived": t0, "entry": entry, "seen": self.seen.get(seat), "now": True}
+            self.sched.submit([item])
+            if "earliest" in item:               # a declared reaction delay: seen + D
                 entry["effect_step"] = max(self.m.k, item["earliest"])
-            self.pending.append(item)
             results.append(entry)
             mine.append(entry)
         stoppages, earlier = [], []
-        for item in self.pending:
+        for item in self.sched.pending:          # acts held from an earlier /step are reported in `earlier`
             item["now"] = any(item["entry"] is e for e in mine)
         for _ in range(n):
-            self.apply_pending(earlier)
+            for item in self.sched.apply_due(self.m):
+                self.settle(item, earlier)
             self.m.step()
             ph = self.m.phase()
             if ph.state != "playing":
-                for item in self.pending:        # the match drops the acts of an ended unit
-                    item["entry"].update(pending=False, dropped="unit_over")
-                    if not item["now"]:
-                        earlier.append(item["entry"])
-                self.pending, self.scheduled = [], []
+                for item in self.sched.drop_all("unit_over"):     # the match drops the acts of an ended unit
+                    if "result" not in item:     # (a delayed command already lowered keeps its reply)
+                        self.settle(item, earlier)
                 if ph.state == FINISHED:
                     self.phase, self.reason = "over", "match_over"
                 else:
@@ -398,51 +414,24 @@ class PracticeWorld(Views):
             out["result"] = self.result()
         return out
 
-    def apply_pending(self, earlier):
-        """RealtimeService.apply_pending, synchronously: at this control-step boundary."""
-        tick = getattr(self.layer, "tick", None)       # a layer's per-step command (e.g. a high-level controller loop,
-        if tick is not None:                            # a flight controller): applied every step, as in the match
-            for seat in self.mine:
-                try:
-                    low = tick(seat, self.m)
-                except Exception:  # noqa: BLE001     # e.g. a skill-in-the-loop layer without its socket here
-                    low = None
-                if low is not None:
-                    self.m.apply(seat, low)
-        due = [x for x in self.scheduled if x[0] <= self.m.k]
-        self.scheduled = [x for x in self.scheduled if x[0] > self.m.k]
-        for _, seat, low in due:
-            self.m.apply(seat, low)
-        keep = []
-        for item in self.pending:
-            e = item["entry"]
-            if item["unit"] != self.m.unit():
-                e.update(pending=False, dropped="unit_changed")
-                if not item["now"]:
-                    earlier.append(e)
-                continue
-            if item.get("earliest", 0) > self.m.k:
-                keep.append(item)
-                continue
-            seat, cmd = item["seat"], item["cmd"]
-            low, info = self.layer.lower(seat, cmd, item["prepared"], self.m)
-            if self.delay:
-                self.scheduled.append([self.m.k + self.delay, seat, low])
-                info = {"effect_step": self.m.k + self.delay, **info}
-            else:
-                applied = self.m.apply(seat, low) or {}
-                e["_job"], e["_seat"] = self.reply_job(seat, low, applied), seat
-                info = {**applied, **info}
+    def apply_low(self, seat, low, item, when):
+        """The scheduler's apply: a lowered command on the practice world (nothing is recorded in practice)."""
+        return self.m.apply(seat, low)
+
+    def settle(self, item, earlier):
+        """An act resolved by the scheduler: its reply entry gets took_effect (and the reply images' job) or dropped;
+        an act sent in an earlier /step is reported in `earlier`."""
+        e = item["entry"]
+        if "dropped" in item:
+            e.update(pending=False, dropped=item["dropped"])
+        else:
             e.pop("pending", None)
             e.pop("effect_step", None)
-            e["took_effect"] = {"step": self.m.k, "t_sim": self.m.k * self.m.dt,
-                                "wall_s_after_request": time.monotonic() - item["arrived"],
-                                **({"seen_step": item["seen"], "reaction_delay_steps": self.react}
-                                   if self.react and item["seen"] is not None else {}),
-                                **self.layer.reply(seat, cmd, info, self.m)}
-            if not item["now"]:
-                earlier.append(e)
-        self.pending = keep
+            if item.get("images") is not None:
+                e["_job"], e["_seat"] = item["images"], item["seat"]
+            e["took_effect"] = item["result"]
+        if not item["now"]:
+            earlier.append(e)
 
     def step_turn(self, acts):
         if len(acts) != 1:
@@ -511,7 +500,8 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     from .http import make_server
     from .sport import MatchConfig
     for k, v in (("RCB_RENDER_VIDEO", "0"), ("RCB_BROADCAST", "0"), ("RO_DEVWORLD_GATE", ""), ("SEAT_HOSTS", ""),
-                 ("RO_READY_FROM_SHELL", "0"),
+                 ("RO_READY_FROM_SHELL", "0"),   # review.source = seat: the reviews are answered below, by this process
+                 ("RO_T0", "service_start"),     # timing.t0: no start barrier (one seat, started by the program)
                  ("PREPARE_TIMEOUT_S", os.environ.get("PRACTICE_IDLE_S", "1800"))):
         os.environ[k] = v
     os.environ.pop("MATCH_TIMEOUT_S", None)      # no match limit: the world lives until closed or idle
@@ -646,7 +636,9 @@ class Worlds:
         self.idle = float(os.environ.get("PRACTICE_IDLE_S", "1800"))
         self.lock = threading.Lock()
         self.w: dict = {}
-        self.access = os.environ.get("DEVWORLD_ACCESS", "throughout") or "throughout"
+        from . import taskspec
+        ts = taskspec.load()                     # practice.access, practice.package (DEVWORLD_ACCESS still overrides)
+        self.access = ts.options["practice.access"]
         if self.access not in ACCESS:
             raise ValueError(f"DEVWORLD_ACCESS must be one of {ACCESS}")
         self.gate = os.environ.get("DEVWORLD_GATE", "")
@@ -656,7 +648,8 @@ class Worlds:
                              "DEVWORLD_GATE (the file the sim writes)")
         self.shut = False                       # preparation: closed for good
         self.paused = None                      # why the worlds are paused now (None: open)
-        self.truth = os.environ.get("PRACTICE_TRUTH", "") == "1"      # package 1: ground truth on request
+        self.truth = (ts.options["practice.package"] == "open"         # package 1: ground truth on request
+                      or os.environ.get("PRACTICE_TRUTH", "") == "1")   # (the pilot's switch, tasks without a TaskSpec)
         self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
                       "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
 
@@ -897,8 +890,8 @@ def help_text(decl, worlds, protocol="realtime") -> str:
     if not turn:
         lines += ["", "Synchronous worlds (default) run only when you call /step, as fast as you like: use them for fast "
                   "iteration. Realtime worlds (/new with \"realtime\": true) are a dress rehearsal: after your start "
-                  "the world runs on the wall clock at the match's pace, with the match's rate limits (20 requests "
-                  "per second, 4 open requests, one act in flight), act timing and image costs. Their seat API is at "
+                  "the world runs on the wall clock at the match's pace, with the match's rate limits (its /spec "
+                  "limits; one act in flight per robot), act timing and image costs. Their seat API is at "
                   "/rt/<id>/<SEAT>/<endpoint> (status, spec, observe, act, wait, start, ready): run your program with "
                   "SIM_URL=http://practice:8100/rt/<id> (the `game` command and ro_client read it). Reviews there "
                   "are answered for you; /set and /truth work, /step and /observe do not."]
@@ -1068,6 +1061,7 @@ def check(opponent="none", seed=0, query=None) -> dict:
     from .realtime import RealtimeService
     from .serve import config_from_env
     from .turn import TurnService
+    os.environ["RO_T0"] = "service_start"       # timing.t0: the headless match starts here, without a start barrier
     plugin = os.path.abspath(os.environ["RO_PLUGIN"])
     cfg = config_from_env()
     decl = spec_mod.load(plugin)
