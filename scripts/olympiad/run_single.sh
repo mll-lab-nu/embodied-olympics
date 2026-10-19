@@ -44,12 +44,13 @@ if [ -n "$level" ]; then export RCB_LEVEL=$level; else unset RCB_LEVEL; fi   # a
 sport=${name%%-*}
 seat_model A $agent     # the seat's model lock THINK_MODEL_A (players.toml; v02_run.sh)
 seat_codex A $agent     # *-sub: the ChatGPT subscription (and pinned model) for seat A's proxy only (v02_run.sh); else cleared
-if [ "$agent" = sol ]; then   # GPT-6.1 SOL on its Azure resource: credentials from $SOL_ENV_FILE to seat A's proxy only (as run_duel.sh)
+sol_dep=gpt-6.1-sol; [ "$agent" = luna ] && [ "${LUNA_ROUTE:-}" = azure_sol ] && sol_dep=gpt-6-luna   # Luna on the SOL resource's gpt-6-luna deployment
+if [ "$agent" = sol ] || [ "$sol_dep" = gpt-6-luna ]; then   # GPT-6.1 SOL on its Azure resource: credentials from $SOL_ENV_FILE to seat A's proxy only (as run_duel.sh)
   f=${SOL_ENV_FILE:-.env.sol}; vals=()
   [ -r "$f" ] || { echo "sol needs $f (AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY)" >&2; exit 2; }
   while IFS= read -r -d '' v; do vals+=("$v"); done < <(set -a; . "$f"; printf '%s\0' "${AZURE_SOL_ENDPOINT:-}" "${AZURE_SOL_API_KEY:-}" "${AZURE_SOL_DEPLOYMENTS:-}")
   [ -n "${vals[0]}" ] && [ -n "${vals[1]}" ] || { echo "$f lacks AZURE_SOL_ENDPOINT or AZURE_SOL_API_KEY" >&2; exit 2; }
-  export "AZURE_SOL_ENDPOINT_A=${vals[0]}" "AZURE_SOL_API_KEY_A=${vals[1]}" "AZURE_SOL_DEPLOYMENTS_A=${vals[2]:-gpt-6.1-sol}" THINK_OPENAI_ROUTE_A=azure_sol
+  export "AZURE_SOL_ENDPOINT_A=${vals[0]}" "AZURE_SOL_API_KEY_A=${vals[1]}" "AZURE_SOL_DEPLOYMENTS_A=$([ $sol_dep = gpt-6-luna ] && echo gpt-6-luna || echo ${vals[2]:-gpt-6.1-sol})" THINK_OPENAI_ROUTE_A=azure_sol
   unset vals v f
 fi
 task=$(task_dir "$task")
@@ -97,7 +98,8 @@ case $agent in
   sol-sub)   codex_sub openai/gpt-6-sol ;;      # pinned to gpt-6.1-sol by the seat's proxy
   luna-sub)  codex_sub openai/gpt-6-luna ;;
   sol)   codex azure_sol openrouter/openai/gpt-6-sol ;;
-  luna)  if [ "${LUNA_ROUTE:-openrouter}" = azure ]; then   # GPT-6 Luna on the Azure deployments of .env (AZURE_AI_*), failover pool
+  luna)  if [ "${LUNA_ROUTE:-}" = azure_sol ]; then codex azure_sol openrouter/openai/gpt-6-luna
+         elif [ "${LUNA_ROUTE:-openrouter}" = azure ]; then   # GPT-6 Luna on the Azure deployments of .env (AZURE_AI_*), failover pool
            export AZURE_DEPLOYMENTS=${LUNA_DEPLOYMENTS:-gpt-6-luna,gpt-6-luna-2,gpt-6-luna-3} THINK_OPENAI_ROUTE_A=azure
            export AZURE_DEPLOYMENTS_A=$AZURE_DEPLOYMENTS; codex azure openrouter/openai/gpt-6-luna
          else codex openrouter openrouter/openai/gpt-6-luna; fi ;;
