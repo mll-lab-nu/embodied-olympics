@@ -6,23 +6,23 @@ This task is generated from `sports/beachvolleyball/sport.toml` (task `beachvoll
 ## Time
 The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
 
-Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself and send it from your own shell: a `game ready` sent by a program (or a request without the identity headers that `game` adds) is refused (403) and the review deadline keeps running.
 
 **Deadlines: each one you miss loses the match.**
 
-- **Preparation: send `game start` within 30 minutes (1800 s, `start.window_s` in `game spec`) of the match service start (the same moment for every seat, when you got this task). If you have not started when it closes, you lose the match (`no_show`).** `game start` returns at once; the match begins as soon as every seat has started (`game status`, or `game wait`, which returns when play begins). Start in time even if your program is not finished: you can keep improving it once the match runs.
+- **Preparation: send `game start` within 30 minutes (1800 s, `start.window_s` in `game spec`) of the match's opening (the same moment for every seat: when every seat's session had started, just before you got this task). If you have not started when it closes, you lose the match (`no_show`).** `game start` returns at once; the match begins as soon as every seat has started (`game status`, or `game wait`, which returns when play begins). In real-time tasks the world starts running as soon as all seats have started. Get your control program running first, then start. The preparation window is 30 minutes; check `prepare_left_s` (`game status`: `deadlines`).
 - **Match time: 90 minutes (5400 s, `phases.match.timeout_s` in `game spec`) of real time from the match start. If the match is not over by then it ends as when the sessions end: you lose the match (`abandoned`).**
 - **Review time limit: in every review (the world frozen after a unit) send `game ready "WHY" "PLAN"` within 5 minutes (300 s) of the freeze. If you have not, you lose the match (`ready_timeout`).** You may change your program during a review, but only what fits in the time limit, with `game ready` sent before it ends: the review is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you never miss one while you work on something else.
 - `game ready` returns at once; the world runs again as soon as every seat due has sent it (`game status`: `world`; `game wait` returns when it runs). If your program crashes, goes silent or answers late, nothing is played for you: see `failure_rule` in `game spec`.
-- **Session end: the match is graded when your session ends: stay until it is over. If your session ends before the match is over, you lose the match** (a valid result, success 0), also if you never sent `game start`.
+- **Session end: the match is graded when your session ends: stay until it is over. If your session ends before the match is over, you lose the match** (a valid result, success 0), also if you never sent `game start`. Your session is your seat: if your session ends, your seat ends and unfinished matches count as abandoned. While a match is running, keep the session alive and wait with sleep or `game wait`.
 
 ## Write a program
 You may write a program that observes, measures in the images, computes your next action and sends it, without a
 new model response for each action. You stay in the loop: watch its log, and stop, fix and restart it whenever
 needed. Only you send `game start` and `game ready`.
 
-- Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
-- One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
+- In the match your program uses only the match's observation (camera images, the service's replies) and this document: there is no channel to the match's internals or hidden state. Your practice is fully open (see Practice).
+- One action in flight per robot: an action for a robot whose previous action has not returned yet is refused (HTTP 429); your other robots are not affected. To command several of your robots at the same control step, send one batch: `game act '[ACTION, ACTION, ...]'` (HTTP: `POST /act {"acts": [...]}`), each action naming its robot (`entity`); the whole batch takes effect at one control step (`game spec` -> `arbitration`). `game` and `ro_client` send every action with a request id and send it again under the same id if the connection drops, so an action never takes effect twice.
 - Send every action with `game act` or the platform's client module, from your shell or from your program:
   `game act '{"type": ...}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
   `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
@@ -51,24 +51,38 @@ If your final `/app/output/skill/` holds `hit.py` with `hit` (`hit(in_s, arm, p,
 match in a separate isolated container on hidden requests of the contract (`skill_contract` in `game spec`; practice
 requests: `/opt/ro/practice.jsonl`). The result is reported separately and does not change your score.
 
-## Development world (practice; not scored)
-Besides the match you have your own development world at `http://practice:8100/` (`game practice ...`; `GET /`
-explains every call): copies of this match's world (the same robot, physics, referee and action layer, built by the
-same simulator) that you play synchronously, as fast as your program runs. Use it at any time: while you prepare,
-after you have started, and during the match.
-The match does not wait for you while you practise. Nothing in it is scored or recorded.
+## Practice (fully open; not scored)
+**Your practice is fully open, including ground truth.** You get two things, both copies of this match's world (the
+same robot, physics, field, referee and action layer, built by the same simulator code):
 
-- `game practice new SEED [OPPONENT]` opens a world (at most 4 at a time; a world idle for 30 minutes
-  is closed) and returns its id; `game practice close ID` closes it.
-- The observations are exactly the match's: `game practice observe ID` returns the same fields, the same cameras,
-  renderer and image sizes as `game observe` (images saved as `/app/output/views/practice_*.png`), and each act's reply
-  is the match's.
-- Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S: practice worlds never coincide with a match.
-- Opponents: `none`, `L1` (`none`: no opponent). An opponent is a black box: you see its behaviour, never its code.
-- `game practice step ID '[ACT, ...]' N` applies your acts at this control step (after the declared
-  reaction delay, as in the match) and runs N control steps (1-50); at the end of a unit (a point, a goal,
-  a heat) the world goes on at once, without reviews, and the reply lists it in `stoppages`.
-- `game practice set ID JSON` (`POST /set`): opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side) or serve {depth, apex, seed} (a legal service drawn from a public distribution: hit 0.25-0.7 m behind the opponents' end line, |y| <= 1.2 m, 0.6-0.95 m high, coming down at any side of your half depth = [1.5, 2.8] m off the net, its top apex = [4.0, 4.6] m high (both ranges narrowable), aimed in the practice world's wind); the reply carries no world quantities
+1. **Your own practice sandbox, in your container**: the simulator's code, scene and robot at `/opt/practice` and
+   MuJoCo 3.3.7, importable as `ro_practice` (read `/opt/practice/core/sandbox.py`):
+   `import ro_practice as rp; w = rp.new(seed=0); w.set({...}); r = w.step([act, ...], n=10, truth=True);
+   o = w.observe(truth=True); w.truth(); w.reset(); w.close()`. `w.match` is the world object itself (its MuJoCo
+   model and data, its referee): read it, set any state you like, write your own training, search or self-play on
+   it. You may copy and change these files. Opponents here: `none`.
+2. **The practice service** at `http://practice:8100/` (`game practice ...`; `GET /` explains every call), with the
+   opponents `none`, `L1`. An opponent is a black box: you see its behaviour, never its code or parameters. Add `"truth": true`
+   to `/step` or `/observe` (or `POST /truth {"id": ID}`) for the practice world's ground truth.
+   - `game practice new SEED [OPPONENT]` opens a world (at most 4 at a time; a world idle for 30
+     minutes is closed); `game practice close ID` closes it.
+   - `game practice step ID '[ACT, ...]' N` applies your acts at this control step (after the declared
+     reaction delay, as in the match) and runs N control steps (1-50); at the end of a unit (a point, a goal,
+     a heat) the world goes on at once, without reviews, and the reply lists it in `stoppages`.
+   - `game practice set ID JSON` (`POST /set`): opponent none: the ball launcher: launch {p, v} (a ball in flight from the opponents' side) or serve {depth, apex, seed} (a legal service drawn from a public distribution: hit 0.25-0.7 m behind the opponents' end line, |y| <= 1.2 m, 0.6-0.95 m high, coming down at any side of your half depth = [1.5, 2.8] m off the net, its top apex = [4.0, 4.6] m high (both ranges narrowable), aimed in the practice world's wind); the reply carries no world quantities
+   - Two modes. Synchronous (default): the world moves only when you step it, as fast as you like; use it for
+     fast iteration. Realtime (`game practice new '{"seed": S, "realtime": true}'`): a dress rehearsal before the
+     match: after your `start` it runs on the wall clock at the match's pace, with the match's rate limits,
+     act timing and image costs; run your program against it with `SIM_URL=http://practice:8100/rt/ID`
+     (`game` and `ro_client` read SIM_URL). Its reviews are answered for you; `/set` and `/truth` work there.
+
+Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S. The official match is a separate world in another
+container, with a hidden seed and the official opponent, whose code and parameters you do not get.
+
+**What counts:** practice is fully open, including ground truth. Your deployed program may use only the match's
+observation (`game observe` / `game status` and the act replies): there is no other channel to the match. You may run
+your own models and simulators (this sandbox or anything you build) at any time, also during the match and the
+reviews, within your container's resources and your clocks: the match does not wait for you.
 
 a practice world is the single format at your task's level (a duel seat practises as side A): seed S runs world seed 1 000 000 + S; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play; without an opponent there is no service clock, no set end and no side switch: serve yourself, or launch balls
 
@@ -85,8 +99,9 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 | `game act JSON` | `POST /act JSON` | one action |
 | `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
 
-Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
-action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
+Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = an action
+for a robot whose previous action is still in flight, or more requests than your seat's limits (`game spec` -> `limits`:
+requests per second and open requests, derived from the control period, the slowdown and your robots; empty body: retry more slowly).
 
 ## Rules
 - two Unitree G1 humanoids a side on sand, on a children's-size 2 v 2 court (6 x 3.05 m, net 1.60 m, high services past a service line): FALCON's walking policy carries them; at the high level the simulator also swings their arms for your hits, at the low level you drive every joint of the robots yourself (open robot control: FALCON is an optional walking service for the legs); they play the ball with their rubber palms; three hits a side, the net and the wind (FIVB beach rules, one set to 15).
