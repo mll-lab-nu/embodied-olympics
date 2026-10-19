@@ -86,6 +86,16 @@ class Verdicts(unittest.TestCase):
         run.rate_data["modes"]["batch"].update(n429=0, within_share=0.98)
         self.assertFalse(run.rate_check()["pass"])
 
+    def test_rate_lag_without_a_declared_delay(self):
+        """FWTEST 10-19: with D = 0 the core's act reply has no seen_step; the seat helper measures the lag from the
+        reply's wall_s_after_request in control periods (before: nothing measured, within None, the check failed)."""
+        ns = {}
+        exec(compile(C.SEAT_PY.split("\ndef main", 1)[0], "seat", "exec"), ns)
+        rows = ns["act_row"](200, {"took_effect": {"step": 41, "wall_s_after_request": 0.18}}, 0.0, 0.2, 1)
+        self.assertEqual((rows[0]["seen"], rows[0]["w"]), (None, 0.18))
+        self.assertIn("math.ceil(r[\"w\"] / period", C.SEAT_PY)
+        self.assertRegex(C.SEAT_PY, r"\nimport [^\n]*\bmath\b")
+
     def test_idempotency(self):
         run = fake_run(self.root, seats=("A",))
         rep = {"http": 200, "duplicate": None, "took_effect": 40}

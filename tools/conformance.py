@@ -105,7 +105,7 @@ REMOTE_ROOT = "/data/user/conformance-remote"
 
 # ------------------------------------------------------------------ the helper that runs inside a seat container
 SEAT_PY = r'''
-import base64, json, os, struct, sys, time, urllib.error, urllib.request
+import base64, json, math, os, struct, sys, time, urllib.error, urllib.request
 SEAT = os.environ.get("SEAT", "A")
 SIM = os.environ.get("SIM_URL", "http://sim:8000").rstrip("/") + "/" + SEAT
 PR = os.environ.get("PRACTICE_URL", "http://practice:%d").rstrip("/")
@@ -324,6 +324,7 @@ def act_row(code, out, t0, t1, n):
     for r in (out.get("results") or [out]):
         e = r.get("took_effect") or te
         rows.append({"http": code, "dt": round(t1 - t0, 4), "step": e.get("step"), "seen": e.get("seen_step"),
+                     "w": e.get("wall_s_after_request"),
                      "D": e.get("reaction_delay_steps"), "error": (r.get("error") or out.get("error") or "")[:80] or None,
                      "n": n})
     return rows
@@ -371,8 +372,13 @@ def cmd_rate(conf):
         for x in th:
             x.join()
         wall = time.time() - t_start
-        ok = [r for r in rows if r["http"] == 200 and r["step"] is not None and r["seen"] is not None]
-        lag = sorted(r["step"] - r["seen"] for r in ok)
+        # the lag in control steps: took_effect.step - seen_step; without a declared reaction delay (D = 0) the core
+        # reports no seen_step, so the wall time from the request to the effect counts, in control periods (FWTEST
+        # 10-19: before, a D = 0 task such as soccer v5 measured nothing and failed with within None)
+        ok = [r for r in rows if r["http"] == 200 and r["step"] is not None
+              and (r["seen"] is not None or (D == 0 and r.get("w") is not None))]
+        lag = sorted(r["step"] - r["seen"] if r["seen"] is not None else math.ceil(r["w"] / period - 1e-9)
+                     for r in ok)
         within = [x for x in lag if x <= max(D, 1) + 1]
         out["modes"][mode] = {"acts": len(rows), "requests_per_s": round(len(rows) / wall, 2) if wall else None,
                               "http": dict(sorted({str(r["http"]): sum(1 for x in rows if x["http"] == r["http"])
