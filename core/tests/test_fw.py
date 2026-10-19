@@ -593,6 +593,27 @@ def test_refusals_are_counted_in_the_seat_stats():
             tc.finish(svc)
 
 
+def test_start_row_records_its_source_over_http():
+    """FWTEST 10-19: `start` over HTTP records who sent it (the ready row of the preparation, unit 0): before, the HTTP
+    layer bound the caller's identity for act and ready only, so every start row said program_raw."""
+    svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
+    srv, base = http_server(svc, ["A", "B"])
+    try:
+        agent = {"X-RO-Proc": json.dumps({"pid": 5, "start": 1, "argv": ["harness"], "via": "game", "interactive": True})}
+        prog = {"X-RO-Program-Sha": "ab" * 8, "X-RO-Proc": json.dumps(
+            {"pid": 9, "start": 1, "argv": ["python3", "bot.py"], "via": "game", "interactive": False})}
+        assert call(base, "/A/start", {}, headers=agent)[0] == 200
+        assert call(base, "/B/start", {}, headers=prog)[0] == 200
+        until(lambda: svc.phase == "running", 5)
+        src = {x["seat"]: x["source"] for x in rows(svc) if x["ev"] == "ready" and x.get("unit") == 0}
+        assert src == {"A": "agent", "B": "program"}, src
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        svc.end("collected")
+        tc.finish(svc)
+
+
 # ---------------------------------------------------------------------------------------------- sources
 def test_review_policy_shell_seat_and_unidentified():
     with env(RO_READY_FROM_SHELL="1"):
