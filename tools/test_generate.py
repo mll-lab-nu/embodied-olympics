@@ -136,6 +136,17 @@ class TaskSpecFiles(unittest.TestCase):
         self.assertEqual(env["RO_READY_FROM_SHELL"], "0")
         self.assertIn("accepts it from any process of your seat", g.instruction(d, t, TT_HIGH))
 
+    def test_open_package_states_the_access_window(self):
+        """FWTEST 10-19: a package-1 (open) task with practice.access != throughout says when the practice service
+        closes or pauses (before, the package-1 section dropped the access window); throughout says nothing new."""
+        d, t = tt()
+        self.assertNotIn("Access window of the practice service", g.instruction(d, t, TT_HIGH))
+        for access, words in (("preparation", "the preparation only"), ("preparation_review", "the preparation and the reviews")):
+            t["options"] = {"practice_access": access, "practice_package": "open"}
+            text = g.instruction(d, t, TT_HIGH)
+            self.assertIn(f"Access window of the practice service: {words}", text)
+            self.assertIn("Your own sandbox (1.) is code in your container", text)
+
     def test_variant_written(self):
         d, t = tt()
         with tempfile.TemporaryDirectory() as tmp:

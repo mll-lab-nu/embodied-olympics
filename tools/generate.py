@@ -1118,6 +1118,15 @@ def package1_section(d, t, dw, opp, step, sets, note, turn) -> str:
                 "pace, with the match's rate limits,\n     act timing and image costs; run your program against it with "
                 "`SIM_URL=http://practice:8100/rt/ID`\n     (`game` and `ro_client` read SIM_URL). Its reviews are "
                 "answered for you; `/set` and `/truth` work there.")
+    window = {"throughout": "",                  # FWTEST 10-19: package 1 stated no access window at all
+              "preparation": "\n   - **Access window of the practice service: the preparation only.** When the match starts "
+                             "(every seat has\n     started) the service closes for good: its open worlds are closed and "
+                             "new worlds, set, step,\n     observe and truth are refused (403). Your own sandbox (1.) is code "
+                             "in your container and\n     stays usable.",
+              "preparation_review": "\n   - **Access window of the practice service: the preparation and the reviews.** While "
+                                    "the match\n     plays it is paused: every call is refused (409) and your open worlds wait, "
+                                    "unchanged, for the\n     next review. Your own sandbox (1.) is code in your container and "
+                                    "stays usable."}[dw["access"]]
     clock = ("\n- Turn-based: the practice service is closed during the opponent's turn (your worlds are kept); your own "
              "sandbox\n  is yours at any time, and on your turn everything you do runs on your own chess clock." if turn
              else "")
@@ -1140,7 +1149,7 @@ same robot, physics, field, referee and action layer, built by the same simulato
    to `/step` or `/observe` (or `POST /truth {{"id": ID}}`) for the practice world's ground truth.
    - `game practice new SEED [OPPONENT]` opens a world (at most {dw['max_worlds']} at a time; a world idle for 30
      minutes is closed); `game practice close ID` closes it.
-   - {step}.{sets}{realtime}
+   - {step}.{sets}{realtime}{window}
 
 Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S. The official match is a separate world in another
 container, with a hidden seed and the official opponent, whose code and parameters you do not get.
