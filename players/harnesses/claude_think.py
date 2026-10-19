@@ -17,8 +17,10 @@ from harbor.agents.installed.claude_code import ClaudeCode
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .seat_session import open_seat_session
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from seat_session import open_seat_session
 
 PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
 
@@ -60,4 +62,5 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
 
     async def run(self, instruction, environment, context) -> None:
         await self.start_model_guard(environment, _think_url(self._think_proxy_url))
+        await open_seat_session(self, environment)          # core 0.3.0: the start barrier, before the harness
         await super().run(instruction, environment, context)

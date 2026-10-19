@@ -1,14 +1,14 @@
-"""Tests of the package-1 pilot (pilot-pkg1, 2026-10-19): the review only from the agent's own shell (realtime and turn),
-practice ground truth behind PRACTICE_TRUTH, realtime practice worlds (the match's pace and rate limits, by the match's
-own code behind the practice service's /rt proxy), the practice sandbox library (core/sandbox.py) and the generator's
-sandbox cuts. Run in the sim image:
+"""Tests of the package-1 pilot (pilot-pkg1, 2026-10-19): the review policy (TaskSpec review.source, core/sources.py:
+shell = only from the agent's own shell, seat = any process of the seat; realtime and turn), the agent's shell named by
+the seat (RO_AGENT_SHELLS, players/adapters.toml), practice ground truth behind PRACTICE_TRUTH and realtime practice
+worlds (the match's pace and HTTP limits, by the match's own code behind the practice service's /rt proxy). The
+sandbox tests moved to core/tests/test_package.py (fw-v1). Run in the sim image:
     docker run --rm --cpus 4 --memory 6g --pids-limit 512 -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 \\
         python3 core/tests/test_pkg1.py
 """
 from __future__ import annotations
 
 import json
-import os
 import sys
 import threading
 import time
@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_core as tc  # noqa: E402
 from test_d2d3 import env, until  # noqa: E402
-from test_evalunit import FIXTURE, resolve_review, worlds_for  # noqa: E402
+from test_evalunit import resolve_review, worlds_for  # noqa: E402
 
 from core import deploys, practice  # noqa: E402
 from core.sport import Refused  # noqa: E402
@@ -29,8 +29,13 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def shell():
-    return deploys.from_headers({"X-RO-Proc": json.dumps({"pid": 5, "start": 1, "argv": ["claude"], "via": "game",
+    return deploys.from_headers({"X-RO-Proc": json.dumps({"pid": 5, "start": 1, "argv": ["harness"], "via": "game",
                                                           "interactive": True})})
+
+
+def policy(name):
+    """The review policy for the services made inside (no taskspec.json in tests: its legacy variable)."""
+    return env(RO_READY_FROM_SHELL={"shell": "1", "seat": "0"}[name])
 
 
 def program():
@@ -40,7 +45,9 @@ def program():
 
 # ---------------------------------------------------------------------------------------------- the review from the shell
 def test_ready_from_program_refused_from_shell_accepted_realtime():
-    with env(RO_READY_FROM_SHELL="1"):
+    """review.source = shell: a program's review (or one without identity headers) is refused (403) and the review
+    deadline keeps running; the agent's own shell is accepted."""
+    with policy("shell"):
         svc, post = tc.service(["A", "B"], fmt="duel")
         for s in "AB":
             svc.seats[s].mode = "model"
@@ -64,7 +71,7 @@ def test_ready_from_program_refused_from_shell_accepted_realtime():
 
 
 def test_ready_from_program_refused_from_shell_accepted_turn():
-    with env(RO_READY_FROM_SHELL="1"):
+    with policy("shell"):
         svc, post = tc.turn_service(["A", "B"])
         for s in "AB":
             svc.seats[s].mode = "model"
@@ -83,11 +90,13 @@ def test_ready_from_program_refused_from_shell_accepted_turn():
     deploys.bind(None)
 
 
-def test_ready_rule_off_and_builtin_players():
-    """Off (RO_READY_FROM_SHELL unset): a program's ready is accepted; on: built-in players (oracle) never refused."""
-    for flag, mode in ((None, "model"), ("1", "oracle")):
-        with env(RO_READY_FROM_SHELL=flag):
+def test_ready_policy_seat_and_builtin_players():
+    """review.source = seat (also: no taskspec.json and RO_READY_FROM_SHELL unset): a program's ready is accepted and
+    its source recorded; shell: built-in players (oracle) are never refused."""
+    for name, mode in (("seat", "model"), (None, "model"), ("shell", "oracle")):
+        with (policy(name) if name else env(RO_READY_FROM_SHELL=None)):
             svc, post = tc.service(["A", "B"], fmt="duel")
+            assert svc.ts.options["review.source"] == (name or "seat")
             for s in "AB":
                 svc.seats[s].mode = mode
             post["start"]("A", {})
@@ -96,15 +105,35 @@ def test_ready_rule_off_and_builtin_players():
             deploys.bind(program())
             assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200
             deploys.bind(None)
+            assert svc.reviews[-1]["source"] == "program", svc.reviews
             svc.end("collected")
             tc.finish(svc)
 
 
-def test_harness_binary_is_interactive():
-    """Codex runs `bash -lc CMD` under its own binary: the walk ends at `codex` -> interactive (PILOTRUN 10-19)."""
+def test_agent_shells_come_from_the_seat():
+    """core 0.3.0: core names no harness. The generic shells are the client's own; the harness's process names come
+    from the seat (RO_AGENT_SHELLS, from players/adapters.toml shell_markers), matched as prefixes (a harness binary
+    with a platform suffix is the harness)."""
+    import importlib
     from core import client
-    assert client.HARNESS_PREFIXES == ("codex", "claude")
-    assert "codex-x86_64-unknown-linux-musl".startswith(client.HARNESS_PREFIXES)
+    try:
+        with env(RO_AGENT_SHELLS=None):
+            importlib.reload(client)
+            assert client.SHELL_MARKERS == () and client.agent_shell("tmux") and client.agent_shell("sshd")
+            assert not client.agent_shell("harnessbin") and not client.agent_shell("python3")
+        with env(RO_AGENT_SHELLS="harnessbin, other "):
+            importlib.reload(client)
+            assert client.SHELL_MARKERS == ("harnessbin", "other")
+            assert client.agent_shell("harnessbin-x86_64-unknown-linux-musl") and client.agent_shell("other")
+            assert not client.agent_shell("python3") and client.agent_shell("script")
+    finally:
+        importlib.reload(client)
+    import tomllib
+    adapters = tomllib.loads((ROOT / "players" / "adapters.toml").read_text())
+    players = tomllib.loads((ROOT / "players" / "players.toml").read_text())["player"]
+    for p in players:                            # every model harness has its shell markers
+        if p.get("harness") not in (None, "builtin"):
+            assert adapters.get(p["harness"], {}).get("shell_markers"), p["harness"]
 
 
 # ---------------------------------------------------------------------------------------------- practice truth
@@ -149,9 +178,10 @@ def http(method, url, body=None, headers=None):
 
 def test_realtime_practice_world_pace_and_limits():
     """A realtime practice world through the service's /rt proxy: it waits for start, then advances at the match's
-    pace (the same steps per wall second as the official service of the same config, slowdown 1), refuses a 25-request
-    burst with 429s like the official core.http server (RATE 20 per second), and reviews are answered for it."""
-    from core.http import RATE
+    pace (the same steps per wall second as the official service of the same config, slowdown 1), has the match's
+    HTTP limits (core 0.3.0: derived from its robots and control period, /spec `limits`; the official core.http server
+    enforces them: test_core, test_fw), and reviews are answered for it."""
+    from core.acts import derive_limits
     w = worlds_for("throughout", "")
     srv = practice.make_server(w, practice.help_text({}, w), 0)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -183,19 +213,15 @@ def test_realtime_practice_world_pace_and_limits():
         tc.finish(svc)
         rate_rt, rate_match = (k1 - k0) / (t1 - t0), (m1 - m0) / (s1 - s0)
         assert rate_match > 0 and abs(rate_rt - rate_match) / rate_match < 0.25, (rate_rt, rate_match)
-        # the match's rate limit: a burst of RATE + 5 requests in well under a second -> some 429
-        codes = []
-        th = [threading.Thread(target=lambda: codes.append(http("GET", rt + "/status")[0])) for _ in range(RATE + 5)]
-        for x in th:
-            x.start()
-        for x in th:
-            x.join()
-        assert 429 in codes and 200 in codes, codes
-        assert w.list()["calls"].get("rt_status", 0) >= RATE
+        # the match's limits (core 0.3.0): derived for the practice world's seat (2 robots, 0.01 s x 1)
+        lim = http("GET", rt + "/spec")[1]["limits"]
+        want = derive_limits(0.01, 1.0, {"A": 2})["A"]
+        assert (lim["rate_per_s"], lim["open_requests"]) == (want["rate_per_s"], want["open_requests"]), lim
+        assert w.list()["calls"].get("rt_status", 0) >= 2
         # /set and /truth on a realtime world; /step is refused
         assert http("POST", base + "/step", {"id": new["id"], "acts": [], "n": 1})[0] == 409
-        print(f"     realtime practice {rate_rt:.1f} steps/s, match {rate_match:.1f} steps/s; burst codes "
-              f"{sorted(set(codes))}", flush=True)
+        print(f"     realtime practice {rate_rt:.1f} steps/s, match {rate_match:.1f} steps/s; limits "
+              f"{lim['rate_per_s']}/s, {lim['open_requests']} open", flush=True)
     finally:
         http("POST", base + "/close", {"id": new["id"]})
         srv.shutdown()
@@ -209,40 +235,6 @@ def test_get_root_is_player_facing():
         assert bad not in text, bad
     for good in ("POST /new", "1..50", "at most 4 open worlds", "realtime", "POST /truth", "you"):
         assert good in text, good
-
-
-# ---------------------------------------------------------------------------------------------- sandbox
-def test_sandbox_cut():
-    sys.path.insert(0, str(ROOT / "tools"))
-    import generate
-    src = "a = 1\n# >>> sandbox-cut: x\n# sandbox: b = 2\nsecret = 3\n    # <<< sandbox-cut\nc = 4\n"
-    assert generate.sandbox_cut(src) == "a = 1\nb = 2\nc = 4\n"
-    for f in ("sports/tabletennis/sim/opponent.py", "sports/curling/curling.py"):
-        out = generate.sandbox_cut((ROOT / f).read_text())
-        compile(out, f, "exec")
-        assert "class Opponent" in out or "def opponent_plan" in out
-        secret = ("sigma_p=" + "0.020", '"seed": ' + "7202", "def " + "_decide(")   # not spelled out here
-        assert not any(x in out for x in secret)
-
-
-def test_sandbox_library_on_the_fixture():
-    with env(RO_PRACTICE_HOME=str(ROOT), RO_PLUGIN_REL="core/tests/fixture/plugin.py", RO_SPORT="fixture",
-             RO_FORMAT="duel", RO_SEATS="A,B", RCB_ACTION_LEVEL="low", RO_SLOWDOWN="1", SEAT="A",
-             RO_SANDBOX_OPPONENTS="none", RO_PRACTICE_LOG=str(Path(os.environ.get("TMPDIR", "/tmp")) / "rp.jsonl")):
-        from core import sandbox
-        Path(os.environ["RO_PRACTICE_LOG"]).unlink(missing_ok=True)
-        w = sandbox.new(4)
-        r = w.step([], n=3, truth=True)
-        assert r["truth"]["k"] >= 3 and w.match is w.w.m
-        try:
-            sandbox.new(1, opponent="L1")
-        except Refused as exc:
-            assert "black boxes of the practice service" in str(exc)
-        else:
-            raise AssertionError("L1 built in the sandbox")
-        w.close()
-        ops = [json.loads(x)["op"] for x in Path(os.environ["RO_PRACTICE_LOG"]).read_text().splitlines()]
-        assert ops[:3] == ["new", "step", "close"], ops
 
 
 def main():

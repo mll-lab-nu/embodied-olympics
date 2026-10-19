@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -224,16 +225,10 @@ def test_deploys_rows_from_synthetic_headers():
     assert fin["deterministic"], fin          # diagnostics only: the replay is unchanged
 
 
-def test_deploys_onboard_and_turn():
-    dp = deploys.Deploys()
-    dp.onboard("A", "s1", 10, first_k=8)
-    dp.onboard("A", "s1", 12)
-    dp.onboard("A", "s2", 40)
-    dp.onboard("A", None, 41)
-    out = dp.final()
-    assert [(r["n"], r["program_sha"], r["first_k"], r["effect_k"], r["acts"]) for r in out] == \
-        [(1, "s1", 8, 10, 2), (2, "s2", 40, 40, 1)], out
-    assert all(r["source"] == "onboard" for r in out)
+def test_deploys_turn_and_no_onboard():
+    """Core 0.3.0: no on-board controller rows (open control: every act goes through /act); the turn protocol records
+    the act's program version."""
+    assert not hasattr(deploys.Deploys(), "onboard") and "onboard" not in deploys.ACTORS
     svc, post = tc.turn_service(["A", "B"])
     post["start"]("A", {})
     post["start"]("B", {})
@@ -282,13 +277,10 @@ def test_client_program_identity():
         h = client.Ident("client").headers()
     got = deploys.from_headers(h)
     assert got["program_sha"] == sha2 and got["program_files"] == 2 and got["proc"]["pid"] == os.getpid(), got
-    # the `game` command carries the same code (core/game.py is a single file copied into the seat)
-    mark = "# ---------------------------------------------------------------- "
-    blocks = []
-    for f in ("client.py", "game.py"):
-        s = (ROOT / "core" / f).read_text()
-        blocks.append(s[s.index(mark + "D3"):s.index(mark + "end D3")])
-    assert blocks[0] == blocks[1]
+    # the `game` command uses the same code: it imports the client module (core 0.3.0; in a seat, ro_client)
+    game = {"__name__": "game"}
+    exec(compile((ROOT / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}"), "game", "exec"), game)
+    assert game["Ident"] is client.Ident and game["ro_client"] is client
 
 
 def test_deploys_over_http_from_the_client_and_the_game_command():
@@ -309,6 +301,7 @@ def test_deploys_over_http_from_the_client_and_the_game_command():
     (out_dir / "bot.py").write_text("# the seat's program\n")
     game = (ROOT / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}").replace("@@SHORTCUTS@@", "")
     (work / "game").write_text(game)
+    shutil.copy(ROOT / "core" / "client.py", work / "ro_client.py")      # as in a seat: `game` imports ro_client
     prog = work / "prog.py"
     act = json.dumps({"type": "move", "v": 0.2, "entity": "e0"})
     prog.write_text("import subprocess, sys\n"

@@ -17,11 +17,13 @@ from . import deploys as deploys_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
 from . import spec as spec_mod
+from . import taskspec as taskspec_mod
 from .channel import TeamChannel
 from .diaglog import Acts, safe
 from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
+from .phases import FORFEIT_REASONS, PhaseRules
 from .sport import Refused
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
@@ -29,7 +31,7 @@ from .sport import MatchBase
 from .workers import ProcessWorker
 
 ROOT = Path(__file__).resolve().parent
-FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show")
+FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -165,12 +167,14 @@ class Views:
         """With the lock held: the teammates' messages `seat` gets for the first time (the match logs them)."""
 
 
-class Service(Views):
+class Service(Views, PhaseRules):
     protocol = ""
 
     def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
         self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
         self.data.mkdir(parents=True, exist_ok=True)
+        if getattr(self, "ts", None) is None:    # the task's options (core/taskspec.py, core 0.3.0): read once
+            self.ts = taskspec_mod.load()
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.m = sport.build(cfg)
@@ -193,12 +197,13 @@ class Service(Views):
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
-        self.gate_path = os.environ.get("RO_DEVWORLD_GATE") or None     # the development-world gate (Service.devgate)
+        self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
                       **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
-                      **self.header_extra())
+                      taskspec={"id": self.ts.id, "sha256": self.ts.sha256}, **self.header_extra())
+        self.init_phases()                       # core 0.3.0: the start barrier t0, seat states (core/phases.py)
         self.init_views(cfg.seats)
         self.video_info: dict = {}
         self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
@@ -316,114 +321,11 @@ class Service(Views):
             for s in self.cfg.seats_of(side):
                 self.seats[s].retired = True
             self.ep.write("retire", k=self.m.k, seat=seat, side=side, why=why)
+            self.retire_seats(side, why)         # core 0.3.0: seat status
             self.cond.notify_all()
             return True
         self.end(why, seat)
         return False
-
-    def start_window(self) -> float:
-        return float(os.environ.get("START_TIMEOUT_S", "1800"))
-
-    # ------------------------------------------------------------------ D2: two-phase timing (pilot 2026-10-18)
-    @staticmethod
-    def prepare_window() -> float | None:
-        """PREPARE_TIMEOUT_S (D2): the preparation phase, counted from the match service start, the same moment for
-        every seat (they all got the task then); a side with a seat that has not sent start by then loses (no_show).
-        Not set: START_TIMEOUT_S is the window (Service.prep_window), from the same moment (core 0.2.38: it used to
-        open with the first start, so that an early start moved the other seats' deadline)."""
-        v = os.environ.get("PREPARE_TIMEOUT_S")
-        return float(v) if v else None
-
-    def prep_window(self) -> float:
-        """The preparation window in seconds (core 0.2.38, ready barrier): PREPARE_TIMEOUT_S, else the start window
-        START_TIMEOUT_S. Always counted from the service start (self.t0), the common moment of every seat; no seat's
-        start or ready ever moves it."""
-        p = self.prepare_window()
-        return p if p is not None else self.start_window()
-
-    @staticmethod
-    def match_window() -> float | None:
-        """MATCH_TIMEOUT_S (D2): the match phase, counted from the match start (the first run); when it runs out the
-        match ends as at the collect (Service.time_up). Not set: no limit but the session's."""
-        v = os.environ.get("MATCH_TIMEOUT_S")
-        return float(v) if v else None
-
-    def deadlines_now(self) -> dict:
-        """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
-        now = time.monotonic()
-        p, m = self.prep_window(), self.match_window()
-        prep = (max(0.0, round(self.t0 + p - now, 1)) if self.match_t0 is None and self.phase == "prepare"
-                else None)
-        match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
-                 and self.phase != "over" else None)
-        return {"prepare_left_s": prep, "match_left_s": match}
-
-    def failure_rule(self) -> str:
-        """N18: what happens to a seat whose program crashes, goes silent or answers late (sport.toml [timing]
-        failure_rule, else the protocol's generic rule)."""
-        own = (self.decl.get("timing") or {}).get("failure_rule")
-        if own:
-            return str(own)
-        if self.protocol == "turn":
-            return ("nothing is played for you: if your program crashes or stops, the game waits for your action "
-                    "while your chess clock runs; when it runs out you lose the match (clock)")
-        return ("nothing is sent for you: if your program crashes, stops sending acts or answers late, the world goes "
-                "on with the commands already in force (the action layer's own rule: a target or setpoint holds "
-                "until a new act replaces it); a late act takes effect when it arrives, at the next control step; "
-                "an on-board controller (step()) keeps running if you deployed one")
-
-    def phase_rules(self) -> dict:
-        """/spec `phases` (D2): the two phases and how play resumes after ready."""
-        p, m = self.prep_window(), self.match_window()
-        out = {"prepare": {"timeout_s": p, "from": "service_start", "rule": self.start_rule()["rule"]},
-               "match": {"timeout_s": m, "from": "match_start",
-                         "rule": ("no limit of its own: the match ends by the rules or when your session ends"
-                                  if m is None else
-                                  f"the match must end within {m:g} s of wall time from its start; when that runs "
-                                  "out it ends as when the player sessions end: a single side loses (abandoned), "
-                                  "otherwise the match ends unfinished (collected: no winner, not a valid trial)")},
-               "left": self.deadlines_now(), "failure_rule": self.failure_rule()}
-        return out
-
-    def time_up(self):
-        """With the lock held: MATCH_TIMEOUT_S ran out (D2). Conservative, as at the collect: a single side whose
-        match runs loses ("abandoned", a valid loss; Service.abandon_single); otherwise the match ends "collected"
-        (unfinished, no winner, not a valid trial). No sport declares a time rule of its own yet."""
-        self.diag("match_timeout", k=self.m.k, phase=self.phase)
-        if not self.abandon_single():
-            self.end("collected")
-
-    def mark_match_start(self):
-        """With the lock held, once: the match starts (every required seat is ready: the first run / begin). A
-        diagnostic `match_start` row (never replayed; tools/snapshot_watch.py freezes the seats' programs on it: the
-        match-start snapshot), and the development-world gate says "running" (Service.devgate)."""
-        self.diag("match_start", k=self.m.k, wall_s=round(time.monotonic() - self.t0, 3))
-        self.devgate("running")
-
-    def devgate(self, state, **extra):
-        """With the lock held: the development-world gate (core 0.2.38, devworld_access; core/practice.py). When
-        RO_DEVWORLD_GATE names a file (the generator's compose, devworld_access != throughout: a volume shared with the
-        seats' practice services only, never the seats), write the world's state there: "running" (the match runs:
-        at its start and at every resume), "review" (frozen for a review), "over". No file yet = the preparation. The
-        practice service closes ("preparation": from the match start on) or pauses ("preparation_review": while the
-        state is running or over) the development world. A write failure is a technical failure (the trial's access
-        window would not hold)."""
-        path = self.gate_path
-        if not path:
-            return
-        self.gate_seq = getattr(self, "gate_seq", 0) + 1
-        try:
-            tmp = path + ".tmp"
-            with open(tmp, "w") as f:
-                json.dump({"state": state, "match_started": True, "seq": self.gate_seq, "k": self.m.k,
-                           "ts": round(time.time(), 3), **self.gate_extra(), **extra}, f)
-            os.replace(tmp, path)
-        except OSError as exc:
-            self.errors.append({"where": "devworld_gate", "error": str(exc)[:300]})
-
-    def gate_extra(self) -> dict:
-        """Protocol fields of the gate (turn: the seat on turn)."""
-        return {}
 
     # ------------------------------------------------------------------ D3: the deployment record
     def deploy_client(self, seat, k):
@@ -435,100 +337,6 @@ class Service(Views):
             self.diag("deploy", **r)
         return row
 
-    def deploy_onboard(self, seat, sha, k, first_k=None):
-        """With the lock held: a command of `seat`'s on-board controller (files `sha`) took effect before step k."""
-        before = len(self.deploys.rows)
-        row = self.deploys.onboard(seat, sha, k, first_k)
-        for r in self.deploys.rows[before:]:
-            self.diag("deploy", **r)
-        return row
-
-    def start_rule(self) -> dict:
-        """The start window as /spec states it (both protocols). Core 0.2.38: it always opens at the service start
-        (the common moment), whether PREPARE_TIMEOUT_S or only START_TIMEOUT_S is set."""
-        if len(self.cfg.side_list()) == 1:
-            return {"window_s": self.prep_window(), "opens": "service_start",
-                    "rule": "the window opens when the match service starts; send start (you are ready) before it "
-                            "closes, else, or if your session ends before you start, you lose the match (no_show); "
-                            "start returns at once and the match begins right after it"}
-        return {"window_s": self.prep_window(), "opens": "service_start",
-                "rule": "preparation: the window opens when the match service starts, the same moment for every "
-                        "seat, and no seat's start moves it; send start (you are ready) before it closes; the match "
-                        "begins as soon as every seat has started (start returns at once: learn when play begins "
-                        "from status or wait; you may go on developing meanwhile); a side with a seat that has not "
-                        "started when it closes, or when every player session has ended, loses the match (no_show); "
-                        "if no side starts, the match does not count"}
-
-    def absent_sides(self) -> list:
-        """With the lock held: the sides (not retired) of which some seat has not started, in seat order."""
-        absent = []
-        for s in self.cfg.seats:
-            side = self.cfg.side_of(s)
-            if not self.seats[s].joined and side not in self.retired and side not in absent:
-                absent.append(side)
-        return absent
-
-    def close_start_window(self, at="start_timeout") -> bool:
-        """With the lock held, when the start window ran out in prepare (core rule 5, docs/framework_zh.md §9; core
-        0.2.2), or at the collect before the start (Service.no_show_at_collect, core 0.2.7; `at` names the logged
-        row). A side is absent if any of its seats has not started. With two or more sides and at least one side
-        present, every absent side loses ("no_show", a valid forfeit): with two sides the present side wins; with more,
-        an absent side retires if the sport lets the others play on (Match.retire), else the match ends there. If no
-        side is present the match is incomplete (a technical failure, no winner). A single-side format (whose window
-        opens when the service starts) is a valid loss ("no_show", success 0). True = the match goes on with the
-        present sides, who have all started."""
-        absent = self.absent_sides()
-        present = [x for x in self.active_sides() if x not in absent]
-        self.ep.write(at, started={s: st.joined for s, st in self.seats.items()}, absent=absent)
-        if not absent:
-            return True
-        if len(self.cfg.side_list()) == 1:          # a single player (or team) who never started: a valid loss
-            self.lose(next(s for s in self.cfg.seats if not self.seats[s].joined), "no_show")
-            return False
-        if not present:
-            self.end("incomplete")
-            return False
-        for side in absent:
-            seat = next(s for s in self.cfg.seats_of(side) if not self.seats[s].joined)
-            if not self.lose(seat, "no_show"):
-                return False
-        return True
-
-    def no_show_at_collect(self) -> bool:
-        """With the lock held, at the collect (every player session has ended) before the match has started: the
-        session end is a no-show, decided at once instead of when the start window closes (core rule 5,
-        docs/framework_zh.md §9; core 0.2.7). Every side that has not started loses ("no_show", a valid forfeit;
-        Service.close_start_window): a single side (alone or against a scripted opponent) has a valid loss (success 0);
-        with two sides the present side wins; with more, the absent sides retire or the match ends as at the window.
-        If no side has started (with two or more sides) nothing is decided here: the match does not count, as before
-        (the caller ends it unfinished). True = the match ended; False = not before the start, no side present, or
-        present sides would play on (more than two sides; the caller ends the match unfinished)."""
-        if self.phase != "prepare" or self.in_play():
-            return False
-        if len(self.cfg.side_list()) > 1 and not [x for x in self.active_sides() if x not in self.absent_sides()]:
-            return False
-        return not self.close_start_window("collect_before_start")
-
-    def in_play(self) -> bool:
-        """With the lock held: the match has started (play has begun, or every seat has started and play is about to
-        begin) and is not over."""
-        if self.phase == "prepare":
-            return all(st.joined for st in self.seats.values())
-        return self.phase != "over"
-
-    def abandon_single(self) -> bool:
-        """With the lock held, at the collect (the verifier collects once every player session has ended): a single
-        side (alone or against a scripted opponent) whose match has started and is not over loses, "abandoned", a
-        valid loss (success 0), in both protocols (core rule 6, docs/framework_zh.md §9; core 0.2.6). Ending the
-        session early (the player thinks it is done, gives up, hits the agent time limit or runs out of context) is the
-        player's own problem; API and infrastructure failures are Harbor agent errors, rerun, not handled here. Before
-        the start the session end is a no-show (Service.no_show_at_collect, core rule 5, core 0.2.7). True = the side
-        lost."""
-        if len(self.cfg.side_list()) != 1 or not self.in_play():
-            return False
-        self.lose(self.cfg.seats[0], "abandoned")
-        return True
-
     def end(self, reason, forfeiting=None):
         with self.cond:
             if self.finalizing:
@@ -538,6 +346,7 @@ class Service(Views):
             self.on_end()
             self.phase, self.reason, self.finalizing = "over", reason, True
             self.ep.write("end", k=self.m.k, reason=reason)
+            self.settle_seats(reason, forfeiting)    # core 0.3.0: every seat's final status
             self.devgate("over")
             self.bc.frame(force=True)
             self.bc.event("end", reason=reason)
@@ -620,11 +429,14 @@ class Service(Views):
                          and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
             cont = self.continuous()
             valid = valid and not self.errors
+            self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
+                                "proxy_error": any(v["proxy_error"].values())}
             sport = self.m.final_fields()
             seats = {s: dict(st.stats) for s, st in self.seats.items()}
             for s, extra in (sport.pop("seats", None) or {}).items():
                 seats.setdefault(s, {}).update(extra)
-            final = {"sport": self.sport.name, "protocol": self.protocol, "revision": self.sport.revision,
+            final = {"schema": FINAL_SCHEMA, "sport": self.sport.name, "protocol": self.protocol,
+                     "revision": self.sport.revision,
                      "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg_json(),
                      "seed": self.cfg_json()["seed"], "first": self.cfg.first, "action_level": self.cfg.action_level,
                      "play": self.cfg.play, "format": self.cfg.format,
@@ -642,6 +454,11 @@ class Service(Views):
                      "continuous": cont, "seed_proof": self.seed_proof(),
                      "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
                      **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
+                     # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
+                     # status, every side's result and the core's reading of a failure (core/phases.py)
+                     "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
+                     "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
+                     "failure_hint": self.failure_hint(self.final_facts),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
             if "score" not in final and "score" not in compat:
@@ -677,6 +494,15 @@ class Service(Views):
                "revision": self.sport.revision, "versions": self.versions, "action_level": self.cfg.action_level,
                "play": self.cfg.play, "format": self.cfg.format, **self.spec_core(),
                **public_spec(self.sport, self.cfg, seat, self.m, self.layer, self.decl)}
+        lim = (getattr(self, "limits", None) or {}).get(seat)
+        if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits)
+            out["limits"] = {"rate_per_s": lim["rate_per_s"], "open_requests": lim["open_requests"],
+                             "in_flight_per_entity": lim["in_flight_per_entity"], "robots": lim["robots"],
+                             "rule": "per seat: at most rate_per_s requests per second (every endpoint) and "
+                                     "open_requests open requests; one act in flight per robot (entity); a request "
+                                     "over a limit gets a bare 429 (retry it: game and ro_client do)"}
+        out["taskspec"] = {"id": self.ts.id, "options": dict(self.ts.options)}      # core 0.3.0
+        out["session"] = self.session_rule()
         if self.channel.enabled:
             out["team_channel"] = {"say": "POST /<seat>/say {'text': ...}", "max_bytes": self.channel.max_bytes,
                                    "min_interval_s": self.channel.min_interval_s,

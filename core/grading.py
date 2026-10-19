@@ -21,7 +21,19 @@ Continuous score (core 0.2.14, core/score.py): final.json continuous.by_side (th
 
 success: duel / team / multi -> the trial is valid (who won is in <seat>_won / <seat>_place);
          single against a scripted opponent -> valid and the seat's side won;
-         single without an opponent (solo) -> valid, complete and the score reaches the success line."""
+         single without an opponent (solo) -> valid, complete and the score reaches the success line.
+
+Verdict (core 0.3.0, fw-v1): reward.json holds numbers only; the verifier's reading of the trial goes to verdict.json
+    {"status": "decided" | "void", "valid_trial", "failure": {"class": "none" | "agent" | "infrastructure" |
+     "external_provider", "reason", "evidence": [...]}, "taskspec_sha256", "overrides"}
+(verdict_of: match_over -> decided / none; no_show, ready_timeout, clock, abandoned -> decided / agent; errors of the
+world, the replay, the metering or the gate, or a grader crash -> void / infrastructure; an unrecovered model-API
+failure (api.outage_rule unrecovered_or_cap: proxy_error) -> void / external_provider; collected after the start -> void
+/ none, unfinished; incomplete (or collected before anyone started): a seat that never opened its session -> void /
+infrastructure, else void / agent) and reward.json gets the flags failure_agent, failure_infrastructure,
+failure_external, void and t0_barrier (1: the match opened at the start barrier); technical_failure stays 1 -
+valid_trial. A TaskSpec with runtime overrides (final.json taskspec.overrides, core/taskspec.py) is never an official
+configuration (official_config = 0)."""
 from __future__ import annotations
 
 import importlib.util
@@ -35,6 +47,8 @@ HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("RCB_DATA", "/data"))
 LOG = Path(os.environ.get("RCB_LOG", "/logs/verifier"))
 COMPLETE = ("match_over", "ready_timeout", "clock", "abandoned", "no_show")
+FORFEITS = ("ready_timeout", "clock", "abandoned", "no_show")
+FAILURE_CLASSES = ("none", "agent", "infrastructure", "external_provider")
 
 
 def _load(name):
@@ -152,12 +166,69 @@ def grade(d, r, contract, evaluate, audits=None):
             out[s + "_nocode_violations"] = len(audits.get(s, (0, []))[1])
             out[s + "_nocode_forfeit"] = int(bad[s])
     out.update(evaluate(d))
+    if ((d.get("taskspec") or {}).get("overrides")):
+        out["official_config"] = 0             # core 0.3.0: an experiment (runtime overrides) is never official
+    v = verdict_of(d, out)                     # core 0.3.0: the failure class as numbers (verdict.json: the text)
+    out.update(failure_agent=int(v["failure"]["class"] == "agent"),
+               failure_infrastructure=int(v["failure"]["class"] == "infrastructure"),
+               failure_external=int(v["failure"]["class"] == "external_provider"), void=int(v["status"] == "void"),
+               t0_barrier=int((d.get("t0") or {}).get("source") == "barrier"))
     if (contract.get("official") or {}).get("hidden_seeds"):
         # core 0.2.19: once the sport registered a hidden seed set (frozen), only a match on a registered hidden seed of
         # its cell is official, whatever the sport's own official_config says (its legacy public-seed rule); the
         # sport's rule (e.g. its slowdowns) can only lower the value
         out["official_config"] = int(out.get("official_config") == 1 and hidx is not None)
     return out
+
+
+def verdict_of(d, out, error: str | None = None) -> dict:
+    """verdict.json (core 0.3.0; module text): the status and failure class of the trial from final.json `d` and the
+    reward fields `out` (grade); `error`: the grader crashed (void / infrastructure)."""
+    ts = (d or {}).get("taskspec") or {}
+    base = {"taskspec_sha256": ts.get("sha256"), "overrides": ts.get("overrides") or {}}
+
+    def verdict(status, cls, reason, evidence=()):
+        return {"status": status, "valid_trial": status == "decided", "failure": {"class": cls, "reason": reason,
+                                                                                   "evidence": list(evidence)[:20]},
+                **base}
+    if error is not None or not d:
+        return verdict("void", "infrastructure", "grader_error", [str(error)[:300]] if error else [])
+    seats = (d.get("cfg") or {}).get("seats") or []
+    valid = bool(out.get("valid_trial"))
+    reason = d.get("reason")
+    if d.get("errors"):
+        return verdict("void", "infrastructure", str(d["errors"][0].get("where") or "error"),
+                       [f"{e.get('where')}: {str(e.get('error'))[:200]}" for e in d["errors"]])
+    meter = sorted(s for s, x in (d.get("meter_error") or {}).items() if x)
+    if meter:
+        return verdict("void", "infrastructure", "metering", [f"no metering: seat {s}" for s in meter])
+    proxy = sorted(s for s, x in (d.get("proxy_error") or {}).items() if x)
+    if proxy:
+        why = d.get("api_failure_reason") or {}
+        return verdict("void", "external_provider", "proxy_error", [f"seat {s}: {why.get(s)}" for s in proxy])
+    if not d.get("finalized"):
+        return verdict("void", "infrastructure", "not_finalized")
+    if reason in COMPLETE and not out.get("deterministic"):
+        return verdict("void", "infrastructure", "replay", ["the fresh-process replay does not match the match"])
+    joined = d.get("joined") or {}
+    if reason == "incomplete" or (reason == "collected" and seats and not any(joined.get(s) for s in seats)):
+        t0 = d.get("t0") or {}
+        missing = [s for s in seats if s not in (t0.get("arrivals") or {})] if t0 else []
+        if missing:
+            return verdict("void", "infrastructure", "no_session", [f"seat {s} never opened its session"
+                                                                    for s in missing])
+        return verdict("void", "agent", "nobody_started", [f"seat {s} never sent start" for s in seats
+                                                            if not joined.get(s)])
+    if reason == "collected":
+        return verdict("void", "none", "unfinished", ["the player sessions ended before the match"])
+    if valid and reason == "match_over":
+        bad = sorted(s for s in seats if out.get(f"{s}_nocode_forfeit"))
+        if bad:
+            return verdict("decided", "agent", "nocode_violation", [f"seat {s}" for s in bad])
+        return verdict("decided", "none", None)
+    if valid and reason in FORFEITS:
+        return verdict("decided", "agent", reason, [f"seat {d.get('forfeiting')}"] if d.get("forfeiting") else [])
+    return verdict("void", "infrastructure", str(reason or "invalid"), [f"reason {reason}, valid_trial 0"])
 
 
 def main():
@@ -176,6 +247,7 @@ def main():
             (LOG / "nocode_audit.json").write_text(json.dumps({s: dict(tool_calls=a[0], violations=a[1][:50])
                                                                for s, a in audits.items()}, indent=1))
         out = grade(d, r, contract, evaluate, audits)
+        verdict = verdict_of(d, out)
         hs = (contract.get("official") or {}).get("hidden_seeds") or {}
         (LOG / "versions.json").write_text(json.dumps({
             "versions": d.get("versions"), "renderer": d.get("renderer"),
@@ -189,8 +261,11 @@ def main():
     except Exception as e:  # noqa: BLE001
         print(type(e).__name__, str(e))
         out = dict(success=0, valid_trial=0, technical_failure=1, grader_error=1,
-                   missing_log=int(not (DATA / "final.json").exists()))
+                   missing_log=int(not (DATA / "final.json").exists()), failure_agent=0, failure_infrastructure=1,
+                   failure_external=0, void=1, t0_barrier=0)
+        verdict = verdict_of(None, out, f"{type(e).__name__}: {e}")
     assert all(isinstance(v, (int, float)) for v in out.values())
+    (LOG / "verdict.json").write_text(json.dumps(verdict))       # core 0.3.0: the verifier's reading (text)
     (LOG / "reward.json").write_text(json.dumps(out))
     (LOG / "reward.txt").write_text(str(out["success"]) + "\n")
     print(out)

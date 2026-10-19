@@ -13,6 +13,12 @@ episode.jsonl is append-only, one JSON object per line. Rows the replay reads (e
   {"ev": "end", "k": K, "reason": R}
 Diagnostic rows (core 0.2.25; core/diaglog.py lists them: observe, act_received, effect, act_dropped, event,
 team_delivered) are information only, like every row not listed above: the replay never reads them.
+Core 0.3.0: every row also carries `src` (who wrote what the row says: core | seat | runner) and `trust` (observed:
+the platform saw it; sampled: the platform sampled it, the runner's files; claim: the agent's statement; declared:
+metadata the seat declares), from ROW_SCHEMA; inside a row the fields the agent supplies are listed there as
+"declared" or "claim" (the field names are unchanged; analysis tools read the table). New rows (never replayed):
+`session` (a seat's first arrival), `t0` (the start barrier: epoch, source, arrivals), `act_duplicate` (a resent request
+id), `seat_status` (every change). Records without src / trust (before 0.3.0) replay the same.
 Replay (python -m core.episode PLUGIN DIR) rebuilds the match from the header, re-applies the rows at their steps and
 writes DIR/replay_check.json: state_sha, scores, winner, ranking, k, commands_sha, source_sha, the continuous
 score by side (sport.toml [score], core 0.2.14; null without one) and the reaction report (core 0.2.23,
@@ -40,6 +46,25 @@ from .outcome import decide
 from .sport import FINISHED, MatchConfig, sha_json
 
 REPLAYED = ("header", "cmd", "resume", "forfeit", "retire", "end")
+# core 0.3.0: ev -> (src, trust, {"declared": fields, "claim": fields}); "*" = the whole row. Every other row: core,
+# observed, nothing supplied by the agent. Files the runner writes (snapshots, audit samples): runner, sampled.
+ROW_SCHEMA: dict = {
+    "act_received": ("core", "observed", {"declared": ("client", "actor", "deploy", "request_id")}),
+    "act_duplicate": ("core", "observed", {"declared": ("request_id",)}),
+    "deploy": ("seat", "declared", {"declared": "*"}),
+    "ready": ("core", "observed", {"claim": ("why", "plan"), "declared": ("source",)}),
+    "review": ("core", "observed", {"claim": ("why", "plan"), "declared": ("source",)}),
+    "team": ("seat", "claim", {"claim": "*"}),
+}
+ROW_DEFAULT = ("core", "observed", {})
+TRUST = ("observed", "sampled", "claim", "declared")
+RUNNER_FILES = ("runner", "sampled")         # snapshots and audit samples (tools/snapshot_watch.py)
+
+
+def envelope(ev: str) -> dict:
+    """The `src` and `trust` of a row of kind `ev` (ROW_SCHEMA)."""
+    src, trust, _ = ROW_SCHEMA.get(ev, ROW_DEFAULT)
+    return {"src": src, "trust": trust}
 
 
 def source_sha(*dirs) -> str:
@@ -71,7 +96,8 @@ class Episode:
         self.commands = []                   # the replayed rows, for commands_sha
 
     def write(self, ev: str, **row):
-        rec = {"ev": ev, "ts": round(time.time(), 3), "wall": round(time.monotonic() - self.t0, 4), **row}
+        rec = {"ev": ev, "ts": round(time.time(), 3), "wall": round(time.monotonic() - self.t0, 4), **envelope(ev),
+               **row}
         with self.lock:
             if ev in REPLAYED and ev != "header":
                 self.commands.append({k: v for k, v in rec.items() if k not in ("ts", "wall")})

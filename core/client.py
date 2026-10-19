@@ -1,5 +1,6 @@
 """Contract ①, the player's side: a stdlib client of the match service and the loop that lets a built-in player (the
-sport's reference player, scripted opponents, check policies) play over HTTP exactly as a model's program would.
+sport's reference player, scripted opponents, check policies) play over HTTP exactly as a model's program would. In a
+task it is the seat's `ro_client` module (the `game` command imports it).
 
 A built-in player is an object made by factory(spec, seat, seed) with
     act(view) -> body | None     view = {"state": <the seat's state>, "observation": <the /observe observation>}
@@ -11,6 +12,13 @@ A built-in player is an object made by factory(spec, seat, seed) with
                                  (default 0.05); a player that controls at a faster rate declares it (e.g. 0.01)
 
     python3 -m core.client MODULE:FACTORY        (SIM_URL, SEAT; e.g. the task's solution/oracle_play.py)
+    python3 -m ro_client --session               (core 0.3.0) open this seat's session: the harness adapter runs it
+                                                 before it starts the harness; returns once the match has opened (the
+                                                 start barrier t0, core/phases.py), exit 1 if the service never said so
+
+Acts (core 0.3.0): Seat.call("act", body) adds a request_id (core/acts.py) and, when the connection drops before the
+reply, sends the act again with the same id (the service applies it at most once); Seat.act([act, ...]) sends a batch
+(one act per entity of the seat, all taking effect at the same control step).
 """
 from __future__ import annotations
 
@@ -23,6 +31,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+import uuid
 
 # ---------------------------------------------------------------- D3: the identity of the program sending an act
 # (core/deploys.py; the same code in core/game.py): request headers, record only (never scored, never replayed).
@@ -33,10 +42,16 @@ PROG_SKIP = ("views", "frames", "snapshots", "__pycache__", ".git", "node_module
 MAX_FILES, MAX_HASH_BYTES = 4000, 32 << 20
 WRAPPERS = ("sh", "bash", "dash", "zsh", "ash", "env", "timeout", "nohup", "setsid", "stdbuf", "nice", "time",
             "xargs", "flock", "taskset", "chrt", "ionice")
-HARNESS_PREFIXES = ("codex", "claude")    # the harness binaries themselves (Codex runs `bash -lc CMD` under
-                                          # its own binary: core 0.2.39, the review from the shell)
-AGENT_SHELLS = tuple(os.environ.get("RO_AGENT_SHELLS", "node,tmux,tmux: server,script,sshd,tini,dumb-init,"
-                                     "docker-init").split(","))   # + the harness's own binary names, if the seat sets them
+GENERIC_SHELLS = ("tmux", "tmux: server", "script", "sshd", "tini", "dumb-init", "docker-init")   # exact names
+# core 0.3.0: the harness's own process names come from the seat (players/adapters.toml shell_markers -> the runner's
+# RO_AGENT_SHELLS_<seat> -> RO_AGENT_SHELLS in the seat container): prefixes, e.g. a harness binary with a platform suffix
+SHELL_MARKERS = tuple(x.strip() for x in os.environ.get("RO_AGENT_SHELLS", "").split(",") if x.strip())
+AGENT_SHELLS = GENERIC_SHELLS + SHELL_MARKERS                 # for the record (tools)
+
+
+def agent_shell(base: str) -> bool:
+    """Is a process with this name the agent's own shell or harness (the end of the program-process walk)?"""
+    return base in GENERIC_SHELLS or (bool(SHELL_MARKERS) and base.startswith(SHELL_MARKERS))
 
 
 def program_sha(root=None, cache=None):
@@ -104,7 +119,7 @@ def proc_ident(via, pid=None):
                                         argv[1].startswith("-"))
         if not wrapper or ppid <= 1:
             return {"pid": pid, "start": start, "argv": [a[:200] for a in argv[:8]], "via": via,
-                    "interactive": base in AGENT_SHELLS or base.startswith(HARNESS_PREFIXES) or wrapper}
+                    "interactive": agent_shell(base) or wrapper}
         pid = ppid
     return None
 
@@ -130,22 +145,48 @@ class Ident:
 # ---------------------------------------------------------------- end D3
 
 
-class Seat:
-    """One seat's calls. The service allows 20 requests per second and 4 open requests per seat: the client keeps
-    under that (MIN_GAP_S between calls) and retries a request the HTTP layer refused before reading it (a bare 429
-    or a reset connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
-    http.client.RemoteDisconnected, ConnectionResetError or BrokenPipeError raised while the reply is read, which
-    urllib does not wrap) is retried the same way, except for the calls that change the match (NOT_REPEATED: the
-    request may have reached it, so it is never sent twice): those return {"error", "http_status": -1}, and the
-    loop goes on as after a refused call."""
-    MIN_GAP_S = 0.06
-    NOT_REPEATED = ("act", "say")
+def new_request_id() -> str:
+    """A request id for an act (core/acts.py: 1-64 characters of [A-Za-z0-9_-])."""
+    return uuid.uuid4().hex
 
-    def __init__(self, base: str, seat: str, timeout: float = 600):
+
+class Seat:
+    """One seat's calls. The service allows at least 20 requests per second and 4 open requests per seat (core 0.3.0:
+    more for a seat with several robots or a short control step, /spec `limits`): the client keeps under the floor
+    (MIN_GAP_S between calls) and retries a request the HTTP layer refused before reading it (a bare 429 or a reset
+    connection), which never reached the match. A connection that drops before its reply (core 0.2.35:
+    http.client.RemoteDisconnected, ConnectionResetError or BrokenPipeError raised while the reply is read, which
+    urllib does not wrap) is retried the same way. An act carries a request_id (core 0.3.0), so it is sent again
+    with the same id and takes effect at most once; `say` (NOT_REPEATED) may have reached the match and is never sent
+    twice: it returns {"error", "http_status": -1}, and the loop goes on as after a refused call."""
+    MIN_GAP_S = 0.06
+    NOT_REPEATED = ("say",)
+
+    def __init__(self, base: str, seat: str, timeout: float = 600, ident: "Ident | None" = None):
         self.base, self.seat, self.timeout, self.last = base.rstrip("/"), seat, timeout, 0.0
-        self.ident = Ident("client")             # D3: the act's program (headers; core/deploys.py)
+        self.ident = ident or Ident("client")    # D3: the act's program (headers; core/deploys.py)
+
+    def act(self, action, request_id: str | None = None) -> dict:
+        """One act (a dict) or a batch (a list of acts, each naming its entity); the reply as call() returns it."""
+        body = {"acts": list(action)} if isinstance(action, list) else dict(action)
+        if request_id is not None:
+            body["request_id"] = request_id
+        return self.call("act", body)
+
+    def session(self, deadline_s: float | None = None) -> dict:
+        """POST /session until the match has opened (the start barrier t0, core/phases.py): the reply with "t0".
+        Each call blocks at most 30 s on the service; a service without the endpoint (an older core: 404) or one
+        that refuses it ends the loop with that reply. deadline_s (default RO_SESSION_WAIT_S, 900 s): give up."""
+        end = time.monotonic() + float(deadline_s if deadline_s is not None else
+                                       os.environ.get("RO_SESSION_WAIT_S", "900"))
+        while True:
+            out = self.call("session", {})
+            if out.get("phase") != "init" or out.get("http_status") or time.monotonic() > end:
+                return out
 
     def call(self, ep: str, body: dict | None = None, tries: int = 20) -> dict:
+        if ep == "act" and isinstance(body, dict) and "request_id" not in body:
+            body = {**body, "request_id": new_request_id()}      # resent with the same id after a dropped reply
         for i in range(tries):
             time.sleep(max(0.0, self.last + self.MIN_GAP_S - time.monotonic()))
             self.last = time.monotonic()
@@ -205,7 +246,20 @@ def review_of(player, reply) -> tuple[str, str]:
 REPLY_IMAGES = [0]                      # acts whose reply carried images of their result (core 0.2.8)
 
 
+def open_session(c: Seat) -> dict:
+    """The built-in loop's first call (core 0.3.0): open the seat's session, wait for the start barrier."""
+    f = getattr(c, "session", None)
+    if f is not None:
+        return f()
+    out = {}
+    while True:                                  # a Seat-like object with call() only
+        out = c.call("session", {}) or {}
+        if out.get("phase") != "init" or out.get("http_status"):
+            return out
+
+
 def play_turn(c: Seat, player) -> dict:
+    open_session(c)
     c.call("start", {})
     while True:
         st = c.call("wait", {"timeout_s": 60}).get("state") or {}
@@ -232,6 +286,7 @@ def play_turn(c: Seat, player) -> dict:
 
 def play_realtime(c: Seat, player, every_s: float = 0.05) -> dict:
     every_s = float(getattr(player, "every_s", every_s))   # the player's declared decision cadence (game seconds)
+    open_session(c)
     c.call("start", {})
     while True:
         view = c.call("observe", {})
@@ -255,7 +310,27 @@ def play_realtime(c: Seat, player, every_s: float = 0.05) -> dict:
         c.call("wait", {"dt": every_s})
 
 
+def session_main() -> int:
+    """python3 -m ro_client --session: open this seat's session (SIM_URL, SEAT) and wait for the start barrier.
+    Exit 0 once the match has opened, 1 otherwise (the adapter logs it and starts the harness all the same)."""
+    base, seat = os.environ.get("SIM_URL", "http://sim:8000"), os.environ.get("SEAT", "A")
+    t = time.monotonic()
+    try:
+        wait_for(base, seat, float(os.environ.get("RO_SESSION_CONNECT_S", "300")))
+        out = Seat(base, seat, timeout=120).session()
+    except Exception as exc:  # noqa: BLE001
+        print(json.dumps({"session": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}), flush=True)
+        return 1
+    ok = out.get("t0") is not None
+    print(json.dumps({"session": ok, "seat": seat, "waited_s": round(time.monotonic() - t, 1),
+                      **{k: out.get(k) for k in ("t0", "source", "phase", "error", "http_status") if k in out}}),
+          flush=True)
+    return 0 if ok else 1
+
+
 def main(argv):
+    if argv[:1] == ["--session"]:
+        sys.exit(session_main())
     mod, _, name = argv[0].partition(":")
     sys.path.insert(0, os.getcwd())
     factory = getattr(importlib.import_module(mod), name or "Reference")

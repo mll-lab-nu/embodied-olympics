@@ -1,0 +1,22 @@
+# Harness adapters (core 0.3.0): what the platform needs to know about each harness, so that core/ names none.
+#
+# shell_markers: process-name prefixes of the harness itself. A request whose program-process walk (core/client.py
+#   proc_ident: from the caller up, past command wrappers) ends at one of these processes comes from the agent's own
+#   shell: source tag "agent" (core/sources.py; the review policy review.source = "shell" accepts only that tag).
+#   The runner looks up the seat's AgentEntry (players.toml `harness`), exports RO_AGENT_SHELLS_<seat> =
+#   ",".join(shell_markers); the generator's compose maps it to RO_AGENT_SHELLS in the seat container, the only harness
+#   names core/client.py ever reads. Generic shells (tmux, script, sshd, tini, dumb-init, docker-init) are core's own.
+# The tools that recognise harness processes in a seat (pkg1_audit, offline_eval, snapshot_watch) read the union of
+#   every adapter's shell_markers.
+# adapter: the Harbor agent class (players.toml agent_import_path names it per entry); every adapter opens the seat's
+#   session (`python3 -m ro_client --session`, players/harnesses/seat_session.py) right before it starts the harness.
+
+[claude-code]
+shell_markers = ["claude", "node"]      # the Claude Code CLI (a node program)
+adapters = ["players.harnesses.claude_think:ClaudeThink"]
+
+[codex]
+shell_markers = ["codex"]               # codex-x86_64-unknown-linux-musl and the like: Codex runs `bash -lc CMD` under it
+adapters = ["players.harnesses.codex_azure_think:CodexAzureThink",
+            "players.harnesses.codex_chatgpt_think:CodexChatGPTThink",
+            "players.harnesses.codex_openrouter:CodexOpenRouter"]

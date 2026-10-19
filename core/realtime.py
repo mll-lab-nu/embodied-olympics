@@ -20,11 +20,13 @@ opens for every seat at the service start (the same moment for all; a side with 
 loses, "no_show"; nobody is ever made ready); without it, the START_TIMEOUT_S rule above. MATCH_TIMEOUT_S (optional)
 counts from the match start (the first run); when it runs out the match ends as at the collect (Service.time_up).
 Deployment record (D3, core/deploys.py): every act's program identity (request headers) on its act_received row and
-final.json `deploys` (+ the on-board controller's versions); record only.
-Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
-completed model response (think_clock.py); the high action layer prepares off the world lock (in the seat's plan
-worker) and is lowered at the next control-step boundary, where the whole batch of ready acts takes effect together,
-or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
+final.json `deploys`; record only.
+Acts (core 0.3.0: one pipeline, core/acts.py): a request id makes a resent act take effect at most once; a batch
+({"acts": [...]}, one act per entity) takes effect at one boundary; one act per (seat, entity) in flight (429); program
+play needs a live metered session, per-response play a fresh completed model response (think_clock.py); the high
+action layer prepares off the world lock (in the seat's plan worker) and is lowered at the next control-step boundary
+(acts.Scheduler: the layer's tick, the delayed commands due, then the acts in arrival order), where the whole batch of
+ready acts takes effect together, or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
 may declare D = sport.toml [timing] reaction_delay_steps; an act then takes effect (and is lowered) at step
 max(the next control-step boundary, s + D), s = the step of the latest world state the service sent to the seat before
 the act arrived (the `now` of any reply: observe, act, wait, status, ready), the same D for every seat, so that a
@@ -40,13 +42,14 @@ from __future__ import annotations
 import base64
 import json
 import math
-import os
 import time
 
 import numpy as np
 
 from . import deploys as deploys_mod
+from . import sources
 from . import spec as spec_mod
+from .acts import ActPipeline, Scheduler, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
 from .service import Service
@@ -66,15 +69,18 @@ WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns af
 # One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (RealtimeService.arbitration).
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
                "the same act endpoint under the same rules: no other or faster channel. One act per seat and entity "
-               "may be in flight; another one sent meanwhile is refused (429) and never queued. An accepted act takes "
-               "effect at the next control-step boundary (after the declared reaction delay, if any); the acts due at "
-               "a boundary are applied in arrival order; a command stays in force until a later applied command "
-               "replaces it (the action layer's rule), so the latest applied command wins. The record (final.json "
-               "deploys / control_sources) names the source of every applied act: agent (your own shell), program (a "
-               "program process, via game act or the ro_client module), program_raw (no identity headers: a program "
-               "speaking HTTP itself; it works the same, recorded as a program of unknown version)")
-ONBOARD = (" This task also runs an on-board controller (the skill in the loop, a task of the older framework): at a "
-           "boundary its command is applied first, then the acts due; its rows are source onboard.")
+               "may be in flight; another one sent meanwhile is refused (429) and never queued. A batch {\"acts\": "
+               "[act, ...]} carries one act per entity (each names its entity; an entity twice: 400; any entity with an "
+               "act in flight: 429 for the whole batch) and takes effect at one control-step boundary. An act may carry "
+               "a request_id (1-64 characters of A-Z a-z 0-9 _ -): the same id again (a resend after a lost reply) "
+               "waits for the first request or gets its reply, marked duplicate; it never takes effect twice (game and "
+               "ro_client do this for you). An accepted act takes effect at the next control-step boundary (after the "
+               "declared reaction delay, if any); at a boundary the platform's own per-step command comes first, then "
+               "the delayed commands due, then the acts due in arrival order; a command stays in force until a later "
+               "applied command replaces it (the action layer's rule), so the latest applied command wins. The record "
+               "(final.json deploys / control_sources) names the source of every applied act: agent (your own shell), "
+               "program (a program process, via game act or the ro_client module), program_raw (no identity headers: "
+               "a program speaking HTTP itself; it works the same, recorded as a program of unknown version)")
 
 
 class RealtimeService(Service):
@@ -88,15 +94,19 @@ class RealtimeService(Service):
             raise ValueError("invalid slowdown")
         self.period = self.m.dt * self.slowdown
         self.ready_deadline = self.resume_at = self.anchor = self.segment_start = None
-        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the service start (the common
-        # moment); no seat's start moves it (it used to open with the first start without PREPARE_TIMEOUT_S)
-        self.ready_deadline = self.t0 + self.prep_window()
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the common moment (core 0.3.0:
+        # t0, the start barrier, or the service start); no seat's start moves it. Before t0: none (on_t0 sets it)
+        self.ready_deadline = self.t0_mono + self.prep_window() if self.t0_open() else None
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
-        self.pending: dict = {}                  # (seat, entity) -> act waiting for the next boundary
-        self.scheduled: list = []                # [effect_k, seat, low] lowered acts with a delayed effect
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
         self.react = spec_mod.reaction_delay(self.decl)        # declared reaction delay D (core 0.2.18), 0 = none
         self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
+        # core 0.3.0: one action pipeline (core/acts.py): the boundary step, the request entry, the derived limits
+        self.sched = Scheduler(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
+                               reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop)
+        self.pipeline = ActPipeline(self)
+        self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
+                                    self.ts)
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
@@ -104,8 +114,8 @@ class RealtimeService(Service):
 
     def routes(self, post):
         if post:
-            return {"start": self.ready, "ready": self.ready, "act": self.act, "wait": self.wait,
-                    "observe": self.observe, "say": self.say, "team": self.team}
+            return {"start": self.ready, "ready": self.ready, "act": self.pipeline.handle, "wait": self.wait,
+                    "observe": self.observe, "say": self.say, "team": self.team, "session": self.open_session}
         return {"spec": self.spec, "status": self.status, "observe": self.observe, "team": self.team}
 
     def spec_core(self):
@@ -118,20 +128,25 @@ class RealtimeService(Service):
                                     "preparation, ready WHY PLAN in a review); learn it from status (phase, world) or "
                                     "wait, which while the world is frozen returns when it runs again, when the match "
                                     "is over, or at once if a ready is due from you",
-                          "review_timeout_s": float(os.environ.get("READY_TIMEOUT_S", "60")),
+                          "review_timeout_s": self.review_window(),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s of the freeze (the end of the unit, the same moment for "
                                          "every seat; no seat's ready moves it), else its side loses (ready_timeout); "
                                          "the world runs again as soon as every seat due is ready"},
-                "arbitration": ARBITRATION + (ONBOARD if getattr(self.layer, "loops", None) else ""),
+                "arbitration": ARBITRATION,
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
-                                  "one act per seat in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
+                                  "one act per seat in flight" if self.ts.runtime.get("act_rule") == "program" else
                                   "one fresh completed model response per act, after both players resume")}
 
     def start_window(self) -> float:
-        return float(os.environ.get("START_TIMEOUT_S") or os.environ.get("READY_TIMEOUT_S", "60"))
+        """The preparation window when the task sets none: the review window (as before core 0.3.0)."""
+        return self.review_window()
+
+    def review_window(self) -> float:
+        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze."""
+        return float(self.ts.timing["review_s"])
 
     # ------------------------------------------------------------------ replies
     def state(self, seat, query=None, since=None):
@@ -153,6 +168,9 @@ class RealtimeService(Service):
         st = self.seats[seat]
         st.meter.settle()                                   # never under the world lock (may wait for a stream)
         with self.cond:
+            early = self.before_t0(seat)                    # core 0.3.0: the start barrier
+            if early:
+                return early
             if self.phase not in ("prepare", "review"):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
@@ -168,7 +186,7 @@ class RealtimeService(Service):
             if self.phase == "review" and (not why.strip() or not plan.strip()):
                 return 400, {"error": "both review fields required"}
             if self.phase == "review":
-                refusal = deploys_mod.review_refusal(st)      # core 0.2.39: the review from the agent's own shell
+                refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
                 if refusal:
                     st.count("refused_ready_program")
                     self.diag("ready_refused", seat=seat, unit=unit, proc=(deploys_mod.current() or {}).get("proc"))
@@ -176,9 +194,10 @@ class RealtimeService(Service):
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them
+            src = sources.tag(deploys_mod.current())          # core 0.3.0: the source is recorded (any policy)
             if self.phase == "review":
-                self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan})
-            self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan)
+                self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan, "source": src})
+            self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src)
             self.barrier()
             self.cond.notify_all()
             # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
@@ -190,82 +209,134 @@ class RealtimeService(Service):
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):
-            self.resume_at = time.monotonic() + float(os.environ.get("BARRIER_LEAD_S", ".2"))
+            self.resume_at = time.monotonic() + float(self.ts.timing["barrier_lead_s"])
 
     def due(self):
         seats = self.cfg.seats if self.phase == "prepare" else self.m.phase().review
         return [s for s in seats if not self.seats[s].retired]
 
     def act(self, seat, body):
+        """POST /<seat>/act: the action pipeline (core/acts.py ActPipeline -> act_step)."""
+        return self.pipeline.handle(seat, body)
+
+    def act_step(self, seat, body):
+        """The protocol step of the action pipeline: parse every act, admit it per (seat, entity), queue it for the
+        boundary (acts.Scheduler) and wait for its effect -> (code, reply, admitted)."""
         st = self.seats[seat]
-        try:
-            cmd = parse_action(self.layer, seat, body, self.m, {})
-        except Refused as exc:                  # a malformed action: the player's own error, never a failure
-            with self.cond:
-                self.refused_invalid(seat, exc)
-            raise
-        entity = str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""
-        arrived = time.monotonic()
-        lock = st.act_lock(entity)
-        if not lock.acquire(False):
-            return 429, {"error": "one act request per seat" + (" and entity" if entity else "") + " may be in flight"}
-        try:
-            with self.cond:
-                st.count("attempts")
-                if self.phase != "running":
-                    return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
-                                 "now": self.state(seat)}
-                if st.retired:
-                    return 409, {"error": "your side has retired"}
-                unit = self.m.unit()
-                seen = self.seen.get(seat)              # the world state this act answers (reaction delay)
-            if not st.meter.decided_by_model():
+        many = batch_of(body)
+        if many is not None and not all(isinstance(b.get("entity"), str) and b["entity"] for b in many):
+            raise Refused("every act of a batch names its entity (one act per entity)")
+        cmds = []
+        for b in (many if many is not None else [body]):
+            try:
+                cmd = parse_action(self.layer, seat, b, self.m, {})
+            except Refused as exc:              # a malformed action: the player's own error, never a failure
                 with self.cond:
-                    st.count("refused")
-                    self.ep.write("refused_not_model", seat=seat, unit=unit)
-                return 429, {"error": "act needs a fresh completed response started after resume, one act per response"}
-            receipt = st.meter.last_call()
+                    self.refused_invalid(seat, exc)
+                raise
+            cmds.append((cmd, str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""))
+        if many is not None:
+            ents = [e for _, e in cmds]
+            if not all(ents):
+                raise Refused("every act of a batch names its entity (one act per entity)")
+            if len(set(ents)) != len(ents):
+                raise Refused("an entity appears twice in the batch: one act per entity")
+        arrived = time.monotonic()
+        locks = []
+        for _, entity in cmds:
+            lock = st.act_lock(entity)
+            if not lock.acquire(False):
+                for x in locks:
+                    x.release()
+                return 429, {"error": "one act request per seat" + (" and entity" if entity else "") +
+                             " may be in flight" + (f" (entity {entity}: the whole batch is refused)"
+                                                    if many is not None else "")}, False
+            locks.append(lock)
+        try:
+            return self.act_admit(seat, st, cmds, many is not None, arrived)
+        finally:
+            for x in locks:
+                x.release()
+
+    def act_admit(self, seat, st, cmds, batch, arrived):
+        n = len(cmds)
+        with self.cond:
+            st.count("attempts", n)
+            first = st.stats["attempts"] - n
+            early = self.before_t0(seat)                    # core 0.3.0: the start barrier
+            if early:
+                return (*early, False)
+            if self.phase != "running":
+                return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
+                             "now": self.state(seat)}, False
+            if st.retired:
+                return 409, {"error": "your side has retired"}, False
+            unit = self.m.unit()
+            seen = self.seen.get(seat)              # the world state this act answers (reaction delay)
+        if not st.meter.decided_by_model():
             with self.cond:
-                if self.phase != "running" or self.m.unit() != unit:
-                    return 409, {"error": "unit ended during response confirmation"}
-                job = self.layer.snapshot(seat, cmd, self.m, st.stats["attempts"])
+                st.count("refused")
+                self.ep.write("refused_not_model", seat=seat, unit=unit)
+            return 429, {"error": "act needs a fresh completed response started after resume, one act per response"}, \
+                False
+        receipt = st.meter.last_call()
+        rid = current_request()
+        items, jobs = [], []
+        with self.cond:
+            if self.phase != "running" or self.m.unit() != unit:
+                return 409, {"error": "unit ended during response confirmation"}, False
+            for i, (cmd, entity) in enumerate(cmds):
+                jobs.append(self.layer.snapshot(seat, cmd, self.m, first + i + 1))
                 act_id = self.acts.new(seat)            # diagnostics (core 0.2.25): act -> observation -> effect
                 dep = self.deploy_client(seat, self.m.k)        # D3: the program version that sent it
                 self.ep.write("act_received", seat=seat, unit=unit, decision=cmd, model_call=receipt, k=self.m.k,
                               act_id=act_id, obs_id_last=self.acts.last_obs.get(seat), seen=seen,
                               entity=entity or None, client=deploys_mod.current(),
-                              deploy=dep["n"] if dep else None, actor=dep["actor"] if dep else None)
-            prepared = None
-            if job is not None:
-                prepared = (self.workers["plan", seat].call(job) if self.layer.worker else self.layer.prepare(job))
-            with self.cond:
-                if isinstance(prepared, dict) and "worker_s" in prepared:
-                    st.sample("plan_s", prepared["worker_s"])
-                if self.phase != "running" or self.m.unit() != unit:
-                    st.count("dropped")
-                    self.dropped({"act_id": act_id}, seat, "unit_over_planning" if self.phase != "over" else "match_over")
-                    return 409, {"error": "unit ended during planning", "now": self.state(seat)}
-                item = {"unit": unit, "cmd": cmd, "prepared": prepared, "arrived": arrived, "result": None,
+                              deploy=dep["n"] if dep else None, actor=dep["actor"] if dep else None,
+                              **({"request_id": rid} if rid else {}), **({"batch": [i, n]} if batch else {}))
+                item = {"seat": seat, "unit": unit, "cmd": cmd, "prepared": None, "arrived": arrived, "result": None,
                         "act_id": act_id, "entity": entity, "deploy": dep}
                 if seen is not None:
                     item["seen"] = seen                 # the reaction report (core 0.2.23), any D
-                    if self.react:
-                        item["earliest"] = seen + self.react
-                self.pending[seat, entity] = item
-                while item["result"] is None and self.phase == "running" and self.m.unit() == unit:
-                    self.cond.wait(.5)
-                if item["result"] is None:
-                    return 409, {"error": "unit ended before effect", "now": self.state(seat)}
-                out = {"call": "act", "took_effect": item["result"], "now": self.state(seat)}
-            if item.get("images") is not None:                  # drawn off the lock: the world runs on
+                items.append(item)
+        for item, job in zip(items, jobs):              # admitted: from here on the request id keeps its reply
+            if job is not None:
+                item["prepared"] = (self.workers["plan", seat].call(job) if self.layer.worker
+                                    else self.layer.prepare(job))
+        with self.cond:
+            for item in items:
+                if isinstance(item["prepared"], dict) and "worker_s" in item["prepared"]:
+                    st.sample("plan_s", item["prepared"]["worker_s"])
+            if self.phase != "running" or self.m.unit() != unit:
+                for item in items:
+                    st.count("dropped")
+                    self.dropped(item, seat, "unit_over_planning" if self.phase != "over" else "match_over")
+                return 409, {"error": "unit ended during planning", "now": self.state(seat)}, True
+            self.sched.submit(items)
+            while (any(x["result"] is None and "dropped" not in x for x in items) and self.phase == "running"
+                   and self.m.unit() == unit):
+                self.cond.wait(.5)
+            now = self.state(seat)
+        if not batch:
+            item = items[0]
+            if item["result"] is None:
+                return 409, {"error": "unit ended before effect", "now": now}, True
+            out = {"call": "act", "took_effect": item["result"], "now": now}
+        else:
+            out = {"call": "act", "results": [{"entity": x["entity"], "took_effect": x["result"]}
+                                              if x["result"] is not None else
+                                              {"entity": x["entity"], "error": "unit ended before effect"}
+                                              for x in items], "now": now}
+        for item, res in zip(items, out.get("results") or [out]):
+            if item.get("images") is not None:          # drawn off the lock: the world runs on
                 try:
-                    out["observation"] = self.reply_images(seat, item["images"])
+                    res["observation"] = self.reply_images(seat, item["images"])
                 except Exception as exc:  # noqa: BLE001
                     self.failure("act_images", exc)
-                    return 500, {**out, "error": "technical failure"}
-            return 200, out
-        finally:
-            lock.release()
+                    return 500, {**out, "error": "technical failure"}, True
+        if batch and not any(x["result"] is not None for x in items):
+            return 409, {**out, "error": "unit ended before effect"}, True
+        return 200, out, True
 
     def apply_now(self, seat, low, act=None):
         """Log and apply one low-level command. An act's row (act = its pending item) also carries `seen`, the step of
@@ -280,67 +351,39 @@ class RealtimeService(Service):
                       **({"rejected": True} if "rejected" in info else {}))
         return info
 
-    def onboard_sha(self, seat):
-        """D3: the sha256 of `seat`'s on-board controller files (skill in the loop, skilleval/inloop.py), or None."""
-        loops = getattr(self.layer, "loops", None)
-        loop = loops.get(seat) if isinstance(loops, dict) else None
-        return getattr(loop, "sha", None)
-
     def dropped(self, item, seat, why):
         """An accepted act that will never take effect (diagnostics, core 0.2.25)."""
         if item.get("act_id") is not None:
             self.diag("act_dropped", seat=seat, act_id=item["act_id"], k=self.m.k, why=why)
 
+    # ------------------------------------------------------------------ the boundary (acts.Scheduler hooks)
+    def tick_seats(self):
+        return [s for s in self.cfg.seats if not self.seats[s].retired]
+
+    def sched_apply(self, seat, low, item, when):
+        """Apply and record one low-level command: a layer's per-step command (when = "tick", a platform resource
+        such as a flight controller's velocity loop), a delayed effect ("delayed") or an act ("now")."""
+        info = self.apply_now(seat, low, item)
+        if when != "now" and "rejected" in info:
+            self.seats[seat].count("rejected")
+        return info
+
+    def sched_effect(self, item, info):
+        st = self.seats[item["seat"]]
+        if "rejected" in info:
+            st.count("rejected")
+        st.count("applied")
+        st.sample("act_s", item["result"]["wall_s_after_request"])
+
+    def sched_drop(self, item, why):
+        if why in ("unit_changed", "unit_over") and item.get("result") is None:
+            self.seats[item["seat"]].count("dropped")
+        self.dropped(item, item["seat"], why)
+
     def apply_pending(self):
-        tick = getattr(self.layer, "tick", None)       # a layer's per-step command (the skill in the loop's step(),
-        if tick is not None:                            # skilleval/inloop.py): applied and logged like any other
-            for seat in self.cfg.seats:
-                if self.seats[seat].retired:
-                    continue
-                low = tick(seat, self.m)
-                if low is not None and "rejected" in self.apply_now(seat, low):
-                    self.seats[seat].count("rejected")
-                if low is not None:                     # D3: the on-board controller's version (record only)
-                    self.deploy_onboard(seat, self.onboard_sha(seat), self.m.k)
-        due = [x for x in self.scheduled if x[0] <= self.m.k]
-        self.scheduled = [x for x in self.scheduled if x[0] > self.m.k]
-        for _, seat, low, act in due:
-            info = self.apply_now(seat, low, act)
-            if "rejected" in info:
-                self.seats[seat].count("rejected")
-        batch, self.pending = self.pending, {}
-        for (seat, _entity), item in batch.items():
-            st = self.seats[seat]
-            if item["unit"] != self.m.unit():
-                st.count("dropped")
-                self.dropped(item, seat, "unit_changed")
-                continue
-            if item.get("earliest", 0) > self.m.k:     # held until its reaction delay has passed (core 0.2.18)
-                self.pending[seat, _entity] = item
-                continue
-            low, info = self.layer.lower(seat, item["cmd"], item["prepared"], self.m)
-            if isinstance(info, dict) and info.get("skill") and info.get("sha256"):   # D3: an on-board skill call
-                self.deploy_onboard(seat, info["sha256"], self.m.k + self.delay,
-                                    info.get("k_call") if isinstance(info.get("k_call"), int) else None)
-            if self.delay:
-                self.scheduled.append([self.m.k + self.delay, seat, low, {"seen": item.get("seen"),
-                                                                           "act_id": item["act_id"],
-                                                                           "entity": item["entity"],
-                                                                           "deploy": item.get("deploy")}])
-                info = {"effect_step": self.m.k + self.delay, **info}
-            else:
-                applied = self.apply_now(seat, low, item)
-                item["images"] = self.reply_job(seat, low, applied)
-                info = {**applied, **info}
-            if "rejected" in info:
-                st.count("rejected")
-            elapsed = time.monotonic() - item["arrived"]
-            item["result"] = {"step": self.m.k, "t_sim": self.m.k * self.m.dt, "wall_s_after_request": elapsed,
-                              **({"seen_step": item["seen"], "reaction_delay_steps": self.react}
-                                 if self.react and "seen" in item else {}),
-                              **self.layer.reply(seat, item["cmd"], info, self.m)}
-            st.count("applied")
-            st.sample("act_s", elapsed)
+        """At the boundary before step k: acts.Scheduler (the layer's tick, the delayed commands due, then the acts
+        in arrival order)."""
+        return self.sched.apply_due(self.m)
 
     def observe(self, seat, body=None):
         st = self.seats[seat]
@@ -402,9 +445,14 @@ class RealtimeService(Service):
         return out
 
     def owes_ready(self, seat) -> bool:
-        """With the lock held: the world waits for this seat (prepare: its start; review: its ready)."""
+        """With the lock held: the world waits for this seat (prepare: its start, from t0 on; review: its ready)."""
         st = self.seats[seat]
-        return not st.retired and not st.ready and seat in self.due()
+        return self.t0_open() and not st.retired and not st.ready and seat in self.due()
+
+    def on_t0(self):
+        """The start barrier opened (core/phases.py): the preparation deadline counts from t0."""
+        if self.phase == "prepare":
+            self.ready_deadline = self.t0_mono + self.prep_window()
 
     # ------------------------------------------------------------------ the world loop
     def on_end(self):
@@ -415,12 +463,7 @@ class RealtimeService(Service):
 
     def drop_all(self, why):
         """The acts waiting for their effect step will never take effect: act_dropped rows, queues cleared."""
-        for (s, _e), item in self.pending.items():
-            self.dropped(item, s, why)
-        for _k, s, _low, act in self.scheduled:
-            self.dropped(act, s, why)
-        self.pending.clear()
-        self.scheduled.clear()
+        return self.sched.drop_all(why)
 
     def timeout(self):
         """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
@@ -440,7 +483,7 @@ class RealtimeService(Service):
                 seat = next(s for s in missing if self.cfg.side_of(s) == side)
                 if not self.lose(seat, "ready_timeout"):
                     return
-            self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))
+            self.ready_deadline = time.monotonic() + self.review_window()
             self.barrier()
             return
         self.end("incomplete")
@@ -457,6 +500,8 @@ class RealtimeService(Service):
                         self.time_up()                              # D2: MATCH_TIMEOUT_S ran out
                         continue
                     if self.phase in ("prepare", "review"):
+                        if self.phase == "prepare" and not self.t0_open():
+                            self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
                         if self.resume_at is not None and now >= self.resume_at:
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
@@ -501,9 +546,7 @@ class RealtimeService(Service):
                     self.lates.append(max(0.0, time.monotonic() - due))
                     ph = self.m.phase()
                     if ph.state != "playing":
-                        for s, _e in self.pending:
-                            self.seats[s].count("dropped")
-                        self.drop_all("unit_over")
+                        self.drop_all("unit_over")             # pending acts count as dropped (sched_drop)
                         self.ep.write("unit_over", k=self.m.k, unit=self.m.unit(), reason=ph.reason)
                         self.bc.event("unit_over", unit=self.m.unit(), reason=ph.reason, scores=self.m.scores())
                         if ph.state == FINISHED:
@@ -513,7 +556,7 @@ class RealtimeService(Service):
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
-                            self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))
+                            self.ready_deadline = time.monotonic() + self.review_window()
                             if not self.due():                  # nobody reviews: go on after the lead time
                                 self.barrier()
                     self.cond.notify_all()

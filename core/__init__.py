@@ -4,7 +4,17 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.2.38"   # 0.2.38 (pilot-evalunit, on top of pilot-1018, not on main): the evaluation unit. Ready
+VERSION = "0.3.0"   # 0.3.0 (fw-v1, the framework refactor; fw_code_design_zh.md): core/taskspec.py, the one place
+# the core reads a task's options from (taskspec.json + the legacy environment; runtime overrides recorded); one action
+# pipeline core/acts.py (request ids: a resent act takes effect at most once; batches {"acts": [...]} at one boundary;
+# admission per (seat, entity); acts.Scheduler; HTTP limits derived from the robots and the control period, /spec
+# limits); the start barrier t0 (POST /<seat>/session, core/phases.py: the phase rules moved there) and final.json
+# schema ro-final/1 (taskspec, t0, limits, seat_status, side_outcome, failure_hint); core/sources.py (review.source
+# shell | seat; core names no harness: RO_AGENT_SHELLS from players/adapters.toml); every episode row has src and trust;
+# the verifier writes verdict.json (+ reward flags failure_agent / _infrastructure / _external, void, t0_barrier);
+# no on-board controller rows
+# 0.2.39 (pilot-pkg1): a model seat's review only from the agent's own shell (RO_READY_FROM_SHELL)
+# 0.2.38 (pilot-evalunit, on top of pilot-1018, not on main): the evaluation unit. Ready
 # barriers: the preparation window (PREPARE_TIMEOUT_S, else START_TIMEOUT_S) always counts from the service start, the
 # review window from the freeze, no seat's start / ready moves either (status / wait `review_left_s`); one action
 # interface: /spec `arbitration`, deploys[] rows and act_received / effect rows name the `actor` (agent | program |
