@@ -9,9 +9,9 @@ The four groups of contract ② (core/sport.py):
                see each other. One control step = race.Heat.step() (10 ms, 5 physics substeps)
   actions      low (Agent as Robotics Engineer): {"type": "acro", throttle, rates [p, q, r], duration}, the flight
                controller's stick command, applied at the next control step, sent by the player's program at any
-               time (open robot control, sport.toml [modes.low] official = "open"); with the optional on-board
-               controller (sport.toml [modes.low.inloop]) the player's own fly.py's step() also sends acro commands
-               and a `fly` action is lowered by its fly().
+               time (open robot control, sport.toml [modes.low] official = "open"). The on-board controller of
+               sport.toml [modes.low.inloop] (the player's own fly.py) is a diagnostic only: since fw-v1 the plugin
+               does not wire it in (the in-loop tools and tests build skilleval.inloop's layer themselves).
                high (Agent as Athlete): {"type": "fly", vx, vy, vz, yaw_rate, duration}, the platform's fly skill
                (flyskill.FlyController): lowered to an acro command now and, every 2 control steps, the layer's tick
                sends the controller's next acro command (logged like any other: the episode replays from the acro
@@ -487,21 +487,6 @@ def inloop_skill_spec() -> dict:
             "camera": sp["camera"], "action": sp["action"], "skill_contract": FLY.describe()}
 
 
-_INLOOP: dict = {}
-
-
-def inloop_layer():
-    """The low level with the player's optional on-board controller /app/output/skill/fly.py (skilleval/inloop.py,
-    sport.toml [modes.low.inloop]: its step() every 2 control steps, a `fly` action lowered by its fly()) when the
-    environment names a seat's skill, else None. Under open robot control ([modes.low] official = "open") raw acro
-    commands pass at any time (skilleval/inloop.py ignores raw_allowed); raw_allowed is the skill-contract rule."""
-    if "layer" not in _INLOOP:
-        from skilleval.inloop import layer_from_env
-        _INLOOP["layer"] = layer_from_env(AcroLayer(), CONTRACTS, _decl(), spec=inloop_skill_spec, control_dt=R.DT,
-                                          seats=SEATS, raw_allowed=lambda seat, m, cmd: not m.flying(seat))
-    return _INLOOP["layer"]
-
-
 def _decl() -> dict:
     import tomllib
     return tomllib.loads((Path(HERE) / "sport.toml").read_text())
@@ -541,9 +526,8 @@ class DroneSport:
         return Drone(cfg)
 
     def action_layer(self, level):
-        if level == "high":
-            return FlyLayer()
-        return inloop_layer() or AcroLayer()
+        return FlyLayer() if level == "high" else AcroLayer()   # no on-board controller (fw-v1: the dormant
+                                                                # skill-in-the-loop wiring removed)
 
     def scene(self, cfg):
         from renderers.base import Scene
