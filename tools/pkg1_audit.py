@@ -32,7 +32,10 @@ import os
 import subprocess
 import sys
 import time
-import tomllib
+try:
+    import tomllib
+except ModuleNotFoundError:     # python 3.10 (the run scripts' hosts: run_single.sh starts this with python3)
+    tomllib = None
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -127,7 +130,12 @@ def harness_markers(path=ADAPTERS) -> tuple:
     if path == ADAPTERS and _HARNESS:
         return _HARNESS[0]
     try:
-        d = tomllib.loads(Path(path).read_text())
+        if tomllib is not None:
+            d = tomllib.loads(Path(path).read_text())
+        else:                                   # FWTEST 10-19: players.py's TOML subset reader (CI keeps it = tomllib)
+            sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "players"))
+            import players as player_list  # noqa: PLC0415
+            d = player_list.adapters(Path(path))
     except FileNotFoundError:
         raise SystemExit(f"pkg1_audit: {path} is missing (the harness adapters' shell markers)") from None
     out = tuple(sorted({str(m) for v in d.values() if isinstance(v, dict) for m in v.get("shell_markers") or []}))
