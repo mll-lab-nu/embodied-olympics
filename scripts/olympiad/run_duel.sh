@@ -81,7 +81,7 @@ mkdir -p jobs
 # shellcheck disable=SC2046
 [ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
 if grep -q 'RCB_POOL_CPUS_' "$tdir/environment/docker-compose.yaml" 2>/dev/null; then   # D4 pools (see run_single.sh)
-  eval "$(python3 scripts/pool_alloc.py alloc --trial "$job" --compose "$tdir/environment/docker-compose.yaml")" || { echo "pool_alloc: no room on this host" >&2; exit 3; }
+  pa=$(python3 scripts/pool_alloc.py alloc --trial "$job" --compose "$tdir/environment/docker-compose.yaml") || { echo "pool_alloc: no room on this host" >&2; exit 3; }; eval "$pa"
   trap 'python3 scripts/pool_alloc.py release --trial "$job" >/dev/null 2>&1 || true' EXIT
   env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$job.pool" || true
 fi
