@@ -351,7 +351,14 @@ def instruction(d, t, tid) -> str:
     ex = seat_extras(d, t)
     container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
         + (f". {ex['note']}" if ex["note"] else "")
-    play_section = PROGRAM_SECTION.format(container=container) + modes_section(d, t) + devworld_section(d, t)
+    prog = PROGRAM_SECTION.format(container=container)
+    if pkg_open(d, t):                             # package 1: the match's rule only (the practice is open, below)
+        prog = prog.replace("- Use only the camera images, the service's replies and this document; no simulator internals "
+                            "or hidden state.", "- In the match your program uses only the match's observation (camera "
+                            "images, the service's replies) and this document: there is no channel to the match's "
+                            "internals or hidden state. Your practice is fully open (see Practice).")
+        assert "no simulator internals" not in prog
+    play_section = prog + modes_section(d, t) + devworld_section(d, t)
     head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
             "`$SEAT`):")
     act_rows = "| `game act JSON` | `POST /act JSON` | one action |" + ("\n" + shortcuts if shortcuts else "")
