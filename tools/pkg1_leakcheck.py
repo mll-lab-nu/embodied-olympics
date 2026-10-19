@@ -142,7 +142,7 @@ def probe_config(task: Path) -> dict:
     sport = sim / "sport"
     decl = tomllib.loads((sport / "sport.toml").read_text())
     sfiles = [p.relative_to(sport).as_posix() for p in sport.rglob("*") if p.is_file() and "__pycache__" not in p.parts
-              and not p.name.endswith(".pyc") and not p.relative_to(sport).as_posix().startswith("presentation/")]
+              and not gen_package.exempt(p.relative_to(sport).as_posix())]      # (presentation/: the render scene)
     groups = gen_package.load_manifest(sport, decl, sfiles)
     private = [f for f, g in groups["groups"].items() if g == "private_official"]
     withheld = sorted(set(man.get("withheld", [])) | {f"sport/{f}" for f in private})

@@ -403,8 +403,9 @@ def build_sandbox(sim_dir, decl: dict, out) -> dict:
     sport = sim_dir / "sport"
     sfiles = [p.relative_to(sport).as_posix() for p in sport.rglob("*")
               if p.is_file() and "__pycache__" not in p.parts and not p.name.endswith(".pyc")]
-    render = [f for f in sfiles if f.split("/", 1)[0] == "presentation"]   # the players' scene (renderer rule 6)
-    man = load_manifest(sport, decl, [f for f in sfiles if f not in render])
+    render = {f for f in sfiles if f.split("/", 1)[0] == "presentation"}   # the players' scene (renderer rule 6)
+    skip = {f for f in sfiles if exempt(f) and f not in render}           # a sim assembled with the sport's tests
+    man = load_manifest(sport, decl, [f for f in sfiles if f not in render and f not in skip])
     if out.exists():
         shutil.rmtree(out)
     files, withheld = {}, []
@@ -414,6 +415,8 @@ def build_sandbox(sim_dir, decl: dict, out) -> dict:
             continue
         if rel.startswith("sport/"):
             srel = rel[len("sport/"):]
+            if srel in skip:
+                continue
             group = "platform" if srel in render else man["groups"][srel]
             if group == "private_official":
                 withheld.append(rel)
