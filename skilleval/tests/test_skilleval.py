@@ -430,10 +430,9 @@ def test_inloop_wall_timing_in_the_realtime_service():
     for kc, h in zip(pushes, hits):                                     # no step() starts while a push is in flight
         k_eff = h["took_effect"]["step"]
         assert not [x for x in log if x.get("fn") == "step" and kc < x["k"] < k_eff], (kc, k_eff)
-    onboard = [r for r in fin["deploys"] if r["source"] == "onboard"]     # D3: the on-board controller's version
-    assert len(onboard) == 1 and onboard[0]["program_sha"] == files_sha(d), fin["deploys"]
-    assert onboard[0]["effect_k"] is not None and onboard[0]["first_k"] <= onboard[0]["effect_k"], onboard
-    assert onboard[0]["acts"] >= len(steps), onboard
+    # core 0.3.0 (fw-v1) records no on-board controller version (core/deploys.py onboard rows removed: the new framework
+    # has no on-board controller; the skill in the loop is the legacy framework's): the calls are in inloop_A.jsonl
+    assert not [r for r in fin["deploys"] if r["source"] == "onboard"], fin["deploys"]
     client = [r for r in fin["deploys"] if r["source"] == "client"]
     assert len(client) == 1 and client[0]["program_sha"] is None, client      # no headers: one unidentified row
     lay.close()
