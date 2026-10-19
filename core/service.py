@@ -17,6 +17,7 @@ from . import deploys as deploys_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
 from . import spec as spec_mod
+from . import taskspec as taskspec_mod
 from .channel import TeamChannel
 from .diaglog import Acts, safe
 from .episode import Episode, source_sha
@@ -171,6 +172,8 @@ class Service(Views):
     def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
         self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
         self.data.mkdir(parents=True, exist_ok=True)
+        if getattr(self, "ts", None) is None:    # the task's options (core/taskspec.py, core 0.3.0): read once
+            self.ts = taskspec_mod.load()
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.m = sport.build(cfg)
@@ -193,7 +196,7 @@ class Service(Views):
         self.diag = safe(self.ep.write)          # diagnostic rows (core/diaglog.py, core 0.2.25): never replayed
         self.acts = Acts(cfg.seats)
         self.deploys = deploys_mod.Deploys()     # D3: the deployment record (final.json `deploys`; record only)
-        self.gate_path = os.environ.get("RO_DEVWORLD_GATE") or None     # the development-world gate (Service.devgate)
+        self.gate_path = self.ts.runtime.get("devgate") or None     # the development-world gate (Service.devgate)
         self.ep.write("header", cfg=self.cfg_json(), sport=sport.name, revision=sport.revision, protocol=self.protocol,
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
@@ -322,17 +325,19 @@ class Service(Views):
         return False
 
     def start_window(self) -> float:
-        return float(os.environ.get("START_TIMEOUT_S", "1800"))
+        """The preparation window when the task sets none (TaskSpec timing.prepare_s None): 1800 s (realtime: the
+        review window, RealtimeService.start_window)."""
+        return 1800.0
 
     # ------------------------------------------------------------------ D2: two-phase timing (pilot 2026-10-18)
-    @staticmethod
-    def prepare_window() -> float | None:
-        """PREPARE_TIMEOUT_S (D2): the preparation phase, counted from the match service start, the same moment for
-        every seat (they all got the task then); a side with a seat that has not sent start by then loses (no_show).
-        Not set: START_TIMEOUT_S is the window (Service.prep_window), from the same moment (core 0.2.38: it used to
-        open with the first start, so that an early start moved the other seats' deadline)."""
-        v = os.environ.get("PREPARE_TIMEOUT_S")
-        return float(v) if v else None
+    def prepare_window(self) -> float | None:
+        """TaskSpec timing.prepare_s (D2; PREPARE_TIMEOUT_S, else START_TIMEOUT_S, else taskspec.json; core 0.3.0):
+        the preparation phase, counted from the match service start, the same moment for every seat (they all got
+        the task then); a side with a seat that has not sent start by then loses (no_show). Not set: the protocol's
+        fallback (Service.start_window), from the same moment (core 0.2.38: it used to open with the first start, so
+        that an early start moved the other seats' deadline)."""
+        v = self.ts.timing.get("prepare_s")
+        return float(v) if v is not None else None
 
     def prep_window(self) -> float:
         """The preparation window in seconds (core 0.2.38, ready barrier): PREPARE_TIMEOUT_S, else the start window
@@ -341,12 +346,12 @@ class Service(Views):
         p = self.prepare_window()
         return p if p is not None else self.start_window()
 
-    @staticmethod
-    def match_window() -> float | None:
-        """MATCH_TIMEOUT_S (D2): the match phase, counted from the match start (the first run); when it runs out the
-        match ends as at the collect (Service.time_up). Not set: no limit but the session's."""
-        v = os.environ.get("MATCH_TIMEOUT_S")
-        return float(v) if v else None
+    def match_window(self) -> float | None:
+        """TaskSpec timing.match_s (D2; MATCH_TIMEOUT_S): the match phase, counted from the match start (the first
+        run); when it runs out the match ends as at the collect (Service.time_up). Not set: no limit but the
+        session's."""
+        v = self.ts.timing.get("match_s")
+        return float(v) if v is not None else None
 
     def deadlines_now(self) -> dict:
         """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""

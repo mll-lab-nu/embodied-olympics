@@ -21,12 +21,12 @@ while its images are drawn. The core tells the sport whose review is due (Match.
 from __future__ import annotations
 
 import base64
-import os
 import threading
 import time
 import traceback
 
 from . import deploys as deploys_mod
+from . import taskspec as taskspec_mod
 from .diaglog import jsonable, view_steps
 from .service import Service
 from .realtime import query_of
@@ -49,7 +49,9 @@ class TurnService(Service):
     protocol_id = "eai-standard-turn/1.0"
 
     def __init__(self, *a, **kw):
-        self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
+        self.ts = taskspec_mod.load()                 # core 0.3.0: the task's options (core/taskspec.py)
+        c = self.ts.timing.get("clock_s")
+        self.clock_s = float(c) if c is not None else 3600.0
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
         # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the service start (the common
@@ -155,7 +157,7 @@ class TurnService(Service):
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may act without a new model response; one action "
-                                  "in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
+                                  "in flight" if self.ts.runtime.get("act_rule") == "program" else
                                   "a new model response before every action")}
 
     # ------------------------------------------------------------------ clock and turns

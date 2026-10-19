@@ -304,7 +304,11 @@ def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
     for s in ("A", "B"):
         os.environ[f"PLAYER_MODE_{s}"] = "oracle"
     cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=slowdown)
-    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    os.environ["READY_TIMEOUT_S"] = "5"                  # a loaded host: the slow seat still reviews in time
+    try:                                                 # core 0.3.0: a service reads its timing once (TaskSpec)
+        svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    finally:
+        os.environ["READY_TIMEOUT_S"] = "1.5"
     threading.Thread(target=svc.loop, daemon=True).start()
     post = svc.routes(True)
     got = {"A": [], "B": []}
@@ -321,11 +325,7 @@ def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
             if code == 200:
                 got[seat].append((ob["now"]["step"], out["took_effect"]))
         return act
-    os.environ["READY_TIMEOUT_S"] = "5"                  # a loaded host: the slow seat still reviews in time
-    try:
-        fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
-    finally:
-        os.environ["READY_TIMEOUT_S"] = "1.5"
+    fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
     assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "phase", "finalized", "deterministic", "errors")}
     rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
     return fin, json.loads((svc.data / "replay_check.json").read_text()), rows, got

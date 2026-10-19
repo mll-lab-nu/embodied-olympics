@@ -40,7 +40,6 @@ from __future__ import annotations
 import base64
 import json
 import math
-import os
 import time
 
 import numpy as np
@@ -118,7 +117,7 @@ class RealtimeService(Service):
                                     "preparation, ready WHY PLAN in a review); learn it from status (phase, world) or "
                                     "wait, which while the world is frozen returns when it runs again, when the match "
                                     "is over, or at once if a ready is due from you",
-                          "review_timeout_s": float(os.environ.get("READY_TIMEOUT_S", "60")),
+                          "review_timeout_s": self.review_window(),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s of the freeze (the end of the unit, the same moment for "
                                          "every seat; no seat's ready moves it), else its side loses (ready_timeout); "
@@ -127,11 +126,16 @@ class RealtimeService(Service):
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
-                                  "one act per seat in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
+                                  "one act per seat in flight" if self.ts.runtime.get("act_rule") == "program" else
                                   "one fresh completed model response per act, after both players resume")}
 
     def start_window(self) -> float:
-        return float(os.environ.get("START_TIMEOUT_S") or os.environ.get("READY_TIMEOUT_S", "60"))
+        """The preparation window when the task sets none: the review window (as before core 0.3.0)."""
+        return self.review_window()
+
+    def review_window(self) -> float:
+        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze."""
+        return float(self.ts.timing["review_s"])
 
     # ------------------------------------------------------------------ replies
     def state(self, seat, query=None, since=None):
@@ -190,7 +194,7 @@ class RealtimeService(Service):
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):
-            self.resume_at = time.monotonic() + float(os.environ.get("BARRIER_LEAD_S", ".2"))
+            self.resume_at = time.monotonic() + float(self.ts.timing["barrier_lead_s"])
 
     def due(self):
         seats = self.cfg.seats if self.phase == "prepare" else self.m.phase().review
@@ -440,7 +444,7 @@ class RealtimeService(Service):
                 seat = next(s for s in missing if self.cfg.side_of(s) == side)
                 if not self.lose(seat, "ready_timeout"):
                     return
-            self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))
+            self.ready_deadline = time.monotonic() + self.review_window()
             self.barrier()
             return
         self.end("incomplete")
@@ -513,7 +517,7 @@ class RealtimeService(Service):
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
-                            self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))
+                            self.ready_deadline = time.monotonic() + self.review_window()
                             if not self.due():                  # nobody reviews: go on after the lead time
                                 self.barrier()
                     self.cond.notify_all()
