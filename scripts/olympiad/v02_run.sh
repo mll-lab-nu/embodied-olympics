@@ -37,6 +37,22 @@
 #                          diagnostics): the seats' program files whenever one changes and at every ready, and their
 #                          processes (command line + cwd), into jobs/JOB/<trial>/snapshots/<seat>/; it only reads the
 #                          containers and stops with the trial. RO_SNAPSHOTS=0: off
+#   seat_args SEAT PLAYER  Harbor's --seat / --seat-kwarg arguments of PLAYER on SEAT from players/players.toml
+#                          (players.py seat-args: the agent class, the model and agent_kwargs, disallowed_tools
+#                          included; fw-v1): the one source of every run script's seats, so every Claude Code seat
+#                          disables WebSearch / WebFetch / ScheduleWakeup / Cron* / RemoteTrigger (players.py check)
+#   agent_shells SEAT PLAYER   RO_AGENT_SHELLS_<seat> = the shell markers of the player's harness adapter
+#                          (players/adapters.toml, `players.py adapter --shells`; empty for a built-in player): the
+#                          compose file gives it to the seat as RO_AGENT_SHELLS, which core/client.py reads to tag the
+#                          seat's requests (agent / program); the core names no harness
+#   pool_alloc_job JOB TASK_DIR   the per-seat resource pools (D4) of a task whose compose has them: disjoint cpusets
+#                          for this trial on this host (scripts/pool_alloc.py), exported as RCB_SIM_CPUS /
+#                          RCB_POOL_CPUS_<seat> / RCB_POOL_GPU_<seat> and kept in jobs/JOB.pool; released when the
+#                          script exits; exit 3 when the host has no room
+#   matchrun_at_exit JOB TASK_DIR SEAT=PLAYER ...   when the script exits (also after a failed Harbor run): the MatchRun
+#                          record of every trial of the job, jobs/JOB/<trial>/matchrun.json (scripts/olympiad/
+#                          matchrun.py; its log jobs/JOB.matchrun.log; never on stdout, whose last line is the result).
+#                          RO_RERUN_OF / RO_RERUN_REASON (run_round.py) name the match this one replays
 task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
 seat_account() {
@@ -114,4 +130,30 @@ seat_codex() {
 snapshot_watch() {
   [ "${RO_SNAPSHOTS:-1}" = 0 ] && return 0
   python3 "$_v02_root/tools/snapshot_watch.py" --job-dir "jobs/$1" --runner-pid $$ > "jobs/$1.snapshots.log" 2>&1 &
+}
+seat_args() {
+  python3 "$_v02_root/players/players.py" seat-args "$2" "$1" || { echo "seat $1: no player $2 (players/players.toml)" >&2; exit 2; }
+}
+agent_shells() {
+  local m
+  m=$(python3 "$_v02_root/players/players.py" adapter "$2" --shells) || { echo "seat $1: no adapter for player $2 (players/adapters.toml)" >&2; exit 2; }
+  export "RO_AGENT_SHELLS_$1=$m"
+}
+_ro_exit=()
+_ro_run_exit() { local c; for c in "${_ro_exit[@]}"; do eval "$c" || true; done; }
+ro_at_exit() { _ro_exit+=("$1"); trap _ro_run_exit EXIT; }
+pool_alloc_job() {
+  local compose="$2/environment/docker-compose.yaml" pa
+  grep -q 'RCB_POOL_CPUS_' "$compose" 2>/dev/null || return 0
+  pa=$(python3 "$_v02_root/scripts/pool_alloc.py" alloc --trial "$1" --compose "$compose") || { echo "pool_alloc: no room on this host" >&2; exit 3; }
+  eval "$pa"
+  ro_at_exit "python3 '$_v02_root/scripts/pool_alloc.py' release --trial '$1' >/dev/null 2>&1"
+  env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$1.pool" || true
+}
+matchrun_at_exit() {
+  local job=$1 tdir=$2 a cmd
+  shift 2
+  cmd="python3 '$_v02_root/scripts/olympiad/matchrun.py' --job-dir 'jobs/$job' --task '$tdir' --seed-tag '${seed_tag:-}' --harbor-pin '$RO_HARBOR_PIN'"
+  for a in "$@"; do cmd="$cmd --seat '$a'"; done
+  ro_at_exit "$cmd >> 'jobs/$job.matchrun.log' 2>&1"
 }

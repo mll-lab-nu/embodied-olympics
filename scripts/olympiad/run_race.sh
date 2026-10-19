@@ -30,21 +30,12 @@ export FIRST_PLAYER=$first THINK_OPENAI_ROUTE=azure
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
-seat() {   # seat <seat> <agent>: the harbor --seat/--seat-kwarg arguments
-  case $2 in
-    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
-    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch";;
-    astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    oracle) echo "--seat $1=oracle";;
-    *) echo "agent must be opus, fable, astra, luna or oracle" >&2; exit 2;;
-  esac
-}
+known() { case " opus fable astra luna oracle " in *" $1 "*) ;; *) echo "agent must be opus, fable, astra, luna or oracle" >&2; exit 2;; esac; }
 route() { [ "$1" = astra ] && echo azure || echo openrouter; }
 mode() { [ "$1" = oracle ] && echo oracle || echo model; }
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
-args=""
+args="" pairs=""
 i=0
 for s in "${SEATS[@]}"; do
   p=${P[$i]}
@@ -52,13 +43,19 @@ for s in "${SEATS[@]}"; do
   seat_account $s $(account $p)
   seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
   seat_codex $s $p     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
-  args="$args $(seat $s $p)"
+  known $p
+  sargs=$(seat_args $s $p)     # the seat's Harbor arguments (players.toml; v02_run.sh): the same tool bans as every runner
+  agent_shells $s $p           # RO_AGENT_SHELLS_<seat> (players/adapters.toml; v02_run.sh)
+  args="$args $sargs"
+  pairs="$pairs $s=$p"
   i=$((i + 1))
 done
 job=$tag-${task%%-*}-race${slowdown:+-x$slowdown}-s$seed_tag-$(echo "$players" | tr , -)-$(date -u +%Y%m%dT%H%M%SZ)
 mkdir -p jobs
 # shellcheck disable=SC2086
+pool_alloc_job "$job" "$tdir"     # D4 per-seat pools: disjoint cpusets per trial on this host (v02_run.sh)
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
+matchrun_at_exit "$job" "$tdir" $pairs     # the MatchRun record of the trial, also after a failed run (v02_run.sh)
 $HARBOR run -p "$tdir" $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"

@@ -15,6 +15,9 @@
 #   luna-sub   the same, gpt-6-luna
 #   luna   Codex 0.158.0, openai/gpt-6-luna, reasoning effort medium, on OpenRouter
 # The sim's metering proxy holds the credentials and strips the provider prefix for Azure.
+# The seat's Harbor arguments come from players/players.toml (players.py seat-args: agent class, model, agent_kwargs
+# with disallowed_tools); RO_AGENT_SHELLS_A from players/adapters.toml; the per-seat pool from scripts/pool_alloc.py;
+# at the end every trial gets its MatchRun record jobs/<job>/<trial>/matchrun.json (scripts/olympiad/matchrun.py).
 # Job: jobs/<tag>-<sport>-<agent>[-L<L>][-x<S>]-s<seed, or hI for hidden:I>-<UTC time>; prints the job and its reward.json.
 set -euo pipefail
 task=tabletennis-match-wallclock-program-standard agent= level= slowdown= seed= tag=tt
@@ -43,6 +46,8 @@ if [ -n "$level" ]; then export RCB_LEVEL=$level; else unset RCB_LEVEL; fi   # a
 [ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown     # real-time sports only
 sport=${name%%-*}
 seat_model A $agent     # the seat's model lock THINK_MODEL_A (players.toml; v02_run.sh)
+sargs=$(seat_args A "$agent")     # the seat's Harbor arguments (players.toml; v02_run.sh)
+agent_shells A "$agent"   # RO_AGENT_SHELLS_A: the harness's shell markers (players/adapters.toml; v02_run.sh)
 seat_codex A $agent     # *-sub: the ChatGPT subscription (and pinned model) for seat A's proxy only (v02_run.sh); else cleared
 sol_dep=gpt-6.1-sol; [ "$agent" = luna ] && [ "${LUNA_ROUTE:-}" = azure_sol ] && sol_dep=gpt-6-luna   # Luna on the SOL resource's gpt-6-luna deployment
 if [ "$agent" = sol ] || [ "$sol_dep" = gpt-6-luna ]; then   # GPT-6.1 SOL on its Azure resource: credentials from $SOL_ENV_FILE to seat A's proxy only (as run_duel.sh)
@@ -63,51 +68,39 @@ mkdir -p jobs
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
 # Direct (no-code) play and its harness switches (DIRECT_HARNESS) are on branch archive/direct-play.
-claude() {   # claude <model> <account 1|2>: account 2 runs from .env.acct2 (.env with CLAUDE_CODE_OAUTH_TOKEN_2's token)
-  envf=.env; [ "$2" = 2 ] && envf=.env.acct2
-  RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
-    --seat A=players.harnesses.claude_think:ClaudeThink@anthropic/$1 --seat-kwarg A:version=2.1.284 \
-    --seat-kwarg A:disallowed_tools=WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger \
+claude() {   # claude <account 1|2>: account 2 runs from .env.acct2 (.env with CLAUDE_CODE_OAUTH_TOKEN_2's token)
+  envf=.env; [ "$1" = 2 ] && envf=.env.acct2
+  RCB_PLAYER_MODE=model RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task $sargs \
     --env-file $envf -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
-codex() {   # codex <route azure|openrouter> <openrouter-style model>
+codex() {   # codex <route azure|azure_sol|openrouter>
   RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=$1 RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} \
-    AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} $HARBOR run -p $task \
-    --seat A=players.harnesses.codex_openrouter:CodexOpenRouter@$2 \
-    --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
+    AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} $HARBOR run -p $task $sargs \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
-codex_sub() {   # codex_sub <openai/model>: Codex logged in with ChatGPT; its seat's proxy holds the subscription
-  RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=chatgpt RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task \
-    --seat A=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@$1 \
-    --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
+codex_sub() {   # Codex logged in with ChatGPT; its seat's proxy holds the subscription
+  RCB_PLAYER_MODE=model THINK_OPENAI_ROUTE=chatgpt RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1} $HARBOR run -p $task $sargs \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
-# D4 per-seat pool (pilot_results_1018 §二 "runner not wired to pool_alloc.py"): disjoint cpusets per trial on this host
-if grep -q 'RCB_POOL_CPUS_' "$task/environment/docker-compose.yaml" 2>/dev/null; then
-  pa=$(python3 scripts/pool_alloc.py alloc --trial "$job" --compose "$task/environment/docker-compose.yaml") || { echo "pool_alloc: no room on this host" >&2; exit 3; }; eval "$pa"
-  trap 'python3 scripts/pool_alloc.py release --trial "$job" >/dev/null 2>&1 || true' EXIT
-  env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$job.pool" || true
-fi
+pool_alloc_job "$job" "$task"     # D4 per-seat pool: disjoint cpusets per trial on this host (v02_run.sh)
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
+matchrun_at_exit "$job" "$task" "A=$agent"     # the MatchRun record of the trial, also after a failed run (v02_run.sh)
 if [ -d "$task/environment/practice_sandbox" ]; then     # package 1 (fully open practice): the audit, record only
   python3 tools/pkg1_audit.py --job-dir "jobs/$job" --runner-pid $$ > "jobs/$job.audit.log" 2>&1 &
 fi
 case $agent in
-  opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
-  fable) claude claude-fable-5-1 ${FABLE_ACCOUNT:-1} ;;
-  astra) codex azure openrouter/openai/gpt-6-astra ;;
-  astra-sub) codex_sub openai/gpt-6-astra ;;
-  sol-sub)   codex_sub openai/gpt-6-sol ;;      # pinned to gpt-6.1-sol by the seat's proxy
-  luna-sub)  codex_sub openai/gpt-6-luna ;;
-  sol)   codex azure_sol openrouter/openai/gpt-6-sol ;;
-  luna)  if [ "${LUNA_ROUTE:-}" = azure_sol ]; then codex azure_sol openrouter/openai/gpt-6-luna
+  opus)  claude ${OPUS_ACCOUNT:-1} ;;
+  fable) claude ${FABLE_ACCOUNT:-1} ;;
+  astra) codex azure ;;
+  astra-sub|sol-sub|luna-sub) codex_sub ;;     # sol-sub: pinned to gpt-6.1-sol by the seat's proxy
+  sol)   codex azure_sol ;;
+  luna)  if [ "${LUNA_ROUTE:-}" = azure_sol ]; then codex azure_sol
          elif [ "${LUNA_ROUTE:-openrouter}" = azure ]; then   # GPT-6 Luna on the Azure deployments of .env (AZURE_AI_*), failover pool
            export AZURE_DEPLOYMENTS=${LUNA_DEPLOYMENTS:-gpt-6-luna,gpt-6-luna-2,gpt-6-luna-3} THINK_OPENAI_ROUTE_A=azure
-           export AZURE_DEPLOYMENTS_A=$AZURE_DEPLOYMENTS; codex azure openrouter/openai/gpt-6-luna
-         else codex openrouter openrouter/openai/gpt-6-luna; fi ;;
+           export AZURE_DEPLOYMENTS_A=$AZURE_DEPLOYMENTS; codex azure
+         else codex openrouter; fi ;;
   oracle|nop)
-    RCB_PLAYER_MODE=oracle RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-0} $HARBOR run -p $task --seat A=$agent \
+    RCB_PLAYER_MODE=oracle RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-0} $HARBOR run -p $task $sargs \
       -k 1 -n 1 -r 0 -o jobs --job-name $job ;;
   *) echo "agent must be opus, fable, astra, astra-sub, sol-sub, luna, luna-sub, oracle or nop" >&2; exit 2;;
 esac > jobs/$job.log 2>&1

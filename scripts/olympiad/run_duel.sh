@@ -8,6 +8,8 @@
 # OpenRouter). astra-sub: Astra on a ChatGPT subscription (Codex 0.158.0 logged in with ChatGPT); CODEX_ACCESS_TOKEN /
 # CODEX_ACCOUNT_ID are read from $CODEX_ENV_FILE (default .env) and passed to that seat's metering proxy only. sol-sub
 # (GPT-6.1 SOL: Codex sends gpt-6-sol, the seat's proxy pins every call to gpt-6.1-sol) and luna-sub: the same.
+# Seats from players/players.toml (players.py seat-args), RO_AGENT_SHELLS_<seat> from players/adapters.toml, the
+# per-seat pools from scripts/pool_alloc.py, a MatchRun record per trial at the end (v02_run.sh).
 # Job: jobs/<tag>-duel-x<S>-s<seed, or hI for hidden:I>-<a>A-<b>B-<UTC time>.
 set -euo pipefail
 task=tabletennis-duel-wallclock-program-standard a= b= slowdown= seed=1 first=A tag=tt
@@ -35,20 +37,10 @@ export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-as
 SOL_DEPLOYMENT=${SOL_DEPLOYMENT:-gpt-6.1-sol}
 # No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
 # Direct (no-code) play and its harness switches (DIRECT_HARNESS) are on branch archive/direct-play.
-seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
-  case $2 in
-    opus)   echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-opus-5-5 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger";;
-    fable)  echo "--seat $1=players.harnesses.claude_think:ClaudeThink@anthropic/claude-fable-5-1 --seat-kwarg $1:version=2.1.284 --seat-kwarg $1:disallowed_tools=WebSearch,WebFetch,ScheduleWakeup,CronCreate,CronDelete,CronList,RemoteTrigger";;
-    astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    astra-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    sol-sub)   echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    luna-sub)  echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    oracle) echo "--seat $1=oracle";;
-    *) echo "agent must be opus, fable, astra, astra-sub, sol, sol-sub, luna, luna-sub or oracle" >&2; exit 2;;
-  esac
-}
+case " opus fable astra astra-sub sol sol-sub luna luna-sub oracle " in *" $a "*) ;; *) echo "agent must be opus, fable, astra, astra-sub, sol, sol-sub, luna, luna-sub or oracle" >&2; exit 2;; esac
+case " opus fable astra astra-sub sol sol-sub luna luna-sub oracle " in *" $b "*) ;; *) echo "agent must be opus, fable, astra, astra-sub, sol, sol-sub, luna, luna-sub or oracle" >&2; exit 2;; esac
+sa=$(seat_args A "$a"); sb=$(seat_args B "$b")     # each seat's Harbor arguments (players.toml; v02_run.sh)
+agent_shells A "$a"; agent_shells B "$b"           # RO_AGENT_SHELLS_<seat> (players/adapters.toml; v02_run.sh)
 route() { case $1 in astra) echo azure;; luna) echo ${LUNA_ROUTE:-openrouter};; sol) echo azure_sol;; *-sub) echo chatgpt;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls (*-sub: the ChatGPT backend only; its proxy refuses every other call)
 export THINK_OPENAI_ROUTE_A=$(route $a) THINK_OPENAI_ROUTE_B=$(route $b)
 if [ "${LUNA_ROUTE:-}" = azure ]; then   # GPT-6 Luna on Azure (.env AZURE_AI_*): its seat's failover pool
@@ -80,13 +72,10 @@ job=$tag-${task%%-*}-duel${slowdown:+-x$slowdown}-s$seed_tag-${a}A-${b}B-$(date 
 mkdir -p jobs
 # shellcheck disable=SC2046
 [ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
-if grep -q 'RCB_POOL_CPUS_' "$tdir/environment/docker-compose.yaml" 2>/dev/null; then   # D4 pools (see run_single.sh)
-  pa=$(python3 scripts/pool_alloc.py alloc --trial "$job" --compose "$tdir/environment/docker-compose.yaml") || { echo "pool_alloc: no room on this host" >&2; exit 3; }; eval "$pa"
-  trap 'python3 scripts/pool_alloc.py release --trial "$job" >/dev/null 2>&1 || true' EXIT
-  env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$job.pool" || true
-fi
+pool_alloc_job "$job" "$tdir"     # D4 per-seat pools: disjoint cpusets per trial on this host (v02_run.sh)
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
-$HARBOR run -p "$tdir" $(seat A $a) $(seat B $b) \
+matchrun_at_exit "$job" "$tdir" "A=$a" "B=$b"     # the MatchRun record of the trial, also after a failed run
+$HARBOR run -p "$tdir" $sa $sb \
   --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
 echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"
