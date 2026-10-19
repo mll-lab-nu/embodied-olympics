@@ -27,8 +27,10 @@ from harbor.agents.model_connection import ResolvedModelConnection
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .seat_session import open_seat_session
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from seat_session import open_seat_session
 
 PLACEHOLDER_ACCOUNT = "00000000-0000-4000-8000-000000000000"
 PLACEHOLDER_KEY = "rcb-think-proxy-placeholder"
@@ -109,4 +111,5 @@ class CodexChatGPTThink(GuardedModelRequests, Codex):
         if not str(self.model_name or "").startswith("openai/"):
             raise ValueError("CodexChatGPTThink model must be openai/<model>, e.g. openai/gpt-6-astra")
         await self.start_model_guard(environment, _think_url(self._think_proxy_url))
+        await open_seat_session(self, environment)          # core 0.3.0: the start barrier, before the harness
         await super().run(instruction, environment, context)

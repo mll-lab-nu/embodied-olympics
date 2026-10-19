@@ -374,8 +374,7 @@ class Service(Views):
                     "while your chess clock runs; when it runs out you lose the match (clock)")
         return ("nothing is sent for you: if your program crashes, stops sending acts or answers late, the world goes "
                 "on with the commands already in force (the action layer's own rule: a target or setpoint holds "
-                "until a new act replaces it); a late act takes effect when it arrives, at the next control step; "
-                "an on-board controller (step()) keeps running if you deployed one")
+                "until a new act replaces it); a late act takes effect when it arrives, at the next control step")
 
     def phase_rules(self) -> dict:
         """/spec `phases` (D2): the two phases and how play resumes after ready."""
@@ -436,14 +435,6 @@ class Service(Views):
         (core/deploys.py; None headers: unidentified). Its version's row (a diagnostic `deploy` row when new)."""
         before = len(self.deploys.rows)
         row = self.deploys.client(seat, deploys_mod.current(), k)
-        for r in self.deploys.rows[before:]:
-            self.diag("deploy", **r)
-        return row
-
-    def deploy_onboard(self, seat, sha, k, first_k=None):
-        """With the lock held: a command of `seat`'s on-board controller (files `sha`) took effect before step k."""
-        before = len(self.deploys.rows)
-        row = self.deploys.onboard(seat, sha, k, first_k)
         for r in self.deploys.rows[before:]:
             self.diag("deploy", **r)
         return row
@@ -682,6 +673,13 @@ class Service(Views):
                "revision": self.sport.revision, "versions": self.versions, "action_level": self.cfg.action_level,
                "play": self.cfg.play, "format": self.cfg.format, **self.spec_core(),
                **public_spec(self.sport, self.cfg, seat, self.m, self.layer, self.decl)}
+        lim = (getattr(self, "limits", None) or {}).get(seat)
+        if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits)
+            out["limits"] = {"rate_per_s": lim["rate_per_s"], "open_requests": lim["open_requests"],
+                             "in_flight_per_entity": lim["in_flight_per_entity"], "robots": lim["robots"],
+                             "rule": "per seat: at most rate_per_s requests per second (every endpoint) and "
+                                     "open_requests open requests; one act in flight per robot (entity); a request "
+                                     "over a limit gets a bare 429 (retry it: game and ro_client do)"}
         if self.channel.enabled:
             out["team_channel"] = {"say": "POST /<seat>/say {'text': ...}", "max_bytes": self.channel.max_bytes,
                                    "min_interval_s": self.channel.min_interval_s,

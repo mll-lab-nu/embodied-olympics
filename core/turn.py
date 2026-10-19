@@ -26,7 +26,9 @@ import time
 import traceback
 
 from . import deploys as deploys_mod
+from . import sources
 from . import taskspec as taskspec_mod
+from .acts import ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .service import Service
 from .realtime import query_of
@@ -37,7 +39,10 @@ WAIT_MAX_S = 60.0
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
                "the same act endpoint under the same rules: no other or faster channel. One action may be in flight "
                "(429 otherwise, never queued) and only on your turn; the first valid action of the turn is played "
-               "and the turn passes to its review. The record (final.json deploys / control_sources) names the "
+               "and the turn passes to its review. One action per request (no batches). An action may carry a "
+               "request_id (1-64 characters of A-Z a-z 0-9 _ -): the same id again (a resend after a lost reply) "
+               "gets the first reply, marked duplicate, and is never played twice (game and ro_client do this for "
+               "you). The record (final.json deploys / control_sources) names the "
                "source of every played action: agent (your own shell), program (a program process, via game act or "
                "the ro_client module), program_raw (no identity headers: a program speaking HTTP itself; it works the "
                "same, recorded as a program of unknown version)")
@@ -61,12 +66,16 @@ class TurnService(Service):
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
                             refused_invalid=0, n_reviews=0)
+        self.pipeline = ActPipeline(self)         # core 0.3.0: one action pipeline (core/acts.py)
+        self.limits = derive_limits(0.0, 0.0, {s: len(self.m.entities(s)) for s in self.cfg.seats}, self.ts,
+                                    protocol="turn")
 
     def routes(self, post):
         fns = ({"start": self.start, "observe": self.observe, "act": self.act, "ready": self.ready, "wait": self.wait}
                if post else {"spec": self.spec, "status": self.status})
         out = {ep: self.guarded(ep, fn) for ep, fn in fns.items()}
         if post:
+            out["act"] = self.pipeline.handle     # request ids (core/acts.py), then the guarded act (act_step)
             out["say"] = self.say
         out["team"] = self.team                    # read-only, never consumes (core 0.2.20)
         return out
@@ -267,6 +276,14 @@ class TurnService(Service):
         self.acts.observed(seat, obs_id)
         return 200, {"state": now, "observation": dict(meta)}, job     # drawn off the lock
 
+    def act_step(self, seat, body):
+        """The protocol step of the action pipeline (core/acts.py): one action, under the lock with the seat's clock
+        (guarded) -> (code, reply, admitted: the action was played or the clock ran out)."""
+        if batch_of(body) is not None:
+            raise Refused("turn-based: one action per request (no batches)")
+        code, out = self.guarded("act", self.act)(seat, body)
+        return code, out, code == 200
+
     def act(self, seat, body):
         g = self.gate(seat)
         if g:
@@ -292,16 +309,15 @@ class TurnService(Service):
         low, info = self.layer.lower(seat, cmd, None, self.m)
         act_id = self.acts.new(seat)                           # diagnostics (core 0.2.25): act -> observation -> effect
         dep = self.deploy_client(seat, self.m.k)               # D3: the program version that sent it
+        rid = current_request()
         self.diag("act_received", seat=seat, k=self.m.k, act_id=act_id, obs_id_last=self.acts.last_obs.get(seat),
                   decision=cmd, client=deploys_mod.current(), deploy=dep["n"] if dep else None,
-                  actor=dep["actor"] if dep else None)
+                  actor=dep["actor"] if dep else None, **({"request_id": rid} if rid else {}))
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
                       clock_used_s=round(st.clock_used(), 1))
         k_cmd = self.m.k
         applied = self.m.apply(seat, low) or {}
         self.deploys.effect(dep, k_cmd)
-        if isinstance(info, dict) and info.get("skill") and info.get("sha256"):     # D3: an on-board skill call
-            self.deploy_onboard(seat, info["sha256"], k_cmd)
         self.diag("effect", seat=seat, act_id=act_id, k=k_cmd, info=jsonable(applied),
                   **({"rejected": True} if "rejected" in applied else {}))
         job = self.reply_job(seat, low, applied)              # the result's images: snapshot now, drawn off the lock
@@ -328,14 +344,14 @@ class TurnService(Service):
             return 400, {"error": "ready needs two non-empty texts: WHY and PLAN"}
         if len(why) > REVIEW_MAX_CHARS or len(plan) > REVIEW_MAX_CHARS:
             return 400, {"error": f"WHY and PLAN are limited to {REVIEW_MAX_CHARS} characters each"}
-        refusal = deploys_mod.review_refusal(st)          # core 0.2.39: the review from the agent's own shell
+        refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
         if refusal:
             st.count("refused_ready_program")
             self.diag("ready_refused", seat=seat, after_action=self.m.k,
                          proc=(deploys_mod.current() or {}).get("proc"))
             return 403, {"error": refusal, "state": self.state(seat)}
         rv = {"seat": seat, "after_action": self.m.k, "why": why.strip(), "plan": plan.strip(),
-              "clock_used_s": round(st.clock_used(), 1)}
+              "clock_used_s": round(st.clock_used(), 1), "source": sources.tag(deploys_mod.current())}
         self.reviews.append(rv)
         st.count("n_reviews")
         self.ep.write("review", **rv)

@@ -2197,14 +2197,15 @@ def test_client_realtime_loop_uses_the_players_declared_cadence():
 def test_client_retries_a_connection_dropped_before_the_reply():
     """core 0.2.35: a connection the service closes before its reply (http.client.RemoteDisconnected, raised while
     urllib reads the reply, so not wrapped in URLError) is retried like a reset connection (a realtime oracle seat
-    ended on it in a four-seat match); act and say are never sent twice: they return http_status -1."""
+    ended on it in a four-seat match); core 0.3.0: an act is sent again with the same request_id; say is never sent
+    twice (http_status -1)."""
     import socket
     from core import client
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(16)
     port = srv.getsockname()[1]
-    seen = []
+    seen, bodies = [], []
 
     def serve():
         while True:
@@ -2220,8 +2221,17 @@ def test_client_retries_a_connection_dropped_before_the_reply():
                     if not chunk:
                         break
                     data += chunk
+                head, _, rest = data.partition(b"\r\n\r\n")
+                n = next((int(x.split(b":")[1]) for x in head.split(b"\r\n") if x.lower().startswith(b"content-length:")),
+                         0)
+                while len(rest) < n:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        break
+                    rest += chunk
                 path = data.split(b" ")[1].decode() if data.count(b" ") >= 2 else ""
                 seen.append(path)
+                bodies.append((path, rest))
                 if len([p for p in seen if p == path]) <= 2:
                     continue                       # read the request, close without a reply
                 body = b'{"ok": true}'
@@ -2234,9 +2244,13 @@ def test_client_retries_a_connection_dropped_before_the_reply():
         seat.MIN_GAP_S = 0.0
         assert seat.call("wait", {"dt": 0.05}) == {"ok": True}
         assert seen.count("/A/wait") == 3, seen         # two dropped, the third answered
-        out = seat.call("act", {"type": "noop"})
+        # core 0.3.0: an act carries a request_id and is sent again with the same id (the service applies it once)
+        assert seat.call("act", {"type": "noop"}) == {"ok": True}
+        sent = [json.loads(b) for p, b in bodies if p == "/A/act"]
+        assert len(sent) == 3 and len({b["request_id"] for b in sent}) == 1 and sent[0]["type"] == "noop", sent
+        out = seat.call("say", {"text": "hi"})          # say may have reached the match: never sent twice
         assert out["http_status"] == -1 and "dropped" in out["error"], out
-        assert seen.count("/A/act") == 1, seen           # never sent twice
+        assert seen.count("/A/say") == 1, seen
         try:
             client.Seat(f"http://127.0.0.1:{port}", "A", timeout=5).call("observe", None, tries=2)
         except http.client.RemoteDisconnected:

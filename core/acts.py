@@ -229,6 +229,20 @@ class RequestLog:
         return entry["code"], entry["reply"]
 
 
+def batch_of(body) -> list | None:
+    """The acts of a batch request ({"acts": [act, ...]}), None for a single act; a malformed batch is a 400."""
+    from .sport import Refused
+    if not isinstance(body, dict) or "acts" not in body:
+        return None
+    acts = body["acts"]
+    extra = sorted(set(body) - {"acts"})
+    if extra:
+        raise Refused(f"a batch is {{\"acts\": [act, ...], \"request_id\": ...}}; unknown field(s) {extra}")
+    if not isinstance(acts, list) or not acts or not all(isinstance(a, dict) for a in acts):
+        raise Refused("acts must be a non-empty list of act objects, one per entity")
+    return acts
+
+
 def request_id_of(body) -> str | None:
     """The request id of an act body (None without one); a malformed one is the player's 400 (Refused)."""
     from .sport import Refused
@@ -240,28 +254,72 @@ def request_id_of(body) -> str | None:
     return rid
 
 
+_req = threading.local()
+
+
+def bind_request(rid: str | None):
+    """The request id of the act being handled in this thread (ActPipeline.handle; the protocol records it)."""
+    _req.rid = rid
+
+
+def current_request() -> str | None:
+    return getattr(_req, "rid", None)
+
+
 class ActPipeline:
     """The match's request entry for /act (realtime and turn-based); the service (core/realtime.py, core/turn.py)
-    owns the world, the lock (`cond`), the seats and the records, and gives the pipeline its protocol step:
+    owns the world, the lock (`cond`), the seats and the records, and gives the pipeline its protocol step
+    `service.act_step(seat, body) -> (code, reply, admitted)`:
 
         handle(seat, body, ident) -> (code, reply)
-            1. the request id (request_id_of): a duplicate waits for the first reply or returns it ("duplicate":
-               true, an act_duplicate row)
-            2. parse_action (core/sport.py) of each act (a batch: every act, entity required and unique; turn: a
-               single act only)
-            3. admission: one act in flight per (seat, entity) -> 429
-            4. the protocol step: realtime -> Scheduler.submit, wait for the boundary; turn -> the act takes effect
-               at once
-            5. records: act_received (with request_id), cmd, effect; the deploy record (core/deploys.py)
-    The reply carries `request_id` when the request had one. See the module text for batches and request ids."""
+            1. the request id (request_id_of; 400 if malformed): a duplicate waits for the first reply or returns it
+               ("duplicate": true, an act_duplicate row); never applied twice
+            2. the protocol step: parse_action (core/sport.py) of each act (a batch: every act names its entity, no
+               entity twice; turn: a single act only) -> admission: one act in flight per (seat, entity), else 429 ->
+               realtime: Scheduler.submit and wait for the boundary; turn: the act takes effect at once -> records
+               (act_received with request_id, cmd, effect; the deploy record, core/deploys.py)
+            3. the reply carries `request_id`; the id stays bound to the reply once the act was admitted (it reached
+               the world), else it is free again
+    See the module text for batches and request ids."""
 
     def __init__(self, service):
         self.svc = service
         self.ids = {s: RequestLog(service.cond) for s in service.cfg.seats}
 
-    def handle(self, seat: str, body: dict, ident: dict | None = None) -> tuple[int, dict]:
-        raise NotImplementedError("core 0.3.0: filled in by the R1 implementation commit")
+    def handle(self, seat: str, body: dict, ident=None) -> tuple[int, dict]:
+        from .sport import Refused
+        if ident is not None:
+            from . import deploys
+            deploys.bind(ident)
+        svc = self.svc
+        rid = request_id_of(body)
+        if rid is not None:
+            body = {k: v for k, v in body.items() if k != "request_id"}
+            with svc.cond:
+                first = self.ids[seat].claim(rid)
+                if first is not None:                # the same request again: never applied twice
+                    got = self.ids[seat].wait(first)
+                    svc.diag("act_duplicate", seat=seat, k=svc.m.k, request_id=rid, in_flight=got is None,
+                             first_code=None if got is None else got[0])
+                    if got is None:
+                        return 409, {"error": "the first request with this request_id is still in flight",
+                                     "request_id": rid}
+                    return got[0], {**got[1], "duplicate": True}
+        bind_request(rid)
+        admitted, code, out = False, 500, {"error": "technical failure"}
+        try:
+            code, out, admitted = svc.act_step(seat, body)
+        except Refused as exc:
+            code, out = exc.code, {"error": str(exc)}
+            raise
+        finally:
+            bind_request(None)
+            if rid is not None:
+                out = {**out, "request_id": rid}
+                with svc.cond:
+                    self.ids[seat].finish(rid, code, out, keep=admitted)
+        return code, out
 
 
-__all__ = ["Act", "Scheduler", "ActPipeline", "RequestLog", "derive_limits", "request_id_of", "REQUEST_ID",
-           "MAX_IDS", "TURN_LIMITS"]
+__all__ = ["Act", "Scheduler", "ActPipeline", "RequestLog", "derive_limits", "request_id_of", "bind_request",
+           "current_request", "batch_of", "REQUEST_ID", "MAX_IDS", "TURN_LIMITS"]

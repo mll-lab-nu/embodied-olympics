@@ -23,8 +23,10 @@ from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelCon
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .seat_session import open_seat_session
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from seat_session import open_seat_session
 
 
 class _OpenRouterModelName(str):
@@ -166,6 +168,7 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
                 await self._start_proxy(environment)
             await self.start_model_guard(environment, self._think() or (
                 f"http://127.0.0.1:{PROXY_PORT}/v1" if self._use_proxy() else "https://openrouter.ai/api/v1"))
+            await open_seat_session(self, environment)      # core 0.3.0: the start barrier, before the harness
             await super().run(instruction, environment, context)
         finally:
             self.model_name = original_model_name
