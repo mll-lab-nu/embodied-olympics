@@ -13,12 +13,13 @@ Per sample (OUT/samples.jsonl): phase, every seat process (pid, ppid, argv, CPU 
 whether libmujoco is mapped, TCP peers sim:8000 / practice:8100), the practice service's call counts (GET /worlds:
 new / step / observe / truth / with_truth / by_opponent), new rows of the seat's ro_practice log
 (/var/log/ro_practice/usage.jsonl: the sandbox library's new / step / observe / truth calls and imports), and every
---copy-every s the copies of practice-sandbox files in the seat's writable trees (exact sha256 of a MANIFEST.json file;
-same-name files with other content are "modified copies").
+--copy-every s the copies of practice-sandbox files in the seat's writable trees (exact sha256 of a file of the sandbox's
+MANIFEST.json, tools/gen_package.py; same-name files with other content are "modified copies").
 
 Classes of process: controller (it sent acts: its pid appears in the sim's act_received rows, or it held a TCP
-connection to sim:8000), harness (claude / codex / node), game_cli (`game ...` calls), shell (sh / bash) and program
-(everything else the agent runs: training, search, its own simulations). OUT/summary.json: per phase the wall seconds,
+connection to sim:8000), harness (a process name starting with a harness's shell marker: the union of
+players/adapters.toml shell_markers), game_cli (`game ...` calls), shell (sh / bash) and program (everything else the
+agent runs: training, search, its own simulations). OUT/summary.json: per phase the wall seconds,
 CPU seconds per class, CPU seconds of processes with MuJoCo loaded (controller and non-controller), the sandbox
 library's and the practice service's calls (with truth), the copies, and the top non-controller processes. GPU: the
 seat has no GPU in these tasks (recorded as such).
@@ -31,6 +32,7 @@ import os
 import subprocess
 import sys
 import time
+import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -89,6 +91,8 @@ print(json.dumps(out))
 COPY_PROBE = r'''
 import hashlib, json, os, sys
 man = json.load(open("/opt/practice/MANIFEST.json"))
+man = man["files"] if isinstance(man.get("files"), dict) else man     # ro-sandbox/1 (gen_package), or the pilot's {path: sha256}
+man = {k: (v["sha256"] if isinstance(v, dict) else v) for k, v in man.items()}
 by_sha = {v: k for k, v in man.items()}
 names = {os.path.basename(k) for k in man if not k.endswith((".obj", ".stl", ".png"))}
 hits, mod = [], []
@@ -114,7 +118,24 @@ for root in ("/app", "/root", "/tmp", "/home", "/opt/work", "/srv", "/workspace"
 print(json.dumps({"exact": hits, "same_name": mod}))
 '''
 
-HARNESS = ("claude", "codex", "node")
+ADAPTERS = Path(__file__).resolve().parents[1] / "players" / "adapters.toml"
+_HARNESS: list = []
+
+
+def harness_markers(path=ADAPTERS) -> tuple:
+    """The process-name prefixes of every harness: the union of players/adapters.toml shell_markers (cached)."""
+    if path == ADAPTERS and _HARNESS:
+        return _HARNESS[0]
+    try:
+        d = tomllib.loads(Path(path).read_text())
+    except FileNotFoundError:
+        raise SystemExit(f"pkg1_audit: {path} is missing (the harness adapters' shell markers)") from None
+    out = tuple(sorted({str(m) for v in d.values() if isinstance(v, dict) for m in v.get("shell_markers") or []}))
+    if not out:
+        raise SystemExit(f"pkg1_audit: no shell_markers in {path}")
+    if path == ADAPTERS:
+        _HARNESS.append(out)
+    return out
 
 
 def phase_of(gate: dict | None, seat: str) -> str:
@@ -130,7 +151,7 @@ def classify(p: dict, controllers: set) -> str:
     if p["pid"] in controllers or "sim" in p.get("peers", ()):
         return "controller"
     a0 = os.path.basename(p["argv"][0]) if p["argv"] else ""
-    if a0.startswith(HARNESS):
+    if a0.startswith(harness_markers()):
         return "harness"
     if any(x.endswith("/game") or x == "game" for x in p["argv"][:2]):
         return "game_cli"
@@ -312,6 +333,7 @@ def main(argv=None):
     ap.add_argument("--out")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600)
     a = ap.parse_args(argv)
+    harness_markers()                           # players/adapters.toml: fail now, not at the summary
     job, t0 = Path(a.job_dir), time.time()
     while True:
         trial = find_trial(job)

@@ -20,6 +20,10 @@ parameters (the practice service plays them as black boxes), the hidden official
 scenes. The official match is a separate world in another container: your deployed program sees only the match's
 observation and acts through /act.
 
+The tree holds the platform's core, renderers and robot files and the sport's public modules (its sport.toml
+[package] groups shared_physics and public_practice); MANIFEST.json at the tree's root lists every file with its
+sha256 and group, and the sport's private files that are not here ("withheld").
+
 Every call appends one line to $RO_PRACTICE_LOG (default /var/log/ro_practice/usage.jsonl): time, process, call,
 whether ground truth was asked for. It is a record for the platform's audit (package 1 pilot), never part of the match,
 and changes nothing in what you may do.

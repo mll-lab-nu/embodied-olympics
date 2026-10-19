@@ -94,6 +94,25 @@ def test_realtime_reaction_delay():
     assert r["earlier"][0]["took_effect"]["step"] == 3 and r["now"]["pos"]["e1"] == 4.0, r
 
 
+def test_realtime_delayed_effect_and_unit_drop():
+    """The synchronous world's boundary step is the match's (core/acts.py Scheduler): a layer's delayed effect is
+    lowered at the boundary and applied delay steps later; an act still held when the unit ends is dropped."""
+    cfg = rt_cfg(("A",), fmt="single")
+    w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
+    w.sched.delay = 2                                  # as a layer's delay_steps
+    w.now()
+    r = w.step({"acts": [{"type": "move", "v": 1, "entity": "e1"}], "n": 1})
+    assert r["results"][0]["took_effect"]["step"] == 0 and r["now"]["pos"]["e1"] == 0.0, r
+    r = w.step({"n": 3})                               # applied at the boundary of step 2: moves in steps 2 and 3
+    assert r["now"]["pos"]["e1"] == 2.0, r
+    w.react = 50                                       # the next act is held past the unit's end (step 30)
+    w.now()
+    r = w.step({"acts": [{"type": "move", "v": -1, "entity": "e0"}], "n": 50})
+    assert r["stoppages"] and r["results"][0].get("dropped") == "unit_over", r
+    assert not w.sched.pending and not w.sched.scheduled
+    w.close()
+
+
 def test_self_opponent():
     cfg = rt_cfg(("A", "B"), fmt="duel")
     w = practice.PracticeWorld(FIXTURE, cfg, "A", "self", 0)
