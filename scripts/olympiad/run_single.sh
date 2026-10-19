@@ -44,6 +44,14 @@ if [ -n "$level" ]; then export RCB_LEVEL=$level; else unset RCB_LEVEL; fi   # a
 sport=${name%%-*}
 seat_model A $agent     # the seat's model lock THINK_MODEL_A (players.toml; v02_run.sh)
 seat_codex A $agent     # *-sub: the ChatGPT subscription (and pinned model) for seat A's proxy only (v02_run.sh); else cleared
+if [ "$agent" = sol ]; then   # GPT-6.1 SOL on its Azure resource: credentials from $SOL_ENV_FILE to seat A's proxy only (as run_duel.sh)
+  f=${SOL_ENV_FILE:-.env.sol}; vals=()
+  [ -r "$f" ] || { echo "sol needs $f (AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY)" >&2; exit 2; }
+  while IFS= read -r -d '' v; do vals+=("$v"); done < <(set -a; . "$f"; printf '%s\0' "${AZURE_SOL_ENDPOINT:-}" "${AZURE_SOL_API_KEY:-}" "${AZURE_SOL_DEPLOYMENTS:-}")
+  [ -n "${vals[0]}" ] && [ -n "${vals[1]}" ] || { echo "$f lacks AZURE_SOL_ENDPOINT or AZURE_SOL_API_KEY" >&2; exit 2; }
+  export "AZURE_SOL_ENDPOINT_A=${vals[0]}" "AZURE_SOL_API_KEY_A=${vals[1]}" "AZURE_SOL_DEPLOYMENTS_A=${vals[2]:-gpt-6.1-sol}" THINK_OPENAI_ROUTE_A=azure_sol
+  unset vals v f
+fi
 task=$(task_dir "$task")
 [ -d "$task" ] || { echo "no task $task" >&2; exit 2; }
 job=$tag-$sport-$agent${level:+-L$level}${slowdown:+-x$slowdown}-s$seed_tag-$(date -u +%Y%m%dT%H%M%SZ)
@@ -74,6 +82,12 @@ codex_sub() {   # codex_sub <openai/model>: Codex logged in with ChatGPT; its se
     --seat-kwarg A:version=0.158.0 --seat-kwarg A:reasoning_effort=medium --seat-kwarg A:web_search=disabled \
     --env-file .env -k 1 -n 1 -r 0 -o jobs --job-name $job
 }
+# D4 per-seat pool (pilot_results_1018 §二 "runner not wired to pool_alloc.py"): disjoint cpusets per trial on this host
+if grep -q 'RCB_POOL_CPUS_' "$task/environment/docker-compose.yaml" 2>/dev/null; then
+  eval "$(python3 scripts/pool_alloc.py alloc --trial "$job" --compose "$task/environment/docker-compose.yaml")" || { echo "pool_alloc: no room on this host" >&2; exit 3; }
+  trap 'python3 scripts/pool_alloc.py release --trial "$job" >/dev/null 2>&1 || true' EXIT
+  env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$job.pool" || true
+fi
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
 case $agent in
   opus)  claude claude-opus-5-5 ${OPUS_ACCOUNT:-1} ;;
@@ -82,6 +96,8 @@ case $agent in
   astra-sub) codex_sub openai/gpt-6-astra ;;
   sol-sub)   codex_sub openai/gpt-6-sol ;;      # pinned to gpt-6.1-sol by the seat's proxy
   luna-sub)  codex_sub openai/gpt-6-luna ;;
+  luna56-sub) codex_sub openai/gpt-5.6-luna ;;
+  sol)   codex azure_sol openrouter/openai/gpt-6-sol ;;
   luna)  codex openrouter openrouter/openai/gpt-6-luna ;;
   oracle|nop)
     RCB_PLAYER_MODE=oracle RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-0} $HARBOR run -p $task --seat A=$agent \

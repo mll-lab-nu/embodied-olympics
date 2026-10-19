@@ -140,6 +140,22 @@ account_scope = "seat"
 route = "chatgpt"
 config_version = "3"
 
+# luna56-sub: GPT-5.6 Luna on the same ChatGPT subscription, configured as luna-sub (pilot model trials 10-19,
+# coordinator brief: "Luna = gpt-5.6-luna"; Codex 0.158.0 lists gpt-5.6-luna in its models cache).
+[[player]]
+id = "luna56-sub"
+model = "openai/gpt-5.6-luna"
+harness = "codex"
+harness_version = "0.158.0"
+agent_import_path = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink"
+play = ["program"]
+agent_kwargs = { version = "0.158.0", reasoning_effort = "medium", web_search = "disabled" }
+disabled_tools = ["web_search"]
+account_env = ["CODEX_ACCESS_TOKEN", "CODEX_ACCOUNT_ID"]
+account_scope = "seat"
+route = "chatgpt"
+config_version = "1"
+
 [[player]]
 id = "luna"
 model = "openrouter/openai/gpt-6-luna"

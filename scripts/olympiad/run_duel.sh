@@ -42,6 +42,7 @@ seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
     astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     astra-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     sol-sub)   echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
+    luna56-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-5.6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     luna-sub)  echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
@@ -75,6 +76,11 @@ job=$tag-${task%%-*}-duel${slowdown:+-x$slowdown}-s$seed_tag-${a}A-${b}B-$(date 
 mkdir -p jobs
 # shellcheck disable=SC2046
 [ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
+if grep -q 'RCB_POOL_CPUS_' "$tdir/environment/docker-compose.yaml" 2>/dev/null; then   # D4 pools (see run_single.sh)
+  eval "$(python3 scripts/pool_alloc.py alloc --trial "$job" --compose "$tdir/environment/docker-compose.yaml")" || { echo "pool_alloc: no room on this host" >&2; exit 3; }
+  trap 'python3 scripts/pool_alloc.py release --trial "$job" >/dev/null 2>&1 || true' EXIT
+  env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$job.pool" || true
+fi
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
 $HARBOR run -p "$tdir" $(seat A $a) $(seat B $b) \
   --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
