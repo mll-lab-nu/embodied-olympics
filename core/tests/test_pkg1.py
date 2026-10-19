@@ -9,7 +9,6 @@ sandbox tests moved to core/tests/test_package.py (fw-v1). Run in the sim image:
 from __future__ import annotations
 
 import json
-import os
 import sys
 import threading
 import time
@@ -21,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import test_core as tc  # noqa: E402
 from test_d2d3 import env, until  # noqa: E402
-from test_evalunit import FIXTURE, resolve_review, worlds_for  # noqa: E402
+from test_evalunit import resolve_review, worlds_for  # noqa: E402
 
 from core import deploys, practice  # noqa: E402
 from core.sport import Refused  # noqa: E402
@@ -180,8 +179,8 @@ def http(method, url, body=None, headers=None):
 def test_realtime_practice_world_pace_and_limits():
     """A realtime practice world through the service's /rt proxy: it waits for start, then advances at the match's
     pace (the same steps per wall second as the official service of the same config, slowdown 1), has the match's
-    HTTP limits (core 0.3.0: derived from its robots and control period, /spec `limits`) and refuses requests over
-    them with 429s like the official core.http server, and reviews are answered for it."""
+    HTTP limits (core 0.3.0: derived from its robots and control period, /spec `limits`; the official core.http server
+    enforces them: test_core, test_fw), and reviews are answered for it."""
     from core.acts import derive_limits
     w = worlds_for("throughout", "")
     srv = practice.make_server(w, practice.help_text({}, w), 0)
@@ -218,20 +217,11 @@ def test_realtime_practice_world_pace_and_limits():
         lim = http("GET", rt + "/spec")[1]["limits"]
         want = derive_limits(0.01, 1.0, {"A": 2})["A"]
         assert (lim["rate_per_s"], lim["open_requests"]) == (want["rate_per_s"], want["open_requests"]), lim
-        # open requests over the limit: waits held at once (each up to the unit end) -> some bare 429s
-        codes = []
-        th = [threading.Thread(target=lambda: codes.append(http("POST", rt + "/wait", {"dt": 1})[0]))
-              for _ in range(lim["open_requests"] + 7)]
-        for x in th:
-            x.start()
-        for x in th:
-            x.join()
-        assert 429 in codes and 200 in codes, codes
         assert w.list()["calls"].get("rt_status", 0) >= 2
         # /set and /truth on a realtime world; /step is refused
         assert http("POST", base + "/step", {"id": new["id"], "acts": [], "n": 1})[0] == 409
-        print(f"     realtime practice {rate_rt:.1f} steps/s, match {rate_match:.1f} steps/s; burst codes "
-              f"{sorted(set(codes))}", flush=True)
+        print(f"     realtime practice {rate_rt:.1f} steps/s, match {rate_match:.1f} steps/s; limits "
+              f"{lim['rate_per_s']}/s, {lim['open_requests']} open", flush=True)
     finally:
         http("POST", base + "/close", {"id": new["id"]})
         srv.shutdown()
