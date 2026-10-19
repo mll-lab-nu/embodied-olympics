@@ -22,6 +22,9 @@ python3 "$root/ci_checks/check-skilleval.py" || rc=1               # two modes: 
 for c in check-core-purity check-sport-isolation check-pr-scope check-no-host-paths check-v02-shared check-hidden-seeds; do
   bash "$root/ci_checks/$c.sh" || rc=1
 done
+# fw-v1: the legacy framework (skill containers, on-board controllers) only in tasks marked legacy = true or listed in
+# tasks/STALE (tools/legacy/; tools/generate.py check reports the stale ones)
+bash "$root/ci_checks/check-legacy-isolation.sh" || rc=1
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as scripts/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
 if [ $# -eq 0 ]; then python3 "$root/scripts/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/scripts/task_conventions.py" --check "$@" || rc=1; fi
