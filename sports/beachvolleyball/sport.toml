@@ -326,6 +326,25 @@ formats = ["single", "duel"]
 levels = ["low"]
 note = "a practice world is the single format at your task's level (a duel seat practises as side A): seed S runs world seed 1 000 000 + S; scene {robots: {E: [x, y, yaw]}} places your robots on your half before play; without an opponent there is no service clock, no set end and no side switch: serve yourself, or launch balls"
 
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { serve = { depth = [1.5, 2.8], apex = [4.0, 4.6], seed = 3 } } },
+         { op = "step", body = { n = 50 }, repeat = 12 }]   # a launched service and 600 control steps
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py); a task entry's options = {...} and generate.py --variant override them; the keys not named here follow the global defaults (devworld_access = throughout, review_source = shell, final_program = optional)
+practice_package = "open"             # package 1, the fully open practice (the coordinator's decision of 2026-10-19: the import boundary holds)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "aero.py", "court.py", "impact.py", "navigate.py", "plan.py",
+                  "referee.py", "robot.py", "scenery.py", "tactics.py", "waiting.py", "wind.py", "world.py", "scene"]
+public_practice = ["b9.py", "seat", "lowlevel/cases/public.jsonl"]   # b9.py: the public service distribution of the practice launcher (/set serve)
+private_official = ["scripted.py", "levels.py", "baselines.py", "builtin_players.py", "fast.py", "grade.py",
+                    "reference_check.py", "sensitivity.py", "audit.py", "drill.py", "drill_feeds.json",
+                    "lowlevel/evaluator.py", "lowlevel/practice_world.py", "lowlevel/reference", "lowlevel/boundary",
+                    "lowlevel/cases/hidden.jsonl"]   # scripted.py: the official scripted pair; the rest: references, checks, the training ground, the post-match skill test
+lazy_private = ["plugin.py:scripted", "plugin.py:drill", "plugin.py:builtin_players"]   # the scripted pair (built only with an opponent), the training-ground drill (RCB_DRILL), Sport.players()
+transitional_cut = []
+
 [players]
 reference = "reference"
 reference_class = "builtin_players:Reference"

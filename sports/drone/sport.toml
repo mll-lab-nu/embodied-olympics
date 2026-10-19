@@ -189,6 +189,23 @@ max_worlds = 4
 formats = ["racing"]
 note = "Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {\"level\": 1-3} picks the generator's level (default: the task's). A practice world is the match's racing event (3 rounds; each crash or finish starts the next round, then open a new world). It runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act."
 
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { gate = 1, lap = 1, back_m = 4.0 } },
+         { op = "step", body = { n = 50, acts = [{ type = "acro", throttle = 0.45, rates = [0.0, 0.2, 0.0], duration = 0.5 }] }, repeat = 12 }]   # 600 control steps of acro commands
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py); a task entry's options = {...} and generate.py --variant override them; the keys not named here follow the global defaults (devworld_access = throughout, review_source = shell, final_program = optional)
+practice_package = "open"             # package 1, the fully open practice (the coordinator's decision of 2026-10-19: the import boundary holds)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "race.py", "flyskill.py", "looks.py"]
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]
+private_official = ["builtin_players.py", "npc.py", "grade.py", "drill.py", "drill_trial.json", "lowlevel/evaluator.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
+                    "lowlevel/cases/hidden.jsonl.gz"]   # npc.py: the scripted pilot of format match (it imports builtin_players)
+lazy_private = ["plugin.py:npc", "plugin.py:drill", "plugin.py:builtin_players"]   # the scripted pilot (format match only), the training-ground drill (RCB_DRILL), Sport.players()
+transitional_cut = []
+
 [spec]                                # the rules (also /spec); the geometry, vehicle and limits come from race.py (/spec)
 real_time = "this sport is real time (where the generic text above says otherwise, this line holds): `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets the world run DT game seconds; `game ready \"WHY\" \"PLAN\"` is due only after each round or heat, not after each action; acts are never out of turn, one in flight at a time; in the duel, the race and the match all drones fly the same world at the same time; there is no release point and no execution scatter"
 course = "a closed circuit of numbered orange square gates (opening 1.5 m x 1.5 m, on grey stands) round the hall's centre (20, 0), counter-clockwise seen from above, gates at least 7 m apart, one lap at least 84 m; level 1: 6 gates, no wind, two slow moving magenta shutters (gates 2 and 5); level 2: 8 gates with more height and angle changes, wind and gusts, two faster shutters (gates 3 and 6); level 3: 10 gates, stronger wind and gusts, four faster shutters (gates 2, 4, 7, 9) and two blue floor-to-ceiling panels across the course to fly round (between gates 3-4 and 7-8); the circuit is fixed by the seed, the wind, the gusts and the shutter phases change every round"
