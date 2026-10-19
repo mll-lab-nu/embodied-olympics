@@ -271,7 +271,8 @@ def cmd_session(timeout):
         last = (code, out)
         if code == 200 and out.get("t0") is not None:
             print(json.dumps({"seat": SEAT, "http": code, "t_first": t, "t_reply": t1, "t0": out.get("t0"),
-                              "source": out.get("source"), "phase": out.get("phase"), "calls": calls}))
+                              "source": out.get("source"), "phase": out.get("phase"), "calls": calls,
+                              "deadlines": out.get("deadlines")}))
             return
         if code != 200:
             time.sleep(1)
@@ -342,7 +343,7 @@ def cmd_rate(conf):
     c, o, _, _ = call(SIM + "/start", {})
     run.count(c)
     wait_running(run)
-    out = {"limits": spec.get("limits"), "period_s": period, "D": D, "entities": ents, "start_http": c, "modes": {}}
+    out = {"limits": spec.get("request_limits"), "period_s": period, "D": D, "entities": ents, "start_http": c, "modes": {}}
     for mode in conf.get("modes") or ["separate"]:
         rows, lock = [], threading.Lock()
         end = time.time() + float(conf.get("seconds", 60))
@@ -946,13 +947,16 @@ class Run:
         if self.stack.exec(svc, "test -d /opt/practice", timeout=30).returncode != 0:
             return None
         cid = self.stack.cid(svc)
-        r = sh([sys.executable, str(REPO / "tools" / "pkg1_leakcheck.py"), cid], timeout=300)
+        r = sh([sys.executable, str(REPO / "tools" / "pkg1_leakcheck.py"), cid, "--task", str(self.task.path)],
+               timeout=300)
         try:
-            out = json.loads(r.stdout.strip().splitlines()[-1])
-        except (ValueError, IndexError):
+            out = json.loads(r.stdout[r.stdout.index("{"):])          # one JSON object (possibly indented)
+        except ValueError:
             return {"pass": False, "problems": [f"no JSON from pkg1_leakcheck: {(r.stderr or r.stdout)[-300:]}"]}
-        if "pass" in out:
-            return {"pass": bool(out["pass"]), "problems": list(out.get("problems") or []), "result": out}
+        if "ok" in out or "pass" in out:                              # its own verdict (R2: "ok", exit 0 = no leak)
+            ok = bool(out.get("ok", out.get("pass"))) and r.returncode == 0
+            return {"pass": ok, "problems": list(out.get("problems") or ([out["error"]] if out.get("error") else [])),
+                    "result": {k: v for k, v in out.items() if k != "problems"}}
         bad = []
         bad += [f"seed / salt in the environment: {out['env_seed_names']}"] if out.get("env_seed_names") else []
         bad += [f"visible: {p}" for p, v in (out.get("mounts_visible") or {}).items() if v]
@@ -1471,11 +1475,11 @@ class Run:
         n["released_after_t0_s"] = released
         arr = ft0.get("arrivals") or {}
         n["arrival_vs_session_s"] = {s: round(arr[s] - b["t_session"][s], 3) for s in arr if s in b["t_session"]}
-        left = {}
-        for s, v in (b.get("status") or {}).items():
+        left = {}                                      # the session reply's deadlines (from t0 on)
+        for s, v in ses.items():
             dl = (v or {}).get("deadlines") or {}
-            if prep is not None and t0 is not None and dl.get("prepare_left_s") is not None:
-                left[s] = round(dl["prepare_left_s"] - (prep - (v["t"] - t0)), 2)
+            if prep is not None and t0 is not None and dl.get("prepare_left_s") is not None and v.get("t_reply"):
+                left[s] = round(dl["prepare_left_s"] - (prep - (v["t_reply"] - t0)), 2)
         n["prepare_left_error_s"] = left
         ep = jsonl(self.out / "data" / "episode.jsonl")
         n["t0_rows"] = [{k: r.get(k) for k in ("epoch", "source", "arrivals")} for r in ep if r.get("ev") == "t0"]

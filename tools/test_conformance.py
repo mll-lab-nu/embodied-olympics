@@ -63,7 +63,8 @@ class Verdicts(unittest.TestCase):
         run = fake_run(self.root)
         t0 = 1000.0
         run.barrier_data = {"t_session": {"A": 980.0, "B": 999.8}, "early_start": {"http": 409},
-                            "sessions": {"A": {"t0": t0, "t_reply": 1000.3}, "B": {"t0": t0, "t_reply": 1000.2}},
+                            "sessions": {"A": {"t0": t0, "t_reply": 1000.3, "deadlines": {"prepare_left_s": 1799.7}},
+                                         "B": {"t0": t0, "t_reply": 1000.2, "deadlines": {"prepare_left_s": 1799.8}}},
                             "status": {"A": {"t": 1010.0, "deadlines": {"prepare_left_s": 1790.2}},
                                        "B": {"t": 1011.0, "deadlines": {"prepare_left_s": 1789.0}}}}
         run.final = {"t0": {"epoch": t0, "source": "barrier", "arrivals": {"A": 980.1, "B": 999.9}}}
