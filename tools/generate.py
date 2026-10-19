@@ -940,6 +940,8 @@ def devworld(d, t) -> dict | None:
 # arm of an A/B experiment as a variant of a task, without a new task entry.
 DEVWORLD_ACCESS = ("throughout", "preparation", "preparation_review")
 DEVWORLD_GATE = "/devgate/state.json"
+GATE_VOLUME = "devworld_gate_trusted"     # the sim writes it, the practice services read it, no seat mounts it: a
+                                          # *_trusted volume (ci_checks/check-verifier-isolation.sh)
 
 
 def access_line(d, t) -> str:
@@ -1037,7 +1039,7 @@ def practice_services(d, t, seats, single) -> list[str]:
     for s in seats:
         name, net = ("practice", "play") if single else (f"practice_{s.lower()}", f"net_{s.lower()}")
         lines += [f"  {name}:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
-                  *([f"      - devworld_gate:{DEVWORLD_GATE.rsplit('/', 1)[0]}:ro"] if devworld_gated(d, t)
+                  *([f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}:ro"] if devworld_gated(d, t)
                     else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 256"]),
@@ -1277,7 +1279,7 @@ def compose(d, t) -> str:
     lines += ["    volumes:", "      - ./sim:/srv:ro"]
     gated = devworld_gated(d, t)
     if gated:                                       # devworld_access = preparation: the gate (core/practice.py)
-        lines.append(f"      - devworld_gate:{DEVWORLD_GATE.rsplit('/', 1)[0]}")
+        lines.append(f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}")
         env["RO_DEVWORLD_GATE"] = json.dumps(DEVWORLD_GATE)
     if il is not None:
         lines += [f"      - skillipc_{s.lower()}_trusted:/skillipc/{s}" for s in seats]
@@ -1307,7 +1309,7 @@ def compose(d, t) -> str:
     lines.append("networks:")
     isolated = ["    driver_opts:", "      com.docker.network.bridge.gateway_mode_ipv4: isolated"]
     ipc = [f"  skillipc_{s.lower()}_trusted: {{}}" for s in seats] if il is not None else []
-    ipc += ["  devworld_gate: {}"] if gated else []
+    ipc += [f"  {GATE_VOLUME}: {{}}"] if gated else []
     if single:
         lines += ["  play:", "    internal: true", *isolated, "  egress: {}", "volumes:", "  agent_output: {}", *ipc]
     else:
