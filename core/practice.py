@@ -1130,6 +1130,80 @@ def check(opponent="none", seed=0, query=None) -> dict:
     return out
 
 
+# ---------------------------------------------------------------------------------------------- numeric consistency
+# framework_arch_zh.md "练习环境" (fw-v1): (a) the same practice world in the seat's image (its practice sandbox) and in
+# the official world's image differs only in the floating-point tail (max |difference| <= NUMERIC_TOL of the ball's and
+# the joints' state); (b) the same practice world on the public-only sandbox tree and on the full code has the same
+# state hash. tools/practice_check.py --numeric runs both on a generated open task.
+NUMERIC_TOL = 1e-9
+
+
+def numbers_of(x, out=None) -> list:
+    """Every number of a JSON-like value as floats, in a fixed order (dict keys sorted); strings and None skipped."""
+    out = [] if out is None else out
+    if isinstance(x, dict):
+        for k in sorted(x, key=str):
+            numbers_of(x[k], out)
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            numbers_of(v, out)
+    elif isinstance(x, (bool, int, float)):
+        out.append(float(x))
+    elif hasattr(x, "tolist"):                   # numpy arrays and scalars
+        numbers_of(x.tolist(), out)
+    return out
+
+
+def numeric_run(plugin, cfg, seat, probe: dict) -> dict:
+    """One practice world driven by `probe` in this process: {"seed" (default 0), "opponent" (default "none"),
+    "scene"?, "first"?, "calls": [{"op": "set" | "step", "body": {...}, "repeat"?: n}]} (sport.toml [devworld.numeric]).
+    After every call: the world's state digest (Match.state_digest, the golden replays' hash) and its numbers (the
+    practice world's ground truth: the sport's practice_truth, else its render state; k and the scores).
+    -> {"digests", "numbers", "k", "calls", "wall_s", "versions"}."""
+    t0 = time.monotonic()
+    w = PracticeWorld(plugin, cfg, seat, probe.get("opponent", "none"), int(probe.get("seed", 0)), probe.get("scene"),
+                      probe.get("first"))
+    digests, nums, ops = [], [], []
+    calls = [c for c in probe.get("calls") or [] for _ in range(int(c.get("repeat", 1)))]
+    try:
+        for c in calls:
+            if c.get("op") not in ("set", "step"):
+                raise ValueError(f"numeric probe: op must be set or step, not {c.get('op')!r}")
+            if w.phase == "over":                # the world ended (e.g. a game decided): the rest of the probe is moot
+                break
+            getattr(w, c["op"])(json.loads(json.dumps(c.get("body") or {})))
+            digests.append(str(w.m.state_digest()))
+            nums.append(numbers_of(w.truth_of()))
+            ops.append(c["op"])
+    finally:
+        w.close()
+    vers = {"python": sys.version.split()[0]}
+    for mod in ("numpy", "mujoco", "scipy"):
+        m = sys.modules.get(mod)
+        if m is not None:
+            vers[mod] = getattr(m, "__version__", "?")
+    return {"digests": digests, "numbers": nums, "k": int(w.m.k), "calls": ops,
+            "wall_s": round(time.monotonic() - t0, 2), "versions": vers}
+
+
+def numeric_compare(a: dict, b: dict, tol: float = NUMERIC_TOL) -> dict:
+    """Two numeric_run results of the same probe: {"same_shape", "max_abs_diff", "first_call_over_tol",
+    "digests_equal", "first_digest_diff", "within_tol"}."""
+    na, nb = a.get("numbers") or [], b.get("numbers") or []
+    shape = len(na) == len(nb) and all(len(x) == len(y) for x, y in zip(na, nb))
+    worst, first = 0.0, None
+    for i, (x, y) in enumerate(zip(na, nb)):
+        d = max((abs(p - q) for p, q in zip(x, y)), default=0.0)
+        worst = max(worst, d)
+        if d > tol and first is None:
+            first = i
+    da, db = a.get("digests") or [], b.get("digests") or []
+    dd = next((i for i, (x, y) in enumerate(zip(da, db)) if x != y), None if len(da) == len(db) else min(len(da),
+                                                                                                         len(db)))
+    return {"same_shape": shape, "max_abs_diff": worst, "first_call_over_tol": first, "digests_equal": dd is None,
+            "first_digest_diff": dd, "within_tol": shape and worst <= tol}
+
+
 def main():
     from .serve import config_from_env
     for k in HIDDEN_ENV:                     # never read: dropped before any world starts
@@ -1139,6 +1213,21 @@ def main():
         res = check(a[0] if a else "none", int(a[1]) if len(a) > 1 else 0, json.loads(a[2]) if len(a) > 2 else None)
         print(json.dumps(res, indent=1), flush=True)
         return 0 if res.get("ok") else 1
+    if sys.argv[1:2] == ["--compare"]:      # --compare RUN_A.json RUN_B.json: numeric_compare of two runs
+        with open(sys.argv[2]) as fa, open(sys.argv[3]) as fb:
+            print(json.dumps(numeric_compare(json.load(fa), json.load(fb))), flush=True)
+        return 0
+    if sys.argv[1:2] == ["--numeric"]:      # --numeric PROBE_JSON [--against RUN.json] (tools/practice_check.py)
+        a = sys.argv[2:]
+        cfg = config_from_env()
+        seat = os.environ.get("PRACTICE_SEAT") or os.environ.get("SEAT") or cfg.seats[0]
+        res = numeric_run(os.path.abspath(os.environ["RO_PLUGIN"]), cfg, seat if seat in cfg.seats else cfg.seats[0],
+                          json.loads(a[0]))
+        if "--against" in a:
+            with open(a[a.index("--against") + 1]) as f:
+                res["against"] = numeric_compare(json.load(f), res)
+        print(json.dumps(res), flush=True)
+        return 0
     plugin = os.path.abspath(os.environ["RO_PLUGIN"])
     cfg = config_from_env()
     decl = spec_mod.load(plugin)

@@ -687,6 +687,22 @@ class DroneSport:
         place(world, craft, pos, yaw, vel, passed, battery == "full")
         return {"ok": True}
 
+    def practice_truth(self, match, seat):
+        """Package 1 (fully open practice; core/practice.py truth_of): a practice world's ground truth, never served in
+        a match: the drone's rigid body (MuJoCo qpos: position, attitude quaternion w x y z; qvel: velocity, body
+        rates), its rotors (omega rad/s, ESC duty), the battery (state of charge, terminal voltage, current, used mAh),
+        the rate loop's integrator, the gust, the round and the gate crossings passed."""
+        heat = match.ev.heat
+        world = heat.world or heat.races.get("A") or next(iter(heat.races.values()))
+        craft = world.crafts[seat if world.shared and seat in world.crafts else world.seats[0]]
+        d, f = world.data, (lambda a: [float(x) for x in a])
+        return {"drone": {"qpos": f(d.qpos[craft.qa:craft.qa + 7]), "qvel": f(d.qvel[craft.va:craft.va + 6]),
+                          "omega": f(craft.omega), "duty": f(craft.duty), "rate_i": f(craft.rate_i),
+                          "battery": {"soc": float(craft.soc), "v": float(craft.v_term), "current_a": float(craft.current),
+                                      "used_mah": float(craft.used_mah)},
+                          "passed": int(craft.passed), "done": bool(craft.done)},
+                "gust": f(world.gust), "round": int(world.round_no), "t_sim": float(d.time)}
+
 
 PRACTICE_SEED0 = 1_000_000        # the practice world's seed = PRACTICE_SEED0 + S (D1 spec §0.2)
 PRACTICE_SEEDS = 1_000_000
