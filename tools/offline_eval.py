@@ -242,7 +242,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
     players = {}
     try:
         sh(["docker", "network", "create", "--internal", net], check=True)
-        cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6",
+        cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6", *(["--cpuset-cpus", os.environ["RO_OFFLINE_SIM_CPUS"]] if os.environ.get("RO_OFFLINE_SIM_CPUS") else []),
                "--memory", "8g", "--pids-limit", "256", "--cap-drop", "NET_RAW", "--user", uid,
                "-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/data", "-w", "/srv"]
         for k, v in env.items():
@@ -268,6 +268,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
                 vols += ["-v", f"{root / 'app'}:/app", "-v", f"{root / 'tmp'}:/tmp"]
             sh(["docker", "run", "-d", "--name", name, "--hostname", hosts.get(s, "player"), "--network", net,
                 "--network-alias", hosts.get(s, "player"), "--cpus", "2", "--memory", "4g", "--pids-limit", "128",
+                *(["--cpuset-cpus", os.environ["RO_OFFLINE_PLAYER_CPUS"]] if os.environ.get("RO_OFFLINE_PLAYER_CPUS") else []),
                 "--cap-drop", "NET_RAW", "--user", uid, "-e", f"SEAT={s}", "-e", "HOME=/tmp",
                 "-e", "SIM_URL=http://sim:8000", "-e", f"DRIVER_LOG=/offline/out/driver_{s}.jsonl", *vols,
                 "-w", "/app", image, "python3", "/offline/driver.py", p["cmd"], p["cwd"], a.relaunch,
