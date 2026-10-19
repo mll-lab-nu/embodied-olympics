@@ -266,8 +266,12 @@ seeds = [1, 2, 3, 202, 212, 222, 303, 313, 323]   # duel/team: 1-3 (both first o
 levels = [2, 3]
 first_any = true
 
-# [official.hidden_seeds]: not registered yet (the owner registers the set at the freeze; cells planned: duel, match/L2,
-# match/L3, 20 each, as sports/soccer without its overhead cells; team and team_match are previews without hidden seeds)
+# hidden seeds registered at the freeze (2026-10-19): duel, match/L2, match/L3, 20 each (sports/soccer's cells without its
+# overhead cells); team and team_match are previews without hidden seeds
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "68928c5bca869359ed3d45ca813b8b4235ef3b8d344a838f5d3185e56876f609"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20 }
 
 [check]                               # tools/check limits: an in-process soccer match takes 8-25 CPU minutes
 stage_timeout_s = 129600              # stage 2 (~22 matches) and stage 4 (N = 80 matches) run serially for hours
