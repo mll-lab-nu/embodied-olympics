@@ -33,6 +33,7 @@ import os
 import time
 
 SESSION_WAIT_S = 30.0            # POST /session blocks at most this long per call
+FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show")
 T0_SOURCES = ("barrier", "barrier_timeout", "service_start")
 SEAT_STATES = ("playing", "finished", "timed_out", "session_ended", "retired", "infra_failure")
 SIDE_RESULTS = ("won", "lost", "ranked", "forfeit", "dnf", "void", "solo")
@@ -43,8 +44,9 @@ BEFORE_T0 = "the match opens when every seat's session has started"
 class PhaseRules:
     """Mixin of Service. Needs self.cfg, self.seats, self.cond, self.ep, self.ts (core/taskspec.py), self.phase,
     self.reason, self.forfeiting, self.retired, self.t0 (monotonic service start). The preparation window, the
-    deadlines, no-show, abandonment and the match cap (Service.start_window ... abandon_single before core 0.3.0) move
-    here unchanged in a commit of their own."""
+    deadlines, no-show, abandonment and the match cap (Service.start_window ... abandon_single before core 0.3.0) moved
+    here unchanged in a commit of their own; the preparation then counts from t0. A protocol sets its preparation
+    deadline in on_t0()."""
 
     # ------------------------------------------------------------------ moved from core/service.py (core 0.3.0)
     def start_window(self) -> float:
@@ -80,8 +82,8 @@ class PhaseRules:
         """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
         now = time.monotonic()
         p, m = self.prep_window(), self.match_window()
-        prep = (max(0.0, round(self.t0 + p - now, 1)) if self.match_t0 is None and self.phase == "prepare"
-                else None)
+        prep = (max(0.0, round(self.t0_mono + p - now, 1)) if self.t0_mono is not None and self.match_t0 is None
+                and self.phase == "prepare" else None)
         match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
                  and self.phase != "over" else None)
         return {"prepare_left_s": prep, "match_left_s": match}
@@ -102,7 +104,7 @@ class PhaseRules:
     def phase_rules(self) -> dict:
         """/spec `phases` (D2): the two phases and how play resumes after ready."""
         p, m = self.prep_window(), self.match_window()
-        out = {"prepare": {"timeout_s": p, "from": "service_start", "rule": self.start_rule()["rule"]},
+        out = {"prepare": {"timeout_s": p, "from": self.start_rule()["opens"], "rule": self.start_rule()["rule"]},
                "match": {"timeout_s": m, "from": "match_start",
                          "rule": ("no limit of its own: the match ends by the rules or when your session ends"
                                   if m is None else
@@ -154,14 +156,19 @@ class PhaseRules:
 
     def start_rule(self) -> dict:
         """The start window as /spec states it (both protocols). Core 0.2.38: it always opens at the service start
-        (the common moment), whether PREPARE_TIMEOUT_S or only START_TIMEOUT_S is set."""
+        (the common moment), whether PREPARE_TIMEOUT_S or only START_TIMEOUT_S is set; core 0.3.0: at the start
+        barrier t0 when the task has one (TaskSpec timing.t0 = barrier)."""
+        barrier = self.t0_mode == "barrier"
+        opens = "t0" if barrier else "service_start"
+        when = ("at the start barrier t0 (when every seat's session has started: POST /<seat>/session)" if barrier
+                else "when the match service starts")
         if len(self.cfg.side_list()) == 1:
-            return {"window_s": self.prep_window(), "opens": "service_start",
-                    "rule": "the window opens when the match service starts; send start (you are ready) before it "
+            return {"window_s": self.prep_window(), "opens": opens,
+                    "rule": f"the window opens {when}; send start (you are ready) before it "
                             "closes, else, or if your session ends before you start, you lose the match (no_show); "
                             "start returns at once and the match begins right after it"}
-        return {"window_s": self.prep_window(), "opens": "service_start",
-                "rule": "preparation: the window opens when the match service starts, the same moment for every "
+        return {"window_s": self.prep_window(), "opens": opens,
+                "rule": f"preparation: the window opens {when}, the same moment for every "
                         "seat, and no seat's start moves it; send start (you are ready) before it closes; the match "
                         "begins as soon as every seat has started (start returns at once: learn when play begins "
                         "from status or wait; you may go on developing meanwhile); a side with a seat that has not "
@@ -240,44 +247,191 @@ class PhaseRules:
 
     # ------------------------------------------------------------------ the start barrier
     def init_phases(self):
-        """At the service start: the barrier state (t0 now when timing.t0 = service_start)."""
-        raise NotImplementedError
-
-    def arrive(self, seat: str) -> None:
-        """Any request of `seat` (the HTTP layer calls it before the endpoint): the seat's first arrival is recorded
-        (a `session` row) and t0 opens when every seat has arrived."""
-        raise NotImplementedError
-
-    def open_session(self, seat: str, body: dict | None = None) -> tuple[int, dict]:
-        """POST /<seat>/session: blocks until t0 (at most SESSION_WAIT_S); see the module text."""
-        raise NotImplementedError
+        """At the service start (Service.__init__, after the header row): the barrier state (t0 now when timing.t0 =
+        service_start) and every seat "playing"."""
+        self.t0_mode = self.ts.options.get("timing.t0", "service_start")
+        self.t0_wait_s = float(self.ts.timing.get("t0_wait_s") or 600.0)
+        self.t0_arrivals: dict = {}              # seat -> epoch of its first request
+        self.t0_first = None                     # monotonic time of the first arrival
+        self.t0_epoch = self.t0_mono = self.t0_source = None
+        self.seat_states = {s: {"state": "playing", "why": None, "k": 0} for s in self.cfg.seats}
+        self.retire_why: dict = {}               # side -> why it retired
+        self.final_facts: dict = {}              # write_final's validity facts (failure_hint, side_outcome)
+        if self.t0_mode != "barrier":
+            self.t0_mono = self.t0
+            self.t0_epoch = round(time.time() - (time.monotonic() - self.t0), 3)
+            self.t0_source = "service_start"
+            self.ep.write("t0", epoch=self.t0_epoch, source="service_start", arrivals={})
 
     def t0_open(self) -> bool:
-        """With the lock held: has the match opened (t0 set)?"""
-        raise NotImplementedError
+        """Has the match opened (t0 set)?"""
+        return self.t0_mono is not None
 
-    def t0_info(self) -> dict:
-        """final.json `t0`: {"epoch", "source", "arrivals": {seat: epoch}} (epoch None before t0)."""
-        raise NotImplementedError
+    def arrive(self, seat: str) -> None:
+        """Any request of `seat` (the HTTP layer calls it before the endpoint; open_session too): the seat's first
+        arrival is recorded (a `session` row) and t0 opens when every seat has arrived."""
+        if seat in self.t0_arrivals or seat not in self.seats:
+            return
+        with self.cond:
+            if seat in self.t0_arrivals:
+                return
+            now = round(time.time(), 3)
+            self.t0_arrivals[seat] = now
+            if self.t0_first is None:
+                self.t0_first = time.monotonic()
+            self.ep.write("session", seat=seat, epoch=now, k=self.m.k)
+            if not self.t0_open() and self.phase != "over" and all(s in self.t0_arrivals for s in self.cfg.seats):
+                self.open_t0("barrier", now)         # t0 = the last arrival
+            self.cond.notify_all()
 
     def check_t0_wait(self) -> None:
         """With the lock held, from the service's loop: open t0 with source barrier_timeout once T0_WAIT_S has
         passed since the first arrival."""
-        raise NotImplementedError
+        if (not self.t0_open() and self.t0_first is not None and self.phase != "over"
+                and time.monotonic() - self.t0_first >= self.t0_wait_s):
+            self.open_t0("barrier_timeout")
+
+    def open_t0(self, source: str, epoch: float | None = None):
+        """With the lock held: the match opens (t0): a `t0` row, the protocol's preparation deadline (on_t0)."""
+        self.t0_mono, self.t0_source = time.monotonic(), source
+        self.t0_epoch = epoch if epoch is not None else round(time.time(), 3)
+        self.ep.write("t0", epoch=self.t0_epoch, source=source, arrivals=dict(self.t0_arrivals), k=self.m.k)
+        self.on_t0()
+        self.cond.notify_all()
+
+    def on_t0(self):
+        """With the lock held, when the barrier opens: the protocol's preparation deadline (realtime, turn)."""
+
+    def t0_info(self) -> dict:
+        """final.json `t0`: {"epoch", "source", "arrivals": {seat: epoch}} (epoch and source None before t0)."""
+        return {"epoch": self.t0_epoch, "source": self.t0_source, "arrivals": dict(self.t0_arrivals)}
+
+    def before_t0(self, seat) -> tuple[int, dict] | None:
+        """With the lock held: the 409 of start / act / ready before t0, else None."""
+        if self.t0_open():
+            return None
+        return 409, {"error": BEFORE_T0, "phase": "init",
+                     "waiting_for": [s for s in self.cfg.seats if s not in self.t0_arrivals]}
+
+    def open_session(self, seat: str, body: dict | None = None) -> tuple[int, dict]:
+        """POST /<seat>/session: blocks until t0 (at most SESSION_WAIT_S); see the module text."""
+        self.arrive(seat)
+        end = time.monotonic() + SESSION_WAIT_S
+        with self.cond:
+            while not self.t0_open() and self.phase != "over" and time.monotonic() < end:
+                self.check_t0_wait()
+                self.cond.wait(min(0.5, max(0.01, end - time.monotonic())))
+            if not self.t0_open():
+                if self.phase == "over":
+                    return 409, {"error": "the match is over", "phase": "over", "reason": self.reason, "t0": None}
+                return 200, {"phase": "init", "waiting_for": [s for s in self.cfg.seats if s not in self.t0_arrivals],
+                             "t0": None, "barrier_wait_s": self.t0_wait_s}
+            return 200, {"t0": self.t0_epoch, "source": self.t0_source, "phase": self.phase,
+                         "deadlines": self.deadlines_now()}
+
+    def session_rule(self) -> dict:
+        """/spec `session` (core 0.3.0)."""
+        return {"endpoint": "POST /<seat>/session {}", "t0": self.t0_mode,
+                "rule": ("the match opens (t0) when every seat's session has started (your first request of any kind "
+                         f"counts), or {self.t0_wait_s:g} s after the first seat's: before t0 start, act and ready "
+                         "answer 409; session blocks at most 30 s and answers {phase: init, waiting_for} until t0, "
+                         "then {t0, source, phase, deadlines}; the preparation deadline counts from t0"
+                         if self.t0_mode == "barrier" else
+                         "t0 is the match service start (no start barrier); session answers {t0, source, phase, "
+                         "deadlines} at once")}
 
     # ------------------------------------------------------------------ what final.json says
+    def set_seat_state(self, seat, state, why=None):
+        """With the lock held: a seat's status changed (a `seat_status` row)."""
+        cur = self.seat_states.get(seat) or {}
+        if cur.get("state") == state and cur.get("why") == why:
+            return
+        self.seat_states[seat] = {"state": state, "why": why, "k": int(self.m.k)}
+        self.diag("seat_status", seat=seat, **self.seat_states[seat])
+
+    def retire_seats(self, side, why):
+        """With the lock held: `side` retired (more than two sides)."""
+        self.retire_why[side] = why
+        for s in self.cfg.seats_of(side):
+            self.set_seat_state(s, "retired", why)
+
+    def settle_seats(self, reason, forfeiting=None):
+        """With the lock held, at the end of the match (reason set): the final state of every seat still playing."""
+        for s in self.cfg.seats:
+            if self.seat_states[s]["state"] != "playing":
+                continue
+            joined = self.seats[s].joined
+            if reason == "technical_error":
+                self.set_seat_state(s, "infra_failure", reason)
+            elif reason in ("collected", "incomplete") and s not in self.t0_arrivals and self.match_t0 is None:
+                self.set_seat_state(s, "infra_failure", "no_session")
+            elif reason in ("collected", "incomplete", "no_show") and not joined:
+                self.set_seat_state(s, "timed_out", "no_show")
+            elif reason in ("ready_timeout", "clock") and s == forfeiting:
+                self.set_seat_state(s, "timed_out", reason)
+            elif reason in ("abandoned", "collected"):
+                self.set_seat_state(s, "session_ended", reason)
+            else:
+                self.set_seat_state(s, "finished", reason)
+
     def seat_status(self) -> dict:
         """final.json seat_status (see the module text)."""
-        raise NotImplementedError
+        return {s: dict(v) for s, v in self.seat_states.items()}
 
-    def side_outcome(self) -> dict:
-        """final.json side_outcome ({} before the match is over)."""
-        raise NotImplementedError
+    def side_outcome(self, valid: bool | None = None) -> dict:
+        """final.json side_outcome ({} before the match is over); `valid`: the trial's validity (write_final's)."""
+        if self.phase != "over":
+            return {}
+        if valid is None:
+            valid = bool(self.final_facts.get("valid"))
+        sides = self.cfg.side_list()
+        if not valid:
+            return {d: {"result": "void", "place": None, "why": self.reason} for d in sides}
+        o = self.outcome()
+        lost = (self.cfg.side_of(self.forfeiting) if self.forfeiting is not None and self.reason in FORFEIT_REASONS
+                else None)
+        if o.solo:
+            return {d: {"result": "solo", "place": None, "why": o.decided_by} for d in sides}
+        out, ranking = {}, list(o.ranking or [])
+        for d in sides:
+            place = ranking.index(d) + 1 if d in ranking else None
+            if d in self.retired:
+                res, why = "dnf", self.retire_why.get(d)
+            elif d == lost:
+                res, why = "forfeit", self.reason
+            elif len(sides) <= 2:
+                res, why = ("won" if o.winner == d else "lost"), o.decided_by
+            else:
+                res, why = "ranked", o.decided_by
+            out[d] = {"result": res, "place": place if len(sides) > 1 else None, "why": why}
+        return out
 
-    def failure_hint(self) -> dict:
-        """final.json failure_hint: {"class", "reason"}."""
-        raise NotImplementedError
+    def failure_hint(self, facts: dict | None = None) -> dict | None:
+        """final.json failure_hint: the core's own reading {"class", "reason"} (the verifier decides; None while the
+        match runs). `facts`: write_final's {"valid", "replay_ok", "meter_error", "proxy_error"}."""
+        if self.phase != "over":
+            return None
+        f = self.final_facts if facts is None else facts
+        if self.errors:
+            return {"class": "infrastructure", "reason": str(self.errors[0].get("where") or "error")}
+        if f.get("proxy_error"):
+            return {"class": "external_provider", "reason": "proxy_error"}
+        if f.get("meter_error"):
+            return {"class": "infrastructure", "reason": "metering"}
+        if self.finalized and not f.get("replay_ok"):
+            return {"class": "infrastructure", "reason": "replay"}
+        if self.reason in FORFEIT_REASONS:
+            return {"class": "agent", "reason": self.reason}
+        if self.reason in ("collected", "incomplete") and self.match_t0 is None:
+            if any(s not in self.t0_arrivals for s in self.cfg.seats):
+                return {"class": "infrastructure", "reason": "no_session"}
+            return {"class": "agent", "reason": "nobody_started"}
+        if self.reason == "collected":
+            return {"class": "none", "reason": "unfinished"}
+        if self.reason == "technical_error":
+            return {"class": "infrastructure", "reason": "technical_error"}
+        return {"class": "none", "reason": None}
 
 
 __all__ = ["PhaseRules", "SESSION_WAIT_S", "T0_SOURCES", "SEAT_STATES", "SIDE_RESULTS", "FAILURE_CLASSES",
-           "BEFORE_T0"]
+           "BEFORE_T0", "FORFEIT_REASONS"]

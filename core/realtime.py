@@ -94,9 +94,9 @@ class RealtimeService(Service):
             raise ValueError("invalid slowdown")
         self.period = self.m.dt * self.slowdown
         self.ready_deadline = self.resume_at = self.anchor = self.segment_start = None
-        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the service start (the common
-        # moment); no seat's start moves it (it used to open with the first start without PREPARE_TIMEOUT_S)
-        self.ready_deadline = self.t0 + self.prep_window()
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the common moment (core 0.3.0:
+        # t0, the start barrier, or the service start); no seat's start moves it. Before t0: none (on_t0 sets it)
+        self.ready_deadline = self.t0_mono + self.prep_window() if self.t0_open() else None
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
         self.react = spec_mod.reaction_delay(self.decl)        # declared reaction delay D (core 0.2.18), 0 = none
@@ -115,7 +115,7 @@ class RealtimeService(Service):
     def routes(self, post):
         if post:
             return {"start": self.ready, "ready": self.ready, "act": self.pipeline.handle, "wait": self.wait,
-                    "observe": self.observe, "say": self.say, "team": self.team}
+                    "observe": self.observe, "say": self.say, "team": self.team, "session": self.open_session}
         return {"spec": self.spec, "status": self.status, "observe": self.observe, "team": self.team}
 
     def spec_core(self):
@@ -168,6 +168,9 @@ class RealtimeService(Service):
         st = self.seats[seat]
         st.meter.settle()                                   # never under the world lock (may wait for a stream)
         with self.cond:
+            early = self.before_t0(seat)                    # core 0.3.0: the start barrier
+            if early:
+                return early
             if self.phase not in ("prepare", "review"):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
@@ -221,6 +224,8 @@ class RealtimeService(Service):
         boundary (acts.Scheduler) and wait for its effect -> (code, reply, admitted)."""
         st = self.seats[seat]
         many = batch_of(body)
+        if many is not None and not all(isinstance(b.get("entity"), str) and b["entity"] for b in many):
+            raise Refused("every act of a batch names its entity (one act per entity)")
         cmds = []
         for b in (many if many is not None else [body]):
             try:
@@ -258,6 +263,9 @@ class RealtimeService(Service):
         with self.cond:
             st.count("attempts", n)
             first = st.stats["attempts"] - n
+            early = self.before_t0(seat)                    # core 0.3.0: the start barrier
+            if early:
+                return (*early, False)
             if self.phase != "running":
                 return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
                              "now": self.state(seat)}, False
@@ -437,9 +445,14 @@ class RealtimeService(Service):
         return out
 
     def owes_ready(self, seat) -> bool:
-        """With the lock held: the world waits for this seat (prepare: its start; review: its ready)."""
+        """With the lock held: the world waits for this seat (prepare: its start, from t0 on; review: its ready)."""
         st = self.seats[seat]
-        return not st.retired and not st.ready and seat in self.due()
+        return self.t0_open() and not st.retired and not st.ready and seat in self.due()
+
+    def on_t0(self):
+        """The start barrier opened (core/phases.py): the preparation deadline counts from t0."""
+        if self.phase == "prepare":
+            self.ready_deadline = self.t0_mono + self.prep_window()
 
     # ------------------------------------------------------------------ the world loop
     def on_end(self):
@@ -487,6 +500,8 @@ class RealtimeService(Service):
                         self.time_up()                              # D2: MATCH_TIMEOUT_S ran out
                         continue
                     if self.phase in ("prepare", "review"):
+                        if self.phase == "prepare" and not self.t0_open():
+                            self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
                         if self.resume_at is not None and now >= self.resume_at:
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)

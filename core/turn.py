@@ -59,9 +59,10 @@ class TurnService(Service):
         self.clock_s = float(c) if c is not None else 3600.0
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
-        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the service start (the common
-        # moment); no seat's start moves it (it used to open with the first start without PREPARE_TIMEOUT_S)
-        self.start_deadline = time.time() - (time.monotonic() - self.t0) + self.prep_window()
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the common moment (core 0.3.0:
+        # t0, the start barrier, or the service start); no seat's start moves it. Before t0: none (on_t0 sets it)
+        self.start_deadline = (time.time() - (time.monotonic() - self.t0_mono) + self.prep_window()
+                               if self.t0_open() else None)
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start (begin)
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
@@ -77,6 +78,7 @@ class TurnService(Service):
         if post:
             out["act"] = self.pipeline.handle     # request ids (core/acts.py), then the guarded act (act_step)
             out["say"] = self.say
+            out["session"] = self.open_session    # core 0.3.0: the start barrier (never charged to a clock)
         out["team"] = self.team                    # read-only, never consumes (core 0.2.20)
         return out
 
@@ -185,6 +187,11 @@ class TurnService(Service):
     def gate_extra(self) -> dict:
         return {"on_turn": self.on_turn}
 
+    def on_t0(self):
+        """The start barrier opened (core/phases.py): the preparation deadline counts from t0."""
+        if self.phase == "prepare":
+            self.start_deadline = self.t0_epoch + self.prep_window()
+
     def busy(self, seat, t):
         st = self.seats[seat]
         if self.on_turn == seat and st.turn_t0 is not None:
@@ -235,12 +242,18 @@ class TurnService(Service):
     def gate(self, seat):
         if self.phase == "over":                   # core 0.2.26: 409 and the final state, nothing drawn
             return 409, {"error": "the match is over", "state": self.state(seat)}
+        early = self.before_t0(seat)               # core 0.3.0: the start barrier
+        if early:
+            return early
         if self.phase == "prepare":
             return 409, {"error": "the match has not started (both players must send start)", "state": self.state(seat)}
         return None
 
     def start(self, seat, body):
         st = self.seats[seat]
+        early = self.before_t0(seat)               # core 0.3.0: the start barrier
+        if early:
+            return early
         if self.phase != "prepare" or st.joined:
             return 409, {"error": "already started", "state": self.state(seat)}
         st.meter.check_ready()
@@ -388,6 +401,8 @@ class TurnService(Service):
                     if self.phase == "play":
                         self.time_up()                  # D2: MATCH_TIMEOUT_S ran out
                     continue
+                if self.phase == "prepare" and not self.t0_open():
+                    self.check_t0_wait()                # core 0.3.0: the start barrier's own deadline
                 if self.phase == "prepare" and self.start_deadline and time.time() > self.start_deadline:
                     self.start_deadline = None
                     if self.close_start_window():

@@ -23,7 +23,7 @@ from .diaglog import Acts, safe
 from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
-from .phases import PhaseRules
+from .phases import FORFEIT_REASONS, PhaseRules
 from .sport import Refused
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
@@ -31,7 +31,7 @@ from .sport import MatchBase
 from .workers import ProcessWorker
 
 ROOT = Path(__file__).resolve().parent
-FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show")
+FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -202,7 +202,8 @@ class Service(Views, PhaseRules):
                       source_sha=self.source_sha, versions=self.versions,
                       player_modes={s: st.mode for s, st in self.seats.items()},
                       **({"seed_hidden": {"commitment": self.hidden["commitment"]}} if self.hidden else {}),
-                      **self.header_extra())
+                      taskspec={"id": self.ts.id, "sha256": self.ts.sha256}, **self.header_extra())
+        self.init_phases()                       # core 0.3.0: the start barrier t0, seat states (core/phases.py)
         self.init_views(cfg.seats)
         self.video_info: dict = {}
         self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
@@ -320,6 +321,7 @@ class Service(Views, PhaseRules):
             for s in self.cfg.seats_of(side):
                 self.seats[s].retired = True
             self.ep.write("retire", k=self.m.k, seat=seat, side=side, why=why)
+            self.retire_seats(side, why)         # core 0.3.0: seat status
             self.cond.notify_all()
             return True
         self.end(why, seat)
@@ -344,6 +346,7 @@ class Service(Views, PhaseRules):
             self.on_end()
             self.phase, self.reason, self.finalizing = "over", reason, True
             self.ep.write("end", k=self.m.k, reason=reason)
+            self.settle_seats(reason, forfeiting)    # core 0.3.0: every seat's final status
             self.devgate("over")
             self.bc.frame(force=True)
             self.bc.event("end", reason=reason)
@@ -426,11 +429,14 @@ class Service(Views, PhaseRules):
                          and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
             cont = self.continuous()
             valid = valid and not self.errors
+            self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
+                                "proxy_error": any(v["proxy_error"].values())}
             sport = self.m.final_fields()
             seats = {s: dict(st.stats) for s, st in self.seats.items()}
             for s, extra in (sport.pop("seats", None) or {}).items():
                 seats.setdefault(s, {}).update(extra)
-            final = {"sport": self.sport.name, "protocol": self.protocol, "revision": self.sport.revision,
+            final = {"schema": FINAL_SCHEMA, "sport": self.sport.name, "protocol": self.protocol,
+                     "revision": self.sport.revision,
                      "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg_json(),
                      "seed": self.cfg_json()["seed"], "first": self.cfg.first, "action_level": self.cfg.action_level,
                      "play": self.cfg.play, "format": self.cfg.format,
@@ -448,6 +454,11 @@ class Service(Views, PhaseRules):
                      "continuous": cont, "seed_proof": self.seed_proof(),
                      "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
                      **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
+                     # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
+                     # status, every side's result and the core's reading of a failure (core/phases.py)
+                     "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
+                     "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
+                     "failure_hint": self.failure_hint(self.final_facts),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
             if "score" not in final and "score" not in compat:
@@ -490,6 +501,8 @@ class Service(Views, PhaseRules):
                              "rule": "per seat: at most rate_per_s requests per second (every endpoint) and "
                                      "open_requests open requests; one act in flight per robot (entity); a request "
                                      "over a limit gets a bare 429 (retry it: game and ro_client do)"}
+        out["taskspec"] = {"id": self.ts.id, "options": dict(self.ts.options)}      # core 0.3.0
+        out["session"] = self.session_rule()
         if self.channel.enabled:
             out["team_channel"] = {"say": "POST /<seat>/say {'text': ...}", "max_bytes": self.channel.max_bytes,
                                    "min_interval_s": self.channel.min_interval_s,
