@@ -248,6 +248,8 @@ class RealtimeService(Service):
             if not lock.acquire(False):
                 for x in locks:
                     x.release()
+                with self.cond:
+                    st.count("act_busy")            # FWTEST 10-19: an act refused while one is in flight, counted
                 return 429, {"error": "one act request per seat" + (" and entity" if entity else "") +
                              " may be in flight" + (f" (entity {entity}: the whole batch is refused)"
                                                     if many is not None else "")}, False
@@ -390,6 +392,8 @@ class RealtimeService(Service):
         query = query_of(body)
         since = self.team_since(body)
         if not st.view_lock.acquire(False):
+            with self.cond:
+                st.count("observe_busy")            # FWTEST 10-19: counted
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:

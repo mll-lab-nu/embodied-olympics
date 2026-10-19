@@ -547,6 +547,52 @@ def test_sending_at_the_derived_rate_meets_no_429():
         tc.finish(svc)
 
 
+def test_refusals_are_counted_in_the_seat_stats():
+    """FWTEST 10-19: every 429 is counted in the seat's stats (final.json seats.<seat>): the HTTP budget's rate refusals
+    (http_429_rate), an act sent while one is in flight for the entity (act_busy), an observation while one is in
+    flight (observe_busy). Before, none of them left a record."""
+    svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
+    srv, base = http_server(svc, ["A", "B"])
+    stop = threading.Event()
+    try:
+        for s in "AB":
+            post["start"](s, {})
+        until(lambda: svc.phase == "running", 5)
+        threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
+        rate = svc.limits["A"]["rate_per_s"]
+        codes = [call(base, "/A/status")[0] for _ in range(rate + 15)]     # a burst over the rate, within 1 s
+        n429 = codes.count(429)
+        assert n429 > 0, codes
+        assert svc.seats["A"].stats.get("http_429_rate", 0) + svc.seats["A"].stats.get("http_429_open", 0) == n429, \
+            (svc.seats["A"].stats, n429)
+        assert not any(k.startswith("http_429") for k in svc.seats["B"].stats), svc.seats["B"].stats
+        time.sleep(1.1)
+        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
+        hold.start()                                           # e1 in flight for up to a control step (0.4 s)
+        until(lambda: not svc.seats["A"].act_lock("e1").acquire(False) or svc.seats["A"].act_lock("e1").release(), 2)
+        code, _ = post["act"]("A", {"type": "move", "v": 0.5, "entity": "e1"})
+        assert code == 429 and svc.seats["A"].stats.get("act_busy") == 1, (code, svc.seats["A"].stats)
+        hold.join(5)
+        svc.seats["A"].view_lock.acquire()
+        try:
+            assert post["observe"]("A", {})[0] == 429
+        finally:
+            svc.seats["A"].view_lock.release()
+        assert svc.seats["A"].stats.get("observe_busy") == 1, svc.seats["A"].stats
+        svc.end("collected")
+        tc.finish(svc)
+        final = json.loads((svc.data / "final.json").read_text())
+        assert final["seats"]["A"]["act_busy"] == 1 and final["seats"]["A"]["observe_busy"] == 1, final["seats"]["A"]
+        assert final["seats"]["A"].get("http_429_rate", 0) + final["seats"]["A"].get("http_429_open", 0) == n429
+    finally:
+        stop.set()
+        srv.shutdown()
+        srv.server_close()
+        if svc.phase != "over":
+            svc.end("collected")
+            tc.finish(svc)
+
+
 # ---------------------------------------------------------------------------------------------- sources
 def test_review_policy_shell_seat_and_unidentified():
     with env(RO_READY_FROM_SHELL="1"):

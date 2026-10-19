@@ -14,7 +14,8 @@ anything, so a seat never spends another seat's budget. Before a request is read
 every seat it may be (4 open connections and 20 per second per such seat); an address that may be no seat is refused.
 Cores <= 0.2.15 charged a connection to the first seat its address may be: without SEAT_HOSTS every local seat shared
 the first seat's budget (a team format's local seats got 429s). Every refusal for the budget is a bare 429 (no body),
-which never reached the match: core/client.py retries it."""
+which never reached the match: core/client.py retries it. Every such refusal is counted in the seat's stats
+(final.json seats.<seat>: http_429_rate, http_429_open, http_429_conn; FWTEST 10-19)."""
 from __future__ import annotations
 
 import json
@@ -86,7 +87,9 @@ def make_server(service, seats, hosts, port=8000):
                     arrive(seat)
                 except Exception:  # noqa: BLE001     (a record: never refuse a request for it)
                     traceback.print_exc()
-            if not self.server.admit(seat):     # the authenticated seat's own budget, never another seat's
+            why = self.server.admit(seat)       # the authenticated seat's own budget, never another seat's
+            if why:
+                self.server.note(seat, "http_429_" + why)   # FWTEST 10-19: every budget refusal is counted
                 return self.too_many()
             try:
                 self.handle_seat(seat, ep, post)
@@ -165,14 +168,26 @@ def make_server(service, seats, hosts, port=8000):
             self.recent = {}                    # address -> connection times in the last second
 
         def admit(self, seat):
-            """A request of the authenticated seat: its own open requests and rate (in a handler thread)."""
+            """A request of the authenticated seat: its own open requests and rate (in a handler thread). None when
+            admitted, else why not: "rate" (rate_per_s) or "open" (open_requests)."""
             with self.lock:
                 now = time.monotonic()
                 self.arrivals[seat] = [t for t in self.arrivals[seat] if now - t < 1]
-                if len(self.arrivals[seat]) >= limits[seat][1] or not self.slots[seat].acquire(False):
-                    return False
+                if len(self.arrivals[seat]) >= limits[seat][1]:
+                    return "rate"
+                if not self.slots[seat].acquire(False):
+                    return "open"
                 self.arrivals[seat].append(now)
-                return True
+                return None
+
+        def note(self, seat, key):
+            """Count a refusal in the seat's stats (final.json seats.<seat>; FWTEST 10-19: before, a 429 of the HTTP
+            budget left no record anywhere). Never fails a request."""
+            st = (getattr(service, "seats", None) or {}).get(seat)
+            if st is None or not hasattr(st, "count"):
+                return
+            with self.lock:
+                st.count(key)
 
         def release(self, seat):
             self.slots[seat].release()
@@ -193,6 +208,8 @@ def make_server(service, seats, hosts, port=8000):
                 else:
                     self.recent.pop(addr[0], None)
             if not ok:
+                if len(mine) == 1:                 # FWTEST 10-19: the address's connection budget, counted per seat
+                    self.note(mine[0], "http_429_conn")
                 try:
                     request.settimeout(.1)
                     request.sendall(b"HTTP/1.1 429 Too Many Requests\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
