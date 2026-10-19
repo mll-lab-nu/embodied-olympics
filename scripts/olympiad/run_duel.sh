@@ -42,7 +42,6 @@ seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
     astra)  echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     astra-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-astra --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     sol-sub)   echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
-    luna56-sub) echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-5.6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     luna-sub)  echo "--seat $1=players.harnesses.codex_chatgpt_think:CodexChatGPTThink@openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     sol)    echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
     luna)   echo "--seat $1=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-luna --seat-kwarg $1:version=0.158.0 --seat-kwarg $1:reasoning_effort=medium --seat-kwarg $1:web_search=disabled";;
@@ -50,8 +49,13 @@ seat() {   # seat <A|B> <agent>: the harbor --seat/--seat-kwarg arguments
     *) echo "agent must be opus, fable, astra, astra-sub, sol, sol-sub, luna, luna-sub or oracle" >&2; exit 2;;
   esac
 }
-route() { case $1 in astra) echo azure;; sol) echo azure_sol;; *-sub) echo chatgpt;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls (*-sub: the ChatGPT backend only; its proxy refuses every other call)
+route() { case $1 in astra) echo azure;; luna) echo ${LUNA_ROUTE:-openrouter};; sol) echo azure_sol;; *-sub) echo chatgpt;; *) echo openrouter;; esac; }   # each seat's route for OpenAI-style (Codex) calls (*-sub: the ChatGPT backend only; its proxy refuses every other call)
 export THINK_OPENAI_ROUTE_A=$(route $a) THINK_OPENAI_ROUTE_B=$(route $b)
+if [ "${LUNA_ROUTE:-}" = azure ]; then   # GPT-6 Luna on Azure (.env AZURE_AI_*): its seat's failover pool
+  ld=${LUNA_DEPLOYMENTS:-gpt-6-luna,gpt-6-luna-2,gpt-6-luna-3}
+  [ "$a" != luna ] || export AZURE_DEPLOYMENTS_A=$ld; [ "$b" != luna ] || export AZURE_DEPLOYMENTS_B=$ld
+  case " $a $b " in *" astra "*) ;; *) export AZURE_DEPLOYMENTS=$ld;; esac
+fi
 seat_model A $a; seat_model B $b     # each seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
 # sol: the second Azure resource's credentials go to its seat only (AZURE_SOL_<VAR>_<seat>; never exported unsuffixed)
 sol_seat() {

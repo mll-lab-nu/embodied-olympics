@@ -96,9 +96,11 @@ case $agent in
   astra-sub) codex_sub openai/gpt-6-astra ;;
   sol-sub)   codex_sub openai/gpt-6-sol ;;      # pinned to gpt-6.1-sol by the seat's proxy
   luna-sub)  codex_sub openai/gpt-6-luna ;;
-  luna56-sub) codex_sub openai/gpt-5.6-luna ;;
   sol)   codex azure_sol openrouter/openai/gpt-6-sol ;;
-  luna)  codex openrouter openrouter/openai/gpt-6-luna ;;
+  luna)  if [ "${LUNA_ROUTE:-openrouter}" = azure ]; then   # GPT-6 Luna on the Azure deployments of .env (AZURE_AI_*), failover pool
+           export AZURE_DEPLOYMENTS=${LUNA_DEPLOYMENTS:-gpt-6-luna,gpt-6-luna-2,gpt-6-luna-3} THINK_OPENAI_ROUTE_A=azure
+           export AZURE_DEPLOYMENTS_A=$AZURE_DEPLOYMENTS; codex azure openrouter/openai/gpt-6-luna
+         else codex openrouter openrouter/openai/gpt-6-luna; fi ;;
   oracle|nop)
     RCB_PLAYER_MODE=oracle RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-0} $HARBOR run -p $task --seat A=$agent \
       -k 1 -n 1 -r 0 -o jobs --job-name $job ;;
