@@ -67,6 +67,7 @@ import live  # noqa: E402
 import seeds as seedtool  # noqa: E402  (tools/seeds.py: hidden official seeds; puts the repository on sys.path)
 import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
+from legacy import stage6_skill  # noqa: E402  (the skill evaluation of stage 6: tools/legacy/stage6_skill.py)
 from core import score as score_mod  # noqa: E402  (core/score.py: standard library only)
 
 sys.path.insert(0, str(sportlib.REPO / "skilleval"))
@@ -664,43 +665,16 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False, jobs=1):
 
 def stage_modes(sport, R: Report):
     """Stage 6: the post-match evaluator on our implementation, the reference skill, the boundary baseline and the
-    isolation probe, each in its own isolated container (tools/skill_eval.py)."""
+    isolation probe, each in its own isolated container (tools/skill_eval.py; tools/legacy/stage6_skill.py)."""
     S = "6 modes"
     lo = (sportlib.decl(sport).get("modes") or {}).get("low")
     if not isinstance(lo, dict):
         return R.add(S, "no [modes.low]: no skill to evaluate", True)
-    th = lo.get("thresholds") or {}
-    rmin, bmax = th.get("reference_min", 1.0), th.get("boundary_max", 0.0)
     diag = lo.get("official", "skill") == "open"        # open control: the contract's rates are a diagnostic only
     if diag:
         R.add(S, "open robot control ([modes.low] official = \"open\"): the skill contract is an optional diagnostic "
               "(its success-rate thresholds are reported, not gated)", True)
-
-    def gate(name, ok, detail):
-        R.add(S, ("diagnostic (reported): " if diag else "") + name, True if diag else ok,
-              (("met; " if ok else "NOT met; ") if diag else "") + str(detail))
-    b9 = (sportlib.decl(sport).get("modes") or {}).get("b9_test")
-    r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
-    R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
-          (r.rows[0]["detail"] if r.rows else (r.stderr or r.stdout)[-600:]))
-    t = sportlib.stage_timeout(sport)                   # each evaluation container, like every in-image stage
-    pr = skill_eval.run(sport, "probe", timeout=t)
-    R.add(S, "isolation probe: the skill reads no simulator file or hidden request, writes nothing, has no network",
-          bool(pr.get("valid")), skill_eval.summary(pr))
-    for who in ("platform", "reference", "boundary"):
-        r = skill_eval.run(sport, who, checks=who == "platform", timeout=t)
-        rate = (r.get("api_test") or {}).get("success_rate", 0.0)
-        R.add(S, f"{who}: the evaluator ran (API test + competition test)", bool(r.get("valid")), skill_eval.summary(r))
-        if who == "platform":
-            gate(f"platform: every hidden request feasible (API test >= reference_min {rmin})", rate >= rmin, rate)
-            for c in r.get("checks", []):
-                R.add(S, f"platform: {c['name']}", c["ok"], "" if c["ok"] else c["detail"])
-        elif who == "reference":
-            gate(f"reference skill (toolkit only): API test >= {rmin} (rule 4)", rate >= rmin, rate)
-            R.add(S, "reference skill: deterministic (rule 10)",
-                  (r.get("determinism") or {}).get("deterministic") is True, r.get("determinism"))
-        else:
-            gate(f"boundary baseline: API test <= {bmax} (core-skill boundary, rule 5)", rate <= bmax, rate)
+    stage6_skill.run(sport, R, lo, in_image, skill_eval, sportlib, diag=diag)
 
 
 def main(argv):
