@@ -174,13 +174,16 @@ class Backend(abc.ABC):
             row(f"launch.{seat}", ev.entry_id, "yes" if why is None else why, why is None)
         reservation = None
         ok_so_far = all(r["ok"] or r.get("waived") for r in rows)
-        need_cores = request["per_seat"]["cpus"] * request["seats"] + request["world"]["cpus"]
+        unit = getattr(task, "cpu_unit", "thread") if task is not None else "thread"
+        seat_cpus = alloc.logical(request["per_seat"]["cpus"], unit)    # logical CPUs per seat for the allocator
+        tpc = alloc.threads_per_core()
+        need_cores = request["seats"] * -(-seat_cpus // tpc) + -(-int(request["world"]["cpus"]) // tpc)  # physical
         if os.environ.get("EO_POOL") == "off":          # tests and dry runs only: no reservation, compose defaults
             row("whole_cores", need_cores, "not reserved (EO_POOL=off)", True)
         elif ok_so_far and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
-                env = alloc.reserve(ids.slug(run_id), {s: request["per_seat"]["cpus"] for s in entries},
+                env = alloc.reserve(ids.slug(run_id), {s: seat_cpus for s in entries},
                                     request["world"]["cpus"], gpu_seats)
                 cpusets = {"world": env.get("RCB_SIM_CPUS")}
                 cpusets.update({s: env.get(f"RCB_POOL_CPUS_{s}") for s in entries})

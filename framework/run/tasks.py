@@ -130,6 +130,8 @@ class TaskView:
     continuity: tuple = ("fresh", "persistent")
     verified: dict | None = None     # the Task package's check at the start (framework.task.verify report)
     snapshot_quota: int = 20 << 30   # bytes: the persistent snapshot cap, the same for every entrant (decision 9)
+    cpu_unit: str = "thread"         # per_seat cpus counts logical CPUs (gen-1 compose) or whole physical cores
+    #                                  (eo-taskspec seat_resources.cpus: "整核（物理核）数，座位独占")
 
     @property
     def side_ids(self) -> list:
@@ -344,6 +346,7 @@ def _from_eo_spec(d: Path, key: str, spec: dict, services: dict) -> TaskView:
                     hidden_cells=[seeds["cell"]] if seeds.get("cell") else [],
                     services=services or {s: f"seat_{s.lower()}" for s in seats}, per_seat=per, world=world,
                     pool=pool, gpu_seats=gpu_seats, wall_cap_s=float(timing.get("wall_cap_s") or 7200),
+                    cpu_unit=os.environ.get("EO_CPU_UNIT") or "core",
                     grace_s=float(timing.get("grace_s") if timing.get("grace_s") is not None else 120),
                     prepare_s=timing.get("prepare_s"), slowdown=timing.get("slowdown"),
                     images={"official_runtime": image, "seat_runtime": "environment/seat"},

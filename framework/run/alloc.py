@@ -49,6 +49,16 @@ def whole_cores(cpuset: str) -> int:
     return n
 
 
+def threads_per_core() -> int:
+    """Hardware threads per physical core on this host (2 with SMT on the 4090 machines)."""
+    return max((len(c["threads"]) for c in PA.topology()), default=1) or 1
+
+
+def logical(n: int, unit: str) -> int:
+    """A CPU count in the allocator's unit (logical CPUs): `n` whole cores are n x threads per core."""
+    return int(n) * (threads_per_core() if unit == "core" else 1)
+
+
 def seat_sizes(task, seats=None) -> dict:
     """{seat: logical CPUs} of a TaskView's seats (the pool size the task declares)."""
     n = int(float(task.per_seat.get("cpus") or 1))

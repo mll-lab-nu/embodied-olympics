@@ -40,6 +40,15 @@ class Names(unittest.TestCase):
                          "tabletennis-duel-wallclock-progr__tp99qku__env")
 
 
+class CpuUnits(unittest.TestCase):
+    def test_whole_cores_are_reserved_as_both_threads(self):
+        from framework.run import alloc  # noqa: PLC0415
+        tpc = alloc.threads_per_core()
+        self.assertGreaterEqual(tpc, 1)
+        self.assertEqual(alloc.logical(3, "core"), 3 * tpc)     # eo-taskspec seat_resources.cpus: physical cores
+        self.assertEqual(alloc.logical(3, "thread"), 3)         # gen-1 compose cpus: logical CPUs
+
+
 class NetworkPool(unittest.TestCase):
     def test_pool_size_from_the_daemon_config(self):
         import json  # noqa: PLC0415
