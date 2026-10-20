@@ -17,7 +17,8 @@ jobs/<job>/matchrun.json when Harbor made no trial).
      {"kind": "plain", "value", "cell"}, "level", "host", "pool": {seat | "sim": {"cpus", "gpu"}},
      "harbor": {"job", "trial", "pin"}, "t0": final.json t0 | null, "rerun_of", "rerun_reason",
      "result": {"status", "reason", "winner", "valid_trial"}, "failure": {"class", "reason", "evidence"},
-     "seats": {seat: {"side", "status": final.json seat_status, "harbor_exception"}}, "side_outcome": {side: ...}
+     "seats": {seat: {"side", "status": final.json seat_status, "harbor_exception",
+                      "session_ended_before_match_end_s"}}, "side_outcome": {side: ...}
      (final.json side_outcome; every side void when the match is void),
      "files": {"final", "episode", "reward", "verdict", "snapshots", "audit"}}
 
@@ -52,6 +53,36 @@ INFRA_EXCEPTIONS = ("EnvironmentStartTimeoutError", "AgentSetupTimeoutError", "V
 AGENT_EXCEPTIONS = ("AgentTimeoutError",)            # the agent's own session budget: the match decides, not a failure
 FILES = {"final": "verifier/final.json", "episode": "verifier/episode.jsonl", "reward": "verifier/reward.json",
          "verdict": "verifier/verdict.json", "snapshots": "snapshots/", "audit": "audit/"}
+
+
+EARLY_S = 60.0          # a seat's session that ended this long before the match: recorded in seats.<seat>
+
+
+def parse_ts(v) -> float | None:
+    """Harbor's ISO time (2026-10-20T06:52:04.397974Z) as epoch seconds, or None."""
+    if not v:
+        return None
+    from datetime import datetime, timezone  # noqa: PLC0415
+    try:
+        return datetime.strptime(str(v).rstrip("Z")[:26], "%Y-%m-%dT%H:%M:%S.%f").replace(tzinfo=timezone.utc).timestamp()
+    except ValueError:
+        try:
+            return datetime.strptime(str(v).rstrip("Z")[:19], "%Y-%m-%dT%H:%M:%S").replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            return None
+
+
+def match_end_ts(trial: Path) -> float | None:
+    """The epoch of the episode's `end` row (the match ended), or None."""
+    p = trial / FILES["episode"]
+    try:
+        with p.open() as f:
+            for line in f:
+                if '"ev": "end"' in line:
+                    return float(json.loads(line).get("ts"))
+    except (OSError, ValueError, TypeError):
+        return None
+    return None
 
 
 def load_json(p: Path):
@@ -214,6 +245,13 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
     seats_rec = {s: {"side": sides.get(s, s), "status": (seat_status or {}).get(s),
                      "harbor_exception": (((harbor_seats.get(s) or {}).get("exception_info") or {})
                                           .get("exception_type"))} for s in seats}
+    # FWTEAM 10-20: a seat whose session ended (Harbor: its agent execution finished) while the match still ran, by
+    # more than EARLY_S: evidence only (the result stands); the world sees it only at the seat's next review
+    end_ts = match_end_ts(trial) if trial else None
+    for s, rec in seats_rec.items():
+        fin_at = parse_ts(((harbor_seats.get(s) or {}).get("agent_execution") or {}).get("finished_at"))
+        rec["session_ended_before_match_end_s"] = (round(end_ts - fin_at, 1) if end_ts and fin_at
+                                                   and end_ts - fin_at > EARLY_S else None)
     side_outcome = (final or {}).get("side_outcome") or None
     if status == "void" and side_outcome:
         side_outcome = {d: {"result": "void", "place": None, "why": failure.get("reason")} for d in side_outcome}

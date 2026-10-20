@@ -93,7 +93,8 @@ class MatchRun(unittest.TestCase):
         self.assertEqual(len(mr["agents"]["A"]["entry_sha256"]), 64)
         self.assertEqual(mr["t0"]["source"], "barrier")
         self.assertEqual(mr["harbor"]["trial"], "x-duel__abc")
-        self.assertEqual(mr["seats"]["A"], {"side": "A", "status": None, "harbor_exception": None})
+        self.assertEqual(mr["seats"]["A"], {"side": "A", "status": None, "harbor_exception": None,
+                                            "session_ended_before_match_end_s": None})
         again, = run(self.job, self.task, "--seed-tag", "5")
         self.assertEqual(again["id"], mr["id"])               # the same match, the same id
 
@@ -112,10 +113,30 @@ class MatchRun(unittest.TestCase):
                   "B": {"exception_info": {"exception_type": "NonZeroAgentExitCodeError"},
                         "agent_setup": {"finished_at": "t"}}}})
         mr, = run(self.job, self.task)
-        self.assertEqual(mr["seats"]["B"], {"side": "B", "status": ss["B"], "harbor_exception": "NonZeroAgentExitCodeError"})
+        self.assertEqual(mr["seats"]["B"], {"side": "B", "status": ss["B"], "harbor_exception": "NonZeroAgentExitCodeError",
+                                            "session_ended_before_match_end_s": None})
         self.assertEqual({v["result"] for v in mr["side_outcome"].values()}, {"void"})
         self.assertIsNone(mr["result"]["winner"])
         self.assertEqual(mr["failure"]["class"], "infrastructure")
+
+    def test_session_ended_early_is_recorded(self):
+        """FWTEAM 10-20: a seat whose Harbor execution ended 840 s before the episode's end row (a seat container
+        stopped in play) is recorded; one that ended with the match is not; the result stands."""
+        tr = trial(self.job, final={"reason": "match_over", "winner": "B", "seed": 5},
+                   reward={"valid_trial": 1}, verdict={"status": "decided", "valid_trial": True,
+                                                       "failure": {"class": "none", "reason": None, "evidence": []}},
+                   result={"exception_info": None, "seats": {
+                       "A": {"exception_info": None, "agent_setup": {"finished_at": "t"},
+                             "agent_execution": {"finished_at": "2026-10-20T06:52:04.397974Z"}},
+                       "B": {"exception_info": None, "agent_setup": {"finished_at": "t"},
+                             "agent_execution": {"finished_at": "2026-10-20T07:06:01Z"}}}})
+        from datetime import datetime, timezone
+        end = datetime(2026, 10, 20, 7, 6, 4, 397974, tzinfo=timezone.utc).timestamp()
+        (tr / "verifier" / "episode.jsonl").write_text(json.dumps({"ev": "end", "ts": end, "reason": "match_over"}) + "\n")
+        mr, = run(self.job, self.task)
+        self.assertEqual(mr["seats"]["A"]["session_ended_before_match_end_s"], 840.0)
+        self.assertIsNone(mr["seats"]["B"]["session_ended_before_match_end_s"])
+        self.assertEqual(mr["result"]["status"], "decided")
 
     def test_hidden_seed_never_its_value(self):
         trial(self.job, final={"reason": "match_over", "seed": -1, "seed_proof": {"commitment": "c" * 64, "index": 7}},
