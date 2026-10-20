@@ -424,12 +424,26 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
         F.add("undetermined", "no_end", "R-TERM", evidence=["world_report"],
               note="the world report has no end: the match service stopped before the match ended")
         return "platform_fault" if f.started else "not_started"
-    if wallcap and reason in ("abandoned", "collected"):
+    if reason == "wall_cap" or (wallcap and reason in ("abandoned", "collected")):
         F.add("platform", "wall_cap", "R-WALLCAP", at_step=f.end_step, evidence=["episode#match_timeout"],
               note="the wall-clock cap ran out; the match is void, not settled by the score")
         return "wall_cap"
     if reason == "match_over":
         return "completed"
+    if reason == "resigned":                     # core 0.4.0: a side resigned and the match ended (eo-seat/1 9.7)
+        ex = next((e for e in d.get("exits") or [] if e.get("kind") == "resigned"), {})
+        seat = d.get("forfeiting") or ex.get("seat")
+        side = ex.get("side") or f.side_of.get(seat, seat)
+        F.add("agent", "resigned", "R-RESIGN", scope="side", side=side, seat=seat, at_step=ex.get("step", f.end_step),
+              evidence=["world_report#exits"], note=f"side {side} resigned")
+        if side in f.world_status:
+            f.world_status[side], f.world_exit[side] = "retired", "resigned"
+        return "resigned"
+    if reason == "aborted":                      # core 0.4.0: the platform ended the match (SIGUSR2)
+        if not any(x.get("class") == "platform" for x in d.get("faults") or []):
+            F.add("platform", "aborted", "R-PLATFORM-EVENT", at_step=f.end_step, evidence=["world_report#end"],
+                  note="the platform ended the match (the Host's abort)")
+        return "platform_fault"
     if reason == "clock":
         seat = d.get("forfeiting")
         side = f.side_of.get(seat, seat)
@@ -582,6 +596,10 @@ def retire_faults(ev, f: Facts, F: Faults) -> None:
             F.add("agent", "clock", "R-CLOCK", scope="side", side=side, seat=seat, at_step=r.get("k"),
                   evidence=["episode#retire"], note="the side's clock ran out")
             f.world_status[side] = "dnf"
+        elif why == "resigned":                  # core 0.4.0: a side resigned, the others play on
+            F.add("agent", "resigned", "R-RESIGN", scope="side", side=side, seat=seat, at_step=r.get("k"),
+                  evidence=["episode#retire"], note=f"side {side} resigned; the others played on")
+            f.world_status[side], f.world_exit[side] = "retired", "resigned"
         else:
             f.world_status[side] = "dnf"         # a sport rule took the side out: the world's own decision
 
@@ -597,7 +615,19 @@ def error_faults(ev, f: Facts, F: Faults) -> None:
             cls, rule = LEGACY_ERROR_WHERE.get(where, ("undetermined", "R-WORLD"))
         F.add(cls, f"error_{where}", rule, evidence=["world_report#errors"],
               note=f"{where}: {str(e.get('error'))[:160]}")
-    for r in ev.episode:
+    host = (ev.world or {}).get("faults") if f.legacy else None
+    if isinstance(host, list):                   # core 0.4.0: the faults the Host observed (final.json `faults`)
+        for x in host:
+            cls = x.get("class") if x.get("class") in FAULT_CLASSES else "undetermined"
+            code = str(x.get("code") or x.get("where") or "fault")[:60]
+            rule = "R-WALLCAP" if code == "wall_cap" else {"plugin": "R-PLUGIN", "external": "R-API-OUTAGE",
+                                                          "agent": "R-EXIT"}.get(cls, "R-WORLD")
+            seat = x.get("seat")
+            scope = "seat" if seat and cls != "plugin" else "match"   # the plugin is every seat's
+            F.add(cls, code, rule, scope=scope, side=f.side_of.get(seat) if scope == "seat" else None,
+                  seat=seat, at_step=x.get("at_step"), evidence=["world_report#faults"],
+                  note=(f"{x.get('where')}: " if x.get("where") else "") + str(x.get("note") or "")[:200])
+    for r in ([] if isinstance(host, list) else ev.episode):
         if r.get("ev") == "plugin_fault" or (r.get("ev") == "fault" and r.get("class") == "plugin"):
             F.add("plugin", f"plugin_{r.get('where') or 'fault'}", "R-PLUGIN", at_step=r.get("k"),
                   evidence=["episode#plugin_fault"], note=str(r.get("error") or "")[:160])

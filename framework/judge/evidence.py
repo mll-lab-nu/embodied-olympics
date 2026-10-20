@@ -29,7 +29,7 @@ from . import canon
 EPISODE_KINDS = ("header", "session", "t0", "match_start", "run", "unit_over", "ready", "review", "ready_refused",
                  "forfeit", "retire", "end", "error", "plugin_fault", "fault", "match_timeout", "wall_cap",
                  "start_timeout", "collect_before_start", "seat_status", "cmd", "resign", "exit", "harness_exit",
-                 "turn", "start", "integrity")
+                 "turn", "start", "integrity", "review_missing", "referee_retired")
 _EV = re.compile(rb'"ev":\s*"([A-Za-z0-9_]+)"')
 
 

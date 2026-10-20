@@ -352,6 +352,32 @@ class Ends(unittest.TestCase):
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["harness_exits"]["B"][0]["type"], "NonZeroAgentExitCodeError")
 
+    def test_core_040_ends_and_host_faults(self):
+        """core 0.4.0's final.json (impl/core): the end reasons resigned, wall_cap and aborted, the exits and the
+        faults the Host observed (a plugin exception is the task's, the platform's abort is the platform's)."""
+        rows = fx.duel_rows("resigned")
+        final = fx.duel_final(reason="resigned", forfeiting="B", termination="resigned",
+                              exits=[{"side": "B", "kind": "resigned", "step": 150, "seat": "B"}], faults=[])
+        v = judge_trial(final, rows=rows)
+        self.assertTrue(v["valid"])
+        self.assertEqual((v["termination"], v["winner"], codes(v)), ("resigned", "A", [("agent", "resigned",
+                                                                                         "recorded")]))
+        self.assertEqual((v["sides"]["B"]["status"], v["sides"]["B"]["exit"]), ("retired", "resigned"))
+        rows = fx.duel_rows("wall_cap")
+        rows.insert(-1, {"ev": "match_timeout", "k": 200, "cap": "wall"})
+        v = judge_trial(fx.duel_final(reason="wall_cap", match_winner=None, termination="wall_cap", faults=[]),
+                        rows=rows)
+        self.assertEqual((v["termination"], codes(v)), ("wall_cap", [("platform", "wall_cap", "void_match")]))
+        v = judge_trial(fx.duel_final(reason="aborted", match_winner=None, termination="platform_fault",
+                                      faults=[{"class": "platform", "code": "integrity", "at_step": 120,
+                                               "where": "platform"}]), rows=fx.duel_rows("aborted"))
+        self.assertEqual((v["termination"], codes(v)), ("platform_fault", [("platform", "integrity", "void_match")]))
+        v = judge_trial(fx.duel_final(faults=[{"class": "plugin", "code": "plugin_exception", "at_step": 50,
+                                               "where": "parse_action", "seat": "A", "note": "KeyError: 'x'"}]))
+        self.assertFalse(v["valid"])
+        self.assertEqual(codes(v), [("plugin", "plugin_exception", "void_match")])
+        self.assertEqual(v["diagnostics"]["fault_rules"], ["R-PLUGIN"])
+
     def test_setup_timeout_never_started_is_the_platforms(self):
         t = fx.write_trial(fx.tmpdir(), None, result={"exception_info": {
             "exception_type": "AgentSetupTimeoutError", "exception_message": "Seat A: agent setup timed out"},
@@ -393,6 +419,14 @@ class Scope(unittest.TestCase):
         self.assertEqual(v["sides"]["C"]["status"], "dnf")
         self.assertEqual(v["ranking"], ["A", "B", "D", "C"])
         self.assertEqual(reward(v, final)["C_place"], 4)
+
+    def test_a_resigned_car_retires_and_the_race_stands(self):
+        """core 0.4.0: a side that resigns while the others play on retires (exit resigned), the agent's own."""
+        final, rows = self.race(retire_why="resigned")
+        v = judge_trial(final, rows=rows, calls={})
+        self.assertTrue(v["valid"])
+        self.assertEqual(codes(v), [("agent", "resigned", "recorded")])
+        self.assertEqual((v["sides"]["C"]["status"], v["sides"]["C"]["exit"]), ("retired", "resigned"))
 
     def test_side_unit_needs_the_declaration_and_its_test(self):
         """A side fault voids one side only when the Task declares unit = side, separable results and the test."""
