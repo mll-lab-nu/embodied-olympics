@@ -105,7 +105,8 @@ class Backend(abc.ABC):
 
     # checks a dev-mode run may waive (results then carry the blocker waived_requirements); any other unmet check
     # refuses in both modes (the match could not be held as declared at all)
-    WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory", "networks")
+    WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory", "networks",
+                "release_frozen")
 
     def check(self, run_id: str, request: dict, entries: dict, reserve: bool = True, task=None,
               mode: str = "official", carry_in: dict | None = None) -> dict:
@@ -124,6 +125,10 @@ class Backend(abc.ABC):
             rows.append(r)
         cert = cap["certification"].get("id")
         row("backend_certified", True, bool(cert), bool(cert))
+        if task is not None:                          # official runs take frozen releases only (fw 3.8)
+            row("release_frozen", "frozen", task.status, task.status == "frozen")
+            for name, want, have in lock_images(task):
+                row(f"image.{name}", want, have or "absent on this host", bool(have) and digest_matches(want, have))
         row("seats", request["seats"], c["max_seats"], request["seats"] <= c["max_seats"])
         if request.get("whole_cores"):
             row("whole_cores_capability", True, c["cpu"]["whole_cores"], c["cpu"]["whole_cores"])
@@ -279,6 +284,28 @@ def isolation_probe(exec_in_seat, seat_services: dict, all_services) -> dict:
                    and not any((r.get("resolve_others") or {}).values()))
         out[seat] = r
     return out
+
+
+def lock_images(task) -> list:
+    """[(artifact, locked digest, the local image's identity)] for the images a non-stub lock pins (the official
+    world's image by its compose reference); [] for a stub lock (nothing to check: an unfrozen task)."""
+    if not isinstance(task.lock, dict) or task.lock.get("stub"):
+        return []
+    from . import docker as dk  # noqa: PLC0415
+    out = []
+    art = task.lock.get("artifacts") or {}
+    want = (art.get("official_runtime") or {}).get("digest")
+    ref = (task.images or {}).get("official_runtime")
+    if want and ref:
+        ident = dk.image_identity(ref)
+        out.append(("official_runtime", want, ident.get("id") or (ident.get("repo_digests") or [None])[0]))
+    return out
+
+
+def digest_matches(want: str, have: str) -> bool:
+    """A locked digest against a local image's Id (sha256:...) or RepoDigest (repo@sha256:...)."""
+    h = str(have).split("@", 1)[-1]
+    return bool(want) and (h == want or h.endswith(str(want).split(":", 1)[-1]))
 
 
 def container_streams(cid: str, include: list) -> list:
