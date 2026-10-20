@@ -1,0 +1,1042 @@
+"""curling_g1: one delivery of a stone by the robot library's Unitree G1 in MuJoCo (shared spec:
+progress/reports/14-curling-g1-impl/design.md; feasibility: the step-0 spike, its configuration B).
+
+One delivery, both action levels:
+  1. the slide pose (slide_pose.json): the left (sliding) foot flat on the ice, the right leg trailing on its toe, the
+     left palm pad on the ice (a curler's stabiliser), the right hand on the stone's handle; settled at rest
+     (`python3 delivery.py pose`), then the robot and the stone turned about the hack point (the origin) by the
+     delivery angle, so the stone starts on the ray of that angle (R5(c): right-handed delivery from the left hack,
+     the stone on the centre line), and moved start_x along the hack (|start_x| <= START_X_MAX);
+  2. push-off (a declared deviation: the leg drive out of the hack is not simulated): robot and stone get the same
+     velocity `push_off` along the delivery angle at t = 0, every other velocity is 0;
+  3. the slide: the legs locked at the pose (a PD at body.toml [lowlevel]'s gain caps plus the settle's feed-forward,
+     frozen, through the legs' output stage: the motor curves); the waist and both arms on the library's servo
+     (bodies/servo.py Servo: setpoints at the joints' speed limits, body.toml [controller] gains, gravity and inertia
+     feed-forward, the motor curves) towards the platform's hold (rows=None: the pose, with the standard handle turn
+     for a spin) or the low level's rows; the stone held by a floating grip (model_xml); the ice's Coulomb friction
+     applied by the sport (IceFriction). The standard turn (a quarter turn in the last TURN_S before the release,
+     about TURN_MID) moves the hand sideways too, in proportion to the turn (a side gain per spin and push-off, set
+     by `delivery.py pose`): the turn's reaction yaws the robot, which carries the stone sideways at about 0.02 m/s
+     (a direction offset of 0.4-3 deg, which start_x could not take out for the planners' ideal release point: it
+     needed 0.04-0.33 m); with it the release direction is within 0.007 deg of the delivery angle at every speed,
+     and skill.py corrects the rest;
+  4. the release when the stone's centre reaches Y_RELEASE; the hand then lifts (the right arm is the platform's from
+     the release on, at both levels); AFTER_S more of the robot (falls, touches of the moving stone), then the robot
+     leaves the sheet (not simulated).
+
+Results: the stone's state at the release line (x, y = Y_RELEASE, vx, vy, its yaw rate omega and the spin rule's
+verdict), the release time, a fall (before the release: a delivery fault, the stone is removed from play; after it:
+recorded only), a robot touch of the moving stone after the release (it removes the stone, R9-like), the sensor log
+every 20 ms (joints, joint speeds, pelvis attitude and gyro, fallen). Deterministic: float64, no clock, no random
+numbers; the same input gives the same output bit for bit.
+
+Frame: the curling game's (curling.py): the hack is the origin, +y down the sheet, +x right, the ice at z = 0.
+Delivery angles in degrees from +y, + = towards +x (right), as the game's.
+
+Contact bits of the model:
+  1  the "ice" contacts: the ice plane, the G1's foot spheres (the slider soles), the stone's running band, the left
+     palm pad: frictionless in MuJoCo (condim 1), IceFriction applies the friction (MuJoCo's own friction makes a fast
+     low-friction sliding contact chatter: a stone at 3 m/s on 12 band spheres has a normal force of 196 +- 90 N,
+     contacts appearing and vanishing; spike ice_chatter_test.py)
+  4  the G1's collision meshes (body.toml: contype 4, conaffinity 0); the ice has conaffinity 5, so a knee, shin or
+     hand mesh on the ice is a real contact (friction 1, MuJoCo's default): the fall signal
+  2  the stone's body and handle: conaffinity 0 while held (the hold is a weld, not finger contacts), 5 from the
+     release on (with the stone body's body_conaffinity, which MuJoCo's broad phase filters by: bodies/README.md
+     §4.2), so a robot mesh or foot that hits the moving stone is a contact
+
+    D = Delivery()                                             # built once (about 0.5 s), every run from the settle
+    r = D.run(push_off, angle, spin="ccw")                     # the platform's hold (high level, via skill.py)
+    r = D.run(push_off, angle, rows=Q, k0=k0)                  # the low level: Q = rows of 17 targets (ROW_JOINTS)
+    D.check_plan(Q, k0)                                        # None or why the plan is refused (run raises it)
+    D.spec()                                                   # the plan interface's numbers (row joints, ranges, ...)
+
+    python3 delivery.py pose                                   # regenerate slide_pose.json's settled block
+    python3 delivery.py run --push-off 3.0 --angle 1.5 --spin ccw    # one delivery, printed with its wall time
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import math
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from types import SimpleNamespace
+
+import mujoco
+import numpy as np
+
+HERE = Path(__file__).resolve().parent
+_ROOT = HERE.parent                      # sim/ in a task (bodies/ next to the sport); sports/ in a checkout
+if not (_ROOT / "bodies").is_dir():
+    _ROOT = _ROOT.parent
+if str(_ROOT) not in sys.path:
+    sys.path.insert(0, str(_ROOT))
+from bodies import limits as AL, load_body, servo as SV  # noqa: E402
+from bodies.unitree_g1.body import ARM, LEGS, TORSO, short  # noqa: E402
+from kit import grip  # noqa: E402
+
+POSE_FILE = HERE / "slide_pose.json"
+BODY = load_body("unitree_g1")
+DECL = BODY.decl
+LL = DECL["lowlevel"]
+
+# ---------------------------------------------------------------------------------------------------------- timing
+DT = BODY.dt / BODY.substeps             # 0.001 s (body.toml [controller.step]); at 0.002 s the leg PD oscillates
+                                         # (spike: a false robot yaw rate of 0.5 rad/s at the release)
+ROW_DT = 0.02                            # one low-level row per 20 ms (the spec; [lowlevel]'s plan interval)
+ROW_STEPS = int(round(ROW_DT / DT))
+LOG_STEPS = ROW_STEPS                    # the sensor log: every 20 ms
+MAX_ROWS = int(LL["max_rows"])           # 300 rows (6 s at 20 ms)
+MAX_K0 = 1000                            # the first row's step at most (20 s; a delivery is over by then)
+T_MAX = 30.0                             # s: a delivery whose stone never reaches the release line stops here
+CHECK_STEPS = 10                         # the fall check every 10 ms
+
+# ---------------------------------------------------------------------------------------------------------- the sheet
+Y_RELEASE = 8.5                          # m: the grip opens when the stone's centre reaches this line (1.56 m before
+                                         # the near hog line, y = 10.059)
+AFTER_S = 1.0                            # s of the robot after the release (falls, touches of the stone)
+PUSH_OFF_MAX = 3.45                      # m/s: the low level's push-off range is 0 .. this (the action layer checks it); the
+                                         # platform's hold then releases at up to ~3.2 m/s, the human top (curling.V_MAX)
+ANGLE_MAX_DEG = 5.0                      # deg: the delivery angle's range is +- this (the action layer checks it)
+PUSH_OFF_LIMIT = 4.5                     # m/s: run() refuses more (the execution scatter may push a command a little
+ANGLE_LIMIT_DEG = 10.0                   # beyond the action ranges; the spike tested 2.4-4.2 m/s, +-2 deg)
+STOPPED = 0.005                          # m/s: a stone slower than this before the release line never reaches it
+START_X_MAX = 0.05                       # m: robot and stone may start this far left or right of their place in the
+                                         # hack (start_x: within the hack's width), at both levels
+FAULT_FALL = "delivery fault: the robot fell before the release"      # run()'s fault reasons (the stone leaves play)
+FAULT_TOUCH = "the robot touched the stone after the release"
+FAULT_NO_RELEASE = "the stone did not reach the release line"
+
+# ---------------------------------------------------------------------------------------------------------- the ice
+MU_FOOT = 0.01                           # the sliding foot's and the trailing toe's slider soles (must be equal: with a
+                                         # larger toe friction the robot yaws, 0.09-0.27 deg of direction at toe 0.02)
+MU_PALM = 0.01                           # the left palm pad
+MU_STONE = 0.008                         # the stone's running band: 0.078 m/s^2, about a draw's deceleration
+V_EPS = 0.02                             # m/s: the Coulomb force is viscous below this slip speed
+
+# ---------------------------------------------------------------------------------------------------------- the stone
+STONE_R = 0.145                          # m (curling.py R)
+STONE_H = 0.114                          # m: the granite's height
+STONE_MASS = 19.96                       # kg: WCF R1(a) at most 19.96 kg (44 lb), handle included
+BAND_R, BAND_N, BAND_S = 0.0625, 12, 0.004   # the running band: 12 spheres (4 mm) on a ring about 125 mm across
+GRIP = (0.0, -0.03, 0.17)                # the grip point in the stone frame (origin on the ice at its axis): the grip
+                                         # bar along x, 3 cm behind the axis, 0.17 m up (a gooseneck handle)
+HANDLE_Z, HANDLE_TILT = 0.04, 0.35       # the floating grip's vertical travel (m) and tilt (rad) on the stone
+
+# ---------------------------------------------------------------------------------------------------------- the robot
+KP_LEG = float(LL["kp_max"]["legs"])     # 1000 N m/rad: the legs locked at body.toml [lowlevel]'s gain caps
+KD_LEG = float(LL["kd_max"]["legs"])     # 20 N m s/rad
+KI_SETTLE = 5000.0                       # N m/(rad s): the settle's integral (the feed-forward; frozen afterwards)
+SETTLE_S = 1.0                           # s at rest in the pose to settle it
+DROP_M = 0.10                            # a fall: the pelvis this much lower than at the push-off,
+TILT_DEG = 15.0                          # or the torso tilted this much (roll or pitch, from the push-off),
+                                         # or a robot body other than the slider soles and the palm pad on the ice
+LIFT = (0.05, 0.0, 0.03)                 # m: after the release the hand moves this much (the robot's frame: right,
+LIFT_S = 0.5                             # forward, up), minimum jerk over LIFT_S: out to the right and up, off the
+                                         # handle (the gap to the stone 1.0 s after the release: 44-51 mm, 26-35 mm
+                                         # without). The arm points down at the handle, so a pure 12 cm lift took 40-150
+                                         # deg of joint motion and tilted the robot 5.5 deg, and backing off towards
+                                         # the body hit the robot's own knee; this one: 13-25 deg, tilt <= 0.33 deg
+
+# ---------------------------------------------------------------------------------------------------------- the spin
+SPIN_OMEGA = 0.5                         # rad/s: the stone's yaw rate at the release that is a spin (ccw: +)
+TURN_S = 1.0                             # the standard turn: a quarter turn of the handle in the last TURN_S before
+TURN_RAMP_S = 0.25                       # the release (its rate ramped up in 0.25 s and down in 0.2 s after the
+TURN_STOP_S = 0.2                        # release),
+TURN_MID = math.radians(-50.0)           # centred 50 deg clockwise of the pose's handle (12 o'clock): ccw from -95 to
+                                         # -5 deg, cw back. The right arm is well conditioned there; turning the hand
+                                         # counter-clockwise past about +15 deg brings it near a singularity (a
+                                         # sideways hand motion needs 2-4 times the joint motion, the IK table turns
+                                         # irregular past +30 deg), and a turn from -45 to +45 deg scattered ccw
+                                         # releases by +-0.1 deg at low speed
+PRETURN_S, PRETURN_RAMP_S = 0.8, 0.6     # the handle turned to its start at rest, before the push-off
+PSI_DEG = (-115.0, 15.0, 2.5)            # the turn table: handle angles from, to, step (deg; 0 = the pose)
+D_SIDE = 0.02                            # m: the side table's step (the hand moved sideways, its joints per metre)
+SIDE_PUSH = (1.30, 1.45, 1.70, 2.10, 2.70, 3.45)   # m/s: the push-offs (releases 0.47-3.2 m/s) at which the side
+                                         # gain is set (one gain left 0.46 deg at 0.5 m/s: the soles' friction damps
+                                         # the robot's yaw more at low speed)
+
+# ---------------------------------------------------------------------------------------------------------- joints
+LOG_JOINTS = list(LEGS) + list(TORSO) + [f"left_{a}_joint" for a in ARM] + [f"right_{a}_joint" for a in ARM]
+ROW_JOINTS = LOG_JOINTS[12:]             # a low-level row: waist yaw, roll, pitch, left arm 7, right arm 7 (the
+                                         # Unitree SDK order, as bodies/control/arbiter.py)
+RIGHT = slice(10, 17)                    # the right (stone) arm in a row
+SPINS = (None, "ccw", "cw")
+
+
+def minjerk(s: float) -> float:
+    s = min(max(s, 0.0), 1.0)
+    return 10 * s ** 3 - 15 * s ** 4 + 6 * s ** 5
+
+
+def rotz(a: float) -> np.ndarray:
+    c, s = math.cos(a), math.sin(a)
+    return np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
+
+
+def quat_of(R) -> np.ndarray:
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.asarray(R, float).reshape(9))
+    return q
+
+
+def rotvec(R) -> np.ndarray:
+    """The rotation vector (axis * angle, rad) of the rotation matrix R."""
+    v = np.zeros(3)
+    mujoco.mju_quat2Vel(v, quat_of(R), 1.0)
+    return v
+
+
+def cubic(x: float, xs, ys) -> float:
+    """Piecewise cubic Hermite interpolation through (xs, ys) (xs increasing, x inside): the slope at each node the
+    three-point (parabola) estimate, one-sided at the ends; exact for quadratics."""
+    xs, ys = np.asarray(xs, float), np.asarray(ys, float)
+    h = np.diff(xs)
+    dl = np.diff(ys) / h
+    m = np.empty(len(xs))
+    m[1:-1] = (h[1:] * dl[:-1] + h[:-1] * dl[1:]) / (h[:-1] + h[1:])
+    m[0] = ((2 * h[0] + h[1]) * dl[0] - h[0] * dl[1]) / (h[0] + h[1])
+    m[-1] = ((2 * h[-1] + h[-2]) * dl[-1] - h[-1] * dl[-2]) / (h[-1] + h[-2])
+    i = int(min(max(np.searchsorted(xs, x) - 1, 0), len(xs) - 2))
+    t = (x - xs[i]) / h[i]
+    h00, h10, h01, h11 = 2 * t ** 3 - 3 * t ** 2 + 1, t ** 3 - 2 * t ** 2 + t, -2 * t ** 3 + 3 * t ** 2, t ** 3 - t ** 2
+    return float(h00 * ys[i] + h10 * h[i] * m[i] + h01 * ys[i + 1] + h11 * h[i] * m[i + 1])
+
+
+# ---------------------------------------------------------------------------------------------------------- the model
+def model_xml(pose: dict) -> str:
+    """The delivery's world: the ice, the library's G1 (no hand: the right hand holds the stone's grip by a weld) with a
+    palm pad in its left hand, the stone with its floating grip, the hold."""
+    root = ET.Element("mujoco", model="curling_g1_delivery")
+    ET.SubElement(root, "compiler", angle="radian", autolimits="true")
+    ET.SubElement(root, "option", timestep=repr(DT), integrator="implicitfast", cone="elliptic", impratio="1")
+    ET.SubElement(root, "size", memory="64M")
+    for sec in ("default", "asset", "worldbody"):
+        ET.SubElement(root, sec)
+    wb = root.find("worldbody")
+    ET.SubElement(wb, "light", pos="0 -2 4", dir="0 0.4 -1", directional="true", diffuse="0.8 0.8 0.8")
+    ET.SubElement(wb, "geom", name="ice", type="plane", size="2.4 25 0.1", pos="0 20 0", rgba="0.92 0.95 1 1",
+                  contype="1", conaffinity="5", friction="0.01 0.005 0.0001", condim="1")
+    BODY.mount(root, "", (0.0, 0.0, 0.0), math.pi / 2, hand=None, arm="right")
+    for b in root.iter("body"):
+        n = b.get("name", "")
+        if n in ("left_ankle_roll_link", "right_ankle_roll_link"):       # the slider soles (priority 1 in model.xml:
+            for g in b.findall("geom"):                                  # their friction is the contact's)
+                if g.get("class") == "g1_foot":
+                    g.set("friction", f"{MU_FOOT!r} 0.005 0.0001")
+                    g.set("condim", "1")
+        if n == "left_mount":                                            # the palm pad (a slider, 50 g)
+            P = pose["palm_pad"]
+            ET.SubElement(b, "geom", name="palm_pad", type="sphere", size=repr(P["radius_m"]),
+                          pos=" ".join(repr(float(v)) for v in P["pos"]), priority="1",
+                          friction=f"{MU_PALM!r} 0.005 0.0001", contype="1", conaffinity="1", condim="1",
+                          rgba="0.1 0.6 0.1 1", mass="0.05")
+    st = ET.SubElement(wb, "body", name="stone", pos="0 0.6 0")       # origin on the ice at its axis
+    ET.SubElement(st, "freejoint", name="stone_free")
+    Izz = 0.5 * STONE_MASS * STONE_R ** 2
+    Ixx = STONE_MASS * (3 * STONE_R ** 2 + STONE_H ** 2) / 12
+    ET.SubElement(st, "inertial", pos=f"0 0 {STONE_H / 2 + 0.004!r}", mass=repr(STONE_MASS),
+                  diaginertia=f"{Ixx!r} {Ixx!r} {Izz!r}")
+    ET.SubElement(st, "geom", name="stone_body", type="cylinder", size=f"{STONE_R!r} {(STONE_H - 0.006) / 2!r}",
+                  pos=f"0 0 {0.006 + (STONE_H - 0.006) / 2!r}", rgba="0.35 0.35 0.38 1", contype="2",
+                  conaffinity="0", mass="0")
+    ET.SubElement(st, "geom", name="stone_top", type="cylinder", size=f"{STONE_R * 0.75!r} 0.004",
+                  pos=f"0 0 {STONE_H!r}", rgba="0.85 0.15 0.15 1", contype="0", conaffinity="0", mass="0")
+    ET.SubElement(st, "geom", name="handle_post", type="capsule",
+                  fromto=f"0 0.03 {STONE_H!r} 0 {GRIP[1]!r} {GRIP[2]!r}", size="0.012", rgba="0.85 0.15 0.15 1",
+                  contype="2", conaffinity="0", mass="0")
+    ET.SubElement(st, "geom", name="handle_grip", type="capsule",
+                  fromto=f"-0.05 {GRIP[1]!r} {GRIP[2]!r} 0.05 {GRIP[1]!r} {GRIP[2]!r}", size="0.014",
+                  rgba="0.85 0.15 0.15 1", contype="2", conaffinity="0", mass="0")
+    for k in range(BAND_N):
+        a = 2 * math.pi * k / BAND_N
+        ET.SubElement(st, "geom", name=f"band{k}", type="sphere", size=repr(BAND_S),
+                      pos=f"{BAND_R * math.cos(a)!r} {BAND_R * math.sin(a)!r} {BAND_S!r}", priority="1",
+                      friction=f"{MU_STONE!r} 0.005 0.0001", contype="1", conaffinity="1", condim="1",
+                      rgba="0.2 0.2 0.2 1", mass="0")
+    # the floating grip: a light body on the stone (a vertical slide and two tilt hinges) that the hand holds, so the
+    # hold passes horizontal force and yaw torque only: the robot neither leans on the stone nor lifts it, and the
+    # stone carries its own weight (spike: with a rigid hold the stone carried 82-235 N under pose errors, and the
+    # release took a support away)
+    hb = ET.SubElement(st, "body", name="handle", pos=" ".join(repr(float(v)) for v in GRIP))
+    ET.SubElement(hb, "inertial", pos="0 0 0", mass="0.05", diaginertia="1e-5 1e-5 1e-5")
+    ET.SubElement(hb, "joint", name="handle_z", type="slide", axis="0 0 1", range=f"{-HANDLE_Z!r} {HANDLE_Z!r}",
+                  damping="2", armature="0.01")
+    for ax, nm in (("1 0 0", "handle_tx"), ("0 1 0", "handle_ty")):
+        ET.SubElement(hb, "joint", name=nm, type="hinge", axis=ax, range=f"{-HANDLE_TILT!r} {HANDLE_TILT!r}",
+                      damping="0.05", armature="0.001")
+    eq = ET.SubElement(root, "equality")                # the hold (kit/grip.py; its relpose from slide_pose.json)
+    ET.SubElement(eq, "weld", name="hold", body1="right_mount", body2="handle", relpose="0 0 0 1 0 0 0",
+                  solref="0.002 1")
+    ET.indent(root, space="  ")
+    return ET.tostring(root, encoding="unicode")
+
+
+class Addr:
+    """Name -> index helpers of the compiled model."""
+
+    def __init__(self, m):
+        self.m = m
+        jid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_JOINT, n)
+        bid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_BODY, n)
+        gid = lambda n: mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_GEOM, n)
+        self.jid, self.bid, self.gid = jid, bid, gid
+        self.pelvis, self.torso, self.stone = bid("pelvis"), bid("torso_link"), bid("stone")
+        self.handle, self.mount = bid("handle"), bid("right_mount")
+        self.ice = gid("ice")
+        self.eq = mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, "hold")
+        fj = int(m.body_jntadr[self.pelvis])
+        self.fq, self.fv = int(m.jnt_qposadr[fj]), int(m.jnt_dofadr[fj])
+        sj = int(m.body_jntadr[self.stone])
+        self.sq, self.sv = int(m.jnt_qposadr[sj]), int(m.jnt_dofadr[sj])
+        self.log_q = np.array([m.jnt_qposadr[jid(n)] for n in LOG_JOINTS])
+        self.log_v = np.array([m.jnt_dofadr[jid(n)] for n in LOG_JOINTS])
+        self.row_q, self.row_v = self.log_q[12:], self.log_v[12:]
+        self.lo = m.jnt_range[[jid(n) for n in ROW_JOINTS], 0].copy()
+        self.hi = m.jnt_range[[jid(n) for n in ROW_JOINTS], 1].copy()
+        robot = np.array([m.body_rootid[m.geom_bodyid[g]] == self.pelvis and
+                          bool(m.geom_contype[g] or m.geom_conaffinity[g]) for g in range(m.ngeom)])
+        sole = np.zeros(m.ngeom, bool)
+        for s in ("left", "right"):
+            b = bid(f"{s}_ankle_roll_link")
+            sole |= (m.geom_bodyid == b) & (m.geom_type == mujoco.mjtGeom.mjGEOM_SPHERE)
+        self.palm = gid("palm_pad")
+        sole[self.palm] = True
+        self.is_robot = robot                                   # every robot geom that can touch something
+        self.is_bad_on_ice = robot & ~sole                      # a robot geom other than the soles and the pad
+        self.is_stone = np.array([m.body_rootid[m.geom_bodyid[g]] == self.stone for g in range(m.ngeom)])
+        self.stone_hull = [gid(n) for n in ("stone_body", "handle_post", "handle_grip")]
+        self.sliders = np.array([g for g in range(m.ngeom) if m.geom_condim[g] == 1 and g != self.ice], int)
+
+    def joint_qpos(self, d) -> dict:
+        """Every joint's qpos by name (the free joints' 7 numbers)."""
+        m, out = self.m, {}
+        for j in range(m.njnt):
+            n = mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_JOINT, j)
+            a = int(m.jnt_qposadr[j])
+            k = 7 if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE else 1
+            out[n] = [float(v) for v in d.qpos[a:a + k]]
+        return out
+
+    def set_joint_qpos(self, d, q: dict) -> None:
+        m = self.m
+        for n, v in q.items():
+            j = self.jid(n)
+            if j < 0:
+                raise ValueError(f"slide_pose.json: joint {n!r} is not in the model (run: python3 delivery.py pose)")
+            a = int(m.jnt_qposadr[j])
+            d.qpos[a:a + len(v)] = v
+
+
+# ---------------------------------------------------------------------------------------------------------- the ice
+class IceFriction:
+    """Coulomb friction of the slider contacts on the ice, applied by the sport (the contacts are frictionless in
+    MuJoCo, see the module docstring): per contact F = -mu N v_t / max(|v_t|, V_EPS) at the contact point (N: the
+    contact's normal force of the last step; v_t: the point's velocity along the ice), summed per body into
+    xfrc_applied (a force at the body's centre of mass and its torque). mu is each slider geom's friction[0]."""
+
+    def __init__(self, m, A: Addr):
+        self.ice = A.ice
+        self.mu = np.zeros(m.ngeom)
+        self.mu[A.sliders] = m.geom_friction[A.sliders, 0]
+        self.bodies = np.unique(m.geom_bodyid[A.sliders])
+        slot = np.full(m.nbody, -1)
+        slot[self.bodies] = np.arange(len(self.bodies))
+        self.gbody = m.geom_bodyid.copy()                       # per geom: its body, its body's slot, its root
+        self.gslot = slot[m.geom_bodyid]
+        self.groot = m.body_rootid[m.geom_bodyid]
+        self.nb = len(self.bodies)
+        self.acc = np.zeros((self.nb, 6))
+
+    def apply(self, d) -> None:
+        """xfrc_applied of the slider bodies from the contacts of the last step (vectorised, written out by
+        component: np.cross and np.add.at cost more than the rest together)."""
+        xf = d.xfrc_applied
+        xf[self.bodies] = 0.0
+        if d.ncon == 0:
+            return
+        con = d.contact
+        g = con.geom
+        ice = self.ice
+        g0, g1 = g[:, 0], g[:, 1]
+        other = np.where(g0 == ice, g1, g0)
+        adr = con.efc_address
+        sel = np.flatnonzero(((g0 == ice) | (g1 == ice)) & (self.mu[other] > 0) & (adr >= 0))
+        if sel.size == 0:
+            return
+        gs = other[sel]
+        b = self.gbody[gs]
+        p = con.pos[sel]
+        N = np.maximum(d.efc_force[adr[sel]], 0.0)
+        cv = d.cvel[b]                                     # (angular, linear) at the root's subtree centre of mass
+        r = p - d.subtree_com[self.groot[gs]]
+        wx, wy, wz = cv[:, 0], cv[:, 1], cv[:, 2]
+        vx = cv[:, 3] + wy * r[:, 2] - wz * r[:, 1]        # the contact point's velocity along the ice
+        vy = cv[:, 4] + wz * r[:, 0] - wx * r[:, 2]
+        k = -self.mu[gs] * N / np.maximum(np.sqrt(vx * vx + vy * vy), V_EPS)
+        Fx, Fy = k * vx, k * vy
+        q = p - d.xipos[b]                                 # the torque about the body's centre of mass
+        s, nb, acc = self.gslot[gs], self.nb, self.acc
+        acc[:, 0] = np.bincount(s, Fx, nb)
+        acc[:, 1] = np.bincount(s, Fy, nb)
+        acc[:, 3] = np.bincount(s, -q[:, 2] * Fy, nb)
+        acc[:, 4] = np.bincount(s, q[:, 2] * Fx, nb)
+        acc[:, 5] = np.bincount(s, q[:, 0] * Fy - q[:, 1] * Fx, nb)
+        xf[self.bodies] = acc
+
+
+# ---------------------------------------------------------------------------------------------------------- the robot
+class Robot:
+    """The G1's drive in the delivery, every torque through the robot library's path (bodies/README.md §4): the legs
+    through the rig's leg output stage (rig.legs_act: the motor curves, the URDF torques) with a PD at the pose
+    (KP_LEG, KD_LEG: body.toml [lowlevel]'s caps) plus a constant feed-forward; the 17 upper-body joints (ROW_JOINTS)
+    through one bodies/servo.py Servo (setpoints at body.toml's joint speed limits, [controller] kp / kd, gravity,
+    Coriolis and inertia feed-forward, the motor curves; the G1 rig's own servo commands only the waist pitch / yaw
+    and the hand arm, so the low level's rows, which move every upper-body joint, get one of their own); the rig's
+    self-collision monitor every physics step (recorded only, as rig.apply does). The monitor counts only the robot's
+    own contact pairs, so in a step without any robot-robot contact it is given an empty contact list (NO_CONTACTS):
+    the same record (its update then only counts the step), without its search of every contact (a fifth of the
+    delivery's time)."""
+
+    NO_CONTACTS = SimpleNamespace(ncon=0)
+
+    def __init__(self, m, A: Addr, leg_q, leg_ff):
+        self.m, self.A = m, A
+        self.is_robot = A.is_robot
+        self.rig = BODY.rig(m, "", arm="right", hand=None)
+        rig = self.rig
+        assert KP_LEG <= LL["kp_max"]["legs"] and KD_LEG <= LL["kd_max"]["legs"]
+        self.leg_q = np.asarray(leg_q, float).copy()
+        self.leg_ff = np.asarray(leg_ff, float).copy()
+        self.lq, self.lv = rig.lqadr, rig.lvadr
+        L, C = DECL["limits"], DECL["controller"]
+        speed = np.r_[L["waist"]["speed_rad_s"], L["arm"]["speed_rad_s"], L["arm"]["speed_rad_s"]].astype(float)
+        kp = np.r_[C["kp"]["waist"], C["kp"]["arm"], C["kp"]["arm"]].astype(float)
+        kd = np.r_[C["kd"]["waist"], C["kd"]["arm"], C["kd"]["arm"]].astype(float)
+        aid = np.array([mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, f"m_{j}") for j in ROW_JOINTS])
+        self.speed = speed
+        lim = AL.ArmLimits(DECL["body"]["name"], DECL["body"]["title"] + " [curling_g1 upper body]", A.lo, A.hi, speed,
+                           None, None, np.full(17, np.inf), None, dict(DECL.get("sources", {})))
+        act = SV.Actuators(m, aid, A.row_v, m.actuator_ctrlrange[aid, 1], DT,
+                           envelope=SV.unitree_envelope(DECL, [short(j) for j in ROW_JOINTS]))
+        self.servo = SV.Servo(m, A.row_q, A.row_v, act, np.eye(17), np.zeros(17), kp, kd, DT, lim, jix=range(17))
+        self.ki = 0.0                                         # the settle's integral gain (0: the feed-forward frozen)
+
+    def reset(self, target) -> None:
+        """At rest at the upper-body targets (the setpoints there), the legs' output stage and monitor afresh."""
+        self.servo.reset(np.asarray(target, float))
+        self.rig.legs_act.reset()
+        self.rig.selfcol.reset()
+
+    def step(self, d, target, rate) -> None:
+        """One physics step's torques: the upper body towards (target, rate), the legs locked."""
+        g = d.contact.geom
+        own = d.ncon and np.any(self.is_robot[g[:, 0]] & self.is_robot[g[:, 1]])
+        self.rig.selfcol.update(d if own else self.NO_CONTACTS)
+        self.servo.track(d, target, rate)
+        e = self.leg_q - d.qpos[self.lq]
+        if self.ki:
+            self.leg_ff += self.ki * e * DT
+        self.rig.legs_act.write(d, KP_LEG * e - KD_LEG * d.qvel[self.lv] + self.leg_ff)
+
+
+# ---------------------------------------------------------------------------------------------------------- the IK
+def solve_ik(m, d, qa, va, body, p_t, R_t, w, q0, lo, hi, iters=300):
+    """Damped least squares on joints (qa, va) for `body`'s frame at (p_t, R_t), the errors weighted per world axis
+    (w: x, y, z, rotation about x, y, z), a pull towards q0 in the null space, within [lo, hi]. Returns (q, position
+    error, rotation error vector), the errors unweighted."""
+    jp, jr = np.zeros((3, m.nv)), np.zeros((3, m.nv))
+    W = np.asarray(w, float)
+    n = len(qa)
+    for _ in range(iters):
+        mujoco.mj_kinematics(m, d)
+        mujoco.mj_comPos(m, d)
+        ep = p_t - d.xpos[body]
+        er = rotvec(R_t @ d.xmat[body].reshape(3, 3).T)
+        e = np.r_[ep, er] * W
+        if np.linalg.norm(e) < 1e-8:
+            break
+        mujoco.mj_jacBody(m, d, jp, jr, body)
+        J = np.r_[jp[:, va], jr[:, va]] * W[:, None]
+        Jinv = J.T @ np.linalg.inv(J @ J.T + 1e-6 * np.eye(6))
+        dq = Jinv @ e + 0.05 * (np.eye(n) - Jinv @ J) @ (q0 - d.qpos[qa])
+        d.qpos[qa] = np.clip(d.qpos[qa] + np.clip(dq, -0.1, 0.1), lo, hi)
+    mujoco.mj_kinematics(m, d)
+    return d.qpos[qa].copy(), p_t - d.xpos[body], rotvec(R_t @ d.xmat[body].reshape(3, 3).T)
+
+
+TURN_W = (1.0, 1.0, 0.1, 0.03, 0.03, 0.3)     # the turn: the grip's horizontal position and yaw matter, the floating
+                                               # grip takes up height and tilt within its travel (equal weights leave
+                                               # 2-9 mm of horizontal error beyond 43 deg; these 0.02 mm, 3 mm high)
+LIFT_W = (1.0, 1.0, 1.0, 0.3, 0.3, 0.3)        # the lift: the hand's position (and its attitude, softly)
+
+
+def turn_tables(m, qpos, A: Addr, psis):
+    """The right arm's joints that turn the stone by psi about its own vertical axis (the stone flat, in place) from
+    the settled configuration qpos, solved outwards from psi = 0, each from its neighbour; per psi the joint change
+    that moves the hand by LIFT from there, and the joint change per metre that moves it sideways (to the right of
+    the delivery line; the side table, from a D_SIDE step). Returns (turn (n, 7), lift (n, 7), side (n, 7), errors per
+    psi: (horizontal position m, height m, yaw rad, tilt rad))."""
+    d = mujoco.MjData(m)
+    d.qpos[:] = qpos
+    mujoco.mj_kinematics(m, d)
+    qa, va = A.row_q[RIGHT], A.row_v[RIGHT]
+    lo, hi = A.lo[RIGHT] + 0.02, A.hi[RIGHT] - 0.02
+    p0, R0 = d.xpos[A.mount].copy(), d.xmat[A.mount].reshape(3, 3).copy()
+    axis = d.xpos[A.stone].copy()
+    q_start = d.qpos[qa].copy()
+    n = len(psis)
+    turn, lift, side, errs = np.zeros((n, 7)), np.zeros((n, 7)), np.zeros((n, 7)), [None] * n
+    i0 = int(np.argmin(np.abs(psis)))
+    for order in (range(i0, n), range(i0, -1, -1)):
+        d.qpos[qa] = q_start
+        for i in order:
+            Rz = rotz(psis[i])
+            q, ep, er = solve_ik(m, d, qa, va, A.mount, axis + Rz @ (p0 - axis), Rz @ R0, TURN_W, q_start, lo, hi)
+            turn[i] = q
+            errs[i] = (float(np.hypot(ep[0], ep[1])), float(ep[2]), float(er[2]), float(np.hypot(er[0], er[1])))
+    for i in range(n):                                   # the lift from each turn configuration
+        d.qpos[:] = qpos
+        d.qpos[qa] = turn[i]
+        mujoco.mj_kinematics(m, d)
+        p, R = d.xpos[A.mount].copy(), d.xmat[A.mount].reshape(3, 3).copy()
+        q, _, _ = solve_ik(m, d, qa, va, A.mount, p + np.array(LIFT), R, LIFT_W, turn[i], lo, hi)
+        lift[i] = q - turn[i]
+        d.qpos[qa] = turn[i]
+        Rz = rotz(psis[i])
+        q, _, _ = solve_ik(m, d, qa, va, A.mount, axis + Rz @ (p0 - axis) + np.array([D_SIDE, 0.0, 0.0]), Rz @ R0,
+                           TURN_W, turn[i], lo, hi)
+        side[i] = (q - turn[i]) / D_SIDE
+    return turn, lift, side, errs
+
+
+# ---------------------------------------------------------------------------------------------------------- set-up
+def load_pose(path=POSE_FILE) -> dict:
+    return json.loads(Path(path).read_text())
+
+
+def pose_key(pose: dict) -> str:
+    """The settle's inputs (the pose, the model's constants, the robot's revision): the settled block is stale when
+    this differs from the one it was made with."""
+    inp = dict(pose=pose["pose"], palm=pose["palm_pad"], body=DECL["body"]["revision"],
+               k=[DT, KP_LEG, KD_LEG, KI_SETTLE, SETTLE_S, MU_FOOT, MU_PALM, MU_STONE, V_EPS, STONE_MASS, STONE_R,
+                  STONE_H, list(GRIP), HANDLE_Z, HANDLE_TILT, TURN_MID, list(PSI_DEG), list(LIFT), LIFT_W, TURN_W,
+                  D_SIDE, list(SIDE_PUSH)])
+    return hashlib.sha256(json.dumps(inp, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def settled_digest(pose: dict) -> str:
+    """A digest of the settled block (the start, the feed-forward, the turn's tables and gains): what skill.py's
+    calibration was made from."""
+    return hashlib.sha256(json.dumps(pose["settled"], sort_keys=True).encode()).hexdigest()[:16]
+
+
+def upper_targets(joints: dict) -> np.ndarray:
+    return np.array([joints[n] for n in ROW_JOINTS], float)
+
+
+def settle(pose: dict) -> dict:
+    """The settled block of slide_pose.json (deterministic): the pose placed (its joints, pelvis, stone; the hold's
+    relpose taken from that placement), SETTLE_S at rest with the legs' integral (the feed-forward; frozen
+    afterwards), shifted in x to put the stone's axis on the centre line, 0.3 s more at rest with the feed-forward
+    frozen (the support loads); the turn and lift tables from the settled state."""
+    m = mujoco.MjModel.from_xml_string(model_xml(pose))
+    A = Addr(m)
+    d = mujoco.MjData(m)
+    P = pose["pose"]
+    joints = P["joints"]
+    d.qpos[A.fq:A.fq + 3] = P["pelvis_pos"]
+    d.qpos[A.fq + 3:A.fq + 7] = P["pelvis_quat"]
+    for n, v in joints.items():
+        d.qpos[m.jnt_qposadr[A.jid(n)]] = v
+    d.qpos[A.sq:A.sq + 7] = [0.0, P["stone_y"], 0.0, 1.0, 0.0, 0.0, 0.0]
+    mujoco.mj_kinematics(m, d)
+    Rh = d.xmat[A.mount].reshape(3, 3)
+    rel_p = Rh.T @ (d.xpos[A.handle] - d.xpos[A.mount])
+    rel_q = quat_of(Rh.T @ d.xmat[A.handle].reshape(3, 3))
+    m.eq_data[A.eq][0:3] = 0.0
+    m.eq_data[A.eq][3:6] = rel_p
+    m.eq_data[A.eq][6:10] = rel_q
+    d.eq_active[A.eq] = 1
+    mujoco.mj_forward(m, d)
+    leg_q = np.array([joints[n] for n in LEGS])
+    rob = Robot(m, A, leg_q, np.zeros(12))
+    fric = IceFriction(m, A)
+    up = upper_targets(joints)
+    rob.reset(up)
+    rob.ki = KI_SETTLE
+    zero = np.zeros(17)
+    for _ in range(int(round(SETTLE_S / DT))):
+        rob.step(d, up, zero)
+        fric.apply(d)
+        mujoco.mj_step(m, d)
+    rob.ki = 0.0
+    dx = -d.qpos[A.sq]                                   # the stone's axis to the centre line (robot and stone)
+    d.qpos[A.fq] += dx
+    d.qpos[A.sq] += dx
+    d.qvel[:] = 0.0
+    mujoco.mj_forward(m, d)
+    start = A.joint_qpos(d)
+    d2 = mujoco.MjData(m)                                # 0.3 s more at rest: the loads (a record)
+    d2.qpos[:] = d.qpos
+    mujoco.mj_forward(m, d2)
+    rob.reset(up)
+    loads = {"slide_foot": 0.0, "toe": 0.0, "palm": 0.0, "stone": 0.0}
+    groups = support_groups(m, A)
+    for k in range(300):
+        rob.step(d2, up, zero)
+        fric.apply(d2)
+        mujoco.mj_step(m, d2)
+    f6 = np.zeros(6)
+    for i in range(d2.ncon):
+        c = d2.contact[i]
+        if A.ice in (c.geom1, c.geom2):
+            g = c.geom2 if c.geom1 == A.ice else c.geom1
+            mujoco.mj_contactForce(m, d2, i, f6)
+            for k, s in groups.items():
+                if g in s:
+                    loads[k] += float(f6[0])
+    psis = np.radians(np.arange(PSI_DEG[0], PSI_DEG[1] + PSI_DEG[2] / 2, PSI_DEG[2]))
+    turn, lift, side, errs = turn_tables(m, d.qpos.copy(), A, psis)
+    settled_up = d.qpos[A.row_q]
+    turn = turn + (up[RIGHT] - settled_up[RIGHT])        # the table's psi = 0 row is the pose's targets (the sag kept)
+    e = np.array(errs)
+    used = np.abs(psis - TURN_MID) <= math.pi / 4 + 0.05  # the turn before the release
+    hz = start["handle_z"][0]
+    return {
+        "key": pose_key(pose),
+        "relpose": [float(v) for v in m.eq_data[A.eq][3:10]],
+        "start": start,
+        "leg_tau_ff_nm": [float(v) for v in rob.leg_ff],
+        "support_n": {k: round(v, 1) for k, v in loads.items()},
+        "sag_deg": {n: round(math.degrees(d.qpos[m.jnt_qposadr[A.jid(n)]] - joints[n]), 3) for n in joints},
+        "turn": {"psi": [float(v) for v in psis], "right_arm": turn.tolist(), "lift": lift.tolist(),
+                 "side": side.tolist(), "side_gain": {"push_off": list(SIDE_PUSH), "ccw": [0.0] * len(SIDE_PUSH),
+                                                      "cw": [0.0] * len(SIDE_PUSH)},
+                 "worst_error_used": {"horizontal_mm": round(1000 * float(e[used, 0].max()), 2),
+                                      "height_mm": round(1000 * float(np.abs(e[used, 1]).max()), 2),
+                                      "yaw_deg": round(math.degrees(float(np.abs(e[used, 2]).max())), 3),
+                                      "tilt_deg": round(math.degrees(float(e[used, 3].max())), 3)},
+                 "handle_z_m": round(hz, 5)},
+    }
+
+
+def side_gains(pose: dict) -> dict:
+    """The side gain (m of the hand's sideways motion per rad of the turn) per spin at each push-off of SIDE_PUSH:
+    the one that makes the stone's sideways velocity at the release 0 (delivery angle 0; secant steps from the gain
+    of the push-off before). The turn's reaction yaws the robot at a rate that follows the stone's spin rate, so a
+    sideways hand motion in proportion to the turn cancels the drift it gives the stone; skill.py corrects the
+    rest. The gain in between: a smooth curve through them (Delivery.side_k, cubic)."""
+    dl = Delivery(pose=pose)
+    G = dl.side_gain
+    for spin in ("ccw", "cw"):
+        k1 = -0.01 * Delivery._sign(spin)
+        for j, p in enumerate(SIDE_PUSH):
+            def vx(k):
+                G[spin][j] = k
+                return dl.run(p, 0.0, spin=spin, after_s=0.0)["vx"]
+            k0, f0 = 0.0, vx(0.0)
+            f1 = vx(k1)
+            for _ in range(4):
+                if abs(f1) < 2e-5 or f1 == f0:
+                    break
+                k0, f0, k1 = k1, f1, k1 - f1 * (k1 - k0) / (f1 - f0)
+                f1 = vx(k1)
+            G[spin][j] = float(k1)
+    return {"push_off": list(SIDE_PUSH), "ccw": list(G["ccw"]), "cw": list(G["cw"])}
+
+
+def support_groups(m, A: Addr) -> dict:
+    """The ice contacts' groups (for the support loads)."""
+    side = lambda s: {g for g in range(m.ngeom) if m.geom_bodyid[g] == A.bid(f"{s}_ankle_roll_link")
+                      and m.geom_type[g] == mujoco.mjtGeom.mjGEOM_SPHERE}
+    return {"slide_foot": side("left"), "toe": side("right"), "palm": {A.palm},
+            "stone": {g for g in range(m.ngeom) if A.is_stone[g] and m.geom_contype[g] == 1}}
+
+
+# ---------------------------------------------------------------------------------------------------------- rows
+def check_plan(rows, k0, pose_row, lo, hi, speed) -> str | None:
+    """A low-level plan against the body's limits: 1..MAX_ROWS rows of 17 finite targets (ROW_JOINTS), each inside
+    the joints' ranges and within their speed limits from the row before (the first from the pose's targets, which
+    hold until the first row; bodies/servo.py check_row); k0 an integer 0..MAX_K0. None or the reason."""
+    if isinstance(k0, bool) or not isinstance(k0, (int, np.integer)) or not 0 <= int(k0) <= MAX_K0:
+        return f"k0 must be an integer 0..{MAX_K0}"
+    try:
+        Q = np.asarray(rows, dtype=float)
+    except (TypeError, ValueError):
+        return "rows must be a list of rows of 17 numbers"
+    if Q.ndim != 2 or Q.shape[1] != 17:
+        return f"rows must be a list of rows of 17 numbers ({', '.join(ROW_JOINTS)})"
+    if not 1 <= Q.shape[0] <= MAX_ROWS:
+        return f"a plan has 1..{MAX_ROWS} rows"
+    prev = np.asarray(pose_row, float)
+    for i, u in enumerate(Q):
+        why = SV.check_row(u, prev, None, lo, hi, speed, None, ROW_DT)
+        if why:
+            return f"row {i}: {why} (joints {', '.join(ROW_JOINTS)})"
+        prev = u
+    return None
+
+
+# ------------------------------------------------------------------------------------------------------- one delivery
+class Delivery:
+    """The delivery's MuJoCo world, built once (the model compiles in about a second): run() starts every delivery
+    from the stored settled state."""
+
+    def __init__(self, pose_file=POSE_FILE, pose: dict | None = None):
+        self.pose = pose = load_pose(pose_file) if pose is None else pose
+        S = pose.get("settled")
+        if not S or S.get("key") != pose_key(pose):
+            raise RuntimeError(f"{Path(pose_file).name}: the settled block is missing or stale "
+                               "(run: python3 delivery.py pose)")
+        self.m = m = mujoco.MjModel.from_xml_string(model_xml(pose))
+        self.A = A = Addr(m)
+        m.eq_data[A.eq][0:3] = 0.0
+        m.eq_data[A.eq][3:10] = S["relpose"]
+        self.d = d = mujoco.MjData(m)
+        joints = pose["pose"]["joints"]
+        self.pose_row = upper_targets(joints)
+        self.robot = Robot(m, A, [joints[n] for n in LEGS], S["leg_tau_ff_nm"])
+        self.fric = IceFriction(m, A)
+        T = S["turn"]
+        self.psi = np.array(T["psi"])
+        self.dpsi = float(self.psi[1] - self.psi[0])
+        self.turn = np.array(T["right_arm"])
+        self.lift = np.array(T["lift"])
+        self.side = np.array(T["side"])
+        self.side_gain = {k: list(v) for k, v in T["side_gain"].items()}
+        mr, ms = float(m.body_subtreemass[A.pelvis]), float(m.body_subtreemass[A.stone])
+        self.decel = float(-m.opt.gravity[2]) * (MU_FOOT * mr + MU_STONE * ms) / (mr + ms)   # m/s^2: robot and stone
+        # held together (every robot slider has MU_FOOT's friction, the stone carries its weight): 0.091 m/s^2
+        self.hull_aff = {g: int(m.geom_conaffinity[g]) for g in A.stone_hull}
+        self.stone_body_aff = int(m.body_conaffinity[A.stone])
+        # the start states: the settled pose; for a spin, the handle turned at rest to 10 / 2 o'clock first
+        mujoco.mj_resetData(m, d)
+        A.set_joint_qpos(d, S["start"])
+        d.eq_active[A.eq] = 1
+        mujoco.mj_forward(m, d)
+        q_pose = d.qpos.copy()
+        self.starts = {None: (q_pose, self.pose_row.copy())}
+        for spin in ("ccw", "cw"):
+            self.starts[spin] = self._preturn(q_pose, TURN_MID - self._sign(spin) * math.pi / 4)
+        n = int(T_MAX / (LOG_STEPS * DT)) + 2
+        self._log = (np.zeros(n), np.zeros((n, 29)), np.zeros((n, 29)), np.zeros((n, 4)), np.zeros((n, 3)),
+                     np.zeros(n, bool))
+
+    # -------------------------------------------------------------- helpers
+    @staticmethod
+    def _sign(spin) -> int:
+        return {None: 0, "ccw": 1, "cw": -1}[spin]
+
+    def arm_at(self, psi: float):
+        """The right arm's targets (7) for the handle turned by psi, and their derivative per radian of psi."""
+        x = (min(max(psi, self.psi[0]), self.psi[-1]) - self.psi[0]) / self.dpsi
+        i = min(int(x), len(self.psi) - 2)
+        f = x - i
+        a, b = self.turn[i], self.turn[i + 1]
+        return a + (b - a) * f, (b - a) / self.dpsi, i, f
+
+    def lift_at(self, i: int, f: float) -> np.ndarray:
+        return self.lift[i] + (self.lift[i + 1] - self.lift[i]) * f
+
+    def time_to_line(self, s: float, v: float) -> float:
+        """The time (s) to slide s metres from speed v (m/s) at the slide's deceleration (inf: it stops short)."""
+        a, q = self.decel, v * v - 2.0 * self.decel * s
+        return math.inf if q < 0.0 or v <= 0.0 else (v - math.sqrt(q)) / a
+
+    def side_k(self, spin, push_off: float) -> float:
+        """The side gain (m/rad) of the standard turn for spin at push_off (0 without a spin)."""
+        if spin is None:
+            return 0.0
+        G = self.side_gain
+        return cubic(min(max(push_off, G["push_off"][0]), G["push_off"][-1]), G["push_off"], G[spin])
+
+    def side_at(self, i: int, f: float) -> np.ndarray:
+        return self.side[i] + (self.side[i + 1] - self.side[i]) * f
+
+    def _preturn(self, q0, psi0):
+        """The start state of a spin: the handle turned to psi0 at rest (PRETURN_S, smooth), from the pose."""
+        m, d, rob = self.m, self.d, self.robot
+        mujoco.mj_resetData(m, d)
+        d.qpos[:] = q0
+        d.eq_active[self.A.eq] = 1
+        mujoco.mj_forward(m, d)
+        tgt = self.pose_row.copy()
+        rob.reset(tgt)
+        for k in range(int(round(PRETURN_S / DT))):
+            s = min(1.0, k * DT / PRETURN_RAMP_S)
+            sm = 3 * s * s - 2 * s ** 3
+            q, dq, _, _ = self.arm_at(psi0 * sm)
+            tgt[RIGHT] = q
+            rate = np.zeros(17)
+            if s < 1.0:
+                rate[RIGHT] = dq * psi0 * (6 * s - 6 * s * s) / PRETURN_RAMP_S
+            rob.step(d, tgt, rate)
+            self.fric.apply(d)
+            mujoco.mj_step(m, d)
+        return d.qpos.copy(), tgt.copy()
+
+    def spec(self) -> dict:
+        """What a low-level player needs to know of the plan interface."""
+        return {"row_joints": list(ROW_JOINTS), "row_dt_s": ROW_DT, "max_rows": MAX_ROWS, "max_k0": MAX_K0,
+                "pose_targets": [float(v) for v in self.pose_row], "lo": [float(v) for v in self.A.lo],
+                "hi": [float(v) for v in self.A.hi], "speed_rad_s": [float(v) for v in self.robot.speed],
+                "log_joints": list(LOG_JOINTS), "log_dt_s": LOG_STEPS * DT, "y_release_m": Y_RELEASE,
+                "after_s": AFTER_S, "push_off_max_m_s": PUSH_OFF_MAX, "angle_max_deg": ANGLE_MAX_DEG,
+                "start_x_max_m": START_X_MAX}
+
+    def check_plan(self, rows, k0=0) -> str | None:
+        return check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, self.robot.speed)
+
+    # -------------------------------------------------------------- the delivery
+    def run(self, push_off: float, angle: float, rows=None, k0: int = 0, spin: str | None = None,
+            start_x: float = 0.0, *, after_s: float = AFTER_S) -> dict:
+        """One delivery: push_off (m/s) along the delivery angle (deg from +y, + = right), robot and stone turned
+        about the hack point by the angle and then moved start_x (m, + = right, |start_x| <= START_X_MAX) along the
+        hack. rows=None: the platform's
+        hold, with the standard handle turn for spin ('ccw' / 'cw'; None: no turn). rows given (the low level): the
+        upper-body targets (ROW_JOINTS) of one row per 20 ms from row step k0 (row i: the targets move linearly from
+        the row before, the first from the pose's, to row i over [(k0 + i) ROW_DT, (k0 + i + 1) ROW_DT]); before k0
+        the pose's targets hold, after the last row the last row's. From the release on the right arm is the
+        platform's (the hand moves off the handle: LIFT). after_s: the robot after the release (calibration: 0).
+        Raises ValueError on a bad request. Returns dict(x, y, vx, vy, w, fault, fell, omega, spin, speed,
+        direction_deg, t_release, released, fell_t, touched_stone, touched_t, log, self_collisions, diag): the
+        stone's state at the release line for the ice model (x, y, vx, vy; not released: where it stopped, at rest)
+        and its spin by the spin rule (w = sign(omega) pi/2 rad/s if |omega| >= SPIN_OMEGA, else 0; spin 'ccw' /
+        'cw' / None); fault None or the reason the stone leaves play (FAULT_FALL: the robot fell before the release,
+        FAULT_TOUCH: it touched the moving stone after it, FAULT_NO_RELEASE: the stone never reached the line); fell:
+        a fall at any time; the times from the push-off; log every 20 ms (the only non-scalar fields: log,
+        self_collisions, the rig's record, bodies/selfcollision.py; diag)."""
+        push_off, angle = float(push_off), float(angle)
+        if not (math.isfinite(push_off) and 0.0 <= push_off <= PUSH_OFF_LIMIT):
+            raise ValueError(f"push_off must be 0..{PUSH_OFF_LIMIT} m/s")
+        if not (math.isfinite(angle) and abs(angle) <= ANGLE_LIMIT_DEG):
+            raise ValueError(f"angle must be within +-{ANGLE_LIMIT_DEG} deg")
+        if spin not in SPINS:
+            raise ValueError(f"spin must be one of {SPINS}")
+        start_x = float(start_x)
+        if not (math.isfinite(start_x) and abs(start_x) <= START_X_MAX):
+            raise ValueError(f"start_x must be within +-{START_X_MAX} m")
+        plan = None
+        if rows is not None:
+            if spin is not None:
+                raise ValueError("spin is the platform hold's turn; a low-level plan turns the handle itself")
+            why = self.check_plan(rows, k0)
+            if why:
+                raise ValueError(why)
+            plan = np.vstack([self.pose_row, np.asarray(rows, float)])     # plan[0]: the targets before k0
+            k0 = int(k0)
+        m, d, A, rob, fric = self.m, self.d, self.A, self.robot, self.fric
+        q_start, tgt0 = self.starts[spin]
+        try:
+            return self._run(m, d, A, rob, fric, q_start, tgt0, push_off, angle, plan, k0, spin, start_x, after_s)
+        finally:
+            for g, c in self.hull_aff.items():            # the model as built (the release changes these)
+                m.geom_conaffinity[g] = c
+            m.body_conaffinity[A.stone] = self.stone_body_aff
+
+    def _run(self, m, d, A, rob, fric, q_start, tgt0, push_off, angle, plan, k0, spin, start_x, after_s):
+        # the start: the settled state turned about the origin by the delivery angle, moved start_x along the hack,
+        # at rest; the push-off
+        mujoco.mj_resetData(m, d)
+        d.qpos[:] = q_start
+        th = -math.radians(angle)                         # + angle = towards +x = a turn about -z
+        Rz, qz = rotz(th), np.array([math.cos(th / 2), 0.0, 0.0, math.sin(th / 2)])
+        for a in (A.fq, A.sq):
+            d.qpos[a:a + 3] = Rz @ d.qpos[a:a + 3]
+            d.qpos[a] += start_x
+            q = np.zeros(4)
+            mujoco.mju_mulQuat(q, qz, d.qpos[a + 3:a + 7].copy())
+            d.qpos[a + 3:a + 7] = q
+        d.eq_active[A.eq] = 1
+        a = math.radians(angle)
+        v = push_off * np.array([math.sin(a), math.cos(a), 0.0])
+        d.qvel[A.fv:A.fv + 3] = v
+        d.qvel[A.sv:A.sv + 3] = v
+        mujoco.mj_forward(m, d)
+        tgt = tgt0.copy()
+        rate = np.zeros(17)
+        rob.reset(tgt)
+        sgn = self._sign(spin)
+        psi0 = TURN_MID - sgn * math.pi / 4
+        kside = self.side_k(spin, push_off)              # m/rad: the hand's sideways motion with the turn
+        turn_rate = (math.pi / 2) / (TURN_S - TURN_RAMP_S / 2)
+        z0 = float(d.xpos[A.pelvis][2])
+        R0 = d.xmat[A.torso].reshape(3, 3)
+        roll0, pitch0 = math.asin(R0[2, 1]), math.asin(-R0[2, 0])
+        lt, lq, lqd, lquat, lgyro, lfall = self._log
+        nlog = 0
+        sq, sv = A.sq, A.sv
+        is_robot, is_stone, bad_ice, ice = A.is_robot, A.is_stone, A.is_bad_on_ice, A.ice
+        released = False
+        t_rel = turn_t0 = psi_rel = fell_t = touched_t = None
+        psi = 0.0                                         # the handle's turn so far (rad, from its start)
+        rel = {}
+        rel_arm = lift_i = None
+        drop_max = tilt_max = 0.0
+        k = 0
+        k_end = None
+        fault = None
+        while True:
+            t = k * DT
+            if k % LOG_STEPS == 0:
+                lt[nlog] = t
+                lq[nlog] = d.qpos[A.log_q]
+                lqd[nlog] = d.qvel[A.log_v]
+                lquat[nlog] = d.qpos[A.fq + 3:A.fq + 7]
+                lgyro[nlog] = d.qvel[A.fv + 3:A.fv + 6]
+                lfall[nlog] = fell_t is not None
+                nlog += 1
+            if k_end is not None and k >= k_end:
+                break
+            ys, vys = d.qpos[sq + 1], d.qvel[sv + 1]
+            if not released and ys >= Y_RELEASE:          # the release (kit/grip.release: the stone keeps its velocity)
+                grip.release(m, d, A.eq)
+                for g in A.stone_hull:                    # from now on the robot can hit the stone (the geoms and, for
+                    m.geom_conaffinity[g] = 5             # the broad phase, the body)
+                m.body_conaffinity[A.stone] = self.stone_body_aff | 5
+                released, t_rel = True, t
+                vx, vy = float(d.qvel[sv]), float(vys)
+                back = (ys - Y_RELEASE) / vy              # the state at the line itself (under one step back)
+                wz = float((d.xmat[A.stone].reshape(3, 3) @ d.qvel[sv + 3:sv + 6])[2])
+                rel = dict(x=float(d.qpos[sq]) - vx * back, y=Y_RELEASE, vx=vx, vy=vy, omega=wz,
+                           t_release=t - back)
+                rel_arm = tgt[RIGHT].copy()
+                if plan is None and turn_t0 is not None:
+                    psi_rel = psi
+                    _, _, lift_i, lift_f = self.arm_at(psi0 + sgn * psi_rel)
+                else:
+                    _, _, lift_i, lift_f = self.arm_at(0.0)       # the pose's arm (a plan: near it)
+                lift_d = self.lift_at(lift_i, lift_f)
+                k_end = k + int(round(after_s / DT))
+                if k_end == k:
+                    break
+            if not released and (vys < STOPPED or t >= T_MAX):
+                fault = FAULT_NO_RELEASE                  # the stone never reaches the release line
+                break
+            # the upper body's targets
+            if plan is not None:
+                kr = k - k0 * ROW_STEPS
+                if kr >= 0:
+                    i = kr // ROW_STEPS + 1               # plan[i]: row i - 1; it moves from plan[i - 1]
+                    if i < len(plan):
+                        f = (kr % ROW_STEPS) / ROW_STEPS
+                        tgt[:] = plan[i - 1] + (plan[i] - plan[i - 1]) * f
+                        rate[:] = (plan[i] - plan[i - 1]) / ROW_DT
+                    else:
+                        tgt[:] = plan[-1]
+                        rate[:] = 0.0
+            elif sgn:
+                if turn_t0 is None and not released and self.time_to_line(Y_RELEASE - ys, vys) <= TURN_S:
+                    turn_t0 = t                           # the time to the line with the slide's deceleration (at
+                                                          # (Y_RELEASE - y) / v the turn ran 8 % long at 0.5 m/s)
+                if turn_t0 is not None:                   # psi(t): the rate ramped up, held, after the release down
+                    tau = t - turn_t0
+                    if released:
+                        ts = min(t - t_rel, TURN_STOP_S)
+                        w = turn_rate * (1.0 - ts / TURN_STOP_S)
+                        psi = psi_rel + turn_rate * (ts - ts * ts / (2 * TURN_STOP_S))
+                    else:
+                        w = turn_rate * min(1.0, tau / TURN_RAMP_S)
+                        psi = turn_rate * (tau * tau / (2 * TURN_RAMP_S) if tau < TURN_RAMP_S else
+                                           tau - TURN_RAMP_S / 2)
+                    q, dq, i, f = self.arm_at(psi0 + sgn * psi)
+                    sd = self.side_at(i, f)
+                    tgt[RIGHT] = q + (kside * psi) * sd
+                    rate[RIGHT] = (dq * sgn + kside * sd) * w
+            if released:                                  # the right arm is the platform's: the hand lifts
+                s = (t - t_rel) / LIFT_S
+                if plan is not None or turn_t0 is None:
+                    tgt[RIGHT] = rel_arm
+                    rate[RIGHT] = 0.0
+                if s < 1.0:
+                    tgt[RIGHT] += lift_d * minjerk(s)
+                    rate[RIGHT] += lift_d * (30 * s * s - 60 * s ** 3 + 30 * s ** 4) / LIFT_S
+                else:
+                    tgt[RIGHT] += lift_d
+            rob.step(d, tgt, rate)
+            fric.apply(d)
+            mujoco.mj_step(m, d)
+            k += 1
+            n = d.ncon
+            if released and touched_t is None and n:      # a robot touch of the moving stone
+                g = d.contact.geom[:n]
+                if np.any((is_robot[g[:, 0]] & is_stone[g[:, 1]]) | (is_robot[g[:, 1]] & is_stone[g[:, 0]])):
+                    touched_t = k * DT
+            if k % CHECK_STEPS == 0 and fell_t is None:   # a fall
+                drop = z0 - d.xpos[A.pelvis][2]
+                R = d.xmat[A.torso].reshape(3, 3)
+                tilt = max(abs(math.degrees(math.asin(R[2, 1]) - roll0)),       # roll, pitch: yaw-independent
+                           abs(math.degrees(math.asin(-R[2, 0]) - pitch0)))
+                drop_max, tilt_max = max(drop_max, drop), max(tilt_max, tilt)
+                on_ice = False
+                if n:
+                    g = d.contact.geom[:n]
+                    on_ice = bool(np.any(((g[:, 0] == ice) & bad_ice[g[:, 1]]) | ((g[:, 1] == ice) & bad_ice[g[:, 0]])))
+                if drop > DROP_M or tilt > TILT_DEG or on_ice:
+                    fell_t = k * DT
+                    if not released:
+                        fault = FAULT_FALL                # a delivery fault: the stone is removed from play
+                        break
+        if not released:
+            rel = dict(x=float(d.qpos[sq]), y=float(d.qpos[sq + 1]), vx=0.0, vy=0.0, omega=0.0, t_release=None)
+        elif touched_t is not None:
+            fault = FAULT_TOUCH                           # the moving stone touched: it is removed from play
+        sp = math.hypot(rel["vx"], rel["vy"])
+        om = rel["omega"]
+        spun = released and abs(om) >= SPIN_OMEGA
+        log = [{"t": round(float(lt[i]), 3), "joints": [round(float(x), 6) for x in lq[i]],
+                "joint_speeds": [round(float(x), 6) for x in lqd[i]],
+                "pelvis_quat": [round(float(x), 6) for x in lquat[i]],
+                "pelvis_gyro": [round(float(x), 6) for x in lgyro[i]], "fallen": bool(lfall[i])} for i in range(nlog)]
+        return {**rel, "w": math.copysign(math.pi / 2, om) if spun else 0.0,
+                "spin": ("ccw" if om > 0 else "cw") if spun else None,
+                "speed": sp, "direction_deg": math.degrees(math.atan2(rel["vx"], rel["vy"])) if released else None,
+                "released": released, "fault": fault, "fell": fell_t is not None, "fell_t": fell_t,
+                "touched_stone": touched_t is not None, "touched_t": touched_t, "log": log,
+                "self_collisions": rob.rig.self_collisions(),
+                "diag": {"pelvis_drop_max_m": float(drop_max), "tilt_max_deg": float(tilt_max), "steps": k,
+                         "sim_s": k * DT}}
+
+
+# ---------------------------------------------------------------------------------------------------------- CLI
+def _cmd_pose(a) -> None:
+    pose = load_pose(a.file)
+    pose["settled"] = settle(pose)
+    pose["settled"]["turn"]["side_gain"] = side_gains(pose)
+    Path(a.file).write_text(json.dumps(pose, indent=1) + "\n")
+    S = pose["settled"]
+    print("settled:", S["support_n"], "legs ff", [round(v, 2) for v in S["leg_tau_ff_nm"]])
+    print("turn table, worst error over the turn:", S["turn"]["worst_error_used"], "handle z", S["turn"]["handle_z_m"])
+    print("side gains (m/rad):", {k: [round(v, 5) for v in g] for k, g in S["turn"]["side_gain"].items()})
+
+
+def _cmd_run(a) -> None:
+    t0 = time.perf_counter()
+    D = Delivery(a.file)
+    t1 = time.perf_counter()
+    r = D.run(a.push_off, a.angle, spin=a.spin)
+    t2 = time.perf_counter()
+    r.pop("log")
+    print(json.dumps(r, indent=1, default=float))
+    print(f"build {t1 - t0:.2f} s, delivery {t2 - t1:.2f} s ({r['diag']['steps']} steps)")
+
+
+def main(argv=None) -> None:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    ap.add_argument("--file", default=str(POSE_FILE))
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("pose", help="regenerate the settled block of slide_pose.json")
+    r = sub.add_parser("run", help="one delivery")
+    r.add_argument("--push-off", type=float, default=3.0)
+    r.add_argument("--angle", type=float, default=0.0)
+    r.add_argument("--spin", choices=("ccw", "cw"), default=None)
+    a = ap.parse_args(argv)
+    {"pose": _cmd_pose, "run": _cmd_run}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    main()
