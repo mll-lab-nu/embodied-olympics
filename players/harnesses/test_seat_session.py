@@ -80,6 +80,62 @@ def test_unreachable_world_counts_as_over():
     assert 0.5 <= time.monotonic() - t < 3.0
 
 
+class FakeEnv:
+    """exec / upload / download of a seat, recorded."""
+
+    def __init__(self, home="/root", owner="0:0"):
+        self.cmds, self.up, self.down = [], [], []
+        self.home, self.owner = home, owner
+
+    async def exec(self, command, user=None, timeout_sec=None, env=None, cwd=None):
+        self.cmds.append((user, command))
+        if command.startswith('printf "%s %s:%s"'):
+            return Result(f"{self.home} {self.owner}")
+        r = Result("")
+        r.return_code = 0
+        return r
+
+    async def upload_file(self, src, dst):
+        self.up.append((str(src), dst))
+
+    async def download_file(self, src, dst):
+        self.down.append((src, str(dst)))
+        Path(dst).write_bytes(b"")
+
+
+def test_carry_in_clears_unpacks_and_reads_back_without_credentials():
+    import tempfile  # noqa: PLC0415
+    env = FakeEnv(home="/home/agent", owner="1000:1000")
+    a = FakeAgent(over_at=None)
+    a.exec_as_agent = lambda environment, command, timeout_sec=None: env.exec(command)
+    with tempfile.TemporaryDirectory() as d:
+        spec = {"carry_in": "/snap.tar", "carry_dir": d, "carry_seat": "A", "carry_include": "/app/output,$HOME",
+                "carry_exclude": "$HOME/.claude/.credentials.json"}
+        assert asyncio.run(ss.carry_in(a, env, spec)) is True
+        text = "\n".join(c for _, c in env.cmds)
+        assert "find /app/output -mindepth 1" in text and "find /home/agent -mindepth 1" in text, text
+        assert env.up == [("/snap.tar", "/tmp/eo_carry_in.tar")], env.up
+        assert "tar -xpf /tmp/eo_carry_in.tar -C /" in text, text
+        assert "chown -R 1000:1000 /app/output /home/agent" in text, text            # the agent user owns them again
+        assert "--exclude=home/agent/.claude/.credentials.json" in text, text        # never read back
+        assert env.down and env.down[0][1].endswith("A.in.state.tar"), env.down
+        root = [c for u, c in env.cmds if u == "root"]
+        assert any("tar -xpf" in c for c in root) and any("find /app/output" in c for c in root)
+    assert asyncio.run(ss.carry_in(a, env, {})) is False                         # fresh: nothing to load
+
+
+def test_carry_in_refuses_to_clear_system_paths():
+    env = FakeEnv(home="/")
+    a = FakeAgent(over_at=None)
+    a.exec_as_agent = lambda environment, command, timeout_sec=None: env.exec(command)
+    try:
+        asyncio.run(ss.carry_in(a, env, {"carry_in": "/s.tar", "carry_dir": "/tmp", "carry_seat": "A",
+                                         "carry_include": "$HOME", "carry_exclude": ""}))
+        raise AssertionError("cleared /")
+    except RuntimeError as e:
+        assert "refusing" in str(e)
+
+
 if __name__ == "__main__":
     n = 0
     for name, fn in sorted(globals().items()):
