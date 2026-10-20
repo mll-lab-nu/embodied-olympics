@@ -66,6 +66,20 @@ seat_account() {
   export "CLAUDE_ACCOUNT_$1=$2"
   if [ "$2" = 2 ]; then export "RO_SEAT_SELECT_$1=CLAUDE_CODE_OAUTH_TOKEN=CLAUDE_CODE_OAUTH_TOKEN_2"; else export "RO_SEAT_SELECT_$1="; fi
 }
+# seat_opus_token SEAT: the seat's own Claude account (FWTEST c0ab60a4, FWTEST2 cfb8b615): the token is the variable
+# named by OPUS_TOKEN_VAR_<SEAT> (seat A also OPUS_TOKEN_VAR) in the file OPUS_TOKEN_FILE, exported as
+# CLAUDE_CODE_OAUTH_TOKEN_<SEAT>, which the compose hands to that seat's metering proxy only
+# (RO_SEAT_ENV_CLAUDE_CODE_OAUTH_TOKEN_<SEAT>). Nothing set: nothing changes. The token is never printed.
+seat_opus_token() {
+  local s=$1 var f v
+  var=OPUS_TOKEN_VAR_$s; var=${!var:-}
+  if [ -z "$var" ] && [ "$s" = A ]; then var=${OPUS_TOKEN_VAR:-}; fi
+  [ -n "$var" ] || return 0
+  f=${OPUS_TOKEN_FILE:-}; [ -r "$f" ] || { echo "seat $s: OPUS_TOKEN_VAR needs a readable OPUS_TOKEN_FILE" >&2; exit 2; }
+  v=$(set -a; . "$f"; printenv "$var" || true)
+  [ -n "$v" ] || { echo "seat $s: $f has no $var" >&2; exit 2; }
+  export "CLAUDE_CODE_OAUTH_TOKEN_$s=$v"
+}
 _v02_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # docs/benchmarks/olympiad.md, README.md "Requirements"
 harbor_guard() {

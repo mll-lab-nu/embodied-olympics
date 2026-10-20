@@ -55,5 +55,6 @@ tdir=$(task_dir "$task")
 watch=()
 [ "${RO_SNAPSHOTS:-1}" = 0 ] || watch+=(--watch snapshots)
 if [ -d "$tdir/environment/seat/practice_sandbox" ] || grep -q 'DEVWORLD_GATE' "$tdir/environment/docker-compose.yaml" 2>/dev/null; then watch+=(--watch audit); fi
+seat_opus_token A; seat_opus_token B     # each seat's own Claude account, if set (v02_run.sh)
 eo_legacy --script duel --task "$tdir" --seat "A=$a" --seat "B=$b" --seed "$seed" --first "$first" \
   ${slowdown:+--slowdown "$slowdown"} --tag "$tag" --env-file .env "${seatenv[@]}" "${watch[@]}"

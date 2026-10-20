@@ -33,6 +33,7 @@ i=0
 for s in "${SEATS[@]}"; do
   p=${P[$i]}
   seat_account "$s" "$(account "$p")"
+  seat_opus_token "$s"     # the seat's own Claude account, if set (v02_run.sh)
   seat_codex "$s" "$p"     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
   args+=(--seat "$s=$p")
   i=$((i + 1))

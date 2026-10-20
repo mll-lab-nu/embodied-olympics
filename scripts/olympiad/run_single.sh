@@ -63,5 +63,6 @@ esac
 watch=()
 [ "${RO_SNAPSHOTS:-1}" = 0 ] || watch+=(--watch snapshots)
 if [ -d "$(task_dir "$task")/environment/practice_sandbox" ] || grep -q 'DEVWORLD_GATE' "$(task_dir "$task")/environment/docker-compose.yaml" 2>/dev/null; then watch+=(--watch audit); fi
+seat_opus_token A     # the seat's own Claude account, if set (v02_run.sh)
 eo_legacy --script single --task "$(task_dir "$task")" --seat "A=$agent" --seed "$seed" ${level:+--level "$level"} \
   ${slowdown:+--slowdown "$slowdown"} --tag "$tag" ${envf:+--env-file "$envf"} "${seatenv[@]}" "${watch[@]}"
