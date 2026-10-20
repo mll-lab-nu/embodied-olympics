@@ -116,7 +116,8 @@ class MatchRun(unittest.TestCase):
         mr, = run(self.job, self.task)
         self.assertEqual(mr["seats"]["B"], {"side": "B", "status": ss["B"], "harbor_exception": "NonZeroAgentExitCodeError",
                                             "session_ended_before_match_end_s": None})
-        self.assertEqual({v["result"] for v in mr["side_outcome"].values()}, {"void"})
+        self.assertEqual({v["result"] for v in mr["result"]["sides"].values()}, {"void"})   # the one per-side record
+        self.assertNotIn("side_outcome", mr)
         self.assertIsNone(mr["result"]["winner"])
         self.assertEqual(mr["failure"]["class"], "infrastructure")
 

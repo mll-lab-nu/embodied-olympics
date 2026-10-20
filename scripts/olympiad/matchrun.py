@@ -19,8 +19,9 @@ jobs/<job>/matchrun.json when Harbor made no trial).
      "result": {"status", "reason", "winner", "valid_trial", "sides": side_records}, "failure": {"class", "reason",
      "evidence"},
      "seats": {seat: {"side", "status": final.json seat_status, "harbor_exception",
-                      "session_ended_before_match_end_s"}}, "side_outcome": {side: ...}
-     (final.json side_outcome; every side void when the match is void),
+                      "session_ended_before_match_end_s"}},
+     (one per-side result, result.sides: every side void when the match is void; FWINT2 10-20 dropped the second one,
+     side_outcome, which a void two-side match could still read as a win),
      "files": {"final", "episode", "reward", "verdict", "snapshots", "audit"}}
 
 id = "mr-" + sha256(taskspec sha256 | each seat's entry_sha256 in seat order | the seed's index or commitment (a plain
@@ -265,6 +266,8 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
             status = "void"
     valid = decided and status == "decided"
     by_side = side_records(final, verdict, result, sides, seats)
+    if status == "void":                           # a void match has no side result (FWMERGE / FWINT2 10-20)
+        by_side = {d: {**x, "result": "void", "place": None, "status": "void"} for d, x in by_side.items()}
     winner = (final or {}).get("winner") or (final or {}).get("match_winner")
     if status != "decided":                        # FWTEAM 10-20: a void match has no winner (whatever final.json says)
         winner = None
@@ -287,9 +290,6 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
         fin_at = parse_ts(((harbor_seats.get(s) or {}).get("agent_execution") or {}).get("finished_at"))
         rec["session_ended_before_match_end_s"] = (round(end_ts - fin_at, 1) if end_ts and fin_at
                                                    and end_ts - fin_at > EARLY_S else None)
-    side_outcome = (final or {}).get("side_outcome") or None
-    if status == "void" and side_outcome:
-        side_outcome = {d: {"result": "void", "place": None, "why": failure.get("reason")} for d in side_outcome}
     return {"schema": SCHEMA, "id": "mr-" + hashlib.sha256(key.encode()).hexdigest()[:12], "taskspec": ts,
             "agents": agents, "sides": {s: sides.get(s, s) for s in seats}, "first": first, "seed": seed,
             "level": level, "host": socket.gethostname(), "pool": pool_of(job_dir),
@@ -300,7 +300,7 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
                        "sides": by_side},
             "failure": {"class": failure.get("class"), "reason": failure.get("reason"),
                         "evidence": list(failure.get("evidence") or [])},
-            "seats": seats_rec, "side_outcome": side_outcome,
+            "seats": seats_rec,
             "files": rel}
 
 
