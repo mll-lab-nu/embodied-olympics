@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# The unit tests that need no simulator (the framework packages, the tools, scripts and players tests; the list of
+# .github/workflows/static-checks.yml plus framework/*/tests), with the CI venv's Python 3.12.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+py="$(bash ci_checks/runner/venv.sh)"
+export PATH="$(dirname "$py"):$PATH" BILLIARDS_HELPER_TEST=0
+fail=0
+run() { echo "::group::$*"; if "$@"; then echo "::endgroup::"; else echo "::endgroup::"; echo "::error::FAILED: $*"; fail=1; fi; }
+for t in framework/*/tests/test_*.py; do [ -f "$t" ] && run python3 "$t"; done
+run python3 scripts/olympiad/test_dispatch.py
+run python3 scripts/olympiad/test_program_play.py
+for t in tasks/*/; do run python3 scripts/olympiad/test_program_play.py "$t"; done
+for t in scripts/olympiad/test_sol_route.py scripts/olympiad/test_codex_sub.py scripts/olympiad/test_harbor_guard.py \
+         scripts/olympiad/test_run_plan.py ci_checks/test_robot_limits.py ci_checks/test_hidden_seeds.py \
+         tools/test_check.py tools/test_docker_limits.py scripts/olympiad/test_live_queue_resume.py \
+         players/metering/test_think_proxy.py players/harnesses/test_model_guard.py bodies/tests/test_limits.py \
+         bodies/tests/test_opencontrol.py skilleval/tests/test_skilleval.py tools/test_generate.py \
+         tools/test_conformance.py tools/test_pool.py scripts/olympiad/test_matchrun.py; do
+  run python3 "$t"
+done
+for t in airhockey audience billiards delivery program quality racing soccer; do
+  run python3 "scripts/olympiad/test_broadcast_$t.py"
+done
+echo "unit tests: $([ $fail = 0 ] && echo all passed || echo FAILURES)"
+exit $fail

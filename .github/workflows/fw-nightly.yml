@@ -1,0 +1,44 @@
+# fw nightly on the self-hosted runner eo-host-1: the conformance cases P0-P5 (tools/conformance.py on real compose
+# stacks, no models) and the soccer golden replays. GitHub starts `schedule` only from the default branch; until this
+# file is on main the nightly run is started by ci_checks/runner/nightly.sh (a crontab line on host-1) through
+# workflow_dispatch on fw-v2.
+name: fw-nightly
+on:
+  schedule:
+    - cron: "0 8 * * *"            # 08:00 UTC (03:00 in Evanston), when the hosts are quiet
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "conformance cases"
+        default: "P0 P1 P2 P3 P4 P5"
+permissions:
+  contents: read
+concurrency:
+  group: fw-nightly-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  conformance:
+    runs-on: [self-hosted, eo-host-1]
+    timeout-minutes: 600
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Conformance cases (each waits for a 1-minute load < 40; every stack is limited by its compose file)"
+        env:
+          OUT: _conformance
+        run: bash ci_checks/runner/conformance.sh ${{ github.event.inputs.cases || 'P0 P1 P2 P3 P4 P5' }}
+      - name: "Keep the results"
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: conformance-${{ github.run_id }}
+          path: _conformance/*/results.*
+          if-no-files-found: warn
+  golden-soccer:
+    runs-on: [self-hosted, eo-host-1]
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Wait for a quiet host (1-minute load < 40)"
+        run: bash ci_checks/runner/wait_load.sh 40 3600
+      - name: "Soccer golden replays (docker, the sport's limits)"
+        run: bash ci_checks/runner/limit.sh 200% 4G 1024 -- bash ci_checks/runner/golden.sh --only soccer
