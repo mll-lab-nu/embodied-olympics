@@ -2,15 +2,15 @@
 """End-to-end check of the persistent carry (fw_pattern_1020.md §3.7) on a real backend: two fixtures of one line.
 
   match 1  carry_in empty. While it runs, each seat gets a workspace file, a memory file in the agent's home and two
-           credential files at the paths its Entry declares (an oracle entry frozen with Claude Code's declarations,
-           so the exclusion is exercised). After the match the seat is stopped and snapshotted: the snapshot must hold
+           credential files at the paths its Entry declares (an oracle entry frozen with a model harness's kind of
+           declarations, so the exclusion is exercised). After the match the seat is stopped and snapshotted: the snapshot must hold
            the workspace and the memory and must NOT hold the credentials; the Run is valid, so the snapshot becomes
            advanceable.
   match 2  carry_in = match 1's snapshots (from_run = match 1's Run). Before the entries start, the backend loads the
            snapshot and re-reads the seat: the loaded state's digest must equal the carry-in digest, the files must be
            there and the credentials absent. The Run records carry.in = the digest; the Judge's carry check passes.
 
-    python3 framework/run/tests/e2e_carry.py [--task TASK] [--backend compose] [--runs DIR]
+    python3 framework/run/tests/e2e_carry.py --task TASK [--backend compose] [--runs DIR]
 """
 from __future__ import annotations
 
@@ -26,11 +26,11 @@ sys.path.insert(0, str(REPO))
 from framework.backends import docker as dk, make  # noqa: E402
 from framework.run import canon, carry, entries, fixture as fx, runner, tasks  # noqa: E402
 
-CRED_PATHS = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]
+CRED_PATHS = ["$HOME/.agentcfg/credentials.json", "$HOME/.agentcfg.json"]   # a harness's login files
 
 
 def carry_entry(runs: Path, backend: str) -> entries.EntryView:
-    """The reference player frozen with Claude Code's credential declarations (so the exclusion is exercised); on
+    """The reference player frozen with credential declarations (so the exclusion is exercised); on
     HarborBackend through our OracleSeat adapter (Harbor's own oracle cannot load a snapshot)."""
     rec = dict(entries.resolve("oracle").record)
     rec.pop("entry_digest")
@@ -79,11 +79,11 @@ def plant(backend, h):
     seat image's user: /root, or /home/player for a gen-2 seat image), written as that user."""
     for s in h.plan.entries:
         cid = seat_cid(h, s)
-        cmd = ('mkdir -p /app/output "$HOME/.claude" "$HOME/notes" && '
+        cmd = ('mkdir -p /app/output "$HOME/.agentcfg" "$HOME/notes" && '
                f"echo 'next match: aim deeper ({s})' > /app/output/HANDOFF.md && "
                f"echo 'opponent serves short to the backhand ({s})' > \"$HOME/notes/memory.md\" && "
-               "echo '{\"token\": \"FAKE-SECRET-NOT-REAL\"}' > \"$HOME/.claude/.credentials.json\" && "
-               "echo '{\"oauthAccount\": \"fake\"}' > \"$HOME/.claude.json\" && printf %s \"$HOME\"")
+               "echo '{\"token\": \"FAKE-SECRET-NOT-REAL\"}' > \"$HOME/.agentcfg/credentials.json\" && "
+               "echo '{\"account\": \"fake\"}' > \"$HOME/.agentcfg.json\" && printf %s \"$HOME\"")
         r = dk.sh(["docker", "exec", cid, "sh", "-c", cmd], timeout=60)
         assert r.returncode == 0, r.stderr
         HOMES[s] = r.stdout.strip() or "/root"
@@ -94,14 +94,14 @@ def seat_files(backend, h, out: dict):
         cid = seat_cid(h, s)
         r = dk.sh(["docker", "exec", cid, "sh", "-c",
                    'cat /app/output/HANDOFF.md; cat "$HOME/notes/memory.md"; '
-                   'ls "$HOME/.claude/.credentials.json" "$HOME/.claude.json" 2>&1 | sed "s/^/LS /"; '
+                   'ls "$HOME/.agentcfg/credentials.json" "$HOME/.agentcfg.json" 2>&1 | sed "s/^/LS /"; '
                    'touch /app/output/HANDOFF.md "$HOME/notes/memory.md" && echo WRITABLE'], timeout=60)
         out[s] = r.stdout
 
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--task", default="tabletennis-duel-wallclock-program-lowlevel-standard")
+    ap.add_argument("--task", required=True, help="a two-seat task (directory name or task_key)")
     ap.add_argument("--backend", default="compose")
     ap.add_argument("--runs", default=None)
     ap.add_argument("--grace", type=float, default=10)
@@ -132,7 +132,7 @@ def main(argv=None) -> int:
             names = set(t.getnames())
         home = HOMES.get(s, "/root").strip("/")
         assert "app/output/HANDOFF.md" in names and f"{home}/notes/memory.md" in names, sorted(names)[:20]
-        assert f"{home}/.claude/.credentials.json" not in names and f"{home}/.claude.json" not in names, \
+        assert f"{home}/.agentcfg/credentials.json" not in names and f"{home}/.agentcfg.json" not in names, \
             "credentials kept"
         assert store.advanceable(c["out_candidate"], r1["run_id"]), "a valid Run's snapshot is advanceable"
     f2 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",

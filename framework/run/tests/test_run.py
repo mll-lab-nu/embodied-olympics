@@ -24,8 +24,11 @@ from framework.backends.fake import FakeBackend  # noqa: E402
 from framework.run import (canon, carry, entries, evidence, fixture as fx, ids, judging, record, runner,  # noqa: E402
                            tasks)
 
-TT = "tabletennis-duel-wallclock-program-lowlevel-standard"
-TEAM = "soccer-team-wallclock-program-standard"
+from framework.run.tests import shapes  # noqa: E402
+
+TT = shapes.duel()          # a two-seat duel of this tree (the framework names no sport)
+TEAM = shapes.team()        # a 2 v 2 team match
+SINGLE = shapes.single()    # one seat against a scripted side
 
 
 def legacy_from_final(run_dir: Path, task) -> dict:
@@ -227,13 +230,13 @@ class EvidenceAndCarry(unittest.TestCase):
                     tf.addfile(ti, io.BytesIO(data))
             return b.getvalue()
         streams = [("/app/output", stream("output", [("HANDOFF.md", b"plan")])),
-                   ("/root", stream("root", [(".claude/.credentials.json", b"SECRET"), ("mem.md", b"m")]))]
+                   ("/root", stream("root", [(".agentcfg/credentials.json", b"SECRET"), ("mem.md", b"m")]))]
         with tempfile.TemporaryDirectory() as tmp:
-            m = carry.build(streams, ["/root/.claude/.credentials.json"], Path(tmp) / "a.tar")
-            self.assertEqual(m["excluded"], ["/root/.claude/.credentials.json"])
+            m = carry.build(streams, ["/root/.agentcfg/credentials.json"], Path(tmp) / "a.tar")
+            self.assertEqual(m["excluded"], ["/root/.agentcfg/credentials.json"])
             with tarfile.open(Path(tmp) / "a.tar") as tf:
-                self.assertNotIn("root/.claude/.credentials.json", tf.getnames())
-            m2 = carry.build(streams, ["/root/.claude/.credentials.json"], Path(tmp) / "b.tar")
+                self.assertNotIn("root/.agentcfg/credentials.json", tf.getnames())
+            m2 = carry.build(streams, ["/root/.agentcfg/credentials.json"], Path(tmp) / "b.tar")
             self.assertEqual(m["digest"], m2["digest"])
             over = carry.build(streams, [], Path(tmp) / "c.tar", cap=3)
             self.assertTrue(over["over_cap"])
@@ -349,13 +352,13 @@ class RunnerOnFake(Base):
 
     def test_persistent_carry_round_trip(self):
         tv = self.view(TT)
-        creds = {"A": {"root/.claude/.credentials.json": "SECRET", "app/output/HANDOFF.md": "next: aim left",
+        creds = {"A": {"root/.agentcfg/credentials.json": "SECRET", "app/output/HANDOFF.md": "next: aim left",
                        "root/notes/memory.md": "opponent serves short"},
                  "B": {"app/output/HANDOFF.md": "b"}}
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         rec = dict(ents["A"].record)
         rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME"],
-                              "snapshot_exclude": ["$HOME/.claude/.credentials.json"]}
+                              "snapshot_exclude": ["$HOME/.agentcfg/credentials.json"]}
         rec.pop("entry_digest")
         efile = self.tmp / "entry.json"
         efile.write_text(json.dumps(rec))
@@ -369,13 +372,13 @@ class RunnerOnFake(Base):
         self.assertTrue(r1["outcome"]["valid"])
         out = r1["carry"]["A"]["out_candidate"]
         self.assertTrue(out.startswith("sha256:"))
-        self.assertEqual(r1["carry"]["A"]["excluded"], ["$HOME/.claude/.credentials.json"])   # the declared path that was left out
+        self.assertEqual(r1["carry"]["A"]["excluded"], ["$HOME/.agentcfg/credentials.json"])   # the declared path that was left out
         store = carry.SnapshotStore(self.tmp / "runs" / "_snapshots")
         with tarfile.open(store.tar(out)) as tf:
             names = tf.getnames()
         self.assertIn("app/output/HANDOFF.md", names)
         self.assertIn("root/notes/memory.md", names)
-        self.assertNotIn("root/.claude/.credentials.json", names)
+        self.assertNotIn("root/.agentcfg/credentials.json", names)
         self.assertEqual(carry.advanceable(r1), {"A": out, "B": r1["carry"]["B"]["out_candidate"]})
         second = fx.make(tv, {"A": ea, "B": ents["B"]}, continuity="persistent",
                          carry_in={s: {"line": f"L-{s}", "position": 2, "of": 2, "snapshot": r1["carry"][s]["out_candidate"],
@@ -401,9 +404,8 @@ class RunnerOnFake(Base):
         f = fx.make(tv, ents, continuity="persistent",
                     carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
                               for s in tv.seats})
-        with mock.patch.dict(os.environ, {"EO_SNAPSHOT_CAP": "1GiB"}):
-            self.assertEqual(runner.Runner._snapshot_cap(f, tv), 1 << 30)            # ad-hoc: the test knob
-            self.assertEqual(runner.Runner._snapshot_cap(dict(f, kind="official"), tv), 8)   # official: the Task's
+        self.assertEqual(runner.Runner._snapshot_cap(f, tv), 8)                       # the Task's, for every Run
+        self.assertEqual(tasks.snapshot_quota_of({"seat_resources": {"disk": "20GiB"}}), 20 << 30)  # TaskSpec disk
         r = self.runner(FakeBackend(seat_files={"A": {"app/output/big.bin": "x" * 64}})).run(f)[-1]
         self.assertTrue(r["outcome"]["valid"])
         self.assertIsNone(r["carry"]["A"]["out_candidate"])        # over the quota: carry_nothing (no disk limit yet)
@@ -468,10 +470,10 @@ class LegacyRunner(unittest.TestCase):
 
     def test_level_and_slowdown_are_overrides(self):
         from framework.run import legacy as lg  # noqa: PLC0415
-        seed = tasks.view("tabletennis-match-wallclock-program-standard").dev_seeds[0]
-        a = lg.parse(["--script", "single", "--task", "tabletennis-match-wallclock-program-standard",
+        seed = tasks.view(SINGLE).dev_seeds[0]
+        a = lg.parse(["--script", "single", "--task", SINGLE,
                       "--seat", "A=oracle", "--seed", str(seed), "--level", "2", "--slowdown", "20"])
-        f, _ = lg.build_fixture(a, tasks.view("tabletennis-match-wallclock-program-standard"))
+        f, _ = lg.build_fixture(a, tasks.view(SINGLE))
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
 
 

@@ -30,6 +30,7 @@ from .record import RunRecord
 
 REPO = Path(__file__).resolve().parents[2]
 WAIT_SLACK_S = 900.0          # beyond the wall cap: the world's own finalisation (replay check) and the grace period
+T0_WAIT_DEFAULT_S = 1800.0    # the start barrier's wait when the TaskSpec does not say (gen-1 START_TIMEOUT_S)
 
 
 def runs_root() -> Path:
@@ -193,12 +194,9 @@ class Runner:
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:
-        """The snapshot quota of this Run: the Task's (TaskSpec seat_resources.snapshot_quota, else the Task
-        package's default, decision 9: 20 GiB), the same for every entrant. $EO_SNAPSHOT_CAP overrides it for an
-        ad-hoc fixture only (tests); an official fixture always runs under its Task's quota."""
-        env = os.environ.get("EO_SNAPSHOT_CAP")
-        if env and fixture.get("kind") != "official":
-            return int(tasks.size_bytes(env) or task.snapshot_quota)
+        """The snapshot cap of this Run, the same for every entrant: the Task's (its TaskSpec's seat_resources.disk,
+        else the Task package's default, 20 GiB). Over it nothing is carried out (snapshot_over_cap); the line goes
+        on from its last commit (the Competition's side): these hosts cannot enforce a storage quota without root."""
         return int(task.snapshot_quota)
 
     def _one(self, rec: RunRecord, fixture, task, ents, inject, hooks) -> None:
@@ -240,7 +238,7 @@ class Runner:
             mon = self._arm_breach_monitor(h, task)
             if hooks.get("running"):
                 hooks["running"](self.backend, h)
-            end = self.backend.wait(h, time.time() + plan.wall_cap_s + WAIT_SLACK_S)
+            end = self.backend.wait(h, time.time() + outer_bound_s(task, plan.wall_cap_s))
             for t in timers:
                 t.cancel()
             if mon is not None:
@@ -439,6 +437,15 @@ def _declared(paths, patterns, home) -> list:
         if any(p == exp or p.startswith(exp + "/") for p in paths):
             out.append(pat)
     return out or list(paths)
+
+
+def outer_bound_s(task, wall_cap_s: float) -> float:
+    """Seconds from the start after which the Runner stops waiting whatever happens: the preparation, the start
+    barrier's wait and the wall cap (the Host's own cap counts from t0, the backend's fallback a margin after it),
+    plus the world's finalisation and the grace period."""
+    timing = (task.taskspec or {}).get("timing") or {} if isinstance(getattr(task, "taskspec", None), dict) else {}
+    t0_wait = ((timing.get("start_barrier") or {}).get("t0_wait_s")) or T0_WAIT_DEFAULT_S
+    return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S
 
 
 def continuity_for_host(fixture: dict, paths: dict, cap: int | None) -> dict:

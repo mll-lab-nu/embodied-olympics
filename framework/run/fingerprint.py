@@ -23,7 +23,7 @@ SIMD_FLAGS = ("sse4_2", "avx", "avx2", "fma", "avx512f", "avx512dq", "avx512bw",
 # Run inside the official world's container (docker exec: the container's own environment): what a bit-identical
 # replay depends on besides the image digest. numpy's SIMD features actually enabled (NPY_DISABLE_CPU_FEATURES
 # switches some off), the OpenBLAS kernel actually chosen (OPENBLAS_CORETYPE pins one), MuJoCo and numpy versions, the
-# BLAS build, the thread settings, the CPU's SIMD flags. The RL-opponent inventory (10-20): a humanoid soccer match
+# BLAS build, the thread settings, the CPU's SIMD flags. The RL-opponent inventory (10-20): a humanoid team match
 # replays across CPUs only in the portable mode (AVX-512 off in numpy, OpenBLAS pinned to Haswell).
 WORLD_PROBE = r"""
 import ctypes, json, os, platform

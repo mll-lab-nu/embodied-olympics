@@ -1,7 +1,7 @@
 """An in-process backend for the Runner's unit tests: no containers. Each seat is a directory on the host (its
 "filesystem": app/output and home), the world writes a scripted final.json. Faults are scripted per attempt.
 
-    FakeBackend(script={1: "platform_fault", 2: "valid"}, seat_files={"A": {"home/.claude/.credentials.json": "x"}})
+    FakeBackend(script={1: "platform_fault", 2: "valid"}, seat_files={"A": {"home/.agentcfg/credentials.json": "x"}})
 
 script values: "valid" (the world ends the match, A wins), "agent_fault" (a seat no-show: decided against it),
 "platform_fault" (the world dies before finalising), "refuse" (the pre-start check refuses), "provision_error".
@@ -16,6 +16,7 @@ import time
 from pathlib import Path
 
 from framework.run import canon, carry, entries as entmod, ids
+from framework.run.tasks import size_text
 from .base import Backend, EventLog, Plan, BackendError
 
 
@@ -194,7 +195,28 @@ class FakeBackend(Backend):
         self.calls.append(("release", h.plan.run_id))
         if h.root.exists():
             shutil.rmtree(h.root)
-        return {"world": {"cpuset": "0-1"}, "seats": {s: {"cpuset": "2-3", "whole_cores": 1, "memory": "4GiB",
-                                                         "gpu": None, "pids": 128, "network": "isolated"}
-                                                     for s in h.plan.entries},
-                "released_at": ids.utc_now()}
+        return {**self.delivered(h.plan), "released_at": ids.utc_now()}
+
+    @staticmethod
+    def delivered(plan) -> dict:
+        """What a faithful backend delivers for the Task (its TaskSpec's seat resources): disjoint cpusets of
+        per_seat cpus logical CPUs on whole cores (two threads a core here), the declared memory and GPUs."""
+        task = plan.task
+        n = max(1, int(float(task.per_seat.get("cpus") or 1)))
+        wn = max(1, int(float(task.world.get("cpus") or 2)))
+        nxt = [0]
+
+        def take(k: int) -> str:
+            a = nxt[0]
+            nxt[0] += k + (k % 2)                              # whole cores: an odd size keeps the spare sibling
+            return f"{a}-{a + k - 1}" if k > 1 else str(a)
+        world = {"cpuset": take(wn), "whole_cores": (wn + 1) // 2,
+                 "memory": size_text(task.world.get("memory")) or "8GiB"}
+        gpus = int(task.per_seat.get("gpus") or 0)
+        seats = {}
+        for i, s in enumerate(plan.entries):
+            seats[s] = {"cpuset": take(n), "whole_cores": (n + 1) // 2,
+                        "memory": size_text(task.per_seat.get("memory")) or "4GiB",
+                        "gpu": ",".join(str(i * gpus + g) for g in range(gpus)) or None,
+                        "pids": int(task.per_seat.get("pids") or 128), "network": "isolated"}
+        return {"world": world, "seats": seats}

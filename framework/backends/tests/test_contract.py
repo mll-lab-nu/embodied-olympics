@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """The backend contract tests (fw_pattern_1020.md §4: "新后端 … 同一套多座位隔离、资源池、网络、屏障、合法满载、事件、
-收集、故障清理测试"): the same checks on every backend, on real containers, with the example sport's duel
-(hello-duel-program-standard: two seats, turn-based, about a minute; generated into build/tasks if missing) played by
-the reference player in both seats. Needs docker; HarborBackend also needs the pinned fork ($HARBOR). Not in CI (docker).
+收集、故障清理测试"): the same checks on every backend, on real containers, with a short two-seat turn-based duel
+($EO_CONTRACT_TASK, else the first one among the generated example tasks: about a minute) played by the reference
+player in both seats. Needs docker; HarborBackend also needs the pinned fork ($HARBOR). They start real containers,
+so they run only when EO_CONTRACT_BACKENDS names the backends (CI's unit job skips them).
 
     EO_CONTRACT_BACKENDS=compose,harbor HARBOR=<the pinned fork> python3 framework/backends/tests/test_contract.py
         [--spec FWSPEC_DIR]          also validate every record against the spec's schemas
@@ -42,17 +43,24 @@ sys.path.insert(0, str(REPO))
 from framework.backends import docker as dk, make  # noqa: E402
 from framework.run import alloc, canon, carry, entries, evidence, fixture as fx, record, runner, tasks  # noqa: E402
 
-TASK = "hello-duel-program-standard"
 SPEC = None
 
 
 def ensure_task():
-    try:
-        return tasks.view(TASK)
-    except FileNotFoundError:
-        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "hello"], check=True, cwd=REPO,
-                       capture_output=True)
-        return tasks.view(TASK)
+    """The contract task: $EO_CONTRACT_TASK, else the first turn-based duel (the generated example tasks first;
+    `tools/generate.py` writes them when none is there)."""
+    from framework.run.tests import shapes  # noqa: PLC0415
+    name = os.environ.get("EO_CONTRACT_TASK")
+    if not name:
+        try:
+            name = shapes.turn_duel()
+        except LookupError:
+            subprocess.run([sys.executable, str(REPO / "tools" / "generate.py")], check=True, cwd=REPO,
+                           capture_output=True)
+            shapes._views.cache_clear()
+            shapes.turn_duel.cache_clear()
+            name = shapes.turn_duel()
+    return tasks.resolve(name)
 
 
 def new_runner(kind: str, runs: Path, **opts):
@@ -235,10 +243,13 @@ def main(argv=None) -> int:
     ap.add_argument("--only", default="", help="comma-separated tests (match,fault,refusal,cleanup)")
     a = ap.parse_args(argv)
     SPEC = a.spec
+    if not os.environ.get("EO_CONTRACT_BACKENDS"):
+        print("SKIP: the backend contract tests start real containers; set EO_CONTRACT_BACKENDS=compose,harbor")
+        return 0
     if not shutil.which("docker"):
         print("SKIP: no docker")
         return 0
-    kinds = [k for k in os.environ.get("EO_CONTRACT_BACKENDS", "compose,harbor").split(",") if k]
+    kinds = [k for k in os.environ["EO_CONTRACT_BACKENDS"].split(",") if k]
     bad = n = 0
     for kind in kinds:
         runs = Path(tempfile.mkdtemp(prefix=f"eo-contract-{kind}-"))

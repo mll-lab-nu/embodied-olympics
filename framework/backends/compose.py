@@ -11,13 +11,15 @@ does) or nothing (nop); model harnesses run on HarborBackend, and check() refuse
 Lifecycle: provision = images, `up` (network-lean: no egress, no internet), the carry-in snapshot loaded into each seat
 and verified by digest; start = each seat's entry launched detached (its exit is an event: the seat container lives on
 until the match is over plus the grace period); wait = the world's final.json (graded_ready), the world dying, or the
-wall cap (then the session end, SIGUSR1, as Harbor's verifier does); collect = the world's /data, every seat's
-/app/output and harness logs, the carry-out snapshots from the stopped seats; release = delivered resources from
+wall cap (the Host's own, from t0; this backend's fallback a margin later ends the match through the management
+channel, SIGUSR2); collect = the world's /data, every seat's /app/output and harness logs, the carry-out snapshots
+from the stopped seats; release = delivered resources from
 `docker inspect`, then down -v by project name, leftovers removed, the pool reservation freed.
 """
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import threading
@@ -37,6 +39,9 @@ POLL_S = 3.0
 def project_name(run_id: str) -> str:
     fx, n = ids.parse_run_id(run_id)
     return f"eo-{dk.slug(fx, 40)}-r{n}"
+
+
+WALL_CAP_MARGIN_S = float(os.environ.get("EO_WALL_CAP_MARGIN_S", 300))   # the fallback, after the Host's own cap
 
 
 class ComposeHandle:
@@ -322,8 +327,10 @@ class ComposeBackend(Backend):
             return None
 
     def wait(self, h: ComposeHandle, deadline: float) -> dict:
-        cap = (h.started or time.time()) + h.plan.wall_cap_s
-        seen_start = False
+        """Until the world reports the match over. The Host's own wall cap counts from t0; this backend's fallback
+        fires only WALL_CAP_MARGIN_S after it (t0 + wall_cap_s + margin; before t0 the Runner's outer deadline), and
+        then ends the match through the management channel (SIGUSR2: a platform fault)."""
+        seen_start, t0 = False, None
         while True:
             self._poll_harness(h)
             if not seen_start:
@@ -332,6 +339,7 @@ class ComposeBackend(Backend):
                     seen_start = True
                     h.events.add("match_start")
             fin = self._final(h)
+            t0 = t0 or ((fin or {}).get("t0") or {}).get("epoch")
             if fin and fin.get("graded_ready") and fin.get("reason"):
                 h.ended = {"ended": "world", "reason": fin.get("reason")}
                 h.events.add("match_end", reason=fin.get("reason"))
@@ -340,11 +348,15 @@ class ComposeBackend(Backend):
                 h.ended = {"ended": "world_exited", "reason": None}
                 h.events.add("match_end", reason="world_exited")
                 break
+            cap = float(t0) + h.plan.wall_cap_s + WALL_CAP_MARGIN_S if t0 else deadline
             if time.time() > min(cap, deadline):
-                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s)
-                h.p.exec("sim", "kill -USR1 $(cat /data/server.pid)", timeout=60)
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True)
+                try:
+                    self.abort(h, reason="wall_cap_exceeded", where="runner")
+                except Exception as e:  # noqa: BLE001
+                    h.events.add("management_failed", error=str(e)[:200])
                 t = time.time()
-                while time.time() - t < 900:
+                while time.time() - t < 900 and h.p.running("sim")["running"]:
                     fin = self._final(h)
                     if fin and fin.get("graded_ready"):
                         break

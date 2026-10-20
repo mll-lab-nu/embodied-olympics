@@ -244,20 +244,19 @@ class Backend(abc.ABC):
         raise NotImplementedError(f"{self.kind}: fault {fault!r} not supported")
 
     # ---------------------------------------------------------------- the Host management channel (not eo-seat/1)
-    ABORT_FILE = "/data/manage/abort.json"
+    ABORT_FILE = "/data/abort.json"           # core 0.4.0: RO_ABORT_FILE's default, <RCB_DATA>/abort.json
 
     def world_exec(self, h, cmd: str, user: str = "root"):
         """Run a command in the official world's container (the management side; seats cannot address it)."""
         raise NotImplementedError(f"{self.kind}: no management channel")
 
     def abort(self, h, reason: str = "platform_fault", where: str = "") -> dict:
-        """End the match early through the Host's management channel (fwspec integrity.abort = at_breach): the
-        request is written to ABORT_FILE in the world, then the Host is signalled (SIGUSR1, the session end it
-        already handles). A Host that reads the request ends with end.reason = platform_fault and `where`; today's
-        Host ends the session as `collected`. Either way the Runner seals, judges (platform fault) and reruns."""
-        req = json.dumps({"reason": reason, "where": where, "at": ids.utc_now(), "by": "runner"})
-        self.world_exec(h, "mkdir -p /data/manage && printf %s " + _shq(req) + " > " + self.ABORT_FILE
-                        + " && kill -USR1 $(cat /data/server.pid)")
+        """End the match early through the Host's management channel (fwspec integrity.abort = at_breach; the
+        wall-clock fallback): {"reason", "where"} is written to ABORT_FILE in the world, then the Host gets SIGUSR2
+        (core 0.4.0: the platform ends the match, a platform fault; SIGUSR1 only says the harness sessions ended).
+        The Runner seals, judges (platform fault) and reruns."""
+        req = json.dumps({"reason": reason, "where": where or "platform", "at": ids.utc_now(), "by": "runner"})
+        self.world_exec(h, "printf %s " + _shq(req) + " > " + self.ABORT_FILE + " && kill -USR2 $(cat /data/server.pid)")
         return {"abort": reason, "where": where}
 
     def live_metrics(self, h) -> dict:

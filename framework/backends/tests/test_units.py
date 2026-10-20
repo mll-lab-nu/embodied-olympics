@@ -19,12 +19,14 @@ sys.path.insert(0, str(REPO))
 from framework.backends import base, compose, harbor  # noqa: E402
 from framework.run import entries, tasks  # noqa: E402
 
-TT = "tabletennis-duel-wallclock-program-lowlevel-standard"
+from framework.run.tests import shapes  # noqa: E402
+
+TT = shapes.duel()          # a two-seat duel of this tree with a practice sidecar per seat (no sport is named)
 
 
 def tt_view():
-    """The table-tennis duel's view; a gen-2 checkout keeps only the Task's own files in git, so its package is written
-    first (`generate.py ensure`, as the Runner does before a match)."""
+    """The duel's view; a gen-2 checkout keeps only the Task's own files in git, so its package is written first
+    (`generate.py ensure`, as the Runner does before a match)."""
     d = tasks.locate(TT)
     if (d / "manifest.lock.json").is_file() and not (d / "task.toml").is_file():
         tasks.ensure_package(d)
@@ -36,8 +38,8 @@ class Names(unittest.TestCase):
         rid = "ADHOC-20261020T182517-e1575f/run-2"
         self.assertEqual(compose.project_name(rid), "eo-adhoc-20261020t182517-e1575f-r2")
         self.assertEqual(harbor.job_name(rid), "ADHOC-20261020T182517-e1575f_run-2")
-        self.assertEqual(harbor.compose_project("tabletennis-duel-wallclock-progr__tp99qku"),
-                         "tabletennis-duel-wallclock-progr__tp99qku__env")
+        self.assertEqual(harbor.compose_project("sportname-duel-wallclock-progr__tp99qku"),
+                         "sportname-duel-wallclock-progr__tp99qku__env")
 
 
 class Delivered(unittest.TestCase):
