@@ -227,6 +227,9 @@ class Verify(unittest.TestCase):
             out = g.write_task(TT, TT_LOW, t, Path(tmp))
             rep = verify.verify_package(out)
             self.assertTrue(rep["ok"], rep["problems"])
+            tool = out / "environment" / "sim" / "core" / "diagnose.py"     # a tool: no new release (3.8)
+            tool.write_text(tool.read_text() + "\n# a tool changed\n")
+            self.assertTrue(verify.verify_package(out)["ok"])
             core = out / "environment" / "sim" / "core" / "acts.py"
             core.write_text(core.read_text() + "\n# changed\n")
             rep = verify.verify_package(out)

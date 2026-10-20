@@ -14,7 +14,8 @@ Artifacts and what each covers (paths in the package):
     official_runtime  the official world's image: the pinned base image (MuJoCo, numerics); the code below is
                       mounted into it (environment/sim), locked by the component digests
     seat_runtime      the seat image's recipe: its Dockerfile (FROM by digest, pip pins) and every file it copies
-    host_runtime      environment/sim/core, metering, taskspec.json (the Host, the protocol, the runtime options)
+    host_runtime      environment/sim/core (without CORE_TOOLS), metering, taskspec.json (the Host, the protocol,
+                      the runtime options)
                       and how the backend deploys it: task.toml and the compose file (the Harbor package has files
                       no artifact of the draft schema names; they configure the Host's clock, resources and network)
     world_plugin      environment/sim/sport, kit, skilleval (physics, rules, action layers, observations)
@@ -37,6 +38,10 @@ SCHEMA_LOCK = "eo-task-lock/1"
 SCHEMA_MANIFEST = "eo-task-manifest/1"
 COMPAT = {"world_interface": "eo-world/1", "seat_protocol": "eo-seat/1", "snapshot_format": "eo-snapshot/1"}
 COMMITMENT_SCHEME = "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+# Tools that ride along in the core's copy but take no part in a match's evaluation (fw_pattern_1020.md 3.8: "日志、网站、
+# 查看器这类工具放在镜像外面，改工具不改变 release"): the core's own tests, the test kit, the post-match diagnosis and the
+# spectator video. They are not in the Host's digest, so changing them gives no new release.
+CORE_TOOLS = ("tests", "testkit.py", "diagnose.py", "spectator.py")
 REPO = Path(__file__).resolve().parents[2]
 
 
@@ -67,8 +72,8 @@ def components(task: Path) -> dict:
     deploy = ["task.toml", "environment/docker-compose.yaml"] + (["environment/Dockerfile"] if crel.endswith("seat")
                                                                    else [])
     out = {
-        "host_runtime": canon.digest_files(_tree(task, [f"{sim}/core", f"{sim}/metering", f"{sim}/taskspec.json",
-                                                        *deploy])),
+        "host_runtime": canon.digest_files({**_tree(task, [f"{sim}/core"], exclude=CORE_TOOLS),
+                                            **_tree(task, [f"{sim}/metering", f"{sim}/taskspec.json", *deploy])}),
         "world_plugin": canon.digest_files(_tree(task, [f"{sim}/sport", f"{sim}/kit", f"{sim}/skilleval"])),
         "robot_assets": canon.digest_files(_tree(task, [f"{sim}/bodies"])),
         "renderer": canon.digest_files(_tree(task, [f"{sim}/renderers"])),
