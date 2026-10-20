@@ -45,8 +45,9 @@ Checks (each one a row {check, pass, numbers, note}; pass null = not available y
   rate    (fw-v1, the synthetic stack) a program in seat A reads /spec (limits, timing) and, while the world runs,
           sends one act per robot per control step (case `rate.act` to each of `rate.entities`; mode separate: one
           request per robot, batch: one batch per step) and observes 2 / s, for `rate.seconds` per mode: no 429, and
-          >= 99 % of the acts take effect within the reaction delay (took_effect.step - took_effect.seen_step <=
-          max(D, 1) + 1; final.json reaction is reported too)
+          >= 99 % of the acts take effect on time: core 0.4.0, effect step - received_step <= D + L (the delay
+          counts from the server's receipt); an older core, took_effect.step - took_effect.seen_step <= max(D, 1) + 1;
+          final.json reaction is reported too
   idempotency (fw-v1, the synthetic stack) the same request_id twice in a row and twice at once: the second reply
           says duplicate, episode.jsonl has one act_received and the act_duplicate rows for each id
   manifest (fw-v1, the reference stack's match) taskspec.json has every TaskSpec field and final.json taskspec.sha256
@@ -323,8 +324,9 @@ def act_row(code, out, t0, t1, n):
     rows = []
     for r in (out.get("results") or [out]):
         e = r.get("took_effect") or te
+        recv = r.get("received_step", out.get("received_step"))      # core 0.4.0: the step the server admitted it
         rows.append({"http": code, "dt": round(t1 - t0, 4), "step": e.get("step"), "seen": e.get("seen_step"),
-                     "w": e.get("wall_s_after_request"),
+                     "recv": recv, "w": e.get("wall_s_after_request"),
                      "D": e.get("reaction_delay_steps"), "error": (r.get("error") or out.get("error") or "")[:80] or None,
                      "n": n})
     return rows
@@ -337,6 +339,7 @@ def cmd_rate(conf):
     tm = spec.get("timing") or {}
     period = float(tm.get("period_s") or float(tm.get("control_dt", 0.01)) * float(tm.get("slowdown", 10)))
     D = int(tm.get("reaction_delay_steps") or 0)
+    L = int((spec.get("action") or {}).get("layer_delay_steps") or 0)     # core 0.4.0: e = r + D + L
     ents = list(conf.get("entities") or [])
     act = conf["act"]
     run, stop = Watch(), threading.Event()
@@ -375,12 +378,16 @@ def cmd_rate(conf):
         # the lag in control steps: took_effect.step - seen_step; without a declared reaction delay (D = 0) the core
         # reports no seen_step, so the wall time from the request to the effect counts, in control periods (FWTEST
         # 10-19: before, a D = 0 task such as soccer v5 measured nothing and failed with within None)
+        # core 0.4.0: the delay counts from the server's receipt: on time = effect step - received_step <= D + L
         ok = [r for r in rows if r["http"] == 200 and r["step"] is not None
-              and (r["seen"] is not None or (D == 0 and r.get("w") is not None))]
-        lag = sorted(r["step"] - r["seen"] if r["seen"] is not None else math.ceil(r["w"] / period - 1e-9)
+              and (r.get("recv") is not None or r["seen"] is not None or (D == 0 and r.get("w") is not None))]
+        new = all(r.get("recv") is not None for r in ok) and bool(ok)
+        lag = sorted(r["step"] - r["recv"] if new else
+                     r["step"] - r["seen"] if r["seen"] is not None else math.ceil(r["w"] / period - 1e-9)
                      for r in ok)
-        within = [x for x in lag if x <= max(D, 1) + 1]
+        within = [x for x in lag if x <= (D + L if new else max(D, 1) + 1)]
         out["modes"][mode] = {"acts": len(rows), "requests_per_s": round(len(rows) / wall, 2) if wall else None,
+                              "rule": "effect - received <= D + L" if new else "effect - seen <= max(D, 1) + 1",
                               "http": dict(sorted({str(r["http"]): sum(1 for x in rows if x["http"] == r["http"])
                                                    for r in rows}.items())),
                               "n429": sum(1 for r in rows if r["http"] == 429), "measured": len(ok),
