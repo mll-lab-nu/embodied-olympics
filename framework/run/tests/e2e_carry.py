@@ -65,6 +65,8 @@ def seat_cid(h, seat: str, wait_s: float = 600) -> str:
             cid = None
         if cid and (hasattr(h, "p") or any(e["ev"] == "match_start" for e in h.events.rows)):
             return cid                                   # Harbor: after its setup (the carry-in) and the start
+        if getattr(h, "proc", None) is not None and h.proc.poll() is not None:
+            raise RuntimeError(f"Harbor ended before seat {seat} was up")   # e.g. the environment never came up
         time.sleep(2)
     raise RuntimeError(f"no container for seat {seat}")
 
