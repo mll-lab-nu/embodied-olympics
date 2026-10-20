@@ -91,19 +91,27 @@ them). Per-sport details: [docs/benchmarks/olympiad.md](docs/benchmarks/olympiad
 ## Run one match
 
 ```bash
-scripts/olympiad/run_single.sh --task archery-program-standard --agent oracle --level 1 --seed 20260929
+./eo run --task tabletennis-duel-wallclock-program-lowlevel-standard --entry oracle --entry oracle
 ```
 
-`--agent` is `oracle` (the reference player), `nop`, or a model player (`opus`, `fable`, `astra`, `luna`; see the
-header of `run_single.sh`). Real-time sports also take `--slowdown S`. A duel:
+`eo run` (framework/cli.py) makes an ad-hoc Fixture (a public dev seed of the task, default its first; the result is
+unofficial) and hands it to the Runner (framework/run/runner.py): the Run record, the sealed evidence and the verdict
+land in `runs/<fixture>/run-<n>/` (gitignored), and a void Run is rerun as a new Run of the same fixture (same seed).
+Entries are ids of `players/players.toml` (`oracle`, `nop`, model players such as `opus`, `astra`, `luna`); built-in
+entries run on `--backend compose` (default), model entries on `--backend harbor` (the pinned Harbor fork, `$HARBOR`).
+`./eo show RUN` prints a Run's record, verdict and evidence check.
+
+The old run scripts keep their command lines and are wrappers of the Runner:
 
 ```bash
+scripts/olympiad/run_single.sh --task archery-program-standard --agent oracle --seed 1
 scripts/olympiad/run_duel.sh --task tabletennis-duel-wallclock-program-standard --a oracle --b oracle --slowdown 10 --seed 1 --first A
 ```
 
-The job lands in `jobs/<tag>-...` (gitignored) and the script prints its `reward.json`. A whole experiment round over
-model-account lanes: `scripts/olympiad/run_round.py` (accounts in `scripts/olympiad/accounts.json`, which names
-environment variables only).
+A seed is a public dev seed of the task (its `tests/contract.json` official.seeds) or `hidden:I` (the hidden pool,
+resolved on the run host only). The script prints `<job>: <reward.json>` last; `jobs/<job>` links to the Run's Harbor
+job. A whole experiment round over model-account lanes: `scripts/olympiad/run_round.py` (accounts in
+`scripts/olympiad/accounts.json`, which names environment variables only).
 
 ## Add a sport
 
@@ -121,7 +129,8 @@ environment variables only).
 |---|---|
 | `sports/<sport>/`, `tools/generate.py` | a sport (`sport.toml`, plugin, simulator, grader, tests, golden matches) and the generator that renders every `tasks/<task>` from it; `check` compares |
 | `scripts/olympiad/api_errors.py` | the model-API validity rule for `regrade_transient.py` (byte-identical to `core/metering/api_errors.py`) |
-| `scripts/olympiad/run_single.sh`, `run_duel.sh`, `run_team.sh`, `run_race.sh`, `run_round.py`, `dispatch.py`, `accounts.json` | the standard run scripts and the account dispatcher |
+| `framework/run/`, `framework/backends/`, `eo` | the Runner (Run(Fixture), Run record, evidence, persistent snapshots), the Harbor and Compose backends, the `eo` command line |
+| `scripts/olympiad/run_single.sh`, `run_duel.sh`, `run_team.sh`, `run_race.sh`, `run_round.py`, `dispatch.py`, `accounts.json` | the standard run scripts (wrappers of the Runner) and the account dispatcher |
 | `scripts/olympiad/broadcast*`, `showcase/`, `program_harness.py`, `live_board.py`, `monitor.py` | spectator broadcast (program feed with an automatic director), live board, run monitor |
 | `scripts/olympiad/test_*.py`, `sports/<sport>/tests/` | unit tests: dispatcher, model lock, program-play act rule and metering failover, SOL route, broadcast (offline; CI runs them, see `.github/workflows/static-checks.yml`); each sport's own tests (`tools/check <sport>`, in its simulator image) |
 | `scripts/task_conventions.py`, `scripts/eai_standard/` | task layout conventions; the standard client pins |
