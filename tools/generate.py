@@ -143,6 +143,10 @@ FRAMEWORK_OPTIONS = {"review.source": "seat"}
 SEAT_USER, SEAT_UID = task_defaults.get("seat.user"), task_defaults.get("seat.uid")   # design review D5: the seat's
                                       # non-root user; Harbor runs the agent as it
 CONTINUITIES = ("fresh", "persistent")
+# What environment/sim/taskspec.json (= tests/taskspec.json) holds, the file the core reads at /srv: the runtime
+# options file ro-taskspec/1 (core 0.3.0 reads only it), or the Task's TaskSpec v1 itself once the core reads that
+# (IMPL-CORE, core 0.4.0 reads both): set "eo-taskspec/1" then, and the Task has one TaskSpec.
+RUNTIME_TASKSPEC = "ro-taskspec/1"
 TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock.json", "release.json")
 
 
@@ -680,7 +684,7 @@ def write_taskspec(task: Path, spec: dict) -> str:
     """Write a task's TaskSpec: environment/sim/taskspec.json and tests/taskspec.json (the same bytes) and, when
     task.toml exists, its [metadata.taskspec] (replaced). Returns the sha256 of the file. A task built on a generated
     one (pilots/soccer_joint/make_v5_tasks.py) calls it again with its own id."""
-    raw = (json.dumps(spec, indent=1, sort_keys=True) + "\n").encode()
+    raw = (json.dumps(spec, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode()
     sha = hashlib.sha256(raw).hexdigest()
     for f in (task / "environment" / "sim" / "taskspec.json", task / "tests" / "taskspec.json"):
         f.parent.mkdir(parents=True, exist_ok=True)
@@ -888,15 +892,22 @@ def task_context(d, t, tid) -> dict:
     }
 
 
-def task_records(out: Path, d, t, tid, seat_ctx: Path) -> dict:
-    """The Task's own files of the package at `out`, first half (before the package is normalized): TaskSpec v1
-    (taskspec.json), RULES.md into the seat's build context (seat_ctx) and instruction.md. Returns what task_seal
-    needs."""
+def task_v1(d, t, tid) -> dict:
+    """The task's TaskSpec v1 with its context and gaps: {"ctx", "ts", "gaps"} (ValueError on a broken one)."""
     ctx = task_context(d, t, tid)
     ts, gaps = task_spec.build(ctx)
     errs, _ = task_spec.validate(ts, gaps)
     if errs:
         raise ValueError(f"{tid}: TaskSpec: " + "; ".join(errs))
+    return {"ctx": ctx, "ts": ts, "gaps": gaps}
+
+
+def task_records(out: Path, d, t, tid, seat_ctx: Path, v1: dict | None = None) -> dict:
+    """The Task's own files of the package at `out`, first half (before the package is normalized): TaskSpec v1
+    (taskspec.json), RULES.md into the seat's build context (seat_ctx) and instruction.md. Returns what task_seal
+    needs."""
+    v1 = v1 or task_v1(d, t, tid)
+    ctx, ts, gaps = v1["ctx"], v1["ts"], v1["gaps"]
     (seat_ctx / "RULES.md").write_text(task_rules.rules_md(d, t, ts))
     bullets = task_rules.rule_bullets(d, t, ts)
     text = task_instruction.render(ts, d, t, {**ctx, "rule_bullets": bullets})
@@ -904,7 +915,7 @@ def task_records(out: Path, d, t, tid, seat_ctx: Path) -> dict:
         text += "\n## The skill contract (legacy task)\n" + modes_section(d, t).strip() + "\n"
     task_lock.write_json(out / "taskspec.json", ts)
     (out / "instruction.md").write_text(text)
-    return {"ctx": ctx, "ts": ts, "gaps": gaps}
+    return v1
 
 
 def task_seal(out: Path, state: dict) -> dict:
@@ -1443,7 +1454,9 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     env = out / "environment"
     sportlib.assemble_sim(sport, env / "sim")
     spec = taskspec(d, t, tid)
-    sha = write_taskspec(out, spec)                # environment/sim/taskspec.json = tests/taskspec.json (core/taskspec.py)
+    v1 = task_v1(d, t, tid)                        # the Task's TaskSpec v1 (taskspec.json at the task's root)
+    runtime = v1["ts"] if RUNTIME_TASKSPEC == "eo-taskspec/1" else spec
+    sha = write_taskspec(out, runtime)             # environment/sim/taskspec.json = tests/taskspec.json (core/taskspec.py)
     seats = d["formats"][t["format"]]["seats"]
     single = len(seats) == 1
     player = env if single else env / "seat"
@@ -1533,7 +1546,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
                                   "oracle_play.py\n")
     (sol / "solve.sh").chmod(0o755)
     (out / "task.toml").write_text(task_toml(d, t, tid, taskspec_block(spec, sha)))
-    state = task_records(out, d, t, tid, player)   # taskspec.json (TaskSpec v1), RULES.md, instruction.md
+    state = task_records(out, d, t, tid, player, v1)   # taskspec.json (TaskSpec v1), RULES.md, instruction.md
     (out / "README.md").write_text(readme(d, t, tid))
     normalize(out)                         # protocol v1.0 conventions, as every generator does (CI checks them)
     task_seal(out, state)                  # the lock and the release over the files as written

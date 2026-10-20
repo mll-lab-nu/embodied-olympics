@@ -203,6 +203,23 @@ class Release(unittest.TestCase):
             self.assertNotEqual(r1, release.task_release(out)["release"])
 
 
+class RuntimeTaskSpec(unittest.TestCase):
+    def test_the_sim_can_read_the_v1_taskspec(self):
+        """generate.RUNTIME_TASKSPEC = eo-taskspec/1 (once the core reads it): the simulator's taskspec.json is the
+        Task's TaskSpec v1, byte for byte, and the package still matches its lock."""
+        d, t = tt()
+        old = g.RUNTIME_TASKSPEC
+        g.RUNTIME_TASKSPEC = "eo-taskspec/1"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                out = g.write_task(TT, TT_LOW, t, Path(tmp))
+                self.assertEqual((out / "environment" / "sim" / "taskspec.json").read_bytes(),
+                                 (out / "taskspec.json").read_bytes())
+                self.assertTrue(verify.verify_package(out)["ok"])
+        finally:
+            g.RUNTIME_TASKSPEC = old
+
+
 class Verify(unittest.TestCase):
     def test_package_matches_and_tampering_shows(self):
         d, t = tt()
