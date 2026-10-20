@@ -1486,6 +1486,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     (player / "game").write_text(game)
     (player / "game").chmod(0o755)
     shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
+    shutil.copy2(REPO / "core" / "taskspec.py", player / "ro_taskspec.py")   # its settings reader (core 0.4.0)
     shutil.copy2(PINS, player / "client-requirements.txt")
     (player / "Dockerfile").write_text(
         "# The player's container: no simulator, only Python with the standard client pins, the generic `game`\n"
@@ -1496,6 +1497,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "COPY RULES.md /opt/rules/RULES.md\n"
+        "COPY ro_taskspec.py /usr/local/lib/python3.12/site-packages/ro_taskspec.py\n"
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
         (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\n"
         f"RUN useradd -m -u {SEAT_UID} -U -s /bin/bash {SEAT_USER} && chown -R {SEAT_USER}:{SEAT_USER} /app\n"
@@ -1556,6 +1558,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     elif il is not None:                           # legacy: the oracle's skill in the loop (our reference skill)
         install = skill_gen.oracle_skill(d, src, sol, sportlib.IGNORE)
     shutil.copy2(REPO / "core" / "client.py", sol / "ro_client.py")
+    shutil.copy2(REPO / "core" / "taskspec.py", sol / "ro_taskspec.py")     # ro_client's settings reader (core 0.4.0)
     (sol / "oracle_play.py").write_text(
         f'"""Harbor oracle on any seat: the sport\'s reference player ({ref}, camera images and /spec only) over\n'
         'HTTP through the core\'s client loop (ro_client.py = core/client.py)."""\nimport ro_client\n\n'

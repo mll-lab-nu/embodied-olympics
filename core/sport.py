@@ -25,6 +25,16 @@ to the action's reply as `observation` (image_png_b64 + tiles, as /observe). In 
 the sport whose review is due (Match.awaiting_review), so that a sport serving images only on turn can hold them
 back from the other seats while the actor reviews.
 
+eo-world/1 (core 0.4.0, IMPL-CORE item 5; fwspec world-plugin.schema.yaml), all optional with defaults: MatchConfig
+carries the Task's slots (robots: seat -> robot ids, platform: side -> controller, track; a gen-1 task: none, and the
+plugin's Match.entities names the robots); Match.result() -> {final, decided_by, sides: {side: {status, score, rank,
+metrics}}} (the default is built from scores / ranking / continuous_score / final_fields; the Host overlays its exits
+and writes final.json `result`); Match.step()'s events in the referee vocabulary (EVENT_KINDS: unit_over, match_over,
+side_retired; anything else is information; the Host acts on side_retired, and phase() stays the authority for the
+unit and match ends); Match.failsafe(seat, mode) -> the low-level command of a side's safe exit (None: hold); layer
+names skill / joint (layer_for: high / low). parse_action: the player's errors are Refused (400); any other exception
+of a layer's parse is PluginFault (500, a fault of class plugin in final.json `faults`).
+
 Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
 of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
 same kinematics). It is not part of the simulator directory and never reaches the players' images, unless the sport
@@ -55,6 +65,11 @@ class MatchConfig:
     params: dict = field(default_factory=dict)
     sides: dict | None = None         # seat -> side; default: every seat is its own side
     renderer: str | None = None       # the renderer of the players' images (renderers/; None = the default)
+    # core 0.4.0 (eo-world/1 slots, from the TaskSpec): seat -> its robots' ids (None: the plugin's own names,
+    # Match.entities), side -> the platform controller of a platform side ({kind, level, robots, ...}), the track
+    robots: dict | None = None
+    platform: dict | None = None
+    track: str | None = None          # athlete | engineer (the TaskSpec's declaration; None: a gen-1 task)
 
     def side_of(self, seat: str) -> str:
         return (self.sides or {}).get(seat, seat)
@@ -72,7 +87,17 @@ class MatchConfig:
     def to_json(self) -> dict:
         d = asdict(self)
         d["seats"] = list(self.seats)
+        for k in ("robots", "platform", "track"):        # core 0.4.0 fields: only when set (gen-1 records unchanged)
+            if d.get(k) is None:
+                d.pop(k)
+        if d.get("robots") is not None:
+            d["robots"] = {s: list(r) for s, r in d["robots"].items()}
         return d
+
+    def robots_of(self, seat: str) -> tuple:
+        """The robots `seat` commands by the Task's slots (empty: not declared; Service.robots_of falls back on the
+        plugin's own names, Match.entities)."""
+        return tuple((self.robots or {}).get(seat) or ())
 
     @staticmethod
     def from_json(d: dict) -> "MatchConfig":
@@ -97,6 +122,39 @@ class Refused(Exception):
         super().__init__(message)
         self.code = code
         self.cause = ""                                       # parse_action: the hidden exception (logs only)
+
+
+class PluginFault(Refused):
+    """Core 0.4.0 (eo-world/1): the plugin failed on a request in a way that is not the player's error (parse_action:
+    the action layer's parse raised something other than Refused or a bad-input error). The act is not executed (HTTP
+    500); the Host records a fault of class plugin (final.json `faults`, code plugin_exception) for the Judge."""
+
+    def __init__(self, where: str, cause: str):
+        super().__init__("the task's action layer failed on this act: a fault of the task, recorded (the act is not "
+                         "executed)", 500)
+        self.where, self.cause = where, cause
+
+
+# Core 0.4.0 (eo-world/1 Event): the referee events the Host acts on; every other event is information (kind info)
+EVENT_KINDS = ("unit_over", "match_over", "side_retired")
+BAD_INPUT = (ValueError, TypeError, KeyError, IndexError, OverflowError)   # parse: the player's error, as before
+
+
+def referee_events(events) -> list[dict]:
+    """Match.step()'s events in the eo-world/1 vocabulary: [{kind, ...}] with kind one of EVENT_KINDS or info (the
+    event as the sport wrote it under `extra`)."""
+    out = []
+    for e in events or ():
+        if isinstance(e, dict) and e.get("kind") in EVENT_KINDS:
+            out.append({k: v for k, v in e.items() if k in ("kind", "unit", "side", "review", "why", "extra")})
+        else:
+            out.append({"kind": "info", "extra": e})
+    return out
+
+
+def layer_for(level: str | None) -> str:
+    """The action layer by either name (eo-world/1 skill / joint; the plugins' high / low)."""
+    return {"skill": "high", "joint": "low"}.get(str(level or "high"), str(level or "high"))
 
 
 Tiebreak = tuple[str, Callable[["Match"], "str | None"]]      # (name, rule) -> winning side or None (undecided)
@@ -141,6 +199,35 @@ class MatchBase:
     def retire(self, side, why) -> bool:                      # N sides: True = the match goes on without `side`
         return False
 
+    def failsafe(self, seat, mode: str = "hold"):
+        """Core 0.4.0 (eo-world/1 safe_action): the low-level command that puts `seat`'s robots in the safe state
+        `mode` (park | hold | stop: the TaskSpec's safe_action on_exit) when its side leaves a match that goes on, or
+        None: nothing is applied (the command in force holds, the action layer's own rule). The Host applies and
+        logs it (a cmd row, replayed)."""
+        return None
+
+    def result(self) -> dict:
+        """Core 0.4.0 (eo-world/1 Result): {final, decided_by, sides: {side: {status, score, rank, metrics}}, detail}.
+        The default is built from the older hooks (scores, ranking, continuous_score; the compatibility path; the
+        sport's details stay final_fields()): a sport may return its own. The Host overlays its own decisions (a side that resigned, did not show
+        or retired; the ranking of a decided match) in final.json `result`."""
+        ph = self.phase()
+        sc = self.scores() or {}
+        cont = self.continuous_score() or {}
+        rank = self.ranking()
+        ranks = {side: i + 1 for i, side in enumerate(rank)} if rank else {}
+        final = ph.state == FINISHED
+        def num(v):                                           # a score the sport writes otherwise: None here
+            try:
+                return None if v is None or isinstance(v, bool) else float(v)
+            except (TypeError, ValueError):
+                return None
+        sides = {str(side): {"status": "finished" if final else "playing", "score": num(v), "rank": ranks.get(side),
+                             **({"metrics": {"continuous": num(cont[side])}} if side in cont else {})}
+                 for side, v in sc.items()}
+        return {"final": final, "decided_by": "ranking" if rank else "score", "sides": sides}
+        # (no `detail`: the sport's own fields are final_fields(), which final.json already carries as sport_fields)
+
     def ranking(self):                                        # N sides: the classification, best first
         return None
 
@@ -162,6 +249,8 @@ class MatchBase:
         return {}
 
     def camera_job(self, seat):                               # a sport that draws its own images: (job, meta)
+        # compatibility path, to retire (core 0.4.0, eo-world/1): cameras() + render_state(), drawn by the Host's
+        # renderer; meta `view_steps` (each frame's step) lets the Host stamp frames and hold them to c + L
         return None, {}
 
     def reply_views(self, seat, cmd, info) -> dict | None:
@@ -403,22 +492,33 @@ def check_action(schema, body) -> None:
 
 def parse_action(layer, seat: str, body, match, ctx: dict):
     """What the core runs for every act (and core.local for built-in players): check_body, check_action against the
-    layer's schema (what /spec shows), then layer.parse. ANY exception on the way is the player's own error: Refused
-    (HTTP 400); a malformed action never ends a match as a technical failure. The exception's text is not shown to
-    the player; the caller may log it (`Refused.cause`). A seat without entities (Match.entities) may not name one
-    (core 0.2.13): realtime acts are one in flight per (seat, entity)."""
+    layer's schema (what /spec shows), then layer.parse. The player's own error is Refused (HTTP 400): the core's
+    input checks, the layer's Refused, and (core 0.4.0) a bad-input error of the layer's parse (BAD_INPUT: ValueError,
+    TypeError, KeyError, IndexError, OverflowError). Any other exception of the layer's parse is the plugin's fault
+    (core 0.4.0, eo-world/1): PluginFault (HTTP 500; the Host records a fault of class plugin). Neither ends a match.
+    The exception's text is not shown to the player; the caller may log it (`Refused.cause`). A seat without entities
+    (Match.entities) may not name one (core 0.2.13): realtime acts are one in flight per (seat, entity)."""
     try:
         check_body(body)
         check_action(layer.schema(match, seat) if hasattr(layer, "schema") else {}, body)
         if "entity" in body and not match.entities(seat):
             raise Refused("unknown field entity: this seat commands no entities")
-        return layer.parse(seat, body, match, ctx)
     except Refused:
         raise
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001  (the core's own input checks: the player's error)
         err = Refused("invalid action: the action layer could not read it (see /spec for the command schema)")
         err.cause = f"{type(exc).__name__}: {str(exc)[:200]}"
         raise err from exc
+    try:
+        return layer.parse(seat, body, match, ctx)
+    except Refused:
+        raise
+    except BAD_INPUT as exc:   # a bad value the schema let through: the player's error, as before (core 0.4.0)
+        err = Refused("invalid action: the action layer could not read it (see /spec for the command schema)")
+        err.cause = f"{type(exc).__name__}: {str(exc)[:200]}"
+        raise err from exc
+    except Exception as exc:  # noqa: BLE001  (core 0.4.0: anything else is the plugin's fault, never the player's)
+        raise PluginFault("parse_action", f"{type(exc).__name__}: {str(exc)[:200]}") from exc
 
 
 class SchemaLayer(LowLayer):

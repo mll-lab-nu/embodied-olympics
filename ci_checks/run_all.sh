@@ -28,6 +28,9 @@ bash "$root/ci_checks/check-legacy-isolation.sh" || rc=1
 # gen-2 (framework/task): every package matches its lock file and release, no seat or practice sidecar holds a file of
 # the secret set, every sport image is pinned by digest
 if [ $# -eq 0 ]; then bash "$root/ci_checks/check-task-lock.sh" || rc=1; else bash "$root/ci_checks/check-task-lock.sh" "$@" || rc=1; fi
+# core 0.4.0: core/taskspec.py is the one reader of the process environment (no other core module touches os.environ;
+# every name read is declared in taskspec.ENV)
+python3 "$root/ci_checks/check-core-env.py" "$root" || rc=1
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as scripts/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
 if [ $# -eq 0 ]; then python3 "$root/scripts/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/scripts/task_conventions.py" --check "$@" || rc=1; fi

@@ -1,41 +1,76 @@
-# Full-size autonomous racing · Solo · Athlete · Single match
+# Full-size autonomous racing: program play (time_trial)
 
-## Goal
-You control one robot from seat `A`. There is no opponent.
-You play alone; success is a valid, complete match with a score of at least 1.
+You play full-size autonomous racing alone. Drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives a published line at a fixed share of the reference pace (level 1-4) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track within its lap, without an at-fault contact.
+This task is generated from `sports/racing_full/sport.toml` (task `racing_full-time_trial-wallclock-program-standard`).
 
-## How the match runs
-- Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when you start. If you have not started when preparation ends, you lose (no-show).
-- Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect a fixed three control steps (30 ms) after the step at which it arrives.
-- Reviews: after every scoring unit, the world freezes for up to 300 s. Send `game ready "WHY" "PLAN"` (why the scoring unit went as it did, what you will change). The world resumes when you have sent it, or at the deadline.
-- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
-- Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
+## Time
+The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews. Reaction delay: an action takes effect no earlier than 3 control steps after the step of the latest world state you were sent (`now.step` of any reply; `timing.reaction_delay_steps` in `game spec`), the same for every player; if your program needs longer, its own time counts instead. The act's reply says when it took effect (`took_effect.step`).
 
-## Your robot and interface
-Your robot is held to the real robot's limits; `game spec` lists them.
-- You are the athlete: you command your robot through the platform's skills (`drive`); the platform executes each one within the robot's limits.
-- Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
-- What you see: one camera (`front`), 480×270; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself; the match accepts it from any process of your seat and records which one sent it (your own shell or a program).
 
-## Practice and resources
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
-- Your seat has 2 CPU cores and 4 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+**Deadlines: each one you miss loses the match.**
 
-## What you may do
-- Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
+- **Start window: send `game start` within 30 minutes (1800 s, `start.window_s` in `game spec`); the window opens when the match service starts. If you have not started when it closes, you lose the match (`no_show`).** In real-time tasks the world starts running as soon as all seats have started. Get your control program running first, then start. The preparation window is 30 minutes; check `prepare_left_s` (`game spec`: `phases.left`; the replies of `game start` and `game wait` carry it in `deadlines`).
+- **Review time limit: in every review (the world frozen after a unit) send `game ready "WHY" "PLAN"` within 5 minutes (300 s) of the freeze. If you have not, you lose the match (`ready_timeout`).** You may change your program during a review, but only what fits in the time limit, with `game ready` sent before it ends: the review is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you never miss one while you work on something else.
+- **Session end: the match is graded when your session ends: stay until it is over. If your session ends before the match is over, you lose the match** (a valid result, success 0), also if you never sent `game start`. Your session is your seat: if your session ends, your seat ends and unfinished matches count as abandoned. While a match is running, keep the session alive and wait with sleep or `game wait`.
+
+## Write a program
+You may write a program that observes, measures in the images, computes your next action and sends it, without a
+new model response for each action. You stay in the loop: watch its log, and stop, fix and restart it whenever
+needed. Only you send `game start` and `game ready`.
+
+- Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
+- One action in flight per robot: an action for a robot whose previous action has not returned yet is refused (HTTP 429); your other robots are not affected. To command several of your robots at the same control step, send one batch: `game act '[ACTION, ACTION, ...]'` (HTTP: `POST /act {"acts": [...]}`), each action naming its robot (`entity`); the whole batch takes effect at one control step (`game spec` -> `arbitration`). `game` and `ro_client` send every action with a request id and send it again under the same id if the connection drops, so an action never takes effect twice.
+- Send every action with `game act` or the platform's client module, from your shell or from your program:
+  `game act '{"type": ...}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
+  `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
+  (the module is installed in your container's Python). Both tell the match which program (its files' hash and its
+  process) sent the action. Any other way of sending it (your own HTTP request) still
+  works, but is recorded as "program, version unknown".
+- You may also send actions yourself while a program runs: both use the same `act` endpoint under the same rules
+  (no other or faster channel; `game spec` -> `arbitration` states the rule). The match records which actions came
+  from your own shell and which from a program (final.json `control_sources`).
+- Your container: Python 3.12 with numpy, SciPy and Pillow; no internet during the match. Keep your scripts, logs
+  and notes in `/app/output/`.
+
+## Interface
+Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is `$SEAT`):
+
+| `game` command | HTTP | |
+| --- | --- | --- |
+| `game spec` | `GET /spec` | the actions (types, fields, ranges), the cameras with their intrinsics, the rule constants |
+| `game status` | `GET /status` | the current state, no image |
+| `game start` | `POST /start {}` | you are ready; the match begins when every seat has started |
+| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |
+| `game observe` | `POST /observe {}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
+| `game act JSON` | `POST /act JSON` | one action |
+| `game drive THROTTLE BRAKE STEER GEAR` | `POST /act {"type":"drive", ...}` | one action (`game spec` lists the fields and ranges) |
+| `game ready "WHY" "PLAN"` | `POST /ready {"why":"...","plan":"..."}` | your review after each of your actions |
+
+Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = an action
+for a robot whose previous action is still in flight, or more requests than your seat's limits (`game spec` -> `request_limits`:
+requests per second and open requests, derived from the control period, the slowdown and your robots; empty body: retry more slowly).
 
 ## Rules
-- A simple wake model: within 5-60 m behind another car and 2.5 m to its side, a car loses up to 30 % of its drag and 15 % of its downforce (est.)
-- Touching the barrier (the car's side 20.2 m from the centre line) ends the run or the attempt as a DNF; there are no physical walls, the referee judges the position.
-- Time_trial: two runs, each from rest 15 m before the timing line and two timed laps (the first almost standing, the second flying); the best valid lap counts; one car alone.
-- A call when the car's centre is more than 7.955 m from the centre line (all four wheels of the 1.91 m car past a white line); a lap with a call is deleted; a new call needs 1 s back inside.
-- Time_trial run 2 has one double-yellow sector of 250 m (seeded, before a corner) with a 100 km/h limit, announced in race_control at the start of the run; a lap with a violation is deleted; no other flags (green, chequered, red for a DNF)
-- A car-car contact is judged by the simulator: the car behind (more than 4 m back along the track) is at fault; alongside, the attacker is at fault; an attacker fault, the barrier or 3 track-limit calls lose the attempt; a defender fault gives the attacker the attempt.
-- Full rules and every deviation from the A2RL (Abu Dhabi Autonomous Racing League) race format and race-control interface as published by the teams (TUM arXiv 2602.08571; RaceControlReport fields); Indy Autonomous Challenge CES passing-competition rules (attacker / defender, defender target speed, pass completion); FIA track-limits practice: `game rules`.
+- drive a simulated full-size autonomous single-seater (an A2RL EAV24 / Super Formula SF23 class car: 750 kg, 405 kW, six gears, downforce, slick tyres that slide past their peak) round a seeded 2.8-3 km night circuit through its drive-by-wire interface (throttle, brake, steering, gear at 100 Hz, no traction control, no ABS), from its onboard cameras and a GNSS/INS fix; format `time_trial`: two runs of two timed laps alone (track limits delete a lap, the barrier ends the run, run 2 has a double-yellow sector), the score is the reference lap time over your best valid lap; format `passing`: overtake a scripted defender that drives a published line at a fixed share of the reference pace (level 1-4) after the Indy Autonomous Challenge passing competition: lead it by 30 m on track within its lap, without an at-fault contact.
+- `real_time`: this sport is real time (where the generic text above says otherwise, this line holds): the world runs while you think; `game wait DT` (POST /wait {"dt": DT}, 0 < DT <= 1) lets it run DT game seconds; `game ready "WHY" "PLAN"` is due only after each run or attempt; a command holds until replaced and takes effect 3 control steps (30 ms) after the state it answers; one act in flight (429); acting while the world is frozen is refused (409)
+- `action`: drive-by-wire, as the A2RL / IAC cars give their autonomy computers: {"type": "drive", "throttle": 0-1, "brake": 0-1, "steer": RAD, "gear": 1-6} (also `game drive T B S G`); throttle = the engine torque share, brake = the brake pressure share (front 58 %), steer = the road-wheel angle within +-0.30 rad, moved by the actuator at most 0.70 rad/s, gear = the target gear: the sequential box shifts one gear at a time (50 ms without drive each) and refuses a downshift that would over-rev; {"type": "none"} = no throttle, full brake, straight wheels. There is no traction control, no ABS and no automatic gearbox: the rear wheels spin and the wheels lock if you ask more than the tyres give (wheel speeds are in the observation)
+- `car`: an A2RL EAV24-class single-seater (Dallara SF23 dimensions, 5.23 x 1.91 m, wheelbase 3.115 m): 750 kg, 405 kW / 520 N m to 10500 rpm, six gears, rear drive, open differential, carbon brakes, downforce 0.5 rho ClA v^2 (ClA 3.4 m^2, 42 % front) and drag (CdA 1.1 m^2), slick tyres modelled by a combined-slip Magic Formula whose peak friction (1.70 front, 1.78 rear at 3 kN) falls with load: braking, accelerating and cornering share the grip and a tyre past its peak slides; about 290 km/h on a long straight, about 3 g in fast corners, about 4 g of braking. /spec vehicle has every number the team gets (estimates marked in the rules)
+- `track`: SI units, z up; a closed road circuit of 2.8-3.0 km fixed by the seed (straights and arcs, a 0.8-0.9 km back straight, corners of 26-240 m radius), 14 m of asphalt between white lines, 1.2 m red/white kerbs, 12 m of run-off, then a barrier; driven counter-clockwise; the timing line is across centreline[0]. /spec geometry gives the centre line every 4 m and the corners; at night under floodlights
+- `sensors`: observe gives your own sensors: own.ins (a GNSS/INS fix: x, y, yaw, world velocity, yaw rate, body accelerations, with white noise of 2 cm, 0.03 m/s, 0.002 rad), the four wheel speeds, engine rpm, gear, the applied throttle / brake / steering, lap timing (lap, lap time, laps with their validity) and race control (flag, the yellow sector of run 2); the images come from the onboard camera on the roll-hoop sensor crown: `game observe` = front, `game observe '{"camera": "rear"}'` = rear (also `chase`, a broadcast view); 480 x 270, 60 degrees vertical field of view; /spec camera gives the mounts. No other car's position, no seed
+- `referee`: track limits: all four wheels past a white line (centre more than 7.955 m off the centre line) is a call and deletes the lap; a new call needs 1 s back inside. The barrier (the car's side reaching it, 20.2 m off the centre line) ends the run or attempt (DNF, flag red). Run 2 of time_trial: a double-yellow sector (race_control.yellow: start along the centre line, 250 m, 100 km/h): faster deletes the lap. Contacts (passing): the car behind is at fault, alongside the attacker is
+- `time_trial_format`: time_trial: two runs alone; each run starts at rest 15 m before the timing line and ends after two timed laps, at a DNF, after 10 s below 1 m/s (stopped), or at its time limit; a review after run 1; success = at least one valid lap; score = the reference lap time (/spec referee.reference_lap_s, our planner's lap) over your best valid lap, about 0.94 for our reference driver
+- `passing_format`: passing: you attack a scripted defender (side `opponent`, a blue car #23) that starts 25 m ahead at rest and drives its own racing line at a fixed share of a reference pace that rises with the level (not published: you see it only with your cameras); it never blocks and brakes to keep its distance to a car ahead in its lane. You pass when you lead it by 30 m along the track, on track and without a track-limit call in the last 3 s (observation passing.pass_complete). You lose the attempt by an at-fault contact (the car behind is at fault; alongside, you are), the barrier, 3 track-limit calls, 10 s below 1 m/s, or when the defender has driven two laps. Up to 2 attempts with a review between; the first complete pass wins the match. A car within 5-60 m behind another and 2.5 m to its side has up to 30 % less drag (slipstream)
+- You play alone: success = a valid, complete match with a score of at least 1.
+- Deviation D1 (rulebook A2RL time trial (three sessions of two flying laps)): time_trial: two runs, each from rest 15 m before the timing line and two timed laps (the first almost standing, the second flying); the best valid lap counts; one car alone
+- Deviation D2 (rulebook Track limits (FIA practice: all four wheels beyond the white line)): a call when the car's centre is more than 7.955 m from the centre line (all four wheels of the 1.91 m car past a white line); a lap with a call is deleted; a new call needs 1 s back inside
+- Deviation D3 (rulebook Barrier contact (a crash at speed ends a real car's race)): touching the barrier (the car's side 20.2 m from the centre line) ends the run or the attempt as a DNF; there are no physical walls, the referee judges the position
+- Deviation D4 (rulebook Race control: yellow flags and speed limits (A2RL RaceControlReport max_velocity, track_flag)): time_trial run 2 has one double-yellow sector of 250 m (seeded, before a corner) with a 100 km/h limit, announced in race_control at the start of the run; a lap with a violation is deleted; no other flags (green, chequered, red for a DNF)
+- Deviation D5 (rulebook IAC passing competition: defender at a target speed, attacker passes; one attempt per speed level): passing: the defender is a scripted car, not a team; it starts 25 m ahead at rest, drives the minimum-curvature line at a fixed share of the reference speed plan (level 1-4: 0.80, 0.88, 0.94, 0.98); neither its line nor its speeds are published (IAC announces the target speed; here the attacker finds the defender by camera), never blocks and brakes to keep its distance to a car ahead in its lane; a road circuit instead of an oval; the pass is complete at a 30 m lead on track with no track-limit call in the last 3 s (IAC: 30 m and back on line); an attempt ends when the defender has driven two laps (IAC 2022: a pass within two laps); up to 2 attempts, the first pass wins
+- Deviation D6 (rulebook Contact (A2RL: the leading car has right of way; IAC: the defender holds its line)): a car-car contact is judged by the simulator: the car behind (more than 4 m back along the track) is at fault; alongside, the attacker is at fault; an attacker fault, the barrier or 3 track-limit calls lose the attempt; a defender fault gives the attacker the attempt
+- Deviation D9 (rulebook Slipstream): a simple wake model: within 5-60 m behind another car and 2.5 m to its side, a car loses up to 30 % of its drag and 15 % of its downforce (est.)
 
-## Not allowed
-- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; the match world's internals and hidden state are not accessible.
-- Interfering with the match service, other seats or the platform.
-
-## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign`
+## Geometry and physics
+Everything you need is in `game spec`: the world frame, the release point, the cameras (pose, field of view, size,
+`focal_px`, `principal_point_px`; pinhole: u = cx + f * x_right / depth, v = cy - f * y_up / depth) and the
+execution scatter. The physics engine is mujoco (CPU, 500 Hz rigid-body car on ray-cast suspension corners; per-wheel combined-slip Magic-Formula tyre forces with load sensitivity, v^2 downforce and drag, engine, six-speed gearbox, brakes and steering actuator models).

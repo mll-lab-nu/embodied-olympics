@@ -16,7 +16,11 @@
                              in images, they are saved like observe's, as reply_*.png); a JSON list of actions, one
                              per robot (each with its "entity"), takes effect at the same control step
   game ready "WHY" "PLAN"    your review (after each of your actions, turn-based; at each review, real time);
-                             returns at once: play goes on when every seat due is ready (`game status` / `game wait`)
+                             returns at once: play goes on when every seat due is ready (`game status` / `game wait`),
+                             or when the review window ends (a missing review never loses; it is recorded)
+  game resign                your side leaves the match: with two sides it loses (the match ends), with more it
+                             retires and the others play on
+  game rules                 the full rules of this task (RULES.md in your seat)
   game say "TEXT"            team formats: a message to your teammates (never shown to the other side)
   game team [SINCE]          team formats: your teammates' messages after seq SINCE (default 0); reading never
                              consumes them (observe / status show the recent ones and team_seq, the newest seq)
@@ -39,14 +43,16 @@ import urllib.request
 
 COMMANDS = json.loads('@@COMMANDS@@')       # shortcut -> [action type, field, field, ...]
 VIEWS = "/app/output/views"
-SIM, SEAT = os.environ.get("SIM_URL", "http://sim:8000"), os.environ.get("SEAT", "A")
-BASE = SIM + "/" + SEAT
-PRACTICE = os.environ.get("PRACTICE_URL", "http://practice:8100")
 
 try:                                      # core 0.3.0: one client module (core/client.py, the seat's ro_client)
     import ro_client
 except ImportError:                       # outside a seat (the repository's tests): the same module
     from core import client as ro_client
+
+_CF = ro_client.settings()                # core 0.4.0: the seat's settings (core/taskspec.py, the one reader)
+SIM, SEAT = _CF["sim_url"], _CF["seat"]
+BASE = SIM + "/" + SEAT
+PRACTICE = _CF["practice_url"]
 
 # D3: the identity of the program sending an act (core/deploys.py), computed by the client module: record only.
 Ident = ro_client.Ident
@@ -133,6 +139,17 @@ def show(o, prefix=""):
     print(json.dumps(o, indent=1))
 
 
+def rules_text() -> str:
+    """`game rules`: the seat's RULES.md (the task's full rules and every deviation from the rulebook; written by the
+    generator: /opt/rules/RULES.md, or RO_RULES); no network."""
+    path = _CF.get("rules_file") or "/opt/rules/RULES.md"
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError as e:
+        sys.exit(f"game rules: {e}")
+
+
 def arg(name, x):
     """A shortcut's argument as the act body carries it: `entity` as written (an id), true / false as booleans, a
     number as a number, anything else (an enum value) as written; the core checks every field against the schema."""
@@ -183,11 +200,7 @@ def main(a):
     elif a == ["status"]:
         show(call("status"))
     elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
-        try:
-            with open(os.environ.get("RO_RULES", "/opt/rules/RULES.md"), encoding="utf-8") as f:
-                sys.stdout.write(f.read())
-        except OSError as e:
-            sys.exit(f"game rules: {e}")
+        sys.stdout.write(rules_text())           # (impl/task 59dfa6b9's place; read through the loader: RO_RULES)
     elif a == ["start"]:
         show(call("start", {}))
     elif a[:1] == ["wait"] and len(a) <= 2:
@@ -207,6 +220,8 @@ def main(a):
         show(call("act", {"acts": v} if isinstance(v, list) else v))
     elif a[:1] == ["ready"] and len(a) == 3:
         show(call("ready", {"why": a[1], "plan": a[2]}))
+    elif a == ["resign"]:
+        show(call("resign", {"confirm": True}))
     elif a[:1] == ["say"] and len(a) == 2:
         show(call("say", {"text": a[1]}))
     elif a[:1] == ["team"] and len(a) <= 2:

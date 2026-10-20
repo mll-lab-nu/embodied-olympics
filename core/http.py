@@ -155,7 +155,7 @@ def make_server(service, seats, hosts, port=8000):
                 return self.send(exc.code, {"error": str(exc)})
             except Exception:  # noqa: BLE001
                 return self.send(400, {"error": "malformed request: a JSON object of at most 64 KiB required"})
-            deploys.bind(deploys.from_headers(self.headers) if ep in ("act", "ready", "start") else None)   # D3; ready: the review comes from the agent's shell (core 0.2.39); start: its row's source (FWTEST 10-19: was always program_raw)
+            deploys.bind(deploys.from_headers(self.headers) if ep in ("act", "ready", "start", "resign") else None)   # D3; ready: the review comes from the agent's shell (core 0.2.39); start: its row's source (FWTEST 10-19: was always program_raw)
             try:
                 fn = service.routes(post).get(ep)
                 code, out = (404, {"error": "unknown endpoint"}) if fn is None else fn(seat, body)

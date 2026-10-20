@@ -374,12 +374,20 @@ def test_batch_same_boundary_duplicate_entity_and_busy_entity():
                 raise AssertionError(f"accepted {bad}")
             except Refused as exc:
                 assert exc.code == 400
-        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
-        hold.start()                                           # e1 in flight for up to a control step (0.2 s)
-        until(lambda: not svc.seats["A"].act_lock("e1").acquire(False) or svc.seats["A"].act_lock("e1").release(), 2)
+        with svc.cond:                                         # e1 has an act in flight (K = 1): the batch's
+            svc.flight["A"]["e1"] = [10 ** 9]                  # e1 meets the in-flight limit
         code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.5, "entity": "e0"},
                                                {"type": "move", "v": 0.5, "entity": "e1"}]})
-        assert code == 429 and "whole batch" in out["error"], (code, out)
+        assert code == 429 and "whole batch" in out["error"] and out["code"] == "in_flight", (code, out)
+        with svc.cond:
+            svc.flight["A"]["e1"] = []
+        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
+        hold.start()                                           # e1 in flight for up to a control step (0.2 s)
+        until(lambda: svc.flight["A"].get("e1"), 2)
+        code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.5, "entity": "e0"},
+                                               {"type": "move", "v": 0.5, "entity": "e1"}]})
+        # core 0.4.0: received at the same step as the act in flight, so the same effect step: 409 for the batch
+        assert code == 409 and "whole batch" in out["error"] and out["code"] == "effect_step_conflict", (code, out)
         hold.join(5)
         assert not [x for x in rows(svc) if x["ev"] == "cmd" and x["cmd"].get("v") == 0.5]   # nothing of it applied
         tsvc, tpost = tc.turn_service(["A", "B"])
@@ -497,7 +505,13 @@ def test_derived_limits_values_and_spec():
     assert d(0.02, 1, {"A": 2})["A"]["rate_per_s"] == 135
     assert d(0.02, 1, {"A": 2})["A"]["open_requests"] == 5 and d(0.01, 10, {"A": 0})["A"]["open_requests"] == 4
     assert d(0.01, 1, {"A": 1}, protocol="turn")["A"] == {"rate_per_s": 20, "open_requests": 4, "from": "turn",
-                                                           "in_flight_per_entity": 1, "robots": 1}
+                                                           "in_flight_per_entity": 1, "in_flight_per_robot": 1,
+                                                           "robots": 1}
+    # core 0.4.0 (eo-seat/1 9.9): K acts in flight per robot: open_requests = max(4, n K + 3); the rate unchanged
+    assert d(0.01, 10, {"A": 1}, in_flight=3)["A"]["open_requests"] == 6
+    assert d(0.01, 10, {"A": 2}, in_flight=3)["A"]["open_requests"] == 9
+    assert d(0.01, 10, {"A": 2}, in_flight=3)["A"]["rate_per_s"] == d(0.01, 10, {"A": 2})["A"]["rate_per_s"]
+    assert d(0.01, 10, {"A": 2}, in_flight=3)["A"]["in_flight_per_robot"] == 3
     with env(RO_ACT_LIMITS='{"rate_per_s": 50, "open_requests": 6}'):
         ts = taskspec.load()
     assert d(0.01, 10, {"A": 1}, ts)["A"]["rate_per_s"] == 50
@@ -567,11 +581,17 @@ def test_refusals_are_counted_in_the_seat_stats():
             (svc.seats["A"].stats, n429)
         assert not any(k.startswith("http_429") for k in svc.seats["B"].stats), svc.seats["B"].stats
         time.sleep(1.1)
-        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
-        hold.start()                                           # e1 in flight for up to a control step (0.4 s)
-        until(lambda: not svc.seats["A"].act_lock("e1").acquire(False) or svc.seats["A"].act_lock("e1").release(), 2)
+        with svc.cond:                                         # e1 has K = 1 act in flight
+            svc.flight["A"]["e1"] = [10 ** 9]
         code, _ = post["act"]("A", {"type": "move", "v": 0.5, "entity": "e1"})
         assert code == 429 and svc.seats["A"].stats.get("act_busy") == 1, (code, svc.seats["A"].stats)
+        with svc.cond:
+            svc.flight["A"]["e1"] = []
+        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
+        hold.start()                                           # e1 in flight for up to a control step (0.4 s)
+        until(lambda: svc.flight["A"].get("e1"), 2)
+        code, _ = post["act"]("A", {"type": "move", "v": 0.5, "entity": "e1"})   # core 0.4.0: the same step: 409
+        assert code == 409 and svc.seats["A"].stats.get("refused_conflict") == 1, (code, svc.seats["A"].stats)
         hold.join(5)
         svc.seats["A"].view_lock.acquire()
         try:
@@ -583,6 +603,7 @@ def test_refusals_are_counted_in_the_seat_stats():
         tc.finish(svc)
         final = json.loads((svc.data / "final.json").read_text())
         assert final["seats"]["A"]["act_busy"] == 1 and final["seats"]["A"]["observe_busy"] == 1, final["seats"]["A"]
+        assert final["seats"]["A"]["refused_conflict"] == 1, final["seats"]["A"]
         assert final["seats"]["A"].get("http_429_rate", 0) + final["seats"]["A"].get("http_429_open", 0) == n429
     finally:
         stop.set()
@@ -696,38 +717,36 @@ def test_seat_status_and_side_outcome():
     assert fin["seat_status"]["B"]["why"] == "no_show" and fin["seat_status"]["A"]["state"] == "finished"
     assert fin["side_outcome"]["B"]["result"] == "forfeit" and fin["side_outcome"]["A"]["result"] == "won"
     assert fin["failure_hint"] == {"class": "agent", "reason": "no_show"}, fin["failure_hint"]
-    svc, post = realtime(["A", "B"], fmt="duel")              # ready_timeout: B never reviews
+    svc, post = realtime(["A", "B"], fmt="duel")              # resigned (core 0.4.0): B resigns in play
     post["start"]("A", {})
     post["start"]("B", {})
-    until(lambda: svc.phase == "review", 10)
-    post["ready"]("A", {"why": "w", "plan": "p"})
+    until(lambda: svc.phase == "running", 10)
+    code, out = post["resign"]("B", {"confirm": True})
+    assert code == 200 and out["effect"] == "side_loses" and out["side"] == "B", out
     fin = tc.finish(svc)
-    assert fin["reason"] == "ready_timeout" and fin["seat_status"]["B"]["state"] == "timed_out"
+    assert fin["reason"] == "resigned" and fin["termination"] == "resigned" and fin["match_winner"] == "A", fin
+    assert fin["seat_status"]["B"]["state"] == "retired" and fin["seat_status"]["B"]["why"] == "resigned"
     assert fin["side_outcome"]["B"]["result"] == "forfeit" and fin["side_outcome"]["A"]["place"] == 1
-    svc, post = realtime(["A"], fmt="single")                 # abandoned: a single side's session ends in play
+    assert fin["failure_hint"] == {"class": "agent", "reason": "resigned"} and fin["valid_trial"], fin
+    assert [(x["side"], x["kind"], x["seat"]) for x in fin["exits"]] == [("B", "resigned", "B")], fin["exits"]
+    assert post["resign"]("A", {"confirm": True})[0] == 409            # the match is over
+    assert post["resign"]("A", {})[0] == 400                           # resign needs confirm
+    svc, post = realtime(["A"], fmt="single")                 # a single side's session ends in play: an event
     post["start"]("A", {})
     until(lambda: svc.phase == "running", 5)
     svc.collect()
+    assert svc.phase in ("running", "review") and svc.harness_exits["A"], svc.phase
+    svc.end("collected")
     fin = tc.finish(svc)
-    assert fin["reason"] == "abandoned" and fin["seat_status"]["A"]["state"] == "session_ended", fin["seat_status"]
-    svc, post = realtime(["A", "B"], fmt="duel")              # collected: two sides, sessions end in play
-    post["start"]("A", {})
-    post["start"]("B", {})
-    until(lambda: svc.phase == "running", 5)
-    svc.collect()
-    fin = tc.finish(svc)
-    assert fin["reason"] == "collected" and {v["state"] for v in fin["seat_status"].values()} == {"session_ended"}
-    assert {v["result"] for v in fin["side_outcome"].values()} == {"void"}
-    assert fin["failure_hint"] == {"class": "none", "reason": "unfinished"}, fin["failure_hint"]
-    svc, post = realtime(["A", "B", "C"], fmt="multi")        # three sides: C misses its review and retires
+    assert fin["seat_status"]["A"]["state"] == "session_ended" and fin["harness_exits"]["A"], fin["seat_status"]
+    svc, post = realtime(["A", "B", "C"], fmt="multi")        # three sides: C resigns, retires, the others play on
     for s in "ABC":
         post["start"](s, {})
-    until(lambda: svc.phase == "review", 10)
-    post["ready"]("A", {"why": "w", "plan": "p"})
-    post["ready"]("B", {"why": "w", "plan": "p"})
-    until(lambda: "C" in svc.retired, 10)
+    until(lambda: svc.phase == "running", 10)
+    code, out = post["resign"]("C", {"confirm": True, "reason": "test"})
+    assert code == 200 and out["effect"] == "side_retires", out
     st = svc.seat_status()
-    assert st["C"]["state"] == "retired" and st["C"]["why"] == "ready_timeout" and st["A"]["state"] == "playing"
+    assert st["C"]["state"] == "retired" and st["C"]["why"] == "resigned" and st["A"]["state"] == "playing"
     stop = threading.Event()
     threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
     fin = tc.finish(svc, 60)
@@ -740,8 +759,9 @@ def test_seat_status_and_side_outcome():
 
 def test_turn_clock_review_charged_to_the_actor():
     """Turn-based: the time a seat takes to review is charged to its own chess clock, not the opponent's; a clock
-    that runs out during the review loses the match (clock)."""
-    with env(CLOCK_S=2):
+    that runs out during the review loses the match (clock). (The review window is longer than the clock here:
+    core 0.4.0 passes the turn on when the window runs out.)"""
+    with env(CLOCK_S=2, READY_TIMEOUT_S=30):
         tsvc, tpost = tc.turn_service(["A", "B"])
     for s in "AB":
         tpost["start"](s, {})
@@ -902,8 +922,8 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     hr = {"seats": {"B": {"exception_info": {"exception_type": "AgentSetupTimeoutError"}, "agent_setup": {}}}}
     rec = matchrun.side_records(fin, v, hr, fin["sides"], {s: "oracle" for s in "ABC"})
     assert rec["B"]["failure"]["class"] == "infrastructure" and rec["A"]["failure"]["class"] == "none", rec
-    with barrier():                                             # (2) C opens its session, starts, then goes silent
-        svc, post = realtime(["A", "B", "C"], fmt="multi")
+    with barrier():                                             # (2) C opens its session, starts, then resigns
+        svc, post = realtime(["A", "B", "C"], fmt="multi")     # (core 0.4.0: a missed review no longer retires a car)
     for s in "ABC":
         svc.arrive(s)
     for s in "ABC":
@@ -911,6 +931,7 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     until(lambda: svc.phase == "review", 10)
     post["ready"]("A", {"why": "w", "plan": "p"})
     post["ready"]("B", {"why": "w", "plan": "p"})
+    assert post["resign"]("C", {"confirm": True})[1]["effect"] == "side_retires"
     until(lambda: "C" in svc.retired, 10)
     stop = threading.Event()
     threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
@@ -919,7 +940,7 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     v = grading.verdict_of(fin, out)
     assert (v["status"], v["failure"]["class"]) == ("decided", "none"), v
     assert v["sides"]["C"] == {"result": "dnf", "place": 3, "status": "decided",
-                               "failure": {"class": "agent", "reason": "ready_timeout"}}, v["sides"]
+                               "failure": {"class": "agent", "reason": "resigned"}}, v["sides"]
     duel = dict(fin, sides={"A": "A", "B": "B"}, side_outcome={"A": {"result": "won"}, "B": {"result": "lost"}})
     assert "sides" not in grading.verdict_of(duel, out)        # two sides: as before
 

@@ -92,7 +92,8 @@ def test_prepare_deadline_without_prepare_timeout_counts_from_service_start():
 
 def test_review_barrier_counts_from_the_freeze():
     """Review 1: A ready at +0.2 s, B at +0.6 s: the deadline (freeze + READY_TIMEOUT_S = 1.5 s) never moves, the world
-    runs right after B. Review 2: A ready at +0.9 s, B never: B loses at freeze + 1.5 s, not at A's ready + 1.5 s."""
+    runs right after B. Review 2: A ready at +0.9 s, B never: at freeze + 1.5 s (not at A's ready + 1.5 s) the world
+    runs again (core 0.4.0: nobody loses; B's review is recorded missing)."""
     svc, post = tc.service(["A", "B"], fmt="duel")
     post["start"]("A", {})
     post["start"]("B", {})
@@ -110,13 +111,14 @@ def test_review_barrier_counts_from_the_freeze():
     until(lambda: svc.phase != "review", 1)
     assert time.monotonic() - t_b < 0.4
     until(lambda: svc.phase == "review")
-    t_f2 = time.monotonic()
+    t_f2, unit = time.monotonic(), svc.m.unit()
     time.sleep(0.9)
     post["ready"]("A", {"why": "w", "plan": "p"})
-    until(lambda: svc.phase == "over", 3)
-    assert time.monotonic() - t_f2 < 1.9, time.monotonic() - t_f2     # A's ready + 1.5 would be > 2.4
+    until(lambda: svc.phase != "review" or svc.m.unit() != unit, 3)
+    assert 1.4 <= time.monotonic() - t_f2 < 1.9, time.monotonic() - t_f2     # A's ready + 1.5 would be > 2.4
+    svc.end("collected")
     fin = tc.finish(svc)
-    assert fin["reason"] == "ready_timeout" and fin["forfeiting"] == "B" and fin["valid_trial"], fin
+    assert fin["forfeiting"] is None and fin["review_missing"][-1]["seat"] == "B", fin
 
 
 # ---------------------------------------------------------------------------------------------- 2. one interface

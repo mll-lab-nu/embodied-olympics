@@ -6,7 +6,7 @@
                                                                   metering/think_proxy.py, as tools/generate.py writes them)
     python3 scripts/olympiad/test_program_play.py                 the sources (core/metering/, players/metering/)
 
-1. act rule: with a fake meter file, RCB_ACT_RULE=program accepts every act, per_response refuses without a new
+1. act rule: with a fake meter file, the act rule program accepts every act, per_response refuses without a new
    response, and a missing meter raises MeterError.
 2. failover: the task's think_proxy.py runs against a fake Azure upstream whose first deployment fails inside the
    stream (rate_limit_exceeded), the second answers 429 and the third succeeds. Expected: both requests end on the
@@ -43,21 +43,19 @@ SOURCES = {"think_clock.py": os.path.join(ROOT, "core", "metering"), "api_errors
 
 def check_clock(meter):
     sys.path.insert(0, meter)
-    os.environ["RCB_PLAYER_MODE"] = "model"
-    os.environ["WALLCLOCK_RULE_WAIT_S"] = "0.05"
     import think_clock
+    # core 0.4.0: the mode, the act rule and the wait are arguments (core/seats.py passes the TaskSpec's; the core
+    # reads no environment outside core/taskspec.py)
     f = tempfile.mktemp()
     json.dump({"epoch": "e1", "model_calls_completed": 3, "act_calls_completed": 0, "requests": 3, "in_flight": 0}, open(f, "w"))
     ok = True
     for rule, expect in (("program", [True] * 3), ("per_response", [False] * 3)):
-        os.environ["RCB_ACT_RULE"] = rule
-        c = think_clock.ThinkClock(usage_file=f)
+        c = think_clock.ThinkClock(usage_file=f, mode="model", act_rule=rule, rule_wait_s=0.05)
         c.rebase()
         got = [c.decided_by_model() for _ in range(3)]
         print(f"  act rule {rule}: {got}", "OK" if got == expect else "FAIL"); ok &= got == expect
-    os.environ["RCB_ACT_RULE"] = "program"
     try:
-        think_clock.ThinkClock(usage_file=tempfile.mktemp()).decided_by_model()
+        think_clock.ThinkClock(usage_file=tempfile.mktemp(), mode="model", act_rule="program").decided_by_model()
         print("  missing meter: accepted FAIL"); ok = False
     except think_clock.MeterError:
         print("  missing meter: refused OK")

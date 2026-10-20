@@ -64,6 +64,10 @@ for p in $pids; do wait $p; done
 [ -n "$SEATS_ORACLE" ] || sleep ${NOP_WAIT_S:-5}
 kill -USR1 $(cat /data/server.pid)
 for i in $(seq 1 $RO_REPLAY_TIMEOUT_S); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
+if ! grep -q '"graded_ready": true' /data/final.json 2>/dev/null; then   # core 0.4.0: USR1 is only an event; stop it
+  echo '{"reason": "tool_stop", "where": "tools/live.py"}' > /data/abort.json; kill -USR2 $(cat /data/server.pid)
+  for i in $(seq 1 $RO_REPLAY_TIMEOUT_S); do grep -q '"graded_ready": true' /data/final.json 2>/dev/null && break; sleep 1; done
+fi
 [ "$RCB_RENDER_VIDEO" = 1 ] && for i in $(seq 1 $RCB_VIDEO_TIMEOUT_S); do [ -f /data/video.json ] && break; sleep 1; done
 kill $LP 2>/dev/null; sleep 1
 mkdir -p /data/verifier

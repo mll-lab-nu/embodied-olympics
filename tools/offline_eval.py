@@ -313,6 +313,16 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
             run.setdefault("driver_out", {})[s] = (r.stdout + r.stderr)[-1500:]
             run.setdefault("driver_rc", {})[s] = sh(["docker", "inspect", "-f", "{{.State.ExitCode}}", n]).stdout.strip()
         dk.sh(["docker", "exec", sim, "sh", "-c", "kill -USR1 $(cat /data/server.pid)"], timeout=120)
+        for _ in range(30):                      # core 0.4.0: USR1 is only an event: a match still running is
+            try:                                 # stopped (SIGUSR2, a platform stop) after 30 s
+                if json.loads((out / "data" / "final.json").read_text()).get("reason"):
+                    break
+            except (OSError, json.JSONDecodeError):
+                pass
+            time.sleep(1)
+        else:
+            dk.sh(["docker", "exec", sim, "sh", "-c", "echo '{\"reason\": \"offline_eval_end\"}' > /data/abort.json "
+                "&& kill -USR2 $(cat /data/server.pid)"], timeout=120)
         for _ in range(int(env.get("RO_REPLAY_TIMEOUT_S", "600")) + 60):
             try:
                 if json.loads((out / "data" / "final.json").read_text()).get("graded_ready"):
