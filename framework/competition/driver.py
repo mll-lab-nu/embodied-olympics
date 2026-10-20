@@ -1,0 +1,438 @@
+"""The Competition driver: plan, admit, run (through a RunnerPort), record, advance, aggregate, export. It owns one
+state directory:
+
+    competition.json       the frozen definition (its digest opens the ledger; a changed definition is refused)
+    catalog.json           the Task release and Entry records the competition was planned with
+    fixtures/<id>.json     the sealed Fixtures (eo-fixture/1), written when a planned row can be played
+    ledger.events.jsonl    the append-only ledger (ledger.py)
+    ledger.json            the ledger materialized as eo-competition-ledger/1, with the standings
+    standings.json         every table of the aggregation (aggregate.py)
+
+The three operations of the draft (fwspec §7): plan (make the fixtures), advance (read Verdicts, commit persistent
+snapshots, make the next fixtures), aggregate. Execution stays with the Runner: `run` hands each playable Fixture to
+a RunnerPort and records what it reports; `advance` collects results another process produced.
+"""
+from __future__ import annotations
+
+import secrets
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+from . import aggregate as agg, canon, fixtures as fixtures_mod, model, persistent, records as records_mod, \
+    schedule, validate
+from .ledger import Ledger, LedgerError
+
+COMPETITION_FILE = "competition.json"
+CATALOG_FILE = "catalog.json"
+FIXTURES_DIR = "fixtures"
+LEDGER_FILE = "ledger.json"
+STANDINGS_FILE = "standings.json"
+
+
+def _run_word(run: dict) -> str:
+    if run.get("valid") is None:
+        return str(run.get("state"))
+    return "valid" if run["valid"] else "void"
+
+
+def draw_code(taken, rng=None) -> str:
+    """An anonymous code Opponent-<1..999> not yet taken (drawn without replacement, never derived from a name)."""
+    free = [i for i in range(1, 1000) if f"Opponent-{i}" not in set(taken)]
+    if not free:
+        raise model.CompetitionError("all 999 codes are taken")
+    return f"Opponent-{(rng or secrets.SystemRandom()).choice(free)}"
+
+
+class Driver:
+    def __init__(self, state_dir: Path | str, *, catalog: model.Catalog | None = None, clock=None, alias_rng=None):
+        self.dir = Path(state_dir)
+        rec = canon.read_json(self.dir / COMPETITION_FILE)
+        if not isinstance(rec, dict):
+            raise model.CompetitionError(f"{self.dir}: no {COMPETITION_FILE} (create the state with Driver.create)")
+        self.comp = model.Competition(rec, source=str(self.dir / COMPETITION_FILE))
+        snap = canon.read_json(self.dir / CATALOG_FILE) or []
+        own = model.RecordCatalog(records_mod.RecordSet(snap), source=str(self.dir / CATALOG_FILE))
+        self.catalog = model.ChainCatalog(own, catalog) if catalog is not None else own
+        self.clock = clock or canon.utc_now
+        self.rng = alias_rng
+        self.ledger = Ledger(self.dir, clock=self.clock)
+        self.tasks = {r["key"]: self.catalog.task(r) for r in self.comp.task_refs}
+        self._lock = threading.RLock()
+
+    # ---------------------------------------------------------------- creation
+    @classmethod
+    def create(cls, comp: model.Competition, state_dir: Path | str, catalog: model.Catalog, **kw) -> "Driver":
+        """Freeze `comp` into a state directory (an existing state must hold the same definition)."""
+        d = Path(state_dir)
+        old = canon.read_json(d / COMPETITION_FILE)
+        if isinstance(old, dict) and canon.digest(old) != comp.digest:
+            raise model.CompetitionError(f"{d} holds another definition of {old.get('competition_id')} (a frozen "
+                                         "competition does not change; use a new state directory)")
+        d.mkdir(parents=True, exist_ok=True)
+        if not isinstance(old, dict):
+            canon.write_json(d / COMPETITION_FILE, comp.rec)
+        snap = canon.read_json(d / CATALOG_FILE) or []
+        have = {canon.digest(r) for r in snap}
+        for ref in comp.task_refs:
+            t = catalog.task(ref)
+            if t is not None:
+                for r in (t.release_record, t.taskspec, t.lock):
+                    if isinstance(r, dict) and r.get("schema") and canon.digest(r) not in have:
+                        snap.append(r)
+                        have.add(canon.digest(r))
+        for e in comp.entrants:
+            info = catalog.entry(e["entry"])
+            if info is not None and info.record and canon.digest(info.record) not in have:
+                snap.append(info.record)
+                have.add(canon.digest(info.record))
+        canon.write_json(d / CATALOG_FILE, snap)
+        return cls(d, catalog=catalog, **kw)
+
+    # ---------------------------------------------------------------- reading
+    @property
+    def state(self):
+        return self.ledger.state
+
+    def entrants(self) -> list:
+        return self.state.entrants() or self.comp.entrant_names
+
+    def entry_infos(self) -> dict:
+        out = {}
+        for e in self.comp.entrants:
+            out[e["entrant"]] = self.catalog.entry(e["entry"])
+        for a in self.state.admitted:
+            if not a.get("initial"):
+                out[a["entrant"]] = self.catalog.entry(a["entry"])
+        return out
+
+    def check(self) -> validate.Report:
+        rep = validate.check(self.comp, self.tasks, self.entry_infos(), entrants=self.entrants())
+        if self.state.competition_digest and self.state.competition_digest != self.comp.digest:
+            rep.error("the ledger was opened for another definition of this competition")
+        return rep
+
+    def fixture(self, fixture_id: str) -> dict | None:
+        return canon.read_json(self.dir / FIXTURES_DIR / f"{fixture_id}.json")
+
+    def _ctx(self) -> schedule.Context:
+        return schedule.Context(comp=self.comp, tasks=self.tasks, entrants=self.entrants(), state=self.state)
+
+    # ---------------------------------------------------------------- plan
+    def plan(self, *, codes: dict | None = None) -> dict:
+        """Open the ledger, admit the starting entrants, draw their codes (or take `codes`, entrant -> Opponent-<n>,
+        e.g. to reproduce a published draw), plan every fixture the strategy knows now and make the playable ones.
+        Idempotent."""
+        with self._lock:
+            rep = self.check()
+            if not rep.ok:
+                raise model.CompetitionError(f"{self.comp.id}: " + "; ".join(rep.errors))
+            st = self.state
+            if st.competition_id is None:
+                self.ledger.append("open", competition_id=self.comp.id, competition_digest=self.comp.digest,
+                                   strategy=self.comp.strategy, mode=self.comp.mode, official=self.comp.official,
+                                   policies=self.comp.policies.as_dict())
+            for k, e in enumerate(self.comp.entrants):
+                if not any(a["entrant"] == e["entrant"] and a["entry"] == e["entry"] for a in self.state.admitted):
+                    self.ledger.append("admit", entrant=e["entrant"], entry=dict(e["entry"]),
+                                       joined=e.get("joined") or self.clock(), index=k, initial=True)
+            self._codes(codes)
+            planned = []
+            if not self.state.rows:
+                strat = schedule.get(self.comp.strategy)
+                planned = self._append_rows(strat.plan(self._ctx()))
+            made = self._make("plan")
+            return {"planned": planned, "made": made, "warnings": rep.warnings}
+
+    def _codes(self, preset: dict | None = None) -> None:
+        for e in self.state.entrants():
+            if self.state.code(e) is None:
+                taken = [c for c, _ in self.state.aliases.values()]
+                code = (preset or {}).get(e) or draw_code(taken, self.rng)
+                if not model.OPPONENT_CODE.match(code):
+                    raise model.CompetitionError(f"code {code!r} is not Opponent-<1..999>")
+                self.ledger.append("alias", entrant=e, code=code)
+
+    def _append_rows(self, rows: list) -> list:
+        out = []
+        for r in rows:
+            ev = r.as_event()
+            ev["entries"] = {e: dict(self.state.entry_of(e)) for e in dict.fromkeys(r.seats.values())}
+            self.ledger.append("plan", **ev)
+            out.append(r.fixture_id)
+        return out
+
+    def _make(self, how: str) -> list:
+        """Seal every planned row whose predecessors have their results (fresh rows at once)."""
+        made = []
+        strat = self.comp.strategy
+        by = strat if how == "plan" and self.comp.mode == "fresh" else f"{strat} ({how})"
+        for row in self.state.ordered_rows():
+            if not persistent.can_make(self.state, row):
+                continue
+            row = self.state.rows[row.fixture_id]
+            task = self.tasks.get(row.task)
+            entries = {e: row.entries.get(e) or self.state.entry_of(e) for e in row.seats.values()}
+            codes = {e: self.state.code(e) for e in row.seats.values()}
+            fx = fixtures_mod.build(self.comp, task, row, entries=entries, codes=codes,
+                                    carry_in=persistent.carry_in(self.comp, self.state, row),
+                                    created_at=self.clock(), created_by=by)
+            canon.write_json(self.dir / FIXTURES_DIR / f"{row.fixture_id}.json", fx)
+            self.ledger.append("fixture", fixture_id=row.fixture_id, fixture_digest=fx["fixture_digest"])
+            made.append(row.fixture_id)
+        return made
+
+    # ---------------------------------------------------------------- open boards
+    def admit(self, entrant: str, entry_ref: dict, at: str | None = None) -> dict:
+        """Admit an entrant (or a new version of one) to an open board and plan its fixtures."""
+        with self._lock:
+            strat = schedule.get(self.comp.strategy)
+            adm = self.comp.admission or {}
+            if not strat.admits or not adm.get("open"):
+                raise model.CompetitionError(f"{self.comp.id} admits no entrants after the start "
+                                             f"({self.comp.strategy}, admission.open {adm.get('open')})")
+            if self.comp.mode != "fresh":
+                raise model.CompetitionError("admission over time is for fresh competitions only")
+            if self.state.competition_id is None:
+                raise model.CompetitionError("plan the competition before admitting entrants")
+            if not model.ENTRY_ID.match(str(entry_ref.get("entry", ""))) or \
+                    model.entrant_of(entry_ref["entry"]) != entrant:
+                raise model.CompetitionError(f"{entry_ref.get('entry')} is not an Entry of {entrant}")
+            info = self.catalog.entry(entry_ref)
+            if info is None and self.comp.official:
+                raise model.CompetitionError(f"{entry_ref['entry']} is not in the catalog (official boards check the "
+                                             "Entry's digest and kind)")
+            if info is not None:
+                if info.digest != entry_ref.get("entry_digest"):
+                    raise model.CompetitionError(f"{entry_ref['entry']}: digest {entry_ref.get('entry_digest')} but "
+                                                 f"the record has {info.digest}")
+                if self.comp.official and info.kind != "agent":
+                    raise model.CompetitionError(f"{entry_ref['entry']}: a {info.kind} Entry on an official board")
+            versions = [a for a in self.state.admitted if a["entrant"] == entrant]
+            if versions:
+                if self.comp.policies.open_board_new_version == "new_seed_set_after_period":
+                    played = {r.labels.get("seed_group") for r in self.state.rows.values()
+                              if r.labels.get("entrant") == entrant}
+                    groups = (self.comp.params.get("seed_groups") or [])
+                    active = self.state.seed_group or (groups[0]["id"] if groups else None)
+                    if active in played:
+                        raise model.CompetitionError(
+                            f"{entrant} already played seed group {active or '(the only one)'}: a new version enters "
+                            "only with the next seed group (policy open_board_new_version, decision 12)")
+            index = len(self.state.admitted)
+            self.ledger.append("admit", entrant=entrant, entry=dict(entry_ref), joined=at or self.clock(),
+                               index=index, initial=False)
+            self._codes()
+            planned = self._append_rows(strat.admit(self._ctx(), entrant, index))
+            made = self._make("admit")
+            return {"planned": planned, "made": made}
+
+    def rotate_seed_group(self, group: str) -> None:
+        ids = [g["id"] for g in self.comp.params.get("seed_groups") or []]
+        if group not in ids:
+            raise model.CompetitionError(f"seed group {group!r} is not one of {ids}")
+        self.ledger.append("seed_group", group=group)
+
+    def close(self) -> None:
+        self.ledger.append("close")
+
+    # ---------------------------------------------------------------- run, record, advance
+    def playable(self, resume: bool = True) -> list:
+        """Rows that can go to the Runner now, in plan order (ready; running too when resuming after a stop)."""
+        ok = ("ready", "running") if resume else ("ready",)
+        return [r for r in self.state.ordered_rows() if r.status in ok]
+
+    def record(self, report) -> dict:
+        """Record what the Runner reports for one fixture: every new attempt, persistent commits, the final result or
+        no_result. Idempotent (attempts already recorded are skipped)."""
+        with self._lock:
+            fid = report.fixture_id
+            row = self.state.rows.get(fid)
+            if row is None:
+                raise model.CompetitionError(f"{fid} is not a fixture of {self.comp.id}")
+            if row.terminal:
+                return {"fixture_id": fid, "status": row.status, "new_runs": 0}
+            fx = self.fixture(fid)
+            if fx is None:
+                raise model.CompetitionError(f"{fid}: not made yet (no sealed fixture)")
+            new = 0
+            for att in report.attempts:
+                if att.run_id in self.state.rows[fid].run_ids:
+                    continue
+                if att.verdict is not None and att.verdict.get("fixture_id") != fid:
+                    raise model.CompetitionError(f"{att.run_id}: the verdict is for {att.verdict.get('fixture_id')}")
+                self.ledger.append("run", fixture_id=fid, **att.as_event())
+                new += 1
+                if self.comp.mode == "persistent" and att.executed and att.valid is not None:
+                    for ev in persistent.commits_for(self.comp, self.state, self.state.rows[fid], fx, att):
+                        self.ledger.append("commit", **ev)
+            status = report.status
+            row = self.state.rows[fid]
+            runs = row.runs
+            if status == "resolved":
+                res = agg.result_from_verdict(report.final.verdict, row, self.tasks.get(row.task))
+                self.ledger.append("resolve", fixture_id=fid, final_run=report.final.run_id, result=res,
+                                   summary=agg.summary_line(res, runs))
+            elif status == "no_result":
+                last = report.executed[-1] if report.executed else None
+                self.ledger.append("no_result", fixture_id=fid, summary=agg.summary_line(None, runs),
+                                   reason=(f"{last.run_id}: void, rerun {last.rerun}" if last else "no execution"))
+                if self.comp.mode == "persistent" and row.seed.get("kind") == "hidden":
+                    self.ledger.append("retire_seed", fixture_id=fid, seed_ref=row.seed["ref"],
+                                       lines=sorted(persistent.lines_of(self.state, row).values()))
+            return {"fixture_id": fid, "status": self.state.rows[fid].status, "new_runs": new}
+
+    def _climb(self) -> list:
+        strat = schedule.get(self.comp.strategy)
+        return self._append_rows(strat.advance(self._ctx()))
+
+    def advance(self, runner=None) -> dict:
+        """Collect results the Runner already has for ready / running fixtures (when a runner is given), then plan
+        the next rows (ladder climb) and make every fixture that became playable (persistent lines)."""
+        recorded = []
+        if runner is not None:
+            for row in self.playable(resume=True):
+                rep = runner.collect(row.fixture_id)
+                if rep is not None and rep.attempts:
+                    recorded.append(self.record(rep))
+        with self._lock:
+            planned = self._climb()
+            made = self._make("advance")
+        return {"recorded": recorded, "planned": planned, "made": made}
+
+    def run(self, runner, *, max_fixtures: int | None = None, resume: bool = True, log=None) -> dict:
+        """Hand playable fixtures to the Runner (at most schedule.concurrency at once; a persistent line is never
+        in flight twice because its next fixture is made only after this one's result) until nothing is playable."""
+        log = log or (lambda *_: None)
+        done, failed = [], {}
+        while True:
+            batch = [r for r in self.playable(resume) if r.fixture_id not in failed][: self.comp.concurrency]
+            if max_fixtures is not None:
+                batch = batch[: max(0, max_fixtures - len(done))]
+            if not batch:
+                break
+            for r in batch:
+                if r.status == "ready":
+                    self.ledger.append("start", fixture_id=r.fixture_id)
+
+            def one(fid):
+                try:
+                    return fid, runner.run(self.fixture(fid)), None
+                except Exception as e:  # noqa: BLE001  (a Runner refusal stops this fixture, not the competition)
+                    return fid, None, f"{type(e).__name__}: {e}"
+            ids = [r.fixture_id for r in batch]
+            if len(ids) == 1:
+                results = [one(ids[0])]
+            else:
+                with ThreadPoolExecutor(max_workers=len(ids)) as pool:
+                    results = list(pool.map(one, ids))
+            for fid, rep, err in results:
+                if err:
+                    failed[fid] = err
+                    log(f"{fid}: {err}")
+                    continue
+                out = self.record(rep)
+                log(f"{fid}: {out['status']} ({len(rep.attempts)} run(s))")
+                done.append(fid)
+            self.advance()
+        return {"ran": done, "failed": failed, "counts": self.state.counts()}
+
+    # ---------------------------------------------------------------- results
+    def aggregate(self, *, write: bool = True) -> dict:
+        report = agg.aggregate(self.comp, self.state, self.tasks, as_of=self.clock())
+        if write:
+            canon.write_json(self.dir / STANDINGS_FILE, report)
+            canon.write_json(self.dir / LEDGER_FILE, self.ledger_record(report))
+        return report
+
+    def ledger_record(self, report: dict | None = None, *, public: bool = False) -> dict:
+        report = report or agg.aggregate(self.comp, self.state, self.tasks, as_of=self.clock())
+        reveal = not public or (self.state.closed and self.comp.aliasing.get("reveal", "after_competition")
+                                == "after_competition")
+        return self.state.to_record(report["standings"], reveal_aliases=reveal)
+
+    def status(self, *, public: bool = False) -> dict:
+        st = self.state
+        reveal = not public or (st.closed and self.comp.aliasing.get("reveal") == "after_competition")
+        rows = []
+        for r in st.ordered_rows():
+            rows.append({"fixture_id": r.fixture_id, "status": r.status, "task": r.task,
+                         "seats": r.seats if reveal or not public else {s: st.code(e) for s, e in r.seats.items()},
+                         "seed": r.seed["ref"] if r.seed.get("kind") == "hidden" else f"dev {r.seed['value']}",
+                         "first": r.first, "runs": [f"{x['run_id']}:{_run_word(x)}" for x in r.runs],
+                         "summary": r.summary, "depends_on": r.depends_on})
+        return {"competition_id": self.comp.id, "strategy": self.comp.strategy, "mode": self.comp.mode,
+                "official": self.comp.official, "closed": st.closed, "counts": st.counts(),
+                "entrants": [{"entrant": e, "code": st.code(e) if reveal else None} for e in st.entrants()],
+                "lines": [{"line": ln.line, "entrant": ln.entrant, "position": ln.position, "snapshot": ln.snapshot,
+                           "commits": len(ln.commits)} for ln in st.lines.values()],
+                "fixtures": rows}
+
+    def records(self) -> list[dict]:
+        """This competition's own records: the definition, every sealed fixture, the ledger."""
+        out = [self.comp.rec]
+        for r in self.state.ordered_rows():
+            fx = self.fixture(r.fixture_id)
+            if fx is not None:
+                out.append(fx)
+        out.append(self.ledger_record())
+        return out
+
+    def catalog_records(self) -> list[dict]:
+        """The Task release and Entry records this competition uses (for an export the spec checker can read)."""
+        out = []
+        for t in self.tasks.values():
+            if t is not None:
+                out += [r for r in (t.taskspec, t.lock, t.release_record) if isinstance(r, dict) and r.get("schema")]
+        refs = [e["entry"] for e in self.comp.entrants] + [a["entry"] for a in self.state.admitted]
+        for ref in refs:
+            info = self.catalog.entry(ref)
+            if info is not None and info.record:
+                out.append(info.record)
+        return out
+
+
+def export(out_dir: Path | str, drivers: list, *, runners: list | None = None, extra: list | None = None) -> list:
+    """Write the records of several competitions as YAML files the spec checker reads (one record per document, each
+    record once): 00_common.yaml (entries, task releases, extra records such as a Season) and one file per
+    competition (definition, fixtures, runs, evidence, world reports, verdicts, ledger)."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    seen: set = set()
+
+    def fresh(recs):
+        keep = []
+        for r in recs:
+            d = canon.digest(r)
+            if d not in seen:
+                seen.add(d)
+                keep.append(r)
+        return keep
+
+    common = []
+    for d in drivers:
+        common += d.catalog_records()
+    common += list(extra or [])
+    files = [out / "00_common.yaml"]
+    _write_yaml(files[0], fresh(common))
+    for i, d in enumerate(drivers):
+        recs = d.records()
+        runner = (runners or [None] * len(drivers))[i]
+        if runner is not None and hasattr(runner, "records"):
+            ledger = recs.pop()
+            for r in d.state.ordered_rows():
+                recs += runner.records(r.fixture_id)
+            recs.append(ledger)
+        f = out / f"{d.comp.id}.yaml"
+        _write_yaml(f, fresh(recs))
+        files.append(f)
+    return files
+
+
+def _write_yaml(path: Path, recs: list) -> None:
+    import json  # noqa: PLC0415
+    text = "".join("---\n" + json.dumps(r, sort_keys=False, ensure_ascii=False) + "\n" for r in recs)
+    path.write_text(text, encoding="utf-8")
+
+
+__all__ = ["Driver", "export", "draw_code", "LedgerError"]
