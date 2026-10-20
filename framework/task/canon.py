@@ -1,7 +1,7 @@
 """Canonical JSON and content digests of the Task records (fwspec common.schema.yaml Digest, task-release.schema.yaml).
 
-    canonical(x) -> bytes        JSON with sorted keys, no spaces, UTF-8, integral floats written as integers: the RFC
-                                 8785 (JCS) approximation the spec's checker uses (check_examples.py jcs)
+    canonical(x) -> bytes        RFC 8785 (JCS): framework/canon.py, the platform's one implementation (the Judge
+                                 recomputes the release digest with the same function)
     digest_json(x)               "sha256:<64 hex>" of canonical(x)
     digest_bytes(b), digest_text(s), digest_file(path)
     tree_files(root, ...)        {relative posix path: sha256 hex} of every file under root
@@ -14,40 +14,18 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
-import json
-import math
 from pathlib import Path
+
+from framework.canon import jcs  # noqa: E402
 
 PREFIX = "sha256:"
 SKIP_NAMES = ("__pycache__",)
 SKIP_SUFFIXES = (".pyc", ".pyo")
 
 
-def _norm(x):
-    if isinstance(x, bool) or x is None or isinstance(x, str):
-        return x
-    if isinstance(x, float):
-        if not math.isfinite(x):
-            raise ValueError("canonical JSON has no NaN or infinity")
-        return int(x) if x.is_integer() else x
-    if isinstance(x, int):
-        return x
-    if isinstance(x, dict):
-        out = {}
-        for k, v in x.items():
-            if not isinstance(k, str):
-                raise ValueError(f"canonical JSON keys are strings, not {k!r}")
-            out[k] = _norm(v)
-        return out
-    if isinstance(x, (list, tuple)):
-        return [_norm(v) for v in x]
-    raise ValueError(f"not a JSON value: {type(x).__name__}")
-
-
 def canonical(x) -> bytes:
-    """The canonical bytes of a JSON value (sorted keys, no spaces, UTF-8, integral floats as integers)."""
-    return json.dumps(_norm(x), sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-                      allow_nan=False).encode("utf-8")
+    """The canonical bytes of a JSON value: RFC 8785 (framework/canon.py, the platform's one implementation)."""
+    return jcs(x)
 
 
 def sha256_hex(b: bytes) -> str:

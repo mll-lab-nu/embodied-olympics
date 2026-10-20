@@ -5,6 +5,9 @@ sha256 over its bytes. JCS here: object keys sorted by UTF-16 code units, no ins
 JSON with only the mandatory escapes, numbers in the ECMAScript shortest form (integral values without a fraction,
 exponent only below 1e-6 or from 1e21 on). Non-finite numbers are refused. Standard library only (the verifier image
 has nothing else).
+
+The platform's one canonical form (FWINT2 10-20): framework/canon.py re-exports it, and the Runner, the Task package
+and the Competition compute every digest with it, so a digest written by one is the digest another recomputes.
 """
 from __future__ import annotations
 
@@ -25,11 +28,11 @@ def _number(x) -> str:
         raise ValueError("non-finite number in a canonical record")
     if x == 0:
         return "0"
-    if x.is_integer() and abs(x) < 1e21:
+    if x.is_integer() and abs(x) < 2 ** 53:    # exact integers: the digits ECMAScript prints
         return str(int(x))
     r = repr(x)                                 # shortest round-trip digits (the same digits ECMAScript picks)
     if "e" not in r and "E" not in r:
-        return r
+        return r[:-2] if r.endswith(".0") else r   # an integral value from 2^53 on: its shortest digits
     mant, exp = r.lower().split("e")
     e = int(exp)
     digits = mant.replace(".", "").lstrip("-")

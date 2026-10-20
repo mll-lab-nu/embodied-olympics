@@ -3,67 +3,17 @@ Digest): a JSON record's digest is sha256 over its canonical form, written "sha2
 
 JCS here: object keys sorted (code point order, which equals JCS's UTF-16 order outside the astral planes), no
 insignificant whitespace, strings as JSON with non-ASCII kept as UTF-8, integral numbers without a fraction, other
-finite numbers in their shortest round-trip form. framework/run/canon.py and framework/judge/canon.py implement the
-same rule; the integration keeps one of them. Standard library only.
+finite numbers in their shortest round-trip form: framework/canon.py, the platform's one implementation (FWINT2 10-20
+kept the Judge's). Standard library only.
 """
 from __future__ import annotations
 
-import hashlib
 import json
-import math
 import os
 from datetime import datetime, timezone
 from pathlib import Path
 
-PREFIX = "sha256:"
-
-
-def _number(x) -> str:
-    if isinstance(x, int):
-        return str(x)
-    if not math.isfinite(x):
-        raise ValueError(f"no canonical form for {x!r}")
-    if x == 0:
-        return "0"
-    if x.is_integer() and abs(x) < 1e21:
-        return str(int(x))
-    r = repr(x)
-    if "e" in r:
-        mant, exp = r.split("e")
-        e = int(exp)
-        return f"{mant}e{'+' if e > 0 else '-'}{abs(e)}"
-    return r
-
-
-def _encode(o) -> str:
-    if o is None:
-        return "null"
-    if o is True:
-        return "true"
-    if o is False:
-        return "false"
-    if isinstance(o, (int, float)):
-        return _number(o)
-    if isinstance(o, str):
-        return json.dumps(o, ensure_ascii=False)
-    if isinstance(o, (list, tuple)):
-        return "[" + ",".join(_encode(x) for x in o) + "]"
-    if isinstance(o, dict):
-        for k in o:
-            if not isinstance(k, str):
-                raise TypeError(f"canonical JSON keys are strings, got {k!r}")
-        return "{" + ",".join(json.dumps(k, ensure_ascii=False) + ":" + _encode(o[k]) for k in sorted(o)) + "}"
-    raise TypeError(f"no canonical JSON form for {type(o).__name__}")
-
-
-def jcs(obj) -> bytes:
-    """The canonical form of a JSON value, as UTF-8 bytes."""
-    return _encode(obj).encode("utf-8")
-
-
-def digest(obj) -> str:
-    """sha256:<64 hex> of a JSON value's canonical form."""
-    return PREFIX + hashlib.sha256(jcs(obj)).hexdigest()
+from framework.canon import PREFIX, digest, jcs  # noqa: E402,F401  the one canonical form (framework/judge/canon.py)
 
 
 def without(record: dict, *keys: str) -> dict:
