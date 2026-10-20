@@ -779,6 +779,42 @@ def test_no_show_without_a_session_is_infrastructure():
     assert grading.verdict_of(old, out)["failure"]["class"] == "agent"
 
 
+def test_team_seat_without_a_session_voids_the_trial_and_teammate_cannot_take_over():
+    """FWTEAM 10-20 (a team match, A1 A2 vs B1 B2; A2's harness never comes up): the barrier opens on its timeout
+    without A2, A2's side is absent when the preparation closes. final.json agrees with the verifier (void /
+    infrastructure / no_session): no winner, A2 infra_failure (no_session), every side void, never a forfeit of A.
+    A teammate commands only its own robots (no taking over A2's)."""
+    from core import grading
+    sides = {"A1": "A", "A2": "A", "B1": "B", "B2": "B"}
+    with barrier(T0_WAIT_S=1.0), tc.start_window(2):
+        svc, post = realtime(list(sides), sides=sides, fmt="team")
+    srv, base = http_server(svc, list(sides))
+    try:
+        for s in ("A1", "B1", "B2"):
+            assert call(base, f"/{s}/session", {})[0] == 200
+        assert svc.t0_info()["source"] == "barrier_timeout" and "A2" not in svc.t0_info()["arrivals"]
+        mine, theirs = svc.m.entities("A1"), svc.m.entities("A2")
+        if theirs and set(theirs) - set(mine):           # the fixture's entities are per seat: nothing to take over
+            other = sorted(set(theirs) - set(mine))[0]
+            code, out = post["act"]("A1", {"type": "move", "v": 0.1, "entity": other})
+            assert code == 400, (code, out)
+        for s in ("A1", "B1", "B2"):
+            assert post["start"](s, {})[0] == 200
+        fin = tc.finish(svc, 30)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    assert fin["reason"] == "no_show" and fin["forfeiting"] == "A2", (fin["reason"], fin["forfeiting"])
+    assert not fin["valid_trial"] and fin["winner"] is None, (fin["valid_trial"], fin["winner"])
+    assert fin["seat_status"]["A2"] == {"state": "infra_failure", "why": "no_session", "k": 0}, fin["seat_status"]
+    assert {v["result"] for v in fin["side_outcome"].values()} == {"void"}, fin["side_outcome"]
+    assert fin["failure_hint"] == {"class": "infrastructure", "reason": "no_session"}, fin["failure_hint"]
+    out = tc.graded(svc, fin)
+    v = grading.verdict_of(fin, out)
+    assert (v["status"], v["failure"]["class"], v["failure"]["reason"]) == ("void", "infrastructure", "no_session"), v
+    assert out["valid_trial"] == 0 and out["void"] == 1 and out["failure_infrastructure"] == 1, out
+
+
 def test_taskspec_file_overrides_and_record():
     d = Path(tempfile.mkdtemp(prefix="fw-ts-"))
     spec = {"schema": "ro-taskspec/1", "id": "fixture-duel", "protocol": "eai-standard-realtime/1.0",

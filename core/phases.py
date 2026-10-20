@@ -341,6 +341,14 @@ class PhaseRules:
                          "deadlines} at once")}
 
     # ------------------------------------------------------------------ what final.json says
+    def no_session_seats(self) -> list:
+        """With the lock held: the seats of a no_show that never opened their session while the start barrier was on
+        (FWTEAM 10-20; the coordinator's decision of 10-19, the verifier's no_session): the harness or its container
+        never came up, a platform failure. The trial is void (write_final), the seat infra_failure, no side forfeits."""
+        if self.reason != "no_show" or self.t0_source not in ("barrier", "barrier_timeout"):
+            return []
+        return [s for s in self.cfg.seats if s not in self.t0_arrivals and not self.seats[s].joined]
+
     def set_seat_state(self, seat, state, why=None):
         """With the lock held: a seat's status changed (a `seat_status` row)."""
         cur = self.seat_states.get(seat) or {}
@@ -357,11 +365,14 @@ class PhaseRules:
 
     def settle_seats(self, reason, forfeiting=None):
         """With the lock held, at the end of the match (reason set): the final state of every seat still playing."""
+        never = set(self.no_session_seats()) if reason == "no_show" else set()
         for s in self.cfg.seats:
             if self.seat_states[s]["state"] != "playing":
                 continue
             joined = self.seats[s].joined
-            if reason == "technical_error":
+            if s in never:                       # never opened its session (barrier on): not the agent's no_show
+                self.set_seat_state(s, "infra_failure", "no_session")
+            elif reason == "technical_error":
                 self.set_seat_state(s, "infra_failure", reason)
             elif reason in ("collected", "incomplete") and s not in self.t0_arrivals and self.match_t0 is None:
                 self.set_seat_state(s, "infra_failure", "no_session")
@@ -420,8 +431,7 @@ class PhaseRules:
             return {"class": "infrastructure", "reason": "metering"}
         if self.finalized and not f.get("replay_ok"):
             return {"class": "infrastructure", "reason": "replay"}
-        if self.reason == "no_show" and self.t0_source in ("barrier", "barrier_timeout") and any(
-                s not in self.t0_arrivals and not getattr(self.seats.get(s), "joined", True) for s in self.cfg.seats):
+        if self.no_session_seats():
             return {"class": "infrastructure", "reason": "no_session"}   # never opened a session (decision 10-19)
         if self.reason in FORFEIT_REASONS:
             return {"class": "agent", "reason": self.reason}

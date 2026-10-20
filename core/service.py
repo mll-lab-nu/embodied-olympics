@@ -428,7 +428,7 @@ class Service(Views, PhaseRules):
             valid = bool(self.finalized and complete and replay_ok and not self.errors
                          and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
             cont = self.continuous()
-            valid = valid and not self.errors
+            valid = valid and not self.errors and not self.no_session_seats()   # FWTEAM 10-20: no_session is void
             self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
                                 "proxy_error": any(v["proxy_error"].values())}
             sport = self.m.final_fields()
