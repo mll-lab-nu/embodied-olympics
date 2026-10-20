@@ -80,8 +80,13 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO / "tools"))
+if str(REPO) not in sys.path:
+    sys.path.append(str(REPO))
 import docker_limits  # noqa: E402
 import sportlib  # noqa: E402
+# the container execution layer shared with the framework's ComposeBackend (IMPL-RUN 10-20): compose calls, the
+# override, image tags, lean networks, up / down, exec / cp, cgroup readings
+from framework.backends import docker as dk  # noqa: E402
 
 ALL_CHECKS = ("obs", "ready", "deploy", "pool", "drill", "golden", "barrier", "rate", "idempotency", "manifest",
               "numeric")
@@ -493,17 +498,8 @@ def na(check, why):
     return row(check, None, {}, f"not available: {why}")
 
 
-def slug(s: str, n: int = 24) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:n].strip("-")
-
-
-def tree_hash(d: Path) -> str:
-    h = hashlib.sha256()
-    for p in sorted(d.rglob("*")):
-        if p.is_file():
-            h.update(str(p.relative_to(d)).encode())
-            h.update(p.read_bytes())
-    return h.hexdigest()[:12]
+slug = dk.slug              # (IMPL-RUN) the shared container layer's helpers, under their old names
+tree_hash = dk.tree_hash
 
 
 def mem_bytes(v) -> int | None:
@@ -546,17 +542,8 @@ def jsonl(p: Path) -> list[dict]:
     return out
 
 
-def minimal_env() -> dict:
-    """The process environment for docker / compose: no credentials of the shell ever reach the compose variables."""
-    keep = ("PATH", "HOME", "USER", "DOCKER_HOST", "DOCKER_CONFIG", "DOCKER_CONTEXT", "XDG_RUNTIME_DIR", "LANG", "TMPDIR")
-    return {k: os.environ[k] for k in keep if k in os.environ}
-
-
-def sh(cmd, timeout=None, check=False, env=None, input=None) -> subprocess.CompletedProcess:
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=env or minimal_env(), input=input)
-    if check and r.returncode != 0:
-        raise RuntimeError(f"rc {r.returncode}: {(r.stderr or r.stdout)[-700:]} [{' '.join(map(str, cmd))[-200:]}]")
-    return r
+minimal_env = dk.minimal_env
+sh = dk.sh
 
 
 # ------------------------------------------------------------------ the task
@@ -595,99 +582,27 @@ class Task:
 
 
 # ------------------------------------------------------------------ the compose stack
-class Stack:
+class Stack(dk.ComposeProject):
+    """The task's compose stack (framework/backends/docker.py ComposeProject: override, tags, lean, up, down, exec,
+    cp, cgroup readings), plus this tool's own: the per-seat pool cpusets of the trial and the limits row."""
+
     def __init__(self, task: Task, out: Path, env: dict, keep: bool = False):
-        self.task, self.out, self.keep = task, out, keep
-        self.project = f"pc-{slug(task.path.name, 28)}-{os.getpid()}-{int(time.time()) % 100000}"
-        self.override = out / "compose.override.yaml"
-        self.env_file = out / "compose.env"
-        self.env = dict(env)
-        self.pool_alloc = None
+        project = f"pc-{slug(task.path.name, 28)}-{os.getpid()}-{int(time.time()) % 100000}"
+        env = dict(env)
+        pool_alloc = None
         if "RCB_POOL_CPUS_" in task.compose.read_text():     # D4: disjoint cpusets for this trial (scripts/pool_alloc.py)
-            r = sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "alloc", "--trial", self.project,
+            r = sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "alloc", "--trial", project,
                     "--compose", str(task.compose), "--json"], timeout=120)
             if r.returncode != 0:
                 raise RuntimeError(f"pool_alloc: no room on this host ({(r.stderr or r.stdout).strip()[-300:]})")
-            self.pool_alloc = json.loads(r.stdout)
-            for k, v in self.pool_alloc.items():
-                self.env.setdefault(k, v)
-            log(f"pool cpusets: {self.pool_alloc}")
-        self.env_file.write_text("".join(f"{k}={v}\n" for k, v in self.env.items()))
-        self.services: dict = {}
-        self.limit_rows: list = []
-        self.up_ok = False
-
-    def dc(self, *args, timeout=600, check=False, input=None, files=True) -> subprocess.CompletedProcess:
-        cmd = ["docker", "compose", "-p", self.project, "--project-directory", str(self.task.env_dir),
-               "--env-file", str(self.env_file)]
-        if files and getattr(self, "lean_file", None):
-            cmd += ["-f", str(self.lean_file)]
-        elif files:
-            cmd += ["-f", str(self.task.compose)] + (["-f", str(self.override)] if self.override.exists() else [])
-        return sh(cmd + list(args), timeout=timeout, check=check, input=input)
-
-    def config(self) -> dict:
-        r = self.dc("config", "--format", "json", check=True, timeout=60)
-        return json.loads(r.stdout)
-
-    def prepare(self, default_cpus=2.0, default_mem="4g", default_pids=256):
-        """The override: `main` (Harbor's agent container, idle here) disabled, every build service tagged by its
-        context's content (built once, reused), a missing limit filled in (and reported)."""
-        raw = {"services": {}}
-        self.override.write_text(json.dumps({"services": {"main": {"image": "busybox", "profiles": ["harbor-main"]}}}))
-        cfg = self.config()
-        svcs = {n: s for n, s in cfg["services"].items() if n != "main"}
-        builds = {}
-        for n, s in svcs.items():
-            o = raw["services"].setdefault(n, {})
-            if s.get("build"):
-                ctx = Path(s["build"]["context"])
-                df = s["build"].get("dockerfile", "Dockerfile")
-                tag = f"pilotcheck/{slug(self.task.path.name, 40)}-{slug(ctx.name, 12)}:{tree_hash(ctx)}"
-                o["image"] = tag
-                builds[tag] = (ctx, df)
-            lim = s.get("deploy", {}).get("resources", {}).get("limits", {}) if s.get("deploy") else {}
-            cpu = s.get("cpus") or lim.get("cpus") or s.get("cpuset") or s.get("cpu_quota")
-            mem = s.get("mem_limit") or lim.get("memory")
-            pids = s.get("pids_limit") or lim.get("pids")
-            missing = [k for k, v in (("cpu", cpu), ("memory", mem), ("pids", pids)) if not v]
-            for m in missing:
-                o.update({"cpu": {"cpus": default_cpus}, "memory": {"mem_limit": default_mem},
-                          "pids": {"pids_limit": default_pids}}[m])
-            self.limit_rows.append({"service": n, "cpus": s.get("cpus") or lim.get("cpus"), "cpuset": s.get("cpuset"),
-                                    "mem": mem, "pids": pids, "cgroup_parent": s.get("cgroup_parent"),
-                                    "missing": missing})
-        main = {"image": "busybox", "profiles": ["harbor-main"], "cpus": 0.1, "mem_limit": "64m", "pids_limit": 16}
-        raw["services"]["main"] = main
-        self.override.write_text(json.dumps(raw, indent=1))
-        self.services = {n: s for n, s in self.config()["services"].items() if n != "main"}
-        for tag, (ctx, df) in builds.items():
-            if sh(["docker", "image", "inspect", tag]).returncode != 0:
-                log(f"building {tag} from {ctx}")
-                sh(["docker", "build", "-q", "-t", tag, "-f", str(ctx / df), str(ctx)], timeout=3600, check=True)
-        for n, s in self.services.items():
-            img = s.get("image")
-            if img and not s.get("build") and sh(["docker", "image", "inspect", img]).returncode != 0:
-                log(f"pulling {img}")
-                sh(["docker", "pull", img], timeout=3600, check=True)
-
-    def lean(self):
-        """A flattened compose file without the networks only Harbor / a model needs (egress_<seat>: the agent's
-        install; the sim's `default`: the model API): no-model runs need only the seat networks (net_<seat> / play)."""
-        cfg = self.config()
-        cfg.pop("name", None)
-        drop = {n for n in cfg.get("networks", {}) if n == "default" or n.startswith("egress")}
-        for n, svc in cfg["services"].items():
-            nets = svc.get("networks")
-            if isinstance(nets, dict):
-                svc["networks"] = {k: v for k, v in nets.items() if k not in drop}
-            elif isinstance(nets, list):
-                svc["networks"] = [k for k in nets if k not in drop]
-        cfg["networks"] = {k: v for k, v in cfg.get("networks", {}).items() if k not in drop}
-        self.lean_file = self.out / "compose.lean.json"
-        self.lean_file.write_text(json.dumps(cfg, indent=1))
-        self.lean_dropped = sorted(drop)
-        log(f"lean compose: dropped networks {sorted(drop)}")
+            pool_alloc = json.loads(r.stdout)
+            for k, v in pool_alloc.items():
+                env.setdefault(k, v)
+            log(f"pool cpusets: {pool_alloc}")
+        super().__init__(project, task.env_dir, task.compose, out, env, env_file=True, keep=keep, log=log,
+                         image_prefix="pilotcheck", task_name=task.path.name)
+        self.task = task
+        self.pool_alloc = pool_alloc
 
     def limits_row(self) -> dict:
         bad = [r for r in self.limit_rows if r["missing"]]
@@ -696,85 +611,10 @@ class Stack:
                    "missing limits (filled with defaults for this run): " +
                    ", ".join(f"{r['service']}:{'/'.join(r['missing'])}" for r in bad))
 
-    def up(self):
-        log(f"compose up {self.project}: {', '.join(self.services)}")
-        for i in range(3):                # a busy host may run out of network address pools for a moment: retry
-            r = self.dc("up", "-d", "--no-build", "--pull", "never", *self.services, timeout=600)
-            if r.returncode == 0:
-                self.up_ok = True
-                return
-            log(f"compose up failed (try {i + 1}/3): {r.stderr.strip()[-400:]}")
-            sh(["docker", "compose", "-p", self.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
-            if "address pools" in r.stderr and not getattr(self, "lean_file", None):
-                self.lean()                   # the host is out of network subnets: drop the networks no check needs
-                continue
-            time.sleep(30)
-        raise RuntimeError(f"compose up failed: {r.stderr.strip()[-700:]}")
-
     def down(self):
         if self.pool_alloc is not None and not self.keep:
             sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "release", "--trial", self.project], timeout=60)
-        if self.keep:
-            log(f"--keep: project {self.project} left running; stop it with: docker compose -p {self.project} down -v")
-            return
-        r = sh(["docker", "compose", "-p", self.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
-        if r.returncode != 0:     # the project's files may be gone; the project name alone is enough for down
-            log("down:", r.stderr[-400:])
-        left = sh(["docker", "ps", "-aq", "--filter", f"label=com.docker.compose.project={self.project}"]).stdout.split()
-        for cid in left:
-            sh(["docker", "rm", "-f", cid])
-
-    def cid(self, svc) -> str | None:
-        r = self.dc("ps", "-q", svc, timeout=60)
-        ids = r.stdout.split()
-        return ids[0] if ids else None
-
-    def exec(self, svc, cmd: str, timeout=600, detach=False, env: dict | None = None) -> subprocess.CompletedProcess:
-        e = [x for k, v in (env or {}).items() for x in ("-e", f"{k}={v}")]
-        return self.dc("exec", *(["-d"] if detach else []), "-T", *e, svc, "sh", "-c", cmd, timeout=timeout)
-
-    def cp_in(self, src, svc: str, dst: str, contents: bool = False):
-        """docker compose cp; contents: the directory's contents into dst (SRC/.), not the directory itself."""
-        self.dc("cp", f"{src}/." if contents else str(src), f"{svc}:{dst}", check=True, timeout=300)
-
-    def cp_out(self, svc: str, src: str, dst: Path) -> bool:
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        return self.dc("cp", f"{svc}:{src}", str(dst), timeout=300).returncode == 0
-
-    def read(self, svc, path) -> str | None:
-        r = self.exec(svc, f"cat {shlex.quote(path)} 2>/dev/null", timeout=60)
-        return r.stdout if r.returncode == 0 else None
-
-    def json_out(self, svc, cmd, timeout=600):
-        r = self.exec(svc, cmd, timeout=timeout)
-        for line in reversed(r.stdout.strip().splitlines()):
-            try:
-                return json.loads(line)
-            except ValueError:
-                continue
-        return {"error": (r.stderr or r.stdout)[-600:], "rc": r.returncode}
-
-    def cpu_usec(self, svc) -> float | None:
-        out = self.read(svc, "/sys/fs/cgroup/cpu.stat")
-        m = re.search(r"usage_usec (\d+)", out or "")
-        return float(m.group(1)) if m else None
-
-    def cpu_stall_usec(self, svc) -> float | None:
-        """cgroup v2 PSI: the total time some task of the container waited for a CPU (cpu.pressure some total)."""
-        m = re.search(r"some .*total=(\d+)", self.read(svc, "/sys/fs/cgroup/cpu.pressure") or "")
-        return float(m.group(1)) if m else None
-
-    def mem_events(self, svc) -> dict:
-        out = self.read(svc, "/sys/fs/cgroup/memory.events") or ""
-        return {k: int(v) for k, v in (l.split() for l in out.splitlines() if len(l.split()) == 2)}
-
-    def running(self, svc) -> dict:
-        cid = self.cid(svc)
-        if not cid:
-            return {"running": False, "oom": None}
-        r = sh(["docker", "inspect", "-f", "{{.State.Running}} {{.State.OOMKilled}}", cid])
-        a = (r.stdout.split() + ["?", "?"])[:2]
-        return {"running": a[0] == "true", "oom": a[1] == "true"}
+        super().down()
 
 
 # ------------------------------------------------------------------ the run
@@ -1843,7 +1683,7 @@ def remote(a, argv) -> int:
     rtask = f"{rrepo}/{rel}"
     sh(["ssh", "-o", "BatchMode=yes", host, f"mkdir -p {rrepo} {Path(rtask).parent}"], check=True, timeout=60)
     sh(["rsync", "-a", "--delete", "--exclude", ".git", "--exclude", "/tasks/", "--exclude", "/build/",
-        "--exclude", "__pycache__", f"{REPO}/", f"{host}:{rrepo}/"], check=True, timeout=1200)
+        "--exclude", "/runs/", "--exclude", "__pycache__", f"{REPO}/", f"{host}:{rrepo}/"], check=True, timeout=1200)
     sh(["rsync", "-a", "--delete", f"{task}/", f"{host}:{rtask}/"], check=True, timeout=1200)
     rout = f"{REMOTE_ROOT}/out/{Path(a.out).name}"
     skip = {"--remote", "--task", "--out", "--snapshot"}

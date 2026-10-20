@@ -137,10 +137,23 @@ class ComposeBackend(Backend):
                 h.homes[s] = self._home(h, s)
             for s, c in plan.carry_in.items():
                 self._load_carry(h, s, c)
+            if plan.options.get("probe_isolation"):
+                self._probe(h)
             return h
         except Exception:
             self.release(h)
             raise
+
+    def _probe(self, h: ComposeHandle) -> dict:
+        from .base import isolation_probe  # noqa: PLC0415
+
+        def ex(seat, argv):
+            r = dk.sh(["docker", "exec", h.p.cid(h.seat_svc[seat]), *argv], timeout=120)
+            return r.stdout
+        res = isolation_probe(ex, {s: h.seat_svc[s] for s in h.plan.entries}, list(h.p.services))
+        canon.write_json(h.plan.run_dir / "platform" / "isolation.json", res)
+        h.events.add("isolation_probe", ok=all(v.get("ok") for v in res.values()))
+        return res
 
     def _env(self, plan: Plan) -> dict:
         env = {"RCB_RENDER_VIDEO": "1" if self.video else "0", "RCB_BROADCAST": "1" if self.video else "0",

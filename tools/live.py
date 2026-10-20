@@ -31,7 +31,10 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
 import docker_limits  # noqa: E402
+from framework.backends import docker as dk  # noqa: E402  (the container layer shared with ComposeBackend; IMPL-RUN)
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
@@ -144,9 +147,9 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
         cmd += ["-e", f"{k}={v}"]
     cmd += [image, "bash", "/inner.sh"]
     try:
-        subprocess.run(cmd, check=False, timeout=timeout, capture_output=True)
+        dk.sh(cmd, timeout=timeout)                       # no credential of the caller's shell reaches docker
     except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        dk.rm_force(name)
         raise
     reward = data / "verifier" / "reward.json"
     return json.loads(reward.read_text()) if reward.exists() else {"error": "no reward.json", "dir": str(data)}

@@ -233,6 +233,52 @@ class Backend(abc.ABC):
             alloc.release(res["key"])
 
 
+PROBE = r"""
+import json, socket, sys
+others = [h for h in sys.argv[1].split(",") if h]
+out = {"resolve_others": {}, "world": None, "internet": None}
+for h in others:
+    try:
+        socket.getaddrinfo(h, None)
+        out["resolve_others"][h] = True
+    except OSError:
+        out["resolve_others"][h] = False
+def conn(host, port):
+    try:
+        s = socket.create_connection((host, port), 3)
+        s.close()
+        return True
+    except OSError:
+        return False
+import time
+t = time.time()
+while not conn("sim", 8000) and time.time() - t < 90:     # the world may still be starting its service
+    time.sleep(1)
+out["world"] = conn("sim", 8000)
+out["internet"] = conn("1.1.1.1", 53) or conn("8.8.8.8", 53)
+print(json.dumps(out))
+"""
+
+
+def isolation_probe(exec_in_seat, seat_services: dict, all_services) -> dict:
+    """The multi-seat isolation probe (certification suite multi_seat_isolation / network): from inside every seat,
+    the other seats' services must not resolve, the official world must answer, the internet must not. exec_in_seat
+    (seat, argv) -> stdout. {seat: {"resolve_others", "world", "internet", "ok"}}."""
+    out = {}
+    for seat, svc in seat_services.items():
+        mine = {svc} | {n for n in all_services if n.endswith("_" + seat.lower())}
+        others = sorted(n for n in all_services if n not in mine and n != "sim" and n != "main")
+        try:
+            raw = exec_in_seat(seat, ["python3", "-c", PROBE, ",".join(others)])
+            r = json.loads((raw or "").strip().splitlines()[-1])
+        except Exception as e:  # noqa: BLE001
+            r = {"error": str(e)[:200]}
+        r["ok"] = (r.get("world") is True and r.get("internet") is False
+                   and not any((r.get("resolve_others") or {}).values()))
+        out[seat] = r
+    return out
+
+
 def _shq(s: str) -> str:
     import shlex  # noqa: PLC0415
     return shlex.quote(s)

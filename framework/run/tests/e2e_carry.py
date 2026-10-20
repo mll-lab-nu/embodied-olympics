@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""End-to-end check of the persistent carry (fw_pattern_1020.md §3.7) on a real backend: two fixtures of one line.
+
+  match 1  carry_in empty. While it runs, each seat gets a workspace file, a memory file in the agent's home and two
+           credential files at the paths its Entry declares (an oracle entry frozen with Claude Code's declarations,
+           so the exclusion is exercised). After the match the seat is stopped and snapshotted: the snapshot must hold
+           the workspace and the memory and must NOT hold the credentials; the Run is valid, so the snapshot becomes
+           advanceable.
+  match 2  carry_in = match 1's snapshots (from_run = match 1's Run). Before the entries start, the backend loads the
+           snapshot and re-reads the seat: the loaded state's digest must equal the carry-in digest, the files must be
+           there and the credentials absent. The Run records carry.in = the digest; the Judge's carry check passes.
+
+    python3 framework/run/tests/e2e_carry.py [--task TASK] [--backend compose] [--runs DIR]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tarfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.backends import docker as dk, make  # noqa: E402
+from framework.run import canon, carry, entries, fixture as fx, runner, tasks  # noqa: E402
+
+CRED_PATHS = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]
+
+
+def carry_entry(runs: Path) -> entries.EntryView:
+    rec = dict(entries.resolve("oracle").record)
+    rec.pop("entry_digest")
+    rec["entry_id"], rec["entrant"], rec["display_name"] = "oracle-carry@v1", "oracle-carry", "oracle (carry test)"
+    rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME"], "snapshot_exclude": CRED_PATHS}
+    p = runs / "oracle-carry.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(rec, indent=1))
+    ev = entries.resolve(str(p))
+    entries.keep(ev, runs / "_entries")
+    return ev
+
+
+def plant(backend, h):
+    """In every seat: a workspace file, a memory file, and fake credentials at the declared paths."""
+    for s in h.plan.entries:
+        cid = h.p.cid(h.seat_svc[s])
+        cmd = ("mkdir -p /app/output /root/.claude /root/notes && "
+               f"echo 'next match: aim deeper ({s})' > /app/output/HANDOFF.md && "
+               f"echo 'opponent serves short to the backhand ({s})' > /root/notes/memory.md && "
+               "echo '{\"token\": \"FAKE-SECRET-NOT-REAL\"}' > /root/.claude/.credentials.json && "
+               "echo '{\"oauthAccount\": \"fake\"}' > /root/.claude.json")
+        r = dk.sh(["docker", "exec", cid, "sh", "-c", cmd], timeout=60)
+        assert r.returncode == 0, r.stderr
+
+
+def seat_files(backend, h, out: dict):
+    for s in h.plan.entries:
+        cid = h.p.cid(h.seat_svc[s])
+        r = dk.sh(["docker", "exec", cid, "sh", "-c",
+                   "cat /app/output/HANDOFF.md; cat /root/notes/memory.md; "
+                   "ls /root/.claude/.credentials.json /root/.claude.json 2>&1 | sed 's/^/LS /'"], timeout=60)
+        out[s] = r.stdout
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--task", default="tabletennis-duel-wallclock-program-lowlevel-standard")
+    ap.add_argument("--backend", default="compose")
+    ap.add_argument("--runs", default=None)
+    ap.add_argument("--grace", type=float, default=10)
+    a = ap.parse_args(argv)
+    runs = Path(a.runs).resolve() if a.runs else runner.runs_root()
+    tv = tasks.resolve(a.task)
+    ev = carry_entry(runs)
+    be = make(a.backend)
+    r = runner.Runner(be, runs_dir=runs, options={"grace_s": a.grace})
+    seats = {s: ev for s in tv.seats}
+    f1 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",
+                 carry_in={s: {"line": f"carry-test-{s}", "position": 1, "of": 2, "snapshot": "empty",
+                               "from_run": None} for s in tv.seats})
+    print("fixture 1", f1["fixture_id"], flush=True)
+    r1 = r.run(f1, hooks={"running": plant})[-1]
+    assert r1["outcome"]["valid"], r1["outcome"]
+    store = carry.SnapshotStore(runs / "_snapshots")
+    report = {"fixture_1": f1["fixture_id"], "run_1": r1["run_id"], "carry_1": r1["carry"]}
+    for s, c in r1["carry"].items():
+        assert c["in"] == "empty" and c["out_candidate"], (s, c)
+        assert sorted(c["excluded"]) == sorted(CRED_PATHS), (s, c["excluded"])
+        with tarfile.open(store.tar(c["out_candidate"])) as t:
+            names = set(t.getnames())
+        assert "app/output/HANDOFF.md" in names and "root/notes/memory.md" in names, sorted(names)[:20]
+        assert "root/.claude/.credentials.json" not in names and "root/.claude.json" not in names, "credentials kept"
+        assert store.advanceable(c["out_candidate"], r1["run_id"]), "a valid Run's snapshot is advanceable"
+    f2 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",
+                 carry_in={s: {"line": f"carry-test-{s}", "position": 2, "of": 2,
+                               "snapshot": r1["carry"][s]["out_candidate"], "from_run": r1["run_id"]}
+                           for s in tv.seats})
+    print("fixture 2", f2["fixture_id"], flush=True)
+    seen: dict = {}
+    r2 = r.run(f2, hooks={"running": lambda b, h: seat_files(b, h, seen)})[-1]
+    rd2 = runs / f2["fixture_id"] / f"run-{r2['attempt']}"
+    for s in tv.seats:
+        loaded = canon.read_json(rd2 / "carry" / f"{s}.in.json")
+        assert r2["carry"][s]["in"] == r1["carry"][s]["out_candidate"] == loaded["loaded"] == loaded["expected"], \
+            (s, r2["carry"][s], loaded)
+        assert "next match: aim deeper" in seen[s] and "opponent serves short" in seen[s], seen[s]
+        assert "No such file" in seen[s] and "FAKE-SECRET" not in seen[s], seen[s]
+    v2 = canon.read_json(rd2 / "verdict.json")
+    assert v2["checks"]["carry_matches"] == "pass", v2["checks"]
+    report.update(fixture_2=f2["fixture_id"], run_2=r2["run_id"], carry_2=r2["carry"], valid_2=r2["outcome"]["valid"],
+                  seat_view_2={s: seen[s].strip().splitlines() for s in seen})
+    print(json.dumps(report, indent=1))
+    print("carry round trip: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""The backend contract tests (fw_pattern_1020.md §4: "新后端 … 同一套多座位隔离、资源池、网络、屏障、合法满载、事件、
+收集、故障清理测试"): the same checks on every backend, on real containers, with the example sport's duel
+(hello-duel-program-standard: two seats, turn-based, about a minute; generated into build/tasks if missing) played by
+the reference player in both seats. Needs docker; HarborBackend also needs the pinned fork ($HARBOR). Not in CI (docker).
+
+    EO_CONTRACT_BACKENDS=compose,harbor HARBOR=<the pinned fork> python3 framework/backends/tests/test_contract.py
+        [--spec FWSPEC_DIR]          also validate every record against the spec's schemas
+
+Per backend:
+  match       a normal match: the Run is judged valid; the multi-seat isolation probe passes from inside every seat
+              (no other seat resolves, the world answers, no internet); seat networks are internal and the install
+              egress is gone; the barrier opened t0 for both seats (source barrier, both arrived); each seat's
+              containers share one cpuset, disjoint from the other seat's and the world's (or the backend says it
+              cannot pin and the dev-mode check records the waiver); the evidence is complete (world report,
+              episode, replay check, both gateway logs, platform events, delivered resources, fingerprint) and
+              verifies; harness exits are events and the Run's sessions; nothing of the project is left; the pool
+              reservation is released
+  fault       the world killed one second into run 1: run 1 void (platform), run 2 of the same fixture with the same
+              seed valid; both cleaned up
+  refusal     an official-mode fixture on an uncertified backend is refused before anything starts
+  cleanup     a provisioning failure (compose: a carry-in snapshot whose content does not match its digest, found
+              after the stack is up; harbor: an entry whose agent class does not exist) leaves no container, no
+              network and no reservation, and the Run is aborted, judged void (platform) and rerun
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import traceback
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.backends import docker as dk, make  # noqa: E402
+from framework.run import alloc, canon, carry, entries, evidence, fixture as fx, record, runner, tasks  # noqa: E402
+
+TASK = "hello-duel-program-standard"
+SPEC = None
+
+
+def ensure_task():
+    try:
+        return tasks.view(TASK)
+    except FileNotFoundError:
+        subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "hello"], check=True, cwd=REPO,
+                       capture_output=True)
+        return tasks.view(TASK)
+
+
+def new_runner(kind: str, runs: Path, **opts):
+    be = make("compose", log=lambda *a: None) if kind == "compose" else make("harbor", log=lambda *a: None)
+    return be, runner.Runner(be, runs_dir=runs, refused_wait_s=0, max_refusals=0, log=lambda *a: None,
+                             options={"grace_s": 3, "probe_isolation": True, **opts})
+
+
+def leftovers(run_dir: Path) -> list:
+    d = canon.read_json(run_dir / "platform" / "delivered.json", {}) or {}
+    return d.get("leftovers") or []
+
+
+def ledger_has(key: str) -> bool:
+    with alloc.PA.Ledger() as L:
+        return key in L.data
+
+
+def check_spec(run_dir: Path):
+    if not SPEC:
+        return
+    from framework.run import spec_check  # noqa: PLC0415
+    res = spec_check.check_run_dir(run_dir, Path(SPEC))
+    known = ("delivered/timing",)                        # the spec's timing fields are numbers; a turn-based world
+    bad = {k: [e for e in v if not e.startswith(known)] for k, v in res.items()}   # has none (reported upstream)
+    bad = {k: v for k, v in bad.items() if v}
+    assert not bad, bad
+
+
+def test_match(kind: str, runs: Path):
+    tv = ensure_task()
+    be, r = new_runner(kind, runs)
+    f = fx.make(tv, {s: entries.resolve("oracle") for s in tv.seats})
+    out = r.run(f)
+    assert len(out) == 1 and out[0]["outcome"]["valid"], [x["outcome"] for x in out]
+    rd = runs / f["fixture_id"] / "run-1"
+    rec = out[0]
+    assert record.validate(rec) == [], record.validate(rec)
+    iso = canon.read_json(rd / "platform" / "isolation.json")
+    assert iso and all(v.get("ok") for v in iso.values()), iso                     # multi-seat isolation, network
+    for s, d in rec["delivered"]["seats"].items():
+        assert d["network"].startswith("isolated"), (s, d)
+        assert "egress" not in d["network"], (s, d)
+    assert rec["delivered"]["timing"]["t0_source"] == "barrier", rec["delivered"]["timing"]   # barrier
+    assert all(rec["sessions"][s]["arrived"] for s in tv.seats), rec["sessions"]
+    sets = {s: set(alloc.parse(d["cpuset"])) for s, d in rec["delivered"]["seats"].items()}    # resource pool
+    world = set(alloc.parse(rec["delivered"]["world"]["cpuset"]))
+    pre = canon.read_json(rd / "preflight.json")
+    if all(sets.values()):
+        a, b = list(sets.values())[:2]
+        assert not (a & b) and not (a & world) and not (b & world), (sets, world)
+        full = canon.read_json(rd / "platform" / "delivered.json")
+        for s, d in full["seats"].items():                          # every container of a seat on the seat's set
+            for c in (d.get("containers") or {}).values():
+                assert set(alloc.parse(c.get("cpuset") or "")) == sets[s], (s, d)
+    else:
+        assert any(c["name"] == "seat_cpuset" and c.get("waived") for c in pre["checks"]), pre["checks"]
+    ev = canon.read_json(rd / "evidence.json")
+    names = {i["name"] for i in ev["items"]}
+    for need in ("world_report", "episode", "replay_check", "gateway.A", "gateway.B", "platform_events",
+                 "delivered", "fingerprint"):
+        assert need in names, (need, sorted(names)[:40])                            # collect
+    assert evidence.verify(rd) == []
+    assert all(len(rec["sessions"][s]["harness_exits"]) >= 1 for s in tv.seats), rec["sessions"]
+    assert leftovers(rd) == [], leftovers(rd)                                        # cleanup
+    assert not ledger_has(runner.ids.slug(rec["run_id"]))
+    check_spec(rd)
+    return f"valid, winner {canon.read_json(rd / 'verdict.json')['winner']}"
+
+
+def test_fault(kind: str, runs: Path):
+    tv = ensure_task()
+    be, r = new_runner(kind, runs)
+    f = fx.make(tv, {s: entries.resolve("oracle") for s in tv.seats}, rerun={"max_runs": 2, "on_faults": ["platform",
+                                                                                                         "undetermined"]})
+    seen = []
+    orig = be.provision
+
+    def spy(plan):
+        seen.append(dict(plan.world_env))
+        return orig(plan)
+    be.provision = spy
+    out = r.run(f, inject=[{"fault": "kill_world", "after_s": 1.0, "attempts": [1]}])
+    assert [x["outcome"]["valid"] for x in out] == [False, True], [x["outcome"] for x in out]
+    v1 = canon.read_json(runs / f["fixture_id"] / "run-1" / "verdict.json")
+    assert v1["faults"] and v1["faults"][0]["class"] in ("platform", "undetermined"), v1["faults"]
+    assert out[1]["rerun_of"] == out[0]["run_id"], out[1]
+    assert seen[0]["DUEL_SEED"] == seen[1]["DUEL_SEED"] == str(f["seed"]["value"]), seen    # the same seed
+    for x in out:
+        assert leftovers(runs / f["fixture_id"] / f"run-{x['attempt']}") == []
+    return f"run-1 void ({v1['faults'][0]['class']}:{v1['faults'][0]['code']}), run-2 valid, seed {f['seed']['value']}"
+
+
+def test_refusal(kind: str, runs: Path):
+    tv = ensure_task()
+    be, r = new_runner(kind, runs, preflight_mode="official")
+    f = fx.make(tv, {s: entries.resolve("oracle") for s in tv.seats}, rerun={"max_runs": 1, "on_faults": ["platform"]})
+    out = r.run(f)
+    assert out and out[0]["state"] == "refused", [x["state"] for x in out]
+    pre = canon.read_json(runs / f["fixture_id"] / "run-1" / "preflight.json")
+    bad = [c["name"] for c in pre["checks"] if not c["ok"]]
+    assert "backend_certified" in bad, bad
+    assert not ledger_has(runner.ids.slug(out[0]["run_id"]))
+    return f"refused: {bad}"
+
+
+def test_cleanup(kind: str, runs: Path):
+    tv = ensure_task()
+    be, r = new_runner(kind, runs)
+    if kind == "compose":
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        store = carry.SnapshotStore(runs / "_snapshots")
+        fake = "sha256:" + "0" * 64                     # a snapshot whose content is not its digest
+        store.root.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(store.tar(fake), "w") as t:
+            ti = tarfile.TarInfo("app/output/x.txt")
+            data = b"not the recorded state"
+            ti.size = len(data)
+            import io  # noqa: PLC0415
+            t.addfile(ti, io.BytesIO(data))
+        canon.write_json(store.meta_path(fake), {"format": carry.FORMAT, "digest": fake,
+                                                 "produced_by": [], "advanceable_from": ["X/run-1"]})
+        f = fx.make(tv, ents, continuity="persistent", rerun={"max_runs": 1, "on_faults": ["platform"]},
+                    carry_in={s: {"line": f"L-{s}", "position": 2, "of": 2, "snapshot": fake, "from_run": "X/run-1"}
+                              for s in tv.seats})
+    else:
+        rec = dict(entries.resolve("oracle").record)
+        rec["harness"] = dict(rec["harness"], adapter={"ref": "players.harnesses.nowhere:Nothing",
+                                                       "digest": canon.digest("nothing")}, name="broken")
+        rec["kind"] = "agent"
+        rec["model"] = {"id": "none", "provider": "none", "route": {"gateway_route": "none", "deployment": None,
+                                                                   "failover": "none"}, "params": {},
+                        "provider_memory": "off"}
+        rec.pop("entry_digest", None)
+        p = runs / "broken_entry.json"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(rec))
+        ev = entries.resolve(str(p))
+        entries.keep(ev, runs / "_entries")
+        f = fx.make(tv, {tv.seats[0]: ev, tv.seats[1]: entries.resolve("oracle")},
+                    rerun={"max_runs": 1, "on_faults": ["platform", "undetermined"]})
+    out = r.run(f)
+    assert out and not out[-1]["outcome"]["valid"], [x["outcome"] for x in out]
+    rd = runs / f["fixture_id"] / "run-1"
+    st = out[0]["state"]
+    assert st in ("judged",), st
+    v = canon.read_json(rd / "verdict.json")
+    assert v["faults"] and v["faults"][0]["class"] in ("platform", "undetermined"), v["faults"]
+    left = leftovers(rd) if (rd / "platform" / "delivered.json").is_file() else []
+    assert left == [], left
+    assert not ledger_has(runner.ids.slug(out[0]["run_id"]))
+    if kind == "compose":                               # nothing of the project is left, by its label
+        from framework.backends.compose import project_name  # noqa: PLC0415
+        proj = project_name(out[0]["run_id"])
+        assert not dk.project_containers(proj) and not dk.project_networks(proj), proj
+    return f"{out[0]['state']}, cleaned ({v['faults'][0]['class']}:{v['faults'][0]['code']})"
+
+
+TESTS = {"match": test_match, "fault": test_fault, "refusal": test_refusal, "cleanup": test_cleanup}
+
+
+def main(argv=None) -> int:
+    global SPEC
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--spec", default=os.environ.get("EO_FWSPEC_DIR"))
+    ap.add_argument("--only", default="", help="comma-separated tests (match,fault,refusal,cleanup)")
+    a = ap.parse_args(argv)
+    SPEC = a.spec
+    if not shutil.which("docker"):
+        print("SKIP: no docker")
+        return 0
+    kinds = [k for k in os.environ.get("EO_CONTRACT_BACKENDS", "compose,harbor").split(",") if k]
+    bad = n = 0
+    for kind in kinds:
+        runs = Path(tempfile.mkdtemp(prefix=f"eo-contract-{kind}-"))
+        for name, fn in TESTS.items():
+            if a.only and name not in a.only.split(","):
+                continue
+            n += 1
+            try:
+                print(f"ok   {kind:8} {name:8} {fn(kind, runs)}", flush=True)
+            except Exception:  # noqa: BLE001
+                bad += 1
+                print(f"FAIL {kind:8} {name:8}\n{traceback.format_exc()}", flush=True)
+        print(f"     {kind}: runs under {runs}")
+    print(f"{n - bad}/{n} passed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

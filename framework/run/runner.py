@@ -201,7 +201,7 @@ class Runner:
             canon.write_json(run_dir / "preflight.json", pre)
             gpus = [v for k, v in ((pre.get("reservation") or {}).get("env") or {}).items()
                     if k.startswith("RCB_POOL_GPU_")]
-            adm = admission.admit(gpus=gpus, official=fixture["kind"] == "official")
+            adm = admission.admit(gpus=gpus, official=mode == "official")    # the roster binds official runs
             canon.write_json(run_dir / "admission.json", adm)
             rec.update(admission=admission.schema_view(adm),
                        preflight={"ref": "preflight.json", "result": pre["result"]})

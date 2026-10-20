@@ -94,9 +94,11 @@ class LegacyJudge:
         reason = f_old.get("reason")
         if not old and not reward:
             cls, reason, status = "undetermined", "no verifier output", "void"
-        if aborted and cls in (None, "agent"):
+        if aborted:                              # the backend failed: the platform's, whatever the grader saw
             abort = canon.read_json(Path(run_dir) / "platform" / "abort.json", {}) or {}
             cls, reason = "platform", abort.get("reason") or "provision_failed"
+        elif status != "decided" and self.world_died(run_dir):
+            cls, reason = "platform", "world_exited"      # the official world stopped before the match was over
         checks = self.checks(run_dir, fixture=fixture, run=run, evidence=evidence, task=task, final=final)
         valid = status == "decided" and checks["fixture_matches"] != "fail" and checks["release_matches"] != "fail" \
             and checks["images_match_lock"] != "fail" and checks["carry_matches"] != "fail"
@@ -193,11 +195,22 @@ class LegacyJudge:
                 "carry_matches": carry,
                 "platform_services": self.platform_services(run_dir)}
 
+    @staticmethod
+    def _events(run_dir) -> list:
+        f = Path(run_dir) / "platform" / "events.jsonl"
+        return [json.loads(x) for x in f.read_text().splitlines() if x.strip()] if f.is_file() else []
+
+    def world_died(self, run_dir) -> bool:
+        evs = self._events(run_dir)
+        end = next((e["t"] for e in evs if e.get("ev") == "match_end" and e.get("reason") != "world_exited"), None)
+        return any(e.get("ev") == "fault_injected" for e in evs) or any(
+            e.get("ev") in ("container_exit", "oom_kill", "container_kill") and e.get("service") == "sim"
+            and (end is None or e["t"] < end) for e in evs)
+
     def platform_services(self, run_dir) -> str:
         """The platform's own services stayed up: no world or gateway container died before the match end (pass),
         one did (fail); n/a without platform events."""
-        evs = [json.loads(x) for x in (Path(run_dir) / "platform" / "events.jsonl").read_text().splitlines()
-               if x.strip()] if (Path(run_dir) / "platform" / "events.jsonl").is_file() else []
+        evs = self._events(run_dir)
         if not evs:
             return "n/a"
         end = next((e["t"] for e in evs if e.get("ev") == "match_end"), None)

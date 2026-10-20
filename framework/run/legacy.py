@@ -113,7 +113,11 @@ def main(argv=None) -> int:
         for s in (task.seats if len(task.seats) > 1 else [None]):
             watchers.append([py, str(REPO / "tools" / "pkg1_audit.py"), "--job-dir", "{job_dir}", "--runner-pid",
                              "{pid}", *(["--seat", s] if s else [])])
-    r = runner.Runner(backend, options={"seat_env": seat_env, "env_file": a.env_file, "watchers": watchers})
+    # the old scripts' matches are unofficial whatever their seed (an uncertified backend, a candidate release): the
+    # pre-start check runs in dev mode (unmet certification / service guarantee waived and recorded) and the host
+    # roster is not required; a void Run is rerun after the pauses the old round script made
+    r = runner.Runner(backend, rerun_delay=rerun_delay, options={"seat_env": seat_env, "env_file": a.env_file,
+                                                                 "watchers": watchers, "preflight_mode": "dev"})
     try:
         runs = r.run(fixture)
     except runner.RunnerError as e:
@@ -142,6 +146,35 @@ def main(argv=None) -> int:
           file=sys.stderr)
     print(f"{job or last.get('run_id', fixture['fixture_id'])}: {reward if reward else 'NO-REWARD'}")
     return 0
+
+
+DELAYS = {"pool": 300.0, "env": 120.0, "rate": 1800.0}
+
+
+def rerun_delay(verdict: dict, run: dict) -> float:
+    """The pause before the rerun of a void Run (the old run_round.py's waits): the host out of docker network
+    address pools 300 s, the environment not coming up 120 s, a model account at its limit (HTTP 429) 1800 s.
+    EO_RERUN_DELAYS="pool=300,env=120,rate=1800" overrides; 0 = none."""
+    d = dict(DELAYS)
+    for kv in filter(None, os.environ.get("EO_RERUN_DELAYS", "").split(",")):
+        k, _, v = kv.partition("=")
+        if k in d:
+            d[k] = float(v or 0)
+    run_dir = runner.runs_root() / run["fixture"]["id"] / f"run-{run['attempt']}"
+    text = ""
+    for f in (run_dir / "platform" / "harbor.log", run_dir / "platform" / "abort.json"):
+        try:
+            text += f.read_text(errors="ignore")[-200000:]
+        except OSError:
+            pass
+    if "address pools have been fully subnetted" in text or "network_address_pool" in text:
+        return d["pool"]
+    if "Could not resolve container for compose service" in text:
+        return d["env"]
+    for f in (run_dir / "world").glob("think_calls_*.jsonl"):
+        if '"status": 429' in f.read_text(errors="ignore"):
+            return d["rate"]
+    return 0.0
 
 
 def _seed_tag(f: dict) -> str:

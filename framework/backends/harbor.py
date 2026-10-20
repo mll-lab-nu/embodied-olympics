@@ -97,7 +97,7 @@ class HarborBackend(Backend):
 
     def capabilities(self) -> dict:
         from framework.run import admission  # noqa: PLC0415
-        gpus = alloc.PA.gpus()
+        gpus = _gpus()
         return {"schema": "eo-backend-capability/1", "backend_id": self.backend_id, "kind": "harbor",
                 "version": self.version,
                 "hosts": [{"name": admission.hostname(), "physical_cores": len(alloc.PA.topology()),
@@ -234,6 +234,8 @@ class HarborBackend(Backend):
         threading.Thread(target=pump, daemon=True).start()
         seen_egress = set()
         started = ended = False
+        probed = not h.plan.options.get("probe_isolation")
+        seat_svcs = {s: h.plan.task.services.get(s) for s in h.plan.entries}
         while not h.stop.is_set():                        # inspect the live containers: delivered values, egress cut
             cs = dk.inspect(dk.project_containers(h.project, all_=False))
             for c in cs:
@@ -245,6 +247,10 @@ class HarborBackend(Backend):
                         not any("egress" in n for n in nets) and _had_egress(h, svc):
                     seen_egress.add(svc)
                     h.events.add("egress_cut", service=svc)
+            if not probed and cs and len(seen_egress) == len(seat_svcs) and \
+                    all(v in h.inspected for v in seat_svcs.values()):   # after the install: egress cut everywhere
+                probed = True
+                self._probe(h, seat_svcs)
             cid = self._world_cid(h)
             if cid and not started:                       # the match timeline, read from the world's own files
                 r = dk.sh(["docker", "exec", cid, "sh", "-c",
@@ -265,6 +271,19 @@ class HarborBackend(Backend):
                 break
             h.stop.wait(POLL_S)
 
+    def _probe(self, h: HarborHandle, seat_svcs: dict) -> dict:
+        from .base import isolation_probe  # noqa: PLC0415
+
+        def ex(seat, argv):
+            c = h.inspected.get(seat_svcs[seat]) or {}
+            r = dk.sh(["docker", "exec", c.get("Id", ""), *argv], timeout=120)
+            return r.stdout
+        names = sorted(h.inspected)
+        res = isolation_probe(ex, seat_svcs, names)
+        canon.write_json(h.plan.run_dir / "platform" / "isolation.json", res)
+        h.events.add("isolation_probe", ok=all(v.get("ok") for v in res.values()))
+        return res
+
     def events(self, h: HarborHandle) -> list[dict]:
         return list(h.events.rows)
 
@@ -275,7 +294,10 @@ class HarborBackend(Backend):
                 _terminate(h.proc)
                 h.ended = {"ended": "wall_cap"}
                 break
-            time.sleep(POLL_S)
+            try:
+                h.proc.wait(timeout=POLL_S)
+            except subprocess.TimeoutExpired:
+                pass
         rc = h.proc.returncode
         h.events.add("backend_exit", code=rc)
         if h.ended is None:
@@ -425,6 +447,16 @@ class HarborBackend(Backend):
                 rec["egress_cut"] = cut[0]
             out["seats"][s] = rec
         return out
+
+
+_GPUS = None
+
+
+def _gpus() -> list:
+    global _GPUS
+    if _GPUS is None:
+        _GPUS = alloc.PA.gpus()
+    return _GPUS
 
 
 def _had_egress(h: HarborHandle, svc: str) -> bool:
