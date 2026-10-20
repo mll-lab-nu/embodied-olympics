@@ -53,6 +53,7 @@ class Facts:
     world_exit: dict = field(default_factory=dict)         # side -> None | resigned | no_show
     replay_ok: bool | None = None
     replay_note: str = ""
+    replay_comparable: dict = field(default_factory=dict)  # {"comparable", "why", "run", "replay"} (R-REPLAY-FP)
     integrity: dict = field(default_factory=dict)
     entry_routes: dict = field(default_factory=dict)
     needed_items: set = field(default_factory=set)
@@ -76,9 +77,45 @@ def _side_id(name: str) -> str:
     return t if t[:1].isalpha() else ("P" + t)[:8]
 
 
+NUMERIC_KEYS = ("float_mode", "mujoco", "blas", "threads")
+
+
+def replay_comparable(run_fp: dict | None, rep_fp: dict | None) -> dict:
+    """R-REPLAY-FP: can a replay's result be compared with the match bit for bit? A replay made with the match (no
+    fingerprint of its own: the fresh process in the match's container, same host and image) can. Another replay
+    can when both ran in portable float mode, or, in native mode, on the same CPU model with the same MuJoCo and BLAS
+    builds and thread counts (a native run replayed on another CPU diverges: handoff/rlopp_inventory_1020.md)."""
+    if not rep_fp:
+        return {"comparable": True, "why": "replayed with the match (same host and image)"}
+    run_fp = run_fp or {}
+    run_n = dict(run_fp.get("numeric") or {})
+    rep_n = dict(rep_fp.get("numeric") or rep_fp)
+    run_cpu = ((run_fp.get("host") or {}).get("cpu_model")) or run_fp.get("cpu_model")
+    rep_cpu = ((rep_fp.get("host") or {}).get("cpu_model")) or rep_fp.get("cpu_model")
+    modes = {run_n.get("float_mode"), rep_n.get("float_mode")}
+    base = {"run": {"cpu_model": run_cpu, **{k: run_n.get(k) for k in NUMERIC_KEYS}},
+            "replay": {"cpu_model": rep_cpu, **{k: rep_n.get(k) for k in NUMERIC_KEYS}}}
+    if modes == {"portable"}:
+        return {"comparable": True, "why": "both in portable float mode", **base}
+    if not run_cpu or run_n.get("float_mode") is None:
+        return {"comparable": False, "why": "the run's execution fingerprint does not record the CPU model and float "
+                                            "mode", **base}
+    diff = [k for k in ("cpu_model",) + NUMERIC_KEYS if base["run"].get(k) != base["replay"].get(k)]
+    if diff:
+        return {"comparable": False, "why": "native float mode and the fingerprints differ in " + ", ".join(diff),
+                **base}
+    return {"comparable": True, "why": "native float mode on the same CPU model and builds", **base}
+
+
 def facts_of(ev) -> Facts:
     w = ev.world or {}
     f = _facts_v1(ev, w) if ev.world_kind == "eo-world-report/1" else _facts_legacy(ev, w)
+    rep_fp = (ev.replay or {}).get("fingerprint") if isinstance(ev.replay, dict) else None
+    f.replay_comparable = replay_comparable((ev.run or {}).get("execution_fingerprint"), rep_fp)
+    if f.replay_ok is not None and not f.replay_comparable["comparable"]:
+        f.replay_note = "replay not comparable: " + f.replay_comparable["why"] + \
+            (f" (it {'agreed' if f.replay_ok else 'differed'})" if f.replay_ok is not None else "")
+        f.replay_ok = None                                 # checks.replay n/a, never a replay fault
     for side in f.sides:                                   # who sat where (the Fixture, else the legacy run record)
         seats = [s for s in f.seats if f.side_of.get(s) == side]
         ent = {}
@@ -824,6 +861,10 @@ def _diagnostics(ev, f: Facts, validity, reports, api_rule, events, legacy_offic
                       for s, r in sorted(reports.items())},
         "platform_events": events,
         "integrity": f.integrity,
+        "replay": {"comparable": f.replay_comparable.get("comparable"), "why": f.replay_comparable.get("why"),
+                   **({"note": f.replay_note} if f.replay_note else {}),
+                   **({k: f.replay_comparable[k] for k in ("run", "replay")} if "run" in f.replay_comparable
+                      else {})},
         "world_end": {"reason": f.end_reason, "where": f.end_where, "step": f.end_step,
                       "scores": {x: f.scores.get(x) for x in f.sides}},
         "scoring": {"result": f.result_kind, "continuous": f.continuous},

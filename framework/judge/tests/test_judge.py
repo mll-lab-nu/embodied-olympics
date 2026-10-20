@@ -287,6 +287,40 @@ class Ends(unittest.TestCase):
         self.assertIn(("platform", "metering", "void_match"), codes(v))
         self.assertEqual(v["checks"]["platform_services"], "fail")
 
+    def test_replay_is_compared_only_under_the_runs_fingerprint(self):
+        """R-REPLAY-FP: a replay made elsewhere in native float mode on another CPU is not comparable (n/a, no fault);
+        in portable mode, or native on the same CPU and builds, a difference is a replay fault."""
+        world = fx.v1_world()
+        fp_run = {"cpu_model": "AMD Ryzen 9 7950X", "float_mode": "native", "mujoco": "3.3.7", "blas": "openblas",
+                  "threads": 1}
+        cases = (({"cpu_model": "Intel Xeon 8480", "float_mode": "native", "mujoco": "3.3.7", "blas": "openblas",
+                   "threads": 1}, "native", "n/a", []),
+                 ({"cpu_model": "Intel Xeon 8480", "float_mode": "portable", "mujoco": "3.3.7", "blas": "openblas",
+                   "threads": 1}, "portable", "fail", [("plugin", "replay_mismatch", "void_match")]),
+                 (dict(fp_run), "native", "fail", [("plugin", "replay_mismatch", "void_match")]))
+        for rep_fp, mode, check, faults in cases:
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)
+            rec = json.loads((run / "run.json").read_text())
+            rec["execution_fingerprint"]["host"] = {"name": "h", "cpu_model": fp_run["cpu_model"], "kernel": "k"}
+            rec["execution_fingerprint"]["numeric"] = {k: (mode if k == "float_mode" else v)
+                                                      for k, v in fp_run.items() if k != "cpu_model"}
+            (run / "run.json").write_text(json.dumps(rec))
+            rc = {"state_digest": "sha256:" + "f" * 64, "commands_digest": world["replay"]["commands_digest"],
+                  "steps": 200, "fingerprint": {"host": {"cpu_model": rep_fp["cpu_model"]},
+                                                "numeric": {k: v for k, v in rep_fp.items() if k != "cpu_model"}}}
+            (run / "world" / "replay_check.json").write_text(json.dumps(rc))
+            man = json.loads((run / "evidence.json").read_text())
+            for it in man["items"]:
+                if it["name"] == "replay_check":
+                    it["digest"] = canon.file_digest(run / "world" / "replay_check.json")
+            (run / "evidence.json").write_text(json.dumps(man))
+            v = V.judge(evidence.load(run))
+            check_schema(v)
+            self.assertEqual((v["checks"]["replay"], codes(v)), (check, faults), (mode, rep_fp["cpu_model"]))
+            self.assertEqual(v["diagnostics"]["replay"]["comparable"], check != "n/a")
+        legacy = judge_trial(fx.duel_final())             # replayed with the match: comparable by construction
+        self.assertEqual(legacy["diagnostics"]["replay"]["comparable"], True)
+
     def test_harness_exit_after_the_start_is_only_an_event(self):
         result = {"exception_info": None, "seats": {"B": {"exception_info": {
             "exception_type": "NonZeroAgentExitCodeError", "exception_message": "137"},

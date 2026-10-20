@@ -34,7 +34,13 @@ RULES = {
     "R-WORLD": "A failure of the world service (Host, renderer, practice gate, metering) is the platform's; an "
                "error the record cannot place between the plugin and the Host is undetermined.",
     "R-REPLAY": "The fresh-process replay must reproduce the live match (state, scores, winner, commands, source, "
-                "steps); a mismatch is undetermined (plugin or platform) and voids the match.",
+                "steps); a mismatch voids the match: the plugin's when the platform's evidence is otherwise clean "
+                "(fwspec 6.4), undetermined when the platform also failed.",
+    "R-REPLAY-FP": "A replay is compared only under the run's execution fingerprint: one made with the match, or in "
+                   "portable float mode, or in native mode on the same CPU model with the same MuJoCo / BLAS builds "
+                   "and thread counts. Otherwise it is 'not comparable' (check n/a, recorded in diagnostics.replay), "
+                   "never a failed replay (handoff/rlopp_inventory_1020.md: a native humanoid match diverges at step "
+                   "372 on another CPU).",
     "R-API-CAUSE": "Model-call errors are blamed by cause, not by status alone: bad requests, the seat's own budget "
                    "and its own client going away are the agent's (recorded, never void); 401 / 403 / 402 / 404, "
                    "the platform account's 429 and failover errors are the platform's; 5xx, broken streams and "
