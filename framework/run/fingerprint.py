@@ -16,7 +16,80 @@ from pathlib import Path
 from . import admission, canon
 
 NUMERIC_KEYS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "LP_NUM_THREADS", "MUJOCO_GL",
-                "PYOPENGL_PLATFORM")
+                "PYOPENGL_PLATFORM", "NPY_DISABLE_CPU_FEATURES", "OPENBLAS_CORETYPE")
+SIMD_FLAGS = ("sse4_2", "avx", "avx2", "fma", "avx512f", "avx512dq", "avx512bw", "avx512vl", "avx512_vnni",
+              "avx512_bf16", "amx_tile")
+
+# Run inside the official world's container (docker exec: the container's own environment): what a bit-identical
+# replay depends on besides the image digest. numpy's SIMD features actually enabled (NPY_DISABLE_CPU_FEATURES
+# switches some off), the OpenBLAS kernel actually chosen (OPENBLAS_CORETYPE pins one), MuJoCo and numpy versions, the
+# BLAS build, the thread settings, the CPU's SIMD flags. The RL-opponent inventory (10-20): a humanoid soccer match
+# replays across CPUs only in the portable mode (AVX-512 off in numpy, OpenBLAS pinned to Haswell).
+WORLD_PROBE = r"""
+import ctypes, json, os, platform
+out = {"python": platform.python_version()}
+keys = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "LP_NUM_THREADS", "NPY_DISABLE_CPU_FEATURES",
+        "OPENBLAS_CORETYPE", "MUJOCO_GL")
+out["env"] = {k: os.environ[k] for k in keys if k in os.environ}
+try:
+    import numpy as np
+    out["numpy"] = np.__version__
+    try:
+        from numpy._core._multiarray_umath import __cpu_features__ as F
+    except ImportError:
+        from numpy.core._multiarray_umath import __cpu_features__ as F
+    out["numpy_simd"] = sorted(k for k, v in F.items() if v)
+    try:
+        b = (np.show_config(mode="dicts") or {}).get("Build Dependencies", {}).get("blas", {})
+        out["blas_build"] = {k: b.get(k) for k in ("name", "version", "openblas configuration") if b.get(k)}
+    except Exception:
+        pass
+    for line in open("/proc/self/maps"):
+        p = line.split()[-1]
+        if "openblas" in p and p.endswith(".so"):
+            lib = ctypes.CDLL(p)
+            for pre in ("scipy_openblas_", "openblas_", ""):
+                for suf in ("64_", ""):
+                    f = getattr(lib, pre + "get_corename" + suf, None) if pre else getattr(lib, "openblas_get_corename", None)
+                    if f is not None:
+                        f.restype = ctypes.c_char_p
+                        out["blas_core"] = f().decode()
+                        break
+                if "blas_core" in out:
+                    break
+            break
+except ImportError:
+    pass
+try:
+    import mujoco
+    out["mujoco"] = mujoco.__version__
+except ImportError:
+    pass
+flags = set()
+for line in open("/proc/cpuinfo"):
+    if line.startswith("flags"):
+        flags = set(line.split(":", 1)[1].split())
+        break
+out["cpu_simd"] = sorted(f for f in flags if f.startswith(("avx", "fma", "sse4", "amx")))
+print(json.dumps(out))
+"""
+
+
+def float_mode(env: dict) -> str:
+    """portable: numpy's wide SIMD switched off (NPY_DISABLE_CPU_FEATURES) and OpenBLAS pinned to one kernel
+    (OPENBLAS_CORETYPE), so the same image replays bit-identically on other CPUs of that baseline; native: whatever
+    this CPU offers (replay only on the same CPU model and SIMD set)."""
+    return "portable" if env.get("NPY_DISABLE_CPU_FEATURES") and env.get("OPENBLAS_CORETYPE") else "native"
+
+
+def cpu_simd() -> list:
+    try:
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("flags"):
+                return sorted(f for f in line.split(":", 1)[1].split() if f in SIMD_FLAGS)
+    except OSError:
+        pass
+    return []
 
 
 def container_runtime() -> str:
@@ -61,9 +134,15 @@ def model_routes(world_dir: Path, seats) -> dict:
 
 
 def numeric(world_env: dict, extra: dict | None = None) -> dict:
-    """The world's numeric-library and thread settings (from its container environment) and engine versions."""
-    out = {k: world_env.get(k) for k in NUMERIC_KEYS if k in world_env}
-    out.update(extra or {})
+    """What replay needs besides the image: the float mode, the world's thread and numeric-library settings (its
+    container environment), and, from the probe inside the world (WORLD_PROBE, `extra`), the MuJoCo and numpy
+    versions, numpy's enabled SIMD features, the OpenBLAS build and the kernel it chose, the CPU's SIMD flags."""
+    env = {k: world_env.get(k) for k in NUMERIC_KEYS if k in world_env}
+    probe = dict(extra or {})
+    env.update(probe.pop("env", {}) or {})
+    out = {"float_mode": float_mode(env), "threads": {k: v for k, v in env.items() if k.endswith("_THREADS")},
+           "env": env, "cpu_simd": probe.pop("cpu_simd", None) or cpu_simd()}
+    out.update(probe)
     return out
 
 

@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Unit tests of the backends' pure parts (no docker): names derived from our Run IDs, the seat groups of a task, the
+delivered-resource reading of `docker inspect`, the pre-start check's modes and waivers, the isolation probe's verdict.
+
+    python3 framework/backends/tests/test_units.py
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.backends import base, compose, harbor  # noqa: E402
+from framework.run import entries, tasks  # noqa: E402
+
+TT = "tabletennis-duel-wallclock-program-lowlevel-standard"
+
+
+class Names(unittest.TestCase):
+    def test_ours_not_harbors(self):
+        rid = "ADHOC-20261020T182517-e1575f/run-2"
+        self.assertEqual(compose.project_name(rid), "eo-adhoc-20261020t182517-e1575f-r2")
+        self.assertEqual(harbor.job_name(rid), "ADHOC-20261020T182517-e1575f_run-2")
+        self.assertEqual(harbor.compose_project("tabletennis-duel-wallclock-progr__tp99qku"),
+                         "tabletennis-duel-wallclock-progr__tp99qku__env")
+
+
+class SeatGroups(unittest.TestCase):
+    def test_practice_sidecar_joins_its_seat(self):
+        tv = tasks.view(TT)
+        self.assertEqual(compose._seat_group(tv, "A"), ["seat_a", "practice_a"])
+        self.assertEqual(compose._seat_group(tv, "B"), ["seat_b", "practice_b"])
+
+    def test_inspect_reading(self):
+        c = {"HostConfig": {"CpusetCpus": "3-5,19-21", "NanoCpus": 6_000_000_000, "Memory": 12 << 30,
+                            "PidsLimit": 512}, "Config": {"Env": ["A=1"]}, "State": {"OOMKilled": False},
+             "Image": "sha256:abc"}
+        r = compose._container_resources(c)
+        self.assertEqual((r["cpuset"], r["memory"], r["pids"], r["gpu"]), ("3-5,19-21", "12GiB", 512, None))
+
+
+class PreStartCheck(unittest.TestCase):
+    def setUp(self):
+        os.environ["EO_POOL"] = "off"
+
+    def tearDown(self):
+        os.environ.pop("EO_POOL", None)
+
+    def be(self):
+        b = compose.ComposeBackend(log=lambda *a: None)
+        b.free_networks = lambda: 100
+        return b
+
+    def test_official_refuses_dev_waives(self):
+        tv = tasks.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        off = self.be().check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="official")
+        self.assertEqual(off["result"], "refuse")
+        self.assertIn("backend_certified", [c["name"] for c in off["checks"] if not c["ok"]])
+        dev = self.be().check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
+        self.assertEqual(dev["result"], "accept")
+        self.assertTrue(all(c.get("waived") for c in dev["checks"] if not c["ok"]))
+        self.assertEqual(dev["mode"], "dev")
+
+    def test_model_entry_is_refused_by_compose(self):
+        tv = tasks.view(TT)
+        ents = {"A": entries.resolve("opus"), "B": entries.resolve("oracle")}
+        pre = self.be().check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
+        self.assertEqual(pre["result"], "refuse")
+        self.assertIn("launch.A", [c["name"] for c in pre["checks"] if not c["ok"]])
+
+    def test_persistent_needs_snapshots(self):
+        tv = tasks.view(TT)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        hb = harbor.HarborBackend(log=lambda *a: None)
+        with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
+            pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), ents, task=tv, mode="dev")
+        self.assertEqual(pre["result"], "refuse")
+        self.assertIn("snapshot_support", [c["name"] for c in pre["checks"] if not c["ok"]])
+
+
+class Probe(unittest.TestCase):
+    def test_verdict(self):
+        good = '{"resolve_others": {"seat_b": false}, "world": true, "internet": false}'
+        bad = '{"resolve_others": {"seat_b": true}, "world": true, "internet": false}'
+        r = base.isolation_probe(lambda seat, argv: good if seat == "A" else bad, {"A": "seat_a", "B": "seat_b"},
+                                 ["sim", "seat_a", "seat_b"])
+        self.assertTrue(r["A"]["ok"])
+        self.assertFalse(r["B"]["ok"])
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as d:
+        os.environ.setdefault("RCB_POOL_LEDGER", str(Path(d) / "ledger.json"))
+        unittest.main(verbosity=1)

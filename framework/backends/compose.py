@@ -55,6 +55,7 @@ class ComposeHandle:
         self.images: dict = {}
         self.inspected: dict = {}
         self.released = False
+        self.numeric: dict = {}
 
 
 class ComposeBackend(Backend):
@@ -135,6 +136,7 @@ class ComposeBackend(Backend):
                 events.add("container_start", service=_svc_of(c), id=c.get("Id", "")[:12])
             for s in plan.entries:
                 h.homes[s] = self._home(h, s)
+            h.numeric = self._world_probe(h)
             for s, c in plan.carry_in.items():
                 self._load_carry(h, s, c)
             if plan.options.get("probe_isolation"):
@@ -143,6 +145,17 @@ class ComposeBackend(Backend):
         except Exception:
             self.release(h)
             raise
+
+    def _world_probe(self, h: ComposeHandle) -> dict:
+        """The world's numeric stack as it runs (framework/run/fingerprint.py WORLD_PROBE): replay conditions."""
+        from framework.run import fingerprint  # noqa: PLC0415
+        r = dk.sh(["docker", "exec", h.p.cid("sim"), "python3", "-c", fingerprint.WORLD_PROBE], timeout=120)
+        try:
+            out = json.loads((r.stdout or "").strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            out = {"error": (r.stderr or r.stdout or "")[-300:]}
+        canon.write_json(h.plan.run_dir / "platform" / "world_runtime.json", out)
+        return out
 
     def _probe(self, h: ComposeHandle) -> dict:
         from .base import isolation_probe  # noqa: PLC0415
@@ -390,7 +403,8 @@ class ComposeBackend(Backend):
             world_env.pop(k)                        # the seed never enters a record
         canon.write_json(run_dir / "platform" / "images.json", images)
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
-                "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]}}
+                "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
+                "numeric": h.numeric}
 
     def _carry_out(self, h: ComposeHandle, seat: str, run_dir: Path) -> dict:
         """Stop the seat (no compute between matches), then snapshot its persistent state."""

@@ -80,6 +80,7 @@ class HarborHandle:
         self.ended = None
         self.log_file = None
         self.net_internal: dict = {}
+        self.numeric: dict = {}
 
 
 class HarborBackend(Backend):
@@ -260,6 +261,14 @@ class HarborBackend(Backend):
                 probed = True
                 self._probe(h, seat_svcs)
             cid = self._world_cid(h)
+            if cid and not h.numeric:                     # the world's numeric stack as it runs (replay conditions)
+                from framework.run import fingerprint  # noqa: PLC0415
+                r = dk.sh(["docker", "exec", cid, "python3", "-c", fingerprint.WORLD_PROBE], timeout=120)
+                try:
+                    h.numeric = json.loads((r.stdout or "").strip().splitlines()[-1])
+                except (ValueError, IndexError):
+                    h.numeric = {"error": (r.stderr or r.stdout or "")[-300:]}
+                canon.write_json(h.plan.run_dir / "platform" / "world_runtime.json", h.numeric)
             if cid and not started:                       # the match timeline, read from the world's own files
                 r = dk.sh(["docker", "exec", cid, "sh", "-c",
                            "grep -m1 -c -E '\"ev\": \"(run|start|turn)\"' /data/episode.jsonl"], timeout=60)
@@ -397,7 +406,7 @@ class HarborBackend(Backend):
         images = {"official_runtime": sim.get("Image"), "seat_runtime": seat_img}
         canon.write_json(run_dir / "platform" / "images.json", images)
         return {"missing": missing, "carry_out": {}, "world_env": world_env, "events": list(h.events.rows),
-                "images": images}
+                "images": images, "numeric": h.numeric}
 
     def release(self, h: HarborHandle) -> dict:
         if h.released:
