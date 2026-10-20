@@ -166,7 +166,8 @@ def header_cfg(head: dict) -> MatchConfig:
     d = dict(head["cfg"])
     hid = head.get("seed_hidden")
     if hid:
-        seed, salt = os.environ.get("RO_SEED", ""), os.environ.get("RO_SEED_SALT", "")
+        from . import taskspec                    # the one reader of the environment (core 0.4.0)
+        seed, salt = taskspec.setting("RO_SEED", ""), taskspec.setting("RO_SEED_SALT", "")
         if not seed or not salt:
             raise ValueError("a hidden-seed episode: set RO_SEED and RO_SEED_SALT (tools/seeds.py resolve)")
         if seeds_mod.commitment(head.get("sport", d.get("sport", "")), int(seed), salt) != hid.get("commitment"):

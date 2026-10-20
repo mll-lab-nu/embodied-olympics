@@ -38,14 +38,16 @@ import urllib.request
 
 COMMANDS = json.loads('@@COMMANDS@@')       # shortcut -> [action type, field, field, ...]
 VIEWS = "/app/output/views"
-SIM, SEAT = os.environ.get("SIM_URL", "http://sim:8000"), os.environ.get("SEAT", "A")
-BASE = SIM + "/" + SEAT
-PRACTICE = os.environ.get("PRACTICE_URL", "http://practice:8100")
 
 try:                                      # core 0.3.0: one client module (core/client.py, the seat's ro_client)
     import ro_client
 except ImportError:                       # outside a seat (the repository's tests): the same module
     from core import client as ro_client
+
+_CF = ro_client.settings()                # core 0.4.0: the seat's settings (core/taskspec.py, the one reader)
+SIM, SEAT = _CF["sim_url"], _CF["seat"]
+BASE = SIM + "/" + SEAT
+PRACTICE = _CF["practice_url"]
 
 # D3: the identity of the program sending an act (core/deploys.py), computed by the client module: record only.
 Ident = ro_client.Ident

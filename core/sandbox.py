@@ -36,8 +36,13 @@ import sys
 import time
 from pathlib import Path
 
-HOME = Path(os.environ.get("RO_PRACTICE_HOME") or Path(__file__).resolve().parent.parent)
-LOG = os.environ.get("RO_PRACTICE_LOG", "/var/log/ro_practice/usage.jsonl")
+HERE = Path(__file__).resolve().parent.parent
+if str(HERE) not in sys.path:                    # the tree's own core (the one reader of the environment)
+    sys.path.insert(0, str(HERE))
+from core import taskspec  # noqa: E402
+
+HOME = Path(taskspec.setting("RO_PRACTICE_HOME") or HERE)
+LOG = taskspec.setting("RO_PRACTICE_LOG")
 _n = [0]
 
 
@@ -51,25 +56,23 @@ def _log(op: str, **kw):
 
 def _cfg():
     from core.serve import config_from_env
-    for k in ("RO_SEED_SALT", "RO_SEED_INDEX", "RCB_SEED_SALT", "RCB_SEED", "RO_SEED", "DUEL_SEED"):
-        os.environ.pop(k, None)               # never set in a seat; a practice world plays 1 000 000 + S anyway
-    plugin = str(HOME / os.environ.get("RO_PLUGIN_REL", "sport/plugin.py"))
-    os.environ["RO_PLUGIN"] = plugin
+    taskspec.scrub()                          # never set in a seat; a practice world plays 1 000 000 + S anyway
+    plugin = str(HOME / taskspec.setting("RO_PLUGIN_REL"))
     return plugin, config_from_env()
 
 
 def opponents() -> list[str]:
     """The opponents this sandbox can build ("none", and "self" in a duel task); the official opponents (L1, ...) are
     played as black boxes by the practice service (http://practice:8100/, `game practice new SEED L1`)."""
-    return [x for x in os.environ.get("RO_SANDBOX_OPPONENTS", "none").split(",") if x]
+    return [x for x in (taskspec.setting("RO_SANDBOX_OPPONENTS") or "none").split(",") if x]
 
 
 def info() -> dict:
     plugin, cfg = _cfg()
     return {"home": str(HOME), "sport": cfg.sport, "format": cfg.format, "action_level": cfg.action_level,
-            "seat": os.environ.get("SEAT") or cfg.seats[0], "opponents_here": opponents(),
-            "opponents_practice_service": os.environ.get("RO_SERVICE_OPPONENTS", "").split(",") if
-            os.environ.get("RO_SERVICE_OPPONENTS") else [],
+            "seat": taskspec.setting("SEAT", None) or cfg.seats[0], "opponents_here": opponents(),
+            "opponents_practice_service": [x for x in (taskspec.setting("RO_SERVICE_OPPONENTS") or "").split(",")
+                                           if x],
             "seed": "practice seed S in [0, 1000000) plays the world seed 1000000 + S"}
 
 
@@ -84,7 +87,7 @@ class World:
             raise Refused(f"opponent {opponent!r} is not in your sandbox (here: {opponents()}); the official "
                           "opponents are black boxes of the practice service: game practice new SEED L1")
         plugin, cfg = _cfg()
-        seat = os.environ.get("SEAT") or cfg.seats[0]
+        seat = taskspec.setting("SEAT", None) or cfg.seats[0]
         if seat not in cfg.seats:
             seat = cfg.seats[0]
         self.args = dict(seed=int(seed), opponent=opponent, scene=scene, first=first)

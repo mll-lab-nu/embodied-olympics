@@ -41,8 +41,10 @@ def _recv(f, deadline=None):
 
 
 def affinity(name: str):
-    """Pin this process to the CPUs in environment variable `name` (e.g. "4-7,9"), if set."""
-    v = os.environ.get(name, "")
+    """Pin this process to the CPUs in environment variable `name` (e.g. "4-7,9"), if set (core/taskspec.py
+    ENV_PATTERNS RO_<KIND>_<SEAT>_CPUS)."""
+    from . import taskspec
+    v = taskspec.setting(name) or ""
     if v:
         cpus = set()
         for part in v.split(","):

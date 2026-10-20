@@ -82,6 +82,7 @@ import traceback
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import spec as spec_mod
+from . import taskspec
 from .diaglog import view_steps
 from .service import Views
 from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
@@ -89,7 +90,7 @@ from .sport import FINISHED, UNIT_OVER, Refused, check_body, parse_action
 SEED_BASE = 1_000_000
 N_MAX = 50
 BODY_MAX = 65536
-HIDDEN_ENV = ("RO_SEED_SALT", "RO_SEED_INDEX", "RCB_SEED_SALT", "RCB_SEED", "RO_SEED", "DUEL_SEED")
+HIDDEN_ENV = taskspec.HIDDEN_ENV            # dropped before any world starts (taskspec.scrub)
 ACCESS = ("throughout", "preparation", "preparation_review")      # the development access window (core 0.2.38)
 TURN_MSG = ("the development world is closed during the opponent's turn (your chess clock does not run then, so all "
             "your development time in the match is charged to your own clock); your open worlds are kept as they are "
@@ -150,7 +151,6 @@ class PracticeWorld(Views):
     """One practice world (in its own process): the plugin's world under the match's observation path."""
 
     def __init__(self, plugin, cfg, seat, opponent="none", seed=0, scene=None, first=None):
-        from . import taskspec
         from .acts import Scheduler
         from .realtime import RealtimeService
         from .service import Service
@@ -479,7 +479,7 @@ class _RTService:
     """A realtime practice world: the match's RealtimeService on the practice config, no replay check at the end."""
 
     @staticmethod
-    def make(sport, plugin, cfg_p, data):
+    def make(sport, plugin, cfg_p, data, **kw):
         from .realtime import RealtimeService
 
         class PracticeMatch(RealtimeService):
@@ -489,7 +489,7 @@ class _RTService:
                     self.cond.notify_all()
                 for w in self.workers.values():
                     w.close()
-        return PracticeMatch(sport, plugin, cfg_p, data)
+        return PracticeMatch(sport, plugin, cfg_p, data, **kw)
 
 
 def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
@@ -499,13 +499,16 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     from pathlib import Path
     from .http import make_server
     from .sport import MatchConfig
-    for k, v in (("RCB_RENDER_VIDEO", "0"), ("RCB_BROADCAST", "0"), ("RO_DEVWORLD_GATE", ""), ("SEAT_HOSTS", ""),
-                 ("RO_READY_FROM_SHELL", "0"),   # review.source = seat: the reviews are answered below, by this process
-                 ("RO_T0", "service_start"),     # timing.t0: no start barrier (one seat, started by the program)
-                 ("PREPARE_TIMEOUT_S", os.environ.get("PRACTICE_IDLE_S", "1800"))):
-        os.environ[k] = v
-    os.environ.pop("MATCH_TIMEOUT_S", None)      # no match limit: the world lives until closed or idle
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    # the world's own settings (core 0.4.0: given to the service, never written into the process environment): no
+    # video, broadcast or gate, review.source = seat (the reviews are answered below, by this process), timing.t0 =
+    # service_start (no start barrier: one seat, started by the program), the preparation = the idle time, no
+    # environment match limit
+    env = taskspec.process_environ()
+    env.update(RCB_RENDER_VIDEO="0", RCB_BROADCAST="0", RO_DEVWORLD_GATE="", SEAT_HOSTS="")
+    env.pop("MATCH_TIMEOUT_S", None)
+    ts = taskspec.load(env).replace(options={"review.source": "seat", "timing.t0": "service_start"},
+                                    timing={"prepare_s": float(taskspec.setting("PRACTICE_IDLE_S", environ=env))})
+    taskspec.process_default("OMP_NUM_THREADS", "1")
     try:
         probe = PracticeWorld.__new__(PracticeWorld)
         cfg_p, mine, sport = probe.practice_cfg(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene,
@@ -514,10 +517,10 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
             raise Refused("realtime practice worlds are for real-time sports (a turn sport waits for you anyway)")
         if len(mine) != 1:
             raise Refused("a realtime practice world has one seat of yours (not opponent self)")
-        for s in cfg_p.seats:
-            os.environ[f"PLAYER_MODE_{s}"] = "oracle"      # no metering in practice
+        fx = taskspec.fixture(cfg_p.seats, env)
+        fx["modes"] = {s: "oracle" for s in cfg_p.seats}           # no metering in practice
         data = Path(tempfile.mkdtemp(prefix="rtworld-"))
-        svc = _RTService.make(sport, plugin, cfg_p, data)
+        svc = _RTService.make(sport, plugin, cfg_p, data, ts=ts, fixture=fx, environ=env)
         if scene:
             hk = getattr(sport, "practice_scene", None)
             if hk is not None:
@@ -588,7 +591,7 @@ def _rt_world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
 def _world_proc(conn, plugin, cfg_json, seat, opponent, seed, scene, first):
     """One world's process: build it, then answer {"op", "body"} messages until None / EOF."""
     from .sport import MatchConfig
-    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    taskspec.process_default("OMP_NUM_THREADS", "1")
     try:
         w = PracticeWorld(plugin, MatchConfig.from_json(cfg_json), seat, opponent, seed, scene, first)
         conn.send((200, {"seats": list(w.mine), "now": w.now(), **w.by_seat()}))
@@ -632,24 +635,23 @@ class Worlds:
             if key in by:
                 self.opponents = [str(x) for x in by[key]]
                 break
-        self.max = int(os.environ.get("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
-        self.idle = float(os.environ.get("PRACTICE_IDLE_S", "1800"))
+        self.max = int(taskspec.setting("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
+        self.idle = float(taskspec.setting("PRACTICE_IDLE_S"))
         self.lock = threading.Lock()
         self.w: dict = {}
-        from . import taskspec
         ts = taskspec.load()                     # practice.access, practice.package (DEVWORLD_ACCESS still overrides)
         self.access = ts.options["practice.access"]
         if self.access not in ACCESS:
             raise ValueError(f"DEVWORLD_ACCESS must be one of {ACCESS}")
-        self.gate = os.environ.get("DEVWORLD_GATE", "")
-        self.turn = os.environ.get("DEVWORLD_PROTOCOL", "") == "turn"     # turn sports: closed off your own turn
+        self.gate = taskspec.setting("DEVWORLD_GATE") or ""
+        self.turn = taskspec.setting("DEVWORLD_PROTOCOL") == "turn"       # turn sports: closed off your own turn
         if (self.access != "throughout" or self.turn) and not self.gate:
             raise ValueError(f"DEVWORLD_ACCESS={self.access} (protocol {'turn' if self.turn else 'realtime'}) needs "
                              "DEVWORLD_GATE (the file the sim writes)")
         self.shut = False                       # preparation: closed for good
         self.paused = None                      # why the worlds are paused now (None: open)
         self.truth = (ts.options["practice.package"] == "open"         # package 1: ground truth on request
-                      or os.environ.get("PRACTICE_TRUTH", "") == "1")   # (the pilot's switch, tasks without a TaskSpec)
+                      or taskspec.setting("PRACTICE_TRUTH") == "1")     # (the pilot's switch, tasks without a TaskSpec)
         self.calls = {"new": 0, "set": 0, "step": 0, "observe": 0, "truth": 0, "close": 0, "with_truth": 0,
                       "refused": 0, "by_opponent": {}}             # the audit's practice counts (record only)
 
@@ -751,13 +753,13 @@ class Worlds:
             wid = secrets.token_hex(6)
             self.w[wid] = {"proc": None, "lock": threading.Lock(), "last": time.monotonic(), "opponent": opp,
                            "seed": seed, "realtime": rt}
-        ctx = mp.get_context(os.environ.get("PRACTICE_START_METHOD", "spawn"))   # a fresh interpreter per world:
+        ctx = mp.get_context(taskspec.setting("PRACTICE_START_METHOD"))   # a fresh interpreter per world:
         a, b = ctx.Pipe()                        # never forked from a process with threads (renderers, BLAS pools)
         p = ctx.Process(target=_rt_world_proc if rt else _world_proc, daemon=True,
                         args=(b, self.plugin, self.cfg.to_json(), self.seat, opp, seed, scene, first))
         p.start()
         b.close()
-        ok = a.poll(float(os.environ.get("PRACTICE_START_S", "300")))
+        ok = a.poll(float(taskspec.setting("PRACTICE_START_S")))
         try:
             code, out = a.recv() if ok else (500, {"error": "the practice world did not start in time"})
         except (EOFError, OSError):
@@ -1061,17 +1063,18 @@ def check(opponent="none", seed=0, query=None) -> dict:
     from .realtime import RealtimeService
     from .serve import config_from_env
     from .turn import TurnService
-    os.environ["RO_T0"] = "service_start"       # timing.t0: the headless match starts here, without a start barrier
-    plugin = os.path.abspath(os.environ["RO_PLUGIN"])
-    cfg = config_from_env()
-    decl = spec_mod.load(plugin)
-    seat = os.environ.get("PRACTICE_SEAT") or cfg.seats[0]
-    for s in cfg.seats:
-        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
     sport = load_plugin(plugin)
+    ts = taskspec.load()
+    ts = ts.replace(options={"timing.t0": "service_start"})   # the headless match starts here, without a barrier
+    cfg = config_from_env(ts, sport.protocol)
+    decl = spec_mod.load(plugin)
+    seat = taskspec.setting("PRACTICE_SEAT") or cfg.seats[0]
+    fx = taskspec.fixture(cfg.seats)
+    fx["modes"] = {s: "oracle" for s in cfg.seats}
     t0 = time.monotonic()
     svc = (RealtimeService if sport.protocol == "realtime" else TurnService)(
-        sport, plugin, cfg, Path(tempfile.mkdtemp(prefix="practice-check-")))
+        sport, plugin, cfg, Path(tempfile.mkdtemp(prefix="practice-check-")), ts=ts, fixture=fx)
     body = {"query": query} if query else {}
     if sport.protocol == "realtime":
         st = {"now": svc.status(seat, {})[1]}
@@ -1200,8 +1203,7 @@ def numeric_compare(a: dict, b: dict, tol: float = NUMERIC_TOL) -> dict:
 
 def main():
     from .serve import config_from_env
-    for k in HIDDEN_ENV:                     # never read: dropped before any world starts
-        os.environ.pop(k, None)
+    taskspec.scrub(HIDDEN_ENV)               # never read: dropped before any world starts
     if sys.argv[1:2] == ["--check"]:
         a = sys.argv[2:]
         res = check(a[0] if a else "none", int(a[1]) if len(a) > 1 else 0, json.loads(a[2]) if len(a) > 2 else None)
@@ -1214,22 +1216,22 @@ def main():
     if sys.argv[1:2] == ["--numeric"]:      # --numeric PROBE_JSON [--against RUN.json] (tools/practice_check.py)
         a = sys.argv[2:]
         cfg = config_from_env()
-        seat = os.environ.get("PRACTICE_SEAT") or os.environ.get("SEAT") or cfg.seats[0]
-        res = numeric_run(os.path.abspath(os.environ["RO_PLUGIN"]), cfg, seat if seat in cfg.seats else cfg.seats[0],
+        seat = taskspec.setting("PRACTICE_SEAT") or taskspec.setting("SEAT", None) or cfg.seats[0]
+        res = numeric_run(os.path.abspath(taskspec.setting("RO_PLUGIN")), cfg, seat if seat in cfg.seats else cfg.seats[0],
                           json.loads(a[0]))
         if "--against" in a:
             with open(a[a.index("--against") + 1]) as f:
                 res["against"] = numeric_compare(json.load(f), res)
         print(json.dumps(res), flush=True)
         return 0
-    plugin = os.path.abspath(os.environ["RO_PLUGIN"])
+    plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
     cfg = config_from_env()
     decl = spec_mod.load(plugin)
-    seat = os.environ.get("PRACTICE_SEAT") or cfg.seats[0]
+    seat = taskspec.setting("PRACTICE_SEAT") or cfg.seats[0]
     if seat not in cfg.seats:
         raise ValueError(f"PRACTICE_SEAT {seat!r} is not a seat of {cfg.seats}")
     worlds = Worlds(plugin, cfg, seat, decl)
-    port = int(os.environ.get("PRACTICE_PORT", "8100"))
+    port = int(taskspec.setting("PRACTICE_PORT"))
 
     def reaper():
         n = 0

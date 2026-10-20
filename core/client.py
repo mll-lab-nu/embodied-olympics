@@ -33,6 +33,17 @@ import urllib.error
 import urllib.request
 import uuid
 
+try:                                    # the seat: tools/generate.py ships core/taskspec.py as ro_taskspec next to us
+    import ro_taskspec as _taskspec
+except ImportError:                     # the repository, the sim, the practice sandbox
+    from core import taskspec as _taskspec
+
+
+def settings() -> dict:
+    """The seat's settings, read now (core/taskspec.py seat_settings: the one reader of the environment)."""
+    return _taskspec.seat_settings()
+
+
 # ---------------------------------------------------------------- D3: the identity of the program sending an act
 # (core/deploys.py; the same code in core/game.py): request headers, record only (never scored, never replayed).
 PROG_EXT = ("py", "sh", "bash", "js", "mjs", "ts", "toml", "yaml", "yml", "cfg", "ini", "c", "cc", "cpp", "h", "hpp",
@@ -45,7 +56,7 @@ WRAPPERS = ("sh", "bash", "dash", "zsh", "ash", "env", "timeout", "nohup", "sets
 GENERIC_SHELLS = ("tmux", "tmux: server", "script", "sshd", "tini", "dumb-init", "docker-init")   # exact names
 # core 0.3.0: the harness's own process names come from the seat (players/adapters.toml shell_markers -> the runner's
 # RO_AGENT_SHELLS_<seat> -> RO_AGENT_SHELLS in the seat container): prefixes, e.g. a harness binary with a platform suffix
-SHELL_MARKERS = tuple(x.strip() for x in os.environ.get("RO_AGENT_SHELLS", "").split(",") if x.strip())
+SHELL_MARKERS = settings()["agent_shells"]
 AGENT_SHELLS = GENERIC_SHELLS + SHELL_MARKERS                 # for the record (tools)
 
 
@@ -56,7 +67,7 @@ def agent_shell(base: str) -> bool:
 
 def program_sha(root=None, cache=None):
     """(sha256[:16] of the seat's program files under root, how many): paths + contents, cached by mtime / size."""
-    root = root or os.environ.get("RO_PROGRAM_DIR", "/app/output")
+    root = root or settings()["program_dir"]
     cache = {} if cache is None else cache
     rows, budget, n = [], MAX_HASH_BYTES, 0
     for d, dirs, files in os.walk(root):
@@ -177,8 +188,7 @@ class Seat:
         """POST /session until the match has opened (the start barrier t0, core/phases.py): the reply with "t0".
         Each call blocks at most 30 s on the service; a service without the endpoint (an older core: 404) or one
         that refuses it ends the loop with that reply. deadline_s (default RO_SESSION_WAIT_S, 900 s): give up."""
-        end = time.monotonic() + float(deadline_s if deadline_s is not None else
-                                       os.environ.get("RO_SESSION_WAIT_S", "900"))
+        end = time.monotonic() + float(deadline_s if deadline_s is not None else settings()["session_wait_s"])
         while True:
             out = self.call("session", {})
             if out.get("phase") != "init" or out.get("http_status") or time.monotonic() > end:
@@ -313,10 +323,11 @@ def play_realtime(c: Seat, player, every_s: float = 0.05) -> dict:
 def session_main() -> int:
     """python3 -m ro_client --session: open this seat's session (SIM_URL, SEAT) and wait for the start barrier.
     Exit 0 once the match has opened, 1 otherwise (the adapter logs it and starts the harness all the same)."""
-    base, seat = os.environ.get("SIM_URL", "http://sim:8000"), os.environ.get("SEAT", "A")
+    cf = settings()
+    base, seat = cf["sim_url"], cf["seat"]
     t = time.monotonic()
     try:
-        wait_for(base, seat, float(os.environ.get("RO_SESSION_CONNECT_S", "300")))
+        wait_for(base, seat, cf["session_connect_s"])
         out = Seat(base, seat, timeout=120).session()
     except Exception as exc:  # noqa: BLE001
         print(json.dumps({"session": False, "error": f"{type(exc).__name__}: {str(exc)[:200]}"}), flush=True)
@@ -334,9 +345,10 @@ def main(argv):
     mod, _, name = argv[0].partition(":")
     sys.path.insert(0, os.getcwd())
     factory = getattr(importlib.import_module(mod), name or "Reference")
-    base, seat = os.environ.get("SIM_URL", "http://sim:8000"), os.environ.get("SEAT", "A")
+    cf = settings()
+    base, seat = cf["sim_url"], cf["seat"]
     spec = wait_for(base, seat)
-    player = factory(spec, seat, int(os.environ.get("RO_PLAYER_SEED", "0")))
+    player = factory(spec, seat, cf["player_seed"])
     c = Seat(base, seat)
     proto = spec.get("protocol", "")
     end = play_turn(c, player) if proto.startswith("eai-standard-turn") else play_realtime(c, player)

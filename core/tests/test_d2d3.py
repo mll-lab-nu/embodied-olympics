@@ -302,6 +302,7 @@ def test_deploys_over_http_from_the_client_and_the_game_command():
     game = (ROOT / "core" / "game.py").read_text().replace("@@COMMANDS@@", "{}").replace("@@SHORTCUTS@@", "")
     (work / "game").write_text(game)
     shutil.copy(ROOT / "core" / "client.py", work / "ro_client.py")      # as in a seat: `game` imports ro_client
+    shutil.copy(ROOT / "core" / "taskspec.py", work / "ro_taskspec.py")  # and ro_client its settings (core 0.4.0)
     prog = work / "prog.py"
     act = json.dumps({"type": "move", "v": 0.2, "entity": "e0"})
     prog.write_text("import subprocess, sys\n"

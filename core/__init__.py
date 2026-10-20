@@ -4,7 +4,11 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.3.0"   # 0.3.0 (fw-v1, the framework refactor; fw_code_design_zh.md): core/taskspec.py, the one place
+VERSION = "0.4.0"   # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
+# and of the process environment (ci_checks/check-core-env.py; the allowed environment overrides are recorded; the
+# slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:
+# taskspec.fixture); the seat ships ro_taskspec.py next to ro_client.py
+# 0.3.0 (fw-v1, the framework refactor; fw_code_design_zh.md): core/taskspec.py, the one place
 # the core reads a task's options from (taskspec.json + the legacy environment; runtime overrides recorded); one action
 # pipeline core/acts.py (request ids: a resent act takes effect at most once; batches {"acts": [...]} at one boundary;
 # admission per (seat, entity); acts.Scheduler; HTTP limits derived from the robots and the control period, /spec

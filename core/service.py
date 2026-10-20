@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import base64
 import json
-import os
 import subprocess
 import sys
 import threading
@@ -79,7 +78,9 @@ class Views:
         """The observation state and the seats' worker processes (render / plan / camera, one per kind and seat).
         lazy_render (the practice service): a seat's render worker starts with its first drawing, not here."""
         self.lazy = {}                           # (kind, seat) -> worker kind, started on first use
-        self.channel = TeamChannel(self.cfg, self.decl.get("team_channel"))
+        ts = getattr(self, "ts", None)           # the task's team channel switch (an allowed override, core/taskspec.py)
+        self.channel = TeamChannel(self.cfg, self.decl.get("team_channel"),
+                                   switched_off=None if ts is None else ts.team_channel == "off")
         self.columns = int((self.decl.get("observation") or {}).get("columns", 2))
         self.workers = {}
         self.cameras = own_hook(self.m, "cameras") and not own_hook(self.m, "camera_job")
@@ -170,16 +171,26 @@ class Views:
 class Service(Views, PhaseRules):
     protocol = ""
 
-    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None):
+    def __init__(self, sport, plugin: str, cfg, data: Path, clock_s: float | None = None, ts=None, fixture=None,
+                 environ=None):
+        """`ts`: the task's TaskSpec (core/taskspec.py; default: taskspec.load()); `fixture`: the Run's binding
+        (taskspec.fixture: seed salt and index, player modes, codes; default: read for these seats); `environ`: the
+        environment the deployment settings are read from (default: the process's; an in-process service of the
+        platform's own, e.g. a realtime practice world, gives its own)."""
         self.sport, self.plugin, self.cfg, self.data = sport, plugin, cfg, Path(data)
         self.data.mkdir(parents=True, exist_ok=True)
+        self.environ = environ
+        if ts is not None:
+            self.ts = ts
         if getattr(self, "ts", None) is None:    # the task's options (core/taskspec.py, core 0.3.0): read once
-            self.ts = taskspec_mod.load()
+            self.ts = taskspec_mod.load(environ)
+        self.fx = fixture if fixture is not None else taskspec_mod.fixture(cfg.seats, environ)
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.m = sport.build(cfg)
         self.layer = sport.action_layer(cfg.action_level)
-        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s)) for s in cfg.seats}
+        self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
+                              act_rule=self.ts.runtime.get("act_rule")) for s in cfg.seats}
         self.cond = threading.Condition(threading.RLock())
         self.t0 = time.monotonic()
         self.phase, self.reason, self.forfeiting = "prepare", None, None
@@ -189,8 +200,8 @@ class Service(Views, PhaseRules):
         self.finalizing = self.finalized = False
         self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
         self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
-                         "players": {s: os.environ.get(f"RO_PLAYER_CONFIG_{s}", "") for s in cfg.seats}}
-        salt = os.environ.get("RO_SEED_SALT", "")            # a hidden official seed (core/seeds.py, core 0.2.14)
+                         "players": {s: self.fx["players"].get(s, "") for s in cfg.seats}}
+        salt = self.fx.get("salt") or ""                     # a hidden official seed (core/seeds.py, core 0.2.14)
         self.hidden = ({"seed": int(cfg.seed), "salt": salt,
                         "commitment": seeds_mod.commitment(sport.name, cfg.seed, salt)} if salt else None)
         self.ep = Episode(self.data / "episode.jsonl")
@@ -206,7 +217,7 @@ class Service(Views, PhaseRules):
         self.init_phases()                       # core 0.3.0: the start barrier t0, seat states (core/phases.py)
         self.init_views(cfg.seats)
         self.video_info: dict = {}
-        self.bc = Broadcast(sport, cfg, self.m, self.decl, slowdown=cfg.slowdown)   # spectators only
+        self.bc = Broadcast(sport, cfg, self.m, self.decl, environ=environ, slowdown=cfg.slowdown)   # spectators
         self.bc.clean = self.public
 
     def cfg_json(self) -> dict:
@@ -356,10 +367,14 @@ class Service(Views, PhaseRules):
     def on_end(self):
         pass
 
+    def setting(self, name):
+        """A deployment setting of this service (core/taskspec.py ENV)."""
+        return taskspec_mod.setting(name, environ=self.environ)
+
     def finalize(self):
         try:
             subprocess.run([sys.executable, "-m", "core.episode", self.plugin, str(self.data)], check=True,
-                           timeout=float(os.environ.get("RO_REPLAY_TIMEOUT_S", "600")), cwd=ROOT.parent,
+                           timeout=float(self.setting("RO_REPLAY_TIMEOUT_S")), cwd=ROOT.parent,
                            stdout=subprocess.DEVNULL)
             self.replay = json.loads((self.data / "replay_check.json").read_text())
         except Exception as exc:  # noqa: BLE001
@@ -373,10 +388,10 @@ class Service(Views, PhaseRules):
             w.close()
             if busy:
                 w.lock.release()
-        if os.environ.get("RCB_RENDER_VIDEO", "0") == "1":      # after graded-ready: spectators only, never an error
+        if self.setting("RCB_RENDER_VIDEO") == "1":      # after graded-ready: spectators only, never an error
             try:
                 subprocess.run([sys.executable, "-m", "core.spectator", self.plugin, str(self.data)], check=True,
-                               timeout=float(os.environ.get("RCB_VIDEO_TIMEOUT_S", "300")), cwd=ROOT.parent,
+                               timeout=float(self.setting("RCB_VIDEO_TIMEOUT_S")), cwd=ROOT.parent,
                                stdout=subprocess.DEVNULL)
                 self.video_info = json.loads((self.data / "video.json").read_text())
             except Exception as exc:  # noqa: BLE001
@@ -410,8 +425,7 @@ class Service(Views, PhaseRules):
         registered cell of the match's format and level."""
         if not self.hidden:
             return None
-        idx = os.environ.get("RO_SEED_INDEX", "")
-        return {"commitment": self.hidden["commitment"], "index": int(idx) if idx.lstrip("-").isdigit() else None}
+        return {"commitment": self.hidden["commitment"], "index": self.fx.get("seed_index")}
 
     def write_final(self):
         with self.cond:

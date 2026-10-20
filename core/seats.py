@@ -2,7 +2,6 @@
 entity for acts), the chess clock of the turn protocol, and the validity fields every final.json carries."""
 from __future__ import annotations
 
-import os
 import threading
 import time
 from pathlib import Path
@@ -12,10 +11,19 @@ from .metering.think_clock import ThinkClock, read_usage
 
 
 class Seat:
-    def __init__(self, name: str, data: Path, clock_s: float | None = None, side: str | None = None):
+    def __init__(self, name: str, data: Path, clock_s: float | None = None, side: str | None = None,
+                 mode: str | None = None, act_rule: str | None = None):
+        """`mode`: the seat's player mode (model | oracle | builtin; the Run's binding, core/taskspec.fixture; None:
+        read it there); `act_rule`: the metering's decision rule (TaskSpec runtime act_rule; None: read it there)."""
+        from . import taskspec
         self.name, self.side = name, side or name
-        self.mode = os.environ.get(f"PLAYER_MODE_{name}", os.environ.get("RCB_PLAYER_MODE", "model"))
-        self.meter = ThinkClock(usage_file=str(Path(data) / f"think_usage_{name}.json"), mode=self.mode)
+        if mode is None:
+            mode = taskspec.fixture((name,))["modes"][name]
+        if act_rule is None:
+            act_rule = taskspec.setting("RCB_ACT_RULE")
+        self.mode = mode
+        self.meter = ThinkClock(usage_file=str(Path(data) / f"think_usage_{name}.json"), mode=self.mode,
+                                act_rule=act_rule)
         self.act_locks: dict[str, threading.Lock] = {}
         self.view_lock = threading.Lock()
         self.joined = self.ready = self.retired = False
