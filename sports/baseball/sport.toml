@@ -190,6 +190,13 @@ match = "reference_check:reference_match"   # the reference with the cameras, or
 seeds = 40                            # per level: the truth reference, seeds 1-40 (wins-not-rising is strict: 20 left L2 8 / L3 9 within noise)
 camera_seeds = 5                      # the camera reference at level 1
 
+[[reference.camera_wins]]             # a model match won with cameras only (screening step 5 on 8e0c23b3, 2026-10-20)
+format = "single"
+level = 1
+who = "GPT-6.1 SOL on OpenRouter (Codex 0.158.0, reasoning medium, high level), seed 3"
+score = "3:1"
+evidence = "docs/screening/baseball.md#7-step-5-model-trial-runs"
+
 [fairness]
 policy = "reference"
 matches_per_order = 20

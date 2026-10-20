@@ -34,5 +34,5 @@ replay.
 
 Known limitations ([docs/screening/baseball.md](../../docs/screening/baseball.md) §1, §6): fielding does not pass
 the skill-necessity gate (fielders at their stations catch line drives passively), and capabilities a2, a4 and b2 are
-not kept (0/3, 1/3, 0/3 levels). Stage 5's camera evidence is not met: the camera reference wins L1 2/5 on the
-declared seeds (8/25 on seeds 1-25), and no model has won L1 (Luna 0/8).
+not kept (0/3, 1/3, 0/3 levels).
+Stage 5's camera evidence is a registered model win (GPT-6.1 Sol, L1 3:1); the camera reference itself wins L1 2/5.
