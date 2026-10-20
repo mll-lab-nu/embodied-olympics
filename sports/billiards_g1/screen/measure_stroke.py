@@ -1,0 +1,366 @@
+"""Step 0 of billiards_g1: how fast and how accurately does the G1 stroke the cue (stage.py + skill.py), per bridge.
+
+    PYTHONPATH=<repo> python3 sports/billiards_g1/screen/measure_stroke.py [--quick]
+
+(a) V_max: a reference shot at rising commanded speeds; V_max is the largest speed at the contact of a straight
+    stroke (contact, |dphi| <= 0.3 deg, lateral tip speed <= 25 % of V0, no fall, the plan accepted). The pairs
+    commanded -> measured become the skill's speed calibration (sports/billiards_g1/stroke_calibration.json).
+(b) accuracy: shots the template can reach on the table (skill.feasible), speeds in {0.5, 1, 2, 3, V_max} (capped
+    at V_max), spins (a, b) in {0, +-0.3}, through skill.plan (calibrated) and stage.run: |dV|/V, dphi, da, db, theta,
+    the lateral tip speed, touches, falls.
+(c) wall time per model build, per plan and per stroke; determinism (the same shot twice here and once in a fresh
+    process, compared bit for bit).
+Writes docs/screening/billiards_g1/step0/{results.json, summary.md, step0.png}. Not in the simulator (screen/).
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SPORT = HERE.parent
+ROOT = SPORT.parents[1]
+sys.path[:0] = [str(ROOT), str(SPORT)]
+
+import numpy as np  # noqa: E402
+
+import skill as SK  # noqa: E402
+import stage as ST  # noqa: E402
+
+OUT = ROOT / "docs" / "screening" / "billiards_g1" / "step0"
+REF = {"cue": (-2.0, -2.0), "3": (-1.2, -1.7), "11": (-1.5, -2.6)}    # the reference shot, on the open floor
+OPEN = (-2.6, -2.6)                  # open-floor shots (the robot's dynamics do not depend on where the table is)
+REF_PHI = 0.0
+SWEEP = (0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.25, 3.5, 3.75, 4.0)
+STRAIGHT = {"dphi_deg": 0.3, "lateral": 0.25}
+
+
+def wrap(x):
+    return (x + 180.0) % 360.0 - 180.0
+
+
+def one(bridge, pos, phi, V_cmd, a=0.0, b=0.0, record=False):
+    """plan (uncalibrated: V_cmd as commanded) + run; the outcome with the errors against the request."""
+    t0 = time.perf_counter()
+    try:
+        p = SK.stroke(bridge, pos["cue"], phi, V_cmd, a, b)
+    except SK.Infeasible as e:
+        return {"infeasible": str(e)}
+    t1 = time.perf_counter()
+    out = ST.run(pos, bridge, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                 cap_s=p["t_contact_s"] + 0.5, record=record)
+    t2 = time.perf_counter()
+    return result(out, p, phi, a, b, t1 - t0, t2 - t1)
+
+
+def result(out, p, phi, a, b, t_plan, t_run, V=None):
+    r = {k: out[k] for k in ("contact", "t_contact_s", "V0", "phi", "theta", "a", "b", "v_lateral", "touched", "fell",
+                             "refused")}
+    r.update(theta_cmd=p["theta"], plan_s=round(t_plan, 3), run_s=round(t_run, 3),
+             address_ik_mm=round(p["address"]["error"] * 1000, 2))
+    if out["contact"]:
+        r.update(dphi_deg=wrap(out["phi"] - phi), da=out["a"] - a, db=out["b"] - b)
+        if V is not None:
+            r["dV_rel"] = (out["V0"] - V) / V
+    if out.get("frames"):
+        r["pelvis_yaw_change_deg"] = pelvis_yaw_change(p, out)
+    return r
+
+
+def pelvis_yaw_change(p, out):
+    """The pelvis's yaw change (deg) from the start of the forward stroke to the end of the run: the feet slipping
+    under the stroke's reaction (the stance holds the yaw only by the feet's friction)."""
+    W = ST.world("hand")
+    fr = np.array(out["frames"])
+    k0 = int((p["t_contact_s"] - 0.2) / 0.01)
+    yaw = [math.degrees(2 * math.atan2(f[W.root + 6], f[W.root + 3])) for f in fr[[max(0, k0), -1]]]
+    return round(wrap(yaw[1] - yaw[0]), 3)
+
+
+def straight(r):
+    return bool(r.get("contact") and not r.get("fell") and not r.get("refused") and abs(r["dphi_deg"]) <=
+                STRAIGHT["dphi_deg"] and r["v_lateral"] <= STRAIGHT["lateral"] * r["V0"])
+
+
+def sweep(bridge, speeds):
+    rows = []
+    for V in speeds:
+        r = one(bridge, REF, REF_PHI, V, record=True)
+        r["V_cmd"] = V
+        rows.append(r)
+        print(f"  {bridge} V_cmd {V}: V0 {r.get('V0')} dphi {r.get('dphi_deg')} vlat {r.get('v_lateral')} "
+              f"yaw slip {r.get('pelvis_yaw_change_deg')} {r.get('infeasible') or r.get('refused') or ''}", flush=True)
+    ok = [r for r in rows if straight(r)]
+    v_max = max((r["V0"] for r in ok), default=None)
+    return rows, v_max
+
+
+def calibrate(bridge, rows, v_max):
+    """commanded -> measured, monotone, up to the last straight stroke."""
+    pts = sorted((r["V_cmd"], r["V0"]) for r in rows if straight(r))
+    cmd, meas = [], []
+    for c, m in pts:
+        if not meas or m > meas[-1]:
+            cmd.append(c)
+            meas.append(m)
+    return {"commanded": cmd, "measured": [round(m, 4) for m in meas], "v_max": None if v_max is None else
+            round(v_max, 3)}
+
+
+def table_spots():
+    """Shots on the table that the template reaches (skill.feasible): cue balls along the four cushions, directions
+    within 30 degrees of the perpendicular."""
+    spots = []
+    for d in np.arange(0.03, 0.5, 0.01):
+        for t in (0.25, 0.5, 0.75):
+            for phi, xy in ((0.0, (d, t * ST.L)), (180.0, (ST.W - d, t * ST.L)), (90.0, (t * ST.W, d)),
+                            (270.0, (t * ST.W, ST.L - d))):
+                for dphi in (-30.0, -15.0, 0.0, 15.0, 30.0):
+                    pos = {"cue": (float(xy[0]), float(xy[1]))}
+                    if SK.feasible(pos, phi + dphi, "hand"):
+                        spots.append((pos, phi + dphi))
+    return spots
+
+
+def accuracy_shots(v_max, quick=False):
+    """Open-floor shots in six directions (no table shot is reachable, see table_spots), speeds and spins."""
+    spots = []
+    for k, phi in enumerate((0.0, 60.0, 120.0, 180.0, 240.0, 300.0)):
+        cue = (OPEN[0] - 0.4 * k, OPEN[1] + 0.25 * (k % 3))
+        spots.append(({"cue": cue, "5": (cue[0] + 0.6 * math.cos(math.radians(phi)) + 0.1, cue[1] + 0.6 *
+                                         math.sin(math.radians(phi)))}, phi))
+    speeds = [v for v in (0.5, 1.0, 1.5, 2.0, 2.5, 3.0) if v < v_max] + [v_max]
+    spins = [(0.0, 0.0), (0.3, 0.0), (-0.3, 0.0), (0.0, 0.3), (0.0, -0.3)]
+    shots = []
+    i = 0
+    for V in speeds:
+        for a, b in spins:
+            pos, phi = spots[(7 * i) % len(spots)]
+            shots.append((pos, phi, V, a, b))
+            i += 1
+    return shots[:12] if quick else shots, len(spots)
+
+
+def run_shot(pos, phi, V, a, b):
+    t0 = time.perf_counter()
+    try:
+        p = SK.plan(pos, phi, V, a, b, "hand")
+    except SK.Infeasible as e:
+        return {"infeasible": str(e)}
+    t1 = time.perf_counter()
+    out = ST.run(pos, "hand", p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                 cap_s=p["t_contact_s"] + 0.5)
+    return result(out, p, phi, a, b, t1 - t0, time.perf_counter() - t1, V=V)
+
+
+def digest(r):
+    keep = {k: r[k] for k in ("V0", "phi", "theta", "a", "b", "v_lateral", "t_contact_s")}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def stats(xs):
+    xs = np.abs(np.asarray([x for x in xs if x is not None], float))
+    if not len(xs):
+        return None
+    return {"median": round(float(np.median(xs)), 4), "p95": round(float(np.percentile(xs, 95)), 4),
+            "max": round(float(xs.max()), 4), "n": int(len(xs))}
+
+
+def figure(path, sweep_rows, shots):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(1, 3, figsize=(15, 4.2))
+    ok = [r for r in sweep_rows if r.get("contact")]
+    c = ["#1b7837" if straight(r) else "#b2182b" for r in ok]
+    ax[0].plot([0, 4.2], [0, 4.2], color="#999", lw=1, ls="--", label="measured = commanded")
+    ax[0].scatter([r["V_cmd"] for r in ok], [r["V0"] for r in ok], c=c, zorder=3)
+    for r in ok:
+        ax[0].annotate(f"{r['dphi_deg']:+.2f}°", (r["V_cmd"], r["V0"]), textcoords="offset points", xytext=(4, -10),
+                       fontsize=8)
+    ax[0].set(xlabel="commanded speed (m/s)", ylabel="V0 at contact (m/s)",
+              title="(a) hand bridge: speed sweep (green: straight)")
+    ax[0].legend(loc="upper left", fontsize=8)
+    ax[1].scatter([r["V_cmd"] for r in ok], [abs(r.get("pelvis_yaw_change_deg") or 0) for r in ok], c=c)
+    ax[1].set(xlabel="commanded speed (m/s)", ylabel="pelvis yaw change in the stroke (deg)",
+              title="(a) the feet slipping in yaw")
+    good = [s for s in shots if s.get("contact")]
+    V = np.array([s["V_req"] for s in good])
+    for key, lab, col in (("dphi_deg", "|dphi| (deg)", "#2166ac"), ("da", "|da|", "#e08214"),
+                          ("db", "|db|", "#8073ac")):
+        ax[2].scatter(V + {"dphi_deg": -0.05, "da": 0.0, "db": 0.05}[key], np.abs([s[key] for s in good]), s=14,
+                      color=col, label=lab)
+    ax[2].axhline(0.3, color="#999", ls=":", lw=1)
+    ax[2].set(xlabel="requested speed (m/s)", ylabel="absolute error", title="(b) accuracy shots (plan + run)")
+    ax[2].legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+
+
+def table(rows, cols):
+    head = "| " + " | ".join(c for c, _ in cols) + " |\n|" + "---|" * len(cols) + "\n"
+    return head + "".join("| " + " | ".join(f(r) for _, f in cols) + " |\n" for r in rows)
+
+
+def fmt(x, d=3):
+    return "–" if x is None else f"{x:.{d}f}" if isinstance(x, float) else str(x)
+
+
+def main():
+    quick = "--quick" in sys.argv
+    if "--one" in sys.argv:                          # the determinism check's fresh process
+        print(digest(one("hand", REF, REF_PHI, 2.0)))
+        return
+    OUT.mkdir(parents=True, exist_ok=True)
+    res = {"stage": "billiards_g1 step 0", "grip": {"hand": ST.GRIP["hand"], "rest": ST.GRIP["rest"],
+                                                     "cue_in_hand": ST.CUE_IN_HAND, "palm": ST.PALM},
+           "templates": SK.TEMPLATES, "straight": STRAIGHT}
+    # (c) build times
+    t = time.perf_counter(); ST.World("hand"); res["build_s"] = {"stage_world": round(time.perf_counter() - t, 3)}
+    SK.kin_model.cache_clear(); t = time.perf_counter(); SK.kin_model("hand")
+    res["build_s"]["kin_model"] = round(time.perf_counter() - t, 3)
+    t = time.perf_counter(); SK.cloud.cache_clear(); SK.cloud("hand"); res["build_s"]["reach_cloud"] = round(
+        time.perf_counter() - t, 3)
+    # (a) the speed sweep and the calibration
+    print("(a) speed sweep, hand bridge", flush=True)
+    rows, v_max = sweep("hand", SWEEP[2:6] if quick else SWEEP)
+    res["sweep"] = {"hand": rows}
+    res["v_max"] = {"hand": v_max}
+    print("(a) rest bridge", flush=True)
+    rest_rows = []
+    for V in (1.0, 2.0):
+        r = one("rest", {"cue": (0.6, 1.0)}, REF_PHI, V)
+        r["V_cmd"] = V
+        rest_rows.append(r)
+        print(f"  rest V_cmd {V}: {r.get('V0')} dphi {r.get('dphi_deg')} {r.get('infeasible') or ''}", flush=True)
+    res["sweep"]["rest"] = rest_rows
+    res["v_max"]["rest"] = max((r["V0"] for r in rest_rows if straight(r)), default=None)
+    cal = {"hand": calibrate("hand", rows, v_max), "rest": calibrate("rest", rest_rows, res["v_max"]["rest"])}
+    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
+    res["calibration"] = cal
+    # (b) accuracy
+    shots, _ = accuracy_shots(v_max or 2.0, quick)
+    tab = table_spots()
+    res["reach"] = {"table_spots_feasible": len(tab), "table_spots_examples": [[s[0]["cue"], s[1]] for s in tab[:5]],
+                    "hand_window_m_body_only": reach_window()}
+    print(f"(b) {len(shots)} accuracy shots; table spots the template reaches: {len(tab)}", flush=True)
+    acc = []
+    for pos, phi, V, a, b in shots:
+        r = run_shot(pos, phi, V, a, b)
+        r.update(V_req=V, a_req=a, b_req=b, phi_req=phi, cue=list(pos["cue"]))
+        acc.append(r)
+        print(f"  V {V:.2f} a {a:+.1f} b {b:+.1f} phi {phi:6.1f}: dV {r.get('dV_rel')} dphi {r.get('dphi_deg')} "
+              f"da {r.get('da')} db {r.get('db')} {r.get('infeasible') or ''}", flush=True)
+    res["accuracy"] = acc
+    good = [r for r in acc if r.get("contact")]
+    res["accuracy_stats"] = {"n": len(acc), "contact": len(good),
+                             "dV_rel": stats([r["dV_rel"] for r in good]),
+                             "dphi_deg": stats([r["dphi_deg"] for r in good]),
+                             "da": stats([r["da"] for r in good]), "db": stats([r["db"] for r in good]),
+                             "theta_deg": stats([r["theta"] for r in good]),
+                             "v_lateral": stats([r["v_lateral"] for r in good]),
+                             "touches": sum(len(r.get("touched") or []) for r in acc),
+                             "falls": sum(1 for r in acc if r.get("fell")),
+                             "infeasible": sum(1 for r in acc if "infeasible" in r),
+                             "plan_s": stats([r["plan_s"] for r in good]), "run_s": stats([r["run_s"] for r in good])}
+    # (c) determinism
+    d1, d2 = digest(one("hand", REF, REF_PHI, 2.0)), digest(one("hand", REF, REF_PHI, 2.0))
+    d3 = subprocess.run([sys.executable, __file__, "--one"], capture_output=True, text=True).stdout.strip()
+    res["determinism"] = {"same_process": d1 == d2, "fresh_process": d1 == d3, "digest": d1}
+    print("determinism", res["determinism"], flush=True)
+    (OUT / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
+    figure(OUT / "step0.png", rows, acc)
+    (OUT / "summary.md").write_text(summary(res))
+    print("wrote", OUT)
+
+
+def reach_window():
+    """Where the body alone could play from: the cue ball's distances from the cushion behind a perpendicular shot at
+    which the robot and the bridge clear the table (skill.feasible without the cue)."""
+    ok = [round(float(x), 3) for x in np.arange(0.02, 0.8, 0.01)
+          if SK.feasible({"cue": (x, 1.0)}, 0.0, "hand", cue=False)]
+    return [min(ok), max(ok)] if ok else None
+
+
+FINDINGS = """
+## Findings
+
+- **Stop rule met.** No shot on the table is reachable (below), the rest bridge makes no stroke, and the hand
+  bridge's straight stroke ends at about 2.7 m/s, so step 0 stops here.
+- **Speed is limited by the feet's friction, not by the motors.** Above ~2.7 m/s the stroke's reaction (the arm and
+  the cue accelerate 0.3 m beside the feet) twists the robot on its feet (pelvis yaw 2.8 deg at 2.67 m/s, 4.9 deg at
+  3.3 m/s) and the cue swings sideways at the contact (1-1.5 m/s). The motors are not the limit: the feed-forward
+  torques stay within 61 % of their limits at a commanded 3 m/s. A brace would help (the bridge hand pressing on the
+  cloth or the rail, the body against the rail).
+- **Up to 2.7 m/s the stroke is straight.** With the calibrated speed, the speed error has a median of 0.5 % and
+  phi a median of 0.04 deg. The spin errors are systematic: a grows with the speed (+0.02 to +0.24), and b is
+  +0.26 to +0.48 (the tip about 1 cm high; theta is 4.2 deg against the 6 deg commanded). The cause: the groove's
+  contact load bends the right arm by ~0.003 rad, which the 0.75 m from the grip to the tip turns into ~1 cm. A
+  correction table per speed would remove most of it; it was not built.
+- **Reach: no table shot.** The table is at the G1's waist (shoulder 1.08 m, rail top 0.78 m). Its forearms and
+  hands stay at rail height, so standing outside the table the body fits only when the cue ball is at most 0.16 m
+  from the cushion behind the shot. There, the cue at 6 deg passes through the rail. It needs about 17 deg, which
+  is another posture.
+- **Rest bridge:** the robot cannot hold the rest's head on the cue line and still stroke (the stroke path is
+  9.3 mm off). Held at its butt, the 1.2 m rest also turns every left-wrist error into a 1.2x larger error at the
+  head.
+- **How the grip was chosen.** Grips were screened by the right arm's joint rates along a straight stroke. With
+  the cue through the fist, the stroke is planar, but the wrist pitch turns at 9 rad per metre of stroke, which caps
+  the speed at 1.7 m/s (the wrist motors give full torque only up to 15.3 rad/s). With the cue across the palm and
+  the body turned towards the cue line, every joint stays under 4-7 rad/m (speed cap 3.3-3.8 m/s); that is the
+  template. With a stiff gain, the 10 ms zero-order-hold targets put about 20 N m of ripple on the 5 N m wrists, so
+  the stroking arm runs at low gains with torque feed-forward (stage.run's tau).
+"""
+
+
+def summary(res):
+    A = res["accuracy_stats"]
+    sw = res["sweep"]["hand"]
+    s = ["# billiards_g1 step 0: the G1's stroke\n",
+         f"V_max (straight stroke) — hand bridge: **{fmt(res['v_max']['hand'], 2)} m/s**; rest: "
+         f"**{fmt(res['v_max']['rest'], 2)} m/s**. Accuracy over {A['contact']}/{A['n']} hand-bridge shots: "
+         f"median |dphi| {fmt(A['dphi_deg'] and A['dphi_deg']['median'])} deg (open-floor shots). Table shots the "
+         f"hand template reaches: {res['reach']['table_spots_feasible']} (the body alone fits with the cue ball "
+         f"{res['reach']['hand_window_m_body_only']} m from the cushion behind the shot; there the cue at "
+         f"{SK.TEMPLATES['hand']['theta']} deg cannot clear the rail).\n",
+         FINDINGS,
+         "## (a) Speed sweep (reference shot on the open floor, hand bridge, no calibration)\n",
+         table(sw, [("V cmd", lambda r: fmt(r["V_cmd"], 2)), ("V0", lambda r: fmt(r.get("V0"), 3)),
+                    ("dphi °", lambda r: fmt(r.get("dphi_deg"), 3)), ("da", lambda r: fmt(r.get("da"), 3)),
+                    ("db", lambda r: fmt(r.get("db"), 3)), ("θ °", lambda r: fmt(r.get("theta"), 2)),
+                    ("v lat m/s", lambda r: fmt(r.get("v_lateral"), 3)),
+                    ("pelvis yaw Δ °", lambda r: fmt(r.get("pelvis_yaw_change_deg"), 2)),
+                    ("straight", lambda r: "yes" if straight(r) else "no"),
+                    ("note", lambda r: r.get("infeasible") or (r.get("refused") or {}).get("why", "") or
+                     ("" if r.get("contact") else "no contact"))]),
+         "\n## (a) Rest bridge\n",
+         table(res["sweep"]["rest"], [("V cmd", lambda r: fmt(r["V_cmd"], 2)), ("V0", lambda r: fmt(r.get("V0"), 3)),
+                                      ("dphi °", lambda r: fmt(r.get("dphi_deg"), 3)),
+                                      ("da", lambda r: fmt(r.get("da"), 3)),
+                                      ("address IK mm", lambda r: fmt(r.get("address_ik_mm"), 1)),
+                                      ("note", lambda r: r.get("infeasible") or ("" if r.get("contact") else
+                                                                                   "no contact"))]),
+         "\n## (b) Accuracy (hand bridge: skill.plan, calibrated speed, stage.run)\n",
+         table([dict(k=k, **(A[k] or {})) for k in ("dV_rel", "dphi_deg", "da", "db", "theta_deg", "v_lateral")],
+               [("error", lambda r: r["k"]), ("median |x|", lambda r: fmt(r.get("median"), 4)),
+                ("95th pct", lambda r: fmt(r.get("p95"), 4)), ("max", lambda r: fmt(r.get("max"), 4)),
+                ("n", lambda r: fmt(r.get("n")))]),
+         f"\nTouches {A['touches']}, falls {A['falls']}, infeasible {A['infeasible']} of {A['n']}. Legacy cue machine "
+         "for scale: sigma phi 0.06 deg, speed 2 %, spin 0.01.\n",
+         "\n## (c) Cost and determinism\n",
+         f"Model builds: stage world {res['build_s']['stage_world']} s, kin model {res['build_s']['kin_model']} s, "
+         f"reach cloud {res['build_s']['reach_cloud']} s. Per stroke: plan median "
+         f"{fmt(A['plan_s'] and A['plan_s']['median'], 2)} s, "
+         f"run median {fmt(A['run_s'] and A['run_s']['median'], 2)} s (machine at load ~30/32). Determinism: "
+         f"{res['determinism']}.\n",
+         "\n![step0](step0.png)\n"]
+    return "\n".join(s)
+
+
+if __name__ == "__main__":
+    main()

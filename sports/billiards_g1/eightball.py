@@ -281,6 +281,25 @@ class Game:
         self.execute = None                       # the stroke: f(p, pos, dec) -> the cue at contact (plugin.py: the
                                                   # G1 in MuJoCo); None: the request exactly (billiards' cue machine)
 
+    def placement(self, dec: dict):
+        """Where the cue ball goes with ball in hand: the requested spot, else where it lies if that is allowed, else
+        the default spot (above the head string or the head spot); None without ball in hand."""
+        if not self.ball_in_hand:
+            return None
+        others = {k: v for k, v in self.pos.items() if k != "cue"}
+        if dec.get("cue_xy") is not None:
+            return tuple(dec["cue_xy"])
+        if "cue" in self.pos and placement_error(others, self.pos["cue"], self.ball_in_hand == "kitchen") is None:
+            return self.pos["cue"]
+        return kitchen_spot(others) if self.ball_in_hand == "kitchen" else free_spot(others, *HEAD_SPOT)
+
+    def table_for(self, dec: dict) -> dict:
+        """The balls as the stroke of this decision finds them (the cue ball placed first with ball in hand)."""
+        placed = self.placement(dec)
+        if placed is None:
+            return dict(self.pos)
+        return dict({k: v for k, v in self.pos.items() if k != "cue"}, cue=(float(placed[0]), float(placed[1])))
+
     def stroke(self, p: int, dec: dict) -> dict:
         """The cue's state where its tip meets the cue ball: {contact, V0, phi, theta, a, b, ...} (pooltool's units),
         or contact False with why (touched, fell, no contact in time). Measured by `execute`; the shot's execution
@@ -366,13 +385,9 @@ class Game:
         snap = copy.deepcopy({k: v for k, v in self.__dict__.items() if k != "execute"})
         self.decisions.append(dict(logged(dec), player=p))
         self.n_shots[p] += 1
-        placed = None
-        if self.ball_in_hand:
-            others = {k: v for k, v in self.pos.items() if k != "cue"}
-            placed = tuple(dec["cue_xy"]) if dec.get("cue_xy") is not None else (
-                self.pos["cue"] if "cue" in self.pos and placement_error(others, self.pos["cue"], self.ball_in_hand == "kitchen") is None
-                else (kitchen_spot(others) if self.ball_in_hand == "kitchen" else free_spot(others, *HEAD_SPOT)))
-            self.pos = dict(others, cue=(float(placed[0]), float(placed[1])))
+        placed = self.placement(dec)
+        if placed is not None:
+            self.pos = self.table_for(dec)
         was_break = not self.break_done
         targets = self.targets(p)
         on8 = self.on_the_8(p)

@@ -1,4 +1,15 @@
-"""billiards: the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2), wrapping the unchanged legacy simulator.
+"""billiards_g1: billiards (billiards-3) with the cue in the hands of a Unitree G1 (docs/framework_zh.md §4.2, §6.3).
+
+Everything below is billiards' except the stroke. Each shot the robot, teleported to a legal stance outside the table,
+bends and strokes in MuJoCo (stage.py); where its cue tip meets the cue ball the cue's state is measured (pooltool's
+V0, phi, theta, a, b) and pooltool plays the table from it (eightball.Game.shoot, through BilliardsMatch.execute).
+Two action levels: high, the shot as in billiards plus the bridge, played by the platform's stroke skill (skill.py);
+low, the stroke itself: the stance, the bridge and the robot's joint targets (the robot library's arbiter).
+The scripted opponent strokes with the platform's skill too and plans only strokes the robot can play
+(eightball.REACH = skill.reachable). Both logs keep the command as sent: the skill is deterministic, so a replay
+plans the same stroke again.
+
+From billiards' docstring:
 
 One rack of American 8-ball (WPA Rules of Play, 2025-09-15) on pooltool 0.6.0's event-based physics. Two formats on
 one plugin. `eightball`: one seat (A) against the scripted opponent of eightball.py (levels 1-3); `duel`: seat A
@@ -26,7 +37,6 @@ for the break (breaker(): core.rng stream "coin_toss"; both formats since billia
 """
 from __future__ import annotations
 
-import copy
 import math
 import os
 import sys
@@ -55,6 +65,8 @@ _writable_dirs()
 import duel_core as D  # noqa: E402
 import eightball as E8  # noqa: E402
 import render  # noqa: E402
+import skill  # noqa: E402
+import stage  # noqa: E402
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
@@ -82,19 +94,29 @@ SCHEMA = {"shoot": {
     "call": {"type": "enum", "values": CALLS, "default": None,
              "doc": "every shot after the break (not the break): BALL:POCKET (a ball you may hit first, a pocket of "
                     f"{list(E8.POCKET_IDS)}), e.g. 3:rc or 8:lt; or safety"}}}
+BRIDGE = {"type": "enum", "values": list(skill.BRIDGES), "default": "hand",
+          "doc": "the bridge that guides the cue: hand (the robot's left hand) or rest (a mechanical bridge, WPA "
+                 "1.4(c)); /spec robot.bridges says where each reaches"}
+SCHEMA["shoot"]["bridge"] = BRIDGE
+PLACE_AND_CALL = {k: SCHEMA["shoot"][k] for k in ("cue_x", "cue_y", "call")}
+LOW_SCHEMA = {"stroke": {
+    "stance": {"type": "vector", "len": 3, "unit": "m, m, deg",
+               "doc": "where the robot stands: its pelvis x, y on the floor (the table's frame) and its facing (deg, "
+                      "counter-clockwise from +x); outside the table (/spec robot.stance); the platform teleports the "
+                      "robot there in its carry posture before the stroke"},
+    "bridge": BRIDGE,
+    "rows": {"type": "matrix", "unit": "rad",
+             "doc": f"the robot's joint targets, one row of {stage.NJ} (/spec robot.joints order) per 10 ms control "
+                    f"step from the carry posture, at most {stage.MAX_ROWS} rows; held by the robot library's joint "
+                    "arbiter (its range, speed and continuity checks; a refused plan changes nothing)"},
+    "qd": {"type": "matrix", "default": None, "unit": "rad/s", "doc": "optional joint speed targets, the rows' shape"},
+    "kp": {"type": "vector", "len": stage.NJ, "default": None, "doc": "optional joint stiffness (capped, /spec)"},
+    "kd": {"type": "vector", "len": stage.NJ, "default": None, "doc": "optional joint damping (capped, /spec)"},
+    **PLACE_AND_CALL}}
 TILES = [{"camera": "top", "x": 0, "y": 0, "width": render.TOP["size"][0], "height": render.TOP["size"][1]},
          {"camera": "sight", "x": render.TOP["size"][0], "y": 0, "width": render.SIGHT["size"][0],
           "height": render.SIGHT["size"][1]}]
 BALL_IN_HAND = {None: None, "kitchen": "above the head string (y < L/4)", "anywhere": "anywhere"}
-# Shots the physics engine cannot resolve: pooltool 0.6.0 occasionally fails an internal assertion (e.g. a cushion
-# contact found with the ball not approaching it). The legacy services ended the trial there as a simulator error,
-# and the same seed and players hit the same failure again, so such a configuration could never be played. Here the
-# shot is simulated again from the same state with the requested aim nudged by these amounts (degrees) until the
-# engine resolves it; the shot record says so (physics_retry). Deterministic, so the replay does the same; a shot the
-# engine resolves (every legacy record) is never touched.
-AIM_NUDGES_DEG = [s * 0.001 * i for i in range(1, 31) for s in (1, -1)]   # +0.001, -0.001, +0.002, ... +-0.03 deg
-# If none of them resolves the shot either, the shot is void (D10, eightball.Game.void_shot): nothing moves, no foul,
-# the same player shoots again (the next attempt is a new shot number, so a new execution draw).
 _VIEWS: OrderedDict = OrderedDict()     # rendered observations (state, aim) -> PNG, a small cache
 
 
@@ -112,34 +134,6 @@ def breaker(cfg) -> str:
         return cfg.seats[0] if toss == 0 else OPP
     first = cfg.first if cfg.first in cfg.seats else cfg.seats[0]
     return first if toss == 0 else D.OTHER[first]
-
-
-def _restore(g, snap):
-    g.__dict__.update(copy.deepcopy(snap))
-
-
-def guard_engine(g: E8.Game) -> None:
-    """Route every shot of this game (the player's and the scripted opponent's) through the engine-failure rule
-    (AIM_NUDGES_DEG). The rules and the physics are eightball.Game.shoot unchanged."""
-
-    def shoot(p, dec):
-        snap = copy.deepcopy({k: v for k, v in g.__dict__.items() if k != "shoot"})
-        try:
-            return E8.Game.shoot(g, p, dec)
-        except Exception as exc:  # noqa: BLE001  (pooltool's assertion or numerical failure inside simulate)
-            first_error = repr(exc)[:200]
-        for nudge in AIM_NUDGES_DEG:
-            _restore(g, snap)
-            try:
-                rec = E8.Game.shoot(g, p, dict(dec, aim_deg=(float(dec["aim_deg"]) + nudge) % 360.0))
-            except Exception:  # noqa: BLE001
-                continue
-            rec["physics_retry"] = {"engine_error": first_error, "aim_nudge_deg": round(nudge, 6)}
-            return rec
-        _restore(g, snap)
-        return E8.Game.void_shot(g, p, dec, f"the physics engine could not resolve the shot: {first_error}")
-
-    g.shoot = shoot
 
 
 def caller_query():
@@ -177,19 +171,22 @@ class BilliardsMatch(MatchBase):
             if level not in E8.LEVELS:
                 raise ValueError(f"opponent level must be one of {sorted(E8.LEVELS)}")
             g = E8.Game(int(cfg.seed), 0 if breaker(cfg) != OPP else 1)
-            guard_engine(g)
+            g.execute = self.execute
             self.mt = E8.Match.__new__(E8.Match)             # eightball.Match with the guarded game
             self.mt.level, self.mt.seed, self.mt.g = level, int(cfg.seed), g
-            self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
+            self.mt.opening = None                           # follow() below, once execute is wired
             self.g = g
             self.player = {cfg.seats[0]: 0}
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
         else:
             self.d = D.Duel(int(cfg.seed), breaker(cfg))
-            guard_engine(self.d.g)
             self.g = self.d.g
+            self.g.execute = self.execute
             self.player = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
+        self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
+        if self.single:
+            self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
 
     # ---------------------------------------------------------------- world
     def state_digest(self):
@@ -199,14 +196,53 @@ class BilliardsMatch(MatchBase):
         return SCHEMA
 
     def decision(self, cmd) -> dict:
-        """The legacy decision dict (eightball.Game.shoot) of a low-level command."""
-        dec = {"type": "shoot", "aim_deg": cmd["aim_deg"], "speed": cmd["speed"],
-               "spin_x": cmd.get("spin_x", 0.0), "spin_y": cmd.get("spin_y", 0.0)}
+        """The decision dict of eightball.Game.shoot: a shot (high level: the skill strokes) or a stroke (low level:
+        the player's own joint targets, under "plan")."""
+        if cmd["type"] == "stroke":
+            dec = {"type": "stroke", "bridge": cmd["bridge"],
+                   "plan": {k: cmd[k] for k in ("stance", "rows", "qd", "kp", "kd") if cmd.get(k) is not None}}
+        else:
+            dec = {"type": "shoot", "aim_deg": cmd["aim_deg"], "speed": cmd["speed"],
+                   "spin_x": cmd.get("spin_x", 0.0), "spin_y": cmd.get("spin_y", 0.0), "bridge": cmd["bridge"]}
         if cmd.get("cue_x") is not None:
             dec["cue_xy"] = [cmd["cue_x"], cmd["cue_y"]]
         if cmd.get("call") is not None:
             dec["call"] = cmd["call"]
         return dec
+
+    def planned(self, pos: dict, dec: dict, bridge: str) -> dict:
+        """The platform skill's stroke for a shot from this table (skill.plan; raises skill.Infeasible). Cached: the
+        high level's parse checks it and apply plays it; deterministic, so the cache never changes a result."""
+        key = (tuple(sorted((k, round(v[0], 9), round(v[1], 9)) for k, v in pos.items())), bridge,
+               round(dec["aim_deg"], 9), round(dec["speed"], 9), round(dec.get("spin_x", 0.0), 9),
+               round(dec.get("spin_y", 0.0), 9))
+        if key not in self._plans:
+            self._plans[key] = skill.plan(pos, dec["aim_deg"], dec["speed"], dec.get("spin_x", 0.0),
+                                          dec.get("spin_y", 0.0), bridge)
+            while len(self._plans) > 8:
+                self._plans.popitem(last=False)
+        return self._plans[key]
+
+    def execute(self, p: int, pos: dict, dec: dict) -> dict:
+        """eightball.Game.execute: the robot's stroke in MuJoCo (stage.run) -> the cue at contact. Low level: the
+        player's stance and joint targets; high level and the scripted opponent: the platform's skill (the opponent
+        takes the hand bridge where it reaches, else the rest; a stroke neither can play fouls on the shot clock)."""
+        if dec["type"] == "stroke":
+            bridge, plan = dec["bridge"], dec["plan"]
+        else:
+            bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
+            plan, bridge, why = None, bridges[0], None
+            for b in bridges:
+                try:
+                    plan, bridge = self.planned(pos, dec, b), b
+                    break
+                except skill.Infeasible as exc:
+                    why = why or str(exc)
+            if plan is None:
+                return {"contact": False, "bridge": bridge, "infeasible": why}
+        st = stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"),
+                       kd=plan.get("kd"))
+        return dict(st, bridge=bridge, stance=plan["stance"])
 
     def apply(self, seat, cmd):
         g = self.g
@@ -330,6 +366,8 @@ class BilliardsMatch(MatchBase):
             o["game_over"] = s["result"]
         if s["player"] == self.player[seat]:
             o["your_shot"] = s["requested"]
+            if s.get("stroke"):                   # the robot's own measurement of its cue at contact (or the foul)
+                o["your_stroke"] = s["stroke"]
         return o
 
     def observe(self, seat, query=None):
@@ -387,10 +425,30 @@ class BilliardsMatch(MatchBase):
         return out
 
 
+def rules_check(match, seat, cmd) -> None:
+    """The rules of the moment (eightball.Game.check) for the seat on turn (a request out of turn is refused by
+    apply, 409)."""
+    if match.to_move() == seat:
+        err = match.g.check(match.player[seat], match.decision(cmd))
+        if err:
+            raise Refused(err)
+
+
+def place_and_call(body: dict) -> None:
+    """Normalize the optional fields shared by both levels: the call (lower case, stripped), absent fields dropped."""
+    if isinstance(body.get("call"), str):
+        body["call"] = body["call"].strip().lower() or None
+    for k in ("cue_x", "cue_y", "call"):
+        if k in body and body[k] is None:
+            del body[k]
+
+
 class ShootLayer(SchemaLayer):
-    """The low level: the shot as the schema says, normalized (aim modulo 360, the optional fields dropped when
-    absent), checked by the rules of the moment (eightball.Game.check), plus the chess clocks at the shot (ctx) for
-    the tie rule at the shot limit."""
+    """The high level: the shot as the schema says, normalized (aim modulo 360, the optional fields dropped when
+    absent), checked by the rules of the moment (eightball.Game.check) and by the platform's stroke skill (a stroke
+    the robot cannot play with that bridge from any legal stance is refused: skill.Infeasible), plus the chess clocks
+    at the shot (ctx) for the tie rule at the shot limit."""
+    level = "high"
 
     def __init__(self):
         super().__init__(ctx_keys=("clock_left_s",))
@@ -399,11 +457,7 @@ class ShootLayer(SchemaLayer):
         if isinstance(body, dict):
             body = dict(body)
             body.setdefault("type", "shoot")
-            if isinstance(body.get("call"), str):
-                body["call"] = body["call"].strip().lower() or None
-            for k in ("cue_x", "cue_y", "call"):
-                if k in body and body[k] is None:
-                    del body[k]
+            place_and_call(body)
         cmd = super().parse(seat, body, match, ctx)
         cmd["aim_deg"] = cmd["aim_deg"] % 360.0
         if math.hypot(cmd["spin_x"], cmd["spin_y"]) > E8.SPIN_MAX:
@@ -414,18 +468,82 @@ class ShootLayer(SchemaLayer):
         for k in ("cue_x", "cue_y", "call"):
             if cmd[k] is None:
                 del cmd[k]
+        rules_check(match, seat, cmd)
         if match.to_move() == seat:
-            err = match.g.check(match.player[seat], match.decision(cmd))
-            if err:
-                raise Refused(err)
+            dec = match.decision(cmd)
+            try:
+                match.planned(match.g.table_for(dec), dec, cmd["bridge"])
+            except skill.Infeasible as exc:
+                raise Refused(f"the robot cannot play this stroke with the {cmd['bridge']} bridge: {exc}")
         return cmd
 
     def reply(self, seat, cmd, info, match):
-        out = {"accepted": {k: v for k, v in cmd.items() if k != "clock_left_s"},
+        out = {"accepted": {k: (f"{len(v)} rows" if k in ("rows", "qd") else v) for k, v in cmd.items()
+                            if k != "clock_left_s"},
                "your_shot": match.shot_text(info["rec"], seat)}
         if match.single:
             out["opponent_shots"] = [match.shot_text(r, seat) for r in info["opp"]]
         return out
+
+
+class StrokeLayer(ShootLayer):
+    """The low level: the stroke itself. The stance (checked: on the floor outside the table, the carry posture
+    touching nothing), the bridge, the joint targets from the carry posture (the robot library's arbiter checks: the
+    joint ranges, the speed limits, the first row from the carry posture, the gain caps; stage.check_plan), and the
+    shot's placement and call as at the high level (the rules of the moment). Whatever the rows do is played: where
+    the cue tip meets the cue ball, the cue's state goes to pooltool; a ball touched first or no contact in time is a
+    foul (eightball.stroke_fault)."""
+    level = "low"
+
+    def schema(self, match, seat):
+        return LOW_SCHEMA
+
+    def parse(self, seat, body, match, ctx):
+        if not isinstance(body, dict) or body.get("type", "stroke") != "stroke":
+            raise Refused('the action must be a JSON object {"type": "stroke", ...} (game spec: the low level)')
+        body = dict(body)
+        place_and_call(body)
+        extra = sorted(set(body) - set(LOW_SCHEMA["stroke"]) - {"type", "clock_left_s"})
+        if extra:
+            raise Refused(f"unknown fields: {extra}")
+        cmd = {"type": "stroke", "bridge": body.get("bridge", "hand")}
+        if cmd["bridge"] not in skill.BRIDGES:
+            raise Refused(f"bridge must be one of {list(skill.BRIDGES)}")
+        cmd["stance"] = _floats("stance", body.get("stance"), (3,))
+        cmd["rows"] = _floats("rows", body.get("rows"), (None, stage.NJ), max_rows=stage.MAX_ROWS)
+        if body.get("qd") is not None:
+            cmd["qd"] = _floats("qd", body["qd"], (len(cmd["rows"]), stage.NJ))
+        for k in ("kp", "kd"):
+            if body.get(k) is not None:
+                cmd[k] = _floats(k, body[k], (stage.NJ,))
+        for k in ("cue_x", "cue_y"):
+            if k in body:
+                cmd[k] = _floats(k, body[k], ())
+        if (cmd.get("cue_x") is None) != (cmd.get("cue_y") is None):
+            raise Refused("cue_x and cue_y go together (ball in hand: where to place the cue ball)")
+        if "call" in body:
+            if body["call"] not in CALLS:
+                raise Refused(f"call must be BALL:POCKET (e.g. 3:rc) or safety")
+            cmd["call"] = body["call"]
+        cmd["clock_left_s"] = ctx.get("clock_left_s")
+        rules_check(match, seat, cmd)
+        err = stage.check_plan(cmd["bridge"], cmd["stance"], cmd["rows"], cmd.get("qd"), cmd.get("kp"), cmd.get("kd"))
+        if err:
+            raise Refused(err)
+        return cmd
+
+
+def _floats(name, v, shape, max_rows=None):
+    """A finite number, vector or matrix of the given shape (None: any length >= 1), rounded to 6 digits."""
+    if not shape:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise Refused(f"{name} must be a finite number")
+        return round(float(v), 6)
+    if not isinstance(v, list) or (shape[0] is not None and len(v) != shape[0]) or not v:
+        raise Refused(f"{name} must be a list of {shape[0] or 'one or more'} " + ("rows" if len(shape) > 1 else "numbers"))
+    if max_rows is not None and len(v) > max_rows:
+        raise Refused(f"{name}: at most {max_rows} rows")
+    return [_floats(f"{name}[{i}]", x, shape[1:]) for i, x in enumerate(v)]
 
 
 class Billiards:
@@ -435,9 +553,11 @@ class Billiards:
         return BilliardsMatch(cfg)
 
     def action_layer(self, level):
-        if level != "low":
-            raise ValueError("billiards_g1 has one action level: low (the shot)")
-        return ShootLayer()
+        if level == "high":
+            return ShootLayer()
+        if level == "low":
+            return StrokeLayer()
+        raise ValueError("billiards_g1 has two action levels: high (the shot) and low (the stroke)")
 
     def worker_call(self, obj, kind, job):
         """Draw a camera job (BilliardsMatch.camera_job): the top and sighting views of render.py, one PNG of two
