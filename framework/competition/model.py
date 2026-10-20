@@ -12,6 +12,7 @@ A Catalog resolves `{key, release}` Task references and `{entry, entry_digest}` 
 from __future__ import annotations
 
 import importlib
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -225,21 +226,32 @@ class RecordCatalog(Catalog):
 
 
 class RepoCatalog(Catalog):
-    """Tasks of this repository (the Task package's generated files, else the Runner's Task view) and entries of
-    players/players.toml (the Runner's Entry view). Optional packages are imported only when asked."""
+    """Tasks of this repository and entries of players/players.toml. A Task release is looked up in the release
+    registry first (releases/<task_key>/<release hex>.json, written by the Task package's freeze; $EO_RELEASES moves
+    it), then as the candidate record the generator writes next to the Task (tasks/<key>/release.json); its TaskSpec
+    and lock file are the Task directory's when their digests are the release's. Without the Task package's files the
+    Runner's Task view (framework.run.tasks) answers; entries come from the Runner's Entry view. Optional packages are
+    imported only when asked."""
 
-    def __init__(self, root: Path | None = None):
+    def __init__(self, root: Path | None = None, registry: Path | None = None):
         self.root = Path(root or REPO)
+        self.registry = Path(registry or os.environ.get("EO_RELEASES") or self.root / "releases")
 
     def task(self, ref: dict) -> TaskInfo | None:
-        d = self.root / "tasks" / str(ref.get("key"))
+        key, release = str(ref.get("key")), str(ref.get("release", ""))
+        d = self.root / "tasks" / key
         ts = canon.read_json(d / "taskspec.json")
         if isinstance(ts, dict) and ts.get("schema") == "eo-taskspec/1":
-            rel = canon.read_json(d / "release.json")
+            hexd = release.split(":", 1)[-1]
+            rel = canon.read_json(self.registry / key / f"{hexd}.json")
+            if not (isinstance(rel, dict) and rel.get("release") == release):
+                rel = canon.read_json(d / "release.json")
+            if not (isinstance(rel, dict) and rel.get("release") == release):
+                return None
+            if not digest_matches((rel.get("preimage") or {}).get("taskspec"), canon.digest(ts)):
+                return None                 # the Task directory has moved on from this release
             lock = canon.read_json(d / "manifest.lock.json")
-            info = TaskInfo.from_records(rel if isinstance(rel, dict) else None, ts,
-                                         lock if isinstance(lock, dict) else None, source=str(d))
-            return info if info.release == ref.get("release") else None
+            return TaskInfo.from_records(rel, ts, lock if isinstance(lock, dict) else None, source=str(d))
         try:
             tasks = importlib.import_module("framework.run.tasks")
             view = tasks.resolve(ref.get("key"))
