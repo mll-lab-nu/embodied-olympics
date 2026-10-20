@@ -61,6 +61,20 @@ def crash_verdict(error: str, data: Path) -> dict:
             "meta": {"judged_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "layout": "verifier"}}
 
 
+def grade(d: dict, r: dict, contract: dict, evaluate, audits: dict | None = None) -> dict:
+    """For callers of the core 0.3.0 grader's grade() (scripts/olympiad/plan.py reads official_config): reward.json of
+    the match described by a final.json `d` and replay_check.json `r`, judged by the Judge (no episode, no gateway
+    logs: only what the two records say)."""
+    ev = evidence.Evidence(root=Path("."), layout="verifier")
+    ev.world, ev.world_kind, ev.replay = d, d.get("schema") or "ro-final/1", r
+    sport_fields = evaluate(d) if evaluate is not None else None
+    official = legacy.official_reading(d, contract, sport_fields)
+    v = judge_mod.judge(ev, sport_fields=sport_fields, audits=audits, legacy_official=official, now=0.0)
+    fmt = d.get("format") or contract.get("format") or ""
+    line = ((contract.get("formats") or {}).get(fmt) or {}).get("success") or {}
+    return project.reward(v, d, line, d.get("sides"))
+
+
 def main(tests: Path | None = None) -> int:
     tests = Path(tests) if tests else Path(sys.argv[0]).resolve().parent
     data = Path(os.environ.get("RCB_DATA", "/data"))

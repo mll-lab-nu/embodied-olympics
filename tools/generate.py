@@ -36,7 +36,8 @@ A task directory:
   environment/docker-compose.yaml                the sim service (core/launch.py) + one container per seat
   environment/sim/                               tools/sportlib.assemble_sim: core/, renderers/, metering/, sport/
   environment/Dockerfile, [seat/]Dockerfile      the player image: standard client pins + the generic `game`
-  tests/                                         core/grading.py, the sport's grade.py, contract.json, nocode audit
+  tests/                                         the Judge (framework/judge as eo_judge/, entry grade.py), the
+                                                 sport's grade.py, contract.json, nocode audit
   solution/                                      the sport's reference player over HTTP (core/client.py)
 
 Optional declarations (absent = nothing changes in the written task):
@@ -84,7 +85,7 @@ Optional declarations (absent = nothing changes in the written task):
   [options]                       the sport's TaskSpec option defaults (above); a [[tasks]] entry's options = {...}
 Play mode: program play only (play = "program"). Direct (no-code) play was removed from main on 2026-10-10 and kept on
 branch archive/direct-play; the verifier's no-code audit (players/nocode/nocode_audit.py) is still in tests/ for every
-task (core/grading.py applies it only to play = "direct").
+task (the Judge applies it only to play = "direct").
 """
 from __future__ import annotations
 
@@ -643,8 +644,9 @@ Set at run time: the seed (`RO_SEED`; it draws the match's random conditions){' 
 
 ## Verification
 The `sim` service (the v0.2 core, `environment/sim/core/`) records the match (`episode.jsonl`) and a fresh process
-replays it (state hash); the verifier (`tests/grade.py` = `core/grading.py`, no network) writes the common reward
-fields (`success`, `valid_trial`, `deterministic`, `<seat>_won`, ...) and the sport's fields (`tests/sport_grade.py`).
+replays it (state hash); the verifier (`tests/grade.py`: the Judge, `tests/eo_judge/` = `framework/judge`, no network)
+writes the verdict (`verdict.json`, eo-verdict/1) and, projected from it, the reward fields (`success`, `valid_trial`,
+`deterministic`, `<seat>_won`, ...) with the sport's fields (`tests/sport_grade.py`).
 """
 
 
@@ -1523,10 +1525,13 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         skill_gen.skill_context(d, t, src, env / "skill", seat_extras)
     tests = out / "tests"
     tests.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(REPO / "core" / "grading.py", tests / "grade.py")
+    # the verifier: tests/grade.py runs the Judge (framework/judge, copied as tests/eo_judge/ with core/seeds.py)
+    shutil.copy2(REPO / "framework" / "judge" / "verifier_entry.py", tests / "grade.py")
+    shutil.copytree(REPO / "framework" / "judge", tests / "eo_judge",
+                    ignore=shutil.ignore_patterns("tests", "schema", "__pycache__", "verifier_entry.py"))
+    shutil.copy2(REPO / "core" / "seeds.py", tests / "eo_judge" / "seeds.py")
     shutil.copy2(src / d["sport"].get("grade", "grade.py"), tests / "sport_grade.py")
     shutil.copy2(REPO / "players" / "nocode" / "nocode_audit.py", tests / "nocode_audit.py")
-    shutil.copy2(REPO / "core" / "seeds.py", tests / "seeds.py")
     contract = {"sport": d["sport"]["name"], "protocol": d["sport"]["protocol"], "task": tid, "format": t["format"],
                 "formats": d["formats"], "official": official(d)}
     if d.get("score"):
@@ -1539,8 +1544,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     (tests / "Dockerfile").write_text(
         "# Separate verifier sandbox: grades the sim service's artifacts; needs nothing but Python.\n"
         f"FROM {PY_IMAGE}\nCOPY test.sh /tests/test.sh\nCOPY grade.py /tests/grade.py\n"
-        "COPY sport_grade.py /tests/sport_grade.py\nCOPY contract.json /tests/contract.json\n"
-        "COPY nocode_audit.py /tests/nocode_audit.py\nCOPY seeds.py /tests/seeds.py\n"
+        "COPY eo_judge /tests/eo_judge\nCOPY sport_grade.py /tests/sport_grade.py\n"
+        "COPY contract.json /tests/contract.json\nCOPY nocode_audit.py /tests/nocode_audit.py\n"
         "COPY taskspec.json /tests/taskspec.json\nRUN chmod +x /tests/test.sh\n")
     sol = out / "solution"
     sol.mkdir()

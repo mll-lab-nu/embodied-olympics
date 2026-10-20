@@ -112,7 +112,7 @@ def _facts_legacy(ev, d: dict) -> Facts:
     f.result_kind = "score" if d.get("solo") else ("ranking" if len(f.sides) > 2 else "winner")
     rows = ev.episode
     end = next((r for r in reversed(rows) if r.get("ev") == "end"), None)
-    f.end_reason = d.get("reason") if d.get("phase") == "over" or end is not None else None
+    f.end_reason = d.get("reason") if d.get("phase", "over") == "over" or end is not None else None
     if end is not None:
         f.end_step, f.end_ts = end.get("k"), _num(end.get("ts"))
     elif f.end_reason is not None:
@@ -675,10 +675,15 @@ def _task_release(ev, f: Facts, res) -> str:
     return canon.digest({"task": "unknown", "root": ev.root.name})
 
 
+CODE_FILES = ("__init__.py", "__main__.py", "canon.py", "checks.py", "cli.py", "compare.py", "evidence.py",
+              "gateway.py", "legacy.py", "project.py", "review.py", "rules.py", "verdict.py", "verifier.py")
+
+
 def code_digest() -> str:
-    """Digest of this judge's code (the package's .py files, tests excluded)."""
+    """Digest of this judge's code: its own modules (the same in the repository and in a task's tests/eo_judge/,
+    where the generator adds the legacy helper seeds.py, which is not the judge's code)."""
     here = Path(__file__).resolve().parent
-    files = {p.name: canon.file_digest(p) for p in sorted(here.glob("*.py"))}
+    files = {n: canon.file_digest(here / n) for n in CODE_FILES if (here / n).is_file()}
     return canon.tree_digest(files)
 
 

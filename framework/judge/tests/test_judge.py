@@ -122,7 +122,7 @@ class ModelCalls(unittest.TestCase):
                          ("platform", "credentials"))
 
     def test_errors_after_the_match_end_do_not_count(self):
-        """The Luna soccer case: the only 'unrecovered' error started after the match was over."""
+        """FWTEST 10-20 (a 0:10 loss voided): its only 'unrecovered' error started after the match was over."""
         calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.END + 60, error="BrokenPipeError"),
                        fx.bad_call(3, fx.END + 70)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
