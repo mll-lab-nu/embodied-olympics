@@ -177,7 +177,7 @@ def player_image(task: Path, given: str | None) -> str:
     h = hashlib.sha256()
     for p in sorted(x for x in ctx.iterdir() if x.is_file()):
         h.update(p.name.encode() + p.read_bytes())
-    tag = f"ro-offline-{task.name}:{h.hexdigest()[:12]}"
+    tag = f"ro-offline-{task.name.lower()}:{h.hexdigest()[:12]}"     # docker repository names are lowercase
     if sh(["docker", "image", "inspect", tag]).returncode != 0:
         r = sh(["docker", "build", "-q", "-t", tag, "-f", str(ctx / "Dockerfile"), str(ctx)], timeout=3600)
         if r.returncode != 0:
