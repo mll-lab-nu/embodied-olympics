@@ -93,6 +93,31 @@ class Later:
 class Raw(str):
     """A final.json value already serialized (JSON text) under the lock: a snapshot of state other threads change."""
 
+
+def camera_latency(ts, decl) -> int | None:
+    """The declared camera latency L in control steps (core 0.4.0): the TaskSpec's (eo-taskspec/1 sensors, or the
+    RO_CAMERA_LATENCY_STEPS override), else sport.toml [observation] latency_steps, else None (not declared)."""
+    lat = getattr(ts, "camera_latency_steps", None)
+    if lat is None:
+        lat = (decl.get("observation") or {}).get("latency_steps")
+    return None if lat is None else int(lat)
+
+
+def camera_ids(ts) -> list:
+    """The task's declared camera names in order (eo-taskspec/1 sensors.cameras), else [None]."""
+    return [c.get("id") for c in ((getattr(ts, "sensors", None) or {}).get("cameras") or [])
+            if isinstance(c, dict)] or [None]
+
+
+def frame_stamps(cams, steps, L, late=False) -> list:
+    """observation.frames (eo-seat/1 ObserveReply): each camera's frames at the view steps, row by row (camera after
+    camera, oldest left: the tile index) when the task names its cameras, else one entry per view step without a
+    camera name or tile; available_step = step + L (None: no declared latency); `late` marks the newest frame."""
+    newest = max(steps) if steps else None
+    return [{"source": "camera", "camera": cam, "step": int(c), "available_step": None if L is None else int(c) + L,
+             "late": bool(late) and c == newest, **({"tile": i * len(steps) + j} if cam is not None else {})}
+            for i, cam in enumerate(cams) for j, c in enumerate(steps)]
+
 class Views:
     """The observation path of a seat (D1, pilot-1018): the sport's whitelisted observation (+ the team channel), the
     camera job and its drawing (the seat's render worker, the core's camera worker with the task's renderer and the

@@ -62,7 +62,7 @@ from . import spec as spec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import Later, Service
+from .service import Later, Service, camera_ids, camera_latency, frame_stamps
 from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
 
@@ -176,12 +176,8 @@ class RealtimeService(Service):
         # core 0.4.0 (fwspec sensors.cameras[].latency_steps): the observation's newest frame, taken at step c, is
         # delivered at c + L (the task's declaration; a gen-1 task: sport.toml [observation] latency_steps); None: not
         # declared (delivered when drawn, no render_miss)
-        lat = self.ts.camera_latency_steps
-        if lat is None:
-            lat = (self.decl.get("observation") or {}).get("latency_steps")
-        self.obs_latency = None if lat is None else int(lat)
-        self.camera_ids = [c.get("id") for c in ((self.ts.sensors or {}).get("cameras") or [])
-                           if isinstance(c, dict)] or [None]
+        self.obs_latency = camera_latency(self.ts, self.decl)
+        self.camera_ids = camera_ids(self.ts)
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
                             act_s=[], obs_age_s=[], obs_age_steps=[])
@@ -559,13 +555,7 @@ class RealtimeService(Service):
                 self.ep.write("observe", seat=seat, obs_id=obs_id, age_s=age, query=query, k=k_obs, view_steps=steps,
                               delivered_step=k_out, **({"late": True} if late else {}))
                 self.acts.observed(seat, obs_id)        # what the seat's next act answers (act_received)
-            # the image's frames (eo-seat/1 ObserveReply frames): each camera's frames at the view steps, row by row
-            # (camera after camera, oldest left: the tile index) when the task declares its cameras; else one entry per
-            # view step without a camera name or tile
-            frames = [{"source": "camera", "camera": cam, "step": int(c),
-                       "available_step": None if L is None else int(c) + L, "late": bool(late) and c == newest,
-                       **({"tile": i * len(steps) + j} if cam is not None else {})}
-                      for i, cam in enumerate(self.camera_ids) for j, c in enumerate(steps)] if drawn else []
+            frames = frame_stamps(self.camera_ids, steps, L, late) if drawn else []      # eo-seat/1 frames
             obs = {"obs_id": obs_id, **meta, "obs_age_wall_s": age, "render_wall_s": out.get("worker_s", 0.0),
                    "step": k_out, "frames": frames, "latency_steps": L, "delivered_step": k_out,
                    "delivered_wall_s": round(wall_out, 3)}

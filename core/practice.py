@@ -178,6 +178,9 @@ class PracticeWorld(Views):
                                seats=lambda: self.mine, reply_job=self.reply_job, tick_errors="ignore")
         self.attempts = {s: 0 for s in self.mine}
         self.n_obs = 0
+        from .service import camera_ids, camera_latency
+        ts = taskspec.load()                      # the declared camera latency and cameras, as the match (core 0.4.0)
+        self.obs_latency, self.camera_ids = camera_latency(ts, self.decl), camera_ids(ts)
         self.on_turn = self.review_due = None
         self.init_views(self.mine, lazy_render=True)   # the seats' plan workers now; a render worker on first use
         if scene:
@@ -284,12 +287,19 @@ class PracticeWorld(Views):
             raise Refused("invalid observation query (see /spec)") from exc
         meta = dict(meta)
         if self.protocol == "realtime":          # RealtimeService.observe's observation
+            from .service import frame_stamps
             self.n_obs += 1
-            view_steps(meta, job, self.m.k)
+            steps = view_steps(meta, job, self.m.k)
             out = self.draw(seat, job) or {}
             age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
+            drawn = bool(out.get("png") or out.get("tiles")) and bool(steps)
+            # the match's keys (core 0.4.0); a stepped practice world waits for the drawing, so the image comes at
+            # once (delivered_step may precede a frame's available_step; a realtime practice world holds it as the
+            # match does)
             obs = {"obs_id": self.n_obs, **meta, "obs_age_wall_s": age, "render_wall_s": out.get("worker_s", 0.0),
-                   **self.image_fields(out)}
+                   "step": int(self.m.k), "frames": frame_stamps(self.camera_ids, steps, self.obs_latency)
+                   if drawn else [], "latency_steps": self.obs_latency, "delivered_step": int(self.m.k),
+                   "delivered_wall_s": round(time.time(), 3), **self.image_fields(out)}
         else:                                    # TurnService.observe_images
             out = self.draw(seat, job)
             obs = dict(meta)
