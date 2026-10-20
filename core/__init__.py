@@ -4,7 +4,12 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.0"   # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
+VERSION = "0.4.1"   # 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
+# layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
+# action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
+# side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
+# as plan misses in final.json integrity: platform_commands, platform_late)
+# 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
 # and of the process environment (ci_checks/check-core-env.py; the allowed environment overrides are recorded; the
 # slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:
 # taskspec.fixture); the seat ships ro_taskspec.py next to ro_client.py. Also in 0.4.0: acts.ActionQueue (core/local.py

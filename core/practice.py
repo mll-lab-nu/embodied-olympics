@@ -173,9 +173,13 @@ class PracticeWorld(Views):
         self.seen: dict = {}
         # the match's boundary step (core/acts.py, as the match service runs it): tick, delayed commands, then the
         # acts in arrival order; a tick that fails here is no command (a layer whose loop has no socket in practice)
+        # core 0.4.1: the act timing of the match, e = r + D + L (L: the task's planning budget, else the sport's,
+        # core/spec.layer_delay); the platform side's commands are waited for (no wall clock: platform_wait)
+        ts0 = taskspec.load()
         self.sched = ActionQueue(self.layer, spec_mod.reaction_delay(self.decl),
                                int(getattr(self.layer, "delay_steps", 0) or 0), apply=self.apply_low,
-                               seats=lambda: self.mine, reply_job=self.reply_job, tick_errors="ignore")
+                               seats=lambda: self.mine, reply_job=self.reply_job, tick_errors="ignore",
+                               plan=ts0.layer_delay(spec_mod.layer_delay(self.decl, self.cfg.action_level)))
         self.attempts = {s: 0 for s in self.mine}
         self.n_obs = 0
         from .service import camera_ids, camera_latency

@@ -35,6 +35,17 @@ unit and match ends); Match.failsafe(seat, mode) -> the low-level command of a s
 names skill / joint (layer_for: high / low). parse_action: the player's errors are Refused (400); any other exception
 of a layer's parse is PluginFault (500, a fault of class plugin in final.json `faults`).
 
+Planning off the world thread (core 0.4.1, all optional): the world thread only applies the boundary and steps the
+world, so expensive planning never runs in ActionLayer.lower or Match.step. A layer that plans for the effect step has
+the attribute `lead_steps` (the Host sets it to D + L): its snapshot at the receipt step r plans, in the seat's plan
+worker, for r + lead_steps, and lower() then only installs the result (sport.toml [timing] layer_delay_steps declares L
+from the planning's p99, core/spec.layer_delay). A platform side that plans (a scripted opponent inside the world) does
+it in its own process from a snapshot and hands the result to the Host at its effect step: Match.platform_commands(k,
+wait) -> [(side, low-level command)] at the boundary before step k, applied through Match.apply(side, low) and recorded
+as command rows (the replay applies them and never plans); wait=True where there is no wall clock (wait for every
+command due at k: deterministic), False in real time (return what is ready; a late command carries "late_steps", which
+the Host counts as a plan miss).
+
 Presentation (core 0.2.4, optional, spectators only): sports/<sport>/presentation/presentation.toml dresses the scene
 of Sport.scene(cfg) for spectator renderers (renderers/presentation; e.g. fine visual meshes on a robot's bodies,
 same kinematics). It is not part of the simulator directory and never reaches the players' images, unless the sport
@@ -199,6 +210,14 @@ class MatchBase:
     def retire(self, side, why) -> bool:                      # N sides: True = the match goes on without `side`
         return False
 
+    def platform_commands(self, k: int, wait: bool = True) -> list:
+        """Core 0.4.1 (module text, planning off the world thread): the platform side's low-level commands that take
+        effect at the boundary before control step k, as [(side, command)], applied by the Host through
+        apply(side, command) and recorded (replayed). wait: True without a wall clock (block until every command due
+        at k is ready), False in real time (only what is ready; a late command names its "late_steps"). Default:
+        none (a platform side that plans inside step(), or none at all)."""
+        return []
+
     def failsafe(self, seat, mode: str = "hold"):
         """Core 0.4.0 (eo-world/1 safe_action): the low-level command that puts `seat`'s robots in the safe state
         `mode` (park | hold | stop: the TaskSpec's safe_action on_exit) when its side leaves a match that goes on, or
@@ -282,6 +301,8 @@ class ActionLayer(Protocol):
     level: str                                                # "high" | "low"
     worker: str | None                                        # Sport worker kind that runs prepare(), or None
     delay_steps: int                                          # realtime: the effect is delay_steps after lowering
+    # optional (core 0.4.1): lead_steps: int, set by the Host's queue to D + L, the steps from an act's receipt to its
+    # effect: a snapshot taken at the receipt step match.k plans for match.k + lead_steps (module text)
 
     def parse(self, seat: str, body: dict, match: Match, ctx: dict) -> dict: ...
     #   validate a request body (raise Refused); ctx = core facts at the request (e.g. both chess clocks), which the

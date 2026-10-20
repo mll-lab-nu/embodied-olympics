@@ -159,14 +159,15 @@ class RealtimeService(Service):
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
         d = self.ts.reaction_delay()                           # D: the task's (eo-taskspec/1 action), else the
         self.react = d if d is not None else spec_mod.reaction_delay(self.decl)   # sport's (core 0.2.18), 0 = none
-        self.plan = self.ts.layer_delay()                      # L: the action layer's planning budget (0: none)
-        self.k_cap = self.ts.in_flight_per_robot(self.react)   # K: acts per robot received, not yet in effect
+        self.plan = self.layer_delay()                         # L: the action layer's planning budget
+        self.k_cap = self.ts.in_flight_per_robot(self.react, self.plan)   # K: acts per robot received, not yet in effect
         self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
         self.flight = {s: {} for s in self.cfg.seats}          # seat -> robot -> [effect steps of its open acts]
         # core 0.3.0: one action pipeline (core/acts.py): the boundary step, the request entry, the derived limits
         self.sched = ActionQueue(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
                                  reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
-                                 plan=self.plan)
+                                 plan=self.plan, platform_wait=False, on_platform=self.sched_platform)
+        self.platform_stats: dict = {}           # core 0.4.1: side -> {commands, late, late_steps_max} (plan_miss)
         self.pipeline = ActPipeline(self)
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
                                     self.ts, in_flight=self.k_cap)
@@ -481,11 +482,22 @@ class RealtimeService(Service):
 
     def sched_apply(self, seat, low, item, when):
         """Apply and record one low-level command: a layer's per-step command (when = "tick", a platform resource
-        such as a flight controller's velocity loop), a delayed effect ("delayed") or an act ("now")."""
+        such as a flight controller's velocity loop), a platform side's command ("platform", core 0.4.1: `seat` is the
+        side, Match.platform_commands), a delayed effect ("delayed") or an act ("now")."""
         info = self.apply_now(seat, low, item)
-        if when != "now" and "rejected" in info:
+        if when not in ("now", "platform") and "rejected" in info:
             self.seats[seat].count("rejected")
         return info
+
+    def sched_platform(self, side, low, info):
+        """Core 0.4.1: a platform side's command took effect; one whose planning came after its effect step (the
+        plugin's `late_steps` on the command) counts in final.json integrity as a plan miss, like a seat's late act."""
+        st = self.platform_stats.setdefault(str(side), {"commands": 0, "late": 0, "late_steps_max": 0})
+        st["commands"] += 1
+        late = int((low or {}).get("late_steps") or 0) if isinstance(low, dict) else 0
+        if late > 0:
+            st["late"] += 1
+            st["late_steps_max"] = max(st["late_steps_max"], late)
 
     def sched_effect(self, item, info):
         st = self.seats[item["seat"]]
@@ -757,7 +769,12 @@ class RealtimeService(Service):
         d = self.ts.reaction_delay()
         return {"timing": {"reaction_delay_steps": d if d is not None else spec_mod.reaction_delay(self.decl),
                            "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0),
-                           "layer_delay_steps": self.ts.layer_delay()}}
+                           "layer_delay_steps": self.layer_delay()}}
+
+    def layer_delay(self) -> int:
+        """L, the action layer's planning budget: the task's (TaskSpec action.layer_delay_steps), else the sport's for
+        this action layer (core 0.4.1: sport.toml [timing] layer_delay_steps, core/spec.layer_delay), else 0."""
+        return self.ts.layer_delay(spec_mod.layer_delay(self.decl, self.cfg.action_level))
 
     def reaction_final(self) -> Later:
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
@@ -781,6 +798,9 @@ class RealtimeService(Service):
         costs = self.costs.copy()
         acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
         late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
+        platform = {k: dict(v) for k, v in self.platform_stats.items()}       # core 0.4.1: platform sides' commands
+        p_acts = sum(v["commands"] for v in platform.values())
+        p_late = sum(v["late"] for v in platform.values())
         frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
         frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
         ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
@@ -795,7 +815,9 @@ class RealtimeService(Service):
         def integrity():
             """core 0.4.0: the integrity report (fwspec world-report integrity; the Judge compares the TaskSpec's
             tolerance): the world's lag behind its schedule (at a step's start), the late steps (at a step's end),
-            the acts that took effect after their effect step (plan_miss), the observations whose newest frame came
+            the acts that took effect after their effect step (plan_miss; core 0.4.1: with a platform side's commands,
+            Match.platform_commands, whose planning came late: platform_commands, platform_late, platform by side),
+            the observations whose newest frame came
             after its available step (render_miss; None when the task declares no camera latency), the
             observations' age when delivered (control steps) and where the world thread's time went (seconds)."""
             rep = costs.report()
@@ -803,11 +825,12 @@ class RealtimeService(Service):
                     "world_lag_p99_s": (rep["lag"] or {}).get("p99", 0.0),
                     "late_step_p99_s": float(np.percentile(lates, 99)) if lates.size else 0.0,
                     "late_step_max_s": float(lates.max()) if lates.size else 0.0,
-                    "plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
+                    "plan_miss_fraction": round((late_acts + p_late) / (acts + p_acts), 6) if acts + p_acts else 0.0,
                     "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
                     if declared is not None else None,
                     "observation_latency_steps": declared, "observation_age_steps": StepCosts.stats(ages),
                     "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
+                    "platform_commands": p_acts, "platform_late": p_late, "platform": platform,
                     "costs": rep, "slow_steps": costs.slow}
         return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only",
                 "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
