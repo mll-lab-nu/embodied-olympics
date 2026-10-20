@@ -471,6 +471,8 @@ def sim_env(d, t) -> dict:
            "READY_TIMEOUT_S": str(d.get("timing", {}).get("ready_timeout_s", 300)), "THINK_RETRY_WAITS_S": "",
            "AZURE_POOL_WAITS_S": "${AZURE_POOL_WAITS_S:-}",   # think_proxy: wait + retry when every Azure deployment fails
            "SEAT_HOSTS": hosts, "RCB_RENDER_VIDEO": "${RCB_RENDER_VIDEO:-1}", "RCB_BROADCAST": "${RCB_BROADCAST:-1}",
+           "RO_SEAT_CODES": "${RO_SEAT_CODES:-}",          # the fixture's anonymous codes (the Runner; core/taskspec.py)
+           "RO_CONTINUITY": "${RO_CONTINUITY:-}",          # persistent: position, line length, carry, quota (Runner)
            "RO_REPLAY_TIMEOUT_S": str(replay), "RCB_VIDEO_TIMEOUT_S": str(video),
            "RO_VIDEO_RENDERER": "${RO_VIDEO_RENDERER:-}",
            "RO_READY_FROM_SHELL": "1" if opts["review.source"] == "shell" else "0",   # review.source (core/sources.py)
@@ -944,6 +946,12 @@ def task_seal(out: Path, state: dict) -> dict:
 #   line C (D4 per-seat resource pool): pool, pool_lines
 
 
+# The Runner's float mode (rlopp_l5check_1020.md D4, FWINT2 10-20): passed through from the backend's environment to
+# the world and the practice services (compose `KEY: null`: set when the Runner sets it, absent otherwise). portable =
+# numpy's AVX-512 kernels off, OpenBLAS pinned to Haswell, MKL's conditional bitwise reproducibility COMPATIBLE: the
+# same image then plays and replays bit-identically across CPU vendors and generations; native = none of them set.
+# The Runner records them in the execution fingerprint (framework/run/fingerprint.py).
+FLOAT_ENV = ("NPY_DISABLE_CPU_FEATURES", "OPENBLAS_CORETYPE", "MKL_CBWR")
 PRACTICE_ENV = ("MUJOCO_GL", "PYOPENGL_PLATFORM", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "RO_PLUGIN", "RO_SPORT",
                 "RO_FORMAT", "RO_SEATS", "RO_SIDES", "RO_TEAM_CHANNEL", "RO_FIRST", "RO_LEVEL", "RO_RENDERER", "RO_SLOWDOWN",
                 "RCB_ACTION_LEVEL", "RCB_PLAY", "CLOCK_S", "LP_NUM_THREADS")   # never a seed, salt or credential
@@ -1154,6 +1162,7 @@ def practice_services(d, t, seats, single) -> list[str]:
                   "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]', "    networks:",
                   f"      {net}:", "        aliases: [practice]", "    environment:"]
         lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
+        lines += [f"      {k}: null" for k in FLOAT_ENV]      # the Runner's float mode (the same as the world's)
         lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
                   f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}",
                   f"      PRACTICE_OPPONENTS: {json.dumps(','.join(sidecar_opponents(d, t)))}"]
@@ -1308,6 +1317,7 @@ def compose(d, t) -> str:
               "    cap_drop: [NET_RAW]", "    sysctls:", '      net.ipv4.ip_forward: "0"',
               f"    networks: [{', '.join(nets)}]", "    environment:"]
     lines += [f"      {k}: {v}" for k, v in env.items()]
+    lines += [f"      {k}: null" for k in FLOAT_ENV]          # the Runner's float mode, passed through when set
     for s in seats:
         name = "player" if single else f"seat_{s.lower()}"
         lines += [f"  {name}:", "    build:", f"      context: {'.' if single else './seat'}", "    depends_on: [sim]",
