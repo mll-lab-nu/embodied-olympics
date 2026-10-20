@@ -245,6 +245,8 @@ class MatchBase:
         return {}
 
     def camera_job(self, seat):                               # a sport that draws its own images: (job, meta)
+        # compatibility path, to retire (core 0.4.0, eo-world/1): cameras() + render_state(), drawn by the Host's
+        # renderer; meta `view_steps` (each frame's step) lets the Host stamp frames and hold them to c + L
         return None, {}
 
     def reply_views(self, seat, cmd, info) -> dict | None:
