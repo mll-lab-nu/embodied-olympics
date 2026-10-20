@@ -22,6 +22,15 @@ from framework.run import entries, tasks  # noqa: E402
 TT = "tabletennis-duel-wallclock-program-lowlevel-standard"
 
 
+def tt_view():
+    """The table-tennis duel's view; a gen-2 checkout keeps only the Task's own files in git, so its package is written
+    first (`generate.py ensure`, as the Runner does before a match)."""
+    d = tasks.locate(TT)
+    if (d / "manifest.lock.json").is_file() and not (d / "task.toml").is_file():
+        tasks.ensure_package(d)
+    return tasks.view(TT)
+
+
 class Names(unittest.TestCase):
     def test_ours_not_harbors(self):
         rid = "ADHOC-20261020T182517-e1575f/run-2"
@@ -33,7 +42,7 @@ class Names(unittest.TestCase):
 
 class SeatGroups(unittest.TestCase):
     def test_practice_sidecar_joins_its_seat(self):
-        tv = tasks.view(TT)
+        tv = tt_view()
         self.assertEqual(compose._seat_group(tv, "A"), ["seat_a", "practice_a"])
         self.assertEqual(compose._seat_group(tv, "B"), ["seat_b", "practice_b"])
 
@@ -58,7 +67,7 @@ class PreStartCheck(unittest.TestCase):
         return b
 
     def test_official_refuses_dev_waives(self):
-        tv = tasks.view(TT)
+        tv = tt_view()
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         off = self.be().check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="official")
         self.assertEqual(off["result"], "refuse")
@@ -69,14 +78,14 @@ class PreStartCheck(unittest.TestCase):
         self.assertEqual(dev["mode"], "dev")
 
     def test_model_entry_is_refused_by_compose(self):
-        tv = tasks.view(TT)
+        tv = tt_view()
         ents = {"A": entries.resolve("opus"), "B": entries.resolve("oracle")}
         pre = self.be().check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
         self.assertEqual(pre["result"], "refuse")
         self.assertIn("launch.A", [c["name"] for c in pre["checks"] if not c["ok"]])
 
     def test_persistent_needs_carry_capable_adapters(self):
-        tv = tasks.view(TT)
+        tv = tt_view()
         hb = harbor.HarborBackend(log=lambda *a: None)
         ents = {s: entries.resolve("oracle") for s in tv.seats}          # Harbor's own oracle cannot load a snapshot
         with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
@@ -102,7 +111,7 @@ class LockCheck(unittest.TestCase):
 
     def handle(self, lock, images):
         import types  # noqa: PLC0415
-        tv = tasks.view(TT)
+        tv = tt_view()
         tv.lock = lock
         plan = types.SimpleNamespace(task=tv)
         return types.SimpleNamespace(plan=plan, images=images)
