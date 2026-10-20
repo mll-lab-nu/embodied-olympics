@@ -1,0 +1,1041 @@
+{
+ "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:da630a91c18310f023294ccacaae147794bcf16f113ba3f895521a427d2305fd",
+ "sport": "soccer_ssl",
+ "tasks": {
+  "soccer_ssl-duel-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "soccer_ssl-1",
+   "seats": {
+    "A": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "B": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "soccer_ssl-match-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "soccer_ssl-1",
+   "seats": {
+    "A": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    }
+   }
+  },
+  "soccer_ssl-team-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "soccer_ssl-1",
+   "seats": {
+    "A0": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "0"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "A1": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "1"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "A2": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "2"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "A3": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "3"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "A4": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "4"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "B0": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "0"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "B1": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "1"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "B2": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "2"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "B3": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "3"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    },
+    "B4": {
+     "actions": null,
+     "cameras": [
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam0",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam1",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam2",
+       "width": 800
+      },
+      {
+       "focal_px": 615.9995518069292,
+       "fovy_deg": 51.9334,
+       "height": 600,
+       "name": "ssl_cam3",
+       "width": 800
+      }
+     ],
+     "entities": [
+      "4"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "act",
+      "action_level",
+      "actions",
+      "ball",
+      "ball_out",
+      "cameras",
+      "cameras_note",
+      "cards",
+      "duel_format",
+      "field",
+      "format",
+      "fouls",
+      "frame",
+      "game",
+      "goals",
+      "keeper",
+      "match",
+      "match_format",
+      "observation",
+      "onboard",
+      "play",
+      "protocol",
+      "restarts",
+      "revision",
+      "robot_top_height_m",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "stoppages",
+      "team",
+      "team_color",
+      "team_format",
+      "tiebreaks",
+      "vision",
+      "vision_pattern",
+      "your_robots"
+     ]
+    }
+   }
+  }
+ }
+}

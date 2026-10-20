@@ -1,0 +1,117 @@
+{
+ "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:107312a8f34bff8a143ebabf8bc63449e1964c8e613029320e28f2e2d554ffc5",
+ "sport": "racing_full",
+ "tasks": {
+  "racing_full-passing-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "racing-full-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "defender",
+      "format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_timing",
+      "real_time",
+      "referee",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    }
+   }
+  },
+  "racing_full-time_trial-wallclock-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "racing-full-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "drive",
+      "none"
+     ],
+     "cameras": [
+      {
+       "focal_px": 233.82685902179844,
+       "fovy_deg": 60,
+       "height": 270,
+       "name": "front",
+       "width": 480
+      }
+     ],
+     "entities": [],
+     "side": "A",
+     "spec_keys": [
+      "action",
+      "action_level",
+      "actions",
+      "camera",
+      "cameras",
+      "car",
+      "config",
+      "format",
+      "geometry",
+      "ins_noise_sd",
+      "passing_format",
+      "play",
+      "protocol",
+      "race_timing",
+      "real_time",
+      "referee",
+      "revision",
+      "seat",
+      "sensors",
+      "side",
+      "tiebreaks",
+      "time_trial_format",
+      "track",
+      "vehicle"
+     ]
+    }
+   }
+  }
+ }
+}
