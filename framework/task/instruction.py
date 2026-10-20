@@ -115,8 +115,9 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         opp_sentence = (f"Your opponent is {kind}, with the same robot{'' if n_robots == 1 else 's'} as yours.")
     goal = [f"You control {robots} from {seat_txt}{team_clause}. {opp_sentence}", win_sentence(ts)]
     if persistent:
-        goal.append("This match is part of a series against changing opponents; your seat carries over between "
-                    "matches (see Series). `game spec` says which match of the series this is.")
+        goal.append("This match is part of a series" + ("" if platform else " against changing opponents")
+                    + "; your seat carries over between matches (see Series). `game spec` says which match of the "
+                    "series this is.")      # the platform's opponent stays the same over a line (FWINT2 10-20)
 
     solo = kind is None
     prep = (f"- Preparation: you have {minutes(tm['prepare_s'])}. Send `game start` when you are ready; "
@@ -256,7 +257,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         series = ["", "## Series",
                   f"- Your workspace `/app/output` and your home directory (including your tools' memory and session "
                   f"history) carry over to your next match, up to {cap}. Nothing runs between matches.",
-                  "- Each match uses a new seed; your opponent may change from match to match."]
+                  "- Each match uses a new seed" + ("." if platform else "; your opponent may change from match to "
+                                                         "match.")]
 
     ref = ["`game spec` (all formats, units, limits, cameras)", "`game rules` (full rules)", "`game status`",
            "`game observe`", "`game act`", "`game wait`", "`game ready`", "`game resign`"]
