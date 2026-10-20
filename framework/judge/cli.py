@@ -80,7 +80,7 @@ def main(argv=None) -> int:
                 sink.write(json.dumps({"trial": str(t), "old": old, "old_result": compare.old_result(t),
                                        "new": {k: v[k] for k in ("run_id", "valid", "termination", "winner",
                                                                  "ranking", "sides", "faults", "checks", "rerun")},
-                                       "reviews": v["diagnostics"].get("reviews", {}).get("by_seat"),
+                                       "reviews": v["diagnostics"].get("reviews"),
                                        "model_api": v["diagnostics"].get("model_api"),
                                        "explain": x, "rejudge_identical": stable}) + "\n")
         if sink:
