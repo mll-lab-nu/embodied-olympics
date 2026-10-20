@@ -10,9 +10,14 @@ Stone-stone collisions: FCV1 hands them to Box2D (circles, restitution 1, fricti
 collisions are an equivalent impulse model written out below (equal masses, solid-disc inertia, restitution 1,
 Coulomb friction 0.2 on the contact's tangential slip, which also transfers spin).
 
-Coordinates (DigitalCurling's): metres; the release point (the hack) is the origin, +y runs down the sheet towards
-the house, +x is to the right as seen from the hack. Far hog line y = 32.004, tee line 38.405 (tee (0, 38.405)),
-back line 40.234, house radius 1.829, sheet |x| <= 2.375, stone radius 0.145.
+Coordinates (DigitalCurling's): metres; the hack is the origin, +y runs down the sheet towards the house, +x is to the
+right as seen from the hack. Near hog line y = 10.059, far hog line 32.004, tee line 38.405 (tee (0, 38.405)), back
+line 40.234, house radius 1.829, sheet |x| <= 2.375, stone radius 0.145.
+
+The delivery (curling_g1): a Unitree G1 slides from the hack along the delivery line and lets go of the stone at the
+release line y = RELEASE_Y; a throw is the stone's state there (speed, direction, spin). The stone's path starts at its
+release state (Sheet.throw_from). Match.deliver turns a command into that state (plugin.make_deliver: the robot, or the
+ideal stub); the planners aim from the release point of the release model (release_point).
 
 Hidden ice (revision curling-3, 2026-10-11): the deceleration is a(v) times the ice's deceleration scale kd, the same
 for both teams and fixed for a match, drawn per match seed from KD_RANGE (plugin.ice_kd: core.rng stream "ice"); the
@@ -45,8 +50,14 @@ HOUSE_R = 1.829
 HALF_W = 2.375
 TEE = (0.0, TEE_Y)
 SPIN_W = math.pi / 2      # |omega| at release (as DigitalCurling)
-V_MIN, V_MAX = 0.5, 4.0
+# release speed range at the release line [m/s]: the top is the top of measured human release speeds (takeouts 2.4-3.2
+# m/s, Harms 2000, https://commons.und.edu/pt-grad/194; draws 2.0-2.3 m/s, Kivi & Auld; design.md)
+V_MIN, V_MAX = 0.5, 3.2
+MASTER_V = 4.0            # the master paths' top speed [m/s] (covers V_MAX; the original's release top, same speed grid)
 ANGLE_MAX_DEG = 5.0
+RELEASE_Y = 8.5           # the release line [m]: the robot's grip opens when the stone's centre reaches it (design.md)
+NEAR_HOG_Y = 10.059       # the near hog line [m]: hack line to tee line 3.658 m + tee line to hog line 6.401 m (WCF)
+DELIVERY_FAULT = "delivery fault: the robot fell"   # the removal reason when the robot falls before the release
 
 N_STONES = 5              # per team per end
 N_ENDS = 4
@@ -73,6 +84,51 @@ def accel(v: float) -> float:
     return -(0.00200985 / (v + 0.06385782) + 0.00626286) * G
 
 
+# ----------------------------------------------------------------------------------------------------- release
+def ideal_release_point(speed: float, angle_deg: float, spin: str) -> tuple[float, float]:
+    """Where the stone leaves the hand in the ideal delivery: the delivery line (the ray at angle_deg from the hack, the
+    robot starts rotated about the hack by that angle and slides along it) crosses the release line, so the point is
+    (RELEASE_Y tan(angle), RELEASE_Y) for every speed and spin."""
+    return RELEASE_Y * math.tan(math.radians(angle_deg)), RELEASE_Y
+
+
+# The release model, (speed, angle_deg, spin) -> the stone's (x, y) at the release: the ONE place every planner of the
+# simulator reads it (Master.aim, Sheet.throw and so the planning copies, ideal_deliver), looked up at call time, so
+# plugin.py can replace it by the robot skill's model (skill.release_point: the ideal point plus its calibrated offset).
+release_point = ideal_release_point
+
+
+def release_state(v: float, angle_deg: float, spin: str) -> dict:
+    """The stone at the release by the release model: at release_point(v, angle_deg, spin), moving at v along
+    angle_deg (+ = to +x), turning at SPIN_W (ccw +, cw -)."""
+    x, y = release_point(v, angle_deg, spin)
+    th = math.radians(angle_deg)
+    return {"x": float(x), "y": float(y), "vx": v * math.sin(th), "vy": v * math.cos(th),
+            "w": SPIN_W if spin == "ccw" else -SPIN_W}
+
+
+def ideal_deliver(team: int, v: float, angle_deg: float, spin: str) -> dict:
+    """The default Match.deliver, the ideal stub (planning copies, fast tests): no robot; the command after the
+    execution scatter is the release state of the release model, and nothing goes wrong (fault None)."""
+    return {**release_state(v, angle_deg, spin), "fault": None}
+
+
+def _small(rel: dict) -> dict:
+    """The delivery's outcome for the throw record: its scalar fields only (release state, fault, fell, touched ...),
+    never a list or a log, so the match log stays small and JSON-able."""
+    out = {}
+    for k, v in rel.items():
+        if v is None or isinstance(v, str):
+            out[k] = v
+        elif isinstance(v, (bool, np.bool_)):
+            out[k] = bool(v)
+        elif isinstance(v, (int, np.integer)):
+            out[k] = int(v)
+        elif isinstance(v, (float, np.floating)):
+            out[k] = float(v)
+    return out
+
+
 # ----------------------------------------------------------------------------------------------------- physics
 class Sheet:
     """Stones in play: a list of dicts {id, team, x, y, vx, vy, w, a}; team 0 = the player (yellow), 1 = opponent (red).
@@ -92,21 +148,26 @@ class Sheet:
 
     def throw(self, sid: int, team: int, v0: float, angle_deg: float, spin: str, frame_every: float | None = None,
               max_t: float = 120.0, fast: bool = False) -> dict:
-        """Release stone `sid` from the hack and simulate until everything stops. Returns events and (optional)
-        frames: [(t, [(id, team, x, y, a), ...])] every `frame_every` s of simulated time. `fast` (planning copies
-        of the scripted team only, never a real throw): the stone's free flight is read off the master path of its
-        spin (see _fly) up to the first possible contact, and only the rest is stepped; "t" then counts the stepped
-        part only."""
-        th = math.radians(angle_deg)
-        w0 = SPIN_W if spin == "ccw" else -SPIN_W
-        st = {"id": sid, "team": team, "x": 0.0, "y": 0.0, "vx": v0 * math.sin(th), "vy": v0 * math.cos(th),
-              "w": w0, "a": 0.0}
+        """Throw stone `sid` by the release model: released at speed v0 along angle_deg with the spin at its release
+        point (release_state), then throw_from."""
+        return self.throw_from(sid, team, release_state(v0, angle_deg, spin), frame_every, max_t, fast)
+
+    def throw_from(self, sid: int, team: int, state: dict, frame_every: float | None = None, max_t: float = 120.0,
+                   fast: bool = False) -> dict:
+        """Put stone `sid` on the ice at its release state (state: x, y, vx, vy, w; Match: the delivery's) and
+        simulate until everything stops. Returns events and (optional) frames: [(t, [(id, team, x, y, a), ...])]
+        every `frame_every` s of simulated time. `fast` (planning copies of the scripted team only, never a real
+        throw): the stone's free flight from the release is read off the master path of its spin (see _fly) up to the
+        first possible contact, and only the rest is stepped; "t" then counts the stepped part only. A stone without
+        spin (w = 0) is always stepped."""
+        st = {"id": sid, "team": team, "x": float(state["x"]), "y": float(state["y"]), "vx": float(state["vx"]),
+              "vy": float(state["vy"]), "w": float(state["w"]), "a": 0.0}
         self.stones.append(st)
         ev = {"collisions": 0, "removed": [], "t": 0.0}
         frames = []
         touched = set()
-        if fast and frame_every is None:
-            self._fly(st, v0, th, spin)
+        if fast and frame_every is None and st["w"] != 0.0:
+            self._fly(st)
         k = self._run(ev, touched, frame_every, frames, max_t)
         ev["t"] = round(k * DT, 3)
         # at rest (WCF R2(f)): the delivered stone is removed if it has not come to rest completely beyond the far hog
@@ -127,13 +188,16 @@ class Sheet:
         return s["y"] < TEE_Y and not in_house(s["x"], s["y"])
 
     def throw_rules(self, sid: int, team: int, v0: float, angle_deg: float, spin: str, fgz: bool,
-                    frame_every: float | None = None, fast: bool = False) -> dict:
+                    frame_every: float | None = None, fast: bool = False, state: dict | None = None) -> dict:
         """throw() with the free guard zone rule (WCF R6(b)) when `fgz`: if the delivered stone moves an opposition
         stone from the zone out of play (directly or indirectly), the delivered stone is removed and every moved stone
-        is put back where it was."""
+        is put back where it was. `state`: the release state to start from (Match: the delivery's); None = the release
+        model's for (v0, angle_deg, spin)."""
         before = [dict(st) for st in self.stones]
         guards = {st["id"] for st in self.stones if st["team"] != team and self.in_fgz(st)} if fgz else set()
-        ev = self.throw(sid, team, v0, angle_deg, spin, frame_every=frame_every, fast=fast)
+        if state is None:
+            state = release_state(v0, angle_deg, spin)
+        ev = self.throw_from(sid, team, state, frame_every=frame_every, fast=fast)
         left = {st["id"] for st in self.stones}
         if guards - left:
             self.stones = before
@@ -158,12 +222,16 @@ class Sheet:
             k += 1
         return k
 
-    def _fly(self, st: dict, v0: float, th: float, spin: str) -> None:
+    def _fly(self, st: dict) -> None:
         """Planning shortcut: a lone stone on the ice follows the master path of its spin from the moment its speed
-        is v0, rotated to its heading (Master). Move `st` along that path (sampled every 10 steps, at most 4 cm apart)
+        is its release speed, rotated to its heading and moved to its release point (Master: the path is translation
+        and rotation invariant). Move `st` along that path (sampled every 10 steps, at most 4 cm apart)
         up to the last sample before it comes within 0.1 m of touching a stone, the side line or the back line (from
         there it is stepped), or to its rest point if nothing is in the way. Approximate (the path's speed grid, the
         spin's decay since release; a few mm at rest): planning only."""
+        x0, y0, w0 = st["x"], st["y"], st["w"]
+        spin = "ccw" if w0 > 0 else "cw"
+        v0, th = math.hypot(st["vx"], st["vy"]), math.atan2(st["vx"], st["vy"])
         m = master(spin, self.kd)
         k = min(int(np.searchsorted(m.S, v0)), len(m.S) - 1)
         if k < 2:
@@ -175,7 +243,7 @@ class Sheet:
         c, s_ = math.cos(m.H[k]), math.sin(m.H[k])
         lx, ly = dx * c - dy * s_, dx * s_ + dy * c
         ct, sn = math.cos(th), math.sin(th)
-        px, py = lx * ct + ly * sn, -lx * sn + ly * ct
+        px, py = x0 + (lx * ct + ly * sn), y0 + (-lx * sn + ly * ct)
         reach = 2 * R + 0.1
         bad = (np.abs(px) + R >= HALF_W - 0.1) | (py - R > BACK_Y - 0.1)
         for o in self.stones:
@@ -194,7 +262,7 @@ class Sheet:
         v = float(m.S[i])
         st["vx"], st["vy"] = v * math.sin(h), v * math.cos(h)
         decay = float(np.sum(0.025 / np.maximum(m.S[i + 1:k + 1], 0.001))) * DT
-        st["w"] = max(SPIN_W - decay, 0.0) * (1.0 if spin == "ccw" else -1.0)
+        st["w"] = max(abs(w0) - decay, 0.0) * (1.0 if spin == "ccw" else -1.0)
 
     def _step(self, moving: list[dict], ev: dict, touched: set) -> None:
         kd = self.kd
@@ -303,17 +371,19 @@ def score_end(sheet: Sheet) -> tuple[int, int]:
 
 # --------------------------------------------------------------------------- shot inversion (the opponent's aim)
 class Master:
-    """A single stone released at V_MAX along +y with each spin, recorded every step, on the ice of deceleration scale
-    kd. The ice has no memory except the spin's sign, so a stone released at v0 < V_MAX follows the master's tail from
-    the moment its speed is v0 (up to the spin decay, which never changes the sign here), rotated to its own heading.
-    Used to aim shots (the opponent's, and a planning aid); the throws themselves are always simulated in full."""
+    """A single stone released at MASTER_V along +y with each spin, recorded every step, on the ice of deceleration
+    scale kd. The ice has no memory except the spin's sign, so a stone released at v0 < MASTER_V follows the master's
+    tail from the moment its speed is v0 (up to the spin decay, which never changes the sign here), rotated to its own
+    heading and moved to its own release point. Used to aim shots (the opponent's, and a planning aid); the throws
+    themselves are always simulated in full."""
 
     def __init__(self, spin: str, kd: float = 1.0):
         th = 0.0
         kd = float(kd)
+        self.spin = spin
         w = SPIN_W if spin == "ccw" else -SPIN_W
         x = y = 0.0
-        vx, vy = 0.0, V_MAX
+        vx, vy = 0.0, MASTER_V
         S, X, Y, H = [], [], [], []
         while True:
             v = math.sqrt(vx * vx + vy * vy)
@@ -343,7 +413,29 @@ class Master:
         return dx * c - dy * s, dx * s + dy * c
 
     def aim(self, tx: float, ty: float, v_at: float = 0.0) -> tuple[float, float] | None:
-        """Release speed and angle (deg) so the stone passes (tx, ty) at speed v_at (0 = comes to rest there)."""
+        """Release speed and angle (deg) so that the stone, released at the release point of that speed and angle
+        (release_point), passes (tx, ty) at speed v_at (0 = comes to rest there); None if that needs a release faster
+        than V_MAX. The release point moves with the angle: the consistent angle is the root of h(a) = (the angle aimed
+        from a's release point) - a, which is nearly linear (slope about -1 - RELEASE_Y / the distance to go), so one
+        secant step on h(0) and h(its aim) finds it (three aims; what is left, at most about 0.001 deg or 0.5 mm at the
+        house, is the master path's step grid)."""
+
+        def from_release(v, ang):
+            px, py = release_point(v, ang, self.spin)
+            return self.aim_rel(tx - px, ty - py, v_at)
+
+        a = from_release(V_MAX, 0.0)
+        b = None if a is None else from_release(a[0], a[1])
+        if b is None:
+            return None
+        h0, h1 = a[1], b[1] - a[1]
+        ang = a[1] - h1 * a[1] / (h1 - h0) if h1 != h0 else b[1]
+        c = from_release(b[0], ang)
+        return None if c is None or c[0] > V_MAX else c
+
+    def aim_rel(self, tx: float, ty: float, v_at: float = 0.0) -> tuple[float, float] | None:
+        """Release speed and angle (deg) so the stone passes the point (tx, ty) from its release point at speed v_at
+        (0 = comes to rest there); None beyond the master path's top speed."""
         j = int(np.searchsorted(self.S, v_at)) if v_at > 0 else 0
         r = math.hypot(tx, ty)
         lo, hi = j + 1, len(self.S) - 1
@@ -407,7 +499,8 @@ def opponent_candidates(sheet: Sheet, level: int, is_last: bool) -> list[dict]:
             for sp in ("ccw", "cw"):
                 if LEVELS[level]["guards"]:      # level 2: also hit-and-roll / double-takeout lines (off-centre hits)
                     for off in (-0.08, 0.0, 0.08):
-                        for va in (1.6, 2.6):
+                        for va in (1.6, 2.4):    # firm 2.4 m/s (curling: 2.6, which needs ~3.3 m/s at the release,
+                                                 # above the robot's 3.2 m/s top: V_MAX)
                             c.append({"kind": "takeout", "target": (s["x"] + off, s["y"]), "v_at": va, "spin": sp})
                 else:
                     c.append({"kind": "takeout", "target": (s["x"], s["y"]), "v_at": 1.6, "spin": sp})
@@ -433,7 +526,10 @@ def opponent_plan(sheet: Sheet, level: int, is_last: bool, sid: int = 2 * N_STON
         return plan_l3(sheet, ctx, sid, fgz, LEVELS[level])
     best, bv = None, -1e9
     for cand in opponent_candidates(sheet, level, is_last):
-        v, ang, sp = plan_to_throw(cand, sheet.kd)
+        a = plan_to_throw(cand, sheet.kd)
+        if a is None:                                  # needs more than V_MAX: dropped
+            continue
+        v, ang, sp = a
         t = sheet.copy()
         t.throw_rules(sid, 1, v, ang, sp, fgz)
         val = _value(t, 1) + (0.05 if cand["kind"] == "guard" else 0.0)
@@ -531,7 +627,7 @@ def l3_candidates(sheet: Sheet, ctx: dict, is_last: bool, fgz: bool) -> list[dic
         if near or (s["y"] > HOG_Y and not (fgz and sheet.in_fgz(s))):       # guards too, once the FGZ allows
             for sp in ("ccw", "cw"):
                 for off in ((-0.08, 0.0, 0.08) if near else (-0.06, 0.0, 0.06)):
-                    for va in (1.6, 2.6):
+                    for va in (1.6, 2.4):
                         c.append({"kind": "takeout" if near else "peel", "target": (s["x"] + off, s["y"]),
                                   "v_at": va, "spin": sp})
     if is_last and ctx["hammer"]:                      # a throw-away: blank the end and keep the hammer
@@ -552,7 +648,7 @@ def l3_replies(sheet: Sheet) -> list[dict]:
     for d, s in mine[:3]:
         if d < HOUSE_R + R + 0.6 or _centre_guard(s):
             for sp in ("ccw", "cw"):
-                for va in (1.6, 2.6):
+                for va in (1.6, 2.4):
                     c.append({"target": (s["x"], s["y"]), "v_at": va, "spin": sp})
     return c
 
@@ -568,7 +664,10 @@ def plan_l3(sheet: Sheet, ctx: dict, sid: int, fgz: bool, cfg: dict) -> dict:
     kd = sheet.kd
     ones = []
     for cand in l3_candidates(sheet, ctx, is_last, fgz):
-        v, ang, sp = plan_to_throw(cand, kd)
+        a = plan_to_throw(cand, kd)
+        if a is None:                                  # needs more than V_MAX: dropped
+            continue
+        v, ang, sp = a
         t = sheet.copy()
         t.throw_rules(sid, 1, v, ang, sp, fgz, fast=True)
         ones.append((value_l3(t.stones, ctx, k, cfg), cand, t))
@@ -592,7 +691,10 @@ def plan_l3(sheet: Sheet, ctx: dict, sid: int, fgz: bool, cfg: dict) -> dict:
     for _v1, cand, t in top:
         worst, pbest = 1e9, -1e9
         for r in l3_replies(t):
-            v, ang, sp = plan_to_throw(r, kd)
+            a = plan_to_throw(r, kd)
+            if a is None:
+                continue
+            v, ang, sp = a
             t2 = t.copy()
             t2.throw_rules(rsid, 0, v, ang, sp, rfgz, fast=True)
             if greedy:
@@ -606,14 +708,13 @@ def plan_l3(sheet: Sheet, ctx: dict, sid: int, fgz: bool, cfg: dict) -> dict:
     return best
 
 
-def plan_to_throw(plan: dict, kd: float = 1.0) -> tuple[float, float, str]:
-    """Aim the plan's shot on the ice of deceleration scale kd, correcting the aim point for the curl."""
+def plan_to_throw(plan: dict, kd: float = 1.0) -> tuple[float, float, str] | None:
+    """Aim the plan's shot from the release point on the ice of deceleration scale kd, correcting the aim point for the
+    curl; None if it needs a release faster than V_MAX (the planners drop it)."""
     sp = plan["spin"]
     tx, ty = plan["target"]
     a = master(sp, kd).aim(tx, ty, plan["v_at"])
-    if a is None:
-        a = (V_MAX, 0.0)
-    return a[0], a[1], sp
+    return None if a is None else (a[0], a[1], sp)
 
 
 # ----------------------------------------------------------------------------------------------------- match
@@ -645,6 +746,10 @@ class Match:
         self.last_throw: dict | None = None
         self.last_opp: list[dict] = []
         self.frames_cb = None       # optional callback(frames, meta) for rendering replays
+        # the delivery: (team, speed, angle_deg, spin) after the execution scatter -> the release dict: the stone's
+        # state at the release (x, y, vx, vy, w), "fault" (None, or why the stone never reached play: it is removed
+        # and nothing else moves) and small scalars about the delivery (recorded with the throw); plugin.make_deliver
+        self.deliver = ideal_deliver
 
     # --- whose turn
     def n_ends_total(self) -> int:
@@ -685,9 +790,14 @@ class Match:
         a_act = ang + da
         fe = 1.0 if self.frames_cb is not None else None
         sid = self.stone_id(team)
-        ev = self.sheet.throw_rules(sid, team, v_act, a_act, spin, self.k < FGZ_STONES, frame_every=fe)
+        rel = self.deliver(team, v_act, a_act, spin)
+        if rel.get("fault"):                        # the stone never reached play: removed, nothing else moves
+            ev = {"collisions": 0, "removed": [(sid, rel["fault"])], "t": 0.0, "frames": [] if fe is None else
+                  [(0.0, [(s["id"], s["team"], s["x"], s["y"], s["a"]) for s in self.sheet.stones])]}
+        else:
+            ev = self.sheet.throw_rules(sid, team, v_act, a_act, spin, self.k < FGZ_STONES, frame_every=fe, state=rel)
         rec = {"end": self.end, "k": self.k, "team": team, "sid": sid, "v": v, "angle": ang, "spin": spin,
-               "v_actual": v_act, "angle_actual": a_act, "collisions": ev["collisions"],
+               "v_actual": v_act, "angle_actual": a_act, "release": _small(rel), "collisions": ev["collisions"],
                "removed": [list(r) for r in ev["removed"]], "fgz_violation": bool(ev.get("fgz_violation")),
                "t": ev["t"], **meta}
         if self.frames_cb is not None:
@@ -805,8 +915,9 @@ class Match:
         return hashlib.sha256(blob.encode()).hexdigest()
 
     def clone(self) -> "Match":
-        cb = self.frames_cb
-        self.frames_cb = None
+        cb, dl = self.frames_cb, self.deliver
+        self.frames_cb = self.deliver = None
         m = copy.deepcopy(self)
-        self.frames_cb = cb
+        self.frames_cb, self.deliver = cb, dl
+        m.deliver = dl                              # the delivery (perhaps a robot model) is shared, not copied
         return m

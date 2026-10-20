@@ -12,7 +12,7 @@ PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
 SPORT = load_plugin(PLUGIN)
 DUEL = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 MATCH = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A", action_level="low", level=1)
-DRAW = {"type": "throw", "speed": 2.39, "angle": 3.1, "spin": "ccw"}
+DRAW = {"type": "throw", "speed": 2.13, "angle": 3.1, "spin": "ccw"}   # at the release line (curling's 2.39 at the hack)
 
 import curling as C  # noqa: E402  (the plugin's directory is on sys.path now)
 
@@ -27,7 +27,7 @@ def test_exploit_bad_throws_are_refused():
     for cfg in (DUEL, MATCH):
         m, layer = SPORT.build(cfg), SPORT.action_layer("low")
         d0 = m.state_digest()
-        for body in ({**DRAW, "speed": 4.5}, {**DRAW, "speed": 0.2}, {**DRAW, "angle": 7.0}, {**DRAW, "spin": "left"},
+        for body in ({**DRAW, "speed": 4.5}, {**DRAW, "speed": 3.25}, {**DRAW, "speed": 0.2}, {**DRAW, "angle": 7.0}, {**DRAW, "spin": "left"},
                      {**DRAW, "spin": "CCW"}, {"type": "throw", "speed": 2.4, "angle": 0.0},
                      {**DRAW, "speed": float("nan")}, {**DRAW, "angle": float("inf")}, {**DRAW, "sweep": True},
                      {**DRAW, "type": "sweep"}, {**DRAW, "speed": "2.4"}):
@@ -190,8 +190,8 @@ def test_exploit_hidden_ice():
 
     layer = SPORT.action_layer("low")
     # (1) kd-invariance: two stones that touch nothing (A: ccw from the right, B: cw from the left)
-    shots = {"A": {"type": "throw", "speed": 2.39, "angle": 4.0, "spin": "ccw"},
-             "B": {"type": "throw", "speed": 2.39, "angle": -4.0, "spin": "cw"}}
+    shots = {"A": {"type": "throw", "speed": 2.13, "angle": 4.0, "spin": "ccw"},
+             "B": {"type": "throw", "speed": 2.13, "angle": -4.0, "spin": "cw"}}
     seen = []
     old = g["ice_kd"]
     try:
@@ -224,7 +224,7 @@ def test_exploit_hidden_ice():
             if m.to_move() is None:
                 break
             seat = m.to_move()
-            body = {"type": "throw", "speed": 2.3 + 0.1 * (i % 3), "angle": 3.0 - 0.5 * (i % 4), "spin": "ccw"}
+            body = {"type": "throw", "speed": 2.0 + 0.1 * (i % 3), "angle": 3.0 - 0.5 * (i % 4), "spin": "ccw"}
             info = throw(m, seat, body)
             rep = layer.reply(seat, body, info, m)
             text.append(json.dumps(rep, default=float))
@@ -252,7 +252,7 @@ def test_reply_image_is_own_throw_at_rest():
                 break
             seat = m.to_move()
             twin = m.g.clone()                                   # the same throw on a copy, stopped right after it
-            body = {"type": "throw", "speed": 2.3 + 0.1 * (i % 3), "angle": 3.0 - 0.5 * (i % 4), "spin": "ccw"}
+            body = {"type": "throw", "speed": 2.0 + 0.1 * (i % 3), "angle": 3.0 - 0.5 * (i % 4), "spin": "ccw"}
             if cfg.format == "match":
                 twin.player_throw(body["speed"], body["angle"], body["spin"])
             else:
@@ -275,7 +275,11 @@ def test_reference_learns_the_ice_from_the_reply_image():
     never reviews) it learns only from a next observation in which nothing touched its stone, which the scripted
     team's takeouts rarely leave, so it learns fewer times (never more)."""
     import base64
+    import gc
 
+    # free the renderers earlier tests left behind (TurnService) now: one garbage-collected while this test draws breaks
+    # its reply images (the perceived stones go missing; seen once the curling_g1 tests were added before this one)
+    gc.collect()
     from core import local
     from core import spec as spec_mod
     from core.observe import CameraWorker, players_scene, reply_job
@@ -308,3 +312,114 @@ def test_reference_learns_the_ice_from_the_reply_image():
             n_reply = len(p.ice.fits)
         else:
             assert len(p.ice.fits) <= n_reply
+
+
+def test_release_state_starts_the_path():
+    """curling_g1: a throw starts its FCV1 path at the release state. throw() (the release model) and throw_from() of
+    the same release state give identical stones; the path from the release point is the path from the hack moved by
+    the release point (translation invariance, to rounding); the planning shortcut (fast) stays within a few mm; the
+    match's default delivery (the ideal stub) releases the scattered command at its release point and records it."""
+    import json
+    import math
+    def stepped(state):                                                # the bare ice law, no rules
+        st = {"id": 0, "team": 0, **state, "a": 0.0}
+        sh = C.Sheet()
+        sh.stones = [st]
+        sh._run({"collisions": 0, "removed": []}, set())
+        return st
+
+    for v, ang, sp in ((2.14, 2.3, "ccw"), (2.05, -1.5, "cw"), (2.1, 0.4, "ccw")):
+        a, b = C.Sheet(), C.Sheet()
+        a.throw(0, 0, v, ang, sp)
+        rel = C.release_state(v, ang, sp)
+        b.throw_from(0, 0, rel)
+        assert a.stones == b.stones and len(a.stones) == 1
+        assert (rel["x"], rel["y"]) == (C.RELEASE_Y * math.tan(math.radians(ang)), C.RELEASE_Y)
+        pa, ph = stepped(rel), stepped({**rel, "x": 0.0, "y": 0.0})   # the same release at the hack
+        assert (a.stones[0]["x"], a.stones[0]["y"]) == (pa["x"], pa["y"])
+        assert abs(pa["x"] - ph["x"] - rel["x"]) < 1e-9 and abs(pa["y"] - ph["y"] - rel["y"]) < 1e-9
+        f = C.Sheet()
+        f.throw(0, 0, v, ang, sp, fast=True)
+        assert math.hypot(f.stones[0]["x"] - pa["x"], f.stones[0]["y"] - pa["y"]) < 0.005
+    m = SPORT.build(DUEL)
+    rec = throw(m, "A", DRAW)["rec"]
+    want = C.release_state(rec["v_actual"], rec["angle_actual"], "ccw")
+    assert all(rec["release"][k] == want[k] for k in want) and rec["release"]["fault"] is None
+    json.dumps(rec)
+
+
+def test_planners_hit_their_targets_from_the_release_point():
+    """With the noise off the scripted team's aim (curling.Master.aim) and the reference's (builtin_players.Path.aim,
+    its ice scaled to kd) bring a lone stone from the release point to its target: a draw comes to rest within 2 cm
+    of it, a takeout passes within 2 cm of it at the planned speed; a shot needing more than 3.2 m/s is dropped."""
+    import math
+    import builtin_players as bp
+    for kd in (C.KD_RANGE[0], 1.0, C.KD_RANGE[1]):
+        for sp in ("ccw", "cw"):
+            for tx, ty, v_at in ((0.0, C.TEE_Y, 0.0), (0.45, C.TEE_Y + 0.3, 0.0), (-0.6, 35.0, 0.0),
+                                 (0.3, C.TEE_Y, 1.6), (-0.2, C.TEE_Y - 0.5, 2.2)):
+                for who, a in (("scripted", C.master(sp, kd).aim(tx, ty, v_at)),
+                               ("reference", bp.path(sp, kd).aim(tx, ty, v_at))):
+                    sh = C.Sheet(kd)
+                    if v_at == 0.0:
+                        sh.throw(0, 0, a[0], a[1], sp)
+                        miss = math.hypot(sh.stones[0]["x"] - tx, sh.stones[0]["y"] - ty)
+                    else:
+                        s = C.release_state(a[0], a[1], sp)
+                        st = {"id": 0, "team": 0, **s, "a": 0.0}
+                        sh.stones, ev = [st], {"collisions": 0, "removed": []}
+                        while math.hypot(st["vx"], st["vy"]) > v_at:
+                            sh._step([st], ev, set())
+                        miss = math.hypot(st["x"] - tx, st["y"] - ty)
+                    assert a[0] <= C.V_MAX and miss < 0.02, (who, kd, sp, tx, ty, v_at, a, miss)
+            assert C.master(sp, 1.0).aim(0.0, C.TEE_Y, 2.6) is None and bp.path(sp).aim(0.0, C.TEE_Y, 2.6) is None
+            assert C.plan_to_throw({"spin": sp, "target": (0.0, C.TEE_Y), "v_at": 2.6}) is None
+
+
+def test_delivery_fault_removes_only_the_thrown_stone():
+    """A delivery fault (the robot fell before the release) removes the thrown stone from play with the fault as the
+    reason and moves nothing else; the throw record keeps the delivery's scalars and drops its logs."""
+    import json
+    m = SPORT.build(DUEL)
+    for i in range(3):
+        throw(m, m.to_move(), {**DRAW, "angle": 2.5 + 0.3 * i})
+    assert m.g.sheet.stones
+    before = [dict(s) for s in m.g.sheet.stones]
+    ideal = m.g.deliver
+
+    def falls(team, v, ang, spin):
+        return {**ideal(team, v, ang, spin), "fault": C.DELIVERY_FAULT, "fell": True, "fell_t": 1.25,
+                "touched_stone": False, "log": [[0.0] * 17] * 100}
+
+    m.g.deliver = falls
+    seat = m.to_move()
+    info = throw(m, seat, DRAW)
+    rec = info["rec"]
+    assert rec["removed"] == [[rec["sid"], C.DELIVERY_FAULT]] and rec["collisions"] == 0, rec
+    assert m.g.sheet.stones == before
+    assert rec["release"]["fell"] is True and rec["release"]["fell_t"] == 1.25 and "log" not in rec["release"]
+    assert len(json.dumps(rec)) < 1000
+    heard = SPORT.action_layer("low").reply(seat, DRAW, info, m)["your_throw"]
+    assert any(C.DELIVERY_FAULT in w for w in heard["removed_why"]), heard
+
+
+def test_release_speed_above_the_human_top_is_refused():
+    """The release speed is at most 3.2 m/s (the top of measured human releases): above it the act is refused with HTTP
+    400 through the schema (the turn service's act raises Refused, which core/http.py answers with its code) and
+    nothing changes; 3.2 itself is accepted."""
+    from core.turn import TurnService
+    os.environ["RCB_PLAYER_MODE"] = "oracle"
+    with tempfile.TemporaryDirectory() as tmp:
+        svc = TurnService(SPORT, PLUGIN, DUEL, Path(tmp))
+        post = svc.routes(True)
+        post["start"]("A", {})
+        post["start"]("B", {})
+        d0 = svc.m.state_digest()
+        for speed in (3.2000001, 3.5, 4.0):
+            try:
+                post["act"]("A", {**DRAW, "speed": speed})
+                raise AssertionError(f"accepted speed {speed}")
+            except Refused as e:
+                assert e.code == 400, (speed, e.code)
+        assert svc.m.k == 0 and svc.m.state_digest() == d0
+        assert post["act"]("A", {**DRAW, "speed": 3.2})[0] == 200 and svc.m.k == 1

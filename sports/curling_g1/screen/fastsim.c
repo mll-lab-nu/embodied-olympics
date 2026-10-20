@@ -1,7 +1,9 @@
 /* Exact C port of sports/curling_g1/curling.py Sheet._run's stepping loop (FCV1 ice + impulse collisions), from the
    validity pilot. Same operation order as the Python, no fast-math, no FMA contraction: bit-identical results
    (checked by hooks.py selftest(), which speedup() runs before using it). kd / kc scale the deceleration and the
-   curl (1.0 = the official ice; a multiplication by 1.0 is exact). Screening only, never part of a task. */
+   curl (1.0 = the official ice; a multiplication by 1.0 is exact). The stones enter as they are: the thrown one at
+   its release state (curling_g1: Sheet.throw_from, at the release line); the loop has no notion of the hack.
+   Screening only, never part of a task. */
 #include <math.h>
 #include <string.h>
 

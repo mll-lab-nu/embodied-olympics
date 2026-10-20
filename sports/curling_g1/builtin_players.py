@@ -19,8 +19,10 @@ the free guard zone allows; curling-4: while it holds and none of mine is in the
 guard into the house; corner guards while it holds and the house is empty); without it and trailing: centre guards
 in the free guard zone, draws behind them.
 aim(): the documented FCV1 single-stone law (deceleration, curl, spin decay) integrated once from 4 m/s; a slower
-release follows the tail of that path, rotated to its heading, so a release speed and angle that pass a point at a
-given speed are found by a search along it.
+release follows the tail of that path, rotated to its heading and moved to its release point (curling_g1: the stone
+leaves the robot's hand where the delivery line, the ray at the angle from the hack, crosses the release line, [spec]
+world release_line_y), so a release speed and angle that pass a point at a given speed are found by a search along it
+(the release point moves with the angle: a secant step on the angle).
 The ice (curling-3): the deceleration is kd times the documented law, kd hidden in a documented range. Scaling the
 deceleration by kd scales the distance travelled between two speeds and the heading turned between them by 1/kd
 (the curl rate depends on the speed only), so the path for any kd is the documented one transformed (Path.scaled).
@@ -41,7 +43,9 @@ R = 0.145
 TEE_Y, HOG_Y, BACK_Y, HOUSE_R, HALF_W = 38.405, 32.004, 40.234, 1.829, 2.375
 BODY_TOP_Z = 0.107
 TOP_R = 0.105                       # the coloured top's radius (inside the grey ring)
-V_MAX = 4.0
+V_MAX = 3.2                         # the top release speed at the release line ([spec] throw)
+PATH_V = 4.0                        # the paths' top speed (covers V_MAX)
+RELEASE_Y = 8.5                     # the release line ([spec] world release_line_y)
 DT = 0.001
 G = 9.80665
 
@@ -50,16 +54,23 @@ def _accel(v):
     return (0.00200985 / (v + 0.06385782) + 0.00626286) * G
 
 
+def release_point(speed, angle_deg, spin):
+    """Where the stone leaves the robot's hand: the delivery line (the ray at angle_deg from the hack) crosses the
+    release line ([spec] throw, world)."""
+    return RELEASE_Y * math.tan(math.radians(angle_deg)), RELEASE_Y
+
+
 class Path:
-    """A stone released at V_MAX along +y with the given spin, every step (the documented ice law, kd = 1); scaled(kd)
-    gives the path on the ice of deceleration scale kd."""
+    """A stone released at PATH_V along +y with the given spin, every step (the documented ice law, kd = 1);
+    scaled(kd) gives the path on the ice of deceleration scale kd."""
 
     def __init__(self, spin: str):
+        self.spin = spin
         if spin is None:                               # an empty shell for scaled()
             return
         w = math.pi / 2 if spin == "ccw" else -math.pi / 2
         x = y = 0.0
-        vx, vy = 0.0, V_MAX
+        vx, vy = 0.0, PATH_V
         S, X, Y, H = [], [], [], []
         while True:
             v = math.hypot(vx, vy)
@@ -85,11 +96,12 @@ class Path:
         heading turns 1/kd as much (exact for the continuous law; the steps' own error is a few mm)."""
         if kd == 1.0:
             return self
-        S, X, Y, H = self.S[::-1], self.X[::-1], self.Y[::-1], self.H[::-1]      # from the release at V_MAX
+        S, X, Y, H = self.S[::-1], self.X[::-1], self.Y[::-1], self.H[::-1]      # from the release at PATH_V
         dx, dy = np.diff(X), np.diff(Y)
         ds = np.hypot(dx, dy) / kd
         ph = np.arctan2(dx, dy) / kd                                           # each step's direction, turned 1/kd
         p = Path(None)
+        p.spin = self.spin
         Xs = np.concatenate([[0.0], np.cumsum(ds * np.sin(ph))])
         Ys = np.concatenate([[0.0], np.cumsum(ds * np.cos(ph))])
         p.S, p.X, p.Y, p.H = S[::-1].copy(), Xs[::-1].copy(), Ys[::-1].copy(), (H / kd)[::-1].copy()
@@ -100,7 +112,8 @@ class Path:
         k = min(int(np.searchsorted(self.S, v0)), len(self.S) - 1)
         lx, ly = self._local(k, 0)
         a = math.radians(angle_deg)
-        return lx * math.cos(a) + ly * math.sin(a), -lx * math.sin(a) + ly * math.cos(a)
+        px, py = release_point(v0, angle_deg, self.spin)
+        return px + lx * math.cos(a) + ly * math.sin(a), py - lx * math.sin(a) + ly * math.cos(a)
 
     def _local(self, k, j):
         """Displacement from state k to state j (speed index j <= k), in the frame where the heading at k is +y."""
@@ -108,8 +121,27 @@ class Path:
         c, s = math.cos(self.H[k]), math.sin(self.H[k])
         return dx * c - dy * s, dx * s + dy * c
 
-    def aim(self, tx, ty, v_at=0.0):
-        """(release speed, angle deg) so that the stone passes (tx, ty) at speed v_at (0: comes to rest there)."""
+    def aim(self, tx, ty, v_at=0.0, v_max=V_MAX):
+        """(release speed, angle deg) so that the stone, released at the release point of that angle, passes (tx, ty)
+        at speed v_at (0: comes to rest there); None if that needs a release faster than v_max. The angle is the root of
+        h(a) = (the angle aimed from a's release point) - a, nearly linear: one secant step on h(0) and h(its aim)."""
+
+        def from_release(v, ang):
+            px, py = release_point(v, ang, self.spin)
+            return self.aim_rel(tx - px, ty - py, v_at)
+
+        a = from_release(V_MAX, 0.0)
+        b = None if a is None else from_release(a[0], a[1])
+        if b is None:
+            return None
+        h0, h1 = a[1], b[1] - a[1]
+        ang = a[1] - h1 * a[1] / (h1 - h0) if h1 != h0 else b[1]
+        c = from_release(b[0], ang)
+        return None if c is None or c[0] > v_max else c
+
+    def aim_rel(self, tx, ty, v_at=0.0):
+        """(release speed, angle deg) so that the stone passes the point (tx, ty) from its release point at speed v_at
+        (0: comes to rest there); None beyond the path's top speed."""
         j = int(np.searchsorted(self.S, v_at)) if v_at > 0 else 0
         r = math.hypot(tx, ty)
         lo, hi = j + 1, len(self.S) - 1
@@ -133,7 +165,8 @@ class Path:
         c, s = math.cos(self.H[k]), math.sin(self.H[k])
         lx, ly = dx * c - dy * s, dx * s + dy * c
         a = math.radians(angle_deg)
-        return np.stack([lx * math.cos(a) + ly * math.sin(a), -lx * math.sin(a) + ly * math.cos(a)], 1)
+        px, py = release_point(v0, angle_deg, self.spin)
+        return np.stack([px + lx * math.cos(a) + ly * math.sin(a), py - lx * math.sin(a) + ly * math.cos(a)], 1)
 
 
 _PATHS = {}
@@ -366,7 +399,7 @@ def _hit(stones, i, kd, v_ats=(2.2, 1.6), guards=()):
     x, y, _ = stones[i]
     for v_at in v_ats:
         for spin in ("ccw", "cw"):
-            a = _path(spin, kd).aim(x, y, v_at)
+            a = _path(spin, kd).aim(x, y, v_at, v_max=PATH_V)     # clipped to V_MAX below, as the original
             if a is None or abs(a[1]) > 5.0:
                 continue
             if _hit_clear(_path(spin, kd), a, v_at, x, y, stones, i, guards):
@@ -375,7 +408,8 @@ def _hit(stones, i, kd, v_ats=(2.2, 1.6), guards=()):
 
 
 GUARD_LEAD = -1                                     # centre guards without the hammer when my lead <= this
-THROW_AWAY = (1.0, 0.0, "ccw")                      # stops ~6 m out, short of the hog line: removed, touches nothing
+THROW_AWAY = (1.0, 0.0, "ccw")                      # stops ~7 m past the release line (y ~ 15), short of the hog
+                                                    # line: removed, touches nothing
 
 
 def tactics(stones, mine, fgz, kd, ctx):
@@ -599,11 +633,12 @@ class Reference:
 
 
 class Random:
-    """Uniform random valid throws, by seed only (not by seat)."""
+    """Uniform random valid throws, by seed only (not by seat). Speed 1.7-3.2 m/s at the release line: about the rest
+    distances of curling's 2.0-3.4 m/s from the hack, capped at V_MAX."""
 
     def __init__(self, spec, seat, seed=0):
         self.g = np.random.default_rng(int(seed) * 7919 + 23)
 
     def act(self, view):
-        return {"type": "throw", "speed": round(float(self.g.uniform(2.0, 3.4)), 6),
+        return {"type": "throw", "speed": round(float(self.g.uniform(1.7, V_MAX)), 6),
                 "angle": round(float(self.g.uniform(-4.0, 4.0)), 6), "spin": ["ccw", "cw"][int(self.g.integers(2))]}

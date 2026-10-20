@@ -21,6 +21,7 @@ reads; a2_w / a2_s the ice calibration halved / off; b2_w / b2_s no win table (o
 no tactics (basic only). The capability evidence of the report comes from the research yardstick R* (Chi Gui,
 2026-10-12): these impairments of the built-in reference measure its own strategy as much as the match.
 
+Every program aims from the release point (curling_g1: builtin_players.Path.aim, release_point).
 speedup(): the 1 ms stepping loop (curling.Sheet._run) replaced by fastsim.c, compiled into /tmp; bit-identical to the
 Python loop (its self-test runs first; any difference, or no C compiler, keeps the Python loop).
 """
@@ -142,7 +143,7 @@ class Hit(Program):
                         if t == "red" and B.dist_tee(x, y) < B.HOUSE_R + B.R + 0.6)
         if theirs:
             _, x, y = theirs[0]
-            a = B.path("ccw", kd).aim(x, y, 2.0)
+            a = B.path("ccw", kd).aim(x, y, 2.0, v_max=B.PATH_V)       # clipped to V_MAX, as the original
             v, ang = (min(a[0], B.V_MAX), a[1]) if a else (3.0, 0.0)
         else:
             v, ang = B.path("ccw", kd).aim(*TEE, 0.0)
@@ -335,7 +336,9 @@ def install(C, lib):
 
 def selftest(C, n=60, seed=0) -> int:
     """Python loop vs C loop on random sheets (random kd in [0.95, 1.05], free flight and stepped): the number of
-    throws whose stones, removals, collisions, time or `struck` differ (0 = bit-identical)."""
+    throws whose stones, removals, collisions, time or `struck` differ (0 = bit-identical). Every stone starts at a
+    release state (Sheet.throw_from): the release model's, or every third throw one off the model (the release point
+    moved, the direction turned, no spin one time in two), as a robot's delivery gives."""
     g = np.random.default_rng(seed)
     c_run, bad = C.Sheet._run, 0
     for t in range(n):
@@ -345,12 +348,17 @@ def selftest(C, n=60, seed=0) -> int:
                  "vx": 0.0, "vy": 0.0, "w": 0.0, "a": 0.0}
             if all(math.hypot(s["x"] - q["x"], s["y"] - q["y"]) > 2 * C.R + 1e-3 for q in sh.stones):
                 sh.stones.append(s)
-        v, ang, sp = float(g.uniform(1.8, 4.0)), float(g.uniform(-4.5, 4.5)), "ccw" if g.integers(2) else "cw"
+        v, ang, sp = float(g.uniform(1.8, C.V_MAX)), float(g.uniform(-4.5, 4.5)), "ccw" if g.integers(2) else "cw"
+        rel = C.release_state(v, ang, sp)
+        if t % 3 == 2:
+            th = math.radians(ang + float(g.normal(0.0, 0.3)))
+            rel = {"x": rel["x"] + float(g.normal(0.0, 0.01)), "y": rel["y"], "vx": v * math.sin(th),
+                   "vy": v * math.cos(th), "w": rel["w"] if g.integers(2) else 0.0}
         a1, a2 = sh.copy(), sh.copy()
         C.Sheet._run = C.Sheet._py_run
-        e1 = a1.throw(0, 0, v, ang, sp, fast=bool(t % 2))
+        e1 = a1.throw_from(0, 0, rel, fast=bool(t % 2))
         C.Sheet._run = c_run
-        e2 = a2.throw(0, 0, v, ang, sp, fast=bool(t % 2))
+        e2 = a2.throw_from(0, 0, rel, fast=bool(t % 2))
         key = ("id", "x", "y", "vx", "vy", "w", "a")
         bad += not ([tuple(s[k] for k in key) for s in a1.stones] == [tuple(s[k] for k in key) for s in a2.stones]
                     and all(e1[k] == e2[k] for k in ("collisions", "removed", "t", "struck")))

@@ -11,9 +11,11 @@ poses), changed for the execution-noise streams (revision curling-2) and for the
 team plays on the true ice, deviation D8). The four groups of contract ②:
   world        CurlingMatch wraps curling.Match (match) or duel_core.Duel (duel); state_digest = their state_sha()
                (so the legacy golden recordings replay to the same hash)
-  actions      low level only: {"type": "throw", speed, angle, spin} (the release at the hack), checked against the
-               schema; the chess clocks at the throw ride along in the command (clock_left_s), because a tie after
-               the last extra end goes to the player with more clock left and the replay must see the same clocks
+  actions      one level: {"type": "throw", speed, angle, spin}, the stone's state at the release line (curling_g1: the
+               G1 slides from the hack along the delivery line and lets go at y = curling.RELEASE_Y; Match.deliver,
+               make_deliver below), checked against the schema; the chess clocks at the throw ride along in the
+               command (clock_left_s), because a tie after the last extra end goes to the player with more clock left
+               and the replay must see the same clocks
   referee      phase / scores / tiebreaks / to_move; in `match` the scripted team throws inside apply(), right after
                the player's throw, until it is the player's turn again (the legacy service did that after the review)
   observation  observe (score board, end, hammer, stones left, the throws since your last one: what a player on the
@@ -47,9 +49,11 @@ OPP = "opponent"                        # the scripted team's side in the `match
 COLOUR = {0: "yellow", 1: "red"}        # team 0 = seat A, team 1 = seat B or the scripted team
 NUM = {"type": "number"}
 SCHEMA = {"throw": {
-    "speed": {**NUM, "min": C.V_MIN, "max": C.V_MAX, "unit": "m/s", "doc": "release speed at the hack"},
+    "speed": {**NUM, "min": C.V_MIN, "max": C.V_MAX, "unit": "m/s",
+              "doc": f"the stone's speed at the release line (y = {C.RELEASE_Y} m)"},
     "angle": {**NUM, "min": -C.ANGLE_MAX_DEG, "max": C.ANGLE_MAX_DEG, "unit": "deg",
-              "doc": "release direction from the centre line, + = to the right (+x)"},
+              "doc": "the delivery line from the centre line, + = to the right (+x): the robot slides along it from the "
+                     "hack and releases the stone where it crosses the release line; the release direction"},
     "spin": {"type": "enum", "values": ["ccw", "cw"], "doc": "ccw curls to the left (-x), cw to the right (+x)"}}}
 
 
@@ -89,6 +93,18 @@ def ice_kd(cfg) -> float:
     return float(_stream(cfg, "ice").uniform(lo, hi))
 
 
+def make_deliver(cfg):
+    """The delivery of the match (curling.Match.deliver): (team, speed, angle, spin) after the execution scatter ->
+    the release dict (the stone's x, y, vx, vy, w at the release line, "fault", small scalars). For now the ideal stub
+    (curling.ideal_deliver: the release model, no robot). The MuJoCo G1 delivery plugs in HERE: skill.command(speed,
+    angle, spin) -> (push_off, angle', spin), delivery.Delivery().run(push_off, angle', spin=spin) -> its state at the
+    release (w = sign(omega) pi/2 if |omega| >= 0.5 rad/s, else 0), fault = curling.DELIVERY_FAULT when the robot fell
+    before the release (its own reason when it touched the stone after it), its log left out; and with it
+    curling.release_point =
+    skill.release_point, so the planners aim from the skill's release point."""
+    return C.ideal_deliver
+
+
 def match_hammer(cfg) -> int:
     """match format (curling-3, deviation D6): the team with the hammer in end 1, by a coin toss drawn from the seed
     (core.rng stream "coin_toss", as the duel's): 0 -> the scripted team has it (1; seat A throws first, as the
@@ -118,6 +134,7 @@ class CurlingMatch(MatchBase):
             if level not in C.LEVELS:
                 raise ValueError(f"opponent level must be one of {sorted(C.LEVELS)}")
             self.g = C.Match(level, ice_kd(cfg))
+            self.g.deliver = make_deliver(cfg)
             self.g.L["seed"] = int(cfg.seed)                 # the execution noise of both teams
             self.g.hammer = self.hammer1 = match_hammer(cfg)  # D6: the coin toss for the hammer in end 1
             self.g.run_to_decision()                         # the scripted team's stones before the player's first
@@ -125,6 +142,7 @@ class CurlingMatch(MatchBase):
             self.sides = [cfg.side_of(cfg.seats[0]), OPP]
         else:
             self.g = D.Duel(int(cfg.seed), starter(cfg), ice_kd(cfg))
+            self.g.deliver = make_deliver(cfg)
             self.team = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
 
@@ -321,7 +339,7 @@ class Curling:
 
     def action_layer(self, level):
         if level != "low":
-            raise ValueError("curling_g1 has one action level: low (the release)")
+            raise ValueError("curling_g1 has one action level: low (the throw: the stone's state at the release line)")
         return ThrowLayer()
 
     def scene(self, cfg):
@@ -346,8 +364,9 @@ class Curling:
                          coin_toss="the seat that throws first in end 1 is drawn from the seed (R5(a)); the other "
                                    "seat has the hammer in end 1")
         return {"match": match,
-                "world": {"origin": "release point at the hack", "+y": "down the sheet towards the far house",
-                          "+x": "right", "tee": [0.0, C.TEE_Y], "far_hog_line_y": C.HOG_Y, "back_line_y": C.BACK_Y,
+                "world": {"origin": "the hack: the robot starts its slide there", "+y": "down the sheet towards the far "
+                          "house", "+x": "right", "release_line_y": C.RELEASE_Y, "near_hog_line_y": C.NEAR_HOG_Y,
+                          "tee": [0.0, C.TEE_Y], "far_hog_line_y": C.HOG_Y, "back_line_y": C.BACK_Y,
                           "house_radius": C.HOUSE_R, "sheet_half_width": C.HALF_W, "stone_radius": C.R,
                           "stone_top_z": 0.112, "handle_top_z": 0.146}}
 
