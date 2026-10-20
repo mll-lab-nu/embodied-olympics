@@ -7,6 +7,9 @@ set -uo pipefail
 cd "$(dirname "$0")/../.."
 py="$(bash ci_checks/runner/venv.sh)"
 export PATH="$(dirname "$py"):$PATH" BILLIARDS_HELPER_TEST=0
+# gen-2 (impl/task-cutover): a task's Harbor package is a build product (.gitignore); write the packages first, so the
+# per-task tests below (test_program_play over tasks/*/) find them on a fresh checkout
+python3 tools/generate.py > /dev/null || { echo "::error::tools/generate.py failed"; exit 1; }
 fail=0
 run() { echo "::group::$*"; if timeout -k 30 "${TEST_TIMEOUT:-1200}" "$@"; then echo "::endgroup::"; else echo "::endgroup::"; echo "::error::FAILED: $*"; fail=1; fi; }
 for t in framework/*/tests/test_*.py; do
