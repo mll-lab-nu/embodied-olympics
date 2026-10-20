@@ -1453,8 +1453,14 @@ class Run:
             bad += [f"verdict.json lacks {k}" for k in self.VERDICT_FIELDS if k not in ver]
             bad += [f"verdict.json failure lacks {k}" for k in ("class", "reason", "evidence")
                     if k not in (ver.get("failure") or {})]
-            if ver.get("taskspec_sha256") != sha:
-                bad.append("verdict.json taskspec_sha256 is not the file's")
+            # gen-2: the Judge's legacy projection names the Task's TaskSpec (tests/task/taskspec.json, the release's
+            # identity); the simulator ran the runtime file (environment/sim/taskspec.json) while the generator writes
+            # ro-taskspec/1 there (RUNTIME_TASKSPEC). Without a Task TaskSpec (gen-1): the runtime file.
+            task_ts = self.task.path / "tests" / "task" / "taskspec.json"
+            want = hashlib.sha256(task_ts.read_bytes()).hexdigest() if task_ts.is_file() else sha
+            if ver.get("taskspec_sha256") != want:
+                bad.append("verdict.json taskspec_sha256 is not the Task's TaskSpec's" if task_ts.is_file()
+                           else "verdict.json taskspec_sha256 is not the file's")
             bad += [f"reward.json lacks {k}" for k in self.REWARD_FLAGS if k not in rew]
             bad += [f"reward.json {k} is not a number" for k, v in rew.items() if not isinstance(v, (int, float))]
             n["verdict"] = ver
