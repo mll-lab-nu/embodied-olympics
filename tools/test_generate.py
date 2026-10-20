@@ -239,5 +239,33 @@ class Stale(unittest.TestCase):
         self.assertEqual(g.check([TT], set(ids) - {diff[0]}), 1)
 
 
+class SandboxSmoke(unittest.TestCase):
+    def test_smoke_world_is_one_the_task_offers(self):
+        """FWREGEN 10-20: the seat image's build-time smoke test built rp.new(0) (opponent "none") in every open task;
+        the high-level table-tennis duel offers only "self" ([devworld] opponents_by_format), so the image did not
+        build. Every open task's sandbox opponents must be ones its practice world offers, and the smoke test builds
+        the first of them."""
+        n = 0
+        for sport in sportlib.names():
+            d = sportlib.decl(sport)
+            for tid, t in g.tasks_of(sport):
+                if not g.pkg_open(d, t):
+                    continue
+                dw = g.devworld(d, t)
+                opps = g.sandbox_opponents(d, t, dw)
+                self.assertTrue(opps, tid)
+                self.assertTrue(set(opps) <= set(dw["opponents"]), (tid, opps, dw["opponents"]))
+                layers = g.sandbox_layers(d, t)
+                call = "rp.new(0)" if opps[0] == "none" else f"rp.new(0, '{opps[0]}')"
+                self.assertIn(f"w = {call};", layers, tid)
+                self.assertIn(f'RO_SANDBOX_OPPONENTS="{",".join(opps)}"', layers, tid)
+                n += 1
+        self.assertGreater(n, 0)
+        d, t = tt("tabletennis-duel-wallclock-program-standard")
+        self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["self"])
+        d, t = tt(TT_LOW)
+        self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["none"])    # unchanged where "none" is offered
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1010,15 +1010,32 @@ def sandbox_tree(d, sim: Path, out: Path) -> dict:
     return gen_package.build_sandbox(sim, d, out)
 
 
+def sandbox_opponents(d, t, dw) -> list[str]:
+    """The opponents the seat's sandbox builds itself (RO_SANDBOX_OPPONENTS; core/sandbox.py: "none", and "self" in a
+    duel task): the legacy [devworld.sandbox] opponents, default ["none"]. When the task's practice world does not
+    offer "none" (sport.toml [devworld] opponents_by_format, e.g. the high-level table-tennis duel: only "self"), the
+    sandbox builds the duel's "self" instead (FWREGEN 10-20: the default ["none"] made the image's build-time smoke
+    test - and every sandbox world - refused, so the task's seat image did not build)."""
+    sb = (d.get("devworld") or {}).get("sandbox") or {}
+    opp = [str(x) for x in sb.get("opponents", ["none"])]
+    if "none" not in dw["opponents"] and not sb.get("opponents"):
+        opp = [x for x in ("self",) if x in dw["opponents"]]
+        if not opp:
+            raise ValueError(f"{t['id'] if 'id' in t else t.get('format')}: practice.package = open, but the practice "
+                             f"world offers none of the opponents a sandbox can build (none, self): {dw['opponents']}")
+    return opp
+
+
 def sandbox_layers(d, t) -> str:
     """The player image's package-1 layers: the rendering libraries and MuJoCo of the sim image, the sandbox tree at
     /opt/practice, `ro_practice`, its environment (the match's configuration without any seed, salt or credential) and
     a smoke test (a practice world is built and stepped at build time)."""
     env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV and k not in ("RO_PLUGIN", "OMP_NUM_THREADS",
                                                                               "OPENBLAS_NUM_THREADS")}
-    sb = (d.get("devworld") or {}).get("sandbox") or {}
-    opp = ",".join(sb.get("opponents", ["none"]))
     dw = devworld(d, t)
+    opps = sandbox_opponents(d, t, dw)
+    opp = ",".join(opps)
+    new_call = "rp.new(0)" if opps[0] == "none" else f"rp.new(0, '{opps[0]}')"   # the build-time smoke world
     envl = " ".join(f"{k}={json.dumps(str(v))}" for k, v in {
         **env, "RO_PRACTICE_HOME": "/opt/practice", "RO_PLUGIN_REL": "sport/plugin.py", "RO_SANDBOX_OPPONENTS": opp,
         "RO_SERVICE_OPPONENTS": ",".join(dw["opponents"]), "RO_PRACTICE_LOG": "/var/log/ro_practice/usage.jsonl"}.items())
@@ -1031,7 +1048,7 @@ def sandbox_layers(d, t) -> str:
             "COPY ro_practice.py /usr/local/lib/python3.12/site-packages/ro_practice.py\n"
             "RUN mkdir -p /var/log/ro_practice && chmod 1777 /var/log/ro_practice\n"
             f"ENV {envl}\n"
-            f"RUN python -c \"import ro_practice as rp; w = rp.new(0); {step}; w.close()\" "
+            f"RUN python -c \"import ro_practice as rp; w = {new_call}; {step}; w.close()\" "
             "&& rm -f /var/log/ro_practice/usage.jsonl\n")
 
 
