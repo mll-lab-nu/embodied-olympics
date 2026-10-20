@@ -6,7 +6,7 @@ This task is generated from `sports/javelin/sport.toml` (task `javelin-single-pr
 ## Time
 The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
 
-Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself and send it from your own shell: a `game ready` sent by a program (or a request without the identity headers that `game` adds) is refused (403) and the review deadline keeps running.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself; the match accepts it from any process of your seat and records which one sent it (your own shell or a program).
 
 **Deadlines: each one you miss loses the match.**
 

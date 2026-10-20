@@ -6,7 +6,7 @@ This task is generated from `sports/drone/sport.toml` (task `drone-match-wallclo
 ## Time
 The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews. Reaction delay: an action takes effect no earlier than 3 control steps after the step of the latest world state you were sent (`now.step` of any reply; `timing.reaction_delay_steps` in `game spec`), the same for every player; if your program needs longer, its own time counts instead. The act's reply says when it took effect (`took_effect.step`).
 
-Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself and send it from your own shell: a `game ready` sent by a program (or a request without the identity headers that `game` adds) is refused (403) and the review deadline keeps running.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself; the match accepts it from any process of your seat and records which one sent it (your own shell or a program).
 
 **Deadlines: each one you miss loses the match.**
 
