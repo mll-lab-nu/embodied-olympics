@@ -173,7 +173,14 @@ def locate(ref: str | Path) -> Path:
         for f in sorted(root.glob("*/taskspec.json")):
             if (canon.read_json(f, {}) or {}).get("task_key") == key:
                 return f.parent.resolve()
+    if _generated.get(key) is None and re.fullmatch(r"[a-z0-9][a-z0-9_-]{2,120}", key):
+        _generated[key] = _generate_ensure(key)[0]      # a generated sport's task not written yet (build/tasks)
+        if _generated[key]:
+            return locate(ref)
     raise FileNotFoundError(f"no task {ref!r} (tasks/, build/tasks/, $EO_TASK_PATH)")
+
+
+_generated: dict = {}
 
 
 def _taskspec_file(d: Path) -> Path:
@@ -348,18 +355,32 @@ def _task_package():
         return None, None
 
 
-def ensure_package(d: Path, key: str) -> None:
-    """A gen-2 Task directory holds only the Task's own files in git (taskspec.json, instruction.md, manifest.json,
-    manifest.lock.json, release.json); the Harbor package a backend runs is a build product: `tools/generate.py
-    ensure KEY` writes it (or rewrites one that does not match the lock) before a match."""
-    if (d / "task.toml").is_file() and (d / "environment").is_dir():
-        return
+def _generate_ensure(tid: str) -> tuple[bool, str]:
+    """`tools/generate.py ensure TID` (TID = the task's directory name): write the task's package if the directory
+    holds none or it does not match the lock, then check it; (ok, the generator's last words)."""
     import subprocess  # noqa: PLC0415
     import sys  # noqa: PLC0415
-    r = subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "ensure", key], capture_output=True,
-                       text=True, timeout=1800, cwd=str(REPO))
-    if r.returncode != 0 or not (d / "task.toml").is_file():
-        raise ValueError(f"task {key}: no package and `generate.py ensure` failed: {(r.stdout + r.stderr)[-400:]}")
+    gen = REPO / "tools" / "generate.py"
+    if not gen.is_file() or '["ensure"]' not in gen.read_text():
+        return False, "this tools/generate.py has no `ensure` (gen-1)"
+    r = subprocess.run([sys.executable, str(gen), "ensure", tid], capture_output=True, text=True, timeout=1800,
+                       cwd=str(REPO))
+    return r.returncode == 0, (r.stdout + r.stderr)[-400:]
+
+
+def ensure_package(d: Path, key: str | None = None) -> None:
+    """A gen-2 Task directory holds only the Task's own files in git (taskspec.json, instruction.md, manifest.json,
+    manifest.lock.json, release.json); the Harbor package a backend runs is a build product: `tools/generate.py
+    ensure <directory name>` writes it before a match, or rewrites one that does not match the lock (a package left
+    by an older generation). The check at the start (Backend.check row task_package) verifies it again."""
+    _, tver = _task_package()
+    if (d / "task.toml").is_file() and (d / "environment").is_dir():
+        if tver is None or tver.verify_package(d, check_images=False).get("ok"):
+            return
+    ok, said = _generate_ensure(d.name)
+    if not ok or not (d / "task.toml").is_file():
+        raise ValueError(f"task {key or d.name}: no package matching its lock; `generate.py ensure {d.name}` "
+                         f"failed: {said}")
 
 
 def resolve(ref: str | Path) -> TaskView:
@@ -371,7 +392,7 @@ def resolve(ref: str | Path) -> TaskView:
     gen2 = (d / "manifest.lock.json").is_file() and (d / "taskspec.json").is_file()
     if gen2:
         spec = canon.read_json(d / "taskspec.json", {}) or {}
-        ensure_package(d, spec.get("task_key") or d.name)
+        ensure_package(d, spec.get("task_key"))
     tv = view(ref)
     if gen2 and trel is not None:
         ident = trel.task_release(d)

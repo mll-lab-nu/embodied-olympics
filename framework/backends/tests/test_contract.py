@@ -57,8 +57,14 @@ def ensure_task():
 
 def new_runner(kind: str, runs: Path, **opts):
     be = make("compose", log=lambda *a: None) if kind == "compose" else make("harbor", log=lambda *a: None)
-    return be, runner.Runner(be, runs_dir=runs, refused_wait_s=0, max_refusals=0, log=lambda *a: None,
-                             options={"grace_s": 3, "probe_isolation": True, **opts})
+    wait = float(os.environ.get("EO_CONTRACT_WAIT_S", 60))      # a busy host: wait for room (refusals are free)
+    return be, runner.Runner(be, runs_dir=runs, refused_wait_s=wait, max_refusals=30 if wait else 0,
+                             log=lambda *a: None, options={"grace_s": 3, "probe_isolation": True, **opts})
+
+
+def ran(out: list) -> list:
+    """The executed Runs (a busy host refuses first; refused Runs are retried and not counted)."""
+    return [x for x in out if x["state"] != "refused"]
 
 
 def leftovers(run_dir: Path) -> list:
@@ -86,9 +92,9 @@ def test_match(kind: str, runs: Path):
     tv = ensure_task()
     be, r = new_runner(kind, runs)
     f = fx.make(tv, {s: entries.resolve("oracle") for s in tv.seats})
-    out = r.run(f)
+    out = ran(r.run(f))
     assert len(out) == 1 and out[0]["outcome"]["valid"], [x["outcome"] for x in out]
-    rd = runs / f["fixture_id"] / "run-1"
+    rd = runs / f["fixture_id"] / f"run-{out[0]['attempt']}"
     rec = out[0]
     assert record.validate(rec) == [], record.validate(rec)
     iso = canon.read_json(rd / "platform" / "isolation.json")
@@ -135,9 +141,9 @@ def test_fault(kind: str, runs: Path):
         seen.append(dict(plan.world_env))
         return orig(plan)
     be.provision = spy
-    out = r.run(f, inject=[{"fault": "kill_world", "after_s": 1.0, "attempts": [1]}])
+    out = ran(r.run(f, inject=[{"fault": "kill_world", "after_s": 1.0, "attempts": [1]}]))
     assert [x["outcome"]["valid"] for x in out] == [False, True], [x["outcome"] for x in out]
-    v1 = canon.read_json(runs / f["fixture_id"] / "run-1" / "verdict.json")
+    v1 = canon.read_json(runs / f["fixture_id"] / f"run-{out[0]['attempt']}" / "verdict.json")
     assert v1["faults"] and v1["faults"][0]["class"] in ("platform", "undetermined"), v1["faults"]
     assert out[1]["rerun_of"] == out[0]["run_id"], out[1]
     assert seen[0]["DUEL_SEED"] == seen[1]["DUEL_SEED"] == str(f["seed"]["value"]), seen    # the same seed
@@ -150,6 +156,7 @@ def test_refusal(kind: str, runs: Path):
     tv = ensure_task()
     be, r = new_runner(kind, runs, preflight_mode="official")
     f = fx.make(tv, {s: entries.resolve("oracle") for s in tv.seats}, rerun={"max_runs": 1, "on_faults": ["platform"]})
+    r.max_refusals = 0                                  # the refusal is the point here: no waiting
     out = r.run(f)
     assert out and out[0]["state"] == "refused", [x["state"] for x in out]
     pre = canon.read_json(runs / f["fixture_id"] / "run-1" / "preflight.json")
@@ -175,9 +182,12 @@ def test_cleanup(kind: str, runs: Path):
             t.addfile(ti, io.BytesIO(data))
         canon.write_json(store.meta_path(fake), {"format": carry.FORMAT, "digest": fake,
                                                  "produced_by": [], "advanceable_from": ["X/run-1"]})
+        tv.continuity = ("fresh", "persistent")     # a persistent line of this task (the Task may fix fresh)
         f = fx.make(tv, ents, continuity="persistent", rerun={"max_runs": 1, "on_faults": ["platform"]},
                     carry_in={s: {"line": f"L-{s}", "position": 2, "of": 2, "snapshot": fake, "from_run": "X/run-1"}
                               for s in tv.seats})
+        real = tasks.resolve
+        tasks.resolve = lambda ref: tv if str(ref).split("@", 1)[0] == tv.key else real(ref)
     else:
         rec = dict(entries.resolve("oracle").record)
         rec["harness"] = dict(rec["harness"], adapter={"ref": "players.harnesses.nowhere:Nothing",
@@ -194,9 +204,13 @@ def test_cleanup(kind: str, runs: Path):
         entries.keep(ev, runs / "_entries")
         f = fx.make(tv, {tv.seats[0]: ev, tv.seats[1]: entries.resolve("oracle")},
                     rerun={"max_runs": 1, "on_faults": ["platform", "undetermined"]})
-    out = r.run(f)
+    try:
+        out = ran(r.run(f))
+    finally:
+        if kind == "compose":
+            tasks.resolve = real
     assert out and not out[-1]["outcome"]["valid"], [x["outcome"] for x in out]
-    rd = runs / f["fixture_id"] / "run-1"
+    rd = runs / f["fixture_id"] / f"run-{out[-1]['attempt']}"
     st = out[0]["state"]
     assert st in ("judged",), st
     v = canon.read_json(rd / "verdict.json")
