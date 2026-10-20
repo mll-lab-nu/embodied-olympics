@@ -40,6 +40,21 @@ class Names(unittest.TestCase):
                          "tabletennis-duel-wallclock-progr__tp99qku__env")
 
 
+class Events(unittest.TestCase):
+    def test_container_events_after_the_match_are_no_fault(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = base.EventLog(Path(d) / "events.jsonl")
+            a = log.add("container_exit", service="sim", code=137)             # during the match: a fault
+            log.add("match_end", reason="match_over")
+            b = log.add("container_exit", service="seat_a", code=0)            # after it: the seats' own end
+            log.tearing_down()
+            c = log.add("container_kill", service="sim", signal="15")          # the teardown: the backend's
+            self.assertTrue(a["during_match"])
+            self.assertFalse(b["during_match"])
+            self.assertNotIn("by", b)
+            self.assertEqual((c["during_match"], c["by"]), (False, "backend"))
+
+
 class CpuUnits(unittest.TestCase):
     def test_whole_cores_are_reserved_as_both_threads(self):
         from framework.run import alloc  # noqa: PLC0415

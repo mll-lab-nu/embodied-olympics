@@ -61,24 +61,42 @@ class Plan:
     options: dict = field(default_factory=dict)    # backend-specific (env_file, harbor, ...)
 
 
+CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")
+
+
 class EventLog:
-    """Platform events of one Run: appended as they happen to <run_dir>/platform/events.jsonl."""
+    """Platform events of one Run: appended as they happen to <run_dir>/platform/events.jsonl. A container event
+    carries `during_match` (false once the match has ended: the seats' reclaim and the teardown are no fault; the
+    Judge's R-PLATFORM-EVENT reads it) and, from the teardown on, `by: backend`."""
 
     def __init__(self, path: Path):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.lock = threading.Lock()
         self.rows: list[dict] = []
+        self.match_ended_at: float | None = None
+        self.teardown_at: float | None = None
 
     def add(self, ev: str, at: float | None = None, **kw) -> dict:
         """One event; `at` (epoch seconds) when it happened earlier than now (read from a backend's own record)."""
         t = time.time() if at is None else float(at)
+        if ev == "match_end" and self.match_ended_at is None:
+            self.match_ended_at = t
+        if ev in CONTAINER_EVENTS:
+            kw.setdefault("during_match", self.match_ended_at is None or t < self.match_ended_at)
+            if self.teardown_at is not None and t >= self.teardown_at:
+                kw.setdefault("by", "backend")
         row = {"at": ids.utc_of(t), "t": round(t, 3), "ev": ev, **kw}
         with self.lock:
             self.rows.append(row)
             with self.path.open("a") as f:
                 f.write(json.dumps(row, sort_keys=True) + "\n")
         return row
+
+    def tearing_down(self) -> None:
+        """The backend starts removing the Run's containers: what dies from now on is the backend's doing."""
+        if self.teardown_at is None:
+            self.teardown_at = time.time()
 
     def of(self, ev: str) -> list[dict]:
         with self.lock:

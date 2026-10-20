@@ -302,6 +302,8 @@ class HarborBackend(Backend):
                 probed = True
                 self._probe(h, seat_svcs)
             cid = self._world_cid(h)
+            if cid:
+                h.world_seen = True
             if cid and not h.numeric:                     # the world's numeric stack as it runs (replay conditions)
                 from framework.run import fingerprint  # noqa: PLC0415
                 r = dk.sh(["docker", "exec", cid, "python3", "-c", fingerprint.WORLD_PROBE], timeout=120)
@@ -360,7 +362,20 @@ class HarborBackend(Backend):
         h.events.add("backend_exit", code=rc)
         if h.ended is None:
             h.ended = {"ended": "harbor_exit", "code": rc}
+        if not getattr(h, "world_seen", False) and not h.events.of("match_start"):
+            exc = self._trial_exception(h)                  # the environment never came up (e.g. the address pool):
+            if exc:                                         # a provisioning failure, the Run's abort reason
+                raise BackendError(f"Harbor could not start the environment: {exc}")
         return dict(h.ended)
+
+    @staticmethod
+    def _trial_exception(h: HarborHandle) -> str | None:
+        """The exception of the Run's Harbor trial (result.json), if any: type and the end of its message."""
+        for f in sorted((h.plan.run_dir / "platform" / "harbor").glob("*/*/result.json")):
+            info = (canon.read_json(f, {}) or {}).get("exception_info") or {}
+            if info.get("exception_type"):
+                return f"{info['exception_type']}: {str(info.get('exception_message') or '')[-400:]}"
+        return None
 
     def _world_cid(self, h: HarborHandle) -> str | None:
         if not h.project:
@@ -474,6 +489,7 @@ class HarborBackend(Backend):
             if not c:
                 continue
             if (c.get("State") or {}).get("Running"):
+                h.events.tearing_down()
                 dk.sh(["docker", "stop", "-t", "10", c["Id"]], timeout=120)
             h.events.add("seat_reclaimed", seat=s)
             out[s] = snapshot_seat(h.plan, h.events, s, c["Id"], include, exclude, home, run_dir)
@@ -483,6 +499,7 @@ class HarborBackend(Backend):
         if h.released:
             return {}
         h.released = True
+        h.events.tearing_down()
         if h.proc is not None and h.proc.poll() is None:
             _terminate(h.proc)
         h.stop.set()

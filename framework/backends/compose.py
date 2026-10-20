@@ -416,6 +416,7 @@ class ComposeBackend(Backend):
         """Stop the seat (no compute between matches), then snapshot its persistent state."""
         from .base import snapshot_seat  # noqa: PLC0415
         include, exclude = self._paths(h, seat)
+        h.events.tearing_down()
         for g in _seat_group(h.plan.task, seat):
             h.p.dc("stop", "-t", "10", g, timeout=120)
         h.events.add("seat_reclaimed", seat=seat)
@@ -426,6 +427,7 @@ class ComposeBackend(Backend):
         if h.released:
             return {}
         h.released = True
+        h.events.tearing_down()
         delivered = {"world": {}, "seats": {}}
         try:
             cs = h.inspected or {_svc_of(c): c for c in dk.inspect(dk.project_containers(h.p.project))}
