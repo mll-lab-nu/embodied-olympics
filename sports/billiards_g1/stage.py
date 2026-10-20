@@ -1,0 +1,587 @@
+"""The stroke stage: a Unitree G1 at the pool table strokes the cue in MuJoCo; at the instant the cue tip meets the
+cue ball the stage measures the stroke (V0, phi, theta, a, b) that pooltool then plays (eightball.simulate).
+
+    import stage as ST
+    out = ST.run(pos, "hand", stance, rows, qd=None, kp=None, kd=None, cap_s=6.0, record=False)
+    ST.legal_stance(stance, "hand")        # None, or why the robot may not stand there
+
+pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [0, W], y in [0, L]); stance: (x, y,
+yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
+it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand) or "rest" (a mechanical bridge held at its
+butt end); rows: full-body joint targets (29 joints, the arbiter's order: legs, waist, arms), one per 10 ms control
+step from the first step; qd: their joint speeds (the arbiter's velocity feed-forward); kp, kd: the plan's gains (29
+each; default READY_GAINS). The stage ends at the dome-ball contact, or at cap_s. It returns
+
+    contact      the cue's tip dome met the cue ball (the stage ended there)
+    t_contact_s  when (from the first row's step), interpolated inside the physics step
+    V0, phi, theta, a, b, v_lateral   the stroke at that instant: the dome centre's speed along the cue axis (m/s);
+                 the axis' azimuth (deg CCW from +x, butt to tip) and elevation (deg, tip down = +); the dome centre's
+                 offset from the ball centre across the axis over R (a: + = right, unit(u x z); b: + = up, right x u);
+                 the dome centre's speed across the axis (pooltool ignores it)
+    touched      [{"by", "ball", "t"}]: every first touch of a robot / cue / bridge part with a ball (the dome on the
+                 cue ball excepted), by part name
+    fell         the pelvis dropped below FALL_Z (time) or None
+    frames       (record=True) qpos rows every 10 ms for a broadcast, with the balls' positions in ball_xyz
+
+The world (pooltool's 7-ft table, real size): floor at z = 0, cloth at CLOTH_Z, rails of RAIL_W to RAIL_TOP, the
+table a solid box down to the floor (rails + apron: the robot cannot stand inside the outline). The robot is the
+robot library's G1 (bodies/unitree_g1, no hand mounted) driven only through the joint arbiter (bodies/control/
+arbiter.py: one plan of all three groups at a time, every motor torque through the library's servo); the cue (pooltool's
+CueSpecs: 0.567 kg, 1.4732 m, tip dome radius 0.0106045 m, shaft radius 0.0065 at the tip to 0.02 at the butt) is welded
+to the right hand (kit.grip), the bridge to the left hand. The cue rests in the bridge's V groove by real MuJoCo
+contacts (explicit pairs); the cue and the bridge meet the robot's body as the library's held tools (pairs with every
+self-collision geom but their own hand and the link above), the table and the floor by the collision bits. The balls
+are mocap bodies with no contact (one model serves every table): the dome-ball contact and every touch are found
+geometrically after each physics step (the dome as the sphere pooltool's tip model uses: |dome centre - ball centre|
+= R + TIP_R). Deterministic: the same inputs give the same output, bit for bit (one compiled model per bridge, cached,
+reset to the same ready state before every run).
+"""
+from __future__ import annotations
+
+import functools
+import math
+import xml.etree.ElementTree as ET
+
+import mujoco
+import numpy as np
+
+from bodies import load_body
+from bodies import selfcollision as SC
+from bodies.control.arbiter import Arbiter, layout
+from kit import grip
+
+BODY = load_body("unitree_g1")
+JOINTS, GROUPS, _ = layout(BODY)
+GROUP_ORDER = ["legs", "waist", "arms"]
+NJ = len(JOINTS)
+DT = BODY.dt / BODY.substeps                     # 1 ms physics
+SUBSTEPS = BODY.substeps                         # 10 per 10 ms control step
+LL = BODY.decl["lowlevel"]
+MAX_ROWS = int(LL["max_rows"])
+FALL_Z = 0.45                                    # m: a pelvis lower than this has fallen (as kit/throwing)
+READY_S = 3.0                                    # the robot settles in CARRY this long when a model is built
+
+# ---------------------------------------------------------------- the table (pooltool Table.default(): 7 ft)
+W, L = 0.9906, 1.9812                            # playing surface (cushion-nose lines), pooltool's frame
+R = 0.028575                                     # ball radius
+CLOTH_Z = 0.74
+BALL_Z = CLOTH_Z + R
+NOSE_H = 0.036576                                # cushion nose above the cloth (pooltool)
+RAIL_TOP = CLOTH_Z + 0.04                        # WPA: 29.25-31 in (0.743-0.787 m) to the rail top
+RAIL_W = 0.14                                    # rail outer edge outside the nose line
+OUTLINE = (-RAIL_W, W + RAIL_W, -RAIL_W, L + RAIL_W)   # the table body on the floor: x0, x1, y0, y1
+BALLS = ("cue",) + tuple(str(i) for i in range(1, 16))
+PARK = np.array([0.0, 0.0, -10.0])               # where an absent (pocketed) ball waits
+
+# ---------------------------------------------------------------- the cue (pooltool CueSpecs defaults)
+CUE_M = 0.567
+CUE_LEN = 1.4732
+TIP_R = 0.0106045                                # the tip dome's radius: its centre TIP_R behind the tip's front
+R_TIP, R_BUTT = 0.0065, 0.02                     # shaft radius at the tip and at the butt
+PRO_TAPER = 0.33                                 # m behind the tip at the tip radius (a real shaft's "pro taper"):
+                                                 # the part that slides in the bridge has one radius, so the cue's
+                                                 # height in the groove does not change during the stroke
+CAP_X = math.sqrt(TIP_R ** 2 - R_TIP ** 2)       # the dome's rim (the shaft's front face) ahead of the dome centre
+BUTT_X = TIP_R - CUE_LEN                         # the butt end in the cue's frame (origin: the dome centre, +x: tip)
+
+
+def cue_radius(s):
+    """The shaft radius s m behind the tip's front."""
+    s = np.asarray(s, float)
+    return np.where(s <= PRO_TAPER, R_TIP, R_TIP + (R_BUTT - R_TIP) * (s - PRO_TAPER) / (CUE_LEN - PRO_TAPER))
+
+
+@functools.lru_cache(maxsize=1)
+def cue_inertia() -> tuple[float, float, float]:
+    """(centre of mass x in the cue's frame, axial inertia, transverse inertia about the centre of mass) of the shaft
+    profile at uniform density (CUE_M in all): its balance point 0.45 m from the butt, as a real cue's."""
+    s = np.linspace(0.0, CUE_LEN, 20001)
+    r = cue_radius(s)
+    w = r ** 2
+    ds = s[1] - s[0]
+    vol = np.sum(w) * ds
+    rho_l = CUE_M * w / vol                       # kg per m along the cue
+    x = TIP_R - s
+    xc = float(np.sum(rho_l * x) * ds / CUE_M)
+    ia = float(np.sum(rho_l * r ** 2 / 2) * ds)
+    it = float(np.sum(rho_l * ((x - xc) ** 2 + r ** 2 / 4)) * ds)
+    return xc, ia, it
+
+
+# The grip: where on the cue the right hand holds it (the weld's point, m behind the dome centre) and how the cue
+# lies in the hand (right_wrist_yaw_link's frame: x along the hand). Set per bridge (the reasons: skill.py GRIP).
+GRIP = {"hand": 0.62, "rest": 1.10}
+PALM = (0.07, 0.0, 0.0)                          # the grip point in the hand frame: in the rubber hand's fist, clear of
+                                                 # the wrist's collision shell (it ends at x = 0.042)
+CUE_IN_HAND = (0.0, 0.0, 1.0)                    # the cue's axis (to the tip) in the hand frame: through the fist, as a
+                                                 # hand grips a rod (the palm faces the body when the forearm hangs)
+
+
+def _rot_from_x(x_axis, up=(0.0, 0.0, 1.0)) -> np.ndarray:
+    """A rotation whose x axis is x_axis (unit) and whose z axis is as close to `up` as possible."""
+    x = np.asarray(x_axis, float) / np.linalg.norm(x_axis)
+    up = np.asarray(up, float)
+    y = np.cross(up, x)
+    if np.linalg.norm(y) < 1e-9:
+        y = np.cross((1.0, 0.0, 0.0) if abs(x[0]) < 0.9 else (0.0, 1.0, 0.0), x)
+    y /= np.linalg.norm(y)
+    return np.column_stack([x, y, np.cross(x, y)])
+
+
+def _quat(Rm) -> np.ndarray:
+    q = np.zeros(4)
+    mujoco.mju_mat2Quat(q, np.asarray(Rm, float).reshape(9))
+    return q
+
+
+def cue_hold(bridge: str) -> tuple[np.ndarray, np.ndarray]:
+    """(pos, quat) of the cue's frame in the right hand's frame (kit.grip.weld_xml)."""
+    Rc = _rot_from_x(CUE_IN_HAND, up=(-1.0, 0.0, 0.0))    # the cue's z (its 'up' before rolling) towards the wrist
+    pos = np.asarray(PALM) + GRIP[bridge] * np.asarray(CUE_IN_HAND)
+    return pos, _quat(Rc)
+
+
+def _fmt(v) -> str:
+    return " ".join(f"{float(x):.9g}" for x in np.ravel(v))
+
+
+def cue_xml() -> tuple[str, str]:
+    """(asset, body) XML of the cue: the front PRO_TAPER as a cylinder (its front face at the dome's rim, so nothing
+    of the shaft reaches past the dome sphere), the rest a frustum mesh; a free body welded to the hand."""
+    n = 24
+    a = np.linspace(0.0, 2 * math.pi, n, endpoint=False)
+    x1 = TIP_R - PRO_TAPER
+    ring = lambda x, r: np.column_stack([np.full(n, x), r * np.cos(a), r * np.sin(a)])
+    verts = np.vstack([ring(x1 + 1e-4, R_TIP), ring(BUTT_X, R_BUTT)])
+    xc, ia, it = cue_inertia()
+    asset = f'<mesh name="cue_butt" vertex="{_fmt(verts)}"/>' \
+            '<material name="cue_shaft" rgba="0.93 0.86 0.68 1"/><material name="cue_butt" rgba="0.35 0.18 0.08 1"/>' \
+            '<material name="cue_tip" rgba="0.15 0.35 0.75 1"/>'
+    body = f"""<body name="cue" pos="0 0 -5"><freejoint name="cue"/>
+      <inertial pos="{xc:.9g} 0 0" mass="{CUE_M}" diaginertia="{ia:.9g} {it:.9g} {it:.9g}"/>
+      <geom name="cue_front" type="cylinder" fromto="{CAP_X:.9g} 0 0 {x1:.9g} 0 0" size="{R_TIP}" material="cue_shaft"
+            contype="1" conaffinity="0" mass="0"/>
+      <geom name="cue_back" type="mesh" mesh="cue_butt" material="cue_butt" contype="1" conaffinity="0" mass="0"/>
+      <geom name="cue_dome" type="sphere" pos="{CAP_X - 0.004:.9g} 0 0" size="{R_TIP * 0.62:.9g}" material="cue_tip"
+            contype="0" conaffinity="0" mass="0" group="1"/>
+    </body>"""
+    return asset, body
+
+
+# ---------------------------------------------------------------- the bridges
+# The bridge's frame: origin on the cue's axis where the cue lies in the groove (the cue's front radius R_TIP), x
+# along the groove (towards the tip), z up out of the V. The V: two walls at 45 degrees, its apex R_TIP sqrt(2) below.
+V_APEX = R_TIP * math.sqrt(2.0)
+V_WALL = 0.012                                   # half the wall's height along its slope
+V_T = 0.002                                      # half its thickness
+BRIDGE_M = {"hand": 0.05, "rest": 0.30}          # kg (the V block; the rest: aluminium shaft and head)
+REST_LEN = 1.2                                   # m, head to butt (WPA mechanical bridge)
+REST_R = 0.007
+REST_DIR = (-math.cos(math.radians(30.0)) * math.cos(math.radians(6.0)),   # head -> butt in the bridge frame: back,
+            math.sin(math.radians(30.0)) * math.cos(math.radians(6.0)),    # 30 deg to the left of the cue, rising 6 deg
+            math.sin(math.radians(6.0)))
+REST_FOOT = np.array([-0.012, 0.0, -0.045])      # where the shaft leaves the head (behind and below the notch)
+
+
+def _v_walls(half_len: float) -> str:
+    """The two walls of the V groove (along x, apex V_APEX below the origin)."""
+    out = []
+    for sgn, name in ((1, "vl"), (-1, "vr")):
+        e = np.array([0.0, sgn * math.sqrt(0.5), math.sqrt(0.5)])     # up the wall's surface
+        n = np.array([0.0, -sgn * math.sqrt(0.5), math.sqrt(0.5)])    # its normal into the groove
+        c = np.array([0.0, 0.0, -V_APEX]) + e * V_WALL - n * V_T
+        ang = sgn * math.pi / 4
+        q = (math.cos(ang / 2), math.sin(ang / 2), 0.0, 0.0)
+        out.append(f'<geom name="bridge_{name}" type="box" pos="{_fmt(c)}" quat="{_fmt(q)}" '
+                   f'size="{half_len} {V_WALL} {V_T}" material="bridge" contype="1" conaffinity="0" mass="0"/>')
+    return "\n      ".join(out)
+
+
+def bridge_xml(bridge: str) -> str:
+    """The bridge's body XML (a free body welded to the left hand)."""
+    m = BRIDGE_M[bridge]
+    if bridge == "hand":
+        base_z = -V_APEX - 0.012
+        geoms = f"""{_v_walls(0.012)}
+      <geom name="bridge_base" type="box" pos="0 0 {base_z:.6g}" size="0.012 0.016 0.006" material="bridge"
+            contype="1" conaffinity="0" mass="0"/>"""
+        inertial = f'<inertial pos="0 0 {base_z:.6g}" mass="{m}" diaginertia="1e-5 1e-5 1e-5"/>'
+    else:
+        d = np.asarray(REST_DIR)
+        butt = REST_FOOT + REST_LEN * d
+        mid = REST_FOOT + 0.5 * REST_LEN * d
+        it = m * REST_LEN ** 2 / 12
+        geoms = f"""{_v_walls(0.004)}
+      <geom name="bridge_head" type="box" pos="-0.004 0 {-V_APEX - 0.02:.6g}" size="0.004 0.03 0.016" material="bridge"
+            contype="1" conaffinity="0" mass="0"/>
+      <geom name="bridge_shaft" type="capsule" fromto="{_fmt(REST_FOOT)} {_fmt(butt)}" size="{REST_R}"
+            material="bridge" contype="1" conaffinity="0" mass="0"/>"""
+        inertial = f'<inertial pos="{_fmt(mid)}" mass="{m}" diaginertia="{it:.6g} {it:.6g} 1e-5"/>'
+    return f"""<body name="bridge" pos="0 0 -6"><freejoint name="bridge"/>
+      {inertial}
+      {geoms}
+    </body>"""
+
+
+# The bridge in the left hand (left_wrist_yaw_link's frame): pos and quat of the bridge's frame.
+BRIDGE_HOLD = {"hand": ((0.125, 0.0, 0.0), (0.0, 1.0, 0.0), (0.0, 0.0, 1.0)),
+               "rest": ((0.075, 0.0, 0.0), None, None)}
+
+
+def bridge_hold(bridge: str) -> tuple[np.ndarray, np.ndarray]:
+    """(pos, quat) of the bridge's frame in the left hand's frame."""
+    p, x_axis, z_axis = BRIDGE_HOLD[bridge]
+    if bridge == "hand":
+        Rb = np.column_stack([x_axis, np.cross(z_axis, x_axis), z_axis])
+        return np.asarray(p, float), _quat(Rb)
+    # the rest: its butt in the palm, the shaft across the hand (as the cue in the right hand)
+    d = np.asarray(REST_DIR)
+    Rb_shaft = _rot_from_x(-d)                    # a frame with x along butt -> head
+    butt = REST_FOOT + REST_LEN * d
+    # the bridge frame seen from a frame at the butt whose x is the shaft: R_bs = Rb_shaft^T, origin -butt
+    Rh = _rot_from_x(CUE_IN_HAND, up=(-1.0, 0.0, 0.0))      # the shaft's frame in the hand frame
+    Rhb = Rh @ Rb_shaft.T                         # bridge frame in the hand frame
+    pos = np.asarray(p, float) + Rhb @ (-butt)
+    return pos, _quat(Rhb)
+
+
+# ---------------------------------------------------------------- the model
+OPTION = f'<option timestep="{DT}" integrator="implicitfast" cone="elliptic"/>'
+GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'      # the robot's body (4), its feet, the cue, the bridge (1)
+TABLE = 'contype="0" conaffinity="5"'                     # the robot's body (4), the cue and the bridge (1)
+HELD = "heldcol"                                          # the cue's and the bridge's pairs with the robot
+GROOVE = 'friction="0.15 0.005 0.0001" solref="0.004 1"'  # the cue sliding in the bridge's groove (smooth)
+BALL_RGBA = {"cue": "0.97 0.96 0.9 1", "8": "0.05 0.05 0.05 1"}
+_COLORS = ["0.95 0.8 0.1", "0.1 0.25 0.8", "0.85 0.1 0.1", "0.4 0.15 0.55", "0.95 0.45 0.1", "0.1 0.5 0.2",
+           "0.5 0.1 0.1"]
+
+
+def _ball_rgba(b: str) -> str:
+    if b in BALL_RGBA:
+        return BALL_RGBA[b]
+    return _COLORS[(int(b) - 1) % 8 if int(b) < 8 else (int(b) - 9) % 7] + " 1"
+
+
+def table_xml() -> str:
+    """The table: the body (cloth top) down to the floor over the outline, and the four rails."""
+    x0, x1, y0, y1 = OUTLINE
+    g = [f'<geom name="table_bed" type="box" pos="{W / 2} {L / 2} {CLOTH_Z / 2}" size="{(x1 - x0) / 2} '
+         f'{(y1 - y0) / 2} {CLOTH_Z / 2}" material="cloth" {TABLE}/>']
+    h = (RAIL_TOP - CLOTH_Z) / 2
+    z = CLOTH_Z + h
+    for name, (cx, cy, sx, sy) in {"rail_l": (-RAIL_W / 2, L / 2, RAIL_W / 2, L / 2 + RAIL_W),
+                                   "rail_r": (W + RAIL_W / 2, L / 2, RAIL_W / 2, L / 2 + RAIL_W),
+                                   "rail_b": (W / 2, -RAIL_W / 2, W / 2, RAIL_W / 2),
+                                   "rail_t": (W / 2, L + RAIL_W / 2, W / 2, RAIL_W / 2)}.items():
+        g.append(f'<geom name="{name}" type="box" pos="{cx} {cy} {z}" size="{sx} {sy} {h}" material="rail" {TABLE}/>')
+    return "\n    ".join(g)
+
+
+def balls_xml() -> str:
+    return "\n    ".join(f'<body name="ball_{b}" mocap="true" pos="{_fmt(PARK)}"><geom name="ball_{b}" type="sphere" '
+                         f'size="{R}" rgba="{_ball_rgba(b)}" contype="0" conaffinity="0"/></body>' for b in BALLS)
+
+
+def held_pairs(root: ET.Element, tool: str, hand: str) -> None:
+    """A held tool against the robot (the robot library's rule: a tool in a hand meets the body; kit/throwing/world.py
+    held_pairs): pairs between each collision geom of `tool` and each geom of the robot's own pairs, but those of the
+    hand that holds it and of the link one joint above (they overlap at the grip by design)."""
+    parent = {c: b for b in root.iter("body") for c in b.findall("body")}
+    hb = next(b for b in root.iter("body") if b.get("name") == hand)
+    own = (hand, parent[hb].get("name"))
+    owner = {g.get("name"): b.get("name") for b in root.iter("body") for g in b.findall("geom") if g.get("name")}
+    robot = sorted({p.get(k) for p in root.find("contact").findall("pair") if SC.is_tag(p.get("name"), "selfcol")
+                    for k in ("geom1", "geom2")})
+    mine = [g.get("name") for g in next(b for b in root.iter("body") if b.get("name") == tool).iter("geom")
+            if g.get("contype", "1") != "0"]
+    plan = SC.Plan(f"{HELD}_{tool}", excluded=[(tool, b, "the hand that holds it and the link one joint above")
+                                                 for b in own])
+    plan.pairs = [(a, g, tool, owner[g], f"{tool}_body") for a in mine for g in robot if owner[g] not in own]
+    SC.add_pairs(root, plan)
+
+
+def world_xml(bridge: str) -> str:
+    cue_asset, cue_body = cue_xml()
+    root = ET.fromstring(f"""<mujoco model="billiards_g1_{bridge}">
+  <compiler angle="radian" autolimits="true"/>
+  {OPTION}
+  <visual><global offwidth="1280" offheight="800"/><headlight ambient="0.35 0.35 0.35" diffuse="0.4 0.4 0.4"/>
+    <map znear="0.01" zfar="30"/><quality shadowsize="4096"/></visual>
+  <statistic extent="3" center="0.5 1 0.8"/>
+  <asset>
+    <texture name="floor" type="2d" builtin="checker" rgb1="0.42 0.36 0.3" rgb2="0.38 0.32 0.27" width="256"
+             height="256"/>
+    <material name="floor" texture="floor" texrepeat="12 12"/>
+    <material name="cloth" rgba="0.08 0.42 0.22 1"/><material name="rail" rgba="0.36 0.2 0.1 1"/>
+    <material name="bridge" rgba="0.75 0.75 0.78 1"/>
+    {cue_asset}
+  </asset>
+  <worldbody>
+    <light directional="true" pos="0 0 5" dir="0.2 0.3 -1" diffuse="0.6 0.6 0.6" castshadow="false"/>
+    <geom name="floor" type="plane" size="20 20 0.1" material="floor" {GROUND}/>
+    {table_xml()}
+    {balls_xml()}
+    {cue_body}
+    {bridge_xml(bridge)}
+  </worldbody>
+  <contact/>
+</mujoco>""")
+    BODY.mount(root, "", (0.0, 0.0, 0.0), 0.0, hand=None)
+    held_pairs(root, "cue", "right_wrist_yaw_link")
+    held_pairs(root, "bridge", "left_wrist_yaw_link")
+    con = root.find("contact")
+    cue_geoms = ["cue_front", "cue_back"]
+    bridge_geoms = [g.get("name") for g in next(b for b in root.iter("body") if b.get("name") == "bridge").iter("geom")]
+    for i, (a, b) in enumerate((a, b) for a in cue_geoms for b in bridge_geoms):
+        con.append(ET.fromstring(f'<pair name="groove_{i}" geom1="{a}" geom2="{b}" {GROOVE}/>'))
+    eq = ET.SubElement(root, "equality")
+    p, q = cue_hold(bridge)
+    eq.append(ET.fromstring(grip.weld_xml("cue_grip", "right_wrist_yaw_link", "cue", p, q)))
+    p, q = bridge_hold(bridge)
+    eq.append(ET.fromstring(grip.weld_xml("bridge_grip", "left_wrist_yaw_link", "bridge", p, q)))
+    return ET.tostring(root, encoding="unicode")
+
+
+# ---------------------------------------------------------------- the robot standing ready (CARRY)
+# CARRY: the walking policy's stance legs, the waist straight; the right forearm forward with the cue upright in the
+# fist (its butt 7 cm above the floor for the hand bridge's grip); the left arm at the body's rest pose with the V block
+# (hand), or forward holding the rest upright at its butt end (rest); the wrists set so both stand plumb.
+_LEGS = tuple(BODY.decl["walk"]["default_angles"])
+CARRY_ARMS = {"hand": ((0.2, 0.2, 0.0, 1.28, 0.0, 0.0, 0.0), (-0.1, -0.3, 0.0, 0.0, 0.3009, 0.0973, 0.0)),
+              "rest": ((-0.1, 0.3, 0.0, 0.0, -0.3009, 0.0973, 0.0), (-0.1, -0.3, 0.0, 0.0, 0.3009, 0.0973, 0.0))}
+SETTLE_AT = (-3.0, -3.0)                         # where a new model's robot settles (far from the table)
+
+
+def carry(bridge: str) -> np.ndarray:
+    """The CARRY joint targets (29, the arbiter's order)."""
+    left, right = CARRY_ARMS[bridge]
+    return np.array(_LEGS + (0.0, 0.0, 0.0) + left + right, float)
+
+
+def default_gains() -> tuple[np.ndarray, np.ndarray]:
+    """kp, kd of a plan without its own (as kit/throwing): each motor's peak torque at 0.1 rad, damping 3 % of it,
+    within the arbiter's caps (body.toml [lowlevel])."""
+    L = BODY.decl["limits"]
+    torque = np.r_[[L["leg"]["torque_nm"][i % 6] for i in range(12)], L["waist"]["torque_nm"], L["arm"]["torque_nm"],
+                   L["arm"]["torque_nm"]]
+    kp_cap = np.concatenate([[LL["kp_max"][g]] * len(GROUPS[g]) for g in GROUP_ORDER])
+    kd_cap = np.concatenate([[LL["kd_max"][g]] * len(GROUPS[g]) for g in GROUP_ORDER])
+    kp = np.minimum(torque / 0.1, kp_cap)
+    return kp, np.minimum(0.03 * kp, kd_cap)
+
+
+READY_GAINS = default_gains()
+
+
+class World:
+    """One bridge's compiled model, its arbiter and the robot settled in CARRY (built once: world(bridge))."""
+
+    def __init__(self, bridge: str):
+        self.bridge = bridge
+        self.m = m = mujoco.MjModel.from_xml_string(world_xml(bridge))
+        self.d = mujoco.MjData(m)
+        self.rig = BODY.rig(m, "", hand=None)
+        self.arb = Arbiter(self.rig)
+        self.root, self.pelvis = self.rig.fqadr, self.rig.base_body
+        self.eqs = [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_EQUALITY, n) for n in ("cue_grip", "bridge_grip")]
+        cue = m.body("cue").id
+        self.cq, self.cv = int(m.jnt_qposadr[m.body_jntadr[cue]]), int(m.jnt_dofadr[m.body_jntadr[cue]])
+        self.mocap = {b: int(m.body_mocapid[m.body("ball_" + b).id]) for b in BALLS}
+        self.ball_geom = {b: m.geom("ball_" + b).id for b in BALLS}
+        # the parts that may touch a ball: the robot's collision geoms, the cue, the bridge
+        tools = {m.body("cue").id: "cue", m.body("bridge").id: "bridge"}
+        part, gid = [], []
+        for g in range(m.ngeom):
+            b = int(m.geom_bodyid[g])
+            if not (m.geom_contype[g] or m.geom_conaffinity[g]):
+                continue
+            if m.body_rootid[b] == self.pelvis:
+                part.append(m.body(b).name)
+            elif b in tools:
+                part.append(tools[b])
+            else:
+                continue
+            gid.append(g)
+        self.parts, self.gid = part, np.array(gid)
+        self.rb = m.geom_rbound[self.gid].copy()
+        self.cue_geoms = {i for i, p in enumerate(part) if p == "cue"}
+        self.table = [m.geom(n).id for n in ("table_bed", "rail_l", "rail_r", "rail_b", "rail_t")]
+        self.carry = carry(bridge)
+        self.ready = self._settle()
+
+    # ------------------------------------------------------------ standing ready
+    def _hold(self) -> None:
+        """The cue and the bridge where the welds hold them (after the robot's qpos is set)."""
+        for e in self.eqs:
+            grip.place(self.m, self.d, e)
+
+    def _ready_up(self) -> None:
+        """The arbiter afresh and the robot holding CARRY (a one-row plan at READY_GAINS) for the arbiter's plan
+        interval, so the first row of a stroke is taken at once (as kit/throwing world.ready_up)."""
+        mujoco.mj_forward(self.m, self.d)
+        self.arb.reset(self.d)
+        why = self.arb.plan(self.d, GROUP_ORDER, [self.carry], kp=READY_GAINS[0], kd=READY_GAINS[1])
+        assert why is None, why
+        for _ in range(int(LL["min_plan_interval_steps"])):
+            self._idle()
+
+    def _idle(self) -> None:
+        self.arb.begin_step(self.d)
+        for j in range(1, SUBSTEPS + 1):
+            self.arb.apply(self.d, j)
+            mujoco.mj_step(self.m, self.d)
+
+    def _settle(self) -> np.ndarray:
+        """The qpos of the robot standing still in CARRY at SETTLE_AT facing +x, after READY_S."""
+        m, d = self.m, self.d
+        mujoco.mj_resetData(m, d)
+        d.qpos[self.root:self.root + 2] = SETTLE_AT
+        d.qpos[self.arb.qadr] = self.carry
+        self._hold()
+        self._ready_up()
+        while d.time < READY_S:
+            self._idle()
+        return d.qpos.copy()
+
+    def place(self, stance, pos: dict | None = None) -> None:
+        """The robot in CARRY at stance (x, y, yaw), still, the balls at pos (absent ones parked), time 0."""
+        m, d = self.m, self.d
+        mujoco.mj_resetData(m, d)
+        d.qpos[:] = self.ready
+        x, y, yaw = (float(v) for v in stance)
+        c, s = math.cos(yaw), math.sin(yaw)
+        r = self.root
+        px, py = d.qpos[r] - SETTLE_AT[0], d.qpos[r + 1] - SETTLE_AT[1]
+        d.qpos[r:r + 2] = x + c * px - s * py, y + s * px + c * py
+        q = np.zeros(4)
+        mujoco.mju_mulQuat(q, np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]), d.qpos[r + 3:r + 7].copy())
+        d.qpos[r + 3:r + 7] = q
+        self._hold()
+        for b in BALLS:
+            xy = (pos or {}).get(b)
+            d.mocap_pos[self.mocap[b]] = PARK if xy is None else (float(xy[0]), float(xy[1]), BALL_Z)
+        self._ready_up()
+
+    # ------------------------------------------------------------ a stroke
+    def run(self, pos, stance, rows, qd=None, kp=None, kd=None, cap_s=6.0, record=False, lead=10) -> dict:
+        m, d, arb = self.m, self.d, self.arb
+        self.place(stance, pos)
+        rows = np.atleast_2d(np.asarray(rows, float))
+        qd = None if qd is None else np.atleast_2d(np.asarray(qd, float))
+        kp = READY_GAINS[0] if kp is None else np.broadcast_to(np.asarray(kp, float), (NJ,))
+        kd = READY_GAINS[1] if kd is None else np.broadcast_to(np.asarray(kd, float), (NJ,))
+        n = len(rows)
+        out = {"contact": False, "t_contact_s": None, "V0": None, "phi": None, "theta": None, "a": None, "b": None,
+               "v_lateral": None, "touched": [], "fell": None, "refused": None}
+        frames = [] if record else None
+        balls = {b: np.array([*pos[b], BALL_Z], float) for b in BALLS if b in pos}
+        bnames = list(balls)
+        bxyz = np.array([balls[b] for b in bnames]) if balls else np.zeros((0, 3))
+        seen = set()
+        cue_ball = balls.get("cue")
+        rr = R + TIP_R
+        sent, k, steps = 0, 0, int(round(cap_s / BODY.dt))
+        while k < steps:
+            if sent < n and (k == 0 or k == sent - lead):
+                part = slice(k, min(n, k + MAX_ROWS))
+                why = arb.plan(d, GROUP_ORDER, rows[part], None if qd is None else qd[part], kp=kp, kd=kd)
+                if why is not None:
+                    out["refused"] = {"step": k, "why": why}
+                    break
+                sent = part.stop
+            arb.begin_step(d)
+            for j in range(1, SUBSTEPS + 1):
+                arb.apply(d, j)
+                c0, v0 = d.qpos[self.cq:self.cq + 3].copy(), d.qvel[self.cv:self.cv + 3].copy()
+                q0 = d.qpos[self.cq + 3:self.cq + 7].copy()
+                mujoco.mj_step(m, d)
+                t = (k * SUBSTEPS + j) * DT
+                if cue_ball is not None:
+                    c1 = d.qpos[self.cq:self.cq + 3]
+                    if np.linalg.norm(c1 - cue_ball) <= rr:
+                        self._measure(out, c0, c1, v0, d.qvel[self.cv:self.cv + 3], q0, d.qpos[self.cq + 3:self.cq + 7],
+                                      cue_ball, t)
+                        if record:
+                            frames.append(d.qpos.copy())
+                        out["touched"] = sorted(out["touched"], key=lambda e: (e["t"], e["by"], e["ball"]))
+                        return self._done(out, frames, bnames, bxyz)
+                if len(bnames):
+                    self._touches(out, bnames, bxyz, seen, t)
+                if d.qpos[self.root + 2] < FALL_Z and out["fell"] is None:
+                    out["fell"] = round(t, 4)
+            if record:
+                frames.append(d.qpos.copy())
+            k += 1
+            if out["fell"] is not None:
+                break
+        return self._done(out, frames, bnames, bxyz)
+
+    def _done(self, out, frames, bnames, bxyz) -> dict:
+        if frames is not None:
+            out["frames"] = frames
+            out["ball_xyz"] = {b: [float(v) for v in x] for b, x in zip(bnames, bxyz)}
+        return out
+
+    def _touches(self, out, bnames, bxyz, seen, t) -> None:
+        """First touches of a robot / cue / bridge part with a ball (bounding spheres, then MuJoCo's distance)."""
+        m, d = self.m, self.d
+        gx = d.geom_xpos[self.gid]
+        gap = np.linalg.norm(gx[:, None, :] - bxyz[None, :, :], axis=2) - self.rb[:, None] - R
+        for i, bi in zip(*np.nonzero(gap < 0.0)):
+            key = (self.parts[i], bnames[bi])
+            if key in seen or (bnames[bi] == "cue" and i in self.cue_geoms and False):
+                continue
+            if mujoco.mj_geomDistance(m, d, int(self.gid[i]), self.ball_geom[bnames[bi]], 0.01, None) <= 0.0:
+                seen.add(key)
+                out["touched"].append({"by": key[0], "ball": key[1], "t": round(t, 4)})
+
+    @staticmethod
+    def _measure(out, c0, c1, v0, v1, q0, q1, ball, t) -> None:
+        """The stroke at the dome-ball contact, interpolated inside the physics step that crossed it."""
+        rr = R + TIP_R
+        dd, e0 = c1 - c0, c0 - ball
+        A, Bq, C = dd @ dd, e0 @ dd, e0 @ e0 - rr * rr
+        s = 0.0 if C <= 0 or A <= 0 else float(np.clip((-Bq - math.sqrt(max(Bq * Bq - A * C, 0.0))) / A, 0.0, 1.0))
+        x0, x1 = np.zeros(9), np.zeros(9)
+        mujoco.mju_quat2Mat(x0, q0)
+        mujoco.mju_quat2Mat(x1, q1)
+        u = x0.reshape(3, 3)[:, 0] + s * (x1.reshape(3, 3)[:, 0] - x0.reshape(3, 3)[:, 0])
+        u /= np.linalg.norm(u)
+        c = c0 + s * dd
+        v = v0 + s * (v1 - v0)
+        right = np.cross(u, (0.0, 0.0, 1.0))
+        right /= np.linalg.norm(right)
+        up = np.cross(right, u)
+        e = c - ball
+        vu = float(v @ u)
+        out.update(contact=True, t_contact_s=round(t - (1.0 - s) * DT, 6), V0=vu,
+                   phi=math.degrees(math.atan2(u[1], u[0])) % 360.0, theta=math.degrees(math.asin(-u[2])),
+                   a=float(e @ right) / R, b=float(e @ up) / R, v_lateral=float(np.linalg.norm(v - vu * u)))
+
+    def legal(self, stance) -> str | None:
+        """None if the robot in CARRY at stance stands clear of the table (1 cm), else why not."""
+        self.place(stance, {})
+        mujoco.mj_forward(self.m, self.d)
+        for i, g in enumerate(self.gid):
+            for t in self.table:
+                if mujoco.mj_geomDistance(self.m, self.d, int(g), t, 0.02, None) < 0.01:
+                    return f"{self.parts[i]} within 1 cm of the table ({self.m.geom(t).name})"
+        return None
+
+
+@functools.lru_cache(maxsize=2)
+def world(bridge: str) -> World:
+    if bridge not in ("hand", "rest"):
+        raise ValueError(f"bridge must be 'hand' or 'rest' (got {bridge!r})")
+    return World(bridge)
+
+
+def run(pos: dict, bridge: str, stance, rows, qd=None, kp=None, kd=None, cap_s: float = 6.0, record: bool = False) -> dict:
+    """One stroke from CARRY at stance (see the module docstring)."""
+    return world(bridge).run(pos, stance, rows, qd, kp, kd, cap_s, record)
+
+
+def legal_stance(stance, bridge: str) -> str | None:
+    """None if the robot may stand at stance (x, y, yaw) in CARRY: its feet, body, cue and bridge 1 cm clear of the
+    table; else why not."""
+    return world(bridge).legal(stance)
