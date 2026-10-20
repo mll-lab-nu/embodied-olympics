@@ -169,6 +169,10 @@ def locate(ref: str | Path) -> Path:
     for root in task_dirs():
         if (root / key).is_dir():
             return (root / key).resolve()
+    for root in task_dirs():                      # a gen-2 Task by its task_key (its directory keeps the old id)
+        for f in sorted(root.glob("*/taskspec.json")):
+            if (canon.read_json(f, {}) or {}).get("task_key") == key:
+                return f.parent.resolve()
     raise FileNotFoundError(f"no task {ref!r} (tasks/, build/tasks/, $EO_TASK_PATH)")
 
 
