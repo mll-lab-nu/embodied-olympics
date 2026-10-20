@@ -25,7 +25,6 @@ FAULT_CLASSES = ("agent", "plugin", "platform", "external", "undetermined")
 TERMINATIONS = ("completed", "resigned", "no_show", "wall_cap", "platform_fault", "not_started")
 CLASS_ORDER = {c: i for i, c in enumerate(FAULT_CLASSES)}
 EFFECT_ORDER = {"void_match": 0, "void_side": 1, "recorded": 2}
-PLATFORM_SIDE = "OPP"              # the legacy fixed opponent ("opponent" in ro-final/1 scores)
 # platform events (eo-run/1 platform/events.jsonl) that mean the platform did not deliver the match
 FATAL_EVENTS = {"oom_kill": "seat_oom_kill", "host_restart": "host_restart", "gateway_restart": "gateway_restart",
                 "world_exit": "world_exit", "network_lost": "network_lost"}
@@ -71,8 +70,10 @@ def _num(v):
     return v if isinstance(v, (int, float)) and not isinstance(v, bool) else None
 
 
-def _legacy_side(x):
-    return PLATFORM_SIDE if x == "opponent" else x
+def _side_id(name: str) -> str:
+    """A legacy platform side's name ("opponent", "scripted") as a SideId (common.schema.yaml: ^[A-Z][A-Z0-9]{0,7}$)."""
+    t = "".join(ch for ch in str(name) if ch.isalnum()).upper()[:8]
+    return t if t[:1].isalpha() else ("P" + t)[:8]
 
 
 def facts_of(ev) -> Facts:
@@ -103,10 +104,15 @@ def _facts_legacy(ev, d: dict) -> Facts:
             f.sides.append(f.side_of[s])
     f.kind = {x: "entrant" for x in f.sides}
     scores = d.get("scores") or {}
-    if "opponent" in scores or d.get("match_winner") == "opponent":
-        f.sides.append(PLATFORM_SIDE)
-        f.kind[PLATFORM_SIDE] = "platform"
-        f.notes["side_ids"] = {"opponent": PLATFORM_SIDE}
+    names: dict = {}                      # the legacy platform sides (a fixed opponent: "opponent", "scripted", ...)
+    for x in [*scores, d.get("match_winner"), *(d.get("ranking") or [])]:
+        if x is not None and x not in f.sides and x not in names:
+            names[x] = _side_id(x)
+            f.sides.append(names[x])
+            f.kind[names[x]] = "platform"
+    if names:
+        f.notes["side_ids"] = dict(names)
+    side = {v: k for k, v in names.items()}      # verdict side id -> legacy name
     proto = str(d.get("protocol") or ((ev.task.get("taskspec") or {}).get("protocol")) or "")
     f.protocol = "turn" if "turn" in proto else ("realtime" if proto else None)
     f.result_kind = "score" if d.get("solo") else ("ranking" if len(f.sides) > 2 else "winner")
@@ -125,13 +131,13 @@ def _facts_legacy(ev, d: dict) -> Facts:
         f.continuous = "continuous"                        # the legacy name stays in diagnostics.legacy
         f.notes["continuous_name"] = (d.get("continuous") or {}).get("name")
     for x in f.sides:
-        raw = scores.get("opponent" if x == PLATFORM_SIDE else x)
+        raw = scores.get(side.get(x, x))
         f.scores[x] = _num(raw)
         f.metrics[x] = dict(raw) if isinstance(raw, dict) else {}
-        if _num(cont.get(x)) is not None:
-            f.metrics[x]["continuous"] = cont[x]
-    winner = _legacy_side(d.get("match_winner"))
-    ranking = [_legacy_side(x) for x in (d.get("ranking") or [])]
+        if _num(cont.get(side.get(x, x))) is not None:
+            f.metrics[x]["continuous"] = cont[side.get(x, x)]
+    winner = names.get(d.get("match_winner"), d.get("match_winner"))
+    ranking = [names.get(x, x) for x in (d.get("ranking") or [])]
     if f.result_kind == "ranking" and ranking:
         f.world_rank = {x: (ranking.index(x) + 1 if x in ranking else None) for x in f.sides}
     elif f.result_kind == "winner" and winner in f.sides:

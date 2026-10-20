@@ -57,6 +57,22 @@ class Completed(unittest.TestCase):
         self.assertIn("adhoc_fixture", v["official"]["blockers"])
         self.assertNotIn("invalid", v["official"]["blockers"])
 
+    def test_fixed_opponent_sides(self):
+        """A legacy fixed opponent ("opponent" with a score, or "scripted" only in the winner and ranking) is a
+        platform side of the verdict."""
+        final = fx.duel_final(cfg={"seats": ["A"]}, sides={"A": "A"}, scores={"A": 4, "opponent": 3},
+                              match_winner="opponent", ranking=["A"], player_modes={"A": "model"},
+                              joined={"A": True}, t0={"epoch": fx.T0, "source": "barrier", "arrivals": {"A": fx.T0}})
+        v = judge_trial(final, rows=fx.duel_rows(seats=("A",)), calls={"A": [fx.ok_call(1, fx.T0)]})
+        self.assertEqual(v["sides"]["OPPONENT"]["kind"], "platform")
+        self.assertEqual((v["winner"], v["ranking"]), ("OPPONENT", ["OPPONENT", "A"]))
+        self.assertEqual(v["sides"]["OPPONENT"]["score"], 3)
+        final = dict(final, scores={"A": 12}, match_winner="scripted", ranking=["scripted", "A"])
+        v = judge_trial(final, rows=fx.duel_rows(seats=("A",)), calls={"A": [fx.ok_call(1, fx.T0)]})
+        self.assertEqual((v["winner"], v["sides"]["SCRIPTED"]["score"], v["sides"]["A"]["rank"]), ("SCRIPTED", None, 2))
+        self.assertEqual(v["diagnostics"]["legacy"]["side_ids"], {"scripted": "SCRIPTED"})
+        self.assertEqual(reward(v, final)["success"], 0)
+
     def test_rejudge_gives_identical_normalized_bytes(self):
         t = fx.write_trial(fx.tmpdir(), fx.duel_final())
         a, b = V.judge(evidence.load(t)), V.judge(evidence.load(t), now=12345.0)
