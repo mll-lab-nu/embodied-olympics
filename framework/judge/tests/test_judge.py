@@ -1,0 +1,844 @@
+"""Unit tests of the Judge (framework/judge): every fault class, the void scopes, the rules of 10-20, the input checks,
+the re-judging contract (normalized verdict bytes), review diagnostics, projections and the verifier entry.
+Standard library only (jsonschema, when installed, also validates every verdict against eo-verdict/1).
+
+    python3 framework/judge/tests/test_judge.py          (from the repository root)
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT))
+
+from framework.judge import canon, evidence, gateway, legacy_verdict, leaderboard_rows, reward, review  # noqa: E402
+from framework.judge import verdict as V  # noqa: E402
+from framework.judge.tests import fixtures as fx  # noqa: E402
+
+try:
+    import jsonschema  # type: ignore
+    SCHEMA = json.loads((ROOT / "framework/judge/schema/eo-verdict-1.schema.json").read_text())
+except ImportError:                                   # pragma: no cover
+    jsonschema = SCHEMA = None
+
+
+def judge_trial(final, **kw):
+    t = fx.write_trial(fx.tmpdir(), final, **kw)
+    v = V.judge(evidence.load(t))
+    check_schema(v)
+    return v
+
+
+def check_schema(v):
+    if jsonschema is not None:
+        errs = sorted(jsonschema.Draft7Validator(SCHEMA).iter_errors(v), key=lambda e: list(e.path))
+        assert not errs, [f"{list(e.path)}: {e.message[:200]}" for e in errs[:5]]
+
+
+def codes(v):
+    return [(f["class"], f["code"], f["effect"]) for f in v["faults"]]
+
+
+def reseal(run, drop=(), add=()):
+    """Take sealed files out of a Run (deleted, recorded as missing) or add files to its evidence index."""
+    man = json.loads((run / "evidence.json").read_text())
+    for rel in drop:
+        (run / rel).unlink()
+        row = next(i for i in man["items"] if i["path"] == rel)
+        man["items"].remove(row)
+        man["missing"].append({"name": row["name"], "reason": "not collected"})
+    for name, rel in add:
+        man["items"].append({"name": name, "path": rel, "producer": "runner", "trust": "observed"})
+    for i in man["items"]:                                  # files rewritten since write_run sealed them
+        i["digest"] = canon.file_digest(run / i["path"])
+    man["evidence_digest"] = canon.digest({"items": man["items"], "missing": man["missing"]})
+    (run / "evidence.json").write_text(json.dumps(man))
+    rec = json.loads((run / "run.json").read_text())
+    rec["evidence"]["digest"] = man["evidence_digest"]
+    (run / "run.json").write_text(json.dumps(rec))
+
+
+class Completed(unittest.TestCase):
+    def test_completed_duel_is_valid(self):
+        v = judge_trial(fx.duel_final())
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["termination"], "completed")
+        self.assertEqual((v["winner"], v["ranking"]), ("A", ["A", "B"]))
+        self.assertEqual(v["sides"]["A"]["rank"], 1)
+        self.assertEqual(v["sides"]["B"]["score"], 3)
+        self.assertEqual(v["faults"], [])
+        self.assertEqual(v["checks"]["replay"], "pass")
+        self.assertFalse(v["rerun"]["recommended"])
+        self.assertIn("adhoc_fixture", v["official"]["blockers"])
+        self.assertNotIn("invalid", v["official"]["blockers"])
+
+    def test_fixed_opponent_sides(self):
+        """A legacy fixed opponent ("opponent" with a score, or "scripted" only in the winner and ranking) is a
+        platform side of the verdict."""
+        final = fx.duel_final(cfg={"seats": ["A"]}, sides={"A": "A"}, scores={"A": 4, "opponent": 3},
+                              match_winner="opponent", ranking=["A"], player_modes={"A": "model"},
+                              joined={"A": True}, t0={"epoch": fx.T0, "source": "barrier", "arrivals": {"A": fx.T0}})
+        v = judge_trial(final, rows=fx.duel_rows(seats=("A",)), calls={"A": [fx.ok_call(1, fx.T0)]})
+        self.assertEqual(v["sides"]["OPPONENT"]["kind"], "platform")
+        self.assertEqual((v["winner"], v["ranking"]), ("OPPONENT", ["OPPONENT", "A"]))
+        self.assertEqual(v["sides"]["OPPONENT"]["score"], 3)
+        final = dict(final, scores={"A": 12}, match_winner="scripted", ranking=["scripted", "A"])
+        v = judge_trial(final, rows=fx.duel_rows(seats=("A",)), calls={"A": [fx.ok_call(1, fx.T0)]})
+        self.assertEqual((v["winner"], v["sides"]["SCRIPTED"]["score"], v["sides"]["A"]["rank"]), ("SCRIPTED", None, 2))
+        self.assertEqual(v["diagnostics"]["legacy"]["side_ids"], {"scripted": "SCRIPTED"})
+        self.assertEqual(reward(v, final)["success"], 0)
+
+    def test_rejudge_gives_identical_normalized_bytes(self):
+        t = fx.write_trial(fx.tmpdir(), fx.duel_final())
+        a, b = V.judge(evidence.load(t)), V.judge(evidence.load(t), now=12345.0)
+        self.assertNotEqual(a["meta"], b["meta"])
+        self.assertEqual(V.verdict_bytes(a), V.verdict_bytes(b))
+        self.assertEqual(V.verdict_digest(a), V.verdict_digest(b))
+        self.assertNotIn(b'"meta"', V.verdict_bytes(a))
+
+    def test_completion_is_not_validity(self):
+        """R-COMPLETE: a match the world finished (4:3) is still void when the service failed under it."""
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1)] + [fx.bad_call(i, fx.T0 + 10 + i) for i in range(2, 60)] +
+                 [fx.ok_call(70, fx.T0 + 1500)], "B": [fx.ok_call(1, fx.T0 + 1)]}
+        v = judge_trial(fx.duel_final(scores={"A": 4, "B": 3}), calls=calls)
+        self.assertFalse(v["valid"])
+        self.assertEqual(v["termination"], "completed")
+        self.assertEqual(codes(v), [("external", "api_transient_cap", "void_match")])
+        self.assertEqual(v["sides"]["A"]["score"], None)           # void: no score in the verdict
+        self.assertEqual(v["diagnostics"]["world_end"]["scores"], {"A": 4, "B": 3})
+        self.assertEqual(v["rerun"], {"recommended": True, "reason": "external/api_transient_cap"})
+
+
+class ModelCalls(unittest.TestCase):
+    def test_bad_request_is_the_agents_and_never_voids(self):
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900, status=400)], "B": [fx.ok_call(1, fx.T0)]}
+        v = judge_trial(fx.duel_final(), calls=calls)
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {"agent/bad_request": 1})
+
+    def test_unrecovered_stream_error_is_external(self):
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
+        v = judge_trial(fx.duel_final(), calls=calls)
+        self.assertEqual(codes(v), [("external", "api_unrecovered", "void_match")])
+        self.assertEqual(v["faults"][0]["seat"], "A")
+        self.assertEqual(v["diagnostics"]["fault_rules"], ["R-API-OUTAGE"])
+        self.assertTrue(v["faults"][0]["note"].startswith("R-API-OUTAGE: "))
+        self.assertEqual(v["diagnostics"]["external_rule"], gateway.INTERIM_RULE)
+
+    def test_platform_account_429_and_auth_are_the_platforms(self):
+        for status, code in ((429, "account_rate_limit"), (401, "auth"), (403, "auth")):
+            calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900, status=status)],
+                     "B": [fx.ok_call(1, fx.T0)]}
+            v = judge_trial(fx.duel_final(), calls=calls)
+            self.assertEqual(codes(v), [("platform", "api_unrecovered", "void_match")], status)
+            self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {f"platform/{code}": 1})
+
+    def test_failover_rate_limit_is_the_platforms(self):
+        rec = fx.bad_call(2, fx.T0 + 1900, azure_failovers=[{"from": "d1", "reason": "error (rate_limit_exceeded)"}])
+        self.assertEqual(gateway.cause(rec), ("platform", "account_rate_limit"))
+        rec = fx.bad_call(2, fx.T0, status=400, azure_failovers=[{"from": "d1", "reason": "HTTP 503"}])
+        self.assertEqual(gateway.cause(rec), ("platform", "failover_error"))
+        rec = fx.bad_call(2, fx.T0, azure_failovers=[{"from": "d1", "reason": "HTTP 503"}])
+        self.assertEqual(gateway.cause(rec), ("external", "stream_error"))
+
+    def test_client_gone_and_reset(self):
+        self.assertEqual(gateway.cause(fx.bad_call(1, 0, error="BrokenPipeError")), ("agent", "client_disconnect"))
+        self.assertEqual(gateway.cause(fx.bad_call(1, 0, error="ConnectionResetError")),
+                         ("undetermined", "connection_reset"))
+        self.assertEqual(gateway.cause(fx.bad_call(1, 0, status=502, error="URLError(timeout)")),
+                         ("external", "upstream_502"))
+        self.assertEqual(gateway.cause({"model_call": False, "blocked": "budget exceeded", "status": 403}),
+                         ("agent", "budget"))
+        self.assertEqual(gateway.cause({"model_call": True, "status": 500, "error": "missing_upstream_credentials"}),
+                         ("platform", "credentials"))
+
+    def test_errors_after_the_match_end_do_not_count(self):
+        """FWTEST 10-20 (a 0:10 loss voided): its only 'unrecovered' error started after the match was over."""
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.END + 60, error="BrokenPipeError"),
+                       fx.bad_call(3, fx.END + 70)], "B": [fx.ok_call(1, fx.T0)]}
+        v = judge_trial(fx.duel_final(), calls=calls)
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["model_api"]["A"]["after_match_end"],
+                         {"agent/client_disconnect": 1, "external/stream_error": 1})
+
+    def test_mixed_causes_are_undetermined(self):
+        a = [fx.ok_call(1, fx.T0)] + [fx.bad_call(i, fx.T0 + 5 * i, status=200 if i % 2 else 429)
+                                      for i in range(2, 62)] + [fx.ok_call(98, fx.T0 + 310), fx.ok_call(99, fx.T0 + 1500)]
+        v = judge_trial(fx.duel_final(), calls={"A": a, "B": [fx.ok_call(1, fx.T0)]})
+        self.assertEqual(codes(v), [("undetermined", "api_mixed_transient_cap", "void_match")])
+
+    def test_unlogged_failures_and_missing_log_are_undetermined(self):
+        v = judge_trial(fx.duel_final(), usage={"A": {"failed_model_calls": 2, "rate_limit_retries": 0}})
+        self.assertIn(("undetermined", "gateway_log_incomplete", "void_match"), codes(v))
+        v = judge_trial(fx.duel_final(), calls={"A": [fx.ok_call(1, fx.T0)]})
+        self.assertIn(("undetermined", "gateway_log_missing", "void_match"), codes(v))
+        self.assertEqual(v["checks"]["evidence_complete"], "fail")
+
+    def test_deadline_missed_during_an_outage_is_not_the_agents(self):
+        """D2 rule (ii): a no-show while the seat's own model service was failing is not counted as the agent's."""
+        final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",
+                              scores={"A": 0, "B": 0})
+        rows = fx.duel_rows("no_show")[:4] + [{"ev": "start_timeout", "k": 0},
+                                               {"ev": "end", "k": 0, "reason": "no_show", "ts": fx.END}]
+        calls = {"A": [fx.ok_call(1, fx.T0)], "B": [fx.bad_call(1, fx.T0 + 5, status=429)]}
+        v = judge_trial(final, rows=rows, calls=calls)
+        self.assertEqual(codes(v), [("platform", "api_unrecovered", "void_match")])
+        self.assertIn("not counted as its own", v["faults"][0]["note"])
+
+    def test_interim_rule_agrees_with_api_errors(self):
+        """The judge's copy of the rule gives api_errors.py's numbers on the same calls (all classes, no window)."""
+        from core.metering import api_errors
+        recs = [fx.ok_call(1, 0.0, 1.0)]
+        for i in range(2, 70):
+            recs.append(fx.bad_call(i, i * 3.0, 1.0) if i % 3 else fx.ok_call(i, i * 3.0, 1.0))
+        recs.append(dict(fx.ok_call(80, 300.0, 1.0), retries=[{"status": 429, "at": 299.0, "wait_s": 2.0}]))
+        recs.append(fx.bad_call(81, 320.0, 1.0, status=503))
+        old = api_errors.classify_calls(recs)
+        new = gateway.outage_summary(recs, set(gateway.SERVICE_CLASSES), None)
+        self.assertEqual((old["transient_api_errors"], old["unrecovered_api_errors"], old["api_wait_s"],
+                          old["api_failure_reason"]), (new["transient"], new["unrecovered"], new["wait_s"],
+                                                      new["reason"]))
+        self.assertEqual((api_errors.MAX_TRANSIENT_API_ERRORS, api_errors.MAX_API_WAIT_FRACTION,
+                          api_errors.MIN_API_WAIT_S),
+                         (gateway.MAX_TRANSIENT_API_ERRORS, gateway.MAX_API_WAIT_FRACTION, gateway.MIN_API_WAIT_S))
+
+
+class Ends(unittest.TestCase):
+    def test_review_timeout_end_is_a_platform_fault(self):
+        """§7 item 3: a missing review never loses; a Host that ended the match on it applied a retired rule."""
+        final = fx.duel_final(reason="ready_timeout", forfeiting="B", scores={"A": 1, "B": 0})
+        rows = fx.duel_rows("ready_timeout", reviews=False)
+        rows = rows[:rows.index(next(r for r in rows if r["ev"] == "run" and r["k"] == 100))] + \
+            [{"ev": "ready", "seat": "A", "unit": 1, "why": "x", "plan": "y", "source": "agent"},
+             {"ev": "end", "k": 100, "reason": "ready_timeout", "ts": fx.END}]
+        v = judge_trial(final, rows=rows)
+        self.assertFalse(v["valid"])
+        self.assertEqual(v["termination"], "platform_fault")
+        self.assertEqual(codes(v), [("platform", "review_timeout_end", "void_match")])
+        self.assertEqual(v["diagnostics"]["reviews"]["B"]["missing"], 1)
+        self.assertEqual(v["diagnostics"]["reviews"]["A"]["missing"], 0)
+
+    def test_wall_cap_is_a_platform_fault_not_settled_by_the_score(self):
+        final = fx.duel_final(reason="collected", match_winner=None, scores={"A": 3, "B": 1})
+        rows = fx.duel_rows("collected")
+        rows.insert(-1, {"ev": "match_timeout", "k": 200})
+        v = judge_trial(final, rows=rows)
+        self.assertEqual(v["termination"], "wall_cap")
+        self.assertEqual(codes(v), [("platform", "wall_cap", "void_match")])
+        self.assertIsNone(v["winner"])
+
+    def test_session_end_and_collected_are_platform(self):
+        v = judge_trial(fx.duel_final(reason="abandoned", forfeiting="A"), rows=fx.duel_rows("abandoned"))
+        self.assertEqual(codes(v), [("platform", "session_end_ended_match", "void_match")])
+        v = judge_trial(fx.duel_final(reason="collected", match_winner=None), rows=fx.duel_rows("collected"))
+        self.assertEqual(codes(v), [("platform", "collected_before_end", "void_match")])
+
+    def test_no_show_after_opening_the_session_is_the_agents(self):
+        final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",
+                              scores={"A": 0, "B": 0})
+        rows = fx.duel_rows()[:4] + [{"ev": "start_timeout", "k": 0}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        v = judge_trial(final, rows=rows)
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["termination"], "no_show")
+        self.assertEqual(codes(v), [("agent", "no_show", "recorded")])
+        self.assertEqual((v["sides"]["B"]["status"], v["sides"]["B"]["exit"]), ("retired", "no_show"))
+        self.assertEqual(v["winner"], "A")
+        self.assertFalse(v["rerun"]["recommended"])
+        self.assertEqual(reward(v, final)["success"], 1)            # a match was played (A finished it)
+        both = fx.duel_final(reason="incomplete", forfeiting=None, joined={"A": False, "B": False},
+                             match_winner=None, scores={"A": 0, "B": 0})
+        rows = fx.duel_rows()[:4] + [{"ev": "start_timeout", "k": 0}, {"ev": "end", "k": 0, "reason": "incomplete"}]
+        v = judge_trial(both, rows=rows)
+        self.assertTrue(v["valid"])                                   # nobody started: both absent, both lose
+        self.assertEqual((v["winner"], v["ranking"], v["termination"]), (None, [], "no_show"))
+        self.assertEqual(reward(v, both)["success"], 0)               # but no match was played
+        # the sessions ended before the deadline and the runner collected the match: the platform cut it short
+        rows = fx.duel_rows()[:4] + [{"ev": "collect_before_start", "k": 0}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        v = judge_trial(final, rows=rows)
+        self.assertEqual(codes(v), [("platform", "collected_before_start", "void_match")])
+
+    def test_no_session_is_the_platforms(self):
+        final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",
+                              t0={"epoch": fx.T0, "source": "barrier_timeout", "arrivals": {"A": fx.T0}})
+        rows = [{"ev": "session", "seat": "A"}, {"ev": "t0", "source": "barrier_timeout"},
+                {"ev": "start_timeout", "k": 0}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        v = judge_trial(final, rows=rows)
+        self.assertEqual(codes(v), [("platform", "no_session", "void_match")])
+        # t0 never opened (the only seat never arrived), the task asked for the barrier: still the platform's
+        solo = fx.duel_final(cfg={"seats": ["A"]}, sides={"A": "A"}, reason="no_show", forfeiting="A",
+                             joined={"A": False}, match_winner=None, scores={"A": 0}, solo=True,
+                             player_modes={"A": "model"}, t0={"epoch": None, "source": None, "arrivals": {}})
+        v = judge_trial(solo, rows=[{"ev": "start_timeout"}, {"ev": "end", "k": 0, "reason": "no_show"}],
+                        calls={"A": []})
+        self.assertIn(("platform", "no_session", "void_match"), codes(v))
+
+    def test_clock_loss_is_the_agents(self):
+        final = fx.duel_final(protocol="eai-standard-turn/1.0", reason="clock", forfeiting="B", match_winner="A")
+        v = judge_trial(final, rows=fx.duel_rows("clock"))
+        self.assertTrue(v["valid"])
+        self.assertEqual(codes(v), [("agent", "clock", "recorded")])
+        self.assertEqual(v["sides"]["B"]["status"], "dnf")
+
+    def test_errors_by_where_and_plugin_rows(self):
+        cases = {"observation": "plugin", "continuous_score": "plugin", "devworld_gate": "platform",
+                 "world": "undetermined", "act": "undetermined"}
+        for where, cls in cases.items():
+            final = fx.duel_final(reason="technical_error", errors=[{"where": where, "error": "boom"}])
+            v = judge_trial(final, rows=fx.duel_rows("technical_error"))
+            self.assertEqual(v["termination"], "platform_fault")
+            self.assertIn((cls, f"error_{where}", "void_match"), codes(v), where)
+        rows = fx.duel_rows()
+        rows.insert(-1, {"ev": "plugin_fault", "where": "parse", "k": 150, "error": "KeyError: 'x'"})
+        v = judge_trial(fx.duel_final(), rows=rows)
+        self.assertEqual(codes(v), [("plugin", "plugin_parse", "void_match")])
+        final = fx.duel_final(reason="technical_error", errors=[{"where": "act", "class": "plugin", "error": "e"}])
+        self.assertIn(("plugin", "error_act", "void_match"), codes(judge_trial(final,
+                                                                               rows=fx.duel_rows("technical_error"))))
+
+    def test_replay_mismatch_is_the_plugins_unless_the_platform_also_failed(self):
+        final = fx.duel_final()
+        v = judge_trial(final, replay=dict(fx.replay_of(final), state_sha="other"))
+        self.assertEqual(codes(v), [("plugin", "replay_mismatch", "void_match")])
+        self.assertEqual(v["checks"]["replay"], "fail")
+        final = fx.duel_final(meter_error={"A": True, "B": False})
+        v = judge_trial(final, replay=dict(fx.replay_of(final), state_sha="other"))
+        self.assertIn(("undetermined", "replay_mismatch", "void_match"), codes(v))
+        self.assertIn(("platform", "metering", "void_match"), codes(v))
+        self.assertEqual(v["checks"]["platform_services"], "fail")
+
+    def test_replay_is_compared_only_under_the_runs_fingerprint(self):
+        """R-REPLAY-FP: a replay made elsewhere in native float mode on another CPU is not comparable (n/a, no fault);
+        in portable mode, or native on the same CPU and builds, a difference is a replay fault."""
+        world = fx.v1_world()
+        fp_run = {"cpu_model": "AMD Ryzen 9 7950X", "float_mode": "native", "mujoco": "3.3.7", "blas": "openblas",
+                  "threads": 1}
+        cases = (({"cpu_model": "Intel Xeon 8480", "float_mode": "native", "mujoco": "3.3.7", "blas": "openblas",
+                   "threads": 1}, "native", "n/a", []),
+                 ({"cpu_model": "Intel Xeon 8480", "float_mode": "portable", "mujoco": "3.3.7", "blas": "openblas",
+                   "threads": 1}, "portable", "fail", [("plugin", "replay_mismatch", "void_match")]),
+                 (dict(fp_run), "native", "fail", [("plugin", "replay_mismatch", "void_match")]))
+        for rep_fp, mode, check, faults in cases:
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)
+            rec = json.loads((run / "run.json").read_text())
+            rec["execution_fingerprint"]["host"] = {"name": "h", "cpu_model": fp_run["cpu_model"], "kernel": "k"}
+            rec["execution_fingerprint"]["numeric"] = {k: (mode if k == "float_mode" else v)
+                                                      for k, v in fp_run.items() if k != "cpu_model"}
+            (run / "run.json").write_text(json.dumps(rec))
+            rc = {"state_digest": "sha256:" + "f" * 64, "commands_digest": world["replay"]["commands_digest"],
+                  "steps": 200, "fingerprint": {"host": {"cpu_model": rep_fp["cpu_model"]},
+                                                "numeric": {k: v for k, v in rep_fp.items() if k != "cpu_model"}}}
+            (run / "world" / "replay_check.json").write_text(json.dumps(rc))
+            man = json.loads((run / "evidence.json").read_text())
+            for it in man["items"]:
+                if it["name"] == "replay_check":
+                    it["digest"] = canon.file_digest(run / "world" / "replay_check.json")
+            (run / "evidence.json").write_text(json.dumps(man))
+            v = V.judge(evidence.load(run))
+            check_schema(v)
+            self.assertEqual((v["checks"]["replay"], codes(v)), (check, faults), (mode, rep_fp["cpu_model"]))
+            self.assertEqual(v["diagnostics"]["replay"]["comparable"], check != "n/a")
+        legacy = judge_trial(fx.duel_final())             # replayed with the match: comparable by construction
+        self.assertEqual(legacy["diagnostics"]["replay"]["comparable"], True)
+
+    def test_harness_exit_after_the_start_is_only_an_event(self):
+        result = {"exception_info": None, "seats": {"B": {"exception_info": {
+            "exception_type": "NonZeroAgentExitCodeError", "exception_message": "137"},
+            "agent_setup": {"finished_at": "x"}}}}
+        v = judge_trial(fx.duel_final(), result=result)
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["harness_exits"]["B"][0]["type"], "NonZeroAgentExitCodeError")
+
+    def test_core_040_ends_and_host_faults(self):
+        """core 0.4.0's final.json (impl/core): the end reasons resigned, wall_cap and aborted, the exits and the
+        faults the Host observed (a plugin exception is the task's, the platform's abort is the platform's)."""
+        rows = fx.duel_rows("resigned")
+        final = fx.duel_final(reason="resigned", forfeiting="B", termination="resigned",
+                              exits=[{"side": "B", "kind": "resigned", "step": 150, "seat": "B"}], faults=[])
+        v = judge_trial(final, rows=rows)
+        self.assertTrue(v["valid"])
+        self.assertEqual((v["termination"], v["winner"], codes(v)), ("resigned", "A", [("agent", "resigned",
+                                                                                         "recorded")]))
+        self.assertEqual((v["sides"]["B"]["status"], v["sides"]["B"]["exit"]), ("retired", "resigned"))
+        rows = fx.duel_rows("wall_cap")
+        rows.insert(-1, {"ev": "match_timeout", "k": 200, "cap": "wall"})
+        v = judge_trial(fx.duel_final(reason="wall_cap", match_winner=None, termination="wall_cap", faults=[]),
+                        rows=rows)
+        self.assertEqual((v["termination"], codes(v)), ("wall_cap", [("platform", "wall_cap", "void_match")]))
+        v = judge_trial(fx.duel_final(reason="aborted", match_winner=None, termination="platform_fault",
+                                      faults=[{"class": "platform", "code": "integrity", "at_step": 120,
+                                               "where": "platform"}]), rows=fx.duel_rows("aborted"))
+        self.assertEqual((v["termination"], codes(v)), ("platform_fault", [("platform", "integrity", "void_match")]))
+        v = judge_trial(fx.duel_final(faults=[{"class": "plugin", "code": "plugin_exception", "at_step": 50,
+                                               "where": "parse_action", "seat": "A", "note": "KeyError: 'x'"}]))
+        self.assertFalse(v["valid"])
+        self.assertEqual(codes(v), [("plugin", "plugin_exception", "void_match")])
+        self.assertEqual(v["diagnostics"]["fault_rules"], ["R-PLUGIN"])
+
+    def test_setup_timeout_never_started_is_the_platforms(self):
+        t = fx.write_trial(fx.tmpdir(), None, result={"exception_info": {
+            "exception_type": "AgentSetupTimeoutError", "exception_message": "Seat A: agent setup timed out"},
+            "seats": {"A": {"exception_info": None}}})
+        v = V.judge(evidence.load(t))
+        check_schema(v)
+        self.assertEqual(v["termination"], "not_started")
+        self.assertEqual(codes(v), [("platform", "backend_AgentSetupTimeoutError", "void_match")])
+
+
+class Scope(unittest.TestCase):
+    def race(self, retire_why="ready_timeout"):
+        seats = ["A", "B", "C", "D"]
+        final = fx.duel_final(cfg={"seats": seats}, sides={s: s for s in seats},
+                              scores={s: {"points": p} for s, p in zip(seats, (80, 77, 12, 66))},
+                              match_winner="A", ranking=["A", "B", "D", "C"], retired=["C"],
+                              player_modes={s: "oracle" for s in seats}, joined={s: True for s in seats},
+                              t0={"epoch": fx.T0, "source": "barrier", "arrivals": {s: fx.T0 for s in seats}})
+        rows = fx.duel_rows(seats=seats)
+        rows.insert(8, {"ev": "retire", "k": 100, "seat": "C", "side": "C", "why": retire_why})
+        return final, rows
+
+    def test_a_retired_car_voids_the_whole_race(self):
+        """§7 item 5: unit = match by default (cars interact): the Host's retirement on a late review voids it all."""
+        final, rows = self.race()
+        v = judge_trial(final, rows=rows, calls={})
+        self.assertFalse(v["valid"])
+        self.assertEqual(codes(v), [("platform", "review_timeout_retire", "void_match")])
+        self.assertEqual({x["status"] for x in v["sides"].values()}, {"void"})
+        self.assertEqual(v["ranking"], [])
+        lv = legacy_verdict(v)
+        self.assertEqual((lv["status"], lv["failure"]["class"]), ("void", "infrastructure"))
+        self.assertEqual(lv["sides"]["C"]["status"], "void")
+
+    def test_a_dnf_by_the_sports_rule_stands(self):
+        final, rows = self.race(retire_why="crashed out")
+        v = judge_trial(final, rows=rows, calls={})
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["sides"]["C"]["status"], "dnf")
+        self.assertEqual(v["ranking"], ["A", "B", "D", "C"])
+        self.assertEqual(reward(v, final)["C_place"], 4)
+
+    def test_a_resigned_car_retires_and_the_race_stands(self):
+        """core 0.4.0: a side that resigns while the others play on retires (exit resigned), the agent's own."""
+        final, rows = self.race(retire_why="resigned")
+        v = judge_trial(final, rows=rows, calls={})
+        self.assertTrue(v["valid"])
+        self.assertEqual(codes(v), [("agent", "resigned", "recorded")])
+        self.assertEqual((v["sides"]["C"]["status"], v["sides"]["C"]["exit"]), ("retired", "resigned"))
+
+    def test_side_unit_needs_the_declaration_and_its_test(self):
+        """A side fault voids one side only when the Task declares unit = side, separable results and the test."""
+        sides = ("A", "B", "C")
+        world = fx.v1_world(sides=sides, scores={"A": 9, "B": 7, "C": 5}, ranks={"A": 1, "B": 2, "C": 3})
+        bad = {"A": [fx.ok_call(1, fx.END - 900)], "B": [fx.ok_call(1, fx.END - 900), fx.bad_call(2, fx.END - 50)],
+               "C": [fx.ok_call(1, fx.END - 900)]}
+        for unit, sep, ref, expect in (("match", False, None, "void_match"), ("side", True, None, "void_match"),
+                                       ("side", True, "tests/separable@1", "void_side")):
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(unit, sep, ref, sides=sides), world, calls=bad)
+            v = V.judge(evidence.load(run))
+            check_schema(v)
+            self.assertEqual(codes(v), [("external", "api_unrecovered", expect)], unit)
+            if expect == "void_side":
+                self.assertTrue(v["valid"])
+                self.assertEqual(v["sides"]["B"]["status"], "void")
+                self.assertEqual(v["ranking"], ["A", "C"])
+                self.assertEqual((v["sides"]["C"]["rank"], v["winner"]), (2, "A"))
+                self.assertTrue(v["rerun"]["recommended"])
+            else:
+                self.assertFalse(v["valid"])
+
+
+class RunDirectory(unittest.TestCase):
+    def test_a_clean_run_passes_every_check(self):
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertTrue(v["valid"])
+        self.assertEqual((v["fixture_id"], v["run_id"]), ("F-1", "F-1/run-1"))
+        for c in ("fixture_matches", "release_matches", "images_match_lock", "delivered_resources", "integrity",
+                  "replay", "evidence_complete"):
+            self.assertEqual(v["checks"][c], "pass", c)
+        self.assertEqual(v["sides"]["A"]["entries"], {"A": "ea@v1"})
+        self.assertEqual(v["judge"]["rules"], "sha256:" + "c" * 64)
+        self.assertIn("adhoc_fixture", v["official"]["blockers"])
+
+    def test_release_mismatch_is_a_platform_fault(self):
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), release_override="sha256:" + "9" * 64)
+        v = V.judge(evidence.load(run))
+        self.assertEqual(v["checks"]["release_matches"], "fail")
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+
+    def test_release_three_way_and_the_runners_check(self):
+        """The release recomputed from task/ must equal release.json, the Fixture's, the Run's and the Runner's own
+        check at the start (fingerprint.json task_package, which must be ok); any difference voids (platform)."""
+        def with_check(check):
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+            (run / "fingerprint.json").write_text(json.dumps({"task_package": check}))
+            man = json.loads((run / "evidence.json").read_text())
+            man["items"].append({"name": "fingerprint", "path": "fingerprint.json", "producer": "runner",
+                                 "trust": "observed", "digest": canon.file_digest(run / "fingerprint.json")})
+            (run / "evidence.json").write_text(json.dumps(man))
+            return V.judge(evidence.load(run)), json.loads((run / "task" / "release.json").read_text())["release"]
+        v, rel = with_check({"ok": True, "release": None})
+        self.assertTrue(v["valid"])
+        v, rel = with_check({"ok": True, "release": rel})
+        self.assertEqual((v["checks"]["release_matches"], v["valid"]), ("pass", True))
+        v, rel = with_check({"ok": True, "release": "sha256:" + "7" * 64})
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+        v, rel = with_check({"ok": False, "release": rel, "problems": ["host_runtime: the package has x, the lock y"]})
+        self.assertIn(("platform", "task_check_failed", "void_match"), codes(v))
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        rec = json.loads((run / "task" / "release.json").read_text())
+        rec["release"] = "sha256:" + "6" * 64                 # release.json names another release
+        (run / "task" / "release.json").write_text(json.dumps(rec))
+        v = V.judge(evidence.load(run))
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+
+    def test_verifier_reads_the_task_identity_in_tests_task(self):
+        """A generated Task's verifier sees tests/task/{taskspec.json, instruction.md, manifest.lock.json,
+        release.json}: the release is recomputed there and must be release.json's."""
+        import shutil
+        base = fx.tmpdir()
+        run = fx.write_run(base, fx.v1_taskspec(), fx.v1_world())
+        trial = fx.write_trial(base, fx.duel_final())
+        tests = base / "tests"
+        shutil.copytree(run / "task", tests / "task")
+        ev = evidence.load_verifier(trial / "artifacts" / "data", tests)
+        v = V.judge(ev)
+        self.assertEqual(v["checks"]["release_matches"], "pass")
+        self.assertEqual(v["task_release"], json.loads((tests / "task" / "release.json").read_text())["release"])
+        rec = json.loads((tests / "task" / "release.json").read_text())
+        rec["release"] = "sha256:" + "5" * 64
+        (tests / "task" / "release.json").write_text(json.dumps(rec))
+        v = V.judge(evidence.load_verifier(trial / "artifacts" / "data", tests))
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+
+    def test_tampered_evidence_is_undetermined(self):
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), tamper=True)
+        v = V.judge(evidence.load(run))
+        self.assertEqual(v["checks"]["evidence_complete"], "fail")
+        self.assertIn(("undetermined", "evidence_missing", "void_match"), codes(v))
+
+    def test_under_resourced_seat_and_integrity_breach_are_platform(self):
+        short = {"seats": {"A": {"cpuset": "0-3", "whole_cores": 4, "memory": "16GiB", "gpu": None, "network": "i"},
+                           "B": {"cpuset": "6-11", "whole_cores": 6, "memory": "8GiB", "gpu": None, "network": "i"}}}
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=short)
+        v = V.judge(evidence.load(run))
+        self.assertEqual((v["checks"]["delivered_resources"], v["checks"]["fingerprint_meets_requirements"]),
+                         ("fail", "fail"))
+        self.assertIn(("platform", "under_resourced", "void_match"), codes(v))
+        world = fx.v1_world()
+        world["integrity"]["world_lag_max_s"] = 3.7
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)
+        v = V.judge(evidence.load(run))
+        self.assertIn(("platform", "integrity", "void_match"), codes(v))
+
+    def test_cpus_are_logical_cpus_of_whole_cores(self):
+        """The TaskSpec's `cpus` is compared with the logical CPUs of the seat's whole cores (the size of its cpuset):
+        the generator writes logical CPUs and the Runner hands out whole cores by logical CPU (integration 10-20)."""
+        def seats(a, b):
+            return {"seats": {"A": a, "B": b}}
+        ok = seats({"cpuset": "3-5,19-21", "whole_cores": 3, "memory": "16GiB", "gpu": None, "network": "i"},
+                   {"cpuset": "8-10,24-26", "whole_cores": 3, "memory": "16GiB", "gpu": None, "network": "i"})
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=ok)))
+        self.assertEqual(v["checks"]["delivered_resources"], "pass")
+        self.assertTrue(v["valid"])
+        short = seats({"cpuset": "3,19", "whole_cores": 1, "memory": "16GiB", "gpu": None, "network": "i"},
+                      {"cpuset": "8-10,24-26", "whole_cores": 3, "memory": "16GiB", "gpu": None, "network": "i"})
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=short)))
+        self.assertEqual(v["checks"]["delivered_resources"], "fail")
+        self.assertIn("A: 2 logical CPUs", v["faults"][0]["note"])
+        from framework.judge.checks import logical_cpus
+        self.assertEqual([logical_cpus(x) for x in ({"cpuset": "0-5"}, {"cpuset": "3,19"}, {"cpuset": "1-2, 17-18"},
+                                                    {"cpus": 4}, {"whole_cores": 2}, {"cpuset": "x"})],
+                         [6, 2, 4, 4, None, None])
+
+    def test_resign_and_wall_cap_and_plugin_end(self):
+        world = fx.v1_world(reason="resigned", exits=[{"side": "B", "kind": "resigned", "step": 120, "seat": "B"}],
+                            ranks={"A": 1, "B": 2})
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
+        self.assertTrue(v["valid"])
+        self.assertEqual((v["termination"], v["sides"]["B"]["status"], v["sides"]["B"]["exit"]),
+                         ("resigned", "retired", "resigned"))
+        self.assertEqual(codes(v), [("agent", "resigned", "recorded")])
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(reason="wall_cap"))))
+        self.assertEqual((v["termination"], codes(v)), ("wall_cap", [("platform", "wall_cap", "void_match")]))
+        world = fx.v1_world(reason="platform_fault", where="plugin:step")
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
+        self.assertEqual(codes(v), [("plugin", "plugin_fault", "void_match")])
+
+    def test_probe_outage_rule_when_the_run_records_gateway_availability(self):
+        delivered = {"seats": {x: {"cpuset": "0-5", "whole_cores": 6, "memory": "16GiB", "gpu": None, "network": "i"}
+                               for x in "AB"},
+                     "gateway": {"A": {"outage_s": 0, "provider_outage_s": 900}, "B": {"outage_s": 90,
+                                                                                       "provider_outage_s": 0}}}
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=delivered)))
+        self.assertEqual(v["diagnostics"]["external_rule"], "integrity/gateway_provider_outage@1")
+        self.assertEqual(sorted(codes(v)), [("external", "provider_outage", "void_match"),
+                                            ("platform", "gateway_outage", "void_match")])
+
+    def test_platform_events(self):
+        events = [{"kind": "harness_exit", "seat": "A", "at": "2026-11-01T10:30:00Z", "code": 0},
+                  {"kind": "oom_kill", "seat": "B", "note": "seat container"}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertTrue(v["valid"])                         # its own programs outgrew the declared memory
+        self.assertEqual(codes(v), [("agent", "seat_oom", "recorded")])
+        self.assertEqual(v["diagnostics"]["harness_exits"]["A"][0]["code"], 0)
+        events = [{"ev": "host_restart", "t": fx.END - 10}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertEqual(codes(v), [("platform", "host_restart", "void_match")])
+        self.assertEqual(v["checks"]["platform_services"], "fail")
+
+    def test_container_events_after_the_world_end_are_teardown(self):
+        """IMPL-RUN's real Runs (10-20): the backend stops every container after the world's end (docker kill, exit
+        137). Before the end, the world's container dying or a seat's container stopped is the platform's; another
+        service's container (Harbor's main, a practice sidecar) is an event whose effect shows in the world's end."""
+        after = [{"ev": ev, "service": s, "t": fx.END + 30, "code": "137" if ev == "container_exit" else None,
+                  "signal": "9" if ev == "container_kill" else None}
+                 for s in ("main", "seat_a", "seat_b", "practice_a", "sim") for ev in ("container_kill", "container_exit")]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=after)))
+        check_schema(v)
+        self.assertTrue(v["valid"])
+        self.assertEqual(codes(v), [])
+        self.assertEqual(v["checks"]["platform_services"], "pass")
+        before = [{"ev": "container_kill", "service": "seat_b", "signal": "15", "t": fx.END - 100}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=before + after)))
+        self.assertEqual(codes(v), [("platform", "seat_killed", "void_match")])
+        self.assertEqual(v["faults"][0]["seat"], "B")
+        other = [{"ev": "container_kill", "service": "main", "signal": "15", "t": fx.END - 100}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=other)))
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["platform_events"]["containers"], ["container_kill:main"])
+
+    def test_the_runners_wall_cap_event(self):
+        """The Compose backend's wall cap (framework/backends/compose.py): a `wall_cap` platform event, then SIGUSR1
+        ends the core 0.3.0 world as collected; void as a wall-cap platform fault, never settled by the score."""
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), rows=fx.duel_rows("collected"),
+                           events=[{"ev": "wall_cap", "wall_cap_s": 9000, "t": fx.END - 5}])
+        final = fx.duel_final(reason="collected", match_winner=None)
+        (run / "world" / "world_report.json").write_text(json.dumps(final))
+        (run / "world" / "replay_check.json").write_text(json.dumps(fx.replay_of(final)))
+        reseal(run)
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertEqual((v["termination"], codes(v)), ("wall_cap", [("platform", "wall_cap", "void_match")]))
+        self.assertIsNone(v["winner"])
+
+    def test_an_injected_fault_and_a_failed_backend(self):
+        """The Runner's fault injection kills the world (no end row; the backend's match_end says world_exited, and
+        what it stops after that is teardown); a backend that exits non-zero before the match is the platform's."""
+        events = [{"ev": "container_kill", "service": "sim", "signal": "9", "t": fx.END - 50},
+                  {"ev": "fault_injected", "fault": "kill_world", "service": "sim", "t": fx.END - 49},
+                  {"ev": "container_exit", "service": "sim", "code": "137", "t": fx.END - 49},
+                  {"ev": "match_end", "reason": "world_exited", "t": fx.END - 45},
+                  {"ev": "container_kill", "service": "seat_a", "signal": "15", "t": fx.END - 40}]
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events,
+                           rows=[{"ev": "match_start", "k": 0}])
+        reseal(run, drop=("world/world_report.json", "world/replay_check.json"))
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertFalse(v["valid"])
+        self.assertEqual([c for c in codes(v) if c[0] == "platform"],
+                         [("platform", "fault_injected", "void_match"), ("platform", "world_exit", "void_match")])
+        self.assertEqual(v["termination"], "platform_fault")         # it started, then the world died
+        self.assertEqual(v["rerun"], {"recommended": True, "reason": "platform/fault_injected"})
+        self.assertEqual(v["checks"]["platform_services"], "fail")
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=[
+            {"ev": "backend_exit", "code": 1, "t": fx.END - 500}, {"ev": "cleanup", "t": fx.END - 499}])
+        (run / "platform" / "end.json").write_text(json.dumps({"ended": "harbor_exit", "code": 1}))
+        reseal(run, drop=[f"world/{n}" for n in ("world_report.json", "episode.jsonl", "replay_check.json",
+                                                  "think_calls_A.jsonl", "think_calls_B.jsonl")],
+               add=[("backend:end.json", "platform/end.json")])
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertEqual(v["termination"], "not_started")
+        self.assertEqual(codes(v)[0], ("platform", "backend_failed", "void_match"))
+        self.assertNotIn("no_cause_recorded", [c[1] for c in codes(v)])
+
+    def test_runner_records_world_exit_seat_exit_and_abort(self):
+        """The Runner's own records (framework/run): events.jsonl rows {at, t, ev, ...}; platform/abort.json."""
+        events = [{"ev": "container_exit", "service": "sim", "code": 137, "t": 1.0}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertEqual(codes(v), [("platform", "world_exit", "void_match")])
+        events = [{"ev": "container_exit", "service": "seat_A", "seat": "A", "code": 0, "t": 1.0}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertTrue(v["valid"])                         # a seat's own container ending is only an event
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        (run / "platform" / "abort.json").write_text(json.dumps({"reason": "provision_failed", "detail": "x"}))
+        man = json.loads((run / "evidence.json").read_text())
+        man["items"].append({"name": "backend:abort.json", "path": "platform/abort.json", "producer": "runner",
+                             "trust": "observed", "digest": canon.file_digest(run / "platform" / "abort.json")})
+        (run / "evidence.json").write_text(json.dumps(man))
+        v = V.judge(evidence.load(run))
+        self.assertEqual(codes(v)[0], ("platform", "aborted_provision_failed", "void_match"))
+
+    def test_eo_judge_reproduces_the_stored_verdict(self):
+        """`eo judge RUN_DIR` re-judges and compares with the Run's own verdict.json byte for byte (meta aside)."""
+        import contextlib
+        import io
+        from framework.judge import cli
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        (run / "verdict.json").write_bytes(canon.jcs(V.judge(evidence.load(run))) + b"\n")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([str(run)]), 0)
+        self.assertIn("identical", out.getvalue())
+        stored = json.loads((run / "verdict.json").read_text())
+        stored["winner"] = "B"                                # a verdict that is not this evidence's
+        (run / "verdict.json").write_bytes(canon.jcs(stored))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([str(run)]), 1)
+        self.assertIn("DIFFERS", out.getvalue())
+
+    def test_judge_run_entry_of_the_runner(self):
+        from framework.judge import judge_run
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        v = judge_run(run, run=json.loads((run / "run.json").read_text()),
+                      evidence=json.loads((run / "evidence.json").read_text()),
+                      fixture=json.loads((run / "fixture.json").read_text()))
+        self.assertTrue(v["valid"])
+        self.assertEqual(V.verdict_bytes(v), V.verdict_bytes(V.judge(evidence.load(run))))
+
+    def test_rejudging_a_runner_output_reproduces_its_verdict(self):
+        """What the Runner does (framework/run: judge_run with its in-memory records, verdict.json, then run.json
+        updated to judged), and `eo judge RUN_DIR` afterwards: the same bytes. Judging leaves the sealed directory
+        as it was: the sealed scoring hook (and what it loads) runs without writing __pycache__ into task/."""
+        import contextlib
+        import io
+        from framework.judge import cli, judge_run
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), rows=fx.duel_rows())
+        final = fx.duel_final()
+        (run / "world" / "world_report.json").write_text(json.dumps(final))     # a core 0.3.0 world (ro-final/1)
+        (run / "world" / "replay_check.json").write_text(json.dumps(fx.replay_of(final)))
+        (run / "task" / "helper.py").write_text("def points(d):\n    return sum(d['scores'].values())\n")
+        (run / "task" / "sport_grade.py").write_text(
+            "import importlib.util\nfrom pathlib import Path\n\n\ndef evaluate(d):\n"
+            "    spec = importlib.util.spec_from_file_location('helper', Path(__file__).parent / 'helper.py')\n"
+            "    mod = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(mod)\n"
+            "    return {'total_points': mod.points(d)}\n")
+        reseal(run, add=[("task.scoring_hook", "task/sport_grade.py"), ("task.helper", "task/helper.py")])
+        before = sorted(p.relative_to(run).as_posix() for p in run.rglob("*"))
+        record, manifest = json.loads((run / "run.json").read_text()), json.loads((run / "evidence.json").read_text())
+        v = judge_run(run, fixture=json.loads((run / "fixture.json").read_text()), run=record, evidence=manifest)
+        self.assertEqual(v["diagnostics"]["sport_fields"], {"total_points": 8})
+        self.assertEqual(sorted(p.relative_to(run).as_posix() for p in run.rglob("*")), before)   # no __pycache__
+        (run / "verdict.json").write_bytes(canon.jcs(v) + b"\n")
+        record.update({"state": "judged", "verdict": {"ref": "verdict.json", "digest": V.verdict_digest(v),
+                                                      "valid": v["valid"]},
+                       "timeline": {"judged": "2026-11-01T11:00:05Z", "released": "2026-11-01T11:00:06Z"}})
+        (run / "run.json").write_text(json.dumps(record))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([str(run)]), 0)
+        self.assertIn("identical", out.getvalue())
+        self.assertEqual(evidence.load(run).tampered, [])
+        self.assertEqual(v["fixture_id"], "F-1")                 # the sealed fixture.json, not the one beside the Run
+        (run.parent / "fixture.json").write_text(json.dumps({"fixture_id": "OTHER"}))
+        self.assertEqual(cli.judge_dir(run)["fixture_id"], "F-1")
+
+
+class Reviews(unittest.TestCase):
+    def test_missing_empty_template_undetermined(self):
+        rows = []
+        for u in (1, 2, 3, 4):
+            rows.append({"ev": "unit_over", "k": u * 10, "unit": u})
+            rows.append({"ev": "ready", "seat": "A", "unit": u, "why": f"Lost point {u} to a smash",
+                         "plan": "Stay back", "source": "program"})
+            if u == 1:
+                rows.append({"ev": "ready", "seat": "B", "unit": u, "why": "  ", "plan": "--", "source": "agent"})
+            if u == 2:
+                rows.append({"ev": "ready", "seat": "B", "unit": u, "why": "ball too high", "plan": "lower",
+                             "source": "agent"})
+        rows.append({"ev": "unit_over", "k": 50, "unit": 5})
+        rows.append({"ev": "end", "k": 50, "reason": "match_over"})
+        d = review.diagnose(rows, ["A", "B"], "realtime")
+        a, b = d["by_seat"]["A"], d["by_seat"]["B"]
+        self.assertEqual((a["due"], a["submitted"], a["missing"], a["template"], a["template_seat"]), (4, 4, 0, 4, "yes"))
+        self.assertEqual((b["due"], b["missing"], b["empty"], b["undetermined"], b["template_seat"]),
+                         (4, 2, 1, 1, "undetermined"))
+        self.assertEqual(a["sources"], {"program": 4})
+        self.assertEqual(review.normalize("Lost  point 12\tTO a smash"), "lost point # to a smash")
+
+    def test_turn_based_reviews(self):
+        rows = [{"ev": "cmd", "seat": "A", "k": 1}, {"ev": "review", "seat": "A", "after_action": 1, "why": "w",
+                                                     "plan": "p"},
+                {"ev": "cmd", "seat": "B", "k": 2}, {"ev": "cmd", "seat": "A", "k": 3},
+                {"ev": "review", "seat": "A", "after_action": 3, "why": "w2", "plan": "p2"},
+                {"ev": "cmd", "seat": "B", "k": 4}, {"ev": "end", "k": 5, "reason": "match_over"}]
+        d = review.diagnose(rows, ["A", "B"], "turn")
+        self.assertEqual((d["by_seat"]["A"]["due"], d["by_seat"]["A"]["missing"]), (2, 0))
+        self.assertEqual((d["by_seat"]["B"]["due"], d["by_seat"]["B"]["missing"]), (1, 1))    # the last move ended it
+
+
+class Projections(unittest.TestCase):
+    def test_reward_and_legacy_verdict_and_rows(self):
+        final = fx.duel_final()
+        v = judge_trial(final)
+        r = reward(v, final, None, final["sides"])
+        self.assertTrue(all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in r.values()))
+        self.assertEqual((r["success"], r["valid_trial"], r["A_won"], r["B_won"], r["void"]), (1, 1, 1, 0, 0))
+        lv = legacy_verdict(v, "ab" * 32, {})
+        self.assertEqual((lv["status"], lv["failure"]["class"]), ("decided", "none"))
+        rows = leaderboard_rows(v)
+        self.assertEqual([(x["side"], x["won"], x["counts"]) for x in rows], [("A", True, True), ("B", False, True)])
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
+        v = judge_trial(final, calls=calls)
+        r = reward(v, final, None, final["sides"])
+        self.assertEqual((r["valid_trial"], r["failure_external"], r["void"], r["A_unrecovered_api_errors"],
+                          r["proxy_error"]), (0, 1, 1, 1, 1))
+        self.assertEqual(legacy_verdict(v)["failure"]["class"], "external_provider")
+
+    def test_canonical_json(self):
+        self.assertEqual(canon.jcs({"b": 1, "a": [1.0, 0.5, 1e-7, 1e21, 123456789.25, -0.0, True, None, "é"]}),
+                         '{"a":[1,0.5,1e-7,1e+21,123456789.25,0,true,null,"é"],"b":1}'.encode())
+        self.assertEqual(canon.jcs({"€": 1, "\r": 2, "a": 3}), '{"\\r":2,"a":3,"€":1}'.encode())
+        self.assertEqual(canon.jcs(0.000001), b"0.000001")
+        self.assertEqual(canon.jcs(1.5e-5), b"0.000015")
+        with self.assertRaises(ValueError):
+            canon.jcs(float("nan"))
+
+
+class Verifier(unittest.TestCase):
+    def test_the_verifier_entry_writes_verdict_reward_and_v0(self):
+        import shutil
+        from framework.judge import verifier
+        base = fx.tmpdir()
+        trial = fx.write_trial(base, fx.duel_final())
+        data = trial / "artifacts" / "data"
+        tests = base / "tests"
+        (tests / "eo_judge").mkdir(parents=True)
+        for p in (ROOT / "framework" / "judge").glob("*.py"):
+            shutil.copy(p, tests / "eo_judge" / p.name)
+        (tests / "contract.json").write_text(json.dumps({"sport": "fixture", "format": "duel", "formats": {
+            "duel": {"seats": ["A", "B"]}}, "official": {"seeds": [7]}}))
+        (tests / "sport_grade.py").write_text("def evaluate(d):\n    return {'points_for': d['scores']['A']}\n")
+        ts = b'{"id": "fixture-duel"}'
+        (tests / "taskspec.json").write_bytes(ts)
+        log = base / "log"
+        env = dict(os.environ, RCB_DATA=str(data), RCB_LOG=str(log))
+        import subprocess
+        (tests / "grade.py").write_text("import sys\nfrom pathlib import Path\nsys.path.insert(0, str(Path(__file__)"
+                                        ".resolve().parent))\nfrom eo_judge.verifier import main\nsys.exit(main())\n")
+        r = subprocess.run([sys.executable, "-I", str(tests / "grade.py")], env=env, capture_output=True, text=True,
+                           cwd=str(base))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        v = json.loads((log / "verdict.json").read_text())
+        check_schema(v)
+        rew = json.loads((log / "reward.json").read_text())
+        self.assertEqual((rew["points_for"], rew["official_config"]), (5, 1))
+        self.assertEqual(v["checks"]["release_matches"], "fail")      # the sealed TaskSpec is not what the sim ran
+        self.assertIn(("platform", "taskspec_mismatch", "void_match"), codes(v))
+        self.assertEqual(json.loads((log / "verdict_v0.json").read_text())["status"], "void")
+        (tests / "taskspec.json").write_bytes(bytes.fromhex("00"))  # unreadable TaskSpec: still judged, never a crash
+        final = json.loads((data / "final.json").read_text())
+        final["taskspec"]["sha256"] = canon.sha256_hex(bytes.fromhex("00"))
+        (data / "final.json").write_text(json.dumps(final))
+        r = subprocess.run([sys.executable, "-I", str(tests / "grade.py")], env=env, capture_output=True, text=True,
+                           cwd=str(base))
+        v = json.loads((log / "verdict.json").read_text())
+        self.assertTrue(v["valid"], v["faults"])
+        self.assertEqual(json.loads((log / "reward.txt").read_text()), 1)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

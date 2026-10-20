@@ -206,10 +206,19 @@ def side_records(final: dict | None, verdict: dict | None, result: dict | None, 
     return out
 
 
+def legacy_v0(verdict: dict) -> dict:
+    """The core 0.3.0 verdict shape of an eo-verdict/1 record (framework/judge/project.py legacy_verdict)."""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+    from framework.judge.project import legacy_verdict  # noqa: PLC0415
+    return legacy_verdict(verdict)
+
+
 def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dict:
     final = load_json(trial / FILES["final"]) if trial else None
     reward = load_json(trial / FILES["reward"]) if trial else None
     verdict = load_json(trial / FILES["verdict"]) if trial else None
+    if verdict and verdict.get("schema") == "eo-verdict/1":   # the Judge (framework/judge): read its core 0.3.0 shape
+        verdict = load_json(trial / "verifier" / "verdict_v0.json") or legacy_v0(verdict)
     result = load_json(trial / "result.json") if trial else None
     ts = taskspec_of(task, final)
     spec = load_json(task / "environment" / "sim" / "taskspec.json") or {}
