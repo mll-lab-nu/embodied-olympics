@@ -25,9 +25,13 @@ FAULT_CLASSES = ("agent", "plugin", "platform", "external", "undetermined")
 TERMINATIONS = ("completed", "resigned", "no_show", "wall_cap", "platform_fault", "not_started")
 CLASS_ORDER = {c: i for i, c in enumerate(FAULT_CLASSES)}
 EFFECT_ORDER = {"void_match": 0, "void_side": 1, "recorded": 2}
-# platform events (eo-run/1 platform/events.jsonl) that mean the platform did not deliver the match
-FATAL_EVENTS = {"oom_kill": "seat_oom_kill", "host_restart": "host_restart", "gateway_restart": "gateway_restart",
-                "world_exit": "world_exit", "network_lost": "network_lost"}
+# platform events (eo-run/1 platform/events.jsonl) that mean the platform did not deliver the match, when they
+# happen before the match is over (later ones are the backend tearing it down)
+FATAL_EVENTS = {"host_restart": "host_restart", "gateway_restart": "gateway_restart", "world_exit": "world_exit",
+                "network_lost": "network_lost"}
+CONTAINER_EVENTS = ("container_exit", "container_kill", "oom_kill")    # docker die / kill / oom, by compose service
+WORLD_SERVICES = ("sim", "world")                                      # the official world's container
+TEARDOWN_EVENTS = ("match_end", "seat_reclaimed", "cleanup")
 
 
 @dataclass
@@ -121,7 +125,8 @@ def replay_comparable(run_fp: dict | None, rep_fp: dict | None) -> dict:
 
 def facts_of(ev) -> Facts:
     w = ev.world or {}
-    f = _facts_v1(ev, w) if ev.world_kind == "eo-world-report/1" else _facts_legacy(ev, w)
+    v1 = ev.world_kind == "eo-world-report/1" or (not w and ev.task.get("kind") == "eo-taskspec/1")
+    f = _facts_v1(ev, w) if v1 else _facts_legacy(ev, w)
     rep_fp = (ev.replay or {}).get("fingerprint") if isinstance(ev.replay, dict) else None
     f.replay_comparable = replay_comparable((ev.run or {}).get("execution_fingerprint"), rep_fp)
     if f.replay_ok is not None and not f.replay_comparable["comparable"]:
@@ -146,7 +151,8 @@ def _facts_legacy(ev, d: dict) -> Facts:
     f.seats = list(cfg.get("seats") or [])
     if not f.seats:                                        # no world report: the seats the backend knew
         f.seats = list(ev.platform.get("seats") or []) or sorted((ev.platform.get("seat_exceptions") or {})) or \
-            sorted(((ev.legacy.get("matchrun") or {}).get("agents") or {}).keys())
+            sorted(((ev.legacy.get("matchrun") or {}).get("agents") or {}).keys()) or \
+            sorted(((ev.fixture or {}).get("seats") or {}).keys())
     f.side_of = {s: (d.get("sides") or {}).get(s, s) for s in f.seats}
     for s in f.seats:
         if f.side_of[s] not in f.sides:
@@ -482,15 +488,17 @@ def _absence(ev, f: Facts, F: Faults, deadline: bool) -> str:
 def _end_v1(ev, f: Facts, F: Faults) -> str:
     reason, where = f.end_reason, f.end_where or ""
     if reason in (None, "not_started"):
-        missing = [s for s in f.seats if _barrier(f) and not _arrived(f, s)]
+        # arrivals are known only from a world report, and a match that started had every seat at the barrier
+        missing = [s for s in f.seats if ev.world and not f.started and _barrier(f) and not _arrived(f, s)]
         for s in missing:
             F.add("platform", "no_session", "R-NOSESSION", scope="seat", side=f.side_of.get(s), seat=s,
                   evidence=["world_report#t0"], note=f"seat {s} never opened its session")
         if not missing and not any(x["rule"] == "R-PLATFORM-EVENT" for x in F.items):
             F.add("platform" if reason == "not_started" else "undetermined",
                   "not_started" if reason == "not_started" else "no_end", "R-TERM", evidence=["world_report"],
-                  note="the match never started" if reason == "not_started" else "the world report has no end")
-        return "not_started"
+                  note="the match never started" if reason == "not_started" else
+                  ("the world report has no end" if ev.world else "there is no world report"))
+        return "platform_fault" if reason is None and f.started else "not_started"
     if reason == "completed":
         return "completed"
     if reason == "wall_cap":
@@ -647,8 +655,28 @@ def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
     return reports, rule
 
 
+def _seat_of_service(service: str, seats) -> str | None:
+    """The seat a compose service belongs to (seat_a / seat-a / seata for seat A); None for any other service."""
+    s = service.lower().replace("-", "_")
+    return next((x for x in seats if s in (f"seat_{x.lower()}", f"seat{x.lower()}")), None)
+
+
+def _match_over_t(f: Facts, rows: list) -> float | None:
+    """When the match was over, for the platform's events: the world's own end (its end row; the Run's timeline),
+    else the backend's first match_end / seat_reclaimed / cleanup event; None when nothing says (every event counts).
+    Container events after it are the backend tearing the match down."""
+    if f.end_ts is not None:
+        return f.end_ts
+    ts = [_num(e.get("t")) or _epoch(e.get("at")) for e in rows if (e.get("ev") or e.get("kind")) in TEARDOWN_EVENTS]
+    ts = [t for t in ts if t is not None]
+    return min(ts) if ts else None
+
+
 def platform_faults(ev, f: Facts, F: Faults) -> dict:
-    """Backend events: what kept the match from being delivered is the platform's; a harness exit is an event."""
+    """Backend events before the match was over: what kept the match from being delivered is the platform's (the
+    world's container dying, a seat's container stopped by the platform, an injected fault, a backend that failed
+    before the match ended); a harness exit, a seat container ending on its own and another service's container
+    (Harbor's main, a practice sidecar) are events."""
     p = ev.platform or {}
     tx = p.get("trial_exception")
     events: dict = {}
@@ -663,25 +691,47 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
         if not x.get("setup_done") and x.get("type") in SETUP_EXCEPTIONS and not f.started:
             F.add("platform", f"seat_setup_{x['type']}", "R-PLATFORM-EVENT", scope="seat", side=f.side_of.get(s),
                   seat=s, evidence=["platform_events"], note=f"seat {s}: {x.get('message', '')[:160]}")
-    for e in p.get("events") or []:                       # eo-run/1: platform/events.jsonl ({at, t, ev, ...})
+    rows = p.get("events") or []                          # eo-run/1: platform/events.jsonl ({at, t, ev, ...})
+    over = _match_over_t(f, rows)
+    for e in rows:
         kind, seat = e.get("kind") or e.get("ev") or e.get("event"), e.get("seat")
         if kind == "harness_exit":
             continue
-        code = FATAL_EVENTS.get(kind)
+        t = _num(e.get("t")) or _epoch(e.get("at"))
+        if e.get("during_match") is False or (e.get("during_match") is None and over is not None and t is not None
+                                              and t > over):
+            continue                                       # after the match: the backend tearing it down
+        code, cls, rule = FATAL_EVENTS.get(kind), "platform", "R-PLATFORM-EVENT"
         service = str(e.get("service") or "")
-        if kind == "container_exit":
-            if service in ("sim", "world", "main") or (not seat and service.startswith("world")):
-                code, seat = "world_exit", None            # the official world's container died
-            elif e.get("by") in ("host", "backend", "oom") or e.get("oom"):
-                code = "seat_killed"                       # the platform killed a seat's container
+        if kind in CONTAINER_EVENTS:
+            seat = seat or _seat_of_service(service, f.seats)
+            if service in WORLD_SERVICES or service.startswith("world"):
+                code, seat = ("world_oom_kill" if kind == "oom_kill" else "world_exit"), None   # the official world
+            elif seat and (kind == "container_kill" or e.get("by") in ("host", "backend")):
+                code = "seat_killed"                       # the platform stopped a seat's container mid-match
+            elif seat and kind == "oom_kill":
+                code, cls, rule = "seat_oom", "agent", "R-EXIT"   # its own programs outgrew the declared memory
             else:
-                code = None                                # a seat's own container ended: an event (R-EXIT)
-        if code and (e.get("during_match", True)):
-            F.add("platform", code, "R-PLATFORM-EVENT", scope="seat" if seat else "match",
+                code = None    # a seat's container ending on its own, or another service (Harbor's main, a practice
+                #                sidecar): an event; what it did to the match shows in the world's end (R-EXIT)
+            if code is None and service:
+                events.setdefault("containers", []).append(f"{kind}:{service}")
+        elif kind == "fault_injected":
+            code = "fault_injected"                        # the Runner's own fault injection (the rerun path's test)
+        if code:
+            F.add(cls, code, rule, scope="seat" if seat else "match",
                   side=f.side_of.get(seat) if seat else None, seat=seat, evidence=["platform_events"],
                   note=f"{kind}{' of seat ' + seat if seat else ''}{' (' + service + ')' if service else ''}"
-                       f"{' code ' + str(e.get('code')) if e.get('code') is not None else ''}: "
-                       f"{str(e.get('note') or '')[:120]}")
+                       f"{' code ' + str(e.get('code')) if e.get('code') is not None else ''}"
+                       f"{' signal ' + str(e.get('signal')) if e.get('signal') is not None else ''}"
+                       f"{': ' + str(e.get('note'))[:120] if e.get('note') else ''}")
+    end = p.get("end") or {}                               # the backend's own end record (platform/end.json)
+    bexit = [e for e in rows if (e.get("ev") or e.get("kind")) == "backend_exit" and e.get("code") not in (0, None)]
+    if (f.end_reason is None or not f.started) and (bexit or end.get("code") not in (0, None)):
+        code = bexit[0].get("code") if bexit else end.get("code")
+        F.add("platform", "backend_failed", "R-PLATFORM-EVENT", evidence=["platform_events"],
+              note=f"the backend exited with code {code} ({end.get('ended') or 'backend_exit'}) and the match "
+                   f"{'never started' if not f.started else 'has no end'}")
     ab = p.get("abort")
     if ab is not None:                                     # the Runner aborted the Run (provisioning or the match)
         why = str(ab.get("reason") or "aborted")
@@ -786,9 +836,11 @@ def _blockers(ev, f: Facts, valid: bool, legacy_official: dict | None) -> list:
 
 
 def _platform_services(F: Faults, reports: dict, events: dict, f: Facts) -> str:
-    """Gateway, render pool, snapshot store: fail when a platform service fault is on record, pass when the gateway
-    logs of the model seats are there and nothing failed, n/a when there is nothing to tell."""
-    bad = {"metering", "gateway_fault", "gateway_outage", "render_fault", "gateway_restart", "snapshot_store"}
+    """The platform's own services (the world's container, the gateway, render pool, snapshot store, the backend):
+    fail when such a platform fault is on record, pass when there are platform events or gateway logs and nothing
+    failed, n/a when there is nothing to tell."""
+    bad = {"metering", "gateway_fault", "gateway_outage", "render_fault", "gateway_restart", "snapshot_store",
+           "world_exit", "world_oom_kill", "fault_injected", "host_restart", "network_lost", "backend_failed"}
     if any(x["class"] == "platform" and x["code"] in bad for x in F.items):
         return "fail"
     if reports or events:

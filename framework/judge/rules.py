@@ -20,8 +20,9 @@ RULES = {
                 "WHY / PLAN missing, empty or a template go to the diagnostics. A Host that ended a match or retired "
                 "a side because a review was late applied a rule the framework no longer has: a platform fault.",
     "R-EXIT": "A harness or session ending is only an event; the seat's system stays in the match until it ends "
-              "(§7 item 3). A Host or runner that ended a match because the sessions ended (abandoned, collected "
-              "before the end) cut it short: a platform fault.",
+              "(§7 item 3). A seat container that ends on its own is an event too, and one the kernel stopped for "
+              "outgrowing the declared memory is the agent's own (recorded). A Host or runner that ended a match "
+              "because the sessions ended (abandoned, collected before the end) cut it short: a platform fault.",
     "R-NOSHOW": "A seat that opened its session and had not sent start by the preparation deadline is absent: its "
                 "side loses (retired, exit no_show), the agent's own doing (§7 item 3).",
     "R-NOSESSION": "A seat that never opened its session while the start barrier waited (the harness or its "
@@ -50,8 +51,11 @@ RULES = {
                     "match end, per cause class (gateway.py).",
     "R-GATEWAY-LOG": "A model seat whose gateway log is missing, or whose gateway counted failures it never logged, "
                      "lacks the evidence for the outage rule: undetermined.",
-    "R-PLATFORM-EVENT": "The backend could not deliver the match (environment start, seat setup, network): a "
-                        "platform fault; a harness that exits or fails after its setup is only an event (R-EXIT).",
+    "R-PLATFORM-EVENT": "The backend could not deliver the match (environment start, seat setup, network, a backend "
+                        "that failed before the match ended, an injected fault), or before the match was over the "
+                        "world's container died or the platform stopped a seat's container: a platform fault. "
+                        "Container events after the world's end are the backend tearing the match down; a harness "
+                        "that exits or fails after its setup is only an event (R-EXIT).",
     "R-INPUT": "The judge checks its inputs (checks.py): a Run that executed another Task release or Fixture, other "
                "images, fewer resources, or a world beyond the integrity tolerance did not get the declared "
                "environment: a platform fault; sealed evidence that is missing or changed: undetermined.",

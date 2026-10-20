@@ -290,7 +290,10 @@ def load_run_dir(run_dir: Path, *, run: dict | None = None, manifest: dict | Non
         _load_item(ev, it.get("name", ""), p)
     if manifest.get("evidence_digest") and not (ev.run.get("evidence") or {}).get("digest"):
         ev.run.setdefault("evidence", {})["digest"] = manifest["evidence_digest"]
-    ev.fixture = fixture if fixture is not None else _json(run_dir / "fixture.json")
+    if fixture is None:                          # the Runner keeps the Fixture beside its Runs (FIXTURE/run-N)
+        fixture = next((_json(p) for p in (run_dir / "fixture.json", run_dir.parent / "fixture.json")
+                        if p.is_file()), None)
+    ev.fixture = fixture
     ev.task = task_files(run_dir / "task", task)
     if (run_dir / "task" / "taskspec.json").is_file():
         ev.task["dir"] = str(run_dir / "task")
@@ -349,6 +352,8 @@ def _load_item(ev: Evidence, name: str, p: Path) -> None:
         ev.platform = dict(data) if isinstance(data, dict) else {**ev.platform, "events": read_jsonl(p)}
     elif name in ("abort", "backend:abort.json") or p.as_posix().endswith("platform/abort.json"):
         ev.platform = {**ev.platform, "abort": _json(p) or {}}      # the Runner: provisioning or the match failed
+    elif name == "backend:end.json" or p.as_posix().endswith("platform/end.json"):
+        ev.platform = {**ev.platform, "end": _json(p) or {}}        # how the backend ended ({ended, code, reason})
     elif name == "delivered":
         ev.run.setdefault("delivered", _json(p) or {})
     elif name == "fingerprint":                  # the whole fingerprint (fingerprint.json), with the pre-start check

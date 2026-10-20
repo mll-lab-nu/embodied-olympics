@@ -43,6 +43,24 @@ def codes(v):
     return [(f["class"], f["code"], f["effect"]) for f in v["faults"]]
 
 
+def reseal(run, drop=(), add=()):
+    """Take sealed files out of a Run (deleted, recorded as missing) or add files to its evidence index."""
+    man = json.loads((run / "evidence.json").read_text())
+    for rel in drop:
+        (run / rel).unlink()
+        row = next(i for i in man["items"] if i["path"] == rel)
+        man["items"].remove(row)
+        man["missing"].append({"name": row["name"], "reason": "not collected"})
+    for name, rel in add:
+        man["items"].append({"name": name, "path": rel, "producer": "runner", "trust": "observed",
+                             "digest": canon.file_digest(run / rel)})
+    man["evidence_digest"] = canon.digest({"items": man["items"], "missing": man["missing"]})
+    (run / "evidence.json").write_text(json.dumps(man))
+    rec = json.loads((run / "run.json").read_text())
+    rec["evidence"]["digest"] = man["evidence_digest"]
+    (run / "run.json").write_text(json.dumps(rec))
+
+
 class Completed(unittest.TestCase):
     def test_completed_duel_is_valid(self):
         v = judge_trial(fx.duel_final())
@@ -510,8 +528,65 @@ class RunDirectory(unittest.TestCase):
         events = [{"kind": "harness_exit", "seat": "A", "at": "2026-11-01T10:30:00Z", "code": 0},
                   {"kind": "oom_kill", "seat": "B", "note": "seat container"}]
         v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
-        self.assertEqual(codes(v), [("platform", "seat_oom_kill", "void_match")])
+        self.assertTrue(v["valid"])                         # its own programs outgrew the declared memory
+        self.assertEqual(codes(v), [("agent", "seat_oom", "recorded")])
         self.assertEqual(v["diagnostics"]["harness_exits"]["A"][0]["code"], 0)
+        events = [{"ev": "host_restart", "t": fx.END - 10}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertEqual(codes(v), [("platform", "host_restart", "void_match")])
+        self.assertEqual(v["checks"]["platform_services"], "fail")
+
+    def test_container_events_after_the_world_end_are_teardown(self):
+        """IMPL-RUN's real Runs (10-20): the backend stops every container after the world's end (docker kill, exit
+        137). Before the end, the world's container dying or a seat's container stopped is the platform's; another
+        service's container (Harbor's main, a practice sidecar) is an event whose effect shows in the world's end."""
+        after = [{"ev": ev, "service": s, "t": fx.END + 30, "code": "137" if ev == "container_exit" else None,
+                  "signal": "9" if ev == "container_kill" else None}
+                 for s in ("main", "seat_a", "seat_b", "practice_a", "sim") for ev in ("container_kill", "container_exit")]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=after)))
+        check_schema(v)
+        self.assertTrue(v["valid"])
+        self.assertEqual(codes(v), [])
+        self.assertEqual(v["checks"]["platform_services"], "pass")
+        before = [{"ev": "container_kill", "service": "seat_b", "signal": "15", "t": fx.END - 100}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=before + after)))
+        self.assertEqual(codes(v), [("platform", "seat_killed", "void_match")])
+        self.assertEqual(v["faults"][0]["seat"], "B")
+        other = [{"ev": "container_kill", "service": "main", "signal": "15", "t": fx.END - 100}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=other)))
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["platform_events"]["containers"], ["container_kill:main"])
+
+    def test_an_injected_fault_and_a_failed_backend(self):
+        """The Runner's fault injection kills the world (no end row; the backend's match_end says world_exited, and
+        what it stops after that is teardown); a backend that exits non-zero before the match is the platform's."""
+        events = [{"ev": "container_kill", "service": "sim", "signal": "9", "t": fx.END - 50},
+                  {"ev": "fault_injected", "fault": "kill_world", "service": "sim", "t": fx.END - 49},
+                  {"ev": "container_exit", "service": "sim", "code": "137", "t": fx.END - 49},
+                  {"ev": "match_end", "reason": "world_exited", "t": fx.END - 45},
+                  {"ev": "container_kill", "service": "seat_a", "signal": "15", "t": fx.END - 40}]
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events,
+                           rows=[{"ev": "match_start", "k": 0}])
+        reseal(run, drop=("world/world_report.json", "world/replay_check.json"))
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertFalse(v["valid"])
+        self.assertEqual([c for c in codes(v) if c[0] == "platform"],
+                         [("platform", "fault_injected", "void_match"), ("platform", "world_exit", "void_match")])
+        self.assertEqual(v["termination"], "platform_fault")         # it started, then the world died
+        self.assertEqual(v["rerun"], {"recommended": True, "reason": "platform/fault_injected"})
+        self.assertEqual(v["checks"]["platform_services"], "fail")
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=[
+            {"ev": "backend_exit", "code": 1, "t": fx.END - 500}, {"ev": "cleanup", "t": fx.END - 499}])
+        (run / "platform" / "end.json").write_text(json.dumps({"ended": "harbor_exit", "code": 1}))
+        reseal(run, drop=[f"world/{n}" for n in ("world_report.json", "episode.jsonl", "replay_check.json",
+                                                  "think_calls_A.jsonl", "think_calls_B.jsonl")],
+               add=[("backend:end.json", "platform/end.json")])
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertEqual(v["termination"], "not_started")
+        self.assertEqual(codes(v)[0], ("platform", "backend_failed", "void_match"))
+        self.assertNotIn("no_cause_recorded", [c[1] for c in codes(v)])
 
     def test_runner_records_world_exit_seat_exit_and_abort(self):
         """The Runner's own records (framework/run): events.jsonl rows {at, t, ev, ...}; platform/abort.json."""
