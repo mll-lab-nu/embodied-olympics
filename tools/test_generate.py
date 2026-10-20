@@ -267,5 +267,28 @@ class SandboxSmoke(unittest.TestCase):
         self.assertEqual(g.sandbox_opponents(d, t, g.devworld(d, t)), ["none"])    # unchanged where "none" is offered
 
 
+class BlasThreads(unittest.TestCase):
+    def test_player_image_caps_numeric_threads_at_the_seat_cpus(self):
+        """FWREGEN 10-20: without a cap numpy's OpenBLAS starts one thread per host CPU in a 2-CPU (quota) seat and a
+        1.5 s solve took hours (the full-size F1 reference player). Every written player image sets the three
+        thread variables to the seat's CPUs (TaskSpec resource.cpus), before ENV SEAT."""
+        n = 0
+        for sport in sportlib.names():
+            d = sportlib.decl(sport)
+            root = g.out_root(sport)
+            for tid, t in g.tasks_of(sport):
+                if tid in g.stale_ids() or not (root / tid).is_dir():
+                    continue
+                seats = d["formats"][t["format"]]["seats"]
+                df = (root / tid / "environment" / ("Dockerfile" if len(seats) == 1 else "seat/Dockerfile")).read_text()
+                c = g.resource(d, t)["cpus"]
+                line = f"ENV OMP_NUM_THREADS={c} OPENBLAS_NUM_THREADS={c} MKL_NUM_THREADS={c}\n"
+                self.assertIn(line + f"ENV SEAT={seats[0]}\n", df, tid)
+                spec = json.loads((root / tid / "environment" / "sim" / "taskspec.json").read_text())
+                self.assertEqual(spec["resource"]["cpus"], c, tid)
+                n += 1
+        self.assertGreater(n, 50)
+
+
 if __name__ == "__main__":
     unittest.main()

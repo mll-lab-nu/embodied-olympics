@@ -834,6 +834,16 @@ def variant_id(tid: str, variant: dict) -> str:
     return tid + "".join(VARIANT_SEP + x for x in parts)
 
 
+def blas_threads_line(d, t) -> str:
+    """The player image's numerical thread defaults: the seat's CPUs (TaskSpec `resource`). Without them numpy's
+    OpenBLAS starts one thread per HOST CPU (32 on the 4090s) inside a container held to 2 CPUs by a CFS quota (no
+    cpuset, so the affinity it reads is the whole host); its spinning threads then starve each other and a 1.5 s solve
+    takes hours (FWREGEN 10-20: the full-size F1 reference player never reached `start` in 30 min; 1.5 s with the cap).
+    A program may set its own values; the simulator already runs with 1 (sim_env)."""
+    n = resource(d, t)["cpus"]
+    return f"ENV OMP_NUM_THREADS={n} OPENBLAS_NUM_THREADS={n} MKL_NUM_THREADS={n}\n"
+
+
 def resource(d, t) -> dict:
     """TaskSpec `resource`: the seat's pool (sport.toml [pool]), else the player container's own limits."""
     if d.get("pool") is None and t.get("pool") is None:
@@ -1500,7 +1510,7 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
-        (sandbox_layers(d, t) if pkg_open(d, t) else "") + f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
+        (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
     if pkg_open(d, t):
         sandbox_tree(d, env / "sim", player / "practice_sandbox")
         (player / "ro_practice.py").write_text(RO_PRACTICE)
