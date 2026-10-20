@@ -105,7 +105,10 @@ matrix (JSON) the site uses.
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
-   `sports/<sport>/` and its generated tasks.
+   `sports/<sport>/` and its generated tasks. Git holds only each task's own files (`taskspec.json`,
+   `instruction.md`, `manifest.json`, `manifest.lock.json`, `release.json`); the Harbor package next to them is
+   a build product (`.gitignore`): after a checkout `python3 tools/generate.py` writes every package, and
+   `python3 tools/generate.py ensure <task>` writes and checks one before a match.
 
 ### Declare the reaction delay (real-time sports, core 0.2.18)
 

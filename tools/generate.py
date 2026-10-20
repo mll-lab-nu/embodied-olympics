@@ -7,7 +7,9 @@ instruction.md (the 9-section instruction of instruction_design_1020.md, from th
 manifest), manifest.lock.json (the lock: every evaluation dependency by content digest, the official image by its
 pinned digest, the private resources by commitment) and release.json (the candidate release: the release digest over
 the three files) - next to the Harbor package the backend runs (task.toml, environment/, tests/, solution/; the
-package is a build product of the same sources, checked against the lock by framework/task/verify.py). The seat image
+package is a build product of the same sources, checked against the lock by framework/task/verify.py; git holds
+only the Task's own files, .gitignore the package, `python3 tools/generate.py` or `generate.py ensure TID` writes
+it). The seat image
 holds only the public list (the practice sandbox's manifest, the toolkit, RULES.md, the client), runs as the non-root
 user `player` with no-new-privileges; the practice sidecar mounts only the practice tree (the public list), never the
 simulator directory. framework/task/ has the library (TaskSpec, instruction, rules, lock, release, verify, the secret

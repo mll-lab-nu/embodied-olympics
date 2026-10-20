@@ -3,6 +3,9 @@
 # Needs python3 >= 3.11 (tomllib).
 set -uo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"; rc=0
+# gen-2: a task's Harbor package is a build product (.gitignore; only the Task's own files are committed): write the
+# packages first, so that every check below sees them; check-task-lock.sh then checks each against its lock
+if [ $# -eq 0 ]; then python3 "$root/tools/generate.py" > /dev/null || { echo "FAIL tools/generate.py"; rc=1; }; fi
 tasks=("$@"); [ ${#tasks[@]} -eq 0 ] && tasks=("$root"/tasks/*/)
 for t in "${tasks[@]}"; do
   t="${t%/}"; [ -f "$t/task.toml" ] || continue
