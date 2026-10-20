@@ -47,7 +47,7 @@ sport = "beachvolleyball"
 checks = ["ready", "obs", "manifest", "numeric", "golden"]
 drill = "receive"
 drill_timeout = 7200
-opponent = "none,L1"
+opponent = "none"                                          # gen-2: the sidecar offers what its public files build
 set = { serve = { depth = [1.5, 2.8], apex = [4.0, 4.6], seed = 3 } }
 
 [case.P4]                     # drone racing, low level: the rate at x10, request idempotency, the pool (host-3)
