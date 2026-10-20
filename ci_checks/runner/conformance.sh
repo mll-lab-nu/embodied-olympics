@@ -10,7 +10,7 @@ cases=("$@"); [ ${#cases[@]} -eq 0 ] && cases=(P0 P1 P2 P3 P4 P5)
 fail=0
 for c in "${cases[@]}"; do
   if [ "$c" = P2 ] && [ ! -d build/pilot_tasks ]; then
-    "$py" pilots/soccer_joint/make_v5_tasks.py || { echo "::error::P2: cannot build the v5 task"; fail=1; continue; }
+    "$py" pilots/soccer_joint/make_v5_tasks.py build/pilot_tasks || { echo "::error::P2: cannot build the v5 task"; fail=1; continue; }
   fi
   echo "::group::conformance $c"
   bash ci_checks/runner/wait_load.sh 40 3600
