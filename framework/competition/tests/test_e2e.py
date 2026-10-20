@@ -154,6 +154,33 @@ class CommandLine(unittest.TestCase):
             self.assertEqual({ln["line"] for ln in s["lines"]}, {"L-alpha", "L-beta", "L-gamma"})
 
 
+class Rolling(unittest.TestCase):
+    def test_a_slow_fixture_does_not_hold_the_other_slots(self):
+        import threading  # noqa: PLC0415
+        tasks, entries, cat, comps = H.demo()
+        with tempfile.TemporaryDirectory() as tmp:
+            d = H.driver(tmp, H.comp(comps["demo-duel-rr"], schedule__concurrency=2), cat)
+            d.plan()
+            sim = dryrun.SimulatedRunner(Path(tmp) / "runs", d.catalog)
+            gate, order = threading.Event(), []
+
+            class Slow:
+                def run(self, fx):
+                    if fx["fixture_id"] == "DRR-F01":
+                        gate.wait(20)
+                    elif len(order) >= 4:
+                        gate.set()
+                    order.append(fx["fixture_id"])
+                    return sim.run(fx)
+
+                def collect(self, fid):
+                    return sim.collect(fid)
+            out = d.run(Slow())
+            self.assertTrue(gate.is_set())                  # the other slot kept going while F01 was in flight
+            self.assertGreaterEqual(order.index("DRR-F01"), 4)
+            self.assertEqual(out["counts"]["resolved"], 18)
+
+
 class RunDirectories(unittest.TestCase):
     """The Runner's layout <runs>/<fixture>/run-<n>/{run,verdict}.json read back as a report (advance --runs)."""
 

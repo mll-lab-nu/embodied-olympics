@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import secrets
 import threading
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from pathlib import Path
 
 from . import aggregate as agg, canon, fixtures as fixtures_mod, model, persistent, records as records_mod, \
@@ -320,42 +320,46 @@ class Driver:
         return {"recorded": recorded, "planned": planned, "made": made}
 
     def run(self, runner, *, max_fixtures: int | None = None, resume: bool = True, log=None) -> dict:
-        """Hand playable fixtures to the Runner (at most schedule.concurrency at once; a persistent line is never
-        in flight twice because its next fixture is made only after this one's result) until nothing is playable."""
+        """Hand playable fixtures to the Runner until nothing is playable: at most schedule.concurrency in flight,
+        a freed slot is refilled as soon as a fixture comes back (its result recorded, the fixtures it unblocks
+        made). A persistent line is never in flight twice: its next fixture is made only after this one's result.
+        Only this thread writes the ledger; the Runner calls run in worker threads."""
         log = log or (lambda *_: None)
-        done, failed = [], {}
-        while True:
-            batch = [r for r in self.playable(resume) if r.fixture_id not in failed][: self.comp.concurrency]
-            if max_fixtures is not None:
-                batch = batch[: max(0, max_fixtures - len(done))]
-            if not batch:
-                break
-            for r in batch:
-                if r.status == "ready":
-                    self.ledger.append("start", fixture_id=r.fixture_id)
+        done, failed, inflight = [], {}, {}
+        started = 0
 
-            def one(fid):
-                try:
-                    return fid, runner.run(self.fixture(fid)), None
-                except Exception as e:  # noqa: BLE001  (a Runner refusal stops this fixture, not the competition)
-                    return fid, None, f"{type(e).__name__}: {e}"
-            ids = [r.fixture_id for r in batch]
-            if len(ids) == 1:
-                results = [one(ids[0])]
-            else:
-                with ThreadPoolExecutor(max_workers=len(ids)) as pool:
-                    results = list(pool.map(one, ids))
-            for fid, rep, err in results:
-                if err:
-                    failed[fid] = err
-                    log(f"{fid}: {err}")
-                    continue
-                out = self.record(rep)
-                log(f"{fid}: {out['status']} ({len(rep.attempts)} run(s))")
-                done.append(fid)
-                if out["status"] not in ("resolved", "no_result"):       # the Runner stopped without a result
-                    failed[fid] = f"no result yet ({rep.status}: refused, or stopped before its reruns ended)"
-            self.advance()
+        def one(fid):
+            try:
+                return runner.run(self.fixture(fid)), None
+            except Exception as e:  # noqa: BLE001  (a Runner refusal stops this fixture, not the competition)
+                return None, f"{type(e).__name__}: {e}"
+
+        with ThreadPoolExecutor(max_workers=self.comp.concurrency) as pool:
+            while True:
+                while len(inflight) < self.comp.concurrency and (max_fixtures is None or started < max_fixtures):
+                    nxt = next((r for r in self.playable(resume) if r.fixture_id not in failed
+                                and r.fixture_id not in inflight and r.fixture_id not in done), None)
+                    if nxt is None:
+                        break
+                    if nxt.status == "ready":
+                        self.ledger.append("start", fixture_id=nxt.fixture_id)
+                    inflight[nxt.fixture_id] = pool.submit(one, nxt.fixture_id)
+                    started += 1
+                if not inflight:
+                    break
+                finished, _ = wait(list(inflight.values()), return_when=FIRST_COMPLETED)
+                for fid in [f for f, fut in inflight.items() if fut in finished]:
+                    rep, err = inflight.pop(fid).result()
+                    if err:
+                        failed[fid] = err
+                        log(f"{fid}: {err}")
+                        continue
+                    out = self.record(rep)
+                    log(f"{fid}: {out['status']} ({len(rep.attempts)} run(s))")
+                    done.append(fid)
+                    if out["status"] not in ("resolved", "no_result"):   # the Runner stopped without a result
+                        failed[fid] = f"no result yet ({rep.status}: refused, or stopped before its reruns ended)"
+                self.advance()
         return {"ran": done, "failed": failed, "counts": self.state.counts()}
 
     # ---------------------------------------------------------------- results
