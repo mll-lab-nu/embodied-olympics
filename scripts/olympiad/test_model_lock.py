@@ -247,7 +247,11 @@ def main() -> int:
             assert rc == 0 and len(calls) == 1, (a, b, rc, calls)
             check_call(calls[0], {"A1": a, "A2": a, "B1": b, "B2": b}, toml)
             n += 1
-        return n
+        mixed = dict(zip(("A1", "A2", "B1", "B2"), (RACE_TEAM_PLAYERS + ("oracle",) * 4)[:4]))   # --players: a mixed team
+        rc, calls = run(tmp, repo, "run_team.sh", "--players", ",".join(f"{s}={p}" for s, p in mixed.items()))
+        assert rc == 0 and len(calls) == 1, (mixed, rc, calls)
+        check_call(calls[0], mixed, toml)
+        return n + 1
 
     def unknown_player_stops_before_harbor():
         for script, args in (("run_duel.sh", ["--a", "opus", "--b", "gpt-unknown"]),
