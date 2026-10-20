@@ -201,6 +201,23 @@ class SolveSession(unittest.TestCase):
                 self.assertEqual(cmds[0] + "\n", g.SESSION_LINE)
 
 
+class RacePrompt(unittest.TestCase):
+    def test_race_prompt_names_every_seat_and_the_dnf(self):
+        """FWRACE 10-20: a race (more than two sides) told the model it played "against an opponent model (seat `A` or
+        `B`)" and that a missed deadline "loses the match"; in a race the entry is retired (a DNF) and the others race
+        on. A duel's text is unchanged."""
+        d = sportlib.decl("racing")
+        tasks = dict(g.tasks_of("racing"))
+        race = g.instruction(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
+        self.assertIn("against 3 other models in the same world, one entry each (seats `A`, `B`, `C`, `D`", race)
+        self.assertNotIn("seat `A` or `B`", race)
+        self.assertIn("each one you miss puts you out of the match", race)
+        self.assertIn("your entry is retired (a DNF, last place) and the others play on (`ready_timeout`)", race)
+        duel = g.instruction(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
+        self.assertIn("against an opponent model in the same world (seat `A` or `B`)", duel)
+        self.assertIn("If you have not, you lose the match (`ready_timeout`)", duel)
+
+
 class Stale(unittest.TestCase):
     def test_stale_ids(self):
         with tempfile.TemporaryDirectory() as tmp:

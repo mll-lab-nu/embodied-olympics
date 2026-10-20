@@ -234,6 +234,13 @@ def one_side(d, fmt) -> bool:
     return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) == 1
 
 
+def many_sides(d, fmt) -> bool:
+    """More than two sides (a race: one car or drone per seat, every seat its own side; FWRACE 10-20): a side that
+    misses a deadline is retired (a DNF, Match.retire) and the others play on, so the prompt says so."""
+    f = d["formats"][fmt]
+    return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) > 2
+
+
 def rules_text(d, fmt) -> str:
     sp, f = d.get("spec", {}), d["formats"][fmt]
     lines = [f"- {d['sport']['summary']}."]
@@ -292,10 +299,12 @@ def deadlines(d, fmt, t=None) -> str:
     start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
     of a realtime sport (ready_timeout) or the chess clock of a turn sport (clock), and the session's end."""
     tm, proto, solo = d.get("timing", {}), d["sport"]["protocol"], one_side(d, fmt)
+    lose = "you are out: your entry is retired (a DNF, last place) and the others play on" if many_sides(d, fmt) \
+        else "you lose the match"
     opens = ("when the match service starts" if solo else
              "when the first seat sends `game start` (the match begins when every seat has started)")
     lines = [f"- **Start window: send `game start` within "
-             f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, you lose the match "
+             f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, {lose} "
              "(`no_show`).** " + start_note(d, tm.get('start_timeout_s', 1800))]
     if "prepare_timeout_s" in tm:                  # D2 two-phase timing (PILOTS: line B changed only this branch)
         env = timing_env(d, t or {})
@@ -305,7 +314,7 @@ def deadlines(d, fmt, t=None) -> str:
                  "of the match service start (the same moment for every seat, when you got this task)")
         lines = [f"- **Preparation: send `game start` within "
                  f"{minutes(tm['prepare_timeout_s'], '`start.window_s` in `game spec`')} {since}. If you have not "
-                 "started when it closes, you lose the match (`no_show`).** `game start` returns at once; the match "
+                 f"started when it closes, {lose} (`no_show`).** `game start` returns at once; the match "
                  "begins as soon as every "
                  "seat has started (`game status`, or `game wait`, which returns when play begins). "
                  + start_note(d, tm['prepare_timeout_s'])]
@@ -323,7 +332,7 @@ def deadlines(d, fmt, t=None) -> str:
     else:
         lines.append(f"- **Review time limit: in every review (the world frozen after a unit) send "
                      f"`game ready \"WHY\" \"PLAN\"` within {minutes(tm.get('ready_timeout_s', 300))} of the freeze. "
-                     "If you have not, you lose the match (`ready_timeout`).** You may change your program during a "
+                     f"If you have not, {lose} (`ready_timeout`).** You may change your program during a "
                      "review, but only what fits in the time limit, with `game ready` sent before it ends: the review "
                      "is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you "
                      "never miss one while you work on something else.")
@@ -335,11 +344,14 @@ def deadlines(d, fmt, t=None) -> str:
                      " If your program crashes, goes silent or answers late, nothing is played for you: see "
                      "`failure_rule` in `game spec`.")
     lines.append("- **Session end: the match is graded when your session ends: stay until it is over. If your session "
-                 "ends before the match is over, you lose the match" +
+                 "ends before the match is over, " + ("nobody drives your entry any more and it is retired at the "
+                                                      "next review (`ready_timeout`)" if many_sides(d, fmt) else
+                                                      "you lose the match") +
                  ("** (a valid result, success 0), also if you never sent `game start`." if solo else
                   ".** If you never send `game start`, your side loses the match (unless no side started), also when the "
                   "sessions end before the start window closes.") + " " + SESSION_NOTE)
-    return "**Deadlines: each one you miss loses the match.**\n\n" + "\n".join(lines)
+    head = "puts you out of the match" if many_sides(d, fmt) else "loses the match"
+    return f"**Deadlines: each one you miss {head}.**\n\n" + "\n".join(lines)
 
 
 def instruction(d, t, tid) -> str:
@@ -355,6 +367,8 @@ def instruction(d, t, tid) -> str:
           "alone" if solo_seat(d, fmt) else
           f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
           if one_side(d, fmt) and f.get("opponent", False) else
+          f"against {len(f['seats']) - 1} other models in the same world, one entry each (seats {seats}; your seat "
+          "is `$SEAT`)" if many_sides(d, fmt) else
           "against an opponent model in the same world (seat `A` or `B`)")
     timing = (f"Nothing moves while you think: the world waits for the player whose turn it is. Each player has a "
               f"chess clock of {clock // 60} minutes of real time, running only on its own turn (thinking, tool "
