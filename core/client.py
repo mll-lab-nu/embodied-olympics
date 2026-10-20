@@ -193,7 +193,7 @@ class Seat:
             req = urllib.request.Request(f"{self.base}/{self.seat}/{ep}",
                                          data=None if body is None else json.dumps(body).encode(),
                                          headers={"Content-Type": "application/json",
-                                                  **(self.ident.headers() if ep in ("act", "ready") else {})})
+                                                  **(self.ident.headers() if ep in ("act", "ready", "start") else {})})
             try:
                 with urllib.request.urlopen(req, timeout=self.timeout) as r:
                     return json.load(r)

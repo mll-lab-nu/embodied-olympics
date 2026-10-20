@@ -631,6 +631,26 @@ def test_start_row_records_its_source_over_http():
         tc.finish(svc)
 
 
+def test_client_start_sends_the_identity():
+    """FWRACE 10-20: fwtest fix (4) bound the caller's identity for `start` in the HTTP layer, but the client (`game
+    start`, ro_client.Seat.call) sent the identity headers only with act and ready, so in real matches every start row
+    still said program_raw (four models' `game start` from their shell, a four-car race, seed 4). The client sends
+    them with start too."""
+    svc, post = realtime(["A", "B"], fmt="duel", slowdown=20.0)
+    srv, base = http_server(svc, ["A", "B"])
+    try:
+        for s in "AB":
+            client.Seat(base, s, timeout=30, ident=client.Ident("game", os.getpid())).call("start", {})
+        until(lambda: svc.phase == "running", 5)
+        src = {x["seat"]: x["source"] for x in rows(svc) if x["ev"] == "ready" and x.get("unit") == 0}
+        assert set(src) == {"A", "B"} and "program_raw" not in src.values(), src
+    finally:
+        srv.shutdown()
+        srv.server_close()
+        svc.end("collected")
+        tc.finish(svc)
+
+
 # ---------------------------------------------------------------------------------------------- sources
 def test_review_policy_shell_seat_and_unidentified():
     with env(RO_READY_FROM_SHELL="1"):
