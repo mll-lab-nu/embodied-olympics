@@ -335,20 +335,60 @@ def _from_eo_spec(d: Path, key: str, spec: dict, services: dict) -> TaskView:
                     continuity=(spec.get("continuity"),) if spec.get("continuity") else ("fresh", "persistent"))
 
 
-def resolve(ref: str | Path) -> TaskView:
-    """The Task release a Fixture names. Uses framework.task.resolve_release when the Task package provides it."""
+def _task_package():
+    """framework.task's release and verify modules (IMPL-TASK), or (None, None) before it is merged."""
     try:
-        from framework.task import resolve_release  # type: ignore  # noqa: PLC0415  (IMPL-TASK, when merged)
+        from framework.task import release as trel, verify as tver  # type: ignore  # noqa: PLC0415
+        return trel, tver
     except ImportError:
-        resolve_release = None
-    if resolve_release is not None:
-        rel = resolve_release(ref)
-        tv = view(rel.get("path") or ref)
-        tv.release, tv.status = rel.get("release", tv.release), rel.get("status", tv.status)
-        tv.lock, tv.lock_source = rel.get("lock", tv.lock), "framework.task"
-        tv.preimage = rel.get("preimage", tv.preimage)
-        return tv
-    return view(ref)
+        return None, None
+
+
+def ensure_package(d: Path, key: str) -> None:
+    """A gen-2 Task directory holds only the Task's own files in git (taskspec.json, instruction.md, manifest.json,
+    manifest.lock.json, release.json); the Harbor package a backend runs is a build product: `tools/generate.py
+    ensure KEY` writes it (or rewrites one that does not match the lock) before a match."""
+    if (d / "task.toml").is_file() and (d / "environment").is_dir():
+        return
+    import subprocess  # noqa: PLC0415
+    import sys  # noqa: PLC0415
+    r = subprocess.run([sys.executable, str(REPO / "tools" / "generate.py"), "ensure", key], capture_output=True,
+                       text=True, timeout=1800, cwd=str(REPO))
+    if r.returncode != 0 or not (d / "task.toml").is_file():
+        raise ValueError(f"task {key}: no package and `generate.py ensure` failed: {(r.stdout + r.stderr)[-400:]}")
+
+
+def resolve(ref: str | Path) -> TaskView:
+    """The Task release a Fixture names. A gen-2 Task (manifest.lock.json next to taskspec.json) is resolved through
+    the Task package when it is merged (framework.task.release: the release from the three files; its frozen status
+    from the registry of frozen releases); a gen-1 task (the per-task core copy) through the stub of this module."""
+    trel, _ = _task_package()
+    d = locate(ref)
+    gen2 = (d / "manifest.lock.json").is_file() and (d / "taskspec.json").is_file()
+    if gen2:
+        spec = canon.read_json(d / "taskspec.json", {}) or {}
+        ensure_package(d, spec.get("task_key") or d.name)
+    tv = view(ref)
+    if gen2 and trel is not None:
+        ident = trel.task_release(d)
+        want = str(ref).split("@", 1)[1] if "@" in str(ref) else None
+        if want and want != ident["release"]:
+            raise ValueError(f"task {ident['task_key']}: the package's release is {ident['release']}, the reference "
+                             f"pins {want}")
+        tv.release, tv.preimage = ident["release"], ident["preimage"]
+        tv.lock, tv.lock_source = canon.read_json(d / "manifest.lock.json", {}) or {}, "framework.task"
+        rec = trel.lookup(tv.release)
+        tv.status = (rec or {}).get("status") or "candidate"
+    return tv
+
+
+def verify_at_start(tv: TaskView, check_images: bool = True) -> dict | None:
+    """The Task package's own check at the start of a match (framework.task.verify.verify_package: every component
+    and the official image against the lock): None when the Task package is not merged or the task is gen-1."""
+    _, tver = _task_package()
+    if tver is None or not (tv.path / "manifest.lock.json").is_file():
+        return None
+    return tver.verify_package(tv.path, check_images=check_images)
 
 
 def hidden_ref(cell: str, index: int) -> str:

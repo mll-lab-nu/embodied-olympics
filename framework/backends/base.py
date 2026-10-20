@@ -127,6 +127,11 @@ class Backend(abc.ABC):
         row("backend_certified", True, bool(cert), bool(cert))
         if task is not None:                          # official runs take frozen releases only (fw 3.8)
             row("release_frozen", "frozen", task.status, task.status == "frozen")
+            from framework.run import tasks as _tasks  # noqa: PLC0415
+            rep = _tasks.verify_at_start(task, check_images=os.environ.get("EO_VERIFY_IMAGES", "1") != "0")
+            if rep is not None:                       # the Task package's check: never waived (a different task)
+                row("task_package", "matches its lock", "ok" if rep["ok"] else "; ".join(rep["problems"][:3])[:200],
+                    rep["ok"])
             for name, want, have in lock_images(task):
                 row(f"image.{name}", want, have or "absent on this host", bool(have) and digest_matches(want, have))
         row("seats", request["seats"], c["max_seats"], request["seats"] <= c["max_seats"])
