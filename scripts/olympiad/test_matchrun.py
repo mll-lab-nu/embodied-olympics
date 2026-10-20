@@ -101,7 +101,7 @@ class MatchRun(unittest.TestCase):
         """FWTEAM 10-20: each seat's status and Harbor exception, each side's result; a void match (here a no_session
         no_show whose final.json predates the FWTEAM fix and still names a forfeit) has every side void."""
         ss = {"A": {"state": "finished", "why": "no_show", "k": 0}, "B": {"state": "timed_out", "why": "no_show", "k": 0}}
-        trial(self.job, final={"reason": "no_show", "seed": 5, "seat_status": ss,
+        trial(self.job, final={"reason": "no_show", "seed": 5, "seat_status": ss, "winner": "A",
                                "side_outcome": {"A": {"result": "won", "place": 1, "why": "forfeit:no_show"},
                                                 "B": {"result": "forfeit", "place": 2, "why": "no_show"}}},
               reward={"valid_trial": 0, "technical_failure": 1},
@@ -114,6 +114,7 @@ class MatchRun(unittest.TestCase):
         mr, = run(self.job, self.task)
         self.assertEqual(mr["seats"]["B"], {"side": "B", "status": ss["B"], "harbor_exception": "NonZeroAgentExitCodeError"})
         self.assertEqual({v["result"] for v in mr["side_outcome"].values()}, {"void"})
+        self.assertIsNone(mr["result"]["winner"])
         self.assertEqual(mr["failure"]["class"], "infrastructure")
 
     def test_hidden_seed_never_its_value(self):

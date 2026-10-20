@@ -200,6 +200,8 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
             status = "void"
     valid = decided and status == "decided"
     winner = (final or {}).get("winner") or (final or {}).get("match_winner")
+    if status != "decided":                        # FWTEAM 10-20: a void match has no winner (whatever final.json says)
+        winner = None
     trial_name = trial.name if trial else None
     key = "|".join([str((ts or {}).get("sha256")), *[str(agents[s].get("entry_sha256")) for s in sorted(agents)],
                     str(seed.get("commitment") or seed.get("index") if seed["kind"] == "hidden" else seed.get("value")),
