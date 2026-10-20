@@ -1,0 +1,374 @@
+{
+ "$id": "eo-verdict/1 (framework/judge/schema; from review-notes/handoff/fwspec/verdict.schema.yaml 10-20 + the `rule` field of a fault)",
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "additionalProperties": false,
+ "description": "判定：有效性、是否正式、终局方式、逐方结果、故障、核对项、诊断、重赛建议、输入摘要和判定器摘要。",
+ "properties": {
+  "checks": {
+   "additionalProperties": {
+    "enum": [
+     "pass",
+     "fail",
+     "n/a"
+    ]
+   },
+   "description": "Judge 的核对项：每项 pass、fail 或 n/a。",
+   "required": [
+    "fixture_matches",
+    "release_matches",
+    "images_match_lock",
+    "fingerprint_meets_requirements",
+    "evidence_complete",
+    "delivered_resources",
+    "integrity",
+    "replay",
+    "routes_match_entries",
+    "carry_matches",
+    "platform_services"
+   ],
+   "type": "object"
+  },
+  "diagnostics": {
+   "description": "不影响结果的诊断：复盘提交情况（缺失、空、模板，允许无法判断）、反应延迟统计、被拒请求计数。",
+   "type": "object"
+  },
+  "evidence_digest": {
+   "description": "输入证据的摘要。",
+   "pattern": "^sha256:[0-9a-f]{8,64}$",
+   "type": "string"
+  },
+  "faults": {
+   "description": "故障；有效且无事故时为空。",
+   "items": {
+    "additionalProperties": false,
+    "properties": {
+     "at_step": {
+      "description": "发生的模拟步。",
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "class": {
+      "description": "故障类别：参赛系统自己、运动插件缺陷、平台（Host、Backend、网关）、外部服务（模型服务商）、原因未定。",
+      "enum": [
+       "agent",
+       "plugin",
+       "platform",
+       "external",
+       "undetermined"
+      ],
+      "type": "string"
+     },
+     "code": {
+      "description": "具体代码，例如 gateway_down、world_lag、replay_mismatch、upstream_bad_request。",
+      "type": "string"
+     },
+     "effect": {
+      "description": "按 TaskSpec validity 的处理结果。",
+      "enum": [
+       "void_match",
+       "void_side",
+       "recorded"
+      ]
+     },
+     "evidence": {
+      "description": "支持这一判断的证据条目名。",
+      "items": {
+       "type": "string"
+      },
+      "type": "array"
+     },
+     "note": {
+      "description": "备注。",
+      "type": "string"
+     },
+     "rule": {
+      "description": "the judge rule that produced the fault (framework/judge/rules.py); IMPL-JUDGE extension: the brief asks the verdict to name the rule it used",
+      "pattern": "^R-[A-Z0-9-]+$",
+      "type": "string"
+     },
+     "scope": {
+      "description": "故障发生在哪一级。",
+      "enum": [
+       "match",
+       "side",
+       "seat"
+      ]
+     },
+     "seat": {
+      "description": "座位的标识，也是 eo-seat/1 的路径前缀，例如 A、A1。",
+      "pattern": "^[A-Z][A-Z0-9]{0,7}$",
+      "type": "string"
+     },
+     "side": {
+      "description": "方的标识，例如 A、B、HOME。",
+      "pattern": "^[A-Z][A-Z0-9]{0,7}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "class",
+     "code",
+     "effect",
+     "evidence",
+     "rule",
+     "scope"
+    ],
+    "type": "object"
+   },
+   "type": "array"
+  },
+  "fixture_id": {
+   "description": "场次标识；正式场次带赛事代号（如 TTRR-F07），临时场次以 ADHOC- 开头。",
+   "pattern": "^[A-Z0-9][A-Za-z0-9-]{1,47}$",
+   "type": "string"
+  },
+  "judge": {
+   "additionalProperties": false,
+   "description": "判定执行配置。",
+   "properties": {
+    "digest": {
+     "description": "判定器代码 + 规则的摘要。",
+     "pattern": "^sha256:[0-9a-f]{8,64}$",
+     "type": "string"
+    },
+    "name": {
+     "description": "判定器名字。",
+     "type": "string"
+    },
+    "offline": {
+     "const": true,
+     "description": "判定时不联网。"
+    },
+    "rules": {
+     "description": "Task release 里 judge 条目的摘要。",
+     "pattern": "^sha256:[0-9a-f]{8,64}$",
+     "type": "string"
+    },
+    "version": {
+     "description": "判定器版本。",
+     "type": "string"
+    }
+   },
+   "required": [
+    "name",
+    "version",
+    "rules",
+    "digest",
+    "offline"
+   ],
+   "type": "object"
+  },
+  "meta": {
+   "description": "外围元数据（判定时间、耗时），不进规范化内容。",
+   "type": "object"
+  },
+  "official": {
+   "additionalProperties": false,
+   "description": "能否进正式成绩：release 已冻结、正式场次、隐藏种子、认证后端、没有运行时覆盖。",
+   "properties": {
+    "blockers": {
+     "description": "不能进正式成绩的原因。",
+     "items": {
+      "enum": [
+       "adhoc_fixture",
+       "dev_seed",
+       "candidate_release",
+       "uncertified_backend",
+       "waived_requirements",
+       "runtime_override",
+       "invalid"
+      ]
+     },
+     "type": "array"
+    },
+    "eligible": {
+     "description": "能否进正式成绩。",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "eligible",
+    "blockers"
+   ],
+   "type": "object"
+  },
+  "ranking": {
+   "description": "名次从好到差；作废时为空。",
+   "items": {
+    "description": "方的标识，例如 A、B、HOME。",
+    "pattern": "^[A-Z][A-Z0-9]{0,7}$",
+    "type": "string"
+   },
+   "type": "array"
+  },
+  "rerun": {
+   "additionalProperties": false,
+   "description": "重赛建议。",
+   "properties": {
+    "reason": {
+     "description": "建议重赛的原因（故障类别 / 代码）。",
+     "type": [
+      "string",
+      "null"
+     ]
+    },
+    "recommended": {
+     "description": "无效且故障类别在重赛条件里时为 true；是否真的重赛由 Runner 按场次的上限决定。",
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "recommended",
+    "reason"
+   ],
+   "type": "object"
+  },
+  "run_id": {
+   "description": "Run 标识：场次标识 /run- 第几次执行。",
+   "pattern": "^[A-Z0-9][A-Za-z0-9-]{1,47}/run-[0-9]{1,3}$",
+   "type": "string"
+  },
+  "schema": {
+   "const": "eo-verdict/1",
+   "description": "记录类型和版本。"
+  },
+  "sides": {
+   "additionalProperties": {
+    "additionalProperties": false,
+    "properties": {
+     "entries": {
+      "additionalProperties": {
+       "description": "Entry 的标识：参赛者稳定名 @ 版本，例如 opus-cc@v3。",
+       "pattern": "^[a-z0-9][a-z0-9-]{1,47}@v[0-9]{1,4}$",
+       "type": "string"
+      },
+      "description": "参赛方：座位 → Entry 标识。",
+      "type": "object"
+     },
+     "exit": {
+      "description": "Host 层面的退出原因；没有写 null。",
+      "enum": [
+       null,
+       "resigned",
+       "no_show"
+      ]
+     },
+     "kind": {
+      "description": "参赛方还是平台方。",
+      "enum": [
+       "entrant",
+       "platform"
+      ]
+     },
+     "metrics": {
+      "description": "运动给的连续分等指标，键在 TaskSpec scoring 里声明。",
+      "type": "object"
+     },
+     "rank": {
+      "description": "名次；作废写 null。",
+      "minimum": 1,
+      "type": [
+       "integer",
+       "null"
+      ]
+     },
+     "score": {
+      "description": "运动给的分数（比分、积分）；作废写 null（世界报告里照实保留世界的比分）。",
+      "type": [
+       "number",
+       "null"
+      ]
+     },
+     "status": {
+      "description": "完赛、退赛（认输或缺席）、未完赛（按运动规则出局）、取消资格、作废。",
+      "enum": [
+       "finished",
+       "retired",
+       "dnf",
+       "disqualified",
+       "void"
+      ]
+     },
+     "valid": {
+      "description": "这一方的结果是否有效；只有 Task 声明 validity.unit = side 时才可能和整场不同。",
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "kind",
+     "status",
+     "exit",
+     "score",
+     "rank",
+     "metrics",
+     "valid"
+    ],
+    "type": "object"
+   },
+   "description": "逐方结果（运动插件的 result() 加上 Host 的退出事实和有效性），键是 Task 的全部方，平台方也在内。",
+   "minProperties": 1,
+   "propertyNames": {
+    "description": "方的标识，例如 A、B、HOME。",
+    "pattern": "^[A-Z][A-Z0-9]{0,7}$",
+    "type": "string"
+   },
+   "type": "object"
+  },
+  "task_release": {
+   "description": "内容摘要：JSON 记录取 RFC 8785（JCS）规范化后的 sha256，文件取字节的 sha256，前缀写 sha256:。",
+   "pattern": "^sha256:[0-9a-f]{8,64}$",
+   "type": "string"
+  },
+  "termination": {
+   "description": "比赛怎么结束（和世界报告 end.reason 同一套词）：运动规则结束、认输、缺席、撞平台安全截止、平台故障中止、没开赛。",
+   "enum": [
+    "completed",
+    "resigned",
+    "no_show",
+    "wall_cap",
+    "platform_fault",
+    "not_started"
+   ]
+  },
+  "valid": {
+   "description": "这次 Run 的结果是否有效（完成和有效是两件事）。",
+   "type": "boolean"
+  },
+  "winner": {
+   "description": "唯一的第一名；作废、没有胜负概念（score 类）或并列时写 null。",
+   "oneOf": [
+    {
+     "description": "方的标识，例如 A、B、HOME。",
+     "pattern": "^[A-Z][A-Z0-9]{0,7}$",
+     "type": "string"
+    },
+    {
+     "type": "null"
+    }
+   ]
+  }
+ },
+ "required": [
+  "schema",
+  "fixture_id",
+  "run_id",
+  "task_release",
+  "valid",
+  "official",
+  "termination",
+  "sides",
+  "winner",
+  "ranking",
+  "faults",
+  "checks",
+  "diagnostics",
+  "rerun",
+  "evidence_digest",
+  "judge",
+  "meta"
+ ],
+ "title": "eo-verdict/1",
+ "type": "object"
+}

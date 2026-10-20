@@ -1,0 +1,51 @@
+"""The Judge (fw_pattern_1020.md §3.0 ⑦, §3.1): verifies one Run from its sealed evidence and writes the one verdict
+(eo-verdict/1) that reward.json, leaderboard rows and the legacy verdict shape are projected from.
+
+    from framework.judge import judge_dir, verdict_bytes
+    v = judge_dir("runs/F-0007/run-1")          # or a legacy Harbor trial directory
+
+Modules: evidence (read the three layouts), verdict (facts, faults, the verdict), rules (the rule texts), gateway (model-call
+errors by cause, the interim outage rule), review (review diagnostics), checks (input checks, release digest),
+project (reward.json, leaderboard rows, legacy verdict), legacy (the legacy official configuration), verifier (the
+verifier sandbox's entry), cli (`eo judge`), compare (old against new verdicts), canon (JCS, digests).
+Standard library only; relative imports, so the same files run as `framework.judge` and as the verifier's `eo_judge`.
+"""
+from __future__ import annotations
+
+from .canon import digest, jcs
+from .evidence import load as load_evidence
+from .verdict import NAME, SCHEMA, VERSION, judge, verdict_bytes, verdict_digest
+from .project import leaderboard_rows, legacy_verdict, reward
+from .rules import RULES, RULESET
+
+
+def judge_dir(path) -> dict:
+    """The verdict of the Run evidence at `path` (any layout evidence.load knows)."""
+    return judge(load_evidence(path))
+
+
+def judge_run(run_dir, *, fixture: dict | None = None, run: dict | None = None, evidence: dict | None = None,
+              task=None) -> dict:
+    """The Runner's entry (framework/run/judging.py): the verdict of a sealed Run directory. `fixture`, `run`,
+    `evidence` (the eo-evidence/1 record) and `task` (the Runner's Task view: path, release, status, lock) are the
+    records the Runner holds; anything not given is read from the directory. The legacy scoring hook of the Task
+    package (tests/sport_grade.py) gives the sport's own numbers (diagnostics.sport_fields)."""
+    import importlib.util
+    import json as _json
+    from . import evidence as _ev, legacy as _legacy
+    ev = _ev.load_run_dir(run_dir, run=run, manifest=evidence, fixture=fixture, task=task)
+    sport_fields = None
+    official = None
+    if ev.world is not None and ev.world_kind != "eo-world-report/1":
+        if ev.sport_hook is not None:
+            spec = importlib.util.spec_from_file_location("sport_grade", ev.sport_hook)
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            sport_fields = mod.evaluate(ev.world)
+        official = _legacy.official_reading(ev.world, ev.task.get("contract") or {}, sport_fields)
+    return judge(ev, sport_fields=sport_fields, legacy_official=official)
+
+
+__all__ = ["NAME", "SCHEMA", "VERSION", "RULES", "RULESET", "digest", "jcs", "judge", "judge_dir", "judge_run",
+           "leaderboard_rows",
+           "legacy_verdict", "load_evidence", "reward", "verdict_bytes", "verdict_digest"]
