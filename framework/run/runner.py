@@ -1,0 +1,336 @@
+"""The Runner: Run(Fixture), the basic execution capability (fw_pattern_1020.md §3.3).
+
+Given a Fixture, the Runner creates a Run (its ID is ours: <fixture>/run-<n>), resolves the frozen Task release and the
+Entries the Fixture names (their digests must match), admits the host (load, GPUs), asks the Backend to check and
+reserve whole cores and GPUs, provisions and starts the match, waits for the world to end it (seat containers live on
+until the match is over plus the grace period: a harness that exits is an event, not a withdrawal), collects, seals the
+evidence (every file with its sha256), calls the Judge, and decides on a rerun: a void Run whose fault class the Fixture
+lists gets a new Run of the SAME Fixture (same seed, same carry-in), up to rerun.max_runs executions. A refused Run
+(admission or the pre-start check) executed nothing and does not count; the Runner waits and tries again.
+
+Persistent: the backend loads each seat's carry-in snapshot before the start and takes a carry-out snapshot when the
+seat is reclaimed (credential paths excluded, size cap checked, digest recorded). Only after the Judge rules the Run
+valid are its snapshots marked advanceable; which one the next fixture of a line carries is the Competition's policy.
+
+Ad-hoc fixtures (`eo run`) use public dev seeds only and the Runner never resolves the hidden pool for them.
+"""
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, tasks
+from .record import RunRecord
+
+REPO = Path(__file__).resolve().parents[2]
+WAIT_SLACK_S = 900.0          # beyond the wall cap: the world's own finalisation (replay check) and the grace period
+
+
+def runs_root() -> Path:
+    return Path(os.environ.get("EO_RUNS_DIR") or REPO / "runs")
+
+
+class RunnerError(RuntimeError):
+    pass
+
+
+class Runner:
+    def __init__(self, backend, runs_dir: Path | None = None, judge=None, log=None, max_refusals: int = 6,
+                 refused_wait_s: float = 300.0, rerun_delay=None, options: dict | None = None):
+        self.backend = backend
+        self.runs_dir = Path(runs_dir or runs_root())
+        self.store = carry.SnapshotStore(self.runs_dir / "_snapshots")
+        self.judge = judge or judging.judge
+        self.log = log or (lambda *a: print("[eo]", *a, file=sys.stderr, flush=True))
+        self.max_refusals = max_refusals
+        self.refused_wait_s = refused_wait_s
+        self.rerun_delay = rerun_delay or (lambda verdict, run: 0.0)
+        self.options = dict(options or {})
+
+    # ------------------------------------------------------------------ the fixture
+    def resolve(self, fixture: dict):
+        """(TaskView, {seat: EntryView}) of a fixture, or RunnerError: the fixture must be intact, name the package's
+        release, fill exactly the task's entrant seats with entries whose digests match, and (persistent) carry in
+        only snapshots a valid Run made advanceable."""
+        try:
+            task = tasks.resolve(fixture["task"]["key"])
+        except (FileNotFoundError, ValueError) as e:
+            raise RunnerError(f"task: {e}") from e
+        problems = fxmod.validate(fixture, task)
+        if problems:
+            raise RunnerError("fixture: " + "; ".join(problems))
+        try:
+            ents = {s: entmod.resolve(ref, self.runs_dir / "_entries") for s, ref in fixture["seats"].items()}
+        except (KeyError, ValueError) as e:
+            raise RunnerError(f"entries: {e}") from e
+        if fixture["continuity"] == "persistent":
+            bad = self.store.check_carry_in(fixture["carry_in"])
+            if bad:
+                raise RunnerError("carry_in: " + "; ".join(bad))
+        return task, ents
+
+    def run(self, fixture: dict, *, inject=None, hooks=None) -> list[dict]:
+        """Run the fixture until it has a valid result or its reruns are used up; the Run records (dicts)."""
+        task, ents = self.resolve(fixture)
+        fid = fixture["fixture_id"]
+        fdir = self.runs_dir / fid
+        old = canon.read_json(fdir / "fixture.json")
+        if old and old.get("fixture_digest") != fixture["fixture_digest"]:
+            raise RunnerError(f"{fdir}/fixture.json holds another fixture with this id")
+        fxmod.save(fixture, fdir / "fixture.json")
+        prior = sorted((p for p in fdir.glob("run-*") if (p / "run.json").is_file()),
+                       key=lambda p: int(p.name.split("-")[1]))
+        records = []
+        n = len(prior)
+        executed, last, last_reason = 0, None, None
+        for p in prior:
+            d = canon.read_json(p / "run.json") or {}
+            if d.get("state") == "refused":
+                continue
+            executed += 1
+            last, last_reason = d.get("run_id"), (canon.read_json(p / "verdict.json") or {}).get("rerun", {}).get("reason")
+            if (d.get("outcome") or {}).get("valid"):
+                self.log(f"{fid}: already has a valid result ({d.get('run_id')})")
+                return [d]
+        max_runs = int(fixture["rerun"]["max_runs"])
+        refusals = 0
+        while executed < max_runs:
+            n += 1
+            rid = ids.run_id(fid, n)
+            rec = RunRecord.create(fdir / f"run-{n}", rid, fixture, attempt=n, rerun_of=last,
+                                   rerun_reason=last_reason, backend=self.backend.descriptor())
+            self.log(f"{rid}: start ({self.backend.kind}, task {task.key}, release {task.release[:19]}…)")
+            todo = [i for i in (inject or []) if executed + 1 in (i.get("attempts") or [1])]
+            self._one(rec, fixture, task, ents, todo, hooks or {})
+            records.append(rec.data)
+            if rec.state == "refused":
+                refusals += 1
+                if refusals > self.max_refusals:
+                    self.log(f"{rid}: refused {refusals} times, giving up")
+                    break
+                self.log(f"{rid}: refused; trying again in {self.refused_wait_s:g} s")
+                time.sleep(self.refused_wait_s)
+                continue
+            executed += 1
+            verdict = canon.read_json(rec.dir / "verdict.json") or {}
+            if verdict.get("valid"):
+                self.log(f"{rid}: valid ({_summary(verdict)})")
+                break
+            want = bool((verdict.get("rerun") or {}).get("recommended"))
+            if want and executed < max_runs:
+                nxt = ids.run_id(fid, n + 1)
+                rec.data["outcome"].update(rerun="scheduled", next_run=nxt)
+                rec.save()
+                last, last_reason = rid, (verdict.get("rerun") or {}).get("reason")
+                delay = float(self.rerun_delay(verdict, rec.data) or 0)
+                self.log(f"{rid}: void ({last_reason}); rerun {nxt} of the same fixture"
+                         + (f" in {delay:g} s" if delay else ""))
+                if delay:
+                    time.sleep(delay)
+                continue
+            rec.data["outcome"].update(rerun="exhausted" if want else "none", next_run=None)
+            rec.save()
+            self.log(f"{rid}: void, " + ("reruns used up: no result" if want else "not rerun (the fault is a result)"))
+            break
+        return records
+
+    # ------------------------------------------------------------------ one Run
+    def _seed_env(self, fixture: dict, task) -> dict:
+        seed = fixture["seed"]
+        if seed["kind"] == "dev":
+            v = str(int(seed["value"]))
+            return {"DUEL_SEED": v, "RCB_SEED": v, "RCB_SEED_SALT": "", "RCB_SEED_INDEX": ""}
+        if fixture["kind"] != "official":                       # never reached: validate() refuses it first
+            raise RunnerError("an ad-hoc fixture never touches the hidden seed pool")
+        cell, idx, level = tasks.parse_hidden_ref(seed["ref"])
+        cmd = [sys.executable, str(REPO / "tools" / "seeds.py"), "resolve", str(task.path), str(idx)]
+        if level is not None:
+            cmd += ["--level", str(level)]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        if r.returncode != 0:
+            raise RunnerError(f"hidden seed {seed['ref']}: not resolved on this host ({r.stderr.strip()[-200:]})")
+        value, _, salt = r.stdout.strip().partition(" ")
+        return {"DUEL_SEED": value, "RCB_SEED": value, "RCB_SEED_SALT": salt, "RCB_SEED_INDEX": str(idx),
+                **({"RCB_LEVEL": str(level)} if level is not None else {})}
+
+    def _plan(self, rec: RunRecord, fixture, task, ents, pre, inject, hooks):
+        from framework.backends.base import Plan  # noqa: PLC0415
+        first = fixture["first"]
+        world_env = {**self._seed_env(fixture, task), "FIRST_PLAYER": first, "FIRST_RECEIVER": first,
+                     "FIRST_KICKOFF": first,
+                     "RO_SEAT_CODES": ",".join(f"{s}={c}" for s, c in fixture["codes"].items())}
+        world_env.update({k: str(v) for k, v in (fixture.get("overrides") or {}).items()})
+        seat_env = {}
+        for s, ev in ents.items():
+            seat_env[s] = entmod.seat_env(ev, s)
+            seat_env[s].update((self.options.get("seat_env") or {}).get(s) or {})
+        cin, paths = {}, {}
+        persistent = fixture["continuity"] == "persistent"
+        for s, ev in ents.items():
+            paths[s] = {"include": list(ev.persistence.get("snapshot_include") or ["/app/output", "$HOME"]),
+                        "exclude": list(ev.persistence.get("snapshot_exclude") or [])}
+            c = fixture["carry_in"].get(s)
+            if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty"):
+                cin[s] = {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
+        return Plan(run_id=rec.run_id, run_dir=rec.dir, task=task, fixture=fixture, entries=ents,
+                    world_env=world_env, seat_env=seat_env, reservation=(pre or {}).get("reservation") or {},
+                    carry_in=cin, carry_out=persistent, snapshot_paths=paths, snapshot_store=self.store,
+                    wall_cap_s=float(self.options.get("wall_cap_s") or task.wall_cap_s),
+                    grace_s=float(self.options.get("grace_s") if self.options.get("grace_s") is not None
+                                  else task.grace_s),
+                    inject=inject, hooks=hooks, options=self.options)
+
+    def _one(self, rec: RunRecord, fixture, task, ents, inject, hooks) -> None:
+        run_dir = rec.dir
+        persistent = fixture["continuity"] == "persistent"
+        pre, h, plan = None, None, None
+        collected, delivered = {}, {}
+        abort = None
+        try:
+            pre = self.backend.check(rec.run_id, task.requirements(persistent), ents, task=task)
+            canon.write_json(run_dir / "preflight.json", pre)
+            gpus = [v for k, v in ((pre.get("reservation") or {}).get("env") or {}).items()
+                    if k.startswith("RCB_POOL_GPU_")]
+            adm = admission.admit(gpus=gpus, official=fixture["kind"] == "official")
+            canon.write_json(run_dir / "admission.json", adm)
+            rec.update(admission=admission.schema_view(adm),
+                       preflight={"ref": "preflight.json", "result": pre["result"]})
+            if pre["result"] != "accept" or adm["decision"] != "admit":
+                self.backend.release_reservation(pre)
+                why = [r["name"] for r in pre["checks"] if not r["ok"]] + adm.get("reasons", [])
+                self.log(f"{rec.run_id}: refused before the start: {why}")
+                rec.to("refused")
+                return
+            plan = self._plan(rec, fixture, task, ents, pre, inject, hooks)
+            rec.to("provisioning")
+            h = self.backend.provision(plan)
+            rec.stamp(provisioned=ids.utc_now())
+            self.backend.start(h)
+            rec.to("running")
+            timers = [self._arm_fault(h, f) for f in inject]
+            if hooks.get("running"):
+                hooks["running"](self.backend, h)
+            end = self.backend.wait(h, time.time() + plan.wall_cap_s + WAIT_SLACK_S)
+            for t in timers:
+                t.cancel()
+            canon.write_json(run_dir / "platform" / "end.json", end)
+        except Exception as e:  # noqa: BLE001  (provisioning or the match failed: the Run is aborted, still judged)
+            abort = f"{type(e).__name__}: {str(e)[:500]}"
+            self.log(f"{rec.run_id}: aborted: {abort}")
+            canon.write_json(run_dir / "platform" / "abort.json",
+                             {"reason": _abort_code(e), "detail": abort, "at": ids.utc_now(), "state": rec.state})
+            if rec.state in ("created", "provisioning", "running"):
+                rec.to("aborted")
+        finally:
+            if h is not None:
+                try:
+                    collected = self.backend.collect(h, run_dir) or {}
+                except Exception as e:  # noqa: BLE001
+                    collected = {"error": f"{type(e).__name__}: {e}"}
+                    self.log(f"{rec.run_id}: collect failed: {e}")
+                try:
+                    delivered = self.backend.release(h) or {}
+                except Exception as e:  # noqa: BLE001
+                    delivered = {"error": f"{type(e).__name__}: {e}"}
+                    self.log(f"{rec.run_id}: release failed: {e}")
+            elif pre is not None:
+                self.backend.release_reservation(pre)
+        if rec.state == "refused":
+            return
+        self._record(rec, fixture, task, ents, plan, collected, delivered)
+        rec.to("sealing")
+        ev = evidence.seal(run_dir, rec.run_id, fixture["fixture_id"], fixture["task"]["release"],
+                           missing=collected.get("missing"), seats=list(ents), carry=persistent)
+        rec.data["evidence"] = {"ref": evidence.FILE, "digest": ev["evidence_digest"]}
+        rec.to("sealed", sealed=ev["sealed_at"])
+        verdict = self.judge(run_dir, fixture=fixture, run=rec.data, evidence=ev, task=task)
+        canon.write_json(run_dir / "verdict.json", verdict)
+        rec.data["verdict"] = judging.verdict_view(verdict)
+        rec.data["outcome"]["valid"] = bool(verdict.get("valid"))
+        rec.to("judged", judged=ids.utc_now())
+        if verdict.get("valid") and persistent:
+            for s, c in rec.data["carry"].items():
+                if c.get("out_candidate"):
+                    self.store.mark_advanceable(c["out_candidate"], rec.run_id)
+
+    def _arm_fault(self, h, f: dict):
+        def fire():
+            try:
+                out = self.backend.inject(h, f["fault"])
+                self.log(f"fault injected: {f['fault']} ({out})")
+            except Exception as e:  # noqa: BLE001
+                self.log(f"fault injection {f['fault']} failed: {e}")
+        t = threading.Timer(float(f.get("after_s", 60)), fire)
+        t.daemon = True
+        t.start()
+        return t
+
+    def _record(self, rec: RunRecord, fixture, task, ents, plan, collected: dict, delivered: dict) -> None:
+        """Fill the Run record from what the backend collected and delivered (actual values only)."""
+        run_dir = rec.dir
+        world = run_dir / "world"
+        final = canon.read_json(world / "final.json") or {}
+        world_env = (collected.get("world_env") or {})
+        overrides = dict(fixture.get("overrides") or {})
+        fp = fingerprint.build(self.backend.descriptor(), task, collected.get("images") or {}, world_env, world,
+                               list(ents), extra_numeric=collected.get("numeric"), overrides=overrides)
+        canon.write_json(run_dir / "fingerprint.json", fp)
+        rec.data["execution_fingerprint"] = fingerprint.schema_view(fp)
+        t0 = final.get("t0") or {}
+        lag = final.get("sim_lag") or {}
+        rec.data["delivered"] = {
+            "world": delivered.get("world") or {},
+            "seats": delivered.get("seats") or {},
+            "timing": {"t0_source": t0.get("source"),
+                       "slowdown_measured": (round(lag["run_wall_s"] / lag["run_sim_s"], 3)
+                                             if lag.get("run_sim_s") else None),
+                       "world_lag_max_s": lag.get("late_max_s"), "late_step_p99_s": lag.get("late_p99_s"),
+                       "render_miss_fraction": None, "plan_miss_fraction": None}}
+        evs = collected.get("events") or []
+        sessions = {}
+        arrivals = t0.get("arrivals") or {}
+        for s in ents:
+            a = arrivals.get(s)
+            sessions[s] = {"arrived": ids.utc_of(a) if isinstance(a, (int, float)) else None,
+                           "harness_exits": [{"at": e["at"], "code": e.get("code")} for e in evs
+                                             if e.get("ev") == "harness_exit" and e.get("seat") == s]}
+            rc = [e["at"] for e in evs if e.get("ev") == "seat_reclaimed" and e.get("seat") == s]
+            if rc:
+                sessions[s]["reclaimed"] = rc[-1]
+        rec.data["sessions"] = sessions
+        if isinstance(t0.get("epoch"), (int, float)):
+            rec.data["timeline"]["t0"] = ids.utc_of(t0["epoch"])
+        for k_ev, k_tl in (("match_start", "match_start"), ("match_end", "match_end")):
+            e = [x for x in evs if x.get("ev") == k_ev]
+            if e:
+                rec.data["timeline"][k_tl] = e[-1]["at"]
+        if delivered.get("released_at"):
+            rec.data["timeline"]["released"] = delivered["released_at"]
+        cout = collected.get("carry_out") or {}
+        for s, c in rec.data["carry"].items():
+            o = cout.get(s) or {}
+            c["out_candidate"] = o.get("digest")
+            if "bytes" in o:
+                c["out_bytes"] = o["bytes"]
+            if "excluded" in o:
+                c["excluded"] = o["excluded"]
+        rec.save()
+
+
+def _abort_code(e: Exception) -> str:
+    text = str(e).lower()
+    if "address pool" in text or "fully subnetted" in text:
+        return "network_address_pool"
+    if "no room" in text:
+        return "capacity"
+    return f"backend:{type(e).__name__}"
+
+
+def _summary(v: dict) -> str:
+    sides = v.get("sides") or {}
+    score = ":".join(str((sides.get(s) or {}).get("score")) for s in sides)
+    return f"winner {v.get('winner')}, {score}"
