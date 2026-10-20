@@ -100,6 +100,11 @@ def cmd_plan(a) -> int:
     cat = _catalog(a, extra)
     state = Path(a.state) if a.state else state_root() / comp.id
     codes = dict(x.split("=", 1) for x in a.code or [])
+    from . import validate  # noqa: PLC0415
+    rep = validate.check(comp, {r["key"]: cat.task(r) for r in comp.task_refs},
+                         {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants})
+    if not rep.ok:                          # refused before the state directory is touched
+        raise model.CompetitionError(f"{comp.id}: " + "; ".join(rep.errors))
     d = Driver.create(comp, state, cat)
     out = d.plan(codes=codes or None)
     st = d.state

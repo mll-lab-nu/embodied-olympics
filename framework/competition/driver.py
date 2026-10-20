@@ -66,12 +66,16 @@ class Driver:
         """Freeze `comp` into a state directory (an existing state must hold the same definition)."""
         d = Path(state_dir)
         old = canon.read_json(d / COMPETITION_FILE)
+        opened = (d / "ledger.events.jsonl").is_file()
         if isinstance(old, dict) and canon.digest(old) != comp.digest:
-            raise model.CompetitionError(f"{d} holds another definition of {old.get('competition_id')} (a frozen "
-                                         "competition does not change; use a new state directory)")
+            if opened:
+                raise model.CompetitionError(f"{d} holds another definition of {old.get('competition_id')} (a frozen "
+                                             "competition does not change; use a new state directory)")
+            old = None                      # never planned: the definition is not frozen yet and may be replaced
         d.mkdir(parents=True, exist_ok=True)
         if not isinstance(old, dict):
             canon.write_json(d / COMPETITION_FILE, comp.rec)
+            (d / CATALOG_FILE).unlink(missing_ok=True)
         snap = canon.read_json(d / CATALOG_FILE) or []
         have = {canon.digest(r) for r in snap}
         for ref in comp.task_refs:
@@ -349,6 +353,8 @@ class Driver:
                 out = self.record(rep)
                 log(f"{fid}: {out['status']} ({len(rep.attempts)} run(s))")
                 done.append(fid)
+                if out["status"] not in ("resolved", "no_result"):       # the Runner stopped without a result
+                    failed[fid] = f"no result yet ({rep.status}: refused, or stopped before its reruns ended)"
             self.advance()
         return {"ran": done, "failed": failed, "counts": self.state.counts()}
 
@@ -371,8 +377,7 @@ class Driver:
         reveal = not public or (st.closed and self.comp.aliasing.get("reveal") == "after_competition")
         rows = []
         for r in st.ordered_rows():
-            rows.append({"fixture_id": r.fixture_id, "status": r.status, "task": r.task,
-                         "seats": r.seats if reveal or not public else {s: st.code(e) for s, e in r.seats.items()},
+            rows.append({"fixture_id": r.fixture_id, "status": r.status, "task": r.task, "seats": dict(r.seats),
                          "seed": r.seed["ref"] if r.seed.get("kind") == "hidden" else f"dev {r.seed['value']}",
                          "first": r.first, "runs": [f"{x['run_id']}:{_run_word(x)}" for x in r.runs],
                          "summary": r.summary, "depends_on": r.depends_on})

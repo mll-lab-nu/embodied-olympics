@@ -118,7 +118,14 @@ class CommandLine(unittest.TestCase):
             rc, out = eo("plan", str(tmp / "bad.json"), "--state", str(tmp / "bad"), "--records",
                          str(tmp / "records.json"), "--no-repo")
             self.assertEqual(rc, 2)
-            self.assertFalse((tmp / "bad" / "ledger.events.jsonl").exists())
+            self.assertFalse((tmp / "bad").exists())
+            # a definition that was saved but never planned may still be replaced; a planned one may not
+            from framework.competition import model as m  # noqa: PLC0415
+            from framework.competition.driver import Driver  # noqa: PLC0415
+            Driver.create(m.Competition(comps["demo-solo-open"]), tmp / "draft", cat)
+            Driver.create(m.Competition(dict(comps["demo-solo-open"], title="renamed")), tmp / "draft", cat)
+            with self.assertRaises(m.CompetitionError):
+                Driver.create(m.Competition(dict(comps["demo-solo-open"], title="again")), state, cat)
 
     def test_control_and_persistent_run(self):
         tasks, entries, cat, comps = H.demo()
