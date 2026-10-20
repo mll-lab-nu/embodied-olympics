@@ -402,6 +402,7 @@ class HarborBackend(Backend):
             cid = self._world_cid(h)
         if not cid:
             raise BackendError("no running world container")
+        h.world_seen = True                                # it came up: its death is the world's, not the setup's
         dk.sh(["docker", "kill", cid], timeout=120)
         h.events.add("fault_injected", fault=fault, service="sim")
         return {"killed": cid[:12]}

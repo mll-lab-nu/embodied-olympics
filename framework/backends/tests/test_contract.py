@@ -88,6 +88,12 @@ def ledger_has(key: str) -> bool:
 def check_spec(run_dir: Path):
     if not SPEC:
         return
+    try:
+        import jsonschema  # noqa: F401,PLC0415
+        import yaml  # noqa: F401,PLC0415
+    except ImportError:
+        print("     (spec check skipped: PyYAML / jsonschema not installed for this python)", flush=True)
+        return
     from framework.run import spec_check  # noqa: PLC0415
     res = spec_check.check_run_dir(run_dir, Path(SPEC))
     known = ("delivered/timing",)                        # the spec's timing fields are numbers; a turn-based world
