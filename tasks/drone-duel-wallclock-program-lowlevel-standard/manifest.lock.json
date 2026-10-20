@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0129c6f6e0a364ec4edfa98ed35a19d1e21f068c5e6f27a3b8058c79a9a53969",
+   "digest": "sha256:d8a5a5a1b0ecc72f4f6fa719d538b01ab25d3956f4f58871ca87ef0efc935315",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d0be067b532c55b8ed1a8f61d33017b83a004c3500c63d9e67fc0b1a42eb714d",
+   "digest": "sha256:8761107bf664e886f87bffe4529c2c9286d556e72fb5c0528f75f1de25ffec79",
    "ref": "build:environment/seat"
   },
   "toolkit": {
