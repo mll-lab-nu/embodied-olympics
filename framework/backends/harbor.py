@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from framework.run import alloc, canon, carry, entries as entmod, ids
+from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.fingerprint import PORTABLE_ENV
 from framework.run.tasks import size_text
 from . import docker as dk
@@ -352,6 +352,10 @@ class HarborBackend(Backend):
 
     def wait(self, h: HarborHandle, deadline: float) -> dict:
         while h.proc.poll() is None:
+            if stop.requested():                       # an operator stop (eo comp run): Harbor ends, then the
+                _terminate(h.proc)                     # Runner's cleanup path releases the Run
+                h.ended = {"ended": "operator_stop"}
+                raise KeyboardInterrupt("operator stop")
             if time.time() > deadline:
                 h.events.add("wall_cap")
                 _terminate(h.proc)

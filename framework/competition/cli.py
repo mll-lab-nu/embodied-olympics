@@ -133,6 +133,11 @@ def cmd_status(a) -> int:
 
 def cmd_run(a) -> int:
     d = _driver(a)
+    try:                                           # an operator stop (SIGTERM / SIGINT) reaches every running Runner:
+        from framework.run.runner import stop_on_signals  # noqa: PLC0415   each tears down its stack and frees its
+        stop_on_signals(cooperative=True)                 # pool-ledger booking, the Run is sealed and judged void
+    except ImportError:
+        pass
     if d.state.competition_id is None:
         d.plan()
     out = d.run(_runner(a, d), max_fixtures=a.max, log=lambda m: print(f"[comp] {m}", file=sys.stderr, flush=True))

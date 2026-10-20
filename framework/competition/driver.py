@@ -44,6 +44,16 @@ def draw_code(taken, rng=None) -> str:
     return f"Opponent-{(rng or secrets.SystemRandom()).choice(free)}"
 
 
+
+def stop_requested() -> bool:
+    """The operator asked to stop (eo comp run: SIGTERM / SIGINT set framework.run.stop.STOP); False without the
+    Runner package (a dry run)."""
+    try:
+        from framework.run import stop  # noqa: PLC0415
+    except ImportError:
+        return False
+    return stop.requested()
+
 class Driver:
     def __init__(self, state_dir: Path | str, *, catalog: model.Catalog | None = None, clock=None, alias_rng=None):
         self.dir = Path(state_dir)
@@ -333,10 +343,13 @@ class Driver:
                 return runner.run(self.fixture(fid)), None
             except Exception as e:  # noqa: BLE001  (a Runner refusal stops this fixture, not the competition)
                 return None, f"{type(e).__name__}: {e}"
+            except KeyboardInterrupt as e:            # the operator stopped the run: the Runner cleaned up its Run
+                return None, f"stopped by the operator ({e})"
 
         with ThreadPoolExecutor(max_workers=self.comp.concurrency) as pool:
             while True:
-                while len(inflight) < self.comp.concurrency and (max_fixtures is None or started < max_fixtures):
+                while len(inflight) < self.comp.concurrency and (max_fixtures is None or started < max_fixtures) \
+                        and not stop_requested():          # an operator stop: nothing new is handed out
                     nxt = next((r for r in self.playable(resume) if r.fixture_id not in failed
                                 and r.fixture_id not in inflight and r.fixture_id not in done), None)
                     if nxt is None:

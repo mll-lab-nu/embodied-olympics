@@ -25,7 +25,7 @@ import threading
 import time
 from pathlib import Path
 
-from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, tasks
+from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, stop, tasks
 from .record import RunRecord
 
 REPO = Path(__file__).resolve().parents[2]
@@ -107,6 +107,7 @@ class Runner:
         max_runs = int(fixture["rerun"]["max_runs"])
         refusals = 0
         while executed < max_runs:
+            stop.check()                               # an operator stop between Runs (eo comp run: worker threads)
             n += 1
             rid = ids.run_id(fid, n)
             rec = RunRecord.create(fdir / f"run-{n}", rid, fixture, attempt=n, rerun_of=last,
@@ -121,7 +122,7 @@ class Runner:
                     self.log(f"{rid}: refused {refusals} times, giving up")
                     break
                 self.log(f"{rid}: refused; trying again in {self.refused_wait_s:g} s")
-                time.sleep(self.refused_wait_s)
+                stop.pause(self.refused_wait_s)
                 continue
             executed += 1
             verdict = canon.read_json(rec.dir / "verdict.json") or {}
@@ -138,7 +139,7 @@ class Runner:
                 self.log(f"{rid}: void ({last_reason}); rerun {nxt} of the same fixture"
                          + (f" in {delay:g} s" if delay else ""))
                 if delay:
-                    time.sleep(delay)
+                    stop.pause(delay)
                 continue
             rec.data["outcome"].update(rerun="exhausted" if want else "none", next_run=None)
             rec.save()
@@ -478,16 +479,23 @@ class RunnerInterrupted(KeyboardInterrupt):
     """The operator stopped the runner during a Run: the Run was cleaned up, sealed and judged; no rerun follows."""
 
 
-def stop_on_signals() -> None:
+def stop_on_signals(cooperative: bool = False) -> None:
     """SIGTERM and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects and
     releases the Run's containers, networks and reservation, the Run is sealed and judged void). SIGINT is restored
-    too: a runner started in the background by a non-interactive shell ignores it otherwise."""
+    too: a runner started in the background by a non-interactive shell ignores it otherwise. cooperative (eo comp run,
+    Runners in worker threads): the signal sets framework.run.stop.STOP instead, and every Runner stops at its next
+    check (the backends' wait loops, the pause before a retry) through the same path."""
     import signal  # noqa: PLC0415
 
-    def stop(signum, frame):
+    def stop_now(signum, frame):
+        stop.STOP.set()
         raise KeyboardInterrupt(f"signal {signum}")
-    signal.signal(signal.SIGTERM, stop)
-    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+    def stop_later(signum, frame):
+        stop.STOP.set()
+    handler = stop_later if cooperative else stop_now
+    signal.signal(signal.SIGTERM, handler)
+    signal.signal(signal.SIGINT, handler if cooperative else signal.default_int_handler)
 
 
 def keep_task_files(task, tdir: Path) -> list[str]:

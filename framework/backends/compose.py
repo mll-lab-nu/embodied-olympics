@@ -27,7 +27,7 @@ import threading
 import time
 from pathlib import Path
 
-from framework.run import alloc, canon, carry, entries as entmod, ids
+from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import docker as dk
 from .base import Backend, BackendError, EventLog, Plan
@@ -354,6 +354,7 @@ class ComposeBackend(Backend):
         then ends the match through the management channel (SIGUSR2: a platform fault)."""
         seen_start, t0 = False, None
         while True:
+            stop.check()                               # an operator stop (eo comp run): the Runner's cleanup path
             self._poll_harness(h)
             if not seen_start:
                 ep = h.p.exec("sim", "grep -m1 -c -E '\"ev\": \"(run|start|turn)\"' /data/episode.jsonl", timeout=60)
@@ -392,7 +393,7 @@ class ComposeBackend(Backend):
         t_end = time.time() + max(0.0, h.plan.grace_s)
         while time.time() < t_end:
             self._poll_harness(h)
-            time.sleep(min(POLL_S, max(0.0, t_end - time.time())))
+            stop.pause(min(POLL_S, max(0.0, t_end - time.time())))
         self._poll_harness(h)
         return dict(h.ended or {})
 
