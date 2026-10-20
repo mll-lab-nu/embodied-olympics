@@ -101,6 +101,18 @@ class Definition(unittest.TestCase):
         self.assertIsNotNone(p.seat_sharing_problem(True, "x", ["A", "A"]))
         self.assertIsNone(p.seat_sharing_problem(False, "x", ["A", "B"]))   # ad-hoc fixtures may (self-play)
 
+    def test_budget_cap(self):
+        from framework.competition import validate  # noqa: PLC0415
+        c = H.comp(self.comps["demo-duel-rr"], entry_policy={"budget_cap_usd": 60})
+        tasks = {r["key"]: self.cat.task(r) for r in c.task_refs}
+        ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in c.entrants}
+        rep = validate.check(c, tasks, ents, schema=False)
+        self.assertTrue(any("budget" in e for e in rep.errors), rep.errors)   # stand-ins declare no cap
+        for info in ents.values():
+            info.record = dict(info.record, budget={"enforcement": "record_only", "max_usd": 60,
+                                                    "max_output_tokens": None})
+        self.assertTrue(validate.check(c, tasks, ents, schema=False).ok)
+
     def test_load_competition(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "c.json"

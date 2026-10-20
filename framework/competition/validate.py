@@ -93,6 +93,16 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if comp.official and info.kind != "agent":
             rep.error(f"entrant {e.get('entrant')}: a {info.kind} Entry in an official competition (built-in players "
                       "only play ad-hoc fixtures)")
+        cap = (rec.get("entry_policy") or {}).get("budget_cap_usd")
+        spend = (((info.record or {}).get("budget") or {}).get("max_usd"))
+        if cap is not None and info.kind == "agent" and (spend is None or float(spend) > float(cap)):
+            rep.error(f"entrant {e.get('entrant')}: its Entry's budget max_usd {spend} is above the competition's "
+                      f"cap {cap} (entry_policy.budget_cap_usd, the same for every entrant)")
+
+    caps = {(((x.record or {}).get("budget") or {}).get("max_usd")) for x in entries.values()
+            if x is not None and x.kind == "agent"}
+    if len(caps) > 1:
+        rep.warn(f"the entrants' model budgets differ {sorted(caps, key=str)}: the same cap for everyone is the rule")
 
     # tasks
     classes = set()
