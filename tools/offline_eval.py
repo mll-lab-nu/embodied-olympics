@@ -161,8 +161,9 @@ def sh(args, check=False, timeout=None):
 def task_info(task: Path):
     meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
     sport = meta["family"].rsplit("_", 1)[0]
-    for tid, t in generate.tasks_of(sport):
-        if tid == task.name:
+    base = task.name.split(generate.VARIANT_SEP, 1)[0]     # an experiment arm TID__<key>-<value>: its base task
+    for tid, t in generate.tasks_of(sport):               # (FWDUELX 10-20; the arm's options are in the task dir)
+        if tid == base:
             return sport, sportlib.decl(sport), t
     raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
 
