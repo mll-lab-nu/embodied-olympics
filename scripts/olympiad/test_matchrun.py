@@ -83,7 +83,8 @@ class MatchRun(unittest.TestCase):
         sha = hashlib.sha256((self.task / "environment" / "sim" / "taskspec.json").read_bytes()).hexdigest()
         self.assertEqual(mr["taskspec"]["sha256"], sha)
         self.assertEqual(mr["taskspec"]["overrides"], {"options.timing.slowdown": 5.0})
-        self.assertEqual(mr["result"], {"status": "decided", "reason": "match_over", "winner": "A", "valid_trial": True})
+        self.assertEqual(mr["result"], {"status": "decided", "reason": "match_over", "winner": "A", "valid_trial": True,
+                                        "sides": {}})
         self.assertEqual(mr["failure"]["class"], "none")
         self.assertEqual(mr["seed"], {"kind": "plain", "value": 5, "cell": "duel"})
         self.assertEqual(mr["first"], "B")

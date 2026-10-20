@@ -175,6 +175,16 @@ def grade(d, r, contract, evaluate, audits=None):
                failure_infrastructure=int(v["failure"]["class"] == "infrastructure"),
                failure_external=int(v["failure"]["class"] == "external_provider"), void=int(v["status"] == "void"),
                t0_barrier=int((d.get("t0") or {}).get("source") == "barrier"))
+    if v.get("sides"):                         # FWRACE 10-20: each side's own class (more than two sides)
+        for s in seats:
+            x = v["sides"].get(side[s])
+            if x is None:
+                continue
+            out[s + "_failure_agent"] = int(x["failure"]["class"] == "agent")
+            out[s + "_failure_infrastructure"] = int(x["failure"]["class"] == "infrastructure")
+            out[s + "_side_void"] = int(x["status"] == "void")
+            if x["status"] == "void" and s + "_place" in out:
+                out[s + "_place"] = 0          # a side that never played has no place
     if (contract.get("official") or {}).get("hidden_seeds"):
         # core 0.2.19: once the sport registered a hidden seed set (frozen), only a match on a registered hidden seed of
         # its cell is official, whatever the sport's own official_config says (its legacy public-seed rule); the
@@ -185,7 +195,22 @@ def grade(d, r, contract, evaluate, audits=None):
 
 def verdict_of(d, out, error: str | None = None) -> dict:
     """verdict.json (core 0.3.0; module text): the status and failure class of the trial from final.json `d` and the
-    reward fields `out` (grade); `error`: the grader crashed (void / infrastructure)."""
+    reward fields `out` (grade); `error`: the grader crashed (void / infrastructure). With more than two sides it also
+    has `sides` (sides_of: each side's own status and failure class) and the trial's evidence names every side that
+    dropped out (FWRACE 10-20)."""
+    v = _verdict_of(d, out, error)
+    if d and len(set((d.get("sides") or {}).values())) > 2:
+        v["sides"] = sides_of(d, v)
+        ev = v["failure"]["evidence"]
+        for side, x in v["sides"].items():
+            if x["failure"]["class"] != "none" and v["status"] == "decided":
+                ev.append(f"side {side}: {x['result']} {x['status']} / {x['failure']['class']} ({x['failure']['reason']})")
+        v["failure"]["evidence"] = ev[:20]
+    return v
+
+
+def _verdict_of(d, out, error: str | None = None) -> dict:
+    """The trial's status and failure class (verdict_of without `sides`)."""
     ts = (d or {}).get("taskspec") or {}
     base = {"taskspec_sha256": ts.get("sha256"), "overrides": ts.get("overrides") or {}}
 
@@ -239,6 +264,38 @@ def verdict_of(d, out, error: str | None = None) -> dict:
     if valid and reason in FORFEITS:
         return verdict("decided", "agent", reason, [f"seat {d.get('forfeiting')}"] if d.get("forfeiting") else [])
     return verdict("void", "infrastructure", str(reason or "invalid"), [f"reason {reason}, valid_trial 0"])
+
+
+def sides_of(d, v) -> dict:
+    """verdict.json `sides` (FWRACE 10-20): each side's own reading in a match of more than two sides, where one side
+    can drop out while the others play on (a race: Match.retire). From final.json side_outcome and t0 and the trial's
+    verdict `v`: a void trial voids every side with the trial's class; a side that retired (dnf) or forfeited because
+    a seat of it never opened its session (no_show and not in t0.arrivals: its harness or container never came up) is
+    void / infrastructure, reason no_session (the coordinator's decision of 2026-10-19, per side); any other dnf or
+    forfeit (it opened its session, then missed a review, ran out of time, stopped, was disqualified) is decided /
+    agent with the side's own reason; a ranked, won, lost or solo side is decided / none.
+    {side: {"result", "place", "status", "failure": {"class", "reason"}}}; {} without side_outcome (older cores)."""
+    so = (d or {}).get("side_outcome") or {}
+    t0 = d.get("t0") or {}
+    arrivals = t0.get("arrivals") or {}
+    barrier = t0.get("source") in ("barrier", "barrier_timeout")
+    seat_side = d.get("sides") or {}
+    out = {}
+    for side, o in so.items():
+        seats = [s for s, x in seat_side.items() if x == side] or [side]
+        res, why = o.get("result"), o.get("why")
+        if v["status"] == "void" or res == "void":
+            st, cls, rsn = "void", v["failure"]["class"], v["failure"]["reason"]
+        elif res in ("dnf", "forfeit"):
+            if why == "no_show" and barrier and any(s not in arrivals for s in seats):
+                st, cls, rsn = "void", "infrastructure", "no_session"
+            else:
+                st, cls, rsn = "decided", "agent", why
+        else:
+            st, cls, rsn = "decided", "none", None
+        out[side] = {"result": res, "place": o.get("place") if st == "decided" else None, "status": st,
+                     "failure": {"class": cls, "reason": rsn}}
+    return out
 
 
 def main():

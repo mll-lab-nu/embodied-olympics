@@ -844,6 +844,66 @@ def test_seat_hosts_are_looked_up_once_not_per_connection():
         h._resolved.clear()
 
 
+def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
+    """FWRACE 10-20: a race (more than two sides) where one car drops out. (1) Its seat never opens a session (the
+    harness never came up): the barrier opens on its timeout, the car retires as no_show when the start window
+    closes, the others race to the end with places 1-2; the verdict stays decided for the race and its `sides` give
+    that car void / infrastructure (no_session), the others decided / none. (2) Its seat opened the session and
+    started, then stopped answering (missed a review): dnf ready_timeout, decided / agent for that car only. The
+    reward gets <seat>_failure_* and <seat>_side_void, and a void side has place 0."""
+    from core import grading
+    sys.path.insert(0, str(ROOT / "scripts" / "olympiad"))
+    import matchrun
+    out = {"valid_trial": 1, "deterministic": 1}
+    with barrier(T0_WAIT_S=1.0):                                # (1) C never arrives
+        svc, post = realtime(["A", "B", "C"], fmt="multi")
+    for s in "AB":
+        svc.arrive(s)
+    until(lambda: svc.t0_open(), 5)
+    for s in "AB":
+        assert post["start"](s, {})[0] == 200
+    until(lambda: "C" in svc.retired, 15)
+    stop = threading.Event()
+    threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
+    fin = tc.finish(svc, 60)
+    stop.set()
+    assert fin["t0"]["source"] == "barrier_timeout" and sorted(fin["t0"]["arrivals"]) == ["A", "B"], fin["t0"]
+    assert fin["reason"] == "match_over" and fin["side_outcome"]["C"] == {"result": "dnf", "place": 3,
+                                                                           "why": "no_show"}, fin["side_outcome"]
+    assert sorted(fin["side_outcome"][x]["place"] for x in "AB") == [1, 2]
+    v = grading.verdict_of(fin, out)
+    assert (v["status"], v["failure"]["class"]) == ("decided", "none"), v
+    assert v["sides"]["C"] == {"result": "dnf", "place": None, "status": "void",
+                               "failure": {"class": "infrastructure", "reason": "no_session"}}, v["sides"]
+    assert {v["sides"][x]["failure"]["class"] for x in "AB"} == {"none"} and v["sides"]["A"]["status"] == "decided"
+    assert any("side C" in e for e in v["failure"]["evidence"]), v
+    rec = matchrun.side_records(fin, v, None, fin["sides"], {s: "oracle" for s in "ABC"})
+    assert rec["C"]["status"] == "void" and rec["C"]["seats"]["C"]["state"] == "retired", rec
+    hr = {"seats": {"B": {"exception_info": {"exception_type": "AgentSetupTimeoutError"}, "agent_setup": {}}}}
+    rec = matchrun.side_records(fin, v, hr, fin["sides"], {s: "oracle" for s in "ABC"})
+    assert rec["B"]["failure"]["class"] == "infrastructure" and rec["A"]["failure"]["class"] == "none", rec
+    with barrier():                                             # (2) C opens its session, starts, then goes silent
+        svc, post = realtime(["A", "B", "C"], fmt="multi")
+    for s in "ABC":
+        svc.arrive(s)
+    for s in "ABC":
+        assert post["start"](s, {})[0] == 200
+    until(lambda: svc.phase == "review", 10)
+    post["ready"]("A", {"why": "w", "plan": "p"})
+    post["ready"]("B", {"why": "w", "plan": "p"})
+    until(lambda: "C" in svc.retired, 10)
+    stop = threading.Event()
+    threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
+    fin = tc.finish(svc, 60)
+    stop.set()
+    v = grading.verdict_of(fin, out)
+    assert (v["status"], v["failure"]["class"]) == ("decided", "none"), v
+    assert v["sides"]["C"] == {"result": "dnf", "place": 3, "status": "decided",
+                               "failure": {"class": "agent", "reason": "ready_timeout"}}, v["sides"]
+    duel = dict(fin, sides={"A": "A", "B": "B"}, side_outcome={"A": {"result": "won"}, "B": {"result": "lost"}})
+    assert "sides" not in grading.verdict_of(duel, out)        # two sides: as before
+
+
 def test_taskspec_file_overrides_and_record():
     d = Path(tempfile.mkdtemp(prefix="fw-ts-"))
     spec = {"schema": "ro-taskspec/1", "id": "fixture-duel", "protocol": "eai-standard-realtime/1.0",

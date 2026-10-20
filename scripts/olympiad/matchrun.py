@@ -16,7 +16,8 @@ jobs/<job>/matchrun.json when Harbor made no trial).
      "sides": {seat: side}, "first": seat, "seed": {"kind": "hidden", "index", "commitment", "cell"} |
      {"kind": "plain", "value", "cell"}, "level", "host", "pool": {seat | "sim": {"cpus", "gpu"}},
      "harbor": {"job", "trial", "pin"}, "t0": final.json t0 | null, "rerun_of", "rerun_reason",
-     "result": {"status", "reason", "winner", "valid_trial"}, "failure": {"class", "reason", "evidence"},
+     "result": {"status", "reason", "winner", "valid_trial", "sides": side_records}, "failure": {"class", "reason",
+     "evidence"},
      "seats": {seat: {"side", "status": final.json seat_status, "harbor_exception",
                       "session_ended_before_match_end_s"}}, "side_outcome": {side: ...}
      (final.json side_outcome; every side void when the match is void),
@@ -181,6 +182,30 @@ def harbor_failure(result: dict | None, trial: Path) -> dict | None:
     return {"class": "infrastructure", "reason": ev[0], "evidence": ev}
 
 
+def side_records(final: dict | None, verdict: dict | None, result: dict | None, sides: dict, seats: dict) -> dict:
+    """result.sides (FWRACE 10-20): each side's own outcome {side: {"result", "place", "status", "failure": {"class",
+    "reason"}, "seats": {seat: final.json seat_status}}}: the verifier's verdict.json `sides` (more than two sides),
+    else final.json side_outcome (status and class follow the trial's); a seat whose Harbor agent failed in its setup
+    (or an infrastructure exception) makes its side void / infrastructure. {} without final.json side_outcome."""
+    so = (final or {}).get("side_outcome") or {}
+    vs = (verdict or {}).get("sides") or {}
+    st = (final or {}).get("seat_status") or {}
+    out = {}
+    for side, o in so.items():
+        x = vs.get(side) or {"result": o.get("result"), "place": o.get("place"),
+                             "status": (verdict or {}).get("status"),
+                             "failure": {k: ((verdict or {}).get("failure") or {}).get(k) for k in ("class", "reason")}}
+        out[side] = {**x, "seats": {s: st.get(s) for s in seats if sides.get(s, s) == side}}
+    for seat, sr in ((result or {}).get("seats") or {}).items():
+        sx = (sr or {}).get("exception_info") or {}
+        side = sides.get(seat, seat)
+        if sx and side in out and (sx.get("exception_type") in INFRA_EXCEPTIONS
+                                   or (sr.get("agent_setup") or {}).get("finished_at") is None):
+            out[side].update(status="void", place=None,
+                             failure={"class": "infrastructure", "reason": f"seat {seat} {sx.get('exception_type')}"})
+    return out
+
+
 def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dict:
     final = load_json(trial / FILES["final"]) if trial else None
     reward = load_json(trial / FILES["reward"]) if trial else None
@@ -230,6 +255,7 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
         if not decided:
             status = "void"
     valid = decided and status == "decided"
+    by_side = side_records(final, verdict, result, sides, seats)
     winner = (final or {}).get("winner") or (final or {}).get("match_winner")
     if status != "decided":                        # FWTEAM 10-20: a void match has no winner (whatever final.json says)
         winner = None
@@ -261,7 +287,8 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
             "harbor": None if a.no_harbor else {"job": job_dir.name, "trial": trial_name, "pin": a.harbor_pin or None},
             "t0": (final or {}).get("t0"), "rerun_of": a.rerun_of or os.environ.get("RO_RERUN_OF") or None,
             "rerun_reason": a.rerun_reason or os.environ.get("RO_RERUN_REASON") or None,
-            "result": {"status": status, "reason": (final or {}).get("reason"), "winner": winner, "valid_trial": valid},
+            "result": {"status": status, "reason": (final or {}).get("reason"), "winner": winner, "valid_trial": valid,
+                       "sides": by_side},
             "failure": {"class": failure.get("class"), "reason": failure.get("reason"),
                         "evidence": list(failure.get("evidence") or [])},
             "seats": seats_rec, "side_outcome": side_outcome,
