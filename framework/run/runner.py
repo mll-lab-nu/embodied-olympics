@@ -374,14 +374,21 @@ class Runner:
         rec.data["execution_fingerprint"] = fingerprint.schema_view(fp)
         t0 = final.get("t0") or {}
         lag = final.get("sim_lag") or {}
+        integ = final.get("integrity") if isinstance(final.get("integrity"), dict) else {}
+
+        def reading(k, old=None):                # core 0.4.0's integrity report, else the gen-1 sim_lag reading
+            v = integ.get(k)
+            return v if v is not None else old
         rec.data["delivered"] = {
             "world": _world_view(delivered.get("world") or {}),
             "seats": {s: _seat_view(v) for s, v in (delivered.get("seats") or {}).items()},
             "timing": {"t0_source": t0.get("source"),
                        "slowdown_measured": (round(lag["run_wall_s"] / lag["run_sim_s"], 3)
                                              if lag.get("run_sim_s") else None),
-                       "world_lag_max_s": lag.get("late_max_s"), "late_step_p99_s": lag.get("late_p99_s"),
-                       "render_miss_fraction": None, "plan_miss_fraction": None}}
+                       "world_lag_max_s": reading("world_lag_max_s", lag.get("late_max_s")),
+                       "late_step_p99_s": reading("late_step_p99_s", lag.get("late_p99_s")),
+                       "render_miss_fraction": reading("render_miss_fraction"),
+                       "plan_miss_fraction": reading("plan_miss_fraction")}}
         evs = collected.get("events") or []
         sessions = {}
         arrivals = t0.get("arrivals") or {}
