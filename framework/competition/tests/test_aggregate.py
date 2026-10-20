@@ -44,26 +44,26 @@ def solo(e, won: bool, share: float):
 
 class BradleyTerry(unittest.TestCase):
     def test_spec_round_robin_known_answer(self):
-        names = ["opus-cc", "astra-codex", "sol-codex"]
-        res = matrix_results({("opus-cc", "astra-codex"): 4, ("astra-codex", "opus-cc"): 2,
-                              ("opus-cc", "sol-codex"): 5, ("sol-codex", "opus-cc"): 1,
-                              ("astra-codex", "sol-codex"): 4, ("sol-codex", "astra-codex"): 2})
+        names = ["opus", "astra", "sol"]
+        res = matrix_results({("opus", "astra"): 4, ("astra", "opus"): 2,
+                              ("opus", "sol"): 5, ("sol", "opus"): 1,
+                              ("astra", "sol"): 4, ("sol", "astra"): 2})
         t = agg.rule_pairwise_bt(names, res)
         got = {r["entrant"]: (r["rank"], r["played"], r["won"], r["rating"]) for r in t["rows"]}
-        self.assertEqual(got, {"opus-cc": (1, 12, 9, 1631.4), "astra-codex": (2, 12, 6, 1500.0),
-                               "sol-codex": (3, 12, 3, 1368.6)})
-        self.assertEqual(t["matrix"]["opus-cc"], {"astra-codex": "4-2", "sol-codex": "5-1"})
-        self.assertEqual(t["matrix"]["sol-codex"], {"opus-cc": "1-5", "astra-codex": "2-4"})
+        self.assertEqual(got, {"opus": (1, 12, 9, 1631.4), "astra": (2, 12, 6, 1500.0),
+                               "sol": (3, 12, 3, 1368.6)})
+        self.assertEqual(t["matrix"]["opus"], {"astra": "4-2", "sol": "5-1"})
+        self.assertEqual(t["matrix"]["sol"], {"opus": "1-5", "astra": "2-4"})
         self.assertFalse(t["regularized"])
 
     def test_spec_persistent_known_answer(self):
-        names = ["opus-cc", "astra-codex", "sol-codex"]
-        res = matrix_results({("opus-cc", "astra-codex"): 4, ("astra-codex", "opus-cc"): 2,
-                              ("opus-cc", "sol-codex"): 5, ("sol-codex", "opus-cc"): 1,
-                              ("sol-codex", "astra-codex"): 4, ("astra-codex", "sol-codex"): 2})
+        names = ["opus", "astra", "sol"]
+        res = matrix_results({("opus", "astra"): 4, ("astra", "opus"): 2,
+                              ("opus", "sol"): 5, ("sol", "opus"): 1,
+                              ("sol", "astra"): 4, ("astra", "sol"): 2})
         t = agg.rule_pairwise_bt(names, res)
         got = {r["entrant"]: (r["rank"], r["rating"]) for r in t["rows"]}
-        self.assertEqual(got, {"opus-cc": (1, 1627.7), "sol-codex": (2, 1457.3), "astra-codex": (3, 1415.0)})
+        self.assertEqual(got, {"opus": (1, 1627.7), "sol": (2, 1457.3), "astra": (3, 1415.0)})
 
     def test_standard_error_closed_form(self):
         # two entrants, 2-2: Var(theta_1) = 1 / n with the geometric mean fixed -> SE = 400 / ln 10 / 2
@@ -99,16 +99,16 @@ class Intervals(unittest.TestCase):
 
 class Tables(unittest.TestCase):
     def test_fixed_opponent_board_of_config_a(self):
-        res = ([solo("opus-cc", w, s) for w, s in [(1, .7), (1, .7), (0, .45), (1, .75), (1, .65)]]
-               + [solo("astra-codex", w, s) for w, s in [(1, .55), (0, .3), (1, .6), (0, .4), (1, .55)]]
-               + [solo("luna-minish", w, s) for w, s in [(0, .2), (1, .55), (1, .6), (1, .6), (0, .3)]])
-        t = agg.rule_win_rate(["opus-cc", "astra-codex", "luna-minish"], res, metric="point_share")
+        res = ([solo("opus", w, s) for w, s in [(1, .7), (1, .7), (0, .45), (1, .75), (1, .65)]]
+               + [solo("astra", w, s) for w, s in [(1, .55), (0, .3), (1, .6), (0, .4), (1, .55)]]
+               + [solo("luna", w, s) for w, s in [(0, .2), (1, .55), (1, .6), (1, .6), (0, .3)]])
+        t = agg.rule_win_rate(["opus", "astra", "luna"], res, metric="point_share")
         rows = [(r["entrant"], r["rank"], r["played"], r["won"], r["points"], r["note"]) for r in t["rows"]]
-        self.assertEqual(rows, [("opus-cc", 1, 5, 4, 0.8, "mean point_share 0.65"),
-                                ("astra-codex", 2, 5, 3, 0.6, "mean point_share 0.48"),
-                                ("luna-minish", 3, 5, 3, 0.6, "mean point_share 0.45")])
+        self.assertEqual(rows, [("opus", 1, 5, 4, 0.8, "mean point_share 0.65"),
+                                ("astra", 2, 5, 3, 0.6, "mean point_share 0.48"),
+                                ("luna", 3, 5, 3, 0.6, "mean point_share 0.45")])
         st = agg.standings_record("win_rate@1", "2026-11-03T12:00:00Z", t)
-        self.assertEqual(st["rows"][0], {"entrant": "opus-cc", "rank": 1, "played": 5, "won": 4, "points": 0.8,
+        self.assertEqual(st["rows"][0], {"entrant": "opus", "rank": 1, "played": 5, "won": 4, "points": 0.8,
                                          "note": "mean point_share 0.65"})
 
     def test_points_count_back_and_shared_ranks(self):
