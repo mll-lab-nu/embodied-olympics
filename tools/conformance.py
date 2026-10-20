@@ -1558,6 +1558,8 @@ class Run:
                        "seats", "sides", "level", "protocol", "resource", "timing", "options", "practice", "seed_cell")
     FINAL_FIELDS = ("schema", "taskspec", "t0", "limits", "seat_status", "side_outcome")
     VERDICT_FIELDS = ("status", "valid_trial", "failure", "taskspec_sha256", "overrides")
+    EO_VERDICT_FIELDS = ("schema", "fixture_id", "run_id", "task_release", "valid", "official", "termination", "sides",
+                         "winner", "ranking", "faults", "checks", "diagnostics", "rerun", "evidence_digest", "judge")
     REWARD_FLAGS = ("failure_agent", "failure_infrastructure", "failure_external", "void", "t0_barrier",
                     "technical_failure", "valid_trial")
     MATCHRUN_FIELDS = ("schema", "id", "taskspec", "agents", "sides", "first", "seed", "host", "pool", "harbor", "t0",
@@ -1587,6 +1589,13 @@ class Run:
         ver = load_json(self.out / "verifier" / "verdict.json")
         rew = load_json(self.out / "verifier" / "reward.json")
         n["grade_rc"] = getattr(self, "grade_rc", None)
+        if ver is not None and ver.get("schema") == "eo-verdict/1":     # the Judge (framework/judge, IMPL-JUDGE)
+            bad += [f"verdict.json lacks {k}" for k in self.EO_VERDICT_FIELDS if k not in ver]
+            if (ver.get("checks") or {}).get("release_matches") != "pass":
+                bad.append("verdict.json: the sealed TaskSpec is not the one the match service ran "
+                           f"(release_matches {(ver.get('checks') or {}).get('release_matches')})")
+            n["eo_verdict"] = {k: ver.get(k) for k in ("valid", "termination", "faults", "checks")}
+            ver = load_json(self.out / "verifier" / "verdict_v0.json")    # the core 0.3.0 shape, checked below
         if ver is None or rew is None:
             bad.append("the verifier wrote no verdict.json / reward.json")
         else:
@@ -1604,7 +1613,8 @@ class Run:
         for src, dst in ((self.out / "data" / "final.json", "final.json"), (self.out / "data" / "episode.jsonl",
                                                                              "episode.jsonl"),
                          (self.out / "verifier" / "reward.json", "reward.json"),
-                         (self.out / "verifier" / "verdict.json", "verdict.json")):
+                         (self.out / "verifier" / "verdict.json", "verdict.json"),
+                         (self.out / "verifier" / "verdict_v0.json", "verdict_v0.json")):
             if src.is_file():
                 shutil.copy2(src, trial / "verifier" / dst)
         (trial / "trial.log").write_text("conformance: no Harbor\n")
