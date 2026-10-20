@@ -99,6 +99,8 @@ class LegacyJudge:
             cls, reason = "platform", abort.get("reason") or "provision_failed"
         elif status != "decided" and self.world_died(run_dir):
             cls, reason = "platform", "world_exited"      # the official world stopped before the match was over
+        elif status != "decided" and not final and any(e.get("ev") == "backend_error" for e in self._events(run_dir)):
+            cls, reason = "platform", "backend_error"     # the backend failed before the world reported anything
         checks = self.checks(run_dir, fixture=fixture, run=run, evidence=evidence, task=task, final=final)
         valid = status == "decided" and checks["fixture_matches"] != "fail" and checks["release_matches"] != "fail" \
             and checks["images_match_lock"] != "fail" and checks["carry_matches"] != "fail"

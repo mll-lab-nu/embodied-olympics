@@ -69,8 +69,10 @@ class EventLog:
         self.lock = threading.Lock()
         self.rows: list[dict] = []
 
-    def add(self, ev: str, **kw) -> dict:
-        row = {"at": ids.utc_now(), "t": round(time.time(), 3), "ev": ev, **kw}
+    def add(self, ev: str, at: float | None = None, **kw) -> dict:
+        """One event; `at` (epoch seconds) when it happened earlier than now (read from a backend's own record)."""
+        t = time.time() if at is None else float(at)
+        row = {"at": ids.utc_of(t), "t": round(t, 3), "ev": ev, **kw}
         with self.lock:
             self.rows.append(row)
             with self.path.open("a") as f:

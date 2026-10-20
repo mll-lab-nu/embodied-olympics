@@ -59,8 +59,8 @@ class FakeBackend(Backend):
     def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
         self.attempt += 1
         self.calls.append(("check", run_id))
-        mode = self.script.get(self.attempt, "valid")
-        ok = mode != "refuse"
+        scripted = self.script.get(self.attempt, "valid")
+        ok = scripted != "refuse"
         return {"schema": "eo-preflight/1", "run_id": run_id, "mode": mode, "backend_id": self.backend_id,
                 "request": {k: request[k] for k in ("seats", "per_seat", "world", "networks", "snapshot",
                                                      "wall_cap_s", "service_guarantee")},

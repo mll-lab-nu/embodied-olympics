@@ -79,6 +79,7 @@ class HarborHandle:
         self.released = False
         self.ended = None
         self.log_file = None
+        self.net_internal: dict = {}
 
 
 class HarborBackend(Backend):
@@ -128,7 +129,10 @@ class HarborBackend(Backend):
 
     def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
         ok, msg = guard(self.harbor)
-        pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task, mode=mode,
+        # Harbor runs the task's compose as it is: the reserved cpusets reach the containers only through the
+        # task's own RCB_POOL_CPUS_<seat> variables, so a task without a pool reserves nothing here
+        pinned = task is None or task.pool
+        pre = super().check(run_id, request, entries, reserve=reserve and ok and pinned, task=task, mode=mode,
                             carry_in=carry_in)
         pre["checks"].append({"name": "harbor_pinned_fork", "need": pin() or "pinned", "offer": "yes" if ok else msg,
                               "ok": ok})
@@ -242,6 +246,9 @@ class HarborBackend(Backend):
                 svc = _svc_of(c)
                 if svc:
                     h.inspected[svc] = c
+                for n in ((c.get("NetworkSettings") or {}).get("Networks") or {}):
+                    if n not in h.net_internal:            # read while the network exists (Harbor removes it)
+                        h.net_internal[n] = _net_internal(n)
                 nets = ((c.get("NetworkSettings") or {}).get("Networks") or {}).keys()
                 if svc and svc.startswith("seat") and svc not in seen_egress and cs and \
                         not any("egress" in n for n in nets) and _had_egress(h, svc):
@@ -322,7 +329,11 @@ class HarborBackend(Backend):
     def inject(self, h: HarborHandle, fault: str) -> dict:
         if fault != "kill_world":
             raise NotImplementedError(fault)
+        t = time.time()
         cid = self._world_cid(h)
+        while not cid and time.time() - t < 600 and h.proc and h.proc.poll() is None:
+            time.sleep(1)                                  # Harbor brings the world up after its own setup
+            cid = self._world_cid(h)
         if not cid:
             raise BackendError("no running world container")
         dk.sh(["docker", "kill", cid], timeout=120)
@@ -365,11 +376,12 @@ class HarborBackend(Backend):
             ex = (sr.get("agent_execution") or {})
             st = (sr.get("agent_setup") or {})
             if st.get("started_at"):
-                h.events.add("harness_install", seat=s, started=st.get("started_at"), finished=st.get("finished_at"))
-            if ex.get("finished_at"):
+                h.events.add("harness_install", at=ids.epoch_of(st.get("finished_at")), seat=s,
+                             started=st.get("started_at"), finished=st.get("finished_at"))
+            if ex.get("finished_at"):                      # Harbor's own record of when the seat's agent returned
                 exc = (sr.get("exception_info") or {}).get("exception_type")
-                h.events.add("harness_exit", seat=s, code=None if exc else 0, harbor_at=ex.get("finished_at"),
-                             exception=exc)
+                h.events.add("harness_exit", at=ids.epoch_of(ex.get("finished_at")), seat=s,
+                             code=None if exc else 0, exception=exc)
         exc = (result.get("exception_info") or {}).get("exception_type")
         if exc:
             h.events.add("backend_error", exception=exc,
@@ -431,8 +443,7 @@ class HarborBackend(Backend):
             cpus = sorted({x for r in res for x in alloc.parse(r.get("cpuset") or "")})
             seat_c = cs.get(task.services.get(s, "")) or {}
             nets = sorted(((seat_c.get("NetworkSettings") or {}).get("Networks") or {}).keys())
-            internal = all(_net_internal(n) for n in nets) if nets and h.project and \
-                dk.project_networks(h.project) else None
+            internal = all(h.net_internal.get(n, False) for n in nets) if nets else None
             cut = [e["at"] for e in h.events.of("egress_cut") if e.get("service") == task.services.get(s)]
             quota = sum((r.get("nano_cpus") or 0) for r in res) / 1e9
             rec = {"cpuset": alloc.PA.fmt_list(cpus),

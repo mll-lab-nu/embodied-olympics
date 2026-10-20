@@ -352,6 +352,79 @@ def tv_seed(task, i):
     return tasks.view(task).dev_seeds[i]
 
 
+class LegacyRunner(unittest.TestCase):
+    """framework/run/legacy.py: the old scripts' command lines as Fixtures."""
+
+    def args(self, *extra):
+        from framework.run import legacy  # noqa: PLC0415
+        return legacy, legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop",
+                                     *extra])
+
+    def test_dev_seed_is_adhoc(self):
+        legacy, a = self.args("--seed", "2")
+        f, ents = legacy.build_fixture(a, tasks.view(TT))
+        self.assertEqual((f["kind"], f["seed"]), ("adhoc", {"kind": "dev", "value": 2}))
+        self.assertEqual(f["seats"]["B"]["entry"], "nop@v1")
+
+    def test_hidden_seed_is_official_and_bound_by_reference(self):
+        legacy, a = self.args("--seed", "hidden:3")
+        f, _ = legacy.build_fixture(a, tasks.view(TT))
+        self.assertEqual(f["kind"], "official")
+        self.assertEqual(f["seed"], {"kind": "hidden", "ref": "hidden-pool/duel/3"})
+        self.assertNotIn("value", f["seed"])
+        self.assertEqual(f["competition"], "legacy-duel")
+
+    def test_other_numbers_and_unknown_entrants_are_refused(self):
+        legacy, a = self.args("--seed", "48213")
+        with self.assertRaises(SystemExit):
+            legacy.build_fixture(a, tasks.view(TT))
+        from framework.run import legacy as lg  # noqa: PLC0415
+        b = lg.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=gpt-unknown"])
+        with self.assertRaises(SystemExit):
+            lg.build_fixture(b, tasks.view(TT))
+
+    def test_level_and_slowdown_are_overrides(self):
+        from framework.run import legacy as lg  # noqa: PLC0415
+        a = lg.parse(["--script", "single", "--task", "tabletennis-match-wallclock-program-standard",
+                      "--seat", "A=oracle", "--seed", "1", "--level", "2", "--slowdown", "20"])
+        f, _ = lg.build_fixture(a, tasks.view("tabletennis-match-wallclock-program-standard"))
+        self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
+
+
+class Cli(unittest.TestCase):
+    def test_entry_assignment(self):
+        from framework import cli  # noqa: PLC0415
+        team = tasks.view(TEAM)
+        one = cli._assign(team, ["oracle"], entries)
+        self.assertEqual({s: e.entry_id for s, e in one.items()}, {s: "oracle@v1" for s in team.seats})
+        by_side = cli._assign(team, ["oracle", "nop"], entries)
+        self.assertEqual([by_side[s].entry_id for s in team.seats], ["oracle@v1", "oracle@v1", "nop@v1", "nop@v1"])
+        named = cli._assign(team, ["A=nop", "B1=oracle", "B2=nop"], entries)
+        self.assertEqual([named[s].entry_id for s in team.seats], ["nop@v1", "nop@v1", "oracle@v1", "nop@v1"])
+        with self.assertRaises(SystemExit):
+            cli._assign(team, ["oracle", "nop", "oracle"], entries)
+
+
+class SpecSchemas(Base):
+    """The records validate against the fwspec schemas (when $EO_FWSPEC_DIR names the spec and jsonschema is here)."""
+
+    def test_records_validate(self):
+        spec = os.environ.get("EO_FWSPEC_DIR")
+        try:
+            import jsonschema  # noqa: F401,PLC0415
+            import yaml  # noqa: F401,PLC0415
+        except ImportError:
+            self.skipTest("jsonschema / PyYAML not installed")
+        if not spec:
+            self.skipTest("EO_FWSPEC_DIR not set")
+        from framework.run import spec_check  # noqa: PLC0415
+        tv, f = self.fixture()
+        runner.Runner(FakeBackend(), runs_dir=self.tmp / "runs", log=lambda *a: None).run(f)
+        res = spec_check.check_run_dir(self.tmp / "runs" / f["fixture_id"] / "run-1", Path(spec))
+        bad = {k: [e for e in v if not e.startswith("delivered/timing")] for k, v in res.items()}
+        self.assertEqual({k: v for k, v in bad.items() if v}, {})
+
+
 class LegacyMapping(unittest.TestCase):
     def test_classes(self):
         self.assertEqual(judging.CLASS["infrastructure"], "platform")

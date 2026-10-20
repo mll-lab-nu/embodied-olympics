@@ -86,8 +86,9 @@ def build_fixture(a, task):
 def _official_id(a, task) -> str:
     import secrets  # noqa: PLC0415
     import time  # noqa: PLC0415
-    base = "".join(c for c in f"{a.tag}-{task.key}".upper() if c.isalnum() or c == "-")[:28].strip("-")
-    return f"{base or 'LEGACY'}-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{secrets.token_hex(2)}"
+    tag = "".join(c for c in str(a.tag).upper() if c.isalnum())[:8] or "LEGACY"
+    sport = "".join(c for c in task.key.split("-")[0].upper() if c.isalnum())[:12]
+    return f"{tag}-{sport}-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{secrets.token_hex(2)}"   # <= 48 chars
 
 
 def main(argv=None) -> int:
