@@ -75,14 +75,26 @@ class PreStartCheck(unittest.TestCase):
         self.assertEqual(pre["result"], "refuse")
         self.assertIn("launch.A", [c["name"] for c in pre["checks"] if not c["ok"]])
 
-    def test_persistent_needs_snapshots(self):
+    def test_persistent_needs_carry_capable_adapters(self):
         tv = tasks.view(TT)
-        ents = {s: entries.resolve("oracle") for s in tv.seats}
         hb = harbor.HarborBackend(log=lambda *a: None)
+        ents = {s: entries.resolve("oracle") for s in tv.seats}          # Harbor's own oracle cannot load a snapshot
         with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
             pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), ents, task=tv, mode="dev")
         self.assertEqual(pre["result"], "refuse")
-        self.assertIn("snapshot_support", [c["name"] for c in pre["checks"] if not c["ok"]])
+        self.assertEqual(sorted(c["name"] for c in pre["checks"] if not c["ok"] and not c.get("waived")),
+                         ["carry.A", "carry.B"])
+        rec = dict(entries.resolve("oracle").record)
+        rec.pop("entry_digest")
+        rec["harness"] = dict(rec["harness"], adapter={"ref": harbor.ORACLE_SEAT, "digest": "sha256:" + "0" * 64})
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "e.json"
+            p.write_text(__import__("json").dumps(rec))
+            seat = entries.resolve(str(p))
+        with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
+            pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), {s: seat for s in tv.seats}, task=tv,
+                           mode="dev")
+        self.assertEqual(pre["result"], "accept", [c for c in pre["checks"] if not c["ok"]])
 
 
 class Probe(unittest.TestCase):

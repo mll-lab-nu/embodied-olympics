@@ -220,17 +220,8 @@ class ComposeBackend(Backend):
         return entmod.expand_home(sp["include"], home), entmod.expand_home(sp["exclude"], home)
 
     def _streams(self, h: ComposeHandle, seat: str, include: list) -> list:
-        cid = h.p.cid(h.seat_svc[seat])
-        out = []
-        for path in include:
-            r = subprocess.run(["docker", "cp", f"{cid}:{path}", "-"], capture_output=True, timeout=1800,
-                               env=dk.minimal_env())
-            if r.returncode != 0:
-                if b"No such container:path" in r.stderr or b"Could not find the file" in r.stderr:
-                    continue                          # an include path the seat does not have
-                raise BackendError(f"docker cp {path} from seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
-            out.append((path, r.stdout))
-        return out
+        from .base import container_streams  # noqa: PLC0415
+        return container_streams(h.p.cid(h.seat_svc[seat]), include)
 
     def _load_carry(self, h: ComposeHandle, seat: str, c: dict) -> None:
         include, exclude = self._paths(h, seat)
@@ -408,24 +399,13 @@ class ComposeBackend(Backend):
 
     def _carry_out(self, h: ComposeHandle, seat: str, run_dir: Path) -> dict:
         """Stop the seat (no compute between matches), then snapshot its persistent state."""
+        from .base import snapshot_seat  # noqa: PLC0415
         include, exclude = self._paths(h, seat)
-        svc = h.seat_svc[seat]
         for g in _seat_group(h.plan.task, seat):
             h.p.dc("stop", "-t", "10", g, timeout=120)
         h.events.add("seat_reclaimed", seat=seat)
-        tmp = run_dir / "carry" / f"{seat}.out.tar"
-        man = carry.build(self._streams(h, seat, include), exclude, tmp)
-        rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
-        rec.update(include=include, exclude=exclude, home=h.homes.get(seat), taken_at=ids.utc_now())
-        if man["digest"]:
-            h.plan.snapshot_store.put(tmp, man, h.plan.run_id, seat)
-        else:
-            h.events.add("snapshot_over_cap", seat=seat, bytes=man["bytes"], cap=man["cap"])
-        canon.write_json(run_dir / "carry" / f"{seat}.out.json", rec)
-        canon.write_json(run_dir / "carry" / f"{seat}.out.manifest.json",
-                         {"format": man["format"], "digest": man["digest"], "entries": man["entries"]})
-        h.events.add("carry_out", seat=seat, digest=man["digest"], bytes=man["bytes"], excluded=man["excluded"])
-        return rec
+        return snapshot_seat(h.plan, h.events, seat, h.p.cid(h.seat_svc[seat]), include, exclude, h.homes.get(seat),
+                             run_dir)
 
     def release(self, h: ComposeHandle) -> dict:
         if h.released:

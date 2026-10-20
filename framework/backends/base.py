@@ -281,6 +281,44 @@ def isolation_probe(exec_in_seat, seat_services: dict, all_services) -> dict:
     return out
 
 
+def container_streams(cid: str, include: list) -> list:
+    """[(seat path, tar bytes)] of `docker cp <cid>:<path> -` for every include path the container has (a running or
+    stopped container)."""
+    import subprocess  # noqa: PLC0415
+    from . import docker as dk  # noqa: PLC0415
+    out = []
+    for path in include:
+        r = subprocess.run(["docker", "cp", f"{cid}:{path}", "-"], capture_output=True, timeout=1800,
+                           env=dk.minimal_env())
+        if r.returncode != 0:
+            if b"No such container:path" in r.stderr or b"Could not find the file" in r.stderr:
+                continue                                 # an include path the seat does not have
+            raise BackendError(f"docker cp {path}: {r.stderr.decode(errors='replace')[-300:]}")
+        out.append((path, r.stdout))
+    return out
+
+
+def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: list, exclude: list, home: str,
+                  run_dir: Path) -> dict:
+    """The carry-out snapshot of one stopped seat (fw_pattern_1020.md §3.7): its include paths without the declared
+    credential paths, size-capped, into the content-addressed store; carry/<seat>.out.json and the manifest as
+    evidence. Shared by ComposeBackend and HarborBackend."""
+    from framework.run import carry  # noqa: PLC0415
+    tmp = Path(run_dir) / "carry" / f"{seat}.out.tar"
+    man = carry.build(container_streams(cid, include), exclude, tmp)
+    rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
+    rec.update(include=include, exclude=exclude, home=home, taken_at=ids.utc_now())
+    if man["digest"]:
+        plan.snapshot_store.put(tmp, man, plan.run_id, seat)
+    else:
+        events.add("snapshot_over_cap", seat=seat, bytes=man["bytes"], cap=man["cap"])
+    canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.json", rec)
+    canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.manifest.json",
+                     {"format": man["format"], "digest": man["digest"], "entries": man["entries"]})
+    events.add("carry_out", seat=seat, digest=man["digest"], bytes=man["bytes"], excluded=man["excluded"])
+    return rec
+
+
 def _shq(s: str) -> str:
     import shlex  # noqa: PLC0415
     return shlex.quote(s)

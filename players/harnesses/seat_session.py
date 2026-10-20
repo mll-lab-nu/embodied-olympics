@@ -12,6 +12,13 @@ period. A harness still running when the match is over is stopped after the grac
 hung session no longer keeps the trial open until the agent timeout. The world is read with `game status` from inside
 the seat every RO_SEAT_POLL_S seconds (default 15); RO_SEAT_GRACE_S (default 60) is the grace period; a world that
 stays unreachable for RO_SEAT_LOST_S (default 300) counts as over.
+
+carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
+harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
+then the state is read back (a tar of the include paths without the declared credential paths) to the run's carry
+directory, where the Runner checks its digest against the snapshot's. The carry-out snapshot is taken by the backend
+from the stopped seat container after the trial (Harbor keeps the containers: keep_containers). The kwargs come from
+the backend: carry_in (the snapshot tar), carry_dir, carry_seat, carry_include, carry_exclude ($HOME as is).
 """
 from __future__ import annotations
 
@@ -19,7 +26,9 @@ import asyncio
 import json
 import os
 import re
+import shlex
 import time
+from pathlib import Path
 
 SESSION_COMMAND = "python3 -m ro_client --session"
 SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
@@ -117,3 +126,54 @@ async def run_seat(agent, environment, harness) -> None:
         watch.cancel()
         if not task.done():
             task.cancel()
+
+
+CARRY_KWARGS = ("carry_in", "carry_dir", "carry_seat", "carry_include", "carry_exclude")
+NEVER_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc", "/sys",
+               "/dev", "/boot", "/tmp", "/app", "/home"}
+
+
+def carry_kwargs(kwargs: dict) -> dict:
+    """Pop the persistent-format kwargs (HarborBackend passes them as seat kwargs) from an adapter's kwargs."""
+    return {k: kwargs.pop(k, None) for k in CARRY_KWARGS}
+
+
+async def _run(agent, environment, command: str, root: bool = False, timeout_sec: int = 600):
+    if root:
+        return await environment.exec(command=command, user="root", timeout_sec=timeout_sec)
+    if hasattr(agent, "exec_as_agent"):
+        return await agent.exec_as_agent(environment, command=command, timeout_sec=timeout_sec)
+    return await environment.exec(command=command, timeout_sec=timeout_sec)
+
+
+async def carry_in(agent, environment, spec: dict) -> bool:
+    """Load the carry-in snapshot into the seat (see the module text); False when there is none to load."""
+    tar, d, seat = spec.get("carry_in"), spec.get("carry_dir"), spec.get("carry_seat")
+    if not tar or not d or not seat:
+        return False
+    log = getattr(agent, "logger", None)
+    r = await _run(agent, environment, 'printf "%s %s:%s" "$HOME" "$(id -u)" "$(id -g)"')
+    home, _, owner = str(getattr(r, "stdout", "") or "/root 0:0").strip().partition(" ")
+    home = home or "/root"
+    include = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_include") or "").split(",") if p]
+    exclude = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_exclude") or "").split(",") if p]
+    for p in include:
+        if p in NEVER_CLEAR or not p.startswith("/") or p.count("/") < 1:
+            raise RuntimeError(f"carry-in: refusing to clear {p!r}")
+        await _run(agent, environment, f"mkdir -p {shlex.quote(p)} && find {shlex.quote(p)} -mindepth 1 -maxdepth 1 "
+                                       "-exec rm -rf {} +", root=True)
+    await environment.upload_file(tar, "/tmp/eo_carry_in.tar")
+    r = await _run(agent, environment, "tar -xpf /tmp/eo_carry_in.tar -C / && rm -f /tmp/eo_carry_in.tar", root=True)
+    if getattr(r, "return_code", 0) != 0:
+        raise RuntimeError(f"carry-in: unpacking failed: {str(getattr(r, 'stderr', ''))[-300:]}")
+    if owner and owner != "0:0":                     # the agent user owns its workspace and home again
+        await _run(agent, environment, "chown -R " + owner + " " + " ".join(shlex.quote(p) for p in include), root=True)
+    excl = " ".join("--exclude=" + shlex.quote(e.lstrip("/")) for e in exclude)
+    rel = " ".join(shlex.quote(p.lstrip("/")) for p in include)
+    await _run(agent, environment, f"tar -cf /tmp/eo_carry_state.tar {excl} -C / {rel}", root=True)
+    Path(d).mkdir(parents=True, exist_ok=True)
+    await environment.download_file("/tmp/eo_carry_state.tar", Path(d) / f"{seat}.in.state.tar")
+    await _run(agent, environment, "rm -f /tmp/eo_carry_state.tar", root=True)
+    if log:
+        log.info("carry-in loaded into seat %s (%s)", seat, ", ".join(include))
+    return True

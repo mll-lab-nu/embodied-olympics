@@ -29,12 +29,19 @@ from framework.run import canon, carry, entries, fixture as fx, runner, tasks  #
 CRED_PATHS = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]
 
 
-def carry_entry(runs: Path) -> entries.EntryView:
+def carry_entry(runs: Path, backend: str) -> entries.EntryView:
+    """The reference player frozen with Claude Code's credential declarations (so the exclusion is exercised); on
+    HarborBackend through our OracleSeat adapter (Harbor's own oracle cannot load a snapshot)."""
     rec = dict(entries.resolve("oracle").record)
     rec.pop("entry_digest")
     rec["entry_id"], rec["entrant"], rec["display_name"] = "oracle-carry@v1", "oracle-carry", "oracle (carry test)"
     rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME"], "snapshot_exclude": CRED_PATHS}
-    p = runs / "oracle-carry.json"
+    if backend == "harbor":
+        from framework.backends.harbor import ORACLE_SEAT  # noqa: PLC0415
+        rec["entry_id"], rec["entrant"] = "oracle-seat-carry@v1", "oracle-seat-carry"
+        rec["harness"] = dict(rec["harness"], adapter={"ref": ORACLE_SEAT, "digest": canon.file_digest(
+            REPO / "players" / "harnesses" / "oracle_seat.py")})
+    p = runs / f"{rec['entrant']}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1))
     ev = entries.resolve(str(p))
@@ -42,10 +49,30 @@ def carry_entry(runs: Path) -> entries.EntryView:
     return ev
 
 
+def seat_cid(h, seat: str, wait_s: float = 600) -> str:
+    """The seat's container on either backend (Harbor brings it up after the call to start())."""
+    import time  # noqa: PLC0415
+    svc = h.plan.task.services[seat]
+    t = time.time()
+    while time.time() - t < wait_s:
+        if hasattr(h, "p"):
+            cid = h.p.cid(svc)
+        elif getattr(h, "project", None):
+            r = dk.sh(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={h.project}",
+                       "--filter", f"label=com.docker.compose.service={svc}"], timeout=60)
+            cid = (r.stdout.split() or [None])[0]
+        else:
+            cid = None
+        if cid and (hasattr(h, "p") or any(e["ev"] == "match_start" for e in h.events.rows)):
+            return cid                                   # Harbor: after its setup (the carry-in) and the start
+        time.sleep(2)
+    raise RuntimeError(f"no container for seat {seat}")
+
+
 def plant(backend, h):
     """In every seat: a workspace file, a memory file, and fake credentials at the declared paths."""
     for s in h.plan.entries:
-        cid = h.p.cid(h.seat_svc[s])
+        cid = seat_cid(h, s)
         cmd = ("mkdir -p /app/output /root/.claude /root/notes && "
                f"echo 'next match: aim deeper ({s})' > /app/output/HANDOFF.md && "
                f"echo 'opponent serves short to the backhand ({s})' > /root/notes/memory.md && "
@@ -57,7 +84,7 @@ def plant(backend, h):
 
 def seat_files(backend, h, out: dict):
     for s in h.plan.entries:
-        cid = h.p.cid(h.seat_svc[s])
+        cid = seat_cid(h, s)
         r = dk.sh(["docker", "exec", cid, "sh", "-c",
                    "cat /app/output/HANDOFF.md; cat /root/notes/memory.md; "
                    "ls /root/.claude/.credentials.json /root/.claude.json 2>&1 | sed 's/^/LS /'"], timeout=60)
@@ -73,7 +100,7 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     runs = Path(a.runs).resolve() if a.runs else runner.runs_root()
     tv = tasks.resolve(a.task)
-    ev = carry_entry(runs)
+    ev = carry_entry(runs, a.backend)
     be = make(a.backend)
     r = runner.Runner(be, runs_dir=runs, options={"grace_s": a.grace})
     seats = {s: ev for s in tv.seats}

@@ -23,10 +23,10 @@ from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelCon
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
-    from .seat_session import open_seat_session, run_seat
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
-    from seat_session import open_seat_session, run_seat
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 
 
 class _OpenRouterModelName(str):
@@ -67,6 +67,7 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="openrouter")
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
+        self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
         # archive/direct-play.)
@@ -145,6 +146,10 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
                 "cat /logs/agent/or_proxy.log"
             ),
         )
+
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
+        await super().setup(environment)
 
     async def run(self, instruction, environment, context) -> None:
         prefix, separator, nested_model_id = str(self.model_name or "").partition("/")

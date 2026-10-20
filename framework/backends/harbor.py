@@ -24,7 +24,7 @@ import threading
 import time
 from pathlib import Path
 
-from framework.run import alloc, canon, entries as entmod, ids
+from framework.run import alloc, canon, carry, entries as entmod, ids
 from framework.run.tasks import size_text
 from . import docker as dk
 from .base import Backend, BackendError, EventLog, Plan
@@ -33,6 +33,14 @@ from .compose import _container_resources, _net_internal, _seat_group, _svc_of
 REPO = Path(__file__).resolve().parents[2]
 V02 = REPO / "scripts" / "olympiad" / "v02_run.sh"
 POLL_S = 5.0
+
+
+CARRY_ADAPTERS = "players.harnesses."     # our adapters load a carry-in snapshot; Harbor's built-in agents cannot
+ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
+
+
+def carry_cap() -> int:
+    return carry.cap_bytes()
 
 
 def harbor_bin() -> str:
@@ -114,7 +122,9 @@ class HarborBackend(Backend):
                     "memory": {"pool": "per_container"},
                     "gpu": {"exclusive_per_seat": True, "max_per_match": len(gpus)},
                     "network": {"networks_per_match": "2n+1", "address_pool_free": 0},
-                    "snapshot": {"supported": False},
+                    "snapshot": {"supported": True, "method": "carry-in by the seat adapter before the install "
+                                 "(players/harnesses seat_session.carry_in); carry-out by docker cp of the stopped "
+                                 "seat (Harbor keeps the containers)", "max_size": size_text(carry_cap())},
                     "seat_auth": "address",
                     "events": ["container_start", "container_exit", "harness_start", "harness_exit", "egress_cut",
                                "match_start", "match_end", "fault_injected", "cleanup"],
@@ -137,6 +147,13 @@ class HarborBackend(Backend):
                             carry_in=carry_in)
         pre["checks"].append({"name": "harbor_pinned_fork", "need": pin() or "pinned", "offer": "yes" if ok else msg,
                               "ok": ok})
+        if request.get("snapshot"):                   # persistent: every seat's adapter must load the carry-in
+            for seat, ev in entries.items():
+                ip = str(ev.player.get("agent_import_path") or "")
+                ok_c = ip.startswith(CARRY_ADAPTERS)
+                pre["checks"].append({"name": f"carry.{seat}", "need": "an adapter that loads the carry-in",
+                                      "offer": ip if ok_c else f"{ip}: Harbor's own agent cannot ({ORACLE_SEAT} "
+                                      "plays the reference player and can)", "ok": ok_c})
         if task is not None and not task.pool:        # Harbor runs the task's compose as it is: no cpuset to fill in
             r = {"name": "seat_cpuset", "need": "whole cores pinned per seat", "offer": "CPU quota only (the task "
                  "declares no [pool]; ComposeBackend pins it)", "ok": False}
@@ -178,7 +195,19 @@ class HarborBackend(Backend):
         args = []
         for s, ev in plan.entries.items():
             args += entmod.harbor_seat_args(ev, s)
+            if str(ev.player.get("agent_import_path") or "") == ORACLE_SEAT:
+                args += ["--seat-kwarg", f"{s}:solution_dir={task.path / 'solution'}"]
+            if plan.carry_out:                         # persistent: the adapter loads the carry-in before its install
+                sp = plan.snapshot_paths.get(s) or {}
+                kw = {"carry_dir": plan.run_dir / "carry", "carry_seat": s,
+                      "carry_include": ",".join(sp.get("include") or []),
+                      "carry_exclude": ",".join(sp.get("exclude") or [])}
+                if s in plan.carry_in:
+                    kw["carry_in"] = plan.carry_in[s]["tar"]
+                args += [x for k, v in kw.items() if v != "" for x in ("--seat-kwarg", f"{s}:{k}={v}")]
         cmd = [self.harbor, "run", "-p", str(task.path), *args]
+        if plan.carry_out:                             # keep the stopped containers: the carry-out reads them
+            cmd += ["--ek", "keep_containers=true"]
         ef = plan.options.get("env_file") or self.env_file
         if ef:
             cmd += ["--env-file", str(ef)]
@@ -392,6 +421,7 @@ class HarborBackend(Backend):
                 exc = (sr.get("exception_info") or {}).get("exception_type")
                 h.events.add("harness_exit", at=ids.epoch_of(ex.get("finished_at")), seat=s,
                              code=None if exc else 0, exception=exc)
+        carry_out = self._carry(h, run_dir) if h.plan.carry_out else {}
         exc = (result.get("exception_info") or {}).get("exception_type")
         if exc:
             h.events.add("backend_error", exception=exc,
@@ -405,8 +435,37 @@ class HarborBackend(Backend):
         seat_img = next((c.get("Image") for n, c in h.inspected.items() if n in seat_svcs), None)
         images = {"official_runtime": sim.get("Image"), "seat_runtime": seat_img}
         canon.write_json(run_dir / "platform" / "images.json", images)
-        return {"missing": missing, "carry_out": {}, "world_env": world_env, "events": list(h.events.rows),
+        return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
                 "images": images, "numeric": h.numeric}
+
+    def _carry(self, h: HarborHandle, run_dir: Path) -> dict:
+        """persistent: check each seat's loaded carry-in (the state its adapter read back) against the snapshot's
+        digest, then snapshot each stopped seat (Harbor kept the containers) as ComposeBackend does."""
+        from .base import snapshot_seat  # noqa: PLC0415
+        out = {}
+        cdir = Path(run_dir) / "carry"
+        cs = {_svc_of(c): c for c in dk.inspect(dk.project_containers(h.project))} if h.project else {}
+        for s in h.plan.entries:
+            sp = h.plan.snapshot_paths.get(s) or {}
+            c = cs.get(h.plan.task.services.get(s, "")) or {}
+            env = dict(x.split("=", 1) for x in ((c.get("Config") or {}).get("Env") or []) if "=" in x)
+            home = env.get("HOME") or "/root"
+            include = entmod.expand_home(sp.get("include") or [], home)
+            exclude = entmod.expand_home(sp.get("exclude") or [], home)
+            st = cdir / f"{s}.in.state.tar"
+            if s in h.plan.carry_in:
+                got = carry.state_digest([("/", st.read_bytes())], exclude)[0] if st.is_file() else None
+                canon.write_json(cdir / f"{s}.in.json", {"expected": h.plan.carry_in[s]["digest"], "loaded": got,
+                                                         "include": include, "exclude": exclude})
+                h.events.add("carry_in_loaded", seat=s, digest=got, expected=h.plan.carry_in[s]["digest"])
+            st.unlink(missing_ok=True)
+            if not c:
+                continue
+            if (c.get("State") or {}).get("Running"):
+                dk.sh(["docker", "stop", "-t", "10", c["Id"]], timeout=120)
+            h.events.add("seat_reclaimed", seat=s)
+            out[s] = snapshot_seat(h.plan, h.events, s, c["Id"], include, exclude, home, run_dir)
+        return out
 
     def release(self, h: HarborHandle) -> dict:
         if h.released:
