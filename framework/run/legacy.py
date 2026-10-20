@@ -105,6 +105,8 @@ def main(argv=None) -> int:
         k, _, v = kv.partition("=")
         seat_env.setdefault(seat, {})[k] = v
     from framework.backends import make  # noqa: PLC0415
+    if a.env_file and all(e.builtin for e in ents.values()):
+        a.env_file = None                    # built-in seats need no credentials file (and a checkout may have none)
     backend = make("harbor", env_file=a.env_file) if a.backend == "harbor" else make("compose")
     watchers = []
     py = sys.executable
