@@ -409,10 +409,12 @@ def _declared(paths, patterns, home) -> list:
 
 def _abort_code(e: Exception) -> str:
     text = str(e).lower()
-    if "address pool" in text or "fully subnetted" in text:
-        return "network_address_pool"
-    if "no room" in text:
-        return "capacity"
+    for needle, code in (("address pool", "network_address_pool"), ("fully subnetted", "network_address_pool"),
+                         ("no room", "capacity"), ("is not the carry-in snapshot", "carry_in_mismatch"),
+                         ("not the locked one", "image_not_locked"), ("compose up failed", "environment_start"),
+                         ("carry-in", "carry_in_failed")):
+        if needle in text:
+            return code
     return f"backend:{type(e).__name__}"
 
 

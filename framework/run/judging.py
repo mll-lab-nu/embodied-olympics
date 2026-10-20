@@ -85,7 +85,7 @@ class LegacyJudge:
         final = canon.read_json(Path(run_dir) / "world" / "final.json") or {}
         old = g["verdict"] or {}
         reward = g["reward"] or {}
-        aborted = run.get("state") == "aborted"
+        aborted = (Path(run_dir) / "platform" / "abort.json").is_file()   # provisioning or the match failed
         status = old.get("status") or ("decided" if reward.get("valid_trial") == 1 else "void")
         if aborted:
             status = "void"
