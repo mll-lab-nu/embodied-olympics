@@ -6,13 +6,13 @@ This task is generated from `sports/basketball3x3/sport.toml` (task `basketball3
 ## Time
 The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking costs game time. At the end of every unit the world freezes for the reviews.
 
-Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts.
+Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send `game ready "WHY" "PLAN"` (a short review) before the next unit starts. Write the review yourself and send it from your own shell: a `game ready` sent by a program (or a request without the identity headers that `game` adds) is refused (403) and the review deadline keeps running.
 
 **Deadlines: each one you miss loses the match.**
 
-- **Start window: send `game start` within 30 minutes (1800 s, `start.window_s` in `game spec`); the window opens when the first seat sends `game start` (the match begins when every seat has started). If you have not started when it closes, you lose the match (`no_show`).** Start in time even if your program is not finished: you can keep improving it once the match runs.
+- **Start window: send `game start` within 30 minutes (1800 s, `start.window_s` in `game spec`); the window opens when the first seat sends `game start` (the match begins when every seat has started). If you have not started when it closes, you lose the match (`no_show`).** In real-time tasks the world starts running as soon as all seats have started. Get your control program running first, then start. The preparation window is 30 minutes; check `prepare_left_s` (`game spec`: `phases.left`; the replies of `game start` and `game wait` carry it in `deadlines`).
 - **Review time limit: in every review (the world frozen after a unit) send `game ready "WHY" "PLAN"` within 5 minutes (300 s) of the freeze. If you have not, you lose the match (`ready_timeout`).** You may change your program during a review, but only what fits in the time limit, with `game ready` sent before it ends: the review is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you never miss one while you work on something else.
-- **Session end: the match is graded when your session ends: stay until it is over. If your session ends before the match is over, you lose the match.** If you never send `game start`, your side loses the match (unless no side started), also when the sessions end before the start window closes.
+- **Session end: the match is graded when your session ends: stay until it is over. If your session ends before the match is over, you lose the match.** If you never send `game start`, your side loses the match (unless no side started), also when the sessions end before the start window closes. Your session is your seat: if your session ends, your seat ends and unfinished matches count as abandoned. While a match is running, keep the session alive and wait with sleep or `game wait`.
 
 ## Write a program
 You may write a program that observes, measures in the images, computes your next action and sends it, without a
@@ -20,7 +20,16 @@ new model response for each action. You stay in the loop: watch its log, and sto
 needed. Only you send `game start` and `game ready`.
 
 - Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
-- One action at a time: an action sent before the previous one has returned is refused (HTTP 429).
+- One action in flight per robot: an action for a robot whose previous action has not returned yet is refused (HTTP 429); your other robots are not affected. To command several of your robots at the same control step, send one batch: `game act '[ACTION, ACTION, ...]'` (HTTP: `POST /act {"acts": [...]}`), each action naming its robot (`entity`); the whole batch takes effect at one control step (`game spec` -> `arbitration`). `game` and `ro_client` send every action with a request id and send it again under the same id if the connection drops, so an action never takes effect twice.
+- Send every action with `game act` or the platform's client module, from your shell or from your program:
+  `game act '{"type": ...}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
+  `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
+  (the module is installed in your container's Python). Both tell the match which program (its files' hash and its
+  process) sent the action. Any other way of sending it (your own HTTP request) still
+  works, but is recorded as "program, version unknown".
+- You may also send actions yourself while a program runs: both use the same `act` endpoint under the same rules
+  (no other or faster channel; `game spec` -> `arbitration` states the rule). The match records which actions came
+  from your own shell and which from a program (final.json `control_sources`).
 - Your container: Python 3.12 with numpy, SciPy and Pillow; also mujoco==3.3.7; no internet during the match. Keep your scripts, logs
   and notes in `/app/output/`.
 
@@ -56,8 +65,9 @@ Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/
 
 Team messages: `observe` and `status` also show `team_messages` (from, seq, k, text) and `team_seq` (the newest seq). Reading never consumes them: every client of your seat (you, your program, a monitor) sees the same messages; send `team_since` (the largest seq you have: in the `observe` / `wait` body, or `GET /status?team_since=N`) to get only newer ones, else you get those of the last 2 game seconds.
 
-Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = one
-action in flight, or more than 20 requests per second or 4 open requests from your seat (empty body: retry more slowly).
+Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), 429 = an action
+for a robot whose previous action is still in flight, or more requests than your seat's limits (`game spec` -> `request_limits`:
+requests per second and open requests, derived from the control period, the slowdown and your robots; empty body: retry more slowly).
 
 ## Rules
 - FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match.
