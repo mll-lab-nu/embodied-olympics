@@ -424,7 +424,10 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
                    "event")
         return "platform_fault"
     if reason in ("no_show", "incomplete", "collected"):
-        deadline = any(r.get("ev") == "start_timeout" for r in rows) or reason == "no_show"
+        # absent at the preparation deadline (start_timeout), or the sessions ended before it and the runner
+        # collected the match early (collect_before_start: R-EXIT, the platform cut the window short)
+        early = any(r.get("ev") == "collect_before_start" for r in rows)
+        deadline = any(r.get("ev") == "start_timeout" for r in rows) or (reason == "no_show" and not early)
         if reason == "incomplete" and f.started:
             F.add("platform", "review_timeout_end", "R-REVIEW", at_step=f.end_step, evidence=["episode#end"],
                   note="every seat due missed a review and the Host ended the match (legacy rule)")

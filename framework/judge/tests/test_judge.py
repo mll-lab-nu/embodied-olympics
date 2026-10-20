@@ -237,6 +237,10 @@ class Ends(unittest.TestCase):
         self.assertTrue(v["valid"])                                   # nobody started: both absent, both lose
         self.assertEqual((v["winner"], v["ranking"], v["termination"]), (None, [], "no_show"))
         self.assertEqual(reward(v, both)["success"], 0)               # but no match was played
+        # the sessions ended before the deadline and the runner collected the match: the platform cut it short
+        rows = fx.duel_rows()[:4] + [{"ev": "collect_before_start", "k": 0}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        v = judge_trial(final, rows=rows)
+        self.assertEqual(codes(v), [("platform", "collected_before_start", "void_match")])
 
     def test_no_session_is_the_platforms(self):
         final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",
