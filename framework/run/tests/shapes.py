@@ -31,6 +31,19 @@ def _views() -> tuple:
     return tuple(out)
 
 
+def _packaged(tv):
+    """The view with its package: a gen-2 checkout keeps only the Task's own files in git, so the package (and with
+    it the compose services and the pool) is written first, as the Runner does before a match."""
+    d = Path(tv.path)
+    if (d / "manifest.lock.json").is_file() and not (d / "task.toml").is_file():
+        try:
+            tasks.ensure_package(d)
+            return tasks.view(d)
+        except Exception:  # noqa: BLE001
+            return tv
+    return tv
+
+
 def _services(tv) -> set:
     f = Path(tv.path) / "environment" / "docker-compose.yaml"
     if not f.is_file():
@@ -53,9 +66,13 @@ def _two(tv) -> bool:
 
 @lru_cache(maxsize=None)
 def duel() -> str:
-    return _pick("EO_TEST_DUEL", lambda tv: _two(tv) and tv.protocol == "realtime" and tv.pool
-                 and len(tv.dev_seeds) >= 3 and 1 in tv.dev_seeds and (tv.hidden_cells or tv.seed_cell)
-                 and {"practice_a", "practice_b"} <= _services(tv))
+    def ok(tv):
+        if not (_two(tv) and tv.protocol == "realtime" and len(tv.dev_seeds) >= 3 and 1 in tv.dev_seeds
+                and (tv.hidden_cells or tv.seed_cell)):
+            return False
+        tv = _packaged(tv)
+        return bool(tv.pool) and {"practice_a", "practice_b"} <= _services(tv)
+    return _pick("EO_TEST_DUEL", ok)
 
 
 @lru_cache(maxsize=None)

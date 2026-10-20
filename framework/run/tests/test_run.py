@@ -269,6 +269,8 @@ class RunnerOnFake(Base):
         names = {i["name"]: i for i in canon.read_json(d / "evidence.json")["items"]}
         self.assertIn("task.taskspec", names)                    # the Task release files the match ran under
         self.assertIn("task.release", names)
+        self.assertIn("fixture", names)                          # a Run directory is self-contained
+        self.assertEqual(fx.digest_of(canon.read_json(d / "fixture.json")), f["fixture_digest"])
         rel = canon.read_json(d / "task" / "release.json")
         self.assertEqual(rel["release"], f["task"]["release"])
 

@@ -14,7 +14,8 @@ Run directory layout (relative paths in the items):
     carry/      <seat>.in.json / <seat>.out.json (+ the snapshot manifests) of a persistent match
     task/       the Task release's files the match ran under (taskspec.json, instruction.md, manifest.lock.json,
                 release.json; contract.json and sport_grade.py of the legacy verifier)
-    admission.json, preflight.json, fingerprint.json (Runner / backend records)
+    fixture.json (the fixture this Run executed), admission.json, preflight.json, fingerprint.json (Runner / backend
+                records)
 """
 from __future__ import annotations
 
@@ -48,13 +49,14 @@ RULES = [
     (r"task/contract\.json", "task.contract", "runner", "observed"),
     (r"task/sport_grade\.py", "task.scoring_hook", "runner", "observed"),
     (r"task/(?P<rest>.+)", "task:{rest}", "runner", "observed"),
+    (r"fixture\.json", "fixture", "runner", "observed"),
     (r"admission\.json", "admission", "runner", "observed"),
     (r"preflight\.json", "preflight", "backend", "observed"),
     (r"fingerprint\.json", "fingerprint", "runner", "observed"),
     (r"integrity\.json", "integrity", "host", "observed"),
 ]
 DIRS = ("task", "world", "platform", "carry", "seats")
-TOP = ("admission.json", "preflight.json", "fingerprint.json", "integrity.json")
+TOP = ("fixture.json", "admission.json", "preflight.json", "fingerprint.json", "integrity.json")
 EXPECTED = ("world_report", "episode", "replay_check", "platform_events", "delivered", "fingerprint")
 
 

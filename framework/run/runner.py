@@ -209,6 +209,7 @@ class Runner:
         cin = {s: {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
                for s, c in fixture["carry_in"].items()
                if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty")}
+        fxmod.save(fixture, run_dir / "fixture.json")   # the Run directory is self-contained: sealed as evidence
         try:
             req = task.requirements(persistent)
             if persistent:
