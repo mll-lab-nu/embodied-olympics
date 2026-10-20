@@ -4,8 +4,9 @@ A snapshot is a seat's whole persistent state: the workspace (/app/output: code,
 the agent user's home ($HOME: the harness's own memory and session history), minus the credential and login files
 the Entry's adapter declares (snapshot_exclude). The backend reads the stopped seat (no compute between matches) and
 hands the file streams to this module; this module drops the excluded paths, checks the size cap (the same for every
-entrant: the Task's quota, which the Runner passes; 20 GiB by default, decision 9), writes a deterministic tar into the content-addressed store and returns the
-manifest. The snapshot's identity is the digest of its manifest (every entry's path, type, mode, size and sha256; no
+entrant: the Task's quota, which the Runner passes; 20 GiB by default, decision 9; over it nothing is carried out,
+carry_nothing, until the hosts can enforce a disk limit), writes a deterministic tar into the content-addressed store
+and returns the manifest. The snapshot's identity is the digest of its manifest (every entry's path, type, mode, size and sha256; no
 times, no owners), so the same state always has the same digest, and a carry-in is verified by re-reading the seat
 after loading and comparing digests.
 
