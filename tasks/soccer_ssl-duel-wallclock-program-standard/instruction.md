@@ -7,7 +7,7 @@ The winner: more goals after two halves wins (or 10 goals with a lead of more th
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect a fixed two control steps (20 ms) after the step at which it arrives.
-- Reviews: after every scoring unit, the world freezes for up to 600 s. Send `game ready "WHY" "PLAN"` (why the scoring unit went as it did, what you will change). The world resumes when both seats have sent it, or at the deadline.
+- Reviews: after every goal, the world freezes for up to 600 s. Send `game ready "WHY" "PLAN"` (why the goal went as it did, what you will change). The world resumes when both seats have sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
 - Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
 

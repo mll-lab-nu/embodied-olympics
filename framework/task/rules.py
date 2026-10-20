@@ -35,10 +35,13 @@ def cap(s: str) -> str:
 def unit_noun(d: dict) -> str | None:
     pat = re.compile(r"(?:after (?:each|every) ([a-z][a-z -]{1,24}?) the world freezes|"
                      r"freezes after (?:each|every) ([a-z][a-z-]{1,24}))")
-    for v in _texts(d.get("spec") or {}):
-        m = pat.search(v)
-        if m:
-            return (m.group(1) or m.group(2)).strip()
+    sections = [d.get("spec") or {}, *[v for k, v in d.items() if k not in ("spec", "deviations", "exploits")],
+                d.get("deviations") or []]
+    for sec in sections:                          # the rule texts, the rest of the declaration, the deviations
+        for v in _texts(sec):
+            m = pat.search(v)
+            if m:
+                return (m.group(1) or m.group(2)).strip()
     return None
 
 
