@@ -187,8 +187,11 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         see = f"{plural(len(cams), 'camera')} ({names}){frames}{size}; "
     else:
         see = ""
+    lat = max([int(c.get("latency_steps") or 0) for c in cams] or [0])      # the latency the Host keeps (core 0.4.0)
+    late = (f" The newest image reaches you {plural(lat, 'control step')} ({ms(lat * tm['control_dt_s'])} of game time) "
+            "after it is taken." if realtime and lat and tm.get("control_dt_s") else "")
     see = (f"- What you see: {see}your robot's own state; the referee's information (the fields: `game spec`). Each "
-           "image is stamped with its physics step.")
+           "image is stamped with its physics step." + late)
 
     # Practice and resources
     prac = []
