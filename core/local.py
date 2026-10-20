@@ -9,11 +9,13 @@ from __future__ import annotations
 
 import base64
 import json
+import time
 from pathlib import Path
 
 from . import PROTOCOLS, VERSION
 from . import score as score_mod
 from . import spec as spec_mod
+from .acts import ActionQueue
 from .channel import TeamChannel
 from .diaglog import Acts, jsonable, safe, view_steps
 from .episode import Episode
@@ -147,29 +149,28 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             n += 1
     else:
         plan = {s: sport.worker_init("plan", s, cfg) for s in cfg.seats} if getattr(layer, "worker", None) else {}
-        delay = int(getattr(layer, "delay_steps", 0) or 0)
         react = spec_mod.reaction_delay(decl)
-        scheduled: list = []
-        held: dict = {}                                 # seat -> (effect step, cmd): the declared reaction delay
 
-        def effect(seat, cmd, act_id=None):
-            job = layer.snapshot(seat, cmd, m, m.k)
-            prepared = None
-            if job is not None:
-                prepared = (sport.worker_call(plan[seat], "plan", job) if plan else layer.prepare(job))
-            low, info = layer.lower(seat, cmd, prepared, m)
-            if delay:
-                scheduled.append((m.k + delay, seat, low, act_id))
-            else:
-                apply(seat, low, act_id)
-
-        def apply(seat, low, act_id, count=True):
+        def apply(seat, low, item, when):
+            """The queue's apply (core/acts.py ActionQueue): log and apply one low-level command; a rejected tick or
+            act counts against the seat (a delayed command does not, as before)."""
             log("cmd", k=m.k, seat=seat, cmd=low)
-            rej = "rejected" in (m.apply(seat, low) or {})
-            if rej and count:
+            applied = m.apply(seat, low) or {}
+            rej = "rejected" in applied
+            if rej and when != "delayed":
                 refused[seat] = refused.get(seat, 0) + 1
-            if act_id is not None:
-                dlog("effect", seat=seat, act_id=act_id, k=m.k, **({"rejected": True} if rej else {}))
+            if item is not None and item.get("act_id") is not None:
+                dlog("effect", seat=seat, act_id=item["act_id"], k=m.k, **({"rejected": True} if rej else {}))
+            return applied
+
+        def dropped(item, why):
+            dlog("act_dropped", seat=item["seat"], act_id=item.get("act_id"), k=m.k, why=why)
+
+        # core 0.4.0: the boundary step is the live match's code (core/acts.py ActionQueue): the layer's tick for
+        # every seat, the delayed commands due, then the acts due in arrival order; an act waits for its declared
+        # reaction delay D in the queue
+        queue = ActionQueue(layer, react, int(getattr(layer, "delay_steps", 0) or 0), apply=apply,
+                            seats=lambda: cfg.seats, on_drop=dropped)
 
         def say(seat, v):
             """a built-in player's team-channel message (optional message(view) -> text | None; core 0.2.21), sent
@@ -181,31 +182,13 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
 
         while m.phase().state != FINISHED and m.k < max_steps:
             if m.phase().state == UNIT_OVER:
-                for x in scheduled:
-                    dlog("act_dropped", seat=x[1], act_id=x[3], k=m.k, why="unit_over")
-                for seat, x in held.items():
-                    dlog("act_dropped", seat=seat, act_id=x[2], k=m.k, why="unit_over")
-                scheduled.clear()
-                held.clear()
+                queue.drop_all("unit_over")             # the acts of an ended unit never take effect
                 log("resume", k=m.k)
                 m.resume()
-            tick = getattr(layer, "tick", None)         # a layer's per-step command (core/realtime.py apply_pending)
-            if tick is not None:
-                for seat in cfg.seats:
-                    low = tick(seat, m)
-                    if low is not None:
-                        log("cmd", k=m.k, seat=seat, cmd=low)
-                        if "rejected" in (m.apply(seat, low) or {}):
-                            refused[seat] = refused.get(seat, 0) + 1
-            for item in [x for x in scheduled if x[0] <= m.k]:
-                scheduled.remove(item)
-                apply(item[1], item[2], item[3], count=False)
-            for seat in [s for s in cfg.seats if s in held and held[s][0] <= m.k]:
-                _k, cmd, act_id = held.pop(seat)
-                effect(seat, cmd, act_id)
+            queue.apply_due(m)                          # the tick, the delayed commands due, the acts due
             if m.k % every == 0:
                 for seat in cfg.seats:
-                    if seat in held:                    # one act in flight
+                    if queue.waiting(seat):             # one act in flight (held by the reaction delay)
                         continue
                     v = views.view(seat, {"phase": "running", "world": "running", "step": m.k,
                                           "t_sim": m.k * m.dt, "done": False})
@@ -221,17 +204,18 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                     act_id = acts.new(seat)
                     dlog("act_received", seat=seat, k=m.k, act_id=act_id, obs_id_last=acts.last_obs.get(seat),
                         seen=m.k, entity=(cmd.get("entity") if isinstance(cmd, dict) else None), decision=cmd)
-                    if react:
-                        held[seat] = (m.k + react, cmd, act_id)
-                    else:
-                        effect(seat, cmd, act_id)
+                    job = layer.snapshot(seat, cmd, m, m.k)
+                    prepared = None
+                    if job is not None:                 # the planning, synchronously (the seat's plan worker)
+                        prepared = sport.worker_call(plan[seat], "plan", job) if plan else layer.prepare(job)
+                    queue.submit([{"seat": seat, "entity": cmd.get("entity") if isinstance(cmd, dict) else None,
+                                   "cmd": cmd, "prepared": prepared, "unit": m.unit(), "arrived": time.monotonic(),
+                                   "seen": m.k, "act_id": act_id}])
+                    queue.apply_due(m, tick=False, delayed=False)     # D = 0: it takes effect at this boundary
             events = m.step()
             if events:
                 dlog("event", k=m.k, events=jsonable(events))
-        for x in scheduled:                             # never took effect: the match ended first
-            dlog("act_dropped", seat=x[1], act_id=x[3], k=m.k, why="match_over")
-        for seat, x in held.items():
-            dlog("act_dropped", seat=seat, act_id=x[2], k=m.k, why="match_over")
+        queue.drop_all("match_over")                    # never took effect: the match ended first
     finished = m.phase().state == FINISHED
     log("end", k=m.k, reason="match_over" if finished else "unfinished")
     out = decide(m, None, None, cfg.side_list(), cfg.side_of)

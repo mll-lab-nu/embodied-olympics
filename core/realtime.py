@@ -25,7 +25,7 @@ Acts (core 0.3.0: one pipeline, core/acts.py): a request id makes a resent act t
 ({"acts": [...]}, one act per entity) takes effect at one boundary; one act per (seat, entity) in flight (429); program
 play needs a live metered session, per-response play a fresh completed model response (think_clock.py); the high
 action layer prepares off the world lock (in the seat's plan worker) and is lowered at the next control-step boundary
-(acts.Scheduler: the layer's tick, the delayed commands due, then the acts in arrival order), where the whole batch of
+(acts.ActionQueue: the layer's tick, the delayed commands due, then the acts in arrival order), where the whole batch of
 ready acts takes effect together, or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
 may declare D = sport.toml [timing] reaction_delay_steps; an act then takes effect (and is lowered) at step
 max(the next control-step boundary, s + D), s = the step of the latest world state the service sent to the seat before
@@ -49,7 +49,7 @@ import numpy as np
 from . import deploys as deploys_mod
 from . import sources
 from . import spec as spec_mod
-from .acts import ActPipeline, Scheduler, batch_of, current_request, derive_limits
+from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
 from .service import Service
@@ -102,7 +102,7 @@ class RealtimeService(Service):
         self.react = spec_mod.reaction_delay(self.decl)        # declared reaction delay D (core 0.2.18), 0 = none
         self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
         # core 0.3.0: one action pipeline (core/acts.py): the boundary step, the request entry, the derived limits
-        self.sched = Scheduler(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
+        self.sched = ActionQueue(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
                                reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop)
         self.pipeline = ActPipeline(self)
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
@@ -221,7 +221,7 @@ class RealtimeService(Service):
 
     def act_step(self, seat, body):
         """The protocol step of the action pipeline: parse every act, admit it per (seat, entity), queue it for the
-        boundary (acts.Scheduler) and wait for its effect -> (code, reply, admitted)."""
+        boundary (acts.ActionQueue) and wait for its effect -> (code, reply, admitted)."""
         st = self.seats[seat]
         many = batch_of(body)
         if many is not None and not all(isinstance(b.get("entity"), str) and b["entity"] for b in many):
@@ -358,7 +358,7 @@ class RealtimeService(Service):
         if item.get("act_id") is not None:
             self.diag("act_dropped", seat=seat, act_id=item["act_id"], k=self.m.k, why=why)
 
-    # ------------------------------------------------------------------ the boundary (acts.Scheduler hooks)
+    # ------------------------------------------------------------------ the boundary (acts.ActionQueue hooks)
     def tick_seats(self):
         return [s for s in self.cfg.seats if not self.seats[s].retired]
 
@@ -383,7 +383,7 @@ class RealtimeService(Service):
         self.dropped(item, item["seat"], why)
 
     def apply_pending(self):
-        """At the boundary before step k: acts.Scheduler (the layer's tick, the delayed commands due, then the acts
+        """At the boundary before step k: acts.ActionQueue (the layer's tick, the delayed commands due, then the acts
         in arrival order)."""
         return self.sched.apply_due(self.m)
 

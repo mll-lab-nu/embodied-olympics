@@ -151,7 +151,7 @@ class PracticeWorld(Views):
     """One practice world (in its own process): the plugin's world under the match's observation path."""
 
     def __init__(self, plugin, cfg, seat, opponent="none", seed=0, scene=None, first=None):
-        from .acts import Scheduler
+        from .acts import ActionQueue
         from .realtime import RealtimeService
         from .service import Service
         from .turn import TurnService
@@ -173,7 +173,7 @@ class PracticeWorld(Views):
         self.seen: dict = {}
         # the match's boundary step (core/acts.py, as the match service runs it): tick, delayed commands, then the
         # acts in arrival order; a tick that fails here is no command (a layer whose loop has no socket in practice)
-        self.sched = Scheduler(self.layer, spec_mod.reaction_delay(self.decl),
+        self.sched = ActionQueue(self.layer, spec_mod.reaction_delay(self.decl),
                                int(getattr(self.layer, "delay_steps", 0) or 0), apply=self.apply_low,
                                seats=lambda: self.mine, reply_job=self.reply_job, tick_errors="ignore")
         self.attempts = {s: 0 for s in self.mine}
