@@ -28,7 +28,9 @@ start() {
   if p=$(pid); then echo "runner already running (pid $p)"; return; fi
   cd "$DIR"
   # a clean environment: the jobs get HOME and PATH, nothing of the shell that started the runner
+  local rt="/run/user/$(id -u)"
   setsid env -i HOME="$HOME" USER="$USER" LANG=C.UTF-8 PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin" \
+      XDG_RUNTIME_DIR="$rt" DBUS_SESSION_BUS_ADDRESS="unix:path=$rt/bus" \
       RUNNER_ALLOW_RUNASROOT=0 nohup ./run.sh >> runner.log 2>&1 < /dev/null &
   echo $! > runner.pid
   sleep 5

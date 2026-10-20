@@ -6,10 +6,15 @@
 set -euo pipefail
 quota="$1"; mem="$2"; tasks="$3"; shift 3
 [ "${1:-}" = "--" ] && shift
+# the user's systemd manager (a runner started with a clean environment does not know where it is)
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+[ -S "$XDG_RUNTIME_DIR/bus" ] && export DBUS_SESSION_BUS_ADDRESS="${DBUS_SESSION_BUS_ADDRESS:-unix:path=$XDG_RUNTIME_DIR/bus}"
 if command -v systemd-run >/dev/null 2>&1 && systemd-run --user --scope -q -p MemoryMax=64M true 2>/dev/null; then
   exec systemd-run --user --scope -q --same-dir -p CPUQuota="$quota" -p MemoryMax="$mem" -p MemorySwapMax=0 \
        -p TasksMax="$tasks" -- "$@"
 fi
-# no user systemd: at least the address space and the process count (ulimit applies to this shell and its children)
-ulimit -v "$(( $(numfmt --from=iec "$mem") / 1024 * 2 ))" -u "$tasks"
+# no user systemd: only the address space can be capped per process tree (RLIMIT_NPROC counts every process of the
+# user, so it is not used); a lower priority keeps the step from crowding the host
+echo "::warning::limit.sh: no systemd user scope; capping the address space only" >&2
+ulimit -v "$(( $(numfmt --from=iec "$mem") / 1024 * 2 ))"
 exec nice -n 10 "$@"
