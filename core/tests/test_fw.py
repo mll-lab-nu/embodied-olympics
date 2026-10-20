@@ -815,6 +815,35 @@ def test_team_seat_without_a_session_voids_the_trial_and_teammate_cannot_take_ov
     assert out["valid_trial"] == 0 and out["void"] == 1 and out["failure_infrastructure"] == 1, out
 
 
+def test_seat_hosts_are_looked_up_once_not_per_connection():
+    """FWTEAM 10-20: the accept thread checks every connection's address against every seat's host; it looked each
+    host up through DNS every time (one flooding seat slowed the others' requests). Now a host is looked up once per
+    RESOLVE_TTL_S, a miss again at most once a second, a failed lookup again after 1 s."""
+    from core import http as h
+    calls = []
+    table = {"seat_a": "10.0.0.2", "seat_b": "10.0.0.3"}
+
+    def fake(host, port, *a, **k):
+        calls.append(host)
+        if host not in table:
+            raise OSError("no such host")
+        return [(2, 1, 6, "", (table[host], 0))]
+    real, h.socket.getaddrinfo = h.socket.getaddrinfo, fake
+    h._resolved.clear()
+    try:
+        hosts = {"A": "seat_a", "B": "seat_b", "C": "seat_c"}
+        for _ in range(1000):
+            assert h.seat_allowed("A", "10.0.0.2", hosts) and not h.seat_allowed("B", "10.0.0.2", hosts)
+            assert not h.seat_allowed("C", "10.0.0.2", hosts)
+        assert calls.count("seat_a") == 1 and calls.count("seat_b") <= 2 and calls.count("seat_c") <= 2, calls
+        table["seat_a"] = "10.0.0.9"                           # the container came back with another address
+        time.sleep(1.05)
+        assert h.seat_allowed("A", "10.0.0.9", hosts) and not h.seat_allowed("A", "10.0.0.2", hosts)
+    finally:
+        h.socket.getaddrinfo = real
+        h._resolved.clear()
+
+
 def test_taskspec_file_overrides_and_record():
     d = Path(tempfile.mkdtemp(prefix="fw-ts-"))
     spec = {"schema": "ro-taskspec/1", "id": "fixture-duel", "protocol": "eai-standard-realtime/1.0",

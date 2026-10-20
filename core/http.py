@@ -40,13 +40,38 @@ def seat_limits(service, seats) -> dict:
             for s in seats}
 
 
+RESOLVE_TTL_S = 30.0                      # a seat host's addresses are looked up again after this long
+_resolved: dict = {}                      # host -> (monotonic time of the lookup, {addresses})
+_resolve_lock = threading.Lock()
+
+
+def host_addresses(host, fresh_s: float | None = None) -> set:
+    """The addresses of a seat's container, looked up at most once per RESOLVE_TTL_S (FWTEAM 10-20: the accept thread
+    looked up every seat's host for every connection, about 0.35 ms each through Docker's DNS; one seat flooding the
+    server with connections then slowed every other seat's requests in the accept queue). A failed lookup is retried
+    after 1 s; `fresh_s`: the age a cached answer may have (seat_allowed looks up again after a miss, at most once a
+    second, so a container that changed its address is let in)."""
+    now = time.monotonic()
+    with _resolve_lock:
+        hit = _resolved.get(host)
+    ttl = fresh_s if fresh_s is not None else (RESOLVE_TTL_S if hit and hit[1] else 1.0)
+    if hit is not None and now - hit[0] < ttl:
+        return hit[1]
+    try:
+        addrs = {a[4][0] for a in socket.getaddrinfo(host, None)}
+    except OSError:
+        addrs = set()
+    with _resolve_lock:
+        _resolved[host] = (now, addrs)
+    return addrs
+
+
 def seat_allowed(seat, addr, hosts):
     if seat not in hosts:
         return addr in ("127.0.0.1", "::1")
-    try:
-        return addr in {a[4][0] for a in socket.getaddrinfo(hosts[seat], None)}
-    except OSError:
-        return False
+    if addr in host_addresses(hosts[seat]):
+        return True
+    return addr in host_addresses(hosts[seat], fresh_s=1.0)   # a miss: looked up again, at most once a second
 
 
 def make_server(service, seats, hosts, port=8000):
