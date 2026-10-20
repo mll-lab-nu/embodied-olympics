@@ -196,17 +196,19 @@ class ComposeBackend(Backend):
 
     def _check_lock(self, plan: Plan, h: ComposeHandle) -> None:
         """At the start, the images must be the ones the Task release locks (a stub lock locks none: recorded)."""
+        from .base import digest_matches  # noqa: PLC0415
         lock = (plan.task.lock or {}).get("artifacts") or {}
         if plan.task.lock.get("stub"):
             return
+
+        def ok(want, ident):
+            return any(digest_matches(want, x) for x in [ident.get("id"), *(ident.get("repo_digests") or [])] if x)
         want_world = (lock.get("official_runtime") or {}).get("digest")
-        got_world = h.images.get("sim") or {}
-        if want_world and want_world != got_world.get("id") and \
-                not any(d.endswith(want_world.split(":", 1)[1]) for d in got_world.get("repo_digests", [])):
+        if want_world and not ok(want_world, h.images.get("sim") or {}):
             raise BackendError(f"the official world image is not the locked one ({want_world})")
         want_seat = (lock.get("seat_runtime") or {}).get("digest")
-        seat_ids = {v.get("id") for k, v in h.images.items() if k in plan.task.services.values()}
-        if want_seat and seat_ids and want_seat not in seat_ids:
+        seats = [v for k, v in h.images.items() if k in plan.task.services.values()]
+        if want_seat and seats and not all(ok(want_seat, v) for v in seats):
             raise BackendError(f"the seat image is not the locked one ({want_seat})")
 
     def _home(self, h: ComposeHandle, seat: str) -> str:

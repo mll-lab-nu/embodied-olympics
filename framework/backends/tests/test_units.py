@@ -97,6 +97,30 @@ class PreStartCheck(unittest.TestCase):
         self.assertEqual(pre["result"], "accept", [c for c in pre["checks"] if not c["ok"]])
 
 
+class LockCheck(unittest.TestCase):
+    """At the start the images must be the locked ones (a stub lock checks nothing)."""
+
+    def handle(self, lock, images):
+        import types  # noqa: PLC0415
+        tv = tasks.view(TT)
+        tv.lock = lock
+        plan = types.SimpleNamespace(task=tv)
+        return types.SimpleNamespace(plan=plan, images=images)
+
+    def test_locked_digests(self):
+        be = compose.ComposeBackend(log=lambda *a: None)
+        lock = {"artifacts": {"official_runtime": {"ref": "x", "digest": "sha256:" + "a" * 64},
+                              "seat_runtime": {"ref": "y", "digest": "sha256:" + "b" * 64}}}
+        good = {"sim": {"id": "sha256:" + "1" * 64, "repo_digests": ["x@sha256:" + "a" * 64]},
+                "seat_a": {"id": "sha256:" + "b" * 64}, "seat_b": {"id": "sha256:" + "b" * 64}}
+        be._check_lock(self.handle(lock, good).plan, self.handle(lock, good))
+        bad = dict(good, seat_b={"id": "sha256:" + "c" * 64})
+        with self.assertRaises(base.BackendError):
+            be._check_lock(self.handle(lock, bad).plan, self.handle(lock, bad))
+        stub = {"stub": True, "artifacts": lock["artifacts"]}
+        be._check_lock(self.handle(stub, bad).plan, self.handle(stub, bad))          # nothing to check
+
+
 class Probe(unittest.TestCase):
     def test_verdict(self):
         good = '{"resolve_others": {"seat_b": false}, "world": true, "internet": false}'
