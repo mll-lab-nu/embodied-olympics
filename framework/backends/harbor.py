@@ -39,6 +39,18 @@ CARRY_ADAPTERS = "players.harnesses."     # our adapters load a carry-in snapsho
 ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
 
 
+def agent_user_of(task_dir: Path) -> str | None:
+    """task.toml [agent] user: the user Harbor runs the harness as (gen-2: "player"); None = the image's USER."""
+    try:
+        import tomllib  # noqa: PLC0415
+    except ImportError:  # python 3.10
+        import tomli as tomllib  # type: ignore  # noqa: PLC0415
+    try:
+        return ((tomllib.loads((Path(task_dir) / "task.toml").read_text()).get("agent") or {}).get("user")) or None
+    except (OSError, ValueError):
+        return None
+
+
 def carry_cap() -> int:
     return carry.cap_bytes()
 
@@ -440,15 +452,15 @@ class HarborBackend(Backend):
     def _carry(self, h: HarborHandle, run_dir: Path) -> dict:
         """persistent: check each seat's loaded carry-in (the state its adapter read back) against the snapshot's
         digest, then snapshot each stopped seat (Harbor kept the containers) as ComposeBackend does."""
-        from .base import snapshot_seat  # noqa: PLC0415
+        from .base import container_home, snapshot_seat  # noqa: PLC0415
         out = {}
         cdir = Path(run_dir) / "carry"
         cs = {_svc_of(c): c for c in dk.inspect(dk.project_containers(h.project))} if h.project else {}
+        agent_user = agent_user_of(h.plan.task.path)
         for s in h.plan.entries:
             sp = h.plan.snapshot_paths.get(s) or {}
             c = cs.get(h.plan.task.services.get(s, "")) or {}
-            env = dict(x.split("=", 1) for x in ((c.get("Config") or {}).get("Env") or []) if "=" in x)
-            home = env.get("HOME") or "/root"
+            home = container_home(c, agent_user) if c else "/root"
             include = entmod.expand_home(sp.get("include") or [], home)
             exclude = entmod.expand_home(sp.get("exclude") or [], home)
             st = cdir / f"{s}.in.state.tar"

@@ -331,6 +331,35 @@ def container_streams(cid: str, include: list) -> list:
     return out
 
 
+def container_home(c: dict, user: str | None = None) -> str:
+    """The home of the user a seat's harness runs as, from a running or stopped container (`docker inspect` dict):
+    HOME in its environment, else the user's line in the container's own /etc/passwd (gen-2 seat images run as the
+    non-root `player`, /home/player, without HOME in the image config), else /root."""
+    import io  # noqa: PLC0415
+    import subprocess  # noqa: PLC0415
+    import tarfile  # noqa: PLC0415
+    cfg = c.get("Config") or {}
+    env = dict(x.split("=", 1) for x in cfg.get("Env") or [] if "=" in x)
+    if env.get("HOME"):
+        return env["HOME"]
+    user = str(user or cfg.get("User") or "").split(":")[0]
+    if user in ("", "root", "0") or not c.get("Id"):
+        return "/root"
+    r = subprocess.run(["docker", "cp", f"{c['Id']}:/etc/passwd", "-"], capture_output=True, timeout=60)
+    if r.returncode == 0:
+        try:
+            with tarfile.open(fileobj=io.BytesIO(r.stdout)) as t:
+                m = next((m for m in t.getmembers() if m.isfile()), None)
+                text = t.extractfile(m).read().decode(errors="replace") if m else ""
+        except tarfile.TarError:
+            text = ""
+        for line in text.splitlines():
+            f = line.split(":")
+            if len(f) >= 6 and user in (f[0], f[2]) and f[5]:
+                return f[5]
+    return "/root"
+
+
 def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: list, exclude: list, home: str,
                   run_dir: Path) -> dict:
     """The carry-out snapshot of one stopped seat (fw_pattern_1020.md §3.7): its include paths without the declared
