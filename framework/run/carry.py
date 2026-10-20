@@ -4,7 +4,7 @@ A snapshot is a seat's whole persistent state: the workspace (/app/output: code,
 the agent user's home ($HOME: the harness's own memory and session history), minus the credential and login files
 the Entry's adapter declares (snapshot_exclude). The backend reads the stopped seat (no compute between matches) and
 hands the file streams to this module; this module drops the excluded paths, checks the size cap (the same for every
-entrant, $EO_SNAPSHOT_CAP, default 4GiB), writes a deterministic tar into the content-addressed store and returns the
+entrant: the Task's quota, which the Runner passes; 20 GiB by default, decision 9), writes a deterministic tar into the content-addressed store and returns the
 manifest. The snapshot's identity is the digest of its manifest (every entry's path, type, mode, size and sha256; no
 times, no owners), so the same state always has the same digest, and a carry-in is verified by re-reading the seat
 after loading and comparing digests.
@@ -27,11 +27,12 @@ from . import canon, ids
 from .tasks import size_bytes
 
 FORMAT = "eo-snapshot/1"
-DEFAULT_CAP = "4GiB"
+DEFAULT_CAP = "20GiB"
 
 
 def cap_bytes() -> int:
-    return size_bytes(os.environ.get("EO_SNAPSHOT_CAP", DEFAULT_CAP)) or 4 << 30
+    """The default cap (the Runner passes each Run's own: the Task's quota)."""
+    return size_bytes(DEFAULT_CAP) or 20 << 30
 
 
 def excluded(path: str, patterns) -> str | None:

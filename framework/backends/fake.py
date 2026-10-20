@@ -181,7 +181,7 @@ class FakeBackend(Backend):
             if h.plan.carry_out:
                 exc = entmod.expand_home(h.plan.snapshot_paths[s]["exclude"], self.home)
                 tmp = Path(run_dir) / "carry" / f"{s}.out.tar"
-                man = carry.build(self._streams(h, s), exc, tmp)
+                man = carry.build(self._streams(h, s), exc, tmp, cap=h.plan.snapshot_cap)
                 rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
                 rec.update(home=self.home, taken_at=ids.utc_now())
                 if man["digest"]:

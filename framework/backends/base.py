@@ -51,6 +51,7 @@ class Plan:
     reservation: dict = field(default_factory=dict)
     carry_in: dict = field(default_factory=dict)   # seat -> {"tar": Path, "digest": str} (persistent, non-empty)
     carry_out: bool = False                        # persistent: snapshot every seat when it is reclaimed
+    snapshot_cap: int | None = None                # bytes: the Task's snapshot quota (the same for every entrant)
     snapshot_paths: dict = field(default_factory=dict)  # seat -> {"include": [...], "exclude": [...]} ($HOME as is)
     snapshot_store: object = None                  # framework.run.carry.SnapshotStore
     wall_cap_s: float = 7200.0
@@ -106,7 +107,7 @@ class Backend(abc.ABC):
     # checks a dev-mode run may waive (results then carry the blocker waived_requirements); any other unmet check
     # refuses in both modes (the match could not be held as declared at all)
     WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory", "networks",
-                "release_frozen")
+                "release_frozen", "snapshot_quota")
 
     def check(self, run_id: str, request: dict, entries: dict, reserve: bool = True, task=None,
               mode: str = "official", carry_in: dict | None = None) -> dict:
@@ -150,6 +151,12 @@ class Backend(abc.ABC):
             nets is None or nets >= request["networks"])
         if request.get("snapshot"):
             row("snapshot_support", True, c["snapshot"]["supported"], c["snapshot"]["supported"])
+            quota = int(request.get("snapshot_quota") or 0)
+            store = request.get("snapshot_store")
+            if quota and store:                       # the store must hold every seat's snapshot at the quota
+                free = _free_bytes(store)
+                row("snapshot_quota", size_text(quota), size_text(free) if free is not None else "unknown",
+                    free is None or free >= quota * request["seats"])
             missing = [f"{s} {v['digest']}" for s, v in (carry_in or {}).items() if not Path(v["tar"]).is_file()]
             if carry_in:
                 row("carry_in_present", ", ".join(f"{s} {v['digest'][:15]}" for s, v in carry_in.items()),
@@ -367,7 +374,7 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     evidence. Shared by ComposeBackend and HarborBackend."""
     from framework.run import carry  # noqa: PLC0415
     tmp = Path(run_dir) / "carry" / f"{seat}.out.tar"
-    man = carry.build(container_streams(cid, include), exclude, tmp)
+    man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap)
     rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
     rec.update(include=include, exclude=exclude, home=home, taken_at=ids.utc_now())
     if man["digest"]:
@@ -384,6 +391,18 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
 def _shq(s: str) -> str:
     import shlex  # noqa: PLC0415
     return shlex.quote(s)
+
+
+def _free_bytes(path) -> int | None:
+    """Free bytes on the filesystem that holds `path` (its nearest existing parent)."""
+    import shutil  # noqa: PLC0415
+    p = Path(path)
+    while not p.exists() and p != p.parent:
+        p = p.parent
+    try:
+        return shutil.disk_usage(p).free
+    except OSError:
+        return None
 
 
 def _host() -> str:

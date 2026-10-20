@@ -5,6 +5,9 @@ register(subparsers) is picked up here, so no package edits this file to add its
     eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor] [--seed N] [--first SIDE]
            [--persistent [--carry-from RUN_ID]] [--max-runs N] [--grace S] [--level L] [--slowdown S]
            [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE] [--json]
+    eo run --fixture FIXTURE.json [--backend compose|harbor] [--runs-dir DIR] [--env-file FILE] [--json]
+                                     a sealed fixture as it is (an official one: hidden seed, official pre-start
+                                     check, frozen release; nothing of it can be overridden)
     eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
     eo fixture FIXTURE.json          validate a fixture against its task (no run)
 
@@ -55,12 +58,45 @@ def _assign(task, specs: list[str], entries_mod) -> dict:
     return {s: entries_mod.resolve(out[s]) for s in seats}
 
 
+def _sealed_fixture(a):
+    """`eo run --fixture FILE`: a sealed Fixture (eo-fixture/1 JSON, e.g. an official one a Competition wrote) as it
+    is. Nothing of it can be changed here: the options that would (seed, first side, persistence, level, slowdown,
+    reruns) are refused; an official one also takes no grace, wall-cap or fault-injection override."""
+    from framework.run import fixture as fx, tasks  # noqa: PLC0415
+    if a.task or a.entry:
+        raise SystemExit("eo run: --fixture runs the sealed fixture as it is; drop --task / --entry")
+    fixed = [n for n in ("seed", "first", "carry_from", "series_of", "max_runs", "level", "slowdown")
+             if getattr(a, n) is not None] + (["persistent"] if a.persistent else [])
+    if fixed:
+        raise SystemExit(f"eo run: --fixture is sealed; these options would change it: {', '.join(fixed)}")
+    try:
+        f = fx.load(Path(a.fixture))
+    except fx.FixtureError as e:
+        raise SystemExit(f"eo run: {e}") from e
+    if f.get("kind") == "official":
+        over = [n for n in ("grace", "wall_cap", "inject_fault") if getattr(a, n)]
+        if over:
+            raise SystemExit(f"eo run: an official fixture runs under its Task's conditions; drop {', '.join(over)}")
+    try:
+        task = tasks.resolve(f"{f['task']['key']}@{f['task']['release']}")
+    except (KeyError, FileNotFoundError, ValueError) as e:
+        raise SystemExit(f"eo run: the fixture's task: {e}") from e
+    probs = fx.validate(f, task)
+    if probs:
+        raise SystemExit("eo run: the fixture does not validate: " + "; ".join(probs))
+    return f, task
+
+
 def cmd_run(a) -> int:
     import os  # noqa: PLC0415
-    from framework.backends import make  # noqa: PLC0415
     from framework.run import canon, entries, fixture as fx, runner, tasks  # noqa: PLC0415
     if a.runs_dir:
         os.environ["EO_RUNS_DIR"] = str(Path(a.runs_dir).resolve())
+    if a.fixture:
+        fixture, task = _sealed_fixture(a)
+        return _execute(a, fixture, task, None)
+    if not a.task or not a.entry:
+        raise SystemExit("eo run: give --task and --entry (an ad-hoc fixture), or --fixture FILE (a sealed one)")
     task = tasks.resolve(a.task)
     ents = _assign(task, a.entry, entries)
     runs_dir = runner.runs_root()
@@ -100,6 +136,13 @@ def cmd_run(a) -> int:
                           rerun=rerun, created_by="cli", overrides=overrides or None)
     except fx.FixtureError as e:
         raise SystemExit(f"eo run: {e}") from e
+    return _execute(a, fixture, task, ents)
+
+
+def _execute(a, fixture: dict, task, ents) -> int:
+    """Hand the fixture to the Runner on the chosen backend and print each Run's outcome."""
+    from framework.backends import make  # noqa: PLC0415
+    from framework.run import canon, runner  # noqa: PLC0415
     opts = {"keep": a.keep, "video": a.video}
     if a.backend == "harbor":
         backend = make("harbor", env_file=a.env_file)
@@ -115,9 +158,18 @@ def cmd_run(a) -> int:
         name, _, after = f.partition("@")
         inject.append({"fault": name, "after_s": float(after or 60), "attempts": [1]})
     r = runner.Runner(backend, options=ropts)
-    print(f"fixture {fixture['fixture_id']} (ad-hoc, unofficial): task {task.key} release {task.release}, "
-          f"seed dev {fixture['seed']['value']}, seats " +
-          ", ".join(f"{s}={e.entry_id} ({fixture['codes'][s]})" for s, e in ents.items()), flush=True)
+    seed = fixture["seed"]
+
+    def who(s: str) -> str:
+        if ents and s in ents:
+            return ents[s].entry_id
+        ref = fixture["seats"][s]
+        return str(ref.get("entry") if isinstance(ref, dict) else ref)
+    seats = ", ".join(f"{s}={who(s)} ({fixture['codes'][s]})" for s in fixture["seats"])
+    kind = "official" if fixture["kind"] == "official" else "ad-hoc, unofficial"
+    print(f"fixture {fixture['fixture_id']} ({kind}): task {task.key} release {task.release}, seed "
+          + (f"dev {seed.get('value')}" if seed.get("kind") == "dev" else f"hidden {seed.get('ref')}")
+          + f", seats {seats}", flush=True)
     runner.stop_on_signals()
     try:
         runs = r.run(fixture, inject=inject)
@@ -140,7 +192,8 @@ def cmd_run(a) -> int:
     else:
         for x in rows:
             print(f"{x['run_id']}: {x['state']} valid={x['valid']} winner={x['winner']} scores={x['scores']} "
-                  f"faults={x['faults']} rerun={x['rerun']} unofficial  {x['dir']}")
+                  f"faults={x['faults']} rerun={x['rerun']} "
+                  f"{'official' if x['official'] else 'unofficial'}  {x['dir']}")
     return 0 if rows and rows[-1]["valid"] else 1
 
 
@@ -179,9 +232,10 @@ def cmd_fixture(a) -> int:
 def build_parser() -> argparse.ArgumentParser:
     ap = argparse.ArgumentParser(prog="eo", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("run", help="run an ad-hoc fixture (public dev seed, unofficial)")
-    p.add_argument("--task", required=True)
-    p.add_argument("--entry", action="append", required=True)
+    p = sub.add_parser("run", help="run an ad-hoc fixture (public dev seed, unofficial) or a sealed fixture file")
+    p.add_argument("--task", default=None)
+    p.add_argument("--entry", action="append", default=None)
+    p.add_argument("--fixture", default=None, help="a sealed eo-fixture/1 file (e.g. an official one): run it as is")
     p.add_argument("--backend", default="compose", choices=("compose", "harbor"))
     p.add_argument("--seed", type=int, default=None, help="a public dev seed of the task (default: its first)")
     p.add_argument("--first", default=None)

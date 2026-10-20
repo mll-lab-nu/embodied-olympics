@@ -387,6 +387,29 @@ class RunnerOnFake(Base):
         v = canon.read_json(self.tmp / "runs" / second["fixture_id"] / "run-1" / "verdict.json")
         self.assertEqual(v["checks"]["carry_matches"], "pass")
         self.assertEqual(r2["carry"]["A"]["out_candidate"], out)  # nothing changed in the seat: the same state
+        cont = json.loads(be.seen_env[0]["RO_CONTINUITY"])          # what the Host tells the seats
+        self.assertEqual(cont["mode"], "persistent")
+        self.assertEqual(cont["seats"]["A"], {"position": 1, "of": 2, "carried": ["workspace", "home"]})
+        self.assertEqual(cont["quota"], "20GiB")
+        pre = canon.read_json(self.tmp / "runs" / second["fixture_id"] / "run-1" / "preflight.json")
+        self.assertNotIn("snapshot_quota", pre["request"])         # the schema's request; the row says the quota
+
+    def test_snapshot_quota_is_the_tasks(self):
+        tv = self.view(TT)
+        tv.snapshot_quota = 8                                      # a tiny quota: every snapshot is over it
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        f = fx.make(tv, ents, continuity="persistent",
+                    carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
+                              for s in tv.seats})
+        with mock.patch.dict(os.environ, {"EO_SNAPSHOT_CAP": "1GiB"}):
+            self.assertEqual(runner.Runner._snapshot_cap(f, tv), 1 << 30)            # ad-hoc: the test knob
+            self.assertEqual(runner.Runner._snapshot_cap(dict(f, kind="official"), tv), 8)   # official: the Task's
+        r = self.runner(FakeBackend(seat_files={"A": {"app/output/big.bin": "x" * 64}})).run(f)[-1]
+        self.assertTrue(r["outcome"]["valid"])
+        self.assertIsNone(r["carry"]["A"]["out_candidate"])        # over the quota: carry_nothing (no disk limit yet)
+        out = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "carry" / "A.out.json")
+        self.assertTrue(out["over_cap"])
+        self.assertEqual(out["cap"], 8)
 
     def test_void_run_never_advances_its_snapshot(self):
         tv = self.view(TT)
@@ -450,6 +473,40 @@ class LegacyRunner(unittest.TestCase):
                       "--seat", "A=oracle", "--seed", str(seed), "--level", "2", "--slowdown", "20"])
         f, _ = lg.build_fixture(a, tasks.view("tabletennis-match-wallclock-program-standard"))
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
+
+
+class SealedFixture(Base):
+    """`eo run --fixture FILE`: a sealed (official) fixture runs as it is."""
+
+    def test_sealed_official_fixture_runs_as_is(self):
+        from framework import cli  # noqa: PLC0415
+        from framework.run import legacy  # noqa: PLC0415
+        a = legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop", "--seed",
+                          "hidden:3"])
+        f, ents = legacy.build_fixture(a, tasks.view(TT))
+        for ev in ents.values():
+            entries.keep(ev, self.tmp / "runs" / "_entries")
+        path = self.tmp / "official.json"
+        path.write_text(json.dumps(f))
+        real = runner.subprocess.run
+
+        def seeds(cmd, *x, **k):                                # the private pool resolves the reference here
+            if "seeds.py" in " ".join(map(str, cmd)):
+                return mock.Mock(returncode=0, stdout="424242 salt7\n", stderr="")
+            return real(cmd, *x, **k)
+        be = FakeBackend()
+        with mock.patch("framework.backends.make", lambda *x, **k: be), \
+                mock.patch.object(runner.subprocess, "run", seeds), \
+                mock.patch.dict(os.environ, {"EO_OFFICIAL_HOSTS": runner.admission.hostname()}):
+            rc = cli.main(["run", "--fixture", str(path), "--runs-dir", str(self.tmp / "runs")])
+        self.assertEqual(rc, 0)
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        self.assertEqual(canon.read_json(d / "preflight.json")["mode"], "official")
+        self.assertEqual(be.seen_env[0]["DUEL_SEED"], "424242")                # resolved inside the Runner only
+        self.assertEqual(canon.read_json(d.parent / "fixture.json")["fixture_digest"], f["fixture_digest"])
+        for bad in (["--seed", "1"], ["--grace", "5"], ["--task", TT]):        # sealed: nothing can be changed
+            with self.assertRaises(SystemExit):
+                cli.main(["run", "--fixture", str(path), "--runs-dir", str(self.tmp / "runs"), *bad])
 
 
 class Cli(unittest.TestCase):

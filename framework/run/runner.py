@@ -16,6 +16,7 @@ Ad-hoc fixtures (`eo run`) use public dev seeds only and the Runner never resolv
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -178,13 +179,27 @@ class Runner:
             c = fixture["carry_in"].get(s)
             if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty"):
                 cin[s] = {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
+        cap = self._snapshot_cap(fixture, task) if persistent else None
+        world_env["RO_CONTINUITY"] = json.dumps(continuity_for_host(fixture, paths, cap), sort_keys=True,
+                                                separators=(",", ":"))
         return Plan(run_id=rec.run_id, run_dir=rec.dir, task=task, fixture=fixture, entries=ents,
                     world_env=world_env, seat_env=seat_env, reservation=(pre or {}).get("reservation") or {},
                     carry_in=cin, carry_out=persistent, snapshot_paths=paths, snapshot_store=self.store,
+                    snapshot_cap=cap,
                     wall_cap_s=float(self.options.get("wall_cap_s") or task.wall_cap_s),
                     grace_s=float(self.options.get("grace_s") if self.options.get("grace_s") is not None
                                   else task.grace_s),
                     inject=inject, hooks=hooks, options=self.options)
+
+    @staticmethod
+    def _snapshot_cap(fixture: dict, task) -> int:
+        """The snapshot quota of this Run: the Task's (TaskSpec seat_resources.snapshot_quota, else the Task
+        package's default, decision 9: 20 GiB), the same for every entrant. $EO_SNAPSHOT_CAP overrides it for an
+        ad-hoc fixture only (tests); an official fixture always runs under its Task's quota."""
+        env = os.environ.get("EO_SNAPSHOT_CAP")
+        if env and fixture.get("kind") != "official":
+            return int(tasks.size_bytes(env) or task.snapshot_quota)
+        return int(task.snapshot_quota)
 
     def _one(self, rec: RunRecord, fixture, task, ents, inject, hooks) -> None:
         run_dir = rec.dir
@@ -197,8 +212,10 @@ class Runner:
                for s, c in fixture["carry_in"].items()
                if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty")}
         try:
-            pre = self.backend.check(rec.run_id, task.requirements(persistent), ents, task=task, mode=mode,
-                                     carry_in=cin)
+            req = task.requirements(persistent)
+            if persistent:
+                req.update(snapshot_quota=self._snapshot_cap(fixture, task), snapshot_store=str(self.store.root))
+            pre = self.backend.check(rec.run_id, req, ents, task=task, mode=mode, carry_in=cin)
             canon.write_json(run_dir / "preflight.json", pre)
             gpus = [v for k, v in ((pre.get("reservation") or {}).get("env") or {}).items()
                     if k.startswith("RCB_POOL_GPU_")]
@@ -422,6 +439,22 @@ def _declared(paths, patterns, home) -> list:
         if any(p == exp or p.startswith(exp + "/") for p in paths):
             out.append(pat)
     return out or list(paths)
+
+
+def continuity_for_host(fixture: dict, paths: dict, cap: int | None) -> dict:
+    """What the Host tells each seat in the spec's `continuity` (seat-protocol.schema.yaml): the mode, and for a
+    persistent fixture each seat's position and line length (from its carry_in), what is carried (workspace = the
+    seat's /app/output, home = $HOME, from the Entry's snapshot paths) and the quota. Passed as RO_CONTINUITY."""
+    out = {"mode": fixture["continuity"]}
+    if fixture["continuity"] == "persistent":
+        seats = {}
+        for s, c in (fixture.get("carry_in") or {}).items():
+            if isinstance(c, dict):
+                inc = (paths.get(s) or {}).get("include") or []
+                seats[s] = {"position": c.get("position"), "of": c.get("of"),
+                            "carried": [k for k, p in (("workspace", "/app/output"), ("home", "$HOME")) if p in inc]}
+        out.update(seats=seats, quota=tasks.size_text(cap) if cap else None)
+    return out
 
 
 class RunnerInterrupted(KeyboardInterrupt):

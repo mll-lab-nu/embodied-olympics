@@ -129,6 +129,7 @@ class TaskView:
     images: dict = field(default_factory=dict)         # {"official_runtime": tag or digest ref, "seat_runtime": build dir}
     continuity: tuple = ("fresh", "persistent")
     verified: dict | None = None     # the Task package's check at the start (framework.task.verify report)
+    snapshot_quota: int = 20 << 30   # bytes: the persistent snapshot cap, the same for every entrant (decision 9)
 
     @property
     def side_ids(self) -> list:
@@ -150,7 +151,8 @@ class TaskView:
                           "memory": size_text(self.world.get("memory")) or "8GiB"},
                 "networks": 2 * n + 1, "snapshot": bool(persistent), "wall_cap_s": float(self.wall_cap_s),
                 "service_guarantee": {"sport": self.sport, "slowdown": self.slowdown, "seats": n},
-                "whole_cores": bool(self.pool)}
+                "whole_cores": bool(self.pool),
+                **({"snapshot_quota": int(self.snapshot_quota)} if persistent else {})}
 
 
 # ------------------------------------------------------------------ locating and reading a task package
@@ -273,6 +275,7 @@ def view(ref: str | Path, task_package=None) -> TaskView:
     if rel.get("release") == release and rel.get("status") in ("frozen", "withdrawn") and src != "stub":
         status = rel["status"]
     tv.release, tv.status, tv.preimage, tv.lock, tv.lock_source = release, status, pre, lock, src
+    tv.snapshot_quota = snapshot_quota_of(spec)
     if want and want != release:
         raise ValueError(f"task {key}: the package's release is {release}, the reference pins {want}")
     return tv
@@ -345,6 +348,23 @@ def _from_eo_spec(d: Path, key: str, spec: dict, services: dict) -> TaskView:
                     prepare_s=timing.get("prepare_s"), slowdown=timing.get("slowdown"),
                     images={"official_runtime": image, "seat_runtime": "environment/seat"},
                     continuity=(spec.get("continuity"),) if spec.get("continuity") else ("fresh", "persistent"))
+
+
+def series_cap_default() -> int:
+    """The persistent snapshot cap in bytes when the TaskSpec declares none: the Task package's one place for
+    undecided items (framework/task/defaults.toml [series] snapshot_cap_gb, decision 9; the persistent instruction's
+    Series section promises the same number), else 20 GiB."""
+    try:
+        from framework.task import defaults  # type: ignore  # noqa: PLC0415
+        return int(float(defaults.get("series.snapshot_cap_gb")) * (1 << 30))
+    except (ImportError, KeyError, TypeError, ValueError, OSError):
+        return 20 << 30
+
+
+def snapshot_quota_of(spec: dict) -> int:
+    """The cap a TaskSpec declares (seat_resources.snapshot_quota, a Size; proposed field), else the default."""
+    q = size_bytes(((spec or {}).get("seat_resources") or {}).get("snapshot_quota"))
+    return int(q) if q else series_cap_default()
 
 
 def _task_package():
