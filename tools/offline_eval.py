@@ -68,7 +68,17 @@ import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
+
+def sim_image(sport: str, d: dict) -> str:
+    """The sport's simulator image by its pinned digest (sportlib.image: images/digests.json, IMPL-TASK); the tag of
+    sport.toml when this tree has no pins."""
+    return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
+
+
 REPO = Path(__file__).resolve().parents[1]
+if str(REPO) not in sys.path:
+    sys.path.append(str(REPO))
+from framework.backends import docker as dk  # noqa: E402  (the container layer shared with ComposeBackend; IMPL-RUN)
 sys.path.insert(0, str(REPO / "players"))
 import players as player_list  # noqa: E402  (players/adapters.toml: the harnesses' process names; fw-v1)
 
@@ -155,7 +165,7 @@ log("timeout", rc=prog.stop()); sys.exit(3)
 
 
 def sh(args, check=False, timeout=None):
-    return subprocess.run(args, capture_output=True, text=True, check=check, timeout=timeout)
+    return subprocess.run(args, capture_output=True, text=True, check=check, timeout=timeout)    # (the tool's own calls)
 
 
 def task_info(task: Path):
@@ -178,10 +188,10 @@ def player_image(task: Path, given: str | None) -> str:
     for p in sorted(x for x in ctx.iterdir() if x.is_file()):
         h.update(p.name.encode() + p.read_bytes())
     tag = f"ro-offline-{task.name.lower()}:{h.hexdigest()[:12]}"     # docker repository names are lowercase
-    if sh(["docker", "image", "inspect", tag]).returncode != 0:
-        r = sh(["docker", "build", "-q", "-t", tag, "-f", str(ctx / "Dockerfile"), str(ctx)], timeout=3600)
-        if r.returncode != 0:
-            raise SystemExit(f"building the player image failed:\n{r.stderr[-2000:]}")
+    try:
+        dk.build_image(ctx, tag, log=lambda *a: None)
+    except RuntimeError as e:
+        raise SystemExit(f"building the player image failed:\n{str(e)[-2000:]}") from e
     return tag
 
 
@@ -261,13 +271,13 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
            "containers": [sim], "t_start": time.time()}
     players = {}
     try:
-        sh(["docker", "network", "create", "--internal", net], check=True)
+        dk.network_create(net, internal=True)
         cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6", *(["--cpuset-cpus", os.environ["RO_OFFLINE_SIM_CPUS"]] if os.environ.get("RO_OFFLINE_SIM_CPUS") else []),
                "--memory", "8g", "--pids-limit", "256", "--cap-drop", "NET_RAW", "--user", uid,
                "-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/data", "-w", "/srv"]
         for k, v in env.items():
             cmd += ["-e", f"{k}={v}"]
-        sh(cmd + [d["sport"]["image"], "python3", "/srv/core/launch.py"], check=True)
+        sh(cmd + [sim_image(sport, d), "python3", "/srv/core/launch.py"], check=True)
         for _ in range(180):
             if (out / "data" / "server.pid").exists():
                 break
@@ -302,7 +312,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
             r = sh(["docker", "logs", "--tail", "30", n])
             run.setdefault("driver_out", {})[s] = (r.stdout + r.stderr)[-1500:]
             run.setdefault("driver_rc", {})[s] = sh(["docker", "inspect", "-f", "{{.State.ExitCode}}", n]).stdout.strip()
-        sh(["docker", "exec", sim, "sh", "-c", "kill -USR1 $(cat /data/server.pid)"])
+        dk.sh(["docker", "exec", sim, "sh", "-c", "kill -USR1 $(cat /data/server.pid)"], timeout=120)
         for _ in range(int(env.get("RO_REPLAY_TIMEOUT_S", "600")) + 60):
             try:
                 if json.loads((out / "data" / "final.json").read_text()).get("graded_ready"):
@@ -315,21 +325,16 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
         run["cpu_s"] = {}
         for c in run["containers"]:
             cid = sh(["docker", "inspect", "-f", "{{.Id}}", c]).stdout.strip()
-            try:
-                st = Path(f"/sys/fs/cgroup/system.slice/docker-{cid}.scope/cpu.stat").read_text()
-                run["cpu_s"][c] = round(int(st.split()[1]) / 1e6, 1)
-            except (OSError, IndexError, ValueError):
-                run["cpu_s"][c] = None
-            sh(["docker", "rm", "-f", c])
-        sh(["docker", "network", "rm", net])
+            run["cpu_s"][c] = dk.cgroup_cpu_seconds(cid) if cid else None
+            dk.rm_force(c)
+        dk.network_rm(net)
     run["wall_s"] = round(time.time() - run["t_start"], 1)
     (out / "run.json").write_text(json.dumps(run, indent=1))
     return run
 
 
 def _running(name):
-    r = sh(["docker", "inspect", "-f", "{{.State.Running}}", name])
-    return r.returncode == 0 and r.stdout.strip() == "true"
+    return dk.running(name)
 
 
 def _resolve(v: str, over: dict) -> str:
@@ -510,7 +515,7 @@ def main(argv=None):
             run_match(task, sport, d, t, a, seed, mdir, image,
                       {s: ({**p, "root": str(mdir / f"root_{s}")} if p.get("root") else p)
                        for s, p in seats_prog.items()})
-            row = match_metrics(task, sport, d, mdir, a.seat, d["sport"]["image"], a.diagnose)
+            row = match_metrics(task, sport, d, mdir, a.seat, sim_image(sport, d), a.diagnose)
             row.update(seed=seed, repeat=i, **({"case": case} if case is not None else {}))
             rows.append(row)
             print(json.dumps({k: row.get(k) for k in ("seed", "case", "repeat", "valid", "scores", "won", "share")

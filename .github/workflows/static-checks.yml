@@ -49,6 +49,9 @@ jobs:
           python3 tools/test_conformance.py                      # fw-v1: the conformance cases and verdicts (no docker)
           python3 tools/test_pool.py                             # the per-seat resource pool (generate.py, pool_alloc.py)
           python3 scripts/olympiad/test_matchrun.py              # fw-v1: the MatchRun record, run_round's rerun rule
+          python3 framework/run/tests/test_run.py                # IMPL-RUN: the Runner, Run record, evidence, fixtures, snapshots
+          python3 framework/backends/tests/test_units.py         # IMPL-RUN: the backends' pure parts (no docker)
+          python3 players/harnesses/test_seat_session.py         # IMPL-RUN: harness exit is an event; the carry-in
           for t in airhockey audience billiards delivery program quality racing soccer; do
             python3 scripts/olympiad/test_broadcast_$t.py
           done

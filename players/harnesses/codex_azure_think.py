@@ -13,16 +13,17 @@ from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelCon
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
-    from .seat_session import open_seat_session
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
-    from seat_session import open_seat_session
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 
 
 class CodexAzureThink(GuardedModelRequests, Codex):
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="azure")
 
     def __init__(self, *args, **kwargs):
+        self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
         kwargs["web_search"] = "disabled"         # anti-cheat: no provider-run web search in any mode
         super().__init__(*args, **kwargs)
 
@@ -61,9 +62,13 @@ class CodexAzureThink(GuardedModelRequests, Codex):
         }
         return config
 
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
+        await super().setup(environment)
+
     async def run(self, instruction, environment, context) -> None:
         if not re.fullmatch(r"azure/[A-Za-z0-9_.-]+", str(self.model_name or "")):
             raise ValueError("Expected azure/<deployment-name>")
         await self.start_model_guard(environment, self._think_url())
         await open_seat_session(self, environment)          # core 0.3.0: the start barrier, before the harness
-        await super().run(instruction, environment, context)
+        await run_seat(self, environment, super().run(instruction, environment, context))   # fw 3.3: harness exit = event

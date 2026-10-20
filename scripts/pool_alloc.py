@@ -164,25 +164,27 @@ def take(cores: list[dict], free: set[int], n: int, smt_share: bool) -> list[int
     return threads                                 # an odd n keeps the core's other thread (no sharing)
 
 
-def cmd_alloc(a) -> int:
-    if a.compose:
-        seats, sim, gseats = sizes_from_compose(Path(a.compose))
-    else:
-        seats = {s: a.cpus for s in a.seats.split(",")}
-        sim, gseats = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s]
+class NoRoom(RuntimeError):
+    """The host has no room for the request (whole free cores or a free GPU)."""
+
+
+def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = False, gpu_share: bool = False,
+             ttl_h: float = 12) -> dict:
+    """Allocate disjoint whole-core cpusets for the sim and each seat ({seat: cpus}) and a GPU per gpu seat, record
+    them in the ledger under `trial` and return {"RCB_SIM_CPUS": ..., "RCB_POOL_CPUS_<seat>": ...,
+    "RCB_POOL_GPU_<seat>": ...}. Raises NoRoom. (The framework Runner's allocator: framework/run/alloc.py.)"""
     cores = topology()
     with Ledger() as L:
         now = time.time()
-        L.data = {k: v for k, v in L.data.items() if now - v.get("t", 0) < a.ttl_h * 3600 and k != a.trial}
+        L.data = {k: v for k, v in L.data.items() if now - v.get("t", 0) < ttl_h * 3600 and k != trial}
         held = {c for v in L.data.values() for c in v["cpus"]} | docker_pinned()
         free = {t for c in cores for t in c["threads"]} - held
         out, mine = {}, []
         for name, n in [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()]:
-            got = take(cores, free, n, a.allow_smt_share)
+            got = take(cores, free, n, smt_share)
             if got is None:
-                print(f"pool_alloc: no room for {name} ({n} CPUs; {len(free)} free logical CPUs, whole-core rule"
-                      f"{' off' if a.allow_smt_share else ' on'})", file=sys.stderr)
-                return 3
+                raise NoRoom(f"pool_alloc: no room for {name} ({n} CPUs; {len(free)} free logical CPUs, whole-core "
+                             f"rule{' off' if smt_share else ' on'})")
             if len(got) > n:                       # an odd size: hand out n, hold the spare sibling
                 mine += got
                 got = got[:n]
@@ -194,24 +196,43 @@ def cmd_alloc(a) -> int:
         mine_g = []
         for s in gseats:
             cand = [g for g in gpus() if g["index"] not in gheld and g["index"] not in mine_g]
-            if not cand and a.allow_gpu_share:
+            if not cand and gpu_share:
                 cand = gpus()
             if not cand:
-                print(f"pool_alloc: no free GPU for seat {s}", file=sys.stderr)
-                return 3
+                raise NoRoom(f"pool_alloc: no free GPU for seat {s}")
             g = min(cand, key=lambda g: (g["mem"], g["util"]))["index"]
             mine_g.append(g)
             out[f"RCB_POOL_GPU_{s}"] = g
-        L.data[a.trial] = {"cpus": sorted(set(mine)), "gpus": mine_g, "env": out, "t": now}
+        L.data[trial] = {"cpus": sorted(set(mine)), "gpus": mine_g, "env": out, "t": now}
         L.save()
+    return out
+
+
+def release(trial: str) -> bool:
+    """Free a trial's CPUs / GPUs; True when it was in the ledger."""
+    with Ledger() as L:
+        gone = L.data.pop(trial, None)
+        L.save()
+    return gone is not None
+
+
+def cmd_alloc(a) -> int:
+    if a.compose:
+        seats, sim, gseats = sizes_from_compose(Path(a.compose))
+    else:
+        seats = {s: a.cpus for s in a.seats.split(",")}
+        sim, gseats = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s]
+    try:
+        out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h)
+    except NoRoom as e:
+        print(str(e), file=sys.stderr)
+        return 3
     print(json.dumps(out) if a.json else "\n".join(f"export {k}={v}" for k, v in out.items()))
     return 0
 
 
 def cmd_release(a) -> int:
-    with Ledger() as L:
-        gone = L.data.pop(a.trial, None)
-        L.save()
+    gone = release(a.trial)
     print(f"released {a.trial}" if gone else f"{a.trial}: not in the ledger", file=sys.stderr)
     return 0
 

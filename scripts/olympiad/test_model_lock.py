@@ -71,12 +71,19 @@ def scratch_repo(tmp: Path) -> Path:
     (repo / "players").mkdir()
     for f in ("players.py", "players.toml", "adapters.toml"):
         shutil.copy2(ROOT / "players" / f, repo / "players" / f)
-    for f in ("matchrun.py",):                    # the run scripts' MatchRun record at exit (v02_run.sh)
+    for f in ("matchrun.py", "plan.py"):           # the MatchRun record (legacy runner), the default seed
         shutil.copy2(ROOT / "scripts" / "olympiad" / f, repo / "scripts" / "olympiad" / f)
     shutil.copy2(ROOT / "scripts" / "pool_alloc.py", repo / "scripts" / "pool_alloc.py")
+    # IMPL-RUN: the scripts are wrappers of the framework Runner, which reads the task's slots and seeds
+    shutil.copytree(ROOT / "framework", repo / "framework", ignore=shutil.ignore_patterns("__pycache__", "tests"))
     for t in ROOT.glob("tasks/*/task.toml"):
-        (repo / "tasks" / t.parent.name).mkdir(parents=True)
-        shutil.copy2(t, repo / "tasks" / t.parent.name / "task.toml")
+        d = repo / "tasks" / t.parent.name
+        d.mkdir(parents=True)
+        for rel in ("task.toml", "instruction.md", "environment/sim/taskspec.json", "environment/docker-compose.yaml",
+                    "tests/contract.json"):
+            if (t.parent / rel).is_file():
+                (d / rel).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(t.parent / rel, d / rel)
     (tmp / "fake_harbor").symlink_to(fake_harbor(tmp / "harbor_venv"))     # passes harbor_guard; records each trial
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
@@ -91,6 +98,10 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
            if not k.startswith(("THINK_", "PLAYER_MODE_", "RCB_", "OPUS_ACCOUNT", "FABLE_ACCOUNT"))}
     env.update(HARBOR=str(tmp / "fake_harbor"), FAKE_HARBOR_OUT=str(out), SOL_ENV_FILE=str(tmp / "sol.env"),
                CODEX_ENV_FILE=str(tmp / "codex.env"))
+    # the Runner under a fake Harbor: one Run (no rerun of the empty trial), no core reservation, no load admission,
+    # the judge without docker, the Run records in the scratch directory, no snapshot watcher
+    env.update(EO_MAX_RUNS="1", EO_POOL="off", EO_MAX_LOAD="1000000", EO_JUDGE_LOCAL="1", EO_REFUSED_WAIT_S="0",
+               EO_MAX_REFUSALS="0", EO_RUNS_DIR=str(tmp / "runs"), RO_SNAPSHOTS="0")
     env.update(extra_env or {})
     # an inherited lock must not leak into a seat: the runner sets every seat itself
     env.update(THINK_MODEL_A="stale-model", THINK_MODEL_B="stale-model",

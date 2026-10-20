@@ -16,3 +16,7 @@ build/
 
 # hidden official seed sets (tools/seeds.py): private, never committed
 *.hidden_seeds.json
+
+# framework Run archive (eo run; EO_RUNS_DIR)
+/runs/
+/runs-final/

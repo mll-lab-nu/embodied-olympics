@@ -22,13 +22,16 @@ Players: --players (default: the model players of the dispatcher's lanes, accoun
 order). Built-in players (players.toml harness = builtin: oracle, nop) play on lane `builtin`, without an account.
 Lanes and accounts: dispatch.py with accounts.json (a lane per limiting account, `workers` matches at once per host;
 Claude accounts are probed for headroom before each match). Run the lanes of one round on several hosts by splitting
---lanes. A match is run once more only when its MatchRun (jobs/<job>/<trial>/matchrun.json, scripts/olympiad/
-matchrun.py) says infrastructure or external_provider (or the run left no MatchRun at all); an agent's own failure (a
-no-show, a review timeout, an abandoned match) and an unfinished multi-side match are results, never rerun (fw-v1). The
-rerun's MatchRun points to the first (RO_RERUN_OF, RO_RERUN_REASON). One line per finished match in <results>/<sport>-round<r>.jsonl (outside the repository:
-PROTOCOL D3). --missing runs only the matches without a valid result in that file yet. A match whose model calls were
-refused with HTTP 429 (an account limit) waits 30 minutes and is run again without counting the attempt (at most
-8 hours). Needs HARBOR (the multi-seat Harbor) in the environment or on PATH.
+--lanes. Each match is one Fixture run by the framework Runner (the run scripts are its wrappers, IMPL-RUN 10-20): the
+Runner reruns a void match itself, as a new Run of the SAME fixture (same seed), at most twice in all (fixture
+rerun.max_runs; the fault classes plugin / platform / external / undetermined; an agent's own failure is a result,
+never rerun), after a pause when the host ran out of docker network pools (300 s) or the environment did not come up
+(120 s) or a model account hit its limit (1800 s; EO_RERUN_DELAYS). Its Run records (run.json, evidence, verdict) are
+under runs/<fixture>/run-<n>/; each trial also keeps its MatchRun record (jobs/<job>/<trial>/matchrun.json). One line
+per finished match in <results>/<sport>-round<r>.jsonl (outside the repository: PROTOCOL D3), with the fixture and its
+Runs. --missing runs only the matches without a valid result in that file yet. A match whose model calls were refused
+with HTTP 429 to the end (its reruns used up) is played again as a new fixture after 30 minutes, at most 16 times.
+Needs HARBOR (the multi-seat Harbor) in the environment or on PATH.
 """
 import argparse
 import ast
@@ -135,7 +138,7 @@ def key(m):
     return k + (tuple(m["players"]),) if m["kind"] == "race" else k
 
 
-RERUN_CLASSES = ("infrastructure", "external_provider")     # the failure classes a match is replayed for
+RERUN_CLASSES = ("infrastructure", "external_provider")     # the MatchRun failure classes a match is replayed for
 
 
 def matchrun(job):
@@ -150,8 +153,9 @@ def matchrun(job):
 
 
 def rerun_wanted(reward, mr):
-    """(rerun?, why): a valid result never; else only an infrastructure or external-provider failure of its MatchRun;
-    a run without a MatchRun (it stopped before Harbor, or a script without the record) counts as infrastructure."""
+    """(rerun?, why) by the MatchRun record (kept for the tools that read it; the Runner itself now reruns a void
+    fixture): a valid result never; else only an infrastructure or external-provider failure; no MatchRun counts as
+    infrastructure."""
     if reward and reward.get("valid_trial") == 1:
         return False, "valid"
     if mr is None:
@@ -167,6 +171,17 @@ def rate_limited(job):
             if '"status": 429' in line:
                 return True
     return False
+
+
+def runner_line(stderr: str) -> dict:
+    """The legacy runner's summary line on stderr: {"fixture", "runs", "valid", "run_dir"} (framework/run/legacy.py)."""
+    for line in reversed((stderr or "").splitlines()):
+        if line.startswith("{") and '"fixture"' in line:
+            try:
+                return json.loads(line)
+            except ValueError:
+                continue
+    return {}
 
 
 # ---- accounts: dispatch.py and accounts.json (outside Harbor; PROTOCOL D11) ----------------------------------------
@@ -207,13 +222,11 @@ def team_seats(m):
 
 
 def _run(m, log):
-    attempt, waits = 0, 0
-    rerun_env = {}
-    while attempt < 2:
-        attempt += 1
-        players = ([m["player"]] if m["kind"] == "single" else team_seats(m) if m["kind"] == "team"
-                   else list(m["players"]) if m["kind"] == "race"
-                   else [m["a"], m["b"]])          # a team match: a seat per robot (team_seats); a race one per player
+    waits = 0
+    players = ([m["player"]] if m["kind"] == "single" else team_seats(m) if m["kind"] == "team"
+               else list(m["players"]) if m["kind"] == "race"
+               else [m["a"], m["b"]])              # a team match: a seat per robot (team_seats); a race one per player
+    while True:
         while True:                   # every Claude player of the match needs an account with headroom
             got = DISPATCH.claude_env(players)
             if got is not None:
@@ -226,8 +239,9 @@ def _run(m, log):
         acc, accounts = got
         t0 = time.time()
         DISPATCH.hold(accounts)
-        try:
-            p = subprocess.run(m["cmd"], cwd=ROOT, capture_output=True, text=True, env={**os.environ, **acc, **rerun_env})
+        try:                           # one Fixture; the Runner reruns it itself (same seed) when a Run is void
+            p = subprocess.run(m["cmd"], cwd=ROOT, capture_output=True, text=True,
+                               env={**os.environ, **acc, "EO_MAX_RUNS": os.environ.get("EO_MAX_RUNS", "2")})
         finally:
             DISPATCH.release(accounts)
         line = (p.stdout.strip().splitlines() or [""])[-1]
@@ -236,43 +250,28 @@ def _run(m, log):
             reward = ast.literal_eval(res) if res.startswith("{") else None   # the run script prints a dict literal
         except Exception:  # noqa: BLE001
             reward = None
+        rl = runner_line(p.stderr)
         mr = matchrun(job)
-        again, why = rerun_wanted(reward, mr)
-        rec = {k: v for k, v in m.items() if k != "cmd"} | dict(attempt=attempt, job=job, reward=reward,
+        rec = {k: v for k, v in m.items() if k != "cmd"} | dict(attempt=1 + waits, job=job, reward=reward,
                                                                  minutes=round((time.time() - t0) / 60, 1),
+                                                                 fixture=rl.get("fixture"), runs=rl.get("runs"),
+                                                                 valid=rl.get("valid"), run_dir=rl.get("run_dir"),
                                                                  matchrun=(mr or {}).get("id"),
                                                                  failure=(mr or {}).get("failure"))
         with LOCK:
             with open(log, "a") as f:
                 f.write(json.dumps(rec) + "\n")
-        if reward and reward.get("valid_trial") == 1:
+        if (reward and reward.get("valid_trial") == 1) or rl.get("valid"):
             return
-        # a replay of this attempt (any of the cases below) is a new MatchRun pointing to this one
-        rerun_env = {"RO_RERUN_OF": (mr or {}).get("id") or job or "unknown", "RO_RERUN_REASON": why}
-        logf = ROOT / "jobs" / f"{job}.log"
-        if job and logf.exists() and "address pools have been fully subnetted" in logf.read_text(errors="ignore") \
-                and waits < 48:
-            waits += 1                # docker ran out of network address pools (busy shared host): wait, don't count
-            attempt -= 1
-            time.sleep(300)
-            continue
-        if job and logf.exists() and "Could not resolve container for compose service" in logf.read_text(errors="ignore") \
-                and waits < 48:
-            waits += 1                # the environment did not come up (docker race on a busy host): wait, don't count
-            attempt -= 1
-            time.sleep(120)
-            continue
         if job and rate_limited(job) and SKIP_NO_QUOTA:
             return                    # an account limit: a later --missing pass plays it once there is quota
-        if job and rate_limited(job) and waits < 16:      # account limit: wait for the reset, don't count the attempt
+        if job and rate_limited(job) and waits < 16:      # account limit: wait for the reset, then a new fixture
             waits += 1
-            attempt -= 1
             time.sleep(1800)
             continue
-        if not again:                 # an agent's own failure or an unfinished match: a result, not replayed
-            _log(time.strftime("%H:%M:%S"), "not rerun:", why, " ".join(m["cmd"][-10:]), flush=True)
-            return
-        # an infrastructure or external-provider failure (or no MatchRun): once more
+        _log(time.strftime("%H:%M:%S"), "no valid result:", rl.get("fixture"), rl.get("runs"),
+             " ".join(m["cmd"][-10:]), flush=True)
+        return
 
 
 def main():

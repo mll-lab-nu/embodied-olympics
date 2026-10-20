@@ -31,9 +31,19 @@ import tomllib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+if str(Path(__file__).resolve().parents[1]) not in sys.path:
+    sys.path.append(str(Path(__file__).resolve().parents[1]))
 import docker_limits  # noqa: E402
+from framework.backends import docker as dk  # noqa: E402  (the container layer shared with ComposeBackend; IMPL-RUN)
 import generate  # noqa: E402
 import sportlib  # noqa: E402
+
+
+def sim_image(sport: str, d: dict) -> str:
+    """The sport's simulator image by its pinned digest (sportlib.image: images/digests.json, IMPL-TASK); the tag of
+    sport.toml when this tree has no pins."""
+    return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
+
 
 INNER = r"""
 set -u
@@ -117,7 +127,7 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
-    image = d["sport"]["image"]
+    image = sim_image(sport, d)                     # the pinned digest (gen-2), never a tag a host rebuilt
     sf = task / "environment" / "seat_files"           # the seat's files at their seat paths (e.g. the low level's
     for top in sorted(sf.iterdir()) if sf.is_dir() and generate.inloop(d, t) is None else []:   # toolkit at
         # /opt/robot), as the player container has them (with the skill in the loop: mounted below)
@@ -144,9 +154,9 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
         cmd += ["-e", f"{k}={v}"]
     cmd += [image, "bash", "/inner.sh"]
     try:
-        subprocess.run(cmd, check=False, timeout=timeout, capture_output=True)
+        dk.sh(cmd, timeout=timeout)                       # no credential of the caller's shell reaches docker
     except subprocess.TimeoutExpired:
-        subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+        dk.rm_force(name)
         raise
     reward = data / "verifier" / "reward.json"
     return json.loads(reward.read_text()) if reward.exists() else {"error": "no reward.json", "dir": str(data)}

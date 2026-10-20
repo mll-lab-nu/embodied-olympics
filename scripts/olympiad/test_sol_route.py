@@ -199,7 +199,7 @@ def test_sol_player_config_matches_the_runner():
     args = subprocess.run([sys.executable, str(REPO / "players" / "players.py"), "seat-args", "sol", "A"],
                           capture_output=True, text=True).stdout.split()      # fw-v1: the runners' seat arguments
     assert args[1] == "A=players.harnesses.codex_openrouter:CodexOpenRouter@openrouter/openai/gpt-6-sol", args
-    assert 'sa=$(seat_args A "$a")' in sh and "SOL_DEPLOYMENT:-gpt-6.1-sol" in sh
+    assert '--seat "A=$a"' in sh and "SOL_DEPLOYMENT:-gpt-6.1-sol" in sh          # IMPL-RUN: the Runner's seat args
     assert '"AZURE_SOL_DEPLOYMENTS_$1=${vals[2]:-$SOL_DEPLOYMENT}"' in sh
 
 

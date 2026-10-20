@@ -52,9 +52,10 @@ def test_player_row_matches_the_runners():
     seat = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@"
     single = (REPO / "scripts" / "olympiad" / "run_single.sh").read_text()
     duel = (REPO / "scripts" / "olympiad" / "run_duel.sh").read_text()
-    # fw-v1: the runners' seat arguments are players.toml's (players.py seat-args), the ChatGPT routing their own
-    assert 'sargs=$(seat_args A "$agent")' in single and "astra-sub|sol-sub|luna-sub) codex_sub ;;" in single
-    assert 'sa=$(seat_args A "$a"); sb=$(seat_args B "$b")' in duel
+    # IMPL-RUN: the runners are wrappers of the framework Runner, whose seat arguments are players.toml's (players.py
+    # seat_args through framework/run/entries.py); the scripts keep the ChatGPT subscription's credentials
+    assert '--seat "A=$agent"' in single and 'seat_codex A "$agent"' in single
+    assert '--seat "A=$a" --seat "B=$b"' in duel and 'seat_codex A "$a"; seat_codex B "$b"' in duel
 
     def cli(*a):
         return subprocess.run([sys.executable, str(REPO / "players" / "players.py"), *a], capture_output=True,
@@ -71,6 +72,11 @@ def test_player_row_matches_the_runners():
         assert cli("seat-args", pid, "B").split()[1] == f"B={seat}{model}", pid
         assert "B:reasoning_effort=medium" in cli("seat-args", pid, "B").split(), pid
     assert 'deployment = "gpt-6.1-sol"' in blocks["sol-sub"]
+    import importlib  # noqa: PLC0415
+    sys.path.insert(0, str(REPO))
+    ents = importlib.import_module("framework.run.entries")
+    for pid in ("astra-sub", "sol-sub", "luna-sub"):           # the Runner's seat arguments are players.py's
+        assert ents.harbor_seat_args(ents.resolve(pid), "A") == cli("seat-args", pid, "A").split(), pid
 
 
 def test_generated_compose_passes_codex_per_seat_only():
