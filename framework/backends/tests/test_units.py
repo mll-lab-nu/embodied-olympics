@@ -6,6 +6,7 @@ delivered-resource reading of `docker inspect`, the pre-start check's modes and 
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import tempfile
@@ -203,6 +204,28 @@ class LiveMetrics(unittest.TestCase):
                                                     "render_miss_fraction": 0.02})
         self.assertEqual(base.integrity_of({"phase": "play"}), {})
         self.assertEqual(base.integrity_of(None), {})
+
+
+class SessionChannel(unittest.TestCase):
+    def test_harness_exit_reaches_a_040_host_only(self):
+        """ComposeBackend tells a core >= 0.4.0 Host about a harness exit (session_events.jsonl + SIGUSR1); an older
+        Host, which ends the match on SIGUSR1, is told nothing (FWINT2)."""
+        from types import SimpleNamespace  # noqa: PLC0415
+        from framework.backends import compose  # noqa: PLC0415
+        for core, want in (("0.4.0", 1), ("0.3.0", 0)):
+            with tempfile.TemporaryDirectory() as d:
+                sim = Path(d) / "environment" / "sim"
+                sim.mkdir(parents=True)
+                (sim / "taskspec.json").write_text(json.dumps({"core": core}))
+                calls = []
+                h = SimpleNamespace(plan=SimpleNamespace(task=SimpleNamespace(path=Path(d))),
+                                    p=SimpleNamespace(exec=lambda svc, cmd, **kw: calls.append((svc, cmd))))
+                compose.ComposeBackend._session_event(h, "A", 3)
+                self.assertEqual(len(calls), want, core)
+                if want:
+                    self.assertIn('"seat": "A"', calls[0][1])
+                    self.assertIn("/data/session_events.jsonl", calls[0][1])
+                    self.assertIn("kill -USR1", calls[0][1])
 
 
 if __name__ == "__main__":

@@ -21,6 +21,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import threading
 import time
@@ -330,7 +331,7 @@ class ComposeBackend(Backend):
             if tuple(int(x) for x in str(rt.get("core") or "0").split(".")[:2]) < (0, 4):
                 return
             line = json.dumps({"seat": seat, "event": "harness_exit", "code": code, "at": ids.utc_now()})
-            h.p.exec("sim", "printf '%s\\n' " + _shq(line) + " >> /data/session_events.jsonl && "
+            h.p.exec("sim", "printf '%s\\n' " + shlex.quote(line) + " >> /data/session_events.jsonl && "
                      "kill -USR1 $(cat /data/server.pid)", timeout=60)
         except Exception:  # noqa: BLE001
             pass
