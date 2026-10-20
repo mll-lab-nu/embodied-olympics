@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import abc
 import json
+import os
 import threading
 import time
 from dataclasses import dataclass, field
@@ -131,6 +132,9 @@ class Backend(abc.ABC):
             why = self.launchable(ev)
             row(f"launch.{seat}", ev.entry_id, "yes" if why is None else why, why is None)
         reservation = None
+        if os.environ.get("EO_POOL") == "off":          # tests and dry runs only: no reservation, compose defaults
+            reserve = False
+            row("cpu.capacity", "whole cores", "not reserved (EO_POOL=off)", True)
         if all(r["ok"] for r in rows) and reserve:
             try:
                 gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0] if not task else \

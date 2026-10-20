@@ -1,0 +1,496 @@
+"""ComposeBackend: the task's compose stack run by the framework itself (fw_pattern_1020.md §2: the second backend,
+taking in the execution code tools/live.py, tools/offline_eval.py and tools/conformance.py had each grown).
+
+One compose project per Run (eo-<run slug>), the task's docker-compose.yaml plus an override: Harbor's idle `main`
+disabled, the seat images built from their context and tagged by content, every seat's containers pinned to the seat's
+reserved cpuset (the per-seat pool; the world to its own), the seats' anonymous codes passed to the Host
+(RO_SEAT_CODES). The compose variables (the seed among them) are passed in the process environment, never written to a
+file. Built-in entries only: this backend launches the reference player (solution/solve.sh, as Harbor's oracle agent
+does) or nothing (nop); model harnesses run on HarborBackend, and check() refuses them here.
+
+Lifecycle: provision = images, `up` (network-lean: no egress, no internet), the carry-in snapshot loaded into each seat
+and verified by digest; start = each seat's entry launched detached (its exit is an event: the seat container lives on
+until the match is over plus the grace period); wait = the world's final.json (graded_ready), the world dying, or the
+wall cap (then the session end, SIGUSR1, as Harbor's verifier does); collect = the world's /data, every seat's
+/app/output and harness logs, the carry-out snapshots from the stopped seats; release = delivered resources from
+`docker inspect`, then down -v by project name, leftovers removed, the pool reservation freed.
+"""
+from __future__ import annotations
+
+import io
+import json
+import os
+import re
+import subprocess
+import tarfile
+import threading
+import time
+from pathlib import Path
+
+from framework.run import alloc, canon, carry, entries as entmod, ids
+from framework.run.tasks import size_text
+from . import docker as dk
+from .base import Backend, BackendError, EventLog, Plan
+
+FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
+                   "/sys", "/dev", "/boot", "/tmp", "/app", "/home"}
+POLL_S = 3.0
+
+
+def project_name(run_id: str) -> str:
+    fx, n = ids.parse_run_id(run_id)
+    return f"eo-{dk.slug(fx, 40)}-r{n}"
+
+
+class ComposeHandle:
+    def __init__(self, plan: Plan, project: dk.ComposeProject, events: EventLog):
+        self.plan, self.p, self.events = plan, project, events
+        self.seat_svc = dict(plan.task.services)
+        self.homes: dict = {}
+        self.started = None
+        self.watch = None
+        self.watch_stop = threading.Event()
+        self.harness_done: dict = {}
+        self.ended = None
+        self.images: dict = {}
+        self.inspected: dict = {}
+        self.released = False
+
+
+class ComposeBackend(Backend):
+    kind = "compose"
+    version = "compose-backend 0.1.0"
+
+    def __init__(self, backend_id: str | None = None, keep: bool = False, lean: bool = True, video: bool = False,
+                 log=None, certification: str | None = None):
+        super().__init__(backend_id=backend_id, certification=certification)
+        self.keep, self.lean_net, self.video = keep, lean, video
+        self.log = log or (lambda *a: print("[compose]", *a, flush=True))
+
+    # ------------------------------------------------------------------ capabilities and check
+    def capabilities(self) -> dict:
+        cores = alloc.PA.topology()
+        gpus = alloc.PA.gpus()
+        from framework.run import admission  # noqa: PLC0415
+        mem = _mem_total()
+        nets = self.free_networks()
+        return {"schema": "eo-backend-capability/1", "backend_id": self.backend_id, "kind": "compose",
+                "version": self.version,
+                "hosts": [{"name": admission.hostname(), "physical_cores": len(cores), "reserved_cores": 0,
+                           "memory": size_text(mem) or "0GiB", "gpus": [g["index"] for g in gpus],
+                           "cpu_model": admission.cpu_model()}],
+                "certification": {"id": self.certification, "suites": [], "passed_at": None},
+                "capabilities": {
+                    "max_seats": 16,
+                    "topology": {"world": 1, "gateway": "per_seat_identity", "practice_sidecar": "per_seat"},
+                    "isolation": {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"},
+                    "cpu": {"whole_cores": True, "cpuset": True, "smt_share": False},
+                    "memory": {"pool": "per_container"},
+                    "gpu": {"exclusive_per_seat": True, "max_per_match": len(gpus)},
+                    "network": {"networks_per_match": "n+1 (built-in entries: no install egress)",
+                                "address_pool_free": nets if nets is not None else 0},
+                    "snapshot": {"supported": True, "method": "docker cp of the stopped seat, deterministic tar",
+                                 "max_size": size_text(carry.cap_bytes())},
+                    "seat_auth": "address",
+                    "events": ["container_start", "container_exit", "oom_kill", "harness_start", "harness_exit",
+                               "carry_in_loaded", "match_start", "match_end", "seat_reclaimed", "fault_injected",
+                               "cleanup"],
+                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+
+    def launchable(self, entry) -> str | None:
+        if entry.builtin and str(entry.player.get("agent_import_path") or
+                                 (entry.record["harness"]["adapter"] or {}).get("ref")) in ("oracle", "nop"):
+            return None
+        return "ComposeBackend launches built-in entries only (model harnesses: HarborBackend)"
+
+    def free_networks(self) -> int | None:
+        n = dk.network_count()
+        if n is None:
+            return None
+        return max(0, int(os.environ.get("EO_DOCKER_NETWORK_POOL", "200")) - n)
+
+    # ------------------------------------------------------------------ provision
+    def provision(self, plan: Plan) -> ComposeHandle:
+        task = plan.task
+        events = EventLog(plan.run_dir / "platform" / "events.jsonl")
+        env = self._env(plan)
+        pdir = plan.run_dir / "platform" / "compose"
+        proj = dk.ComposeProject(project_name(plan.run_id), task.path / "environment",
+                                 task.path / "environment" / "docker-compose.yaml", pdir, env, env_file=False,
+                                 log=self.log, image_prefix="eo-seat", task_name=task.key)
+        h = ComposeHandle(plan, proj, events)
+        try:
+            proj.prepare(extra=self._extra(plan))
+            for svc, tag in proj.built.items():
+                h.images[svc] = dk.image_identity(tag)
+            for n, s in proj.services.items():
+                if s.get("image") and n not in proj.built:
+                    h.images[n] = dk.image_identity(s["image"])
+            self._check_lock(plan, h)
+            if self.lean_net:
+                proj.lean()
+            self._watch_events(h)
+            proj.up()
+            for c in dk.inspect(dk.project_containers(proj.project)):
+                events.add("container_start", service=_svc_of(c), id=c.get("Id", "")[:12])
+            for s in plan.entries:
+                h.homes[s] = self._home(h, s)
+            for s, c in plan.carry_in.items():
+                self._load_carry(h, s, c)
+            return h
+        except Exception:
+            self.release(h)
+            raise
+
+    def _env(self, plan: Plan) -> dict:
+        env = {"RCB_RENDER_VIDEO": "1" if self.video else "0", "RCB_BROADCAST": "1" if self.video else "0",
+               "RCB_PLAYER_MODE": "oracle"}
+        env.update(plan.world_env)
+        for s, e in plan.seat_env.items():
+            env.update(e)
+        env.update(plan.reservation.get("env") or {})
+        return {k: str(v) for k, v in env.items()}
+
+    def _extra(self, plan: Plan) -> dict:
+        """Per-service additions: the seats' codes to the Host, and every container of a seat (and the world)
+        pinned to the reserved cpuset when the task's compose does not pin them itself (no [pool])."""
+        task = plan.task
+        res = plan.reservation.get("env") or {}
+        extra = {"sim": {"environment": {"RO_SEAT_CODES": plan.world_env.get("RO_SEAT_CODES", "")}}}
+        if not task.pool and res:
+            if res.get("RCB_SIM_CPUS"):
+                extra["sim"]["cpuset"] = res["RCB_SIM_CPUS"]
+            for s in task.seats:
+                cs = res.get(f"RCB_POOL_CPUS_{s}")
+                if not cs:
+                    continue
+                for svc in _seat_group(task, s):
+                    extra.setdefault(svc, {})["cpuset"] = cs
+        return extra
+
+    def _check_lock(self, plan: Plan, h: ComposeHandle) -> None:
+        """At the start, the images must be the ones the Task release locks (a stub lock locks none: recorded)."""
+        lock = (plan.task.lock or {}).get("artifacts") or {}
+        if plan.task.lock.get("stub"):
+            return
+        want_world = (lock.get("official_runtime") or {}).get("digest")
+        got_world = h.images.get("sim") or {}
+        if want_world and want_world != got_world.get("id") and \
+                not any(d.endswith(want_world.split(":", 1)[1]) for d in got_world.get("repo_digests", [])):
+            raise BackendError(f"the official world image is not the locked one ({want_world})")
+        want_seat = (lock.get("seat_runtime") or {}).get("digest")
+        seat_ids = {v.get("id") for k, v in h.images.items() if k in plan.task.services.values()}
+        if want_seat and seat_ids and want_seat not in seat_ids:
+            raise BackendError(f"the seat image is not the locked one ({want_seat})")
+
+    def _home(self, h: ComposeHandle, seat: str) -> str:
+        r = h.p.exec(h.seat_svc[seat], 'printf %s "$HOME"', timeout=60)
+        home = (r.stdout or "").strip() or "/root"
+        return home
+
+    def _paths(self, h: ComposeHandle, seat: str) -> tuple[list, list]:
+        sp = h.plan.snapshot_paths.get(seat) or {"include": ["/app/output", "$HOME"], "exclude": []}
+        home = h.homes.get(seat) or "/root"
+        return entmod.expand_home(sp["include"], home), entmod.expand_home(sp["exclude"], home)
+
+    def _streams(self, h: ComposeHandle, seat: str, include: list) -> list:
+        cid = h.p.cid(h.seat_svc[seat])
+        out = []
+        for path in include:
+            r = subprocess.run(["docker", "cp", f"{cid}:{path}", "-"], capture_output=True, timeout=1800,
+                               env=dk.minimal_env())
+            if r.returncode != 0:
+                if b"No such container:path" in r.stderr or b"Could not find the file" in r.stderr:
+                    continue                          # an include path the seat does not have
+                raise BackendError(f"docker cp {path} from seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
+            out.append((path, r.stdout))
+        return out
+
+    def _load_carry(self, h: ComposeHandle, seat: str, c: dict) -> None:
+        include, exclude = self._paths(h, seat)
+        svc = h.seat_svc[seat]
+        for path in include:                          # the seat starts from exactly the snapshot's state
+            p = path.rstrip("/")
+            if p in FORBIDDEN_CLEAR or p.count("/") < 1 or not p.startswith("/"):
+                raise BackendError(f"refusing to clear {path!r} in seat {seat} (not a workspace or home path)")
+            h.p.exec(svc, f"mkdir -p {_q(p)} && find {_q(p)} -mindepth 1 -maxdepth 1 -exec rm -rf {{}} +",
+                     timeout=600, user="root")
+        cid = h.p.cid(svc)
+        with open(c["tar"], "rb") as f:
+            r = subprocess.run(["docker", "cp", "-", f"{cid}:/"], stdin=f, capture_output=True, timeout=1800,
+                               env=dk.minimal_env())
+        if r.returncode != 0:
+            raise BackendError(f"carry-in to seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
+        got, _ = carry.state_digest(self._streams(h, seat, include), exclude)
+        canon.write_json(h.plan.run_dir / "carry" / f"{seat}.in.json",
+                         {"expected": c["digest"], "loaded": got, "include": include, "exclude": exclude})
+        h.events.add("carry_in_loaded", seat=seat, digest=got, expected=c["digest"])
+        if got != c["digest"]:
+            raise BackendError(f"seat {seat}: the loaded state {got} is not the carry-in snapshot {c['digest']}")
+
+    # ------------------------------------------------------------------ start, events, wait
+    def start(self, h: ComposeHandle) -> None:
+        task = h.plan.task
+        sol = task.path / "solution"
+        for s, ev in h.plan.entries.items():
+            svc = h.seat_svc[s]
+            kind = str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
+            if kind == "nop":
+                h.events.add("harness_start", seat=s, harness="none")
+                h.harness_done[s] = True
+                continue
+            h.p.exec(svc, "rm -rf /solution && mkdir -p /solution /logs/agent", timeout=120, user="root")
+            h.p.cp_in(sol, svc, "/solution", contents=True)
+            h.p.exec(svc, "cd /solution && (bash /solution/solve.sh > /logs/agent/oracle.txt 2>&1; "
+                          "echo $? > /logs/agent/harness_exit.code)", detach=True, timeout=60)
+            h.events.add("harness_start", seat=s, harness=kind)
+        h.started = time.time()
+
+    def _watch_events(self, h: ComposeHandle) -> None:
+        """docker events of the project -> platform events (container start / die / OOM / kill)."""
+        f = h.plan.run_dir / "platform" / "docker_events.jsonl"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        proc = subprocess.Popen(["docker", "events", "--filter", f"label=com.docker.compose.project={h.p.project}",
+                                 "--filter", "type=container", "--format", "{{json .}}"],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=dk.minimal_env())
+        h.watch = proc
+
+        def pump():
+            with f.open("a") as out:
+                for line in proc.stdout:
+                    out.write(line)
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    act = e.get("Action") or e.get("status") or ""
+                    attrs = (e.get("Actor") or {}).get("Attributes") or {}
+                    svc = attrs.get("com.docker.compose.service")
+                    if act in ("die", "oom", "kill"):
+                        h.events.add({"die": "container_exit", "oom": "oom_kill", "kill": "container_kill"}[act],
+                                     service=svc, code=attrs.get("exitCode"), signal=attrs.get("signal"))
+        threading.Thread(target=pump, daemon=True).start()
+
+    def events(self, h: ComposeHandle) -> list[dict]:
+        return list(h.events.rows)
+
+    def _poll_harness(self, h: ComposeHandle) -> None:
+        for s in h.plan.entries:
+            if h.harness_done.get(s):
+                continue
+            txt = h.p.read(h.seat_svc[s], "/logs/agent/harness_exit.code")
+            if txt and txt.strip().lstrip("-").isdigit():
+                h.harness_done[s] = True
+                h.events.add("harness_exit", seat=s, code=int(txt.strip()))
+
+    def _final(self, h: ComposeHandle) -> dict | None:
+        txt = h.p.read("sim", "/data/final.json")
+        try:
+            return json.loads(txt or "")
+        except ValueError:
+            return None
+
+    def wait(self, h: ComposeHandle, deadline: float) -> dict:
+        cap = (h.started or time.time()) + h.plan.wall_cap_s
+        seen_start = False
+        while True:
+            self._poll_harness(h)
+            if not seen_start:
+                ep = h.p.exec("sim", "grep -m1 -c -E '\"ev\": \"(run|start|turn)\"' /data/episode.jsonl", timeout=60)
+                if ep.stdout.strip().isdigit() and int(ep.stdout.strip()) > 0:
+                    seen_start = True
+                    h.events.add("match_start")
+            fin = self._final(h)
+            if fin and fin.get("graded_ready") and fin.get("reason"):
+                h.ended = {"ended": "world", "reason": fin.get("reason")}
+                h.events.add("match_end", reason=fin.get("reason"))
+                break
+            if not h.p.running("sim")["running"]:
+                h.ended = {"ended": "world_exited", "reason": None}
+                h.events.add("match_end", reason="world_exited")
+                break
+            if time.time() > min(cap, deadline):
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s)
+                h.p.exec("sim", "kill -USR1 $(cat /data/server.pid)", timeout=60)
+                t = time.time()
+                while time.time() - t < 900:
+                    fin = self._final(h)
+                    if fin and fin.get("graded_ready"):
+                        break
+                    time.sleep(POLL_S)
+                h.ended = {"ended": "wall_cap", "reason": (fin or {}).get("reason")}
+                h.events.add("match_end", reason="wall_cap")
+                break
+            time.sleep(POLL_S)
+        # the seats live on for the grace period (a harness exit never ended the match), then they are reclaimed
+        t_end = time.time() + max(0.0, h.plan.grace_s)
+        while time.time() < t_end and not all(h.harness_done.get(s) for s in h.plan.entries):
+            self._poll_harness(h)
+            time.sleep(POLL_S)
+        self._poll_harness(h)
+        return dict(h.ended or {})
+
+    def inject(self, h: ComposeHandle, fault: str) -> dict:
+        if fault != "kill_world":
+            raise NotImplementedError(fault)
+        cid = h.p.cid("sim")
+        dk.sh(["docker", "kill", cid], timeout=120)
+        h.events.add("fault_injected", fault=fault, service="sim")
+        return {"killed": cid[:12] if cid else None}
+
+    # ------------------------------------------------------------------ collect and release
+    def collect(self, h: ComposeHandle, run_dir: Path) -> dict:
+        run_dir = Path(run_dir)
+        missing = []
+        world = run_dir / "world"
+        world.mkdir(parents=True, exist_ok=True)
+        if not h.p.cp_out("sim", "/data/.", world):
+            missing.append({"name": "world_report", "reason": "the world's /data could not be copied"})
+        for f in ("server.pid",):
+            (world / f).unlink(missing_ok=True)
+        h.inspected = {_svc_of(c): c for c in dk.inspect(dk.project_containers(h.p.project))}
+        for s in h.plan.entries:
+            svc = h.seat_svc[s]
+            sd = run_dir / "seats" / s
+            if not h.p.cp_out(svc, "/app/output/.", sd / "output"):
+                missing.append({"name": f"snapshots.{s}", "reason": "the seat's /app/output could not be copied"})
+            h.p.cp_out(svc, "/logs/agent/.", sd / "agent")
+        carry_out = {}
+        if h.plan.carry_out:
+            for s in h.plan.entries:
+                carry_out[s] = self._carry_out(h, s, run_dir)
+        sim = h.inspected.get("sim") or {}
+        world_env = dict(x.split("=", 1) for x in ((sim.get("Config") or {}).get("Env") or []) if "=" in x)
+        seat_img = next((h.images[k] for k in h.images if k in h.plan.task.services.values()), {})
+        images = {"official_runtime": (h.images.get("sim") or {}).get("id"),
+                  "seat_runtime": seat_img.get("id"),
+                  "official_runtime_ref": (h.images.get("sim") or {}).get("repo_digests") or
+                  [(h.images.get("sim") or {}).get("ref")],
+                  "seat_runtime_ref": seat_img.get("ref")}
+        for k in [k for k in world_env if k.startswith(("RO_SEED", "DUEL_SEED", "RCB_SEED"))]:
+            world_env.pop(k)                        # the seed never enters a record
+        canon.write_json(run_dir / "platform" / "images.json", images)
+        return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
+                "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]}}
+
+    def _carry_out(self, h: ComposeHandle, seat: str, run_dir: Path) -> dict:
+        """Stop the seat (no compute between matches), then snapshot its persistent state."""
+        include, exclude = self._paths(h, seat)
+        svc = h.seat_svc[seat]
+        for g in _seat_group(h.plan.task, seat):
+            h.p.dc("stop", "-t", "10", g, timeout=120)
+        h.events.add("seat_reclaimed", seat=seat)
+        tmp = run_dir / "carry" / f"{seat}.out.tar"
+        man = carry.build(self._streams(h, seat, include), exclude, tmp)
+        rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
+        rec.update(include=include, exclude=exclude)
+        if man["digest"]:
+            h.plan.snapshot_store.put(tmp, man, h.plan.run_id, seat)
+        else:
+            h.events.add("snapshot_over_cap", seat=seat, bytes=man["bytes"], cap=man["cap"])
+        canon.write_json(run_dir / "carry" / f"{seat}.out.json", rec)
+        canon.write_json(run_dir / "carry" / f"{seat}.out.manifest.json",
+                         {"format": man["format"], "digest": man["digest"], "entries": man["entries"]})
+        h.events.add("carry_out", seat=seat, digest=man["digest"], bytes=man["bytes"], excluded=man["excluded"])
+        return rec
+
+    def release(self, h: ComposeHandle) -> dict:
+        if h.released:
+            return {}
+        h.released = True
+        delivered = {"world": {}, "seats": {}}
+        try:
+            cs = h.inspected or {_svc_of(c): c for c in dk.inspect(dk.project_containers(h.p.project))}
+            delivered = self._delivered(h, cs)
+        except Exception as e:  # noqa: BLE001
+            delivered["error"] = str(e)[:300]
+        for s in h.plan.entries:
+            if not h.events.of("seat_reclaimed") or s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
+                h.events.add("seat_reclaimed", seat=s)
+        left = h.p.down()
+        if h.watch is not None:
+            h.watch.terminate()
+        key = (h.plan.reservation or {}).get("key")
+        if key:
+            alloc.release(key)
+        h.events.add("cleanup", leftovers=left, reservation_released=bool(key))
+        delivered["released_at"] = ids.utc_now()
+        delivered["leftovers"] = left
+        canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
+        return delivered
+
+    def _delivered(self, h: ComposeHandle, cs: dict) -> dict:
+        task = h.plan.task
+        out = {"world": _container_resources(cs.get("sim")), "seats": {}}
+        for s in h.plan.entries:
+            group = [cs[g] for g in _seat_group(task, s) if g in cs]
+            res = [_container_resources(c) for c in group]
+            cpus = sorted({x for r in res for x in alloc.parse(r.get("cpuset") or "")})
+            seat_c = cs.get(h.seat_svc[s]) or {}
+            nets = sorted(((seat_c.get("NetworkSettings") or {}).get("Networks") or {}).keys())
+            internal = all(_net_internal(n) for n in nets) if nets else None
+            gpu = next((r.get("gpu") for r in res if r.get("gpu")), None)
+            out["seats"][s] = {"cpuset": alloc.PA.fmt_list(cpus), "whole_cores": alloc.whole_cores(alloc.PA.fmt_list(cpus)),
+                               "memory": size_text(sum(r.get("memory_bytes") or 0 for r in res)) or "0MiB",
+                               "gpu": gpu, "pids": sum(r.get("pids") or 0 for r in res),
+                               "network": ("isolated: " if internal else "networks: ") + ",".join(
+                                   n.replace(h.p.project + "_", "") for n in nets),
+                               "containers": {(c.get("Config") or {}).get("Labels", {}).get(
+                                   "com.docker.compose.service"): r for c, r in zip(group, res)}}
+        return out
+
+
+def _q(s: str) -> str:
+    import shlex  # noqa: PLC0415
+    return shlex.quote(s)
+
+
+def _svc_of(c: dict) -> str | None:
+    return ((c.get("Config") or {}).get("Labels") or {}).get("com.docker.compose.service")
+
+
+def _seat_group(task, seat: str) -> list[str]:
+    """The compose services of one seat's pool: its seat container and its practice / skill sidecars."""
+    svc = task.services.get(seat, "main")
+    s = seat.lower()
+    out = [svc]
+    comp = task.path / "environment" / "docker-compose.yaml"
+    names = re.findall(r"^  ([a-z0-9_]+):\s*$", comp.read_text(), re.M) if comp.is_file() else []
+    single = len(task.seats) == 1
+    for n in names:
+        if n == svc:
+            continue
+        if n.endswith("_" + s) and n.split("_")[0] in ("practice", "skill", "onboard", "ctrl"):
+            out.append(n)
+        elif single and n in ("practice", "skill", "onboard"):
+            out.append(n)
+    return out
+
+
+def _container_resources(c: dict | None) -> dict:
+    if not c:
+        return {}
+    hc = c.get("HostConfig") or {}
+    gpus = [d for d in (hc.get("DeviceRequests") or []) if "gpu" in json.dumps(d).lower()]
+    env = dict(x.split("=", 1) for x in ((c.get("Config") or {}).get("Env") or []) if "=" in x)
+    return {"cpuset": hc.get("CpusetCpus") or "", "nano_cpus": hc.get("NanoCpus") or 0,
+            "memory_bytes": hc.get("Memory") or 0, "memory": size_text(hc.get("Memory") or 0),
+            "pids": hc.get("PidsLimit") or 0,
+            "gpu": ",".join(d.get("DeviceIDs") or ["all"]) if gpus else (env.get("NVIDIA_VISIBLE_DEVICES") or None),
+            "oom_killed": (c.get("State") or {}).get("OOMKilled"),
+            "image": c.get("Image")}
+
+
+def _net_internal(name: str) -> bool:
+    r = dk.sh(["docker", "network", "inspect", "-f", "{{.Internal}}", name], timeout=60)
+    return r.stdout.strip() == "true"
+
+
+def _mem_total() -> int | None:
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemTotal:"):
+                return int(line.split()[1]) * 1024
+    except OSError:
+        return None
+    return None

@@ -39,15 +39,16 @@ class RunnerError(RuntimeError):
 
 
 class Runner:
-    def __init__(self, backend, runs_dir: Path | None = None, judge=None, log=None, max_refusals: int = 6,
-                 refused_wait_s: float = 300.0, rerun_delay=None, options: dict | None = None):
+    def __init__(self, backend, runs_dir: Path | None = None, judge=None, log=None, max_refusals: int | None = None,
+                 refused_wait_s: float | None = None, rerun_delay=None, options: dict | None = None):
         self.backend = backend
         self.runs_dir = Path(runs_dir or runs_root())
         self.store = carry.SnapshotStore(self.runs_dir / "_snapshots")
         self.judge = judge or judging.judge
         self.log = log or (lambda *a: print("[eo]", *a, file=sys.stderr, flush=True))
-        self.max_refusals = max_refusals
-        self.refused_wait_s = refused_wait_s
+        self.max_refusals = int(os.environ.get("EO_MAX_REFUSALS", 6)) if max_refusals is None else max_refusals
+        self.refused_wait_s = float(os.environ.get("EO_REFUSED_WAIT_S", 300)) if refused_wait_s is None \
+            else refused_wait_s
         self.rerun_delay = rerun_delay or (lambda verdict, run: 0.0)
         self.options = dict(options or {})
 

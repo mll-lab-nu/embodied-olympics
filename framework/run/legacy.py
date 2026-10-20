@@ -1,0 +1,153 @@
+"""The old runners' entry into the Runner (scripts/olympiad/run_{single,duel,team,race}.sh, run_round.py): their
+command lines, kept as they were, become one Fixture run by the Runner on HarborBackend (the default; EO_BACKEND=compose
+for built-in seats). The scripts keep only what touches credential files (the per-seat ChatGPT / SOL accounts, which
+they export as before); everything derivable from players/players.toml (the legal entrants, the seat arguments, the
+model lock, the shell markers, the route) is the Runner's.
+
+    python3 -m framework.run.legacy --script duel --task TASK --seat A=opus --seat B=astra [--seed N|hidden:I]
+        [--first A] [--level L] [--slowdown S] [--tag TAG] [--seat-env A:VAR=VALUE ...] [--env-file .env]
+        [--max-runs N] [--competition NAME]
+
+Seeds: a public dev seed of the task (its tests/contract.json official.seeds; the old scripts' default 1 is one) makes
+an ad-hoc fixture; hidden:I makes an official fixture of competition NAME (default legacy-<script>) bound to the hidden
+pool cell of the task's format (and level), which the Runner resolves on this host. Any other number is refused.
+The last line on stdout stays `<job>: <reward.json>` (the job: the Harbor job of the last Run, also linked as
+jobs/<job>); each trial still gets its MatchRun record (scripts/olympiad/matchrun.py) next to the Run record.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from . import canon, entries as entmod, fixture as fx, runner, tasks
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def parse(argv):
+    ap = argparse.ArgumentParser(prog="framework.run.legacy")
+    ap.add_argument("--script", required=True, choices=("single", "duel", "team", "race"))
+    ap.add_argument("--task", required=True)
+    ap.add_argument("--seat", action="append", default=[], help="SEAT=ENTRANT (players.toml id)")
+    ap.add_argument("--seed", default=None)
+    ap.add_argument("--first", default=None)
+    ap.add_argument("--level", default=None)
+    ap.add_argument("--slowdown", default=None)
+    ap.add_argument("--tag", default="eo")
+    ap.add_argument("--seat-env", action="append", default=[], help="SEAT:VAR=VALUE (wins over the entry's)")
+    ap.add_argument("--env-file", default=None)
+    ap.add_argument("--max-runs", type=int, default=int(os.environ.get("EO_MAX_RUNS", "2")))
+    ap.add_argument("--watch", action="append", default=[], choices=("snapshots", "audit"),
+                    help="record-only diagnostics on the Harbor job: tools/snapshot_watch.py, tools/pkg1_audit.py")
+    ap.add_argument("--competition", default=None)
+    ap.add_argument("--backend", default=os.environ.get("EO_BACKEND", "harbor"), choices=("harbor", "compose"))
+    return ap.parse_args(argv)
+
+
+def build_fixture(a, task):
+    seats = dict(x.split("=", 1) for x in a.seat)
+    if set(seats) != set(task.seats):
+        raise SystemExit(f"{task.key} has seats {task.seats}: give one entrant per seat (got {sorted(seats)})")
+    legal = entmod.legal_ids()
+    bad = [p for p in seats.values() if p not in legal]
+    if bad:
+        raise SystemExit(f"unknown entrant(s) {bad}: the entrants are players/players.toml's ({', '.join(legal)})")
+    ents = {s: entmod.resolve(seats[s]) for s in task.seats}
+    overrides = {}
+    if a.level not in (None, ""):
+        overrides["RCB_LEVEL"] = str(a.level)
+    if a.slowdown not in (None, ""):
+        overrides["RCB_SLOWDOWN"] = str(a.slowdown)
+    rerun = {"max_runs": a.max_runs, "on_faults": ["plugin", "platform", "external", "undetermined"]}
+    first = a.first or (task.first_choices[0] if task.first_choices else None)
+    labels = {"script": a.script, "tag": a.tag}
+    seed = str(a.seed) if a.seed is not None else None
+    if seed and seed.startswith("hidden:"):
+        cell = task.seed_cell or task.format
+        if a.level not in (None, "") and "/" not in cell:
+            cell = f"{task.format}/L{a.level}"
+        comp = a.competition or f"legacy-{a.script}"
+        return fx.make(task, ents, kind="official", competition=comp,
+                       seed={"kind": "hidden", "ref": tasks.hidden_ref(cell, int(seed.split(":", 1)[1]))},
+                       first=first, rerun=rerun, labels=labels, created_by=f"{a.script} (legacy runner)",
+                       fixture_id=_official_id(a, task), overrides={k: v for k, v in overrides.items()
+                                                                   if k != "RCB_LEVEL"} or None), ents
+    if seed is not None and int(seed) not in task.dev_seeds:
+        raise SystemExit(f"seed {seed}: not one of {task.key}'s public dev seeds {task.dev_seeds}; use one of them, "
+                         "or hidden:I for the hidden pool")
+    return fx.make(task, ents, seed=int(seed) if seed is not None else None, first=first, rerun=rerun,
+                   labels=labels, created_by=f"{a.script} (legacy runner)", overrides=overrides or None), ents
+
+
+def _official_id(a, task) -> str:
+    import secrets  # noqa: PLC0415
+    import time  # noqa: PLC0415
+    base = "".join(c for c in f"{a.tag}-{task.key}".upper() if c.isalnum() or c == "-")[:28].strip("-")
+    return f"{base or 'LEGACY'}-{time.strftime('%Y%m%dT%H%M%S', time.gmtime())}-{secrets.token_hex(2)}"
+
+
+def main(argv=None) -> int:
+    a = parse(argv if argv is not None else sys.argv[1:])
+    try:
+        task = tasks.resolve(a.task)
+    except (FileNotFoundError, ValueError) as e:
+        print(f"no task {a.task}: {e}", file=sys.stderr)
+        return 2
+    fixture, ents = build_fixture(a, task)
+    seat_env = {}
+    for spec in a.seat_env:
+        seat, _, kv = spec.partition(":")
+        k, _, v = kv.partition("=")
+        seat_env.setdefault(seat, {})[k] = v
+    from framework.backends import make  # noqa: PLC0415
+    backend = make("harbor", env_file=a.env_file) if a.backend == "harbor" else make("compose")
+    watchers = []
+    py = sys.executable
+    if "snapshots" in a.watch:
+        watchers.append([py, str(REPO / "tools" / "snapshot_watch.py"), "--job-dir", "{job_dir}", "--runner-pid", "{pid}"])
+    if "audit" in a.watch:
+        for s in (task.seats if len(task.seats) > 1 else [None]):
+            watchers.append([py, str(REPO / "tools" / "pkg1_audit.py"), "--job-dir", "{job_dir}", "--runner-pid",
+                             "{pid}", *(["--seat", s] if s else [])])
+    r = runner.Runner(backend, options={"seat_env": seat_env, "env_file": a.env_file, "watchers": watchers})
+    try:
+        runs = r.run(fixture)
+    except runner.RunnerError as e:
+        print(f"{e}", file=sys.stderr)
+        return 2
+    last = runs[-1] if runs else {}
+    run_dir = runner.runs_root() / fixture["fixture_id"] / f"run-{last.get('attempt', 1)}"
+    job = None
+    hdir = run_dir / "platform" / "harbor"
+    jobs = sorted(p for p in hdir.glob("*") if p.is_dir()) if hdir.is_dir() else []
+    if jobs:
+        job = jobs[0].name
+        link = REPO / "jobs" / job
+        link.parent.mkdir(exist_ok=True)
+        if not link.exists():
+            link.symlink_to(jobs[0])
+        cmd = [sys.executable, str(REPO / "scripts" / "olympiad" / "matchrun.py"), "--job-dir", str(jobs[0]),
+               "--task", str(task.path), "--seed-tag", _seed_tag(fixture)]
+        cmd += [f"--seat={s}={ents[s].entrant}" for s in task.seats]
+        if last.get("rerun_of"):
+            cmd += ["--rerun-of", last["rerun_of"], "--rerun-reason", str(last.get("rerun_reason") or "")]
+        subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    reward = canon.read_json(run_dir / "judge" / "legacy" / "reward.json")
+    print(json.dumps({"fixture": fixture["fixture_id"], "runs": [x.get("run_id") for x in runs],
+                      "valid": bool((last.get("outcome") or {}).get("valid")), "run_dir": str(run_dir)}),
+          file=sys.stderr)
+    print(f"{job or last.get('run_id', fixture['fixture_id'])}: {reward if reward else 'NO-REWARD'}")
+    return 0
+
+
+def _seed_tag(f: dict) -> str:
+    s = f["seed"]
+    return str(s.get("value")) if s["kind"] == "dev" else f"h{tasks.parse_hidden_ref(s['ref'])[1]}"
+
+
+if __name__ == "__main__":
+    sys.exit(main())

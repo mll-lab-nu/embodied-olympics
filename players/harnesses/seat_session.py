@@ -1,13 +1,37 @@
-"""Open the seat's session before the harness starts (core 0.3.0: the start barrier, core/phases.py).
+"""The seat's lifecycle around a harness (core 0.3.0 start barrier; fw_pattern_1020.md §7 decision 3).
 
-Every harness adapter calls open_seat_session() right before it starts its harness: `python3 -m ro_client --session`
-in the seat container returns once every seat of the match has arrived (or the barrier's wait ran out), so that every
-seat's preparation starts at the same moment t0. A failure (an older task without the endpoint, a seat image without
-ro_client, a service that never answers) is only logged: the harness starts all the same."""
+open_seat_session(): every harness adapter calls it right before it starts its harness: `python3 -m ro_client
+--session` in the seat container returns once every seat of the match has arrived (or the barrier's wait ran out), so
+that every seat's preparation starts at the same moment t0. A failure (an older task without the endpoint, a seat image
+without ro_client, a service that never answers) is only logged: the harness starts all the same.
+
+run_seat(): the complete system stays in the match. The harness is the agent's interface, not the entrant: when it
+exits, that is an event (logged, and written to /logs/agent/harness_exit.json in the seat), and the seat container
+lives on until the world reports the match over (the agent's own programs may still be playing), then for the grace
+period. A harness still running when the match is over is stopped after the grace period (the seat is reclaimed), so a
+hung session no longer keeps the trial open until the agent timeout. The world is read with `game status` from inside
+the seat every RO_SEAT_POLL_S seconds (default 15); RO_SEAT_GRACE_S (default 60) is the grace period; a world that
+stays unreachable for RO_SEAT_LOST_S (default 300) counts as over.
+"""
 from __future__ import annotations
+
+import asyncio
+import json
+import os
+import re
+import time
 
 SESSION_COMMAND = "python3 -m ro_client --session"
 SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
+STATUS_COMMAND = "game status 2>/dev/null | tail -c 8000"
+DONE = re.compile(r'"done"\s*:\s*true|"phase"\s*:\s*"(over|finished)"')
+
+
+def _f(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
 
 
 async def open_seat_session(agent, environment) -> bool:
@@ -25,3 +49,71 @@ async def open_seat_session(agent, environment) -> bool:
     if log:
         (log.info if ok else log.warning)("seat session: %s", out.strip()[-500:])
     return ok
+
+
+def match_over(text: str) -> bool:
+    return bool(DONE.search(text or ""))
+
+
+async def wait_match_over(agent, environment) -> str:
+    """Until the world reports the match over ("over"), or stays unreachable for RO_SEAT_LOST_S ("lost")."""
+    poll, lost_s = _f("RO_SEAT_POLL_S", 15), _f("RO_SEAT_LOST_S", 300)
+    last_ok = time.monotonic()
+    while True:
+        try:
+            r = await agent.exec_as_agent(environment, command=STATUS_COMMAND, timeout_sec=60)
+            out = str(getattr(r, "stdout", "") or "")
+        except Exception:  # noqa: BLE001
+            out = ""
+        if match_over(out):
+            return "over"
+        if out.strip().startswith("{"):
+            last_ok = time.monotonic()
+        elif time.monotonic() - last_ok > lost_s:
+            return "lost"
+        await asyncio.sleep(poll)
+
+
+async def _note_exit(agent, environment, status: str) -> None:
+    rec = {"at": time.time(), "status": status}
+    log = getattr(agent, "logger", None)
+    if log:
+        log.info("harness exited (%s): the seat stays in the match until it is over", status)
+    try:
+        await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
+                                  + json.dumps(json.dumps(rec)) + " > /logs/agent/harness_exit.json", timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def run_seat(agent, environment, harness) -> None:
+    """Run `harness` (the adapter's own harness coroutine) under the seat lifecycle above."""
+    grace = _f("RO_SEAT_GRACE_S", 60)
+    task = asyncio.ensure_future(harness)
+    watch = asyncio.ensure_future(wait_match_over(agent, environment))
+    try:
+        done, _ = await asyncio.wait({task, watch}, return_when=asyncio.FIRST_COMPLETED)
+        if task in done:
+            exc = task.exception()
+            await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__)
+            await watch                                  # the seat stays until the match is over
+            await asyncio.sleep(grace)
+        else:
+            try:                                         # the match is over and the harness still runs: grace,
+                await asyncio.wait_for(asyncio.shield(task), grace)
+            except asyncio.TimeoutError:                 # then the seat is reclaimed
+                task.cancel()
+                log = getattr(agent, "logger", None)
+                if log:
+                    log.info("match over; the harness still ran after the %s s grace period: reclaimed", grace)
+                try:
+                    await task
+                except (asyncio.CancelledError, Exception):  # noqa: BLE001
+                    pass
+                return
+        if task.done() and not task.cancelled() and task.exception() is not None:
+            raise task.exception()
+    finally:
+        watch.cancel()
+        if not task.done():
+            task.cancel()

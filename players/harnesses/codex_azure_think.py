@@ -13,10 +13,10 @@ from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelCon
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
-    from .seat_session import open_seat_session
+    from .seat_session import open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
-    from seat_session import open_seat_session
+    from seat_session import open_seat_session, run_seat
 
 
 class CodexAzureThink(GuardedModelRequests, Codex):
@@ -66,4 +66,4 @@ class CodexAzureThink(GuardedModelRequests, Codex):
             raise ValueError("Expected azure/<deployment-name>")
         await self.start_model_guard(environment, self._think_url())
         await open_seat_session(self, environment)          # core 0.3.0: the start barrier, before the harness
-        await super().run(instruction, environment, context)
+        await run_seat(self, environment, super().run(instruction, environment, context))   # fw 3.3: harness exit = event

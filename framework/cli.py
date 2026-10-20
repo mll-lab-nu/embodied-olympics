@@ -1,0 +1,219 @@
+"""The `eo` command line (fw_pattern_1020.md §3.3: `eo run --task … --entry …` makes an ad-hoc Fixture and hands it to
+the Runner). Subcommands of the other framework packages register themselves: a module framework/<pkg>/cli.py with
+register(subparsers) is picked up here, so no package edits this file to add its own.
+
+    eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor] [--seed N] [--first SIDE]
+           [--persistent [--carry-from RUN_ID]] [--max-runs N] [--grace S] [--level L] [--slowdown S]
+           [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE] [--json]
+    eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
+    eo fixture FIXTURE.json          validate a fixture against its task (no run)
+
+Entries: a players/players.toml id (oracle, opus, ...), an Entry ID (oracle@v1) or an eo-entry/1 JSON file; one per
+entrant seat in the task's seat order, one for every seat, one per entrant side, or SEAT=ENTRY / SIDE=ENTRY.
+Ad-hoc fixtures use the task's public dev seeds only (default: the first) and their results are unofficial.
+"""
+from __future__ import annotations
+
+import argparse
+import importlib
+import json
+import sys
+from pathlib import Path
+
+PACKAGES = ("task", "entry", "world", "judge", "competition")
+
+
+def _assign(task, specs: list[str], entries_mod) -> dict:
+    seats, sides = list(task.seats), task.sides
+    named = [s for s in specs if "=" in s]
+    if named and len(named) != len(specs):
+        raise SystemExit("eo run: give every --entry as SEAT=ENTRY / SIDE=ENTRY, or none of them")
+    out = {}
+    if named:
+        for spec in named:
+            k, _, v = spec.partition("=")
+            if k in seats:
+                out[k] = v
+            elif k in set(sides.values()):
+                out.update({s: v for s in seats if sides.get(s) == k})
+            else:
+                raise SystemExit(f"eo run: {k} is neither a seat {seats} nor a side of {task.key}")
+    elif len(specs) == len(seats):
+        out = dict(zip(seats, specs))
+    elif len(specs) == 1:
+        out = {s: specs[0] for s in seats}
+    elif len(specs) == len(task.side_ids) - len(task.platform_sides):
+        ent_sides = [x for x in task.side_ids if x not in {p["side"] for p in task.platform_sides}]
+        by_side = dict(zip(ent_sides, specs))
+        out = {s: by_side[sides[s]] for s in seats}
+    else:
+        raise SystemExit(f"eo run: {task.key} has entrant seats {seats}: give one entry per seat, one for all, "
+                         f"one per side, or SEAT=ENTRY")
+    missing = [s for s in seats if s not in out]
+    if missing:
+        raise SystemExit(f"eo run: no entry for seat(s) {missing}")
+    return {s: entries_mod.resolve(out[s]) for s in seats}
+
+
+def cmd_run(a) -> int:
+    import os  # noqa: PLC0415
+    from framework.backends import make  # noqa: PLC0415
+    from framework.run import canon, entries, fixture as fx, runner, tasks  # noqa: PLC0415
+    if a.runs_dir:
+        os.environ["EO_RUNS_DIR"] = str(Path(a.runs_dir).resolve())
+    task = tasks.resolve(a.task)
+    ents = _assign(task, a.entry, entries)
+    runs_dir = runner.runs_root()
+    for ev in ents.values():
+        entries.keep(ev, runs_dir / "_entries")
+    overrides = {}
+    if a.level is not None:
+        overrides["RCB_LEVEL"] = a.level
+    if a.slowdown is not None:
+        overrides["RCB_SLOWDOWN"] = a.slowdown
+    carry_in = None
+    continuity = "persistent" if a.persistent else "fresh"
+    if a.persistent:
+        if a.carry_from:
+            prev = _load_run(a.carry_from, runs_dir)
+            from framework.run import carry  # noqa: PLC0415
+            adv = carry.advanceable(prev)
+            prev_fx = canon.read_json(runs_dir / prev["fixture"]["id"] / "fixture.json") or {}
+            carry_in = {}
+            for s in task.seats:
+                if s not in adv:
+                    raise SystemExit(f"eo run: {prev['run_id']} has no advanceable snapshot for seat {s} "
+                                     "(only a valid Run's snapshots advance)")
+                pc = (prev_fx.get("carry_in") or {}).get(s) or {}
+                carry_in[s] = {"line": pc.get("line") or f"adhoc-{s}", "position": int(pc.get("position", 0)) + 1,
+                               "snapshot": adv[s], "from_run": prev["run_id"]}
+        else:
+            carry_in = {s: {"line": f"adhoc-{s}-{ents[s].entrant}", "position": 1, "snapshot": "empty",
+                            "from_run": None} for s in task.seats}
+    rerun = dict(fx.DEFAULT_RERUN)
+    if a.max_runs:
+        rerun["max_runs"] = a.max_runs
+    try:
+        fixture = fx.make(task, ents, seed=a.seed, first=a.first, continuity=continuity, carry_in=carry_in,
+                          rerun=rerun, created_by="cli", overrides=overrides or None)
+    except fx.FixtureError as e:
+        raise SystemExit(f"eo run: {e}") from e
+    opts = {"keep": a.keep, "video": a.video}
+    if a.backend == "harbor":
+        backend = make("harbor", env_file=a.env_file)
+    else:
+        backend = make(a.backend, **opts)
+    ropts = {}
+    if a.grace is not None:
+        ropts["grace_s"] = a.grace
+    if a.wall_cap is not None:
+        ropts["wall_cap_s"] = a.wall_cap
+    inject = []
+    for f in a.inject_fault or []:
+        name, _, after = f.partition("@")
+        inject.append({"fault": name, "after_s": float(after or 60), "attempts": [1]})
+    r = runner.Runner(backend, options=ropts)
+    print(f"fixture {fixture['fixture_id']} (ad-hoc, unofficial): task {task.key} release {task.release}, "
+          f"seed dev {fixture['seed']['value']}, seats " +
+          ", ".join(f"{s}={e.entry_id} ({fixture['codes'][s]})" for s, e in ents.items()), flush=True)
+    try:
+        runs = r.run(fixture, inject=inject)
+    except runner.RunnerError as e:
+        raise SystemExit(f"eo run: {e}") from e
+    rows = []
+    for rec in runs:
+        v = canon.read_json(runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}" / "verdict.json") or {}
+        rows.append({"run_id": rec["run_id"], "state": rec["state"], "valid": rec["outcome"]["valid"],
+                     "rerun": rec["outcome"]["rerun"], "winner": v.get("winner"),
+                     "scores": {s: (x or {}).get("score") for s, x in (v.get("sides") or {}).items()},
+                     "faults": [f"{f['class']}:{f['code']}" for f in v.get("faults") or []],
+                     "official": (v.get("official") or {}).get("eligible"),
+                     "dir": str(runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}")})
+    if a.json:
+        print(json.dumps({"fixture": fixture["fixture_id"], "runs": rows}, indent=1))
+    else:
+        for x in rows:
+            print(f"{x['run_id']}: {x['state']} valid={x['valid']} winner={x['winner']} scores={x['scores']} "
+                  f"faults={x['faults']} rerun={x['rerun']} unofficial  {x['dir']}")
+    return 0 if rows and rows[-1]["valid"] else 1
+
+
+def _load_run(ref: str, runs_dir: Path) -> dict:
+    from framework.run import canon  # noqa: PLC0415
+    p = Path(ref)
+    if not (p / "run.json").is_file():
+        fx, _, n = ref.partition("/run-")
+        p = runs_dir / fx / f"run-{n}"
+    d = canon.read_json(p / "run.json")
+    if not d:
+        raise SystemExit(f"eo: no Run {ref} ({p})")
+    return d
+
+
+def cmd_show(a) -> int:
+    from framework.run import canon, evidence, record, runner  # noqa: PLC0415
+    d = _load_run(a.run, runner.runs_root())
+    p = Path(a.run) if (Path(a.run) / "run.json").is_file() else \
+        runner.runs_root() / d["fixture"]["id"] / f"run-{d['attempt']}"
+    v = canon.read_json(p / "verdict.json") or {}
+    print(json.dumps({"run": d, "verdict": {k: v.get(k) for k in ("valid", "termination", "winner", "ranking",
+                                                                   "faults", "official", "checks")},
+                      "record_problems": record.validate(d), "evidence_problems": evidence.verify(p)}, indent=1))
+    return 0
+
+
+def cmd_fixture(a) -> int:
+    from framework.run import fixture as fx, tasks  # noqa: PLC0415
+    f = fx.load(Path(a.fixture))
+    probs = fx.validate(f, tasks.resolve(f["task"]["key"]))
+    print(json.dumps({"fixture": f.get("fixture_id"), "problems": probs}, indent=1))
+    return 1 if probs else 0
+
+
+def build_parser() -> argparse.ArgumentParser:
+    ap = argparse.ArgumentParser(prog="eo", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("run", help="run an ad-hoc fixture (public dev seed, unofficial)")
+    p.add_argument("--task", required=True)
+    p.add_argument("--entry", action="append", required=True)
+    p.add_argument("--backend", default="compose", choices=("compose", "harbor"))
+    p.add_argument("--seed", type=int, default=None, help="a public dev seed of the task (default: its first)")
+    p.add_argument("--first", default=None)
+    p.add_argument("--persistent", action="store_true")
+    p.add_argument("--carry-from", default=None, help="persistent: carry each seat's snapshot of this valid Run")
+    p.add_argument("--max-runs", type=int, default=None)
+    p.add_argument("--grace", type=float, default=None, help="seconds the seats live on after the match")
+    p.add_argument("--wall-cap", type=float, default=None)
+    p.add_argument("--level", default=None, help="gen-1 tasks: the scripted opponent's level (unofficial)")
+    p.add_argument("--slowdown", default=None, help="gen-1 tasks: a run-time slowdown (unofficial)")
+    p.add_argument("--inject-fault", action="append", default=None, help="tests: kill_world@SECONDS on run 1")
+    p.add_argument("--runs-dir", default=None)
+    p.add_argument("--keep", action="store_true", help="compose: leave the stack up")
+    p.add_argument("--video", action="store_true", help="render the spectator video")
+    p.add_argument("--env-file", default=None, help="harbor: the credentials file Harbor interpolates (model seats)")
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_run)
+    p = sub.add_parser("show", help="a Run's record, verdict and evidence check")
+    p.add_argument("run")
+    p.set_defaults(f=cmd_show)
+    p = sub.add_parser("fixture", help="validate a fixture file")
+    p.add_argument("fixture")
+    p.set_defaults(f=cmd_fixture)
+    for pkg in PACKAGES:                      # the other packages' subcommands, when they ship framework/<pkg>/cli.py
+        try:
+            mod = importlib.import_module(f"framework.{pkg}.cli")
+        except ImportError:
+            continue
+        reg = getattr(mod, "register", None)
+        if reg:
+            reg(sub)
+    return ap
+
+
+def main(argv=None) -> int:
+    a = build_parser().parse_args(argv)
+    return a.f(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

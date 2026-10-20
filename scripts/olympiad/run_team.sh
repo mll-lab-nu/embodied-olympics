@@ -1,10 +1,10 @@
 #!/bin/bash
-# Run one configuration of a one-agent-per-robot soccer task: the four-seat `team` task (A1, A2 vs B1, B2) or the
-# two-seat `team_match` task (A1, A2 vs the scripted team: --task soccer-team-match-wallclock-program-standard --level L).
-#   run_team.sh [--task NAME] --a opus|fable|astra|luna|oracle [--b opus|fable|astra|luna|oracle] [--level L] [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
-# Team A's seats are played by agents of model --a, team B's by agents of model --b (a team = the same model); a task
-# without B seats plays team A against the scripted team of --level (default 2).
-# Players as in run_duel.sh. Job: jobs/<tag>-<sport>-team-x<S>-s<seed>-<a>A-<b>B-<UTC time>.
+# Run one configuration of a one-agent-per-robot team task: the four-seat soccer `team` task (A1, A2 vs B1, B2) or a
+# task whose B side is the scripted team (--task soccer-team-match-wallclock-program-standard --level L).
+#   run_team.sh [--task NAME] --a ENTRANT [--b ENTRANT] [--level L] [--slowdown S] [--seed N|hidden:I] [--first A|B] [--tag TAG]
+# Side A's seats are played by entrant --a, side B's by --b (a side = one entrant); a task without B seats plays side A
+# against the scripted team of --level (default 2). ENTRANT: any id of players/players.toml.
+# A thin wrapper of the framework Runner (framework/run/legacy.py; IMPL-RUN 10-20), as run_duel.sh.
 set -euo pipefail
 task=soccer-team-wallclock-program-standard a= b= level= slowdown= seed=1 first=A tag=team
 while [ $# -gt 0 ]; do
@@ -14,49 +14,27 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$a" ] || { sed -n 2,4p "$0" >&2; exit 2; }
-source "$(dirname "$0")/v02_run.sh"     # task paths and per-seat accounts of v0.2 tasks
+source "$(dirname "$0")/v02_run.sh"     # the guard, the per-seat accounts, eo_legacy
 repo=$(cd "$(dirname "$0")/../.." && pwd)
 cd "$repo"
-export PYTHONPATH=$repo     # players/harnesses/ (the metering adapters; harbor_agents/ keeps shims)
-HARBOR=${HARBOR:-harbor}
+export PYTHONPATH=$repo
+HARBOR=${HARBOR:-harbor}; export HARBOR
 harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would run the agent with internet (v02_run.sh)
-seats=$(task_seats "$(task_dir "$task")")
+tdir=$(task_dir "$task")
+seats=$(task_seats "$tdir")
 case " $seats " in *" B1 "*) [ -n "$b" ] || { echo "--b is required: the task has B seats" >&2; exit 2; }; [ -z "$level" ] || { echo "--level: only for a task against the scripted team" >&2; exit 2; };;
-  *) [ -z "$b" ] || { echo "--b: the task has no B seats (team A plays the scripted team)" >&2; exit 2; }; level=${level:-2}; export RCB_LEVEL=$level;; esac
-run_seed DUEL_SEED "$seed" "$(task_dir "$task")" $level     # a number, or hidden:I (v02_run.sh)
-# FIRST_PLAYER: what the v0.2 tasks read (docker-compose.yaml RO_FIRST -> core/serve.py -> the soccer plugin's kick-off);
-# FIRST_KICKOFF: the legacy name sports/soccer/soccer.py still reads from the environment (as run_duel.sh exports both)
+  *) [ -z "$b" ] || { echo "--b: the task has no B seats (team A plays the scripted team)" >&2; exit 2; }; level=${level:-2};; esac
+# FIRST_PLAYER: what the v0.2 tasks read (RO_FIRST); FIRST_KICKOFF: the legacy name sports/soccer/soccer.py still reads
 export FIRST_PLAYER=$first FIRST_KICKOFF=$first THINK_OPENAI_ROUTE=azure
-[ -z "$slowdown" ] || export RCB_SLOWDOWN=$slowdown
 export AZURE_DEPLOYMENTS=${AZURE_DEPLOYMENTS:-gpt-6-astra,gpt-6-astra-2,gpt-6-astra-3} RCB_RENDER_VIDEO=${RCB_RENDER_VIDEO:-1}
-# No web search for the model (PROTOCOL §5: it runs at the provider, past the network isolation).
-known() { case " opus fable astra luna oracle " in *" $1 "*) ;; *) echo "agent must be opus, fable, astra, luna or oracle" >&2; exit 2;; esac; }
-route() { [ "$1" = astra ] && echo azure || echo openrouter; }
-mode() { [ "$1" = oracle ] && echo oracle || echo model; }
 if [ -z "${OPUS_ACCOUNT:-}" ] && [ -f .env.acct2 ] && grep -q '^CLAUDE_CODE_OAUTH_TOKEN_2=.' .env 2>/dev/null; then OPUS_ACCOUNT=2; fi
 account() { case $1 in opus) echo ${OPUS_ACCOUNT:-1};; fable) echo ${FABLE_ACCOUNT:-1};; *) echo 1;; esac; }
-args="" pairs=""
+args=()
 for s in $seats; do
   p=$a; [ "${s:0:1}" = B ] && p=$b
-  export THINK_OPENAI_ROUTE_$s=$(route $p) PLAYER_MODE_$s=$(mode $p)
-  seat_account $s $(account $p)
-  seat_model $s $p     # the seat's model lock THINK_MODEL_<seat> (players.toml; v02_run.sh)
-  seat_codex $s $p     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
-  known $p
-  sargs=$(seat_args $s $p)     # the seat's Harbor arguments (players.toml; v02_run.sh): the same tool bans as every runner
-  agent_shells $s $p           # RO_AGENT_SHELLS_<seat> (players/adapters.toml; v02_run.sh)
-  args="$args $sargs"
-  pairs="$pairs $s=$p"
+  seat_account "$s" "$(account "$p")"
+  seat_codex "$s" "$p"     # no ChatGPT subscription inherited from the shell reaches this seat (v02_run.sh)
+  args+=(--seat "$s=$p")
 done
-tdir=$(task_dir "$task"); task=$(basename "$tdir")
-if [ -n "$b" ]; then vs=${a}A-${b}B; else vs=${a}A-L$level; fi
-job=$tag-${task%%-*}-$( [ -n "$b" ] && echo team || echo teammatch )${slowdown:+-x$slowdown}-s$seed_tag-$vs-$(date -u +%Y%m%dT%H%M%SZ)
-mkdir -p jobs
-[ -d "$tdir" ] || { echo "no task $tdir" >&2; exit 2; }
-# shellcheck disable=SC2086
-pool_alloc_job "$job" "$tdir"     # D4 per-seat pools: disjoint cpusets per trial on this host (v02_run.sh)
-snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
-matchrun_at_exit "$job" "$tdir" $pairs     # the MatchRun record of the trial, also after a failed run (v02_run.sh)
-$HARBOR run -p "$tdir" $args --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
-r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
-echo "$job: $( [ -n "$r" ] && python3 -c "import json,sys;print(json.load(open(sys.argv[1])))" "$r" || echo NO-REWARD)"
+eo_legacy --script team --task "$tdir" "${args[@]}" --seed "$seed" --first "$first" ${level:+--level "$level"} \
+  ${slowdown:+--slowdown "$slowdown"} --tag "$tag" --env-file .env $([ "${RO_SNAPSHOTS:-1}" = 0 ] || echo --watch snapshots)

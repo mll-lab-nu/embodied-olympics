@@ -1,0 +1,416 @@
+"""HarborBackend: the pinned multi-seat Harbor fork as one execution backend (fw_pattern_1020.md §7 decision 2: Harbor
+is wrapped as a backend; the Run and the match semantics are ours).
+
+Harbor does the deployment of one match: the compose stack, every seat's harness installed with egress and then cut off
+the internet, the harness started (the adapters in players/harnesses open the seat session first and keep the seat
+until the match is over: run_seat), the artifacts downloaded and its own verifier. Harbor's job and trial are internal
+to this backend: the job is named after our Run, its directory is <run>/platform/harbor/, and nothing outside this
+module reads a Harbor name. The Runner gets the same contract as from ComposeBackend: the world's files under
+<run>/world, each seat's workspace under <run>/seats/<seat>/output, the platform events, the delivered resources.
+
+The harbor binary must be the pinned fork (harbor_guard of scripts/olympiad/v02_run.sh, the one implementation of the
+guard); check() refuses otherwise. Snapshots (the persistent format) are not supported by this backend in v1: check()
+refuses a persistent fixture (ComposeBackend takes it). Credentials: the caller's environment (what the legacy run
+scripts export per seat) and --env-file are passed to Harbor as they are; nothing here reads them.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import threading
+import time
+from pathlib import Path
+
+from framework.run import alloc, canon, entries as entmod, ids
+from framework.run.tasks import size_text
+from . import docker as dk
+from .base import Backend, BackendError, EventLog, Plan
+from .compose import _container_resources, _net_internal, _seat_group, _svc_of
+
+REPO = Path(__file__).resolve().parents[2]
+V02 = REPO / "scripts" / "olympiad" / "v02_run.sh"
+POLL_S = 5.0
+
+
+def harbor_bin() -> str:
+    return os.environ.get("HARBOR") or "harbor"
+
+
+def pin() -> str | None:
+    m = re.search(r"^RO_HARBOR_PIN=([0-9a-f]{40})", V02.read_text(), re.M) if V02.is_file() else None
+    return m.group(1) if m else None
+
+
+def guard(harbor: str | None = None) -> tuple[bool, str]:
+    """(ok, message) of harbor_guard (v02_run.sh) for the given binary."""
+    r = subprocess.run(["bash", "-c", f'source "{V02}"; harbor_guard && echo HARBOR_GUARD_PASSED'],
+                       capture_output=True, text=True, timeout=180,
+                       env={**os.environ, "HARBOR": harbor or harbor_bin()})
+    ok = r.returncode == 0 and "HARBOR_GUARD_PASSED" in r.stdout
+    return ok, (r.stderr or r.stdout).strip()[-400:]
+
+
+def job_name(run_id: str) -> str:
+    """Harbor's job name for our Run (Harbor names: [A-Za-z0-9._-])."""
+    return re.sub(r"[^A-Za-z0-9._-]", "_", ids.slug(run_id))
+
+
+def compose_project(trial_name: str) -> str:
+    """The compose project Harbor gives a trial's environment (harbor environments/docker: <trial>__env, sanitized)."""
+    name = (trial_name + "__env").lower()
+    if not re.match(r"^[a-z0-9]", name):
+        name = "0" + name
+    return re.sub(r"[^a-z0-9_-]", "-", name)
+
+
+class HarborHandle:
+    def __init__(self, plan: Plan, cmd: list, env: dict, jobs_dir: Path, job: str, events: EventLog):
+        self.plan, self.cmd, self.env, self.jobs_dir, self.job, self.events = plan, cmd, env, jobs_dir, job, events
+        self.proc: subprocess.Popen | None = None
+        self.trial: Path | None = None
+        self.project: str | None = None
+        self.inspected: dict = {}
+        self.stop = threading.Event()
+        self.watch: subprocess.Popen | None = None
+        self.started = None
+        self.released = False
+        self.ended = None
+        self.log_file = None
+
+
+class HarborBackend(Backend):
+    kind = "harbor"
+    version = "harbor-backend 0.1.0"
+
+    def __init__(self, backend_id: str | None = None, harbor: str | None = None, env_file: str | None = None,
+                 log=None, certification: str | None = None, render_video: bool | None = None):
+        super().__init__(backend_id=backend_id, certification=certification)
+        self.harbor = harbor or harbor_bin()
+        self.env_file = env_file
+        self.render_video = render_video
+        self.log = log or (lambda *a: print("[harbor]", *a, flush=True))
+        p = pin()
+        self.version = f"harbor-backend 0.1.0 (CHIGUI0/harbor@{p[:8] if p else 'unpinned'})"
+
+    def capabilities(self) -> dict:
+        from framework.run import admission  # noqa: PLC0415
+        gpus = alloc.PA.gpus()
+        return {"schema": "eo-backend-capability/1", "backend_id": self.backend_id, "kind": "harbor",
+                "version": self.version,
+                "hosts": [{"name": admission.hostname(), "physical_cores": len(alloc.PA.topology()),
+                           "reserved_cores": 0, "memory": "unknown", "gpus": [g["index"] for g in gpus],
+                           "cpu_model": admission.cpu_model()}],
+                "certification": {"id": self.certification, "suites": [], "passed_at": None},
+                "capabilities": {
+                    "max_seats": 16,
+                    "topology": {"world": 1, "gateway": "per_seat_identity", "practice_sidecar": "per_seat"},
+                    "isolation": {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"},
+                    "cpu": {"whole_cores": True, "cpuset": True, "smt_share": False},
+                    "memory": {"pool": "per_container"},
+                    "gpu": {"exclusive_per_seat": True, "max_per_match": len(gpus)},
+                    "network": {"networks_per_match": "2n+1", "address_pool_free": 0},
+                    "snapshot": {"supported": False},
+                    "seat_auth": "address",
+                    "events": ["container_start", "container_exit", "harness_start", "harness_exit", "egress_cut",
+                               "match_start", "match_end", "fault_injected", "cleanup"],
+                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+
+    def launchable(self, entry) -> str | None:
+        ip = str(entry.player.get("agent_import_path") or "")
+        if entry.builtin and ip in ("oracle", "nop"):
+            return None
+        if ":" in ip:
+            return None
+        return "no Harbor agent class for this entry"
+
+    def check(self, run_id, request, entries, reserve=True, task=None) -> dict:
+        ok, msg = guard(self.harbor)
+        pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task)
+        pre["checks"].append({"name": "harbor.pinned_fork", "need": pin() or "pinned", "offer": "yes" if ok else msg,
+                              "ok": ok})
+        if task is not None and not task.pool:        # the task's compose has no per-seat cpusets to fill in
+            pre["checks"].append({"name": "cpu.pinning", "need": "quota (the task declares no pool)",
+                                  "offer": "quota", "ok": True})
+        if not ok or any(not r["ok"] for r in pre["checks"]):
+            if pre.get("reservation"):
+                alloc.release(pre["reservation"]["key"])
+            pre["result"], pre["reservation"] = "refuse", None
+        return pre
+
+    def free_networks(self) -> int | None:
+        n = dk.network_count()
+        return None if n is None else max(0, int(os.environ.get("EO_DOCKER_NETWORK_POOL", "200")) - n)
+
+    # ------------------------------------------------------------------ provision / start
+    def provision(self, plan: Plan) -> HarborHandle:
+        task = plan.task
+        events = EventLog(plan.run_dir / "platform" / "events.jsonl")
+        jobs = plan.run_dir / "platform" / "harbor"
+        jobs.mkdir(parents=True, exist_ok=True)
+        job = job_name(plan.run_id)
+        env = dict(os.environ)                                    # the caller's per-seat credentials, if any
+        env.update({"RCB_PLAYER_MODE": "oracle" if all(e.builtin for e in plan.entries.values()) else "model",
+                    "PYTHONPATH": str(REPO) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")})
+        if self.render_video is not None:
+            env["RCB_RENDER_VIDEO"] = "1" if self.render_video else "0"
+        env.setdefault("RCB_RENDER_VIDEO", "0")
+        env.update(plan.world_env)
+        for s, e in plan.seat_env.items():
+            env.update(e)
+        env.update((plan.reservation or {}).get("env") or {})
+        if any(e.builtin for e in plan.entries.values()) and not env.get("RO_T0"):
+            nop = [s for s, e in plan.entries.items() if e.builtin and e.player.get("agent_import_path") == "nop"]
+            if nop:
+                env["RO_T0"] = "service_start"       # a nop seat never opens its session (tools/live.py --harbor)
+        args = []
+        for s, ev in plan.entries.items():
+            args += entmod.harbor_seat_args(ev, s)
+        cmd = [self.harbor, "run", "-p", str(task.path), *args]
+        ef = plan.options.get("env_file") or self.env_file
+        if ef:
+            cmd += ["--env-file", str(ef)]
+        cmd += ["-k", "1", "-n", "1", "-r", "0", "-o", str(jobs), "--job-name", job]
+        canon.write_json(plan.run_dir / "platform" / "harbor_command.json",
+                         {"argv": cmd[1:], "job": job, "env_keys": sorted(k for k in env if k not in os.environ
+                                                                          or env[k] != os.environ.get(k))})
+        return HarborHandle(plan, cmd, env, jobs, job, events)
+
+    def start(self, h: HarborHandle) -> None:
+        h.log_file = open(h.plan.run_dir / "platform" / "harbor.log", "w")
+        h.proc = subprocess.Popen(h.cmd, stdout=h.log_file, stderr=subprocess.STDOUT, env=h.env,
+                                  cwd=str(REPO), start_new_session=True)
+        h.started = time.time()
+        h.events.add("backend_start", pid=h.proc.pid, job=h.job)
+        threading.Thread(target=self._follow, args=(h,), daemon=True).start()
+        for i, tmpl in enumerate(h.plan.options.get("watchers") or []):   # record-only diagnostics on the job
+            argv = [str(x).format(job_dir=h.jobs_dir / h.job, pid=os.getpid(), repo=REPO) for x in tmpl]
+            lf = open(h.plan.run_dir / "platform" / f"watcher_{i}.log", "w")
+            w = subprocess.Popen(argv, stdout=lf, stderr=subprocess.STDOUT, cwd=str(REPO), env=dk.minimal_env(
+                {"PYTHONPATH": str(REPO)}))
+            h.events.add("watcher_start", argv=argv[1:3], pid=w.pid)
+
+    def _follow(self, h: HarborHandle) -> None:
+        """Find Harbor's trial and its compose project, follow its containers' events, inspect them while they run."""
+        while not h.stop.is_set() and h.trial is None:
+            trials = [d for d in (h.jobs_dir / h.job).glob("*") if d.is_dir()]
+            if trials:
+                h.trial = trials[0]
+                h.project = compose_project(h.trial.name)
+                h.events.add("trial", project=h.project)
+                break
+            if h.proc and h.proc.poll() is not None:
+                return
+            time.sleep(1)
+        if h.trial is None:
+            return
+        f = h.plan.run_dir / "platform" / "docker_events.jsonl"
+        h.watch = subprocess.Popen(["docker", "events", "--filter", f"label=com.docker.compose.project={h.project}",
+                                    "--format", "{{json .}}"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                   text=True, env=dk.minimal_env())
+
+        def pump():
+            with f.open("a") as out:
+                for line in h.watch.stdout:
+                    out.write(line)
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue
+                    act = e.get("Action") or ""
+                    attrs = (e.get("Actor") or {}).get("Attributes") or {}
+                    svc = attrs.get("com.docker.compose.service")
+                    if act == "start":
+                        h.events.add("container_start", service=svc)
+                    elif act in ("die", "oom", "kill"):
+                        h.events.add({"die": "container_exit", "oom": "oom_kill", "kill": "container_kill"}[act],
+                                     service=svc, code=attrs.get("exitCode"), signal=attrs.get("signal"))
+        threading.Thread(target=pump, daemon=True).start()
+        seen_egress = set()
+        while not h.stop.is_set():                        # inspect the live containers: delivered values, egress cut
+            cs = dk.inspect(dk.project_containers(h.project, all_=False))
+            for c in cs:
+                svc = _svc_of(c)
+                if svc:
+                    h.inspected[svc] = c
+                nets = ((c.get("NetworkSettings") or {}).get("Networks") or {}).keys()
+                if svc and svc.startswith("seat") and svc not in seen_egress and cs and \
+                        not any("egress" in n for n in nets) and _had_egress(h, svc):
+                    seen_egress.add(svc)
+                    h.events.add("egress_cut", service=svc)
+            if h.proc and h.proc.poll() is not None:
+                break
+            h.stop.wait(POLL_S)
+
+    def events(self, h: HarborHandle) -> list[dict]:
+        return list(h.events.rows)
+
+    def wait(self, h: HarborHandle, deadline: float) -> dict:
+        while h.proc.poll() is None:
+            if time.time() > deadline:
+                h.events.add("wall_cap")
+                _terminate(h.proc)
+                h.ended = {"ended": "wall_cap"}
+                break
+            time.sleep(POLL_S)
+        rc = h.proc.returncode
+        h.events.add("backend_exit", code=rc)
+        if h.ended is None:
+            h.ended = {"ended": "harbor_exit", "code": rc}
+        return dict(h.ended)
+
+    def inject(self, h: HarborHandle, fault: str) -> dict:
+        if fault != "kill_world":
+            raise NotImplementedError(fault)
+        if not h.project:
+            raise BackendError("the trial's environment is not up yet")
+        r = dk.sh(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={h.project}",
+                   "--filter", "label=com.docker.compose.service=sim"], timeout=60)
+        cid = r.stdout.split()[0] if r.stdout.split() else None
+        if not cid:
+            raise BackendError("no running world container")
+        dk.sh(["docker", "kill", cid], timeout=120)
+        h.events.add("fault_injected", fault=fault, service="sim")
+        return {"killed": cid[:12]}
+
+    # ------------------------------------------------------------------ collect / release
+    def collect(self, h: HarborHandle, run_dir: Path) -> dict:
+        run_dir = Path(run_dir)
+        missing = []
+        trial = h.trial
+        world = run_dir / "world"
+        world.mkdir(parents=True, exist_ok=True)
+        if trial is None:
+            missing.append({"name": "world_report", "reason": "Harbor made no trial"})
+            return {"missing": missing, "events": list(h.events.rows)}
+        data = trial / "artifacts" / "data"
+        if data.is_dir():
+            for p in data.iterdir():
+                if p.is_file():
+                    shutil.copy2(p, world / p.name)
+        if not (world / "final.json").is_file() and (trial / "verifier" / "final.json").is_file():
+            shutil.copy2(trial / "verifier" / "final.json", world / "final.json")
+        if not (world / "episode.jsonl").is_file() and (trial / "verifier" / "episode.jsonl").is_file():
+            shutil.copy2(trial / "verifier" / "episode.jsonl", world / "episode.jsonl")
+        if not (world / "final.json").is_file():
+            missing.append({"name": "world_report", "reason": "Harbor collected no final.json"})
+        result = canon.read_json(trial / "result.json") or {}
+        for s in h.plan.entries:
+            src = trial / "artifacts" / "seats" / s / "app" / "output"
+            if src.is_dir():
+                shutil.copytree(src, run_dir / "seats" / s / "output", dirs_exist_ok=True)
+            elif len(h.plan.entries) == 1 and (trial / "artifacts" / "app" / "output").is_dir():
+                shutil.copytree(trial / "artifacts" / "app" / "output", run_dir / "seats" / s / "output",
+                                dirs_exist_ok=True)
+            ag = trial / "agents" / s
+            if ag.is_dir():
+                shutil.copytree(ag, run_dir / "seats" / s / "agent", dirs_exist_ok=True)
+            sr = (result.get("seats") or {}).get(s) or {}
+            ex = (sr.get("agent_execution") or {})
+            st = (sr.get("agent_setup") or {})
+            if st.get("started_at"):
+                h.events.add("harness_install", seat=s, started=st.get("started_at"), finished=st.get("finished_at"))
+            if ex.get("finished_at"):
+                exc = (sr.get("exception_info") or {}).get("exception_type")
+                h.events.add("harness_exit", seat=s, code=None if exc else 0, harbor_at=ex.get("finished_at"),
+                             exception=exc)
+        exc = (result.get("exception_info") or {}).get("exception_type")
+        if exc:
+            h.events.add("backend_error", exception=exc,
+                         message=str((result.get("exception_info") or {}).get("exception_message"))[:300])
+        sim = h.inspected.get("sim") or {}
+        world_env = dict(x.split("=", 1) for x in ((sim.get("Config") or {}).get("Env") or []) if "=" in x)
+        for k in [k for k in world_env if k.startswith(("RO_SEED", "DUEL_SEED", "RCB_SEED")) or
+                  any(t in k for t in ("KEY", "TOKEN", "SECRET", "ACCOUNT", "ENDPOINT"))]:
+            world_env.pop(k)                              # neither the seed nor a credential enters a record
+        seat_svcs = set(h.plan.task.services.values())
+        seat_img = next((c.get("Image") for n, c in h.inspected.items() if n in seat_svcs), None)
+        images = {"official_runtime": sim.get("Image"), "seat_runtime": seat_img}
+        canon.write_json(run_dir / "platform" / "images.json", images)
+        return {"missing": missing, "carry_out": {}, "world_env": world_env, "events": list(h.events.rows),
+                "images": images}
+
+    def release(self, h: HarborHandle) -> dict:
+        if h.released:
+            return {}
+        h.released = True
+        if h.proc is not None and h.proc.poll() is None:
+            _terminate(h.proc)
+        h.stop.set()
+        delivered = {"world": {}, "seats": {}}
+        try:
+            delivered = self._delivered(h)
+        except Exception as e:  # noqa: BLE001
+            delivered["error"] = str(e)[:300]
+        left = []
+        if h.project:
+            dk.sh(["docker", "compose", "-p", h.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
+            for cid in dk.project_containers(h.project):
+                dk.sh(["docker", "rm", "-f", cid], timeout=120)
+            for net in dk.project_networks(h.project):
+                dk.sh(["docker", "network", "rm", net], timeout=120)
+            left = dk.project_containers(h.project) + dk.project_networks(h.project)
+        if h.watch is not None:
+            h.watch.terminate()
+        if h.log_file:
+            h.log_file.close()
+        key = (h.plan.reservation or {}).get("key")
+        if key:
+            alloc.release(key)
+        for s in h.plan.entries:
+            h.events.add("seat_reclaimed", seat=s)
+        h.events.add("cleanup", leftovers=left, reservation_released=bool(key))
+        delivered["released_at"] = ids.utc_now()
+        delivered["leftovers"] = left
+        canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
+        return delivered
+
+    def _delivered(self, h: HarborHandle) -> dict:
+        task, cs = h.plan.task, h.inspected
+        out = {"world": _container_resources(cs.get("sim")), "seats": {}}
+        for s in h.plan.entries:
+            group = [cs[g] for g in _seat_group(task, s) if g in cs]
+            res = [_container_resources(c) for c in group]
+            cpus = sorted({x for r in res for x in alloc.parse(r.get("cpuset") or "")})
+            seat_c = cs.get(task.services.get(s, "")) or {}
+            nets = sorted(((seat_c.get("NetworkSettings") or {}).get("Networks") or {}).keys())
+            internal = all(_net_internal(n) for n in nets) if nets and h.project and \
+                dk.project_networks(h.project) else None
+            cut = [e["at"] for e in h.events.of("egress_cut") if e.get("service") == task.services.get(s)]
+            quota = sum((r.get("nano_cpus") or 0) for r in res) / 1e9
+            rec = {"cpuset": alloc.PA.fmt_list(cpus),
+                   "whole_cores": alloc.whole_cores(alloc.PA.fmt_list(cpus)),
+                   "memory": size_text(sum(r.get("memory_bytes") or 0 for r in res)) or "0MiB",
+                   "gpu": next((r.get("gpu") for r in res if r.get("gpu")), None),
+                   "pids": sum(r.get("pids") or 0 for r in res),
+                   "network": ("isolated: " if internal else "networks: ") + ",".join(
+                       n.replace((h.project or "") + "_", "") for n in nets),
+                   "cpu_quota": quota}
+            if cut:
+                rec["egress_cut"] = cut[0]
+            out["seats"][s] = rec
+        return out
+
+
+def _had_egress(h: HarborHandle, svc: str) -> bool:
+    try:
+        return bool(re.search(r"egress_" + re.escape(svc.split("_", 1)[-1]) + r"\b",
+                              (h.plan.task.path / "environment" / "docker-compose.yaml").read_text()))
+    except OSError:
+        return False
+
+
+def _terminate(proc: subprocess.Popen) -> None:
+    try:
+        os.killpg(proc.pid, 15)
+    except OSError:
+        proc.terminate()
+    try:
+        proc.wait(timeout=120)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(proc.pid, 9)
+        except OSError:
+            proc.kill()

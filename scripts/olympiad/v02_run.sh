@@ -1,5 +1,12 @@
 # Sourced by run_single.sh, run_duel.sh, run_team.sh, run_race.sh: what a v0.2 task (tools/generate.py; the sim runs
-# core/launch.py) needs beyond a legacy one.
+# core/launch.py) needs beyond a legacy one. Since IMPL-RUN (10-20) the four scripts are thin wrappers of the framework
+# Runner (framework/run/legacy.py, via eo_legacy below): the Runner makes the Fixture and the Run record, reserves the
+# whole cores (scripts/pool_alloc.py), runs Harbor through HarborBackend and reruns void matches itself. The scripts keep
+# what touches credential files (seat_codex, the SOL resource, the Claude accounts) and the guard; seat_model,
+# seat_args, agent_shells, pool_alloc_job and matchrun_at_exit below are no longer called by them (kept for other
+# callers; the Runner derives the same values from players/players.toml).
+#   eo_python              a python >= 3.11 (tomllib) for the framework: $EO_PYTHON, python3.12, python3.11, uv's, python3
+#   eo_legacy ARGS...      exec the Runner's legacy entry (framework/run/legacy.py) with ARGS
 #   task_dir NAME|PATH     tasks/NAME, or a task directory given as a path (e.g. build/tasks/<id> of an unpublished sport)
 #   task_seats DIR         the task's seats (task.toml [[seats]] names, generated from the format's seats), space-separated
 #   seat_account SEAT N    the Claude subscription of a seat: CLAUDE_ACCOUNT_<seat>=N for the legacy launchers, and for
@@ -156,4 +163,20 @@ matchrun_at_exit() {
   cmd="python3 '$_v02_root/scripts/olympiad/matchrun.py' --job-dir 'jobs/$job' --task '$tdir' --seed-tag '${seed_tag:-}' --harbor-pin '$RO_HARBOR_PIN'"
   for a in "$@"; do cmd="$cmd --seat '$a'"; done
   ro_at_exit "$cmd >> 'jobs/$job.matchrun.log' 2>&1"
+}
+eo_python() {
+  local c
+  if [ -n "${EO_PYTHON:-}" ]; then echo "$EO_PYTHON"; return 0; fi
+  for c in python3.12 python3.11 "$HOME/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12" python3; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    if "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null || "$c" -c 'import tomli' 2>/dev/null; then
+      echo "$c"; return 0
+    fi
+  done
+  echo "the framework needs python >= 3.11 (or tomli); set EO_PYTHON" >&2; return 1
+}
+eo_legacy() {
+  local py
+  py=$(eo_python) || exit 2
+  PYTHONPATH="$_v02_root${PYTHONPATH:+:$PYTHONPATH}" exec "$py" -m framework.run.legacy "$@"
 }
