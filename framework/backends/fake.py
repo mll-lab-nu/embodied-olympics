@@ -155,7 +155,9 @@ class FakeBackend(Backend):
 
     def collect(self, h, run_dir):
         self.calls.append(("collect", h.plan.run_id))
-        out = {"images": {"official_runtime": "sha256:" + "0" * 64, "seat_runtime": "sha256:" + "1" * 64},
+        art = (h.plan.task.lock or {}).get("artifacts") or {} if not (h.plan.task.lock or {}).get("stub") else {}
+        out = {"images": {"official_runtime": (art.get("official_runtime") or {}).get("digest") or "sha256:" + "0" * 64,
+                          "seat_runtime": (art.get("seat_runtime") or {}).get("digest") or "sha256:" + "1" * 64},
                "world_env": {"OMP_NUM_THREADS": "1"}, "carry_out": {}, "events": list(h.events.rows)}
         for s in h.plan.entries:
             src = h.root / s / "app" / "output"

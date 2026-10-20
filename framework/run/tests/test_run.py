@@ -45,15 +45,32 @@ class Base(unittest.TestCase):
         self.tmp = Path(tempfile.mkdtemp(prefix="eo-run-test-"))
         self.patch = mock.patch.object(judging.LegacyJudge, "run_grader", lambda self_, d, t: legacy_from_final(d, t))
         self.patch.start()
+        # the Runner resolves the task by its key; here it gets the test's view, which allows both continuities (a
+        # generated Task fixes one: these tests are about the Runner, not about the task generation of the day)
+        self.views = {}
+        real = tasks.resolve
+
+        def resolve(ref):
+            key = str(ref).split("@", 1)[0]
+            return self.views.get(key) or real(ref)
+        self.patch_resolve = mock.patch.object(tasks, "resolve", resolve)
+        self.patch_resolve.start()
         os.environ["RCB_POOL_LEDGER"] = str(self.tmp / "ledger.json")
         os.environ["EO_MAX_LOAD"] = "1000000"          # the Runner tests must not depend on this host's load
         os.environ["EO_OFFICIAL_HOSTS"] = ""
 
     def tearDown(self):
         self.patch.stop()
+        self.patch_resolve.stop()
+
+    def view(self, task=TT):
+        tv = tasks.view(task)
+        tv.continuity = ("fresh", "persistent")
+        self.views[tv.key] = tv
+        return tv
 
     def fixture(self, task=TT, seed=None, **kw):
-        tv = tasks.view(task)
+        tv = self.view(task)
         seats = {s: entries.resolve("oracle") for s in tv.seats}
         return tv, fx.make(tv, seats, seed=seed, **kw)
 
@@ -79,8 +96,11 @@ class TaskAndFixture(Base):
         tv = tasks.view(TT)
         self.assertEqual(tv.seats, ["A", "B"])
         self.assertIn(1, tv.dev_seeds)
-        self.assertEqual(tv.status, "candidate")             # a stub lock is never frozen
-        self.assertTrue(tv.lock.get("stub"))
+        self.assertEqual(tv.status, "candidate")             # neither a stub lock nor an unregistered release is frozen
+        if (tv.path / "manifest.lock.json").is_file():       # a gen-2 Task: its own lock
+            self.assertFalse(tv.lock.get("stub"))
+        else:                                                # a gen-1 task: the stub lock of this module
+            self.assertTrue(tv.lock.get("stub"))
         self.assertEqual(tasks.view(TT).release, tv.release)  # stable
         team = tasks.view(TEAM)
         self.assertEqual(team.sides, {"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
@@ -117,7 +137,7 @@ class TaskAndFixture(Base):
         self.assertNotEqual(f["codes"]["A1"], f["codes"]["B1"])
 
     def test_persistent_carry_shape(self):
-        tv = tasks.view(TT)
+        tv = self.view(TT)
         seats = {s: entries.resolve("oracle") for s in tv.seats}
         ok = {s: {"line": f"l-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None} for s in seats}
         f = fx.make(tv, seats, continuity="persistent", carry_in=ok)
@@ -292,7 +312,7 @@ class RunnerOnFake(Base):
             self.runner(FakeBackend()).run(f)
 
     def test_persistent_carry_round_trip(self):
-        tv = tasks.view(TT)
+        tv = self.view(TT)
         creds = {"A": {"root/.claude/.credentials.json": "SECRET", "app/output/HANDOFF.md": "next: aim left",
                        "root/notes/memory.md": "opponent serves short"},
                  "B": {"app/output/HANDOFF.md": "b"}}
@@ -333,7 +353,7 @@ class RunnerOnFake(Base):
         self.assertEqual(r2["carry"]["A"]["out_candidate"], out)  # nothing changed in the seat: the same state
 
     def test_void_run_never_advances_its_snapshot(self):
-        tv = tasks.view(TT)
+        tv = self.view(TT)
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         first = fx.make(tv, ents, continuity="persistent",
                         carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
@@ -363,16 +383,18 @@ class LegacyRunner(unittest.TestCase):
                                      *extra])
 
     def test_dev_seed_is_adhoc(self):
-        legacy, a = self.args("--seed", "2")
+        seed = tasks.view(TT).dev_seeds[-1]
+        legacy, a = self.args("--seed", str(seed))
         f, ents = legacy.build_fixture(a, tasks.view(TT))
-        self.assertEqual((f["kind"], f["seed"]), ("adhoc", {"kind": "dev", "value": 2}))
+        self.assertEqual((f["kind"], f["seed"]), ("adhoc", {"kind": "dev", "value": seed}))
         self.assertEqual(f["seats"]["B"]["entry"], "nop@v1")
 
     def test_hidden_seed_is_official_and_bound_by_reference(self):
         legacy, a = self.args("--seed", "hidden:3")
         f, _ = legacy.build_fixture(a, tasks.view(TT))
         self.assertEqual(f["kind"], "official")
-        self.assertEqual(f["seed"], {"kind": "hidden", "ref": "hidden-pool/duel/3"})
+        self.assertEqual(f["seed"]["kind"], "hidden")
+        self.assertTrue(f["seed"]["ref"].startswith("hidden-pool/") and f["seed"]["ref"].endswith("/3"), f["seed"])
         self.assertNotIn("value", f["seed"])
         self.assertEqual(f["competition"], "legacy-duel")
 
@@ -387,8 +409,9 @@ class LegacyRunner(unittest.TestCase):
 
     def test_level_and_slowdown_are_overrides(self):
         from framework.run import legacy as lg  # noqa: PLC0415
+        seed = tasks.view("tabletennis-match-wallclock-program-standard").dev_seeds[0]
         a = lg.parse(["--script", "single", "--task", "tabletennis-match-wallclock-program-standard",
-                      "--seat", "A=oracle", "--seed", "1", "--level", "2", "--slowdown", "20"])
+                      "--seat", "A=oracle", "--seed", str(seed), "--level", "2", "--slowdown", "20"])
         f, _ = lg.build_fixture(a, tasks.view("tabletennis-match-wallclock-program-standard"))
         self.assertEqual(f["overrides"], {"RCB_LEVEL": "2", "RCB_SLOWDOWN": "20"})
 
