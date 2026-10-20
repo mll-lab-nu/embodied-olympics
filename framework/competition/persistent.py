@@ -150,9 +150,11 @@ def check_controls(comp, state, task, controls: dict) -> list[str]:
 
 
 def control_definition(comp, state, task, *, role: str, competition_id: str, task_ref: dict,
-                       equivalence_class: str | None = None, seeds=None) -> dict:
+                       equivalence_class: str | None = None, control_task=None, seeds=None) -> dict:
     """A control competition's eo-competition/1 record (to review, then freeze): the same entrants, aliasing rule
-    and rerun rule, a fresh round robin (or for artifact_only a persistent copy carrying the workspace only)."""
+    and rerun rule, a fresh round robin (or for artifact_only a persistent copy carrying the workspace only).
+    `control_task` (the TaskInfo of task_ref, when known) gives the equivalence class."""
+    equivalence_class = equivalence_class or getattr(control_task, "equivalence_class", None)
     rec = {"schema": "eo-competition/1", "competition_id": competition_id,
            "title": f"{comp.rec.get('title', comp.id)} — control ({role})", "season": comp.season,
            "official": comp.official,

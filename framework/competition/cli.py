@@ -225,8 +225,9 @@ def cmd_control(a) -> int:
     key, _, rel = a.task.partition("@")
     task = d.tasks[d.comp.task_refs[0]["key"]]
     req = persistent_mod.control_requirements(d.comp, d.state, task)
-    rec = persistent_mod.control_definition(d.comp, d.state, task, role=a.role, competition_id=a.id,
-                                            task_ref={"key": key, "release": rel}, equivalence_class=a.equivalence)
+    ref = {"key": key, "release": rel}
+    rec = persistent_mod.control_definition(d.comp, d.state, task, role=a.role, competition_id=a.id, task_ref=ref,
+                                            equivalence_class=a.equivalence, control_task=d.catalog.task(ref))
     if a.out:
         canon.write_json(a.out, rec)
     _out(a, {"requirements": req, "definition": rec},

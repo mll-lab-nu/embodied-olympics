@@ -8,6 +8,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import warnings
 from pathlib import Path
 
 from . import records as records_mod
@@ -26,7 +27,9 @@ def run(directory: Path | str, *, spec: Path | str | None = None, digest_len: in
     mod.EX = str(Path(directory))
     mod.DIGEST_LEN = digest_len
     buf = io.StringIO()
-    with contextlib.redirect_stdout(buf):
+    with contextlib.redirect_stdout(buf), warnings.catch_warnings():
+        warnings.simplefilter("ignore", ResourceWarning)      # the checker opens its files without closing them
+        warnings.simplefilter("ignore", DeprecationWarning)   # jsonschema.RefResolver
         rc = mod.main()
     return {"rc": rc, "errors": list(mod.ERRORS), "warnings": list(mod.WARNINGS),
             "findings": list(getattr(mod, "FINDINGS", [])), "output": buf.getvalue()}

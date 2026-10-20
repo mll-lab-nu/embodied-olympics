@@ -166,7 +166,7 @@ class Driver:
         """Seal every planned row whose predecessors have their results (fresh rows at once)."""
         made = []
         strat = self.comp.strategy
-        by = strat if how == "plan" and self.comp.mode == "fresh" else f"{strat} ({how})"
+        by = strat if self.comp.mode == "fresh" else f"{strat} ({how})"   # as the draft's examples write it
         for row in self.state.ordered_rows():
             if not persistent.can_make(self.state, row):
                 continue
@@ -219,6 +219,8 @@ class Driver:
                         raise model.CompetitionError(
                             f"{entrant} already played seed group {active or '(the only one)'}: a new version enters "
                             "only with the next seed group (policy open_board_new_version, decision 12)")
+            if info is not None and info.record:
+                self._remember([info.record])
             index = len(self.state.admitted)
             self.ledger.append("admit", entrant=entrant, entry=dict(entry_ref), joined=at or self.clock(),
                                index=index, initial=False)
@@ -226,6 +228,19 @@ class Driver:
             planned = self._append_rows(strat.admit(self._ctx(), entrant, index))
             made = self._make("admit")
             return {"planned": planned, "made": made}
+
+    def _remember(self, recs: list) -> None:
+        """Add records (an admitted Entry) to the state's catalog snapshot, so later commands find them."""
+        snap = canon.read_json(self.dir / CATALOG_FILE) or []
+        have = {canon.digest(r) for r in snap}
+        new = [r for r in recs if canon.digest(r) not in have]
+        if not new:
+            return
+        snap += new
+        canon.write_json(self.dir / CATALOG_FILE, snap)
+        own = model.RecordCatalog(records_mod.RecordSet(snap), source=str(self.dir / CATALOG_FILE))
+        rest = self.catalog.catalogs[1:] if isinstance(self.catalog, model.ChainCatalog) else []
+        self.catalog = model.ChainCatalog(own, *rest)
 
     def rotate_seed_group(self, group: str) -> None:
         ids = [g["id"] for g in self.comp.params.get("seed_groups") or []]
