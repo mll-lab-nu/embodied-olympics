@@ -8,8 +8,8 @@ Sport.build, core.local.seat_spec = what `game spec` tells the seat) and records
     commands), cameras (name, size, field of view and any scalar keys the plugin adds), the action types; whether
     the match has reply views, a team channel; the plugin's revision
 
-into framework/task/plugin_facts/<sport>.json (schema eo-plugin-facts/1), with `source`: the digest of the files
-the facts come from (the sport's directory and the core), so that `generate.py check` reports stale facts. The sport
+into framework/task/plugin_facts/<sport>.json (schema eo-plugin-facts/1), with `source`: the digest of the sport's
+directory the facts come from, so that ci_checks/check-task-lock.sh reports stale facts. The sport
 migration replaces each fact by a declaration in sport.toml; then the facts file goes.
 
     python3 -m framework.task.facts probe SPORT [SPORT ...]   probe every task of the sports (docker, the pinned image)
@@ -118,10 +118,10 @@ def _gen():
 
 
 def source_digest(sport: str) -> str:
-    """The digest of what the facts are read from: the sport's directory and the core."""
-    rows = {**canon.tree_files(REPO / "sports" / sport, exclude=("golden", "tests", "screen")),
-            **canon.tree_files(REPO / "core", exclude=("tests",), prefix="core/")}
-    return canon.digest_files(rows)
+    """The digest of what the facts are read from: the sport's directory (its plugin decides them; a change of the
+    core that changes what `game spec` reports needs a new probe as well, which the golden replays and the
+    conformance tests of the core change bring up)."""
+    return canon.digest_files(canon.tree_files(REPO / "sports" / sport, exclude=("golden", "tests", "screen")))
 
 
 def probe_task(sport: str, tid: str, t: dict, sim: Path, image: str) -> dict:
