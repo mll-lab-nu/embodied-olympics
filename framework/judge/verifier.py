@@ -86,8 +86,12 @@ def main(tests: Path | None = None) -> int:
         ev = evidence.load_verifier(data, tests)
         final = ev.world
         sport_fields = None
+        hook_error = None
         if final is not None and ev.sport_hook is not None:
-            sport_fields = _load(ev.sport_hook, "sport_grade").evaluate(final)
+            try:                                 # the sport's numbers are diagnostics: never the verdict's cause
+                sport_fields = _load(ev.sport_hook, "sport_grade").evaluate(final)
+            except Exception as e:  # noqa: BLE001
+                hook_error = f"{type(e).__name__}: {str(e)[:200]}"
         audits = None
         if final is not None and final.get("play") == "direct" and (tests / "nocode_audit.py").exists():
             nmod = _load(tests / "nocode_audit.py", "nocode_audit")
@@ -98,6 +102,8 @@ def main(tests: Path | None = None) -> int:
                                                                for s, a in audits.items()}, indent=1))
         official = legacy.official_reading(final, contract, sport_fields) if final is not None else None
         v = judge_mod.judge(ev, sport_fields=sport_fields, audits=audits, legacy_official=official)
+        if hook_error:
+            v["diagnostics"]["sport_fields_error"] = hook_error
         fmt = (final or {}).get("format") or contract.get("format") or ""
         line = ((contract.get("formats") or {}).get(fmt) or {}).get("success") or {}
         out = project.reward(v, final, line, (final or {}).get("sides"))

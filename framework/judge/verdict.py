@@ -651,17 +651,34 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
         if not x.get("setup_done") and x.get("type") in SETUP_EXCEPTIONS and not f.started:
             F.add("platform", f"seat_setup_{x['type']}", "R-PLATFORM-EVENT", scope="seat", side=f.side_of.get(s),
                   seat=s, evidence=["platform_events"], note=f"seat {s}: {x.get('message', '')[:160]}")
-    for e in p.get("events") or []:                       # eo-run/1: platform/events.jsonl
-        kind, seat = e.get("kind") or e.get("event"), e.get("seat")
+    for e in p.get("events") or []:                       # eo-run/1: platform/events.jsonl ({at, t, ev, ...})
+        kind, seat = e.get("kind") or e.get("ev") or e.get("event"), e.get("seat")
         if kind == "harness_exit":
             continue
         code = FATAL_EVENTS.get(kind)
-        if kind == "container_exit" and e.get("by") in ("host", "backend", "oom"):
-            code = "seat_killed"
+        service = str(e.get("service") or "")
+        if kind == "container_exit":
+            if service in ("sim", "world", "main") or (not seat and service.startswith("world")):
+                code, seat = "world_exit", None            # the official world's container died
+            elif e.get("by") in ("host", "backend", "oom") or e.get("oom"):
+                code = "seat_killed"                       # the platform killed a seat's container
+            else:
+                code = None                                # a seat's own container ended: an event (R-EXIT)
         if code and (e.get("during_match", True)):
             F.add("platform", code, "R-PLATFORM-EVENT", scope="seat" if seat else "match",
                   side=f.side_of.get(seat) if seat else None, seat=seat, evidence=["platform_events"],
-                  note=f"{kind}{' of seat ' + seat if seat else ''}: {str(e.get('note') or '')[:120]}")
+                  note=f"{kind}{' of seat ' + seat if seat else ''}{' (' + service + ')' if service else ''}"
+                       f"{' code ' + str(e.get('code')) if e.get('code') is not None else ''}: "
+                       f"{str(e.get('note') or '')[:120]}")
+    ab = p.get("abort")
+    if ab is not None:                                     # the Runner aborted the Run (provisioning or the match)
+        why = str(ab.get("reason") or "aborted")
+        cls = "external" if why.startswith("provider") else "platform"
+        F.add(cls, f"aborted_{why}"[:60], "R-PLATFORM-EVENT", evidence=["platform/abort.json"],
+              note=f"the Runner aborted the Run ({why}): {str(ab.get('detail') or '')[:160]}")
+    if (ev.run or {}).get("state") == "aborted" and ab is None:
+        F.add("platform", "aborted", "R-PLATFORM-EVENT", evidence=["run_record"],
+              note="the Run was aborted (provisioning or the match failed)")
     return events
 
 

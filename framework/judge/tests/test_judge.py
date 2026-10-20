@@ -468,6 +468,23 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(codes(v), [("platform", "seat_oom_kill", "void_match")])
         self.assertEqual(v["diagnostics"]["harness_exits"]["A"][0]["code"], 0)
 
+    def test_runner_records_world_exit_seat_exit_and_abort(self):
+        """The Runner's own records (framework/run): events.jsonl rows {at, t, ev, ...}; platform/abort.json."""
+        events = [{"ev": "container_exit", "service": "sim", "code": 137, "t": 1.0}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertEqual(codes(v), [("platform", "world_exit", "void_match")])
+        events = [{"ev": "container_exit", "service": "seat_A", "seat": "A", "code": 0, "t": 1.0}]
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=events)))
+        self.assertTrue(v["valid"])                         # a seat's own container ending is only an event
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        (run / "platform" / "abort.json").write_text(json.dumps({"reason": "provision_failed", "detail": "x"}))
+        man = json.loads((run / "evidence.json").read_text())
+        man["items"].append({"name": "backend:abort.json", "path": "platform/abort.json", "producer": "runner",
+                             "trust": "observed", "digest": canon.file_digest(run / "platform" / "abort.json")})
+        (run / "evidence.json").write_text(json.dumps(man))
+        v = V.judge(evidence.load(run))
+        self.assertEqual(codes(v)[0], ("platform", "aborted_provision_failed", "void_match"))
+
     def test_judge_run_entry_of_the_runner(self):
         from framework.judge import judge_run
         run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())

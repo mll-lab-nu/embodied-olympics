@@ -329,8 +329,10 @@ def _load_item(ev: Evidence, name: str, p: Path) -> None:
     elif name.startswith("gateway."):
         ev.gateway[name.split(".", 1)[1]] = read_jsonl(p)
     elif name == "platform_events":
-        data = _json(p)
-        ev.platform = data if isinstance(data, dict) else {"events": read_jsonl(p)}
+        data = _json(p) if p.suffix == ".json" else None
+        ev.platform = dict(data) if isinstance(data, dict) else {**ev.platform, "events": read_jsonl(p)}
+    elif name in ("abort", "backend:abort.json") or p.as_posix().endswith("platform/abort.json"):
+        ev.platform = {**ev.platform, "abort": _json(p) or {}}      # the Runner: provisioning or the match failed
     elif name == "delivered":
         ev.run.setdefault("delivered", _json(p) or {})
     elif name == "fingerprint":

@@ -36,14 +36,21 @@ def judge_run(run_dir, *, fixture: dict | None = None, run: dict | None = None, 
     ev = _ev.load_run_dir(run_dir, run=run, manifest=evidence, fixture=fixture, task=task)
     sport_fields = None
     official = None
+    hook_error = None
     if ev.world is not None and ev.world_kind != "eo-world-report/1":
-        if ev.sport_hook is not None:
-            spec = importlib.util.spec_from_file_location("sport_grade", ev.sport_hook)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            sport_fields = mod.evaluate(ev.world)
-        official = _legacy.official_reading(ev.world, ev.task.get("contract") or {}, sport_fields)
-    return judge(ev, sport_fields=sport_fields, legacy_official=official)
+        try:                         # the sport's own numbers are diagnostics: a hook that cannot read the world
+            if ev.sport_hook is not None:      # report never decides the verdict (the error is recorded)
+                spec = importlib.util.spec_from_file_location("sport_grade", ev.sport_hook)
+                mod = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(mod)
+                sport_fields = mod.evaluate(ev.world)
+            official = _legacy.official_reading(ev.world, ev.task.get("contract") or {}, sport_fields)
+        except Exception as e:  # noqa: BLE001
+            hook_error = f"{type(e).__name__}: {str(e)[:200]}"
+    v = judge(ev, sport_fields=sport_fields, legacy_official=official)
+    if hook_error:
+        v["diagnostics"]["sport_fields_error"] = hook_error
+    return v
 
 
 __all__ = ["NAME", "SCHEMA", "VERSION", "RULES", "RULESET", "digest", "jcs", "judge", "judge_dir", "judge_run",
