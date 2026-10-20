@@ -175,11 +175,12 @@ class ComposeBackend(Backend):
         return {k: str(v) for k, v in env.items()}
 
     def _extra(self, plan: Plan) -> dict:
-        """Per-service additions: the seats' codes to the Host, and every container of a seat (and the world)
-        pinned to the reserved cpuset when the task's compose does not pin them itself (no [pool])."""
+        """Per-service additions: the seats' codes and the continuity to the Host, and every container of a seat
+        (and the world) pinned to the reserved cpuset when the task's compose does not pin them itself (no [pool])."""
         task = plan.task
         res = plan.reservation.get("env") or {}
-        extra = {"sim": {"environment": {"RO_SEAT_CODES": plan.world_env.get("RO_SEAT_CODES", "")}}}
+        extra = {"sim": {"environment": {"RO_SEAT_CODES": plan.world_env.get("RO_SEAT_CODES", ""),
+                                         "RO_CONTINUITY": plan.world_env.get("RO_CONTINUITY", "")}}}
         if not task.pool and res:
             if res.get("RCB_SIM_CPUS"):
                 extra["sim"]["cpuset"] = res["RCB_SIM_CPUS"]
