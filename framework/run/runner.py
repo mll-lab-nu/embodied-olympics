@@ -54,6 +54,10 @@ class Runner:
             else refused_wait_s
         self.rerun_delay = rerun_delay or (lambda verdict, run: 0.0)
         self.options = dict(options or {})
+        # the float mode of the world, its replay and the platform's opponents (fingerprint.PORTABLE_ENV)
+        self.float_mode = str(self.options.get("float_mode") or os.environ.get("EO_FLOAT_MODE")
+                              or fingerprint.DEFAULT_FLOAT_MODE)
+        fingerprint.float_env(self.float_mode)          # ValueError: not a float mode
 
     # ------------------------------------------------------------------ the fixture
     def resolve(self, fixture: dict):
@@ -168,6 +172,7 @@ class Runner:
                      "FIRST_KICKOFF": first,
                      "RO_SEAT_CODES": ",".join(f"{s}={c}" for s, c in fixture["codes"].items())}
         world_env.update({k: str(v) for k, v in (fixture.get("overrides") or {}).items()})
+        world_env.update(fingerprint.float_env(self.float_mode))   # the run setting (recorded by the fingerprint)
         seat_env = {}
         for s, ev in ents.items():
             seat_env[s] = entmod.seat_env(ev, s)

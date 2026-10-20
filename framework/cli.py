@@ -153,6 +153,8 @@ def _execute(a, fixture: dict, task, ents) -> int:
         ropts["grace_s"] = a.grace
     if a.wall_cap is not None:
         ropts["wall_cap_s"] = a.wall_cap
+    if a.float_mode is not None:
+        ropts["float_mode"] = a.float_mode
     inject = []
     for f in a.inject_fault or []:
         name, _, after = f.partition("@")
@@ -245,6 +247,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--max-runs", type=int, default=None)
     p.add_argument("--grace", type=float, default=None, help="seconds the seats live on after the match")
     p.add_argument("--wall-cap", type=float, default=None)
+    p.add_argument("--float-mode", default=None, choices=("portable", "native"),
+                   help="the world's float mode (default $EO_FLOAT_MODE, else portable: bit-identical across CPUs)")
     p.add_argument("--level", default=None, help="gen-1 tasks: the scripted opponent's level (unofficial)")
     p.add_argument("--slowdown", default=None, help="gen-1 tasks: a run-time slowdown (unofficial)")
     p.add_argument("--inject-fault", action="append", default=None, help="tests: kill_world@SECONDS on run 1")

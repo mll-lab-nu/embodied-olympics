@@ -16,7 +16,19 @@ from pathlib import Path
 from . import admission, canon
 
 NUMERIC_KEYS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "LP_NUM_THREADS", "MUJOCO_GL",
-                "PYOPENGL_PLATFORM", "NPY_DISABLE_CPU_FEATURES", "OPENBLAS_CORETYPE")
+                "PYOPENGL_PLATFORM", "NPY_DISABLE_CPU_FEATURES", "OPENBLAS_CORETYPE", "MKL_CBWR")
+
+# The Runner's float mode: a run setting (Runner option float_mode, `eo run --float-mode`, $EO_FLOAT_MODE), default
+# portable (rlopp_l5check_1020.md D4 is the lead's decision; FWINT2 10-20 turns it on for now). portable = numpy's
+# AVX-512 kernels off, OpenBLAS pinned to the Haswell kernel, MKL's conditional bitwise reproducibility COMPATIBLE: the
+# same image then plays and replays bit-identically on AMD and Intel CPUs with and without AVX-512 (8 full
+# humanoid matches with the released walking policy, which runs through MKL, on 4 CPU types). The world, its replay
+# (core.episode runs inside the world) and the platform's opponents (in the world and in the practice services:
+# tools/generate.py FLOAT_ENV passes them through) all run under it; native = none of the three set.
+PORTABLE_ENV = {"NPY_DISABLE_CPU_FEATURES": "AVX512F AVX512CD AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR",
+                "OPENBLAS_CORETYPE": "Haswell", "MKL_CBWR": "COMPATIBLE"}
+FLOAT_MODES = ("portable", "native")
+DEFAULT_FLOAT_MODE = "portable"
 SIMD_FLAGS = ("sse4_2", "avx", "avx2", "fma", "avx512f", "avx512dq", "avx512bw", "avx512vl", "avx512_vnni",
               "avx512_bf16", "amx_tile")
 
@@ -29,7 +41,7 @@ WORLD_PROBE = r"""
 import ctypes, json, os, platform
 out = {"python": platform.python_version()}
 keys = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "LP_NUM_THREADS", "NPY_DISABLE_CPU_FEATURES",
-        "OPENBLAS_CORETYPE", "MUJOCO_GL")
+        "OPENBLAS_CORETYPE", "MKL_CBWR", "MUJOCO_GL")
 out["env"] = {k: os.environ[k] for k in keys if k in os.environ}
 try:
     import numpy as np
@@ -76,10 +88,18 @@ print(json.dumps(out))
 
 
 def float_mode(env: dict) -> str:
-    """portable: numpy's wide SIMD switched off (NPY_DISABLE_CPU_FEATURES) and OpenBLAS pinned to one kernel
-    (OPENBLAS_CORETYPE), so the same image replays bit-identically on other CPUs of that baseline; native: whatever
-    this CPU offers (replay only on the same CPU model and SIMD set)."""
-    return "portable" if env.get("NPY_DISABLE_CPU_FEATURES") and env.get("OPENBLAS_CORETYPE") else "native"
+    """portable: numpy's wide SIMD switched off (NPY_DISABLE_CPU_FEATURES), OpenBLAS pinned to one kernel
+    (OPENBLAS_CORETYPE) and MKL's results made vendor-independent (MKL_CBWR), so the same image replays
+    bit-identically on other CPUs of that baseline; native: whatever this CPU offers (replay only on the same CPU
+    model and SIMD set). Two of the three (the earlier portable mode) is native: MKL still differs AMD vs Intel."""
+    return "portable" if all(env.get(k) for k in PORTABLE_ENV) else "native"
+
+
+def float_env(mode: str) -> dict:
+    """The world environment of a float mode (the Runner adds it to the backend's world environment)."""
+    if mode not in FLOAT_MODES:
+        raise ValueError(f"float mode must be one of {', '.join(FLOAT_MODES)}, not {mode!r}")
+    return dict(PORTABLE_ENV) if mode == "portable" else {}
 
 
 def cpu_simd() -> list:

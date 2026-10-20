@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 from framework.run import alloc, canon, carry, entries as entmod, ids
+from framework.run.fingerprint import PORTABLE_ENV
 from framework.run.tasks import size_text
 from . import docker as dk
 from .base import Backend, BackendError, EventLog, Plan
@@ -190,6 +191,8 @@ class HarborBackend(Backend):
         jobs.mkdir(parents=True, exist_ok=True)
         job = job_name(plan.run_id)
         env = dict(os.environ)                                    # the caller's per-seat credentials, if any
+        for k in PORTABLE_ENV:                                    # the float mode is the Runner's run setting alone
+            env.pop(k, None)                                      # (plan.world_env), never the operator's shell
         env.update({"RCB_PLAYER_MODE": "oracle" if all(e.builtin for e in plan.entries.values()) else "model",
                     "PYTHONPATH": str(REPO) + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")})
         if self.render_video is not None:
