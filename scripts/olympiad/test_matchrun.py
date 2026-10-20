@@ -93,8 +93,28 @@ class MatchRun(unittest.TestCase):
         self.assertEqual(len(mr["agents"]["A"]["entry_sha256"]), 64)
         self.assertEqual(mr["t0"]["source"], "barrier")
         self.assertEqual(mr["harbor"]["trial"], "x-duel__abc")
+        self.assertEqual(mr["seats"]["A"], {"side": "A", "status": None, "harbor_exception": None})
         again, = run(self.job, self.task, "--seed-tag", "5")
         self.assertEqual(again["id"], mr["id"])               # the same match, the same id
+
+    def test_seat_status_and_side_outcome_void_when_void(self):
+        """FWTEAM 10-20: each seat's status and Harbor exception, each side's result; a void match (here a no_session
+        no_show whose final.json predates the FWTEAM fix and still names a forfeit) has every side void."""
+        ss = {"A": {"state": "finished", "why": "no_show", "k": 0}, "B": {"state": "timed_out", "why": "no_show", "k": 0}}
+        trial(self.job, final={"reason": "no_show", "seed": 5, "seat_status": ss,
+                               "side_outcome": {"A": {"result": "won", "place": 1, "why": "forfeit:no_show"},
+                                                "B": {"result": "forfeit", "place": 2, "why": "no_show"}}},
+              reward={"valid_trial": 0, "technical_failure": 1},
+              verdict={"status": "void", "valid_trial": False,
+                       "failure": {"class": "infrastructure", "reason": "no_session", "evidence": []}},
+              result={"exception_info": None, "seats": {
+                  "A": {"exception_info": None, "agent_setup": {"finished_at": "t"}},
+                  "B": {"exception_info": {"exception_type": "NonZeroAgentExitCodeError"},
+                        "agent_setup": {"finished_at": "t"}}}})
+        mr, = run(self.job, self.task)
+        self.assertEqual(mr["seats"]["B"], {"side": "B", "status": ss["B"], "harbor_exception": "NonZeroAgentExitCodeError"})
+        self.assertEqual({v["result"] for v in mr["side_outcome"].values()}, {"void"})
+        self.assertEqual(mr["failure"]["class"], "infrastructure")
 
     def test_hidden_seed_never_its_value(self):
         trial(self.job, final={"reason": "match_over", "seed": -1, "seed_proof": {"commitment": "c" * 64, "index": 7}},

@@ -17,6 +17,8 @@ jobs/<job>/matchrun.json when Harbor made no trial).
      {"kind": "plain", "value", "cell"}, "level", "host", "pool": {seat | "sim": {"cpus", "gpu"}},
      "harbor": {"job", "trial", "pin"}, "t0": final.json t0 | null, "rerun_of", "rerun_reason",
      "result": {"status", "reason", "winner", "valid_trial"}, "failure": {"class", "reason", "evidence"},
+     "seats": {seat: {"side", "status": final.json seat_status, "harbor_exception"}}, "side_outcome": {side: ...}
+     (final.json side_outcome; every side void when the match is void),
      "files": {"final", "episode", "reward", "verdict", "snapshots", "audit"}}
 
 id = "mr-" + sha256(taskspec sha256 | each seat's entry_sha256 in seat order | the seed's index or commitment (a plain
@@ -203,6 +205,16 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
                     str(seed.get("commitment") or seed.get("index") if seed["kind"] == "hidden" else seed.get("value")),
                     str(first), str(trial_name)])
     rel = {k: v for k, v in FILES.items() if trial and (trial / v.rstrip("/")).exists()}
+    # FWTEAM 10-20: every seat's status and every side's result (final.json, core 0.3.0), next to the Harbor layer's
+    # per-seat exception; a void match has no side result whatever the core wrote (e.g. no_session before the FWTEAM fix of 10-20)
+    seat_status = (final or {}).get("seat_status") or None
+    harbor_seats = (result or {}).get("seats") or {}
+    seats_rec = {s: {"side": sides.get(s, s), "status": (seat_status or {}).get(s),
+                     "harbor_exception": (((harbor_seats.get(s) or {}).get("exception_info") or {})
+                                          .get("exception_type"))} for s in seats}
+    side_outcome = (final or {}).get("side_outcome") or None
+    if status == "void" and side_outcome:
+        side_outcome = {d: {"result": "void", "place": None, "why": failure.get("reason")} for d in side_outcome}
     return {"schema": SCHEMA, "id": "mr-" + hashlib.sha256(key.encode()).hexdigest()[:12], "taskspec": ts,
             "agents": agents, "sides": {s: sides.get(s, s) for s in seats}, "first": first, "seed": seed,
             "level": level, "host": socket.gethostname(), "pool": pool_of(job_dir),
@@ -212,6 +224,7 @@ def record(trial: Path | None, job_dir: Path, task: Path, seats: dict, a) -> dic
             "result": {"status": status, "reason": (final or {}).get("reason"), "winner": winner, "valid_trial": valid},
             "failure": {"class": failure.get("class"), "reason": failure.get("reason"),
                         "evidence": list(failure.get("evidence") or [])},
+            "seats": seats_rec, "side_outcome": side_outcome,
             "files": rel}
 
 
