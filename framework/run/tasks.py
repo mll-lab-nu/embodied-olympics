@@ -128,6 +128,7 @@ class TaskView:
     slowdown: float | None = None
     images: dict = field(default_factory=dict)         # {"official_runtime": tag or digest ref, "seat_runtime": build dir}
     continuity: tuple = ("fresh", "persistent")
+    verified: dict | None = None     # the Task package's check at the start (framework.task.verify report)
 
     @property
     def side_ids(self) -> list:
@@ -413,7 +414,24 @@ def verify_at_start(tv: TaskView, check_images: bool = True) -> dict | None:
     _, tver = _task_package()
     if tver is None or not (tv.path / "manifest.lock.json").is_file():
         return None
-    return tver.verify_package(tv.path, check_images=check_images)
+    tv.verified = tver.verify_package(tv.path, check_images=check_images)
+    return tv.verified
+
+
+def lock_images(tv: TaskView, started: dict) -> tuple[dict, dict]:
+    """(the images as the lock pins them, the images as built) for the Run record's execution fingerprint. A gen-2
+    lock pins the seat image by its build context ("build:environment/seat": a docker build is not reproducible), and
+    the Task package's check at the start verified that context: the record then carries the context's digest (what
+    the Judge compares with the lock) and the image built from it goes to `built`."""
+    images, built = dict(started or {}), {}
+    art = ((tv.lock or {}).get("artifacts") or {}) if isinstance(tv.lock, dict) and not tv.lock.get("stub") else {}
+    for name, a in art.items():
+        if name in images and str((a or {}).get("ref") or "").startswith("build:"):
+            ver = tv.verified or {}
+            ctx = (ver.get("components") or {}).get(name)
+            if ver.get("ok") and ctx:
+                built[name], images[name] = images[name], ctx
+    return images, built
 
 
 def hidden_ref(cell: str, index: int) -> str:

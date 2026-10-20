@@ -337,8 +337,11 @@ class Runner:
         final = canon.read_json(world / "final.json") or {}
         world_env = (collected.get("world_env") or {})
         overrides = dict(fixture.get("overrides") or {})
-        fp = fingerprint.build(self.backend.descriptor(), task, collected.get("images") or {}, world_env, world,
+        images, built = tasks.lock_images(task, collected.get("images") or {})
+        fp = fingerprint.build(self.backend.descriptor(), task, images, world_env, world,
                                list(ents), extra_numeric=collected.get("numeric"), overrides=overrides)
+        if built:
+            fp["images_built"] = built                       # the seat image built from the locked context
         canon.write_json(run_dir / "fingerprint.json", fp)
         rec.data["execution_fingerprint"] = fingerprint.schema_view(fp)
         t0 = final.get("t0") or {}

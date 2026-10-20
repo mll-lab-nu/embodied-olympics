@@ -106,6 +106,19 @@ class TaskAndFixture(Base):
         self.assertEqual(team.sides, {"A1": "A", "A2": "A", "B1": "B", "B2": "B"})
         self.assertEqual(team.side_ids, ["A", "B"])
 
+    def test_lock_images_for_a_seat_image_built_from_its_locked_context(self):
+        tv = self.view()
+        tv.lock = {"artifacts": {"official_runtime": {"ref": "ghcr.io/x/world", "digest": "sha256:" + "a" * 64},
+                                 "seat_runtime": {"ref": "build:environment/seat", "digest": "sha256:" + "c" * 64}}}
+        started = {"official_runtime": "sha256:" + "a" * 64, "seat_runtime": "sha256:" + "b" * 64}
+        tv.verified = None                                       # not verified at the start: the built image stays
+        self.assertEqual(tasks.lock_images(tv, started), (started, {}))
+        tv.verified = {"ok": True, "components": {"seat_runtime": "sha256:" + "c" * 64}}
+        images, built = tasks.lock_images(tv, started)
+        self.assertEqual(images["seat_runtime"], "sha256:" + "c" * 64)     # what the Judge compares with the lock
+        self.assertEqual(images["official_runtime"], "sha256:" + "a" * 64)
+        self.assertEqual(built, {"seat_runtime": "sha256:" + "b" * 64})
+
     def test_adhoc_fixture_dev_seed_only(self):
         tv, f = self.fixture()
         self.assertEqual(f["kind"], "adhoc")
