@@ -77,14 +77,16 @@ def _side_id(name: str) -> str:
     return t if t[:1].isalpha() else ("P" + t)[:8]
 
 
-NUMERIC_KEYS = ("float_mode", "mujoco", "blas", "threads")
+BUILD_KEYS = ("mujoco", "numpy", "blas", "blas_build", "blas_core", "threads")   # builds and thread settings
+NATIVE_KEYS = ("cpu_simd", "numpy_simd")                                         # what a native run also needs
 
 
 def replay_comparable(run_fp: dict | None, rep_fp: dict | None) -> dict:
     """R-REPLAY-FP: can a replay's result be compared with the match bit for bit? A replay made with the match (no
-    fingerprint of its own: the fresh process in the match's container, same host and image) can. Another replay
-    can when both ran in portable float mode, or, in native mode, on the same CPU model with the same MuJoCo and BLAS
-    builds and thread counts (a native run replayed on another CPU diverges: handoff/rlopp_inventory_1020.md)."""
+    fingerprint of its own: the fresh process in the match's container, same host and image) can. Another replay can
+    when it ran the same image with the same builds and thread settings (framework/run/fingerprint.py: numeric mujoco,
+    numpy, blas_build, blas_core, threads), and either both ran in portable float mode, or natively on the same CPU
+    model and SIMD set (a native run replayed on another CPU diverges: handoff/rlopp_inventory_1020.md)."""
     if not rep_fp:
         return {"comparable": True, "why": "replayed with the match (same host and image)"}
     run_fp = run_fp or {}
@@ -92,19 +94,29 @@ def replay_comparable(run_fp: dict | None, rep_fp: dict | None) -> dict:
     rep_n = dict(rep_fp.get("numeric") or rep_fp)
     run_cpu = ((run_fp.get("host") or {}).get("cpu_model")) or run_fp.get("cpu_model")
     rep_cpu = ((rep_fp.get("host") or {}).get("cpu_model")) or rep_fp.get("cpu_model")
-    modes = {run_n.get("float_mode"), rep_n.get("float_mode")}
-    base = {"run": {"cpu_model": run_cpu, **{k: run_n.get(k) for k in NUMERIC_KEYS}},
-            "replay": {"cpu_model": rep_cpu, **{k: rep_n.get(k) for k in NUMERIC_KEYS}}}
-    if modes == {"portable"}:
-        return {"comparable": True, "why": "both in portable float mode", **base}
-    if not run_cpu or run_n.get("float_mode") is None:
-        return {"comparable": False, "why": "the run's execution fingerprint does not record the CPU model and float "
-                                            "mode", **base}
-    diff = [k for k in ("cpu_model",) + NUMERIC_KEYS if base["run"].get(k) != base["replay"].get(k)]
+    keys = ("float_mode",) + BUILD_KEYS + NATIVE_KEYS
+    base = {"run": {"cpu_model": run_cpu, **{k: run_n.get(k) for k in keys if k in run_n}},
+            "replay": {"cpu_model": rep_cpu, **{k: rep_n.get(k) for k in keys if k in rep_n}}}
+    img_run = ((run_fp.get("images") or {}).get("official_runtime"))
+    img_rep = ((rep_fp.get("images") or {}).get("official_runtime"))
+    if img_run and img_rep and img_run != img_rep:
+        return {"comparable": False, "why": "the replay ran another official image", **base}
+    if run_n.get("float_mode") is None:
+        return {"comparable": False, "why": "the run's execution fingerprint does not record the float mode", **base}
+    diff = [k for k in BUILD_KEYS if k in run_n and k in rep_n and run_n[k] != rep_n[k]]
     if diff:
-        return {"comparable": False, "why": "native float mode and the fingerprints differ in " + ", ".join(diff),
-                **base}
-    return {"comparable": True, "why": "native float mode on the same CPU model and builds", **base}
+        return {"comparable": False, "why": "builds or threads differ: " + ", ".join(diff), **base}
+    if run_n.get("float_mode") == rep_n.get("float_mode") == "portable":
+        return {"comparable": True, "why": "both in portable float mode, same builds", **base}
+    if run_n.get("float_mode") != rep_n.get("float_mode"):
+        return {"comparable": False, "why": "float modes differ", **base}
+    if not run_cpu:
+        return {"comparable": False, "why": "native float mode and the run's CPU model is not recorded", **base}
+    diff = [k for k in NATIVE_KEYS if k in run_n and k in rep_n and run_n[k] != rep_n[k]]
+    if run_cpu != rep_cpu or diff:
+        return {"comparable": False, "why": "native float mode on another CPU (" +
+                ", ".join((["cpu_model"] if run_cpu != rep_cpu else []) + diff) + ")", **base}
+    return {"comparable": True, "why": "native float mode on the same CPU model, SIMD set and builds", **base}
 
 
 def facts_of(ev) -> Facts:
