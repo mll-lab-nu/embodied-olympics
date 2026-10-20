@@ -51,6 +51,7 @@ RULES = {
                "environment: a platform fault; sealed evidence that is missing or changed: undetermined.",
     "R-SCOPE": "Void faults void the whole match by default; only a Task that declares validity.unit = side, "
                "separable results and the test proving it voids one side (§7 item 5).",
+    "R-JUDGE": "The judge itself failed on this evidence: void, the platform's (a trial never passes silently).",
     "R-OFFICIAL": "Official results need a valid verdict, a frozen release, an official Fixture with a hidden seed, "
                   "a certified backend and no runtime override (§3.3, §3.8).",
 }

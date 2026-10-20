@@ -41,15 +41,19 @@ def write_json(path: Path, obj) -> None:
 
 def crash_verdict(error: str, data: Path) -> dict:
     """The verdict when the judge itself failed: void, platform / judge_error (rerun)."""
-    fid = "LEGACY-" + canon.digest({"judge_error": str(data)})[7:19]
+    fid = "LEGACY-" + canon.digest({"judge_error": str(data)})[7:19].upper()
     return {"schema": judge_mod.SCHEMA, "fixture_id": fid, "run_id": fid + "/run-1",
             "task_release": canon.digest({"task": "unknown"}), "valid": False,
             "official": {"eligible": False, "blockers": ["adhoc_fixture", "dev_seed", "candidate_release",
                                                          "uncertified_backend", "invalid"]},
-            "termination": "aborted", "sides": {}, "winner": None, "ranking": [],
-            "faults": [{"class": "platform", "code": "judge_error", "rule": "R-WORLD", "scope": "match",
-                        "effect": "void_match", "evidence": [], "note": error[:300]}],
-            "checks": {c: "n/a" for c in judge_mod.checks_mod.CHECKS}, "diagnostics": {},
+            "termination": "platform_fault", "sides": {"A": {"kind": "entrant", "status": "void", "exit": None,
+                                                              "score": None, "rank": None, "metrics": {},
+                                                              "valid": False}},
+            "winner": None, "ranking": [],
+            "faults": [{"class": "platform", "code": "judge_error", "scope": "match",
+                        "effect": "void_match", "evidence": [], "note": "R-JUDGE: " + error[:300]}],
+            "checks": {**{c: "n/a" for c in judge_mod.checks_mod.CHECKS}, "platform_services": "n/a"},
+            "diagnostics": {"fault_rules": ["R-JUDGE"]},
             "rerun": {"recommended": True, "reason": "platform/judge_error"},
             "evidence_digest": canon.digest({"items": [], "missing": []}),
             "judge": {"name": judge_mod.NAME, "version": judge_mod.VERSION, "rules": canon.digest({}),

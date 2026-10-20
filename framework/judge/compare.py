@@ -55,7 +55,8 @@ def explain(old: dict | None, new: dict) -> dict:
     """{"same_validity", "same_class", "differences": [text], "rules": [rule ids]}."""
     diffs, rules = [], []
     new_valid = bool(new["valid"])
-    voids = [f for f in new["faults"] if f["effect"] != "recorded"]
+    rule_of = dict(zip(map(id, new["faults"]), (new.get("diagnostics") or {}).get("fault_rules") or []))
+    voids = [dict(f, rule=rule_of.get(id(f), "?")) for f in new["faults"] if f["effect"] != "recorded"]
     agent = [f for f in new["faults"] if f["class"] == "agent"]
     new_cls = NEW_TO_OLD[voids[0]["class"]] if voids and not new_valid else (
         "agent" if agent and new_valid and any(f["code"] in ("no_show", "clock", "resigned", "nocode_violation")

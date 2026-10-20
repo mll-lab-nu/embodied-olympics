@@ -134,7 +134,9 @@ def reward(verdict: dict, world: dict | None = None, success_line: dict | None =
             out[k] = int(v)
     # validity numbers a sport hook copies from the world report are the judge's to give (the world's are snapshots)
     unions = [((api.get(s) or {}).get("union") or {}) for s in seats]
-    out.update(proxy_error=int(any(f["rule"] == "R-API-OUTAGE" and f["effect"] != "recorded" for f in verdict["faults"])),
+    rules = diag.get("fault_rules") or []
+    out.update(proxy_error=int(any(r == "R-API-OUTAGE" and f["effect"] != "recorded"
+                                   for f, r in zip(verdict["faults"], rules))),
                meter_error=int(any(f["code"] == "metering" for f in verdict["faults"])),
                transient_api_errors=sum(int(u.get("transient") or 0) for u in unions),
                unrecovered_api_errors=sum(int(u.get("unrecovered") or 0) for u in unions))

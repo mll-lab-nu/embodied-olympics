@@ -3,7 +3,8 @@ are still requested and recorded, and what was missing, empty or a template is r
 
 Rule eo-review-diag/1 (reproducible from the episode alone):
 
-  due        realtime: after every unit_over row that did not end the match (no `end` row at the same step), every
+  due        realtime: after every unit_over row that did not end the match by its rules (no `end` row with reason
+             match_over / completed at the same step), every
              seat the row names in `review` (when the Host records it), else every seat not retired before the row;
              turn-based: after every command of a seat, unless the match ended right after it by its rules
              (`end` with reason match_over before any review)
@@ -67,7 +68,9 @@ def _turn(rows: list, subs: dict, due_n: dict, missing: list) -> None:
 
 
 def _realtime(rows: list, seats: list, side_of: dict, subs: dict, due_n: dict, missing: list) -> None:
-    ends = {r.get("k") for r in rows if r.get("ev") == "end"}
+    # a unit that ended the match by its rules has no review (an `end` row at the same step with reason match_over /
+    # completed); a Host that ended the match on a late review leaves that review due
+    ends = {r.get("k") for r in rows if r.get("ev") == "end" and r.get("reason") in ("match_over", "completed")}
     retired: set = set()
     due = []
     for r in rows:

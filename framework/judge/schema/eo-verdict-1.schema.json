@@ -1,5 +1,5 @@
 {
- "$id": "eo-verdict/1 (framework/judge/schema; from review-notes/handoff/fwspec/verdict.schema.yaml 10-20 + the `rule` field of a fault)",
+ "$id": "eo-verdict/1: review-notes/handoff/fwspec/verdict.schema.yaml (10-20 13:17) with common.schema.yaml inlined",
  "$schema": "http://json-schema.org/draft-07/schema#",
  "additionalProperties": false,
  "description": "判定：有效性、是否正式、终局方式、逐方结果、故障、核对项、诊断、重赛建议、输入摘要和判定器摘要。",
@@ -83,11 +83,6 @@
       "description": "备注。",
       "type": "string"
      },
-     "rule": {
-      "description": "the judge rule that produced the fault (framework/judge/rules.py); IMPL-JUDGE extension: the brief asks the verdict to name the rule it used",
-      "pattern": "^R-[A-Z0-9-]+$",
-      "type": "string"
-     },
      "scope": {
       "description": "故障发生在哪一级。",
       "enum": [
@@ -110,10 +105,9 @@
     "required": [
      "class",
      "code",
+     "scope",
      "effect",
-     "evidence",
-     "rule",
-     "scope"
+     "evidence"
     ],
     "type": "object"
    },

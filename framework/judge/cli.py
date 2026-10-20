@@ -26,7 +26,8 @@ from . import canon, compare, evidence, verdict as judge_mod
 
 def _summary(v: dict) -> str:
     sides = ", ".join(f"{s}:{x['status']}/{x['rank']}/{x['score']}" for s, x in v["sides"].items())
-    faults = "; ".join(f"{f['class']}/{f['code']}({f['effect']},{f['rule']})" for f in v["faults"]) or "none"
+    rules = v["diagnostics"].get("fault_rules") or [""] * len(v["faults"])
+    faults = "; ".join(f"{f['class']}/{f['code']}({f['effect']},{r})" for f, r in zip(v["faults"], rules)) or "none"
     return (f"{v['run_id']}  valid={v['valid']}  termination={v['termination']}  winner={v['winner']}\n"
             f"  sides: {sides}\n  faults: {faults}\n  rerun: {v['rerun']}\n"
             f"  normalized digest: {judge_mod.verdict_digest(v)}")

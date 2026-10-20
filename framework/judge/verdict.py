@@ -95,7 +95,7 @@ def _facts_legacy(ev, d: dict) -> Facts:
     cfg = d.get("cfg") or {}
     f.seats = list(cfg.get("seats") or [])
     if not f.seats:                                        # no world report: the seats the backend knew
-        f.seats = sorted((ev.platform.get("seat_exceptions") or {}).keys()) or \
+        f.seats = list(ev.platform.get("seats") or []) or sorted((ev.platform.get("seat_exceptions") or {})) or \
             sorted(((ev.legacy.get("matchrun") or {}).get("agents") or {}).keys())
     f.side_of = {s: (d.get("sides") or {}).get(s, s) for s in f.seats}
     for s in f.seats:
@@ -658,9 +658,10 @@ def _ids(ev, f: Facts) -> tuple[str, str]:
 
 
 def _task_release(ev, f: Facts, res) -> str:
-    if res.notes.get("release"):
-        return res.notes["release"]
-    for v in ((ev.run or {}).get("task_release"), (((ev.fixture or {}).get("task")) or {}).get("release")):
+    """The release the Run executed: the Fixture's (what the Run was bound to; a recomputed digest that differs is a
+    failed check and goes to diagnostics.release_recomputed), else the Run's, else the recomputed one."""
+    for v in ((((ev.fixture or {}).get("task")) or {}).get("release"), (ev.run or {}).get("task_release"),
+              res.notes.get("release")):
         if v:
             return v
     if res.notes.get("taskspec_sha256"):
@@ -744,7 +745,11 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
         # a match that never ran to an end cannot be a result, even when no record says why (R-COMPLETE)
         F.add("undetermined", "no_cause_recorded", "R-COMPLETE", evidence=["world_report"],
               note=f"the match ended as {termination} and no record names a cause")
-    faults = F.sorted()
+    ordered = F.sorted()
+    fault_rules = [x["rule"] for x in ordered]
+    faults = [{k: v for k, v in x.items() if k != "rule"} for x in ordered]    # eo-verdict/1 has no `rule` field
+    for x, rule in zip(faults, fault_rules):
+        x["note"] = f"{rule}: {x['note']}" if x["note"] else rule
     valid = not any(x["effect"] == "void_match" for x in faults)
     void_sides = {x.get("side") for x in faults if x["effect"] == "void_side"}
     sides, ranking, winner = _sides(f, valid, void_sides)
@@ -761,6 +766,9 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
     rules_digest = ((((ev.task.get("lock") or {}).get("artifacts") or {}).get("judge")) or {}).get("digest") or \
         canon.digest({"ruleset": RULESET})
     diagnostics = _diagnostics(ev, f, validity, reports, api_rule, events, legacy_official, sport_fields)
+    diagnostics["fault_rules"] = fault_rules                 # the rule behind each fault, in the faults' order
+    if res.notes.get("release") and res.notes["release"] != tr:
+        diagnostics["release_recomputed"] = res.notes["release"]
     verdict = {
         "schema": SCHEMA, "fixture_id": fid, "run_id": rid, "task_release": tr, "valid": valid,
         "official": {"eligible": not blockers, "blockers": blockers},

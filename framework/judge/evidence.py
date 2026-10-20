@@ -237,7 +237,8 @@ def load_verifier(data: Path, tests: Path) -> Evidence:
 
 def harbor_events(result: dict) -> dict:
     """Platform events of a Harbor trial result: the trial's exception and each seat's (type names only)."""
-    out = {"trial_exception": None, "seat_exceptions": {}, "events": []}
+    out = {"trial_exception": None, "seat_exceptions": {}, "events": [],
+           "seats": sorted(((result or {}).get("seats") or {}).keys())}
     ex = (result or {}).get("exception_info") or {}
     if ex.get("exception_type"):
         out["trial_exception"] = {"type": ex.get("exception_type"), "message": str(ex.get("exception_message"))[:300]}
