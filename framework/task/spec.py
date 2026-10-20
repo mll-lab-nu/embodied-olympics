@@ -198,10 +198,11 @@ def build(ctx: dict) -> tuple[dict, list]:
     slow = opts.get("timing.slowdown") if realtime else None
     period = round(dt * slow, 9) if (dt and slow) else None
     D = int((d.get("timing") or {}).get("reaction_delay_steps", 0) or 0)
-    L = int(facts.get("layer_delay_steps") or 0)
-    if realtime and track == "athlete":
+    L_decl = layer_delay_of(d, TRACK_LAYER[track])          # the sport's planning budget for this track's layer
+    L = int(L_decl) if L_decl is not None else int(facts.get("layer_delay_steps") or 0)
+    if realtime and track == "athlete" and L_decl is None:
         gaps.append({"path": "action.layer_delay_steps", "why": f"L = {L}, the action layer's delay, not calibrated "
-                                                              "(decision 3)"})
+                                                              "(decision 3; sport.toml [timing] layer_delay_steps)"})
     first_seat = next(s["seats"][0]["id"] for s in slots["sides"] if s["kind"] == "entrant")
     obs = d.get("observation") or {}
     fr = (d.get("timing") or {}).get("failure_rule")
@@ -302,6 +303,18 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+def layer_delay_of(d: dict, layer: str):
+    """sport.toml [timing] layer_delay_steps for an action layer (skill | joint): the planning budget L in control steps
+    that the sport measured (impl/sports-rt; the Host reads the same declaration, core/spec.layer_delay, when the
+    TaskSpec has none). One number for every layer or a table {skill = N, joint = M} (high / low read too); None: not
+    declared."""
+    v = (d.get("timing") or {}).get("layer_delay_steps")
+    if isinstance(v, dict):
+        names = {"skill": ("skill", "high"), "joint": ("joint", "low")}.get(layer, (layer,))
+        v = next((v[n] for n in names if n in v), None)
+    return None if v is None else int(v)
 
 
 def in_flight(D: int, L: int) -> int:
