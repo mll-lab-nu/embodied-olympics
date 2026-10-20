@@ -191,6 +191,8 @@ ENV: dict = {
     "RO_FIRST": Var("fixture", None, "the side that starts"),
     "RCB_PLAYER_MODE": Var("fixture", "model", "every seat's player mode (model | oracle | builtin)"),
     "RO_FIXTURE": Var("fixture", None, "an eo-fixture/1 file: fixture_id, codes (opponent pseudonyms), continuity"),
+    "RO_CONTINUITY": Var("fixture", None, "the Runner's continuity of the Run (JSON {mode, seats: {seat: {position, "
+                                          "of, carried}}, quota}); a fixture file (RO_FIXTURE) wins"),
     "RO_SEAT_CODES": Var("fixture", "", "SEAT=Opponent-N,...: the entrants' pseudonyms without a fixture file"),
     "RO_RUN_ID": Var("fixture", None, "the Run id (eo-run/1 run_id) for the records"),
     # deployment: paths, ports, hosts, post-match jobs
@@ -720,6 +722,15 @@ def fixture(seats=(), environ=None) -> dict:
            "players": {s: setting(f"RO_PLAYER_CONFIG_{s}", environ=e) or "" for s in seats},
            "codes": pairs(setting("RO_SEAT_CODES", environ=e)), "fixture_id": None,
            "run_id": setting("RO_RUN_ID", environ=e), "continuity": None}
+    cont = setting("RO_CONTINUITY", environ=e)     # the Runner passes its continuity as JSON (FWINT2 10-20)
+    try:
+        cdoc = json.loads(cont) if cont else None
+    except ValueError:
+        cdoc = None
+    if isinstance(cdoc, dict) and cdoc.get("mode"):
+        out["continuity"] = {"mode": cdoc["mode"],
+                             "carry_in": {str(s): {k: c.get(k) for k in ("position", "of", "carried")}
+                                          for s, c in (cdoc.get("seats") or {}).items() if isinstance(c, dict)}}
     path = setting("RO_FIXTURE", environ=e)
     if path:
         doc = json.loads(Path(path).read_text())

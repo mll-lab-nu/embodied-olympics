@@ -757,6 +757,8 @@ class Service(Views, PhaseRules):
         ci = (c.get("carry_in") or {}).get(seat)
         if isinstance(ci, dict) and ci.get("position"):
             out["position"] = int(ci["position"])
+            if ci.get("of"):                         # the line's planned length (the Runner's RO_CONTINUITY)
+                out["of"] = int(ci["of"])
         return out
 
     def spec(self, seat, body=None):
