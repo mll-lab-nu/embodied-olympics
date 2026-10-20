@@ -145,9 +145,23 @@ class FakeBackend(Backend):
                                              ("forfeit" if reason == "no_show" else "lost"),
                                              "place": 1 if sides[s] == "A" else 2, "why": reason} for s in seats},
                  "sim_lag": {"late_max_s": 0.1, "late_p99_s": 0.05, "run_sim_s": 10, "run_wall_s": 100}}
+        sd = {s: sides[s] for s in seats}          # the minimal record a real core writes (IMPL-JUDGE's patch)
+        final.update({"schema": "ro-final/1", "cfg": {"seats": seats}, "sides": sd, "phase": "over",
+                      "match_winner": "A" if reason == "match_over" else ("A" if "A" in sd.values() else None),
+                      "ranking": sorted(set(sd.values())), "state_sha": "s", "commands_sha": "c", "source_sha": "x",
+                      "steps": 10, "joined": {s: not (reason == "no_show" and sides[s] != "A") for s in seats},
+                      "player_modes": {s: "oracle" for s in seats}, "meter_error": {}, "errors": [],
+                      "taskspec": {"options": {"timing.t0": "barrier"}, "overrides": {}}})
+        if reason == "no_show":
+            final["forfeiting"] = next((s for s in seats if sides[s] != "A"), None)
         (w / "final.json").write_text(json.dumps(final))
-        (w / "episode.jsonl").write_text('{"ev": "header"}\n{"ev": "end"}\n')
-        (w / "replay_check.json").write_text('{"equal": true}')
+        rows = [{"ev": "header", "k": 0}] + [{"ev": "session", "seat": s} for s in seats] + \
+            ([{"ev": "start_timeout", "k": 0}] if reason == "no_show" else [{"ev": "match_start", "k": 0}]) + \
+            [{"ev": "end", "k": 10, "reason": reason, "ts": time.time()}]
+        (w / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
+        (w / "replay_check.json").write_text(json.dumps({"state_sha": "s", "scores": final["scores"],
+                                                          "winner": final["match_winner"], "commands_sha": "c",
+                                                          "source_sha": "x", "k": 10}))
         for s in seats:
             (w / f"think_calls_{s}.jsonl").write_text("")
         h.events.add("match_end")

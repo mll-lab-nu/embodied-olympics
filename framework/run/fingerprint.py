@@ -143,7 +143,18 @@ def numeric(world_env: dict, extra: dict | None = None) -> dict:
     out = {"float_mode": float_mode(env), "threads": {k: v for k, v in env.items() if k.endswith("_THREADS")},
            "env": env, "cpu_simd": probe.pop("cpu_simd", None) or cpu_simd()}
     out.update(probe)
+    out["blas"] = blas_id(out.get("blas_build"), out.get("blas_core"))   # one comparable value (IMPL-JUDGE)
     return out
+
+
+def blas_id(build, core) -> str | None:
+    """The BLAS build and the kernel it runs as one value, e.g. "scipy-openblas 0.3.29 core SkylakeX": what the Judge
+    compares between a Run and its replay (framework.judge NUMERIC_KEYS: float_mode, mujoco, blas, threads)."""
+    if not build and not core:
+        return None
+    b = build if isinstance(build, dict) else {}
+    name = " ".join(str(x) for x in (b.get("name"), b.get("version")) if x) or (str(build) if build else "")
+    return (name + (f" core {core}" if core else "")).strip() or None
 
 
 def host_runtime(task) -> str:
