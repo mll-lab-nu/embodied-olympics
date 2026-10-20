@@ -41,6 +41,15 @@ CAMERA_KIND = "camera"           # the core's own render worker: the sport's cam
 COMPAT = "v0.1-toplevel-aliases"
 
 
+def platform_category(controller: dict) -> str:
+    """A platform opponent's category for the seats (instruction_design_1020.md §6): its kind and level only."""
+    kind = {"scripted": "a scripted player built into the world", "policy": "a reinforcement-learned player built into "
+            "the world", "reference": "a reference player built into the world"}.get(str(controller.get("kind")),
+                                                                                    "a player built into the world")
+    lvl = controller.get("level")
+    return f"{kind} (level {lvl})" if lvl else kind
+
+
 def own_hook(obj, name) -> bool:
     """Does the sport's Match override MatchBase's default of `name`?"""
     f = getattr(type(obj), name, None)
@@ -552,11 +561,59 @@ class Service(Views, PhaseRules):
         """Protocol-specific fields of the episode header (realtime: its timing, core 0.2.23)."""
         return {}
 
+    def robots_of(self, seat) -> list:
+        """The robots `seat` controls: the Task's slots (MatchConfig.robots), else the plugin's own entity names
+        (Match.entities, the compatibility fallback), else none named (one robot)."""
+        r = (getattr(self.cfg, "robots", None) or {}).get(seat)
+        return list(r) if r else list(self.m.entities(seat) or ())
+
+    def slots_view(self, seat) -> dict:
+        """/spec `slots` (eo-seat/1 9.8; core 0.4.0, IMPL-CORE item 7): your seat, side and robots; your teammates
+        and the opposing sides by their pseudonyms only (the fixture's codes: RO_FIXTURE / RO_SEAT_CODES; empty when
+        the Run gives none), never a model or harness name; a platform opponent by its category."""
+        codes = self.fx.get("codes") or {}
+        side = self.cfg.side_of(seat)
+        out = {"you": {"seat": seat, "side": side, "robots": self.robots_of(seat)},
+               "teammates": [{"seat": x, "code": codes.get(x, ""), "robots": self.robots_of(x)}
+                             for x in self.cfg.seats_of(side) if x != seat],
+               "opponents": []}
+        for other in self.cfg.side_list():
+            if other == side:
+                continue
+            seats = self.cfg.seats_of(other)
+            out["opponents"].append({"side": other, "kind": "entrant",
+                                     "seats": [{"seat": x, "code": codes.get(x, "")} for x in seats],
+                                     "robots": [r for x in seats for r in self.robots_of(x)]})
+        platform = getattr(self.cfg, "platform", None) or {}
+        for pside, c in platform.items():
+            out["opponents"].append({"side": pside, "kind": "platform", "category": platform_category(c),
+                                     "robots": list(c.get("robots") or [])})
+        if not platform and len(self.cfg.side_list()) == 1 and self.m.tiebreaks():
+            lvl = f" (level L{self.cfg.level})" if self.cfg.level is not None else ""
+            out["opponents"].append({"side": "opponent", "kind": "platform",
+                                     "category": f"a player built into the world{lvl}", "robots": []})
+        return out
+
+    def continuity_view(self, seat) -> dict:
+        """/spec `continuity`: fresh, or persistent and this seat's place in its line (the fixture's carry_in)."""
+        c = self.fx.get("continuity") or {}
+        out = {"mode": c.get("mode") or self.ts.continuity}
+        ci = (c.get("carry_in") or {}).get(seat)
+        if isinstance(ci, dict) and ci.get("position"):
+            out["position"] = int(ci["position"])
+        return out
+
     def spec(self, seat, body=None):
+        # core 0.4.0 (eo-seat/1 9.2): /spec names no player: `versions` without the seats' player configurations
+        versions = {k: v for k, v in self.versions.items() if k != "players"}
         out = {"seat": seat, "side": self.cfg.side_of(seat), "protocol": self.protocol_id,
-               "revision": self.sport.revision, "versions": self.versions, "action_level": self.cfg.action_level,
+               "revision": self.sport.revision, "versions": versions, "action_level": self.cfg.action_level,
                "play": self.cfg.play, "format": self.cfg.format, **self.spec_core(),
                **public_spec(self.sport, self.cfg, seat, self.m, self.layer, self.decl)}
+        out["slots"] = self.slots_view(seat)
+        out["first"] = self.cfg.first
+        out["track"] = self.ts.track
+        out["continuity"] = self.continuity_view(seat)
         lim = (getattr(self, "limits", None) or {}).get(seat)
         if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits);
             # request_limits, not limits: several sports' /spec has its own `limits` (the robot's joint limits)
