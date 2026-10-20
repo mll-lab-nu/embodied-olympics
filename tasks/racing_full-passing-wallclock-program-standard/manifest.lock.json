@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:afa669cd890de72581319a8e73acae1109afa1e3faf13530873cc0c00b42b727",
+   "digest": "sha256:bda511b1b2395ac557ee0ceb35a7a590e0e8c7977bfa80541e133d5ebfc64632",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -106,7 +106,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-athlete",
  "taskspec": {
-  "digest": "sha256:05a624187c1a077f253f986e195d4fbbcd27392e4992ca4fec6eed41bcd89a94",
+  "digest": "sha256:da7bfe0acd7958a388679cbb4171c3c2e403467928a0c1251faaded58b2a3757",
   "path": "taskspec.json"
  }
 }

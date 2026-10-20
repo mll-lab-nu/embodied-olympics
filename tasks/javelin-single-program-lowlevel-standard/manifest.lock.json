@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:4beefd9232063920fb66f906a313d4049ea5cb15d3014ca06b9ceb66c254f225",
+   "digest": "sha256:6388977b96948015e652a091ff857b97e79b72b632512bd7e482f89a3a2ad070",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -111,7 +111,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:0898fc0f1fbff7a41ecc7d931ef1ad6d69dd2013ff62d6a3d64f3f86a4c1d46c",
+  "digest": "sha256:4f3c1e95835b73f3f902169729dc8aeac1772a420187de401c19c6c7cdd4365c",
   "path": "taskspec.json"
  }
 }

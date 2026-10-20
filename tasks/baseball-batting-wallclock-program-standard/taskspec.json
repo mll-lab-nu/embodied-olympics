@@ -26,7 +26,8 @@
    "plan_miss_fraction": 0.01,
    "provider_outage_max_s": 120,
    "render_miss_fraction": 0.01,
-   "world_lag_max_s": 0.5
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
   }
  },
  "practice": {

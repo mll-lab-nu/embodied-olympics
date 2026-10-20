@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:d60b6ca5dd5b0dc2d408c349dd6cce5b687b803dec575609b23ae95616661524",
+   "digest": "sha256:b162b2daa53893ec26524d39b66bfaa781466aa2484f76f9a6e34e4294d18e91",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -102,7 +102,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:e6a47e535a2d6248f92b0571c97c32708b211e8aa948715f27547ec07d68e7a1",
+  "digest": "sha256:f68680099716c01989b7530ac176af9c6070eeaab30d73589c12c0a5937e7a2a",
   "path": "taskspec.json"
  }
 }

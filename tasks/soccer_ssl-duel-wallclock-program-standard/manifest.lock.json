@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:4be77b2af4d02a987bc8788e7d785723ea4fa8eb037eafb1d3bd90c8261d1986",
+   "digest": "sha256:e597c63fe79310268dea027aa3a2ac5a496d16174da66c414d0c174bec9c0f96",
    "ref": "soccer_ssl-judge@soccer_ssl-1"
   },
   "official_runtime": {
@@ -110,7 +110,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -146,7 +146,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:60f3e7d40bb34f7e0a122f759324f29f640e1ad58dede0620484892e11723c79",
+  "digest": "sha256:74f64b50f7fee1622a86102e6e318a178076e3a896ca7896655fc96bec9f029c",
   "path": "taskspec.json"
  }
 }

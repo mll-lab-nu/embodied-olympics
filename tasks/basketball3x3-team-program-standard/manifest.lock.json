@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:d02d86894cdfa591d71f1b637547543d30b93dfc70f8ceea5ce90b5082f1afc7",
+   "digest": "sha256:c0947e452c092732ae841dda87ee660dc5655b0e6d1880de28361af816fec17b",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -103,7 +103,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-athlete",
  "taskspec": {
-  "digest": "sha256:3b0db2967b853f594199087518503ece02d8cba23ea0960a8c1b54dc9f8dbc15",
+  "digest": "sha256:c037fc31add5a5759449ed8bd79ccc79630ca4039be356b54ea278a36a1992e4",
   "path": "taskspec.json"
  }
 }

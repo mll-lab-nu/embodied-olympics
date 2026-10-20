@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:1217498a7eb037af6e8edabb8697f2b71d1c90c7f94ed8e19786968ddd6dcd3a",
+   "digest": "sha256:bc79b2ca1afac362403bc046d9a6ababb98132e2d0dd092138e393cc122536cf",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -106,7 +106,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -138,7 +138,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:856a697a3e631fe20b1db214bc06be4370fd5f80e975ca208a8f69c59ab07f4a",
+  "digest": "sha256:25fe870ae8000845edd1717df04d535c051fac1fcaaeb65013c8a88f6fffc5ac",
   "path": "taskspec.json"
  }
 }

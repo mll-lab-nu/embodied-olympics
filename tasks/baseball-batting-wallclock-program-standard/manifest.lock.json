@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:3b312e4b448ab8dd162d7de2d846b8f1e27efb122fd2010306ba200292421f80",
+   "digest": "sha256:d2f3027d1e2c122ddb9aec74c9282336cdd1019508175bc56e8e72c0ba0b07af",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -91,7 +91,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4)"
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
    },
    {
     "path": "seat_resources.disk",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:793cdc178858a8a518ae49c3a96e47457e068a27608a812215695d334625ae1f",
+  "digest": "sha256:052d883ace720966f860df03e2c392c70ca5cac12a573aff03400b498d7f18da",
   "path": "taskspec.json"
  }
 }
