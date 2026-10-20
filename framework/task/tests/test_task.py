@@ -1,0 +1,262 @@
+#!/usr/bin/env python3
+"""Unit tests of framework/task (no docker): canonical digests, the TaskSpec v1 builder and its checks, the release
+digest and the registry, the instruction (9 sections; fresh and persistent differ in three places), the rules, the
+secret-set scan, the package check against the lock, the image pins and the generator's determinism.
+
+    python3.11+ framework/task/tests/test_task.py
+"""
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tools"))
+import generate as g  # noqa: E402
+import sportlib  # noqa: E402
+from framework.task import canon, defaults, images, instruction, release, rules, secretset, spec, verify  # noqa: E402
+
+TT = "tabletennis"
+TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
+TT_HIGH = "tabletennis-match-wallclock-program-standard"
+
+
+def tt(tid=TT_LOW):
+    return sportlib.decl(TT), dict(dict(g.tasks_of(TT))[tid])
+
+
+def built(tid=TT_LOW, sport=TT, **over):
+    d = sportlib.decl(sport)
+    t = dict(dict(g.tasks_of(sport))[tid], **over)
+    ctx = g.task_context(d, t, tid)
+    ts, gaps = spec.build(ctx)
+    return d, t, ctx, ts, gaps
+
+
+class Canon(unittest.TestCase):
+    def test_canonical(self):
+        self.assertEqual(canon.canonical({"b": 1.0, "a": [2, {"y": 0.5, "x": "é"}]}),
+                         '{"a":[2,{"x":"é","y":0.5}],"b":1}'.encode())
+        self.assertEqual(canon.digest_json({"a": 1}), canon.digest_json({"a": 1.0}))
+        with self.assertRaises(ValueError):
+            canon.canonical({"a": float("nan")})
+        self.assertTrue(canon.is_digest(canon.digest_bytes(b"x")))
+        self.assertEqual(canon.digest_text("a\r\nb\rc\n"), canon.digest_bytes(b"a\nb\nc\n"))
+
+    def test_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = Path(tmp)
+            (r / "x").mkdir()
+            (r / "x" / "a.py").write_text("1")
+            (r / "__pycache__").mkdir()
+            (r / "__pycache__" / "a.pyc").write_bytes(b"0")
+            rows = canon.tree_files(r)
+            self.assertEqual(list(rows), ["x/a.py"])
+            d1 = canon.digest_tree(r)
+            (r / "x" / "a.py").write_text("2")
+            self.assertNotEqual(d1, canon.digest_tree(r))
+
+
+class TaskSpec(unittest.TestCase):
+    def test_tt_engineer_duel(self):
+        d, t, ctx, ts, gaps = built()
+        errs, _ = spec.validate(ts, gaps)
+        self.assertEqual(errs, [])
+        self.assertEqual((ts["task_key"], ts["track"], ts["action_layer"], ts["format"], ts["protocol"]),
+                         ("tabletennis-duel-engineer", "engineer", "joint", "duel", "realtime"))
+        self.assertEqual([s["kind"] for s in ts["slots"]["sides"]], ["entrant", "entrant"])
+        self.assertEqual(ts["timing"]["control_dt_s"], 0.01)
+        self.assertEqual(ts["timing"]["period_s"], 0.1)
+        self.assertEqual([(c["id"], c["width"], c["height"], c["history"], c["rate_hz"])
+                          for c in ts["sensors"]["cameras"]], [("behind", 480, 360, 4, 25.0), ("side", 480, 360, 4, 25.0)])
+        self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
+        self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "self"])     # no official L1 (D5)
+        self.assertEqual(ts["review"]["submitter"], "any_seat_process")
+        self.assertIn("track", [x["path"] for x in gaps])                              # undeclared: a gap
+
+    def test_slots_platform_and_teams(self):
+        _, _, _, ts, _ = built(TT_HIGH)
+        sides = ts["slots"]["sides"]
+        self.assertEqual([(s["id"], s["kind"]) for s in sides], [("A", "entrant"), ("B", "platform")])
+        self.assertEqual(sides[1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
+        self.assertEqual((ts["format"], ts["scoring"]["result"]), ("single", "winner"))
+        _, _, _, ts, _ = built("beachvolleyball-team-program-standard", "beachvolleyball")
+        self.assertEqual(ts["format"], "team")
+        self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [2, 2])
+        _, _, _, ts, _ = built("beachvolleyball-duel-program-standard", "beachvolleyball")
+        self.assertEqual([[len(x["robots"]) for x in s["seats"]] for s in ts["slots"]["sides"]], [[2], [2]])
+        _, _, _, ts, gaps = built("racing-race-wallclock-program-standard", "racing")
+        self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 4))
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+
+    def test_track_declared(self):
+        _, _, _, ts, gaps = built(TT_HIGH, track="engineer")
+        self.assertEqual((ts["track"], ts["action_layer"]), ("engineer", "joint"))
+        self.assertNotIn("track", [x["path"] for x in gaps])
+        with self.assertRaises(ValueError):
+            built(TT_HIGH, track="coach")
+
+    def test_validate_catches(self):
+        _, _, _, ts, gaps = built()
+        bad = copy.deepcopy(ts)
+        bad["format"] = "team"
+        bad["action_layer"] = "skill"
+        bad["timing"]["period_s"] = 0.2
+        errs, _ = spec.validate(bad, gaps)
+        self.assertEqual(len(errs), 3, errs)
+        bad = copy.deepcopy(ts)
+        bad["slots"]["sides"][0]["seats"][0]["robots"] = ["r2"]
+        self.assertTrue(spec.validate(bad, gaps)[0])
+
+    def test_task_key(self):
+        self.assertEqual(spec.task_key("racing_full", "time_trial", "athlete"), "racing-full-time-trial-athlete")
+        self.assertEqual(spec.task_key("tabletennis", "duel", "engineer", "persistent"),
+                         "tabletennis-duel-engineer-persistent")
+
+    def test_turn_based(self):
+        _, _, _, ts, gaps = built("curling-duel-program-standard", "curling")
+        self.assertEqual((ts["timing"]["control_dt_s"], ts["timing"]["clock_s"], ts["action"]["batch"]),
+                         (None, 3600.0, False))
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+
+
+class Instruction(unittest.TestCase):
+    def test_nine_sections_and_numbers(self):
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+        heads = [x for x in text.splitlines() if x.startswith("## ")]
+        self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
+                                 "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
+                                 "## Reference"])
+        for s in ("1/10 of real speed", "next 10 ms control step", "up to 300 s", "after every point",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores and 16 GB",
+                  "`/opt/practice`", "You may study how it plays", "`game rules`", "`game resign`", "/app/output/"):
+            self.assertIn(s, text)
+        for s in ("low-level", "high-level", "Claude", "Codex", "/tests/"):
+            self.assertNotIn(s, text)
+        self.assertLess(len(text), 7000)
+
+    def test_fresh_and_persistent_differ_in_three_places(self):
+        d, t, ctx, ts, _ = built()
+        fresh = instruction.render(ts, d, t, {**ctx, "rule_bullets": []}).splitlines()
+        ps = dict(ts, continuity="persistent")
+        pers = instruction.render(ps, d, t, {**ctx, "rule_bullets": []}).splitlines()
+        import difflib
+        hunks = [x for x in difflib.unified_diff(fresh, pers, n=0) if x.startswith("@@")]
+        self.assertEqual(len(hunks), 3, hunks)
+        self.assertTrue(fresh[0].endswith("Single match") and pers[0].endswith("Series"))
+        self.assertIn("## Series", pers)
+
+    def test_opponent_categories(self):
+        _, _, _, ts, _ = built(TT_HIGH)
+        self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
+        _, _, _, ts, _ = built("archery-program-standard", "archery")
+        self.assertIsNone(instruction.opponent_kind(ts))
+        _, _, _, ts, _ = built("soccer_ssl-team-wallclock-program-standard", "soccer_ssl")
+        self.assertEqual(instruction.opponent_kind(ts), "a team of five agent systems")
+
+
+class Rules(unittest.TestCase):
+    def test_tt(self):
+        d, t, _, ts, _ = built()
+        b = rules.rule_bullets(d, t, ts)
+        self.assertTrue(4 <= len(b) <= rules.MAX_BULLETS, b)
+        md = rules.rules_md(d, t, ts)
+        for dv in d["deviations"]:
+            self.assertIn(f"| {dv['id']} |", md)
+        self.assertIn("ITTF Laws", md)
+        self.assertEqual(rules.unit_noun(d), "point")
+
+
+class Release(unittest.TestCase):
+    def test_digest_and_registry(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp) / "a")
+            rec = json.loads((out / "release.json").read_text())
+            self.assertEqual(release.task_release(out)["release"], rec["release"])
+            again = g.write_task(TT, TT_LOW, t, Path(tmp) / "b")          # the same sources: the same release
+            self.assertEqual(json.loads((again / "release.json").read_text()), rec)
+            self.assertEqual(g.same_tree(out, again), [])
+            reg = Path(tmp) / "registry"
+            with self.assertRaises(release.ReleaseError):               # gaps: no freeze
+                release.freeze(out, registry=reg)
+            fr = release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-20T00:00:00Z")
+            self.assertEqual((fr["status"], fr["release"]), ("frozen", rec["release"]))
+            self.assertEqual(release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-20T00:00:00Z"), fr)
+            with self.assertRaises(release.ReleaseError):               # never overwritten
+                release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-21T00:00:00Z")
+            self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
+
+    def test_instruction_changes_the_release(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            r1 = release.task_release(out)["release"]
+            (out / "instruction.md").write_text((out / "instruction.md").read_text() + " ")
+            self.assertNotEqual(r1, release.task_release(out)["release"])
+
+
+class Verify(unittest.TestCase):
+    def test_package_matches_and_tampering_shows(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            rep = verify.verify_package(out)
+            self.assertTrue(rep["ok"], rep["problems"])
+            core = out / "environment" / "sim" / "core" / "acts.py"
+            core.write_text(core.read_text() + "\n# changed\n")
+            rep = verify.verify_package(out)
+            self.assertFalse(rep["ok"])
+            self.assertTrue(any(p.startswith("host_runtime") for p in rep["problems"]), rep["problems"])
+            ident = verify.task_identity(out / "tests" / "task")
+            self.assertEqual(ident["release"], json.loads((out / "release.json").read_text())["release"])
+
+    def test_images_on_a_host(self):
+        lock = {"artifacts": {"official_runtime": {"ref": "ghcr.io/x/y", "digest": "sha256:" + "a" * 64}}}
+        self.assertEqual(images.verify_local(lock, inspect=lambda ref: {"Id": ref}), [])
+        self.assertTrue(images.verify_local(lock, inspect=lambda ref: None))
+
+
+class Secrets(unittest.TestCase):
+    def test_clean_and_leak(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            self.assertEqual(secretset.scan(out), [])
+            # the sidecar mounts the practice tree, never the simulator directory
+            mounts = [m.relative_to(out.resolve()).as_posix() for m in secretset.sidecar_mounts(out)]
+            self.assertEqual(mounts, ["environment/seat/practice_sandbox"])
+            leak = out / "environment" / "seat" / "seat_files" / "leak.py"
+            shutil.copy2(sportlib.SPORTS / TT / "builtin_players.py", leak)
+            df = out / "environment" / "seat" / "Dockerfile"
+            df.write_text(df.read_text() + "COPY seat_files/leak.py /opt/leak.py\n")
+            hits = secretset.scan(out)
+            self.assertEqual(len(hits), 1, hits)
+            self.assertIn("builtin_players.py", hits[0])
+
+    def test_seat_runs_unprivileged(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            df = (out / "environment" / "seat" / "Dockerfile").read_text()
+            self.assertIn(f"USER {defaults.get('seat.user')}\n", df)
+            self.assertLess(df.index("USER "), df.index("import ro_practice"))   # the smoke test as the seat's user
+            compose = (out / "environment" / "docker-compose.yaml").read_text()
+            pin = images.resolve(d["sport"]["image"])["digest"]
+            self.assertIn(f"image: {pin}", compose)
+            self.assertNotIn("eai-olympiad:0.1.0\n", compose)
+            seat = compose[compose.index("  seat_a:"):compose.index("  seat_b:")]
+            self.assertIn('security_opt: ["no-new-privileges:true"]', seat)
+            self.assertIn('PRACTICE_OPPONENTS: "none,self"', compose)
+            self.assertIn(f'user = "{defaults.get("seat.user")}"', (out / "task.toml").read_text())
+
+
+if __name__ == "__main__":
+    unittest.main()
