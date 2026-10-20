@@ -31,7 +31,10 @@ else:
 cf = t / "environment/docker-compose.yaml"
 if cf.is_file():
     for img in re.findall(r"^\s*image:\s*(\S+)", cf.read_text(), re.M):
-        if not (re.match(r"^[\w.\-]+(:\d+)?/.+[:@].+", img) and not img.endswith(":latest")): fail(f"compose sidecar image {img!r} must be pinned")
+        # pinned: a registry reference with a tag or digest, or (gen-2, framework/task/images.py) the image's content
+        # digest itself, sha256:<image id>
+        if not ((re.match(r"^[\w.\-]+(:\d+)?/.+[:@].+", img) and not img.endswith(":latest"))
+                or re.fullmatch(r"sha256:[0-9a-f]{64}", img)): fail(f"compose sidecar image {img!r} must be pinned")
 
 # test.sh clears /logs/verifier first (the same rule as check-protocol-v1.py)
 meta = d.get("metadata") or {}

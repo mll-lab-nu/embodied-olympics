@@ -1,7 +1,17 @@
 #!/usr/bin/env python3
-"""The generator (gen-1, fw-v1; docs/framework_zh.md §6, §7): a sport's declarations (sports/<sport>/sport.toml
-[[tasks]]) x the core -> self-contained Harbor task directories, each with its TaskSpec. Only this writes generated
-task directories.
+"""The generator (gen-2; fw_pattern_1020.md 3.0 ①, 3.2, 3.8; docs/framework_zh.md §6, §7): a sport's declarations
+(sports/<sport>/sport.toml [[tasks]]) x the core -> Task directories. Only this writes generated task directories.
+
+gen-2 (IMPL-TASK 10-20): every task directory holds the Task's own files - taskspec.json (TaskSpec v1, eo-taskspec/1),
+instruction.md (the 9-section instruction of instruction_design_1020.md, from the TaskSpec), manifest.json (the source
+manifest), manifest.lock.json (the lock: every evaluation dependency by content digest, the official image by its
+pinned digest, the private resources by commitment) and release.json (the candidate release: the release digest over
+the three files) - next to the Harbor package the backend runs (task.toml, environment/, tests/, solution/; the
+package is a build product of the same sources, checked against the lock by framework/task/verify.py). The seat image
+holds only the public list (the practice sandbox's manifest, the toolkit, RULES.md, the client), runs as the non-root
+user `player` with no-new-privileges; the practice sidecar mounts only the practice tree (the public list), never the
+simulator directory. framework/task/ has the library (TaskSpec, instruction, rules, lock, release, verify, the secret
+set scan); this file decides what goes where.
 
     python3 tools/generate.py [SPORT ...]          write the tasks of every sport with status "sport"
     python3 tools/generate.py check [SPORT ...]    exit 1 if a written task differs from what would be written; a task
@@ -102,14 +112,34 @@ import sportlib  # noqa: E402
 from legacy import skill_gen  # noqa: E402  (the skill-contract low tasks only: tools/legacy/skill_gen.py)
 
 REPO = sportlib.REPO
+if str(REPO) not in sys.path:
+    sys.path.insert(0, str(REPO))
+from framework.task import canon as task_canon  # noqa: E402  (framework/task/: the Task library)
+from framework.task import defaults as task_defaults  # noqa: E402  (the one place for undecided items)
+from framework.task import facts as task_facts  # noqa: E402
+from framework.task import images as task_images  # noqa: E402
+from framework.task import instruction as task_instruction  # noqa: E402
+from framework.task import lock as task_lock  # noqa: E402
+from framework.task import release as task_release  # noqa: E402
+from framework.task import rules as task_rules  # noqa: E402
+from framework.task import secretset  # noqa: E402
+from framework.task import spec as task_spec  # noqa: E402
+
 PINS = REPO / "scripts" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
             "f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f")
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
 PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL",       # THINK_MODEL_<seat>: the seat's model lock (think_proxy)
             "THINK_CHATGPT_MODEL")                    # the ChatGPT-backend model a subscription seat is pinned to
-GENERATOR = "gen-1"           # TaskSpec `generator`: bump when the form of a generated task changes (fw-v1: gen-1)
+GENERATOR = "gen-2"           # TaskSpec `generator`: bump when the form of a generated task changes (gen-2: Task files)
 STALE = REPO / "tasks" / "STALE"      # committed tasks not regenerated with this generator (generate.py check reports)
+# The framework's decided defaults over core/taskspec.py DEFAULTS (fw_pattern_1020.md §7 decision 3, sub-question 1 (ii)):
+# the entry system submits its review within the window from any process of the seat; the path and text are recorded
+FRAMEWORK_OPTIONS = {"review.source": "seat"}
+SEAT_USER, SEAT_UID = task_defaults.get("seat.user"), task_defaults.get("seat.uid")   # design review D5: the seat's
+                                      # non-root user; Harbor runs the agent as it
+CONTINUITIES = ("fresh", "persistent")
+TASK_FILES = ("taskspec.json", "instruction.md", "manifest.json", "manifest.lock.json", "release.json")
 
 
 def credentials() -> list[str]:
@@ -186,10 +216,23 @@ def inloop(d, t) -> dict | None:
 
 
 def track(d, t) -> str:
-    """TaskSpec `track`: "engineer" for the low level of a sport with both levels (its id ends in -lowlevel-standard),
-    else "athlete" (the high level, or the one action level of a single-level sport)."""
+    """TaskSpec `track` (athlete | engineer): the task's declaration ([[tasks]] track), else the compat rule of
+    framework/task/defaults.toml [track] (decision 5, undecided): "engineer" for the low level of a sport with both
+    levels (its id ends in -lowlevel-standard), else "athlete" (the high level, or the one action level of a
+    single-level sport). An undeclared track is a gap of the Task (track_declared)."""
+    if t.get("track") is not None:
+        if t["track"] not in task_spec.TRACK_LAYER:
+            raise ValueError(f"[[tasks]] track must be athlete or engineer, not {t['track']!r}")
+        return t["track"]
+    rule = task_defaults.get("track.undeclared")
+    if rule != "derive":
+        raise ValueError(f"defaults.toml [track] undeclared = {rule!r}: only derive is implemented")
     low = t.get("action_level", "high") == "low" and "high" in (d.get("modes") or {}).get("action_levels", ["high"])
     return "engineer" if low else "athlete"
+
+
+def track_declared(t) -> bool:
+    return t.get("track") is not None
 
 
 def robot_name(d) -> str:
@@ -241,23 +284,6 @@ def many_sides(d, fmt) -> bool:
     return len(set((f.get("sides") or {s: s for s in f["seats"]}).values())) > 2
 
 
-def rules_text(d, fmt) -> str:
-    sp, f = d.get("spec", {}), d["formats"][fmt]
-    lines = [f"- {d['sport']['summary']}."]
-    for k, v in sp.items():
-        lines.append(f"- `{k}`: {json.dumps(v) if not isinstance(v, str) else v}")
-    if solo_seat(d, fmt) and not f.get("opponent", False):
-        line = f.get("success", {})
-        bound = ("at least", line["score_at_least"]) if "score_at_least" in line else ("at most", line.get("score_at_most"))
-        lines.append(f"- You play alone: success = a valid, complete match with a score of {bound[0]} {bound[1]}.")
-    elif d.get("tiebreaks", {}).get("text"):
-        lines.append(f"- Winner: {d['tiebreaks']['text']}. There are no draws.")
-    for dv in d.get("deviations", []):
-        if dv.get("affects_result", True):
-            lines.append(f"- Deviation {dv['id']} (rulebook {dv['rule']}): {dv['text']}")
-    return "\n".join(lines)
-
-
 def reaction_delay_text(d) -> str:
     """The declared reaction delay (sport.toml [timing] reaction_delay_steps, core 0.2.18) for the prompt; nothing
     when the sport declares none."""
@@ -268,196 +294,6 @@ def reaction_delay_text(d) -> str:
             f"the step of the latest world state you were sent (`now.step` of any reply; "
             f"`timing.reaction_delay_steps` in `game spec`), the same for every player; if your program needs longer, "
             f"its own time counts instead. The act's reply says when it took effect (`took_effect.step`).")
-
-
-def minutes(s, key: str = "") -> str:
-    """A time limit in seconds as the prompt states it, with its `game spec` key if any: "30 minutes (1800 s, KEY)"."""
-    s, m = float(s), float(s) / 60
-    if s >= 60 and m == int(m):
-        return f"{m:g} minute{'s' if m != 1 else ''} ({s:g} s{', ' + key if key else ''})"
-    return f"{s:g} s" + (f" ({key})" if key else "")
-
-
-def start_note(d, window_s) -> str:
-    """What to do before `game start` (the user's decision of 2026-10-19, replacing "start in time even if your
-    program is not finished"): real time: the world runs as soon as every seat has started; turn-based: the clock."""
-    if d["sport"]["protocol"] == "turn":
-        return ("Your chess clock runs only on your turn: preparing before `game start` costs no clock time, but the "
-                "start window above still applies.")
-    return ("In real-time tasks the world starts running as soon as all seats have started. Get your control program "
-            f"running first, then start. The preparation window is {float(window_s) / 60:g} minutes; check "
-            "`prepare_left_s` (`game spec`: `phases.left`; the replies of `game start` and `game wait` carry it in "
-            "`deadlines`).")   # FWTEST 10-19: real-time /status is the `now` state only (no deadlines)
-
-
-SESSION_NOTE = ("Your session is your seat: if your session ends, your seat ends and unfinished matches count as "
-                "abandoned. While a match is running, keep the session alive and wait with sleep or `game wait`.")
-
-
-def deadlines(d, fmt, t=None) -> str:
-    """The match's deadlines, each a loss when missed, with the values the sim service runs with (sport.toml [timing]
-    start_timeout_s, ready_timeout_s, clock_s, with sim_env's defaults): the start window (no_show), the review limit
-    of a realtime sport (ready_timeout) or the chess clock of a turn sport (clock), and the session's end."""
-    tm, proto, solo = d.get("timing", {}), d["sport"]["protocol"], one_side(d, fmt)
-    lose = "you are out: your entry is retired (a DNF, last place) and the others play on" if many_sides(d, fmt) \
-        else "you lose the match"
-    opens = ("when the match service starts" if solo else
-             "when the first seat sends `game start` (the match begins when every seat has started)")
-    lines = [f"- **Start window: send `game start` within "
-             f"{minutes(tm.get('start_timeout_s', 1800), '`start.window_s` in `game spec`')}; the window opens {opens}. If you have not started when it closes, {lose} "
-             "(`no_show`).** " + start_note(d, tm.get('start_timeout_s', 1800))]
-    if "prepare_timeout_s" in tm:                  # D2 two-phase timing (PILOTS: line B changed only this branch)
-        env = timing_env(d, t or {})
-        match = env.get("MATCH_TIMEOUT_S")
-        since = ("of the match's opening (the same moment for every seat: when every seat's session had started, just "
-                 "before you got this task)" if t is not None and task_options(d, t)["timing.t0"] == "barrier" else
-                 "of the match service start (the same moment for every seat, when you got this task)")
-        lines = [f"- **Preparation: send `game start` within "
-                 f"{minutes(tm['prepare_timeout_s'], '`start.window_s` in `game spec`')} {since}. If you have not "
-                 f"started when it closes, {lose} (`no_show`).** `game start` returns at once; the match "
-                 "begins as soon as every "
-                 "seat has started (`game status`, or `game wait`, which returns when play begins). "
-                 + start_note(d, tm['prepare_timeout_s'])]
-        if match:
-            lines.append(f"- **Match time: {minutes(match, '`phases.match.timeout_s` in `game spec`')} of real "
-                         "time from the match start. If the match is not over by then it ends as when the sessions "
-                         "end" + (": you lose the match (`abandoned`).**" if solo else
-                                  ": unfinished, no winner.**"))
-    if proto == "turn":
-        lines.append(f"- **Chess clock: "
-                     f"{minutes(tm.get('clock_s', 3600), '`clock.total_s` in `game spec`')} for the whole match, running on your turn only: your thinking, your programs and the review after each "
-                     "of your actions (`game ready`) all count. If your clock runs out, you lose the match "
-                     "(`clock`).** There is no separate review time limit, but the game waits for your review while "
-                     "your clock runs: send `game ready` promptly after each action.")
-    else:
-        lines.append(f"- **Review time limit: in every review (the world frozen after a unit) send "
-                     f"`game ready \"WHY\" \"PLAN\"` within {minutes(tm.get('ready_timeout_s', 300))} of the freeze. "
-                     f"If you have not, {lose} (`ready_timeout`).** You may change your program during a "
-                     "review, but only what fits in the time limit, with `game ready` sent before it ends: the review "
-                     "is not development time. Watch for the freeze (`game status`: `phase` is `review`) so that you "
-                     "never miss one while you work on something else.")
-    if "prepare_timeout_s" in tm:                  # D2 (line B): ready semantics and the program-failure rule (N18)
-        lines.append("- " + ("Your chess clock starts with play, never in the preparation; on your turn it runs "
-                             "whatever you do, also while you use the development world." if proto == "turn" else
-                             "`game ready` returns at once; the world runs again as soon as every seat due has sent "
-                             "it (`game status`: `world`; `game wait` returns when it runs).") +
-                     " If your program crashes, goes silent or answers late, nothing is played for you: see "
-                     "`failure_rule` in `game spec`.")
-    lines.append("- **Session end: the match is graded when your session ends: stay until it is over. If your session "
-                 "ends before the match is over, " + ("nobody drives your entry any more and it is retired at the "
-                                                      "next review (`ready_timeout`)" if many_sides(d, fmt) else
-                                                      "you lose the match") +
-                 ("** (a valid result, success 0), also if you never sent `game start`." if solo else
-                  ".** If you never send `game start`, your side loses the match (unless no side started), also when the "
-                  "sessions end before the start window closes.") + " " + SESSION_NOTE)
-    head = "puts you out of the match" if many_sides(d, fmt) else "loses the match"
-    return f"**Deadlines: each one you miss {head}.**\n\n" + "\n".join(lines)
-
-
-def instruction(d, t, tid) -> str:
-    fmt, proto = t["format"], d["sport"]["protocol"]
-    clock = d.get("timing", {}).get("clock_s", 3600)
-    cli = shortcuts_of(d, t)
-    shortcuts = "\n".join(f"| `game {k} {' '.join(x.upper() for x in v)}` | `POST /act {{\"type\":\"{k}\", ...}}` | "
-                          f"one action (`game spec` lists the fields and ranges) |" for k, v in cli.items())
-    f = d["formats"][fmt]
-    seats = ", ".join(f"`{x}`" for x in f["seats"])
-    opp = f.get("opponent_name", "a scripted opponent")   # optional [formats.X] opponent_name (default unchanged)
-    vs = (f"against {opp} (you are seat `A`)" if solo_seat(d, fmt) and f.get("opponent", False) else
-          "alone" if solo_seat(d, fmt) else
-          f"with your teammates against a scripted opponent (one seat per player: {seats}; your seat is `$SEAT`)"
-          if one_side(d, fmt) and f.get("opponent", False) else
-          f"against {len(f['seats']) - 1} other models in the same world, one entry each (seats {seats}; your seat "
-          "is `$SEAT`)" if many_sides(d, fmt) else
-          "against an opponent model in the same world (seat `A` or `B`)")
-    timing = (f"Nothing moves while you think: the world waits for the player whose turn it is. Each player has a "
-              f"chess clock of {clock // 60} minutes of real time, running only on its own turn (thinking, tool "
-              f"calls, your programs and your reviews all count). **If your clock runs out, you lose.**"
-              if proto == "turn" else
-              "The world runs in real time at 1/S of real speed (S = `timing.slowdown` in `game spec`); your thinking "
-              "costs game time. At the end of every unit the world freezes for the reviews." + reaction_delay_text(d))
-    review = ('After each of your actions (except one that ends the match), send `game ready "WHY" "PLAN"` (a short review) '
-              'before the game goes on.' if proto == "turn" else
-              'Whenever the world freezes for a review (after every unit: a point, a shot, a heat; see `game spec`), send '
-              '`game ready "WHY" "PLAN"` (a short review) before the next unit starts.')
-    if task_options(d, t)["review.source"] == "shell":
-        review += (" Write the review yourself and send it from your own shell: a `game ready` sent by a program (or a "
-                   "request without the identity headers that `game` adds) is refused (403) and the review deadline "
-                   "keeps running.")
-    else:                                          # review.source = seat: any process of the seat, the source recorded
-        review += (" Write the review yourself; the match accepts it from any process of your seat and records which "
-                   "one sent it (your own shell or a program).")
-    ex = seat_extras(d, t)
-    container = "Python 3.12 with numpy, SciPy and Pillow" + (f"; also {', '.join(ex['pip'])}" if ex["pip"] else "") \
-        + (f". {ex['note']}" if ex["note"] else "")
-    prog = PROGRAM_SECTION.format(container=container, one_action=one_action_text(d))
-    if pkg_open(d, t):                             # package 1: the match's rule only (the practice is open, below)
-        prog = prog.replace("- Use only the camera images, the service's replies and this document; no simulator internals "
-                            "or hidden state.", "- In the match your program uses only the match's observation (camera "
-                            "images, the service's replies) and this document: there is no channel to the match's "
-                            "internals or hidden state. Your practice is fully open (see Practice).")
-        assert "no simulator internals" not in prog
-    play_section = prog + modes_section(d, t) + final_program_section(d, t) + devworld_section(d, t)
-    head = ("Use the `game` command, or the same calls as HTTP with JSON at `http://sim:8000/<SEAT>/` (your seat is "
-            "`$SEAT`):")
-    act_rows = "| `game act JSON` | `POST /act JSON` | one action |" + ("\n" + shortcuts if shortcuts else "")
-    ri = d.get("observation", {}).get("reply_images")
-    reply_images = (f"The reply to an action also carries images of its result, in the format of `game observe` "
-                    f"(`observation.image_png_b64` and `observation.tiles`; `game` saves them in `/app/output/views/`): "
-                    f"{ri}.\n\n" if ri else "")
-    tc = d.get("team_channel")
-    side_of = f.get("sides") or {}
-    team_fmt = bool(tc) and any(list(side_of.values()).count(x) > 1 for x in set(side_of.values()))
-    team_rows = ("\n| `game say \"TEXT\"` | `POST /say {\"text\":\"...\"}` | a message to your teammates (at most "
-                 f"{tc.get('max_bytes', 120)} bytes, one every {tc.get('min_interval_s', 1.0):g} game seconds, "
-                 f"{tc.get('max_messages', 200)} per match; the other side never sees it) |\n"
-                 "| `game team [SINCE]` | `POST /team {\"since\": SINCE}` | your teammates' messages after seq SINCE "
-                 "(default 0) |" if team_fmt else "")
-    team_note = ("Team messages: `observe` and `status` also show `team_messages` (from, seq, k, text) and `team_seq` (the "
-                 "newest seq). Reading never consumes them: every client of your seat (you, your program, a monitor) "
-                 "sees the same messages; send `team_since` (the largest seq you have: in the `observe` / `wait` body, "
-                 "or `GET /status?team_since=N`) to get only newer ones, else you get those of the last "
-                 f"{float(tc.get('recent_s', 2.0)):g} game seconds.\n\n" if team_fmt else "")
-    wait_row = ('| `game wait DT` | `POST /wait {"dt": DT}` | let DT game seconds pass (0 < DT <= 1) |'
-                if proto == "realtime" else
-                '| `game wait` | `POST /wait {"timeout_s": 60}` | block until it is your turn (or the match is over) |')
-    return f"""# {d['sport']['title']}: program play ({fmt})
-
-You play {d['sport']['title'].lower()} {vs}. {d['sport']['summary'][0].upper() + d['sport']['summary'][1:]}.
-This task is generated from `sports/{d['sport']['name']}/sport.toml` (task `{tid}`).
-
-## Time
-{timing}
-
-{review}
-
-{deadlines(d, fmt, t)}
-
-{play_section}
-
-## Interface
-{head}
-
-| `game` command | HTTP | |
-| --- | --- | --- |
-| `game spec` | `GET /spec` | the actions (types, fields, ranges), the cameras with their intrinsics, the rule constants |
-| `game status` | `GET /status` | the current state, no image |
-| `game start` | `POST /start {{}}` | you are ready; the match begins when every seat has started |
-{wait_row}
-| `game observe` | `POST /observe {{}}` | the state and the camera images (one PNG of tiles: `observation.tiles`) |
-{act_rows}
-| `game ready "WHY" "PLAN"` | `POST /ready {{"why":"...","plan":"..."}}` | your review after each of your actions |{team_rows}
-
-{reply_images}{team_note}Errors: 400 = an invalid action (nothing happens), 409 = not now (not your turn, or a review is due), {limits_text(d, t)}
-
-## Rules
-{rules_text(d, fmt)}
-
-## Geometry and physics
-Everything you need is in `game spec`: the world frame, the release point, the cameras (pose, field of view, size,
-`focal_px`, `principal_point_px`; pinhole: u = cx + f * x_right / depth, v = cy - f * y_up / depth) and the
-execution scatter. The physics engine is {d['sport']['physics']}.
-"""
 
 
 def modes_section(d, t) -> str:
@@ -505,74 +341,6 @@ If your final `{sdir}/` holds `{mod}` with `{fn}` (`{dl['signature']}`), the pla
 match in a separate isolated container on hidden requests of the contract (`skill_contract` in `game spec`; practice
 requests: `{cs['practice_path']}`). The result is reported separately and does not change your score."""
     return out
-
-
-PROGRAM_SECTION = """## Write a program
-You may write a program that observes, measures in the images, computes your next action and sends it, without a
-new model response for each action. You stay in the loop: watch its log, and stop, fix and restart it whenever
-needed. Only you send `game start` and `game ready`.
-
-- Use only the camera images, the service's replies and this document; no simulator internals or hidden state.
-- {one_action}
-- Send every action with `game act` or the platform's client module, from your shell or from your program:
-  `game act '{{"type": ...}}'` (in Python: `subprocess.run(["game", "act", json.dumps(action)])`), or
-  `import os, ro_client; seat = ro_client.Seat("http://sim:8000", os.environ["SEAT"]); seat.call("act", action)`
-  (the module is installed in your container's Python). Both tell the match which program (its files' hash and its
-  process) sent the action. Any other way of sending it (your own HTTP request) still
-  works, but is recorded as "program, version unknown".
-- You may also send actions yourself while a program runs: both use the same `act` endpoint under the same rules
-  (no other or faster channel; `game spec` -> `arbitration` states the rule). The match records which actions came
-  from your own shell and which from a program (final.json `control_sources`).
-- Your container: {container}; no internet during the match. Keep your scripts, logs
-  and notes in `/app/output/`."""
-
-
-def one_action_text(d) -> str:
-    """PROGRAM_SECTION's line on actions in flight (core 0.3.0, core/acts.py): realtime: one action per robot in
-    flight and batches; turn-based: one action at a time. Every act of `game` / ro_client carries a request id."""
-    resend = ("`game` and `ro_client` send every action with a request id and send it again under the same id if the "
-              "connection drops, so an action never takes effect twice.")
-    if d["sport"]["protocol"] == "turn":
-        return ("One action at a time: an action sent before the previous one has returned is refused (HTTP 429). "
-                + resend)
-    return ("One action in flight per robot: an action for a robot whose previous action has not returned yet is "
-            "refused (HTTP 429); your other robots are not affected. To command several of your robots at the same "
-            "control step, send one batch: `game act '[ACTION, ACTION, ...]'` (HTTP: `POST /act {\"acts\": [...]}`), "
-            "each action naming its robot (`entity`); the whole batch takes effect at one control step (`game spec` "
-            "-> `arbitration`). " + resend)
-
-
-def limits_text(d, t) -> str:
-    """The instruction's 429 line: a realtime task's limits are derived per seat (core 0.3.0: from the control period,
-    the slowdown and the seat's robots, act.limits = "derived"; `game spec` -> `request_limits`), a turn-based one keeps
-    20 requests per second and 4 open requests; an explicit act.limits states its numbers."""
-    lim = task_options(d, t)["act.limits"]
-    if isinstance(lim, dict):
-        what = "one action in flight" if d["sport"]["protocol"] == "turn" else \
-            "an action for a robot whose previous action is still in flight"
-        return (f"429 = {what}, or more than {lim['rate_per_s']} requests per second or "
-                f"{lim['open_requests']} open requests from your seat (empty body: retry more slowly).")
-    if d["sport"]["protocol"] == "turn":
-        return ("429 = one\naction in flight, or more than 20 requests per second or 4 open requests from your seat "
-                "(empty body: retry more slowly).")
-    return ("429 = an action\nfor a robot whose previous action is still in flight, or more requests than your seat's "
-            "limits (`game spec` -> `request_limits`:\nrequests per second and open requests, derived from the control "
-            "period, the slowdown and your robots; empty body: retry more slowly).")
-
-
-def final_program_section(d, t) -> str:
-    """The instruction's paragraph of TaskSpec option final_program = "required" ("" when optional): the final program
-    in /app/output/final/run.sh, which the scheduler reruns after the match (tools/offline_eval.py --at match_end)."""
-    if task_options(d, t)["final_program"] != "required":
-        return ""
-    return """
-
-## Final program (required)
-Keep the program that plays your seat at the end in `/app/output/final/`, started by `/app/output/final/run.sh`: run
-from that directory (`bash run.sh`) with `SIM_URL` and `SEAT` set, it plays the match on its own (a driver sends
-`game start` and the reviews' `game ready` for it and restarts it at every review). After the match the platform runs
-your final version again on held-out seeds; this is a measurement for the analysis and never changes this match's
-result."""
 
 
 def hidden_note(d) -> str:
@@ -790,7 +558,7 @@ def task_options(d, t) -> dict:
                                      ("practice.package", t.get("practice_package")),
                                      ("timing.slowdown", t.get("slowdown"))) if v is not None}
     var = option_layer(t.get("_variant"), "--variant")
-    opts = dict(ts.DEFAULTS)
+    opts = {**ts.DEFAULTS, **FRAMEWORK_OPTIONS}    # gen-2: the framework's decided defaults over the core's
     for raw, where in ((legacy_sport, "sport.toml [devworld] / [timing]"), (d.get("options"), "sport.toml [options]"),
                        (legacy_task, "[[tasks]] entry"), (t.get("options"), "[[tasks]] entry options")):
         opts.update(option_layer(raw, where))
@@ -853,7 +621,8 @@ def resource(d, t) -> dict:
 
 
 def taskspec(d, t, tid) -> dict:
-    """The task's TaskSpec (schema ro-taskspec/1). `timing` holds what the sim service runs with (sim_env): prepare_s
+    """The task's runtime options file for the core (schema ro-taskspec/1, environment/sim/taskspec.json; the Task's
+    own TaskSpec v1 is taskspec.json at the task's root, task_files). `timing` holds what the sim service runs with (sim_env): prepare_s
     (PREPARE_TIMEOUT_S, else the start window START_TIMEOUT_S), review_s (READY_TIMEOUT_S, realtime), match_s
     (MATCH_TIMEOUT_S, None = no limit), clock_s (CLOCK_S, turn-based). `level` / `seed_cell`: the format's one level,
     else None / the format (the level is chosen per match, RCB_LEVEL; the MatchRun records it)."""
@@ -926,6 +695,230 @@ def write_taskspec(task: Path, spec: dict) -> str:
             text = text[:m.end()] + block + text[m.end():]
         toml.write_text(text)
     return sha
+
+
+# ----------------------------------------------------------------------------------------------- the Task (gen-2, 10-20)
+# The Task's own files (framework/task/): TaskSpec v1, the instruction, RULES.md, the source manifest, the lock file and
+# the candidate release. task_context gathers what the generator has resolved for one task; framework/task builds the
+# records from it, so that no sport name and no record layout lives here.
+PUBLIC_OPPONENTS = tuple(task_defaults.get("practice.sidecar_opponents"))   # opponents a public world builds
+
+
+def continuity(t) -> str:
+    """fresh (one match) or persistent (a series: the instruction's Series section); a task entry's `continuity` or
+    the variant --variant continuity=persistent."""
+    c = t.get("_continuity") or t.get("continuity") or "fresh"
+    if c not in CONTINUITIES:
+        raise ValueError(f"continuity must be one of {CONTINUITIES}, not {c!r}")
+    return c
+
+
+def task_key_of(d, t) -> str:
+    """The Task's readable key (TaskSpec task_key): <sport>-<format>-<track>[-persistent][-arm-<arm>]; the directory
+    keeps its legacy id until the directories are renamed (framework.task.spec.task_key)."""
+    arm = ""
+    if t.get("_variant_id") and t.get("_variant_of"):
+        parts = t["_variant_id"][len(t["_variant_of"]):].split(VARIANT_SEP)
+        arm = "-".join(x for x in parts if x and not x.startswith("continuity-"))
+    return task_spec.task_key(d["sport"]["name"], t["format"], track(d, t), continuity(t), arm)
+
+
+def practice_runnable(d) -> bool:
+    """Whether the sport's public files ([package] shared_physics + public_practice) build its world: a [package] with
+    a clean import boundary (tools/gen_package.py). The practice sidecar mounts only those files."""
+    import gen_package                             # tools/gen_package.py
+    if gen_package.package_decl(d) is None:
+        return False
+    try:
+        return not gen_package.check_boundary(sportlib.SPORTS / d["sport"]["name"], d)
+    except gen_package.ManifestError:
+        return False
+
+
+def sidecar_mode() -> str:
+    """framework/task/defaults.toml [practice] sidecar_mount: "public" (only the public list) | "black_box" (also the
+    official opponents' files, never reference players, reference skills, graders or hidden data)."""
+    mode = task_defaults.get("practice.sidecar_mount")
+    if mode not in ("public", "black_box"):
+        raise ValueError(f"defaults.toml [practice] sidecar_mount = {mode!r}: public or black_box")
+    return mode
+
+
+def sidecar_opponents(d, t) -> list[str]:
+    """The practice sidecar's opponents. "public" sidecar (the default; design review D5, IMPL-TASK 10-20): those of
+    the task's practice world that need no official file (none, self) - a scripted level (L1 ...) is the official
+    opponent, whose code is in the secret set - and only for a sport whose public files build its world. "black_box":
+    every opponent of the practice world. [] = no practice sidecar."""
+    dw = devworld(d, t)
+    if dw is None:
+        return []
+    opponents = list(dw.get("opponents") or ["none"])
+    if sidecar_mode() == "black_box":
+        return opponents
+    if not practice_runnable(d):
+        return []
+    return [x for x in opponents if x in PUBLIC_OPPONENTS]
+
+
+def has_sidecar(d, t) -> bool:
+    return bool(sidecar_opponents(d, t))
+
+
+def sidecar_tree_rel(d, t) -> str | None:
+    """What the practice sidecar mounts (environment-relative): the practice tree ("public"), or the black-box tree
+    practice_service/ ("black_box"); None without a sidecar."""
+    if not has_sidecar(d, t):
+        return None
+    return "practice_service" if sidecar_mode() == "black_box" else practice_tree_rel(d, t)
+
+
+def blackbox_tree(d, sim: Path, out: Path) -> None:
+    """The black-box sidecar's tree: the simulator directory without the platform parts a sidecar never needs and
+    without every secret file the sidecar may not hold (framework/task/secretset.py sidecar_allowed)."""
+    import gen_package
+    sport = d["sport"]["name"]
+    allowed = secretset.sidecar_allowed("black_box")
+    deny = {f"sport/{f}" for f, cat in secretset.secret_files(sport, d).items() if cat not in allowed}
+    if out.exists():
+        shutil.rmtree(out)
+    for p in sorted(sim.rglob("*")):
+        rel = p.relative_to(sim).as_posix()
+        if p.is_dir() or "__pycache__" in p.parts or rel in deny or gen_package._platform_skip(rel):
+            continue
+        (out / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(p, out / rel)
+
+
+def practice_tree_rel(d, t) -> str | None:
+    """The task's practice tree (environment-relative): the practice sandbox, built from the public list only. A task
+    whose seat has the sandbox (practice.package = open) copies it into the seat image; its sidecar mounts the same
+    tree, never the simulator directory. None: neither."""
+    single = len(d["formats"][t["format"]]["seats"]) == 1
+    if pkg_open(d, t):
+        return "practice_sandbox" if single else "seat/practice_sandbox"
+    if has_sidecar(d, t) and sidecar_mode() == "public":
+        return "practice_sandbox"
+    return None
+
+
+def body_text(d) -> str | None:
+    """The robot as the instruction names it: the robot library's title and kind (bodies/<body>/body.toml)."""
+    import tomllib
+    body = task_spec.body_name(d)
+    f = REPO / "bodies" / body / "body.toml"
+    if not f.is_file():
+        return None
+    b = tomllib.loads(f.read_text()).get("body") or {}
+    title, kind = b.get("title") or body, b.get("kind")
+    return f"a {title}" + (f" {kind}" if kind and kind not in str(title).lower() else "")
+
+
+def robot_model_path(d, t) -> str | None:
+    """The robot's own model in the seat (a [seat] file named *robot_only.xml), None without one."""
+    for dst in sorted(seat_extras(d, t)["files"]):
+        if dst.endswith("robot_only.xml"):
+            return dst
+    return None
+
+
+def public_closure(d) -> tuple[list[str], list[str]]:
+    """The source manifest's public_closure (repository paths): allow = the sport's public files (its [package]
+    public groups, its [seat] files) and the platform's seat and practice code; deny = its secret set."""
+    import gen_package
+    sport = d["sport"]["name"]
+    sd = sportlib.SPORTS / sport
+    allow = {"core/", "renderers/"}
+    if gen_package.package_decl(d) is not None:
+        for f, g in gen_package.load_manifest(sd, d)["groups"].items():
+            if g != "private_official":
+                allow.add(f"sports/{sport}/{f}")
+    seat = d.get("seat") or {}
+    for sec in [seat, *[v for v in seat.values() if isinstance(v, dict)]]:
+        for rel in (sec.get("files") or {}).values():
+            allow.add(((sd / rel).resolve().relative_to(REPO)).as_posix())
+    deny = sorted(f"sports/{sport}/{f}" for f in secretset.secret_files(sport, d))
+    return sorted(allow), deny
+
+
+def task_context(d, t, tid) -> dict:
+    """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
+    tm = d.get("timing") or {}
+    te = timing_env(d, t)
+    opts = task_options(d, t)
+    fmt = d["formats"][t["format"]]
+    levels = list(fmt.get("levels") or [])
+    proto = d["sport"]["protocol"]
+    fct = task_facts.task_facts(d["sport"]["name"], t.get("_variant_of") or tid)
+    seat0 = (fct.get("seats") or {}).get(fmt["seats"][0]) or {}
+    lo = ((d.get("modes") or {}).get("low") or {}) if isinstance((d.get("modes") or {}).get("low"), dict) else {}
+    hi = ((d.get("modes") or {}).get("high") or {}) if isinstance((d.get("modes") or {}).get("high"), dict) else {}
+    allow, deny = public_closure(d)
+    secret_rows = {}
+    for f in secretset.secret_files(d["sport"]["name"], d):
+        p = sportlib.SPORTS / d["sport"]["name"] / f
+        if p.is_file():
+            secret_rows[f] = hashlib.sha256(p.read_bytes()).hexdigest()
+    return {
+        "decl": d, "task": t, "tid": tid, "key": task_key_of(d, t), "track": track(d, t),
+        "track_declared": track_declared(t), "protocol": proto,
+        "continuity": continuity(t), "options": opts,
+        "timing": {"prepare_s": float(te.get("PREPARE_TIMEOUT_S") or tm.get("start_timeout_s", 1800)),
+                   "review_s": float(tm.get("ready_timeout_s", 300)),
+                   "match_s": float(te["MATCH_TIMEOUT_S"]) if te.get("MATCH_TIMEOUT_S") else None,
+                   "clock_s": float(tm.get("clock_s", 3600)), "agent_timeout_s": float(agent_timeout(t))},
+        "resource": resource(d, t), "pool": pool(d, t), "devworld": devworld(d, t) if has_sidecar(d, t) else None,
+        "sidecar_opponents": sidecar_opponents(d, t), "pkg_open": pkg_open(d, t),
+        "sandbox_opponents": sandbox_opponents(d, t, devworld(d, t)) if pkg_open(d, t) else [],
+        "practice_tree": practice_tree_rel(d, t), "facts": fct,
+        "facts_source": (task_facts.load(d["sport"]["name"]) or {}).get("source"),
+        "facts_stale": task_facts.stale(d["sport"]["name"]),
+        "levels": levels, "seed_cell": f"{t['format']}/L{levels[0]}" if len(levels) == 1 else t["format"],
+        "official": official(d), "seats": list(fmt["seats"]), "uses_kit": sportlib.uses_kit(d["sport"]["name"]),
+        "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"],
+        "actions": list(seat0.get("actions") or []),
+        "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "robot_model": robot_model_path(d, t), "body_text": body_text(d),
+        "public_allow": allow, "public_deny": deny,
+        "opponent_digest": task_canon.digest_files(secret_rows),
+        "core_version": core_version(), "generator": GENERATOR,
+    }
+
+
+def task_records(out: Path, d, t, tid, seat_ctx: Path) -> dict:
+    """The Task's own files of the package at `out`, first half (before the package is normalized): TaskSpec v1
+    (taskspec.json), RULES.md into the seat's build context (seat_ctx) and instruction.md. Returns what task_seal
+    needs."""
+    ctx = task_context(d, t, tid)
+    ts, gaps = task_spec.build(ctx)
+    errs, _ = task_spec.validate(ts, gaps)
+    if errs:
+        raise ValueError(f"{tid}: TaskSpec: " + "; ".join(errs))
+    (seat_ctx / "RULES.md").write_text(task_rules.rules_md(d, t, ts))
+    bullets = task_rules.rule_bullets(d, t, ts)
+    text = task_instruction.render(ts, d, t, {**ctx, "rule_bullets": bullets})
+    if legacy(d, t):                               # the legacy skill contract: its deliverable is part of the task
+        text += "\n## The skill contract (legacy task)\n" + modes_section(d, t).strip() + "\n"
+    task_lock.write_json(out / "taskspec.json", ts)
+    (out / "instruction.md").write_text(text)
+    return {"ctx": ctx, "ts": ts, "gaps": gaps}
+
+
+def task_seal(out: Path, state: dict) -> dict:
+    """Second half, on the finished package: the source manifest, the lock (every component digest of the files as
+    written), the candidate release (release.json) and the Judge's copy of the identity files (tests/task/, outside
+    the judge's own digest). Returns the candidate release record."""
+    ctx, ts, gaps = state["ctx"], state["ts"], state["gaps"]
+    text = (out / "instruction.md").read_text()
+    lock = task_lock.resolve(out, ctx, ts, text, gaps)
+    rec = task_release.candidate(ts, text, lock)
+    task_lock.write_json(out / "manifest.json", task_lock.manifest(ctx, ts))
+    task_lock.write_json(out / "manifest.lock.json", lock)
+    task_lock.write_json(out / "release.json", rec)
+    ident = out / "tests" / "task"
+    ident.mkdir(parents=True, exist_ok=True)
+    for f in ("taskspec.json", "instruction.md", "manifest.lock.json", "release.json"):
+        shutil.copy2(out / f, ident / f)
+    return rec
 
 
 # ---------------------------------------------------------------------------------------------------- pilot-1018 hooks
@@ -1043,13 +1036,11 @@ def sandbox_layers(d, t) -> str:
     env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV and k not in ("RO_PLUGIN", "OMP_NUM_THREADS",
                                                                               "OPENBLAS_NUM_THREADS")}
     dw = devworld(d, t)
-    opps = sandbox_opponents(d, t, dw)
-    opp = ",".join(opps)
-    new_call = "rp.new(0)" if opps[0] == "none" else f"rp.new(0, '{opps[0]}')"   # the build-time smoke world
+    opp = ",".join(sandbox_opponents(d, t, dw))
     envl = " ".join(f"{k}={json.dumps(str(v))}" for k, v in {
         **env, "RO_PRACTICE_HOME": "/opt/practice", "RO_PLUGIN_REL": "sport/plugin.py", "RO_SANDBOX_OPPONENTS": opp,
-        "RO_SERVICE_OPPONENTS": ",".join(dw["opponents"]), "RO_PRACTICE_LOG": "/var/log/ro_practice/usage.jsonl"}.items())
-    step = "w.step([], n=5, truth=True)" if d["sport"]["protocol"] == "realtime" else "w.truth()"
+        "RO_SERVICE_OPPONENTS": ",".join(sidecar_opponents(d, t)),
+        "RO_PRACTICE_LOG": "/var/log/ro_practice/usage.jsonl"}.items())
     return ("# package 1 (fully open practice): the practice sandbox (core/sandbox.py; tools/gen_package.py build_sandbox)\n"
             "RUN apt-get update -qq && apt-get install -y -qq --no-install-recommends libosmesa6 libgl1 "
             "&& rm -rf /var/lib/apt/lists/*\n"
@@ -1057,9 +1048,61 @@ def sandbox_layers(d, t) -> str:
             "COPY practice_sandbox /opt/practice\n"
             "COPY ro_practice.py /usr/local/lib/python3.12/site-packages/ro_practice.py\n"
             "RUN mkdir -p /var/log/ro_practice && chmod 1777 /var/log/ro_practice\n"
-            f"ENV {envl}\n"
-            f"RUN python -c \"import ro_practice as rp; w = {new_call}; {step}; w.close()\" "
+            f"ENV {envl}\n")
+
+
+def sandbox_smoke(d, t) -> str:
+    """The sandbox's build-time self-check, run as the seat's non-root user (design review D5 item 5: build a world,
+    step it, read the ground truth): the image does not build unless the sandbox works for the agent's user."""
+    opps = sandbox_opponents(d, t, devworld(d, t))
+    new_call = "rp.new(0)" if opps[0] == "none" else f"rp.new(0, '{opps[0]}')"   # the build-time smoke world
+    step = "w.step([], n=5, truth=True)" if d["sport"]["protocol"] == "realtime" else "w.truth()"
+    return (f"RUN python -c \"import ro_practice as rp; w = {new_call}; {step}; w.close()\" "
             "&& rm -f /var/log/ro_practice/usage.jsonl\n")
+
+
+def practice_readme(d, t, tree: Path) -> None:
+    """README.md of the practice tree (the instruction points the agent to /opt/practice/README.md), added to the
+    tree's MANIFEST.json (group platform)."""
+    realtime = d["sport"]["protocol"] == "realtime"
+    sb = sandbox_opponents(d, t, devworld(d, t)) if pkg_open(d, t) else []
+    svc = sidecar_opponents(d, t)
+    names = {"none": "`none` (no opponent)", "self": "`self` (every seat of the match is yours)"}
+    lines = ["# Practice", "",
+             "A complete copy of this task's world: the same simulator code, scene, robot, physics, referee and action "
+             "interface as the match (`MANIFEST.json` lists every file and its sha256). It is yours: build worlds, "
+             "reset them, read their ground truth, change anything in them. Practice seed S plays the world seed "
+             "1 000 000 + S, so a practice world never coincides with a match.", ""]
+    if sb:
+        lines += ["## In your seat: `/opt/practice`", "", "```python", "import ro_practice as rp",
+                  "w = rp.new(seed=0)                    # rp.info() lists what this task offers",
+                  ("r = w.step([act, ...], n=10, truth=True)   # the match's act replies, then ground truth" if realtime
+                   else "r = w.step([act], truth=True)         # your action; the world plays to your next turn"),
+                  "o = w.observe(truth=True)             # the match's observation, plus ground truth",
+                  "w.truth(); w.reset(); w.close()",
+                  "w.match                               # the world object itself (its MuJoCo model and data, its referee)",
+                  "```", "",
+                  f"Opponents here: {', '.join(names.get(x, '`' + x + '`') for x in sb)}. The code: "
+                  "`/opt/practice/core/sandbox.py`. Every call is logged to `/var/log/ro_practice/usage.jsonl` "
+                  "(a record for the platform's audit; it changes nothing in what you may do).", ""]
+    if svc:
+        lines += ["## The practice service: `http://practice:8100/`", "",
+                  "`game practice new SEED [OPPONENT]`, `game practice step ID ...`, `game practice observe ID`, "
+                  "`game practice set ID JSON`, `game practice close ID`, `game practice worlds`; `GET /` explains every "
+                  f"call. Opponents: {', '.join(names.get(x, '`' + x + '`') for x in svc)}."
+                  + (" A realtime rehearsal runs at the match's pace: `game practice new '{\"seed\": S, \"realtime\": "
+                     "true}'`, then point your program at `SIM_URL=http://practice:8100/rt/ID`." if realtime else ""),
+                  ""]
+    lines += ["## Not here", "",
+              "The official opponents' code and parameters, the reference player, the hidden seeds and the platform's "
+              "private data are not in this tree" + (" nor in the practice service" if sidecar_mode() == "public" else
+                                                     "; the practice service plays the official opponents as black "
+                                                     "boxes (you see their behaviour, never their code)") + ".", ""]
+    (tree / "README.md").write_text("\n".join(lines))
+    man = json.loads((tree / "MANIFEST.json").read_text())
+    man["files"]["README.md"] = {"group": "platform",
+                                 "sha256": hashlib.sha256((tree / "README.md").read_bytes()).hexdigest()}
+    (tree / "MANIFEST.json").write_text(json.dumps(man, indent=1, sort_keys=True) + "\n")
 
 
 RO_PRACTICE = '''"""ro_practice: your practice sandbox (package 1; the code: /opt/practice/core/sandbox.py, the world: /opt/practice)."""
@@ -1076,25 +1119,29 @@ from core.sandbox import World, info, new, opponents  # noqa: E402,F401
 
 def practice_services(d, t, seats, single) -> list[str]:
     """Compose lines of the seats' practice services (D1): one per seat, on that seat's network only (alias
-    `practice`, port 8100), the sim image with the task's sim directory read-only, the match's configuration without
-    its seed, salt or credentials (core/practice.py)."""
-    dw = devworld(d, t)
-    if dw is None:
+    `practice`, port 8100), the official image (by digest) with the task's practice tree read-only - the public list,
+    never the simulator directory (gen-2: no official opponent, reference player or private data in a sidecar) - the
+    match's configuration without its seed, salt or credentials, and the opponents a public world builds
+    (PRACTICE_OPPONENTS, core/practice.py)."""
+    if not has_sidecar(d, t):
         return []
+    dw = devworld(d, t)
     env = {k: v for k, v in sim_env(d, t).items() if k in PRACTICE_ENV}
+    tree = sidecar_tree_rel(d, t)
     lines = []
     for s in seats:
         name, net = ("practice", "play") if single else (f"practice_{s.lower()}", f"net_{s.lower()}")
-        lines += [f"  {name}:", f"    image: {d['sport']['image']}", "    volumes:", "      - ./sim:/srv:ro",
+        lines += [f"  {name}:", f"    image: {official_image(d)}", "    volumes:", f"      - ./{tree}:/srv:ro",
                   *([f"      - {GATE_VOLUME}:{DEVWORLD_GATE.rsplit('/', 1)[0]}:ro"] if devworld_gated(d, t)
                     else []),
                   "    working_dir: /srv", '    command: ["python3", "-m", "core.practice"]',
                   *pool_lines(d, t, "practice", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 256"]),
-                  "    cap_drop: [NET_RAW]", "    networks:", f"      {net}:", "        aliases: [practice]",
-                  "    environment:"]
+                  "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]', "    networks:",
+                  f"      {net}:", "        aliases: [practice]", "    environment:"]
         lines += [f"      {k}: {json.dumps(v)}" for k, v in env.items()]
         lines += [f"      PRACTICE_SEAT: {json.dumps(s)}", '      PRACTICE_PORT: "8100"',
-                  f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}"]
+                  f"      PRACTICE_WORLDS: {json.dumps(str(dw['max_worlds']))}",
+                  f"      PRACTICE_OPPONENTS: {json.dumps(','.join(sidecar_opponents(d, t)))}"]
         if pkg_open(d, t):
             lines.append('      PRACTICE_TRUTH: "1"')
         if devworld_gated(d, t):
@@ -1102,109 +1149,6 @@ def practice_services(d, t, seats, single) -> list[str]:
             if d["sport"]["protocol"] == "turn":
                 lines.append('      DEVWORLD_PROTOCOL: "turn"')
     return lines
-
-
-def devworld_section(d, t) -> str:
-    """The instruction's paragraph on the development world (D1); "" without one."""
-    dw = devworld(d, t)
-    if dw is None:
-        return ""
-    turn = d["sport"]["protocol"] == "turn"
-    opp = ", ".join(f"`{x}`" for x in dw["opponents"])
-    step = ("`game practice step ID '[ACT]'` plays your one action and returns when it is your turn again\n"
-            "  (the opponent's turns run inside) or the game is over" if turn else
-            "`game practice step ID '[ACT, ...]' N` applies your acts at this control step (after the declared\n"
-            "  reaction delay, as in the match) and runs N control steps (1-50); at the end of a unit (a point, a goal,\n"
-            "  a heat) the world goes on at once, without reviews, and the reply lists it in `stoppages`")
-    clock = ("\nDuring the match the development world is open on your own turn only (closed, with your worlds kept, "
-             "while\nthe opponent is on turn): all your development time in the match is charged to your own chess "
-             "clock,\nwhich keeps running while you practise." if turn else
-             "\nThe match does not wait for you while you practise.")
-    when = {"throughout": " Use it at any time: while you prepare,\nafter you have started, and during the match.",
-            "preparation_review":
-            "\nDevelopment access window: the preparation and the reviews. Use it while you prepare (also after you have "
-            "sent start, until the match begins) and\nin every review (until the world runs again). While the match "
-            "plays it is paused: every call is\nrefused (409) and your open worlds wait, unchanged, for the next "
-            "review (nothing runs in them meanwhile).\nYour programs, trained weights and logs stay in your container, "
-            "and you may still edit, test offline\nand deploy programs during play.",
-            "preparation":
-            "\nUse it while you prepare (also after you have sent start, until the match begins). Development access "
-            "window: the preparation only. When the match\nstarts (every seat has started) the development world "
-            "closes for good: its open worlds are closed and\nnew worlds, set, step and observe are refused (403). "
-            "Your programs, trained weights and logs stay in\nyour container, and you may still edit, test offline and "
-            "deploy programs during the match and the\nreviews."}[dw["access"]]
-    sets = (f"\n- `game practice set ID JSON` (`POST /set`): {dw['set']}" if dw["set"] else "")
-    note = f"\n\n{dw['note']}" if dw["note"] else ""
-    if pkg_open(d, t):
-        return package1_section(d, t, dw, opp, step, sets, note, turn)
-    return f"""
-
-## Development world (practice; not scored)
-Besides the match you have your own development world at `http://practice:8100/` (`game practice ...`; `GET /`
-explains every call): copies of this match's world (the same robot, physics, referee and action layer, built by the
-same simulator) that you play synchronously, as fast as your program runs.{when}{clock} Nothing in it is scored or recorded.
-
-- `game practice new SEED [OPPONENT]` opens a world (at most {dw['max_worlds']} at a time; a world idle for 30 minutes
-  is closed) and returns its id; `game practice close ID` closes it.
-- The observations are exactly the match's: `game practice observe ID` returns the same fields, the same cameras,
-  renderer and image sizes as `game observe` (images saved as `/app/output/views/practice_*.png`), and each act's reply
-  is the match's.
-- Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S: practice worlds never coincide with a match.
-- Opponents: {opp}{' (`none`: no opponent)' if 'none' in dw['opponents'] else ''}. An opponent is a black box: you see its behaviour, never its code.
-- {step}.{sets}{note}"""
-
-
-def package1_section(d, t, dw, opp, step, sets, note, turn) -> str:
-    """The instruction's practice section of package 1 (fully open practice, 2026-10-19)."""
-    sb = (d.get("devworld") or {}).get("sandbox") or {}
-    here = ", ".join(f"`{x}`" for x in sb.get("opponents", ["none"]))
-    realtime = ("" if turn else
-                "\n   - Two modes. Synchronous (default): the world moves only when you step it, as fast as you like; "
-                "use it for\n     fast iteration. Realtime (`game practice new '{\"seed\": S, \"realtime\": true}'`): "
-                "a dress rehearsal before the\n     match: after your `start` it runs on the wall clock at the match's "
-                "pace, with the match's rate limits,\n     act timing and image costs; run your program against it with "
-                "`SIM_URL=http://practice:8100/rt/ID`\n     (`game` and `ro_client` read SIM_URL). Its reviews are "
-                "answered for you; `/set` and `/truth` work there.")
-    window = {"throughout": "",                  # FWTEST 10-19: package 1 stated no access window at all
-              "preparation": "\n   - **Access window of the practice service: the preparation only.** When the match starts "
-                             "(every seat has\n     started) the service closes for good: its open worlds are closed and "
-                             "new worlds, set, step,\n     observe and truth are refused (403). Your own sandbox (1.) is code "
-                             "in your container and\n     stays usable.",
-              "preparation_review": "\n   - **Access window of the practice service: the preparation and the reviews.** While "
-                                    "the match\n     plays it is paused: every call is refused (409) and your open worlds wait, "
-                                    "unchanged, for the\n     next review. Your own sandbox (1.) is code in your container and "
-                                    "stays usable."}[dw["access"]]
-    clock = ("\n- Turn-based: the practice service is closed during the opponent's turn (your worlds are kept); your own "
-             "sandbox\n  is yours at any time, and on your turn everything you do runs on your own chess clock." if turn
-             else "")
-    step = step.replace("\n  ", "\n     ")
-    sets = sets.replace("\n- ", "\n   - ")
-    return f"""
-
-## Practice (fully open; not scored)
-**Your practice is fully open, including ground truth.** You get two things, both copies of this match's world (the
-same robot, physics, field, referee and action layer, built by the same simulator code):
-
-1. **Your own practice sandbox, in your container**: the simulator's code, scene and robot at `/opt/practice` and
-   MuJoCo 3.3.7, importable as `ro_practice` (read `/opt/practice/core/sandbox.py`):
-   `import ro_practice as rp; w = rp.new(seed=0); w.set({{...}}); r = w.step([act, ...], n=10, truth=True);
-   o = w.observe(truth=True); w.truth(); w.reset(); w.close()`. `w.match` is the world object itself (its MuJoCo
-   model and data, its referee): read it, set any state you like, write your own training, search or self-play on
-   it. You may copy and change these files. Opponents here: {here}.
-2. **The practice service** at `http://practice:8100/` (`game practice ...`; `GET /` explains every call), with the
-   opponents {opp}. An opponent is a black box: you see its behaviour, never its code or parameters. Add `"truth": true`
-   to `/step` or `/observe` (or `POST /truth {{"id": ID}}`) for the practice world's ground truth.
-   - `game practice new SEED [OPPONENT]` opens a world (at most {dw['max_worlds']} at a time; a world idle for 30
-     minutes is closed); `game practice close ID` closes it.
-   - {step}.{sets}{realtime}{window}
-
-Practice seed S (0 <= S < 1000000) plays the world seed 1000000 + S. The official match is a separate world in another
-container, with a hidden seed and the official opponent, whose code and parameters you do not get.
-
-**What counts:** practice is fully open, including ground truth. Your deployed program may use only the match's
-observation (`game observe` / `game status` and the act replies): there is no other channel to the match. You may run
-your own models and simulators (this sandbox or anything you build) at any time, also during the match and the
-reviews, within your container's resources and your clocks: the match does not wait for you.{clock}{note}"""
 
 
 def timing_env(d, t) -> dict:
@@ -1256,7 +1200,7 @@ def pool(d, t) -> dict | None:
     if unknown:
         raise ValueError(f"[pool]: unknown keys {sorted(unknown)}")
     il = inloop(d, t)
-    roles = ["player"] + (["practice"] if devworld(d, t) is not None else []) + (["skill"] if il is not None else [])
+    roles = ["player"] + (["practice"] if has_sidecar(d, t) else []) + (["skill"] if il is not None else [])
     split = {"practice": "4g", "skill": (il or {}).get("memory", "2g"), **(p.get("split") or {})}
     pids = {"player": 512, "practice": 256, "skill": 64, **(p.get("pids") or {})}
     for k in (set(split) | set(pids)) - {"player", "practice", "skill"}:
@@ -1307,6 +1251,11 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     return lines
 
 
+def official_image(d) -> str:
+    """The official world's image as compose names it: by its pinned digest (images/digests.json), never by tag."""
+    return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
+
+
 def sim_cpus(d) -> int:
     """The sim container's CPUs: sport.toml [observation] sim_cpus (a sport whose players' images need more, e.g. fine
     visual meshes drawn on the CPU), else 4."""
@@ -1329,7 +1278,7 @@ def compose(d, t) -> str:
         lines.append("    volumes: [agent_output:/app/output]")
     command = "python3 /srv/core/launch.py"
     il = inloop(d, t)
-    lines += ["  sim:", f"    image: {d['sport']['image']}"]
+    lines += ["  sim:", f"    image: {official_image(d)}   # {d['sport']['image']} (images/digests.json)"]
     if il is not None:
         lines.append(f"    depends_on: [{', '.join(f'skill_{s.lower()}' for s in seats)}]")
     lines += ["    volumes:", "      - ./sim:/srv:ro"]
@@ -1349,7 +1298,7 @@ def compose(d, t) -> str:
         lines += [f"  {name}:", "    build:", f"      context: {'.' if single else './seat'}", "    depends_on: [sim]",
                   '    command: ["sh", "-c", "sleep infinity"]',
                   *pool_lines(d, t, "player", s, ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128"]),
-                  "    cap_drop: [NET_RAW]"]
+                  "    cap_drop: [NET_RAW]", '    security_opt: ["no-new-privileges:true"]']
         if single:
             lines += ["    volumes: [agent_output:/app/output]", "    networks: [play, egress]"]
         else:
@@ -1445,6 +1394,7 @@ timeout_sec = {180 + replay + video}
 
 [agent]
 timeout_sec = {agent_timeout(t)}.0
+user = "{SEAT_USER}"
 
 [environment]
 build_timeout_sec = 1200.0
@@ -1504,15 +1454,25 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     shutil.copy2(REPO / "core" / "client.py", player / "ro_client.py")    # the platform's client module (import ro_client)
     shutil.copy2(PINS, player / "client-requirements.txt")
     (player / "Dockerfile").write_text(
-        "# The player's container: no simulator, only Python with the standard client pins and the generic `game`\n"
-        "# command of the core (core/game.py, the sport's shortcuts filled in by tools/generate.py).\n"
+        "# The player's container: no simulator, only Python with the standard client pins, the generic `game`\n"
+        "# command of the core (core/game.py, the sport's shortcuts filled in by tools/generate.py), the rules\n"
+        "# (RULES.md, `game rules`) and the task's public list (toolkit, practice sandbox); it runs as the non-root\n"
+        f"# user {SEAT_USER} (gen-2, design review D5).\n"
         f"FROM {PY_IMAGE}\nCOPY client-requirements.txt /opt/client-requirements.txt\n"
         "RUN pip install --no-cache-dir -r /opt/client-requirements.txt\nCOPY game /usr/local/bin/game\n"
         "COPY ro_client.py /usr/local/lib/python3.12/site-packages/ro_client.py\n"
+        "COPY RULES.md /opt/rules/RULES.md\n"
         "RUN chmod +x /usr/local/bin/game && mkdir -p /app/output\n" + seat_layers(src, d, t, player) +
-        (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\nWORKDIR /app\n")
+        (sandbox_layers(d, t) if pkg_open(d, t) else "") + blas_threads_line(d, t) + f"ENV SEAT={seats[0]}\n"
+        f"RUN useradd -m -u {SEAT_UID} -U -s /bin/bash {SEAT_USER} && chown -R {SEAT_USER}:{SEAT_USER} /app\n"
+        f"USER {SEAT_USER}\n" + (sandbox_smoke(d, t) if pkg_open(d, t) else "") + "WORKDIR /app\n")
+    tree = practice_tree_rel(d, t)
+    if tree is not None:                           # the practice tree: the seat's sandbox and the sidecar's mount
+        sandbox_tree(d, env / "sim", env / tree)
+        practice_readme(d, t, env / tree)
+    if sidecar_tree_rel(d, t) == "practice_service":   # a black-box sidecar (defaults.toml [practice] sidecar_mount)
+        blackbox_tree(d, env / "sim", env / "practice_service")
     if pkg_open(d, t):
-        sandbox_tree(d, env / "sim", player / "practice_sandbox")
         (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:
         (env / "Dockerfile").write_text("# `main` idles in this multi-seat task: the players run in the seat "
@@ -1569,9 +1529,10 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
                                   "oracle_play.py\n")
     (sol / "solve.sh").chmod(0o755)
     (out / "task.toml").write_text(task_toml(d, t, tid, taskspec_block(spec, sha)))
-    (out / "instruction.md").write_text(instruction(d, t, tid))
+    state = task_records(out, d, t, tid, player)   # taskspec.json (TaskSpec v1), RULES.md, instruction.md
     (out / "README.md").write_text(readme(d, t, tid))
     normalize(out)                         # protocol v1.0 conventions, as every generator does (CI checks them)
+    task_seal(out, state)                  # the lock and the release over the files as written
     return out
 
 
@@ -1691,7 +1652,10 @@ def main(argv):
     if "--task" in argv:                           # regenerate only the named task ids (pilot-1018: the pilot tasks)
         i = argv.index("--task")
         only, argv = set(argv[i + 1].split(",")), argv[:i] + argv[i + 2:]
-    if variant:
+    cont = variant.pop("continuity", None)        # gen-2: --variant continuity=persistent (the Series release)
+    if cont is not None and cont not in CONTINUITIES:
+        raise SystemExit(f"--variant continuity={cont}: one of {', '.join(CONTINUITIES)}")
+    if variant or cont:
         if out is None or only is None:
             raise SystemExit("--variant needs --out DIR and --task TID: variants are never written into tasks/")
         try:
@@ -1705,9 +1669,11 @@ def main(argv):
                 continue
             found.add(tid)
             try:
-                if variant:
-                    vt = {**t, "_variant": variant, "_variant_of": tid}
-                    print("wrote", write_task(s, variant_id(tid, canon), vt, out))
+                if variant or cont:
+                    vid = variant_id(tid, canon) + (f"{VARIANT_SEP}continuity-{cont}" if cont else "")
+                    vt = {**t, "_variant": variant, "_variant_of": tid, "_variant_id": vid,
+                          **({"_continuity": cont} if cont else {})}
+                    print("wrote", write_task(s, vid, vt, out))
                 else:
                     print("wrote", write_task(s, tid, t, out or out_root(s)))
             except ValueError as e:                # a declaration or a --variant the task cannot take
