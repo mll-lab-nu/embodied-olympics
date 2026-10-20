@@ -163,7 +163,7 @@ class ModelCalls(unittest.TestCase):
         """D2 rule (ii): a no-show while the seat's own model service was failing is not counted as the agent's."""
         final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",
                               scores={"A": 0, "B": 0})
-        rows = fx.duel_rows("no_show")[:5] + [{"ev": "start_timeout", "k": 0},
+        rows = fx.duel_rows("no_show")[:4] + [{"ev": "start_timeout", "k": 0},
                                                {"ev": "end", "k": 0, "reason": "no_show", "ts": fx.END}]
         calls = {"A": [fx.ok_call(1, fx.T0)], "B": [fx.bad_call(1, fx.T0 + 5, status=429)]}
         v = judge_trial(final, rows=rows, calls=calls)
@@ -221,7 +221,7 @@ class Ends(unittest.TestCase):
     def test_no_show_after_opening_the_session_is_the_agents(self):
         final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",
                               scores={"A": 0, "B": 0})
-        rows = fx.duel_rows()[:5] + [{"ev": "start_timeout", "k": 0}, {"ev": "end", "k": 0, "reason": "no_show"}]
+        rows = fx.duel_rows()[:4] + [{"ev": "start_timeout", "k": 0}, {"ev": "end", "k": 0, "reason": "no_show"}]
         v = judge_trial(final, rows=rows)
         self.assertTrue(v["valid"])
         self.assertEqual(v["termination"], "no_show")
@@ -229,6 +229,14 @@ class Ends(unittest.TestCase):
         self.assertEqual((v["sides"]["B"]["status"], v["sides"]["B"]["exit"]), ("retired", "no_show"))
         self.assertEqual(v["winner"], "A")
         self.assertFalse(v["rerun"]["recommended"])
+        self.assertEqual(reward(v, final)["success"], 1)            # a match was played (A finished it)
+        both = fx.duel_final(reason="incomplete", forfeiting=None, joined={"A": False, "B": False},
+                             match_winner=None, scores={"A": 0, "B": 0})
+        rows = fx.duel_rows()[:4] + [{"ev": "start_timeout", "k": 0}, {"ev": "end", "k": 0, "reason": "incomplete"}]
+        v = judge_trial(both, rows=rows)
+        self.assertTrue(v["valid"])                                   # nobody started: both absent, both lose
+        self.assertEqual((v["winner"], v["ranking"], v["termination"]), (None, [], "no_show"))
+        self.assertEqual(reward(v, both)["success"], 0)               # but no match was played
 
     def test_no_session_is_the_platforms(self):
         final = fx.duel_final(reason="no_show", forfeiting="B", joined={"A": True, "B": False}, match_winner="A",

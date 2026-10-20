@@ -103,8 +103,8 @@ def reward(verdict: dict, world: dict | None = None, success_line: dict | None =
                              and score is not None and _line_ok(score, success_line or {}))
     elif single:
         out["success"] = int(valid and verdict["winner"] == entrants[0])
-    else:
-        out["success"] = int(valid)
+    else:                                  # a valid match was played: some entrant side finished it
+        out["success"] = int(valid and any(sides[x]["status"] == "finished" for x in entrants))
     cname = (diag.get("scoring") or {}).get("continuous")
     cont = {s: x["metrics"][cname] for s, x in sides.items() if cname and isinstance((x.get("metrics") or {}).get(
         cname), (int, float))}

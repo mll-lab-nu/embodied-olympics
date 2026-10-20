@@ -681,13 +681,13 @@ def _task_release(ev, f: Facts, res) -> str:
     return canon.digest({"task": "unknown", "root": ev.root.name})
 
 
-CODE_FILES = ("__init__.py", "__main__.py", "canon.py", "checks.py", "cli.py", "compare.py", "evidence.py",
-              "gateway.py", "legacy.py", "project.py", "review.py", "rules.py", "verdict.py", "verifier.py")
+CODE_FILES = ("__init__.py", "canon.py", "checks.py", "evidence.py", "gateway.py", "legacy.py", "project.py",
+              "review.py", "rules.py", "verdict.py", "verifier.py")
 
 
 def code_digest() -> str:
-    """Digest of this judge's code: its own modules (the same in the repository and in a task's tests/eo_judge/,
-    where the generator adds the legacy helper seeds.py, which is not the judge's code)."""
+    """Digest of the judging code: the modules that decide a verdict (the same in the repository and in a task's
+    tests/eo_judge/; the command line, the old-and-new comparison and the legacy helper seeds.py are not judging)."""
     here = Path(__file__).resolve().parent
     files = {n: canon.file_digest(here / n) for n in CODE_FILES if (here / n).is_file()}
     return canon.tree_digest(files)

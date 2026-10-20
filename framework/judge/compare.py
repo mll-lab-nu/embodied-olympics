@@ -79,8 +79,17 @@ def explain(old: dict | None, new: dict) -> dict:
         if old.get("reason") != first["code"]:
             diffs.append(f"reason {old.get('reason')} -> {first['code']}")
         rules += [first["rule"]]
-    if new_valid and not old_valid:
-        rules += ["R-API-OUTAGE"] if old.get("class") == "external_provider" else ["R-API-CAUSE"]
+    if new_valid and not old_valid:                 # what took away the old reason to void
+        api = (new.get("diagnostics") or {}).get("model_api") or {}
+        if any(k.startswith("agent/") for r in api.values() for k in r.get("errors_by_cause") or {}):
+            rules.append("R-API-CAUSE")
+        if any(r.get("after_match_end") for r in api.values()):
+            rules.append("R-API-OUTAGE")
+        if not rules:
+            rules.append("R-API-OUTAGE" if old.get("class") == "external_provider" else "R-COMPLETE")
+    if not new_valid and any(f.get("scope") in ("side", "seat") and f["effect"] == "void_match" for f in voids) \
+            and len(new["sides"]) > 2:
+        rules.append("R-SCOPE")                     # a side's fault voids the whole match (not declared separable)
     if old.get("sides") and len(new["sides"]) > 2:
         for side, x in sorted(new["sides"].items()):
             o = (old["sides"] or {}).get(side) or {}

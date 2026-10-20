@@ -1528,7 +1528,8 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     # the verifier: tests/grade.py runs the Judge (framework/judge, copied as tests/eo_judge/ with core/seeds.py)
     shutil.copy2(REPO / "framework" / "judge" / "verifier_entry.py", tests / "grade.py")
     shutil.copytree(REPO / "framework" / "judge", tests / "eo_judge",
-                    ignore=shutil.ignore_patterns("tests", "schema", "__pycache__", "verifier_entry.py"))
+                    ignore=shutil.ignore_patterns("tests", "schema", "__pycache__", "verifier_entry.py", "cli.py",
+                                                  "compare.py", "__main__.py"))
     shutil.copy2(REPO / "core" / "seeds.py", tests / "eo_judge" / "seeds.py")
     shutil.copy2(src / d["sport"].get("grade", "grade.py"), tests / "sport_grade.py")
     shutil.copy2(REPO / "players" / "nocode" / "nocode_audit.py", tests / "nocode_audit.py")
