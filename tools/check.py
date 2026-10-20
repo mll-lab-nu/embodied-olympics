@@ -656,7 +656,8 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False, jobs=1):
             seats = d["formats"][t["format"]]["seats"]
             opp = scripted(d, t["format"])
             for who, want in (("oracle", 1), ("nop", 0)):
-                over = {"START_TIMEOUT_S": "20"} if who == "nop" else {}
+                # core 0.4.0: the sessions' end is only an event; a nop seat is a no_show when its window closes
+                over = {"START_TIMEOUT_S": "20", "PREPARE_TIMEOUT_S": "20"} if who == "nop" else {}
                 run = live.run_harbor if harbor else live.run_offline
                 t0 = time.time()
                 rw = run(task, Path(tmp) / f"{tid}-{who}", [who] * len(seats), over)

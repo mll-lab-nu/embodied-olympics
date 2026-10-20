@@ -95,15 +95,26 @@ def test_ready_returns_at_once_in_prepare_and_review_with_two_seats():
         tc.finish(svc)
 
 
-def test_review_timeout_still_loses_and_nobody_is_made_ready():
+def test_review_timeout_resumes_and_nobody_loses():
+    """Core 0.4.0 (fw_pattern §7 decision 3 b): the review window runs out -> the world runs again, nobody loses, and
+    nobody is made ready either: B's missing review is recorded (review_missing) for the diagnostics."""
     svc, post = tc.service(["A", "B"], fmt="duel")
     post["start"]("A", {})
     post["start"]("B", {})
     until(lambda: svc.phase == "review")
+    unit = svc.m.unit()
     post["ready"]("A", {"why": "w", "plan": "p"})        # B never reviews: READY_TIMEOUT_S = 1.5
+    t = time.monotonic()
+    until(lambda: svc.phase == "running" or svc.m.unit() != unit, 5)
+    assert time.monotonic() - t > 1.0                    # it waited for B's window, then resumed
+    assert svc.phase in ("running", "review", "over") and not svc.seats["B"].ready
+    svc.end("collected")
     fin = tc.finish(svc)
-    assert fin["reason"] == "ready_timeout" and fin["forfeiting"] == "B" and fin["match_winner"] == "A", fin
-    assert fin["valid_trial"], fin["errors"]
+    assert fin["forfeiting"] is None and fin["reason"] == "collected", fin
+    miss = fin["review_missing"]
+    assert miss and miss[0]["seat"] == "B" and miss[0]["after_unit"] == unit, miss
+    assert fin["seats"]["B"]["reviews_missing"] >= 1 and fin["seats"]["A"]["reviews_submitted"] >= 1, fin["seats"]
+    assert any(r["ev"] == "review_missing" and r["seat"] == "B" for r in rows(svc))
 
 
 # ---------------------------------------------------------------------------------------------------- D2: phases
@@ -130,25 +141,45 @@ def test_prepare_deadline_without_prepare_timeout_from_the_service_start():
     assert fin["reason"] == "incomplete" and not fin["valid_trial"], fin
 
 
-def test_match_timeout_two_sides_ends_collected():
+def check_wall_cap(svc, fin):
+    """Core 0.4.0 (fw_pattern §7 decision 5): the wall-clock cap is a platform safety cut-off: the match ends
+    wall_cap, a platform fault (void), never settled by the score, nobody forfeits."""
+    assert fin["reason"] == "wall_cap" and fin["termination"] == "wall_cap" and fin["winner"] is None, fin
+    assert not fin["valid_trial"] and fin["forfeiting"] is None, fin
+    assert fin["faults"] and fin["faults"][0]["class"] == "platform" and fin["faults"][0]["code"] == "wall_cap", fin
+    assert fin["failure_hint"] == {"class": "infrastructure", "reason": "wall_cap"}, fin["failure_hint"]
+    assert all(v["state"] == "infra_failure" for v in fin["seat_status"].values()), fin["seat_status"]
+    assert any(r["ev"] == "match_timeout" for r in rows(svc))
+
+
+def test_match_timeout_two_sides_is_a_platform_cut_off():
     with env(PREPARE_TIMEOUT_S=10, MATCH_TIMEOUT_S=0.2):
         svc, post = tc.service(["A", "B"], fmt="duel")
         assert svc.spec("A")[1]["phases"]["match"]["timeout_s"] == 0.2
         for s in "AB":
             threading.Thread(target=tc.play, args=(svc, post, s), daemon=True).start()
         fin = tc.finish(svc)
-    assert fin["reason"] == "collected" and fin["winner"] is None and not fin["valid_trial"], fin
+    check_wall_cap(svc, fin)
     assert fin["steps"] < 90                     # before the fixture's natural end (3 units x 30 steps)
-    assert any(r["ev"] == "match_timeout" for r in rows(svc))
     assert fin["deterministic"], fin
 
 
-def test_match_timeout_single_side_loses():
+def test_match_timeout_single_side_is_a_platform_cut_off():
     with env(PREPARE_TIMEOUT_S=10, MATCH_TIMEOUT_S=0.2):
         svc, post = tc.service(["A"], fmt="single")
         threading.Thread(target=tc.play, args=(svc, post, "A"), daemon=True).start()
         fin = tc.finish(svc)
-    assert fin["reason"] == "abandoned" and fin["forfeiting"] == "A" and fin["valid_trial"], fin
+    check_wall_cap(svc, fin)
+
+
+def test_wall_cap_counts_from_t0():
+    """eo-taskspec/1 timing.wall_cap_s (RO_WALL_CAP_S here): from t0, through the preparation too."""
+    with env(PREPARE_TIMEOUT_S=30, RO_WALL_CAP_S=0.6):
+        svc, post = tc.service(["A", "B"], fmt="duel")
+        assert svc.deadlines_now()["wall_cap_left_s"] <= 0.6
+        fin = tc.finish(svc)                     # nobody starts: the cap, not the preparation window, ends it
+    check_wall_cap(svc, fin)
+    assert fin["steps"] == 0
 
 
 def test_turn_prepare_deadline_common_moment_and_clock_starts_with_play():
@@ -182,7 +213,7 @@ def test_turn_match_timeout():
         post["start"]("A", {})
         post["start"]("B", {})
         fin = tc.finish(svc)
-    assert fin["reason"] == "collected" and not fin["valid_trial"], fin
+    check_wall_cap(svc, fin)
 
 
 # ---------------------------------------------------------------------------------------------------- D3

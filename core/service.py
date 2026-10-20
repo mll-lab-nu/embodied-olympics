@@ -15,6 +15,7 @@ from . import VERSION
 from . import deploys as deploys_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
+from . import sources
 from . import spec as spec_mod
 from . import taskspec as taskspec_mod
 from .channel import TeamChannel
@@ -22,7 +23,7 @@ from .diaglog import Acts, safe
 from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
-from .phases import FORFEIT_REASONS, PhaseRules
+from .phases import FORFEIT_REASONS, TERMINATION, PhaseRules
 from .sport import Refused
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
@@ -324,19 +325,60 @@ class Service(Views, PhaseRules):
         return [s for s in self.cfg.side_list() if s not in self.retired]
 
     def lose(self, seat, why) -> bool:
-        """With the lock held: `seat` loses (review time, clock, abandonment). With more than two sides the sport may
-        let the match go on without that side (Match.retire); then True, else the match ends."""
-        side = self.cfg.side_of(seat)
-        if len(self.active_sides()) > 2 and self.m.retire(side, why):
-            self.retired.append(side)
-            for s in self.cfg.seats_of(side):
-                self.seats[s].retired = True
-            self.ep.write("retire", k=self.m.k, seat=seat, side=side, why=why)
-            self.retire_seats(side, why)         # core 0.3.0: seat status
+        """With the lock held: `seat`'s side leaves (resigned, no_show, the clock, a rule): the one exit rule
+        (core/phases.py exit_side, core 0.4.0): the match ends if fewer than two sides remain in play, else the side
+        retires and the others go on (True)."""
+        return self.exit_side(seat, why)
+
+    # ------------------------------------------------------------------ core 0.4.0: resign, the platform's stop
+    def resign(self, seat, body=None):
+        """POST /<seat>/resign {"confirm": true, "reason"?}: the seat's side leaves the match (eo-seat/1 9.7; any
+        seat of a side resigns for it: taskspec.UNDECIDED resign). Two sides: the side loses and the match ends;
+        more: the side retires (its robots perform the safe exit action) and the others go on."""
+        body = body or {}
+        if body.get("confirm") is not True:
+            return 400, {"error": "resign needs {\"confirm\": true} (your side leaves the match: with two sides it "
+                                  "loses)", "code": "bad_request"}
+        reason = body.get("reason")
+        if reason is not None and (not isinstance(reason, str) or len(reason) > 500):
+            return 400, {"error": "reason must be a string of at most 500 characters", "code": "bad_request"}
+        from . import taskspec as ts_mod
+        with self.cond:
+            early = self.before_t0(seat)
+            if early:
+                return early[0], {**early[1], "code": "before_t0"}
+            if self.phase == "over":
+                return 409, {"error": "the match is over", "code": "match_over"}
+            st = self.seats[seat]
+            side = self.cfg.side_of(seat)
+            if st.retired or side in self.retired:
+                return 409, {"error": "your side has already left the match", "code": "side_retired"}
+            ident = deploys_mod.current()
+            self.diag("resign", seat=seat, side=side, k=self.m.k, reason=reason, source=sources.tag(ident),
+                      proc=(ident or {}).get("proc"))
+            st.resigned = True
+            if ts_mod.UNDECIDED["resign"] == "all_seats" and not all(
+                    getattr(self.seats[x], "resigned", False) for x in self.cfg.seats_of(side)):
+                return 200, {"accepted": "resign", "side": side, "effect": "pending",
+                             "waiting_for": [x for x in self.cfg.seats_of(side)
+                                             if not getattr(self.seats[x], "resigned", False)]}
+            goes_on = self.exit_side(seat, "resigned")
             self.cond.notify_all()
-            return True
-        self.end(why, seat)
-        return False
+            return 200, {"accepted": "resign", "side": side, "effect": "side_retires" if goes_on else "side_loses",
+                         "now": self.resign_now(seat)}
+
+    def resign_now(self, seat):
+        """The `now` of a resign reply (the protocol's state)."""
+        return self.state(seat)
+
+    def abort(self, reason: str = "aborted", where: str | None = None):
+        """The platform ends the match (SIGUSR2: a tool's stop, the Runner's integrity limit): a platform fault, void
+        (reason aborted), never settled by the score."""
+        with self.cond:
+            if self.phase == "over":
+                return
+            self.fault("platform", str(reason or "aborted")[:64], where=where or "platform")
+            self.end("aborted")
 
     # ------------------------------------------------------------------ D3: the deployment record
     def deploy_client(self, seat, k):
@@ -473,6 +515,13 @@ class Service(Views, PhaseRules):
                      "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
                      "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
                      "failure_hint": self.failure_hint(self.final_facts),
+                     # core 0.4.0 (impl/core; the world report's words, fwspec world-report.schema.yaml): how the
+                     # match ended, the Host's exits and faults, the harness exits (events only), the reviews due /
+                     # missing (the Judge's diagnostics)
+                     "termination": TERMINATION.get(self.reason) if self.phase == "over" else None,
+                     "exits": list(self.exits), "faults": list(self.faults),
+                     "harness_exits": {x: list(v) for x, v in self.harness_exits.items()},
+                     "review_missing": list(self.review_missing),
                      "sport_fields": sport}
             compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
             if "score" not in final and "score" not in compat:

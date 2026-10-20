@@ -717,38 +717,36 @@ def test_seat_status_and_side_outcome():
     assert fin["seat_status"]["B"]["why"] == "no_show" and fin["seat_status"]["A"]["state"] == "finished"
     assert fin["side_outcome"]["B"]["result"] == "forfeit" and fin["side_outcome"]["A"]["result"] == "won"
     assert fin["failure_hint"] == {"class": "agent", "reason": "no_show"}, fin["failure_hint"]
-    svc, post = realtime(["A", "B"], fmt="duel")              # ready_timeout: B never reviews
+    svc, post = realtime(["A", "B"], fmt="duel")              # resigned (core 0.4.0): B resigns in play
     post["start"]("A", {})
     post["start"]("B", {})
-    until(lambda: svc.phase == "review", 10)
-    post["ready"]("A", {"why": "w", "plan": "p"})
+    until(lambda: svc.phase == "running", 10)
+    code, out = post["resign"]("B", {"confirm": True})
+    assert code == 200 and out["effect"] == "side_loses" and out["side"] == "B", out
     fin = tc.finish(svc)
-    assert fin["reason"] == "ready_timeout" and fin["seat_status"]["B"]["state"] == "timed_out"
+    assert fin["reason"] == "resigned" and fin["termination"] == "resigned" and fin["match_winner"] == "A", fin
+    assert fin["seat_status"]["B"]["state"] == "retired" and fin["seat_status"]["B"]["why"] == "resigned"
     assert fin["side_outcome"]["B"]["result"] == "forfeit" and fin["side_outcome"]["A"]["place"] == 1
-    svc, post = realtime(["A"], fmt="single")                 # abandoned: a single side's session ends in play
+    assert fin["failure_hint"] == {"class": "agent", "reason": "resigned"} and fin["valid_trial"], fin
+    assert [(x["side"], x["kind"], x["seat"]) for x in fin["exits"]] == [("B", "resigned", "B")], fin["exits"]
+    assert post["resign"]("A", {"confirm": True})[0] == 409            # the match is over
+    assert post["resign"]("A", {})[0] == 400                           # resign needs confirm
+    svc, post = realtime(["A"], fmt="single")                 # a single side's session ends in play: an event
     post["start"]("A", {})
     until(lambda: svc.phase == "running", 5)
     svc.collect()
+    assert svc.phase in ("running", "review") and svc.harness_exits["A"], svc.phase
+    svc.end("collected")
     fin = tc.finish(svc)
-    assert fin["reason"] == "abandoned" and fin["seat_status"]["A"]["state"] == "session_ended", fin["seat_status"]
-    svc, post = realtime(["A", "B"], fmt="duel")              # collected: two sides, sessions end in play
-    post["start"]("A", {})
-    post["start"]("B", {})
-    until(lambda: svc.phase == "running", 5)
-    svc.collect()
-    fin = tc.finish(svc)
-    assert fin["reason"] == "collected" and {v["state"] for v in fin["seat_status"].values()} == {"session_ended"}
-    assert {v["result"] for v in fin["side_outcome"].values()} == {"void"}
-    assert fin["failure_hint"] == {"class": "none", "reason": "unfinished"}, fin["failure_hint"]
-    svc, post = realtime(["A", "B", "C"], fmt="multi")        # three sides: C misses its review and retires
+    assert fin["seat_status"]["A"]["state"] == "session_ended" and fin["harness_exits"]["A"], fin["seat_status"]
+    svc, post = realtime(["A", "B", "C"], fmt="multi")        # three sides: C resigns, retires, the others play on
     for s in "ABC":
         post["start"](s, {})
-    until(lambda: svc.phase == "review", 10)
-    post["ready"]("A", {"why": "w", "plan": "p"})
-    post["ready"]("B", {"why": "w", "plan": "p"})
-    until(lambda: "C" in svc.retired, 10)
+    until(lambda: svc.phase == "running", 10)
+    code, out = post["resign"]("C", {"confirm": True, "reason": "test"})
+    assert code == 200 and out["effect"] == "side_retires", out
     st = svc.seat_status()
-    assert st["C"]["state"] == "retired" and st["C"]["why"] == "ready_timeout" and st["A"]["state"] == "playing"
+    assert st["C"]["state"] == "retired" and st["C"]["why"] == "resigned" and st["A"]["state"] == "playing"
     stop = threading.Event()
     threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
     fin = tc.finish(svc, 60)
@@ -761,8 +759,9 @@ def test_seat_status_and_side_outcome():
 
 def test_turn_clock_review_charged_to_the_actor():
     """Turn-based: the time a seat takes to review is charged to its own chess clock, not the opponent's; a clock
-    that runs out during the review loses the match (clock)."""
-    with env(CLOCK_S=2):
+    that runs out during the review loses the match (clock). (The review window is longer than the clock here:
+    core 0.4.0 passes the turn on when the window runs out.)"""
+    with env(CLOCK_S=2, READY_TIMEOUT_S=30):
         tsvc, tpost = tc.turn_service(["A", "B"])
     for s in "AB":
         tpost["start"](s, {})
@@ -923,8 +922,8 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     hr = {"seats": {"B": {"exception_info": {"exception_type": "AgentSetupTimeoutError"}, "agent_setup": {}}}}
     rec = matchrun.side_records(fin, v, hr, fin["sides"], {s: "oracle" for s in "ABC"})
     assert rec["B"]["failure"]["class"] == "infrastructure" and rec["A"]["failure"]["class"] == "none", rec
-    with barrier():                                             # (2) C opens its session, starts, then goes silent
-        svc, post = realtime(["A", "B", "C"], fmt="multi")
+    with barrier():                                             # (2) C opens its session, starts, then resigns
+        svc, post = realtime(["A", "B", "C"], fmt="multi")     # (core 0.4.0: a missed review no longer retires a car)
     for s in "ABC":
         svc.arrive(s)
     for s in "ABC":
@@ -932,6 +931,7 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     until(lambda: svc.phase == "review", 10)
     post["ready"]("A", {"why": "w", "plan": "p"})
     post["ready"]("B", {"why": "w", "plan": "p"})
+    assert post["resign"]("C", {"confirm": True})[1]["effect"] == "side_retires"
     until(lambda: "C" in svc.retired, 10)
     stop = threading.Event()
     threading.Thread(target=resolve_reviews, args=(svc, post, stop), daemon=True).start()
@@ -940,7 +940,7 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     v = grading.verdict_of(fin, out)
     assert (v["status"], v["failure"]["class"]) == ("decided", "none"), v
     assert v["sides"]["C"] == {"result": "dnf", "place": 3, "status": "decided",
-                               "failure": {"class": "agent", "reason": "ready_timeout"}}, v["sides"]
+                               "failure": {"class": "agent", "reason": "resigned"}}, v["sides"]
     duel = dict(fin, sides={"A": "A", "B": "B"}, side_outcome={"A": {"result": "won"}, "B": {"result": "lost"}})
     assert "sides" not in grading.verdict_of(duel, out)        # two sides: as before
 

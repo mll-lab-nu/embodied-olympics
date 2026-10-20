@@ -24,9 +24,11 @@ Options (OPTIONS below; the generator applies --variant > the task entry's optio
     timing.t0          barrier | service_start         barrier: the preparation counts from the start barrier t0
                                                        (core/phases.py, POST /<seat>/session); service_start: from
                                                        the service start (tools that start no Harbor trial)
-    timing.match_cap   void                            the wall-clock match limit: one side abandoned, more void
-    review.source      shell | seat                    shell: a model seat's review must come from the agent's own
-                                                       shell (core/sources.py); seat: any process of the seat
+    timing.match_cap   void                            the wall-clock cap is a platform safety cut-off: hitting it voids
+    review.source      seat | shell                    seat (core 0.4.0 default; fw_pattern §7 decision 3 (ii)): any
+                                                       process of the seat may submit a review, its source and process
+                                                       path recorded; shell: a research variant, only the agent's own
+                                                       shell (core/sources.py)
     final_program      optional | required             required: the instructions ask for /app/output/final/run.sh
     act.limits         derived | {"rate_per_s", "open_requests"}    the HTTP limits per seat (core/acts.py)
     api.outage_rule    unrecovered_or_cap              the verifier's rule for model-API failures
@@ -74,7 +76,7 @@ DEFAULTS: dict = {
     "timing.slowdown": None,                 # None: the sport's [timing] slowdown (the generator fills it in)
     "timing.t0": "barrier",
     "timing.match_cap": "void",
-    "review.source": "shell",
+    "review.source": "seat",                 # core 0.4.0: any process of the seat (fw_pattern §7 decision 3 (ii))
     "final_program": "optional",
     "act.limits": "derived",
     "api.outage_rule": "unrecovered_or_cap",
@@ -198,6 +200,7 @@ ENV: dict = {
     "RO_VIDEO_SCENE": Var("deploy", "presentation", "presentation | match: the spectators' scene"),
     "RO_VIDEO_RENDERER": Var("deploy", None, "the spectators' renderer"),
     "RO_SESSION_EVENTS": Var("deploy", None, "the Backend's session events file (JSON lines: harness exits)"),
+    "RO_ABORT_FILE": Var("deploy", None, "why the platform stops a match (SIGUSR2): {reason, where}"),
     "OMP_NUM_THREADS": Var("deploy", None, "BLAS threads of a worker process (process_default)"),
     # the seat's client (ro_client, game)
     "SIM_URL": Var("seat", "http://sim:8000", "the match service"),

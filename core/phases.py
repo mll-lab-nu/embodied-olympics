@@ -25,6 +25,21 @@ Side outcome (final.json side_outcome, derived from core/outcome.py's decision o
     {side: {"result": "won" | "lost" | "ranked" | "forfeit" | "dnf" | "void" | "solo", "place", "why"}}
 failure_hint (final.json): the core's own reading {"class": "none" | "agent" | "infrastructure" |
 "external_provider", "reason"}; the verifier (core/grading.py, verdict.json) decides.
+
+Lifecycle (core 0.4.0, fw_pattern §7 decision 3; eo-seat/1 9.7). A seat's harness session ending is only an event
+(`harness_exit` rows, final.json harness_exits): the seat stays in the match, its programs play on. The real exits:
+    resigned   POST /<seat>/resign: the seat's side leaves (taskspec.UNDECIDED resign: any seat of a side)
+    no_show    a side with a seat that has not started when the preparation window closes (agent); a seat that never
+               arrived at all is a platform failure (no_session)
+    rules      a sport's own exit (an event side_retired), and the turn protocol's chess clock
+One rule for every exit (exit_side): if fewer than two sides remain in play (platform sides count) the match ends,
+the leaving side forfeits; else the side retires (Match.retire: its robots perform the safe exit action) and the
+others go on; the retired sides are ranked after those still in play, the later retirement first. A review never
+forfeits: its window runs out -> the world resumes (realtime) or the turn passes (turn), the missing review is a
+`review_missing` row. The wall-clock cap is a platform safety cut-off (reason wall_cap, a platform fault: void),
+never settled by the score; SIGUSR2 ends a match as a platform fault the platform requested (reason aborted).
+final.json `termination` (the world report's vocabulary): completed | resigned | no_show | wall_cap |
+platform_fault | not_started; `exits` [{side, kind, step, seat}]; `faults` [{class, code, where, at_step}].
 """
 from __future__ import annotations
 
@@ -33,7 +48,11 @@ import os
 import time
 
 SESSION_WAIT_S = 30.0            # POST /session blocks at most this long per call
-FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show")
+FORFEIT_REASONS = ("ready_timeout", "clock", "abandoned", "no_show", "resigned")   # ready_timeout / abandoned: before 0.4.0
+TERMINATION = {"match_over": "completed", "clock": "completed", "ready_timeout": "completed", "abandoned": "completed",
+               "resigned": "resigned", "no_show": "no_show", "wall_cap": "wall_cap", "technical_error": "platform_fault",
+               "aborted": "platform_fault", "incomplete": "not_started", "collected": "not_started"}
+EXIT_KINDS = ("resigned", "no_show")
 T0_SOURCES = ("barrier", "barrier_timeout", "service_start")
 SEAT_STATES = ("playing", "finished", "timed_out", "session_ended", "retired", "infra_failure")
 SIDE_RESULTS = ("won", "lost", "ranked", "forfeit", "dnf", "void", "solo")
@@ -78,6 +97,15 @@ class PhaseRules:
         v = self.ts.timing.get("match_s")
         return float(v) if v is not None else None
 
+    def wall_cap_deadline(self) -> float | None:
+        """The monotonic time of the platform safety cut-off (TaskSpec timing.wall_cap_s, counted from t0; core
+        0.4.0), None before t0 or without one. A gen-1 task's cap is timing.match_s, from the match start
+        (match_window). taskspec.UNDECIDED wall_cap_from names the two."""
+        v = self.ts.timing.get("wall_cap_s")
+        if v is None or self.t0_mono is None:
+            return None
+        return self.t0_mono + float(v)
+
     def deadlines_now(self) -> dict:
         """With the lock held: what is left of the two phases (wall seconds; None: not running / no limit)."""
         now = time.monotonic()
@@ -86,7 +114,9 @@ class PhaseRules:
                 and self.phase == "prepare" else None)
         match = (max(0.0, round(self.match_t0 + m - now, 1)) if m is not None and self.match_t0 is not None
                  and self.phase != "over" else None)
-        return {"prepare_left_s": prep, "match_left_s": match}
+        cap = getattr(self, "cap_deadline", None)
+        return {"prepare_left_s": prep, "match_left_s": match,
+                "wall_cap_left_s": (max(0.0, round(cap - now, 1)) if cap is not None and self.phase != "over" else None)}
 
     def failure_rule(self) -> str:
         """N18: what happens to a seat whose program crashes, goes silent or answers late (sport.toml [timing]
@@ -106,21 +136,76 @@ class PhaseRules:
         p, m = self.prep_window(), self.match_window()
         out = {"prepare": {"timeout_s": p, "from": self.start_rule()["opens"], "rule": self.start_rule()["rule"]},
                "match": {"timeout_s": m, "from": "match_start",
-                         "rule": ("no limit of its own: the match ends by the rules or when your session ends"
-                                  if m is None else
-                                  f"the match must end within {m:g} s of wall time from its start; when that runs "
-                                  "out it ends as when the player sessions end: a single side loses (abandoned), "
-                                  "otherwise the match ends unfinished (collected: no winner, not a valid trial)")},
+                         "rule": ("no limit of its own: the match ends by the rules (your seat stays in the match "
+                                  "when your own session ends: the programs you started play on)" if m is None else
+                                  f"a platform safety cut-off {m:g} s of wall time after the match start: a match "
+                                  "still running then does not count (a platform fault, replayed later); it is never "
+                                  "settled by the score. Your seat stays in the match when your own session ends")},
+               "wall_cap": {"timeout_s": self.ts.timing.get("wall_cap_s"), "from": "t0",
+                            "rule": "a platform safety cut-off: a match still running then does not count"},
                "left": self.deadlines_now(), "failure_rule": self.failure_rule()}
         return out
 
-    def time_up(self):
-        """With the lock held: MATCH_TIMEOUT_S ran out (D2). Conservative, as at the collect: a single side whose
-        match runs loses ("abandoned", a valid loss; Service.abandon_single); otherwise the match ends "collected"
-        (unfinished, no winner, not a valid trial). No sport declares a time rule of its own yet."""
-        self.diag("match_timeout", k=self.m.k, phase=self.phase)
-        if not self.abandon_single():
-            self.end("collected")
+    def time_up(self, which: str = "match_s"):
+        """With the lock held: the wall-clock cap ran out (core 0.4.0: a platform safety cut-off, fw_pattern §7
+        decision 5): the match ends "wall_cap", a platform fault (void, rerun), never settled by the score. `which`:
+        timing.wall_cap_s (from t0) or the legacy timing.match_s (from the match start)."""
+        self.diag("match_timeout", k=self.m.k, phase=self.phase, cap=which)
+        self.fault("platform", "wall_cap", where="host", note=f"the wall-clock cap ({which}) ran out")
+        self.end("wall_cap")
+
+    def fault(self, cls: str, code: str, where: str | None = None, note: str | None = None, seat=None):
+        """With the lock held: a fault the Host observed (final.json `faults`; the Judge classifies): class platform
+        | plugin | external | agent | undetermined."""
+        f = {"class": cls, "code": code, "at_step": int(self.m.k)}
+        if where:
+            f["where"] = where
+        if seat:
+            f["seat"] = seat
+        if note:
+            f["note"] = note[:300]
+        if f not in self.faults:
+            self.faults.append(f)
+            self.diag("fault", **f)
+
+    def exit_side(self, seat: str, why: str) -> bool:
+        """With the lock held: the one exit rule (eo-seat/1 9.7): `seat`'s side leaves (resigned, no_show, clock, a
+        rule). If fewer than two sides would remain in play (platform sides count: MatchConfig.platform) the match
+        ends and the side forfeits; else the side retires (Match.retire: its robots perform the safe exit action;
+        whatever the sport answers, the Host takes no act of it any more) and the others go on. True: the match goes
+        on."""
+        side = self.cfg.side_of(seat)
+        if side in self.retired:
+            return True
+        if why in EXIT_KINDS:
+            self.exits.append({"side": side, "kind": why, "step": int(self.m.k), "seat": seat})
+        platform = len(getattr(self.cfg, "platform", None) or {})
+        remaining = [x for x in self.active_sides() if x != side]
+        if len(remaining) + platform >= 2:
+            self.m.retire(side, why)
+            self.retired.append(side)
+            for s in self.cfg.seats_of(side):
+                self.seats[s].retired = True
+            self.ep.write("retire", k=self.m.k, seat=seat, side=side, why=why)
+            self.retire_seats(side, why)
+            self.cond.notify_all()
+            return True
+        self.end(why, seat)
+        return False
+
+    def session_end(self, events: list | None = None):
+        """With the lock held: harness sessions ended (core 0.4.0: an event only, never an exit). `events`: the
+        Backend's per-seat events [{"seat", "code"?, "at"?}]; None: every session has ended (Harbor's collect) and
+        each seat without an exit yet gets one. Rows `harness_exit` (seat, code, k), final.json harness_exits."""
+        if events is None:
+            events = [{"seat": s} for s in self.cfg.seats if not self.harness_exits.get(s)]
+        for e in events:
+            seat = e.get("seat")
+            if seat not in self.seats:
+                continue
+            self.harness_exits.setdefault(seat, []).append(int(self.m.k))
+            self.diag("harness_exit", seat=seat, k=self.m.k, code=e.get("code"), at=e.get("at"),
+                      phase=self.phase)
 
     def mark_match_start(self):
         """With the lock held, once: the match starts (every required seat is ready: the first run / begin). A
@@ -165,15 +250,15 @@ class PhaseRules:
         if len(self.cfg.side_list()) == 1:
             return {"window_s": self.prep_window(), "opens": opens,
                     "rule": f"the window opens {when}; send start (you are ready) before it "
-                            "closes, else, or if your session ends before you start, you lose the match (no_show); "
-                            "start returns at once and the match begins right after it"}
+                            "closes, else you lose the match (no_show); start returns at once and the match begins "
+                            "right after it"}
         return {"window_s": self.prep_window(), "opens": opens,
                 "rule": f"preparation: the window opens {when}, the same moment for every "
                         "seat, and no seat's start moves it; send start (you are ready) before it closes; the match "
                         "begins as soon as every seat has started (start returns at once: learn when play begins "
                         "from status or wait; you may go on developing meanwhile); a side with a seat that has not "
-                        "started when it closes, or when every player session has ended, loses the match (no_show); "
-                        "if no side starts, the match does not count"}
+                        "started when it closes loses the match (no_show); if no side starts, the match does not "
+                        "count"}
 
     def absent_sides(self) -> list:
         """With the lock held: the sides (not retired) of which some seat has not started, in seat order."""
@@ -256,6 +341,10 @@ class PhaseRules:
         self.t0_epoch = self.t0_mono = self.t0_source = None
         self.seat_states = {s: {"state": "playing", "why": None, "k": 0} for s in self.cfg.seats}
         self.retire_why: dict = {}               # side -> why it retired
+        self.exits: list = []                    # core 0.4.0: [{side, kind: resigned | no_show, step, seat}]
+        self.faults: list = []                   # core 0.4.0: the faults the Host observed (final.json faults)
+        self.harness_exits: dict = {}            # core 0.4.0: seat -> [steps of its harness exits] (events only)
+        self.review_missing: list = []           # core 0.4.0: reviews due and not sent in their window
         self.final_facts: dict = {}              # write_final's validity facts (failure_hint, side_outcome)
         if self.t0_mode != "barrier":
             self.t0_mono = self.t0
@@ -372,8 +461,11 @@ class PhaseRules:
             joined = self.seats[s].joined
             if s in never:                       # never opened its session (barrier on): not the agent's no_show
                 self.set_seat_state(s, "infra_failure", "no_session")
-            elif reason == "technical_error":
+            elif reason in ("technical_error", "wall_cap", "aborted"):
                 self.set_seat_state(s, "infra_failure", reason)
+            elif reason == "resigned" and forfeiting is not None and self.cfg.side_of(s) == self.cfg.side_of(
+                    forfeiting):
+                self.set_seat_state(s, "retired", "resigned")
             elif reason in ("collected", "incomplete") and s not in self.t0_arrivals and self.match_t0 is None:
                 self.set_seat_state(s, "infra_failure", "no_session")
             elif reason in ("collected", "incomplete", "no_show") and not joined:
@@ -431,6 +523,8 @@ class PhaseRules:
             return {"class": "infrastructure", "reason": "metering"}
         if self.finalized and not f.get("replay_ok"):
             return {"class": "infrastructure", "reason": "replay"}
+        if self.reason in ("wall_cap", "aborted"):          # core 0.4.0: platform faults (void, rerun)
+            return {"class": "infrastructure", "reason": self.reason}
         if self.no_session_seats():
             return {"class": "infrastructure", "reason": "no_session"}   # never opened a session (decision 10-19)
         if self.reason in FORFEIT_REASONS:
@@ -447,4 +541,4 @@ class PhaseRules:
 
 
 __all__ = ["PhaseRules", "SESSION_WAIT_S", "T0_SOURCES", "SEAT_STATES", "SIDE_RESULTS", "FAILURE_CLASSES",
-           "BEFORE_T0", "FORFEIT_REASONS"]
+           "BEFORE_T0", "FORFEIT_REASONS", "TERMINATION", "EXIT_KINDS"]

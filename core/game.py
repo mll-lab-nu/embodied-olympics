@@ -15,7 +15,11 @@
                              in images, they are saved like observe's, as reply_*.png); a JSON list of actions, one
                              per robot (each with its "entity"), takes effect at the same control step
   game ready "WHY" "PLAN"    your review (after each of your actions, turn-based; at each review, real time);
-                             returns at once: play goes on when every seat due is ready (`game status` / `game wait`)
+                             returns at once: play goes on when every seat due is ready (`game status` / `game wait`),
+                             or when the review window ends (a missing review never loses; it is recorded)
+  game resign                your side leaves the match: with two sides it loses (the match ends), with more it
+                             retires and the others play on
+  game rules                 the full rules of this task (RULES.md in your seat)
   game say "TEXT"            team formats: a message to your teammates (never shown to the other side)
   game team [SINCE]          team formats: your teammates' messages after seq SINCE (default 0); reading never
                              consumes them (observe / status show the recent ones and team_seq, the newest seq)
@@ -134,6 +138,23 @@ def show(o, prefix=""):
     print(json.dumps(o, indent=1))
 
 
+RULES_PLACES = ("/usr/local/share/eo/RULES.md", "/app/RULES.md", "/opt/practice/RULES.md")
+
+
+def rules_text() -> str:
+    """`game rules`: the seat's RULES.md (the task's full rules and every deviation from the rulebook; written by the
+    generator), from RO_RULES_FILE or the first of RULES_PLACES (a file next to this command too); no network."""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "RULES.md")
+    for p in [x for x in (_CF.get("rules_file"), here, *RULES_PLACES) if x]:
+        try:
+            with open(p) as f:
+                return f.read()
+        except OSError:
+            continue
+    return "no RULES.md in this seat (looked at: " + ", ".join(x for x in (_CF.get("rules_file"), here, *RULES_PLACES)
+                                                            if x) + "); `game spec` has the rule constants"
+
+
 def arg(name, x):
     """A shortcut's argument as the act body carries it: `entity` as written (an id), true / false as booleans, a
     number as a number, anything else (an enum value) as written; the core checks every field against the schema."""
@@ -202,6 +223,10 @@ def main(a):
         show(call("act", {"acts": v} if isinstance(v, list) else v))
     elif a[:1] == ["ready"] and len(a) == 3:
         show(call("ready", {"why": a[1], "plan": a[2]}))
+    elif a == ["resign"]:
+        show(call("resign", {"confirm": True}))
+    elif a == ["rules"]:
+        print(rules_text())
     elif a[:1] == ["say"] and len(a) == 2:
         show(call("say", {"text": a[1]}))
     elif a[:1] == ["team"] and len(a) <= 2:

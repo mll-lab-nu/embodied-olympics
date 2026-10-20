@@ -9,6 +9,7 @@ mapped onto these by the task's compose file.
 """
 from __future__ import annotations
 
+import json
 import os
 import signal
 import threading
@@ -30,6 +31,41 @@ def config_from_env(ts=None, protocol: str | None = None) -> MatchConfig:
     return taskspec.match_config(ts, taskspec.fixture(tuple(m.get("seats") or ("A", "B"))), protocol)
 
 
+_events_read = [0]
+
+
+def session_events(data: Path) -> list | None:
+    """The Backend's session events since the last signal: JSON lines {"seat", "event": "harness_exit", "code"?,
+    "at"?} appended to RO_SESSION_EVENTS (default <data>/session_events.jsonl); None when there are none (Harbor's
+    collect: every session has ended)."""
+    path = Path(taskspec.setting("RO_SESSION_EVENTS") or data / "session_events.jsonl")
+    try:
+        lines = path.read_text().splitlines()
+    except OSError:
+        return None
+    new, _events_read[0] = lines[_events_read[0]:], len(lines)
+    out = []
+    for x in new:
+        try:
+            e = json.loads(x)
+        except ValueError:
+            continue
+        if isinstance(e, dict) and e.get("seat"):
+            out.append(e)
+    return out or None
+
+
+def abort_request(data: Path) -> dict:
+    """Why the platform stops the match (SIGUSR2): {"reason", "where"} from RO_ABORT_FILE (default <data>/abort.json),
+    else a plain stop."""
+    path = Path(taskspec.setting("RO_ABORT_FILE") or data / "abort.json")
+    try:
+        d = json.loads(path.read_text())
+        return {"reason": str(d.get("reason") or "aborted"), "where": d.get("where")}
+    except (OSError, ValueError, AttributeError):
+        return {"reason": "aborted", "where": "platform"}
+
+
 def main():
     plugin = os.path.abspath(taskspec.setting("RO_PLUGIN"))
     sport = load_plugin(plugin)
@@ -40,7 +76,12 @@ def main():
     data = Path(taskspec.setting("RCB_DATA"))
     svc = (RealtimeService if sport.protocol == "realtime" else TurnService)(sport, plugin, cfg, data, ts=ts)
     hosts = taskspec.pairs(taskspec.setting("SEAT_HOSTS"))
-    signal.signal(signal.SIGUSR1, lambda *a: threading.Thread(target=svc.collect, daemon=True).start())
+    # SIGUSR1: harness sessions ended (an event only, core 0.4.0; the Backend's per-seat lines in RO_SESSION_EVENTS,
+    # else every session); SIGUSR2: the platform ends the match (a platform fault; RO_ABORT_FILE may name why)
+    signal.signal(signal.SIGUSR1, lambda *a: threading.Thread(target=lambda: svc.collect(session_events(data)),
+                                                              daemon=True).start())
+    signal.signal(signal.SIGUSR2, lambda *a: threading.Thread(target=lambda: svc.abort(**abort_request(data)),
+                                                              daemon=True).start())
     svc.write_final()
     (data / "server.pid").write_text(str(os.getpid()))
     threading.Thread(target=svc.loop, daemon=True).start()

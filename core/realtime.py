@@ -1,14 +1,13 @@
 """Protocol eai-standard-realtime/1.0: a continuous world paced at slowdown S (one control step every dt x S wall
 seconds), frozen at every unit end for the reviews of the seats the referee names (Phase.review).
 
-Phases: prepare (until every seat sent start/ready; PREPARE_TIMEOUT_S, else START_TIMEOUT_S, from the service start:
-a side that has not started by then loses, "no_show"; if none started, the match does not count) -> running -> review
-(each seat
-in Phase.review sends ready WHY PLAN within READY_TIMEOUT_S, else its side loses, or with more than two sides retires
-while the others go on) -> running ... -> over. The collect (every player session has ended) before the end: before
-the start a side that has not started loses at once ("no_show", core 0.2.7; if no side started, "collected"); a single
-side whose match has started loses ("abandoned", a valid loss, core 0.2.6); otherwise the match ends "collected"
-(unfinished, not a valid trial).
+Phases (core 0.4.0, fw_pattern §7 decision 3; core/phases.py): prepare (until every seat sent start/ready; the
+preparation window from t0: a side that has not started by then loses, "no_show"; if none started, the match does not
+count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, from any process of the seat; the world
+runs again when every seat due is ready, and at the window's end in any case: a missing review is recorded, never a
+loss) -> running ... -> over. POST /<seat>/resign: the side leaves (two sides: it loses). A harness session's end
+(SIGUSR1, the collect) is only an event: the seat's programs play on. The wall-clock cap (timing.wall_cap_s from t0,
+or the legacy timing.match_s from the match start) is a platform safety cut-off: reason wall_cap, void.
 Ready barriers (core 0.2.38): the preparation deadline counts from the service start (the common moment), the review
 deadline from the freeze at the unit end; no seat's start or ready moves either; every seat due ready -> the world runs
 (again) at once; a seat that misses a deadline gets the rules below. One action interface: see ARBITRATION (/spec).
@@ -103,6 +102,7 @@ class RealtimeService(Service):
         # t0, the start barrier, or the service start); no seat's start moves it. Before t0: none (on_t0 sets it)
         self.ready_deadline = self.t0_mono + self.prep_window() if self.t0_open() else None
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
+        self.cap_deadline = self.wall_cap_deadline()             # core 0.4.0: timing.wall_cap_s after t0
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
         d = self.ts.reaction_delay()                           # D: the task's (eo-taskspec/1 action), else the
         self.react = d if d is not None else spec_mod.reaction_delay(self.decl)   # sport's (core 0.2.18), 0 = none
@@ -125,7 +125,8 @@ class RealtimeService(Service):
     def routes(self, post):
         if post:
             return {"start": self.ready, "ready": self.ready, "act": self.pipeline.handle, "wait": self.wait,
-                    "observe": self.observe, "say": self.say, "team": self.team, "session": self.open_session}
+                    "observe": self.observe, "say": self.say, "team": self.team, "session": self.open_session,
+                    "resign": self.resign}
         return {"spec": self.spec, "status": self.status, "observe": self.observe, "team": self.team}
 
     def spec_core(self):
@@ -146,8 +147,13 @@ class RealtimeService(Service):
                           "review_timeout_s": self.review_window(),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s of the freeze (the end of the unit, the same moment for "
-                                         "every seat; no seat's ready moves it), else its side loses (ready_timeout); "
-                                         "the world runs again as soon as every seat due is ready"},
+                                         "every seat; no seat's ready moves it); any process of your seat may send "
+                                         "it, its source and text are recorded; the world runs again as soon as every "
+                                         "seat due is ready, and at the window's end in any case: a missing review "
+                                         "never loses the match, it is recorded (review_missing)"},
+                "resign": {"endpoint": "POST /<seat>/resign {\"confirm\": true}",
+                           "rule": "your side leaves the match: with two sides it loses and the match ends; with more "
+                                   "it retires (its robots perform the safe exit action) and the others go on"},
                 "arbitration": ARBITRATION,
                 "phases": self.phase_rules(),
                 "failure_rule": self.failure_rule(),
@@ -197,22 +203,28 @@ class RealtimeService(Service):
                 return 409, {"error": "ready already submitted"}
             why, plan = body.get("why", ""), body.get("plan", "")
             if not isinstance(why, str) or not isinstance(plan, str) or len(why) > 2000 or len(plan) > 2000:
-                return 400, {"error": "why and plan must be strings of at most 2000 characters"}
-            if self.phase == "review" and (not why.strip() or not plan.strip()):
-                return 400, {"error": "both review fields required"}
+                return 400, {"error": "why and plan must be strings of at most 2000 characters", "code": "bad_request"}
             if self.phase == "review":
                 refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
-                if refusal:
+                if refusal:                                  # only the research variant "shell" refuses (core 0.4.0)
                     st.count("refused_ready_program")
                     self.diag("ready_refused", seat=seat, unit=unit, proc=(deploys_mod.current() or {}).get("proc"))
                     return 403, {"error": refusal, "now": self.state(seat)}
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them
-            src = sources.tag(deploys_mod.current())          # core 0.3.0: the source is recorded (any policy)
+            ident = deploys_mod.current()
+            src = sources.tag(ident)                          # core 0.3.0: the source is recorded (any policy)
+            proc = (ident or {}).get("proc")                  # core 0.4.0: and the process path (seat-authorised)
             if self.phase == "review":
-                self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan, "source": src})
-            self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src)
+                empty = not why.strip() or not plan.strip()   # core 0.4.0: accepted, recorded for the diagnostics
+                st.count("reviews_submitted")
+                if empty:
+                    st.count("reviews_empty")
+                self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan, "source": src,
+                                     **({"proc": proc} if proc else {}), **({"empty": True} if empty else {})})
+            self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src,
+                          **({"proc": proc} if proc else {}))
             self.barrier()
             self.cond.notify_all()
             # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
@@ -496,9 +508,10 @@ class RealtimeService(Service):
         return self.t0_open() and not st.retired and not st.ready and seat in self.due()
 
     def on_t0(self):
-        """The start barrier opened (core/phases.py): the preparation deadline counts from t0."""
+        """The start barrier opened (core/phases.py): the preparation deadline and the wall-clock cap count from t0."""
         if self.phase == "prepare":
             self.ready_deadline = self.t0_mono + self.prep_window()
+        self.cap_deadline = self.wall_cap_deadline()
 
     # ------------------------------------------------------------------ the world loop
     def on_end(self):
@@ -513,26 +526,21 @@ class RealtimeService(Service):
 
     def timeout(self):
         """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
-        Service.close_start_window); in a review: a late side loses (or retires)."""
+        Service.close_start_window). In a review (core 0.4.0, fw_pattern §7 decision 3 b): the world runs again after
+        the lead time, nobody loses; each missing review is recorded (a review_missing row, final.json
+        review_missing; the Judge's diagnostics)."""
         if self.phase == "prepare":
             self.ready_deadline = None
             if self.close_start_window():
                 self.barrier()                  # the present seats have all started: run after the lead time
             return
-        missing = [s for s in self.due() if not self.seats[s].ready]
-        sides = []
-        for s in missing:
-            if self.cfg.side_of(s) not in sides:
-                sides.append(self.cfg.side_of(s))
-        if len(sides) == 1 or (len(self.active_sides()) > 2 and len(sides) < len(self.active_sides())):
-            for side in sides:
-                seat = next(s for s in missing if self.cfg.side_of(s) == side)
-                if not self.lose(seat, "ready_timeout"):
-                    return
-            self.ready_deadline = time.monotonic() + self.review_window()
-            self.barrier()
-            return
-        self.end("incomplete")
+        unit = self.m.unit()
+        for s in [x for x in self.due() if not self.seats[x].ready]:
+            self.seats[s].count("reviews_missing")
+            self.review_missing.append({"seat": s, "after_unit": unit, "k": int(self.m.k)})
+            self.diag("review_missing", seat=s, unit=unit, k=self.m.k)
+        self.ready_deadline = None
+        self.resume_at = time.monotonic() + float(self.ts.timing["barrier_lead_s"])
 
     def loop(self):
         try:
@@ -543,7 +551,11 @@ class RealtimeService(Service):
                     now = time.monotonic()
                     if self.match_deadline is not None and now > self.match_deadline:
                         self.match_deadline = None
-                        self.time_up()                              # D2: MATCH_TIMEOUT_S ran out
+                        self.time_up("match_s")                     # the legacy cap from the match start ran out
+                        continue
+                    if self.cap_deadline is not None and now > self.cap_deadline:
+                        self.cap_deadline = None
+                        self.time_up("wall_cap_s")                  # core 0.4.0: the safety cut-off from t0
                         continue
                     if self.phase in ("prepare", "review"):
                         if self.phase == "prepare" and not self.t0_open():
@@ -603,6 +615,8 @@ class RealtimeService(Service):
                             self.end("match_over")
                         else:
                             self.phase = "review"
+                            for s in self.due():                   # core 0.4.0: the review diagnostics' base
+                                self.seats[s].count("reviews_due")
                             self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
@@ -641,16 +655,12 @@ class RealtimeService(Service):
                             "run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt,
                             "run_wall_s": self.run_wall, "period_s": self.period}}
 
-    def collect(self):
-        """Every player session has ended. Before the start every side that has not started loses ("no_show", a valid
-        loss; Service.no_show_at_collect, core 0.2.7); a single side whose match has started loses ("abandoned", a
-        valid loss; Service.abandon_single, core 0.2.6). Otherwise (two or more sides after the start, or no side
-        started) the match ends "collected": unfinished, no winner, not a valid trial."""
+    def collect(self, events: list | None = None):
+        """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0, fw_pattern
+        §7 decision 3): only an event (core/phases.py session_end). The seats stay in the match: their programs play
+        on, and the match ends by its rules, by the preparation deadline (no_show) or at the wall-clock cap."""
         with self.cond:
-            if self.no_show_at_collect():
-                self.ready_deadline = None
-            elif not self.abandon_single():
-                self.end("collected")
+            self.session_end(events)
 
 
 __all__ = ["RealtimeService", "Refused"]

@@ -996,8 +996,12 @@ class Run:
 
     def end_match(self):
         st = self.stack
-        log("ending the match (SIGUSR1 to the sim's server)")
+        # core 0.4.0: SIGUSR1 (the sessions ended) is only an event; the platform's stop is SIGUSR2 (a platform
+        # fault the test requested: reason aborted, its code from /data/abort.json)
+        log("ending the match (SIGUSR1: the sessions' end, then SIGUSR2: the platform's stop)")
         st.exec("sim", "kill -USR1 $(cat /data/server.pid)", timeout=60)
+        st.exec("sim", "echo '{\"reason\": \"conformance_end\", \"where\": \"tools/conformance.py\"}' > "
+                       "/data/abort.json && kill -USR2 $(cat /data/server.pid)", timeout=60)
         t = time.time()
         while time.time() - t < self.a.collect_timeout:
             txt = st.read("sim", "/data/final.json")

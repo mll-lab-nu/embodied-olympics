@@ -46,8 +46,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 DATA = Path(os.environ.get("RCB_DATA", "/data"))
 LOG = Path(os.environ.get("RCB_LOG", "/logs/verifier"))
-COMPLETE = ("match_over", "ready_timeout", "clock", "abandoned", "no_show")
-FORFEITS = ("ready_timeout", "clock", "abandoned", "no_show")
+COMPLETE = ("match_over", "ready_timeout", "clock", "abandoned", "no_show", "resigned")   # resigned: core 0.4.0 (impl/core)
+FORFEITS = ("ready_timeout", "clock", "abandoned", "no_show", "resigned")
 FAILURE_CLASSES = ("none", "agent", "infrastructure", "external_provider")
 
 

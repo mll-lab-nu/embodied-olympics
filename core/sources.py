@@ -9,10 +9,12 @@ Tags (core/deploys.py writes them on every deploy row; final.json control_source
     "program_raw"  no identity headers: a program speaking HTTP itself (`game` and ro_client always send them)
 
 Review policy (TaskSpec option review.source; core/taskspec.py):
-    "shell"   a model seat's review (realtime ready WHY PLAN in a review, turn-based ready) is accepted only with the
-              tag "agent"; any other is refused (403, READY_SHELL_MSG) and the review deadline keeps running, so the
-              agent can still send it
-    "seat"    any process of the seat may send it; the tag is recorded all the same
+    "seat"    (core 0.4.0 default, fw_pattern §7 decision 3 (ii): the seat is authorised) any process of the seat may
+              send it; its tag and process path are recorded (the Judge's "template?" diagnostic, never an authorship
+              claim)
+    "shell"   a research variant: a model seat's review (realtime ready WHY PLAN in a review, turn-based ready) is
+              accepted only with the tag "agent"; any other is refused (403, READY_SHELL_MSG) and the review deadline
+              keeps running
 Built-in players (PLAYER_MODE oracle / builtin) are never refused. The tag is a declared value (the seat's side
 computes it): the "shell" policy is a heuristic over the process chain, recorded as such (trust "declared").
 """
