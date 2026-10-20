@@ -217,9 +217,13 @@ class MatchBase:
         rank = self.ranking()
         ranks = {side: i + 1 for i, side in enumerate(rank)} if rank else {}
         final = ph.state == FINISHED
-        sides = {str(side): {"status": "finished" if final else "playing",
-                             "score": None if v is None else float(v), "rank": ranks.get(side),
-                             **({"metrics": {"continuous": float(cont[side])}} if side in cont else {})}
+        def num(v):                                           # a score the sport writes otherwise: None here
+            try:
+                return None if v is None or isinstance(v, bool) else float(v)
+            except (TypeError, ValueError):
+                return None
+        sides = {str(side): {"status": "finished" if final else "playing", "score": num(v), "rank": ranks.get(side),
+                             **({"metrics": {"continuous": num(cont[side])}} if side in cont else {})}
                  for side, v in sc.items()}
         return {"final": final, "decided_by": "ranking" if rank else "score", "sides": sides}
         # (no `detail`: the sport's own fields are final_fields(), which final.json already carries as sport_fields)

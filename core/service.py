@@ -686,21 +686,22 @@ class Service(Views, PhaseRules):
         side that resigned, did not show or retired is `retired`; a void match keeps the sides' play but no rank."""
         try:
             res = self.m.result()
-        except Exception as exc:  # noqa: BLE001  (the record only; the Judge sees the fault)
-            self.fault("plugin", "result_exception", where="result", note=f"{type(exc).__name__}: {exc}")
-            res = {"final": False, "decided_by": "", "sides": {}, "detail": {}}
+        except Exception as exc:  # noqa: BLE001  (the record only; the Judge sees the fault, once)
+            if not any(f.get("code") == "result_exception" for f in self.faults):
+                self.fault("plugin", "result_exception", where="result", note=f"{type(exc).__name__}: {exc}")
+            res = {"final": False, "decided_by": "", "sides": {}}
         res = dict(res or {})
         sides = {str(k): dict(v) for k, v in (res.get("sides") or {}).items()}
         for side in self.cfg.side_list():
             sides.setdefault(side, {"status": "playing", "score": None, "rank": None})
         over = self.phase == "over"
-        if over and out.ranking:
+        if over and out.winner is not None and len(sides) == 2:       # two sides (a platform side too): the winner
+            for side in sides:
+                sides[side]["rank"] = 1 if side == out.winner else 2
+        elif over and out.ranking:
             for i, side in enumerate(out.ranking):
                 if side in sides:
                     sides[side]["rank"] = i + 1
-        elif over and out.winner is not None and len(sides) == 2:
-            for side in sides:
-                sides[side]["rank"] = 1 if side == out.winner else 2
         for side in self.retired:
             if side in sides:
                 sides[side]["status"] = "retired"
