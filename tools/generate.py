@@ -14,8 +14,12 @@ simulator directory. framework/task/ has the library (TaskSpec, instruction, rul
 set scan); this file decides what goes where.
 
     python3 tools/generate.py [SPORT ...]          write the tasks of every sport with status "sport"
-    python3 tools/generate.py check [SPORT ...]    exit 1 if a written task differs from what would be written; a task
+    python3 tools/generate.py check [SPORT ...]    exit 1 if a written task differs from what would be written (its
+                                                   Task files; its package too when the directory holds one); a task
                                                    listed in tasks/STALE (one id per line, # comments) only reports
+    python3 tools/generate.py ensure TID [TID ...] the Runner's step before a match: write the task's package if it is
+                                                   missing or does not match the task's lock, then check it (exit 1:
+                                                   do not start); --variant continuity=persistent: the Series release
     python3 tools/generate.py --out DIR SPORT      write into DIR (the checks' build directory)
     python3 tools/generate.py [--out DIR] --task TID[,TID...] SPORT    only these tasks
     python3 tools/generate.py --out DIR --task TID --variant KEY=VALUE [--variant ...] SPORT
@@ -1584,6 +1588,22 @@ def stale_ids(path: Path = STALE) -> set[str]:
     return {ln.split("#", 1)[0].strip() for ln in path.read_text().splitlines()} - {""}
 
 
+def package_present(task: Path) -> bool:
+    """Whether a task directory holds its Harbor package (task.toml and environment/), besides the Task's own files:
+    the package is a build product (gen-2), written by this generator and checked against the lock."""
+    return (task / "task.toml").is_file() and (task / "environment").is_dir()
+
+
+def task_diff(old: Path, new: Path) -> list[str]:
+    """What differs between a task directory and a freshly written one: the Task's own files always (TASK_FILES: they
+    are committed); the package too when the directory holds one (the lock pins every package file by digest, so
+    equal Task files mean an equal package)."""
+    if package_present(old):
+        return same_tree(old, new)
+    return [str(old / f) for f in TASK_FILES if not (old / f).is_file()
+            or (old / f).read_bytes() != (new / f).read_bytes()]
+
+
 def check(names: list[str], stale: set[str]) -> int:
     """Exit status of `generate.py check`: 1 if a committed task outside tasks/STALE differs from what this generator
     writes (or is missing). A STALE task is only reported (differs / up to date: remove it from the list)."""
@@ -1596,7 +1616,7 @@ def check(names: list[str], stale: set[str]) -> int:
                 continue                           # unpublished (the example): nothing committed to compare
             for tid, t in tasks_of(s):
                 new = write_task(s, tid, t, Path(tmp))
-                diff = same_tree(root / tid, new) if (root / tid).is_dir() else ["missing"]
+                diff = task_diff(root / tid, new) if (root / tid).is_dir() else ["missing"]
                 shutil.rmtree(new)
                 if tid in stale:
                     seen.add(tid)
@@ -1632,12 +1652,41 @@ def parse_variant(items: list[str]) -> dict:
     return out
 
 
+def ensure(tids: list[str]) -> int:
+    """`generate.py ensure TID [TID ...]`: the Runner's step before a match (gen-2) - write the task's package if the
+    directory holds none or the package does not match the task's lock (framework/task/verify.py), then check it
+    again; exit 1 when it still does not match (the Runner must not start)."""
+    from framework.task import verify
+    by_id = {tid: (s, t) for s in generated_sports([]) for tid, t in tasks_of(s)}
+    bad = 0
+    for tid in tids:
+        if tid not in by_id:
+            print(f"{tid}: no such task")
+            bad = 1
+            continue
+        s, t = by_id[tid]
+        task = out_root(s) / tid
+        if not (package_present(task) and (task / "manifest.lock.json").is_file() and verify.verify_package(task)["ok"]):
+            committed = {f: (task / f).read_bytes() for f in TASK_FILES if (task / f).is_file()}
+            write_task(s, tid, t, out_root(s))
+            changed = [f for f, b in committed.items() if (task / f).read_bytes() != b]
+            if changed:                            # the sources moved on since the committed release
+                print(f"{tid}: the generator writes another release than the committed one ({', '.join(changed)})")
+                bad = 1
+        rep = verify.verify_package(task)
+        print(f"{tid}: {rep['release']} " + ("ok" if rep["ok"] else "MISMATCH " + "; ".join(rep["problems"][:3])))
+        bad |= not rep["ok"]
+    return 1 if bad else 0
+
+
 def main(argv):
     out = None
     if argv[:1] == ["--out"]:
         out, argv = Path(argv[1]), argv[2:]
     if argv[:1] == ["check"]:
         return check(argv[1:], stale_ids())
+    if argv[:1] == ["ensure"]:
+        return ensure(argv[1:])
     raw = []
     for flag, key in (("--variant", None), ("--devworld-access", "practice.access"),
                       ("--practice-package", "practice.package")):
