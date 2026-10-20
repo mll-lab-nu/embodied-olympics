@@ -340,7 +340,7 @@ def _from_eo_spec(d: Path, key: str, spec: dict, services: dict) -> TaskView:
                     dev_seeds=[int(x) for x in seeds.get("dev") or []], seed_cell=seeds.get("cell"),
                     hidden_cells=[seeds["cell"]] if seeds.get("cell") else [],
                     services=services or {s: f"seat_{s.lower()}" for s in seats}, per_seat=per, world=world,
-                    pool=True, gpu_seats=gpu_seats, wall_cap_s=float(timing.get("wall_cap_s") or 7200),
+                    pool=pool, gpu_seats=gpu_seats, wall_cap_s=float(timing.get("wall_cap_s") or 7200),
                     grace_s=float(timing.get("grace_s") if timing.get("grace_s") is not None else 120),
                     prepare_s=timing.get("prepare_s"), slowdown=timing.get("slowdown"),
                     images={"official_runtime": image, "seat_runtime": "environment/seat"},
