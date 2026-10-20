@@ -38,6 +38,13 @@ from framework.backends import docker as dk  # noqa: E402  (the container layer 
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
+
+def sim_image(sport: str, d: dict) -> str:
+    """The sport's simulator image by its pinned digest (sportlib.image: images/digests.json, IMPL-TASK); the tag of
+    sport.toml when this tree has no pins."""
+    return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
+
+
 INNER = r"""
 set -u
 cd /srv
@@ -120,7 +127,7 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
            "--user", f"{os.getuid()}:{os.getgid()}", "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
-    image = d["sport"]["image"]
+    image = sim_image(sport, d)                     # the pinned digest (gen-2), never a tag a host rebuilt
     sf = task / "environment" / "seat_files"           # the seat's files at their seat paths (e.g. the low level's
     for top in sorted(sf.iterdir()) if sf.is_dir() and generate.inloop(d, t) is None else []:   # toolkit at
         # /opt/robot), as the player container has them (with the skill in the loop: mounted below)

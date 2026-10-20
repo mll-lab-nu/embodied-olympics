@@ -68,6 +68,13 @@ import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
+
+def sim_image(sport: str, d: dict) -> str:
+    """The sport's simulator image by its pinned digest (sportlib.image: images/digests.json, IMPL-TASK); the tag of
+    sport.toml when this tree has no pins."""
+    return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
+
+
 REPO = Path(__file__).resolve().parents[1]
 if str(REPO) not in sys.path:
     sys.path.append(str(REPO))
@@ -270,7 +277,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
                "-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/data", "-w", "/srv"]
         for k, v in env.items():
             cmd += ["-e", f"{k}={v}"]
-        sh(cmd + [d["sport"]["image"], "python3", "/srv/core/launch.py"], check=True)
+        sh(cmd + [sim_image(sport, d), "python3", "/srv/core/launch.py"], check=True)
         for _ in range(180):
             if (out / "data" / "server.pid").exists():
                 break
@@ -508,7 +515,7 @@ def main(argv=None):
             run_match(task, sport, d, t, a, seed, mdir, image,
                       {s: ({**p, "root": str(mdir / f"root_{s}")} if p.get("root") else p)
                        for s, p in seats_prog.items()})
-            row = match_metrics(task, sport, d, mdir, a.seat, d["sport"]["image"], a.diagnose)
+            row = match_metrics(task, sport, d, mdir, a.seat, sim_image(sport, d), a.diagnose)
             row.update(seed=seed, repeat=i, **({"case": case} if case is not None else {}))
             rows.append(row)
             print(json.dumps({k: row.get(k) for k in ("seed", "case", "repeat", "valid", "scores", "won", "share")

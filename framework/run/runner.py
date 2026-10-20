@@ -342,6 +342,8 @@ class Runner:
                                list(ents), extra_numeric=collected.get("numeric"), overrides=overrides)
         if built:
             fp["images_built"] = built                       # the seat image built from the locked context
+        if getattr(task, "verified", None):                  # the Task package's check at the start, whole (IMPL-TASK)
+            fp["task_package"] = task.verified
         canon.write_json(run_dir / "fingerprint.json", fp)
         rec.data["execution_fingerprint"] = fingerprint.schema_view(fp)
         t0 = final.get("t0") or {}

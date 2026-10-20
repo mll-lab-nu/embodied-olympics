@@ -133,7 +133,8 @@ class Backend(abc.ABC):
                 row("task_package", "matches its lock", "ok" if rep["ok"] else "; ".join(rep["problems"][:3])[:200],
                     rep["ok"])
             for name, want, have in lock_images(task):
-                row(f"image.{name}", want, have or "absent on this host", bool(have) and digest_matches(want, have))
+                row(f"image.{name}", want, have or f"absent on this host (load the pinned image by its ID: ssh <a host "
+                    f"that has it> docker save {want} | docker load)", bool(have) and digest_matches(want, have))
         row("seats", request["seats"], c["max_seats"], request["seats"] <= c["max_seats"])
         if request.get("whole_cores"):
             row("whole_cores_capability", True, c["cpu"]["whole_cores"], c["cpu"]["whole_cores"])

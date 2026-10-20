@@ -106,6 +106,11 @@ def main(argv=None) -> int:
     a = ap.parse_args(argv)
     runs = Path(a.runs).resolve() if a.runs else runner.runs_root()
     tv = tasks.resolve(a.task)
+    if "persistent" not in tv.continuity:          # a Task may fix `fresh` (gen-2 TaskSpec): the mechanism is tested
+        print(f"note: {tv.key} declares continuity {tv.continuity}; testing a persistent line of it anyway")
+        tv.continuity = ("fresh", "persistent")
+        real = tasks.resolve
+        tasks.resolve = lambda ref: tv if str(ref).split("@", 1)[0] in (tv.key, a.task) else real(ref)
     ev = carry_entry(runs, a.backend)
     be = make(a.backend)
     r = runner.Runner(be, runs_dir=runs, options={"grace_s": a.grace})

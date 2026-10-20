@@ -414,7 +414,7 @@ def verify_at_start(tv: TaskView, check_images: bool = True) -> dict | None:
     _, tver = _task_package()
     if tver is None or not (tv.path / "manifest.lock.json").is_file():
         return None
-    tv.verified = tver.verify_package(tv.path, check_images=check_images)
+    tv.verified = dict(tver.verify_package(tv.path, check_images=check_images), images_checked=bool(check_images))
     return tv.verified
 
 
