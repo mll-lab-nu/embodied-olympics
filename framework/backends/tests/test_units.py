@@ -40,6 +40,17 @@ class Names(unittest.TestCase):
                          "tabletennis-duel-wallclock-progr__tp99qku__env")
 
 
+class Delivered(unittest.TestCase):
+    def test_a_gpu_seat_reports_its_device(self):
+        c = {"HostConfig": {"CpusetCpus": "2-3,18-19", "Memory": 1 << 30,
+                            "DeviceRequests": [{"Driver": "nvidia", "DeviceIDs": ["1"], "Capabilities": [["gpu"]]}]},
+             "Config": {"Env": []}, "State": {"OOMKilled": False}, "Image": "sha256:x"}
+        r = compose._container_resources(c)
+        self.assertEqual((r["gpu"], r["cpuset"], r["memory"]), ("1", "2-3,18-19", "1GiB"))
+        c["HostConfig"]["DeviceRequests"] = []
+        self.assertIsNone(compose._container_resources(c)["gpu"])
+
+
 class Events(unittest.TestCase):
     def test_container_events_after_the_match_are_no_fault(self):
         with tempfile.TemporaryDirectory() as d:

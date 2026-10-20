@@ -17,11 +17,9 @@ wall cap (then the session end, SIGUSR1, as Harbor's verifier does); collect = t
 """
 from __future__ import annotations
 
-import io
 import json
 import re
 import subprocess
-import tarfile
 import threading
 import time
 from pathlib import Path
@@ -507,7 +505,7 @@ def _container_resources(c: dict | None) -> dict:
     return {"cpuset": hc.get("CpusetCpus") or "", "nano_cpus": hc.get("NanoCpus") or 0,
             "memory_bytes": hc.get("Memory") or 0, "memory": size_text(hc.get("Memory") or 0),
             "pids": hc.get("PidsLimit") or 0,
-            "gpu": ",".join(d.get("DeviceIDs") or ["all"]) if gpus else (env.get("NVIDIA_VISIBLE_DEVICES") or None),
+            "gpu": ",".join(gpus[0].get("DeviceIDs") or ["all"]) if gpus else (env.get("NVIDIA_VISIBLE_DEVICES") or None),
             "oom_killed": (c.get("State") or {}).get("OOMKilled"),
             "image": c.get("Image")}
 
