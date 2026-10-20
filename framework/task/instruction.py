@@ -252,10 +252,10 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
 
     series = []
     if persistent:
-        cap_gb = ctx.get("series_cap_gb") or SERIES_CAP_GB
+        cap = str(ts["seat_resources"]["disk"]).replace("GiB", " GB").replace("MiB", " MB")   # the snapshot cap
         series = ["", "## Series",
                   f"- Your workspace `/app/output` and your home directory (including your tools' memory and session "
-                  f"history) carry over to your next match, up to {cap_gb} GB. Nothing runs between matches.",
+                  f"history) carry over to your next match, up to {cap}. Nothing runs between matches.",
                   "- Each match uses a new seed; your opponent may change from match to match."]
 
     ref = ["`game spec` (all formats, units, limits, cameras)", "`game rules` (full rules)", "`game status`",

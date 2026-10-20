@@ -251,7 +251,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                                     else {"enabled": False})},
         "seat_resources": {"cpus": int(res["cpus"]), "memory": _size(res["memory"]), "gpus": gpus,
                            "gpu_class": defaults.get("seat.gpu_class") if gpus else None,
-                           "disk": defaults.get("seat.disk"),
+                           "disk": (f"{defaults.get('series.snapshot_cap_gb')}GiB"   # persistent: the snapshot cap
+                                    if ctx.get("continuity") == "persistent" else defaults.get("seat.disk")),
                            "pids": int((pool or {}).get("pids", {}).get("player", 128)),
                            "pool": "shared_per_seat", "network": dict(NETWORK)},
         "practice": {"access": opts.get("practice.access", "throughout"),
@@ -280,7 +281,10 @@ def build(ctx: dict) -> tuple[dict, list]:
         "deliverables": {"final_program": opts.get("final_program", "optional")},
     }
     gaps.append({"path": "integrity.tolerance", "why": "the draft's values, not calibrated (decision 4)"})
-    gaps.append({"path": "seat_resources.disk", "why": "defaults.toml [seat] disk; no quota is enforced today"})
+    if ctx.get("continuity") == "persistent":
+        gaps.append({"path": "seat_resources.disk", "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"})
+    else:
+        gaps.append({"path": "seat_resources.disk", "why": "defaults.toml [seat] disk; no quota is enforced today"})
     if pool is None:
         gaps.append({"path": "seat_resources", "why": "no seat pool ([pool]): the player container's own limits"})
     elif pool.get("memory_mib", {}).get("practice"):
