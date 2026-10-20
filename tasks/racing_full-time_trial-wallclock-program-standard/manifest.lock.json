@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:29d181e4429ae51f2d61cc3c2c67bdc719f3d3b9c4eac0e69935189bb0d5a2f0",
+   "digest": "sha256:bf737ae7c5d01edb3424c3cff75caf889db6011e9d87149b028aff403a15b3f5",
    "in": "official_runtime",
-   "ref": "eo-host@0.3.0"
+   "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:62b5c6d4ff126dcebc72d6581a1c760622ec6a2c66591cf825774e182934f1b0",
+   "digest": "sha256:cf5966a1f74254a9b54430fd70318611e687651a0728d816f616ae93db755c11",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.3.0"
+   "ref": "renderers@0.4.0"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fb2f70329d4e7f37e8b076e6c75252dd4105508929ebd33d564cca5d836fb363",
+   "digest": "sha256:8c42b896457669d69d5dd1e872da12a8bc4575f3bd5bead891dcff50de0c8eed",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.3.0",
+  "core": "0.4.0",
   "gaps": [
    {
     "path": "track",
@@ -91,6 +91,10 @@
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
     "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[front].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",

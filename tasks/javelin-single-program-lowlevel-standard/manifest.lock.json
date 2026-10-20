@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:01e20ac477ab9d71b80b37ae75f285c5148b4c244a422f5bddd1c3b5759d0768",
+   "digest": "sha256:5745ad0d13d2c98aaf569bf7eed2682900108c84840834b11a4c78b9fb23862c",
    "in": "official_runtime",
-   "ref": "eo-host@0.3.0"
+   "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:d945ed3ddcd2860f62c08239edd5cc9e0d2f60a9ebb0dee962a4c14feed7471d",
+   "digest": "sha256:4beefd9232063920fb66f906a313d4049ea5cb15d3014ca06b9ceb66c254f225",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.3.0"
+   "ref": "renderers@0.4.0"
   },
   "robot_assets": {
    "digest": "sha256:6dbb9889e4f8bae49769d66dc9f028103b2676789f9cb0434967185c15c1d71a",
@@ -34,7 +34,7 @@
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:95c8ae65dc42c0041bd0b75ad10581681997271579af5ea8d2470bd5af96c4a0",
+   "digest": "sha256:ae19ac321c84fd650a4b8f37fbb52cc5ef7b40ff00eacb26cf1f4815bd79f45f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.3.0",
+  "core": "0.4.0",
   "gaps": [
    {
     "path": "track",
@@ -100,6 +100,14 @@
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
     "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[behind].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[side].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",

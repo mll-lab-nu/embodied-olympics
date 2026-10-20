@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:056e04e7d75f225ac2aca49e0b59a3e3683230a85a16731a653b6d2613815fad",
+   "digest": "sha256:1c3d726ac02b5bb022e26280149d6e904ff9c9c0e6e76502f30ccb001c53d408",
    "in": "official_runtime",
-   "ref": "eo-host@0.3.0"
+   "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:562763af2601a1c1118d2b9a87a03fe84ec8a07cd9a808c7ab886339e3d3fe45",
+   "digest": "sha256:4467df24ad239fff5c025e88fddb405424e3c23c6bb96c41a065c2a701de17ca",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.3.0"
+   "ref": "renderers@0.4.0"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:172d05accfb10bab6978371947fc1a45870174697e08c2e6cf02258357cd791b",
+   "digest": "sha256:f0b4bc055b7cb9f8b2a42ec64106e32531bf9f38bde4524a1daf0b4e5c9aa733",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.3.0",
+  "core": "0.4.0",
   "gaps": [
    {
     "path": "track",
@@ -91,6 +91,10 @@
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
     "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[fpv].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",

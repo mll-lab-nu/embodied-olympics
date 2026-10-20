@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3afe5056bc323be388049ce11667d01a759a994816bee45c6a3f82efa76b5c9b",
+   "digest": "sha256:dbd89e23d6ac8d334a8e38fc3fddff16d8f15f9ad64fc4fd36fd7062180e0afb",
    "in": "official_runtime",
-   "ref": "eo-host@0.3.0"
+   "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:80fa370d7a8e2ff568be5fd8506465d0f0e05d1ce20900d731767c4f906541dc",
+   "digest": "sha256:a87f98f1a2e1b8580ebfba7005a526a8480f08f24a83d1ec4d40299e17881e9c",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:c8f1a6e3c63d382c3854852548cacb5af19e9688d39fb58be159107ee12c8110",
+   "digest": "sha256:1ad2f9fde023edc714b2c2401dfc587c5f196b6ddbee4e84e40c88e1ece318c2",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.3.0"
+   "ref": "renderers@0.4.0"
   },
   "robot_assets": {
    "digest": "sha256:dd103b7151a3e3055953bce3b09451d8cfd36044d9c70fbf149f358193edbf48",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f27cf960be0873c3f1667d72408c1f498adc965542352b84cee78e44ebc66376",
+   "digest": "sha256:935fb4371d44beadfe67c495415072b3d655405acea7db7c2d9d63dfcecd2180",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.3.0",
+  "core": "0.4.0",
   "gaps": [
    {
     "path": "track",
@@ -100,6 +100,18 @@
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
     "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[head1].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[head2].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[sideline].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",

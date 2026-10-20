@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a801aebadf50d8b812145affd8e63293322ed4fb8c47f886cdab96536488fd05",
+   "digest": "sha256:0c39a6e7b3a84ad605d6bd5c3d2da2c0f89e2a389a421cb348d1837870575b42",
    "in": "official_runtime",
-   "ref": "eo-host@0.3.0"
+   "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:76b6be864fd438697231e3f681808dcca6f465631d785627330004cecd567d5b",
+   "digest": "sha256:05e15b261dab30c5b420e28b8747f1fa14b17bc4d38eaff9cce5ddb1940bd726",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.3.0"
+   "ref": "renderers@0.4.0"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:fd74041ac8ace22ecc6929f3f1725f73ccc1438057992ab718c14fb9213734e8",
+   "digest": "sha256:abbc08a6f85c9408b1df940b44a34d5c08e3a6f7c24f27c42816a0631ed1bc4f",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.3.0",
+  "core": "0.4.0",
   "gaps": [
    {
     "path": "track",
@@ -96,6 +96,10 @@
    {
     "path": "scoring.points",
     "why": "no points table declared for the ranking"
+   },
+   {
+    "path": "sensors.cameras[fpv].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",

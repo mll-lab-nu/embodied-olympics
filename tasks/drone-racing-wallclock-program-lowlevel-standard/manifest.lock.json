@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6754c207daf4257c0282d1d2cb1179e7bde0b5d1d1990d5cc6e250c085e12947",
+   "digest": "sha256:8bc39891a733ef0b2e98beba8d502637db34cc0bbdeb22fc8ab031004ed2b310",
    "in": "official_runtime",
-   "ref": "eo-host@0.3.0"
+   "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:55a7b8f466e832faf5580338090bead0b2c6f89c5aa79e8be80abf94a43e1bfa",
+   "digest": "sha256:f7ed11661d17f9a9be6b16f273236663945921ee77041a8e5e212d1fa79aac12",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:9b5fbe1727bb231d375a8ff2b3c6b4d037033316dbd5fb4022ab4f9be1b77615",
+   "digest": "sha256:7b4dccc6df34869116799e4be82d5866735d7fd502f49d39ae63dcd35f4fe260",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-8+core-0.2"
   },
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.3.0"
+   "ref": "renderers@0.4.0"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:44950598e96419880a980f75933eadfaac9ec5bf602d390bf4a528a731cd020b",
+   "digest": "sha256:0a3ea899cfb6b47c8dd8d346f3451283b1ccb2dadc1963929ff30676c9970792",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.3.0",
+  "core": "0.4.0",
   "gaps": [
    {
     "path": "track",
@@ -92,6 +92,10 @@
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
     "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[fpv].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
