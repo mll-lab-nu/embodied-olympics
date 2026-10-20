@@ -113,6 +113,22 @@ class Definition(unittest.TestCase):
                                                     "max_output_tokens": None})
         self.assertTrue(validate.check(c, tasks, ents, schema=False).ok)
 
+    def test_snapshot_quota_is_the_tasks(self):
+        """FWINT2 10-20: the persistent snapshot cap is the Task's (seat_resources.disk, the Runner applies it); a
+        competition naming another quota is warned, and over_quota is disk_limit, the one rule."""
+        from framework.competition import validate  # noqa: PLC0415
+        name = next(k for k, c in self.comps.items() if (c.get("continuity") or {}).get("mode") == "persistent")
+        c = H.comp(self.comps[name])
+        tasks = {r["key"]: self.cat.task(r) for r in c.task_refs}
+        ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in c.entrants}
+        disks = {(info.taskspec or {}).get("seat_resources", {}).get("disk") for info in tasks.values()}
+        self.assertEqual(disks, {c.persistent["snapshot_quota"]})
+        self.assertFalse([w for w in validate.check(c, tasks, ents, schema=False).warnings if "snapshot_quota" in w])
+        other = H.comp(self.comps[name], continuity__persistent__snapshot_quota="30GiB")
+        self.assertTrue([w for w in validate.check(other, tasks, ents, schema=False).warnings if "snapshot_quota" in w])
+        nothing = H.comp(self.comps[name], continuity__persistent__over_quota="carry_nothing")
+        self.assertTrue([e for e in validate.check(nothing, tasks, ents, schema=False).errors if "over_quota" in e])
+
     def test_load_competition(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "c.json"

@@ -16,7 +16,6 @@ for tests and dry runs.
 from __future__ import annotations
 
 import importlib
-import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Protocol
@@ -106,8 +105,9 @@ def report_from_dir(runs_dir: Path, fixture_id: str) -> FixtureReport | None:
 
 
 class FrameworkRunner:
-    """The Runner of framework/run with one of its backends (compose, harbor). The snapshot quota of a persistent
-    competition reaches the Runner as $EO_SNAPSHOT_CAP (its size cap for every seat's snapshot)."""
+    """The Runner of framework/run with one of its backends (compose, harbor). The snapshot cap of a persistent
+    competition is the Task's (its persistent TaskSpec's seat_resources.disk, read by the Runner); validate.py makes
+    the competition's snapshot_quota equal it. `snapshot_quota` is kept for the callers and not passed on."""
 
     def __init__(self, backend: str = "compose", runs_dir: Path | str | None = None, options: dict | None = None,
                  backend_options: dict | None = None, snapshot_quota: str | None = None):
@@ -127,8 +127,6 @@ class FrameworkRunner:
     def run(self, fixture: dict) -> FixtureReport:
         runner = importlib.import_module("framework.run.runner")
         backends = importlib.import_module("framework.backends")
-        if self.snapshot_quota and fixture.get("continuity") == "persistent":
-            os.environ["EO_SNAPSHOT_CAP"] = self.snapshot_quota
         r = runner.Runner(backends.make(self.backend, **self.backend_options), runs_dir=self.runs_dir,
                           options=self.options)
         r.run(fixture)

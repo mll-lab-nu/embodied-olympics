@@ -10,6 +10,10 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
     class the competition names; results merge only within one class, so several classes need ladder@1;
   - continuity: persistent rules exactly when the mode is persistent, the schema's constants, and (policy
     persistent_release) a persistent Task release for a persistent competition, a fresh one for a fresh competition;
+    the snapshot quota should be the Task's (its persistent TaskSpec's seat_resources.disk, which the Runner
+    applies; a mismatch is a warning while the spec draft's example differs) and
+    over_quota is disk_limit (FWINT2 10-20: one rule; the hosts cannot enforce the disk limit yet, so a valid Run
+    over the cap carries nothing out and the line continues from its last commit, recorded on the commit);
   - admission over time only for an open board or a ladder in fresh mode;
   - the rerun rule and the aggregation rule are known; controls name roles the draft knows;
   - the Entry digests match the Entry records.
@@ -17,6 +21,21 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
 from __future__ import annotations
 
 from . import aggregate as agg, model, records as records_mod, schedule
+
+def _bytes(v) -> int | None:
+    """A common.schema.yaml Size ("20GiB", "512MiB", "20GB", a number of bytes) in bytes; None if unreadable."""
+    if isinstance(v, (int, float)) and not isinstance(v, bool):
+        return int(v)
+    s = str(v or "").strip()
+    for suf, mult in (("TiB", 1 << 40), ("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10), ("TB", 10 ** 12),
+                      ("GB", 10 ** 9), ("MB", 10 ** 6), ("KB", 10 ** 3), ("B", 1)):
+        if s.endswith(suf):
+            try:
+                return int(float(s[:-len(suf)]) * mult)
+            except ValueError:
+                return None
+    return int(s) if s.isdigit() else None
+
 
 PERSISTENT_CONSTS = {"start_empty": True, "advance_on": "valid_verdict", "between_fixtures": "no_compute",
                      "seeds_unique_per_line": True, "one_seat_per_line": True, "lines": "per_entrant",
@@ -147,6 +166,16 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         carry = comp.persistent.get("carry") or []
         if not carry or not set(carry) <= {"workspace", "home"}:
             rep.error("continuity.persistent.carry: workspace and/or home")
+        if comp.persistent.get("over_quota") != "disk_limit":
+            rep.error(f"continuity.persistent.over_quota {comp.persistent.get('over_quota')!r}: disk_limit, the one "
+                      "rule (a valid Run over the cap carries nothing out; the line continues from its last commit)")
+        quota = comp.persistent.get("snapshot_quota")
+        for t in comp.tasks:
+            info = tasks.get((t.get("ref") or {}).get("key"))
+            disk = (((info.taskspec if info is not None else None) or {}).get("seat_resources") or {}).get("disk")
+            if disk is not None and _bytes(disk) != _bytes(quota):  # a warning: the spec draft's example B still
+                rep.warn(f"continuity.persistent.snapshot_quota {quota!r} is not the Task's cap: task {info.key} "   # has
+                         f"declares seat_resources.disk {disk!r}, which the Runner applies to every seat")    # 40 / 20
     for c in comp.control:
         if c.get("role") not in model.CONTROL_ROLES:
             rep.error(f"control {c.get('competition')}: role {c.get('role')!r} (one of {model.CONTROL_ROLES})")
