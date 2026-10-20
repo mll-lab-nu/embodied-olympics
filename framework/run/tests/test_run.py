@@ -445,6 +445,14 @@ class LegacyRunner(unittest.TestCase):
         return legacy, legacy.parse(["--script", "duel", "--task", TT, "--seat", "A=oracle", "--seat", "B=nop",
                                      *extra])
 
+    def test_seat_env_carries_the_seat_suffix(self):
+        from framework.run import entries as entmod, legacy  # noqa: PLC0415
+        got = legacy.seat_env_of(["A:THINK_OPENAI_ROUTE=azure", "B:THINK_OPENAI_ROUTE_B=azure_sol"])
+        self.assertEqual(got, {"A": {"THINK_OPENAI_ROUTE_A": "azure"}, "B": {"THINK_OPENAI_ROUTE_B": "azure_sol"}})
+        env = entmod.seat_env(entmod.resolve("luna"), "A")      # the entry's own route (OpenRouter)
+        env.update(got["A"])                                       # the Runner: the script's value wins
+        self.assertEqual(env["THINK_OPENAI_ROUTE_A"], "azure")
+
     def test_dev_seed_is_adhoc(self):
         seed = tasks.view(TT).dev_seeds[-1]
         legacy, a = self.args("--seed", str(seed))

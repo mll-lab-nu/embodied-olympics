@@ -28,6 +28,22 @@ from . import canon, entries as entmod, fixture as fx, runner, tasks
 REPO = Path(__file__).resolve().parents[2]
 
 
+def seat_env_of(specs) -> dict:
+    """--seat-env SEAT:VAR=VALUE -> {SEAT: {VAR_SEAT: VALUE}}. The old scripts name the seat's variable without the
+    seat (Harbor's own --seat-env set VAR inside that seat); the Runner's seat variables are the compose file's
+    per-seat names (VAR_<SEAT>, framework/run/entries.py seat_env), so the value only wins over the entry's when it
+    carries the suffix (FWTEST2 10-20: LUNA_ROUTE=azure's THINK_OPENAI_ROUTE never reached THINK_OPENAI_ROUTE_A, and
+    Luna ran on OpenRouter)."""
+    out: dict = {}
+    for spec in specs or []:
+        seat, _, kv = spec.partition(":")
+        k, _, v = kv.partition("=")
+        if not k.endswith("_" + seat):
+            k = f"{k}_{seat}"
+        out.setdefault(seat, {})[k] = v
+    return out
+
+
 def parse(argv):
     ap = argparse.ArgumentParser(prog="framework.run.legacy")
     ap.add_argument("--script", required=True, choices=("single", "duel", "team", "race"))
@@ -99,11 +115,7 @@ def main(argv=None) -> int:
         print(f"no task {a.task}: {e}", file=sys.stderr)
         return 2
     fixture, ents = build_fixture(a, task)
-    seat_env = {}
-    for spec in a.seat_env:
-        seat, _, kv = spec.partition(":")
-        k, _, v = kv.partition("=")
-        seat_env.setdefault(seat, {})[k] = v
+    seat_env = seat_env_of(a.seat_env)
     from framework.backends import make  # noqa: PLC0415
     if a.env_file and all(e.builtin for e in ents.values()):
         a.env_file = None                    # built-in seats need no credentials file (and a checkout may have none)
