@@ -817,8 +817,8 @@ def body_text(d) -> str | None:
     if not f.is_file():
         return None
     b = tomllib.loads(f.read_text()).get("body") or {}
-    title, kind = b.get("title") or body, b.get("kind")
-    return f"a {title}" + (f" {kind}" if kind and kind not in str(title).lower() else "")
+    title = str(b.get("title") or body)
+    return f"a {title}" + (" arm" if b.get("kind") == "arm" and "arm" not in title.lower() else "")
 
 
 def robot_model_path(d, t) -> str | None:

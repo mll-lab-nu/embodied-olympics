@@ -122,7 +122,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     prep = (f"- Preparation: you have {minutes(tm['prepare_s'])}. Send `game start` when you are ready; "
             + ("the match begins when you start." if solo and len(ctx.get("seats") or []) == 1 else
                "the match begins when every seat has started.")
-            + " If you have not started when preparation ends, your side loses (no-show).")
+            + (" If you have not started when preparation ends, you lose (no-show)." if solo else
+               " If you have not started when preparation ends, your side loses (no-show)."))
     if realtime:
         dt, S, D = tm["control_dt_s"], tm["slowdown"], act["reaction_delay_steps"]
         delay = act["reaction_delay_steps"] + act["layer_delay_steps"]

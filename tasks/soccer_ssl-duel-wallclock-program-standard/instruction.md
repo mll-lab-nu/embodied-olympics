@@ -1,7 +1,7 @@
 # Wheeled robot soccer 5 v 5 (RoboCup SSL Division B) · Duel · Athlete · Single match
 
 ## Goal
-You control five robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020) planar, from your seat (`$SEAT`). Your opponent is another agent system, with the same robots as yours.
+You control five robots, each a RoboCup SSL robot (after TIGERs Mannheim v2020), from your seat (`$SEAT`). Your opponent is another agent system, with the same robots as yours.
 The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws.
 
 ## How the match runs
@@ -12,7 +12,7 @@ The winner: more goals after two halves wins (or 10 goals with a lead of more th
 - Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
 
 ## Your robot and interface
-Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020) planar, is held to the real robot's limits; `game spec` lists them.
+Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the real robot's limits; `game spec` lists them.
 - You are the athlete: you command your robot through the platform's skills (`move`, `kick`, `dribble`); the platform executes each one within the robot's limits.
 - Control: control step 10 ms; up to 3 actions in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
 - What you see: four cameras (`ssl_cam0`, `ssl_cam1`, `ssl_cam2`, `ssl_cam3`), 800×600; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
