@@ -485,6 +485,23 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(run))
         self.assertEqual(codes(v)[0], ("platform", "aborted_provision_failed", "void_match"))
 
+    def test_eo_judge_reproduces_the_stored_verdict(self):
+        """`eo judge RUN_DIR` re-judges and compares with the Run's own verdict.json byte for byte (meta aside)."""
+        import contextlib
+        import io
+        from framework.judge import cli
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        (run / "verdict.json").write_bytes(canon.jcs(V.judge(evidence.load(run))) + b"\n")
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([str(run)]), 0)
+        self.assertIn("identical", out.getvalue())
+        stored = json.loads((run / "verdict.json").read_text())
+        stored["winner"] = "B"                                # a verdict that is not this evidence's
+        (run / "verdict.json").write_bytes(canon.jcs(stored))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([str(run)]), 1)
+        self.assertIn("DIFFERS", out.getvalue())
+
     def test_judge_run_entry_of_the_runner(self):
         from framework.judge import judge_run
         run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
