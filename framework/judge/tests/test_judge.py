@@ -52,8 +52,9 @@ def reseal(run, drop=(), add=()):
         man["items"].remove(row)
         man["missing"].append({"name": row["name"], "reason": "not collected"})
     for name, rel in add:
-        man["items"].append({"name": name, "path": rel, "producer": "runner", "trust": "observed",
-                             "digest": canon.file_digest(run / rel)})
+        man["items"].append({"name": name, "path": rel, "producer": "runner", "trust": "observed"})
+    for i in man["items"]:                                  # files rewritten since write_run sealed them
+        i["digest"] = canon.file_digest(run / i["path"])
     man["evidence_digest"] = canon.digest({"items": man["items"], "missing": man["missing"]})
     (run / "evidence.json").write_text(json.dumps(man))
     rec = json.loads((run / "run.json").read_text())
@@ -556,6 +557,20 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), events=other)))
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["platform_events"]["containers"], ["container_kill:main"])
+
+    def test_the_runners_wall_cap_event(self):
+        """The Compose backend's wall cap (framework/backends/compose.py): a `wall_cap` platform event, then SIGUSR1
+        ends the core 0.3.0 world as collected; void as a wall-cap platform fault, never settled by the score."""
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), rows=fx.duel_rows("collected"),
+                           events=[{"ev": "wall_cap", "wall_cap_s": 9000, "t": fx.END - 5}])
+        final = fx.duel_final(reason="collected", match_winner=None)
+        (run / "world" / "world_report.json").write_text(json.dumps(final))
+        (run / "world" / "replay_check.json").write_text(json.dumps(fx.replay_of(final)))
+        reseal(run)
+        v = V.judge(evidence.load(run))
+        check_schema(v)
+        self.assertEqual((v["termination"], codes(v)), ("wall_cap", [("platform", "wall_cap", "void_match")]))
+        self.assertIsNone(v["winner"])
 
     def test_an_injected_fault_and_a_failed_backend(self):
         """The Runner's fault injection kills the world (no end row; the backend's match_end says world_exited, and

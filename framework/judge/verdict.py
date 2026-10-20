@@ -408,8 +408,14 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
     rows = ev.episode
     kinds = {r.get("ev") for r in rows}
     reason = f.end_reason
-    wallcap = "match_timeout" in kinds or "wall_cap" in kinds
+    # the world's own timeout row, or the Runner's wall_cap event (it then stops the world: SIGUSR1 -> collected)
+    wallcap = "match_timeout" in kinds or "wall_cap" in kinds or any(
+        (e.get("ev") or e.get("kind")) == "wall_cap" for e in ((ev.platform or {}).get("events") or []))
     d = ev.world or {}
+    if reason is None and wallcap and f.started:
+        F.add("platform", "wall_cap", "R-WALLCAP", evidence=["platform_events"],
+              note="the wall-clock cap ran out and the world never wrote its end; the match is void")
+        return "wall_cap"
     if reason is None:
         if ev.world is None or any(x["rule"] == "R-PLATFORM-EVENT" for x in F.items):
             return "platform_fault" if f.started else "not_started"      # the backend's own fault says why
