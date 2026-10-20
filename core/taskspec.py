@@ -160,6 +160,8 @@ UNDECIDED: dict = {
     "in_flight_extra": 1,              # K = D + L + in_flight_extra for a task that declares none (eo-seat/1 9.3; to verify)
     "resign": "any_seat",              # #13: any seat of a side resigns for it (all_seats: every seat of the side must)
     "wall_cap_from": {"eo-taskspec/1": "t0", "ro-taskspec/1": "match_start"},   # #1: where the safety cut-off counts from
+    "turn_review_window_s": 300.0,     # a turn task's per-move review window when it declares none (gen-2 writes
+                                       # review.window_s = 0: "on the chess clock"); eo-seat/1 9.7: it never forfeits
 }
 
 
@@ -211,7 +213,7 @@ ENV: dict = {
     "RO_SESSION_WAIT_S": Var("seat", "900", "ro_client --session: give up after this long"),
     "RO_SESSION_CONNECT_S": Var("seat", "300", "ro_client --session: wait this long for the service to answer"),
     "RO_PLAYER_SEED": Var("seat", "0", "a built-in player's seed (python -m core.client MODULE:FACTORY)"),
-    "RO_RULES_FILE": Var("seat", None, "the full rules (RULES.md) that `game rules` prints"),
+    "RO_RULES": Var("seat", "/opt/rules/RULES.md", "the task's full rules (RULES.md) that `game rules` prints"),
     # the practice service and the seat's sandbox
     "PRACTICE_SEAT": Var("practice", None, "the seat the practice service belongs to"),
     "PRACTICE_PORT": Var("practice", "8100", "the practice service's port"),
@@ -227,6 +229,7 @@ ENV: dict = {
     "RO_PLUGIN_REL": Var("practice", "sport/plugin.py", "the sport's plugin.py under the sandbox tree"),
     "RO_SANDBOX_OPPONENTS": Var("practice", "none", "the opponents the seat's sandbox builds"),
     "RO_SERVICE_OPPONENTS": Var("practice", "", "the practice service's opponents (information)"),
+    "PRACTICE_OPPONENTS": Var("practice", "", "the practice service's opponents when set (gen-2: what its files build)"),
 }
 # names with a seat or a worker kind in them: <SEAT> = a seat id, <KIND> = a worker kind (upper case)
 ENV_PATTERNS: dict = {
@@ -309,7 +312,7 @@ def seat_settings(environ=None) -> dict:
             "session_wait_s": float(setting("RO_SESSION_WAIT_S", environ=e)),
             "session_connect_s": float(setting("RO_SESSION_CONNECT_S", environ=e)),
             "player_seed": int(setting("RO_PLAYER_SEED", environ=e)),
-            "rules_file": setting("RO_RULES_FILE", environ=e)}
+            "rules_file": setting("RO_RULES", environ=e)}
 
 
 # ------------------------------------------------------------------------------------------- the TaskSpec
@@ -347,6 +350,11 @@ class TaskSpec:
         """"realtime" / "turn" from the file's protocol id, None without a file."""
         p = str(self.data.get("protocol") or "")
         return "turn" if "turn" in p else "realtime" if p else None
+
+    @property
+    def action_layer(self) -> str | None:
+        """skill | joint: the file's declaration (eo-taskspec/1), None without one."""
+        return self.data.get("action_layer") or None
 
     @property
     def track(self) -> str | None:
@@ -475,6 +483,8 @@ def load(environ=None) -> TaskSpec:
         over(f"options.{k}", v, options[k])
         options[k] = v
     for k, names in TIMING_ENV.items():
+        if k == "match_s" and data.get("schema") == SCHEMA_EO:
+            continue                                 # eo-taskspec/1: the cap is wall_cap_s (RO_WALL_CAP_S), from t0
         raw = _first(env, names)
         if raw is None:
             continue
@@ -547,16 +557,23 @@ def read_eo(data: dict) -> dict:
         timing["review_s"] = rv["window_s"]
     slots = data.get("slots")
     match = slot_match(slots) if slots else {}
-    for k in ("sport", "format"):
-        if k in data:
-            match[k] = data[k]
-    if data.get("action_layer"):                     # skill | joint: the sport's legacy action level high | low
-        match["action_level"] = LAYERS.get(str(data["action_layer"]), str(data["action_layer"]))
-    if (data.get("world") or {}).get("params") is not None:
-        match["params"] = dict(data["world"]["params"])
+    params = dict((data.get("world") or {}).get("params") or {})
+    if "sport" in data:
+        match["sport"] = data["sport"]
+    # the sport's own format name (world.params.format; `format` is only the preset single / duel / team / multi)
+    if params.get("format") or data.get("format"):
+        match["format"] = params.get("format") or data["format"]
+    # action_layer (skill | joint) and track are the task's declarations (TaskSpec.track / .action_layer); the
+    # sport's own layer of an unmigrated plugin (high | low) still comes from RCB_ACTION_LEVEL: a single-layer sport
+    # may be an Athlete task on its one ("low") layer (fwspec_decisions_1020 #5)
+    rest = {k: v for k, v in params.items() if k not in ("format", "levels")}
+    if rest:                                         # the sport's parameters (format / levels are the Host's)
+        match["params"] = rest
     if (data.get("sensors") or {}).get("renderer"):
         match["renderer"] = data["sensors"]["renderer"]
-    team = "on" if any(s.get("team_channel", True) for s in (slots or {}).get("sides") or [{}]) else "off"
+    # the channel matters only on a side of two or more seats: off when such a side has it switched off
+    team = "off" if any(len(s.get("seats") or []) > 1 and s.get("team_channel") is False
+                        for s in (slots or {}).get("sides") or []) else "on"
     review = {k: rv[k] for k in ("after", "window_s", "on_timeout", "early_resume", "submitter", "why_max_chars",
                                  "plan_max_chars", "diagnostics") if k in rv}
     action = {k: act[k] for k in ("reaction_delay_steps", "layer_delay_steps", "in_flight_per_robot", "batch",

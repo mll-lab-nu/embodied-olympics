@@ -138,21 +138,15 @@ def show(o, prefix=""):
     print(json.dumps(o, indent=1))
 
 
-RULES_PLACES = ("/usr/local/share/eo/RULES.md", "/app/RULES.md", "/opt/practice/RULES.md")
-
-
 def rules_text() -> str:
     """`game rules`: the seat's RULES.md (the task's full rules and every deviation from the rulebook; written by the
-    generator), from RO_RULES_FILE or the first of RULES_PLACES (a file next to this command too); no network."""
-    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "RULES.md")
-    for p in [x for x in (_CF.get("rules_file"), here, *RULES_PLACES) if x]:
-        try:
-            with open(p) as f:
-                return f.read()
-        except OSError:
-            continue
-    return "no RULES.md in this seat (looked at: " + ", ".join(x for x in (_CF.get("rules_file"), here, *RULES_PLACES)
-                                                            if x) + "); `game spec` has the rule constants"
+    generator: /opt/rules/RULES.md, or RO_RULES); no network."""
+    path = _CF.get("rules_file") or "/opt/rules/RULES.md"
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+    except OSError as e:
+        sys.exit(f"game rules: {e}")
 
 
 def arg(name, x):
@@ -225,8 +219,8 @@ def main(a):
         show(call("ready", {"why": a[1], "plan": a[2]}))
     elif a == ["resign"]:
         show(call("resign", {"confirm": True}))
-    elif a == ["rules"]:
-        print(rules_text())
+    elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
+        sys.stdout.write(rules_text())
     elif a[:1] == ["say"] and len(a) == 2:
         show(call("say", {"text": a[1]}))
     elif a[:1] == ["team"] and len(a) <= 2:

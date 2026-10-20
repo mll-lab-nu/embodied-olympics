@@ -636,6 +636,8 @@ class Worlds:
             if key in by:
                 self.opponents = [str(x) for x in by[key]]
                 break
+        if taskspec.setting("PRACTICE_OPPONENTS"):     # gen-2: the task's sidecar mounts only the public files, so it
+            self.opponents = [x for x in taskspec.setting("PRACTICE_OPPONENTS").split(",") if x]   # offers what they build
         self.max = int(taskspec.setting("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
         self.idle = float(taskspec.setting("PRACTICE_IDLE_S"))
         self.lock = threading.Lock()

@@ -220,9 +220,10 @@ def test_the_track_is_declared_never_inferred():
                 raise AssertionError("a file without a valid track loaded")
             except ValueError:
                 pass
-    with env(RO_TASKSPEC=str(write_spec(dict(EO, track="athlete", action_layer="joint")))):
-        ts = taskspec.load()
-        assert ts.track == "athlete" and ts.match["action_level"] == "low"
+    with env(RO_TASKSPEC=str(write_spec(dict(EO, track="athlete", action_layer="skill"))), RCB_ACTION_LEVEL="low"):
+        ts = taskspec.load()                                  # gen-2: a single-layer sport's "low" layer, Athlete
+        assert ts.track == "athlete" and ts.action_layer == "skill" and ts.match["action_level"] == "low"
+        assert ts.overrides == {}, ts.overrides
 
 
 def test_fixture_binding():

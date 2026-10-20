@@ -114,7 +114,14 @@ def next_step(svc, k=None, margin=10):
 
 def finish(svc):
     svc.end("collected")
-    until(lambda: svc.finalized, 60)
+    until(lambda: svc.finalized and graded(svc), 60)
+
+
+def graded(svc) -> bool:
+    try:
+        return bool(json.loads((svc.data / "final.json").read_text()).get("graded_ready"))
+    except (OSError, ValueError):
+        return False
 
 
 class Async:

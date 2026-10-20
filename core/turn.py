@@ -94,16 +94,16 @@ class TurnService(Service):
         window (TaskSpec timing.review_s) starts now; when it runs out the turn passes on, nobody loses."""
         self._review_due = seat
         self.m.awaiting_review = seat
-        window = self.review_window()
-        self.review_deadline = (time.monotonic() + window) if seat is not None and window is not None else None
+        self.review_deadline = (time.monotonic() + self.review_window()) if seat is not None else None
         if seat is not None:
             self.seats[seat].count("reviews_due")
 
-    def review_window(self) -> float | None:
-        """A review's window (TaskSpec timing.review_s; READY_TIMEOUT_S), None: none (the review waits, on the
-        actor's clock)."""
+    def review_window(self) -> float:
+        """A review's window (TaskSpec timing.review_s; READY_TIMEOUT_S), on the actor's clock; a task that declares
+        none (None, or 0: gen-2's "the review is on the chess clock") gets taskspec.UNDECIDED turn_review_window_s:
+        a missing review never loses the match (eo-seat/1 9.7), so the turn passes on at some point."""
         v = self.ts.timing.get("review_s")
-        return float(v) if v is not None else None
+        return float(v) if v else float(taskspec_mod.UNDECIDED["turn_review_window_s"])
 
     def guarded(self, ep, fn):
         """Every call runs under the lock, its service time is taken off the caller's clock, final.json follows. A
