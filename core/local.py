@@ -22,7 +22,7 @@ from .episode import Episode
 from .observe import CameraWorker, filter_fields, players_scene
 from .outcome import decide
 from .service import own_hook, public_spec
-from .sport import FINISHED, UNIT_OVER, Refused, parse_action
+from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action
 
 MAX_REFUSED = 50                # local play: a player whose actions keep being refused fails the match run
 
@@ -133,8 +133,10 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             body = players[seat].act(v)
             try:
                 cmd = parse_action(layer, seat, body, m, {"clock_left_s": dict(clocks)})
-            except Refused:                     # an invalid request is refused (HTTP 400 in a real match), not a crash
+            except Refused as exc:                     # an invalid request is refused (HTTP 400 in a real match), not a crash
                 refused[seat] = refused.get(seat, 0) + 1
+                if isinstance(exc, PluginFault):   # core 0.4.0: the plugin's fault, counted apart
+                    dlog("plugin_fault", seat=seat, k=m.k, where=exc.where, cause=exc.cause)
                 if refused[seat] > MAX_REFUSED:
                     raise RuntimeError(f"seat {seat}: more than {MAX_REFUSED} refused actions in local play")
                 continue
@@ -198,8 +200,10 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
                         continue
                     try:
                         cmd = parse_action(layer, seat, body, m, {})
-                    except Refused:             # refused as in a real match (HTTP 400): the world goes on
+                    except Refused as exc:             # refused as in a real match (HTTP 400): the world goes on
                         refused[seat] = refused.get(seat, 0) + 1
+                        if isinstance(exc, PluginFault):   # core 0.4.0: the plugin's fault, counted apart
+                            dlog("plugin_fault", seat=seat, k=m.k, where=exc.where, cause=exc.cause)
                         continue
                     act_id = acts.new(seat)
                     dlog("act_received", seat=seat, k=m.k, act_id=act_id, obs_id_last=acts.last_obs.get(seat),

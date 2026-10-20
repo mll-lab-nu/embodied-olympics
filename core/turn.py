@@ -31,7 +31,7 @@ from .acts import ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .service import Service
 from .realtime import query_of
-from .sport import FINISHED, Refused, parse_action
+from .sport import FINISHED, PluginFault, Refused, parse_action
 
 WAIT_MAX_S = 60.0
 # One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration`.
@@ -123,7 +123,7 @@ class TurnService(Service):
                     try:
                         res = fn(seat, body)
                     except Exception as exc:  # noqa: BLE001
-                        if exc.__class__.__name__ == "Refused":
+                        if any(c.__name__ == "Refused" for c in type(exc).__mro__):    # PluginFault too (0.4.0)
                             raise
                         traceback.print_exc()
                         self.failure(ep, exc)
@@ -326,7 +326,10 @@ class TurnService(Service):
             cmd = parse_action(self.layer, seat, body, self.m, {"clock_left_s": {s: x.clock_left() for s, x in
                                                                                  self.seats.items()}})
         except Refused as exc:                  # a malformed action: the player's own error, never a failure
-            self.refused_invalid(seat, exc)
+            if isinstance(exc, PluginFault):      # core 0.4.0: the plugin's fault (recorded), not the player's
+                self.plugin_fault(seat, exc)
+            else:
+                self.refused_invalid(seat, exc)
             raise
         if not st.meter.decided_by_model():
             st.count("refused_not_model")

@@ -89,24 +89,44 @@ def load_plugin(path: str):
 
 
 class Episode:
+    """The episode writer. Core 0.4.0 (the world thread's cost, fw_pattern 原则 4): the file stays open (line-buffered:
+    every row is on disk when write returns, as before) and commands_sha is kept as rows arrive, the same digest as
+    sha_json(commands) (sport.sha_json: a JSON list with these separators is "[" + ",".join(items) + "]"), so the
+    mid-match final.json no longer hashes the whole list again under the lock."""
+
     def __init__(self, path):
         self.path = Path(path)
         self.lock = threading.Lock()
         self.t0 = time.monotonic()
-        self.commands = []                   # the replayed rows, for commands_sha
+        self.commands = []                   # the replayed rows, for commands_sha and the reaction report
+        self._sha = hashlib.sha256(b"[")     # sha_json(self.commands) without its closing "]"
+        self._f = None
 
     def write(self, ev: str, **row):
         rec = {"ev": ev, "ts": round(time.time(), 3), "wall": round(time.monotonic() - self.t0, 4), **envelope(ev),
                **row}
+        line = json.dumps(rec, default=float) + "\n"
         with self.lock:
             if ev in REPLAYED and ev != "header":
-                self.commands.append({k: v for k, v in rec.items() if k not in ("ts", "wall")})
-            with self.path.open("a") as f:
-                f.write(json.dumps(rec, default=float) + "\n")
+                cmd = {k: v for k, v in rec.items() if k not in ("ts", "wall")}
+                if self.commands:
+                    self._sha.update(b",")
+                self._sha.update(json.dumps(cmd, sort_keys=True, separators=(",", ":"), default=float).encode())
+                self.commands.append(cmd)
+            if self._f is None or self._f.closed:
+                self._f = self.path.open("a", buffering=1)
+            self._f.write(line)
 
     def commands_sha(self) -> str:
         with self.lock:
-            return sha_json(self.commands)
+            h = self._sha.copy()
+        h.update(b"]")
+        return h.hexdigest()
+
+    def close(self):
+        with self.lock:
+            if self._f is not None and not self._f.closed:
+                self._f.close()
 
 
 def reaction_report(rows, seats, react: int = 0, effect_delay: int = 0, plan: int = 0) -> dict:

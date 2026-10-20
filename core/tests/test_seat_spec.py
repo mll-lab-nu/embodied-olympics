@@ -48,7 +48,7 @@ class env:
 
 def test_spec_names_opponents_by_pseudonym_only():
     with env(RO_SEAT_CODES="A=Opponent-7,B=Opponent-12", RO_PLAYER_CONFIG_A="opus-cc@v3",
-             RO_PLAYER_CONFIG_B="astra-codex@v2"):
+             RO_PLAYER_CONFIG_B="astra-cx@v2"):
         svc, post = tc.service(["A", "B"], fmt="duel")
     try:
         spec = svc.spec("A")[1]
@@ -58,7 +58,7 @@ def test_spec_names_opponents_by_pseudonym_only():
             {"side": "B", "kind": "entrant", "seats": [{"seat": "B", "code": "Opponent-12"}], "robots": ["e0", "e1"]}]
         text = json.dumps(spec)
         assert "astra" not in text and "opus" not in text and "players" not in spec["versions"], spec["versions"]
-        assert svc.versions["players"] == {"A": "opus-cc@v3", "B": "astra-codex@v2"}      # kept for the records
+        assert svc.versions["players"] == {"A": "opus-cc@v3", "B": "astra-cx@v2"}      # kept for the records
         assert spec["continuity"] == {"mode": "fresh"} and spec["first"] is None
     finally:
         svc.end("collected")

@@ -35,12 +35,23 @@ parameters, e.g. which camera) that the sport validates. Reply images (core 0.2.
 gets the images of its result (Match.reply_views), snapshotted at the effect step under the lock and drawn off the
 lock after the act's timing is taken (`wall_s_after_request` excludes it; `render_wall_s` reports it), like an
 observation; the world runs on meanwhile.
+The world thread (core 0.4.0, fwspec integrity): it only applies the boundary and steps the world; final.json is
+written by a reporter thread (REPORT_EVERY_S, and at once at a freeze or the end) from a snapshot taken under the lock,
+drawing happens in the seats' render workers (lower CPU priority, core/workers.py), and every step's lag behind its
+schedule and costs (lock wait, boundary, Match.step, Host work) go to final.json `integrity` (with the late acts:
+plan_miss, the late drawings: render_miss, the observations' age in steps) and slow_step rows. Observations (core
+0.4.0, eo-seat/1 ObserveReply): the image's newest frame, taken at step c, is delivered at step c + L, L the task's
+declared camera latency (sensors.cameras[].latency_steps; a gen-1 task: sport.toml [observation] latency_steps;
+RO_CAMERA_LATENCY_STEPS, an override), never earlier and the same for every seat; a drawing that ends after c + L is
+late (counted) and delivered at once; the reply's state (`now`) is the world's at delivery; `frames` stamp each frame's
+step and available step. Without a declared latency the image is delivered when drawn (no render_miss).
 """
 from __future__ import annotations
 
 import base64
 import json
 import math
+import threading
 import time
 
 import numpy as np
@@ -51,8 +62,8 @@ from . import spec as spec_mod
 from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import Service
-from .sport import FINISHED, UNIT_OVER, Refused, parse_action
+from .service import Later, Service
+from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
 
 def query_of(body) -> dict | None:
@@ -65,6 +76,48 @@ def query_of(body) -> dict | None:
 
 
 WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
+REPORT_EVERY_S = 1.0           # core 0.4.0: the mid-match final.json, from the reporter thread (wall seconds)
+
+
+class StepCosts:
+    """The world thread's timing (core 0.4.0, the integrity report: fw_pattern 原则 4): per control step the world's
+    lag behind its schedule at the step's start, the wait for the world lock, and the cost of the boundary (the acts'
+    lowering: an action layer planning at the boundary), of Match.step (physics, an in-world opponent, the referee)
+    and of the Host's own work; percentiles in final.json `integrity`. A step whose boundary, Match.step or Host
+    work took longer than SLOW_S is counted in `slow` by what took the time (and gets a diagnostic slow_step row)."""
+    KEYS = ("lag", "lock", "apply", "step", "host")
+    SLOW_S = 0.05
+
+    def __init__(self):
+        from array import array
+        self.v = {k: array("f") for k in self.KEYS}
+        self.slow = {"apply": 0, "step": 0, "host": 0, "lock": 0}
+
+    def add(self, **kw) -> list:
+        """Record one step; returns what took longer than SLOW_S (empty for a normal step)."""
+        for k, x in kw.items():
+            self.v[k].append(max(0.0, float(x)))
+        slow = [k for k in self.slow if kw.get(k, 0.0) > self.SLOW_S]
+        for k in slow:
+            self.slow[k] += 1
+        return slow
+
+    def copy(self) -> "StepCosts":
+        out = StepCosts.__new__(StepCosts)
+        out.v = {k: a[:] for k, a in self.v.items()}
+        out.slow = dict(self.slow)
+        return out
+
+    @staticmethod
+    def stats(a) -> dict | None:
+        if not len(a):
+            return None
+        x = np.asarray(a, dtype=float)
+        return {"p50": round(float(np.percentile(x, 50)), 4), "p99": round(float(np.percentile(x, 99)), 4),
+                "max": round(float(x.max()), 4), "n": int(x.size)}
+
+    def report(self) -> dict:
+        return {k: self.stats(self.v[k]) for k in self.KEYS}
 # One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (RealtimeService.arbitration).
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
                "the same act endpoint under the same rules: no other or faster channel. A batch {\"acts\": [act, "
@@ -118,9 +171,20 @@ class RealtimeService(Service):
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
                                     self.ts, in_flight=self.k_cap)
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
+        self.costs = StepCosts()                 # core 0.4.0: the world thread's timing (final.json integrity)
+        self.report_now = threading.Event()      # core 0.4.0: the world loop asks the reporter for final.json
+        # core 0.4.0 (fwspec sensors.cameras[].latency_steps): the observation's newest frame, taken at step c, is
+        # delivered at c + L (the task's declaration; a gen-1 task: sport.toml [observation] latency_steps); None: not
+        # declared (delivered when drawn, no render_miss)
+        lat = self.ts.camera_latency_steps
+        if lat is None:
+            lat = (self.decl.get("observation") or {}).get("latency_steps")
+        self.obs_latency = None if lat is None else int(lat)
+        self.camera_ids = [c.get("id") for c in ((self.ts.sensors or {}).get("cameras") or [])
+                           if isinstance(c, dict)] or [None]
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
-                            act_s=[], obs_age_s=[])
+                            act_s=[], obs_age_s=[], obs_age_steps=[])
 
     def routes(self, post):
         if post:
@@ -259,7 +323,10 @@ class RealtimeService(Service):
                 cmd = parse_action(self.layer, seat, b, self.m, {})
             except Refused as exc:              # a malformed action: the player's own error, never a failure
                 with self.cond:
-                    self.refused_invalid(seat, exc)
+                    if isinstance(exc, PluginFault):      # core 0.4.0: the plugin's fault (recorded), not the player's
+                        self.plugin_fault(seat, exc)
+                    else:
+                        self.refused_invalid(seat, exc)
                 raise
             cmds.append((cmd, str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""))
         if many is not None:
@@ -430,6 +497,8 @@ class RealtimeService(Service):
             st.count("rejected")
         st.count("applied")
         st.sample("act_s", item["result"]["wall_s_after_request"])
+        if item["result"].get("late_steps"):                  # core 0.4.0: after its effect step (plan_miss)
+            st.count("late_acts")
 
     def sched_drop(self, item, why):
         if why in ("unit_changed", "unit_over") and item.get("result") is None:
@@ -457,16 +526,49 @@ class RealtimeService(Service):
                                                                           self.camera_job(seat, query)))
                 st.count("observations")
                 obs_id = st.stats["observations"]
-                k_obs = self.m.k
+                k_obs, unit = self.m.k, self.m.unit()
             meta = dict(meta)
             steps = view_steps(meta, job, k_obs)
             out = self.draw(seat, job) or {}
-            age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
             with self.cond:
+                # core 0.4.0 (eo-seat/1 ObserveReply; fwspec sensors.cameras[].latency_steps): the newest frame, taken
+                # at step c, is delivered at its available step c + L and never earlier, the same for every seat
+                # whatever the drawing cost; a drawing that ends after it is late (render_miss) and delivered at once.
+                # The state (`now`) is the world's at delivery (state latency 0)
+                newest = max(steps) if steps else k_obs
+                L = self.obs_latency
+                drawn = bool(out.get("png") or out.get("tiles")) and bool(steps)
+                avail = None if L is None or not drawn else newest + L      # no image: nothing to hold
+                late = None if avail is None else self.m.k > avail
+                if avail is not None and not late:
+                    end = time.monotonic() + max(1.0, 4 * (avail - self.m.k + 1) * self.period)
+                    while (self.phase == "running" and self.m.k < avail and self.m.unit() == unit
+                           and time.monotonic() < end):
+                        self.cond.wait(min(self.period, 0.05))
+                k_out, wall_out = self.m.k, time.time()
+                if self.phase != "over":
+                    now = self.state(seat, query, since)
+                age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
                 st.sample("obs_age_s", age)
-                self.ep.write("observe", seat=seat, obs_id=obs_id, age_s=age, query=query, k=k_obs, view_steps=steps)
+                if drawn:
+                    st.sample("obs_age_steps", k_out - newest)
+                if late is not None:
+                    st.count("frames_delivered")
+                    if late:
+                        st.count("frames_late")
+                self.ep.write("observe", seat=seat, obs_id=obs_id, age_s=age, query=query, k=k_obs, view_steps=steps,
+                              delivered_step=k_out, **({"late": True} if late else {}))
                 self.acts.observed(seat, obs_id)        # what the seat's next act answers (act_received)
-            obs = {"obs_id": obs_id, **meta, "obs_age_wall_s": age, "render_wall_s": out.get("worker_s", 0.0)}
+            # the image's frames (eo-seat/1 ObserveReply frames): each camera's frames at the view steps, row by row
+            # (camera after camera, oldest left: the tile index) when the task declares its cameras; else one entry per
+            # view step without a camera name or tile
+            frames = [{"source": "camera", "camera": cam, "step": int(c),
+                       "available_step": None if L is None else int(c) + L, "late": bool(late) and c == newest,
+                       **({"tile": i * len(steps) + j} if cam is not None else {})}
+                      for i, cam in enumerate(self.camera_ids) for j, c in enumerate(steps)] if drawn else []
+            obs = {"obs_id": obs_id, **meta, "obs_age_wall_s": age, "render_wall_s": out.get("worker_s", 0.0),
+                   "step": k_out, "frames": frames, "latency_steps": L, "delivered_step": k_out,
+                   "delivered_wall_s": round(wall_out, 3)}
             if out.get("png"):
                 obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
             if out.get("tiles"):
@@ -543,6 +645,7 @@ class RealtimeService(Service):
         self.resume_at = time.monotonic() + float(self.ts.timing["barrier_lead_s"])
 
     def loop(self):
+        threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
         try:
             while True:
                 with self.cond:
@@ -592,20 +695,34 @@ class RealtimeService(Service):
                             continue
                     a, k = self.anchor
                     due = a + (self.m.k - k + 1) * self.period
-                delay = due - time.monotonic()
+                t_in = time.monotonic()
+                delay = due - t_in
                 if delay > 0:
                     time.sleep(min(delay, .02))
                     continue
                 with self.cond:
+                    t_lock = time.monotonic()
                     if self.phase != "running":
                         continue
                     self.apply_pending()
+                    t_apply = time.monotonic()
                     events = self.m.step()
+                    t_step = time.monotonic()
                     if events:                          # diagnostics (core 0.2.25): what the step returned
                         self.diag("event", k=self.m.k, events=jsonable(events))
+                        for ev in referee_events(events):   # core 0.4.0 (eo-world/1): side_retired acts; unit_over and
+                            if ev["kind"] == "side_retired":   # match_over follow Match.phase(), the compat path
+                                self.referee_retired(str(ev.get("side")), str(ev.get("why") or "referee"))
                     self.bc.frame(force=self.m.phase().state != "playing")
                     self.run_steps += 1
-                    self.lates.append(max(0.0, time.monotonic() - due))
+                    t_end = time.monotonic()
+                    self.lates.append(max(0.0, t_end - due))
+                    slow = self.costs.add(lag=t_in - due, lock=t_lock - t_in, apply=t_apply - t_lock,
+                                          step=t_step - t_apply, host=t_end - t_step)
+                    if slow:                            # diagnostics (core 0.4.0): where the world thread's time went
+                        self.diag("slow_step", k=self.m.k - 1, what=slow, lag_s=round(t_in - due, 4),
+                                  lock_s=round(t_lock - t_in, 4), apply_s=round(t_apply - t_lock, 4),
+                                  step_s=round(t_step - t_apply, 4), host_s=round(t_end - t_step, 4))
                     ph = self.m.phase()
                     if ph.state != "playing":
                         self.drop_all("unit_over")             # pending acts count as dropped (sched_drop)
@@ -624,10 +741,25 @@ class RealtimeService(Service):
                             if not self.due():                  # nobody reviews: go on after the lead time
                                 self.barrier()
                     self.cond.notify_all()
-                    if self.m.k % 50 == 0 or self.phase != "running":
-                        self.write_final()
+                    if self.phase != "running":
+                        self.report_now.set()           # core 0.4.0: final.json from the reporter thread
         except Exception as exc:  # noqa: BLE001
             self.failure("world", exc)
+
+    def reporter(self):
+        """The mid-match final.json (core 0.4.0): written by this thread every REPORT_EVERY_S and at once when the
+        world loop asks (a review, the end), never by the world thread (it hashed and serialized the whole record
+        under the lock every 50 steps); the finalizer writes the graded one."""
+        while not self.finalized:
+            self.report_now.wait(REPORT_EVERY_S)
+            self.report_now.clear()
+            if self.finalized:
+                return
+            try:
+                self.write_final()
+            except Exception as exc:  # noqa: BLE001  (a sport's final_fields: a technical failure, as before)
+                self.failure("world", exc)
+                return
 
     def header_extra(self) -> dict:
         """The episode header's timing (core 0.2.23): what the reaction report of a replay needs (core 0.4.0: D is the
@@ -637,23 +769,58 @@ class RealtimeService(Service):
                            "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0),
                            "layer_delay_steps": self.ts.layer_delay()}}
 
-    def reaction_final(self) -> dict:
+    def reaction_final(self) -> Later:
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
         took effect within the declared reaction delay D, and the distribution of the actual delay, from the episode's
-        command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same."""
+        command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same. Core
+        0.4.0: computed after the lock is released (Service.write_final), on a copy of the rows."""
         with self.ep.lock:
             rows = list(self.ep.commands)
-        out = reaction_report(rows, self.cfg.seats, self.react, self.delay, self.plan)
-        rr = (self.replay or {}).get("reaction")
-        out["replayed"] = None if not self.replay else bool(rr and rr.get("by_seat") == out["by_seat"])
-        return out
+        seats, react, delay, plan, replay = self.cfg.seats, self.react, self.delay, self.plan, self.replay
+
+        def report():
+            out = reaction_report(rows, seats, react, delay, plan)
+            rr = (replay or {}).get("reaction")
+            out["replayed"] = None if not replay else bool(rr and rr.get("by_seat") == out["by_seat"])
+            return out
+        return Later(report)
 
     def extra_final(self):
-        L = self.lates
-        return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only", "timing_invalid": False,
-                "sim_lag": {"late_max_s": max(L, default=0), "late_p99_s": float(np.percentile(L, 99)) if L else 0,
-                            "run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt,
-                            "run_wall_s": self.run_wall, "period_s": self.period}}
+        """With the lock held: realtime's final.json fields; the percentiles are computed after (Later), on copies."""
+        lates = np.asarray(self.lates, dtype=float)
+        costs = self.costs.copy()
+        acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
+        late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
+        frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
+        frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
+        ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
+        lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
+               "period_s": self.period}
+        declared = self.obs_latency
+
+        def sim_lag():
+            return {"late_max_s": float(lates.max()) if lates.size else 0,
+                    "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag}
+
+        def integrity():
+            """core 0.4.0: the integrity report (fwspec world-report integrity; the Judge compares the TaskSpec's
+            tolerance): the world's lag behind its schedule (at a step's start), the late steps (at a step's end),
+            the acts that took effect after their effect step (plan_miss), the observations whose newest frame came
+            after its available step (render_miss; None when the task declares no camera latency), the
+            observations' age when delivered (control steps) and where the world thread's time went (seconds)."""
+            rep = costs.report()
+            return {"world_lag_max_s": (rep["lag"] or {}).get("max", 0.0),
+                    "world_lag_p99_s": (rep["lag"] or {}).get("p99", 0.0),
+                    "late_step_p99_s": float(np.percentile(lates, 99)) if lates.size else 0.0,
+                    "late_step_max_s": float(lates.max()) if lates.size else 0.0,
+                    "plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
+                    "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
+                    if declared is not None else None,
+                    "observation_latency_steps": declared, "observation_age_steps": StepCosts.stats(ages),
+                    "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
+                    "costs": rep, "slow_steps": costs.slow}
+        return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only",
+                "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
 
     def collect(self, events: list | None = None):
         """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0, fw_pattern

@@ -7,7 +7,15 @@ no physics, and changes only in its own commits with a version bump (VERSION) an
 VERSION = "0.4.0"   # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
 # and of the process environment (ci_checks/check-core-env.py; the allowed environment overrides are recorded; the
 # slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:
-# taskspec.fixture); the seat ships ro_taskspec.py next to ro_client.py
+# taskspec.fixture); the seat ships ro_taskspec.py next to ro_client.py. Also in 0.4.0: acts.ActionQueue (core/local.py
+# applies through it); e = r + D + L from the server's receipt, K = D + L + 1 in flight per robot, 409 on the same
+# effect step; reviews auto-resume (missing: diagnostics), resign, harness exit is an event, no-show at the deadline,
+# the wall cap voids (SIGUSR1 sessions ended / SIGUSR2 + RO_ABORT_FILE platform stop); /spec slots with the
+# fixture's pseudonyms, game rules; the plugin interface eo-world/1 (MatchConfig robots / platform / track,
+# Match.result() + final.json result, referee events, Match.failsafe, PluginFault for the plugin's own exceptions);
+# the world thread only steps (final.json from a reporter thread, the episode file open, the commands digest kept as
+# rows arrive), final.json integrity (world lag, late steps, plan / render misses, observation age, the world
+# thread's costs, slow_step rows), observations delivered at the declared camera latency (frames, delivered_step)
 # 0.3.0 (fw-v1, the framework refactor; fw_code_design_zh.md): core/taskspec.py, the one place
 # the core reads a task's options from (taskspec.json + the legacy environment; runtime overrides recorded); one action
 # pipeline core/acts.py (request ids: a resent act takes effect at most once; batches {"acts": [...]} at one boundary;

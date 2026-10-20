@@ -1576,8 +1576,10 @@ def test_turn_malformed_actions_are_refusals_over_http():
 
 
 def test_parse_exceptions_are_refusals_and_world_errors_stay_failures():
-    """Any exception of the action layer's parse is a refusal (no exception text to the player); an exception of
-    the world after the action was accepted is still a technical failure, and the 500 reply carries no detail."""
+    """An exception of the action layer's parse never shows its text to the player and never ends the match: a
+    bad-input error is the player's refusal (400), any other exception a fault of the plugin (core 0.4.0, eo-world/1:
+    500, recorded in final.json `faults`, class plugin); an exception of the world after the action was accepted is
+    still a technical failure, and the 500 reply carries no detail."""
     from core.sport import parse_action
     svc, post = turn_service(["A", "B"])
     inner = svc.layer
@@ -1601,14 +1603,15 @@ def test_parse_exceptions_are_refusals_and_world_errors_stay_failures():
         parse_action(svc.layer, "A", {"type": "add", "v": 0.25}, svc.m, {})
         raise AssertionError("not refused")
     except Refused as exc:
-        assert "secret" not in str(exc) and "ZeroDivisionError" in exc.cause
+        assert "secret" not in str(exc) and "ZeroDivisionError" in exc.cause and exc.code == 500
     srv, port = _http(svc, ("A", "B"))
     try:
         for s in ("A", "B"):
             post["start"](s, {})
         code, out = _post(port, "/A/act", b'{"type": "add", "v": 0.25}')
-        assert code == 400 and "secret" not in json.dumps(out), (code, out)
+        assert code == 500 and "secret" not in json.dumps(out) and "fault of the task" in out["error"], (code, out)
         assert svc.phase == "play" and not svc.errors
+        assert [f["code"] for f in svc.faults] == ["plugin_exception"] and svc.faults[0]["class"] == "plugin"
         world_apply = svc.m.apply
 
         def boom(seat, cmd):

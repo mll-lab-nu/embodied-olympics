@@ -188,10 +188,25 @@ class PhaseRules:
                 self.seats[s].retired = True
             self.ep.write("retire", k=self.m.k, seat=seat, side=side, why=why)
             self.retire_seats(side, why)
+            self.failsafe(side)                  # core 0.4.0: its robots' safe exit (Match.failsafe; default none)
             self.cond.notify_all()
             return True
         self.end(why, seat)
         return False
+
+    def referee_retired(self, side: str, why: str):
+        """With the lock held (core 0.4.0, eo-world/1 Event side_retired): the sport's referee took `side` out under
+        its rules (no Host exit: the result says it, status retired). The Host takes no act of its seats any more and
+        applies the safe exit; whether the match goes on is the sport's (Match.phase)."""
+        if side in self.retired or side not in self.cfg.side_list():
+            return
+        self.retired.append(side)
+        for s in self.cfg.seats_of(side):
+            self.seats[s].retired = True
+        self.diag("referee_retired", k=self.m.k, side=side, why=why)
+        self.retire_seats(side, why)
+        self.failsafe(side)
+        self.cond.notify_all()
 
     def session_end(self, events: list | None = None):
         """With the lock held: harness sessions ended (core 0.4.0: an event only, never an exit). `events`: the

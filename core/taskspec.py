@@ -37,7 +37,7 @@ The environment (ENV below: one table). Every environment name a core module use
 setting(name) is its only reader (an undeclared name is a KeyError, so a new name cannot slip in unseen):
 
     override   a TaskSpec value a runtime tool may still change: the ALLOWED OVERRIDES (OPTION_ENV, TIMING_ENV,
-               MATCH_ENV, TEAM_CHANNEL_ENV). A value that differs from taskspec.json (and matters to the file's
+               MATCH_ENV, TEAM_CHANNEL_ENV, SENSOR_ENV). A value that differs from taskspec.json (and matters to the file's
                protocol) is recorded in TaskSpec.overrides, every time; final.json carries it and the verifier then
                sets official_config = 0, so an experiment never mixes with official results
     fixture    the Run's binding of this match (seed, first, the seed's salt and index, seat -> player mode, opponent
@@ -134,16 +134,20 @@ MATCH_ENV: dict = {
     "action_level": "RCB_ACTION_LEVEL", "play": "RCB_PLAY", "params": "RO_PARAMS", "renderer": "RO_RENDERER",
 }
 TEAM_CHANNEL_ENV = "RO_TEAM_CHANNEL"          # on | off: a declared team channel switched off (an experiment)
+# the cameras' delivery latency in control steps (eo-taskspec/1 sensors.cameras[].latency_steps; a gen-1 task: the
+# sport's sport.toml [observation] latency_steps): an experiment's other value (core 0.4.0, the observation pipeline)
+SENSOR_ENV: dict = {"camera_latency_steps": "RO_CAMERA_LATENCY_STEPS"}
 LEGACY_ENV = {**{n: f"options.{k}" for k, ns in OPTION_ENV.items() for n in ns},
               **{n: f"timing.{k}" for k, ns in TIMING_ENV.items() for n in ns},
-              **{n: f"match.{k}" for k, n in MATCH_ENV.items()}, TEAM_CHANNEL_ENV: "team_channel"}
+              **{n: f"match.{k}" for k, n in MATCH_ENV.items()}, TEAM_CHANNEL_ENV: "team_channel",
+              **{n: f"sensors.{k}" for k, n in SENSOR_ENV.items()}}
 # deployment settings carried on the TaskSpec (no task option)
 RUNTIME_ENV: dict = {"act_rule": ("RCB_ACT_RULE", "per_response"), "devgate": ("RO_DEVWORLD_GATE", None)}
 # what each protocol reads: an environment value outside it is not an override (e.g. CLOCK_S in a realtime task)
 RELEVANT: dict = {
     "realtime": {"timing.prepare_s", "timing.review_s", "timing.match_s", "timing.wall_cap_s",
                  "timing.barrier_lead_s", "timing.t0_wait_s", *(f"options.{k}" for k in OPTIONS),
-                 *(f"match.{k}" for k in MATCH_ENV), "team_channel"},
+                 *(f"match.{k}" for k in MATCH_ENV), "team_channel", *(f"sensors.{k}" for k in SENSOR_ENV)},
     "turn": {"timing.prepare_s", "timing.match_s", "timing.wall_cap_s", "timing.clock_s", "timing.t0_wait_s",
              *(f"options.{k}" for k in OPTIONS if k != "timing.slowdown"), *(f"match.{k}" for k in MATCH_ENV),
              "team_channel"},
@@ -344,6 +348,7 @@ class TaskSpec:
     termination: dict | None = None
     continuity: str = "fresh"
     team_channel: str = "on"
+    camera_latency_steps: int | None = None   # the declared camera latency (sensors; None: not declared)
 
     @property
     def protocol(self) -> str | None:
@@ -506,11 +511,31 @@ def load(environ=None) -> TaskSpec:
         v = "off" if raw.strip().lower() == "off" else "on"
         over("team_channel", v, team)
         team = v
+    cam = camera_latency(file["sensors"])
+    raw = env.get(SENSOR_ENV["camera_latency_steps"])
+    if raw not in (None, ""):
+        try:
+            v = int(raw)
+        except ValueError:
+            v = -1
+        if v < 0:
+            raise ValueError(f"{SENSOR_ENV['camera_latency_steps']} must be a whole number of steps >= 0, not {raw!r}")
+        over("sensors.camera_latency_steps", v, cam)
+        cam = v
     runtime = {k: env.get(name) or default for k, (name, default) in RUNTIME_ENV.items()}
     return TaskSpec(id=file["id"], sha256=sha, options=options, timing=timing, overrides=overrides,
                     runtime=runtime, data=data, path=str(path) if have else None, match=match,
                     action=file["action"], review=file["review"], slots=file["slots"], sensors=file["sensors"],
-                    termination=file["termination"], continuity=file["continuity"], team_channel=team)
+                    termination=file["termination"], continuity=file["continuity"], team_channel=team,
+                    camera_latency_steps=cam)
+
+
+def camera_latency(sensors: dict | None) -> int | None:
+    """The cameras' declared delivery latency in control steps (eo-taskspec/1 sensors.cameras[].latency_steps: the
+    largest; a frame taken at step c is delivered at c + latency_steps), None when no camera is declared."""
+    cams = [c for c in (sensors or {}).get("cameras") or [] if isinstance(c, dict)]
+    vals = [int(c["latency_steps"]) for c in cams if c.get("latency_steps") is not None]
+    return max(vals) if vals else None
 
 
 def read_ro(data: dict) -> dict:
@@ -726,7 +751,11 @@ def match_config(ts: TaskSpec, fx: dict | None = None, protocol: str | None = No
                        level=int(m["level"]) if m.get("level") not in (None, "") else None,
                        action_level=str(m.get("action_level") or "high"), play=str(m.get("play") or "program"),
                        params=dict(m.get("params") or {}), sides=dict(m["sides"]) if m.get("sides") else None,
-                       renderer=m.get("renderer") or None)
+                       renderer=m.get("renderer") or None,
+                       # core 0.4.0 (eo-taskspec/1 slots): the robots of each seat, the platform sides, the track
+                       robots={s: tuple(r) for s, r in m["robots"].items()} if any((m.get("robots") or {}).values())
+                       else None,
+                       platform=dict(m["platform"]) if m.get("platform") else None, track=ts.track)
 
 
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")      # the act request id (core/acts.py), here for the tools

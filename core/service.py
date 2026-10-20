@@ -24,7 +24,7 @@ from .episode import Episode, source_sha
 from .observe import CameraWorker, filter_fields, players_scene, reply_job
 from .outcome import decide
 from .phases import FORFEIT_REASONS, TERMINATION, PhaseRules
-from .sport import Refused
+from .sport import PluginFault, Refused, layer_for
 from .seats import Seat, validity_fields
 from .spectator import Broadcast
 from .sport import MatchBase
@@ -75,6 +75,23 @@ def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
         out.update(f(cfg, seat, m))
     return out
 
+
+
+class Later:
+    """A final.json value computed after the service's lock is released (Service.write_final; core 0.4.0): the
+    function runs on copies taken under the lock (the reaction report over every command row, percentiles, the
+    seats' samples)."""
+    __slots__ = ("fn",)
+
+    def __init__(self, fn):
+        self.fn = fn
+
+    def __call__(self):
+        return self.fn()
+
+
+class Raw(str):
+    """A final.json value already serialized (JSON text) under the lock: a snapshot of state other threads change."""
 
 class Views:
     """The observation path of a seat (D1, pilot-1018): the sport's whitelisted observation (+ the team channel), the
@@ -198,7 +215,7 @@ class Service(Views, PhaseRules):
         self.decl = spec_mod.load(plugin)
         self.allowed = spec_mod.whitelist(self.decl)
         self.m = sport.build(cfg)
-        self.layer = sport.action_layer(cfg.action_level)
+        self.layer = sport.action_layer(layer_for(cfg.action_level))      # skill / joint read as high / low
         self.seats = {s: Seat(s, self.data, clock_s, cfg.side_of(s), mode=self.fx["modes"].get(s),
                               act_rule=self.ts.runtime.get("act_rule")) for s in cfg.seats}
         self.cond = threading.Condition(threading.RLock())
@@ -208,6 +225,9 @@ class Service(Views, PhaseRules):
         self.retired: list[str] = []
         self.errors, self.reviews, self.replay = [], [], {}
         self.finalizing = self.finalized = False
+        self.final_seq = self.final_written = 0  # write_final: the newest snapshot wins (core 0.4.0)
+        self.grading = False                     # finalize: the graded final.json is being written
+        self.final_write_lock = threading.Lock()
         self.source_sha = source_sha(ROOT, *sport.source_dirs, *self.extra_source_dirs())
         self.versions = {"protocol": self.protocol_id, "core": VERSION, "sport": sport.revision,
                          "players": {s: self.fx["players"].get(s, "") for s in cfg.seats}}
@@ -430,9 +450,10 @@ class Service(Views, PhaseRules):
             self.replay = json.loads((self.data / "replay_check.json").read_text())
         except Exception as exc:  # noqa: BLE001
             self.errors.append({"where": "replay", "error": str(exc)[:300]})
-        with self.cond:
-            self.finalized = True
+        with self.cond:                          # core 0.4.0: `finalized` once the graded final.json is written
+            self.grading = True
             self.write_final()
+            self.finalized = True
             self.cond.notify_all()
         for w in self.workers.values():
             busy = w.lock.acquire(timeout=60)    # a reply image may still be drawn after the last action
@@ -479,71 +500,107 @@ class Service(Views, PhaseRules):
         return {"commitment": self.hidden["commitment"], "index": self.fx.get("seed_index")}
 
     def write_final(self):
+        """final.json. Core 0.4.0 (the world thread's cost): the record is taken under the lock from cheap copies;
+        the heavy fields (Later: the reaction report, percentiles), the serialization and the file are done after
+        the lock is released (when the caller does not hold it), and a snapshot older than the one already written
+        is dropped, so writers in several threads (the realtime reporter, the finalizer) never go back in time."""
         with self.cond:
-            out = self.outcome()
-            sha, cmds = self.m.state_digest(), self.ep.commands_sha()
-            r = self.replay
-            replay_ok = bool(r and r.get("state_sha") == sha and r.get("scores") == self.m.scores()
-                             and r.get("winner") == out.winner and r.get("commands_sha") == cmds
-                             and r.get("source_sha") == self.source_sha and r.get("k") == self.m.k)
-            v = validity_fields(self.seats, self.need_meter)
-            single = len(self.cfg.side_list()) == 1
-            complete = self.reason == "match_over" or (self.reason in FORFEIT_REASONS and
-                                                       (out.winner is not None or single))
-            valid = bool(self.finalized and complete and replay_ok and not self.errors
-                         and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
-            cont = self.continuous()
-            valid = valid and not self.errors and not self.no_session_seats()   # FWTEAM 10-20: no_session is void
-            self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
-                                "proxy_error": any(v["proxy_error"].values())}
-            sport = self.m.final_fields()
-            seats = {s: dict(st.stats) for s, st in self.seats.items()}
-            for s, extra in (sport.pop("seats", None) or {}).items():
-                seats.setdefault(s, {}).update(extra)
-            final = {"schema": FINAL_SCHEMA, "sport": self.sport.name, "protocol": self.protocol,
-                     "revision": self.sport.revision,
-                     "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg_json(),
-                     "seed": self.cfg_json()["seed"], "first": self.cfg.first, "action_level": self.cfg.action_level,
-                     "play": self.cfg.play, "format": self.cfg.format,
-                     "sides": {s: self.cfg.side_of(s) for s in self.cfg.seats}, "phase": self.phase,
-                     "reason": self.reason, "forfeiting": self.forfeiting, "retired": list(self.retired),
-                     "scores": self.m.scores(), "match_winner": out.winner, "decided_by": out.decided_by,
-                     "ranking": out.ranking, "solo": out.solo,
-                     "winner": out.winner if valid else None, "state_sha": sha, "commands_sha": cmds,
-                     "steps": self.m.k, "deterministic": replay_ok, "replay_scores": r.get("scores"),
-                     "finalized": self.finalized, "graded_ready": self.finalized, "valid_trial": valid,
-                     "technical_failure": not valid, "errors": self.errors, "seats": seats,
-                     "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
-                     "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
-                     "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
-                     "continuous": cont, "seed_proof": self.seed_proof(),
-                     "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
-                     **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
-                     # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
-                     # status, every side's result and the core's reading of a failure (core/phases.py)
-                     "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
-                     "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
-                     "failure_hint": self.failure_hint(self.final_facts),
-                     # core 0.4.0 (impl/core; the world report's words, fwspec world-report.schema.yaml): how the
-                     # match ended, the Host's exits and faults, the harness exits (events only), the reviews due /
-                     # missing (the Judge's diagnostics)
-                     "termination": TERMINATION.get(self.reason) if self.phase == "over" else None,
-                     "exits": list(self.exits), "faults": list(self.faults),
-                     "harness_exits": {x: list(v) for x, v in self.harness_exits.items()},
-                     "review_missing": list(self.review_missing),
-                     "sport_fields": sport}
-            compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
-            if "score" not in final and "score" not in compat:
-                compat["score"] = final["scores"]
-            final.update(compat)
-            final["compat"] = {"schema": COMPAT, "lifted": sorted(compat)}
+            final, seq = self.final_record()
+        self.write_record(final, seq)
+
+    def write_record(self, final: dict, seq: int):
+        """final.json from a record taken under the lock (final_record): its Later values computed, serialized and
+        written atomically, unless a newer record was written already."""
+        parts = []
+        for k, v in final.items():
+            if isinstance(v, Later):
+                v = v()
+            parts.append(json.dumps(k) + ": " + (v if isinstance(v, Raw) else json.dumps(v, default=float)))
+        text = "{" + ", ".join(parts) + "}"
+        with self.final_write_lock:
+            if seq <= self.final_written:
+                return
             tmp = self.data / "final.json.tmp"
-            if self.hidden:                      # the sport's fields (a sport may record its seed): scrubbed
-                for k in {"sport_fields", "seats", "video_info", "errors", *compat}:
-                    if k in final:
-                        final[k] = self.public(final[k])
-            tmp.write_text(json.dumps(final, default=float))
+            tmp.write_text(text)
             tmp.replace(self.data / "final.json")
+            self.final_written = seq
+
+    def final_record(self):
+        """With the lock held: (final.json's record, its sequence number); Later values are computed after."""
+        out = self.outcome()
+        sha, cmds = self.m.state_digest(), self.ep.commands_sha()
+        r = self.replay
+        replay_ok = bool(r and r.get("state_sha") == sha and r.get("scores") == self.m.scores()
+                         and r.get("winner") == out.winner and r.get("commands_sha") == cmds
+                         and r.get("source_sha") == self.source_sha and r.get("k") == self.m.k)
+        v = validity_fields(self.seats, self.need_meter)
+        single = len(self.cfg.side_list()) == 1
+        complete = self.reason == "match_over" or (self.reason in FORFEIT_REASONS and
+                                                   (out.winner is not None or single))
+        graded = self.finalized or self.grading     # the finalizer's write is the graded one (core 0.4.0)
+        valid = bool(graded and complete and replay_ok and not self.errors
+                     and not any(v["meter_error"].values()) and not any(v["proxy_error"].values()))
+        cont = self.continuous()
+        valid = valid and not self.errors and not self.no_session_seats()   # FWTEAM 10-20: no_session is void
+        self.final_facts = {"valid": valid, "replay_ok": replay_ok, "meter_error": any(v["meter_error"].values()),
+                            "proxy_error": any(v["proxy_error"].values())}
+        sport = self.m.final_fields()
+        seats = {s: {k: (list(v) if isinstance(v, list) else v) for k, v in st.stats.items()}   # copies (the
+                 for s, st in self.seats.items()}                    # file is written after the lock is released)
+        for s, extra in (sport.pop("seats", None) or {}).items():
+            seats.setdefault(s, {}).update(extra)
+        final = {"schema": FINAL_SCHEMA, "sport": self.sport.name, "protocol": self.protocol,
+                 "revision": self.sport.revision,
+                 "versions": self.versions, "source_sha": self.source_sha, "cfg": self.cfg_json(),
+                 "seed": self.cfg_json()["seed"], "first": self.cfg.first, "action_level": self.cfg.action_level,
+                 "play": self.cfg.play, "format": self.cfg.format,
+                 "sides": {s: self.cfg.side_of(s) for s in self.cfg.seats}, "phase": self.phase,
+                 "reason": self.reason, "forfeiting": self.forfeiting, "retired": list(self.retired),
+                 "scores": self.m.scores(), "match_winner": out.winner, "decided_by": out.decided_by,
+                 "ranking": out.ranking, "solo": out.solo,
+                 "winner": out.winner if valid else None, "state_sha": sha, "commands_sha": cmds,
+                 "steps": self.m.k, "deterministic": replay_ok, "replay_scores": r.get("scores"),
+                 "finalized": graded, "graded_ready": graded, "valid_trial": valid,
+                 "technical_failure": not valid, "errors": self.errors, "seats": seats,
+                 "joined": {s: st.joined for s, st in self.seats.items()}, "reviews": self.reviews,
+                 "renderer": self.renderer_used(), "team_messages": len(self.channel.log),
+                 "video": bool(self.video_info.get("video")), "video_info": self.video_info, "elapsed_s": round(time.monotonic() - self.t0, 1), **v, **self.extra_final(),
+                 "continuous": cont, "seed_proof": self.seed_proof(),
+                 "deploys": self.deploys.final(), "control_sources": self.deploys.sources(),
+                 **({"deploys_overflow": self.deploys.overflow} if self.deploys.overflow else {}),
+                 # core 0.3.0 (fw-v1): the task's options, the start barrier, the derived limits, every seat's
+                 # status, every side's result and the core's reading of a failure (core/phases.py)
+                 "taskspec": self.ts.record(), "t0": self.t0_info(), "limits": getattr(self, "limits", None),
+                 "seat_status": self.seat_status(), "side_outcome": self.side_outcome(valid),
+                 "failure_hint": self.failure_hint(self.final_facts),
+                 # core 0.4.0 (impl/core; the world report's words, fwspec world-report.schema.yaml): how the
+                 # match ended, the Host's exits and faults, the harness exits (events only), the reviews due /
+                 # missing (the Judge's diagnostics)
+                 "termination": TERMINATION.get(self.reason) if self.phase == "over" else None,
+                 "exits": list(self.exits), "faults": list(self.faults),
+                 "harness_exits": {x: list(v) for x, v in self.harness_exits.items()},
+                 "review_missing": list(self.review_missing),
+                 # core 0.4.0 (eo-world/1 Result): every side's status, score, rank and metrics
+                 "result": self.result_record(out, valid),
+                 "sport_fields": sport}
+        compat = {k: v for k, v in sport.items() if k not in final}     # see COMPAT below
+        if "score" not in final and "score" not in compat:
+            compat["score"] = final["scores"]
+        final.update(compat)
+        final["compat"] = {"schema": COMPAT, "lifted": sorted(compat)}
+        if self.hidden:                      # the sport's fields (a sport may record its seed): scrubbed
+            for k in {"sport_fields", "video_info", "errors", *compat}:
+                if k in final:
+                    final[k] = self.public(final[k])
+        # core 0.4.0: a snapshot. The seats' copies are serialized (and scrubbed) after the lock is released; every
+        # other value is serialized now (Raw), since other threads go on changing what it refers to
+        own = final["seats"]
+        final["seats"] = Later(lambda: self.public(own))
+        for k, v in final.items():
+            if not isinstance(v, Later):
+                final[k] = Raw(json.dumps(v, default=float))
+        self.final_seq += 1
+        return final, self.final_seq
 
     def renderer_used(self):
         if not self.cameras:
@@ -564,8 +621,81 @@ class Service(Views, PhaseRules):
     def robots_of(self, seat) -> list:
         """The robots `seat` controls: the Task's slots (MatchConfig.robots), else the plugin's own entity names
         (Match.entities, the compatibility fallback), else none named (one robot)."""
-        r = (getattr(self.cfg, "robots", None) or {}).get(seat)
+        r = self.cfg.robots_of(seat)
         return list(r) if r else list(self.m.entities(seat) or ())
+
+    def plugin_fault(self, seat, exc):
+        """With the lock held (core 0.4.0, eo-world/1): the plugin failed on `seat`'s request (PluginFault): a fault of
+        class plugin for the Judge (final.json `faults`), counted per seat; the act is not executed, the match goes
+        on."""
+        self.seats[seat].count("plugin_faults")
+        self.fault("plugin", "plugin_exception", where=getattr(exc, "where", None) or "parse_action",
+                   note=getattr(exc, "cause", "") or str(exc), seat=seat)
+
+    def safe_action(self) -> dict | None:
+        """/spec `safe_action`: the TaskSpec's (eo-taskspec/1 action.safe_action), else the sport's declaration
+        (sport.toml [safe_action]), else None."""
+        return self.ts.safe_action() or self.decl.get("safe_action") or None
+
+    def exit_mode(self) -> str:
+        """The safe state of the robots of a side that left a match that goes on (safe_action on_exit of the task's
+        track; default hold)."""
+        sa = self.safe_action() or {}
+        own = sa.get(self.cfg.track or "") if isinstance(sa.get(self.cfg.track or ""), dict) else sa
+        return str((own or {}).get("on_exit") or "hold")
+
+    def failsafe(self, side):
+        """With the lock held, once a side retired in a match that goes on: Match.failsafe for each of its seats (the
+        safe exit command, applied and logged as a command row: the replay applies it at the same step)."""
+        mode = self.exit_mode()
+        for s in self.cfg.seats_of(side):
+            cmd = self.m.failsafe(s, mode)
+            if cmd:
+                self.ep.write("cmd", k=self.m.k, seat=s, cmd=cmd)
+                self.m.apply(s, cmd)
+                self.diag("failsafe", seat=s, k=self.m.k, mode=mode)
+
+    def result_record(self, out, valid: bool) -> dict:
+        """final.json `result` (core 0.4.0, eo-world/1 Result): Match.result() (or the compatibility default from
+        the older hooks) with the Host's decisions over it: the ranking of a decided match (core/outcome.py), and a
+        side that resigned, did not show or retired is `retired`; a void match keeps the sides' play but no rank."""
+        try:
+            res = self.m.result()
+        except Exception as exc:  # noqa: BLE001  (the record only; the Judge sees the fault)
+            self.fault("plugin", "result_exception", where="result", note=f"{type(exc).__name__}: {exc}")
+            res = {"final": False, "decided_by": "", "sides": {}, "detail": {}}
+        res = dict(res or {})
+        sides = {str(k): dict(v) for k, v in (res.get("sides") or {}).items()}
+        for side in self.cfg.side_list():
+            sides.setdefault(side, {"status": "playing", "score": None, "rank": None})
+        over = self.phase == "over"
+        if over and out.ranking:
+            for i, side in enumerate(out.ranking):
+                if side in sides:
+                    sides[side]["rank"] = i + 1
+        elif over and out.winner is not None and len(sides) == 2:
+            for side in sides:
+                sides[side]["rank"] = 1 if side == out.winner else 2
+        for side in self.retired:
+            if side in sides:
+                sides[side]["status"] = "retired"
+        if over and self.forfeiting is not None and self.reason in ("resigned", "no_show", "clock"):
+            side = self.cfg.side_of(self.forfeiting)
+            if side in sides:
+                sides[side]["status"] = "retired"
+        if over:                                 # a side still in play: finished when the match was decided (by
+            done = self.reason in ("match_over", "resigned", "no_show", "clock")     # the rules or an exit)
+            for side, v in sides.items():
+                if v.get("status") == "playing":
+                    v["status"] = "finished" if done else "dnf"
+        if not valid:
+            for v in sides.values():
+                v["rank"] = None
+        res["sides"] = sides
+        res["final"] = bool(over and self.reason == "match_over")
+        res.setdefault("decided_by", out.decided_by or "")
+        res.pop("detail", None)                      # = sport_fields (final_fields), already in final.json
+        return res
 
     def slots_view(self, seat) -> dict:
         """/spec `slots` (eo-seat/1 9.8; core 0.4.0, IMPL-CORE item 7): your seat, side and robots; your teammates
@@ -614,6 +744,15 @@ class Service(Views, PhaseRules):
         out["first"] = self.cfg.first
         out["track"] = self.ts.track
         out["continuity"] = self.continuity_view(seat)
+        sa = self.safe_action()
+        if sa:                                   # core 0.4.0 (eo-seat/1 9.8): what the robots do when silent / exited
+            out["safe_action"] = sa
+        if getattr(self, "obs_latency", None) is not None:      # core 0.4.0: the cameras' delivery latency (realtime)
+            out["sensors"] = {"camera_latency_steps": self.obs_latency,
+                              "rule": "an observation's newest frame, taken at step c, is delivered at step c + "
+                                      f"{self.obs_latency} (never earlier; observation.frames give each frame's step "
+                                      "and available_step; `late` when the drawing missed it); its state (`now`) is the "
+                                      "world's when delivered"}
         lim = (getattr(self, "limits", None) or {}).get(seat)
         if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits);
             # request_limits, not limits: several sports' /spec has its own `limits` (the robot's joint limits)
