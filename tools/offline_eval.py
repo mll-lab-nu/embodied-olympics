@@ -171,6 +171,8 @@ def player_image(task: Path, given: str | None) -> str:
     if given:
         return given
     ctx = task / "environment"
+    if (ctx / "seat" / "Dockerfile").is_file():     # a multi-seat task: the players run in the seat image (`main` only
+        ctx = ctx / "seat"                          # idles: bare Python, no client, no robot files; FWDUELX 10-20)
     h = hashlib.sha256()
     for p in sorted(x for x in ctx.iterdir() if x.is_file()):
         h.update(p.name.encode() + p.read_bytes())

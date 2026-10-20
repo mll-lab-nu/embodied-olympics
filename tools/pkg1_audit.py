@@ -339,6 +339,8 @@ def main(argv=None):
     ap.add_argument("--poll", type=float, default=10)
     ap.add_argument("--copy-every", type=float, default=60)
     ap.add_argument("--out")
+    ap.add_argument("--seat", help="the seat to audit (default: the first; a duel runs one audit per seat, output "
+                                   "TRIAL/audit/<seat>/; FWDUELX 10-20)")
     ap.add_argument("--timeout-s", type=float, default=6 * 3600)
     a = ap.parse_args(argv)
     harness_markers()                           # players/adapters.toml: fail now, not at the summary
@@ -347,15 +349,15 @@ def main(argv=None):
         trial = find_trial(job)
         if trial is not None:
             sim, seats = harbor_seats(trial)
-            if seats and running(sim):
+            if seats and running(sim) and (not a.seat or a.seat in seats):
                 break
         if (a.runner_pid and not Path(f"/proc/{a.runner_pid}").exists()) or time.time() - t0 > 3600:
             return 1
         time.sleep(5)
-    seat, c = sorted(seats.items())[0]
+    seat, c = (a.seat, seats[a.seat]) if a.seat else sorted(seats.items())[0]
     proj = trial.name.lower() + "__env"
     pc = next((n for n in (f"{proj}-practice-1", f"{proj}-practice_{seat.lower()}-1") if running(n)), None)
-    out = Path(a.out) if a.out else trial / "audit"
+    out = Path(a.out) if a.out else trial / "audit" / seat if a.seat else trial / "audit"
     out.mkdir(parents=True, exist_ok=True)
     au = Audit(sim, c, seat, pc, out)
     last_copy, last_sum = 0.0, 0.0

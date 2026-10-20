@@ -75,6 +75,9 @@ mkdir -p jobs
 pool_alloc_job "$job" "$tdir"     # D4 per-seat pools: disjoint cpusets per trial on this host (v02_run.sh)
 snapshot_watch $job     # program snapshots (v02_run.sh; RO_SNAPSHOTS=0: off)
 matchrun_at_exit "$job" "$tdir" "A=$a" "B=$b"     # the MatchRun record of the trial, also after a failed run
+if [ -d "$tdir/environment/seat/practice_sandbox" ] || grep -q 'DEVWORLD_GATE' "$tdir/environment/docker-compose.yaml"; then     # FWDUELX 10-20: the package-1 audit per seat (record only), as run_single.sh does for its one seat
+  for _s in A B; do python3 tools/pkg1_audit.py --job-dir "jobs/$job" --runner-pid $$ --seat $_s > "jobs/$job.audit_$_s.log" 2>&1 & done
+fi
 $HARBOR run -p "$tdir" $sa $sb \
   --env-file .env -n 1 -k 1 -r 0 -o jobs --job-name $job > jobs/$job.log 2>&1
 r=$(ls jobs/$job/*/verifier/reward.json 2>/dev/null | head -1 || true)
