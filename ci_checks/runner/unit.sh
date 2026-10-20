@@ -1,13 +1,18 @@
 #!/usr/bin/env bash
 # The unit tests that need no simulator (the framework packages, the tools, scripts and players tests; the list of
-# .github/workflows/static-checks.yml plus framework/*/tests), with the CI venv's Python 3.12.
+# .github/workflows/static-checks.yml plus framework/*/tests), with the CI venv's Python 3.12. The backends' contract
+# tests (test_contract*.py: real compose and Harbor stacks) are left out; every test file gets at most TEST_TIMEOUT
+# seconds (default 1200).
 set -uo pipefail
 cd "$(dirname "$0")/../.."
 py="$(bash ci_checks/runner/venv.sh)"
 export PATH="$(dirname "$py"):$PATH" BILLIARDS_HELPER_TEST=0
 fail=0
-run() { echo "::group::$*"; if "$@"; then echo "::endgroup::"; else echo "::endgroup::"; echo "::error::FAILED: $*"; fail=1; fi; }
-for t in framework/*/tests/test_*.py; do [ -f "$t" ] && run python3 "$t"; done
+run() { echo "::group::$*"; if timeout -k 30 "${TEST_TIMEOUT:-1200}" "$@"; then echo "::endgroup::"; else echo "::endgroup::"; echo "::error::FAILED: $*"; fail=1; fi; }
+for t in framework/*/tests/test_*.py; do
+  case "$(basename "$t")" in test_contract*) echo "skip $t (real backends)"; continue;; esac
+  [ -f "$t" ] && run python3 "$t"
+done
 run python3 scripts/olympiad/test_dispatch.py
 run python3 scripts/olympiad/test_program_play.py
 for t in tasks/*/; do run python3 scripts/olympiad/test_program_play.py "$t"; done
