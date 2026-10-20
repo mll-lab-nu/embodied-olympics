@@ -228,6 +228,10 @@ def _facts_legacy(ev, d: dict) -> Facts:
                                          ("run_wall_s", _num(lag.get("run_wall_s"))),
                                          ("run_sim_s", _num(lag.get("run_sim_s"))),
                                          ("period_s", _num(lag.get("period_s")))) if v is not None}
+    integ = d.get("integrity")
+    if isinstance(integ, dict):          # core 0.4.0 writes the TaskSpec tolerance's readings into its ro-final/1
+        f.integrity.update({k: v for k, v in integ.items()      # report (world lag, render and plan miss, ...): a
+                            if isinstance(v, (int, float)) and not isinstance(v, bool)})   # gen-2 Task checks them all
     modes = d.get("player_modes") or {}
     f.model_seats = [s for s in f.seats if modes.get(s) == "model"]
     f.needed_items = ({"world_report", "episode"} | ({"replay_check"} if d.get("finalized") else set()) |

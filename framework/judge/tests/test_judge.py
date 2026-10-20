@@ -535,6 +535,23 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(run))
         self.assertIn(("platform", "integrity", "void_match"), codes(v))
 
+    def test_ro_final_integrity_block_is_checked(self):
+        """core 0.4.0 writes an ro-final/1 world report with the eo integrity block (FWTEST2 10-20): every reading in
+        it is held to the TaskSpec tolerance, not only sim_lag's late-step p99 (render miss 4 % passed unseen)."""
+        world = fx.duel_final(sim_lag={"late_max_s": 0.02, "late_p99_s": 0.01, "run_wall_s": 20.0, "run_sim_s": 2.0,
+                                       "period_s": 0.1},
+                              integrity={"world_lag_max_s": 0.2, "late_step_p99_s": 0.01, "render_miss_fraction": 0.04,
+                                         "plan_miss_fraction": 0.0})
+        world["end"] = {"reason": "match_over"}
+        world["replay"] = {"state_digest": "s1", "commands_digest": "c1", "steps": 200}
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)
+        v = V.judge(evidence.load(run))
+        self.assertEqual(v["checks"]["integrity"], "fail")
+        self.assertIn(("platform", "integrity", "void_match"), codes(v))
+        world["integrity"]["render_miss_fraction"] = 0.0
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
+        self.assertEqual(v["checks"]["integrity"], "pass")
+
     def test_cpus_are_logical_cpus_of_whole_cores(self):
         """The TaskSpec's `cpus` is compared with the logical CPUs of the seat's whole cores (the size of its cpuset):
         the generator writes logical CPUs and the Runner hands out whole cores by logical CPU (integration 10-20)."""
