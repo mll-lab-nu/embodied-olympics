@@ -99,7 +99,9 @@ unofficial) and hands it to the Runner (framework/run/runner.py): the Run record
 land in `runs/<fixture>/run-<n>/` (gitignored), and a void Run is rerun as a new Run of the same fixture (same seed).
 Entries are ids of `players/players.toml` (`oracle`, `nop`, model players such as `opus`, `astra`, `luna`); built-in
 entries run on `--backend compose` (default), model entries on `--backend harbor` (the pinned Harbor fork, `$HARBOR`).
-`./eo show RUN` prints a Run's record, verdict and evidence check.
+`./eo show RUN` prints a Run's record, verdict and evidence check. `./eo run --fixture FIXTURE.json` runs a sealed
+fixture as it is (for example an official one a Competition wrote: hidden seed, official pre-start check; nothing of
+it can be overridden).
 
 The old run scripts keep their command lines and are wrappers of the Runner:
 
