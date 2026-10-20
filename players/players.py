@@ -30,7 +30,7 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-HARNESSES = ("claude-code", "codex", "builtin")
+HARNESSES = ("claude-code", "codex", "minish", "builtin")   # minish: the minimal shell agent (FWTEST2 test branch)
 ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
 # The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
 # a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter

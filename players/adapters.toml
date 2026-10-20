@@ -38,6 +38,14 @@ resume_args = ["exec", "resume", "--last"]
 snapshot_include = ["/app/output", "$HOME"]
 snapshot_exclude = ["$HOME/.codex/auth.json"]
 
+[minish]                                # the minimal shell agent (FWTEST2 test branch; players/harnesses/minish.py)
+shell_markers = ["minish"]              # the agent runs as .../bin/minish (a link to the seat's python3): its argv[0]
+adapters = ["players.harnesses.minish:Minish"]
+persistent_start = "new_session_with_memory"   # no session of its own to resume: a new loop reads the carried files
+snapshot_include = ["/app/output", "$HOME"]
+snapshot_exclude = []                   # nothing to exclude: it keeps no credential in the seat (the proxy holds it)
+credentials = "none"                    # says so (framework/run/tests/test_run.py accepts an empty exclude list then)
+
 [builtin]                               # oracle / nop (players.toml harness = builtin): no harness, no credentials
 shell_markers = []
 adapters = []
