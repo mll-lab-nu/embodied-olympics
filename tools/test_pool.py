@@ -43,10 +43,18 @@ class Pool(unittest.TestCase):
         return fn(d, t)
 
     def test_absent_pool_keeps_old_lines(self):
+        """No [pool]: the old per-container limits, plus the same cpuset variables as a pool (FWINT2 10-20: every
+        backend pins each seat's containers to its reserved CPUs, HarborBackend included)."""
         old = ["    cpus: 2", "    mem_limit: 4g", "    pids_limit: 128"]
         self.assertIsNone(self.run_with(None, True, g.pool))
-        self.assertEqual(self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old)), old)
-        self.assertEqual(self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old)), old)
+        a = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "player", "A", old))
+        self.assertEqual(a[:3], old)
+        sc = self.run_with(None, True, lambda d, t: g.sim_cpus(d))
+        self.assertEqual(a[3:], [f'    cpuset: "${{RCB_POOL_CPUS_A:-{sc}-{sc + 1}}}"'])
+        b = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "practice", "B", old))
+        self.assertEqual(b[3:], [f'    cpuset: "${{RCB_POOL_CPUS_B:-{sc + 2}-{sc + 3}}}"'])
+        sim = self.run_with(None, True, lambda d, t: g.pool_lines(d, t, "sim", "", old))
+        self.assertEqual(sim, old + [f'    cpuset: "${{RCB_SIM_CPUS:-0-{sc - 1}}}"'])
 
     def test_split_sums_to_pool(self):
         p = self.run_with({}, True, g.pool)

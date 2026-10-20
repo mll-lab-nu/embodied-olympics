@@ -1247,16 +1247,21 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
 
     Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
-    then the seats in order, `cpus` each; the runner overrides them per trial (scripts/pool_alloc.py)."""
+    then the seats in order, `cpus` each; the runner overrides them per trial (scripts/pool_alloc.py). A task without a
+    pool keeps its per-container limits and is pinned the same way: each seat's containers to the seat's one cpuset of
+    the player's `cpus`, the sim to its own."""
     p = pool(d, t)
-    if p is None:
-        return default
     seats = d["formats"][t["format"]]["seats"]
     sc = sim_cpus(d)
 
     def span(a: int, n: int) -> str:
         return f"{a}-{a + n - 1}" if n > 1 else str(a)
 
+    if p is None:                                  # no [pool]: the old per-container limits, pinned the same way (FWINT2
+        if role == "sim":                          # 10-20): HarborBackend runs the compose as it is, so without these
+            return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']   # lines its seats ran unpinned
+        n = next((int(float(x.split(":", 1)[1])) for x in default if x.strip().startswith("cpus:")), 2)
+        return [*default, f'    cpuset: "${{RCB_POOL_CPUS_{seat}:-{span(sc + seats.index(seat) * n, n)}}}"']
     if role == "sim":
         return [*default, f'    cpuset: "${{RCB_SIM_CPUS:-{span(0, sc)}}}"']
     if role not in p["roles"]:
