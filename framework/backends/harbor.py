@@ -136,7 +136,8 @@ class HarborBackend(Backend):
                     "network": {"networks_per_match": "2n+1", "address_pool_free": 0},
                     "snapshot": {"supported": True, "method": "carry-in by the seat adapter before the install "
                                  "(players/harnesses seat_session.carry_in); carry-out by docker cp of the stopped "
-                                 "seat (Harbor keeps the containers)", "max_size": size_text(carry_cap())},
+                                 "seat (Harbor keeps the containers); over the quota: carry_nothing (no disk limit on "
+                                 "these hosts)", "max_size": size_text(carry_cap())},
                     "seat_auth": "address",
                     "events": ["container_start", "container_exit", "harness_start", "harness_exit", "egress_cut",
                                "match_start", "match_end", "fault_injected", "cleanup"],

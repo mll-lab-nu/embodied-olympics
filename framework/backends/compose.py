@@ -90,7 +90,9 @@ class ComposeBackend(Backend):
                     "gpu": {"exclusive_per_seat": True, "max_per_match": len(gpus)},
                     "network": {"networks_per_match": "n+1 (built-in entries: no install egress)",
                                 "address_pool_free": nets if nets is not None else 0},
-                    "snapshot": {"supported": True, "method": "docker cp of the stopped seat, deterministic tar",
+                    "snapshot": {"supported": True,
+                                 "method": "docker cp of the stopped seat, deterministic tar; over the quota: "
+                                           "carry_nothing (no disk limit on these hosts)",
                                  "max_size": size_text(carry.cap_bytes())},
                     "seat_auth": "address",
                     "events": ["container_start", "container_exit", "oom_kill", "harness_start", "harness_exit",
