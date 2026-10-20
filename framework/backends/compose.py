@@ -319,6 +319,11 @@ class ComposeBackend(Backend):
                 h.harness_done[s] = True
                 h.events.add("harness_exit", seat=s, code=int(txt.strip()))
 
+    def live_metrics(self, h: ComposeHandle) -> dict:
+        """The Host's integrity block of the world's final.json (base.integrity_of)."""
+        from .base import integrity_of  # noqa: PLC0415
+        return integrity_of(self._final(h))
+
     def _final(self, h: ComposeHandle) -> dict | None:
         txt = h.p.read("sim", "/data/final.json")
         try:

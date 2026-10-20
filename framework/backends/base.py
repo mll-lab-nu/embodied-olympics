@@ -442,3 +442,13 @@ def _mem_available() -> int | None:
 
 def write_delivered(run_dir: Path, delivered: dict) -> None:
     canon.write_json(Path(run_dir) / "platform" / "delivered.json", delivered)
+
+
+def integrity_of(final) -> dict:
+    """The Host's integrity readings in a final.json (core 0.4.0 rewrites it every second while the match runs; its
+    keys are the TaskSpec tolerance's: world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction,
+    ...): {} when there is none yet."""
+    got = (final or {}).get("integrity") if isinstance(final, dict) else None
+    if not isinstance(got, dict):
+        return {}
+    return {k: v for k, v in got.items() if isinstance(v, (int, float)) and not isinstance(v, bool)}

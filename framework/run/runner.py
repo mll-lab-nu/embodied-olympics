@@ -315,6 +315,10 @@ class Runner:
         def breach(m: dict) -> str | None:
             if tol.get("world_lag_max_s") is not None and (m.get("world_lag_max_s") or 0) > tol["world_lag_max_s"]:
                 return "world"
+            for k, where in (("late_step_p99_s", "world"), ("render_miss_fraction", "render"),
+                             ("plan_miss_fraction", "plan")):     # the Host's integrity block (core 0.4.0)
+                if tol.get(k) is not None and (m.get(k) or 0) > tol[k]:
+                    return where
             for s, g in (m.get("gateway") or {}).items():
                 if tol.get("gateway_outage_max_s") is not None and g.get("outage_s", 0) > tol["gateway_outage_max_s"]:
                     return f"gateway.{s}"

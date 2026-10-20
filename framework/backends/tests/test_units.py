@@ -194,6 +194,17 @@ class Probe(unittest.TestCase):
         self.assertFalse(r["B"]["ok"])
 
 
+class LiveMetrics(unittest.TestCase):
+    def test_integrity_block(self):
+        """live_metrics() reads the Host's integrity block of final.json (core 0.4.0), numbers only (FWINT2)."""
+        final = {"integrity": {"world_lag_max_s": 0.7, "late_step_p99_s": 0.01, "render_miss_fraction": 0.02,
+                               "plan_miss_fraction": None, "costs": {"step": 1}}}
+        self.assertEqual(base.integrity_of(final), {"world_lag_max_s": 0.7, "late_step_p99_s": 0.01,
+                                                    "render_miss_fraction": 0.02})
+        self.assertEqual(base.integrity_of({"phase": "play"}), {})
+        self.assertEqual(base.integrity_of(None), {})
+
+
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as d:
         os.environ.setdefault("RCB_POOL_LEDGER", str(Path(d) / "ledger.json"))

@@ -387,6 +387,19 @@ class HarborBackend(Backend):
                    "--filter", "label=com.docker.compose.service=sim"], timeout=60)
         return r.stdout.split()[0] if r.stdout.split() else None
 
+    def live_metrics(self, h: HarborHandle) -> dict:
+        """The Host's integrity block of the world's final.json (base.integrity_of); read without a management
+        event (it is only a read)."""
+        from .base import integrity_of  # noqa: PLC0415
+        cid = self._world_cid(h)
+        if not cid:
+            return {}
+        r = dk.sh(["docker", "exec", cid, "cat", "/data/final.json"], timeout=60)
+        try:
+            return integrity_of(json.loads(r.stdout or ""))
+        except ValueError:
+            return {}
+
     def world_exec(self, h: HarborHandle, cmd: str, user: str = "root"):
         cid = self._world_cid(h)
         if not cid:
