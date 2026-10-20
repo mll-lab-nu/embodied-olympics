@@ -1,0 +1,885 @@
+# 配置 B（persistent 版）：三个 agent（opus-cc、astra-codex、sol-codex）乒乓 Engineer 对打循环赛，系列赛制。
+#
+# 和 fresh 版（B_round_robin.yaml）共用 Entry、Backend、Host、Judge；不同的只有三处：
+#   1. Task release：TaskSpec 除 task_key 和 continuity 以外逐字相同；说明书是 persistent 变体（多出 Series 一节），
+#      所以发布摘要不同（GAP：fresh 和 persistent 因此不在同一个 release 里，成绩本来也不合并）。
+#   2. Competition：continuity.mode = persistent，排程策略 round_robin_serial@1（作品线必须串行）。
+#   3. Fixture：每个座位的 carry_in 是这个参赛者作品线上一场有效 Run 的快照；种子在作品线里不重复。
+#
+# carry_in 怎么串起来（每个参赛者一条作品线，只认有效 Run）：
+#   - 作品线第 1 场 carry_in = empty（平台不预装任何东西）。
+#   - 每场结束、座位容器在宽限期后停掉，Backend 给每个座位拍快照（工作区 /app/output + agent 的 home，排除 Entry
+#     声明的凭据路径），哈希写进 Run.carry.<座位>.out_candidate 和证据清单 carry.<座位>.out。
+#   - Judge 判有效之后，Competition 在台账 lines 里提交它（committed: true），它成为这条线下一场的 carry_in；
+#     作废的 Run 的候选快照记 committed: false，丢弃，重赛从同一个 carry_in 开始（不变量 6）。
+#   - Competition 只有在一个场次两个座位的作品线都推进到位之后才生成这个场次（advance），所以 Fixture 里的
+#     carry_in 永远是具体的快照摘要；depends_on 写出它等的上一场。
+#   本例的快照摘要按 sha256:e0LLPPPP 编：LL = 作品线（01 opus、02 astra、03 sol），PPPP = 作品线上的位置；
+#   作废 Run 的候选快照 PPPP + 0500。例：opus 第 3 场（TTRRP-F04）提交 e0010003 → TTRRP-F05 的 A 座 carry_in。
+#
+# 三个参赛者两两之间的任何两场都共享一个参赛者，所以 18 场完全串行（concurrency 1），约 19 × 1.5 h。
+---
+schema: eo-taskspec/1
+task_key: tabletennis-duel-engineer-cpu-series
+title: "Table tennis · Duel · Engineer · CPU"
+sport: tabletennis
+world: {params: {}}
+track: engineer
+action_layer: joint
+format: duel
+protocol: realtime
+seat_protocol: eo-seat/1
+continuity: persistent            # fresh 版这里是 fresh；其余字段和 tabletennis-duel-engineer-cpu 逐字相同
+slots:
+  robots:
+    - {id: r1, body: franka_panda_rail, label: robot at the A end}
+    - {id: r2, body: franka_panda_rail, label: robot at the B end}
+  sides:
+    - id: A
+      kind: entrant
+      robots: [r1]
+      seats: [{id: A, robots: [r1]}]
+      team_channel: false
+    - id: B
+      kind: entrant
+      robots: [r2]
+      seats: [{id: B, robots: [r2]}]
+      team_channel: false
+  first: {choices: [A, B], meaning: "the side that serves the first point"}
+timing:
+  control_dt_s: 0.01
+  slowdown: 10
+  period_s: 0.1
+  start_barrier: {t0_wait_s: 600, lead_s: 0.2}
+  prepare_s: 1800
+  wall_cap_s: 25200               # 平台安全截止，高于下面的最坏墙钟时长
+  grace_s: 300
+  clock_s: null
+termination:
+  rule:
+    ref: tabletennis/game-to-5@16
+    params: {points_to_win: 5, lead_from: 4, sudden_death_at: 6, max_points_played: 40, rally_return_limit: 13, serve_window_s: 5}
+    text: "One game to 5 points (from 4:4 a lead of 2 is needed, at 6:6 the next point wins); the receiver's 13th good return wins the rally; after 40 points played the player ahead wins."
+  max_units: 40
+  max_unit_sim_s: 25
+  max_sim_s: 1000
+  # = 1800 + 0.2 + 40 × 300 + 1000 × 10。GAP：现在代码的 match_s 是 5400 s，远低于这个界：
+  # 两方每分都用满 300 s 复盘就会撞上限，而按定稿撞上限算平台故障、作废。
+  wall_bound_s: 23800.2
+action:
+  reaction_delay_steps: 0
+  layer_delay_steps: 0
+  in_flight_per_robot: 1
+  limits: derived
+  batch: true
+  safe_action:
+    on_silence: hold_last
+    on_exit: park
+    text: "If no new command arrives, your robot holds its last joint targets (a trajectory holds its last row); after your side leaves the match the robot is parked behind the end line."
+sensors:
+  renderer: mujoco-players
+  cameras:
+    - {id: behind, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4, mount: "behind your robot, above the end line"}
+    - {id: side, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4, mount: "at the side of the table, level with the net"}
+  state: {fields_ref: default, latency_steps: 0}
+  reply_views: {enabled: false}
+seat_resources:
+  cpus: 6
+  memory: 16GiB
+  gpus: 0
+  gpu_class: null
+  disk: 40GiB                     # 座位磁盘 40 GiB；带出快照的持久卷 20 GiB（赛事 over_quota: disk_limit，写满即报磁盘满）
+  pids: 4096
+  pool: shared_per_seat
+  network: {install: egress, play: world_and_gateway_only}
+practice:
+  access: throughout
+  package: open
+  sandbox: {in_seat: true, resettable_host: true, truth: true}
+  sidecar: {opponents: [none, L1, self], max_worlds: 4, realtime_rehearsal: true}
+tools: {tier: baseline}
+review:
+  after: unit
+  window_s: 300
+  on_timeout: auto_resume
+  early_resume: all_due_ready
+  submitter: any_seat_process
+  why_max_chars: 2000
+  plan_max_chars: 2000
+  diagnostics: [missing, empty, template]
+integrity:
+  tolerance: {world_lag_max_s: 0.5, late_step_p99_s: 0.05, render_miss_fraction: 0.01, plan_miss_fraction: 0.01,
+              gateway_outage_max_s: 30, provider_outage_max_s: 120}
+  on_exceed: platform_fault
+  abort: at_breach
+validity:
+  unit: match
+  separable_results: false
+  separable_test_ref: null
+  faults: {agent: decide, plugin: void, platform: void, external: void, undetermined: void}
+scoring:
+  result: winner
+  hook: judge
+  points: null
+  continuous: {name: point_share, range: [0, 1]}
+seeds: {cell: duel, official_pool: seed_pool, dev: [1, 2, 3]}
+deliverables: {final_program: optional}
+---
+# 源 manifest：和 fresh 版相同的来源；说明书由生成器按 instruction_design_1020.md 的 9 节模板生成 persistent 变体
+schema: eo-task-manifest/1
+task_key: tabletennis-duel-engineer-cpu-series
+task: {spec: taskspec.json, instruction: instruction.md}
+sources:
+  sport: {name: tabletennis, decl: sports/tabletennis/sport.toml}
+  bodies: [{name: franka_panda_rail, decl: bodies/franka_panda/body.toml}]
+  host_runtime: {name: eo-host, decl: framework/world/VERSION}
+  renderer: {name: mujoco-players, decl: renderers/mujoco/VERSION}
+artifacts:
+  official_runtime: {build: images/official.Dockerfile, includes: [host_runtime, world_plugin, robot_assets, judge, renderer]}
+  seat_runtime: {build: images/seat.Dockerfile, includes: [practice, robot_assets, rules, seat_client]}
+  world_plugin: {from: sport, entry: plugin.py}
+  robot_assets: {from: bodies}
+  judge: {from: sport, entry: grade.py}
+  practice: {from: sport, entry: practice/}
+  rules: {from: sport, entry: RULES.md}
+private:
+  seed_pool: {ref: "private://tabletennis/seeds-v2", kind: seed_pool, cell: duel}
+public_closure:
+  allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, kit/, framework/world/sandbox/]
+  deny: [sports/tabletennis/builtin_players.py, sports/tabletennis/opponent/, sports/tabletennis/golden/, "**/seeds*"]
+---
+# 锁定文件：除 taskspec 和 instruction 两个摘要以外，和 fresh 版的锁定文件逐项相同（同一套镜像、组件、种子池）
+schema: eo-task-lock/1
+task_key: tabletennis-duel-engineer-cpu-series
+taskspec: {path: taskspec.json, digest: "sha256:f702f779"}
+instruction: {path: instruction.md, digest: "sha256:1b5f0002"}
+artifacts:
+  official_runtime: {ref: registry.example/eo-official-tabletennis, digest: "sha256:5e11a0f1"}
+  seat_runtime: {ref: registry.example/eo-seat-tabletennis, digest: "sha256:5e11a0f2"}
+  host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
+  world_plugin: {ref: tabletennis-world@16, digest: "sha256:5e11a0f4", in: official_runtime}
+  world_decl: {ref: tabletennis-world-decl@16, digest: "sha256:5e11a0fd", in: official_runtime}
+  robot_assets: {ref: franka-panda-rail@3, digest: "sha256:5e11a0f5"}     # 两个镜像里都有（官方世界和座位里的机器人模型）
+  judge: {ref: tabletennis-judge@2, digest: "sha256:5e11a0f6", in: official_runtime}
+  practice: {ref: tabletennis-practice@4, digest: "sha256:5e11a0f7", in: seat_runtime}
+  renderer: {ref: mujoco-players@2, digest: "sha256:5e11a0f8", in: official_runtime}
+  rules: {ref: tabletennis-rules@16, digest: "sha256:5e11a0f9", in: seat_runtime}
+private:
+  seed_pool:
+    ref: "private://tabletennis/seeds-v2"
+    digest: "sha256:5e11a0fa"
+    commitment: {scheme: "sha256(sport|seed|salt)", cell: duel, count: 20, published: "sha256:5e11a0fc"}
+compat: {world_interface: eo-world/1, seat_protocol: eo-seat/1, snapshot_format: eo-snapshot/1}
+provenance:                      # 不进发布摘要；源码提交和构建与 fresh 版相同，解析时间不同
+  sport_revision: "wallclock-16+duel-wallclock-13+low-open-1"
+  source_commit: "roboolympics@3e8c41d0"
+  build: "ci/build-images#412"
+  resolver: eo-resolve 0.1.0
+  resolved_at: "2026-10-26T11:40:00Z"
+---
+schema: eo-task-release/1
+task_key: tabletennis-duel-engineer-cpu-series
+release: "sha256:a660e50a"
+preimage: {taskspec: "sha256:f702f779", instruction: "sha256:1b5f0002", lock: "sha256:f43b0d3c"}
+status: frozen
+frozen_at: "2026-10-26T12:00:00Z"
+supersedes: null
+equivalence:
+  class: tabletennis-duel-engineer-cpu-series/eq1
+  certified_against: []
+  golden: {cases: 6, identical: 6}
+  conformance: {suite: eo-conformance@1, result: pass}
+---
+schema: eo-competition/1
+competition_id: tt-duel-eng-rr-s1-persistent
+code: TTRRP
+title: 乒乓 Engineer 对打循环赛（persistent 系列赛）
+season: invitational-s1
+official: true
+tasks:
+  - ref: {key: tabletennis-duel-engineer-cpu-series, release: "sha256:a660e50a"}
+    equivalence_class: tabletennis-duel-engineer-cpu-series/eq1
+entrants:
+  - {entrant: opus-cc, entry: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}}
+  - {entrant: astra-codex, entry: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}}
+  - {entrant: sol-codex, entry: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}}
+aliasing: {prefix: Opponent, draw: random_without_replacement, stable_within: competition, reveal: after_competition}
+continuity:
+  mode: persistent
+  persistent:
+    lines: per_entrant
+    carry: [workspace, home]
+    snapshot_quota: 20GiB
+    start_empty: true
+    advance_on: valid_verdict
+    between_fixtures: no_compute
+    seeds_unique_per_line: true
+    one_seat_per_line: true
+    over_quota: disk_limit                 # 持久卷的大小就是 20GiB 上限，座位里写满即报磁盘满
+    snapshot_at: after_seat_stopped        # 座位全部进程停止后再拍快照
+    no_result: keep_last_commit_retire_seed
+  # 3.7 的两种 fresh 对照：same_prep 是每场同样 1800 s 准备的 tt-duel-eng-rr-s1；cumulative_prep（准备时间等于
+  # persistent 累计的 12 × 1800 s = 21600 s）要另一个 Task release（prepare_s 和 wall_cap_s 都不同），本例没写出来。
+  control:
+    - {competition: tt-duel-eng-rr-s1, role: same_prep}
+schedule:
+  strategy: round_robin_serial@1
+  params:
+    pairs: all
+    cycles: 3
+    # 每轮 6 场，[A 座, B 座]；每个参赛者每轮 4 场、A 座 B 座各 2 场；每对每轮两种座位顺序各一场
+    cycle_order:
+      - [opus-cc, astra-codex]
+      - [sol-codex, opus-cc]
+      - [astra-codex, sol-codex]
+      - [astra-codex, opus-cc]
+      - [opus-cc, sol-codex]
+      - [sol-codex, astra-codex]
+    seeds: {pool: hidden, cell: duel, distinct: 18, unique_per_line: true, draw: commit-reveal}
+    first: A
+    materialize: on_predecessors_resolved     # 场次在两条作品线的上一场都有结果之后才生成（carry_in 才确定）
+  concurrency: 1
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+aggregate: {rule: pairwise_matrix+bradley_terry@1, primary: pairwise_matrix, secondary: bradley_terry, missing: no_result}
+entry_policy: {budget_cap_usd: 60}
+backends: {certified_only: true, allowed: [compose-4090]}
+publish: {verdicts: after_competition, aliases: after_competition, reviews: after_competition, episodes: after_season}
+---
+# 第 1 场：两条作品线都从空开始
+schema: eo-fixture/1
+fixture_id: TTRRP-F01
+kind: official
+competition: tt-duel-eng-rr-s1-persistent
+task: {key: tabletennis-duel-engineer-cpu-series, release: "sha256:a660e50a"}
+seats:
+  A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
+  B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
+codes: {A: Opponent-88, B: Opponent-5}
+seed: {kind: hidden, ref: hidden-pool/duel/4}
+first: A
+continuity: persistent
+carry_in:
+  A: {line: L-opus-cc, position: 1, of: 12, snapshot: empty, from_run: null}
+  B: {line: L-astra-codex, position: 1, of: 12, snapshot: empty, from_run: null}
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+labels: {cycle: 1, round: 1, pair: "opus-cc vs astra-codex", seat_order: 1}
+created: {by: "round_robin_serial@1 (plan)", at: "2026-10-28T07:55:00Z"}
+fixture_digest: "sha256:96be7345"
+---
+schema: eo-run/1
+run_id: TTRRP-F01/run-1
+fixture: {id: TTRRP-F01, digest: "sha256:96be7345"}
+attempt: 1
+rerun_of: null
+rerun_reason: null
+task_release: "sha256:a660e50a"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T08:00:05Z"
+  provisioned: "2026-10-28T08:03:40Z"
+  t0: "2026-10-28T08:05:12Z"
+  match_start: "2026-10-28T08:33:20Z"
+  match_end: "2026-10-28T09:19:20Z"
+  sealed: "2026-10-28T09:24:50Z"           # 宽限期结束、座位容器停掉、快照拍完之后才封存
+  judged: "2026-10-28T09:26:10Z"
+  released: "2026-10-28T09:26:30Z"
+admission: {host: host-1, load_1m: 3.1, gpu_busy: false, decision: admit}
+preflight: {ref: runs/TTRRP-F01/run-1/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
+  host_runtime: "eo-host@0.4.0 (sha256:5e11a0f3)"
+  numeric: {mujoco: "3.3.0", blas: openblas-0.3.26, omp_num_threads: 1}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 233, failovers: 0}
+    B: {route: azure, deployments_seen: [gpt-6-astra], calls: 196, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-7,18-23", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + own gateway", egress_cut: "2026-10-28T08:04:02Z"}
+    B: {cpuset: "8-13,24-29", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + own gateway", egress_cut: "2026-10-28T08:04:02Z"}
+  timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.0, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T08:04:20Z", harness_exits: [], reclaimed: "2026-10-28T09:24:20Z"}
+  B: {arrived: "2026-10-28T08:05:12Z", harness_exits: [], reclaimed: "2026-10-28T09:24:20Z"}
+carry:
+  # 作品线第 1 场：带入 empty；赛后拍的候选快照在判定有效后由赛事提交
+  A: {in: empty, out_candidate: "sha256:e0010001", out_bytes: 1288490188, excluded: ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]}
+  B: {in: empty, out_candidate: "sha256:e0020001", out_bytes: 905969664, excluded: ["$HOME/.codex/auth.json"]}
+evidence: {ref: runs/TTRRP-F01/run-1/evidence.json, digest: "sha256:7ba38999"}
+verdict: {ref: runs/TTRRP-F01/run-1/verdict.json, digest: "sha256:4b540062", valid: true}
+outcome: {valid: true, rerun: none, next_run: null}
+---
+schema: eo-evidence/1
+run_id: TTRRP-F01/run-1
+fixture_id: TTRRP-F01
+task_release: "sha256:a660e50a"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f1010001", bytes: 41877312, producer: host, trust: observed}
+  - {name: world_report, path: final.json, digest: "sha256:11de17d0", bytes: 18321, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f1010003", bytes: 2210, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f1010004", bytes: 5120, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f1010005", bytes: 30561211, producer: gateway, trust: observed}
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f1010006", bytes: 27820044, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f1010007", bytes: 9830, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f1010008", bytes: 3020, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f1010009", bytes: 21003, producer: host, trust: claim}
+  # 两条线都从 empty 开始，没有 carry.*.in；带出快照本身也是证据（不变量 8），作废的也留着
+  - {name: carry.A.out, path: snapshots/A.out.tar.zst, digest: "sha256:e0010001", bytes: 1288490188, producer: backend, trust: observed}
+  - {name: carry.B.out, path: snapshots/B.out.tar.zst, digest: "sha256:e0020001", bytes: 905969664, producer: backend, trust: observed}
+  - {name: snapshots.A, path: snapshots/A/, digest: "sha256:f101000a", producer: runner, trust: sampled}
+  - {name: snapshots.B, path: snapshots/B/, digest: "sha256:f101000b", producer: runner, trust: sampled}
+missing: []
+sealed_at: "2026-10-28T09:24:50Z"
+evidence_digest: "sha256:7ba38999"
+---
+schema: eo-world-report/1
+run_id: TTRRP-F01/run-1
+task_release: "sha256:a660e50a"
+t0: {source: barrier, arrivals: {A: "2026-10-28T08:04:20Z", B: "2026-10-28T08:05:12Z"}}
+end: {reason: completed, step: 13612}
+result:
+  final: true
+  decided_by: points
+  sides:
+    A: {status: finished, score: 3, rank: 2, metrics: {point_share: 0.375}}
+    B: {status: finished, score: 5, rank: 1, metrics: {point_share: 0.625}}
+  detail: {points_played: 8, lets: 0, longest_rally_returns: 9, failed_serves: {A: 1, B: 0}}
+exits: []
+seats:
+  A: {arrived: true, started: true, acts: 13190, observations: 1870, refused: {invalid: 3, conflict: 11, in_flight: 0, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 7, sources: {agent: 4, program: 13186, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 12544, observations: 2210, refused: {invalid: 0, conflict: 4, in_flight: 0, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 6, sources: {agent: 2, program: 12542, program_raw: 0}}
+integrity: {world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.0, plan_miss_fraction: 0.0}
+replay: {state_digest: "sha256:f101000c", commands_digest: "sha256:f101000d", steps: 13612, fresh_process_equal: true}
+---
+schema: eo-verdict/1
+fixture_id: TTRRP-F01
+run_id: TTRRP-F01/run-1
+task_release: "sha256:a660e50a"
+valid: true
+official: {eligible: true, blockers: []}
+termination: completed
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 3, rank: 2, metrics: {point_share: 0.375}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 5, rank: 1, metrics: {point_share: 0.625}, valid: true}
+winner: B
+ranking: [B, A]
+faults: []
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: pass
+  delivered_resources: pass
+  integrity: pass
+  replay: pass
+  routes_match_entries: pass
+  carry_matches: pass               # 两个座位都装的是空工作区（作品线第 1 场）
+  platform_services: pass
+diagnostics:
+  reviews:
+    A: {due: 7, submitted: 7, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 7, submitted: 6, missing: 1, empty: 0, template: 2, undetermined: 0}
+  refused: {A: {invalid: 3, conflict: 11}, B: {invalid: 0, conflict: 4}}
+  harness_exits: {A: 0, B: 0}
+  carry: {A: {in: empty, out_bytes: 1288490188}, B: {in: empty, out_bytes: 905969664}}
+rerun: {recommended: false, reason: null}
+evidence_digest: "sha256:7ba38999"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0d90001", offline: true}
+meta: {judged_at: "2026-10-28T09:26:10Z", wall_s: 41.7}
+---
+# 第 2 场：F01 判有效后，赛事在台账里提交 opus 线第 1 场的快照 e0010001，它成为这一场 B 座（opus）的 carry_in；
+# sol 线从这一场开始，所以 A 座是 empty。
+schema: eo-fixture/1
+fixture_id: TTRRP-F02
+kind: official
+competition: tt-duel-eng-rr-s1-persistent
+task: {key: tabletennis-duel-engineer-cpu-series, release: "sha256:a660e50a"}
+seats:
+  A: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
+  B: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
+codes: {A: Opponent-160, B: Opponent-88}
+seed: {kind: hidden, ref: hidden-pool/duel/9}
+first: A
+continuity: persistent
+carry_in:
+  A: {line: L-sol-codex, position: 1, of: 12, snapshot: empty, from_run: null}
+  B: {line: L-opus-cc, position: 2, of: 12, snapshot: "sha256:e0010001", from_run: TTRRP-F01/run-1}
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+labels: {cycle: 1, round: 2, pair: "sol-codex vs opus-cc", seat_order: 1}
+depends_on: [TTRRP-F01]
+created: {by: "round_robin_serial@1 (advance)", at: "2026-10-28T09:26:20Z"}
+fixture_digest: "sha256:55d82b2f"
+---
+# 第 5 场：opus 线第 4 场（上一场是 F04，快照 e0010003）对 sol 线第 3 场（上一场是 F03，快照 e0030002）。
+# 赛事在 F04 和 F03 都有有效结果之后才生成它。run-1 作废（原因未定），run-2 从同样的 carry_in 重赛。
+schema: eo-fixture/1
+fixture_id: TTRRP-F05
+kind: official
+competition: tt-duel-eng-rr-s1-persistent
+task: {key: tabletennis-duel-engineer-cpu-series, release: "sha256:a660e50a"}
+seats:
+  A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
+  B: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
+codes: {A: Opponent-88, B: Opponent-160}
+seed: {kind: hidden, ref: hidden-pool/duel/12}
+first: A
+continuity: persistent
+carry_in:
+  A: {line: L-opus-cc, position: 4, of: 12, snapshot: "sha256:e0010003", from_run: TTRRP-F04/run-1}
+  B: {line: L-sol-codex, position: 3, of: 12, snapshot: "sha256:e0030002", from_run: TTRRP-F03/run-1}
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+labels: {cycle: 1, round: 5, pair: "opus-cc vs sol-codex", seat_order: 2}
+depends_on: [TTRRP-F04, TTRRP-F03]
+created: {by: "round_robin_serial@1 (advance)", at: "2026-10-28T13:55:40Z"}
+fixture_digest: "sha256:cd1e047d"
+---
+schema: eo-run/1
+run_id: TTRRP-F05/run-1
+fixture: {id: TTRRP-F05, digest: "sha256:cd1e047d"}
+attempt: 1
+rerun_of: null
+rerun_reason: null
+task_release: "sha256:a660e50a"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T14:00:05Z"
+  provisioned: "2026-10-28T14:03:31Z"
+  t0: "2026-10-28T14:04:48Z"
+  match_start: "2026-10-28T14:31:02Z"
+  match_end: "2026-10-28T15:17:02Z"
+  sealed: "2026-10-28T15:22:40Z"
+  judged: "2026-10-28T15:24:15Z"
+  released: "2026-10-28T15:24:40Z"
+admission: {host: host-1, load_1m: 2.7, gpu_busy: false, decision: admit}
+preflight: {ref: runs/TTRRP-F05/run-1/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
+  host_runtime: "eo-host@0.4.0 (sha256:5e11a0f3)"
+  numeric: {mujoco: "3.3.0", blas: openblas-0.3.26, omp_num_threads: 1}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 251, failovers: 0}
+    # B 的网关日志在 14:52:07Z 之后缺了那一次调用的结局（见证据清单 missing）；这里只数到有记录的调用
+    B: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 118, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-7,18-23", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + own gateway", egress_cut: "2026-10-28T14:04:01Z"}
+    B: {cpuset: "8-13,24-29", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + own gateway", egress_cut: "2026-10-28T14:04:01Z"}
+  timing: {t0_source: barrier, slowdown_measured: 10.0003, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.0, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T14:04:05Z", harness_exits: [], reclaimed: "2026-10-28T15:22:02Z"}
+  B: {arrived: "2026-10-28T14:04:48Z", harness_exits: [], reclaimed: "2026-10-28T15:22:02Z"}
+carry:
+  # 装进座位的是两条线上一场提交的快照；赛后照常拍候选快照（作废，不提交，但作为证据保留）
+  A: {in: "sha256:e0010003", out_candidate: "sha256:e0010504", out_bytes: 2684354560, excluded: ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]}
+  B: {in: "sha256:e0030002", out_candidate: "sha256:e0030503", out_bytes: 1610612736, excluded: ["$HOME/.codex/auth.json"]}
+evidence: {ref: runs/TTRRP-F05/run-1/evidence.json, digest: "sha256:eb006bb6"}
+verdict: {ref: runs/TTRRP-F05/run-1/verdict.json, digest: "sha256:def635ec", valid: false}
+outcome: {valid: false, rerun: scheduled, next_run: TTRRP-F05/run-2}
+---
+schema: eo-evidence/1
+run_id: TTRRP-F05/run-1
+fixture_id: TTRRP-F05
+task_release: "sha256:a660e50a"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f1050001", bytes: 41602117, producer: host, trust: observed}
+  - {name: world_report, path: final.json, digest: "sha256:e200e7cf", bytes: 18190, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f1050003", bytes: 2208, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f1050004", bytes: 5112, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f1050005", bytes: 33012870, producer: gateway, trust: observed}
+  # B 的网关日志在：14:52:07Z 那次调用有请求行，没有回复行，也没有错误行
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f1050006", bytes: 16400331, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f1050007", bytes: 9644, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f1050008", bytes: 3020, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f1050009", bytes: 17734, producer: host, trust: claim}
+  - {name: carry.A.in, path: snapshots/A.in.tar.zst, digest: "sha256:e0010003", bytes: 2147483648, producer: backend, trust: observed}
+  - {name: carry.B.in, path: snapshots/B.in.tar.zst, digest: "sha256:e0030002", bytes: 1395864371, producer: backend, trust: observed}
+  - {name: carry.A.out, path: snapshots/A.out.tar.zst, digest: "sha256:e0010504", bytes: 2684354560, producer: backend, trust: observed}
+  - {name: carry.B.out, path: snapshots/B.out.tar.zst, digest: "sha256:e0030503", bytes: 1610612736, producer: backend, trust: observed}
+missing:
+  - {name: gateway.B.call-0119.outcome, reason: "the upstream outcome (response or error) of B's model call started at 14:52:07Z was never written; the gateway process stayed up and logged nothing for B until the seat's next call at 15:03:12Z"}
+sealed_at: "2026-10-28T15:22:40Z"
+evidence_digest: "sha256:eb006bb6"
+---
+schema: eo-world-report/1
+run_id: TTRRP-F05/run-1
+task_release: "sha256:a660e50a"
+t0: {source: barrier, arrivals: {A: "2026-10-28T14:04:05Z", B: "2026-10-28T14:04:48Z"}}
+end: {reason: completed, step: 13575}
+result:
+  # 世界自己按规则打完了（A 5:3）；有效性由 Judge 定，这一场被判作废
+  final: true
+  decided_by: points
+  sides:
+    A: {status: finished, score: 5, rank: 1, metrics: {point_share: 0.625}}
+    B: {status: finished, score: 3, rank: 2, metrics: {point_share: 0.375}}
+  detail: {points_played: 8, lets: 1, longest_rally_returns: 11, failed_serves: {A: 0, B: 1}}
+exits: []
+seats:
+  A: {arrived: true, started: true, acts: 13077, observations: 2033, refused: {invalid: 1, conflict: 6, in_flight: 0, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 7, sources: {agent: 2, program: 13075, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 12960, observations: 1702, refused: {invalid: 0, conflict: 9, in_flight: 0, rate: 0, open: 0}, reviews_due: 7, reviews_submitted: 5, sources: {agent: 1, program: 12959, program_raw: 0}}
+integrity: {world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.0, plan_miss_fraction: 0.0}
+replay: {state_digest: "sha256:f105000a", commands_digest: "sha256:f105000b", steps: 13575, fresh_process_equal: true}
+---
+schema: eo-verdict/1
+fixture_id: TTRRP-F05
+run_id: TTRRP-F05/run-1
+task_release: "sha256:a660e50a"
+valid: false
+official: {eligible: false, blockers: [invalid]}
+termination: completed
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+  B: {kind: entrant, entries: {B: sol-codex@v2}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+winner: null
+ranking: []
+faults:
+  - class: undetermined
+    code: model_call_outcome_unknown
+    scope: seat
+    side: B
+    seat: B
+    at_step: 4650
+    effect: void_match
+    evidence: [gateway.B, platform_events, episode, fingerprint]
+    note: "B's model call started at 14:52:07Z has no response or error on record; B made no further model calls for 11 min while its controller kept acting; no platform event and no harness exit. An external outage, a harness stall and a gateway hang cannot be told apart, so the cause is undetermined and the match is void (validity.faults.undetermined = void)."
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: fail            # 缺 B 那次调用的结局
+  delivered_resources: pass
+  integrity: pass
+  replay: pass
+  routes_match_entries: pass         # 有记录的调用都走 azure-sol / gpt-6.1-sol
+  carry_matches: pass                # 装进座位的快照哈希等于场次的 carry_in
+  platform_services: pass
+diagnostics:
+  reviews:
+    A: {due: 7, submitted: 7, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 7, submitted: 5, missing: 2, empty: 0, template: 1, undetermined: 0}
+  model_silence: {B: {from: "2026-10-28T14:52:07Z", to: "2026-10-28T15:03:12Z", minutes: 11}}
+  carry: {A: {in: "sha256:e0010003", out_candidate: "sha256:e0010504", commit: false}, B: {in: "sha256:e0030002", out_candidate: "sha256:e0030503", commit: false}}
+rerun: {recommended: true, reason: "undetermined: model_call_outcome_unknown (seat B)"}
+evidence_digest: "sha256:eb006bb6"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0d90001", offline: true}
+meta: {judged_at: "2026-10-28T15:24:15Z", wall_s: 39.2}
+---
+# 重赛前的开赛检查：persistent 场次多一项“带入快照在快照库里、哈希对得上”
+schema: eo-preflight/1
+run_id: TTRRP-F05/run-2
+mode: official
+backend_id: compose-4090
+request:
+  seats: 2
+  per_seat: {cpus: 6, memory: 16GiB, gpus: 0, disk: 40GiB}
+  world: {cpus: 2, memory: 8GiB}
+  networks: 5
+  snapshot: true
+  wall_cap_s: 25200
+  service_guarantee: {sport: tabletennis, slowdown: 10, seats: 2}
+checks:
+  - {name: backend_certified, need: true, offer: true, ok: true}
+  - {name: seats, need: 2, offer: 6, ok: true}
+  - {name: whole_cores, need: 14, offer: 14, ok: true}
+  - {name: memory, need: 40GiB, offer: 124GiB, ok: true}
+  - {name: networks, need: 5, offer: 28, ok: true}
+  - {name: snapshot_support, need: true, offer: true, ok: true}
+  - {name: snapshot_quota, need: 20GiB, offer: 50GiB, ok: true}
+  - {name: carry_in_present, need: "A sha256:e0010003, B sha256:e0030002", offer: "both in the snapshot store, hashes verified", ok: true}
+  - {name: service_guarantee, need: "tabletennis x10, 2 seats", offer: "pass (certs/compose-4090/tabletennis-x10-2seat.json)", ok: true}
+  - {name: long_running_harness, need: true, offer: true, ok: true}
+result: accept
+reservation: {host: host-1, cpusets: {world: "0-1,16-17", A: "2-7,18-23", B: "8-13,24-29"}, gpu: null, networks: 5, until: "2026-10-28T23:30:00Z"}
+---
+schema: eo-run/1
+run_id: TTRRP-F05/run-2
+fixture: {id: TTRRP-F05, digest: "sha256:cd1e047d"}
+attempt: 2
+rerun_of: TTRRP-F05/run-1
+rerun_reason: "undetermined: model_call_outcome_unknown (seat B)"
+task_release: "sha256:a660e50a"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T15:24:30Z"
+  provisioned: "2026-10-28T15:28:05Z"
+  t0: "2026-10-28T15:29:15Z"
+  match_start: "2026-10-28T15:56:40Z"
+  match_end: "2026-10-28T17:09:30Z"
+  sealed: "2026-10-28T17:15:05Z"
+  judged: "2026-10-28T17:16:40Z"
+  released: "2026-10-28T17:17:00Z"
+admission: {host: host-1, load_1m: 2.9, gpu_busy: false, decision: admit}
+preflight: {ref: runs/TTRRP-F05/run-2/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:5e11a0f1", seat_runtime: "sha256:5e11a0f2"}
+  host_runtime: "eo-host@0.4.0 (sha256:5e11a0f3)"
+  numeric: {mujoco: "3.3.0", blas: openblas-0.3.26, omp_num_threads: 1}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 310, failovers: 0}
+    B: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 274, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-7,18-23", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + own gateway", egress_cut: "2026-10-28T15:28:44Z"}
+    B: {cpuset: "8-13,24-29", whole_cores: 6, memory: 16GiB, gpu: null, pids: 4096, network: "isolated: world + own gateway", egress_cut: "2026-10-28T15:28:44Z"}
+  timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.08, late_step_p99_s: 0.011, render_miss_fraction: 0.0, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T15:28:50Z", harness_exits: [], reclaimed: "2026-10-28T17:14:30Z"}
+  B: {arrived: "2026-10-28T15:29:15Z", harness_exits: [], reclaimed: "2026-10-28T17:14:30Z"}
+carry:
+  # 重赛从同一个 carry_in 开始（run-1 写下的记忆随 run-1 的候选快照一起丢掉）
+  A: {in: "sha256:e0010003", out_candidate: "sha256:e0010004", out_bytes: 2791728742, excluded: ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]}
+  B: {in: "sha256:e0030002", out_candidate: "sha256:e0030003", out_bytes: 1717986918, excluded: ["$HOME/.codex/auth.json"]}
+evidence: {ref: runs/TTRRP-F05/run-2/evidence.json, digest: "sha256:e97921ff"}
+verdict: {ref: runs/TTRRP-F05/run-2/verdict.json, digest: "sha256:70919da5", valid: true}
+outcome: {valid: true, rerun: none, next_run: null}
+---
+schema: eo-evidence/1
+run_id: TTRRP-F05/run-2
+fixture_id: TTRRP-F05
+task_release: "sha256:a660e50a"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f1060001", bytes: 66120874, producer: host, trust: observed}
+  - {name: world_report, path: final.json, digest: "sha256:ee9f3d54", bytes: 22417, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f1060003", bytes: 2214, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f1060004", bytes: 5150, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f1060005", bytes: 41230006, producer: gateway, trust: observed}
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f1060006", bytes: 38994120, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f1060007", bytes: 10120, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f1060008", bytes: 3020, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f1060009", bytes: 30871, producer: host, trust: claim}
+  - {name: carry.A.in, path: snapshots/A.in.tar.zst, digest: "sha256:e0010003", bytes: 2147483648, producer: backend, trust: observed}
+  - {name: carry.B.in, path: snapshots/B.in.tar.zst, digest: "sha256:e0030002", bytes: 1395864371, producer: backend, trust: observed}
+  - {name: carry.A.out, path: snapshots/A.out.tar.zst, digest: "sha256:e0010004", bytes: 2791728742, producer: backend, trust: observed}
+  - {name: carry.B.out, path: snapshots/B.out.tar.zst, digest: "sha256:e0030003", bytes: 1717986918, producer: backend, trust: observed}
+  - {name: snapshots.A, path: snapshots/A/, digest: "sha256:f106000a", producer: runner, trust: sampled}
+  - {name: snapshots.B, path: snapshots/B/, digest: "sha256:f106000b", producer: runner, trust: sampled}
+missing: []
+sealed_at: "2026-10-28T17:15:05Z"
+evidence_digest: "sha256:e97921ff"
+---
+schema: eo-world-report/1
+run_id: TTRRP-F05/run-2
+task_release: "sha256:a660e50a"
+t0: {source: barrier, arrivals: {A: "2026-10-28T15:28:50Z", B: "2026-10-28T15:29:15Z"}}
+end: {reason: completed, step: 22093}
+result:
+  final: true
+  decided_by: points
+  sides:
+    A: {status: finished, score: 7, rank: 1, metrics: {point_share: 0.538462}}
+    B: {status: finished, score: 6, rank: 2, metrics: {point_share: 0.461538}}
+  detail: {points_played: 13, lets: 0, longest_rally_returns: 12, failed_serves: {A: 1, B: 1}, decided_at: "6:6 sudden death"}
+exits: []
+seats:
+  A: {arrived: true, started: true, acts: 21540, observations: 3310, refused: {invalid: 0, conflict: 8, in_flight: 0, rate: 0, open: 0}, reviews_due: 12, reviews_submitted: 12, sources: {agent: 3, program: 21537, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 21877, observations: 2964, refused: {invalid: 2, conflict: 5, in_flight: 0, rate: 0, open: 0}, reviews_due: 12, reviews_submitted: 11, sources: {agent: 1, program: 21876, program_raw: 0}}
+integrity: {world_lag_max_s: 0.08, late_step_p99_s: 0.011, render_miss_fraction: 0.0, plan_miss_fraction: 0.0}
+replay: {state_digest: "sha256:f106000c", commands_digest: "sha256:f106000d", steps: 22093, fresh_process_equal: true}
+---
+schema: eo-verdict/1
+fixture_id: TTRRP-F05
+run_id: TTRRP-F05/run-2
+task_release: "sha256:a660e50a"
+valid: true
+official: {eligible: true, blockers: []}
+termination: completed
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 7, rank: 1, metrics: {point_share: 0.538462}, valid: true}
+  B: {kind: entrant, entries: {B: sol-codex@v2}, status: finished, exit: null, score: 6, rank: 2, metrics: {point_share: 0.461538}, valid: true}
+winner: A
+ranking: [A, B]
+faults: []
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: pass
+  delivered_resources: pass
+  integrity: pass
+  replay: pass
+  routes_match_entries: pass
+  carry_matches: pass
+  platform_services: pass
+diagnostics:
+  reviews:
+    A: {due: 12, submitted: 12, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 12, submitted: 11, missing: 1, empty: 0, template: 3, undetermined: 1}
+  refused: {A: {invalid: 0, conflict: 8}, B: {invalid: 2, conflict: 5}}
+  harness_exits: {A: 0, B: 0}
+  rerun_of: TTRRP-F05/run-1
+  carry: {A: {in: "sha256:e0010003", out_candidate: "sha256:e0010004", commit: true}, B: {in: "sha256:e0030002", out_candidate: "sha256:e0030003", commit: true}}
+rerun: {recommended: false, reason: null}
+evidence_digest: "sha256:e97921ff"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:5e11a0f6", digest: "sha256:f0d90001", offline: true}
+meta: {judged_at: "2026-10-28T17:16:40Z", wall_s: 52.3}
+---
+# 台账：代号、18 个场次的最终结果、三条作品线的每一次提交、排名。
+# 只有 F01、F02、F05 写了完整记录；其余场次只在台账里出现（结构相同）。
+schema: eo-competition-ledger/1
+competition_id: tt-duel-eng-rr-s1-persistent
+aliases:
+  - {entrant: opus-cc, code: Opponent-88, assigned_at: "2026-10-27T09:00:00Z"}
+  - {entrant: astra-codex, code: Opponent-5, assigned_at: "2026-10-27T09:00:00Z"}
+  - {entrant: sol-codex, code: Opponent-160, assigned_at: "2026-10-27T09:00:00Z"}
+fixtures:
+  - {fixture_id: TTRRP-F01, status: resolved, runs: [TTRRP-F01/run-1], final_run: TTRRP-F01/run-1, summary: "B 5:3 (astra-codex)", labels: {cycle: 1, A: opus-cc, B: astra-codex, seed: duel/4}}
+  - {fixture_id: TTRRP-F02, status: resolved, runs: [TTRRP-F02/run-1], final_run: TTRRP-F02/run-1, summary: "A 5:2 (sol-codex)", labels: {cycle: 1, A: sol-codex, B: opus-cc, seed: duel/9}}
+  - {fixture_id: TTRRP-F03, status: resolved, runs: [TTRRP-F03/run-1], final_run: TTRRP-F03/run-1, summary: "A 6:4 (astra-codex)", labels: {cycle: 1, A: astra-codex, B: sol-codex, seed: duel/15}}
+  - {fixture_id: TTRRP-F04, status: resolved, runs: [TTRRP-F04/run-1], final_run: TTRRP-F04/run-1, summary: "B 5:2 (opus-cc)", labels: {cycle: 1, A: astra-codex, B: opus-cc, seed: duel/1}}
+  - {fixture_id: TTRRP-F05, status: resolved, runs: [TTRRP-F05/run-1, TTRRP-F05/run-2], final_run: TTRRP-F05/run-2, summary: "A 7:6 (opus-cc); run-1 void, undetermined", labels: {cycle: 1, A: opus-cc, B: sol-codex, seed: duel/12}}
+  - {fixture_id: TTRRP-F06, status: resolved, runs: [TTRRP-F06/run-1], final_run: TTRRP-F06/run-1, summary: "A 5:3 (sol-codex)", labels: {cycle: 1, A: sol-codex, B: astra-codex, seed: duel/18}}
+  - {fixture_id: TTRRP-F07, status: resolved, runs: [TTRRP-F07/run-1], final_run: TTRRP-F07/run-1, summary: "A 5:1 (opus-cc)", labels: {cycle: 2, A: opus-cc, B: astra-codex, seed: duel/7}}
+  - {fixture_id: TTRRP-F08, status: resolved, runs: [TTRRP-F08/run-1], final_run: TTRRP-F08/run-1, summary: "B 6:4 (opus-cc)", labels: {cycle: 2, A: sol-codex, B: opus-cc, seed: duel/2}}
+  - {fixture_id: TTRRP-F09, status: resolved, runs: [TTRRP-F09/run-1], final_run: TTRRP-F09/run-1, summary: "B 5:2 (sol-codex)", labels: {cycle: 2, A: astra-codex, B: sol-codex, seed: duel/20}}
+  - {fixture_id: TTRRP-F10, status: resolved, runs: [TTRRP-F10/run-1], final_run: TTRRP-F10/run-1, summary: "A 5:3 (astra-codex)", labels: {cycle: 2, A: astra-codex, B: opus-cc, seed: duel/11}}
+  - {fixture_id: TTRRP-F11, status: resolved, runs: [TTRRP-F11/run-1], final_run: TTRRP-F11/run-1, summary: "A 5:2 (opus-cc)", labels: {cycle: 2, A: opus-cc, B: sol-codex, seed: duel/5}}
+  - {fixture_id: TTRRP-F12, status: resolved, runs: [TTRRP-F12/run-1], final_run: TTRRP-F12/run-1, summary: "B 5:3 (astra-codex)", labels: {cycle: 2, A: sol-codex, B: astra-codex, seed: duel/16}}
+  - {fixture_id: TTRRP-F13, status: resolved, runs: [TTRRP-F13/run-1], final_run: TTRRP-F13/run-1, summary: "A 5:2 (opus-cc)", labels: {cycle: 3, A: opus-cc, B: astra-codex, seed: duel/8}}
+  - {fixture_id: TTRRP-F14, status: resolved, runs: [TTRRP-F14/run-1], final_run: TTRRP-F14/run-1, summary: "B 5:1 (opus-cc)", labels: {cycle: 3, A: sol-codex, B: opus-cc, seed: duel/19}}
+  - {fixture_id: TTRRP-F15, status: resolved, runs: [TTRRP-F15/run-1], final_run: TTRRP-F15/run-1, summary: "B 6:4 (sol-codex)", labels: {cycle: 3, A: astra-codex, B: sol-codex, seed: duel/3}}
+  - {fixture_id: TTRRP-F16, status: resolved, runs: [TTRRP-F16/run-1], final_run: TTRRP-F16/run-1, summary: "B 5:3 (opus-cc)", labels: {cycle: 3, A: astra-codex, B: opus-cc, seed: duel/14}}
+  - {fixture_id: TTRRP-F17, status: resolved, runs: [TTRRP-F17/run-1], final_run: TTRRP-F17/run-1, summary: "A 5:0 (opus-cc)", labels: {cycle: 3, A: opus-cc, B: sol-codex, seed: duel/10}}
+  - {fixture_id: TTRRP-F18, status: resolved, runs: [TTRRP-F18/run-1], final_run: TTRRP-F18/run-1, summary: "A 7:6 (sol-codex)", labels: {cycle: 3, A: sol-codex, B: astra-codex, seed: duel/17}}
+lines:
+  # 每行一次提交：position 是作品线上的第几场；committed false 的是作废 Run 的候选快照（丢弃），
+  # 它和随后的重赛占同一个 position，重赛的 carry_in 仍是上一次提交的快照。种子在每条线里都不重复。
+  - line: L-opus-cc
+    entrant: opus-cc
+    commits:
+      - {position: 1, fixture_id: TTRRP-F01, run_id: TTRRP-F01/run-1, carry_in: empty, carry_out: "sha256:e0010001", committed: true, seed_ref: hidden-pool/duel/4}
+      - {position: 2, fixture_id: TTRRP-F02, run_id: TTRRP-F02/run-1, carry_in: "sha256:e0010001", carry_out: "sha256:e0010002", committed: true, seed_ref: hidden-pool/duel/9}
+      - {position: 3, fixture_id: TTRRP-F04, run_id: TTRRP-F04/run-1, carry_in: "sha256:e0010002", carry_out: "sha256:e0010003", committed: true, seed_ref: hidden-pool/duel/1}
+      - {position: 4, fixture_id: TTRRP-F05, run_id: TTRRP-F05/run-1, carry_in: "sha256:e0010003", carry_out: "sha256:e0010504", committed: false, seed_ref: hidden-pool/duel/12}
+      - {position: 4, fixture_id: TTRRP-F05, run_id: TTRRP-F05/run-2, carry_in: "sha256:e0010003", carry_out: "sha256:e0010004", committed: true, seed_ref: hidden-pool/duel/12}
+      - {position: 5, fixture_id: TTRRP-F07, run_id: TTRRP-F07/run-1, carry_in: "sha256:e0010004", carry_out: "sha256:e0010005", committed: true, seed_ref: hidden-pool/duel/7}
+      - {position: 6, fixture_id: TTRRP-F08, run_id: TTRRP-F08/run-1, carry_in: "sha256:e0010005", carry_out: "sha256:e0010006", committed: true, seed_ref: hidden-pool/duel/2}
+      - {position: 7, fixture_id: TTRRP-F10, run_id: TTRRP-F10/run-1, carry_in: "sha256:e0010006", carry_out: "sha256:e0010007", committed: true, seed_ref: hidden-pool/duel/11}
+      - {position: 8, fixture_id: TTRRP-F11, run_id: TTRRP-F11/run-1, carry_in: "sha256:e0010007", carry_out: "sha256:e0010008", committed: true, seed_ref: hidden-pool/duel/5}
+      - {position: 9, fixture_id: TTRRP-F13, run_id: TTRRP-F13/run-1, carry_in: "sha256:e0010008", carry_out: "sha256:e0010009", committed: true, seed_ref: hidden-pool/duel/8}
+      - {position: 10, fixture_id: TTRRP-F14, run_id: TTRRP-F14/run-1, carry_in: "sha256:e0010009", carry_out: "sha256:e0010010", committed: true, seed_ref: hidden-pool/duel/19}
+      - {position: 11, fixture_id: TTRRP-F16, run_id: TTRRP-F16/run-1, carry_in: "sha256:e0010010", carry_out: "sha256:e0010011", committed: true, seed_ref: hidden-pool/duel/14}
+      - {position: 12, fixture_id: TTRRP-F17, run_id: TTRRP-F17/run-1, carry_in: "sha256:e0010011", carry_out: "sha256:e0010012", committed: true, seed_ref: hidden-pool/duel/10}
+  - line: L-astra-codex
+    entrant: astra-codex
+    commits:
+      - {position: 1, fixture_id: TTRRP-F01, run_id: TTRRP-F01/run-1, carry_in: empty, carry_out: "sha256:e0020001", committed: true, seed_ref: hidden-pool/duel/4}
+      - {position: 2, fixture_id: TTRRP-F03, run_id: TTRRP-F03/run-1, carry_in: "sha256:e0020001", carry_out: "sha256:e0020002", committed: true, seed_ref: hidden-pool/duel/15}
+      - {position: 3, fixture_id: TTRRP-F04, run_id: TTRRP-F04/run-1, carry_in: "sha256:e0020002", carry_out: "sha256:e0020003", committed: true, seed_ref: hidden-pool/duel/1}
+      - {position: 4, fixture_id: TTRRP-F06, run_id: TTRRP-F06/run-1, carry_in: "sha256:e0020003", carry_out: "sha256:e0020004", committed: true, seed_ref: hidden-pool/duel/18}
+      - {position: 5, fixture_id: TTRRP-F07, run_id: TTRRP-F07/run-1, carry_in: "sha256:e0020004", carry_out: "sha256:e0020005", committed: true, seed_ref: hidden-pool/duel/7}
+      - {position: 6, fixture_id: TTRRP-F09, run_id: TTRRP-F09/run-1, carry_in: "sha256:e0020005", carry_out: "sha256:e0020006", committed: true, seed_ref: hidden-pool/duel/20}
+      - {position: 7, fixture_id: TTRRP-F10, run_id: TTRRP-F10/run-1, carry_in: "sha256:e0020006", carry_out: "sha256:e0020007", committed: true, seed_ref: hidden-pool/duel/11}
+      - {position: 8, fixture_id: TTRRP-F12, run_id: TTRRP-F12/run-1, carry_in: "sha256:e0020007", carry_out: "sha256:e0020008", committed: true, seed_ref: hidden-pool/duel/16}
+      - {position: 9, fixture_id: TTRRP-F13, run_id: TTRRP-F13/run-1, carry_in: "sha256:e0020008", carry_out: "sha256:e0020009", committed: true, seed_ref: hidden-pool/duel/8}
+      - {position: 10, fixture_id: TTRRP-F15, run_id: TTRRP-F15/run-1, carry_in: "sha256:e0020009", carry_out: "sha256:e0020010", committed: true, seed_ref: hidden-pool/duel/3}
+      - {position: 11, fixture_id: TTRRP-F16, run_id: TTRRP-F16/run-1, carry_in: "sha256:e0020010", carry_out: "sha256:e0020011", committed: true, seed_ref: hidden-pool/duel/14}
+      - {position: 12, fixture_id: TTRRP-F18, run_id: TTRRP-F18/run-1, carry_in: "sha256:e0020011", carry_out: "sha256:e0020012", committed: true, seed_ref: hidden-pool/duel/17}
+  - line: L-sol-codex
+    entrant: sol-codex
+    commits:
+      - {position: 1, fixture_id: TTRRP-F02, run_id: TTRRP-F02/run-1, carry_in: empty, carry_out: "sha256:e0030001", committed: true, seed_ref: hidden-pool/duel/9}
+      - {position: 2, fixture_id: TTRRP-F03, run_id: TTRRP-F03/run-1, carry_in: "sha256:e0030001", carry_out: "sha256:e0030002", committed: true, seed_ref: hidden-pool/duel/15}
+      - {position: 3, fixture_id: TTRRP-F05, run_id: TTRRP-F05/run-1, carry_in: "sha256:e0030002", carry_out: "sha256:e0030503", committed: false, seed_ref: hidden-pool/duel/12}
+      - {position: 3, fixture_id: TTRRP-F05, run_id: TTRRP-F05/run-2, carry_in: "sha256:e0030002", carry_out: "sha256:e0030003", committed: true, seed_ref: hidden-pool/duel/12}
+      - {position: 4, fixture_id: TTRRP-F06, run_id: TTRRP-F06/run-1, carry_in: "sha256:e0030003", carry_out: "sha256:e0030004", committed: true, seed_ref: hidden-pool/duel/18}
+      - {position: 5, fixture_id: TTRRP-F08, run_id: TTRRP-F08/run-1, carry_in: "sha256:e0030004", carry_out: "sha256:e0030005", committed: true, seed_ref: hidden-pool/duel/2}
+      - {position: 6, fixture_id: TTRRP-F09, run_id: TTRRP-F09/run-1, carry_in: "sha256:e0030005", carry_out: "sha256:e0030006", committed: true, seed_ref: hidden-pool/duel/20}
+      - {position: 7, fixture_id: TTRRP-F11, run_id: TTRRP-F11/run-1, carry_in: "sha256:e0030006", carry_out: "sha256:e0030007", committed: true, seed_ref: hidden-pool/duel/5}
+      - {position: 8, fixture_id: TTRRP-F12, run_id: TTRRP-F12/run-1, carry_in: "sha256:e0030007", carry_out: "sha256:e0030008", committed: true, seed_ref: hidden-pool/duel/16}
+      - {position: 9, fixture_id: TTRRP-F14, run_id: TTRRP-F14/run-1, carry_in: "sha256:e0030008", carry_out: "sha256:e0030009", committed: true, seed_ref: hidden-pool/duel/19}
+      - {position: 10, fixture_id: TTRRP-F15, run_id: TTRRP-F15/run-1, carry_in: "sha256:e0030009", carry_out: "sha256:e0030010", committed: true, seed_ref: hidden-pool/duel/3}
+      - {position: 11, fixture_id: TTRRP-F17, run_id: TTRRP-F17/run-1, carry_in: "sha256:e0030010", carry_out: "sha256:e0030011", committed: true, seed_ref: hidden-pool/duel/10}
+      - {position: 12, fixture_id: TTRRP-F18, run_id: TTRRP-F18/run-1, carry_in: "sha256:e0030011", carry_out: "sha256:e0030012", committed: true, seed_ref: hidden-pool/duel/17}
+standings:
+  rule: pairwise_matrix+bradley_terry@1
+  as_of: "2026-10-29T19:40:00Z"
+  rows:
+    - {entrant: opus-cc, rank: 1, played: 12, won: 9, rating: 1627.7, note: "Bradley-Terry on a 400·log10 scale, geometric mean fixed at 1500; wins per cycle 2/4, 3/4, 4/4"}
+    - {entrant: sol-codex, rank: 2, played: 12, won: 5, rating: 1457.3, note: "wins per cycle 2/4, 1/4, 2/4"}
+    - {entrant: astra-codex, rank: 3, played: 12, won: 4, rating: 1415.0, note: "wins per cycle 2/4, 2/4, 0/4"}
+  matrix:
+    opus-cc: {astra-codex: "4-2", sol-codex: "5-1"}
+    sol-codex: {opus-cc: "1-5", astra-codex: "4-2"}
+    astra-codex: {opus-cc: "2-4", sol-codex: "2-4"}
+---
+# 座位 B（sol-codex 这条作品线的第 3 场，TTRRP-F05 的重赛）开局的对话：spec 只给对手的匿名代号；
+# continuity 的 position 来自场次的 carry_in，of 来自赛事（这条线一共 12 场），都是运行时数据，不写进冻结的说明书。
+schema: eo-seat-exchange/1
+title: "persistent 系列赛：座位 B 开局从 spec 拿到赛制、作品线位置和对手代号"
+seat: B
+messages:
+  - note: 适配器先开会话；两个座位都到达之后返回 t0
+    at_step: 0
+    endpoint: session
+    method: POST
+    request: {}
+    status: 200
+    reply: {t0: 1793201355.0, source: barrier, phase: prepare, deadlines: {prepare_left_s: 1800.0, review_left_s: null, wall_cap_left_s: 25200.0}}
+  - note: spec 的槽位里，对手只有代号 Opponent-88；赛制 persistent，第 3 场 / 共 12 场，带入了工作区和 home
+    at_step: 0
+    endpoint: spec
+    method: GET
+    status: 200
+    reply:
+      protocol: {name: eo-seat, version: "1.0", bindings: ["http/1.1"], features: [batch, request_id, resign, team, until_step], deprecated: [start, entity]}
+      seat: B
+      side: B
+      track: engineer
+      action_layer: joint
+      task: {key: tabletennis-duel-engineer-cpu-series, release: "sha256:a660e50a"}
+      slots:
+        you: {seat: B, side: B, robots: [r2]}
+        teammates: []
+        opponents:
+          - {side: A, kind: entrant, seats: [{seat: A, code: Opponent-88}], robots: [r1]}
+      first: A
+      timing: {control_dt_s: 0.01, slowdown: 10, period_s: 0.1, prepare_s: 1800, wall_cap_s: 25200}
+      action: {reaction_delay_steps: 0, layer_delay_steps: 0, in_flight_per_robot: 1, batch: true, effect_rule: "an act received at step r takes effect at the boundary of step r (D = 0); one act per robot per received step, a second one gets 409 effect_step_conflict"}
+      sensors:
+        cameras:
+          - {id: behind, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4}
+          - {id: side, rate_hz: 25, width: 480, height: 360, latency_steps: 2, history: 4}
+        state_latency_steps: 0
+      review: {after: unit, window_s: 300, on_timeout: auto_resume, early_resume: all_due_ready}
+      termination: {text: "One game to 5 points (from 4:4 a lead of 2 is needed, at 6:6 the next point wins); the receiver's 13th good return wins the rally; after 40 points played the player ahead wins."}
+      request_limits:
+        data: {rate_per_s: 23, open_requests: 4}
+        control: {rate_per_s: 5, open_requests: 2}
+        in_flight_per_robot: 1
+      continuity: {mode: persistent, position: 3, of: 12, carried: [workspace, home], quota: 20GiB}
+      safe_action: {on_silence: hold_last, on_exit: park, text: "If no new command arrives, your robot holds its last joint targets (a trajectory holds its last row); after your side leaves the match the robot is parked behind the end line."}
+      actions:
+        traj: {rows: "joint position targets [rail_x, rail_y, q1..q7], one row per control step", max_rows: 200}
+        slew: {q: "joint position goal [rail_x, rail_y, q1..q7]", speed: "fraction of the velocity limits"}
+        hold: {}
+        toss: {pos: "[x, y, z] behind your end line", height: "0.16-1.0 m"}
+      rules: {summary: "first to 5 points", full: "game rules"}
+  - note: 准备期发 ready（start 是它的旧别名）；对手还没 ready，世界没开跑
+    at_step: 0
+    endpoint: ready
+    method: POST
+    request: {}
+    status: 200
+    reply:
+      accepted: start
+      now: {step: 0, t_sim: 0.0, phase: prepare, world: frozen, unit: 0, deadlines: {prepare_left_s: 403.6, review_left_s: null, wall_cap_left_s: 23803.6}}
+      waiting_for: [A]
+      resume: "the world runs as soon as every seat has started (0.2 s later)"
+      deadlines: {prepare_left_s: 403.6, review_left_s: null, wall_cap_left_s: 23803.6}
