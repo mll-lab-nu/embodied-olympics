@@ -542,8 +542,8 @@ class RealtimeService(Service):
                            and time.monotonic() < end):
                         self.cond.wait(min(self.period, 0.05))
                 k_out, wall_out = self.m.k, time.time()
-                if self.phase != "over":
-                    now = self.state(seat, query, since)
+                if self.phase != "over":                # (a query the sport cannot read now: the player's 400)
+                    now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
                 age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
                 st.sample("obs_age_s", age)
                 if drawn:
