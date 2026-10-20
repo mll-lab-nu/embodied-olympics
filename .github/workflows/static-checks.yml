@@ -45,6 +45,7 @@ jobs:
           python3 skilleval/tests/test_skilleval.py             # skilleval: contracts, the skill in the loop (hosts, socket, timing, rules)
           python3 tools/test_check.py                            # tools/check stage 5 verdicts (no docker)
           python3 tools/test_generate.py                         # fw-v1: TaskSpec, options, --variant, tasks/STALE
+          python3 framework/task/tests/test_task.py              # gen-2: TaskSpec v1, instruction, lock, release, scans
           python3 tools/test_conformance.py                      # fw-v1: the conformance cases and verdicts (no docker)
           python3 tools/test_pool.py                             # the per-seat resource pool (generate.py, pool_alloc.py)
           python3 scripts/olympiad/test_matchrun.py              # fw-v1: the MatchRun record, run_round's rerun rule

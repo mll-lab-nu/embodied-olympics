@@ -1,0 +1,416 @@
+"""TaskSpec v1 (eo-taskspec/1, fwspec taskspec.schema.yaml): the frozen evaluation configuration of a Task, built from
+the sport's declarations (sport.toml), the generator's resolved options (tools/generate.py) and, for what sport.toml
+does not declare yet, the plugin facts (framework/task/facts.py). fw_pattern_1020.md 3.0 ①, 3.2, 3.8.
+
+    build(ctx) -> (taskspec, gaps)     ctx: the generator's task context (task_context in tools/generate.py)
+    derive_format(slots) -> preset     single | duel | team | multi, from the slot structure
+    validate(ts) -> (errors, warnings) the cross-field rules the schema cannot state (fwspec check_examples.py)
+    task_key(sport, fmt, track, ...)   the human-readable key: <sport>-<format>-<track>[-persistent], "_" -> "-"
+
+Compatibility (the sports are not migrated yet): a field the sport does not declare is derived from what it has
+(sport.toml, the plugin facts) or takes the value of framework/task/defaults.toml, the one place for undecided items;
+every such field is named in `gaps` ({"path", "why"}), which the lock carries in its provenance and the freeze tool
+refuses. Only what has neither a source nor a default stays null: the termination bounds (decision 1), a camera's
+size the probe could not see, a turn-based camera's frame rate. The slot structure: a side's robots = the sport's
+team size (the most seats one side has in any of its formats, at least 1), unless the plugin facts give the robots a
+seat commands (Match.entities); one seat of a side commands all of the side's robots, k seats one each. A format with
+`opponent` has a platform side (the built-in player) with as many robots as the largest entrant side.
+"""
+from __future__ import annotations
+
+import re
+
+from . import defaults
+
+SCHEMA = "eo-taskspec/1"
+SEAT_PROTOCOL = "eo-seat/1"
+TRACK_LAYER = {"athlete": "skill", "engineer": "joint"}
+KEY_RX = re.compile(r"^[a-z0-9][a-z0-9-]{2,95}$")
+# decided rules (fw_pattern_1020.md §7 decisions 3 and 5): not defaults
+REVIEW_POLICY = {"on_timeout": "auto_resume", "early_resume": "all_due_ready", "submitter": "any_seat_process"}
+VALIDITY = {"unit": "match", "separable_results": False, "separable_test_ref": None,
+            "faults": {"agent": "decide", "plugin": "void", "platform": "void", "external": "void",
+                       "undetermined": "void"}}
+NETWORK = {"install": "egress", "play": "world_and_gateway_only"}
+
+
+def key_part(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", str(s).lower()).strip("-")
+
+
+def task_key(sport: str, fmt: str, track: str, continuity: str = "fresh", arm: str = "") -> str:
+    """<sport>-<format>-<track>, plus -persistent for the persistent release (decision 6) and -arm-<...> for an
+    experiment arm."""
+    parts = [key_part(sport), key_part(fmt), track]
+    if continuity == "persistent":
+        parts.append(defaults.get("continuity.persistent_key_suffix"))
+    if arm:
+        parts += ["arm", key_part(arm)]
+    key = "-".join(p for p in parts if p)
+    if not KEY_RX.match(key):
+        raise ValueError(f"task key {key!r} is not a valid TaskKey")
+    return key
+
+
+def derive_format(slots: dict) -> str:
+    """The format preset from the slot structure (fwspec check_examples.py derive_format)."""
+    sides = slots["sides"]
+    entrants = [s for s in sides if s["kind"] == "entrant"]
+    if len(sides) > 2:
+        return "multi"
+    if any(len(s.get("seats") or []) > 1 for s in entrants):
+        return "team"
+    if len(entrants) == 2:
+        return "duel"
+    return "single"
+
+
+def _size(v) -> str:
+    """A docker size (16g, 4096m) as a binary size (16GiB, 4096MiB)."""
+    s = str(v).strip().lower().rstrip("b")
+    unit = {"g": "GiB", "m": "MiB", "k": "KiB", "t": "TiB"}.get(s[-1:])
+    if unit is None:
+        raise ValueError(f"size {v!r}: write it as <n>g or <n>m")
+    n = float(s[:-1])
+    return f"{int(n) if n.is_integer() else n}{unit}"
+
+
+def team_size(d: dict) -> int:
+    """The most seats one side has in any of the sport's formats (1 without team formats)."""
+    best = 1
+    for f in (d.get("formats") or {}).values():
+        sides = f.get("sides") or {s: s for s in f.get("seats", [])}
+        for side in set(sides.values()):
+            best = max(best, sum(1 for x in sides.values() if x == side))
+    return best
+
+
+def body_name(d: dict) -> str:
+    """The robot's body: the robot library's ([body] name, [arm] body, [legs] body), else the sport's own robot."""
+    for sec, key in (("body", "name"), ("arm", "body"), ("legs", "body")):
+        v = (d.get(sec) or {}).get(key)
+        if v:
+            return str(v)
+    return f"{d['sport']['name']}-robot"
+
+
+def slots_of(d: dict, fmt: str, facts: dict, gaps: list) -> dict:
+    f = d["formats"][fmt]
+    seats = list(f["seats"])
+    side_of = dict(f.get("sides") or {s: s for s in seats})
+    order = []
+    for s in seats:
+        if side_of[s] not in order:
+            order.append(side_of[s])
+    n_team = team_size(d)
+    seat_facts = (facts.get("seats") or {})
+    body = body_name(d)
+    robots, sides, counter = [], [], [0]
+
+    def new_robot():
+        counter[0] += 1
+        rid = f"r{counter[0]}"
+        robots.append({"id": rid, "body": body})
+        return rid
+
+    for side in order:
+        mine = [s for s in seats if side_of[s] == side]
+        seat_rows = []
+        for s in mine:
+            ents = (seat_facts.get(s) or {}).get("entities") or []
+            n = len(ents) if ents else (n_team if len(mine) == 1 else 1)
+            seat_rows.append({"id": s, "robots": [new_robot() for _ in range(n)]})
+        sides.append({"id": side, "kind": "entrant", "robots": [r for x in seat_rows for r in x["robots"]],
+                      "seats": seat_rows, "team_channel": bool(d.get("team_channel")) and len(mine) > 1})
+    if f.get("opponent"):
+        pid = next(x for x in ("B", "C", "D", "P") if x not in order)
+        n = max(len(s["robots"]) for s in sides)
+        levels = [int(x) for x in (f.get("levels") or [])]
+        ctl = {"ref": "opponent", "kind": "scripted"}
+        if len(levels) == 1:
+            ctl["level"] = f"L{levels[0]}"
+        elif levels:
+            ctl["params"] = {"levels": [f"L{x}" for x in levels]}
+            gaps.append({"path": f"slots.sides[{pid}].controller.level",
+                         "why": f"one task holds levels {levels} (chosen per match today, RCB_LEVEL); the design makes "
+                                "each level its own Task"})
+        sides.append({"id": pid, "kind": "platform", "robots": [new_robot() for _ in range(n)], "controller": ctl})
+    choices = [x for x in (f.get("first") or []) if x in [s["id"] for s in sides]] or [order[0]]
+    first = {"choices": choices,
+             "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"}
+    gaps.append({"path": "slots.first.meaning", "why": "not declared by the sport: a generic sentence"})
+    return {"robots": robots, "sides": sides, "first": first}
+
+
+def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list) -> list:
+    sf = (facts.get("seats") or {}).get(seat) or {}
+    cams = sf.get("cameras") or []
+    view = facts.get("view") or {}
+    vs = view.get("view_steps") or []
+    px = view.get("image_px")
+    out = []
+    for c in cams:
+        name = str(c.get("name") or f"camera{len(out) + 1}")
+        w, h = c.get("width"), c.get("height")
+        if (w is None or h is None) and px and vs:          # a grid of cameras (rows) x frames (columns)
+            w, h = px[0] // len(vs), px[1] // len(cams)
+        rate = None
+        if len(vs) >= 2 and dt:
+            rate = round(1.0 / ((vs[1] - vs[0]) * dt), 6)
+        elif realtime and dt:
+            rate = round(1.0 / dt, 6)                         # a fresh image at any control step, on request
+        row = {"id": name, "rate_hz": rate, "width": int(w) if w else None, "height": int(h) if h else None,
+               "latency_steps": 0, "history": len(vs) if vs else 1}
+        for k in ("width", "height"):
+            if row[k] is None:
+                gaps.append({"path": f"sensors.cameras[{name}].{k}", "why": "not declared, not visible to the probe"})
+        if rate is None:
+            gaps.append({"path": f"sensors.cameras[{name}].rate_hz",
+                         "why": "turn-based: an image on request, no frame rate" if not realtime else "no control step"})
+        out.append(row)
+    if not cams:
+        gaps.append({"path": "sensors.cameras", "why": "the probe found no camera of the seat"})
+    return out
+
+
+def build(ctx: dict) -> tuple[dict, list]:
+    """The TaskSpec of one task and its gaps. ctx (tools/generate.py task_context): decl, task, key, track,
+    track_declared, protocol, options, timing {prepare_s, review_s, match_s, clock_s, agent_timeout_s}, resource,
+    pool, devworld, sidecar_opponents, pkg_open, facts, continuity, seed_cell, official."""
+    d, t = ctx["decl"], ctx["task"]
+    fmt, proto, track = t["format"], ctx["protocol"], ctx["track"]
+    realtime = proto == "realtime"
+    facts, opts, tm = ctx.get("facts") or {}, ctx["options"], ctx["timing"]
+    gaps: list = []
+    if not ctx.get("track_declared"):
+        gaps.append({"path": "track", "why": f"not declared ([[tasks]] track): {track} by the compat rule "
+                                             f"(defaults.toml [track], decision 5)"})
+    slots = slots_of(d, fmt, facts, gaps)
+    dt = facts.get("control_dt") if realtime else None
+    if realtime and not dt:
+        gaps.append({"path": "timing.control_dt_s", "why": "no plugin facts (framework/task/facts.py probe)"})
+    slow = opts.get("timing.slowdown") if realtime else None
+    period = round(dt * slow, 9) if (dt and slow) else None
+    D = int((d.get("timing") or {}).get("reaction_delay_steps", 0) or 0)
+    L = int(facts.get("layer_delay_steps") or 0)
+    if realtime and track == "athlete":
+        gaps.append({"path": "action.layer_delay_steps", "why": f"L = {L}, the action layer's delay, not calibrated "
+                                                              "(decision 3)"})
+    first_seat = next(s["seats"][0]["id"] for s in slots["sides"] if s["kind"] == "entrant")
+    obs = d.get("observation") or {}
+    fr = (d.get("timing") or {}).get("failure_rule")
+    safe = {"on_silence": defaults.get("safe_action.realtime_on_silence" if realtime else
+                                       "safe_action.turn_on_silence"),
+            "on_exit": defaults.get("safe_action.on_exit"),
+            "text": fr or ("If you send nothing, your robot keeps its last command." if realtime else
+                           "If you do not act, nothing moves; your chess clock runs on your turn.")}
+    gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
+                                                      "[safe_action]" + ("; the text is its [timing] failure_rule"
+                                                                         if fr else "")})
+    termination = {"rule": {"ref": f"{d['sport']['name']}/{fmt}@{d['sport']['revision']}",
+                            "text": termination_text(d, fmt, slots)},
+                   "max_units": None, "max_unit_sim_s": None, "max_sim_s": None, "wall_bound_s": None}
+    gaps.append({"path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+                 "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent "
+                        "time limit, not checked against a worst case"})
+    res, pool = ctx["resource"], ctx.get("pool")
+    gpus = int(res["gpus"])
+    dw = ctx.get("devworld")
+    sc = d.get("score") or {}
+    rng = sc.get("range") or ([0, 1] if sc.get("from") == "share" else None)
+    entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
+    platform = [s for s in slots["sides"] if s["kind"] == "platform"]
+    result = ("ranking" if len(slots["sides"]) > 2 else "score" if len(entrants) == 1 and not platform
+              else "winner")
+    if result == "ranking":
+        gaps.append({"path": "scoring.points", "why": "no points table declared for the ranking"})
+    if sc and rng is None:
+        gaps.append({"path": "scoring.continuous", "why": "[score] has no range"})
+    ts = {
+        "schema": SCHEMA, "task_key": ctx["key"],
+        "title": f"{d['sport']['title']} · {format_title(slots)} · {track.capitalize()}",
+        "sport": d["sport"]["name"],
+        "world": {"params": {"format": fmt}},
+        "track": track, "action_layer": TRACK_LAYER[track], "format": derive_format(slots),
+        "protocol": proto, "seat_protocol": SEAT_PROTOCOL, "continuity": ctx.get("continuity", "fresh"),
+        "slots": slots,
+        "timing": {"control_dt_s": dt, "slowdown": slow, "period_s": period,
+                   "start_barrier": {"t0_wait_s": defaults.get("timing.t0_wait_s"),
+                                     "lead_s": defaults.get("timing.lead_s")},
+                   "prepare_s": tm["prepare_s"], "wall_cap_s": tm["agent_timeout_s"],
+                   "grace_s": defaults.get("timing.grace_s"), "clock_s": tm["clock_s"] if not realtime else None},
+        "termination": termination,
+        "action": {"reaction_delay_steps": D, "layer_delay_steps": L,
+                   "in_flight_per_robot": in_flight(D, L),
+                   "limits": opts.get("act.limits", "derived"), "batch": realtime, "safe_action": safe},
+        "sensors": {"renderer": str(obs.get("renderer", "mujoco")),
+                    "cameras": cameras_of(facts, first_seat, dt, realtime, gaps),
+                    "state": {"fields_ref": "observation.fields", "latency_steps": 0},
+                    "reply_views": ({"enabled": True, "latency_steps": 0} if (facts.get("reply_views") or
+                                                                             obs.get("reply_images"))
+                                    else {"enabled": False})},
+        "seat_resources": {"cpus": int(res["cpus"]), "memory": _size(res["memory"]), "gpus": gpus,
+                           "gpu_class": defaults.get("seat.gpu_class") if gpus else None,
+                           "disk": defaults.get("seat.disk"),
+                           "pids": int((pool or {}).get("pids", {}).get("player", 128)),
+                           "pool": "shared_per_seat", "network": dict(NETWORK)},
+        "practice": {"access": opts.get("practice.access", "throughout"),
+                     "package": opts.get("practice.package", defaults.get("practice.no_world_package")),
+                     "sandbox": {"in_seat": bool(ctx.get("pkg_open")), "resettable_host": bool(ctx.get("pkg_open")),
+                                 "truth": bool(ctx.get("pkg_open"))},
+                     "sidecar": {"opponents": list(ctx.get("sidecar_opponents") or []),
+                                 "max_worlds": int(dw["max_worlds"]) if dw else 0,
+                                 "realtime_rehearsal": bool(dw) and realtime}},
+        "tools": tools_of(d, t, track),
+        "review": {"after": "unit" if realtime else "action", "window_s": tm["review_s"] if realtime else 0,
+                   **REVIEW_POLICY,
+                   "why_max_chars": defaults.get("review.text_max_chars"),
+                   "plan_max_chars": defaults.get("review.text_max_chars"),
+                   "diagnostics": list(defaults.get("review.diagnostics"))},
+        "integrity": {"tolerance": {k: defaults.get(f"integrity.{k}") for k in
+                                    ("world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
+                                     "plan_miss_fraction", "gateway_outage_max_s", "provider_outage_max_s")},
+                      "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
+        "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
+        "scoring": {"result": result, "hook": "judge", "points": None,
+                    "continuous": ({"name": str(sc["name"]), "range": [float(rng[0]), float(rng[1])]}
+                                   if sc and rng is not None else None)},
+        "seeds": {"cell": ctx["seed_cell"], "official_pool": "seed_pool",
+                  "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
+        "deliverables": {"final_program": opts.get("final_program", "optional")},
+    }
+    gaps.append({"path": "integrity.tolerance", "why": "the draft's values, not calibrated (decision 4)"})
+    gaps.append({"path": "seat_resources.disk", "why": "defaults.toml [seat] disk; no quota is enforced today"})
+    if pool is None:
+        gaps.append({"path": "seat_resources", "why": "no seat pool ([pool]): the player container's own limits"})
+    elif pool.get("memory_mib", {}).get("practice"):
+        gaps.append({"path": "seat_resources.memory", "why": "split per container today (player + practice), not one "
+                                                             "pool per seat"})
+    if dw is None:
+        gaps.append({"path": "practice", "why": "no practice world for this task (decision 2): no sandbox, no sidecar"})
+    elif opts.get("practice.package") != "open":
+        gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
+                                                         "into public and private files yet"})
+    return ts, gaps
+
+
+def in_flight(D: int, L: int) -> int:
+    rule = defaults.get("action.in_flight")
+    if rule != "D+L+1":
+        raise ValueError(f"defaults.toml [action] in_flight = {rule!r}: only D+L+1 is implemented")
+    return D + L + 1
+
+
+def tools_of(d: dict, t: dict, track: str) -> dict:
+    """The toolkit tier: an engineer task whose seat gets the sport's toolkit files ([seat.low] files) is `toolkit`,
+    every other task `baseline` (the sandbox and the protocol client only)."""
+    lv = ((d.get("seat") or {}).get(t.get("action_level", "high")) or {})
+    if track == "engineer" and (lv.get("files") or ((d.get("modes") or {}).get("low") or {}).get("toolkit_path")):
+        return {"tier": "toolkit", "list_ref": "toolkit"}
+    return {"tier": "baseline"}
+
+
+def format_title(slots: dict) -> str:
+    """The format's title for people: by the slot structure (the format names are presets)."""
+    sides = slots["sides"]
+    entrants = [s for s in sides if s["kind"] == "entrant"]
+    platform = [s for s in sides if s["kind"] == "platform"]
+    if platform:
+        return "Team vs built-in team" if len(entrants[0]["seats"]) > 1 else "Fixed opponent"
+    if len(sides) > 2:
+        return f"Field of {len(sides)}"
+    if len(entrants) == 1:
+        return "Solo"
+    if any(len(s["seats"]) > 1 for s in entrants):
+        n = max(len(s["seats"]) for s in entrants)
+        return f"Team ({n} v {n})"
+    return "Duel"
+
+
+def termination_text(d: dict, fmt: str, slots: dict) -> str:
+    """The sentence of the instruction's Goal: how the match is won (the format's game line, else the tiebreaks)."""
+    f = d["formats"][fmt]
+    tb = (d.get("tiebreaks") or {}).get("text")
+    entrants = [s for s in slots["sides"] if s["kind"] == "entrant"]
+    if len(entrants) == 1 and not f.get("opponent"):
+        line = f.get("success") or {}
+        if "score_at_least" in line:
+            return f"You play alone; success is a valid, complete match with a score of at least {line['score_at_least']}."
+        if "score_at_most" in line:
+            return f"You play alone; success is a valid, complete match with a score of at most {line['score_at_most']}."
+        return "You play alone until the sport's rules end the match."
+    gf = (d.get("spec") or {}).get("game_format")
+    if isinstance(gf, str) and gf.strip():
+        gf = gf.strip().rstrip(".")
+        return gf[:1].upper() + gf[1:] + "."
+    if tb:
+        return f"The winner: {tb.rstrip('.')}; there are no draws."
+    return "The match ends when the sport's rules end it."
+
+
+def validate(ts: dict, gaps: list | None = None) -> tuple[list, list]:
+    """(errors, warnings) of the rules the schema cannot state; a field named in `gaps` is not an error here."""
+    errs, warns = [], []
+    gap_paths = " ".join(g["path"] for g in (gaps or []))
+    sl = ts["slots"]
+    robots = [r["id"] for r in sl["robots"]]
+    if len(set(robots)) != len(robots):
+        errs.append("robot ids repeat")
+    seen, seat_ids = [], []
+    for s in sl["sides"]:
+        seen += s["robots"]
+        if s["kind"] == "entrant":
+            mine = [r for seat in s["seats"] for r in seat["robots"]]
+            if sorted(mine) != sorted(s["robots"]):
+                errs.append(f"side {s['id']}: its seats' robots {mine} are not its robots {s['robots']}")
+            seat_ids += [seat["id"] for seat in s["seats"]]
+        elif "controller" not in s:
+            errs.append(f"platform side {s['id']} has no controller")
+    if sorted(seen) != sorted(robots):
+        errs.append("every robot must belong to exactly one side")
+    if len(set(seat_ids)) != len(seat_ids):
+        errs.append("seat ids repeat")
+    if not set(sl["first"]["choices"]) <= {s["id"] for s in sl["sides"]}:
+        errs.append("first.choices must be sides")
+    if derive_format(sl) != ts["format"]:
+        errs.append(f"format {ts['format']} but the slots give {derive_format(sl)}")
+    if TRACK_LAYER.get(ts["track"]) != ts["action_layer"]:
+        errs.append(f"track {ts['track']} needs action_layer {TRACK_LAYER.get(ts['track'])}")
+    t, a = ts["timing"], ts["action"]
+    rt = ts["protocol"] == "realtime"
+    if rt:
+        if t["control_dt_s"] and t["slowdown"]:
+            if abs(t["control_dt_s"] * t["slowdown"] - (t["period_s"] or 0)) > 1e-9:
+                errs.append("period_s != control_dt_s x slowdown")
+        elif "timing.control_dt_s" not in gap_paths:
+            errs.append("a realtime task needs control_dt_s and slowdown")
+        if t["clock_s"] is not None:
+            errs.append("a realtime task has no chess clock")
+        if not a["batch"]:
+            warns.append("realtime without batch acts")
+    else:
+        if t["clock_s"] is None:
+            errs.append("a turn-based task needs clock_s")
+        if a["batch"]:
+            errs.append("turn-based tasks take no batch")
+    want = a["reaction_delay_steps"] + a["layer_delay_steps"] + 1
+    if a["in_flight_per_robot"] != want:
+        warns.append(f"in_flight_per_robot {a['in_flight_per_robot']} != D + layer_delay_steps + 1 = {want}")
+    tm = ts["termination"]
+    if None not in (tm["max_units"], tm["max_unit_sim_s"], tm["max_sim_s"]):
+        if tm["max_sim_s"] > tm["max_units"] * tm["max_unit_sim_s"] + 1e-9:
+            errs.append("max_sim_s exceeds max_units x max_unit_sim_s")
+        if rt and tm["wall_bound_s"] is not None and tm["wall_bound_s"] > t["wall_cap_s"]:
+            errs.append(f"wall_bound_s {tm['wall_bound_s']} > wall_cap_s {t['wall_cap_s']}")
+    v = ts["validity"]
+    if v["unit"] == "side" and not (v["separable_results"] and v["separable_test_ref"]):
+        errs.append("validity.unit side needs separable results and their test")
+    p = ts["practice"]
+    if p["access"] != "throughout" or p["package"] != "open":
+        warns.append(f"practice {p['access']} / {p['package']}: a research variant, never an official task")
+    if not KEY_RX.match(ts["task_key"]):
+        errs.append(f"task_key {ts['task_key']!r} is not a TaskKey")
+    return errs, warns
+
+
+__all__ = ["build", "validate", "derive_format", "task_key", "format_title", "team_size", "body_name", "SCHEMA"]

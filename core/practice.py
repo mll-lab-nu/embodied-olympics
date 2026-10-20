@@ -632,6 +632,8 @@ class Worlds:
             if key in by:
                 self.opponents = [str(x) for x in by[key]]
                 break
+        if os.environ.get("PRACTICE_OPPONENTS"):       # gen-2: the task's sidecar mounts only the public files, so it
+            self.opponents = [x for x in os.environ["PRACTICE_OPPONENTS"].split(",") if x]   # offers what they build
         self.max = int(os.environ.get("PRACTICE_WORLDS") or dw.get("max_worlds", 4))
         self.idle = float(os.environ.get("PRACTICE_IDLE_S", "1800"))
         self.lock = threading.Lock()

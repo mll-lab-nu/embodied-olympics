@@ -25,6 +25,9 @@ done
 # fw-v1: the legacy framework (skill containers, on-board controllers) only in tasks marked legacy = true or listed in
 # tasks/STALE (tools/legacy/; tools/generate.py check reports the stale ones)
 bash "$root/ci_checks/check-legacy-isolation.sh" || rc=1
+# gen-2 (framework/task): every package matches its lock file and release, no seat or practice sidecar holds a file of
+# the secret set, every sport image is pinned by digest
+if [ $# -eq 0 ]; then bash "$root/ci_checks/check-task-lock.sh" || rc=1; else bash "$root/ci_checks/check-task-lock.sh" "$@" || rc=1; fi
 # Protocol v1.0 task conventions (README, task.toml, tests/test.sh as scripts/task_conventions.py writes them; also a
 # step of .github/workflows/static-checks.yml, kept here so a local run catches it)
 if [ $# -eq 0 ]; then python3 "$root/scripts/task_conventions.py" --check "$root"/tasks/*/ || rc=1; else python3 "$root/scripts/task_conventions.py" --check "$@" || rc=1; fi

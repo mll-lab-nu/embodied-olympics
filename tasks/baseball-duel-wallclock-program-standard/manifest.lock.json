@@ -1,0 +1,129 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:aa3fddbbeff4ed425b233f34a1192e61a8f05ebbd6952544881a9c512317dc99",
+   "in": "official_runtime",
+   "ref": "eo-host@0.3.0"
+  },
+  "judge": {
+   "digest": "sha256:f9338b2aab1f502ebe36c81921c748a299a233700d41c3c3a7505416248034ac",
+   "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "in": "seat_runtime",
+   "ref": "none"
+  },
+  "renderer": {
+   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "in": "official_runtime",
+   "ref": "renderers@0.3.0"
+  },
+  "robot_assets": {
+   "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
+   "in": "official_runtime",
+   "ref": "baseball-robot"
+  },
+  "rules": {
+   "digest": "sha256:36300c6065b3bb05cee62cb6652900d18a1334c5656e7804f77729c441486f03",
+   "in": "seat_runtime",
+   "ref": "baseball-duel-athlete-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:fba5d3cd81afb7c1e9519580089ea0350aa5321fd1650a32b06aaf8e0b5248e6",
+   "ref": "build:environment/seat"
+  },
+  "world_decl": {
+   "digest": "sha256:594f37dcc5669281a244959444bea6057efb68aea2589f408895ebf1c7c51ed4",
+   "in": "official_runtime",
+   "ref": "baseball-world-decl@baseball-wallclock-3+duel-2+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:b073c4e048dcd6d712aa2a13cba3359770be4550940e52fc2c033c5e3bf7433b",
+   "in": "official_runtime",
+   "ref": "baseball-world@baseball-wallclock-3+duel-2+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:c15535318c09ce850ba28ce72bf0ef3e4a40f20b0e6f7fa80e78867e52f55141",
+  "path": "instruction.md"
+ },
+ "private": {},
+ "provenance": {
+  "core": "0.3.0",
+  "gaps": [
+   {
+    "path": "track",
+    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.layer_delay_steps",
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the draft's values, not calibrated (decision 4)"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   },
+   {
+    "path": "practice",
+    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+   },
+   {
+    "path": "private.seed_pool",
+    "why": "the sport has no registered hidden seed set (tools/seeds.py)"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "baseball-duel-wallclock-program-standard",
+  "plugin_facts": {
+   "source": "sha256:fb85bdcdfb393361161e7d755561729a0e8bf625048b0b689d2ceaf025018c4a",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "baseball-wallclock-3+duel-2+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "baseball-duel-athlete",
+ "taskspec": {
+  "digest": "sha256:e1e0c47e865d6024c919b7d544954c7a418555af3c5e2c9b378219ce0d1989ad",
+  "path": "taskspec.json"
+ }
+}

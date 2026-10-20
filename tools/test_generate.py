@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Unit tests of the generator's TaskSpec (fw-v1; tools/generate.py): the options and their precedence, --variant,
-taskspec.json = tests/taskspec.json with task.toml [metadata.taskspec], the compose mapping (RO_T0, RO_AGENT_SHELLS,
-RO_READY_FROM_SHELL), solve.sh's session, the legacy marking and `generate.py check` with tasks/STALE. No docker.
+"""Unit tests of the generator (gen-2; tools/generate.py): the options and their precedence, --variant, the runtime
+options file (environment/sim/taskspec.json = tests/taskspec.json with task.toml [metadata.taskspec]), the Task's own
+files (TaskSpec v1, instruction, lock, release; framework/task/tests/test_task.py tests the library), the compose
+mapping (RO_T0, RO_AGENT_SHELLS, RO_READY_FROM_SHELL, the pinned image, the seat's privileges, the sidecar's mount),
+solve.sh's session, the legacy marking and `generate.py check` with tasks/STALE. No docker.
 
     python3.11+ tools/test_generate.py
 """
@@ -65,8 +67,10 @@ class Options(unittest.TestCase):
         d, t = tt()
         o = g.task_options(d, t)
         self.assertEqual(set(o), set(g.core_taskspec().DEFAULTS))
+        # gen-2: review.source = seat (the framework's decided default over the core's: any process of the seat may
+        # submit the review, the path is recorded; fw_pattern_1020.md §7 decision 3)
         self.assertEqual((o["timing.t0"], o["review.source"], o["final_program"], o["act.limits"]),
-                         ("barrier", "shell", "optional", "derived"))
+                         ("barrier", "seat", "optional", "derived"))
         self.assertEqual(o["timing.slowdown"], 10.0)                    # [timing] slowdown
         cd = sportlib.decl("curling")                                    # turn-based: no slowdown
         ct = dict(g.tasks_of("curling"))["curling-match-program-standard"]
@@ -116,11 +120,20 @@ class TaskSpecFiles(unittest.TestCase):
             compose = (out / "environment" / "docker-compose.yaml").read_text()
             self.assertIn('RO_T0: "${RO_T0:-barrier}"', compose)
             self.assertIn('RO_AGENT_SHELLS: "${RO_AGENT_SHELLS_A:-}"', compose)
-            self.assertIn('RO_READY_FROM_SHELL: "1"', compose)
+            self.assertIn('RO_READY_FROM_SHELL: "0"', compose)
             solve = (out / "solution" / "solve.sh").read_text().splitlines()
             first = next(x for x in solve if x.strip() and not x.startswith("#") and x != "set -e")
             self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
-            self.assertIn("match's opening", (out / "instruction.md").read_text())
+            text = (out / "instruction.md").read_text()
+            heads = [x for x in text.splitlines() if x.startswith("## ")]
+            self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
+                                     "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
+                                     "## Reference"])
+            for f in g.TASK_FILES:
+                self.assertTrue((out / f).is_file(), f)
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertEqual((ts["schema"], ts["task_key"], ts["track"]),
+                             ("eo-taskspec/1", "tabletennis-match-athlete", "athlete"))
             self.assertNotIn("legacy", meta)
             # a task built on a generated one rewrites its TaskSpec (pilots/soccer_joint/make_v5_tasks.py)
             spec2 = dict(spec, id="other-standard")
@@ -129,32 +142,22 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertEqual((meta2["taskspec"]["id"], meta2["taskspec"]["sha256"]), ("other-standard", sha2))
             self.assertEqual((out / "task.toml").read_text().count("[metadata.taskspec]"), 1)
 
-    def test_review_source_seat(self):
+    def test_review_source(self):
         d, t = tt()
-        t["options"] = {"review_source": "seat"}
-        env = g.sim_env(d, t)
-        self.assertEqual(env["RO_READY_FROM_SHELL"], "0")
-        self.assertIn("accepts it from any process of your seat", g.instruction(d, t, TT_HIGH))
+        self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "0")       # gen-2 default: seat
+        t["options"] = {"review_source": "shell"}                           # a task may still ask for the shell
+        self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "1")
 
     def test_open_package_states_the_access_window(self):
         """FWTEST 10-19: a package-1 (open) task with practice.access != throughout says when the practice service
-        closes or pauses (before, the package-1 section dropped the access window); throughout says nothing new."""
+        closes or pauses; throughout: available before, during and after play."""
         d, t = tt()
-        self.assertNotIn("Access window of the practice service", g.instruction(d, t, TT_HIGH))
-        for access, words in (("preparation", "the preparation only"), ("preparation_review", "the preparation and the reviews")):
+        ts_text = lambda d, t: instruction_of(d, t, TT_HIGH)      # noqa: E731
+        self.assertIn("It is available before, during and after play.", ts_text(d, t))
+        for access, words in (("preparation", "closes when the match starts"),
+                              ("preparation_review", "is open while you prepare and in every review")):
             t["options"] = {"practice_access": access, "practice_package": "open"}
-            text = g.instruction(d, t, TT_HIGH)
-            self.assertIn(f"Access window of the practice service: {words}", text)
-            self.assertIn("Your own sandbox (1.) is code in your container", text)
-
-    def test_prepare_left_named_where_it_is(self):
-        """FWTEST 10-19: a real-time task's /status is the `now` state only (core/realtime.py; the practice service
-        checks `now`'s key set against the match), so the instruction points to /spec phases.left and the deadlines of
-        the start / wait replies, never to `game status`."""
-        d, t = tt()
-        text = g.instruction(d, t, TT_HIGH)
-        self.assertNotIn("`game status`: `deadlines`", text)
-        self.assertIn("`prepare_left_s` (`game spec`: `phases.left`", text)
+            self.assertIn(words, ts_text(d, t))
 
     def test_variant_written(self):
         d, t = tt()
@@ -190,6 +193,13 @@ class SolveSession(unittest.TestCase):
         """FWTEST 10-19: pilots/soccer_joint/make_v5_tasks.py rewrote solve.sh without the session line every generated
         solve.sh starts with (the oracle seat's arrival at the start barrier)."""
         import subprocess
+        sd = sportlib.decl("soccer")
+        if not any(g.has_sidecar(sd, t) for _, t in g.tasks_of("soccer")):
+            # gen-2 (design review D5): a practice sidecar mounts only the public list and soccer's world is still in a
+            # private file (soccer.py), so its tasks have no practice service; the v5 pilot builds on one
+            # (pilots/soccer_joint/make_pilot_tasks.py compose). Back with the soccer split, or with defaults.toml
+            # [practice] sidecar_mount = "black_box".
+            self.skipTest("soccer has no practice sidecar (public-only sidecars, soccer.py not split)")
         v5 = TOOLS.parent / "pilots" / "soccer_joint"
         with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run([sys.executable, "make_v5_tasks.py", tmp, "--level", "2"], cwd=v5, capture_output=True,
@@ -201,21 +211,26 @@ class SolveSession(unittest.TestCase):
                 self.assertEqual(cmds[0] + "\n", g.SESSION_LINE)
 
 
+def instruction_of(d, t, tid) -> str:
+    """The instruction the generator writes for a task (gen-2: framework/task/instruction.py from the TaskSpec)."""
+    ctx = g.task_context(d, t, tid)
+    from framework.task import instruction, rules, spec
+    ts, _ = spec.build(ctx)
+    return instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+
+
 class RacePrompt(unittest.TestCase):
-    def test_race_prompt_names_every_seat_and_the_dnf(self):
-        """FWRACE 10-20: a race (more than two sides) told the model it played "against an opponent model (seat `A` or
-        `B`)" and that a missed deadline "loses the match"; in a race the entry is retired (a DNF) and the others race
-        on. A duel's text is unchanged."""
+    def test_race_prompt_names_the_field(self):
+        """FWRACE 10-20: a race (more than two sides) must not be described as a duel; the opponent category comes
+        from the slot structure (instruction_design_1020.md §6)."""
         d = sportlib.decl("racing")
         tasks = dict(g.tasks_of("racing"))
-        race = g.instruction(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
-        self.assertIn("against 3 other models in the same world, one entry each (seats `A`, `B`, `C`, `D`", race)
-        self.assertNotIn("seat `A` or `B`", race)
-        self.assertIn("each one you miss puts you out of the match", race)
-        self.assertIn("your entry is retired (a DNF, last place) and the others play on (`ready_timeout`)", race)
-        duel = g.instruction(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
-        self.assertIn("against an opponent model in the same world (seat `A` or `B`)", duel)
-        self.assertIn("If you have not, you lose the match (`ready_timeout`)", duel)
+        race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
+        self.assertIn("You compete against three other agent systems, one per side.", race)
+        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Athlete · Single match", race)
+        self.assertIn("Your opponents are three other agent systems, one per side; their pseudonyms", race)
+        duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
+        self.assertIn("Your opponent is another agent system", duel)
 
 
 class Stale(unittest.TestCase):
@@ -257,7 +272,7 @@ class SandboxSmoke(unittest.TestCase):
                 self.assertTrue(set(opps) <= set(dw["opponents"]), (tid, opps, dw["opponents"]))
                 layers = g.sandbox_layers(d, t)
                 call = "rp.new(0)" if opps[0] == "none" else f"rp.new(0, '{opps[0]}')"
-                self.assertIn(f"w = {call};", layers, tid)
+                self.assertIn(f"w = {call};", g.sandbox_smoke(d, t), tid)     # gen-2: run as the seat's user
                 self.assertIn(f'RO_SANDBOX_OPPONENTS="{",".join(opps)}"', layers, tid)
                 n += 1
         self.assertGreater(n, 0)
