@@ -198,6 +198,8 @@ def main(a):
         show(call("spec"))
     elif a == ["status"]:
         show(call("status"))
+    elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
+        sys.stdout.write(rules_text())           # (impl/task 59dfa6b9's place; read through the loader: RO_RULES)
     elif a == ["start"]:
         show(call("start", {}))
     elif a[:1] == ["wait"] and len(a) <= 2:
@@ -219,8 +221,6 @@ def main(a):
         show(call("ready", {"why": a[1], "plan": a[2]}))
     elif a == ["resign"]:
         show(call("resign", {"confirm": True}))
-    elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
-        sys.stdout.write(rules_text())
     elif a[:1] == ["say"] and len(a) == 2:
         show(call("say", {"text": a[1]}))
     elif a[:1] == ["team"] and len(a) <= 2:
