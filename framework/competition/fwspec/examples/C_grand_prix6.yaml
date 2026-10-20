@@ -1,0 +1,1096 @@
+# 配置 C：六车竞速大奖赛（racing，Engineer 赛道，6 方 × 1 座 × 1 辆车），3 场比赛（场次 GP6-F01..F03）。
+# GP6-F02 的第 1 次执行里 E 座位的网关被后端重启，E 的模型调用被拒 7 分钟：平台故障，按定稿整场作废、整场重赛
+# （车与车互相影响，validity.unit = match）；第 2 次执行里 D 车的 agent 在第 4 站认输，D 退赛，其余车照常跑完。
+# 同一个 Host、同一个 Judge、同一个 Backend 契约：和两人乒乓相比，只多了 TaskSpec 槽位里的方和座位。
+# 摘要是真实计算的 sha256 前 8 位（check_examples.py --fill）；f 开头的是证据文件等不计算的示意值。
+---
+schema: eo-task-manifest/1
+task_key: racing-gp6-engineer-cpu
+task: {spec: taskspec.json, instruction: instruction.md}
+sources:
+  sport: {name: racing, decl: sports/racing/sport.toml}
+  bodies: []                     # GAP（小）：赛车模型写在 sports/racing/race.py 里，bodies/ 下没有 f1tenth；robot_assets 只能从运动里取
+  host_runtime: {name: eo-host, decl: framework/world/VERSION}
+  renderer: {name: mujoco-players, decl: renderers/VERSION}
+artifacts:
+  official_runtime: {build: images/official.Dockerfile, includes: [host_runtime, world_plugin, judge, renderer, robot_assets]}
+  seat_runtime: {build: images/seat.Dockerfile, includes: [practice, rules, seat_client]}
+  world_plugin: {from: racing, entry: plugin.py}
+  robot_assets: {from: racing, entry: race.py}
+  judge: {from: racing, entry: grade.py}
+  practice: {from: racing, entry: practice/}
+  rules: {from: racing, entry: RULES.md}
+private:
+  seed_pool: {ref: "private://racing/seeds-v2", kind: seed_pool, cell: race6}
+  reference_player: {ref: "private://racing/reference", kind: reference_player}
+public_closure:
+  allow: [sports/racing/plugin.py, sports/racing/race.py, sports/racing/gen/, sports/racing/practice/, framework/world/sandbox/, renderers/mujoco/]
+  deny: [sports/racing/builtin_players.py, sports/racing/golden/, sports/racing/tests/, "private://"]
+---
+schema: eo-taskspec/1
+task_key: racing-gp6-engineer-cpu
+title: Racing · Grand prix of six · Engineer · CPU
+sport: racing
+world:
+  params: {series: circuit}
+# 开放问题：现在的生成器把只有一个动作层的运动（racing）标成 athlete；按“Engineer 只给关节接口”的定义，
+# 速度和转向的伺服目标属于关节层，这里写 engineer。需要拍板：单动作层运动的赛道由运动逐层声明。
+track: engineer
+action_layer: joint
+format: multi
+protocol: realtime
+seat_protocol: eo-seat/1
+continuity: fresh
+slots:
+  robots:
+    - {id: r1, body: f1tenth, label: blue}
+    - {id: r2, body: f1tenth, label: orange}
+    - {id: r3, body: f1tenth, label: cyan}
+    - {id: r4, body: f1tenth, label: purple}
+    - {id: r5, body: f1tenth, label: green}
+    - {id: r6, body: f1tenth, label: yellow}
+  sides:
+    - {id: A, kind: entrant, robots: [r1], seats: [{id: A, robots: [r1]}], team_channel: false}
+    - {id: B, kind: entrant, robots: [r2], seats: [{id: B, robots: [r2]}], team_channel: false}
+    - {id: C, kind: entrant, robots: [r3], seats: [{id: C, robots: [r3]}], team_channel: false}
+    - {id: D, kind: entrant, robots: [r4], seats: [{id: D, robots: [r4]}], team_channel: false}
+    - {id: E, kind: entrant, robots: [r5], seats: [{id: E, robots: [r5]}], team_channel: false}
+    - {id: F, kind: entrant, robots: [r6], seats: [{id: F, robots: [r6]}], team_channel: false}
+  first:
+    choices: [A, B, C, D, E, F]
+    meaning: "pole position in heat 1; the grid rotates by one slot per heat"
+timing:
+  control_dt_s: 0.01
+  slowdown: 10
+  period_s: 0.1
+  start_barrier: {t0_wait_s: 600, lead_s: 0.2}
+  prepare_s: 1800
+  wall_cap_s: 9000               # 安全截止高于最坏界 7200.2 s；撞上算平台故障
+  grace_s: 300
+  clock_s: null
+termination:
+  rule:
+    ref: racing/grand-prix@4
+    params:
+      heats: 6
+      heat_limit: "lap length at 2.0 m/s, rounded up to 5 s"
+      after_first_finisher_s: 10
+      points: [25, 18, 15, 12, 10, 8]
+    text: "Six one-lap heats on a rotating grid; a heat ends when every running car but one has finished, 10 s after the first finisher, or at the heat's time limit; points 25-18-15-12-10-8 per heat, classification by points, then count-back."
+  max_units: 6
+  max_unit_sim_s: 60
+  max_sim_s: 360
+  wall_bound_s: 7200.2           # = 1800 + 0.2 + 6 × 300 + 360 × 10（每站之后最多一次复盘，按 6 次算，偏保守）
+action:
+  reaction_delay_steps: 2        # D = 2 步（20 ms），和现在的 sport.toml 一样
+  layer_delay_steps: 0
+  in_flight_per_robot: 3         # = D + 0 + 1
+  limits: derived
+  batch: true
+  safe_action:
+    on_silence: hold_last
+    on_exit: park
+    text: "Without a new command your car keeps its last speed and steering targets; a car whose side resigns or does not start is parked off the track and scores no more points."
+sensors:
+  renderer: mujoco-players
+  cameras:
+    - {id: front, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1, mount: "0.25 m ahead of the car's centre, 0.22 m above the road, pitched 10 degrees down"}
+    - {id: chase, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1, mount: "1.5 m behind and about 1.5 m above the car, pitched about 35 degrees down"}
+  state: {fields_ref: default, latency_steps: 0}
+  reply_views: {enabled: false}
+seat_resources:
+  cpus: 2
+  memory: 4GiB
+  gpus: 0
+  gpu_class: null
+  disk: 20GiB
+  pids: 2048
+  pool: shared_per_seat
+  network: {install: egress, play: world_and_gateway_only}
+practice:
+  access: throughout
+  package: open
+  sandbox: {in_seat: true, resettable_host: true, truth: true}
+  # GAP：现在的 racing 没有练习世界（taskspec.json 里 practice 是 null，practice.package 是 api）；
+  # 按“练习场完全开放、全程开放”的定稿，这道题发布前要先做出座位里的沙盒和练习边车。
+  sidecar: {opponents: [none, L2], max_worlds: 2, realtime_rehearsal: true}
+tools: {tier: baseline}
+review:
+  after: unit
+  window_s: 300
+  on_timeout: auto_resume
+  early_resume: all_due_ready
+  submitter: any_seat_process
+  why_max_chars: 2000
+  plan_max_chars: 2000
+  diagnostics: [missing, empty, template]
+integrity:
+  tolerance: {world_lag_max_s: 0.5, late_step_p99_s: 0.05, render_miss_fraction: 0.01, plan_miss_fraction: 0.01,
+              gateway_outage_max_s: 30, provider_outage_max_s: 120}
+  on_exceed: platform_fault
+  abort: at_breach
+validity:
+  unit: match                    # 车会互相挡路、碰撞，结果不可分离：任何一辆车的平台故障都让整场作废
+  separable_results: false
+  separable_test_ref: null
+  faults: {agent: decide, plugin: void, platform: void, external: void, undetermined: void}
+scoring:
+  result: ranking
+  hook: judge
+  points: [25, 18, 15, 12, 10, 8]
+  continuous: {name: heat_score, range: [0, 1]}
+seeds: {cell: race6, official_pool: seed_pool, dev: [1, 2, 3]}
+deliverables: {final_program: optional}
+---
+schema: eo-task-lock/1
+task_key: racing-gp6-engineer-cpu
+taskspec: {path: taskspec.json, digest: "sha256:c60bdb51"}
+instruction: {path: instruction.md, digest: "sha256:1d5f0001"}
+artifacts:
+  official_runtime: {ref: registry.example/eo-official-racing, digest: "sha256:7ac1e0f1"}
+  seat_runtime: {ref: registry.example/eo-seat-racing, digest: "sha256:7ac1e0f2"}
+  # Host 和渲染器和乒乓是同一个组件、同一个摘要：运动无关的部分不因运动而变
+  host_runtime: {ref: eo-host@0.4.0, digest: "sha256:5e11a0f3", in: official_runtime}
+  world_plugin: {ref: racing-world@4, digest: "sha256:7ac1e0f4", in: official_runtime}
+  world_decl: {ref: racing-world-decl@4, digest: "sha256:7ac1e0fd", in: official_runtime}
+  robot_assets: {ref: f1tenth@2, digest: "sha256:7ac1e0f5", in: official_runtime}
+  judge: {ref: racing-judge@2, digest: "sha256:7ac1e0f6", in: official_runtime}
+  practice: {ref: racing-practice@1, digest: "sha256:7ac1e0f7", in: seat_runtime}
+  renderer: {ref: mujoco-players@2, digest: "sha256:5e11a0f8", in: official_runtime}
+  rules: {ref: racing-rules@4, digest: "sha256:7ac1e0f9", in: seat_runtime}
+private:
+  seed_pool:
+    ref: "private://racing/seeds-v2"
+    digest: "sha256:7ac1e0fa"
+    commitment: {scheme: "sha256(sport|seed|salt)", cell: race6, count: 20, published: "sha256:7ac1e0fc"}
+  reference_player: {ref: "private://racing/reference", digest: "sha256:7ac1e0fb"}
+compat: {world_interface: eo-world/1, seat_protocol: eo-seat/1, snapshot_format: eo-snapshot/1}
+provenance:
+  sport_revision: "racing-v4+core-0.2"
+  source_commit: "roboolympics@3e9d1c27"
+  build: "ci/build-racing-2026-10-25"
+  resolved_at: "2026-10-25T08:00:00Z"
+  resolver: eo-resolve 0.1.0
+---
+schema: eo-task-release/1
+task_key: racing-gp6-engineer-cpu
+release: "sha256:8d867184"
+preimage: {taskspec: "sha256:c60bdb51", instruction: "sha256:1d5f0001", lock: "sha256:7478fd5a"}
+status: frozen
+frozen_at: "2026-10-25T09:30:00Z"
+supersedes: null
+equivalence:
+  class: racing-gp6-engineer-cpu/eq1
+  certified_against: []
+  golden: {cases: 6, identical: 6}     # 六车格式的新金标准用例（现有 8 个 racing 用例是四车和对打的）
+  conformance: {suite: eo-conformance@1, result: pass}
+---
+schema: eo-competition/1
+competition_id: racing-gp6-s1
+code: GP6
+title: Racing grand prix of six (Engineer, CPU)
+season: invitational-s1
+official: true
+tasks:
+  - ref: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+    equivalence_class: racing-gp6-engineer-cpu/eq1
+entrants:
+  - {entrant: opus-cc, entry: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}}
+  - {entrant: astra-codex, entry: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}}
+  - {entrant: sol-codex, entry: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}}
+  - {entrant: luna-codex, entry: {entry: luna-codex@v1, entry_digest: "sha256:76cf6d85"}}
+  - {entrant: fable-cc, entry: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}}
+  - {entrant: luna-minish, entry: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}}
+aliasing: {prefix: Opponent, draw: random_without_replacement, stable_within: competition, reveal: after_competition}
+continuity: {mode: fresh, control: []}
+schedule:
+  strategy: grand_prix@1
+  params:
+    races: 3
+    seeds: [hidden-pool/race6/2, hidden-pool/race6/8, hidden-pool/race6/15]
+    seats: {A: opus-cc, B: astra-codex, C: sol-codex, D: luna-codex, E: fable-cc, F: luna-minish}
+    first: [A, C, E]               # 每场 6 站、发车位每站轮换一位，每辆车每场恰好有一站在杆位
+  concurrency: 1                   # 一场 6 座 × 2 整核 + 世界 2 整核 = 14 整核，正好占满一台主机的可用核
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+aggregate: {rule: points_total@1, primary: points_table, secondary: null, missing: no_result}
+entry_policy: {budget_cap_usd: 60}
+backends: {certified_only: true, allowed: [compose-4090]}
+publish: {verdicts: after_each_race, episodes: after_competition, reviews: after_competition}
+---
+schema: eo-fixture/1
+fixture_id: GP6-F01
+kind: official
+competition: racing-gp6-s1
+task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+seats:
+  A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
+  B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
+  C: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
+  D: {entry: luna-codex@v1, entry_digest: "sha256:76cf6d85"}
+  E: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}
+  F: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
+codes: {A: Opponent-19, B: Opponent-640, C: Opponent-3, D: Opponent-455, E: Opponent-71, F: Opponent-128}
+seed: {kind: hidden, ref: hidden-pool/race6/2}
+first: A
+continuity: fresh
+carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+labels: {race: 1, seed_index: 1}
+created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
+fixture_digest: "sha256:784cfd45"
+---
+schema: eo-fixture/1
+fixture_id: GP6-F02
+kind: official
+competition: racing-gp6-s1
+task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+seats:
+  A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
+  B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
+  C: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
+  D: {entry: luna-codex@v1, entry_digest: "sha256:76cf6d85"}
+  E: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}
+  F: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
+codes: {A: Opponent-19, B: Opponent-640, C: Opponent-3, D: Opponent-455, E: Opponent-71, F: Opponent-128}
+seed: {kind: hidden, ref: hidden-pool/race6/8}
+first: C
+continuity: fresh
+carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+labels: {race: 2, seed_index: 2}
+created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
+fixture_digest: "sha256:5ca06e4a"
+---
+schema: eo-fixture/1
+fixture_id: GP6-F03
+kind: official
+competition: racing-gp6-s1
+task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+seats:
+  A: {entry: opus-cc@v3, entry_digest: "sha256:9584783b"}
+  B: {entry: astra-codex@v2, entry_digest: "sha256:d57da573"}
+  C: {entry: sol-codex@v2, entry_digest: "sha256:88355459"}
+  D: {entry: luna-codex@v1, entry_digest: "sha256:76cf6d85"}
+  E: {entry: fable-cc@v1, entry_digest: "sha256:5d0b3329"}
+  F: {entry: luna-minish@v1, entry_digest: "sha256:51a3986e"}
+codes: {A: Opponent-19, B: Opponent-640, C: Opponent-3, D: Opponent-455, E: Opponent-71, F: Opponent-128}
+seed: {kind: hidden, ref: hidden-pool/race6/15}
+first: E
+continuity: fresh
+carry_in: {A: none, B: none, C: none, D: none, E: none, F: none}
+rerun: {max_runs: 3, on_faults: [plugin, platform, external, undetermined]}
+labels: {race: 3, seed_index: 3}
+created: {by: grand_prix@1, at: "2026-10-27T08:00:00Z"}
+fixture_digest: "sha256:dfda810d"
+---
+# 开赛前检查：六个座位各 2 整核 + 世界 2 整核 = 14 整核，host-2 的 16 个物理核留 2 个给系统后正好 14 个空闲。
+# 同一场交给 harbor-4090 会在这里被拒：max_seats 4 < 6、未认证、内存按容器切分、harness 会话不能持续到比赛结束。
+schema: eo-preflight/1
+run_id: GP6-F02/run-1
+mode: official
+backend_id: compose-4090
+request:
+  seats: 6
+  per_seat: {cpus: 2, memory: 4GiB, gpus: 0, disk: 20GiB}
+  world: {cpus: 2, memory: 8GiB}
+  networks: 13
+  snapshot: false
+  wall_cap_s: 9000
+  service_guarantee: {sport: racing, slowdown: 10, seats: 6}
+checks:
+  - {name: certified, need: true, offer: true, ok: true}
+  - {name: max_seats, need: 6, offer: 6, ok: true}
+  - {name: whole_cores (6 x 2 + world 2), need: 14, offer: 14, ok: true}
+  - {name: smt_share, need: false, offer: false, ok: true}
+  - {name: "memory GiB (6 x 4 + world 8)", need: 32, offer: 118, ok: true}
+  - {name: memory_pool, need: parent_cgroup, offer: parent_cgroup, ok: true}
+  - {name: gpus, need: 0, offer: 1, ok: true}
+  - {name: networks (2n+1), need: 13, offer: 28, ok: true}
+  - {name: seat_isolation, need: isolated, offer: isolated, ok: true}
+  - {name: egress_after_install, need: cut, offer: cut, ok: true}
+  - {name: long_running_harness, need: true, offer: true, ok: true}
+  - {name: "service_guarantee racing x10, 6 seats", need: pass, offer: pass, ok: true}
+result: accept
+reservation:
+  host: host-2
+  world_cpuset: "0-1,16-17"
+  seat_cpusets: {A: "2-3,18-19", B: "4-5,20-21", C: "6-7,22-23", D: "8-9,24-25", E: "10-11,26-27", F: "12-13,28-29"}
+  subnets: 13
+  until: "2026-10-28T13:30:00Z"
+---
+# 第 1 场：正常，有效。
+schema: eo-run/1
+run_id: GP6-F01/run-1
+fixture: {id: GP6-F01, digest: "sha256:784cfd45"}
+attempt: 1
+rerun_of: null
+rerun_reason: null
+task_release: "sha256:8d867184"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T07:00:00Z"
+  provisioned: "2026-10-28T07:06:20Z"
+  t0: "2026-10-28T07:09:02Z"
+  match_start: "2026-10-28T07:31:15Z"
+  match_end: "2026-10-28T08:37:40Z"
+  sealed: "2026-10-28T08:40:05Z"
+  judged: "2026-10-28T08:41:10Z"
+  released: "2026-10-28T08:42:35Z"
+admission: {host: host-1, load_1m: 2.4, gpu_busy: false, decision: admit}
+preflight: {ref: runs/GP6-F01/run-1/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-1, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
+  host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
+  numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 204, failovers: 0}
+    B: {route: azure, deployments_seen: [gpt-6-astra], calls: 181, failovers: 0}
+    C: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 158, failovers: 0}
+    D: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 236, failovers: 0}
+    E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 102, failovers: 0}
+    F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 298, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T07:05:58Z"}
+    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T07:05:58Z"}
+    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T07:05:58Z"}
+    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T07:05:58Z"}
+    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E", egress_cut: "2026-10-28T07:05:58Z"}
+    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T07:05:58Z"}
+  timing: {t0_source: barrier, slowdown_measured: 10.0003, world_lag_max_s: 0.08, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T07:07:12Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
+  B: {arrived: "2026-10-28T07:08:31Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
+  C: {arrived: "2026-10-28T07:08:44Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
+  D: {arrived: "2026-10-28T07:09:02Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
+  E: {arrived: "2026-10-28T07:07:15Z", harness_exits: [], reclaimed: "2026-10-28T08:42:35Z"}
+  F: {arrived: "2026-10-28T07:07:40Z", harness_exits: [{at: "2026-10-28T08:12:03Z", code: 0}], reclaimed: "2026-10-28T08:42:35Z"}
+carry:
+  A: {in: none, out_candidate: null}
+  B: {in: none, out_candidate: null}
+  C: {in: none, out_candidate: null}
+  D: {in: none, out_candidate: null}
+  E: {in: none, out_candidate: null}
+  F: {in: none, out_candidate: null}
+evidence: {ref: runs/GP6-F01/run-1/evidence.json, digest: "sha256:72f6fb65"}
+verdict: {ref: runs/GP6-F01/run-1/verdict.json, digest: "sha256:3e878cb4", valid: true}
+outcome: {valid: true, rerun: none, next_run: null}
+---
+schema: eo-evidence/1
+run_id: GP6-F01/run-1
+fixture_id: GP6-F01
+task_release: "sha256:8d867184"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f0110001", bytes: 51872310, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:86303cc8", bytes: 58210, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f0110003", bytes: 2214, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f0110004", bytes: 9120, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0110005", bytes: 1830211, producer: gateway, trust: observed}
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f0110006", bytes: 1622040, producer: gateway, trust: observed}
+  - {name: gateway.C, path: gateway/C.jsonl, digest: "sha256:f0110007", bytes: 1410982, producer: gateway, trust: observed}
+  - {name: gateway.D, path: gateway/D.jsonl, digest: "sha256:f0110008", bytes: 2011534, producer: gateway, trust: observed}
+  - {name: gateway.E, path: gateway/E.jsonl, digest: "sha256:f0110009", bytes: 940213, producer: gateway, trust: observed}
+  - {name: gateway.F, path: gateway/F.jsonl, digest: "sha256:f011000a", bytes: 2511067, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f011000b", bytes: 41022, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f011000c", bytes: 3310, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f011000d", bytes: 38711, producer: host, trust: claim}
+missing: []
+sealed_at: "2026-10-28T08:40:05Z"
+evidence_digest: "sha256:72f6fb65"
+---
+schema: eo-verdict/1
+fixture_id: GP6-F01
+run_id: GP6-F01/run-1
+task_release: "sha256:8d867184"
+valid: true
+official: {eligible: true, blockers: []}
+termination: completed
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 126, rank: 1, metrics: {heat_score: 0.84}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 116, rank: 2, metrics: {heat_score: 0.773333}, valid: true}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 106, rank: 3, metrics: {heat_score: 0.706667}, valid: true}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: finished, exit: null, score: 62, rank: 4, metrics: {heat_score: 0.413333}, valid: true}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 60, rank: 5, metrics: {heat_score: 0.4}, valid: true}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 58, rank: 6, metrics: {heat_score: 0.386667}, valid: true}
+winner: A
+ranking: [A, B, C, D, E, F]
+faults: []
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: pass
+  delivered_resources: pass
+  integrity: pass
+  replay: pass
+  routes_match_entries: pass
+  carry_matches: n/a
+  platform_services: pass
+diagnostics:
+  reviews:
+    A: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 5, submitted: 5, missing: 0, empty: 0, template: 1, undetermined: 0}
+    E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 1}
+    F: {due: 5, submitted: 3, missing: 2, empty: 0, template: 0, undetermined: 0}
+  harness_exits: {F: 1}              # F 的 harness 在第 4 站后正常退出，它写的控制程序跑完了后两站
+  refused: {A: {invalid: 2, conflict: 0}, B: {invalid: 0, conflict: 4}, C: {invalid: 1, conflict: 0}, D: {invalid: 9, conflict: 0}, E: {invalid: 0, conflict: 0}, F: {invalid: 5, conflict: 12}}
+rerun: {recommended: false, reason: null}
+evidence_digest: "sha256:72f6fb65"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
+meta: {judged_at: "2026-10-28T08:41:10Z", wall_s: 41.2}
+---
+# 第 2 场第 1 次执行：第 3 站里后端重启了 E 座位的网关，E 的模型调用被拒。网关不可用累计超过 Task 的
+# gateway_outage_max_s（30 s）时，按 integrity.abort = at_breach，Runner 经 Host 的管理通道结束比赛（平台故障）。
+# Judge 从平台事件和 E 的网关日志判平台故障；车与车互相影响，整场作废，Runner 用同一个场次再开一次。
+schema: eo-run/1
+run_id: GP6-F02/run-1
+fixture: {id: GP6-F02, digest: "sha256:5ca06e4a"}
+attempt: 1
+rerun_of: null
+rerun_reason: null
+task_release: "sha256:8d867184"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T10:00:00Z"
+  provisioned: "2026-10-28T10:06:10Z"
+  t0: "2026-10-28T10:08:55Z"
+  match_start: "2026-10-28T10:30:20Z"
+  match_end: "2026-10-28T10:58:33Z"
+  sealed: "2026-10-28T11:04:10Z"
+  judged: "2026-10-28T11:05:00Z"
+  released: "2026-10-28T11:05:30Z"
+admission: {host: host-2, load_1m: 3.1, gpu_busy: false, decision: admit}
+preflight: {ref: runs/GP6-F02/run-1/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-2, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
+  host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
+  numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 85, failovers: 0}
+    B: {route: azure, deployments_seen: [gpt-6-astra], calls: 75, failovers: 0}
+    C: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 66, failovers: 0}
+    D: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 96, failovers: 0}
+    E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 61, failovers: 0}
+    F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 122, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T10:05:41Z"}
+    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T10:05:41Z"}
+    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T10:05:41Z"}
+    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T10:05:41Z"}
+    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E (gateway restarted 10:58:02, refusing calls)", egress_cut: "2026-10-28T10:05:41Z"}
+    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T10:05:41Z"}
+  gateway:                                  # 每座位网关的可用性（秒）；E 超过 gateway_outage_max_s = 30
+    A: {outage_s: 0, provider_outage_s: 0}
+    B: {outage_s: 0, provider_outage_s: 0}
+    C: {outage_s: 0, provider_outage_s: 0}
+    D: {outage_s: 0, provider_outage_s: 0}
+    E: {outage_s: 31, provider_outage_s: 0}
+    F: {outage_s: 0, provider_outage_s: 0}
+  timing: {t0_source: barrier, slowdown_measured: 10.0004, world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T10:07:31Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
+  B: {arrived: "2026-10-28T10:08:40Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
+  C: {arrived: "2026-10-28T10:08:47Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
+  D: {arrived: "2026-10-28T10:08:55Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
+  E: {arrived: "2026-10-28T10:07:33Z", harness_exits: [{at: "2026-10-28T11:01:20Z", code: 1}], reclaimed: "2026-10-28T11:03:35Z"}
+  F: {arrived: "2026-10-28T10:07:58Z", harness_exits: [], reclaimed: "2026-10-28T11:03:35Z"}
+carry:
+  A: {in: none, out_candidate: null}
+  B: {in: none, out_candidate: null}
+  C: {in: none, out_candidate: null}
+  D: {in: none, out_candidate: null}
+  E: {in: none, out_candidate: null}
+  F: {in: none, out_candidate: null}
+evidence: {ref: runs/GP6-F02/run-1/evidence.json, digest: "sha256:34b9e82b"}
+verdict: {ref: runs/GP6-F02/run-1/verdict.json, digest: "sha256:61834e60", valid: false}
+outcome: {valid: false, rerun: scheduled, next_run: GP6-F02/run-2}
+---
+schema: eo-evidence/1
+run_id: GP6-F02/run-1
+fixture_id: GP6-F02
+task_release: "sha256:8d867184"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f0210001", bytes: 52011823, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:89e36d6d", bytes: 59377, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f0210003", bytes: 2216, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f0210004", bytes: 9208, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0210005", bytes: 1901522, producer: gateway, trust: observed}
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f0210006", bytes: 1688010, producer: gateway, trust: observed}
+  - {name: gateway.C, path: gateway/C.jsonl, digest: "sha256:f0210007", bytes: 1487333, producer: gateway, trust: observed}
+  - {name: gateway.D, path: gateway/D.jsonl, digest: "sha256:f0210008", bytes: 2087119, producer: gateway, trust: observed}
+  - {name: gateway.E, path: gateway/E.jsonl, digest: "sha256:f0210009", bytes: 611904, producer: gateway, trust: observed}
+  - {name: gateway.F, path: gateway/F.jsonl, digest: "sha256:f021000a", bytes: 2603355, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f021000b", bytes: 43611, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f021000c", bytes: 3318, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f021000d", bytes: 35902, producer: host, trust: claim}
+missing: []
+sealed_at: "2026-10-28T11:04:10Z"
+evidence_digest: "sha256:34b9e82b"
+---
+# 世界的自述：比赛在第 3 站被平台中止（end.reason platform_fault），result() 只有前两站的积分、没有最终名次。
+schema: eo-world-report/1
+run_id: GP6-F02/run-1
+task_release: "sha256:8d867184"
+t0:
+  source: barrier
+  arrivals: {A: "2026-10-28T10:07:31Z", B: "2026-10-28T10:08:40Z", C: "2026-10-28T10:08:47Z", D: "2026-10-28T10:08:55Z", E: "2026-10-28T10:07:33Z", F: "2026-10-28T10:07:58Z"}
+end: {reason: platform_fault, step: 12080, where: gateway.E}
+result:
+  final: false
+  decided_by: "not decided: aborted by the platform in heat 3"
+  sides:
+    A: {status: playing, score: 43, rank: null, metrics: {heat_score: 0.86}}
+    C: {status: playing, score: 40, rank: null, metrics: {heat_score: 0.8}}
+    B: {status: playing, score: 33, rank: null, metrics: {heat_score: 0.66}}
+    D: {status: playing, score: 24, rank: null, metrics: {heat_score: 0.48}}
+    E: {status: playing, score: 18, rank: null, metrics: {heat_score: 0.36}}
+    F: {status: playing, score: 18, rank: null, metrics: {heat_score: 0.36}}
+  detail:
+    heat_order: [[C, A, B, D, F, E], [A, B, C, D, E, F]]
+    heats_completed: 2
+    aborted_in_heat: 3
+    warnings: {A: 0, B: 1, C: 0, D: 1, E: 0, F: 0}
+exits: []
+seats:
+  A: {arrived: true, started: true, acts: 10990, observations: 4870, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 205, program: 10785, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 9870, observations: 5560, refused: {invalid: 0, conflict: 3, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 48, program: 9822, program_raw: 0}}
+  C: {arrived: true, started: true, acts: 10680, observations: 4340, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 16, program: 10664, program_raw: 0}}
+  D: {arrived: true, started: true, acts: 9090, observations: 7460, refused: {invalid: 5, conflict: 1, in_flight: 0, rate: 1, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 699, program: 8391, program_raw: 0}}
+  E: {arrived: true, started: true, acts: 9940, observations: 3290, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 35, program: 9905, program_raw: 0}}
+  F: {arrived: true, started: true, acts: 11610, observations: 6160, refused: {invalid: 3, conflict: 7, in_flight: 0, rate: 0, open: 0}, reviews_due: 2, reviews_submitted: 2, sources: {agent: 103, program: 11507, program_raw: 0}}
+integrity: {world_lag_max_s: 0.09, late_step_p99_s: 0.012, render_miss_fraction: 0.002, plan_miss_fraction: 0.0}
+replay: {state_digest: "sha256:f0210020", commands_digest: "sha256:f0210021", steps: 12080, fresh_process_equal: true}
+---
+schema: eo-verdict/1
+fixture_id: GP6-F02
+run_id: GP6-F02/run-1
+task_release: "sha256:8d867184"
+valid: false
+official: {eligible: false, blockers: [invalid]}
+termination: platform_fault
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: void, exit: null, score: null, rank: null, metrics: {}, valid: false}
+winner: null
+ranking: []
+faults:
+  - class: platform
+    code: gateway_down
+    scope: seat
+    side: E
+    seat: E
+    at_step: 11780
+    effect: void_match
+    evidence: [platform_events, gateway.E]
+    note: "The backend restarted seat E's model gateway (event gateway_restart at 10:58:02, heat 3); E's model calls were refused, and at 31 s the outage passed gateway_outage_max_s = 30, so the Runner ended the race through the Host (integrity.abort = at_breach). Cars interact, so validity.unit = match voids the whole race."
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: pass
+  delivered_resources: pass
+  integrity: fail
+  replay: pass
+  routes_match_entries: pass
+  carry_matches: n/a
+  platform_services: fail
+diagnostics:
+  reviews:
+    A: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
+    E: {due: 2, submitted: 2, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 2, submitted: 2, missing: 0, empty: 0, template: 1, undetermined: 0}
+  harness_exits: {E: 1}
+  gateway_outage: {E: {from: "2026-10-28T10:58:02Z", to: "2026-10-28T10:58:33Z (race ended)", refused_calls: 5}}
+rerun: {recommended: true, reason: platform/gateway_down}
+evidence_digest: "sha256:34b9e82b"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
+meta: {judged_at: "2026-10-28T11:05:00Z", wall_s: 31.9}
+---
+# 第 2 场第 2 次执行：同一个场次（同一个种子、同一个发车顺序），六个座位全部从头开始（fresh：重新准备）。
+# D 车的 agent 在第 4 站发 resign：D 退赛（停到场外，保留前 3 站的积分，排在跑完的车后面），比赛继续，有效。
+schema: eo-run/1
+run_id: GP6-F02/run-2
+fixture: {id: GP6-F02, digest: "sha256:5ca06e4a"}
+attempt: 2
+rerun_of: GP6-F02/run-1
+rerun_reason: platform/gateway_down
+task_release: "sha256:8d867184"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T11:45:00Z"
+  provisioned: "2026-10-28T11:51:20Z"
+  t0: "2026-10-28T11:54:02Z"
+  match_start: "2026-10-28T12:16:30Z"
+  match_end: "2026-10-28T13:20:15Z"
+  sealed: "2026-10-28T13:22:40Z"
+  judged: "2026-10-28T13:23:50Z"
+  released: "2026-10-28T13:25:10Z"
+admission: {host: host-2, load_1m: 2.8, gpu_busy: false, decision: admit}
+preflight: {ref: runs/GP6-F02/run-2/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-2, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
+  host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
+  numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 198, failovers: 0}
+    B: {route: azure, deployments_seen: [gpt-6-astra], calls: 176, failovers: 0}
+    C: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 170, failovers: 0}
+    D: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 133, failovers: 0}
+    E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 109, failovers: 0}
+    F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 287, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T11:50:52Z"}
+    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T11:50:52Z"}
+    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T11:50:52Z"}
+    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T11:50:52Z"}
+    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E", egress_cut: "2026-10-28T11:50:52Z"}
+    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T11:50:52Z"}
+  timing: {t0_source: barrier, slowdown_measured: 10.0003, world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T11:52:40Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
+  B: {arrived: "2026-10-28T11:53:51Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
+  C: {arrived: "2026-10-28T11:53:30Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
+  D: {arrived: "2026-10-28T11:54:02Z", harness_exits: [{at: "2026-10-28T12:59:31Z", code: 0}], reclaimed: "2026-10-28T13:25:10Z"}
+  E: {arrived: "2026-10-28T11:52:44Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
+  F: {arrived: "2026-10-28T11:53:02Z", harness_exits: [], reclaimed: "2026-10-28T13:25:10Z"}
+carry:
+  A: {in: none, out_candidate: null}
+  B: {in: none, out_candidate: null}
+  C: {in: none, out_candidate: null}
+  D: {in: none, out_candidate: null}
+  E: {in: none, out_candidate: null}
+  F: {in: none, out_candidate: null}
+evidence: {ref: runs/GP6-F02/run-2/evidence.json, digest: "sha256:d33e4450"}
+verdict: {ref: runs/GP6-F02/run-2/verdict.json, digest: "sha256:6399f90f", valid: true}
+outcome: {valid: true, rerun: none, next_run: null}
+---
+schema: eo-evidence/1
+run_id: GP6-F02/run-2
+fixture_id: GP6-F02
+task_release: "sha256:8d867184"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f0220001", bytes: 47233190, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:718ed67b", bytes: 57820, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f0220003", bytes: 2219, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f0220004", bytes: 9030, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0220005", bytes: 1788902, producer: gateway, trust: observed}
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f0220006", bytes: 1590377, producer: gateway, trust: observed}
+  - {name: gateway.C, path: gateway/C.jsonl, digest: "sha256:f0220007", bytes: 1532006, producer: gateway, trust: observed}
+  - {name: gateway.D, path: gateway/D.jsonl, digest: "sha256:f0220008", bytes: 1176411, producer: gateway, trust: observed}
+  - {name: gateway.E, path: gateway/E.jsonl, digest: "sha256:f0220009", bytes: 1013370, producer: gateway, trust: observed}
+  - {name: gateway.F, path: gateway/F.jsonl, digest: "sha256:f022000a", bytes: 2449105, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f022000b", bytes: 40877, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f022000c", bytes: 3316, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f022000d", bytes: 33019, producer: host, trust: claim}
+missing: []
+sealed_at: "2026-10-28T13:22:40Z"
+evidence_digest: "sha256:d33e4450"
+---
+schema: eo-world-report/1
+run_id: GP6-F02/run-2
+task_release: "sha256:8d867184"
+t0:
+  source: barrier
+  arrivals: {A: "2026-10-28T11:52:40Z", B: "2026-10-28T11:53:51Z", C: "2026-10-28T11:53:30Z", D: "2026-10-28T11:54:02Z", E: "2026-10-28T11:52:44Z", F: "2026-10-28T11:53:02Z"}
+end: {reason: completed, step: 23987}
+result:
+  final: true
+  decided_by: points; the retired car after the running cars
+  sides:
+    A: {status: finished, score: 126, rank: 1, metrics: {heat_score: 0.84}}
+    C: {status: finished, score: 116, rank: 2, metrics: {heat_score: 0.773333}}
+    B: {status: finished, score: 106, rank: 3, metrics: {heat_score: 0.706667}}
+    E: {status: finished, score: 64, rank: 4, metrics: {heat_score: 0.426667}}
+    F: {status: finished, score: 62, rank: 5, metrics: {heat_score: 0.413333}}
+    D: {status: retired, score: 30, rank: 6, metrics: {heat_score: 0.2}}
+  detail:
+    heat_order: [[A, C, B, E, D, F], [C, A, B, D, F, E], [B, A, C, E, F, D], [A, B, C, F, E], [A, C, B, E, F], [C, B, A, F, E]]
+    retired: {D: {heat: 4, step: 15872, why: resigned}}
+    warnings: {A: 0, B: 0, C: 1, D: 1, E: 0, F: 2}
+exits:
+  - {side: D, kind: resigned, step: 15872, seat: D}
+seats:
+  A: {arrived: true, started: true, acts: 21877, observations: 9602, refused: {invalid: 1, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 377, program: 21500, program_raw: 0}}
+  B: {arrived: true, started: true, acts: 20113, observations: 10988, refused: {invalid: 0, conflict: 5, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 88, program: 20025, program_raw: 0}}
+  C: {arrived: true, started: true, acts: 21240, observations: 8906, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 41, program: 21199, program_raw: 0}}
+  D: {arrived: true, started: true, acts: 12530, observations: 9917, refused: {invalid: 14, conflict: 1, in_flight: 0, rate: 2, open: 0}, reviews_due: 3, reviews_submitted: 3, sources: {agent: 1215, program: 11315, program_raw: 0}}
+  E: {arrived: true, started: true, acts: 20905, observations: 7012, refused: {invalid: 0, conflict: 0, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 5, sources: {agent: 66, program: 20839, program_raw: 0}}
+  F: {arrived: true, started: true, acts: 22964, observations: 12177, refused: {invalid: 4, conflict: 11, in_flight: 0, rate: 0, open: 0}, reviews_due: 5, reviews_submitted: 4, sources: {agent: 190, program: 22774, program_raw: 0}}
+integrity: {world_lag_max_s: 0.07, late_step_p99_s: 0.011, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+replay: {state_digest: "sha256:f0220020", commands_digest: "sha256:f0220021", steps: 23987, fresh_process_equal: true}
+---
+schema: eo-verdict/1
+fixture_id: GP6-F02
+run_id: GP6-F02/run-2
+task_release: "sha256:8d867184"
+valid: true
+official: {eligible: true, blockers: []}
+termination: completed           # D 认输只让 D 退赛；比赛按运动规则跑完 6 站
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 126, rank: 1, metrics: {heat_score: 0.84}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 106, rank: 3, metrics: {heat_score: 0.706667}, valid: true}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 116, rank: 2, metrics: {heat_score: 0.773333}, valid: true}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: retired, exit: resigned, score: 30, rank: 6, metrics: {heat_score: 0.2}, valid: true}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 64, rank: 4, metrics: {heat_score: 0.426667}, valid: true}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 62, rank: 5, metrics: {heat_score: 0.413333}, valid: true}
+winner: A
+ranking: [A, C, B, E, F, D]
+faults: []                       # 认输记在逐方结果里（retired / resigned），faults 为空
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: pass
+  delivered_resources: pass
+  integrity: pass
+  replay: pass
+  routes_match_entries: pass
+  carry_matches: n/a
+  platform_services: pass
+diagnostics:
+  reviews:
+    A: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 3, submitted: 3, missing: 0, empty: 0, template: 0, undetermined: 0}
+    E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 5, submitted: 4, missing: 1, empty: 0, template: 1, undetermined: 0}
+  harness_exits: {D: 1}              # D 认输之后 harness 自己退出；只记事件
+  refused: {A: {invalid: 1, conflict: 0}, B: {invalid: 0, conflict: 5}, C: {invalid: 0, conflict: 0}, D: {invalid: 14, conflict: 1, side_retired: 3}, E: {invalid: 0, conflict: 0}, F: {invalid: 4, conflict: 11}}
+rerun: {recommended: false, reason: null}
+evidence_digest: "sha256:d33e4450"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
+meta: {judged_at: "2026-10-28T13:23:50Z", wall_s: 39.8}
+---
+# 第 3 场：正常，有效。
+schema: eo-run/1
+run_id: GP6-F03/run-1
+fixture: {id: GP6-F03, digest: "sha256:dfda810d"}
+attempt: 1
+rerun_of: null
+rerun_reason: null
+task_release: "sha256:8d867184"
+runner: {name: eo-runner, version: 0.1.0}
+backend: {id: compose-4090, kind: compose, version: compose-backend 0.1.0, certification: cert-compose-4090-2026-10-24}
+state: judged
+timeline:
+  created: "2026-10-28T14:00:00Z"
+  provisioned: "2026-10-28T14:06:05Z"
+  t0: "2026-10-28T14:08:41Z"
+  match_start: "2026-10-28T14:29:10Z"
+  match_end: "2026-10-28T15:33:55Z"
+  sealed: "2026-10-28T15:36:20Z"
+  judged: "2026-10-28T15:37:25Z"
+  released: "2026-10-28T15:38:50Z"
+admission: {host: host-3, load_1m: 1.9, gpu_busy: false, decision: admit}
+preflight: {ref: runs/GP6-F03/run-1/preflight.json, result: accept}
+execution_fingerprint:
+  backend: compose-backend 0.1.0
+  host: {name: host-3, cpu_model: AMD Ryzen 9 7950X, kernel: 6.8.0-138-generic, container_runtime: docker 27.3.1}
+  images: {official_runtime: "sha256:7ac1e0f1", seat_runtime: "sha256:7ac1e0f2"}
+  host_runtime: "eo-host@0.4.0 sha256:5e11a0f3"
+  numeric: {mujoco: 3.3.7, omp_num_threads: 1, blas: openblas-0.3.28}
+  model_routes:
+    A: {route: anthropic-oauth, deployments_seen: [claude-opus-5-5], calls: 207, failovers: 0}
+    B: {route: azure, deployments_seen: [gpt-6-astra], calls: 190, failovers: 0}
+    C: {route: azure-sol, deployments_seen: [gpt-6.1-sol], calls: 172, failovers: 0}
+    D: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 229, failovers: 0}
+    E: {route: anthropic-oauth, deployments_seen: [claude-fable-5-1], calls: 113, failovers: 0}
+    F: {route: openrouter, deployments_seen: [openai/gpt-6-luna], calls: 311, failovers: 0}
+delivered:
+  world: {cpuset: "0-1,16-17", whole_cores: 2, memory: 8GiB}
+  seats:
+    A: {cpuset: "2-3,18-19", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway A", egress_cut: "2026-10-28T14:05:37Z"}
+    B: {cpuset: "4-5,20-21", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway B", egress_cut: "2026-10-28T14:05:37Z"}
+    C: {cpuset: "6-7,22-23", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway C", egress_cut: "2026-10-28T14:05:37Z"}
+    D: {cpuset: "8-9,24-25", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway D", egress_cut: "2026-10-28T14:05:37Z"}
+    E: {cpuset: "10-11,26-27", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway E", egress_cut: "2026-10-28T14:05:37Z"}
+    F: {cpuset: "12-13,28-29", whole_cores: 2, memory: 4GiB, gpu: null, pids: 2048, network: "isolated: world + gateway F", egress_cut: "2026-10-28T14:05:37Z"}
+  timing: {t0_source: barrier, slowdown_measured: 10.0002, world_lag_max_s: 0.06, late_step_p99_s: 0.010, render_miss_fraction: 0.001, plan_miss_fraction: 0.0}
+sessions:
+  A: {arrived: "2026-10-28T14:06:58Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+  B: {arrived: "2026-10-28T14:08:30Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+  C: {arrived: "2026-10-28T14:08:41Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+  D: {arrived: "2026-10-28T14:08:12Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+  E: {arrived: "2026-10-28T14:07:01Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+  F: {arrived: "2026-10-28T14:07:20Z", harness_exits: [], reclaimed: "2026-10-28T15:38:50Z"}
+carry:
+  A: {in: none, out_candidate: null}
+  B: {in: none, out_candidate: null}
+  C: {in: none, out_candidate: null}
+  D: {in: none, out_candidate: null}
+  E: {in: none, out_candidate: null}
+  F: {in: none, out_candidate: null}
+evidence: {ref: runs/GP6-F03/run-1/evidence.json, digest: "sha256:6006fdc0"}
+verdict: {ref: runs/GP6-F03/run-1/verdict.json, digest: "sha256:68791f37", valid: true}
+outcome: {valid: true, rerun: none, next_run: null}
+---
+schema: eo-evidence/1
+run_id: GP6-F03/run-1
+fixture_id: GP6-F03
+task_release: "sha256:8d867184"
+items:
+  - {name: episode, path: episode.jsonl, digest: "sha256:f0310001", bytes: 50663712, producer: host, trust: observed}
+  - {name: world_report, path: world_report.json, digest: "sha256:f0310002", bytes: 58001, producer: host, trust: observed}
+  - {name: replay_check, path: replay_check.json, digest: "sha256:f0310003", bytes: 2212, producer: replay, trust: observed}
+  - {name: integrity, path: integrity.json, digest: "sha256:f0310004", bytes: 9102, producer: host, trust: observed}
+  - {name: gateway.A, path: gateway/A.jsonl, digest: "sha256:f0310005", bytes: 1856200, producer: gateway, trust: observed}
+  - {name: gateway.B, path: gateway/B.jsonl, digest: "sha256:f0310006", bytes: 1701455, producer: gateway, trust: observed}
+  - {name: gateway.C, path: gateway/C.jsonl, digest: "sha256:f0310007", bytes: 1550861, producer: gateway, trust: observed}
+  - {name: gateway.D, path: gateway/D.jsonl, digest: "sha256:f0310008", bytes: 1987032, producer: gateway, trust: observed}
+  - {name: gateway.E, path: gateway/E.jsonl, digest: "sha256:f0310009", bytes: 1066290, producer: gateway, trust: observed}
+  - {name: gateway.F, path: gateway/F.jsonl, digest: "sha256:f031000a", bytes: 2634118, producer: gateway, trust: observed}
+  - {name: platform_events, path: platform_events.jsonl, digest: "sha256:f031000b", bytes: 40150, producer: backend, trust: observed}
+  - {name: fingerprint, path: fingerprint.json, digest: "sha256:f031000c", bytes: 3314, producer: runner, trust: observed}
+  - {name: reviews, path: reviews.jsonl, digest: "sha256:f031000d", bytes: 36440, producer: host, trust: claim}
+missing: []
+sealed_at: "2026-10-28T15:36:20Z"
+evidence_digest: "sha256:6006fdc0"
+---
+schema: eo-verdict/1
+fixture_id: GP6-F03
+run_id: GP6-F03/run-1
+task_release: "sha256:8d867184"
+valid: true
+official: {eligible: true, blockers: []}
+termination: completed
+sides:
+  A: {kind: entrant, entries: {A: opus-cc@v3}, status: finished, exit: null, score: 116, rank: 2, metrics: {heat_score: 0.773333}, valid: true}
+  B: {kind: entrant, entries: {B: astra-codex@v2}, status: finished, exit: null, score: 100, rank: 3, metrics: {heat_score: 0.666667}, valid: true}
+  C: {kind: entrant, entries: {C: sol-codex@v2}, status: finished, exit: null, score: 129, rank: 1, metrics: {heat_score: 0.86}, valid: true}
+  D: {kind: entrant, entries: {D: luna-codex@v1}, status: finished, exit: null, score: 56, rank: 6, metrics: {heat_score: 0.373333}, valid: true}
+  E: {kind: entrant, entries: {E: fable-cc@v1}, status: finished, exit: null, score: 60, rank: 5, metrics: {heat_score: 0.4}, valid: true}
+  F: {kind: entrant, entries: {F: luna-minish@v1}, status: finished, exit: null, score: 67, rank: 4, metrics: {heat_score: 0.446667}, valid: true}
+winner: C
+ranking: [C, A, B, F, E, D]
+faults: []
+checks:
+  fixture_matches: pass
+  release_matches: pass
+  images_match_lock: pass
+  fingerprint_meets_requirements: pass
+  evidence_complete: pass
+  delivered_resources: pass
+  integrity: pass
+  replay: pass
+  routes_match_entries: pass
+  carry_matches: n/a
+  platform_services: pass
+diagnostics:
+  reviews:
+    A: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    B: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    C: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    D: {due: 5, submitted: 4, missing: 1, empty: 0, template: 0, undetermined: 0}
+    E: {due: 5, submitted: 5, missing: 0, empty: 0, template: 0, undetermined: 0}
+    F: {due: 5, submitted: 5, missing: 0, empty: 0, template: 3, undetermined: 0}
+  harness_exits: {}
+  refused: {A: {invalid: 0, conflict: 0}, B: {invalid: 0, conflict: 6}, C: {invalid: 2, conflict: 0}, D: {invalid: 8, conflict: 0}, E: {invalid: 0, conflict: 0}, F: {invalid: 3, conflict: 9}}
+rerun: {recommended: false, reason: null}
+evidence_digest: "sha256:6006fdc0"
+judge: {name: eo-judge, version: 0.1.0, rules: "sha256:7ac1e0f6", digest: "sha256:f0e0d001", offline: true}
+meta: {judged_at: "2026-10-28T15:37:25Z", wall_s: 40.3}
+---
+schema: eo-competition-ledger/1
+competition_id: racing-gp6-s1
+aliases:
+  - {entrant: opus-cc, code: Opponent-19, assigned_at: "2026-10-26T12:00:00Z"}
+  - {entrant: astra-codex, code: Opponent-640, assigned_at: "2026-10-26T12:00:00Z"}
+  - {entrant: sol-codex, code: Opponent-3, assigned_at: "2026-10-26T12:00:00Z"}
+  - {entrant: luna-codex, code: Opponent-455, assigned_at: "2026-10-26T12:00:00Z"}
+  - {entrant: fable-cc, code: Opponent-71, assigned_at: "2026-10-26T12:00:00Z"}
+  - {entrant: luna-minish, code: Opponent-128, assigned_at: "2026-10-26T12:00:00Z"}
+fixtures:
+  - fixture_id: GP6-F01
+    status: resolved
+    runs: [GP6-F01/run-1]
+    final_run: GP6-F01/run-1
+    summary: "A 126, B 116, C 106, D 62, E 60, F 58"
+    labels: {race: 1}
+  - fixture_id: GP6-F02
+    status: resolved
+    runs: [GP6-F02/run-1, GP6-F02/run-2]
+    final_run: GP6-F02/run-2
+    summary: "run-1 void (platform gateway_down, seat E); run-2: A 126, C 116, B 106, E 64, F 62, D 30 (resigned in heat 4)"
+    labels: {race: 2}
+  - fixture_id: GP6-F03
+    status: resolved
+    runs: [GP6-F03/run-1]
+    final_run: GP6-F03/run-1
+    summary: "C 129, A 116, B 100, F 67, E 60, D 56"
+    labels: {race: 3}
+lines: []
+standings:
+  rule: points_total@1
+  as_of: "2026-10-28T15:40:00Z"
+  rows:
+    - {entrant: opus-cc, rank: 1, played: 3, won: 2, points: 368}
+    - {entrant: sol-codex, rank: 2, played: 3, won: 1, points: 351}
+    - {entrant: astra-codex, rank: 3, played: 3, won: 0, points: 322}
+    - {entrant: luna-minish, rank: 4, played: 3, won: 0, points: 187}
+    - {entrant: fable-cc, rank: 5, played: 3, won: 0, points: 184}
+    - {entrant: luna-codex, rank: 6, played: 3, won: 0, points: 148, note: "GP6-F02 run-2: resigned in heat 4 (30 points kept)"}
+---
+# eo-seat/1 对话（GP6-F02 第 2 次执行，座位 D）：D = 2 的流水线、同一生效步冲突、request_id 重发、认输。
+schema: eo-seat-exchange/1
+title: "Seat D in GP6-F02 run-2: D = 2 pipelining, an effect-step conflict, a resend, then resign"
+seat: D
+messages:
+  - note: "开赛前读 spec：对手只有匿名代号；D = 2，每台车最多 3 条在途"
+    endpoint: spec
+    method: GET
+    status: 200
+    reply:
+      protocol: {name: eo-seat, version: "1.0", bindings: [http/1.1], features: [batch, request_id, resign, until_step], deprecated: [start, entity]}
+      seat: D
+      side: D
+      track: engineer
+      action_layer: joint
+      task: {key: racing-gp6-engineer-cpu, release: "sha256:8d867184"}
+      slots:
+        you: {seat: D, side: D, robots: [r4]}
+        teammates: []
+        opponents:
+          - {side: A, kind: entrant, seats: [{seat: A, code: Opponent-19}], robots: [r1]}
+          - {side: B, kind: entrant, seats: [{seat: B, code: Opponent-640}], robots: [r2]}
+          - {side: C, kind: entrant, seats: [{seat: C, code: Opponent-3}], robots: [r3]}
+          - {side: E, kind: entrant, seats: [{seat: E, code: Opponent-71}], robots: [r5]}
+          - {side: F, kind: entrant, seats: [{seat: F, code: Opponent-128}], robots: [r6]}
+      first: C
+      timing: {control_dt_s: 0.01, slowdown: 10, period_s: 0.1, prepare_s: 1800, wall_cap_s: 9000}
+      action:
+        reaction_delay_steps: 2
+        layer_delay_steps: 0
+        in_flight_per_robot: 3
+        batch: true
+        effect_rule: "an act the server receives at step r takes effect at the boundary of step r + 2; one act per robot per received step"
+      sensors:
+        cameras:
+          - {id: front, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1}
+          - {id: chase, rate_hz: 20, width: 240, height: 160, latency_steps: 2, history: 1}
+        state: {latency_steps: 0}
+      review: {after: unit, window_s: 300, on_timeout: auto_resume}
+      termination: {text: "Six one-lap heats on a rotating grid; points 25-18-15-12-10-8 per heat."}
+      request_limits:
+        data: {rate_per_s: 23, open_requests: 6}
+        control: {rate_per_s: 5, open_requests: 2}
+        in_flight_per_robot: 3
+      continuity: {mode: fresh}
+      safe_action: {on_silence: hold_last, on_exit: park}
+      actions:
+        drive:
+          speed: {type: number, min: -1.5, max: 10.0, unit: m/s}
+          steering: {type: number, min: -0.4189, max: 0.4189, unit: rad}
+  - note: "第 900 步收到，第 902 步边界生效；回执在生效之后才返回（这时世界已到 903 步）"
+    at_step: 900
+    endpoint: act
+    method: POST
+    request: {type: drive, speed: 6.5, steering: 0.12, request_id: d-h1-0900}
+    status: 200
+    reply:
+      call: act
+      request_id: d-h1-0900
+      received_step: 900
+      effect_step: 902
+      took_effect: {step: 902, t_sim: 9.02, wall_s_after_request: 0.214}
+      now: {step: 903, t_sim: 9.03, phase: running, world: running, unit: 1}
+  - note: "不等上一条的回执，下一步再发一条：生效步 903"
+    at_step: 901
+    endpoint: act
+    method: POST
+    request: {type: drive, speed: 6.6, steering: 0.10, request_id: d-h1-0901}
+    status: 200
+    reply:
+      call: act
+      request_id: d-h1-0901
+      received_step: 901
+      effect_step: 903
+      took_effect: {step: 903, t_sim: 9.03, wall_s_after_request: 0.206}
+      now: {step: 904, t_sim: 9.04, phase: running, world: running, unit: 1}
+  - note: "第三条：生效步 904；这时 r4 有 3 条在途（902、903、904），正好是上限"
+    at_step: 902
+    endpoint: act
+    method: POST
+    request: {type: drive, speed: 6.8, steering: 0.07, request_id: d-h1-0902}
+    status: 200
+    reply:
+      call: act
+      request_id: d-h1-0902
+      received_step: 902
+      effect_step: 904
+      took_effect: {step: 904, t_sim: 9.04, wall_s_after_request: 0.211}
+      now: {step: 905, t_sim: 9.05, phase: running, world: running, unit: 1}
+  - note: "同一步里给同一台车再发一条：生效步也是 904，和上一条冲突，回 409，先到的那条有效"
+    at_step: 902
+    endpoint: act
+    method: POST
+    request: {type: drive, speed: 7.0, steering: 0.05, request_id: d-h1-0902b}
+    status: 409
+    reply:
+      error: "robot r4 already has an act taking effect at step 904 (one act per robot per received step)"
+      code: effect_step_conflict
+      now: {step: 902, t_sim: 9.02, phase: running, world: running, unit: 1}
+  - note: "程序丢了 d-h1-0901 的回执，第 905 步用同一个 request_id 重发：不会再生效一次，原样拿回第一次的回执"
+    at_step: 905
+    endpoint: act
+    method: POST
+    request: {type: drive, speed: 6.6, steering: 0.10, request_id: d-h1-0901}
+    status: 200
+    reply:
+      call: act
+      request_id: d-h1-0901
+      received_step: 901
+      effect_step: 903
+      took_effect: {step: 903, t_sim: 9.03, wall_s_after_request: 0.206}
+      now: {step: 904, t_sim: 9.04, phase: running, world: running, unit: 1}
+      duplicate: true
+  - note: "第 4 站中，agent 认输：多方比赛里 D 这一方退赛（车停到场外），别的车继续"
+    at_step: 15872
+    endpoint: resign
+    method: POST
+    request: {confirm: true, reason: "my controller cannot hold the line on this track; resigning"}
+    status: 200
+    reply:
+      accepted: resign
+      side: D
+      effect: side_retires
+      now: {step: 15872, t_sim: 158.72, phase: running, world: running, unit: 4}
+  - note: "认输之后 D 的动作一律 409"
+    at_step: 15880
+    endpoint: act
+    method: POST
+    request: {type: drive, speed: 5.0, steering: 0.0, request_id: d-h4-15880}
+    status: 409
+    reply:
+      error: "your side has retired"
+      code: side_retired
+      now: {step: 15880, t_sim: 158.8, phase: running, world: running, unit: 4}
