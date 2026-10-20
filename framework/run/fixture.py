@@ -148,8 +148,10 @@ def validate(fx: dict, task=None) -> list[str]:
         if cont == "fresh" and c != "none":
             bad.append(f"a fresh fixture carries nothing in (seat {s})")
         if cont == "persistent":
-            if not isinstance(c, dict) or not {"line", "position", "snapshot", "from_run"} <= set(c):
-                bad.append(f"seat {s}: a persistent carry_in is {{line, position, snapshot, from_run}}")
+            if not isinstance(c, dict) or not {"line", "position", "of", "snapshot", "from_run"} <= set(c):
+                bad.append(f"seat {s}: a persistent carry_in is {{line, position, of, snapshot, from_run}}")
+            elif int(c["of"]) < int(c["position"]):
+                bad.append(f"seat {s}: position {c['position']} beyond the line's {c['of']} matches")
             elif (c["snapshot"] == "empty") != (c["from_run"] is None):
                 bad.append(f"seat {s}: an empty snapshot has no from_run, a snapshot has one")
             elif c["snapshot"] == "empty" and c["position"] != 1:

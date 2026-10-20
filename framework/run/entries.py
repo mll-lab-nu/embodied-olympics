@@ -124,7 +124,10 @@ def record_of(p: dict) -> dict:
                     "args": kw,
                     "disabled_tools": list(p.get("disabled_tools") or []),
                     "shell_markers": list(ad.get("shell_markers") or [])},
-        "credentials": {"refs": list(p.get("account_env") or []), "scope": p.get("account_scope") or "task"},
+        # scope: players.toml's (a row without account_scope passes its variables to every seat's proxy today: "task",
+        # which the draft spec does not allow; reported in the IMPL-RUN handoff). No credentials: "seat".
+        "credentials": {"refs": list(p.get("account_env") or []),
+                        "scope": p.get("account_scope") or ("task" if p.get("account_env") else "seat")},
         "budget": {"enforcement": "record_only", "max_usd": None, "max_output_tokens": None},
         "launch": {"long_running": True, "session_open": "before_harness",
                    "persistent_start": ad.get("persistent_start") or "new_session_with_memory",

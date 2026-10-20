@@ -14,6 +14,7 @@ external_provider -> external, agent -> agent.
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import subprocess
@@ -125,7 +126,10 @@ class LegacyJudge:
             blockers.append("candidate_release")
         if not (run.get("backend") or {}).get("certification"):
             blockers.append("uncertified_backend")
-        if (final.get("taskspec") or {}).get("overrides") or old.get("overrides"):
+        pre = canon.read_json(Path(run_dir) / "preflight.json", {}) or {}
+        if any(r.get("waived") for r in pre.get("checks") or []):
+            blockers.append("waived_requirements")
+        if (final.get("taskspec") or {}).get("overrides") or old.get("overrides") or fixture.get("overrides"):
             blockers.append("runtime_override")
         if not valid:
             blockers.append("invalid")
@@ -186,7 +190,21 @@ class LegacyJudge:
                 "integrity": "n/a",
                 "replay": "pass" if replay is True else ("fail" if replay is False else "n/a"),
                 "routes_match_entries": routes,
-                "carry_matches": carry}
+                "carry_matches": carry,
+                "platform_services": self.platform_services(run_dir)}
+
+    def platform_services(self, run_dir) -> str:
+        """The platform's own services stayed up: no world or gateway container died before the match end (pass),
+        one did (fail); n/a without platform events."""
+        evs = [json.loads(x) for x in (Path(run_dir) / "platform" / "events.jsonl").read_text().splitlines()
+               if x.strip()] if (Path(run_dir) / "platform" / "events.jsonl").is_file() else []
+        if not evs:
+            return "n/a"
+        end = next((e["t"] for e in evs if e.get("ev") == "match_end"), None)
+        died = [e for e in evs if e.get("ev") in ("container_exit", "oom_kill", "container_kill") and
+                e.get("service") == "sim" and (end is None or e["t"] < end)]
+        injected = [e for e in evs if e.get("ev") == "fault_injected"]
+        return "fail" if died or injected else "pass"
 
     def sides(self, task, fixture, final: dict, valid: bool) -> dict:
         so = final.get("side_outcome") or {}

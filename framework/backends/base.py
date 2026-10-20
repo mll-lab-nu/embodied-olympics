@@ -101,57 +101,81 @@ class Backend(abc.ABC):
         """None when this backend can launch the entry, else why not."""
         return None
 
-    def check(self, run_id: str, request: dict, entries: dict, reserve: bool = True,
-              task=None) -> dict:
-        """The eo-preflight/1 record. Compares the request with the capabilities and live capacity; on accept the
-        reservation (cpusets / GPUs from the shared pool ledger) is held under the Run's slug until release()."""
+    # checks a dev-mode run may waive (results then carry the blocker waived_requirements); any other unmet check
+    # refuses in both modes (the match could not be held as declared at all)
+    WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory", "networks")
+
+    def check(self, run_id: str, request: dict, entries: dict, reserve: bool = True, task=None,
+              mode: str = "official", carry_in: dict | None = None) -> dict:
+        """The eo-preflight/1 record. Compares the request with the capabilities and the live capacity. official
+        mode: any unmet check refuses (never a degraded match); dev mode: the WAIVABLE ones are waived (recorded,
+        the result unofficial). On accept the whole cores (and GPUs) are reserved in the shared pool ledger under the
+        Run's slug until release()."""
         cap = self.capabilities()
         c = cap["capabilities"]
         rows = []
 
         def row(name, need, offer, ok):
-            rows.append({"name": name, "need": need, "offer": offer, "ok": bool(ok)})
+            r = {"name": name, "need": need, "offer": offer, "ok": bool(ok)}
+            if not r["ok"] and mode == "dev" and name in self.WAIVABLE:
+                r["waived"] = True
+            rows.append(r)
+        cert = cap["certification"].get("id")
+        row("backend_certified", True, bool(cert), bool(cert))
         row("seats", request["seats"], c["max_seats"], request["seats"] <= c["max_seats"])
         if request.get("whole_cores"):
-            row("cpu.whole_cores", True, c["cpu"]["whole_cores"], c["cpu"]["whole_cores"])
-        row("gpu.per_seat", request["per_seat"]["gpus"], c["gpu"]["max_per_match"],
-            request["per_seat"]["gpus"] * request["seats"] <= c["gpu"]["max_per_match"] or
-            request["per_seat"]["gpus"] == 0)
-        if request.get("snapshot"):
-            row("snapshot", True, c["snapshot"]["supported"], c["snapshot"]["supported"])
-        row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
-        row("collect", True, c["collect"], c["collect"])
+            row("whole_cores_capability", True, c["cpu"]["whole_cores"], c["cpu"]["whole_cores"])
+        if request["per_seat"]["gpus"]:
+            row("gpus", request["per_seat"]["gpus"] * request["seats"], c["gpu"]["max_per_match"],
+                request["per_seat"]["gpus"] * request["seats"] <= c["gpu"]["max_per_match"])
         need_mem = (size_bytes(request["per_seat"]["memory"]) or 0) * request["seats"] + \
             (size_bytes(request["world"]["memory"]) or 0)
         free_mem = _mem_available()
-        row("memory", size_text(need_mem), size_text(free_mem), free_mem is None or need_mem <= free_mem)
+        row("memory", size_text(need_mem), size_text(free_mem) or "unknown", free_mem is None or need_mem <= free_mem)
         nets = self.free_networks()
         row("networks", request["networks"], nets if nets is not None else "unknown",
             nets is None or nets >= request["networks"])
+        if request.get("snapshot"):
+            row("snapshot_support", True, c["snapshot"]["supported"], c["snapshot"]["supported"])
+            missing = [f"{s} {v['digest']}" for s, v in (carry_in or {}).items() if not Path(v["tar"]).is_file()]
+            if carry_in:
+                row("carry_in_present", ", ".join(f"{s} {v['digest'][:15]}" for s, v in carry_in.items()),
+                    "in the snapshot store" if not missing else f"missing: {missing}", not missing)
+        sg = request.get("service_guarantee") or {}
+        have = [g for g in c.get("service_guarantees") or [] if g.get("sport") == sg.get("sport")
+                and g.get("seats", 0) >= sg.get("seats", 0) and g.get("result") == "pass"
+                and (sg.get("slowdown") is None or g.get("slowdown") == sg.get("slowdown"))]
+        row("service_guarantee", f"{sg.get('sport')} x{sg.get('slowdown')}, {sg.get('seats')} seats",
+            f"pass ({have[0]['report']})" if have else "no full-load certificate", bool(have))
+        row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
+        row("collect", True, c["collect"], c["collect"])
         for seat, ev in entries.items():
             why = self.launchable(ev)
             row(f"launch.{seat}", ev.entry_id, "yes" if why is None else why, why is None)
         reservation = None
+        ok_so_far = all(r["ok"] or r.get("waived") for r in rows)
+        need_cores = request["per_seat"]["cpus"] * request["seats"] + request["world"]["cpus"]
         if os.environ.get("EO_POOL") == "off":          # tests and dry runs only: no reservation, compose defaults
-            reserve = False
-            row("cpu.capacity", "whole cores", "not reserved (EO_POOL=off)", True)
-        if all(r["ok"] for r in rows) and reserve:
+            row("whole_cores", need_cores, "not reserved (EO_POOL=off)", True)
+        elif ok_so_far and reserve:
             try:
-                gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0] if not task else \
-                    [s for s in entries if (task.gpu_seats and s in task.gpu_seats) or request["per_seat"]["gpus"] > 0]
+                gpu_seats = [s for s in entries if request["per_seat"]["gpus"] > 0]
                 env = alloc.reserve(ids.slug(run_id), {s: request["per_seat"]["cpus"] for s in entries},
                                     request["world"]["cpus"], gpu_seats)
-                reservation = {"key": ids.slug(run_id), "env": env, "held_until": "release"}
-                row("cpu.capacity", sum(request["per_seat"]["cpus"] for _ in entries) + request["world"]["cpus"],
-                    "reserved", True)
+                cpusets = {"world": env.get("RCB_SIM_CPUS")}
+                cpusets.update({s: env.get(f"RCB_POOL_CPUS_{s}") for s in entries})
+                reservation = {"host": _host(), "cpusets": cpusets,
+                               "gpu": {s: env[f"RCB_POOL_GPU_{s}"] for s in entries if f"RCB_POOL_GPU_{s}" in env}
+                               or None, "networks": request["networks"], "until": "release",
+                               "key": ids.slug(run_id), "env": env}
+                row("whole_cores", need_cores, need_cores, True)
             except alloc.NoRoom as e:
-                row("cpu.capacity", request["per_seat"]["cpus"] * request["seats"] + request["world"]["cpus"],
-                    str(e)[:120], False)
-        result = "accept" if all(r["ok"] for r in rows) else "refuse"
+                row("whole_cores", need_cores, str(e)[:120], False)
+        result = "accept" if all(r["ok"] or r.get("waived") for r in rows) else "refuse"
         if result == "refuse" and reservation:
             alloc.release(reservation["key"])
             reservation = None
-        return {"schema": "eo-preflight/1", "run_id": run_id, "backend_id": self.backend_id,
+        return {"schema": "eo-preflight/1", "run_id": run_id, "mode": mode, "backend_id": self.backend_id,
                 "request": {k: request[k] for k in ("seats", "per_seat", "world", "networks", "snapshot",
                                                      "wall_cap_s", "service_guarantee")},
                 "checks": rows, "result": result, "reservation": reservation}
@@ -178,6 +202,28 @@ class Backend(abc.ABC):
         """A deliberate fault (tests): "kill_world" stops the official world mid-match."""
         raise NotImplementedError(f"{self.kind}: fault {fault!r} not supported")
 
+    # ---------------------------------------------------------------- the Host management channel (not eo-seat/1)
+    ABORT_FILE = "/data/manage/abort.json"
+
+    def world_exec(self, h, cmd: str, user: str = "root"):
+        """Run a command in the official world's container (the management side; seats cannot address it)."""
+        raise NotImplementedError(f"{self.kind}: no management channel")
+
+    def abort(self, h, reason: str = "platform_fault", where: str = "") -> dict:
+        """End the match early through the Host's management channel (fwspec integrity.abort = at_breach): the
+        request is written to ABORT_FILE in the world, then the Host is signalled (SIGUSR1, the session end it
+        already handles). A Host that reads the request ends with end.reason = platform_fault and `where`; today's
+        Host ends the session as `collected`. Either way the Runner seals, judges (platform fault) and reruns."""
+        req = json.dumps({"reason": reason, "where": where, "at": ids.utc_now(), "by": "runner"})
+        self.world_exec(h, "mkdir -p /data/manage && printf %s " + _shq(req) + " > " + self.ABORT_FILE
+                        + " && kill -USR1 $(cat /data/server.pid)")
+        return {"abort": reason, "where": where}
+
+    def live_metrics(self, h) -> dict:
+        """Integrity readings while the match runs (world_lag_max_s, gateway_outage_s per seat, ...): {} when the
+        backend cannot read them yet. The Runner's breach monitor compares them with the TaskSpec tolerances."""
+        return {}
+
     def free_networks(self) -> int | None:
         return None
 
@@ -185,6 +231,11 @@ class Backend(abc.ABC):
         res = (preflight or {}).get("reservation") or {}
         if res.get("key"):
             alloc.release(res["key"])
+
+
+def _shq(s: str) -> str:
+    import shlex  # noqa: PLC0415
+    return shlex.quote(s)
 
 
 def _host() -> str:

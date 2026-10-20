@@ -56,12 +56,12 @@ class FakeBackend(Backend):
                                  "seat_auth": "address", "events": ["harness_exit"], "collect": True,
                                  "long_running_harness": True, "service_guarantees": []}}
 
-    def check(self, run_id, request, entries, reserve=True, task=None) -> dict:
+    def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
         self.attempt += 1
         self.calls.append(("check", run_id))
         mode = self.script.get(self.attempt, "valid")
         ok = mode != "refuse"
-        return {"schema": "eo-preflight/1", "run_id": run_id, "backend_id": self.backend_id,
+        return {"schema": "eo-preflight/1", "run_id": run_id, "mode": mode, "backend_id": self.backend_id,
                 "request": {k: request[k] for k in ("seats", "per_seat", "world", "networks", "snapshot",
                                                      "wall_cap_s", "service_guarantee")},
                 "checks": [{"name": "fake", "need": True, "offer": ok, "ok": ok}],
@@ -167,6 +167,7 @@ class FakeBackend(Backend):
                 tmp = Path(run_dir) / "carry" / f"{s}.out.tar"
                 man = carry.build(self._streams(h, s), exc, tmp)
                 rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
+                rec.update(home=self.home, taken_at=ids.utc_now())
                 if man["digest"]:
                     h.plan.snapshot_store.put(tmp, man, h.plan.run_id, s)
                 canon.write_json(Path(run_dir) / "carry" / f"{s}.out.json", rec)

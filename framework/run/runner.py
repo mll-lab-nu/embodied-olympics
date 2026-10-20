@@ -191,8 +191,13 @@ class Runner:
         pre, h, plan = None, None, None
         collected, delivered = {}, {}
         abort = None
+        mode = self.options.get("preflight_mode") or ("official" if fixture["kind"] == "official" else "dev")
+        cin = {s: {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
+               for s, c in fixture["carry_in"].items()
+               if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty")}
         try:
-            pre = self.backend.check(rec.run_id, task.requirements(persistent), ents, task=task)
+            pre = self.backend.check(rec.run_id, task.requirements(persistent), ents, task=task, mode=mode,
+                                     carry_in=cin)
             canon.write_json(run_dir / "preflight.json", pre)
             gpus = [v for k, v in ((pre.get("reservation") or {}).get("env") or {}).items()
                     if k.startswith("RCB_POOL_GPU_")]
@@ -202,7 +207,7 @@ class Runner:
                        preflight={"ref": "preflight.json", "result": pre["result"]})
             if pre["result"] != "accept" or adm["decision"] != "admit":
                 self.backend.release_reservation(pre)
-                why = [r["name"] for r in pre["checks"] if not r["ok"]] + adm.get("reasons", [])
+                why = [r["name"] for r in pre["checks"] if not (r["ok"] or r.get("waived"))] + adm.get("reasons", [])
                 self.log(f"{rec.run_id}: refused before the start: {why}")
                 rec.to("refused")
                 return
@@ -213,11 +218,14 @@ class Runner:
             self.backend.start(h)
             rec.to("running")
             timers = [self._arm_fault(h, f) for f in inject]
+            mon = self._arm_breach_monitor(h, task)
             if hooks.get("running"):
                 hooks["running"](self.backend, h)
             end = self.backend.wait(h, time.time() + plan.wall_cap_s + WAIT_SLACK_S)
             for t in timers:
                 t.cancel()
+            if mon is not None:
+                mon.set()
             canon.write_json(run_dir / "platform" / "end.json", end)
         except Exception as e:  # noqa: BLE001  (provisioning or the match failed: the Run is aborted, still judged)
             abort = f"{type(e).__name__}: {str(e)[:500]}"
@@ -258,6 +266,46 @@ class Runner:
                 if c.get("out_candidate"):
                     self.store.mark_advanceable(c["out_candidate"], rec.run_id)
 
+    def _arm_breach_monitor(self, h, task):
+        """integrity.abort = at_breach (fwspec taskspec Integrity): end a match early through the Host's management
+        channel once a maximum or cumulative reading passes the Task's tolerance, so a void match stops holding its
+        seats. Built as a capability, OFF until the rule is decided (fwspec decisions, item 7): enable with the
+        Runner option integrity_abort="on" or EO_INTEGRITY_ABORT=on. Readings come from backend.live_metrics()."""
+        integ = (task.taskspec or {}).get("integrity") or {}
+        if integ.get("abort") != "at_breach":
+            return None
+        if (self.options.get("integrity_abort") or os.environ.get("EO_INTEGRITY_ABORT", "off")) != "on":
+            return None
+        tol = integ.get("tolerance") or {}
+        stop = threading.Event()
+
+        def breach(m: dict) -> str | None:
+            if tol.get("world_lag_max_s") is not None and (m.get("world_lag_max_s") or 0) > tol["world_lag_max_s"]:
+                return "world"
+            for s, g in (m.get("gateway") or {}).items():
+                if tol.get("gateway_outage_max_s") is not None and g.get("outage_s", 0) > tol["gateway_outage_max_s"]:
+                    return f"gateway.{s}"
+                if tol.get("provider_outage_max_s") is not None and \
+                        g.get("provider_outage_s", 0) > tol["provider_outage_max_s"]:
+                    return f"provider.{s}"
+            return None
+
+        def watch():
+            while not stop.wait(5.0):
+                try:
+                    where = breach(self.backend.live_metrics(h) or {})
+                except Exception:  # noqa: BLE001
+                    continue
+                if where:
+                    self.log(f"integrity breach at {where}: ending the match (management channel)")
+                    try:
+                        self.backend.abort(h, "platform_fault", where)
+                    except Exception as e:  # noqa: BLE001
+                        self.log(f"abort failed: {e}")
+                    return
+        threading.Thread(target=watch, daemon=True).start()
+        return stop
+
     def _arm_fault(self, h, f: dict):
         def fire():
             try:
@@ -284,8 +332,8 @@ class Runner:
         t0 = final.get("t0") or {}
         lag = final.get("sim_lag") or {}
         rec.data["delivered"] = {
-            "world": delivered.get("world") or {},
-            "seats": delivered.get("seats") or {},
+            "world": _world_view(delivered.get("world") or {}),
+            "seats": {s: _seat_view(v) for s, v in (delivered.get("seats") or {}).items()},
             "timing": {"t0_source": t0.get("source"),
                        "slowdown_measured": (round(lag["run_wall_s"] / lag["run_sim_s"], 3)
                                              if lag.get("run_sim_s") else None),
@@ -317,9 +365,46 @@ class Runner:
             c["out_candidate"] = o.get("digest")
             if "bytes" in o:
                 c["out_bytes"] = o["bytes"]
-            if "excluded" in o:
-                c["excluded"] = o["excluded"]
+            if "excluded" in o:            # the declared credential paths that were present and left out
+                decl = (plan.snapshot_paths.get(s) or {}).get("exclude") if plan else None
+                c["excluded"] = _declared(o["excluded"], decl or [], o.get("home"))
+            if o.get("taken_at"):
+                c["taken_at"] = o["taken_at"]
         rec.save()
+
+
+def _world_view(w: dict) -> dict:
+    """eo-run/1 delivered.world: what the world container got (the full record stays in platform/delivered.json)."""
+    from . import alloc  # noqa: PLC0415
+    out = {"cpuset": w.get("cpuset") or "", "whole_cores": int(w.get("whole_cores") if w.get("whole_cores") is not None
+                                                                else alloc.whole_cores(w.get("cpuset") or "")),
+           "memory": w.get("memory") or "0MiB"}
+    if w.get("host"):
+        out["host"] = w["host"]
+    return out
+
+
+SEAT_KEYS = ("cpuset", "whole_cores", "memory", "gpu", "pids", "memory_layout", "network", "egress_cut")
+
+
+def _seat_view(v: dict) -> dict:
+    out = {k: v[k] for k in SEAT_KEYS if v.get(k) is not None}
+    out["gpu"] = v.get("gpu")
+    out.setdefault("memory_layout", "per_container")
+    for k, d in (("cpuset", ""), ("whole_cores", 0), ("memory", "0MiB"), ("network", "unknown")):
+        out.setdefault(k, d)
+    return out
+
+
+def _declared(paths, patterns, home) -> list:
+    """The adapter's declared credential paths ($HOME form) that matched a path left out of the snapshot."""
+    from . import entries as entmod  # noqa: PLC0415
+    out = []
+    for pat in patterns:
+        exp = entmod.expand_home([pat], home or "/root")[0].rstrip("/")
+        if any(p == exp or p.startswith(exp + "/") for p in paths):
+            out.append(pat)
+    return out or list(paths)
 
 
 def _abort_code(e: Exception) -> str:

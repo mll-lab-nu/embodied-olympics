@@ -126,15 +126,19 @@ class HarborBackend(Backend):
             return None
         return "no Harbor agent class for this entry"
 
-    def check(self, run_id, request, entries, reserve=True, task=None) -> dict:
+    def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
         ok, msg = guard(self.harbor)
-        pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task)
-        pre["checks"].append({"name": "harbor.pinned_fork", "need": pin() or "pinned", "offer": "yes" if ok else msg,
+        pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task, mode=mode,
+                            carry_in=carry_in)
+        pre["checks"].append({"name": "harbor_pinned_fork", "need": pin() or "pinned", "offer": "yes" if ok else msg,
                               "ok": ok})
-        if task is not None and not task.pool:        # the task's compose has no per-seat cpusets to fill in
-            pre["checks"].append({"name": "cpu.pinning", "need": "quota (the task declares no pool)",
-                                  "offer": "quota", "ok": True})
-        if not ok or any(not r["ok"] for r in pre["checks"]):
+        if task is not None and not task.pool:        # Harbor runs the task's compose as it is: no cpuset to fill in
+            r = {"name": "seat_cpuset", "need": "whole cores pinned per seat", "offer": "CPU quota only (the task "
+                 "declares no [pool]; ComposeBackend pins it)", "ok": False}
+            if mode == "dev":
+                r["waived"] = True
+            pre["checks"].append(r)
+        if not ok or any(not (r["ok"] or r.get("waived")) for r in pre["checks"]):
             if pre.get("reservation"):
                 alloc.release(pre["reservation"]["key"])
             pre["result"], pre["reservation"] = "refuse", None
@@ -229,6 +233,7 @@ class HarborBackend(Backend):
                                      service=svc, code=attrs.get("exitCode"), signal=attrs.get("signal"))
         threading.Thread(target=pump, daemon=True).start()
         seen_egress = set()
+        started = ended = False
         while not h.stop.is_set():                        # inspect the live containers: delivered values, egress cut
             cs = dk.inspect(dk.project_containers(h.project, all_=False))
             for c in cs:
@@ -240,6 +245,22 @@ class HarborBackend(Backend):
                         not any("egress" in n for n in nets) and _had_egress(h, svc):
                     seen_egress.add(svc)
                     h.events.add("egress_cut", service=svc)
+            cid = self._world_cid(h)
+            if cid and not started:                       # the match timeline, read from the world's own files
+                r = dk.sh(["docker", "exec", cid, "sh", "-c",
+                           "grep -m1 -c -E '\"ev\": \"(run|start|turn)\"' /data/episode.jsonl"], timeout=60)
+                if r.stdout.strip().isdigit() and int(r.stdout.strip()) > 0:
+                    started = True
+                    h.events.add("match_start")
+            if cid and started and not ended:
+                r = dk.sh(["docker", "exec", cid, "cat", "/data/final.json"], timeout=60)
+                try:
+                    fin = json.loads(r.stdout or "{}")
+                except ValueError:
+                    fin = {}
+                if fin.get("graded_ready") and fin.get("reason"):
+                    ended = True
+                    h.events.add("match_end", reason=fin.get("reason"))
             if h.proc and h.proc.poll() is not None:
                 break
             h.stop.wait(POLL_S)
@@ -261,14 +282,25 @@ class HarborBackend(Backend):
             h.ended = {"ended": "harbor_exit", "code": rc}
         return dict(h.ended)
 
+    def _world_cid(self, h: HarborHandle) -> str | None:
+        if not h.project:
+            return None
+        r = dk.sh(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={h.project}",
+                   "--filter", "label=com.docker.compose.service=sim"], timeout=60)
+        return r.stdout.split()[0] if r.stdout.split() else None
+
+    def world_exec(self, h: HarborHandle, cmd: str, user: str = "root"):
+        cid = self._world_cid(h)
+        if not cid:
+            raise BackendError("no running world container")
+        r = dk.sh(["docker", "exec", "-u", user, cid, "sh", "-c", cmd], timeout=120)
+        h.events.add("management", cmd=cmd[:120], code=r.returncode)
+        return r
+
     def inject(self, h: HarborHandle, fault: str) -> dict:
         if fault != "kill_world":
             raise NotImplementedError(fault)
-        if not h.project:
-            raise BackendError("the trial's environment is not up yet")
-        r = dk.sh(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={h.project}",
-                   "--filter", "label=com.docker.compose.service=sim"], timeout=60)
-        cid = r.stdout.split()[0] if r.stdout.split() else None
+        cid = self._world_cid(h)
         if not cid:
             raise BackendError("no running world container")
         dk.sh(["docker", "kill", cid], timeout=120)
@@ -368,8 +400,9 @@ class HarborBackend(Backend):
         return delivered
 
     def _delivered(self, h: HarborHandle) -> dict:
+        from framework.run import admission  # noqa: PLC0415
         task, cs = h.plan.task, h.inspected
-        out = {"world": _container_resources(cs.get("sim")), "seats": {}}
+        out = {"world": {**_container_resources(cs.get("sim")), "host": admission.hostname()}, "seats": {}}
         for s in h.plan.entries:
             group = [cs[g] for g in _seat_group(task, s) if g in cs]
             res = [_container_resources(c) for c in group]

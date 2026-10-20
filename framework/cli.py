@@ -85,11 +85,13 @@ def cmd_run(a) -> int:
                     raise SystemExit(f"eo run: {prev['run_id']} has no advanceable snapshot for seat {s} "
                                      "(only a valid Run's snapshots advance)")
                 pc = (prev_fx.get("carry_in") or {}).get(s) or {}
-                carry_in[s] = {"line": pc.get("line") or f"adhoc-{s}", "position": int(pc.get("position", 0)) + 1,
+                pos = int(pc.get("position", 0)) + 1
+                carry_in[s] = {"line": pc.get("line") or f"adhoc-{s}", "position": pos,
+                               "of": max(pos, int(pc.get("of") or 0), a.series_of or 0),
                                "snapshot": adv[s], "from_run": prev["run_id"]}
         else:
-            carry_in = {s: {"line": f"adhoc-{s}-{ents[s].entrant}", "position": 1, "snapshot": "empty",
-                            "from_run": None} for s in task.seats}
+            carry_in = {s: {"line": f"adhoc-{s}-{ents[s].entrant}", "position": 1, "of": a.series_of or 1,
+                            "snapshot": "empty", "from_run": None} for s in task.seats}
     rerun = dict(fx.DEFAULT_RERUN)
     if a.max_runs:
         rerun["max_runs"] = a.max_runs
@@ -181,6 +183,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--first", default=None)
     p.add_argument("--persistent", action="store_true")
     p.add_argument("--carry-from", default=None, help="persistent: carry each seat's snapshot of this valid Run")
+    p.add_argument("--series-of", type=int, default=None, help="persistent: the line's planned number of matches")
     p.add_argument("--max-runs", type=int, default=None)
     p.add_argument("--grace", type=float, default=None, help="seconds the seats live on after the match")
     p.add_argument("--wall-cap", type=float, default=None)

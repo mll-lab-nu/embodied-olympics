@@ -330,6 +330,11 @@ class ComposeBackend(Backend):
         self._poll_harness(h)
         return dict(h.ended or {})
 
+    def world_exec(self, h: ComposeHandle, cmd: str, user: str = "root"):
+        r = h.p.exec("sim", cmd, timeout=120, user=user)
+        h.events.add("management", cmd=cmd[:120], code=r.returncode)
+        return r
+
     def inject(self, h: ComposeHandle, fault: str) -> dict:
         if fault != "kill_world":
             raise NotImplementedError(fault)
@@ -383,7 +388,7 @@ class ComposeBackend(Backend):
         tmp = run_dir / "carry" / f"{seat}.out.tar"
         man = carry.build(self._streams(h, seat, include), exclude, tmp)
         rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
-        rec.update(include=include, exclude=exclude)
+        rec.update(include=include, exclude=exclude, home=h.homes.get(seat), taken_at=ids.utc_now())
         if man["digest"]:
             h.plan.snapshot_store.put(tmp, man, h.plan.run_id, seat)
         else:
@@ -421,7 +426,8 @@ class ComposeBackend(Backend):
 
     def _delivered(self, h: ComposeHandle, cs: dict) -> dict:
         task = h.plan.task
-        out = {"world": _container_resources(cs.get("sim")), "seats": {}}
+        from framework.run import admission  # noqa: PLC0415
+        out = {"world": {**_container_resources(cs.get("sim")), "host": admission.hostname()}, "seats": {}}
         for s in h.plan.entries:
             group = [cs[g] for g in _seat_group(task, s) if g in cs]
             res = [_container_resources(c) for c in group]

@@ -117,7 +117,7 @@ class TaskAndFixture(Base):
     def test_persistent_carry_shape(self):
         tv = tasks.view(TT)
         seats = {s: entries.resolve("oracle") for s in tv.seats}
-        ok = {s: {"line": f"l-{s}", "position": 1, "snapshot": "empty", "from_run": None} for s in seats}
+        ok = {s: {"line": f"l-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None} for s in seats}
         f = fx.make(tv, seats, continuity="persistent", carry_in=ok)
         self.assertEqual(fx.validate(f, tv), [])
         with self.assertRaises(fx.FixtureError):
@@ -304,14 +304,14 @@ class RunnerOnFake(Base):
         ea = entries.resolve(str(efile))
         entries.keep(ea, self.tmp / "runs" / "_entries")           # a frozen entry outside players.toml
         first = fx.make(tv, {"A": ea, "B": ents["B"]}, continuity="persistent",
-                        carry_in={s: {"line": f"L-{s}", "position": 1, "snapshot": "empty", "from_run": None}
+                        carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
                                   for s in tv.seats})
         be = FakeBackend(seat_files=creds)
         r1 = self.runner(be).run(first)[-1]
         self.assertTrue(r1["outcome"]["valid"])
         out = r1["carry"]["A"]["out_candidate"]
         self.assertTrue(out.startswith("sha256:"))
-        self.assertEqual(r1["carry"]["A"]["excluded"], ["/root/.claude/.credentials.json"])
+        self.assertEqual(r1["carry"]["A"]["excluded"], ["$HOME/.claude/.credentials.json"])   # the declared path that was left out
         store = carry.SnapshotStore(self.tmp / "runs" / "_snapshots")
         with tarfile.open(store.tar(out)) as tf:
             names = tf.getnames()
@@ -320,7 +320,7 @@ class RunnerOnFake(Base):
         self.assertNotIn("root/.claude/.credentials.json", names)
         self.assertEqual(carry.advanceable(r1), {"A": out, "B": r1["carry"]["B"]["out_candidate"]})
         second = fx.make(tv, {"A": ea, "B": ents["B"]}, continuity="persistent",
-                         carry_in={s: {"line": f"L-{s}", "position": 2, "snapshot": r1["carry"][s]["out_candidate"],
+                         carry_in={s: {"line": f"L-{s}", "position": 2, "of": 2, "snapshot": r1["carry"][s]["out_candidate"],
                                        "from_run": r1["run_id"]} for s in tv.seats})
         r2 = self.runner(FakeBackend()).run(second)[-1]
         self.assertEqual(r2["carry"]["A"]["in"], out)
@@ -334,7 +334,7 @@ class RunnerOnFake(Base):
         tv = tasks.view(TT)
         ents = {s: entries.resolve("oracle") for s in tv.seats}
         first = fx.make(tv, ents, continuity="persistent",
-                        carry_in={s: {"line": f"L-{s}", "position": 1, "snapshot": "empty", "from_run": None}
+                        carry_in={s: {"line": f"L-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None}
                                   for s in tv.seats}, rerun={"max_runs": 1, "on_faults": ["platform"]})
         r1 = self.runner(FakeBackend(script={1: "platform_fault"})).run(first)[-1]
         self.assertFalse(r1["outcome"]["valid"])
@@ -342,7 +342,7 @@ class RunnerOnFake(Base):
         snap = r1["carry"]["A"]["out_candidate"]
         self.assertTrue(snap)                                        # taken, but only a candidate
         second = fx.make(tv, ents, continuity="persistent",
-                         carry_in={s: {"line": f"L-{s}", "position": 2, "snapshot": snap, "from_run": r1["run_id"]}
+                         carry_in={s: {"line": f"L-{s}", "position": 2, "of": 2, "snapshot": snap, "from_run": r1["run_id"]}
                                    for s in tv.seats})
         with self.assertRaises(runner.RunnerError):
             self.runner(FakeBackend()).run(second)
