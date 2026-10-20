@@ -501,6 +501,26 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(run))
         self.assertIn(("platform", "integrity", "void_match"), codes(v))
 
+    def test_cpus_are_logical_cpus_of_whole_cores(self):
+        """The TaskSpec's `cpus` is compared with the logical CPUs of the seat's whole cores (the size of its cpuset):
+        the generator writes logical CPUs and the Runner hands out whole cores by logical CPU (integration 10-20)."""
+        def seats(a, b):
+            return {"seats": {"A": a, "B": b}}
+        ok = seats({"cpuset": "3-5,19-21", "whole_cores": 3, "memory": "16GiB", "gpu": None, "network": "i"},
+                   {"cpuset": "8-10,24-26", "whole_cores": 3, "memory": "16GiB", "gpu": None, "network": "i"})
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=ok)))
+        self.assertEqual(v["checks"]["delivered_resources"], "pass")
+        self.assertTrue(v["valid"])
+        short = seats({"cpuset": "3,19", "whole_cores": 1, "memory": "16GiB", "gpu": None, "network": "i"},
+                      {"cpuset": "8-10,24-26", "whole_cores": 3, "memory": "16GiB", "gpu": None, "network": "i"})
+        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=short)))
+        self.assertEqual(v["checks"]["delivered_resources"], "fail")
+        self.assertIn("A: 2 logical CPUs", v["faults"][0]["note"])
+        from framework.judge.checks import logical_cpus
+        self.assertEqual([logical_cpus(x) for x in ({"cpuset": "0-5"}, {"cpuset": "3,19"}, {"cpuset": "1-2, 17-18"},
+                                                    {"cpus": 4}, {"whole_cores": 2}, {"cpuset": "x"})],
+                         [6, 2, 4, 4, None, None])
+
     def test_resign_and_wall_cap_and_plugin_end(self):
         world = fx.v1_world(reason="resigned", exits=[{"side": "B", "kind": "resigned", "step": 120, "seat": "B"}],
                             ranks={"A": 1, "B": 2})
@@ -645,6 +665,42 @@ class RunDirectory(unittest.TestCase):
                       fixture=json.loads((run / "fixture.json").read_text()))
         self.assertTrue(v["valid"])
         self.assertEqual(V.verdict_bytes(v), V.verdict_bytes(V.judge(evidence.load(run))))
+
+    def test_rejudging_a_runner_output_reproduces_its_verdict(self):
+        """What the Runner does (framework/run: judge_run with its in-memory records, verdict.json, then run.json
+        updated to judged), and `eo judge RUN_DIR` afterwards: the same bytes. Judging leaves the sealed directory
+        as it was: the sealed scoring hook (and what it loads) runs without writing __pycache__ into task/."""
+        import contextlib
+        import io
+        from framework.judge import cli, judge_run
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), rows=fx.duel_rows())
+        final = fx.duel_final()
+        (run / "world" / "world_report.json").write_text(json.dumps(final))     # a core 0.3.0 world (ro-final/1)
+        (run / "world" / "replay_check.json").write_text(json.dumps(fx.replay_of(final)))
+        (run / "task" / "helper.py").write_text("def points(d):\n    return sum(d['scores'].values())\n")
+        (run / "task" / "sport_grade.py").write_text(
+            "import importlib.util\nfrom pathlib import Path\n\n\ndef evaluate(d):\n"
+            "    spec = importlib.util.spec_from_file_location('helper', Path(__file__).parent / 'helper.py')\n"
+            "    mod = importlib.util.module_from_spec(spec)\n    spec.loader.exec_module(mod)\n"
+            "    return {'total_points': mod.points(d)}\n")
+        reseal(run, add=[("task.scoring_hook", "task/sport_grade.py"), ("task.helper", "task/helper.py")])
+        before = sorted(p.relative_to(run).as_posix() for p in run.rglob("*"))
+        record, manifest = json.loads((run / "run.json").read_text()), json.loads((run / "evidence.json").read_text())
+        v = judge_run(run, fixture=json.loads((run / "fixture.json").read_text()), run=record, evidence=manifest)
+        self.assertEqual(v["diagnostics"]["sport_fields"], {"total_points": 8})
+        self.assertEqual(sorted(p.relative_to(run).as_posix() for p in run.rglob("*")), before)   # no __pycache__
+        (run / "verdict.json").write_bytes(canon.jcs(v) + b"\n")
+        record.update({"state": "judged", "verdict": {"ref": "verdict.json", "digest": V.verdict_digest(v),
+                                                      "valid": v["valid"]},
+                       "timeline": {"judged": "2026-11-01T11:00:05Z", "released": "2026-11-01T11:00:06Z"}})
+        (run / "run.json").write_text(json.dumps(record))
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(cli.main([str(run)]), 0)
+        self.assertIn("identical", out.getvalue())
+        self.assertEqual(evidence.load(run).tampered, [])
+        self.assertEqual(v["fixture_id"], "F-1")                 # the sealed fixture.json, not the one beside the Run
+        (run.parent / "fixture.json").write_text(json.dumps({"fixture_id": "OTHER"}))
+        self.assertEqual(cli.judge_dir(run)["fixture_id"], "F-1")
 
 
 class Reviews(unittest.TestCase):

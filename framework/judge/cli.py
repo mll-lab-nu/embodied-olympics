@@ -8,8 +8,9 @@ of the evidence and the judge, so judging again must give the same bytes.
   eo judge RUN_DIR --print            print the whole verdict
   eo judge RUN_DIR --compare          a legacy Harbor trial: the old verdict, the new one and the rule behind each
                                       difference
-  eo judge --batch DIR... [--json F]  every trial under the directories (a directory holding result.json); a table
-                                      of old and new verdicts (--json: the full comparison as JSON lines)
+  eo judge --batch DIR... [--json F]  every trial (a directory holding result.json) and every Run directory under the
+                                      directories; a table of old and new verdicts (a Run's old verdict is its own
+                                      verdict.json) (--json: the full comparison as JSON lines)
 
 RUN_DIR is a Run directory (run.json + evidence.json), a Harbor trial directory (result.json, artifacts/) or a
 Harbor job directory with one trial.
@@ -33,7 +34,17 @@ def _summary(v: dict) -> str:
             f"  normalized digest: {judge_mod.verdict_digest(v)}")
 
 
+def is_run_dir(path) -> bool:
+    path = Path(path)
+    return (path / "run.json").is_file() and (path / "evidence.json").is_file()
+
+
 def judge_dir(path) -> dict:
+    """A Run directory as the Runner judges it (framework.judge.judge_run: with the sealed Task's scoring hook); any
+    other layout (a legacy Harbor trial) from its evidence alone."""
+    if is_run_dir(path):
+        from . import judge_run  # noqa: PLC0415
+        return judge_run(Path(path))
     return judge_mod.judge(evidence.load(path))
 
 
@@ -48,24 +59,37 @@ def trials_under(roots) -> list:
                 continue
             if "failed_netpool" in d.parts or any(Path(str(p) + ".EXCLUDED").exists() for p in d.parents):
                 continue
+            if any(is_run_dir(p) for p in d.parents):
+                continue                          # the Harbor job inside a Run directory: the Run is judged
             out.append(d)
     return out
 
 
-def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(prog="eo judge", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
-    ap.add_argument("run_dir", nargs="*")
-    ap.add_argument("--out")
-    ap.add_argument("--against")
-    ap.add_argument("--print", action="store_true", dest="show")
-    ap.add_argument("--compare", action="store_true")
-    ap.add_argument("--batch", action="store_true")
-    ap.add_argument("--json")
-    a = ap.parse_args(argv)
+def runs_under(roots) -> list:
+    """Run directories (run.json + evidence.json) under the roots."""
+    return sorted({p.parent for r in roots for p in Path(r).rglob("run.json") if is_run_dir(p.parent)})
+
+
+def add_arguments(ap) -> None:
+    ap.add_argument("run_dir", nargs="*", help="a Run directory, a Harbor trial or job directory (--batch: roots)")
+    ap.add_argument("--out", help="write the verdict (canonical JSON) here")
+    ap.add_argument("--against", help="compare with this verdict instead of the directory's own")
+    ap.add_argument("--print", action="store_true", dest="show", help="print the whole verdict")
+    ap.add_argument("--compare", action="store_true", help="old verdict, new verdict and the rule behind each change")
+    ap.add_argument("--batch", action="store_true", help="every trial and Run directory under the roots")
+    ap.add_argument("--json", help="--batch: the full comparison as JSON lines")
+
+
+def _name(t: Path) -> str:
+    return f"{t.parent.name}/{t.name}" if is_run_dir(t) else t.parent.name
+
+
+def run(a) -> int:
+    """`eo judge` on parsed arguments (main, or framework/cli.py through register)."""
     if a.batch:
         rows = []
         sink = open(a.json, "w") if a.json else None
-        for t in trials_under(a.run_dir):
+        for t in trials_under(a.run_dir) + runs_under(a.run_dir):
             try:
                 v = judge_dir(t)
                 again = judge_dir(t)
@@ -87,28 +111,29 @@ def main(argv=None) -> int:
             sink.close()
         for t, v, x, stable in rows:
             o = x["old"] or {}
-            print("\t".join([t.parent.name[:70], f"{o.get('status')}/{o.get('class')}/{o.get('reason')}",
+            print("\t".join([_name(t)[:70], f"{o.get('status')}/{o.get('class')}/{o.get('reason')}",
                              f"{'valid' if v['valid'] else 'void'}/{x['new_class']}/"
                              + (",".join(f"{f['class']}:{f['code']}" for f in v["faults"]) or "-"),
                              "; ".join(x["differences"]) or "same", ",".join(x["rules"]),
                              "stable" if stable else "UNSTABLE"]))
         return 0 if all(r[3] for r in rows) else 1
     if len(a.run_dir) != 1:
-        ap.error("give one RUN_DIR (or --batch DIR...)")
-    ev = evidence.load(Path(a.run_dir[0]))
-    run = ev.root
-    v = judge_mod.judge(ev)
+        print("eo judge: give one RUN_DIR (or --batch DIR...)", file=sys.stderr)
+        return 2
+    run_dir = Path(a.run_dir[0])
+    v = judge_dir(run_dir)
+    run_dir = evidence.load(run_dir).root if not is_run_dir(run_dir) else run_dir
     print(_summary(v))
     if a.out:
         Path(a.out).write_bytes(canon.jcs(v) + b"\n")
     if a.show:
         print(json.dumps(v, indent=1, ensure_ascii=False))
     if a.compare:
-        x = compare.explain(compare.old_verdict(run), v)
+        x = compare.explain(compare.old_verdict(run_dir), v)
         print(json.dumps(x, indent=1, ensure_ascii=False))
     against = Path(a.against) if a.against else None
     if against is None:
-        for c in (run / "verdict.json", run / "verifier" / "verdict.json"):
+        for c in (run_dir / "verdict.json", run_dir / "verifier" / "verdict.json"):
             if c.is_file():
                 try:
                     if json.loads(c.read_text()).get("schema") == judge_mod.SCHEMA:
@@ -122,6 +147,20 @@ def main(argv=None) -> int:
         print(f"against {against}: {'identical' if same else 'DIFFERS'} (normalized bytes)")
         return 0 if same else 1
     return 0
+
+
+def register(subparsers) -> None:
+    """Hook for framework/cli.py (the root `eo` launcher): adds `eo judge`."""
+    p = subparsers.add_parser("judge", help="re-judge Run evidence offline", description=__doc__,
+                              formatter_class=argparse.RawTextHelpFormatter)
+    add_arguments(p)
+    p.set_defaults(f=run)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="eo judge", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    add_arguments(ap)
+    return run(ap.parse_args(argv))
 
 
 if __name__ == "__main__":

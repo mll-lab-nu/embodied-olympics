@@ -26,12 +26,12 @@ def judge_dir(path) -> dict:
 
 def judge_run(run_dir, *, fixture: dict | None = None, run: dict | None = None, evidence: dict | None = None,
               task=None) -> dict:
-    """The Runner's entry (framework/run/judging.py): the verdict of a sealed Run directory. `fixture`, `run`,
-    `evidence` (the eo-evidence/1 record) and `task` (the Runner's Task view: path, release, status, lock) are the
-    records the Runner holds; anything not given is read from the directory. The legacy scoring hook of the Task
-    package (tests/sport_grade.py) gives the sport's own numbers (diagnostics.sport_fields)."""
-    import importlib.util
-    import json as _json
+    """The Runner's entry (framework/run/judging.py): the verdict of a sealed Run directory, a pure function of what
+    is sealed there, so `eo judge RUN_DIR` later gives the same bytes. `fixture`, `run`, `evidence` (the
+    eo-evidence/1 record) and `task` (the Runner's Task view: path, release, status, lock) are the records the Runner
+    holds; anything not given is read from the directory, and a sealed copy (fixture.json, task/) wins over a given
+    one. The legacy scoring hook of the Task package (task/sport_grade.py) gives the sport's own numbers
+    (diagnostics.sport_fields); it runs without writing bytecode into the Run directory."""
     from . import evidence as _ev, legacy as _legacy
     ev = _ev.load_run_dir(run_dir, run=run, manifest=evidence, fixture=fixture, task=task)
     sport_fields = None
@@ -40,10 +40,7 @@ def judge_run(run_dir, *, fixture: dict | None = None, run: dict | None = None, 
     if ev.world is not None and ev.world_kind != "eo-world-report/1":
         try:                         # the sport's own numbers are diagnostics: a hook that cannot read the world
             if ev.sport_hook is not None:      # report never decides the verdict (the error is recorded)
-                spec = importlib.util.spec_from_file_location("sport_grade", ev.sport_hook)
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                sport_fields = mod.evaluate(ev.world)
+                sport_fields = _legacy.run_hook(ev.sport_hook, ev.world)
             official = _legacy.official_reading(ev.world, ev.task.get("contract") or {}, sport_fields)
         except Exception as e:  # noqa: BLE001
             hook_error = f"{type(e).__name__}: {str(e)[:200]}"

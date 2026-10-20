@@ -150,9 +150,11 @@ def _facts_legacy(ev, d: dict) -> Facts:
     cfg = d.get("cfg") or {}
     f.seats = list(cfg.get("seats") or [])
     if not f.seats:                                        # no world report: the seats the backend knew
+        run = ev.run or {}
         f.seats = list(ev.platform.get("seats") or []) or sorted((ev.platform.get("seat_exceptions") or {})) or \
             sorted(((ev.legacy.get("matchrun") or {}).get("agents") or {}).keys()) or \
-            sorted(((ev.fixture or {}).get("seats") or {}).keys())
+            sorted(((ev.fixture or {}).get("seats") or {}).keys()) or sorted(run.get("sessions") or {}) or \
+            sorted(((run.get("delivered") or {}).get("seats") or {}).keys())
     f.side_of = {s: (d.get("sides") or {}).get(s, s) for s in f.seats}
     for s in f.seats:
         if f.side_of[s] not in f.sides:

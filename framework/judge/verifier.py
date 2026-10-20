@@ -30,7 +30,7 @@ def _load(path: Path, name: str):
     spec = importlib.util.spec_from_file_location(name, path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
-    return mod
+    return mod                                   # main() writes no bytecode (sys.dont_write_bytecode)
 
 
 def write_json(path: Path, obj) -> None:
@@ -76,6 +76,17 @@ def grade(d: dict, r: dict, contract: dict, evaluate, audits: dict | None = None
 
 
 def main(tests: Path | None = None) -> int:
+    """Judge the match in the verifier sandbox; no bytecode is written while it runs (the task's tests/ directory and
+    the hooks it loads stay as they were)."""
+    old = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        return _main(tests)
+    finally:
+        sys.dont_write_bytecode = old
+
+
+def _main(tests: Path | None = None) -> int:
     tests = Path(tests) if tests else Path(sys.argv[0]).resolve().parent
     data = Path(os.environ.get("RCB_DATA", "/data"))
     log = Path(os.environ.get("RCB_LOG", "/logs/verifier"))
@@ -89,7 +100,7 @@ def main(tests: Path | None = None) -> int:
         hook_error = None
         if final is not None and ev.sport_hook is not None:
             try:                                 # the sport's numbers are diagnostics: never the verdict's cause
-                sport_fields = _load(ev.sport_hook, "sport_grade").evaluate(final)
+                sport_fields = legacy.run_hook(ev.sport_hook, final)
             except Exception as e:  # noqa: BLE001
                 hook_error = f"{type(e).__name__}: {str(e)[:200]}"
         audits = None

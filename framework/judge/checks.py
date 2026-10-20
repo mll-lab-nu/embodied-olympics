@@ -37,6 +37,27 @@ def size_bytes(s) -> float | None:
     return float(m.group(1)) * _UNIT[m.group(2)] if m else None
 
 
+def logical_cpus(seat: dict) -> int | None:
+    """The logical CPUs a seat got: the size of its cpuset ("3-5,19-21" is 6), else its `logical_cpus` / `cpus`;
+    None when the record says neither."""
+    cs = seat.get("cpuset")
+    if isinstance(cs, str) and cs.strip():
+        try:
+            n = 0
+            for part in (x.strip() for x in cs.split(",")):
+                if part:
+                    lo, _, hi = part.partition("-")
+                    a = int(lo)
+                    n += (int(hi) if hi else a) - a + 1
+            return n
+        except ValueError:
+            pass
+    for k in ("logical_cpus", "cpus"):
+        if isinstance(seat.get(k), (int, float)) and not isinstance(seat.get(k), bool):
+            return int(seat[k])
+    return None
+
+
 def release_preimage(taskspec: dict, instruction: bytes, lock: dict) -> dict:
     return {"taskspec": canon.digest(taskspec), "instruction": canon.bytes_digest(instruction),
             "lock": canon.digest({k: v for k, v in lock.items() if k != "provenance"})}
@@ -137,7 +158,10 @@ def run_checks(ev, facts) -> Result:
                if (arts.get(k) or {}).get("digest") and not _same((arts.get(k) or {}).get("digest"),
                                                                    (fp.get("images") or {}).get(k))]
         res.set("images_match_lock", not bad, "image_mismatch", "image(s) not the lock's: " + ", ".join(bad))
-    # delivered resources
+    # delivered resources. CPUs: the TaskSpec's `cpus` against the logical CPUs of the seat's whole cores (the size of
+    # its cpuset). fwspec taskspec.schema.yaml says physical cores, but the generator writes logical CPUs and the
+    # Runner's pool hands out whole cores by logical CPU (6 = 3 cores with their two threads); until the unit is
+    # decided, the judge counts logical CPUs (integration 10-20, fwint2_1020.md section 2 item 1).
     need = (ts or {}).get("seat_resources") if task.get("kind") == "eo-taskspec/1" else None
     got = ((run.get("delivered") or {}).get("seats")) or {}
     if need and got:
@@ -147,8 +171,12 @@ def run_checks(ev, facts) -> Result:
             if g is None:
                 short.append(f"{seat}: nothing delivered")
                 continue
-            if int(g.get("whole_cores") or 0) < int(need.get("cpus") or 0):
-                short.append(f"{seat}: {g.get('whole_cores')} cores < {need.get('cpus')}")
+            have = logical_cpus(g)
+            if have is None:
+                have = int(g.get("whole_cores") or 0)
+            if have < int(need.get("cpus") or 0):
+                short.append(f"{seat}: {have} logical CPUs (cpuset {g.get('cpuset')}, {g.get('whole_cores')} whole "
+                             f"cores) < cpus {need.get('cpus')}")
             gm, nm = size_bytes(g.get("memory")), size_bytes(need.get("memory"))
             if nm is not None and (gm is None or gm < nm):
                 short.append(f"{seat}: memory {g.get('memory')} < {need.get('memory')}")

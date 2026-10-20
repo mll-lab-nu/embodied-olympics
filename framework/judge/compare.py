@@ -10,9 +10,30 @@ from .project import LEGACY_CLASS
 NEW_TO_OLD = dict(LEGACY_CLASS)
 
 
+def _of_v1(v: dict, source: str) -> dict:
+    """An eo-verdict/1 (a Run's own verdict.json, e.g. the Runner's interim judge) in the old verdict's terms."""
+    voids = [f for f in v.get("faults") or [] if f.get("effect") != "recorded"]
+    agent = [f for f in v.get("faults") or [] if f.get("class") == "agent"]
+    cls = NEW_TO_OLD.get(voids[0].get("class"), voids[0].get("class")) if voids and not v.get("valid") else (
+        "agent" if agent and v.get("valid") else "none")
+    return {"status": "decided" if v.get("valid") else "void", "class": cls,
+            "reason": voids[0].get("code") if voids and not v.get("valid") else None,
+            "sides": {s: {"status": "decided" if x.get("valid", v.get("valid")) else "void"}
+                      for s, x in (v.get("sides") or {}).items()},
+            "source": f"{source} ({(v.get('judge') or {}).get('name')})"}
+
+
 def old_verdict(trial: Path) -> dict | None:
-    """The archived verdict of a legacy trial (verifier/verdict.json), else what matchrun.json recorded."""
+    """The archived verdict of a legacy trial (verifier/verdict.json), else what matchrun.json recorded; for a Run
+    directory, its own verdict.json."""
     trial = Path(trial)
+    if (trial / "run.json").is_file() and (trial / "verdict.json").is_file():
+        try:
+            v = json.loads((trial / "verdict.json").read_text())
+        except ValueError:
+            v = None
+        if isinstance(v, dict) and v.get("schema") == "eo-verdict/1":
+            return _of_v1(v, "verdict.json")
     for p in (trial / "verifier" / "verdict.json",):
         if p.exists():
             try:
@@ -39,7 +60,8 @@ def old_result(trial: Path) -> dict:
     """The archived world result: scores, winner (final.json) and the old reward's validity."""
     trial = Path(trial)
     out = {}
-    for p in (trial / "artifacts" / "data" / "final.json", trial / "verifier" / "final.json"):
+    for p in (trial / "artifacts" / "data" / "final.json", trial / "verifier" / "final.json",
+              trial / "world" / "final.json"):
         if p.exists():
             try:
                 d = json.loads(p.read_text())

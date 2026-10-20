@@ -270,14 +270,17 @@ def load_run_dir(run_dir: Path, *, run: dict | None = None, manifest: dict | Non
                  fixture: dict | None = None, task=None) -> Evidence:
     """A Run directory of the Runner (framework/run): run.json + evidence.json (+ fixture.json, task/). The Runner may
     hand its in-memory records instead (`run`, `manifest` = the evidence record, `fixture`, `task` = its Task view):
-    the same records it writes there. The Task release files are read from task/ in the Run directory (sealed with
-    it) or, until the Runner copies them there, from the Task package the Task view names (its frozen files)."""
+    the same records it writes there. The Fixture is the sealed fixture.json (an evidence item) when there is one,
+    else the one handed in; nothing outside the Run directory is read for it, so re-judging the directory gives the
+    Runner's verdict. The Task release files are read from task/ in the Run directory (sealed with it) or, until the
+    Runner copies them there, from the Task package the Task view names (its frozen files)."""
     run_dir = Path(run_dir)
     ev = Evidence(root=run_dir, layout="eo-run/1")
     ev.run = dict(run) if run is not None else (_json(run_dir / "run.json") or {})
     if manifest is None:
         manifest = _json(run_dir / ((ev.run.get("evidence") or {}).get("ref") or "evidence.json")) or {}
     ev.missing = list(manifest.get("missing") or [])
+    sealed_fixture = None
     for it in manifest.get("items") or []:
         p = run_dir / it.get("path", "")
         ev.items.append(dict(it))
@@ -287,13 +290,13 @@ def load_run_dir(run_dir: Path, *, run: dict | None = None, manifest: dict | Non
         if canon.file_digest(p) != it.get("digest"):
             ev.tampered.append(it.get("name"))
             continue
+        if it.get("name") in ("fixture", "fixture.json") or it.get("path") == "fixture.json":
+            sealed_fixture = _json(p)            # the Fixture sealed with the Run
+            continue
         _load_item(ev, it.get("name", ""), p)
     if manifest.get("evidence_digest") and not (ev.run.get("evidence") or {}).get("digest"):
         ev.run.setdefault("evidence", {})["digest"] = manifest["evidence_digest"]
-    if fixture is None:                          # the Runner keeps the Fixture beside its Runs (FIXTURE/run-N)
-        fixture = next((_json(p) for p in (run_dir / "fixture.json", run_dir.parent / "fixture.json")
-                        if p.is_file()), None)
-    ev.fixture = fixture
+    ev.fixture = sealed_fixture if sealed_fixture is not None else fixture
     ev.task = task_files(run_dir / "task", task)
     if (run_dir / "task" / "taskspec.json").is_file():
         ev.task["dir"] = str(run_dir / "task")

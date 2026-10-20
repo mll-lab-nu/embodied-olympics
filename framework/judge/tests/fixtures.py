@@ -194,6 +194,8 @@ def write_run(root: Path, taskspec: dict, world: dict, *, calls: dict | None = N
             name = "gateway." + p.stem.split("_", 2)[2]
         items.append({"name": name or "file:" + rel_path, "path": rel_path, "digest": canon.file_digest(p),
                       "bytes": p.stat().st_size, "producer": "host", "trust": "observed"})
+    items.append({"name": "fixture", "path": "fixture.json", "digest": canon.file_digest(run / "fixture.json"),
+                  "bytes": (run / "fixture.json").stat().st_size, "producer": "runner", "trust": "declared"})
     miss = list(missing or [])
     manifest = {"schema": "eo-evidence/1", "run_id": "F-1/run-1", "fixture_id": "F-1", "task_release": claimed,
                 "items": items, "missing": miss, "sealed_at": "2026-11-01T11:00:00Z",

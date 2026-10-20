@@ -14,6 +14,23 @@ except ImportError:
         seedset = None
 
 
+def run_hook(path, world: dict) -> dict:
+    """The sport's scoring hook (a legacy task's sport_grade.py: evaluate(final) -> numbers), loaded and run without
+    writing bytecode anywhere: judging never changes the evidence it reads (a sealed Run directory's task/ stays as
+    it was sealed, so its digests still hold)."""
+    import importlib.util
+    import sys
+    old = sys.dont_write_bytecode
+    sys.dont_write_bytecode = True
+    try:
+        spec = importlib.util.spec_from_file_location("sport_grade", path)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod.evaluate(world)
+    finally:
+        sys.dont_write_bytecode = old
+
+
 def hidden_index(d: dict, contract: dict) -> int | None:
     """The match seed's position in its cell of the sport's registered hidden seed set (core/seeds.py): the
     commitment the match service recorded must be one of that cell's. None if it is not one."""
