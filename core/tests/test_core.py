@@ -101,14 +101,15 @@ def test_seats_sides_entities_and_team_channel():
         t.start()
     while svc.phase != "running":
         time.sleep(0.01)
-    lock = svc.seats["A1"].act_lock("e0")
-    lock.acquire()                                         # an act of A1's entity e0 is in flight
+    with svc.cond:
+        svc.flight["A1"]["e0"] = [10 ** 9]                 # an act of A1's entity e0 is in flight (K = 1)
     try:
         assert post["act"]("A1", {"type": "move", "v": 0.5, "entity": "e0"})[0] == 429
         code, out = post["act"]("A1", {"type": "move", "v": 0.5, "entity": "e1"})   # another entity: accepted
         assert code == 200, out
     finally:
-        lock.release()
+        with svc.cond:
+            svc.flight["A1"]["e0"] = []
     try:
         post["act"]("A1", {"type": "move", "v": 0.5, "entity": "e9"})
         raise AssertionError("unknown entity accepted")
@@ -339,13 +340,15 @@ def check_reaction_report(fin, rep, rows, D):
     assert r["policy"] == "report_only" and r["reaction_delay_steps"] == D and r["replayed"] is True, r
     assert rep["reaction"]["by_seat"] == r["by_seat"], (rep["reaction"], r)
     head = next(x for x in rows if x["ev"] == "header")
-    assert head["timing"] == {"reaction_delay_steps": D, "effect_delay_steps": 0}, head
+    assert head["timing"] == {"reaction_delay_steps": D, "effect_delay_steps": 0, "layer_delay_steps": 0}, head
     assert reaction_report(rows, ("A", "B"), D)["by_seat"] == r["by_seat"]
     for seat in ("A", "B"):
-        lags = sorted(x["k"] - x["seen"] for x in rows if x["ev"] == "cmd" and x["seat"] == seat
-                      and x.get("seen") is not None)
+        acts = [x for x in rows if x["ev"] == "cmd" and x["seat"] == seat and "received_step" in x]
+        lags = sorted(x["k"] - x["seen"] for x in acts if x.get("seen") is not None)
         b = r["by_seat"][seat]
-        assert b["acts"] == len(lags) > 0 and b["within_d"] == sum(d <= D for d in lags), (seat, b, lags)
+        # core 0.4.0: D counts from the receive step: an act is on time when it took effect at received + D
+        assert b["acts"] == len(acts) > 0 and b["within_d"] == sum(x["k"] - x["received_step"] <= D for x in acts), \
+            (seat, b)
         assert b["share"] == round(b["within_d"] / b["acts"], 6) and b["delay_steps"]["max"] == lags[-1], b
     out = grade({"cfg": fin["cfg"], **fin}, rep, {}, lambda d: {})
     assert not any("reaction" in k or "within" in k for k in out), sorted(out)
@@ -353,25 +356,28 @@ def check_reaction_report(fin, rep, rows, D):
 
 
 def test_reaction_report_declared_delay():
-    """core 0.2.23 (report only): with D declared, a fast player's acts all take effect within D (exactly D), a slow
-    player's (0.35 s of thinking = 7 steps at 50 ms) none; final.json gives the counts, the share and the delay's
+    """core 0.2.23 (report only), core 0.4.0 semantics (fw_pattern §7 decision 4): D is an information delay counted
+    from the server's receipt, so every act of either player takes effect exactly D steps after it was received (on
+    time); what differs is the reaction from the state each answered: the fast player's is D, the slow player's
+    (0.35 s of thinking = 7 steps at 50 ms) D + its thinking. final.json gives the counts, the share and that delay's
     median / p90 / max per seat, the fresh-process replay recomputes the same numbers, grading ignores them."""
     D = 2
     fin, rep, rows, got = reaction_match(fixture_with_reaction_delay(D))
     by = check_reaction_report(fin, rep, rows, D)
     a, b = by["A"], by["B"]
-    assert a["within_d"] >= a["acts"] - 1 and a["delay_steps"]["median"] == D, a       # D exactly when fast
-    assert b["within_d"] == 0 and b["share"] == 0 and b["delay_steps"]["median"] >= D + 3, b
+    assert a["within_d"] == a["acts"] and a["delay_steps"]["median"] <= D + 1, a       # fast: about D
+    assert b["within_d"] == b["acts"] and b["late"] == 0 and b["delay_steps"]["median"] >= D + 3, b
     for seen, eff in got["B"]:                                       # the replies agree with the report
         assert eff["seen_step"] == seen and eff["step"] - seen > D, (seen, eff)
 
 
 def test_reaction_report_without_declared_delay():
-    """D = 0 (not declared): within D means the next control-step boundary after the seen state; the slow player is
-    never within it; the act replies are unchanged (no seen_step), the report is in final.json and the replay."""
+    """D = 0 (not declared): an act takes effect at the boundary of the step it was received at (on time); the slow
+    player's reaction from the state it answered is its thinking; the act replies carry no seen_step; the report is
+    in final.json and the replay."""
     fin, rep, rows, got = reaction_match(PLUGIN)
     by = check_reaction_report(fin, rep, rows, 0)
-    assert by["B"]["within_d"] == 0 and by["B"]["delay_steps"]["median"] >= 4, by["B"]
+    assert by["B"]["within_d"] == by["B"]["acts"] and by["B"]["delay_steps"]["median"] >= 4, by["B"]
     assert by["A"]["delay_steps"]["median"] <= 1, by["A"]
     assert all("seen_step" not in eff for _, eff in got["A"] + got["B"])
 
@@ -385,10 +391,18 @@ def test_reaction_report_rule_and_old_episodes():
                                                                           "seen": None}]
     r = reaction_report(rows, ("A", "B"), 2, 1)["by_seat"]
     assert r["A"] == {"acts": 2, "within_d": 1, "share": 0.5, "delay_steps": {"median": 4.5, "p90": 6, "max": 6},
-                      "unseen": 0}, r
-    assert r["B"] == {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "unseen": 1}, r
+                      "late": 0, "late_steps_max": 0, "unseen": 0}, r
+    assert r["B"] == {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "late": 0, "late_steps_max": 0,
+                      "unseen": 1}, r
     old = reaction_report([{"ev": "cmd", "k": 3, "seat": "A", "cmd": {}}], ("A",), 0)["by_seat"]
-    assert old == {"A": {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "unseen": 0}}, old
+    assert old == {"A": {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "late": 0,
+                         "late_steps_max": 0, "unseen": 0}}, old
+    # core 0.4.0 rows (received_step): on time at received + D + L + the layer's delay, late by the difference
+    new = [{"ev": "cmd", "k": 13, "seat": "A", "cmd": {}, "seen": 5, "received_step": 10},
+           {"ev": "cmd", "k": 16, "seat": "A", "cmd": {}, "seen": None, "received_step": 11}]
+    r = reaction_report(new, ("A",), 2, 1)["by_seat"]["A"]
+    assert r["acts"] == 2 and r["within_d"] == 1 and r["late"] == 1 and r["late_steps_max"] == 2, r
+    assert r["unseen"] == 1 and r["delay_steps"] == {"median": 8.0, "p90": 8, "max": 8}, r
 
 
 def test_local_play_team_channel_of_builtin_players():

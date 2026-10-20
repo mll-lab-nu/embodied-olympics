@@ -68,15 +68,20 @@ def query_of(body) -> dict | None:
 WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
 # One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (RealtimeService.arbitration).
 ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
-               "the same act endpoint under the same rules: no other or faster channel. One act per seat and entity "
-               "may be in flight; another one sent meanwhile is refused (429) and never queued. A batch {\"acts\": "
-               "[act, ...]} carries one act per entity (each names its entity; an entity twice: 400; any entity with an "
-               "act in flight: 429 for the whole batch) and takes effect at one control-step boundary. An act may carry "
+               "the same act endpoint under the same rules: no other or faster channel. A batch {\"acts\": [act, "
+               "...]} carries one act per robot (each names its robot as `entity`; a robot twice: 400; any robot whose "
+               "act would conflict or exceed its in-flight limit: the whole batch is refused) and takes effect at one "
+               "control-step boundary. An act may carry "
                "a request_id (1-64 characters of A-Z a-z 0-9 _ -): the same id again (a resend after a lost reply) "
                "waits for the first request or gets its reply, marked duplicate; it never takes effect twice (game and "
-               "ro_client do this for you). An accepted act takes effect at the next control-step boundary (after the "
-               "declared reaction delay, if any); at a boundary the platform's own per-step command comes first, then "
-               "the delayed commands due, then the acts due in arrival order; a command stays in force until a later "
+               "ro_client do this for you). An act received at step r (the step the world is at when the service "
+               "admits it: received_step) takes effect at the control-step boundary e = r + D + L (effect_step; D the "
+               "declared reaction delay, L the action layer's planning budget, both in `action`), the same for every "
+               "seat and whatever you had observed; the reply comes once it took effect. Up to in_flight_per_robot "
+               "acts per robot may be received and not yet in effect (more: 429 in_flight); a second act for the same "
+               "robot with the same effect step, i.e. received at the same step, is refused (409 "
+               "effect_step_conflict). At a boundary the platform's own per-step command comes first, then the "
+               "delayed commands due, then the acts due in arrival order; a command stays in force until a later "
                "applied command replaces it (the action layer's rule), so the latest applied command wins. The record "
                "(final.json deploys / control_sources) names the source of every applied act: agent (your own shell), "
                "program (a program process, via game act or the ro_client module), program_raw (no identity headers: "
@@ -99,14 +104,19 @@ class RealtimeService(Service):
         self.ready_deadline = self.t0_mono + self.prep_window() if self.t0_open() else None
         self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
-        self.react = spec_mod.reaction_delay(self.decl)        # declared reaction delay D (core 0.2.18), 0 = none
+        d = self.ts.reaction_delay()                           # D: the task's (eo-taskspec/1 action), else the
+        self.react = d if d is not None else spec_mod.reaction_delay(self.decl)   # sport's (core 0.2.18), 0 = none
+        self.plan = self.ts.layer_delay()                      # L: the action layer's planning budget (0: none)
+        self.k_cap = self.ts.in_flight_per_robot(self.react)   # K: acts per robot received, not yet in effect
         self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
+        self.flight = {s: {} for s in self.cfg.seats}          # seat -> robot -> [effect steps of its open acts]
         # core 0.3.0: one action pipeline (core/acts.py): the boundary step, the request entry, the derived limits
         self.sched = ActionQueue(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
-                               reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop)
+                                 reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
+                                 plan=self.plan)
         self.pipeline = ActPipeline(self)
         self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
-                                    self.ts)
+                                    self.ts, in_flight=self.k_cap)
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
@@ -122,6 +132,11 @@ class RealtimeService(Service):
         return {"timing": {"slowdown": self.slowdown, "control_dt": self.m.dt, "period_s": self.period,
                            "policy": "report_only", "effect_delay_steps": self.delay,
                            "reaction_delay_steps": self.react},
+                "action": {"reaction_delay_steps": self.react, "layer_delay_steps": self.plan,
+                           "in_flight_per_robot": self.k_cap, "batch": True,
+                           "rule": "an act received at step r takes effect at step r + D + L "
+                                   f"(D = {self.react}, L = {self.plan}); at most {self.k_cap} per robot in flight; "
+                                   "the same effect step twice for a robot: 409 effect_step_conflict"},
                 "start": self.start_rule(),
                 "ready": {"returns": "at once, once recorded (start and review alike)",
                           "resume": "the world runs again as soon as every seat due has sent ready (start in the "
@@ -241,27 +256,14 @@ class RealtimeService(Service):
                 raise Refused("every act of a batch names its entity (one act per entity)")
             if len(set(ents)) != len(ents):
                 raise Refused("an entity appears twice in the batch: one act per entity")
-        arrived = time.monotonic()
-        locks = []
-        for _, entity in cmds:
-            lock = st.act_lock(entity)
-            if not lock.acquire(False):
-                for x in locks:
-                    x.release()
-                with self.cond:
-                    st.count("act_busy")            # FWTEST 10-19: an act refused while one is in flight, counted
-                return 429, {"error": "one act request per seat" + (" and entity" if entity else "") +
-                             " may be in flight" + (f" (entity {entity}: the whole batch is refused)"
-                                                    if many is not None else "")}, False
-            locks.append(lock)
-        try:
-            return self.act_admit(seat, st, cmds, many is not None, arrived)
-        finally:
-            for x in locks:
-                x.release()
+        return self.act_admit(seat, st, cmds, many is not None, time.monotonic())
 
     def act_admit(self, seat, st, cmds, batch, arrived):
+        """Admission (eo-seat/1 9.5): the phase -> the metering -> under the lock the receive step r and the effect
+        step e = r + D + L; per robot a second act with the same e is refused (409 effect_step_conflict), more than
+        K open acts too (429 in_flight); then the records, the planning off the lock, the queue, the effect."""
         n = len(cmds)
+        ents = [entity for _, entity in cmds]
         with self.cond:
             st.count("attempts", n)
             first = st.stats["attempts"] - n
@@ -270,11 +272,11 @@ class RealtimeService(Service):
                 return (*early, False)
             if self.phase != "running":
                 return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
+                             "code": "match_over" if self.phase == "over" else "not_running",
                              "now": self.state(seat)}, False
             if st.retired:
-                return 409, {"error": "your side has retired"}, False
+                return 409, {"error": "your side has retired", "code": "side_retired"}, False
             unit = self.m.unit()
-            seen = self.seen.get(seat)              # the world state this act answers (reaction delay)
         if not st.meter.decided_by_model():
             with self.cond:
                 st.count("refused")
@@ -286,24 +288,56 @@ class RealtimeService(Service):
         items, jobs = [], []
         with self.cond:
             if self.phase != "running" or self.m.unit() != unit:
-                return 409, {"error": "unit ended during response confirmation"}, False
+                return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
+            r = self.m.k                                # the receive step (core 0.4.0, fw_pattern §7 decision 4)
+            e = r + self.sched.lead()                   # its effect step: r + D + L, whatever the seat had seen
+            seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
+            fl = self.flight[seat]
+            for entity in ents:
+                if e in fl.get(entity, ()):
+                    st.count("refused_conflict")
+                    return 409, {"error": f"an act for {'robot ' + entity if entity else 'your robot'} already takes "
+                                          f"effect at step {e} (received at step {r}): one act per robot per step" +
+                                          ("; the whole batch is refused" if batch else ""),
+                                 "code": "effect_step_conflict", "now": self.state(seat)}, False
+            for entity in ents:
+                if len(fl.get(entity, ())) >= self.k_cap:
+                    st.count("act_busy")            # FWTEST 10-19: an act refused for the in-flight limit, counted
+                    return 429, {"error": f"{'robot ' + entity if entity else 'your robot'} has {self.k_cap} act(s) "
+                                          "received and not yet in effect (in_flight_per_robot)" +
+                                          (": the whole batch is refused" if batch else ""),
+                                 "code": "in_flight"}, False
+            for entity in ents:
+                fl.setdefault(entity, []).append(e)
             for i, (cmd, entity) in enumerate(cmds):
                 jobs.append(self.layer.snapshot(seat, cmd, self.m, first + i + 1))
                 act_id = self.acts.new(seat)            # diagnostics (core 0.2.25): act -> observation -> effect
                 dep = self.deploy_client(seat, self.m.k)        # D3: the program version that sent it
                 self.ep.write("act_received", seat=seat, unit=unit, decision=cmd, model_call=receipt, k=self.m.k,
                               act_id=act_id, obs_id_last=self.acts.last_obs.get(seat), seen=seen,
+                              received_step=r, effect_step=e,
                               entity=entity or None, client=deploys_mod.current(),
                               deploy=dep["n"] if dep else None, actor=dep["actor"] if dep else None,
                               **({"request_id": rid} if rid else {}), **({"batch": [i, n]} if batch else {}))
                 item = {"seat": seat, "unit": unit, "cmd": cmd, "prepared": None, "arrived": arrived, "result": None,
-                        "act_id": act_id, "entity": entity, "deploy": dep}
+                        "act_id": act_id, "entity": entity, "deploy": dep, "received": r}
                 if seen is not None:
                     item["seen"] = seen                 # the reaction report (core 0.2.23), any D
                 items.append(item)
+        try:
+            return self.act_effect(seat, st, items, jobs, unit, batch, r, e)
+        finally:
+            with self.cond:
+                for entity in ents:
+                    open_ = self.flight[seat].get(entity)
+                    if open_ and e in open_:
+                        open_.remove(e)
+
+    def act_effect(self, seat, st, items, jobs, unit, batch, r, e):
+        """The planning off the lock, the queue, the wait for the effect and the receipt (after the effect)."""
         for item, job in zip(items, jobs):              # admitted: from here on the request id keeps its reply
             if job is not None:
-                item["prepared"] = (self.workers["plan", seat].call(job) if self.layer.worker
+                item["prepared"] = (self.workers["plan", seat].call(job, wait=True) if self.layer.worker
                                     else self.layer.prepare(job))
         with self.cond:
             for item in items:
@@ -313,7 +347,8 @@ class RealtimeService(Service):
                 for item in items:
                     st.count("dropped")
                     self.dropped(item, seat, "unit_over_planning" if self.phase != "over" else "match_over")
-                return 409, {"error": "unit ended during planning", "now": self.state(seat)}, True
+                return 409, {"error": "unit ended during planning", "code": "unit_ended",
+                             "now": self.state(seat)}, True
             self.sched.submit(items)
             while (any(x["result"] is None and "dropped" not in x for x in items) and self.phase == "running"
                    and self.m.unit() == unit):
@@ -322,13 +357,17 @@ class RealtimeService(Service):
         if not batch:
             item = items[0]
             if item["result"] is None:
-                return 409, {"error": "unit ended before effect", "now": now}, True
-            out = {"call": "act", "took_effect": item["result"], "now": now}
+                return 409, {"error": "unit ended before effect", "code": "unit_ended", "now": now}, True
+            out = {"call": "act", "act_id": item["act_id"], "received_step": r, "effect_step": e,
+                   "took_effect": item["result"], "now": now}
         else:
-            out = {"call": "act", "results": [{"entity": x["entity"], "took_effect": x["result"]}
-                                              if x["result"] is not None else
-                                              {"entity": x["entity"], "error": "unit ended before effect"}
-                                              for x in items], "now": now}
+            out = {"call": "act", "received_step": r,
+                   "results": [{"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
+                                "effect_step": e, "took_effect": x["result"]}
+                               if x["result"] is not None else
+                               {"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
+                                "error": "unit ended before effect", "code": "unit_ended"}
+                               for x in items], "now": now}
         for item, res in zip(items, out.get("results") or [out]):
             if item.get("images") is not None:          # drawn off the lock: the world runs on
                 try:
@@ -337,13 +376,16 @@ class RealtimeService(Service):
                     self.failure("act_images", exc)
                     return 500, {**out, "error": "technical failure"}, True
         if batch and not any(x["result"] is not None for x in items):
-            return 409, {**out, "error": "unit ended before effect"}, True
+            return 409, {**out, "error": "unit ended before effect", "code": "unit_ended"}, True
         return 200, out, True
 
     def apply_now(self, seat, low, act=None):
         """Log and apply one low-level command. An act's row (act = its pending item) also carries `seen`, the step of
         the world state the act answered (None if the seat had been sent none): the reaction report (core 0.2.23)."""
-        self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, **({"seen": act.get("seen")} if act is not None else {}))
+        self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low,
+                      **({"seen": act.get("seen")} if act is not None else {}),
+                      **({"received_step": act["received"]} if act is not None and act.get("received") is not None
+                         else {}))
         info = self.m.apply(seat, low) or {}
         if act is not None and act.get("deploy") is not None:       # D3: its version's first effect step
             self.deploys.effect(act["deploy"], self.m.k)
@@ -574,9 +616,12 @@ class RealtimeService(Service):
             self.failure("world", exc)
 
     def header_extra(self) -> dict:
-        """The episode header's timing (core 0.2.23): what the reaction report of a replay needs."""
-        return {"timing": {"reaction_delay_steps": spec_mod.reaction_delay(self.decl),
-                           "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0)}}
+        """The episode header's timing (core 0.2.23): what the reaction report of a replay needs (core 0.4.0: D is the
+        task's or the sport's, L the planning budget)."""
+        d = self.ts.reaction_delay()
+        return {"timing": {"reaction_delay_steps": d if d is not None else spec_mod.reaction_delay(self.decl),
+                           "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0),
+                           "layer_delay_steps": self.ts.layer_delay()}}
 
     def reaction_final(self) -> dict:
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
@@ -584,7 +629,7 @@ class RealtimeService(Service):
         command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same."""
         with self.ep.lock:
             rows = list(self.ep.commands)
-        out = reaction_report(rows, self.cfg.seats, self.react, self.delay)
+        out = reaction_report(rows, self.cfg.seats, self.react, self.delay, self.plan)
         rr = (self.replay or {}).get("reaction")
         out["replayed"] = None if not self.replay else bool(rr and rr.get("by_seat") == out["by_seat"])
         return out

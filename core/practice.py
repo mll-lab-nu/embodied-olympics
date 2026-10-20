@@ -373,12 +373,13 @@ class PracticeWorld(Views):
             if job is not None:                  # the match's planning, synchronously (the seat's plan worker)
                 prepared = (self.workers["plan", seat].call(job, wait=True) if self.layer.worker
                             else self.layer.prepare(job))
-            entry = {"call": "act", "pending": True}
+            entry = {"call": "act", "pending": True, "received_step": self.m.k}
             item = {"seat": seat, "entity": cmd.get("entity"), "cmd": cmd, "prepared": prepared,
-                    "unit": self.m.unit(), "arrived": t0, "entry": entry, "seen": self.seen.get(seat), "now": True}
+                    "unit": self.m.unit(), "arrived": t0, "entry": entry, "seen": self.seen.get(seat), "now": True,
+                    "received": self.m.k}
             self.sched.submit([item])
-            if "earliest" in item:               # a declared reaction delay: seen + D
-                entry["effect_step"] = max(self.m.k, item["earliest"])
+            if item.get("earliest", self.m.k) > self.m.k:   # core 0.4.0: received step + D + L, as in the match
+                entry["effect_step"] = item["earliest"]
             results.append(entry)
             mine.append(entry)
         stoppages, earlier = [], []

@@ -151,6 +151,16 @@ TRACKS = ("athlete", "engineer")                        # the track is the task'
 LAYERS = {"skill": "high", "joint": "low", "high": "high", "low": "low"}   # action layer -> the legacy action level
 
 
+# Values the framework has not decided yet (review-notes/handoff/fwspec_decisions_1020.md): the Host's defaults in
+# ONE place; the code reads them from here only (change them here, nowhere else)
+UNDECIDED: dict = {
+    "layer_delay_steps": 0,            # #3: the planning budget L of a task that declares none
+    "in_flight_extra": 1,              # K = D + L + in_flight_extra for a task that declares none (eo-seat/1 9.3; to verify)
+    "resign": "any_seat",              # #13: any seat of a side resigns for it (all_seats: every seat of the side must)
+    "wall_cap_from": {"eo-taskspec/1": "t0", "ro-taskspec/1": "match_start"},   # #1: where the safety cut-off counts from
+}
+
+
 # ------------------------------------------------------------------------------------------- the environment table
 @dataclass(frozen=True)
 class Var:
@@ -349,13 +359,15 @@ class TaskSpec:
         return None if v is None else int(v)
 
     def layer_delay(self) -> int:
-        """The action layer's fixed delay L (eo-taskspec/1 action.layer_delay_steps; 0 when not declared)."""
-        return int(self.action.get("layer_delay_steps") or 0)
+        """The action layer's planning budget L (eo-taskspec/1 action.layer_delay_steps; UNDECIDED when not declared)."""
+        v = self.action.get("layer_delay_steps")
+        return int(UNDECIDED["layer_delay_steps"] if v is None else v)
 
-    def in_flight_per_robot(self) -> int | None:
-        """K (eo-taskspec/1 action.in_flight_per_robot); None: the default D + L + 1 (core/acts.py)."""
+    def in_flight_per_robot(self, react: int = 0) -> int:
+        """K (eo-taskspec/1 action.in_flight_per_robot); not declared: D + L + UNDECIDED in_flight_extra (= D + L + 1),
+        with `react` = the D in force (the task's or the sport's declaration)."""
         v = self.action.get("in_flight_per_robot")
-        return None if v is None else int(v)
+        return int(v) if v is not None else int(react) + self.layer_delay() + int(UNDECIDED["in_flight_extra"])
 
     def safe_action(self) -> dict | None:
         """The task's safe action (eo-taskspec/1 action.safe_action), None: the sport's declaration."""
@@ -700,6 +712,6 @@ def match_config(ts: TaskSpec, fx: dict | None = None, protocol: str | None = No
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")      # the act request id (core/acts.py), here for the tools
 
 
-__all__ = ["TaskSpec", "load", "reset", "check_option", "default_path", "DEFAULTS", "OPTIONS", "CHOICES",
+__all__ = ["TaskSpec", "UNDECIDED", "load", "reset", "check_option", "default_path", "DEFAULTS", "OPTIONS", "CHOICES",
            "TIMING_DEFAULTS", "LEGACY_ENV", "SCHEMA", "SCHEMAS", "ENV", "ENV_PATTERNS", "setting", "declared",
            "fixture", "match_config", "seat_settings", "process_environ", "scrub", "process_default", "pairs"]

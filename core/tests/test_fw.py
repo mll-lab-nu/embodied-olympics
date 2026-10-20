@@ -374,12 +374,20 @@ def test_batch_same_boundary_duplicate_entity_and_busy_entity():
                 raise AssertionError(f"accepted {bad}")
             except Refused as exc:
                 assert exc.code == 400
-        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
-        hold.start()                                           # e1 in flight for up to a control step (0.2 s)
-        until(lambda: not svc.seats["A"].act_lock("e1").acquire(False) or svc.seats["A"].act_lock("e1").release(), 2)
+        with svc.cond:                                         # e1 has an act in flight (K = 1): the batch's
+            svc.flight["A"]["e1"] = [10 ** 9]                  # e1 meets the in-flight limit
         code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.5, "entity": "e0"},
                                                {"type": "move", "v": 0.5, "entity": "e1"}]})
-        assert code == 429 and "whole batch" in out["error"], (code, out)
+        assert code == 429 and "whole batch" in out["error"] and out["code"] == "in_flight", (code, out)
+        with svc.cond:
+            svc.flight["A"]["e1"] = []
+        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
+        hold.start()                                           # e1 in flight for up to a control step (0.2 s)
+        until(lambda: svc.flight["A"].get("e1"), 2)
+        code, out = post["act"]("A", {"acts": [{"type": "move", "v": 0.5, "entity": "e0"},
+                                               {"type": "move", "v": 0.5, "entity": "e1"}]})
+        # core 0.4.0: received at the same step as the act in flight, so the same effect step: 409 for the batch
+        assert code == 409 and "whole batch" in out["error"] and out["code"] == "effect_step_conflict", (code, out)
         hold.join(5)
         assert not [x for x in rows(svc) if x["ev"] == "cmd" and x["cmd"].get("v") == 0.5]   # nothing of it applied
         tsvc, tpost = tc.turn_service(["A", "B"])
@@ -497,7 +505,13 @@ def test_derived_limits_values_and_spec():
     assert d(0.02, 1, {"A": 2})["A"]["rate_per_s"] == 135
     assert d(0.02, 1, {"A": 2})["A"]["open_requests"] == 5 and d(0.01, 10, {"A": 0})["A"]["open_requests"] == 4
     assert d(0.01, 1, {"A": 1}, protocol="turn")["A"] == {"rate_per_s": 20, "open_requests": 4, "from": "turn",
-                                                           "in_flight_per_entity": 1, "robots": 1}
+                                                           "in_flight_per_entity": 1, "in_flight_per_robot": 1,
+                                                           "robots": 1}
+    # core 0.4.0 (eo-seat/1 9.9): K acts in flight per robot: open_requests = max(4, n K + 3); the rate unchanged
+    assert d(0.01, 10, {"A": 1}, in_flight=3)["A"]["open_requests"] == 6
+    assert d(0.01, 10, {"A": 2}, in_flight=3)["A"]["open_requests"] == 9
+    assert d(0.01, 10, {"A": 2}, in_flight=3)["A"]["rate_per_s"] == d(0.01, 10, {"A": 2})["A"]["rate_per_s"]
+    assert d(0.01, 10, {"A": 2}, in_flight=3)["A"]["in_flight_per_robot"] == 3
     with env(RO_ACT_LIMITS='{"rate_per_s": 50, "open_requests": 6}'):
         ts = taskspec.load()
     assert d(0.01, 10, {"A": 1}, ts)["A"]["rate_per_s"] == 50
@@ -567,11 +581,17 @@ def test_refusals_are_counted_in_the_seat_stats():
             (svc.seats["A"].stats, n429)
         assert not any(k.startswith("http_429") for k in svc.seats["B"].stats), svc.seats["B"].stats
         time.sleep(1.1)
-        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
-        hold.start()                                           # e1 in flight for up to a control step (0.4 s)
-        until(lambda: not svc.seats["A"].act_lock("e1").acquire(False) or svc.seats["A"].act_lock("e1").release(), 2)
+        with svc.cond:                                         # e1 has K = 1 act in flight
+            svc.flight["A"]["e1"] = [10 ** 9]
         code, _ = post["act"]("A", {"type": "move", "v": 0.5, "entity": "e1"})
         assert code == 429 and svc.seats["A"].stats.get("act_busy") == 1, (code, svc.seats["A"].stats)
+        with svc.cond:
+            svc.flight["A"]["e1"] = []
+        hold = threading.Thread(target=post["act"], args=("A", {"type": "move", "v": 0.4, "entity": "e1"}))
+        hold.start()                                           # e1 in flight for up to a control step (0.4 s)
+        until(lambda: svc.flight["A"].get("e1"), 2)
+        code, _ = post["act"]("A", {"type": "move", "v": 0.5, "entity": "e1"})   # core 0.4.0: the same step: 409
+        assert code == 409 and svc.seats["A"].stats.get("refused_conflict") == 1, (code, svc.seats["A"].stats)
         hold.join(5)
         svc.seats["A"].view_lock.acquire()
         try:
@@ -583,6 +603,7 @@ def test_refusals_are_counted_in_the_seat_stats():
         tc.finish(svc)
         final = json.loads((svc.data / "final.json").read_text())
         assert final["seats"]["A"]["act_busy"] == 1 and final["seats"]["A"]["observe_busy"] == 1, final["seats"]["A"]
+        assert final["seats"]["A"]["refused_conflict"] == 1, final["seats"]["A"]
         assert final["seats"]["A"].get("http_429_rate", 0) + final["seats"]["A"].get("http_429_open", 0) == n429
     finally:
         stop.set()

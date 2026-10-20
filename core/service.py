@@ -511,11 +511,13 @@ class Service(Views, PhaseRules):
         lim = (getattr(self, "limits", None) or {}).get(seat)
         if lim:                                  # core 0.3.0: this seat's HTTP limits (core/acts.derive_limits);
             # request_limits, not limits: several sports' /spec has its own `limits` (the robot's joint limits)
+            k_cap = lim.get("in_flight_per_robot", lim.get("in_flight_per_entity", 1))
             out["request_limits"] = {"rate_per_s": lim["rate_per_s"], "open_requests": lim["open_requests"],
-                             "in_flight_per_entity": lim["in_flight_per_entity"], "robots": lim["robots"],
+                             "in_flight_per_robot": k_cap, "in_flight_per_entity": k_cap, "robots": lim["robots"],
                              "rule": "per seat: at most rate_per_s requests per second (every endpoint) and "
-                                     "open_requests open requests; one act in flight per robot (entity); a request "
-                                     "over a limit gets a bare 429 (retry it: game and ro_client do)"}
+                                     f"open_requests open requests; at most {k_cap} act(s) per robot received and "
+                                     "not yet in effect (429 in_flight); a request over a limit gets a bare 429 "
+                                     "(retry it: game and ro_client do)"}
         out["taskspec"] = {"id": self.ts.id, "options": dict(self.ts.options)}      # core 0.3.0
         out["session"] = self.session_rule()
         if self.channel.enabled:

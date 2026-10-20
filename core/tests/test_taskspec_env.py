@@ -189,7 +189,7 @@ def test_eo_taskspec_reads_onto_the_same_taskspec():
     assert ts.timing["wall_cap_s"] == 9000.0 and ts.timing["grace_s"] == 120.0 and ts.timing["prepare_s"] == 600.0
     assert ts.match["seats"] == ("A1", "A2", "B1") and ts.match["sides"] == {"A1": "A", "A2": "A", "B1": "B"}
     assert ts.match["robots"] == {"A1": ("r1",), "A2": ("r2",), "B1": ("r3", "r4")}
-    assert ts.reaction_delay() == 2 and ts.layer_delay() == 0 and ts.in_flight_per_robot() == 3
+    assert ts.reaction_delay() == 2 and ts.layer_delay() == 0 and ts.in_flight_per_robot(2) == 3
     assert ts.safe_action()["on_exit"] == "park" and ts.continuity == "persistent"
     assert ts.termination["max_units"] == 5 and ts.review["on_timeout"] == "auto_resume"
     assert ts.record()["schema"] == "eo-taskspec/1"

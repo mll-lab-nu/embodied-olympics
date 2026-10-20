@@ -290,7 +290,8 @@ def test_deploys_over_http_from_the_client_and_the_game_command():
     import subprocess
     from core.http import make_server
     svc, post = tc.service(["A", "B"], fmt="duel")
-    with socket.socket() as so:
+    svc.period = svc.m.dt * 20       # 0.2 s per step: the match outlasts the subprocesses on a loaded host (it ended
+    with socket.socket() as so:      # before the fifth `game act` once, at 10 ms per step)
         so.bind(("127.0.0.1", 0))
         port = so.getsockname()[1]
     srv = make_server(svc, ("A", "B"), {}, port)
