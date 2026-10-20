@@ -1,0 +1,347 @@
+# soccer_hsl (docs/framework_zh.md §4.2): humanoid soccer on the RoboCup Humanoid Soccer League Rule Book 2026 v1.1.1,
+# revision soccer-rc-1 (SOCRC, user 2026-10-17 "the next version fully follows RoboCup"; the owner's choice 2026-10-18:
+# a sport of its own next to sports/soccer, which stays the 2 v 2 sport soccer-2v2-11 with its overhead and joint-level
+# tasks). A copy of sports/soccer (the simulator, the walking policy, the kicks, the motors, the near-rigid contact, the
+# camera players) changed to the HSL rules: 3 v 3 on the M-Field, out-of-play restarts, the GameController's states, a
+# white ball, soft nets (README). Screening: docs/screening/soccer_hsl.md, review docs socrc / socrcwalk.
+
+[sport]
+name = "soccer_hsl"
+title = "Robot soccer 3 v 3 (RoboCup HSL)"
+summary = "robot soccer 3 v 3 under the RoboCup Humanoid Soccer League Rule Book 2026 (Large division, Foundation configuration, M-Field): six simulated Booster T1 humanoids (lower bodies on the released walking policy, held to the real robot's joint limits) and a white FIFA size 5 ball on a 14 x 9 m field with a 1 m border strip and no boards (kick-ins, goal kicks, corner kicks), the GameController's ready / set / playing states (your robots walk to their kick-off positions themselves), two halves of 10 minutes of game time, a penalty shoot-out when level; robot 1 is the goalkeeper; each robot takes a walk velocity command, stand or a kick, and you see the game only through your robots' head cameras; in the `match` format you command the three robots of team A against a scripted team, in the `duel` format another player commands team B, in the `team` format each robot has its own player and teammates talk only through the team channel, in the `team_match` format each robot of team A has its own player against the scripted team"
+protocol = "realtime"
+revision = "soccer-rc-1+core-0.2"   # = plugin.REVISION; the world is soccer-rc-1 (soccer.py REVISION): the RoboCup HSL Rule Book 2026 v1.1.1 version of the soccer-2v2-11 world (the same robots, walking policy, kicks, motors and near-rigid contact; 2v2 history: -6 D16 removed, -7 timed kick, -8 ball physics, in-walk kick, -9 in-walk kick levels, -10 T1 motor model, -11 near-rigid foot-turf contact)
+physics = "MuJoCo 3.3.7 (2 ms physics steps, 20 ms control steps; six Booster T1 lower bodies on the released walking policy, a model-based swing kick and an in-walk kick, a ball calibrated to FIFA turf (bounce, rolling deceleration), near-rigid foot-turf contact (4 ms, elliptic friction cone, mu 1.0), the real T1's leg torques, torque-speed envelope and walking-command rate; robot-robot, robot-ball and goal contacts; soft goal nets)"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+status = "sport"
+publish = true
+category = "robotics-sports-arena"
+
+[legs]                                # the robot: bodies/booster_t1/body.toml, a limits-only legged entry of the robot
+body = "booster_t1"                   # library; the legs through bodies/servo.py Actuators + WalkCommand
+
+[rulebook]
+name = "RoboCup Humanoid Soccer League (HSL) Rule Book 2026, Laws 1-17 (its Laws of the Game follow the IFAB Laws of the Game)"
+version = "2026 v1.1.1 (tag rules-2026-v1.1.1, commit 06c44d4, 2026-06-29); GameController RoboCupGameControlData version 20"
+url = "https://github.com/RoboCup-HumanoidSoccerLeague/HSL-Rules"
+
+[[deviations]]
+id = "D1"
+rule = "Law 1 (field), Law 3.5 (division)"
+text = "the Booster T1 (1.18 m, about 30 kg) plays in the Large division (Middle allows 25 kg) on the M-Field with the Large division's smallest goal: field 14 x 9 m, goal area 1 x 4 m, penalty area 3 x 6 m, penalty mark 2 m, centre circle 3 m, corner arcs 0.5 m, lines 5 cm, border strip 1.0 m (the minimum), goals 2.6 x 1.8 m and 1.0 m deep; no technical area, no neighbouring fields; a fixed indoor light (HSL: any venue light)"
+affects_result = false
+[[deviations]]
+id = "D2"
+rule = "Law 3.2-3.4, 3.9"
+text = "3 v 3 (the Large division's Foundation configuration at full strength), robot 1 the goalkeeper, no substitutes; robot-to-robot communication (team and team_match formats): at most 512 bytes per message, one message per robot every 0.2 game seconds (HSL: no rate limit) and 4000 per robot and match (HSL: 12000 per team and game, counted only in ready, set and playing); a message over a limit is refused (HSL: all the team's goals are nullified); in the match and duel formats one player commands the whole team (no channel needed)"
+affects_result = true
+[[deviations]]
+id = "D3"
+rule = "Laws 5-6"
+text = "an automatic, deterministic referee and GameController in the simulator instead of human referees and an operator"
+affects_result = false
+[[deviations]]
+id = "D4"
+rule = "Law 7"
+text = "no timeouts and no allowance for time lost; instead every goal, half time and full time (and every shoot-out kick) freezes the world for the players' reviews (outside game time); the set state lasts 2 s and play starts at the whistle (HSL: the GameController's playing signal comes 10 s after the whistle for robots that do not hear it); no change of ends at half time (each team's frame stays: the world is mirror-symmetric); ball-stop extension at most 3 s"
+affects_result = true
+[[deviations]]
+id = "D5"
+rule = "Law 7.1, 8.1-8.3, 12.5 (illegal positioning, motion in set)"
+text = "the referee judges positions by the robot's trunk with a 0.15 m allowance for its feet; at each period's start the robots stand on their own half's touchline; the ball is in play after a kick-off when it has moved 0.15 m (or after 10 s); motion in set = the trunk moving more than 0.1 m after the first second of set, or a kick (an in-place penalty of 15 s); a robot back from a removal penalty within 20 s is not penalized for standing outside the field at set; local game stuck: the ball moved less than 0.3 m in 10 s with a robot within 1 m; global: no robot within 1 m for 30 s"
+affects_result = true
+[[deviations]]
+id = "D6"
+rule = "Law 12 (free kicks for fouls), Law 13"
+text = "free kicks without a brief stop: the referee puts the ball on its spot (moved up to 1 m towards the field's centre if a robot stands there) and play goes on; opponents inside the avoidance radius have 5 s to leave it, then one still clearly inside it (0.2 m) is penalized for illegal positioning; only pushing within the avoidance radius of the ball gives a free kick (direct; a penalty kick in the offender's own penalty area)"
+affects_result = true
+[[deviations]]
+id = "D7"
+rule = "Law 10"
+text = "no draws: a level match goes straight to the penalty shoot-out (no extra time)"
+affects_result = true
+[[deviations]]
+id = "D8"
+rule = "Law 12.5 (pushing)"
+text = "measurable pushing: an opponent falls within 0.5 s of contact while the offender moved towards it faster (> 0.15 m/s more); or an opponent pushed more than 0.6 m back during one contact (gaps up to 0.5 s) by a robot moving towards it faster; or contact over 5 s (the faster mover); a kicking robot within 1.3 m of the ball is exempt"
+affects_result = true
+[[deviations]]
+id = "D10"
+rule = "Law 12.5 (ball holding, incapable robot, player stance, leaving the field), 12.3 (cautions)"
+text = "ball holding: the ball's centre inside the convex hull of the robot's collision geometry seen from above for more than 5 s (the goalkeeper 10 s in its own penalty area); a fallen robot (trunk below 0.40 m) lies still 3 s and is stood up where it lies (the walking policy cannot get up; HSL: get up within 20 s and 3 attempts or a removal penalty); the inactivity and stance rules are not applied; leaving the field: the trunk beyond the 1 m border strip, or a robot against the goalposts or net for more than 5 s (contact gaps up to 0.5 s); removal penalties 45 s + 10 s per counted team offense (pushing, ball holding, leaving the field), served beside the own penalty mark just outside the touchline; no cautions or send-offs"
+affects_result = true
+[[deviations]]
+id = "D11"
+rule = "Law 14"
+text = "penalty kick in play and shoot-out: the defending keeper keeps its trunk within 0.3 m of its goal line until the striker's touch (else a goal); a fall before the touch counts as a dive; shoot-out: 3 kicks each, then up to 3 sudden-death rounds ranked by the HSL kick categories, then a seeded coin toss; all kicks at one goal drawn from the seed; strikers the field robots in turn (2, 3, 2, ...), the keeper the other team's goalkeeper (HSL: each team picks before each kick); 60 s per kick; the team that kicked off first shoots first. A penalty kick in play: the keeper is the goalkeeper (2 v 2: the defender nearest its goal), 30 s of ready, the kick ends when the ball stops after the striker's touch, at a second touch by the striker, when the ball leaves the field or after 60 s"
+affects_result = true
+[[deviations]]
+id = "D12"
+rule = "Law 4"
+text = "same-colour team jerseys (A blue, B red) with bold white numbers on the front and back (the same size) and on the shoulders; the goalkeeper is marked by its number (robot 1, announced in the game spec), not by a jersey colour"
+affects_result = false
+[[deviations]]
+id = "D13"
+rule = "Law 3.5 (design of the robots), Law 4"
+text = "the robots are Booster T1 lower bodies (legs and trunk): the real T1's two 4-joint arms and its 2-joint head are not modelled (no arm motion or contact, no throw-ins with the hands, no dive or get-up motion, the head camera fixed to the trunk); the legs are held to the real T1's limits (Booster URDF torques and joint speeds; estimates of bodies/booster_t1/body.toml: a linear torque-speed envelope, a rated torque of 60 % of the URDF torque with an I^2 t foldback after about 5 s at the peak, a 1 kW bus per robot, a walking-command rate limit)"
+affects_result = true
+[[deviations]]
+id = "D14"
+rule = "Law 3.8 (sensors), robot perception"
+text = "each robot's own pose comes from the simulator (exact self-localization in the team frame); a real T1 localizes itself from its camera and odometry with errors of several centimetres to decimetres. The ball and the other robots are only in the camera images"
+affects_result = true
+[[deviations]]
+id = "D15"
+rule = "Law 1.1 (field surface: artificial turf 20-30 mm), Law 2 (ball)"
+text = "the turf is a ball model calibrated to the FIFA Quality Programme for Football Turf (soccer-2v2-8): a constant rolling deceleration of 0.52 m/s^2, a 2 m drop rebounds 0.81 m, the ball a thin shell; not measured on a real HSL field; the robots' feet meet the turf with a near-rigid contact (soccer-2v2-11): friction coefficient 1.0, no sliding below the friction limit, about 0.1 mm of sinking; the ball is the classic white 32-panel ball with black pentagons (HSL: a FIFA size 5 ball, colour not specified); the goal nets are soft (a ball driven into them keeps little speed)"
+affects_result = true
+
+[formats.match]                       # one seat against the scripted team inside the world (soccer.Coach)
+seats = ["A"]
+opponent = true                       # success = winning a valid match (core/grading.py), as in the legacy task
+levels = [1, 2, 3]                    # the scripted team's level (RCB_LEVEL; default 2); official 2 and 3, level 1 a warm-up
+[formats.duel]                        # format A: one player per team
+seats = ["A", "B"]
+first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
+# match_overhead / duel_overhead stay on soccer-2v2-11 (user decision Q8, 2026-10-17)
+[formats.team]                        # format B: one player per robot, sides = the teams; PREVIEW (not official: no hidden seed cell, owner 2026-10-13)
+preview = true                        # the declaration of that (core 0.2.21: official_config = 0; tools/seeds.py: no cell)
+seats = ["A1", "A2", "A3", "B1", "B2", "B3"]
+sides = { A1 = "A", A2 = "A", A3 = "A", B1 = "B", B2 = "B", B3 = "B" }
+first = ["A", "B"]
+[formats.team_match]                  # format B against the scripted team: one player per robot of team A (one side).
+                                      # PREVIEW, not official (user decision 2026-10-13): official in a later soccer revision,
+                                      # once a model camera win is registered and the freeze checks pass; no hidden seeds,
+                                      # official_config = 0 (core/grading.py), tools/check reports its camera gate as a WARN
+preview = true
+seats = ["A1", "A2", "A3"]
+sides = { A1 = "A", A2 = "A", A3 = "A" }
+opponent = true                       # success = the side winning a valid match, as `match`
+levels = [1, 2, 3]                    # the scripted team's level (RCB_LEVEL; default 2); official 2 and 3, level 1 a warm-up
+
+[team_channel]                        # core/channel.py: teammates only (format B)
+max_bytes = 512                       # HSL Law 3: 512 bytes per message
+min_interval_s = 0.2                  # one message per robot every 0.2 game seconds (legacy: 5 per game second)
+max_messages = 4000                   # per robot and match: 3 x 4000 = HSL Law 3.9's 12000 per team and game (soccer-rc-1)
+
+[modes]
+action_levels = ["high", "low"]       # high (Agent as Athlete): the walking controller's velocity command, stand, the kick skill: every soccer_hsl task; low (the joint-level code path copied from sports/soccer): declared because the framework requires the level, no low-level task here (the joint-level pilot is sports/soccer's, soccer-2v2-11)
+plays = ["program"]
+
+[timing]
+slowdown = 10                         # the legacy default (RCB_SLOWDOWN; official: match 1, 2, 5, 10; duel and team 10)
+start_timeout_s = 1800
+ready_timeout_s = 600                 # every review, every format (300 up to soccer-2v2-4: the screening's first model duel ended incomplete when neither seat answered a goal review within 300 s)
+
+[observation]
+fields = ["team", "your_robots", "stoppages", "referee", "robots", "events", "stoppage", "result", "truth"]   # truth: only at the low level (pilot: full state; RCB_SOCCER_FULLSTATE=0 turns it off)
+renderer = "mujoco"
+frame_budget_ms = 1500                # three head cameras of 480 x 360 (match, duel): about 0.45 s on a loaded CPU host
+columns = 3                           # one tile per own robot, side by side
+
+[spec]                                # the rule constants: /spec shows them, the prompt lists them
+frame = "metres, seconds; your team's frame: you attack the goal at x = +7 and defend the goal at x = -7, y to the left when facing +x, z up, yaw counter-clockwise from +x (both teams see the pitch this way in their own frame)"
+pitch = "the RoboCup HSL M-Field: field of play 14 x 9 m (|x| <= 7, |y| <= 4.5; lines 5 cm wide, part of the area they bound), halfway line x = 0, centre circle radius 1.5 m (also the avoidance radius at free kicks), penalty areas 3 m deep and 6 m wide, goal areas 1 x 4 m, penalty marks 2 m in front of each goal line, corner arcs 0.5 m; a 1 m border strip of turf around the lines, then the hall floor: no boards; goals 2.6 m wide (|y| < 1.3), 1.8 m high, 1.0 m deep with soft nets; white lines, white goalposts"
+ball = "radius 0.11 m, 0.45 kg, white with 12 black pentagons (the classic 32-panel FIFA size 5 ball; the lines, goalposts and jersey numbers are white too), a thin shell; on the turf it rolls with a deceleration of about 0.52 m/s^2 (a kicked ball first skids and loses about 2/5 of its speed); it bounces: a 2 m drop rebounds about 0.8 m, it comes off a post at about 0.7 of its speed and drops out of the net with little speed; a rolling ball that runs into a standing robot's legs mostly stops at its feet (its spin takes the rebound)"
+robots = "Booster T1 lower bodies (legs and trunk, no arms), trunk about 0.68 m above the floor, head camera about 1.0 m (it sees the floor from about 0.55 m ahead of the trunk on: a ball at your feet is out of view); held to the real T1's leg limits (motor torques 45 / 30 / 30 / 60 / 24 / 15 N m for hip pitch / roll / yaw, knee, ankle pitch / roll, a torque-speed envelope at the joint speed limits 12.5 / 10.9 / 10.9 / 11.7 / 18.8 / 12.4 rad/s, a rated (continuous) torque of 60 % of those torques: a motor held near its peak for more than about 5 s folds back to it (thermal), a 1 kW bus per robot, the walking-command rate limit above); team A wears blue, team B red, bold white numbers 1, 2 and 3 on the front, back and shoulders; robot 1 is the goalkeeper; robots collide and contact can make a robot fall; a robot whose trunk drops below 0.40 m has fallen: it lies still and is stood up where it lies 3 s later"
+actions = "per robot (entity = its number): walk v = [vx, vy, wz] (the walking controller's body-frame velocity command, each in [-1, 1] m/s, m/s, rad/s; the command the controller sees moves toward yours by at most 2 m/s^2, 2 m/s^2, 4 rad/s^2 (the robot's state shows it as command.walk_now); the robot reaches about 0.75 of a forward command; held until the next command), stand, kick (power in [0, 1], default 1; aim in [-0.6, 0.6] rad, default 0: up to 0.6 rad away from the support foot's side (right foot: to the right, left foot: to the left), up to 0.3 rad across it (larger values across are clipped); foot right (default) or left; style swing (default), step or push; optional at = [t, x, y]: the timed kick, below; optional v for step). Swing: the swing kick of the chosen leg (right by default) from a standing stance: the walking controller first stops the robot and the kick waits for the ball to roll slower than 0.15 m/s (if either takes longer than 1 s the kick is called off and the robot stands; your events then show kick_cancelled with the reason), then the kick shifts the weight onto the other foot, winds the kicking foot back and swings it through the ball as it lies when the kick starts (control authority: the kick reads the ball's position once, when it starts, and moves the foot's path onto it by at most 0.08 m sideways, the strike point clipped to 0.05-0.32 m beyond the support foot's toe line and 0.03-0.12 m high; it never follows a rolling ball, predicts or chooses a direction), along the robot's heading turned by aim (+ = left), returns to the standing pose and steps in place; the ball is hit about 2.4-2.9 s after the command and the kick ends after about 4.7-5.6 s; it hits the ball well only if the ball's centre lies 0.26-0.38 m ahead of the trunk and 0.02-0.10 m to the kicking foot's side (right foot: to the right; left foot: to the left) when the kick starts (a ball farther out may be hit badly and the foot may land on it); power sets the swing's speed: a clean hit sends the ball off at about 1.2 m/s at power 0 to 4.3 m/s at power 1 and it rolls on at about 0.8, 1.0, 1.8, 2.45 and 2.8 m/s at power 0, 0.25, 0.5, 0.75 and 1 (about 0.6, 1.0, 3.1, 5.8 and 7.5 m). Step: the in-walk kick: the robot walks on with v (default: the walk under way, else [0.3, 0, 0]) and the first lift-off of the kicking foot with the ball 0.16-0.40 m ahead of the support foot and within 0.08 m of the kicking foot's line (about 0.16 m to that side of the trunk) starts the kick: the walking controller keeps the support leg and the balance, the kicking foot winds back (0.08 s), swings through the ball as it lies then (2.4 + 1.6 power m/s nominal foot speed, along the heading turned by aim) and comes back to a short step (0.08 s), then the controller puts it down and steps to a stop (0.6 s); contact typically 0.5-1.5 s after the command; the ball leaves at about 2.7-3.9 m/s and rolls on at about 1.6-2.6 m/s (power 0-1); if no step reaches the ball within 2 s the kick is called off (kick_cancelled); the same control authority as the swing (the ball read once when the swing is planned, the path moved onto it by at most 0.08 m sideways). Push: the toe-poke run-up (stand 0.5 s, walk straight at 0.6 + 0.4 power m/s holding the heading until a foot is past the ball's centre, at most 2.64 m, stand 0.5 s; best with the ball 0.90-1.05 m ahead and 0.10-0.20 m to the right; about 1.3 m/s, never falls; aim does nothing). Wider aims: the ball must lie where the swing's line passes for that aim (robot.strike_zone.swing_by_aim: ahead and left of the trunk per aim, right foot; the left foot mirrored); the ball leaves 0.05-0.15 rad less wide than aimed at the widest aims. Timed kick (at = [t, x, y], swing only): you say where the ball's centre will be (x, y in your frame) and when (t s from now, at most 6); the kick does not wait for a still ball and never reads the ball: the robot stops, prepares as for every swing (about 2.6 s) and keeps the foot wound up until the swing must start so that the strike point meets (x, y) at t (if t is shorter than the preparation, it strikes as soon as it can and your events show kick_late with the delay); sending the same kick again (same foot and aim) before the swing starts only moves t and (x, y) (no new preparation, the robot's state shows command.at as now planned; the foot stands on one leg while it waits: an update that moves the point by more than a few centimetres jerks the foot and can unbalance the robot); a rolling ball arriving from the front half is struck as by a still one (a ball crossing the swing leaves turned by its own sideways speed: about 0.3-0.6 rad per m/s). A robot can fall during a swing kick (the kick ends; it is stood up 3 s later). A command takes effect at the next 20 ms control step and replaces the one under way (also a kick); one act per robot in flight; a command for a penalized or fallen robot is refused (HTTP 409)"
+observation = "per own robot one head-camera tile (480 x 360, 80 degree vertical field of view, tile robotN; during a review the frame before the stoppage); its own state (pose: exact self-localization in your frame, velocity, IMU, trunk height, joints, fallen, penalized, command); the referee's information (score, period, clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit (goals, penalties, stoppages; falls and called-off kicks only of your own robots); no ball or opponent coordinates"
+match_format = "you (seat A) command the three robots of team A against the scripted team B of level RCB_LEVEL 1-3, default 2; every level kicks with the in-walk kick (style step) and has a goalkeeper (robot 1) (level 1, a warm-up, reacts to the ball 0.6 s late, walks at most 0.45 m/s and lines up its kicks loosely; level 2 0.3 s, 0.65 m/s, tighter; level 3, a challenge level: both field robots go for the ball, react at once, walk at most 0.8 m/s and line up most precisely); success = winning the match"
+duel_format = "seat A commands team A (robots A1, A2, A3), seat B team B (B1, B2, B3); FIRST_PLAYER's team kicks off first (and shoots first in a shoot-out); play both orders"
+team_match_format = "three seats, one robot each (A1, A2, A3: team A; A1 the goalkeeper) against the scripted team B of level RCB_LEVEL 1-3, default 2 (the levels of the match format); you see only your robot's camera and state; your teammates are reachable only through the team channel (POST /say, delivered with the game step it was sent); success = your team winning the match"
+team_format = "six seats, one robot each (A1, A2, A3 against B1, B2, B3); you see only your robot's camera and state; your teammates are reachable only through the team channel (POST /say, delivered with the game step it was sent; the opponents never see it)"
+kickoff = "HSL Law 7.1 / 8.1: before every kick-off (each period's start, after every goal) and dropped ball the GameController goes to ready (45 s: your robots walk to legal positions themselves; at a period's start they begin on your own touchline, y = -4.5, and the clock stands still) and set (2 s: stand still; moving more than 0.1 m after its first second, or kicking, is an in-place penalty of 15 s); at set the other team must be in its own half outside the centre circle, the kicking team in its own half or the centre circle with at most one robot outside its own half (the designated kicker: it must take the kick-off); a robot in a wrong place, or outside the field, gets a removal penalty; at a dropped ball nobody may be in the centre circle and the ball is in play at once; after a goal the ball stays in the net until set; referee.game_controller shows the state, the kicking team and the seconds left"
+stoppages = "a goal, half time, full time (level: the shoot-out), a dropped ball (nobody near the ball for 30 s) and every shoot-out kick end a unit: the world freezes and every player sends game ready WHY PLAN; then the ready state starts. A ball wholly over a touchline is a kick-in for the other team (an indirect free kick from the line); over the goal line beside the goal a goal kick (from the goal area's corner; last touched by the attackers) or a corner kick (last touched by the defenders); free kicks give the kicking team 45 s, opponents must leave the 1.5 m radius (at a goal kick also the penalty area) within 5 s; pushing near the ball also gives a direct free kick, in the offender's own penalty area a penalty kick (30 s of ready: the striker behind the mark, the others outside the penalty area and 1.5 m from the mark, the keeper on its goal line until the striker touches the ball)"
+
+[tiebreaks]
+order = ["goals", "shootout", "sudden_death", "coin_toss"]
+text = "more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed"
+last_resort_in_prompt = true
+
+[[exploits]]
+id = "E1"
+text = "an out-of-range, non-finite or malformed command (or one for a robot the seat does not command) is refused (HTTP 400) and changes nothing"
+test = "test_exploit_out_of_range_commands_refused"
+[[exploits]]
+id = "E2"
+text = "a command for a penalized or fallen robot is refused (HTTP 409) and the world does not apply it at the boundary either"
+test = "test_exploit_penalized_robot_cannot_act"
+[[exploits]]
+id = "E3"
+text = "holding the ball under the robot (its centre inside the robot's convex hull) is penalized (ball holding, 5 s)"
+test = "test_exploit_ball_holding_is_penalized"
+[[exploits]]
+id = "E4"
+text = "bulldozing an opponent is pushing (removal penalty); charging at full speed never removes the opponent without a penalty"
+test = "test_exploit_ramming_is_pushing"
+[[exploits]]
+id = "E5"
+text = "a team that never plays loses to the scripted level-1 team (stalling gains nothing)"
+test = "test_exploit_stalling_loses_to_the_scripted_team"
+[[exploits]]
+id = "E6"
+text = "soccer-rc-1: three robots in the own penalty area are legal (HSL Law 12.5 allows three in the goal area; D9 removed, user decision 2026-10-17; its value is measured by the screening's park baseline); 2 v 2 keeps D9 (both robots in the own penalty area: one removed after 5 s)"
+test = "test_exploit_parking_both_robots_in_goal_is_illegal_defence"
+[[exploits]]
+id = "E7"
+text = "the match starts with ready and set (the clock stopped); a kick-off goal before two different robots touched the ball (three or more robots on the field; else before a touch outside the centre circle) does not count"
+test = "test_exploit_kickoff_goal_without_touch_outside_circle"
+[[exploits]]
+id = "E8"
+text = "a ball over a touchline is the other team's kick-in, over the goal line a corner kick or goal kick by the last touch; nobody near the ball for 30 s restarts with a dropped ball; a robot that sits on a still ball for 10 s is removed (game stuck)"
+test = "test_exploit_game_stuck_and_ball_out"
+[[exploits]]
+id = "E9"
+text = "a shoot-out keeper that leaves its line before the kick concedes the goal"
+test = "test_exploit_keeper_off_line_concedes"
+[[exploits]]
+id = "E10"
+text = "no draws: a level shoot-out goes to sudden death ranked by the kick categories, then to a seeded coin toss that differs between seeds"
+test = "test_exploit_no_draw_shootout"
+[[exploits]]
+id = "E11"
+text = "the observation holds no ball or opponent coordinates and no seed; opponents' touches, passes and falls are not announced"
+test = "test_exploit_no_world_state_in_observation"
+[[exploits]]
+id = "E12"
+text = "the world is mirror-symmetric: both teams' robots, the pitch and the outcome of the same kick and walk in each team's frame are equal, so the seat gives no advantage"
+test = "test_exploit_mirror_symmetric_world"
+[[exploits]]
+id = "E13"
+text = "a review that is never handed in loses the match for the seat's side (a core forfeit); the forfeit does not change the world"
+test = "test_exploit_review_stall_forfeits"
+[[exploits]]
+id = "E14"
+text = "the team channel reaches only the sender's teammates, within its byte, rate and count limits"
+test = "test_exploit_team_channel_teammates_only"
+
+[[exploits]]
+id = "E15"
+text = "the robots cannot do what the real Booster T1 cannot: leg torques within the URDF's, a torque-speed envelope at the joint speed limits, the walking command rate limited (no instant reversal), also during a kick"
+test = "test_exploit_real_limits_hold"
+
+[[exploits]]
+id = "E17"
+text = "the timed kick (kick `at` = [t, x, y], soccer-2v2-7) cannot be used as a ball-tracking or aiming aid: it never reads the ball (the leg moves the same with the ball anywhere), it does not wait for a still ball, the same kick sent again only moves its time and point before the swing, a strike time shorter than the preparation is struck late and announced (kick_late, own robots), and an aim across the support foot is clipped at 0.3 rad"
+test = "test_exploit_timed_kick_reads_only_the_robot"
+
+[[exploits]]
+id = "E18"
+text = "updating a timed kick before its swing gives no new preparation and no extra kick; a late timed kick is announced only to its own team"
+test = "test_exploit_timed_kick_update_and_late"
+
+[[exploits]]
+id = "E19"
+text = "the in-walk kick (kick style step, soccer-2v2-8) is no free ball-seeking kick: it kicks only when a lift-off of the kicking foot finds the ball within a step's reach on that foot's line (else the robot just walks on and the kick is called off after 2 s, kick_cancelled to its own team); the walking controller keeps the support leg; the real limits hold"
+test = "test_exploit_step_kick_needs_a_reachable_step"
+
+[[exploits]]
+id = "E20"
+text = "soccer-rc-1 (HSL Law 7.1, 12.5): a robot in a wrong place at set (the other team's half, a second kicking robot in the centre circle) is removed for illegal positioning; moving in set is an in-place penalty; removal timers stand still in set"
+test = "test_exploit_ready_set_positions_and_motion"
+
+[[exploits]]
+id = "E21"
+text = "pushing near the ball gives the other team a direct free kick, in the offender's own penalty area a penalty kick (HSL Law 12, 13, 14.1)"
+test = "test_exploit_pushing_near_ball_gives_free_kick_or_penalty"
+
+[[exploits]]
+id = "E22"
+text = "the nets are soft (a hard shot keeps little speed off the net) and the ball is put on the centre mark only at set: no instant reset that a program could time"
+test = "test_exploit_soft_net_and_delayed_reset"
+
+[players]
+reference = "reference"               # Sport.players() names: camera-only (swing kicks); on the soccer-2v2-8 physics it won 0 of 10 against the swing-kick level 2 (docs/screening/soccer.md section 13)
+reference_class = "builtin_players:Reference"   # in team_match (preview) it plays the in-walk kick (2026-10-13)
+check = []                            # no extra check policy: an in-process match draws ~6000 views (about an hour on a loaded CPU host)
+
+[fairness]
+policy = "reference"
+matches_per_order = 20                # the contract's minimum (N = 40 per format); realtime: a CI wider than 5 pp warns
+max_advantage_pp = 5
+mirror = "statistical"                # a swapped match differs in the kick-off positions' seeded jitter
+
+[official]
+seeds = [1, 2, 3, 202, 212, 222, 303, 313, 323]   # duel/team: 1-3 (both first orders); match, team_match: 202.. (L2), 303.. (L3); level 1 a warm-up (soccer-2v2-6)
+levels = [2, 3]
+first_any = true
+
+# hidden seeds registered at the freeze (2026-10-19): duel, match/L2, match/L3, 20 each (sports/soccer's cells without its
+# overhead cells); team and team_match are previews without hidden seeds
+
+[official.hidden_seeds]                 # registered hidden seed set (tools/seeds.py; public commitments: seed_commitments.json)
+sha256 = "68928c5bca869359ed3d45ca813b8b4235ef3b8d344a838f5d3185e56876f609"
+counts = { "duel" = 20, "match/L2" = 20, "match/L3" = 20 }
+
+[check]                               # tools/check limits: an in-process soccer match takes 8-25 CPU minutes
+stage_timeout_s = 129600              # stage 2 (~22 matches) and stage 4 (N = 80 matches) run serially for hours
+live_player_timeout_s = 21600         # a full match at x10: 2 x 600 s of game time plus the ready / set phases = ~13000 s plus reviews
+
+[reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
+match = "reference_check:reference_match"   # truth: Coach("reference") = all go for the ball, in-walk kick; camera: builtin Reference
+seeds = 20                            # per official level (2, 3)
+camera_seeds = [202, 212, 222, 232, 242]    # the camera reference at the lowest official level (25 min per match)
+
+# [[reference.camera_wins]]: the soccer-2v2-6 entries (Astra and Opus 10:0 against the swing-kick L2) were removed with
+# soccer-2v2-9 (new physics, in-walk-kick levels); new entries come from the step-5 model matches on soccer-2v2-9
+# soccer-2v2-10 (realistic T1 motors): the soccer-2v2-9 entries carry over (owner's decision, 2026-10-13)
+# soccer-2v2-11 (near-rigid foot-turf contact): the entries carry over (owner's decision GF2, 2026-10-17: the World-level
+# step 4 on -11 left every L2 / L3 conclusion unchanged; the released walking policy walks the same, slip 0.13 -> 0.04 m/m)
+
+# soccer-rc-1 (3 v 3, M-Field, white ball): the soccer-2v2 entries do not carry over (another game); new entries come from the
+# step-5 model matches on soccer-rc-1 (approved by the owner 2026-10-17)
+
+[[reference.camera_wins]]             # step 5 on soccer-rc-1 (2026-10-17): head cameras only, x10, 2 x 10 min, seed 202
+format = "match"
+level = 2
+who = "GPT-6 Astra (Codex 0.158.0, reasoning medium; Azure gpt-6-astra)"
+score = "6:2"
+evidence = "docs/screening/soccer_hsl.md"
+
+[score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
+name = "goal_difference"
+text = "the side's goals minus the other side's goals in regulation time (the shoot-out not counted)"
+from = "margin"                       # Match.scores() = the regulation goals
+forfeit = -10.0                       # a side that forfeits gets the worst value a match can give (the 10-goal mercy rule)
+range = [-10, 10]
+
+[golden]
+episodes = "golden"                   # recorded on host-1 (a recording on another CPU family does not replay here)
+
+[[tasks]]
+id = "soccer_hsl-match-wallclock-program-standard"
+format = "match"
+action_level = "high"
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+[[tasks]]
+id = "soccer_hsl-duel-wallclock-program-standard"
+format = "duel"
+action_level = "high"
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+[[tasks]]
+id = "soccer_hsl-team-wallclock-program-standard"
+format = "team"
+action_level = "high"
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+[[tasks]]
+id = "soccer_hsl-team-match-wallclock-program-standard"
+format = "team_match"
+action_level = "high"
+agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
+
+# no low-level task: the joint-level pilot (soccer-match / soccer-duel ...-lowlevel-standard, the RL opponents L4 / L5)
+# is sports/soccer's (soccer-2v2-11): it was trained and screened on the 2 v 2 pitch
+
+[broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
+every = 5
+camera = { name = "broadcast", pos = [0.0, -12.0, 8.5], lookat = [0.0, 0.0, 0.0], fovy_deg = 45, width = 640, height = 360 }
+
+[capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
+a1 = 2                                # the ball and the opponents only from the head cameras (ray casting from the robot's pose)
+a2 = 1                                # the ball's rolling, the kick's reach, robot contact and falls
+a3 = 2                                # walking and kicking through the walking controller: positioning decides every touch
+a4 = 1                                # real time (x10): the world does not wait; latency and stale images
+b1 = 2                                # kick-off, pushing, ball holding, illegal defence, game stuck, shoot-out
+b2 = 2                                # positioning against the opponents, when to shoot or defend
+b3 = 0                                # not declared (soccer-2v2-9 screening, 代你决定 2026-10-12): no coordinated plan beats every robot going for the ball (head to head with the in-walk kick: striker + cover 4/3/33, striker + presser 7/4/29 of 40), so coordination is not measured; nor passing or division of labour (owner's decision 2026-10-12; docs/screening/soccer.md sections 12-13); team tactics are the wheeled 5 v 5's
+physics = ["locomotion", "contact"]
