@@ -121,11 +121,15 @@ def main(argv=None) -> int:
     # roster is not required; a void Run is rerun after the pauses the old round script made
     r = runner.Runner(backend, rerun_delay=rerun_delay, options={"seat_env": seat_env, "env_file": a.env_file,
                                                                  "watchers": watchers, "preflight_mode": "dev"})
+    runner.stop_on_signals()
     try:
         runs = r.run(fixture)
     except runner.RunnerError as e:
         print(f"{e}", file=sys.stderr)
         return 2
+    except KeyboardInterrupt as e:
+        print(f"stopped ({e})", file=sys.stderr)
+        return 130
     last = runs[-1] if runs else {}
     run_dir = runner.runs_root() / fixture["fixture_id"] / f"run-{last.get('attempt', 1)}"
     job = None

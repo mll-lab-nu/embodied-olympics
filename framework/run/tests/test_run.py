@@ -250,6 +250,11 @@ class RunnerOnFake(Base):
         self.assertEqual(v["winner"], "A")
         self.assertEqual([c[0] for c in be.calls], ["check", "provision", "start", "collect", "release"])
         self.assertEqual(r["sessions"]["A"]["harness_exits"][0]["code"], 0)   # an event, the match went on
+        names = {i["name"]: i for i in canon.read_json(d / "evidence.json")["items"]}
+        self.assertIn("task.taskspec", names)                    # the Task release files the match ran under
+        self.assertIn("task.release", names)
+        rel = canon.read_json(d / "task" / "release.json")
+        self.assertEqual(rel["release"], f["task"]["release"])
 
     def test_platform_fault_reruns_the_same_fixture_with_the_same_seed(self):
         tv, f = self.fixture(seed=tv_seed(TT, 2))
@@ -284,6 +289,24 @@ class RunnerOnFake(Base):
         self.assertEqual([r["state"] for r in runs], ["refused", "judged"])
         self.assertTrue(runs[1]["outcome"]["valid"])
         self.assertNotIn(("provision", runs[0]["run_id"]), be.calls)
+
+    def test_operator_stop_cleans_up_and_seals_a_void_run(self):
+        tv, f = self.fixture()
+        be = FakeBackend()
+        orig = be.wait
+
+        def stopped(h, deadline):
+            raise KeyboardInterrupt("signal 15")              # SIGTERM through runner.stop_on_signals
+        be.wait = stopped
+        with self.assertRaises(runner.RunnerInterrupted):
+            self.runner(be).run(f)
+        be.wait = orig
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        self.assertEqual([c[0] for c in be.calls][-2:], ["collect", "release"])    # nothing is left behind
+        self.assertEqual(canon.read_json(d / "platform" / "abort.json")["reason"], "operator_interrupt")
+        self.assertEqual(canon.read_json(d / "run.json")["state"], "judged")
+        self.assertFalse(canon.read_json(d / "verdict.json")["valid"])
+        self.assertFalse((d.parent / "run-2").exists())                            # no rerun after a stop
 
     def test_provision_failure_is_aborted_cleaned_and_rerun(self):
         tv, f = self.fixture()

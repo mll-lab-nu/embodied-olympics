@@ -118,10 +118,14 @@ def cmd_run(a) -> int:
     print(f"fixture {fixture['fixture_id']} (ad-hoc, unofficial): task {task.key} release {task.release}, "
           f"seed dev {fixture['seed']['value']}, seats " +
           ", ".join(f"{s}={e.entry_id} ({fixture['codes'][s]})" for s, e in ents.items()), flush=True)
+    runner.stop_on_signals()
     try:
         runs = r.run(fixture, inject=inject)
     except runner.RunnerError as e:
         raise SystemExit(f"eo run: {e}") from e
+    except KeyboardInterrupt as e:
+        print(f"eo run: stopped ({e})", file=sys.stderr)
+        return 130
     rows = []
     for rec in runs:
         v = canon.read_json(runner.runs_root() / rec["fixture"]["id"] / f"run-{rec['attempt']}" / "verdict.json") or {}

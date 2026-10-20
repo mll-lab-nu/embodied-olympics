@@ -17,6 +17,7 @@ Ad-hoc fixtures (`eo run`) use public dev seeds only and the Runner never resolv
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -190,7 +191,7 @@ class Runner:
         persistent = fixture["continuity"] == "persistent"
         pre, h, plan = None, None, None
         collected, delivered = {}, {}
-        abort = None
+        abort, interrupted = None, False
         mode = self.options.get("preflight_mode") or ("official" if fixture["kind"] == "official" else "dev")
         cin = {s: {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
                for s, c in fixture["carry_in"].items()
@@ -212,6 +213,7 @@ class Runner:
                 rec.to("refused")
                 return
             plan = self._plan(rec, fixture, task, ents, pre, inject, hooks)
+            keep_task_files(task, run_dir / "task")
             rec.to("provisioning")
             h = self.backend.provision(plan)
             rec.stamp(provisioned=ids.utc_now())
@@ -232,6 +234,14 @@ class Runner:
             self.log(f"{rec.run_id}: aborted: {abort}")
             canon.write_json(run_dir / "platform" / "abort.json",
                              {"reason": _abort_code(e), "detail": abort, "at": ids.utc_now(), "state": rec.state})
+            if rec.state in ("created", "provisioning", "running"):
+                rec.to("aborted")
+        except KeyboardInterrupt:       # the operator stopped the runner (SIGINT, or SIGTERM via stop_on_signals)
+            interrupted = True
+            self.log(f"{rec.run_id}: interrupted by the operator; cleaning up, sealing and judging it (void)")
+            canon.write_json(run_dir / "platform" / "abort.json",
+                             {"reason": "operator_interrupt", "detail": "the runner was stopped by its operator",
+                              "at": ids.utc_now(), "state": rec.state})
             if rec.state in ("created", "provisioning", "running"):
                 rec.to("aborted")
         finally:
@@ -265,6 +275,8 @@ class Runner:
             for s, c in rec.data["carry"].items():
                 if c.get("out_candidate"):
                     self.store.mark_advanceable(c["out_candidate"], rec.run_id)
+        if interrupted:
+            raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
 
     def _arm_breach_monitor(self, h, task):
         """integrity.abort = at_breach (fwspec taskspec Integrity): end a match early through the Host's management
@@ -405,6 +417,60 @@ def _declared(paths, patterns, home) -> list:
         if any(p == exp or p.startswith(exp + "/") for p in paths):
             out.append(pat)
     return out or list(paths)
+
+
+class RunnerInterrupted(KeyboardInterrupt):
+    """The operator stopped the runner during a Run: the Run was cleaned up, sealed and judged; no rerun follows."""
+
+
+def stop_on_signals() -> None:
+    """SIGTERM and SIGINT stop the runner cleanly (KeyboardInterrupt in the main thread: the backend collects and
+    releases the Run's containers, networks and reservation, the Run is sealed and judged void). SIGINT is restored
+    too: a runner started in the background by a non-interactive shell ignores it otherwise."""
+    import signal  # noqa: PLC0415
+
+    def stop(signum, frame):
+        raise KeyboardInterrupt(f"signal {signum}")
+    signal.signal(signal.SIGTERM, stop)
+    signal.signal(signal.SIGINT, signal.default_int_handler)
+
+
+def keep_task_files(task, tdir: Path) -> list[str]:
+    """The Task release's files the match ran under, copied into task/ of the Run directory (sealed as evidence, read
+    by the Judge before the package): taskspec.json, instruction.md, manifest.lock.json and the release record (the
+    registry's record when the release is registered, else the package's release.json; a gen-1 task gets a stub
+    record of the Runner's release digest), plus the legacy verifier's contract.json and scoring hook sport_grade.py."""
+    src = Path(task.path)
+    tdir.mkdir(parents=True, exist_ok=True)
+    wrote = []
+
+    def put(name: str, p: Path):
+        if p.is_file():
+            shutil.copyfile(p, tdir / name)
+            wrote.append(name)
+    try:
+        spec = tasks._taskspec_file(src)
+    except FileNotFoundError:
+        spec = None
+    if spec is not None:
+        put("taskspec.json", spec)
+    put("instruction.md", src / "instruction.md")
+    put("manifest.lock.json", src / "manifest.lock.json")
+    put("contract.json", src / "tests" / "contract.json")
+    put("sport_grade.py", src / "tests" / "sport_grade.py")
+    trel, _ = tasks._task_package()
+    reg = trel.lookup(task.release) if trel is not None and (src / "manifest.lock.json").is_file() else None
+    if reg:
+        canon.write_json(tdir / "release.json", reg)
+        wrote.append("release.json")
+    elif (src / "release.json").is_file():
+        put("release.json", src / "release.json")
+    else:
+        canon.write_json(tdir / "release.json", {"schema": "eo-task-release/1", "task_key": task.key,
+                                                 "release": task.release, "preimage": task.preimage,
+                                                 "status": task.status, "stub": True})
+        wrote.append("release.json")
+    return wrote
 
 
 def _abort_code(e: Exception) -> str:

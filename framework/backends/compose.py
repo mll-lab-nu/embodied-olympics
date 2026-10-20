@@ -47,6 +47,7 @@ class ComposeHandle:
         self.plan, self.p, self.events = plan, project, events
         self.seat_svc = dict(plan.task.services)
         self.homes: dict = {}
+        self.owners: dict = {}                    # seat -> "uid:gid" of the seat image's user (non-root seats)
         self.started = None
         self.watch = None
         self.watch_stop = threading.Event()
@@ -214,9 +215,19 @@ class ComposeBackend(Backend):
             raise BackendError(f"the seat image is not the locked one ({want_seat})")
 
     def _home(self, h: ComposeHandle, seat: str) -> str:
-        r = h.p.exec(h.seat_svc[seat], 'printf %s "$HOME"', timeout=60)
-        home = (r.stdout or "").strip() or "/root"
-        return home
+        """The seat user's home; also records its uid:gid (a gen-2 seat image runs as the non-root user `player`)."""
+        r = h.p.exec(h.seat_svc[seat], 'printf "%s %s:%s" "$HOME" "$(id -u)" "$(id -g)"', timeout=60)
+        home, _, owner = (r.stdout or "").strip().partition(" ")
+        if re.fullmatch(r"[0-9]+:[0-9]+", owner or ""):
+            h.owners[seat] = owner
+        return home or "/root"
+
+    def _own(self, h: ComposeHandle, seat: str, paths: list) -> None:
+        """Give paths written as root (docker cp, the solution) back to the seat's user."""
+        owner = h.owners.get(seat)
+        if owner and owner != "0:0" and paths:
+            h.p.exec(h.seat_svc[seat], "chown -R " + owner + " " + " ".join(_q(p) for p in paths), timeout=600,
+                     user="root")
 
     def _paths(self, h: ComposeHandle, seat: str) -> tuple[list, list]:
         sp = h.plan.snapshot_paths.get(seat) or {"include": ["/app/output", "$HOME"], "exclude": []}
@@ -242,6 +253,7 @@ class ComposeBackend(Backend):
                                env=dk.minimal_env())
         if r.returncode != 0:
             raise BackendError(f"carry-in to seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
+        self._own(h, seat, [p.rstrip("/") for p in include])   # the snapshot is stored with uid/gid 0
         got, _ = carry.state_digest(self._streams(h, seat, include), exclude)
         canon.write_json(h.plan.run_dir / "carry" / f"{seat}.in.json",
                          {"expected": c["digest"], "loaded": got, "include": include, "exclude": exclude})
@@ -262,6 +274,7 @@ class ComposeBackend(Backend):
                 continue
             h.p.exec(svc, "rm -rf /solution && mkdir -p /solution /logs/agent", timeout=120, user="root")
             h.p.cp_in(sol, svc, "/solution", contents=True)
+            self._own(h, s, ["/solution", "/logs/agent"])            # the harness runs as the seat's user
             h.p.exec(svc, "cd /solution && (bash /solution/solve.sh > /logs/agent/oracle.txt 2>&1; "
                           "echo $? > /logs/agent/harness_exit.code)", detach=True, timeout=60)
             h.events.add("harness_start", seat=s, harness=kind)

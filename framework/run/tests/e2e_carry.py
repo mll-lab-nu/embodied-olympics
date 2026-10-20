@@ -69,25 +69,31 @@ def seat_cid(h, seat: str, wait_s: float = 600) -> str:
     raise RuntimeError(f"no container for seat {seat}")
 
 
+HOMES: dict = {}
+
+
 def plant(backend, h):
-    """In every seat: a workspace file, a memory file, and fake credentials at the declared paths."""
+    """In every seat: a workspace file, a memory file, and fake credentials at the declared paths (in the home of the
+    seat image's user: /root, or /home/player for a gen-2 seat image), written as that user."""
     for s in h.plan.entries:
         cid = seat_cid(h, s)
-        cmd = ("mkdir -p /app/output /root/.claude /root/notes && "
+        cmd = ('mkdir -p /app/output "$HOME/.claude" "$HOME/notes" && '
                f"echo 'next match: aim deeper ({s})' > /app/output/HANDOFF.md && "
-               f"echo 'opponent serves short to the backhand ({s})' > /root/notes/memory.md && "
-               "echo '{\"token\": \"FAKE-SECRET-NOT-REAL\"}' > /root/.claude/.credentials.json && "
-               "echo '{\"oauthAccount\": \"fake\"}' > /root/.claude.json")
+               f"echo 'opponent serves short to the backhand ({s})' > \"$HOME/notes/memory.md\" && "
+               "echo '{\"token\": \"FAKE-SECRET-NOT-REAL\"}' > \"$HOME/.claude/.credentials.json\" && "
+               "echo '{\"oauthAccount\": \"fake\"}' > \"$HOME/.claude.json\" && printf %s \"$HOME\"")
         r = dk.sh(["docker", "exec", cid, "sh", "-c", cmd], timeout=60)
         assert r.returncode == 0, r.stderr
+        HOMES[s] = r.stdout.strip() or "/root"
 
 
 def seat_files(backend, h, out: dict):
     for s in h.plan.entries:
         cid = seat_cid(h, s)
         r = dk.sh(["docker", "exec", cid, "sh", "-c",
-                   "cat /app/output/HANDOFF.md; cat /root/notes/memory.md; "
-                   "ls /root/.claude/.credentials.json /root/.claude.json 2>&1 | sed 's/^/LS /'"], timeout=60)
+                   'cat /app/output/HANDOFF.md; cat "$HOME/notes/memory.md"; '
+                   'ls "$HOME/.claude/.credentials.json" "$HOME/.claude.json" 2>&1 | sed "s/^/LS /"; '
+                   'touch /app/output/HANDOFF.md "$HOME/notes/memory.md" && echo WRITABLE'], timeout=60)
         out[s] = r.stdout
 
 
@@ -117,8 +123,10 @@ def main(argv=None) -> int:
         assert sorted(c["excluded"]) == sorted(CRED_PATHS), (s, c["excluded"])
         with tarfile.open(store.tar(c["out_candidate"])) as t:
             names = set(t.getnames())
-        assert "app/output/HANDOFF.md" in names and "root/notes/memory.md" in names, sorted(names)[:20]
-        assert "root/.claude/.credentials.json" not in names and "root/.claude.json" not in names, "credentials kept"
+        home = HOMES.get(s, "/root").strip("/")
+        assert "app/output/HANDOFF.md" in names and f"{home}/notes/memory.md" in names, sorted(names)[:20]
+        assert f"{home}/.claude/.credentials.json" not in names and f"{home}/.claude.json" not in names, \
+            "credentials kept"
         assert store.advanceable(c["out_candidate"], r1["run_id"]), "a valid Run's snapshot is advanceable"
     f2 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",
                  carry_in={s: {"line": f"carry-test-{s}", "position": 2, "of": 2,
@@ -134,6 +142,7 @@ def main(argv=None) -> int:
             (s, r2["carry"][s], loaded)
         assert "next match: aim deeper" in seen[s] and "opponent serves short" in seen[s], seen[s]
         assert "No such file" in seen[s] and "FAKE-SECRET" not in seen[s], seen[s]
+        assert "WRITABLE" in seen[s], seen[s]                    # the loaded state belongs to the seat's user
     v2 = canon.read_json(rd2 / "verdict.json")
     assert v2["checks"]["carry_matches"] == "pass", v2["checks"]
     report.update(fixture_2=f2["fixture_id"], run_2=r2["run_id"], carry_2=r2["carry"], valid_2=r2["outcome"]["valid"],

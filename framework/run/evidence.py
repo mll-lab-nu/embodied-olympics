@@ -12,6 +12,8 @@ Run directory layout (relative paths in the items):
     seats/<S>/  output/ (the seat's /app/output), agent/ (the harness's logs, e.g. oracle.txt)
     platform/   events.jsonl (backend events), delivered.json (resources actually delivered), backend files
     carry/      <seat>.in.json / <seat>.out.json (+ the snapshot manifests) of a persistent match
+    task/       the Task release's files the match ran under (taskspec.json, instruction.md, manifest.lock.json,
+                release.json; contract.json and sport_grade.py of the legacy verifier)
     admission.json, preflight.json, fingerprint.json (Runner / backend records)
 """
 from __future__ import annotations
@@ -39,12 +41,19 @@ RULES = [
     (r"seats/(?P<seat>[A-Z0-9]+)/output/(?P<rest>.+)", "snapshots.{seat}:{rest}", "backend", "claim"),
     (r"seats/(?P<seat>[A-Z0-9]+)/agent/(?P<rest>.+)", "seat.{seat}.agent:{rest}", "backend", "declared"),
     (r"seats/(?P<rest>.+)", "seat:{rest}", "backend", "declared"),
+    (r"task/taskspec\.json", "task.taskspec", "runner", "observed"),
+    (r"task/instruction\.md", "task.instruction", "runner", "observed"),
+    (r"task/manifest\.lock\.json", "task.lock", "runner", "observed"),
+    (r"task/release\.json", "task.release", "runner", "observed"),
+    (r"task/contract\.json", "task.contract", "runner", "observed"),
+    (r"task/sport_grade\.py", "task.scoring_hook", "runner", "observed"),
+    (r"task/(?P<rest>.+)", "task:{rest}", "runner", "observed"),
     (r"admission\.json", "admission", "runner", "observed"),
     (r"preflight\.json", "preflight", "backend", "observed"),
     (r"fingerprint\.json", "fingerprint", "runner", "observed"),
     (r"integrity\.json", "integrity", "host", "observed"),
 ]
-DIRS = ("world", "platform", "carry", "seats")
+DIRS = ("task", "world", "platform", "carry", "seats")
 TOP = ("admission.json", "preflight.json", "fingerprint.json", "integrity.json")
 EXPECTED = ("world_report", "episode", "replay_check", "platform_events", "delivered", "fingerprint")
 
