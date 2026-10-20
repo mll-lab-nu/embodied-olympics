@@ -87,7 +87,7 @@ def _mini_compose(text: str) -> dict:
             continue
         if section == "services" and svc is not None and ind == 4 and ":" in s:
             k, _, v = s.partition(":")
-            v = v.strip().strip('"')
+            v = re.sub(r"\s+#.*$", "", v).strip().strip('"')      # an inline comment is not part of the value
             if k in ("image", "cpus", "mem_limit", "cpuset", "pids_limit"):
                 svc[k] = v
             elif k == "build":

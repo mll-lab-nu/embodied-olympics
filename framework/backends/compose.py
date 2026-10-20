@@ -207,6 +207,8 @@ class ComposeBackend(Backend):
         if want_world and not ok(want_world, h.images.get("sim") or {}):
             raise BackendError(f"the official world image is not the locked one ({want_world})")
         want_seat = (lock.get("seat_runtime") or {}).get("digest")
+        if str((lock.get("seat_runtime") or {}).get("ref") or "").startswith("build:"):
+            want_seat = None                  # locked as its build context (the Task package's own check covers it)
         seats = [v for k, v in h.images.items() if k in plan.task.services.values()]
         if want_seat and seats and not all(ok(want_seat, v) for v in seats):
             raise BackendError(f"the seat image is not the locked one ({want_seat})")
