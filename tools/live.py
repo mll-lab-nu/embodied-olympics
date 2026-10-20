@@ -128,7 +128,9 @@ def run_offline(task: Path, out: Path, players: list[str], over: dict, timeout: 
            "-v", f"{task / 'solution'}:/solution:ro", "-v", f"{task / 'tests'}:/tests:ro", "-v", f"{data}:/data",
            "-v", f"{out / 'inner.sh'}:/inner.sh:ro"]
     image = sim_image(sport, d)                     # the pinned digest (gen-2), never a tag a host rebuilt
-    sf = task / "environment" / "seat_files"           # the seat's files at their seat paths (e.g. the low level's
+    sf = next((x for x in (task / "environment" / "seat_files", task / "environment" / "seat" / "seat_files")
+               if x.is_dir()), task / "environment" / "seat_files")   # one seat: environment/, several: seat/;
+    # the seat's files at their seat paths (e.g. the low level's
     for top in sorted(sf.iterdir()) if sf.is_dir() and generate.inloop(d, t) is None else []:   # toolkit at
         # /opt/robot), as the player container has them (with the skill in the loop: mounted below)
         for sub in sorted(top.iterdir()):              # (an open-control oracle uses them as the player does)
