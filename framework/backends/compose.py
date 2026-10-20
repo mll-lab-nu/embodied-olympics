@@ -318,6 +318,22 @@ class ComposeBackend(Backend):
             if txt and txt.strip().lstrip("-").isdigit():
                 h.harness_done[s] = True
                 h.events.add("harness_exit", seat=s, code=int(txt.strip()))
+                self._session_event(h, s, int(txt.strip()))
+
+    @staticmethod
+    def _session_event(h: ComposeHandle, seat: str, code: int) -> None:
+        """core 0.4.0's session channel: the Host records a seat's harness exit as an event (a line in
+        RO_SESSION_EVENTS, default /data/session_events.jsonl, then SIGUSR1; the match goes on). A Host before 0.4.0
+        ends the match on SIGUSR1, so it is told nothing. Never fails the Run."""
+        try:
+            rt = canon.read_json(Path(h.plan.task.path) / "environment" / "sim" / "taskspec.json", {}) or {}
+            if tuple(int(x) for x in str(rt.get("core") or "0").split(".")[:2]) < (0, 4):
+                return
+            line = json.dumps({"seat": seat, "event": "harness_exit", "code": code, "at": ids.utc_now()})
+            h.p.exec("sim", "printf '%s\\n' " + _shq(line) + " >> /data/session_events.jsonl && "
+                     "kill -USR1 $(cat /data/server.pid)", timeout=60)
+        except Exception:  # noqa: BLE001
+            pass
 
     def live_metrics(self, h: ComposeHandle) -> dict:
         """The Host's integrity block of the world's final.json (base.integrity_of)."""
