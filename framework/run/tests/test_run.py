@@ -46,6 +46,8 @@ class Base(unittest.TestCase):
         self.patch = mock.patch.object(judging.LegacyJudge, "run_grader", lambda self_, d, t: legacy_from_final(d, t))
         self.patch.start()
         os.environ["RCB_POOL_LEDGER"] = str(self.tmp / "ledger.json")
+        os.environ["EO_MAX_LOAD"] = "1000000"          # the Runner tests must not depend on this host's load
+        os.environ["EO_OFFICIAL_HOSTS"] = ""
 
     def tearDown(self):
         self.patch.stop()
@@ -423,6 +425,20 @@ class SpecSchemas(Base):
         res = spec_check.check_run_dir(self.tmp / "runs" / f["fixture_id"] / "run-1", Path(spec))
         bad = {k: [e for e in v if not e.startswith("delivered/timing")] for k, v in res.items()}
         self.assertEqual({k: v for k, v in bad.items() if v}, {})
+
+
+class Admission(unittest.TestCase):
+    def test_load_gpu_roster(self):
+        from framework.run import admission  # noqa: PLC0415
+        with mock.patch.dict(os.environ, {"EO_MAX_LOAD": "40"}):
+            self.assertEqual(admission.admit(load=12.0, procs={}, host="h", roster=set())["decision"], "admit")
+            self.assertEqual(admission.admit(load=55.0, procs={}, host="h", roster=set())["decision"], "defer")
+            busy = admission.admit(gpus=["0"], load=1.0, procs={"0": [4242]}, host="h", roster=set())
+            self.assertEqual((busy["decision"], busy["gpu_busy"]), ("defer", True))
+            self.assertEqual(admission.admit(official=True, load=1.0, procs={}, host="h", roster={"g"})["decision"],
+                             "refuse")
+            self.assertEqual(admission.admit(official=True, load=1.0, procs={}, host="g", roster={"g"})["decision"],
+                             "admit")
 
 
 class LegacyMapping(unittest.TestCase):

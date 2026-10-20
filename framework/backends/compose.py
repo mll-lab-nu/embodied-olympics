@@ -335,11 +335,12 @@ class ComposeBackend(Backend):
                 h.events.add("match_end", reason="wall_cap")
                 break
             time.sleep(POLL_S)
-        # the seats live on for the grace period (a harness exit never ended the match), then they are reclaimed
+        # the seats live on for the whole grace period after the match (a harness exit never ended it, and the
+        # entrant's own programs may still be writing), then they are reclaimed
         t_end = time.time() + max(0.0, h.plan.grace_s)
-        while time.time() < t_end and not all(h.harness_done.get(s) for s in h.plan.entries):
+        while time.time() < t_end:
             self._poll_harness(h)
-            time.sleep(POLL_S)
+            time.sleep(min(POLL_S, max(0.0, t_end - time.time())))
         self._poll_harness(h)
         return dict(h.ended or {})
 

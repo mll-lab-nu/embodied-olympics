@@ -166,6 +166,7 @@ class HarborBackend(Backend):
             env["RCB_RENDER_VIDEO"] = "1" if self.render_video else "0"
         env.setdefault("RCB_RENDER_VIDEO", "0")
         env.update(plan.world_env)
+        env["RO_SEAT_GRACE_S"] = str(plan.grace_s)          # the seat adapters' grace after the match (run_seat)
         for s, e in plan.seat_env.items():
             env.update(e)
         env.update((plan.reservation or {}).get("env") or {})
