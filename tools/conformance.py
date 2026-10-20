@@ -1211,8 +1211,9 @@ class Run:
             if m.startswith("onboard:"):
                 rel = m.split(":", 1)[1]
                 edit += f" && printf '\\n# pilot-check v2 {stamp}\\n' >> /app/output/{shlex.quote(rel)}"
-        st.exec(svc, edit, timeout=60)
-        if old:
+        st.exec(svc, edit, timeout=60, user="root")      # gen-2 seats run as the player user and the program's files
+        if old:                                           # came in by docker cp (root's): the edit as the image user
+                                                          # failed silently and v2 kept v1's hash (FWINT2 10-20)
             st.exec(svc, f"kill {old}; for i in $(seq 1 50); do kill -0 {old} 2>/dev/null || break; sleep 0.1; done",
                     timeout=60)
         self.launch(seat, v2=True)
