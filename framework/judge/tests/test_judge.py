@@ -552,6 +552,63 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
         self.assertEqual(v["checks"]["integrity"], "pass")
 
+    def test_world_lag_is_judged_by_its_p99_with_a_spike_bound(self):
+        """world_lag_p99_s is the criterion and world_lag_max_s a spike bound for shared hosts (FWINT2 10-20)."""
+        def judged(**integ):
+            world = fx.v1_world()
+            world["integrity"].update(integ)
+            return V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
+        v = judged(world_lag_p99_s=0.3, world_lag_max_s=1.6)        # a spike under the bound, a low p99
+        self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
+        v = judged(world_lag_p99_s=0.7, world_lag_max_s=1.0)
+        self.assertEqual((v["checks"]["integrity"], v["valid"]), ("fail", False))
+        self.assertIn(("platform", "integrity", "void_match"), codes(v))
+        self.assertIn("world_lag_p99_s 0.7 > 0.5", v["faults"][0]["note"])
+        v = judged(world_lag_p99_s=0.1, world_lag_max_s=2.4)        # one spike over the bound
+        self.assertIn("world_lag_max_s 2.4 > 2.0", v["faults"][0]["note"])
+        v = judged(render_miss_fraction=0.03, plan_miss_fraction=0.02)
+        self.assertIn("plan_miss_fraction 0.02 > 0.01; render_miss_fraction 0.03 > 0.01", v["faults"][0]["note"])
+        self.assertFalse(v["valid"])
+
+    def test_core_040_integrity_block_is_judged_against_every_tolerance(self):
+        """A generated Task's verifier (ro-final from core 0.4.0, the eo-taskspec in tests/task): the final.json
+        `integrity` block is judged against every declared tolerance; a tolerance the world gave no reading for is
+        listed in diagnostics.integrity_unmeasured."""
+        import shutil
+        lag = {"late_max_s": 0.03, "late_p99_s": 0.01, "run_steps": 200, "run_sim_s": 2.0, "run_wall_s": 20.0,
+               "period_s": 0.1}
+        clean = {"world_lag_max_s": 1.2, "world_lag_p99_s": 0.2, "late_step_p99_s": 0.01, "late_step_max_s": 0.03,
+                 "plan_miss_fraction": 0.0, "render_miss_fraction": 0.0, "observation_latency_steps": 5,
+                 "observation_age_steps": {"p50": 5.0, "p99": 5.0, "max": 5.0, "n": 40}, "acts": 40,
+                 "late_acts": 0, "observations": 40, "late_observations": 0, "costs": {}, "slow_steps": []}
+
+        def judged(integrity):
+            base = fx.tmpdir()
+            run = fx.write_run(base, fx.v1_taskspec(), fx.v1_world())
+            final = fx.duel_final(sim_lag=lag, **({"integrity": integrity} if integrity is not None else {}))
+            trial = fx.write_trial(base, final)
+            shutil.copytree(run / "task", base / "tests" / "task")
+            v = V.judge(evidence.load_verifier(trial / "artifacts" / "data", base / "tests"))
+            check_schema(v)
+            return v
+        v = judged(clean)
+        self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
+        self.assertEqual(v["diagnostics"]["integrity"]["world_lag_p99_s"], 0.2)
+        self.assertNotIn("integrity_unmeasured", v["diagnostics"])
+        for key, value in (("world_lag_p99_s", 0.8), ("world_lag_max_s", 2.5), ("render_miss_fraction", 0.05),
+                           ("plan_miss_fraction", 0.02), ("late_step_p99_s", 0.2)):
+            v = judged({**clean, key: value})
+            self.assertEqual(v["checks"]["integrity"], "fail", key)
+            self.assertIn(("platform", "integrity", "void_match"), codes(v))
+            self.assertIn(f"{key} {value} >", v["faults"][0]["note"])
+        v = judged({**clean, "render_miss_fraction": None})        # the task declares no camera latency
+        self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
+        self.assertEqual(v["diagnostics"]["integrity_unmeasured"], ["render_miss_fraction"])
+        v = judged(None)                                            # a core before 0.4.0: only the late steps
+        self.assertEqual(v["checks"]["integrity"], "pass")
+        self.assertEqual(v["diagnostics"]["integrity_unmeasured"],
+                         ["plan_miss_fraction", "render_miss_fraction", "world_lag_max_s", "world_lag_p99_s"])
+
     def test_cpus_are_logical_cpus_of_whole_cores(self):
         """The TaskSpec's `cpus` is compared with the logical CPUs of the seat's whole cores (the size of its cpuset):
         the generator writes logical CPUs and the Runner hands out whole cores by logical CPU (integration 10-20)."""

@@ -93,8 +93,9 @@ def tmpdir() -> Path:
 
 # ---------------------------------------------------------------------------------------------- eo-run/1
 def v1_taskspec(unit="match", separable=False, test_ref=None, sides=("A", "B"), tolerance=None) -> dict:
-    tol = tolerance or {"world_lag_max_s": 1.0, "late_step_p99_s": 0.05, "render_miss_fraction": 0.01,
-                        "plan_miss_fraction": 0.01, "gateway_outage_max_s": 60, "provider_outage_max_s": 300}
+    tol = tolerance or {"world_lag_p99_s": 0.5, "world_lag_max_s": 2.0, "late_step_p99_s": 0.05,
+                        "render_miss_fraction": 0.01, "plan_miss_fraction": 0.01, "gateway_outage_max_s": 60,
+                        "provider_outage_max_s": 300}
     return {"schema": "eo-taskspec/1", "task_key": "fixture-duel-engineer", "sport": "fixture",
             "track": "engineer", "action_layer": "joint", "format": "duel" if len(sides) == 2 else "multi",
             "protocol": "realtime", "seat_protocol": "eo-seat/1", "continuity": "fresh",
@@ -133,8 +134,8 @@ def v1_world(sides=("A", "B"), scores=None, ranks=None, reason="completed", exit
             "seats": {x: {"arrived": True, "started": True, "acts": 40, "refused": {"invalid": 1},
                           "reviews_due": 1, "reviews_submitted": 1, "sources": {"agent": 3, "program": 37}}
                       for x in sides},
-            "integrity": {"world_lag_max_s": 0.2, "late_step_p99_s": 0.01, "render_miss_fraction": 0.0,
-                          "plan_miss_fraction": 0.0},
+            "integrity": {"world_lag_p99_s": 0.1, "world_lag_max_s": 0.2, "late_step_p99_s": 0.01,
+                          "render_miss_fraction": 0.0, "plan_miss_fraction": 0.0},
             "replay": {"state_digest": "sha256:" + "1" * 64, "commands_digest": "sha256:" + "2" * 64, "steps": 200,
                        "fresh_process_equal": True}}
 

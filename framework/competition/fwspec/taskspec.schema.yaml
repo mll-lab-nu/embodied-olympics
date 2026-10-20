@@ -341,6 +341,7 @@ definitions:
         additionalProperties: false
         required: [world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, gateway_outage_max_s, provider_outage_max_s]
         properties:
+          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒），判定的主指标（FWINT2 10-20 加入，草案尚无）。"}
           world_lag_max_s: {type: number, minimum: 0, description: "世界落后墙钟的最大值（秒）。"}
           late_step_p99_s: {type: number, minimum: 0, description: "控制步迟到的 p99（秒）。"}
           render_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "没按声明延迟交付的相机帧占比上限。"}

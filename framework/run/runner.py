@@ -314,12 +314,11 @@ class Runner:
         stop = threading.Event()
 
         def breach(m: dict) -> str | None:
+            """Readings that only grow (the spec's at_breach: the maximum world lag, the cumulative outages) end
+            the match at once; percentiles and fractions (world_lag_p99_s, late_step_p99_s, render and plan misses)
+            can still come back under their tolerance, so the Judge compares them after the match."""
             if tol.get("world_lag_max_s") is not None and (m.get("world_lag_max_s") or 0) > tol["world_lag_max_s"]:
                 return "world"
-            for k, where in (("late_step_p99_s", "world"), ("render_miss_fraction", "render"),
-                             ("plan_miss_fraction", "plan")):     # the Host's integrity block (core 0.4.0)
-                if tol.get(k) is not None and (m.get(k) or 0) > tol[k]:
-                    return where
             for s, g in (m.get("gateway") or {}).items():
                 if tol.get("gateway_outage_max_s") is not None and g.get("outage_s", 0) > tol["gateway_outage_max_s"]:
                     return f"gateway.{s}"
@@ -386,6 +385,7 @@ class Runner:
                        "slowdown_measured": (round(lag["run_wall_s"] / lag["run_sim_s"], 3)
                                              if lag.get("run_sim_s") else None),
                        "world_lag_max_s": reading("world_lag_max_s", lag.get("late_max_s")),
+                       "world_lag_p99_s": reading("world_lag_p99_s"),
                        "late_step_p99_s": reading("late_step_p99_s", lag.get("late_p99_s")),
                        "render_miss_fraction": reading("render_miss_fraction"),
                        "plan_miss_fraction": reading("plan_miss_fraction")}}

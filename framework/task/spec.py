@@ -275,8 +275,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "plan_max_chars": defaults.get("review.text_max_chars"),
                    "diagnostics": list(defaults.get("review.diagnostics"))},
         "integrity": {"tolerance": {k: defaults.get(f"integrity.{k}") for k in
-                                    ("world_lag_max_s", "late_step_p99_s", "render_miss_fraction",
-                                     "plan_miss_fraction", "gateway_outage_max_s", "provider_outage_max_s")},
+                                    ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
+                                     "render_miss_fraction", "plan_miss_fraction", "gateway_outage_max_s",
+                                     "provider_outage_max_s")},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": None,
@@ -286,7 +287,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
         "deliverables": {"final_program": opts.get("final_program", "optional")},
     }
-    gaps.append({"path": "integrity.tolerance", "why": "the draft's values, not calibrated (decision 4)"})
+    gaps.append({"path": "integrity.tolerance", "why": "the draft's values, not calibrated (decision 4); world lag "
+                 "is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike "
+                 "bound, both chosen for the lead until the legal full-load test"})
     if ctx.get("continuity") == "persistent":
         gaps.append({"path": "seat_resources.disk", "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"})
     else:

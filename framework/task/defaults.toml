@@ -21,7 +21,9 @@ in_flight = "D+L+1"                # actions in flight per robot (the decided de
 
 [integrity]                        # decision 4: the draft's values, abort at the first breach
 abort = "at_breach"
-world_lag_max_s = 0.5
+world_lag_p99_s = 0.5              # the criterion: the world's lag behind its schedule, p99 (s)
+world_lag_max_s = 2.0              # a spike bound for shared hosts. Both chosen for the lead (FWINT2 10-20): the lead
+                                   # decides the final numbers, certified by the legal full-load test (decision 4)
 late_step_p99_s = 0.05
 render_miss_fraction = 0.01
 plan_miss_fraction = 0.01

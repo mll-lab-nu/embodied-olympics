@@ -943,6 +943,8 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
     diagnostics["fault_rules"] = fault_rules                 # the rule behind each fault, in the faults' order
     if res.notes.get("release") and res.notes["release"] != tr:
         diagnostics["release_recomputed"] = res.notes["release"]
+    if res.notes.get("integrity_unmeasured"):               # declared tolerances the world gave no reading for
+        diagnostics["integrity_unmeasured"] = res.notes["integrity_unmeasured"]
     verdict = {
         "schema": SCHEMA, "fixture_id": fid, "run_id": rid, "task_release": tr, "valid": valid,
         "official": {"eligible": not blockers, "blockers": blockers},

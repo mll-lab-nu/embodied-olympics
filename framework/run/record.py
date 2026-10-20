@@ -65,7 +65,7 @@ class RunRecord:
                                       "host_runtime": "", "numeric": {}, "model_routes": {}},
             "delivered": {"world": {}, "seats": {},
                           "timing": {"t0_source": None, "slowdown_measured": None, "world_lag_max_s": None,
-                                     "late_step_p99_s": None, "render_miss_fraction": None,
+                                     "world_lag_p99_s": None, "late_step_p99_s": None, "render_miss_fraction": None,
                                      "plan_miss_fraction": None}},
             "sessions": {s: {"arrived": None, "harness_exits": []} for s in seats},
             "carry": {s: {"in": carry_of(s), "out_candidate": None} for s in seats},

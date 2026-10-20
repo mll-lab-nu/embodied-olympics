@@ -10,3 +10,7 @@ digests). `$EO_FWSPEC_DIR` points both at another copy. The tests also use the e
 robin's 18 fixtures, the standings, the persistent lines).
 
 The spec is still a draft: when it gets its own place in the repository, this copy goes.
+
+Local change (FWINT2, 10-20): `world_lag_p99_s` is added as an optional key next to `world_lag_max_s` in the
+TaskSpec's integrity tolerance, the world report's integrity and the Run's delivered timing. The Judge judges world lag
+by its p99 and keeps the maximum as a spike bound. The draft in the review repository does not have the key yet.

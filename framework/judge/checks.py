@@ -32,6 +32,13 @@ _SIZE = re.compile(r"^([0-9]+(?:\.[0-9]+)?)(KiB|MiB|GiB|TiB)$")
 _UNIT = {"KiB": 1 << 10, "MiB": 1 << 20, "GiB": 1 << 30, "TiB": 1 << 40}
 
 
+PER_SEAT_TOLERANCE = ("gateway_outage_max_s", "provider_outage_max_s")   # judged per seat by the outage rule
+
+
+def _number(v) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
+
+
 def size_bytes(s) -> float | None:
     m = _SIZE.match(str(s or ""))
     return float(m.group(1)) * _UNIT[m.group(2)] if m else None
@@ -183,13 +190,17 @@ def run_checks(ev, facts) -> Result:
             if int(need.get("gpus") or 0) > 0 and not g.get("gpu"):
                 short.append(f"{seat}: no GPU")
         res.set("delivered_resources", not short, "under_resourced", "; ".join(short))
-    # integrity
+    # integrity: every declared tolerance against the world's reading (world lag p99 and max, late steps, render
+    # and plan misses); the per-seat gateway and provider outages are the outage rule's (verdict.gateway_faults). A
+    # declared tolerance without a reading (render misses when the task declares no camera latency, a core before
+    # 0.4.0) is listed in diagnostics.integrity_unmeasured.
     tol = ((ts or {}).get("integrity") or {}).get("tolerance") if task.get("kind") == "eo-taskspec/1" else None
     meas = facts.integrity
     if tol and meas:
-        over = [f"{k} {meas[k]} > {tol[k]}" for k in sorted(tol) if isinstance(meas.get(k), (int, float))
-                and isinstance(tol.get(k), (int, float)) and meas[k] > tol[k]]
+        limits = sorted(k for k, v in tol.items() if _number(v) and k not in PER_SEAT_TOLERANCE)
+        over = [f"{k} {meas[k]} > {tol[k]}" for k in limits if _number(meas.get(k)) and meas[k] > tol[k]]
         res.set("integrity", not over, "integrity", "; ".join(over))
+        res.notes["integrity_unmeasured"] = [k for k in limits if not _number(meas.get(k))]
     # fingerprint = images + resources + integrity
     parts = [res.value[c] for c in ("images_match_lock", "delivered_resources", "integrity")]
     if "fail" in parts:
