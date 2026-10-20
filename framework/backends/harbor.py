@@ -511,12 +511,18 @@ class HarborBackend(Backend):
             delivered["error"] = str(e)[:300]
         left = []
         if h.project:
-            dk.sh(["docker", "compose", "-p", h.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
-            for cid in dk.project_containers(h.project):
-                dk.sh(["docker", "rm", "-f", cid], timeout=120)
-            for net in dk.project_networks(h.project):
-                dk.sh(["docker", "network", "rm", net], timeout=120)
-            left = dk.project_containers(h.project) + dk.project_networks(h.project)
+            # the trial's environment and, when Harbor kept the containers (persistent: keep_containers), its
+            # verifier's separate environment (<trial>__verifier__trial) too
+            projects = [h.project]
+            if h.project.endswith("__env"):
+                projects.append(h.project[:-len("__env")] + "__verifier__trial")
+            for proj in projects:
+                dk.sh(["docker", "compose", "-p", proj, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
+                for cid in dk.project_containers(proj):
+                    dk.sh(["docker", "rm", "-f", cid], timeout=120)
+                for net in dk.project_networks(proj):
+                    dk.sh(["docker", "network", "rm", net], timeout=120)
+                left += dk.project_containers(proj) + dk.project_networks(proj)
         if h.watch is not None:
             h.watch.terminate()
         if h.log_file:
