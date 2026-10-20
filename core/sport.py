@@ -208,8 +208,8 @@ class MatchBase:
 
     def result(self) -> dict:
         """Core 0.4.0 (eo-world/1 Result): {final, decided_by, sides: {side: {status, score, rank, metrics}}, detail}.
-        The default is built from the older hooks (scores, ranking, continuous_score, final_fields; the compatibility
-        path): a sport may return its own. The Host overlays its own decisions (a side that resigned, did not show
+        The default is built from the older hooks (scores, ranking, continuous_score; the compatibility path; the
+        sport's details stay final_fields()): a sport may return its own. The Host overlays its own decisions (a side that resigned, did not show
         or retired; the ranking of a decided match) in final.json `result`."""
         ph = self.phase()
         sc = self.scores() or {}
@@ -221,8 +221,8 @@ class MatchBase:
                              "score": None if v is None else float(v), "rank": ranks.get(side),
                              **({"metrics": {"continuous": float(cont[side])}} if side in cont else {})}
                  for side, v in sc.items()}
-        return {"final": final, "decided_by": "ranking" if rank else "score", "sides": sides,
-                "detail": self.final_fields()}
+        return {"final": final, "decided_by": "ranking" if rank else "score", "sides": sides}
+        # (no `detail`: the sport's own fields are final_fields(), which final.json already carries as sport_fields)
 
     def ranking(self):                                        # N sides: the classification, best first
         return None
