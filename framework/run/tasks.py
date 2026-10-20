@@ -366,8 +366,10 @@ def series_cap_default() -> int:
 
 def snapshot_quota_of(spec: dict) -> int:
     """The snapshot cap of a persistent Task: its TaskSpec's seat_resources.disk (the workspace and home a seat may
-    carry; 20GiB in the persistent TaskSpecs; 10-20 decision), else the Task package's default."""
-    q = size_bytes(((spec or {}).get("seat_resources") or {}).get("disk"))
+    carry; 20GiB in the persistent TaskSpecs; 10-20 decision), else the Task package's default. A fresh TaskSpec's
+    disk (40GiB, no quota) is not a snapshot cap: the default then (FWINT2 10-20)."""
+    spec = spec or {}
+    q = size_bytes((spec.get("seat_resources") or {}).get("disk")) if spec.get("continuity") == "persistent" else None
     return int(q) if q else series_cap_default()
 
 
