@@ -417,6 +417,51 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(v["checks"]["release_matches"], "fail")
         self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
 
+    def test_release_three_way_and_the_runners_check(self):
+        """The release recomputed from task/ must equal release.json, the Fixture's, the Run's and the Runner's own
+        check at the start (fingerprint.json task_package, which must be ok); any difference voids (platform)."""
+        def with_check(check):
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+            (run / "fingerprint.json").write_text(json.dumps({"task_package": check}))
+            man = json.loads((run / "evidence.json").read_text())
+            man["items"].append({"name": "fingerprint", "path": "fingerprint.json", "producer": "runner",
+                                 "trust": "observed", "digest": canon.file_digest(run / "fingerprint.json")})
+            (run / "evidence.json").write_text(json.dumps(man))
+            return V.judge(evidence.load(run)), json.loads((run / "task" / "release.json").read_text())["release"]
+        v, rel = with_check({"ok": True, "release": None})
+        self.assertTrue(v["valid"])
+        v, rel = with_check({"ok": True, "release": rel})
+        self.assertEqual((v["checks"]["release_matches"], v["valid"]), ("pass", True))
+        v, rel = with_check({"ok": True, "release": "sha256:" + "7" * 64})
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+        v, rel = with_check({"ok": False, "release": rel, "problems": ["host_runtime: the package has x, the lock y"]})
+        self.assertIn(("platform", "task_check_failed", "void_match"), codes(v))
+        run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world())
+        rec = json.loads((run / "task" / "release.json").read_text())
+        rec["release"] = "sha256:" + "6" * 64                 # release.json names another release
+        (run / "task" / "release.json").write_text(json.dumps(rec))
+        v = V.judge(evidence.load(run))
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+
+    def test_verifier_reads_the_task_identity_in_tests_task(self):
+        """A generated Task's verifier sees tests/task/{taskspec.json, instruction.md, manifest.lock.json,
+        release.json}: the release is recomputed there and must be release.json's."""
+        import shutil
+        base = fx.tmpdir()
+        run = fx.write_run(base, fx.v1_taskspec(), fx.v1_world())
+        trial = fx.write_trial(base, fx.duel_final())
+        tests = base / "tests"
+        shutil.copytree(run / "task", tests / "task")
+        ev = evidence.load_verifier(trial / "artifacts" / "data", tests)
+        v = V.judge(ev)
+        self.assertEqual(v["checks"]["release_matches"], "pass")
+        self.assertEqual(v["task_release"], json.loads((tests / "task" / "release.json").read_text())["release"])
+        rec = json.loads((tests / "task" / "release.json").read_text())
+        rec["release"] = "sha256:" + "5" * 64
+        (tests / "task" / "release.json").write_text(json.dumps(rec))
+        v = V.judge(evidence.load_verifier(trial / "artifacts" / "data", tests))
+        self.assertIn(("platform", "release_mismatch", "void_match"), codes(v))
+
     def test_tampered_evidence_is_undetermined(self):
         run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), tamper=True)
         v = V.judge(evidence.load(run))

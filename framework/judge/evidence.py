@@ -54,6 +54,7 @@ class Evidence:
     tampered: list = field(default_factory=list)  # items whose file no longer has the sealed digest
     sport_hook: Path | None = None                # the sport's scoring hook (legacy tests/sport_grade.py), if sealed
     preflight: dict | None = None                 # eo-preflight/1 (Run directory layout)
+    fingerprint: dict = field(default_factory=dict)  # fingerprint.json: the Runner's whole execution fingerprint
 
     @property
     def evidence_digest(self) -> str:
@@ -203,16 +204,18 @@ def load_harbor_trial(trial: Path) -> Evidence:
 
 
 def load_verifier(data: Path, tests: Path) -> Evidence:
-    """The legacy verifier sandbox: DATA (/data) and the task's tests/ directory."""
+    """The legacy verifier sandbox: DATA (/data) and the task's tests/ directory: the runtime TaskSpec the match
+    service read (tests/taskspec.json), and, for a generated Task (gen-2), the Task's identity files in tests/task/
+    (taskspec.json eo-taskspec/1, instruction.md, manifest.lock.json, release.json)."""
     data, tests = Path(data), Path(tests)
     ev = Evidence(root=data, layout="verifier")
     _load_legacy_data(ev, data)
     task = {"kind": None, "taskspec": None, "taskspec_bytes": None, "instruction": None, "lock": None,
-            "release": None, "contract": None}
+            "release": None, "contract": None, "runtime_taskspec_bytes": None, "dir": None}
     ts = tests / "taskspec.json"
     if ts.exists():
         raw = ts.read_bytes()
-        task["taskspec_bytes"] = raw
+        task["runtime_taskspec_bytes"] = task["taskspec_bytes"] = raw
         try:
             task["taskspec"] = json.loads(raw)
             task["kind"] = task["taskspec"].get("schema")
@@ -220,6 +223,17 @@ def load_verifier(data: Path, tests: Path) -> Evidence:
             pass
         ev.items.append({"name": "task.taskspec", "path": "tests/taskspec.json", "digest": canon.bytes_digest(raw),
                          "bytes": len(raw), "producer": "runner", "trust": "observed"})
+    ident = tests / "task"
+    if (ident / "taskspec.json").is_file():                 # the Task's identity (IMPL-TASK gen-2 tasks)
+        v1 = task_files(ident)
+        v1.pop("sport_hook", None)
+        task.update({k: v for k, v in v1.items() if k != "contract" or v is not None})
+        task["dir"] = str(ident)
+        for name in ("taskspec.json", "instruction.md", "manifest.lock.json", "release.json"):
+            if (ident / name).is_file():
+                ev.items.append({"name": f"task.{name}", "path": f"tests/task/{name}",
+                                 "digest": canon.file_digest(ident / name), "bytes": (ident / name).stat().st_size,
+                                 "producer": "runner", "trust": "observed"})
     ct = tests / "contract.json"
     if ct.exists():
         task["contract"] = _json(ct)
@@ -278,6 +292,8 @@ def load_run_dir(run_dir: Path, *, run: dict | None = None, manifest: dict | Non
         ev.run.setdefault("evidence", {})["digest"] = manifest["evidence_digest"]
     ev.fixture = fixture if fixture is not None else _json(run_dir / "fixture.json")
     ev.task = task_files(run_dir / "task", task)
+    if (run_dir / "task" / "taskspec.json").is_file():
+        ev.task["dir"] = str(run_dir / "task")
     if ev.task.get("sport_hook"):
         ev.sport_hook = ev.task.pop("sport_hook")
     return ev
@@ -288,7 +304,7 @@ def task_files(tdir: Path, view=None) -> dict:
     (attribute `path`: tests/taskspec.json, contract.json, sport_grade.py of a legacy task; taskspec.json,
     instruction.md, manifest.lock.json of a v1 task); `release` / `status` / `lock` of the view when it has them."""
     task = {"kind": None, "taskspec": None, "taskspec_bytes": None, "instruction": None, "lock": None,
-            "release": None, "contract": None}
+            "release": None, "contract": None, "dir": None}
     roots = [Path(tdir)]
     pkg = Path(getattr(view, "path", "") or "") if view is not None else None
     if pkg and str(pkg) not in ("", "."):
@@ -335,8 +351,9 @@ def _load_item(ev: Evidence, name: str, p: Path) -> None:
         ev.platform = {**ev.platform, "abort": _json(p) or {}}      # the Runner: provisioning or the match failed
     elif name == "delivered":
         ev.run.setdefault("delivered", _json(p) or {})
-    elif name == "fingerprint":
-        ev.run.setdefault("execution_fingerprint", _json(p) or {})
+    elif name == "fingerprint":                  # the whole fingerprint (fingerprint.json), with the pre-start check
+        ev.fingerprint = _json(p) or {}
+        ev.run.setdefault("execution_fingerprint", ev.fingerprint)
     elif name == "preflight":
         ev.preflight = _json(p)
     elif name == "integrity":

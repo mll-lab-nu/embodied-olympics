@@ -22,6 +22,7 @@ The Task release digest follows fwspec task-release.schema.yaml:
 from __future__ import annotations
 
 import re
+from pathlib import Path
 
 from . import canon
 
@@ -44,6 +45,19 @@ def release_preimage(taskspec: dict, instruction: bytes, lock: dict) -> dict:
 def release_digest(taskspec: dict, instruction: bytes, lock: dict) -> str:
     """The Task release digest (task-release.schema.yaml)."""
     return canon.digest({"schema": "eo-task-release/1", **release_preimage(taskspec, instruction, lock)})
+
+
+def recompute_release(task: dict) -> tuple[str, str]:
+    """(release, how): framework.task.verify.task_identity over the Task directory when the Task package is importable
+    (one implementation of the rule), else this module's release_digest over the same three files."""
+    d = task.get("dir")
+    if d:
+        try:
+            from framework.task.verify import task_identity  # noqa: PLC0415  (IMPL-TASK)
+            return task_identity(Path(d))["release"], "framework.task.verify.task_identity"
+        except ImportError:
+            pass
+    return release_digest(task["taskspec"], task["instruction"], task["lock"]), "framework.judge.checks.release_digest"
 
 
 def fixture_digest(fixture: dict) -> str:
@@ -87,19 +101,29 @@ def run_checks(ev, facts) -> Result:
         rd = (run.get("fixture") or {}).get("digest")
         res.set("fixture_matches", ok and (rd is None or _same(fd, rd)), "fixture_mismatch",
                 f"fixture digest {fd[:15]}, recorded {str(fx.get('fixture_digest'))[:15]}, run {str(rd)[:15]}")
-    # release
+    # release: recomputed from the sealed Task files; release.json, the Fixture, the Run, the world report and the
+    # Runner's own check at the start (fingerprint.json task_package) must all name it
     ts, inst, lock = task.get("taskspec"), task.get("instruction"), task.get("lock")
     if isinstance(ts, dict) and task.get("kind") == "eo-taskspec/1" and inst is not None and isinstance(lock, dict):
-        rel = release_digest(ts, inst, lock)
-        res.notes["release"] = rel
+        rel, how = recompute_release(task)
+        res.notes["release"], res.notes["release_how"] = rel, how
+        check = (ev.fingerprint or {}).get("task_package") or \
+            ((run.get("execution_fingerprint") or {}).get("task_package"))
         claims = {"run": run.get("task_release"), "fixture": ((fx or {}).get("task") or {}).get("release"),
                   "world_report": (ev.world or {}).get("task_release") if ev.world_kind == "eo-world-report/1"
-                  else None, "release_record": (task.get("release") or {}).get("release")}
+                  else None, "release_record": (task.get("release") or {}).get("release"),
+                  "runner_check": (check or {}).get("release")}
         bad = {k: v for k, v in claims.items() if v is not None and not _same(rel, v)}
         res.set("release_matches", not bad, "release_mismatch",
-                f"recomputed {rel[:15]}; differs: " + ", ".join(f"{k} {str(v)[:15]}" for k, v in sorted(bad.items())))
-    elif task.get("taskspec_bytes") is not None and facts.legacy:
-        own = canon.sha256_hex(task["taskspec_bytes"])
+                f"recomputed {rel[:15]} ({how}); differs: " +
+                ", ".join(f"{k} {str(v)[:15]}" for k, v in sorted(bad.items())))
+        if isinstance(check, dict) and check.get("ok") is False:
+            res.set("release_matches", False, "task_check_failed",
+                    "the Runner's check of the Task package at the start failed: " +
+                    "; ".join(str(x) for x in (check.get("problems") or [])[:5]))
+        res.notes["release_claims"] = {k: v for k, v in claims.items() if v is not None}
+    if task.get("runtime_taskspec_bytes") is not None and facts.legacy:
+        own = canon.sha256_hex(task["runtime_taskspec_bytes"])
         said = ((ev.world or {}).get("taskspec") or {}).get("sha256")
         res.notes["taskspec_sha256"] = own
         if said is not None:
