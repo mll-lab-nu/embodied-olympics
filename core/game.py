@@ -4,6 +4,7 @@
   game spec                  the sport: actions (types, fields, ranges), cameras, units, rules, timing (the two
                              phases: `phases` = preparation deadline + match time, what is left; `failure_rule`:
                              what happens when your program crashes, goes silent or answers late)
+  game rules                 the task's full rules and every deviation from the rulebook (RULES.md)
   game status                the current state, no images (`phase`, `world`: frozen / running)
   game start                 you are ready (preparation over); returns at once; the match begins when every seat
                              has started (before the preparation deadline: `start` / `phases` in `game spec`)
@@ -181,6 +182,12 @@ def main(a):
         show(call("spec"))
     elif a == ["status"]:
         show(call("status"))
+    elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
+        try:
+            with open(os.environ.get("RO_RULES", "/opt/rules/RULES.md"), encoding="utf-8") as f:
+                sys.stdout.write(f.read())
+        except OSError as e:
+            sys.exit(f"game rules: {e}")
     elif a == ["start"]:
         show(call("start", {}))
     elif a[:1] == ["wait"] and len(a) <= 2:
