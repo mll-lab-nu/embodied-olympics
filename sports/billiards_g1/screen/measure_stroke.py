@@ -211,7 +211,155 @@ def fmt(x, d=3):
     return "–" if x is None else f"{x:.{d}f}" if isinstance(x, float) else str(x)
 
 
+# ---------------------------------------------------------------- round 2 (2026-10-21): the rest as the main bridge
+OUT2 = OUT / "round2"
+D_BANDS = ((0.0, 0.15), (0.15, 0.3), (0.3, 0.6), (0.6, 0.9), (0.9, 1.2), (1.2, 3.0))
+
+
+def back_distance(x, y, phi):
+    """The cue ball's distance back along the shot to the cushion-nose line (where the robot must reach from)."""
+    ux, uy = math.cos(math.radians(phi)), math.sin(math.radians(phi))
+    tx = x / ux if ux > 1e-12 else (ST.W - x) / -ux if ux < -1e-12 else math.inf
+    ty = y / uy if uy > 1e-12 else (ST.L - y) / -uy if uy < -1e-12 else math.inf
+    return min(tx, ty)
+
+
+def scatter(rng, n, avoid):
+    """n balls at uniform random places on the cloth, none overlapping (2.2 R apart) another or `avoid`."""
+    out = []
+    while len(out) < n:
+        p = (float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R)))
+        if all(math.dist(p, q) > 2.2 * ST.R for q in out + [avoid]):
+            out.append(p)
+    return {str(i + 1): p for i, p in enumerate(out)}
+
+
+def coverage(n=400, seed=7):
+    """(a) The share of (cue-ball position, direction) pairs, uniform on the table, the robot can play: the rest
+    (its reach model), the hand (round 1's template), either; on the empty table and with 15 scattered balls."""
+    rng = np.random.default_rng(seed)
+    shots = [((float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R))),
+              float(rng.uniform(0.0, 360.0))) for _ in range(n)]
+    rows = []
+    for cue, phi in shots:
+        balls = scatter(rng, 15, cue)
+        r = {"cue": list(cue), "phi": phi, "D": back_distance(*cue, phi)}
+        for label, pos in (("empty", {"cue": cue}), ("balls", dict(balls, cue=cue))):
+            for br in ("rest", "hand"):
+                r[f"{br}_{label}"] = bool(SK.feasible(pos, phi, br))
+        rows.append(r)
+    share = lambda key: round(100.0 * float(np.mean([r[key] for r in rows])), 1)
+    out = {"n": n, "seed": seed}
+    for label in ("empty", "balls"):
+        out[label] = {"rest": share(f"rest_{label}"), "hand": share(f"hand_{label}"),
+                      "either": round(100.0 * float(np.mean([r[f"rest_{label}"] or r[f"hand_{label}"]
+                                                              for r in rows])), 1)}
+    D = np.array([r["D"] for r in rows])
+    out["by_D"] = [{"band": list(b), "n": int(((D >= b[0]) & (D < b[1])).sum()),
+                    "rest_empty": round(100.0 * float(np.mean([r["rest_empty"] for r in rows if b[0] <= r["D"] < b[1]]
+                                                              or [0])), 1)} for b in D_BANDS]
+    big = np.random.default_rng(0)
+    xs, ys = big.uniform(ST.R, ST.W - ST.R, 20000), big.uniform(ST.R, ST.L - ST.R, 20000)
+    DD = np.array([back_distance(x, y, p) for x, y, p in zip(xs, ys, big.uniform(0, 360, 20000))])
+    out["needed"] = {f"[{a}, {b}]": round(100.0 * float(np.mean((DD >= a) & (DD <= b))), 1)
+                     for a, b in ((0.3, 1.0), (0.15, 1.0), (0.15, 1.2), (0.1, 1.2), (0.15, 1.4), (0.06, 1.1))}
+    out["window_perpendicular"] = {f"{t['grip']}/{t['xi_g']}/{t['support']}": window(t) for t in SK.reach("rest")
+                                   if t["v_bound"] >= SK.V_BOUND_MIN}
+    return out, rows
+
+
+def window(t):
+    """A template's reach for a shot square to the long cushion at mid-table: the D it can play (min, max)."""
+    ok = [round(float(d), 2) for d in np.arange(0.04, 1.9, 0.02)
+          if SK.template_ok(t, {"cue": (ST.W / 2, d)}, 90.0) is None]
+    return [min(ok), max(ok)] if ok else None
+
+
+def rest_strokes():
+    """A few rest strokes through skill.plan and stage.run (the stroke's state when step 0 stopped)."""
+    out = []
+    for cue, phi, V in (((0.6, 1.0), 0.0, 1.0), ((0.6, 1.0), 0.0, 2.0), ((0.5, 0.7), 90.0, 1.0)):
+        pos = {"cue": cue}
+        t0 = time.perf_counter()
+        try:
+            p = SK.plan(pos, phi, V, 0.0, 0.0, "rest")
+        except SK.Infeasible as e:
+            out.append({"cue": cue, "phi": phi, "V": V, "infeasible": str(e)})
+            continue
+        t1 = time.perf_counter()
+        o = ST.run(pos, "rest", p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                   grip_m=p["grip_m"], cap_s=p["t_contact_s"] + 0.5)
+        r = {"cue": cue, "phi": phi, "V": V, "template": p["template"], "plan_s": round(t1 - t0, 2),
+             "run_s": round(time.perf_counter() - t1, 2)}
+        r.update({k: o[k] for k in ("contact", "V0", "theta", "a", "b", "v_lateral", "touched", "fell")})
+        if o["contact"]:
+            r["dphi_deg"] = wrap(o["phi"] - phi)
+        out.append(r)
+    return out
+
+
+def round2():
+    OUT2.mkdir(parents=True, exist_ok=True)
+    t = time.perf_counter()
+    cov, rows = coverage()
+    res = {"coverage": cov, "coverage_s_per_pair": round((time.perf_counter() - t) / cov["n"] / 4, 4),
+           "templates": [{k: v for k, v in tpl.items() if k in ("grip", "xi_g", "support", "theta", "v_bound")}
+                         for tpl in SK.reach("rest")], "rest_strokes": rest_strokes()}
+    (OUT2 / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
+    fig_coverage(OUT2 / "coverage.png", cov, rows)
+    (OUT2 / "summary.md").write_text(summary2(res))
+    print(json.dumps(cov["empty"]), json.dumps(cov["balls"]))
+
+
+def fig_coverage(path, cov, rows):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    fig, ax = plt.subplots(figsize=(8, 4))
+    b = cov["by_D"]
+    x = np.arange(len(b))
+    ax.bar(x, [r["n"] / cov["n"] * 100 for r in b], color="#d1d1d1", label="share of all shots in the band")
+    ax.bar(x, [r["n"] / cov["n"] * r["rest_empty"] for r in b], color="#2166ac", label="of which the rest reaches")
+    ax.set_xticks(x, [f"{lo:g}-{hi:g}" if hi < 3 else f">{lo:g}" for lo, hi in (r["band"] for r in b)])
+    ax.set(xlabel="cue ball back to the cushion along the shot, D (m)", ylabel="% of all shots",
+           title=f"rest coverage {cov['empty']['rest']} % (empty table), {cov['balls']['rest']} % (15 balls); "
+                 "target 80 %")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(path, dpi=110)
+
+
+def summary2(res):
+    cov = res["coverage"]
+    lines = ["# billiards_g1 step 0, round 2: the rest as the main bridge\n",
+             f"**Stop: rest coverage {cov['empty']['rest']} % on the empty table and {cov['balls']['rest']} % with 15 "
+             f"scattered balls, against the 80 % the user set.** {cov['n']} (cue-ball position, direction) pairs, "
+             f"uniform on the table (seed {cov['seed']}).\n",
+             "| table | rest | hand | either |\n|---|---|---|---|",
+             *[f"| {k} | {cov[k]['rest']} % | {cov[k]['hand']} % | {cov[k]['either']} % |" for k in ("empty", "balls")],
+             "\n## Where the rest reaches (empty table)\n",
+             "| D (m) | share of shots | rest reaches |\n|---|---|---|",
+             *[f"| {r['band'][0]}–{r['band'][1]} | {100 * r['n'] / cov['n']:.0f} % | {r['rest_empty']} % |"
+               for r in cov["by_D"]],
+             "\nWhat a reach window [D_min, D_max] can give at best (uniform shots, any direction):\n",
+             "| window (m) | share |\n|---|---|",
+             *[f"| {k} | {v} % |" for k, v in cov["needed"].items()],
+             "\nEach template's window for a shot square to a long cushion (grip m / groove m / support):\n",
+             "| template | D window (m) |\n|---|---|",
+             *[f"| {k} | {v} |" for k, v in cov["window_perpendicular"].items()],
+             "\n## Rest strokes (skill.plan + stage.run)\n",
+             "| cue | phi | V | contact | V0 | dphi ° | note |\n|---|---|---|---|---|---|---|",
+             *[f"| {r['cue']} | {r['phi']} | {r['V']} | {r.get('contact')} | {fmt(r.get('V0'), 2)} | "
+               f"{fmt(r.get('dphi_deg'), 2)} | {r.get('infeasible', '')} |" for r in res["rest_strokes"]],
+             f"\nfeasible() costs {res['coverage_s_per_pair'] * 1000:.1f} ms per (shot, bridge, table).\n",
+             "![coverage](coverage.png)\n"]
+    return "\n".join(lines) + "\n"
+
+
 def main():
+    if "--round2" in sys.argv:
+        round2()
+        return
     quick = "--quick" in sys.argv
     if "--one" in sys.argv:                          # the determinism check's fresh process
         print(digest(one("hand", REF, REF_PHI, 2.0)))

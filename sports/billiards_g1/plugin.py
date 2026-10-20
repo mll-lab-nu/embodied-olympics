@@ -110,6 +110,8 @@ LOW_SCHEMA = {"stroke": {
                     f"step from the carry posture, at most {stage.MAX_ROWS} rows; held by the robot library's joint "
                     "arbiter (its range, speed and continuity checks; a refused plan changes nothing)"},
     "qd": {"type": "matrix", "default": None, "unit": "rad/s", "doc": "optional joint speed targets, the rows' shape"},
+    "tau": {"type": "matrix", "default": None, "unit": "N m",
+            "doc": "optional joint torque feed-forward, the rows' shape (within the peak torques)"},
     "kp": {"type": "vector", "len": stage.NJ, "default": None, "doc": "optional joint stiffness (capped, /spec)"},
     "kd": {"type": "vector", "len": stage.NJ, "default": None, "doc": "optional joint damping (capped, /spec)"},
     **PLACE_AND_CALL}}
@@ -200,7 +202,7 @@ class BilliardsMatch(MatchBase):
         the player's own joint targets, under "plan")."""
         if cmd["type"] == "stroke":
             dec = {"type": "stroke", "bridge": cmd["bridge"],
-                   "plan": {k: cmd[k] for k in ("stance", "rows", "qd", "kp", "kd") if cmd.get(k) is not None}}
+                   "plan": {k: cmd[k] for k in ("stance", "rows", "qd", "tau", "kp", "kd") if cmd.get(k) is not None}}
         else:
             dec = {"type": "shoot", "aim_deg": cmd["aim_deg"], "speed": cmd["speed"],
                    "spin_x": cmd.get("spin_x", 0.0), "spin_y": cmd.get("spin_y", 0.0), "bridge": cmd["bridge"]}
@@ -241,7 +243,7 @@ class BilliardsMatch(MatchBase):
             if plan is None:
                 return {"contact": False, "bridge": bridge, "infeasible": why}
         st = stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"),
-                       kd=plan.get("kd"))
+                       kd=plan.get("kd"), tau=plan.get("tau"), grip_m=plan.get("grip_m"))
         return dict(st, bridge=bridge, stance=plan["stance"])
 
     def apply(self, seat, cmd):
@@ -478,7 +480,7 @@ class ShootLayer(SchemaLayer):
         return cmd
 
     def reply(self, seat, cmd, info, match):
-        out = {"accepted": {k: (f"{len(v)} rows" if k in ("rows", "qd") else v) for k, v in cmd.items()
+        out = {"accepted": {k: (f"{len(v)} rows" if k in ("rows", "qd", "tau") else v) for k, v in cmd.items()
                             if k != "clock_left_s"},
                "your_shot": match.shot_text(info["rec"], seat)}
         if match.single:
@@ -511,8 +513,9 @@ class StrokeLayer(ShootLayer):
             raise Refused(f"bridge must be one of {list(skill.BRIDGES)}")
         cmd["stance"] = _floats("stance", body.get("stance"), (3,))
         cmd["rows"] = _floats("rows", body.get("rows"), (None, stage.NJ), max_rows=stage.MAX_ROWS)
-        if body.get("qd") is not None:
-            cmd["qd"] = _floats("qd", body["qd"], (len(cmd["rows"]), stage.NJ))
+        for k in ("qd", "tau"):
+            if body.get(k) is not None:
+                cmd[k] = _floats(k, body[k], (len(cmd["rows"]), stage.NJ))
         for k in ("kp", "kd"):
             if body.get(k) is not None:
                 cmd[k] = _floats(k, body[k], (stage.NJ,))
@@ -527,7 +530,8 @@ class StrokeLayer(ShootLayer):
             cmd["call"] = body["call"]
         cmd["clock_left_s"] = ctx.get("clock_left_s")
         rules_check(match, seat, cmd)
-        err = stage.check_plan(cmd["bridge"], cmd["stance"], cmd["rows"], cmd.get("qd"), cmd.get("kp"), cmd.get("kd"))
+        err = stage.check_plan(cmd["bridge"], cmd["stance"], cmd["rows"], cmd.get("qd"), cmd.get("kp"), cmd.get("kd"),
+                               tau=cmd.get("tau"))
         if err:
             raise Refused(err)
         return cmd

@@ -2,17 +2,21 @@
 cue ball the stage measures the stroke (V0, phi, theta, a, b) that pooltool then plays (eightball.simulate).
 
     import stage as ST
-    out = ST.run(pos, "hand", stance, rows, qd=None, kp=None, kd=None, cap_s=6.0, record=False, tau=None)
+    out = ST.run(pos, "rest", stance, rows, qd=None, kp=None, kd=None, cap_s=6.0, record=False, tau=None,
+                 grip_m=None)
     ST.legal_stance(stance, "hand")        # None, or why the robot may not stand there
 
 pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [0, W], y in [0, L]); stance: (x, y,
 yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
 it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand) or "rest" (a mechanical bridge held at its
-butt end); rows: full-body joint targets (29 joints, the arbiter's order: legs, waist, arms), one per 10 ms control
-step from the first step (the first continues CARRY's target); qd, tau: their joint speeds and torques (the arbiter's
-velocity and torque feed-forward; tau is the one addition to the plain row interface: the arbiter's own TAU, which a
-fast stroke needs because a 10 ms zero-order-hold target at a stiff gain saturates the 5 N m wrists); kp, kd: the
-plan's gains (29 each; default READY_GAINS). The rows go to the arbiter as plans of at most MAX_ROWS, each sent 10
+butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the notch); grip_m: where the right
+hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's choice per stroke: the weld's pose is
+set before the run, CARRY is settled once per grip); rows: full-body joint targets (29 joints, the arbiter's order:
+legs, waist, arms), one per 10 ms control step from the first step (the first continues CARRY's target); kp, kd:
+per joint or per row (a new plan is sent where they change: stiff to hold still, soft for a fast stroke); qd, tau:
+their joint speeds and torques (the arbiter's velocity and torque feed-forward; tau: the arbiter's own TAU, which a
+fast stroke needs because a 10 ms zero-order-hold target at a stiff gain saturates the 5 N m wrists); kp, kd default to
+READY_GAINS. The rows go to the arbiter as plans of at most MAX_ROWS, each sent 10
 steps before the last runs out. The stage ends at the dome-ball contact, at a fall, at a refused plan, or at cap_s.
 It returns
 
@@ -138,10 +142,12 @@ def _quat(Rm) -> np.ndarray:
     return q
 
 
-def cue_hold(bridge: str) -> tuple[np.ndarray, np.ndarray]:
-    """(pos, quat) of the cue's frame in the right hand's frame (kit.grip.weld_xml)."""
+def cue_hold(bridge: str, grip_m: float | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """(pos, quat) of the cue's frame in the right hand's frame (kit.grip.weld_xml), the hand grip_m behind the dome
+    centre (default GRIP[bridge])."""
     Rc = _rot_from_x(CUE_IN_HAND, up=(-1.0, 0.0, 0.0))    # the cue's z (its 'up' before rolling) towards the wrist
-    pos = np.asarray(PALM) + GRIP[bridge] * np.asarray(CUE_IN_HAND)
+    g = GRIP[bridge] if grip_m is None else float(grip_m)
+    pos = np.asarray(PALM) + g * np.asarray(CUE_IN_HAND)
     return pos, _quat(Rc)
 
 
@@ -179,10 +185,13 @@ V_T = 0.002                                      # half its thickness
 BRIDGE_M = {"hand": 0.05, "rest": 0.30}          # kg (the V block; the rest: aluminium shaft and head)
 REST_LEN = 1.2                                   # m, head to butt (WPA mechanical bridge)
 REST_R = 0.007
-REST_DIR = (-math.cos(math.radians(30.0)) * math.cos(math.radians(6.0)),   # head -> butt in the bridge frame: back,
-            math.sin(math.radians(30.0)) * math.cos(math.radians(6.0)),    # 30 deg to the left of the cue, rising 6 deg
-            math.sin(math.radians(6.0)))
-REST_FOOT = np.array([-0.012, 0.0, -0.045])      # where the shaft leaves the head (behind and below the notch)
+REST_ALPHA, REST_BETA = 20.0, 8.0               # deg: the shaft leaves the head back, 20 deg to the left of the cue
+REST_DIR = (-math.cos(math.radians(REST_ALPHA)) * math.cos(math.radians(REST_BETA)),   # and rising 8 deg (in the
+            math.sin(math.radians(REST_ALPHA)) * math.cos(math.radians(REST_BETA)),    # bridge frame, which pitches
+            math.sin(math.radians(REST_BETA)))                                         # with the cue)
+REST_FOOT = np.array([-0.012, 0.0, -0.018])      # where the shaft leaves the head (behind and below the notch)
+HEAD_H = 0.05                                    # the notch's cue axis above the bottom of the head's feet: the head
+                                                 # stands on the cloth (axis 0.79 m) or on the rail top (0.83 m)
 
 
 def _v_walls(half_len: float) -> str:
@@ -214,8 +223,12 @@ def bridge_xml(bridge: str) -> str:
         mid = REST_FOOT + 0.5 * REST_LEN * d
         it = m * REST_LEN ** 2 / 12
         geoms = f"""{_v_walls(0.004)}
-      <geom name="bridge_head" type="box" pos="-0.004 0 {-V_APEX - 0.02:.6g}" size="0.004 0.03 0.016" material="bridge"
+      <geom name="bridge_head" type="box" pos="-0.004 0 {-V_APEX - 0.018:.6g}" size="0.004 0.03 0.012"
+            material="bridge" contype="1" conaffinity="0" mass="0"/>
+      <geom name="bridge_foot_l" type="sphere" pos="-0.004 0.028 {-HEAD_H + 0.006:.6g}" size="0.006" material="bridge"
             contype="1" conaffinity="0" mass="0"/>
+      <geom name="bridge_foot_r" type="sphere" pos="-0.004 -0.028 {-HEAD_H + 0.006:.6g}" size="0.006"
+            material="bridge" contype="1" conaffinity="0" mass="0"/>
       <geom name="bridge_shaft" type="capsule" fromto="{_fmt(REST_FOOT)} {_fmt(butt)}" size="{REST_R}"
             material="bridge" contype="1" conaffinity="0" mass="0"/>"""
         inertial = f'<inertial pos="{_fmt(mid)}" mass="{m}" diaginertia="{it:.6g} {it:.6g} 1e-5"/>'
@@ -251,6 +264,7 @@ GROUND = 'friction="0.8 0.02 0.002" conaffinity="7"'      # the robot's body (4)
 TABLE = 'contype="0" conaffinity="5"'                     # the robot's body (4), the cue and the bridge (1)
 HELD = "heldcol"                                          # the cue's and the bridge's pairs with the robot
 GROOVE = 'friction="0.15 0.005 0.0001" solref="0.004 1"'  # the cue sliding in the bridge's groove (smooth)
+WELD_SOLIMP = "0.99 0.999 0.001 0.5 2"
 BALL_RGBA = {"cue": "0.97 0.96 0.9 1", "8": "0.05 0.05 0.05 1"}
 _COLORS = ["0.95 0.8 0.1", "0.1 0.25 0.8", "0.85 0.1 0.1", "0.4 0.15 0.55", "0.95 0.45 0.1", "0.1 0.5 0.2",
            "0.5 0.1 0.1"]
@@ -339,17 +353,21 @@ def world_xml(bridge: str) -> str:
     eq.append(ET.fromstring(grip.weld_xml("cue_grip", "right_wrist_yaw_link", "cue", p, q)))
     p, q = bridge_hold(bridge)
     eq.append(ET.fromstring(grip.weld_xml("bridge_grip", "left_wrist_yaw_link", "bridge", p, q)))
+    for w in eq:                                  # a firm grip: MuJoCo's default impedance (0.9) lets the cue turn
+        w.set("solimp", WELD_SOLIMP)              # 1.3 deg in the hand under the 1-5 N m of its own weight and the
+                                                  # groove's push; 0.99 holds it to 0.08 deg
     return ET.tostring(root, encoding="unicode")
 
 
 # ---------------------------------------------------------------- the robot standing ready (CARRY)
-# CARRY: the walking policy's stance legs, the waist straight; the right forearm forward with the cue upright across
-# the palm (its butt 0.2 m above the floor); the left arm at the body's rest pose with the V block (hand), or forward
-# holding the rest upright at its butt end (rest); the wrists set (by IK) so that both stand plumb.
+# CARRY: the walking policy's stance legs, the waist straight; the right forearm pointing back and out with the cue
+# upright across the palm behind the right hip; the left arm at the body's rest pose with the V block (hand), or the
+# rest upright behind the left hip, held at its butt end; nothing in front of or beside the robot, so it may stand at
+# the rail in a turned stance; the wrists set (by IK) so that both stand plumb.
 _LEGS = tuple(BODY.decl["walk"]["default_angles"])
-CARRY_ARMS = {"hand": ((0.2, 0.2, 0.0, 1.28, 0.0, 0.0, 0.0), (-0.1, -0.3, 0.0, 0.0, 1.87, -0.0109, -0.0967)),
-              "rest": ((-0.1, 0.3, 0.0, 0.0, 1.1391, -0.6053, -0.144),
-                       (-0.1, -0.3, 0.0, 0.0, 1.8701, -0.0145, -0.0959))}
+_RIGHT = (0.0, -0.2, -2.3, 0.0, 1.438, 0.0099, -0.1488)
+CARRY_ARMS = {"hand": ((0.2, 0.2, 0.0, 1.28, 0.0, 0.0, 0.0), _RIGHT),
+              "rest": ((0.0, 0.2, 2.3002, 0.0706, 1.6894, 0.0004, -0.0621), _RIGHT)}
 SETTLE_AT = (-3.0, -3.0)                         # where a new model's robot settles (far from the table)
 
 
@@ -407,7 +425,22 @@ class World:
         self.rb = m.geom_rbound[self.gid].copy()
         self.table = [m.geom(n).id for n in ("table_bed", "rail_l", "rail_r", "rail_b", "rail_t")]
         self.carry = carry(bridge)
-        self.ready = self._settle()
+        self.grip, self._ready = None, {}
+        self.set_grip(GRIP[bridge])
+
+    def set_grip(self, grip_m: float | None) -> None:
+        """Hold the cue grip_m behind the dome centre (the weld's relative pose; default GRIP[bridge]); the robot's
+        settled CARRY for that grip (settled once per grip, cached)."""
+        g = round(float(GRIP[self.bridge] if grip_m is None else grip_m), 6)
+        if g == self.grip:
+            return
+        p, q = cue_hold(self.bridge, g)
+        self.m.eq_data[self.eqs[0], 3:6] = p
+        self.m.eq_data[self.eqs[0], 6:10] = q
+        self.grip = g
+        if g not in self._ready:
+            self._ready[g] = self._settle()
+        self.ready = self._ready[g]
 
     # ------------------------------------------------------------ standing ready
     def _hold(self) -> None:
@@ -443,8 +476,10 @@ class World:
             self._idle()
         return d.qpos.copy()
 
-    def place(self, stance, pos: dict | None = None) -> None:
-        """The robot in CARRY at stance (x, y, yaw), still, the balls at pos (absent ones parked), time 0."""
+    def place(self, stance, pos: dict | None = None, grip_m: float | None = None) -> None:
+        """The robot in CARRY at stance (x, y, yaw) holding the cue grip_m behind the dome, still, the balls at pos
+        (absent ones parked), time 0."""
+        self.set_grip(grip_m)
         m, d = self.m, self.d
         mujoco.mj_resetData(m, d)
         d.qpos[:] = self.ready
@@ -463,15 +498,18 @@ class World:
         self._ready_up()
 
     # ------------------------------------------------------------ a stroke
-    def run(self, pos, stance, rows, qd=None, kp=None, kd=None, cap_s=6.0, record=False, tau=None, lead=10) -> dict:
+    def run(self, pos, stance, rows, qd=None, kp=None, kd=None, cap_s=6.0, record=False, tau=None, grip_m=None,
+            lead=10) -> dict:
         m, d, arb = self.m, self.d, self.arb
-        self.place(stance, pos)
+        self.place(stance, pos, grip_m)
         rows = np.atleast_2d(np.asarray(rows, float))
         qd = None if qd is None else np.atleast_2d(np.asarray(qd, float))
         tau = None if tau is None else np.atleast_2d(np.asarray(tau, float))
-        kp = READY_GAINS[0] if kp is None else np.broadcast_to(np.asarray(kp, float), (NJ,))
-        kd = READY_GAINS[1] if kd is None else np.broadcast_to(np.asarray(kd, float), (NJ,))
         n = len(rows)
+        # the gains per row: a new plan where they change
+        kp = np.broadcast_to(READY_GAINS[0] if kp is None else np.asarray(kp, float), (n, NJ))
+        kd = np.broadcast_to(READY_GAINS[1] if kd is None else np.asarray(kd, float), (n, NJ))
+        change = [0] + [i for i in range(1, n) if (kp[i] != kp[i - 1]).any() or (kd[i] != kd[i - 1]).any()] + [n]
         out = {"contact": False, "t_contact_s": None, "V0": None, "phi": None, "theta": None, "a": None, "b": None,
                "v_lateral": None, "touched": [], "fell": None, "refused": None}
         frames = [] if record else None
@@ -483,10 +521,11 @@ class World:
         rr = R + TIP_R
         sent, k, steps = 0, 0, int(round(cap_s / BODY.dt))
         while k < steps:
-            if sent < n and (k == 0 or k == sent - lead):
-                part = slice(k, min(n, k + MAX_ROWS))
+            if sent < n and (k == 0 or (k == sent - lead and sent not in change) or (k == sent and k in change)):
+                end = min(n, k + MAX_ROWS, next(c for c in change if c > k))
+                part = slice(k, end)
                 why = arb.plan(d, GROUP_ORDER, rows[part], None if qd is None else qd[part],
-                               None if tau is None else tau[part], kp=kp, kd=kd)
+                               None if tau is None else tau[part], kp=kp[k], kd=kd[k])
                 if why is not None:
                     out["refused"] = {"step": k, "why": why}
                     break
@@ -560,9 +599,9 @@ class World:
                    phi=math.degrees(math.atan2(u[1], u[0])) % 360.0, theta=math.degrees(math.asin(-u[2])),
                    a=float(e @ right) / R, b=float(e @ up) / R, v_lateral=float(np.linalg.norm(v - vu * u)))
 
-    def legal(self, stance) -> str | None:
+    def legal(self, stance, grip_m: float | None = None) -> str | None:
         """None if the robot in CARRY at stance stands clear of the table (1 cm), else why not."""
-        self.place(stance, {})
+        self.place(stance, {}, grip_m)
         mujoco.mj_forward(self.m, self.d)
         for i, g in enumerate(self.gid):
             for t in self.table:
@@ -579,18 +618,18 @@ def world(bridge: str) -> World:
 
 
 def run(pos: dict, bridge: str, stance, rows, qd=None, kp=None, kd=None, cap_s: float = 6.0, record: bool = False,
-        tau=None) -> dict:
+        tau=None, grip_m: float | None = None) -> dict:
     """One stroke from CARRY at stance (see the module docstring)."""
-    return world(bridge).run(pos, stance, rows, qd, kp, kd, cap_s, record, tau)
+    return world(bridge).run(pos, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m)
 
 
-def legal_stance(stance, bridge: str) -> str | None:
+def legal_stance(stance, bridge: str, grip_m: float | None = None) -> str | None:
     """None if the robot may stand at stance (x, y, yaw) in CARRY: its feet, body, cue and bridge 1 cm clear of the
     table; else why not."""
-    return world(bridge).legal(stance)
+    return world(bridge).legal(stance, grip_m)
 
 
-def check_plan(bridge: str, stance, rows, qd=None, kp=None, kd=None, tau=None) -> str | None:
+def check_plan(bridge: str, stance, rows, qd=None, kp=None, kd=None, tau=None, grip_m=None) -> str | None:
     """Why the arbiter would refuse these rows run from CARRY at stance, or why the robot may not stand there (None:
     neither): their shapes, the joint ranges, the joints' speed limits row to row and from CARRY's target to the first
     row, the feed-forward speeds and torques within the limits, the gains within body.toml [lowlevel]'s caps."""
@@ -622,7 +661,10 @@ def check_plan(bridge: str, stance, rows, qd=None, kp=None, kd=None, tau=None) -
     for name, x, cap in (("kp", kp, A.kp_max), ("kd", kd, A.kd_max)):
         if x is None:
             continue
-        x = np.broadcast_to(np.asarray(x, float), (NJ,))
+        x = np.asarray(x, float)
+        if x.shape not in ((NJ,), rows.shape):
+            return f"{name} must have {NJ} values, or one row of them per row"
+        x = np.broadcast_to(x, rows.shape)
         if not np.all(np.isfinite(x)) or (x < 0).any() or (x > cap + 1e-9).any():
             return f"{name} outside [0, {name}_max] (body.toml [lowlevel])"
-    return legal_stance(stance, bridge)
+    return legal_stance(stance, bridge, grip_m)
