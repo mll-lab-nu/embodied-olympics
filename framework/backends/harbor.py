@@ -167,8 +167,7 @@ class HarborBackend(Backend):
         return pre
 
     def free_networks(self) -> int | None:
-        n = dk.network_count()
-        return None if n is None else max(0, int(os.environ.get("EO_DOCKER_NETWORK_POOL", "200")) - n)
+        return dk.free_networks()
 
     # ------------------------------------------------------------------ provision / start
     def provision(self, plan: Plan) -> HarborHandle:

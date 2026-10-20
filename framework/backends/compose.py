@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import io
 import json
-import os
 import re
 import subprocess
 import tarfile
@@ -106,10 +105,7 @@ class ComposeBackend(Backend):
         return "ComposeBackend launches built-in entries only (model harnesses: HarborBackend)"
 
     def free_networks(self) -> int | None:
-        n = dk.network_count()
-        if n is None:
-            return None
-        return max(0, int(os.environ.get("EO_DOCKER_NETWORK_POOL", "200")) - n)
+        return dk.free_networks()
 
     # ------------------------------------------------------------------ provision
     def provision(self, plan: Plan) -> ComposeHandle:

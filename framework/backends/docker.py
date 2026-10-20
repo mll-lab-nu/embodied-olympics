@@ -130,6 +130,38 @@ def network_count() -> int | None:
     return len(r.stdout.split()) if r.returncode == 0 else None
 
 
+DOCKER_DEFAULT_POOLS = 31        # no default-address-pools: 172.17-31.0.0/16 (15) + 192.168.0.0/16 by /20 (16)
+
+
+def network_pool_size(daemon_json: Path = Path("/etc/docker/daemon.json")) -> int:
+    """How many networks the docker daemon can address: $EO_DOCKER_NETWORK_POOL, else the subnets of the daemon's
+    default-address-pools, else docker's built-in 31 (host-2 / host-3 have no pools configured; host-1 has /24 pools,
+    thousands). A team match on Harbor needs 2 x seats + 1 networks."""
+    if os.environ.get("EO_DOCKER_NETWORK_POOL"):
+        return int(os.environ["EO_DOCKER_NETWORK_POOL"])
+    try:
+        cfg = json.loads(Path(daemon_json).read_text())
+    except FileNotFoundError:
+        return DOCKER_DEFAULT_POOLS
+    except (OSError, ValueError):
+        return 200                                 # unreadable: unknown (the old estimate)
+    pools = cfg.get("default-address-pools") or []
+    if not pools:
+        return DOCKER_DEFAULT_POOLS
+    n = 0
+    for p in pools:
+        try:
+            n += 2 ** max(0, int(p["size"]) - int(str(p["base"]).split("/")[1]))
+        except (KeyError, ValueError, IndexError):
+            continue
+    return n or DOCKER_DEFAULT_POOLS
+
+
+def free_networks() -> int | None:
+    n = network_count()
+    return None if n is None else max(0, network_pool_size() - n)
+
+
 class ComposeProject:
     """One compose project (a match's stack) by project name: the task's compose file plus an override, or a
     flattened network-lean file; `env` interpolates the compose variables (an env file, or the process environment

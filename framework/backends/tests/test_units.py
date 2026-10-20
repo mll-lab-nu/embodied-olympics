@@ -40,6 +40,23 @@ class Names(unittest.TestCase):
                          "tabletennis-duel-wallclock-progr__tp99qku__env")
 
 
+class NetworkPool(unittest.TestCase):
+    def test_pool_size_from_the_daemon_config(self):
+        import json  # noqa: PLC0415
+        from framework.backends import docker as dk  # noqa: PLC0415
+        os.environ.pop("EO_DOCKER_NETWORK_POOL", None)
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "daemon.json"
+            self.assertEqual(dk.network_pool_size(f), 31)                     # no file: docker's built-in pools
+            f.write_text(json.dumps({"data-root": "/data/docker"}))
+            self.assertEqual(dk.network_pool_size(f), 31)                     # no default-address-pools (host-2/3)
+            f.write_text(json.dumps({"default-address-pools": [{"base": "172.16.0.0/12", "size": 24},
+                                                               {"base": "192.168.0.0/16", "size": 24}]}))
+            self.assertEqual(dk.network_pool_size(f), 4096 + 256)             # host-1
+            with mock.patch.dict(os.environ, {"EO_DOCKER_NETWORK_POOL": "40"}):
+                self.assertEqual(dk.network_pool_size(f), 40)
+
+
 class SeatGroups(unittest.TestCase):
     def test_practice_sidecar_joins_its_seat(self):
         tv = tt_view()
