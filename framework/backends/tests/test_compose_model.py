@@ -249,6 +249,24 @@ class Credentials(unittest.TestCase):
         self.assertEqual(out, {"OMP_NUM_THREADS": "1"})
 
 
+class CommandLine(unittest.TestCase):
+    def test_credential_and_seat_env_flags(self):
+        from framework import cli  # noqa: PLC0415
+        self.assertEqual(cli._credentials(["A:CLAUDE_CODE_OAUTH_TOKEN=/s/tokens.env:CLAUDE_TOKEN_X",
+                                           "B:OPENROUTER_API_KEY=/r/.env"]),
+                         [{"seat": "A", "var": "CLAUDE_CODE_OAUTH_TOKEN", "file": "/s/tokens.env",
+                           "from": "CLAUDE_TOKEN_X"},
+                          {"seat": "B", "var": "OPENROUTER_API_KEY", "file": "/r/.env", "from": "OPENROUTER_API_KEY"}])
+        for bad in ("A=OPENROUTER_API_KEY", "A:1BAD=/f", "A:VAR="):
+            with self.assertRaises(SystemExit):
+                cli._credentials([bad])
+        a = cli.build_parser().parse_args(["run", "--task", "t", "--entry", "e", "--seat-env",
+                                           "A:AZURE_DEPLOYMENTS=x,y", "--credential", "A:V=/f", "--env-file", "/g"])
+        self.assertEqual((a.seat_env, a.credential, a.env_file), (["A:AZURE_DEPLOYMENTS=x,y"], ["A:V=/f"], "/g"))
+        from framework.run.legacy import seat_env_of  # noqa: PLC0415
+        self.assertEqual(seat_env_of(a.seat_env), {"A": {"AZURE_DEPLOYMENTS_A": "x,y"}})
+
+
 class Adapters(unittest.TestCase):
     def test_launchable(self):
         be = compose.ComposeBackend(log=lambda *a: None)
