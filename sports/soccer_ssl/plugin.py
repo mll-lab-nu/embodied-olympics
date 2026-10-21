@@ -419,8 +419,9 @@ class SSLMatch(MatchBase):
                 out["kind"] = v
             elif k in ("team", "winner"):
                 out[k] = None if v is None else ("us" if v == team else "them")
-            elif k in ROBOT_KEYS and isinstance(v, str) and v[:-1] in TEAMS:
-                out[k] = ("us" if v.startswith(team) else "them") + v[-1]
+            elif k in ROBOT_KEYS and isinstance(v, str) and v.rstrip("0123456789") in TEAMS and v[-1:].isdigit():
+                tm = v.rstrip("0123456789")  # "blue10" -> blue, 10 (Division A has two-digit numbers)
+                out[k] = ("us" if tm == team else "them") + v[len(tm) :]
             elif k in POS_KEYS and isinstance(v, (list, tuple)) and len(v) == 2:
                 out[k] = [round(c, 3) for c in to_team(s, float(v[0]), float(v[1]))]
             elif isinstance(v, dict) and set(v) == set(TEAMS):
@@ -521,6 +522,14 @@ class SSLMatch(MatchBase):
                 for e in self.w.events
                 if e.get("type") == "GOAL"
             ],
+            "division": self.division,
+            "placements": {  # Division A (§5.2): the robots' ball placements per team
+                t: {
+                    k: sum(1 for e in ref.events if e.get("type") == ev and e.get("team") == t)
+                    for k, ev in (("succeeded", "PLACEMENT_SUCCEEDED"), ("failed", "PLACEMENT_FAILED"))
+                }
+                for t in TEAMS
+            },
             "world_revision": W.REVISION,
             "stops": len(self.stops),
             "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]},
