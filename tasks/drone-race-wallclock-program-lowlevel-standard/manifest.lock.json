@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0c39a6e7b3a84ad605d6bd5c3d2da2c0f89e2a389a421cb348d1837870575b42",
+   "digest": "sha256:b0c24e95604d0dd2221754dd9012c745a2eae28a8f31eb85125e41c5722a84ce",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:05e15b261dab30c5b420e28b8747f1fa14b17bc4d38eaff9cce5ddb1940bd726",
+   "digest": "sha256:ba3e5258b6bbb63a465cc59c90b9cae0fed29cbdcff9663a4e14e5bee17eff2d",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:abbc08a6f85c9408b1df940b44a34d5c08e3a6f7c24f27c42816a0631ed1bc4f",
+   "digest": "sha256:0564274ed21952d39cb32d02742efeb472cd51ac6e2632da9fb91965189784ae",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",

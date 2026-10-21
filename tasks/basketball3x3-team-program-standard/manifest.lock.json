@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ea36f4fe4f863675e861a584b04e26f8feb00c2a862fb7b0670a9448f780169d",
+   "digest": "sha256:697da8fe7f021abb16e73ccbb689af451edcce0e49e3c6df38236ccd2db48322",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:d02d86894cdfa591d71f1b637547543d30b93dfc70f8ceea5ce90b5082f1afc7",
+   "digest": "sha256:bbcb64ca3de2a79e476f63cc3ae0ec38c3e3fa0b5c15aae36b592c19b83ef5cd",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:569329e33a7bec13744cfeebf5085bb2c372b3417495c236328ae6f157bc156b",
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:31d7e94f02f8511e97d9fed5625aef6eb3c9a38acab0db0918d2ec5a4f8d5118",
+   "digest": "sha256:2332e93c9795564d376afc39177a24a6e106a60276b3db4dc4420d800a168992",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -87,7 +87,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",

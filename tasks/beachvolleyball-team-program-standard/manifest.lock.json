@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d0d49d26073300d25a585ca0dfcb69b37cb5e30091d19f16998bb0773b660e30",
+   "digest": "sha256:db48e619a0511ec3ceb216b1f3ab1c88db70ed09ea682294dce81b9aef9bd54e",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:9cb5f572cb794a950184c791e2a314b1710c65509d9b207d568e57bbeb6594ab",
+   "digest": "sha256:2e57f875deefd1d629758c58778e062ee31334f9e02fe096e95402eb67952e74",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:dd103b7151a3e3055953bce3b09451d8cfd36044d9c70fbf149f358193edbf48",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:da7c911d465357ef3c1e264de48890c8d34057fd60874b9bdfc14cbf04e60895",
+   "digest": "sha256:a7eb4a97693a9d11bee0cf53f7cc8520c06449ef3305420868c7aac786e15ee5",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -82,7 +82,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
