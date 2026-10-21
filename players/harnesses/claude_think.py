@@ -17,8 +17,10 @@ from harbor.agents.installed.claude_code import ClaudeCode
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 
 PLACEHOLDER_TOKEN = "sk-ant-oat01-rcb-think-proxy-placeholder-000000000000000000000000000000000000000000000000000"
 
@@ -38,6 +40,7 @@ def with_web_tools_off(disallowed: str | None) -> str:
 
 class ClaudeThink(GuardedModelRequests, ClaudeCode):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
+        self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
         # archive/direct-play.)
@@ -47,6 +50,8 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
 
     def _resolve_auth_env(self) -> dict[str, str]:
         env = super()._resolve_auth_env()
+        env["CLAUDE_CODE_DISABLE_AUTO_MEMORY"] = "1"    # no auto memory in a player seat (10-19: a session directory
+                                                        # reused across trials would be a cross-trial channel)
         url = _think_url(self._think_proxy_url)
         if not url:
             return env
@@ -56,6 +61,11 @@ class ClaudeThink(GuardedModelRequests, ClaudeCode):
         env["ANTHROPIC_BASE_URL"] = self.guarded(url)
         return env
 
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
+        await super().setup(environment)
+
     async def run(self, instruction, environment, context) -> None:
         await self.start_model_guard(environment, _think_url(self._think_proxy_url))
-        await super().run(instruction, environment, context)
+        await open_seat_session(self, environment)          # core 0.3.0: the start barrier, before the harness
+        await run_seat(self, environment, super().run(instruction, environment, context))   # fw 3.3: harness exit = event

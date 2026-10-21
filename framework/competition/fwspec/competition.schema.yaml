@@ -1,0 +1,148 @@
+# eo-competition/1：赛事 manifest（运营写，开赛前冻结）。
+# 一个 Competition 产出一套能单独解释的成绩或排名；往 Task 声明的槽位里填人，生成场次，汇总判定。
+# Competition 是 Run(Fixture) 之上的可选层：它依赖 Run，Run 不知道它的存在。
+# 运行中的状态（已生成的场次、每场的最终结果、persistent 的快照提交、当前排名）写在台账里（competition-ledger.schema.yaml）。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/competition.schema.yaml"
+title: "eo-competition/1"
+description: "赛事配置：Task 和参赛者、fresh / persistent、排程策略、重赛、聚合规则、所属 Season。"
+type: object
+additionalProperties: false
+required: [schema, competition_id, title, season, official, tasks, entrants, aliasing, continuity, schedule, rerun, aggregate, entry_policy, backends]
+properties:
+  schema:
+    const: "eo-competition/1"
+    description: "记录类型和版本。"
+  competition_id:
+    $ref: "common.schema.yaml#/definitions/CompetitionId"
+  code:
+    type: string
+    pattern: "^[A-Z0-9]{2,8}$"
+    description: "场次编号前缀，例如 TTRR。"
+  title:
+    type: string
+    description: "赛事名。"
+  season:
+    type: [string, "null"]
+    description: "所属 Season（一届 Embodied Olympics，只是分组，不算跨运动总分）；开放榜写 null。"
+  official:
+    type: boolean
+    description: "是否出正式成绩；正式赛事只能用冻结的 release 和隐藏种子。"
+  tasks:
+    type: array
+    minItems: 1
+    description: "用到的 Task release；成绩只在同一 release 或同一等价类的 release 之间合并。"
+    items:
+      type: object
+      additionalProperties: false
+      required: [ref, equivalence_class]
+      properties:
+        ref: {$ref: "common.schema.yaml#/definitions/TaskRef"}
+        equivalence_class: {type: string, description: "release 的等价类；新 release 经等价认证后可以加进来。"}
+  admission:
+    type: object
+    description: "开放榜的准入规则（谁能加入、每个新参赛者打哪组种子、同一参赛者的新版本怎么处理）；加入记录写进台账。"
+  entrants:
+    type: array
+    minItems: 0
+    description: "开赛时就确定的参赛者和它们冻结的 Entry；开放榜可以为空，之后的加入记进台账。"
+    items:
+      type: object
+      additionalProperties: false
+      required: [entrant, entry]
+      properties:
+        entrant: {type: string, description: "参赛者稳定名。"}
+        entry: {$ref: "common.schema.yaml#/definitions/EntryRef"}
+        joined: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "开放榜：加入时间。"}
+  aliasing:
+    type: object
+    additionalProperties: false
+    required: [prefix, draw, stable_within, reveal]
+    description: "对手匿名代号的规则：参赛者加入时抽一个代号，记进台账，写进它参加的每个场次。"
+    properties:
+      prefix: {const: "Opponent", description: "代号前缀。"}
+      draw: {const: random_without_replacement, description: "从 1–999 里不放回随机抽，不由名字推出。"}
+      stable_within: {const: competition, description: "同一个 Competition 内固定、跨场一致；换一个 Competition 重新抽。"}
+      reveal: {enum: [after_competition, never], description: "代号和参赛者的对应什么时候公开。"}
+  continuity:
+    type: object
+    additionalProperties: false
+    required: [mode]
+    description: "fresh 或 persistent；两种赛制只改带入状态和排程依赖，不改比赛内部的协议。"
+    properties:
+      mode: {enum: [fresh, persistent], description: fresh：每场从空工作区开始；persistent：带入本作品线上一场的有效快照。}
+      persistent:
+        type: object
+        additionalProperties: false
+        required: [lines, carry, snapshot_quota, over_quota, snapshot_at, start_empty, advance_on, no_result, between_fixtures, seeds_unique_per_line, one_seat_per_line]
+        description: "persistent 的规则（3.7 的不变量）。"
+        properties:
+          lines: {const: per_entrant, description: "每个参赛者一条作品线。"}
+          carry: {type: array, items: {enum: [workspace, home]}, description: "带入的内容：工作区（作品延续）和 agent 的 home（会话延续）。"}
+          snapshot_quota: {$ref: "common.schema.yaml#/definitions/Size", description: "快照容量上限，对所有参赛者相同。"}
+          over_quota: {enum: [disk_limit, carry_nothing], description: "disk_limit：持久卷的大小就是上限，座位里写满即报磁盘满；carry_nothing：超出上限这一场什么都不带出，下一场从上一次提交开始。"}
+          snapshot_at: {const: after_seat_stopped, description: "快照在座位全部进程停止之后拍，宽限期里的写入算数。"}
+          start_empty: {const: true, description: "作品线开始时为空，平台不预装任何记忆。"}
+          advance_on: {const: valid_verdict, description: "只有判定有效的 Run，快照才推进到下一场；作废的 Run 不推进。"}
+          no_result: {const: keep_last_commit_retire_seed, description: "重赛用完仍无成绩的场次：两条作品线都停在上一次提交，不占位置，这个种子对两条线都作废。"}
+          between_fixtures: {const: no_compute, description: "场与场之间不给算力，只保留快照；平台和人都不改快照。"}
+          seeds_unique_per_line: {const: true, description: "隐藏种子在一条作品线里不重复。"}
+          one_seat_per_line: {const: true, description: "一个场次里同一条作品线只占一个座位。"}
+      control:
+        type: array
+        description: "对照组赛事和角色：same_prep（准备时间相同的 fresh 赛事）、cumulative_prep（准备时间等于 persistent 累计准备时间的 fresh 赛事，要用另一个 Task release）。"
+        items:
+          type: object
+          additionalProperties: false
+          required: [competition, role]
+          properties:
+            competition: {$ref: "common.schema.yaml#/definitions/CompetitionId"}
+            role: {enum: [same_prep, cumulative_prep, artifact_only], description: 对照的角色。}
+  schedule:
+    type: object
+    additionalProperties: false
+    required: [strategy, params, concurrency]
+    description: "排程策略（plan / advance）：版本化的策略实现 + 冻结参数。"
+    properties:
+      strategy:
+        type: string
+        pattern: "^[a-z_]+@[0-9]+$"
+        description: "策略名和版本：open_board、round_robin、grand_prix 等。"
+      params: {type: object, description: "策略参数（对阵方式、每对几个种子、座位顺序、先手、发车顺序）。"}
+      concurrency: {type: integer, minimum: 1, description: "同时进行的场次上限；persistent 下还受作品线串行约束。"}
+  rerun:
+    type: object
+    additionalProperties: false
+    required: [max_runs, on_faults]
+    description: "写进每个场次的重赛规则；重赛由 Runner 按场次执行。"
+    properties:
+      max_runs: {type: integer, minimum: 1, description: 一个场次最多执行几次。}
+      on_faults: {type: array, items: {$ref: "common.schema.yaml#/definitions/FaultClass"}, description: 哪些故障类别触发重赛。}
+  aggregate:
+    type: object
+    additionalProperties: false
+    required: [rule, primary, missing]
+    description: "聚合规则（版本化）：Competition 只读判定，Elo、积分、奖牌都在这里算。"
+    properties:
+      rule: {type: string, pattern: "^[a-z_+]+@[0-9]+$", description: "规则名和版本。"}
+      primary: {type: string, description: "主要呈现（对阵矩阵、积分榜、胜率）。"}
+      secondary: {type: [string, "null"], description: "辅助的标量排名（Bradley-Terry 等）。"}
+      missing: {enum: [no_result], description: "重赛用完仍无有效结果的场次怎么计：记“无成绩”，不算任何一方胜负。"}
+  entry_policy:
+    type: object
+    additionalProperties: false
+    description: "对参赛者的统一要求。"
+    properties:
+      budget_cap_usd: {type: [number, "null"], description: "每场模型预算上限，对所有参赛者相同。"}
+      harness_versions: {type: string, description: "harness 版本要求。"}
+  backends:
+    type: object
+    additionalProperties: false
+    required: [certified_only]
+    description: "允许的执行后端。"
+    properties:
+      certified_only: {type: boolean, description: "正式赛事只用通过认证的后端。"}
+      allowed: {type: array, items: {type: string}, description: 允许的后端标识。}
+  publish:
+    type: object
+    description: "公开什么、什么时候公开（判定、逐步记录、复盘文本）。"

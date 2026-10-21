@@ -1,0 +1,580 @@
+"""Aggregation (fwspec competition.schema.yaml `aggregate`; fw_pattern_1020.md §3.0 ⑦: the Judge rules one Run, ratings
+and standings belong to the Competition). The Competition reads only Verdicts: a resolved fixture's final valid
+Verdict becomes a structured result in the ledger, and the rules below read those results.
+
+Void and no_result: a void Run never counts (its fixture is rerun by the Runner); a fixture whose reruns are used up
+is `no_result` and counts for nobody (aggregate.missing = no_result). A side the Verdict marks invalid (validity unit
+side) or void, or with no rank, takes no part in any comparison of that fixture; the other sides still count.
+
+Results are only merged within one Task equivalence class (a release, or releases certified equivalent): every
+table is per equivalence class, and per seed group on an open board. Track, resource tier, tool tier and opponent
+level are Task conditions, so they are always separate tables.
+
+Rules (name@version; a version fixes the behaviour):
+    pairwise_matrix+bradley_terry@1   head-to-head matrix (primary), pairwise win rates with 95% Wilson intervals,
+                                      Bradley-Terry ratings (secondary): maximum likelihood by Hunter's MM updates,
+                                      a draw counts half a win to each side, strengths scaled to a geometric mean of 1
+                                      and shown as 1500 + 400 log10(p), standard errors from the Fisher information
+                                      (pseudo-inverse, the same gauge). A perfect record has no finite maximum: then
+                                      half a win each way is added to every compared pair and the table says so.
+    win_rate@1                        one entrant against the Task's platform side: wins / played with a 95% Wilson
+                                      interval (a tie for first counts half); the secondary is the mean of the Task's
+                                      continuous metric (scoring.continuous).
+    points_total@1                    N sides: the sum of each side's score (the sport's points), ties broken by
+                                      count-back (more firsts, then seconds, ...), then mean rank; the secondary
+                                      bradley_terry rates the pairs the rankings imply.
+    mean_score@1                      score tasks: mean score with a 95% normal interval.
+    ladder@1                          platform levels in climbing order: levels cleared (win rate >= pass.win_rate
+                                      with >= pass.min_valid valid results), then the win rate at the next level.
+"""
+from __future__ import annotations
+
+import math
+from collections import defaultdict
+
+from . import canon
+from .model import entrant_of
+
+Z95 = 1.959963984540054
+ELO = 400.0 / math.log(10.0)
+RULES = ("pairwise_matrix+bradley_terry@1", "win_rate@1", "points_total@1", "mean_score@1", "ladder@1")
+
+
+# ------------------------------------------------------------------ verdict -> result
+def competitor(seats: dict, side_seats) -> str:
+    """The name a side competes under: its entrant, or entrant+entrant for a mixed side (in seat order)."""
+    names = list(dict.fromkeys(seats[s] for s in side_seats if s in seats))
+    return "+".join(names)
+
+
+def result_from_verdict(verdict: dict, row, task) -> dict:
+    """The structured result of a fixture's final valid Verdict (the ledger's `result`; the aggregation reads it)."""
+    if verdict.get("fixture_id") != row.fixture_id:
+        raise ValueError(f"verdict of {verdict.get('fixture_id')} for fixture {row.fixture_id}")
+    if not verdict.get("valid"):
+        raise ValueError(f"{verdict.get('run_id')}: a void verdict has no result")
+    seat_side = task.seat_side if task is not None else {}
+    sides_of_seats = defaultdict(list)
+    for seat in row.seats:
+        sides_of_seats[seat_side.get(seat, seat)].append(seat)
+    out = {"ranking": [], "scores": {}, "ranks": {}, "status": {}, "valid": {}, "sides": {}, "platform": {},
+           "winner": None, "metrics": {}, "run_id": verdict.get("run_id"),
+           "verdict_digest": canon.digest(canon.without(verdict, "meta"))}
+    order = []
+    for side, sv in (verdict.get("sides") or {}).items():
+        if sv.get("kind") == "platform":
+            level = None
+            if task is not None:
+                level = next((s.level for s in task.platform_sides if s.id == side), None)
+            out["platform"][side] = {"rank": sv.get("rank"), "score": sv.get("score"), "status": sv.get("status"),
+                                     "valid": bool(sv.get("valid", True)), "level": level}
+            continue
+        seats = sides_of_seats.get(side) or list((sv.get("entries") or {}).keys())
+        name = competitor(row.seats, seats)
+        for seat, eid in (sv.get("entries") or {}).items():
+            if row.seats.get(seat) is not None and entrant_of(eid) != row.seats[seat]:
+                raise ValueError(f"{verdict.get('run_id')}: seat {seat} holds {eid}, the fixture names "
+                                 f"{row.seats[seat]}")
+        ok = bool(sv.get("valid", True)) and sv.get("status") != "void" and sv.get("rank") is not None
+        out["sides"][side] = name
+        out["scores"][name] = sv.get("score") if ok else None
+        out["ranks"][name] = sv.get("rank") if ok else None
+        out["status"][name] = sv.get("status")
+        out["valid"][name] = ok
+        if sv.get("metrics"):
+            out["metrics"][name] = dict(sv["metrics"])
+        if ok:
+            order.append((sv["rank"], len(order), name))
+    out["ranking"] = [n for _, _, n in sorted(order)]
+    w = verdict.get("winner")
+    if w is not None:
+        out["winner"] = out["sides"].get(w) or f"platform:{w}"
+    return out
+
+
+def summary_line(result: dict | None, runs: list, first_side: str | None = None) -> str:
+    """One line: 'A 5:2 (alpha)', the top three of a field, plus any void runs."""
+    voids = [r for r in runs if r.get("state") != "refused" and not r.get("valid")]
+    tail = "; ".join(f"{r['run_id'].rsplit('/', 1)[-1]} void ({', '.join(r.get('faults') or []) or 'no fault'})"
+                     for r in voids)
+    if result is None:
+        head = "no result" + (" (reruns used up)" if voids else "")
+        return head + (f"; {tail}" if tail else "")
+    sides = result.get("sides") or {}
+    plat = result.get("platform") or {}
+    if len(sides) + len(plat) == 2:
+        all_sides = {**{s: result["scores"].get(n) for s, n in sides.items()},
+                     **{s: p.get("score") for s, p in plat.items()}}
+        ranks = {**{s: result["ranks"].get(n) for s, n in sides.items()}, **{s: p.get("rank") for s, p in plat.items()}}
+        best = sorted(all_sides, key=lambda s: (ranks.get(s) is None, ranks.get(s) or 0))
+        sc = [all_sides[s] for s in best]
+        fmt = lambda v: "-" if v is None else (str(int(v)) if float(v).is_integer() else f"{v:g}")  # noqa: E731
+        win = result.get("winner")
+        who = "" if not win else (f" ({win})" if not str(win).startswith("platform:") else " (platform)")
+        head = f"{best[0]} {fmt(sc[0])}:{fmt(sc[1])}{who}" if result.get("winner") else \
+            f"draw {fmt(sc[0])}:{fmt(sc[1])}"
+    else:
+        top = result.get("ranking")[:3]
+        head = ", ".join(f"{i}. {n} {result['scores'].get(n)}" for i, n in enumerate(top, 1))
+    return head + (f"; {tail}" if tail else "")
+
+
+def entrant_score(result: dict | None, entrant: str) -> float | None:
+    """1 win, 0.5 tie for first, 0 loss of `entrant` against every other side of the fixture; None: no result."""
+    if not result or not (result.get("valid") or {}).get(entrant):
+        return None
+    mine = result["ranks"].get(entrant)
+    others = [r for n, r in result["ranks"].items() if n != entrant and r is not None]
+    others += [p["rank"] for p in (result.get("platform") or {}).values() if p.get("rank") is not None
+               and p.get("valid", True)]
+    if mine is None or not others:
+        return None
+    best = min(others)
+    return 1.0 if mine < best else 0.5 if mine == best else 0.0
+
+
+def pairs_of(result: dict) -> list[tuple[str, str, float]]:
+    """(a, b, score of a) for every pair of valid entrant sides of a result (rank order decides; a tie is 0.5)."""
+    names = [n for n in dict.fromkeys(result.get("sides", {}).values()) if result["valid"].get(n)]
+    out = []
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            ra, rb = result["ranks"].get(a), result["ranks"].get(b)
+            if ra is None or rb is None or a == b:
+                continue
+            out.append((a, b, 1.0 if ra < rb else 0.5 if ra == rb else 0.0))
+    return out
+
+
+# ------------------------------------------------------------------ statistics
+def wilson(k: float, n: float, z: float = Z95) -> list | None:
+    """95% Wilson score interval of k successes in n trials (k may count draws as halves)."""
+    if n <= 0:
+        return None
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * math.sqrt(max(p * (1 - p) / n + z * z / (4 * n * n), 0.0)) / den
+    return [round(max(0.0, centre - half), 4), round(min(1.0, centre + half), 4)]
+
+
+def _invert(m: list[list[float]]) -> list[list[float]]:
+    n = len(m)
+    a = [row[:] + [1.0 if i == j else 0.0 for j in range(n)] for i, row in enumerate(m)]
+    for c in range(n):
+        piv = max(range(c, n), key=lambda r: abs(a[r][c]))
+        if abs(a[piv][c]) < 1e-15:
+            raise ZeroDivisionError("singular matrix")
+        a[c], a[piv] = a[piv], a[c]
+        f = a[c][c]
+        a[c] = [x / f for x in a[c]]
+        for r in range(n):
+            if r != c and a[r][c] != 0.0:
+                g = a[r][c]
+                a[r] = [x - g * y for x, y in zip(a[r], a[c])]
+    return [row[n:] for row in a]
+
+
+def _connected(names: list, edge) -> bool:
+    if not names:
+        return True
+    seen, todo = {names[0]}, [names[0]]
+    while todo:
+        x = todo.pop()
+        for y in names:
+            if y not in seen and edge(x, y):
+                seen.add(y)
+                todo.append(y)
+    return len(seen) == len(names)
+
+
+def bradley_terry(names: list, wins: dict, *, tol: float = 1e-12, max_iter: int = 200000) -> dict:
+    """Bradley-Terry by maximum likelihood. wins[(a, b)]: a's wins over b (draws as halves to each). Returns
+    {"rating": {name: 1500 + 400 log10 p}, "se": {name: standard error on that scale}, "strength": {name: p},
+     "regularized": bool, "note": str|None}; names without games get None."""
+    names = list(names)
+    w = defaultdict(float, {k: float(v) for k, v in wins.items()})
+    games = lambda a, b: w[(a, b)] + w[(b, a)]  # noqa: E731
+    played = [a for a in names if any(games(a, b) > 0 for b in names if b != a)]
+    out = {"rating": {n: None for n in names}, "se": {n: None for n in names}, "strength": {n: None for n in names},
+           "regularized": False, "note": None}
+    if len(played) < 2:
+        out["note"] = "fewer than two entrants with results"
+        return out
+    if not _connected(played, lambda a, b: games(a, b) > 0):
+        out["note"] = "the comparison graph is not connected: no common scale"
+        return out
+    if not _strongly_connected(played, lambda x, y: w[(x, y)] > 0):
+        for a in played:
+            for b in played:
+                if a != b and games(a, b) > 0:
+                    w[(a, b)] += 0.5
+        out["regularized"] = True
+        out["note"] = "a perfect record has no finite maximum: half a win added each way to every compared pair"
+    p = {a: 1.0 for a in played}
+    for _ in range(max_iter):
+        new = {}
+        for a in played:
+            won = sum(w[(a, b)] for b in played if b != a)
+            den = sum(games(a, b) / (p[a] + p[b]) for b in played if b != a and games(a, b) > 0)
+            new[a] = won / den if den > 0 else p[a]
+        g = math.exp(sum(math.log(x) for x in new.values()) / len(new))
+        new = {a: x / g for a, x in new.items()}
+        done = max(abs(new[a] - p[a]) for a in played) < tol
+        p = new
+        if done:
+            break
+    n = len(played)
+    info = [[0.0] * n for _ in range(n)]
+    for i, a in enumerate(played):
+        for j, b in enumerate(played):
+            if i != j and games(a, b) > 0:
+                v = games(a, b) * p[a] * p[b] / (p[a] + p[b]) ** 2
+                info[i][j] -= v
+                info[i][i] += v
+    try:
+        inv = _invert([[info[i][j] + 1.0 / n for j in range(n)] for i in range(n)])
+        cov = [[inv[i][j] - 1.0 / n for j in range(n)] for i in range(n)]
+        se = {a: ELO * math.sqrt(max(cov[i][i], 0.0)) for i, a in enumerate(played)}
+    except ZeroDivisionError:
+        se = {a: None for a in played}
+    for a in played:
+        out["strength"][a] = p[a]
+        out["rating"][a] = 1500.0 + 400.0 * math.log10(p[a])
+        out["se"][a] = se[a]
+    return out
+
+
+def _strongly_connected(names: list, edge) -> bool:
+    """Every name reaches every other along edges (the condition for a finite Bradley-Terry maximum)."""
+    def reach(start, fwd):
+        seen, todo = {start}, [start]
+        while todo:
+            x = todo.pop()
+            for y in names:
+                if y not in seen and (edge(x, y) if fwd else edge(y, x)):
+                    seen.add(y)
+                    todo.append(y)
+        return seen
+    return not names or (len(reach(names[0], True)) == len(names) and len(reach(names[0], False)) == len(names))
+
+
+def _ranks(sorted_rows: list, key) -> None:
+    """Standard competition ranking (1, 2, 2, 4) on a sorted list: equal keys share a rank."""
+    prev, rank = object(), 0
+    for i, r in enumerate(sorted_rows, 1):
+        k = key(r)
+        if k != prev:
+            rank, prev = i, k
+        r["rank"] = rank
+
+
+def _rd(x, n=1):
+    return None if x is None else round(x, n)
+
+
+# ------------------------------------------------------------------ rules
+def _pairwise(names: list, results: list) -> tuple[dict, dict]:
+    """(wins[(a, b)] with draws as halves, counts[(a, b)] = [a wins, b wins, draws] with a before b in name order)."""
+    wins = defaultdict(float)
+    counts = defaultdict(lambda: [0, 0, 0])
+    for res in results:
+        for a, b, s in pairs_of(res):
+            key = (a, b) if names.index(a) < names.index(b) else (b, a)
+            sa = s if key[0] == a else 1.0 - s
+            c = counts[key]
+            if sa == 1.0:
+                c[0] += 1
+            elif sa == 0.0:
+                c[1] += 1
+            else:
+                c[2] += 1
+            wins[(a, b)] += s
+            wins[(b, a)] += 1.0 - s
+    return wins, counts
+
+
+def _matrix_text(w: int, l_: int, d: int) -> str:
+    return f"{w}-{l_}" + (f"-{d}" if d else "")
+
+
+def rule_pairwise_bt(names: list, results: list, *, metric=None, secondary="bradley_terry") -> dict:
+    wins, counts = _pairwise(names, results)
+    played, won, drawn = defaultdict(int), defaultdict(int), defaultdict(int)
+    for res in results:                       # a fixture counts once per competitor: won = beat every other side
+        names_in = [n for n in dict.fromkeys(res.get("sides", {}).values()) if res["valid"].get(n)]
+        for n in names_in:
+            s = entrant_score(res, n)
+            if s is None:
+                continue
+            played[n] += 1
+            won[n] += s == 1.0
+            drawn[n] += s == 0.5
+    matrix, pairwise = {n: {} for n in names}, []
+    for (a, b), (wa, wb, d) in sorted(counts.items(), key=lambda x: (names.index(x[0][0]), names.index(x[0][1]))):
+        n = wa + wb + d
+        matrix[a][b] = _matrix_text(wa, wb, d)
+        matrix[b][a] = _matrix_text(wb, wa, d)
+        pairwise.append({"a": a, "b": b, "n": n, "a_wins": wa, "b_wins": wb, "draws": d,
+                         "a_rate": round((wa + 0.5 * d) / n, 4) if n else None,
+                         "ci95": wilson(wa + 0.5 * d, n)})
+    bt = bradley_terry(names, wins) if secondary == "bradley_terry" else None
+    rows = []
+    for nme in names:
+        if not played[nme]:
+            continue
+        g = sum(sum(c) for k, c in counts.items() if nme in k)
+        ws = sum(wins[(nme, o)] for o in names if o != nme)
+        r = {"entrant": nme, "played": played[nme], "won": won[nme], "drawn": drawn[nme],
+             "lost": played[nme] - won[nme] - drawn[nme], "games": g,
+             "points": round(ws / g, 4) if g else None, "points_ci95": wilson(ws, g)}
+        if bt is not None:
+            r["rating"] = _rd(bt["rating"].get(nme))
+            se = bt["se"].get(nme)
+            r["rating_se"] = _rd(se)
+            r["rating_ci95"] = None if se is None or r["rating"] is None else \
+                [_rd(bt["rating"][nme] - Z95 * se), _rd(bt["rating"][nme] + Z95 * se)]
+        rows.append(r)
+    key = (lambda r: (-(r.get("rating") if r.get("rating") is not None else -1e9), -(r["points"] or 0))) \
+        if bt is not None else (lambda r: (-(r["points"] or 0),))
+    rows.sort(key=lambda r: (*key(r), r["entrant"]))
+    _ranks(rows, key)
+    notes = [bt["note"]] if bt and bt.get("note") else []
+    return {"rows": rows, "matrix": {k: v for k, v in matrix.items() if v}, "pairwise": pairwise, "notes": notes,
+            "regularized": bool(bt and bt.get("regularized"))}
+
+
+def rule_win_rate(names: list, results: list, *, metric=None, secondary=None) -> dict:
+    played, score, mets = defaultdict(int), defaultdict(float), defaultdict(list)
+    won = defaultdict(int)
+    for res in results:
+        for n in dict.fromkeys(res.get("sides", {}).values()):
+            s = entrant_score(res, n)
+            if s is None:
+                continue
+            played[n] += 1
+            score[n] += s
+            won[n] += s == 1.0
+            m = ((res.get("metrics") or {}).get(n) or {}).get(metric) if metric else None
+            if isinstance(m, (int, float)):
+                mets[n].append(float(m))
+    rows = []
+    for n in names:
+        if not played[n]:
+            continue
+        r = {"entrant": n, "played": played[n], "won": won[n], "points": round(score[n] / played[n], 4),
+             "points_ci95": wilson(score[n], played[n])}
+        if metric:
+            r["mean_metric"] = round(sum(mets[n]) / len(mets[n]), 4) if mets[n] else None
+            r["metric"] = metric
+        rows.append(r)
+    key = lambda r: (-r["points"], -(r.get("mean_metric") if r.get("mean_metric") is not None else -1e9))  # noqa
+    rows.sort(key=lambda r: (*key(r), r["entrant"]))
+    _ranks(rows, key)
+    for r in rows:
+        if metric and r.get("mean_metric") is not None:
+            r["note"] = f"mean {metric} {r['mean_metric']:.2f}"
+    return {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
+
+
+def rule_points_total(names: list, results: list, *, metric=None, secondary=None) -> dict:
+    pts, played, places, rank_sum = defaultdict(float), defaultdict(int), defaultdict(lambda: defaultdict(int)), \
+        defaultdict(float)
+    for res in results:
+        for n in dict.fromkeys(res.get("sides", {}).values()):
+            if not res["valid"].get(n):
+                continue
+            played[n] += 1
+            pts[n] += float(res["scores"].get(n) or 0)
+            rk = res["ranks"].get(n)
+            places[n][rk] += 1
+            rank_sum[n] += rk
+    maxp = max((rk for n in places for rk in places[n]), default=0)
+    rows = []
+    for n in names:
+        if not played[n]:
+            continue
+        cb = tuple(places[n].get(k, 0) for k in range(1, maxp + 1))
+        rows.append({"entrant": n, "played": played[n], "won": places[n].get(1, 0), "points": round(pts[n], 4),
+                     "mean_rank": round(rank_sum[n] / played[n], 3), "_cb": cb,
+                     "note": "places " + " ".join(f"{k}:{places[n][k]}" for k in sorted(places[n]))})
+    key = lambda r: (-r["points"], tuple(-x for x in r["_cb"]), r["mean_rank"])  # noqa: E731
+    rows.sort(key=lambda r: (*key(r), r["entrant"]))
+    _ranks(rows, key)
+    out = {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
+    if secondary == "bradley_terry":
+        pw = rule_pairwise_bt(names, results)
+        by = {r["entrant"]: r for r in pw["rows"]}
+        for r in rows:
+            r["rating"] = (by.get(r["entrant"]) or {}).get("rating")
+            r["rating_se"] = (by.get(r["entrant"]) or {}).get("rating_se")
+        out["matrix"], out["pairwise"], out["notes"] = pw["matrix"], pw["pairwise"], pw["notes"]
+    for r in rows:
+        r.pop("_cb", None)
+    return out
+
+
+def rule_mean_score(names: list, results: list, *, metric=None, secondary=None) -> dict:
+    vals = defaultdict(list)
+    for res in results:
+        for n in dict.fromkeys(res.get("sides", {}).values()):
+            if res["valid"].get(n) and res["scores"].get(n) is not None:
+                vals[n].append(float(res["scores"][n]))
+    rows = []
+    for n in names:
+        v = vals[n]
+        if not v:
+            continue
+        m = sum(v) / len(v)
+        sd = math.sqrt(sum((x - m) ** 2 for x in v) / (len(v) - 1)) if len(v) > 1 else None
+        ci = None if sd is None else [round(m - Z95 * sd / math.sqrt(len(v)), 4), round(m + Z95 * sd / math.sqrt(len(v)), 4)]
+        rows.append({"entrant": n, "played": len(v), "points": round(m, 4), "points_ci95": ci,
+                     "note": f"mean score over {len(v)}"})
+    key = lambda r: (-r["points"],)  # noqa: E731
+    rows.sort(key=lambda r: (*key(r), r["entrant"]))
+    _ranks(rows, key)
+    return {"rows": rows, "matrix": {}, "pairwise": [], "notes": []}
+
+
+RULE_FUNCS = {"pairwise_matrix+bradley_terry@1": rule_pairwise_bt, "win_rate@1": rule_win_rate,
+              "points_total@1": rule_points_total, "mean_score@1": rule_mean_score}
+
+
+def default_rule(task) -> str:
+    if task is None:
+        return "pairwise_matrix+bradley_terry@1"
+    if len(task.entrant_sides) == 1:
+        return "mean_score@1" if task.scoring_result == "score" and not task.platform_sides else "win_rate@1"
+    if len(task.entrant_sides) > 2:
+        return "points_total@1"
+    return "pairwise_matrix+bradley_terry@1"
+
+
+# ------------------------------------------------------------------ the competition's tables
+def groups_of(comp, state, tasks) -> dict:
+    """(equivalence class, seed group) -> {"tasks": [...], "results": [...], "counts": {...}}."""
+    out = {}
+    for r in state.ordered_rows():
+        eq = comp.equivalence_class(r.task)
+        key = (eq, r.labels.get("seed_group"))
+        g = out.setdefault(key, {"tasks": [], "results": [], "rows": [],
+                                 "counts": {"fixtures": 0, "resolved": 0, "no_result": 0, "pending": 0}})
+        if r.task not in g["tasks"]:
+            g["tasks"].append(r.task)
+        g["counts"]["fixtures"] += 1
+        if r.status == "resolved" and r.result:
+            g["counts"]["resolved"] += 1
+            g["results"].append(r.result)
+            g["rows"].append(r)
+        elif r.status == "no_result":
+            g["counts"]["no_result"] += 1
+        else:
+            g["counts"]["pending"] += 1
+    return out
+
+
+def _ladder(comp, state, tasks, tables: list) -> dict:
+    from .schedule import STRATEGIES  # noqa: PLC0415
+    lad = STRATEGIES["ladder@1"]
+
+    class _Ctx:
+        pass
+    ctx = _Ctx()
+    ctx.comp, ctx.tasks = comp, tasks
+    levels = lad._levels(ctx)
+    win, min_valid = lad._pass(ctx)
+    names = state.entrants()
+    rows = []
+    for e in names:
+        per, cleared, stopped, total_p, total_w = [], 0, False, 0, 0
+        for li, lv in enumerate(levels):
+            mine = [r for r in state.rows.values() if r.labels.get("entrant") == e and r.task == lv["task"]]
+            sc = [entrant_score(r.result, e) for r in mine if r.status == "resolved"]
+            sc = [s for s in sc if s is not None]
+            done = bool(mine) and all(r.terminal for r in mine)
+            rate = sum(sc) / len(sc) if sc else None
+            name = lad.level_name(ctx, li)
+            per.append({"level": name, "played": len(sc), "points": None if rate is None else round(rate, 4),
+                        "done": done})
+            total_p += len(sc)
+            total_w += sum(1 for s in sc if s == 1.0)
+            if not stopped and done and rate is not None and len(sc) >= min_valid and rate >= win:
+                cleared += 1
+            else:
+                stopped = True
+        if not total_p and not any(p["played"] for p in per):
+            continue
+        nxt = per[cleared]["points"] if cleared < len(per) else None
+        rows.append({"entrant": e, "played": total_p, "won": total_w, "points": cleared, "levels": per,
+                     "next_level_points": nxt,
+                     "note": "; ".join(f"{p['level']} {p['points'] if p['points'] is not None else '-'} "
+                                       f"over {p['played']}" for p in per)})
+    key = lambda r: (-r["points"], -(r["next_level_points"] if r["next_level_points"] is not None else -1))  # noqa
+    rows.sort(key=lambda r: (*key(r), r["entrant"]))
+    _ranks(rows, key)
+    return {"group": "ladder", "rule": "ladder@1", "tasks": [lv["task"] for lv in levels], "rows": rows,
+            "matrix": {}, "pairwise": [], "notes": [f"cleared = win rate >= {win} with >= {min_valid} valid results"]}
+
+
+def aggregate(comp, state, tasks: dict, *, as_of: str | None = None) -> dict:
+    """The competition's standings: one table per (equivalence class, seed group), the ladder summary for ladder@1,
+    and the primary table in the ledger's standings shape."""
+    rule = (comp.aggregate.get("rule") or "")
+    secondary = comp.aggregate.get("secondary")
+    as_of = as_of or canon.utc_now()
+    names = state.entrants() or comp.entrant_names
+    tables = []
+    for (eq, sg), g in groups_of(comp, state, tasks).items():
+        task = tasks.get(g["tasks"][0])
+        r_id = rule if rule in RULE_FUNCS else default_rule(task)
+        metric = task.continuous_metric if task is not None else None
+        sec = secondary if r_id == rule else ("bradley_terry" if r_id.startswith("pairwise") else None)
+        t = RULE_FUNCS[r_id](names_in(names, g["results"]), g["results"], metric=metric, secondary=sec)
+        t.update({"group": eq, "seed_group": sg, "tasks": g["tasks"], "rule": r_id, "fixtures": g["counts"],
+                  "format": getattr(task, "format", None)})
+        tables.append(t)
+    primary = None
+    if rule == "ladder@1":
+        primary = _ladder(comp, state, tasks, tables)
+    elif tables:
+        primary = tables[0] if len(tables) == 1 else max(tables, key=lambda t: t["fixtures"]["resolved"])
+    report = {"competition_id": comp.id, "rule": rule, "as_of": as_of, "tables": tables,
+              "primary": primary, "standings": standings_record(rule, as_of, primary)}
+    if rule == "ladder@1":
+        report["ladder"] = primary
+    return report
+
+
+def names_in(order: list, results: list) -> list:
+    """Competitor names in entrant order, mixed sides (a+b) after them."""
+    seen = []
+    for res in results:
+        for n in (res.get("sides") or {}).values():
+            if n not in seen:
+                seen.append(n)
+    first = [n for n in order if n in seen]
+    return first + [n for n in seen if n not in first]
+
+
+def standings_record(rule: str, as_of: str, table: dict | None) -> dict:
+    """The ledger's `standings` (fwspec competition-ledger.schema.yaml) from a table."""
+    rows = []
+    for r in (table or {}).get("rows") or []:
+        x = {"entrant": r["entrant"], "rank": r["rank"]}
+        for k in ("played", "won"):
+            if r.get(k) is not None:
+                x[k] = int(r[k])
+        if r.get("points") is not None:
+            x["points"] = r["points"]
+        if r.get("rating") is not None:
+            x["rating"] = r["rating"]
+        note = r.get("note")
+        if note is None and r.get("points_ci95") is not None and r.get("rating") is None:
+            note = f"95% interval {r['points_ci95'][0]:.2f}-{r['points_ci95'][1]:.2f}"
+        if note:
+            x["note"] = note
+        rows.append(x)
+    out = {"rule": rule or (table or {}).get("rule", ""), "as_of": as_of, "rows": rows}
+    if (table or {}).get("matrix"):
+        out["matrix"] = table["matrix"]
+    return out

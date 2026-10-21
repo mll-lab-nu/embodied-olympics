@@ -1,0 +1,145 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:409c47823033296e2cc5f447fca22fc1b0eeb7f09f2c6549a35e2ef5ba63c366",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.0"
+  },
+  "judge": {
+   "digest": "sha256:c0947e452c092732ae841dda87ee660dc5655b0e6d1880de28361af816fec17b",
+   "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "in": "seat_runtime",
+   "ref": "none"
+  },
+  "renderer": {
+   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.0"
+  },
+  "robot_assets": {
+   "digest": "sha256:569329e33a7bec13744cfeebf5085bb2c372b3417495c236328ae6f157bc156b",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:175e1be169a14ba9d4e63579b62d81310f64e0c956ce4a1a519e7752508b200d",
+   "in": "seat_runtime",
+   "ref": "basketball3x3-team-athlete-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:cfeabf07f918ca152bf776b9fa34f673806bfbfe4ef55f5122ab919b371bed4d",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:3c4a5eec43c1c35154f9ce7b83eb81acd7a5a4f270a780d87956f27981c9d746",
+   "in": "seat_runtime",
+   "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
+  },
+  "world_decl": {
+   "digest": "sha256:138bce3e9bc411773a688f68ceac2cc89372e7bdc4136a3fd940bd4f5b5d06f2",
+   "in": "official_runtime",
+   "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:0d640bbe63c57e9310fba9d1d5fa46c8d3fa962e0d8adfc199dd55dbf133dcee",
+   "in": "official_runtime",
+   "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:337b33b8177c6a0a4a6bb1bc2afc15ed1743e3595c6953477be3de3aadca5e29",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "team",
+    "count": 20,
+    "published": "sha256:7c073b3191272189cad86112cd3024bff61819fdfdb59ad86eb686a6c23c254e",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:51a0d3d8fab46e552747319cd8000b7aa93ec94c5e390f39cf6f52da5e263fe3",
+   "ref": "private://basketball3x3/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.0",
+  "gaps": [
+   {
+    "path": "track",
+    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.layer_delay_steps",
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[head].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   },
+   {
+    "path": "practice",
+    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "basketball3x3-team-program-standard",
+  "plugin_facts": {
+   "source": "sha256:e4d75a1c2c7b4c1908e30056955bc8e236fd3d04f9a2f20e29d292e781679075",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "basketball3x3-low-8+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "basketball3x3-team-athlete",
+ "taskspec": {
+  "digest": "sha256:c037fc31add5a5759449ed8bd79ccc79630ca4039be356b54ea278a36a1992e4",
+  "path": "taskspec.json"
+ }
+}

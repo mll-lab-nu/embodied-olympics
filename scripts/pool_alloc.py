@@ -1,0 +1,270 @@
+#!/usr/bin/env python3
+"""Per-trial CPU / GPU allocation for the per-seat resource pools (D4, pilot-1018; tools/generate.py pool / pool_lines).
+
+A task with a [pool] pins every container of a seat (player, practice_<seat>, skill_<seat>) to ONE cpuset
+($RCB_POOL_CPUS_<SEAT>) and the simulator to its own ($RCB_SIM_CPUS); the GPU tier gives seat S the GPU
+$RCB_POOL_GPU_<SEAT> (player + practice). The compose defaults are fixed blocks from CPU 0 (fine for ONE trial on a
+host); with several trials on a host the runner allocates disjoint sets here before `harbor run` and releases them
+afterwards:
+
+    eval "$(python3 scripts/pool_alloc.py alloc --trial T1 --compose TASK/environment/docker-compose.yaml)"
+    harbor run ...
+    python3 scripts/pool_alloc.py release --trial T1
+    python3 scripts/pool_alloc.py show
+
+  alloc     prints `export RCB_SIM_CPUS=... RCB_POOL_CPUS_A=... [RCB_POOL_GPU_A=...]` (or --json). Sizes come from the
+            compose file's defaults (--compose) or from --seats A,B --cpus 6 --sim-cpus 4 [--gpu-seats A].
+            Whole physical cores per group (both hyperthreads of a core go to the same group, so no seat shares a core
+            with another seat or the sim); a group stays inside one L3 domain when it fits. CPUs already held by the
+            ledger or pinned by any running container (docker inspect CpusetCpus) are never handed out. Exit 3 when the
+            host has no room (try another host; --allow-smt-share relaxes the whole-core rule).
+  release   frees the trial's CPUs / GPUs.   show   prints the ledger.
+
+Ledger: $RCB_POOL_LEDGER (default /tmp/rcb_pool_ledger.json, flock-protected); entries older than --ttl-h (default 12)
+are dropped. Standard library only.
+"""
+from __future__ import annotations
+
+import argparse
+import fcntl
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+LEDGER = Path(os.environ.get("RCB_POOL_LEDGER", "/tmp/rcb_pool_ledger.json"))
+SYS = Path("/sys/devices/system/cpu")
+
+
+def parse_list(s: str) -> list[int]:
+    """'0-3,8,10-11' -> [0, 1, 2, 3, 8, 10, 11]"""
+    out = []
+    for part in s.strip().split(","):
+        if not part:
+            continue
+        a, _, b = part.partition("-")
+        out += range(int(a), int(b or a) + 1)
+    return out
+
+
+def fmt_list(cpus) -> str:
+    cpus, out, i = sorted(cpus), [], 0
+    while i < len(cpus):
+        j = i
+        while j + 1 < len(cpus) and cpus[j + 1] == cpus[j] + 1:
+            j += 1
+        out.append(str(cpus[i]) if i == j else f"{cpus[i]}-{cpus[j]}")
+        i = j + 1
+    return ",".join(out)
+
+
+def topology() -> list[dict]:
+    """The usable physical cores: [{"threads": [cpu, ...], "l3": "0-7,16-23"}], in CPU order."""
+    usable = set(os.sched_getaffinity(0)) & set(parse_list((SYS / "online").read_text()))
+    cores, seen = [], set()
+    for c in sorted(usable):
+        if c in seen:
+            continue
+        try:
+            sib = parse_list((SYS / f"cpu{c}/topology/thread_siblings_list").read_text())
+        except OSError:
+            sib = [c]
+        sib = [x for x in sib if x in usable]
+        try:
+            l3 = (SYS / f"cpu{c}/cache/index3/shared_cpu_list").read_text().strip()
+        except OSError:
+            l3 = "all"
+        seen.update(sib)
+        cores.append({"threads": sib, "l3": l3})
+    return cores
+
+
+def docker_pinned() -> set[int]:
+    """CPUs pinned by running containers (any runner, any trial: a trial started without the allocator included)."""
+    try:
+        ids = subprocess.run(["docker", "ps", "-q"], capture_output=True, text=True, timeout=30).stdout.split()
+        if not ids:
+            return set()
+        out = subprocess.run(["docker", "inspect", "--format", "{{.HostConfig.CpusetCpus}}", *ids],
+                             capture_output=True, text=True, timeout=60).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return {c for line in out.split() for c in parse_list(line)}
+
+
+def gpus() -> list[dict]:
+    try:
+        out = subprocess.run(["nvidia-smi", "--query-gpu=index,memory.used,utilization.gpu",
+                              "--format=csv,noheader,nounits"], capture_output=True, text=True, timeout=30).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    rows = [[x.strip() for x in line.split(",")] for line in out.strip().splitlines() if line.strip()]
+    return [{"index": r[0], "mem": int(r[1]), "util": int(r[2])} for r in rows if len(r) == 3]
+
+
+def sizes_from_compose(path: Path) -> tuple[dict, int, list[str]]:
+    """({seat: cpus}, sim_cpus, gpu_seats) from a generated compose file's ${RCB_POOL_CPUS_<S>:-a-b} defaults."""
+    text = path.read_text()
+    seats = {s: len(parse_list(v)) for s, v in re.findall(r"RCB_POOL_CPUS_([A-Z0-9]+):-([0-9,-]+)\}", text)}
+    sim = re.search(r"RCB_SIM_CPUS:-([0-9,-]+)\}", text)
+    if not seats or not sim:
+        sys.exit(f"{path}: no per-seat pool in this task (no RCB_POOL_CPUS_<SEAT> / RCB_SIM_CPUS)")
+    return seats, len(parse_list(sim.group(1))), sorted(set(re.findall(r"RCB_POOL_GPU_([A-Z0-9]+):-", text)))
+
+
+class Ledger:
+    def __enter__(self):
+        self.lock = open(str(LEDGER) + ".lock", "a+")
+        fcntl.flock(self.lock, fcntl.LOCK_EX)
+        try:
+            self.data = json.loads(LEDGER.read_text())
+        except (OSError, ValueError):
+            self.data = {}
+        return self
+
+    def save(self):
+        tmp = LEDGER.with_suffix(".tmp")
+        tmp.write_text(json.dumps(self.data, indent=1, sort_keys=True))
+        os.replace(tmp, LEDGER)
+
+    def __exit__(self, *exc):
+        fcntl.flock(self.lock, fcntl.LOCK_UN)
+        self.lock.close()
+
+
+def take(cores: list[dict], free: set[int], n: int, smt_share: bool) -> list[int] | None:
+    """n logical CPUs from whole free physical cores (one L3 domain if possible); None: no room."""
+    whole = [c for c in cores if all(t in free for t in c["threads"])]
+    need = n
+    by_l3: dict[str, list[dict]] = {}
+    for c in whole:
+        by_l3.setdefault(c["l3"], []).append(c)
+    pick: list[dict] = []
+    fits = [v for v in by_l3.values() if sum(len(c["threads"]) for c in v) >= need]
+    if fits:                                       # best fit: the fullest L3 domain that still holds the group
+        pool = min(fits, key=lambda v: sum(len(c["threads"]) for c in v))
+    else:
+        pool = whole
+    for c in pool:
+        if need <= 0:
+            break
+        pick.append(c)
+        need -= len(c["threads"])
+    if need > 0:
+        if not smt_share:
+            return None
+        rest = sorted(free - {t for c in pick for t in c["threads"]})
+        if len(rest) < need:
+            return None
+        return sorted([t for c in pick for t in c["threads"]] + rest[:need])
+    threads = sorted(t for c in pick for t in c["threads"])
+    return threads                                 # an odd n keeps the core's other thread (no sharing)
+
+
+class NoRoom(RuntimeError):
+    """The host has no room for the request (whole free cores or a free GPU)."""
+
+
+def allocate(trial: str, seats: dict, sim: int, gseats=(), smt_share: bool = False, gpu_share: bool = False,
+             ttl_h: float = 12) -> dict:
+    """Allocate disjoint whole-core cpusets for the sim and each seat ({seat: cpus}) and a GPU per gpu seat, record
+    them in the ledger under `trial` and return {"RCB_SIM_CPUS": ..., "RCB_POOL_CPUS_<seat>": ...,
+    "RCB_POOL_GPU_<seat>": ...}. Raises NoRoom. (The framework Runner's allocator: framework/run/alloc.py.)"""
+    cores = topology()
+    with Ledger() as L:
+        now = time.time()
+        L.data = {k: v for k, v in L.data.items() if now - v.get("t", 0) < ttl_h * 3600 and k != trial}
+        held = {c for v in L.data.values() for c in v["cpus"]} | docker_pinned()
+        free = {t for c in cores for t in c["threads"]} - held
+        out, mine = {}, []
+        for name, n in [("RCB_SIM_CPUS", sim)] + [(f"RCB_POOL_CPUS_{s}", n) for s, n in seats.items()]:
+            got = take(cores, free, n, smt_share)
+            if got is None:
+                raise NoRoom(f"pool_alloc: no room for {name} ({n} CPUs; {len(free)} free logical CPUs, whole-core "
+                             f"rule{' off' if smt_share else ' on'})")
+            if len(got) > n:                       # an odd size: hand out n, hold the spare sibling
+                mine += got
+                got = got[:n]
+            else:
+                mine += got
+            free -= set(mine)
+            out[name] = fmt_list(got)
+        gheld = {g for v in L.data.values() for g in v.get("gpus", [])}
+        mine_g = []
+        for s in gseats:
+            cand = [g for g in gpus() if g["index"] not in gheld and g["index"] not in mine_g]
+            if not cand and gpu_share:
+                cand = gpus()
+            if not cand:
+                raise NoRoom(f"pool_alloc: no free GPU for seat {s}")
+            g = min(cand, key=lambda g: (g["mem"], g["util"]))["index"]
+            mine_g.append(g)
+            out[f"RCB_POOL_GPU_{s}"] = g
+        L.data[trial] = {"cpus": sorted(set(mine)), "gpus": mine_g, "env": out, "t": now}
+        L.save()
+    return out
+
+
+def release(trial: str) -> bool:
+    """Free a trial's CPUs / GPUs; True when it was in the ledger."""
+    with Ledger() as L:
+        gone = L.data.pop(trial, None)
+        L.save()
+    return gone is not None
+
+
+def cmd_alloc(a) -> int:
+    if a.compose:
+        seats, sim, gseats = sizes_from_compose(Path(a.compose))
+    else:
+        seats = {s: a.cpus for s in a.seats.split(",")}
+        sim, gseats = a.sim_cpus, [s for s in (a.gpu_seats or "").split(",") if s]
+    try:
+        out = allocate(a.trial, seats, sim, gseats, a.allow_smt_share, a.allow_gpu_share, a.ttl_h)
+    except NoRoom as e:
+        print(str(e), file=sys.stderr)
+        return 3
+    print(json.dumps(out) if a.json else "\n".join(f"export {k}={v}" for k, v in out.items()))
+    return 0
+
+
+def cmd_release(a) -> int:
+    gone = release(a.trial)
+    print(f"released {a.trial}" if gone else f"{a.trial}: not in the ledger", file=sys.stderr)
+    return 0
+
+
+def cmd_show(a) -> int:
+    with Ledger() as L:
+        print(json.dumps(L.data, indent=1, sort_keys=True))
+    return 0
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("alloc")
+    p.add_argument("--trial", required=True)
+    p.add_argument("--compose")
+    p.add_argument("--seats", default="A")
+    p.add_argument("--cpus", type=int, default=6)
+    p.add_argument("--sim-cpus", type=int, default=4)
+    p.add_argument("--gpu-seats", default="")
+    p.add_argument("--allow-smt-share", action="store_true")
+    p.add_argument("--allow-gpu-share", action="store_true")
+    p.add_argument("--ttl-h", type=float, default=12)
+    p.add_argument("--json", action="store_true")
+    p.set_defaults(f=cmd_alloc)
+    p = sub.add_parser("release")
+    p.add_argument("--trial", required=True)
+    p.set_defaults(f=cmd_release)
+    sub.add_parser("show").set_defaults(f=cmd_show)
+    a = ap.parse_args(argv)
+    return a.f(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

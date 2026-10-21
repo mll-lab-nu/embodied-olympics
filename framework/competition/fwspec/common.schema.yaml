@@ -1,0 +1,98 @@
+# Embodied Olympics 框架规格 v1 草案：各记录共用的类型。
+# 写法：JSON Schema draft-07，用 YAML 书写；每个字段一句话说明。示例里的摘要截短成 8 位十六进制，正式记录写满 64 位。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/common.schema.yaml"
+title: "common"
+description: "各 schema 共用的类型定义，本身不对应任何记录。"
+definitions:
+  Digest:
+    type: string
+    pattern: "^sha256:[0-9a-f]{8,64}$"
+    description: "内容摘要：JSON 记录取 RFC 8785（JCS）规范化后的 sha256，文件取字节的 sha256，前缀写 sha256:。"
+  SideId:
+    type: string
+    pattern: "^[A-Z][A-Z0-9]{0,7}$"
+    description: "方的标识，例如 A、B、HOME。"
+  SeatId:
+    type: string
+    pattern: "^[A-Z][A-Z0-9]{0,7}$"
+    description: "座位的标识，也是 eo-seat/1 的路径前缀，例如 A、A1。"
+  RobotId:
+    type: string
+    pattern: "^r[0-9]{1,3}$"
+    description: "机器人的标识（代码里曾叫 entity），例如 r1。"
+  TaskKey:
+    type: string
+    pattern: "^[a-z0-9][a-z0-9-]{2,95}$"
+    description: "Task 的人读名字；不作正式身份。"
+  TaskRef:
+    type: object
+    additionalProperties: false
+    required: [key, release]
+    description: "对一个冻结 Task release 的不可变引用。"
+    properties:
+      key: {$ref: "#/definitions/TaskKey", description: "人读名字，只供阅读。"}
+      release: {$ref: "#/definitions/Digest", description: "Task 发布摘要，正式身份。"}
+  EntryId:
+    type: string
+    pattern: "^[a-z0-9][a-z0-9-]{1,47}@v[0-9]{1,4}$"
+    description: "Entry 的标识：参赛者稳定名 @ 版本，例如 opus-cc@v3。"
+  EntryRef:
+    type: object
+    additionalProperties: false
+    required: [entry, entry_digest]
+    description: "对一个冻结 Entry 的不可变引用。"
+    properties:
+      entry: {$ref: "#/definitions/EntryId", description: "Entry 标识。"}
+      entry_digest: {$ref: "#/definitions/Digest", description: "Entry 记录的摘要；Run 和 Judge 按它核对。"}
+  FixtureId:
+    type: string
+    pattern: "^[A-Z0-9][A-Za-z0-9-]{1,47}$"
+    description: "场次标识；正式场次带赛事代号（如 TTRR-F07），临时场次以 ADHOC- 开头。"
+  RunId:
+    type: string
+    pattern: "^[A-Z0-9][A-Za-z0-9-]{1,47}/run-[0-9]{1,3}$"
+    description: "Run 标识：场次标识 /run- 第几次执行。"
+  CompetitionId:
+    type: string
+    pattern: "^[a-z0-9][a-z0-9-]{2,63}$"
+    description: "赛事标识。"
+  Size:
+    type: string
+    pattern: "^[0-9]+(\\.[0-9]+)?(KiB|MiB|GiB|TiB)$"
+    description: "容量，二进制单位，例如 16GiB。"
+  Timestamp:
+    type: string
+    pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?Z$"
+    description: "UTC 时间，ISO 8601。"
+  PrivateRef:
+    type: string
+    pattern: "^private://[a-z0-9][a-z0-9/_.-]*$"
+    description: "私有资源引用，只有受信任的 Runner 能解析；座位里永远拿不到。"
+  FaultClass:
+    type: string
+    enum: [agent, plugin, platform, external, undetermined]
+    description: "故障类别：参赛系统自己、运动插件缺陷、平台（Host、Backend、网关）、外部服务（模型服务商）、原因未定。"
+  Seed:
+    description: "场次的种子：正式场次用隐藏池的受保护引用，临时场次只能用公开开发种子。"
+    oneOf:
+      - type: object
+        additionalProperties: false
+        required: [kind, ref]
+        properties:
+          kind: {const: hidden, description: "隐藏种子：只写引用，种子值和盐不进任何公开记录。"}
+          ref: {type: string, pattern: "^hidden-pool/[a-z0-9/_-]+/[0-9]{1,4}$", description: "隐藏池的格子和序号，例如 hidden-pool/fixed-l1/3。"}
+      - type: object
+        additionalProperties: false
+        required: [kind, value]
+        properties:
+          kind: {const: dev, description: "公开开发种子，只能用在临时场次。"}
+          value: {type: integer, description: "种子值，必须在 TaskSpec seeds.dev 里。"}
+  OpponentCode:
+    type: string
+    pattern: "^Opponent-[0-9]{1,3}$"
+    description: "参赛系统的匿名代号，例如 Opponent-7：赛事内随机抽取、固定不变，不由名字推出，不透露模型和 harness。"
+  Labels:
+    type: object
+    description: "赛事给场次贴的标签（轮次、对阵、种子序号、座位顺序），只供聚合和阅读，不影响执行。"
+    additionalProperties: {type: [string, integer, number]}

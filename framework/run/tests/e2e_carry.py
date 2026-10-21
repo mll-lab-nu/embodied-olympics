@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+"""End-to-end check of the persistent carry (fw_pattern_1020.md §3.7) on a real backend: two fixtures of one line.
+
+  match 1  carry_in empty. While it runs, each seat gets a workspace file, a memory file in the agent's home and two
+           credential files at the paths its Entry declares (an oracle entry frozen with a model harness's kind of
+           declarations, so the exclusion is exercised). After the match the seat is stopped and snapshotted: the snapshot must hold
+           the workspace and the memory and must NOT hold the credentials; the Run is valid, so the snapshot becomes
+           advanceable.
+  match 2  carry_in = match 1's snapshots (from_run = match 1's Run). Before the entries start, the backend loads the
+           snapshot and re-reads the seat: the loaded state's digest must equal the carry-in digest, the files must be
+           there and the credentials absent. The Run records carry.in = the digest; the Judge's carry check passes.
+
+    python3 framework/run/tests/e2e_carry.py --task TASK [--backend compose] [--runs DIR]
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import tarfile
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+
+from framework.backends import docker as dk, make  # noqa: E402
+from framework.run import canon, carry, entries, fixture as fx, runner, tasks  # noqa: E402
+
+CRED_PATHS = ["$HOME/.agentcfg/credentials.json", "$HOME/.agentcfg.json"]   # a harness's login files
+
+
+def carry_entry(runs: Path, backend: str) -> entries.EntryView:
+    """The reference player frozen with credential declarations (so the exclusion is exercised); on
+    HarborBackend through our OracleSeat adapter (Harbor's own oracle cannot load a snapshot)."""
+    rec = dict(entries.resolve("oracle").record)
+    rec.pop("entry_digest")
+    rec["entry_id"], rec["entrant"], rec["display_name"] = "oracle-carry@v1", "oracle-carry", "oracle (carry test)"
+    rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME"], "snapshot_exclude": CRED_PATHS}
+    if backend == "harbor":
+        from framework.backends.harbor import ORACLE_SEAT  # noqa: PLC0415
+        rec["entry_id"], rec["entrant"] = "oracle-seat-carry@v1", "oracle-seat-carry"
+        rec["harness"] = dict(rec["harness"], adapter={"ref": ORACLE_SEAT, "digest": canon.file_digest(
+            REPO / "players" / "harnesses" / "oracle_seat.py")})
+    p = runs / f"{rec['entrant']}.json"
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(rec, indent=1))
+    ev = entries.resolve(str(p))
+    entries.keep(ev, runs / "_entries")
+    return ev
+
+
+def seat_cid(h, seat: str, wait_s: float = 600) -> str:
+    """The seat's container on either backend (Harbor brings it up after the call to start())."""
+    import time  # noqa: PLC0415
+    svc = h.plan.task.services[seat]
+    t = time.time()
+    while time.time() - t < wait_s:
+        if hasattr(h, "p"):
+            cid = h.p.cid(svc)
+        elif getattr(h, "project", None):
+            r = dk.sh(["docker", "ps", "-q", "--filter", f"label=com.docker.compose.project={h.project}",
+                       "--filter", f"label=com.docker.compose.service={svc}"], timeout=60)
+            cid = (r.stdout.split() or [None])[0]
+        else:
+            cid = None
+        if cid and (hasattr(h, "p") or any(e["ev"] == "match_start" for e in h.events.rows)):
+            return cid                                   # Harbor: after its setup (the carry-in) and the start
+        if getattr(h, "proc", None) is not None and h.proc.poll() is not None:
+            raise RuntimeError(f"Harbor ended before seat {seat} was up")   # e.g. the environment never came up
+        time.sleep(2)
+    raise RuntimeError(f"no container for seat {seat}")
+
+
+HOMES: dict = {}
+
+
+def plant(backend, h):
+    """In every seat: a workspace file, a memory file, and fake credentials at the declared paths (in the home of the
+    seat image's user: /root, or /home/player for a gen-2 seat image), written as that user."""
+    for s in h.plan.entries:
+        cid = seat_cid(h, s)
+        cmd = ('mkdir -p /app/output "$HOME/.agentcfg" "$HOME/notes" && '
+               f"echo 'next match: aim deeper ({s})' > /app/output/HANDOFF.md && "
+               f"echo 'opponent serves short to the backhand ({s})' > \"$HOME/notes/memory.md\" && "
+               "echo '{\"token\": \"FAKE-SECRET-NOT-REAL\"}' > \"$HOME/.agentcfg/credentials.json\" && "
+               "echo '{\"account\": \"fake\"}' > \"$HOME/.agentcfg.json\" && printf %s \"$HOME\"")
+        r = dk.sh(["docker", "exec", cid, "sh", "-c", cmd], timeout=60)
+        assert r.returncode == 0, r.stderr
+        HOMES[s] = r.stdout.strip() or "/root"
+
+
+def seat_files(backend, h, out: dict):
+    for s in h.plan.entries:
+        cid = seat_cid(h, s)
+        r = dk.sh(["docker", "exec", cid, "sh", "-c",
+                   'cat /app/output/HANDOFF.md; cat "$HOME/notes/memory.md"; '
+                   'ls "$HOME/.agentcfg/credentials.json" "$HOME/.agentcfg.json" 2>&1 | sed "s/^/LS /"; '
+                   'touch /app/output/HANDOFF.md "$HOME/notes/memory.md" && echo WRITABLE'], timeout=60)
+        out[s] = r.stdout
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--task", required=True, help="a two-seat task (directory name or task_key)")
+    ap.add_argument("--backend", default="compose")
+    ap.add_argument("--runs", default=None)
+    ap.add_argument("--grace", type=float, default=10)
+    a = ap.parse_args(argv)
+    runs = Path(a.runs).resolve() if a.runs else runner.runs_root()
+    tv = tasks.resolve(a.task)
+    if "persistent" not in tv.continuity:          # a Task may fix `fresh` (gen-2 TaskSpec): the mechanism is tested
+        print(f"note: {tv.key} declares continuity {tv.continuity}; testing a persistent line of it anyway")
+        tv.continuity = ("fresh", "persistent")
+        real = tasks.resolve
+        tasks.resolve = lambda ref: tv if str(ref).split("@", 1)[0] in (tv.key, a.task) else real(ref)
+    ev = carry_entry(runs, a.backend)
+    be = make(a.backend)
+    r = runner.Runner(be, runs_dir=runs, options={"grace_s": a.grace})
+    seats = {s: ev for s in tv.seats}
+    f1 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",
+                 carry_in={s: {"line": f"carry-test-{s}", "position": 1, "of": 2, "snapshot": "empty",
+                               "from_run": None} for s in tv.seats})
+    print("fixture 1", f1["fixture_id"], flush=True)
+    r1 = r.run(f1, hooks={"running": plant})[-1]
+    assert r1["outcome"]["valid"], r1["outcome"]
+    store = carry.SnapshotStore(runs / "_snapshots")
+    report = {"fixture_1": f1["fixture_id"], "run_1": r1["run_id"], "carry_1": r1["carry"]}
+    for s, c in r1["carry"].items():
+        assert c["in"] == "empty" and c["out_candidate"], (s, c)
+        assert sorted(c["excluded"]) == sorted(CRED_PATHS), (s, c["excluded"])
+        with tarfile.open(store.tar(c["out_candidate"])) as t:
+            names = set(t.getnames())
+        home = HOMES.get(s, "/root").strip("/")
+        assert "app/output/HANDOFF.md" in names and f"{home}/notes/memory.md" in names, sorted(names)[:20]
+        assert f"{home}/.agentcfg/credentials.json" not in names and f"{home}/.agentcfg.json" not in names, \
+            "credentials kept"
+        assert store.advanceable(c["out_candidate"], r1["run_id"]), "a valid Run's snapshot is advanceable"
+    f2 = fx.make(tv, seats, continuity="persistent", created_by="e2e_carry",
+                 carry_in={s: {"line": f"carry-test-{s}", "position": 2, "of": 2,
+                               "snapshot": r1["carry"][s]["out_candidate"], "from_run": r1["run_id"]}
+                           for s in tv.seats})
+    print("fixture 2", f2["fixture_id"], flush=True)
+    seen: dict = {}
+    r2 = r.run(f2, hooks={"running": lambda b, h: seat_files(b, h, seen)})[-1]
+    rd2 = runs / f2["fixture_id"] / f"run-{r2['attempt']}"
+    for s in tv.seats:
+        loaded = canon.read_json(rd2 / "carry" / f"{s}.in.json")
+        assert r2["carry"][s]["in"] == r1["carry"][s]["out_candidate"] == loaded["loaded"] == loaded["expected"], \
+            (s, r2["carry"][s], loaded)
+        assert "next match: aim deeper" in seen[s] and "opponent serves short" in seen[s], seen[s]
+        assert "No such file" in seen[s] and "FAKE-SECRET" not in seen[s], seen[s]
+        assert "WRITABLE" in seen[s], seen[s]                    # the loaded state belongs to the seat's user
+    v2 = canon.read_json(rd2 / "verdict.json")
+    assert v2["checks"]["carry_matches"] == "pass", v2["checks"]
+    report.update(fixture_2=f2["fixture_id"], run_2=r2["run_id"], carry_2=r2["carry"], valid_2=r2["outcome"]["valid"],
+                  seat_view_2={s: seen[s].strip().splitlines() for s in seen})
+    print(json.dumps(report, indent=1))
+    print("carry round trip: OK")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

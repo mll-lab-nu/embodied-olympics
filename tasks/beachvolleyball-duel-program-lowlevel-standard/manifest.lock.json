@@ -1,0 +1,145 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:332e0c125d56389c39d30a604abd4dab345a9e45e3a48ae57f22b1e2ab118afa",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.0"
+  },
+  "judge": {
+   "digest": "sha256:bccc0abbf2474e52b0998ddc5a9af5934bd86711c109cec4de3f3286a1e55c94",
+   "ref": "beachvolleyball-judge@beachvolleyball-6"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:33d5f432fa4ce1179d75523b8aa486988c96d06c0a988514a597b6d2c79efe7a",
+   "in": "seat_runtime",
+   "ref": "beachvolleyball-practice@beachvolleyball-6"
+  },
+  "renderer": {
+   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.0"
+  },
+  "robot_assets": {
+   "digest": "sha256:dd103b7151a3e3055953bce3b09451d8cfd36044d9c70fbf149f358193edbf48",
+   "in": "official_runtime",
+   "ref": "unitree_g1"
+  },
+  "rules": {
+   "digest": "sha256:1e66a3a1ff2fe23495d7bfd4c86fac3f32f07ab9768754c6d88b2317e5459dea",
+   "in": "seat_runtime",
+   "ref": "beachvolleyball-duel-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:e79835e4bc443f3c6cdf542a1ac1594314a1959efb987b6c9c8fd36d926ebc5d",
+   "ref": "build:environment/seat"
+  },
+  "toolkit": {
+   "digest": "sha256:6b1bd9579c6bef1107cfd2248dbacaf4c02d42de7bced2f77daae4ea9a4314a4",
+   "in": "seat_runtime",
+   "ref": "beachvolleyball-toolkit@beachvolleyball-6"
+  },
+  "world_decl": {
+   "digest": "sha256:c0753b898da43495f4b2668790269d1730be32d39e2553f153c88dc65c3c5842",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-world-decl@beachvolleyball-6"
+  },
+  "world_plugin": {
+   "digest": "sha256:6b97ac991ad366c8e9d829425055434a13bcff606e8433c5ef575599675b8f01",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-world@beachvolleyball-6"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:5f08b32a349c30d659c7447f846dabf4861a0812ddd2a10706fa53169422ef9f",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:d9f5d507f91aab3822fcbda483c837c48d9d71fd1a0a1951b9863d13cb27f4a1",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:91e8bf07bdf8b2b2ba95ee3c091fb28b535fa17983b20ccc84a7f37e221c0af0",
+   "ref": "private://beachvolleyball/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.0",
+  "gaps": [
+   {
+    "path": "track",
+    "why": "not declared ([[tasks]] track): engineer by the compat rule (defaults.toml [track], decision 5)"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[head1].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[head2].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[sideline].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources.memory",
+    "why": "split per container today (player + practice), not one pool per seat"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
+  "plugin_facts": {
+   "source": "sha256:f6c4b4a92ded6ac91d14ca75968a5bb806a118d8154838e7c159d4604d9aecd0",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "beachvolleyball-6"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "beachvolleyball-duel-engineer",
+ "taskspec": {
+  "digest": "sha256:58a0f740ae7a5aa7575a3317beb74e716341af94aa6338ffb61245718b5d9b24",
+  "path": "taskspec.json"
+ }
+}

@@ -1,0 +1,257 @@
+# 三份端到端配置共用的记录：6 个冻结的 Entry、2 个执行后端的能力声明、Season。
+# 摘要是真实计算的 sha256 前 8 位（check_examples.py --fill 填写），概念示例值以外的数字都是示意。
+# 凭据只写名字；值只在平台的密钥库，由每座位的网关持有。
+---
+schema: eo-entry/1
+entry_id: opus-cc@v3
+entrant: opus-cc
+version: 3
+kind: agent
+display_name: Claude Opus 5.5 · Claude Code
+model:
+  id: claude-opus-5-5
+  provider: anthropic
+  route: {gateway_route: anthropic-oauth, deployment: null, failover: none}
+  params: {}
+  provider_memory: "off"
+harness:
+  name: claude-code
+  version: 2.1.284
+  adapter: {ref: harnesses/claude-code@2, digest: "sha256:4c1d9a07"}
+  args: {disallowed_tools: [WebSearch, WebFetch, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger]}
+  disabled_tools: [WebSearch, WebFetch, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger]
+  shell_markers: [claude, node]
+credentials: {refs: [CLAUDE_CODE_OAUTH_TOKEN], scope: seat}
+budget: {enforcement: record_only, max_usd: 60, max_output_tokens: null}
+launch:
+  long_running: true
+  session_open: before_harness
+  persistent_start: resume_session
+  resume_args: ["--continue"]
+persistence:
+  snapshot_include: [/app/output, $HOME]
+  snapshot_exclude: [$HOME/.claude/.credentials.json, $HOME/.claude.json]
+needs: {egress_during_install: true, gpu: false}
+entry_digest: "sha256:9584783b"
+---
+schema: eo-entry/1
+entry_id: astra-codex@v2
+entrant: astra-codex
+version: 2
+kind: agent
+display_name: GPT-6 Astra · Codex
+model:
+  id: gpt-6-astra
+  provider: openai
+  route: {gateway_route: azure, deployment: gpt-6-astra, failover: same_deployment_pool}
+  params: {reasoning_effort: medium}
+  provider_memory: "off"
+harness:
+  name: codex
+  version: 0.158.0
+  adapter: {ref: harnesses/codex@3, digest: "sha256:9be0d311"}
+  args: {reasoning_effort: medium, web_search: disabled}
+  disabled_tools: [web_search]
+  shell_markers: [codex]
+credentials: {refs: [AZURE_AI_ENDPOINT, AZURE_AI_API_KEY], scope: seat}
+budget: {enforcement: record_only, max_usd: 60, max_output_tokens: null}
+launch:
+  long_running: true
+  session_open: before_harness
+  persistent_start: resume_session
+  resume_args: [exec, resume, --last]
+persistence:
+  snapshot_include: [/app/output, $HOME]
+  snapshot_exclude: [$HOME/.codex/auth.json]
+needs: {egress_during_install: true, gpu: false}
+entry_digest: "sha256:d57da573"
+---
+schema: eo-entry/1
+entry_id: sol-codex@v2
+entrant: sol-codex
+version: 2
+kind: agent
+display_name: GPT-6.1 Sol · Codex
+model:
+  id: gpt-6.1-sol
+  provider: openai
+  route: {gateway_route: azure-sol, deployment: gpt-6.1-sol, failover: none}
+  params: {reasoning_effort: medium}
+  provider_memory: "off"
+harness:
+  name: codex
+  version: 0.158.0
+  adapter: {ref: harnesses/codex@3, digest: "sha256:9be0d311"}
+  args: {reasoning_effort: medium, web_search: disabled, model_slug: gpt-6-sol}
+  disabled_tools: [web_search]
+  shell_markers: [codex]
+credentials: {refs: [AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY], scope: seat}
+budget: {enforcement: record_only, max_usd: 60, max_output_tokens: null}
+launch:
+  long_running: true
+  session_open: before_harness
+  persistent_start: resume_session
+  resume_args: [exec, resume, --last]
+persistence:
+  snapshot_include: [/app/output, $HOME]
+  snapshot_exclude: [$HOME/.codex/auth.json]
+needs: {egress_during_install: true, gpu: false}
+entry_digest: "sha256:88355459"
+---
+schema: eo-entry/1
+entry_id: luna-codex@v1
+entrant: luna-codex
+version: 1
+kind: agent
+display_name: GPT-6 Luna · Codex
+model:
+  id: gpt-6-luna
+  provider: openai
+  route: {gateway_route: openrouter, deployment: null, failover: none}
+  params: {reasoning_effort: medium}
+  provider_memory: "off"
+harness:
+  name: codex
+  version: 0.158.0
+  adapter: {ref: harnesses/codex@3, digest: "sha256:9be0d311"}
+  args: {reasoning_effort: medium, web_search: disabled}
+  disabled_tools: [web_search]
+  shell_markers: [codex]
+credentials: {refs: [OPENROUTER_API_KEY], scope: seat}
+budget: {enforcement: record_only, max_usd: 60, max_output_tokens: null}
+launch:
+  long_running: true
+  session_open: before_harness
+  persistent_start: resume_session
+  resume_args: [exec, resume, --last]
+persistence:
+  snapshot_include: [/app/output, $HOME]
+  snapshot_exclude: [$HOME/.codex/auth.json]
+needs: {egress_during_install: true, gpu: false}
+entry_digest: "sha256:76cf6d85"
+---
+schema: eo-entry/1
+entry_id: fable-cc@v1
+entrant: fable-cc
+version: 1
+kind: agent
+display_name: Claude Fable 5.1 · Claude Code
+model:
+  id: claude-fable-5-1
+  provider: anthropic
+  route: {gateway_route: anthropic-oauth, deployment: null, failover: none}
+  params: {}
+  provider_memory: "off"
+harness:
+  name: claude-code
+  version: 2.1.284
+  adapter: {ref: harnesses/claude-code@2, digest: "sha256:4c1d9a07"}
+  args: {disallowed_tools: [WebSearch, WebFetch, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger]}
+  disabled_tools: [WebSearch, WebFetch, ScheduleWakeup, CronCreate, CronDelete, CronList, RemoteTrigger]
+  shell_markers: [claude, node]
+credentials: {refs: [CLAUDE_CODE_OAUTH_TOKEN], scope: seat}
+budget: {enforcement: record_only, max_usd: 60, max_output_tokens: null}
+launch:
+  long_running: true
+  session_open: before_harness
+  persistent_start: resume_session
+  resume_args: ["--continue"]
+persistence:
+  snapshot_include: [/app/output, $HOME]
+  snapshot_exclude: [$HOME/.claude/.credentials.json, $HOME/.claude.json]
+needs: {egress_during_install: true, gpu: false}
+entry_digest: "sha256:5d0b3329"
+---
+# 配置 A 的“新 agent”：一个极简 shell agent（约 300 行的循环：问模型 → 跑一条 shell 命令 → 把输出交回模型）。
+# 它和 Claude Code、Codex 走同一套 Entry 字段和同一个座位协议；比赛服务不认识 minish 这个名字。
+schema: eo-entry/1
+entry_id: luna-minish@v1
+entrant: luna-minish
+version: 1
+kind: agent
+display_name: GPT-6 Luna · minish
+model:
+  id: gpt-6-luna
+  provider: openai
+  route: {gateway_route: openrouter, deployment: null, failover: none}
+  params: {reasoning_effort: medium}
+  provider_memory: "off"
+harness:
+  name: minish
+  version: 0.3.0
+  adapter: {ref: harnesses/minish@1, digest: "sha256:6a2e0c5d"}
+  args: {max_turns: 4000, shell: /bin/bash}
+  disabled_tools: []
+  shell_markers: [minish]
+credentials: {refs: [OPENROUTER_API_KEY], scope: seat}
+budget: {enforcement: record_only, max_usd: 60, max_output_tokens: null}
+launch:
+  long_running: true
+  session_open: before_harness
+  persistent_start: new_session_with_memory
+persistence:
+  snapshot_include: [/app/output, $HOME]
+  snapshot_exclude: [$HOME/.minish/token]
+needs: {egress_during_install: false, gpu: false}
+entry_digest: "sha256:51a3986e"
+---
+schema: eo-backend-capability/1
+backend_id: compose-4090
+kind: compose
+version: compose-backend 0.1.0
+hosts:
+  - {name: host-1, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-2, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+  - {name: host-3, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+certification:
+  id: cert-compose-4090-2026-10-24
+  suites: [multi_seat_isolation@1, resource_pool@1, network@1, barrier@1, legal_full_load@1, events@1, collect@1, cleanup@1, snapshot@1]
+  passed_at: "2026-10-24T09:00:00Z"
+capabilities:
+  max_seats: 6
+  topology: {world: 1, gateway: per_seat_identity, practice_sidecar: per_seat}
+  isolation: {seat_network: isolated, cross_seat: deny, egress_after_install: cut}
+  cpu: {whole_cores: true, cpuset: true, smt_share: false}
+  memory: {pool: parent_cgroup}
+  gpu: {exclusive_per_seat: true, max_per_match: 1}
+  network: {networks_per_match: "2n+1", address_pool_free: 28}
+  snapshot: {supported: true, method: volume-tar+zstd, max_size: 50GiB}
+  seat_auth: address
+  events: [container_start, container_exit, oom_kill, harness_exit, egress_cut, gateway_restart, host_restart, foreign_load_on_reserved_cores]
+  collect: true
+  long_running_harness: true
+  service_guarantees:
+    - {sport: tabletennis, slowdown: 10, seats: 2, result: pass, report: certs/compose-4090/tabletennis-x10-2seat.json}
+    - {sport: racing, slowdown: 10, seats: 6, result: pass, report: certs/compose-4090/racing-x10-6seat.json}
+---
+schema: eo-backend-capability/1
+backend_id: harbor-4090
+kind: harbor
+version: harbor-backend 0.1.0 (CHIGUI0/harbor@3fc74678)
+hosts:
+  - {name: host-2, physical_cores: 16, reserved_cores: 2, memory: 124GiB, gpus: [rtx4090], cpu_model: AMD Ryzen 9 7950X}
+certification:
+  id: null
+  suites: [multi_seat_isolation@1, resource_pool@1, network@1, barrier@1, events@1, collect@1, cleanup@1]
+  passed_at: null
+capabilities:
+  max_seats: 4
+  topology: {world: 1, gateway: per_seat_identity, practice_sidecar: per_seat}
+  isolation: {seat_network: isolated, cross_seat: deny, egress_after_install: cut}
+  cpu: {whole_cores: true, cpuset: true, smt_share: false}
+  memory: {pool: per_container}
+  gpu: {exclusive_per_seat: true, max_per_match: 1}
+  network: {networks_per_match: "2n+1", address_pool_free: 9}
+  snapshot: {supported: false}
+  seat_auth: address
+  events: [container_start, container_exit, harness_exit, egress_cut]
+  collect: true
+  long_running_harness: false
+  service_guarantees:
+    - {sport: tabletennis, slowdown: 10, seats: 2, result: pass, report: certs/harbor-4090/tabletennis-x10-2seat.json}
+---
+schema: eo-season/1
+season_id: invitational-s1
+title: Embodied Olympics 第 1 届邀请赛
+competitions: [tt-duel-eng-rr-s1, tt-duel-eng-rr-s1-persistent, racing-gp6-s1]
+totals: none

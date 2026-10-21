@@ -1,0 +1,81 @@
+# eo-preflight/1：开赛前检查（Backend 写，Runner 存进 Run）。
+# 需求来自 TaskSpec（座位数、每座位资源、时长、服务保证）和 Entry（安装期出网、persistent 快照），供给来自后端能力声明和当前空闲。
+# official 模式：任何一项不满足就 refuse，拒绝开赛，不降级运行。dev 模式（开发、筛查）：不满足的项可以写成豁免（waived），
+# 照常开赛，判定的 blockers 记 waived_requirements，成绩非正式。检查不只看资源账本，还看预留的核实际是否空闲。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/preflight.schema.yaml"
+title: "eo-preflight/1"
+description: "开赛前检查：逐项需求、供给、是否满足，结论和预留的资源。"
+type: object
+additionalProperties: false
+required: [schema, run_id, mode, backend_id, request, checks, result, reservation]
+properties:
+  schema:
+    const: "eo-preflight/1"
+    description: "记录类型和版本。"
+  run_id:
+    $ref: "common.schema.yaml#/definitions/RunId"
+  mode:
+    enum: [official, dev]
+    description: "official：任何一项不满足就 refuse；dev（开发、筛查）：不满足的项可以豁免（waived），成绩标非正式。"
+  backend_id:
+    type: string
+    description: 做检查的后端。
+  request:
+    type: object
+    additionalProperties: false
+    required: [seats, per_seat, world, networks, snapshot, wall_cap_s, service_guarantee]
+    description: "这一场的需求。"
+    properties:
+      seats: {type: integer, minimum: 1, description: 参赛座位数。}
+      per_seat:
+        type: object
+        description: 每个座位要的资源。
+        additionalProperties: false
+        required: [cpus, memory, gpus, disk]
+        properties:
+          cpus: {type: integer, description: 整核数。}
+          memory: {$ref: "common.schema.yaml#/definitions/Size"}
+          gpus: {type: integer, description: GPU 数。}
+          disk: {$ref: "common.schema.yaml#/definitions/Size"}
+      world:
+        type: object
+        description: 官方世界容器要的资源。
+        additionalProperties: false
+        required: [cpus, memory]
+        properties:
+          cpus: {type: integer, description: 整核数。}
+          memory: {$ref: "common.schema.yaml#/definitions/Size"}
+      networks: {type: integer, minimum: 1, description: 要建的网络数（2n+1）。}
+      gateway: {type: object, description: "网关进程要的资源（每座位一个身份），例如 {cpus: 1, memory: 2GiB}。"}
+      snapshot: {type: boolean, description: "persistent 场次要快照能力。"}
+      wall_cap_s: {type: number, description: 平台安全截止（墙钟秒），也决定预留多久。}
+      service_guarantee:
+        type: object
+        description: 要求的服务保证（运动、慢放、座位数）。
+        additionalProperties: false
+        required: [sport, slowdown, seats]
+        properties:
+          sport: {type: string, description: 运动名。}
+          slowdown: {type: [number, "null"], description: 慢放倍数。}
+          seats: {type: integer, description: 座位数。}
+  checks:
+    type: array
+    description: 逐项检查。
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required: [name, need, offer, ok]
+      properties:
+        name: {type: string, description: 检查项。}
+        need: {type: [string, number, boolean], description: 需求。}
+        offer: {type: [string, number, boolean], description: 供给。}
+        ok: {type: boolean, description: 是否满足。}
+        waived: {type: boolean, description: "dev 模式下明确豁免的不满足项。"}
+  result:
+    enum: [accept, refuse]
+    description: accept：开赛并预留资源；refuse：拒绝开赛。
+  reservation:
+    type: [object, "null"]
+    description: "accept 时预留的资源（cpuset、GPU、网段）和预留期限；refuse 写 null。"

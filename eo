@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# The Embodied Olympics command line (framework/cli.py): `eo run --task … --entry …`, `eo show RUN`, `eo fixture F`.
+# Needs python >= 3.11 (or 3.10 with tomli): $EO_PYTHON, else the first of python3.12 python3.11 python3 that has tomllib.
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+py=${EO_PYTHON:-}
+if [ -z "$py" ]; then
+  for c in python3.12 python3.11 "$HOME/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12" python3; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    if "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null || "$c" -c 'import tomli' 2>/dev/null; then
+      py=$c; break
+    fi
+  done
+fi
+[ -n "$py" ] || { echo "eo: needs python >= 3.11 (or tomli); set EO_PYTHON" >&2; exit 2; }
+PYTHONPATH="$here${PYTHONPATH:+:$PYTHONPATH}" exec "$py" -m framework.cli "$@"

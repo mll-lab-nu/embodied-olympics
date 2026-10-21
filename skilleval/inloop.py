@@ -18,7 +18,12 @@ The rules (InLoopLayer; sport.toml [modes.low.inloop], skilleval/declare.py):
                 None or an invalid answer lowers to `noop` (nothing changes; counted, the reason in the reply)
   other acts    types in `free` always pass; the others only when raw_allowed(seat, match, cmd) (the sport decides,
                 e.g. no ball in play; the 2-argument form raw_allowed(seat, match) is accepted too); otherwise
-                refused (409): the core skill cannot be bypassed with joint commands
+                refused (409): the core skill cannot be bypassed with joint commands.
+  open control  sport.toml [modes.low] official = "open" (the user's decision of 2026-10-18: the engineer task is open
+                robot control): every low-level command passes at any time (raw_allowed is ignored); the skill file
+                is OPTIONAL, an on-board controller next to the simulator: its step() runs as below when it is there,
+                its contract functions stay callable as actions; without a file the match plays normally (the load
+                fails quietly, a contract call lowers to `noop`)
   step()        every step_every control steps (the core's per-step `tick`), with the seat's state
   time          timing "wall" (the match service, #90 decision 6: the skill's compute counts in match time): a skill
                 call is taken off the world's lock (the core's snapshot / prepare path: the world runs on while it
@@ -263,10 +268,13 @@ class InLoopLayer:
     delay_steps = 0
 
     def __init__(self, low, contracts: dict, loops: dict, decl: dict, raw_allowed=None, noop=None, step_every: int = 2,
-                 step_fn: str = "step", free=(), state_of=None, timing: str = "free"):
+                 step_fn: str = "step", free=(), state_of=None, timing: str = "free", open_control: bool | None = None):
         if timing not in ("wall", "free"):
             raise ValueError("timing must be 'wall' or 'free'")
         self.low, self.contracts, self.loops = low, contracts, loops
+        if open_control is None:                 # [modes.low] official = "open": raw commands at any time
+            open_control = ((decl.get("modes") or {}).get("low") or {}).get("official") == "open"
+        self.open = bool(open_control)
         self.allowed = whitelist(decl)
         self.raw_allowed = raw_allowed or (lambda seat, match, cmd=None: True)
         try:
@@ -346,7 +354,7 @@ class InLoopLayer:
                 cmd["entity"] = body["entity"]
             return cmd
         cmd = self.low.parse(seat, body, match, ctx)
-        if t in self.free or self._raw_ok(seat, match, cmd):
+        if self.open or t in self.free or self._raw_ok(seat, match, cmd):
             return cmd
         raise Refused(f"skill in the loop: the core skill is played through your own implementation; send "
                       f"{sorted(self.contracts)} (this command only while no ball is in play"

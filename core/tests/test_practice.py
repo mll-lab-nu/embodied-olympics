@@ -1,0 +1,299 @@
+"""Tests of the practice service (core/practice.py, D1): the practice world's `now` and observation have the match's
+shape (compare_shapes against a headless match service of the same task), the seed offset, the realtime step (acts at
+the boundary, n steps, a stoppage resumed at once, the reaction delay), the turn step, refusals, and the HTTP service
+(a process per world, max worlds, close). The realtime fixture (core/tests/fixture) and the turn fixture with camera and
+reply images (core/tests/fixture_images). Standard library + numpy + MuJoCo; run in the sim image:
+    docker run --rm --cpus 2 --memory 4g --pids-limit 256 -v $PWD:/w -w /w -e MUJOCO_GL=osmesa \\
+        -e PYOPENGL_PLATFORM=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_practice.py
+"""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+import threading
+import time
+import traceback
+import urllib.request
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT))
+os.environ.update(READY_TIMEOUT_S="1.5", START_TIMEOUT_S="30", BARRIER_LEAD_S="0.05", RCB_ACT_RULE="program")
+
+from core import practice  # noqa: E402
+from core import spec as spec_mod  # noqa: E402
+from core.realtime import RealtimeService  # noqa: E402
+from core.sport import MatchConfig  # noqa: E402
+from core.turn import TurnService  # noqa: E402
+
+FIXTURE = str(ROOT / "core" / "tests" / "fixture" / "plugin.py")
+IMAGES = str(ROOT / "core" / "tests" / "fixture_images" / "plugin.py")
+
+
+def rt_cfg(seats=("A", "B"), sides=None, fmt="team"):
+    return MatchConfig(sport="fixture", format=fmt, seats=tuple(seats), seed=7, slowdown=1.0, sides=sides,
+                       action_level="low")
+
+
+def img_cfg():
+    return MatchConfig(sport="fixture_images", format="duel", seats=("A", "B"), seed=3, first="A", action_level="low")
+
+
+def match_service(cls, plugin, cfg):
+    for s in cfg.seats:
+        os.environ[f"PLAYER_MODE_{s}"] = "oracle"
+    from core.episode import load_plugin
+    return cls(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="practice-test-")))
+
+
+def test_realtime_now_shape():
+    cfg = rt_cfg(("A", "B", "C"), {"A": "x", "B": "x", "C": "y"})
+    svc = match_service(RealtimeService, FIXTURE, cfg)
+    w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 5)
+    code, st = svc.status("A", {})
+    assert code == 200
+    pn = w.now()
+    assert practice.compare_shapes({"now": st}, {"now": pn}, spec_mod.whitelist(w.decl)) == [], \
+        practice.compare_shapes({"now": st}, {"now": pn})
+    assert "team_messages" in pn and "team_seq" in pn             # the team channel's keys, as in the match
+    assert w.cfg.seed == practice.SEED_BASE + 5 and w.m.cfg.seed == practice.SEED_BASE + 5
+    assert w.mine == ("A",)
+
+
+def test_realtime_step():
+    cfg = rt_cfg(("A", "B"))
+    w = practice.PracticeWorld(FIXTURE, cfg, "B", "none", 0)
+    assert w.mine == ("B",)
+    r = w.step({"acts": [{"type": "move", "v": 0.5, "entity": "e0"}, {"type": "nope"}], "n": 10})
+    assert r["results"][0]["took_effect"]["step"] == 0, r
+    assert "error" in r["results"][1]
+    assert r["now"]["step"] == 10 and r["now"]["pos"]["e0"] == 5.0 and r["now"]["phase"] == "running", r["now"]
+    r = w.step({"acts": [], "n": 50})                  # the unit ends at step 30: resumed at once, returned early
+    assert r["now"]["step"] == 30 and len(r["stoppages"]) == 1 and r["stoppages"][0]["unit"] == 0 and r["now"]["unit"] == 1, r
+    assert r["now"]["world"] == "running" and not r["done"]
+    while not r["done"]:
+        r = w.step({"n": 50})
+    assert r["result"]["reason"] == "match_over" and r["now"]["done"] and r["now"]["phase"] == "over"
+    try:
+        w.step({"n": 1})
+        raise AssertionError("a finished world must refuse /step")
+    except practice.Refused as exc:
+        assert exc.code == 409
+
+
+def test_realtime_reaction_delay():
+    cfg = rt_cfg(("A",), fmt="single")
+    w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
+    w.react = 3                                        # as a sport's [timing] reaction_delay_steps
+    w.now()                                            # the seat has seen step 0
+    r = w.step({"acts": [{"type": "move", "v": 1, "entity": "e1"}], "n": 2})
+    assert r["results"][0].get("pending") and r["results"][0]["effect_step"] == 3, r
+    r = w.step({"n": 5})                               # 0 + D = 3
+    assert r["earlier"][0]["took_effect"]["step"] == 3 and r["now"]["pos"]["e1"] == 4.0, r
+
+
+def test_realtime_delayed_effect_and_unit_drop():
+    """The synchronous world's boundary step is the match's (core/acts.py Scheduler): a layer's delayed effect is
+    lowered at the boundary and applied delay steps later; an act still held when the unit ends is dropped."""
+    cfg = rt_cfg(("A",), fmt="single")
+    w = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
+    w.sched.delay = 2                                  # as a layer's delay_steps
+    w.now()
+    r = w.step({"acts": [{"type": "move", "v": 1, "entity": "e1"}], "n": 1})
+    assert r["results"][0]["took_effect"]["step"] == 0 and r["now"]["pos"]["e1"] == 0.0, r
+    r = w.step({"n": 3})                               # applied at the boundary of step 2: moves in steps 2 and 3
+    assert r["now"]["pos"]["e1"] == 2.0, r
+    w.react = 50                                       # the next act is held past the unit's end (step 30)
+    w.now()
+    r = w.step({"acts": [{"type": "move", "v": -1, "entity": "e0"}], "n": 50})
+    assert r["stoppages"] and r["results"][0].get("dropped") == "unit_over", r
+    assert not w.sched.pending and not w.sched.scheduled
+    w.close()
+
+
+def test_self_opponent():
+    cfg = rt_cfg(("A", "B"), fmt="duel")
+    w = practice.PracticeWorld(FIXTURE, cfg, "A", "self", 0)
+    assert w.mine == ("A", "B")
+    r = w.step({"acts": {"A": [{"type": "move", "v": 1}], "B": [{"type": "move", "v": -1}]}, "n": 1})
+    assert all("took_effect" in x for x in r["results"]), r
+    assert w.m.scores() == {"A": 1.0, "B": -1.0}
+    nb = r["now_by_seat"]                              # every controlled seat's `now`, without images
+    assert set(nb) == {"A", "B"} and nb["B"]["pos"]["e0"] == -1.0 and nb["A"] == r["now"], r
+    w1 = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0)
+    assert "now_by_seat" not in w1.step({"n": 1})
+
+
+def test_render_worker_starts_lazily():
+    import core.episode as episode
+    load = episode.load_plugin
+
+    def loaded(path):
+        sport = load(path)
+        sport.workers = ("render",)                    # the cameras drawn in the seat's (camera) worker process
+        return sport
+    episode.load_plugin = loaded
+    try:
+        w = practice.PracticeWorld(IMAGES, img_cfg(), "A", "self", 0)
+    finally:
+        episode.load_plugin = load
+    assert ("render", "A") not in w.workers and ("render", "A") in w.lazy
+    w.step({"acts": {"A": [{"v": 0.5}]}})               # reply images: the worker starts now
+    assert ("render", "A") in w.workers and ("render", "B") not in w.workers
+    o = w.observe({"seat": "B"})
+    assert practice.png_size(o["observation"]["image_png_b64"]) == (80, 60) and ("render", "B") in w.workers
+    w.close()
+
+
+def test_turn_now_and_observe_shape():
+    cfg = img_cfg()
+    svc = match_service(TurnService, IMAGES, cfg)
+    post, get = svc.routes(True), svc.routes(False)
+    post["start"]("A", {})
+    post["start"]("B", {})
+    code, st = get["status"]("A", {})
+    code, ob = post["observe"]("A", {})
+    assert code == 200 and ob["observation"].get("image_png_b64"), ob
+    w = practice.PracticeWorld(IMAGES, cfg, "A", "self", 11)
+    assert w.mine == ("A", "B") and w.cfg.seed == practice.SEED_BASE + 11
+    pn = w.now()
+    assert practice.compare_shapes(st, {"now": pn}, spec_mod.whitelist(w.decl)) == []
+    po = w.observe({})
+    diff = practice.compare_shapes(ob, po)
+    assert diff == [], diff
+    assert practice.png_size(po["observation"]["image_png_b64"]) == (80, 60)
+    # an act: the match's reply (with its reply images) vs the practice step's result
+    code, ra = post["act"]("A", {"v": 0.5})
+    assert code == 200, ra
+    r = w.step({"acts": {"A": [{"v": 0.5}]}})
+    res = r["results"][0]
+    assert set(res) == set(ra) - {"state"}, (sorted(res), sorted(ra))
+    assert practice.png_size(res["observation"]["image_png_b64"]) == practice.png_size(
+        ra["observation"]["image_png_b64"]) == (160, 60)
+    assert r["now"]["turn"] == "opponent" and not r["done"]       # B (also yours under "self") moves next
+    r = w.step({"acts": {"A": [{"v": 0.1}]}})
+    assert r["results"][0]["error"] == "it is not your turn", r
+    r = w.step({"acts": {"B": [{"v": 2}]}})
+    assert "error" in r["results"][0]
+    for seat in ("B", "A", "B"):
+        r = w.step({"acts": {seat: [{"v": 0.2}]}})
+    assert r["done"] and r["result"]["winner"] == "A" and r["now"]["phase"] == "over", r
+    svc.end("collected")
+
+
+def test_turn_practice_seats():
+    cfg = img_cfg()
+    w = practice.PracticeWorld(IMAGES, cfg, "B", "none", 0)
+    assert w.mine == ("B",)
+    r = w.step({"acts": [{"v": 0.3}]})                    # A moves first and nobody drives it here
+    assert r["results"][0]["error"] == "it is not your turn", r
+
+
+def test_compare_shapes_reports():
+    a = {"now": {"x": 1, "phase": "running"}, "observation": {"image_png_b64": None, "tiles": []}}
+    b = {"now": {"x": 1, "y": 2, "phase": "running"}}
+    d = practice.compare_shapes(a, b, {"x"})
+    assert any("only in practice ['y']" in x for x in d) and any("outside the whitelist" in x for x in d)
+    assert any("observation" in x for x in d)
+
+
+def test_http_service():
+    cfg = rt_cfg(("A", "B"), fmt="duel")
+    decl = {"devworld": {"opponents": ["none", "self"], "max_worlds": 2}}
+    worlds = practice.Worlds(FIXTURE, cfg, "A", decl)
+    srv = practice.make_server(worlds, practice.help_text(decl, worlds), 0)
+    port = srv.server_address[1]
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def call(ep, body=None):
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/{ep}",
+                                     data=None if body is None else json.dumps(body).encode())
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                raw = r.read()
+                return r.status, (json.loads(raw) if raw[:1] == b"{" else raw.decode())
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read())
+
+    assert "POST /new" in call("")[1]
+    c, w1 = call("new", {"seed": 1})
+    assert c == 200 and w1["seats"] == ["A"], w1
+    assert call("new", {"seed": 1, "opponent": "L9"})[0] == 400
+    assert call("new", {"seed": -1})[0] == 400
+    c, w2 = call("new", {"seed": 2, "opponent": "self"})
+    assert c == 200 and w2["seats"] == ["A", "B"]
+    assert call("new", {"seed": 3})[0] == 429                    # max_worlds = 2
+    c, r = call("step", {"id": w1["id"], "acts": [{"type": "move", "v": 1, "entity": "e0"}], "n": 3})
+    assert c == 200 and r["now"]["step"] == 3 and r["now"]["pos"]["e0"] == 3.0, r
+    assert call("step", {"id": w1["id"], "n": 99})[0] == 400
+    c, o = call("observe", {"id": w1["id"]})
+    assert c == 200 and o["call"] == "observe" and "observation" in o
+    assert call("set", {"id": w1["id"], "x": 1})[0] == 400       # the fixture has no practice_set
+    c, ls = call("worlds")
+    assert set(ls["worlds"]) == {w1["id"], w2["id"]}
+    assert call("close", {"id": w1["id"]}) == (200, {"closed": w1["id"]})
+    assert call("step", {"id": w1["id"]})[0] == 404
+    assert call("close", {"id": w2["id"]})[0] == 200
+    srv.shutdown()
+
+
+def test_first_to_the_hook():
+    cfg = rt_cfg(("A",), fmt="single")
+    try:
+        practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="opponent")
+        raise AssertionError("without a hook taking first=, only a side is accepted")
+    except practice.Refused:
+        pass
+    assert practice.PracticeWorld(FIXTURE, cfg, "A", "none", 0, first="A").cfg.first == "A"
+    import core.episode as episode
+    seen, load = {}, episode.load_plugin
+
+    def hook(c, seat, opponent, seed, scene, first=None):
+        seen["first"] = first
+        return c
+
+    def loaded(path):
+        sport = load(path)
+        sport.practice_config = hook
+        return sport
+    episode.load_plugin = loaded
+    try:
+        w2 = practice.PracticeWorld(FIXTURE, cfg, "A", "none", 3, first="opponent")
+    finally:
+        episode.load_plugin = load
+    assert seen["first"] == "opponent" and w2.cfg.first == cfg.first and w2.cfg.seed == practice.SEED_BASE + 3
+
+
+def test_idle_worlds_close():
+    cfg = rt_cfg(("A",), fmt="single")
+    worlds = practice.Worlds(FIXTURE, cfg, "A", {})
+    assert worlds.opponents == ["none"] and worlds.max == 4
+    code, w = worlds.new({"seed": 0})
+    assert code == 200
+    proc = worlds.w[w["id"]]["proc"]
+    worlds.idle = 0.2
+    time.sleep(0.5)
+    worlds.reap()
+    assert worlds.w == {} and not proc.is_alive()
+    assert worlds.call("step", {"id": w["id"]})[0] == 404
+
+
+def main():
+    tests = [(k, v) for k, v in globals().items() if k.startswith("test_") and callable(v)]
+    bad = 0
+    for name, fn in tests:
+        try:
+            fn()
+            print("ok  ", name, flush=True)
+        except Exception:  # noqa: BLE001
+            bad += 1
+            print("FAIL", name, flush=True)
+            traceback.print_exc()
+    print(f"{len(tests) - bad}/{len(tests)} practice tests passed")
+    return 1 if bad else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

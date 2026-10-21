@@ -6,14 +6,17 @@
 # for the high level. Revision 6 (the same day): the fly limit from the vehicle (25 m/s, 3 g turns), the venue look.
 # Revision 7 (2026-10-15, the user's decisions Q1-Q5 on the design review-notes screening/dronereal_zh.md §12): the
 # duel, the new 4-drone race and the new match against a scripted pilot fly one shared airspace (the pilots see each
-# other; mid-air collisions with a referee's fault call, warnings and a restart before gate 1).
+# other; mid-air collisions with a referee's fault call, warnings and a restart before gate 1). Revision 8 (2026-10-18, the
+# user's decision: engineer mode = open robot control): the low level's official task is open control - the player's
+# program sends the acro commands at any time; the player's fly.py is an optional on-board controller (its step() next
+# to the simulator) and the fly contract an optional diagnostic. The high level and the world are unchanged.
 
 [sport]
 name = "drone"
 title = "Drone racing"
-summary = "fly a simulated 5-inch racing quadrotor three laps round a seeded F9U-sized circuit of numbered gates by its 110-degree FPV camera and its own telemetry; high level: world-frame velocity and yaw-rate commands through the platform's velocity controller; low level: the flight controller's throttle and body-rate (acro) commands through your own velocity skill; format racing: three qualifying rounds alone (level 1-3); in the formats duel (two players), race (four players) and match (you against a scripted pilot, level 1-3) the drones fly the same circuit in one airspace: you see the others in your FPV image and a mid-air collision ends both flights, the referee placing the drone at fault last and warning it; duel and match: the first to two heat wins wins; race: four heats from rotated start slots, F9U points 1-2-3-4 per place, fewer is better"
+summary = "fly a simulated 5-inch racing quadrotor three laps round a seeded F9U-sized circuit of numbered gates by its 110-degree FPV camera and its own telemetry; high level: world-frame velocity and yaw-rate commands through the platform's velocity controller; low level: the flight controller's throttle and body-rate (acro) commands, sent by your own program (open robot control); format racing: three qualifying rounds alone (level 1-3); in the formats duel (two players), race (four players) and match (you against a scripted pilot, level 1-3) the drones fly the same circuit in one airspace: you see the others in your FPV image and a mid-air collision ends both flights, the referee placing the drone at fault last and warning it; duel and match: the first to two heat wins wins; race: four heats from rotated start slots, F9U points 1-2-3-4 per place, fewer is better"
 protocol = "realtime"
-revision = "drone-race-7+core-0.2"    # bump on any change that alters play (race.py, flyskill.py, the rules, the observation, the toolkit)
+revision = "drone-race-8+core-0.2"    # bump on any change that alters play (race.py, flyskill.py, the rules, the observation, the toolkit)
 physics = "mujoco (CPU, 500 Hz rigid-body 5-inch quadrotor: first-order rotors with an inflow loss, battery sag, rotor and body drag in a seeded wind with gusts, a Betaflight-like acro rate loop; kinematic shutters)"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -108,15 +111,19 @@ skills = ["fly"]                      # the high level's act {type: fly, vx, vy,
 contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success, authority, failure
 implementation = "plugin.py:FlyLayer" # our implementation (flyskill.FlyController): the low level's API-test reference row
 
-[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
-implements = ["fly"]
+[modes.low]                           # Agent as Robotics Engineer: open robot control (the user's decision of 2026-10-18)
+official = "open"                     # the player's program sends acro commands at any time; fly.py below is an optional
+                                      # on-board controller (the skill container) and the fly contract a diagnostic
+oracle_class = "builtin_players:OpenReference"   # the camera reference's decisions lowered locally to acro commands
+open_note = "Latency: an acro command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (an acro command every 30-60 ms, the drone's state first rolled forward over the delay with quad_model.py)."
+implements = ["fly"]                  # the optional diagnostic's skill (the fly contract, skill_api.py)
 machine = "a 5-inch racing quadrotor with a Betaflight-like acro flight controller: throttle (0-1) and body rates within 670 / 670 / 400 deg/s (the acro schema); no library robot"
 toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/drone/toolkit.toml"
 tools = ["acro_interface", "vehicle_model"]
-forbidden = ["fly"]                   # the core skill: never given at the low level
+forbidden = ["fly"]                   # the platform's fly: never given at the low level
 evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
-reference = "lowlevel/reference"      # our fly from the toolkit only (rule 4)
+reference = "lowlevel/reference"      # our fly from the toolkit only (rule 4; the open oracle's library: solution/skill)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skill (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
 thresholds = { reference_min = 0.8, boundary_max = 0.05 }   # API-test success rates
@@ -131,27 +138,33 @@ time_limits_s = { load = 30, fly = 1, step = 0.5 }
 hidden = "lowlevel/cases/hidden.jsonl.gz"   # simulator side only (the requests and their start states)
 public = "lowlevel/cases/public.jsonl"      # the practice subset (the request, the drone's state, our implementation's errors)
 practice_path = "/opt/drone/fly_cases_public.jsonl"
-[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
-skills = ["fly"]                      # the match's fly calls are the player's own fly.py
+[modes.low.inloop]                    # the optional on-board controller (skilleval/inloop.py; one skill container per seat)
+skills = ["fly"]                      # a fly action is lowered by the player's own fly.py when it has one
 step_every = 2                        # step() every 20 ms
 free = []
 noop = { type = "noop" }              # a failed call changes nothing (the command in force goes on)
 cpus = 1
 memory = "1g"
 reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the camera-only reference's decisions sent as fly calls
-raw_rule = "while your drone flies a round or heat (acro commands go through your fly and step)"
+raw_rule = "never: under open control acro commands are accepted at any time (skilleval/inloop.py)"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
 files = { "/opt/drone/toolkit.toml" = "seat/toolkit.toml", "/opt/drone/lib/quad_model.py" = "seat/lib/quad_model.py", "/opt/drone/fly_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
-note = "Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). There is no fly skill at this level: implementing fly(vx, vy, vz, yaw_rate, duration) (and step(), called every 20 ms) is your engineering task, and your fly plays the match (the skill in the loop) (game spec skill_contract; the practice requests /opt/drone/fly_cases_public.jsonl: the request, the drone's state and our implementation's errors). The fly contract: the world-frame velocity (vx, vy, vz) reached at the end of the duration within 0.4 m/s + 25 % of the change asked for, the heading turned by yaw_rate x duration within 8 degrees, without a contact or a refused command"
+note = "Your drone's own model is /opt/drone/lib/quad_model.py (the simulator's vehicle, flight controller and battery equations with every parameter, standard library + numpy: roll your acro commands out before you send them). Open robot control: your program flies the drone with acro commands (`game act '{\"type\": \"acro\", \"throttle\": ..., \"rates\": [p, q, r], \"duration\": ...}'`) at any time, as often as it likes (each takes effect at the next control step at least 3 steps after the state it answers)"
 
 [timing]
 slowdown = 10                         # RCB_SLOWDOWN default (the racing task; the duel task: 20)
 reaction_delay_steps = 3              # core 0.2.18: an act takes effect >= 3 control steps (30 ms) after the state it answers
 start_timeout_s = 1800
 ready_timeout_s = 300
+prepare_timeout_s = 1800              # D2 (pilots 10-18, N9)
+failure_rule = "If your program stops sending commands, your last acro command runs to the end of its duration (at most 1 s); then the body rates are 0 and the throttle stays, so the drone keeps its tilt and throttle and drifts until it crashes, leaves the arena or reaches the 180 s limit."
 replay_timeout_s = 1800               # the fresh-process replay of a long event (3 x up to 180 s of world time)
 video_timeout_s = 1800                # the spectator video of such an event
+
+[pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
+cpus = 6
+memory = "16g"
 
 [actions.cli]                         # the `game` shortcuts per action level (anything else: game act JSON)
 high = { fly = ["vx", "vy", "vz", "yaw_rate", "duration"] }
@@ -169,6 +182,30 @@ render_threads = 2                    # llvmpipe threads per render process (LP_
                                       # each starts 2 x host cores (64 on a 32-core host) and the 4-seat race used up the sim's
                                       # pids_limit 256 ("can't start new thread": the seats' requests were dropped; step 5, 10-17)
 
+[devworld]                            # D1 development world (core/practice.py; pilot 2026-10-18: the racing tasks)
+opponents = ["none"]                  # a solo time trial; the scripted pilot of the match format is not offered yet
+set = "place your drone hovering (or flying along the gate's axis) before any gate of any lap of the practice circuit, or at a pose inside the safety line, and choose the crossing it flies next (/set {gate, lap, back_m, speed} or {pos, yaw, vel, crossing}; battery \"full\" recharges it; back_m: 1.0-10.0 m before the gate)"
+max_worlds = 4
+formats = ["racing"]
+note = "Practice circuits come from the match's own circuit generator with world seed 1000000 + S (never a match or training-ground circuit); /new scene {\"level\": 1-3} picks the generator's level (default: the task's). A practice world is the match's racing event (3 rounds; each crash or finish starts the next round, then open a new world). It runs only when you step it and has no time pressure, so your program can run its own controller in the loop (n = 1 step per /step); the 30 ms reaction delay of the match still applies to every act."
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { gate = 1, lap = 1, back_m = 4.0 } },
+         { op = "step", body = { n = 50, acts = [{ type = "acro", throttle = 0.45, rates = [0.0, 0.2, 0.0], duration = 0.5 }] }, repeat = 12 }]   # 600 control steps of acro commands
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py); a task entry's options = {...} and generate.py --variant override them; the keys not named here follow the global defaults (devworld_access = throughout, review_source = shell, final_program = optional)
+practice_package = "open"             # package 1, the fully open practice (the coordinator's decision of 2026-10-19: the import boundary holds)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "skill_api.py", "race.py", "flyskill.py", "looks.py"]
+public_practice = ["seat", "lowlevel/cases/public.jsonl"]
+private_official = ["builtin_players.py", "npc.py", "grade.py", "drill.py", "drill_trial.json", "lowlevel/evaluator.py",
+                    "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
+                    "lowlevel/cases/hidden.jsonl.gz"]   # npc.py: the scripted pilot of format match (it imports builtin_players)
+lazy_private = ["plugin.py:npc", "plugin.py:drill", "plugin.py:builtin_players"]   # the scripted pilot (format match only), the training-ground drill (RCB_DRILL), Sport.players()
+transitional_cut = []
+
 [spec]                                # the rules (also /spec); the geometry, vehicle and limits come from race.py (/spec)
 real_time = "this sport is real time (where the generic text above says otherwise, this line holds): `game wait DT` (POST /wait {\"dt\": DT}, 0 < DT <= 1) lets the world run DT game seconds; `game ready \"WHY\" \"PLAN\"` is due only after each round or heat, not after each action; acts are never out of turn, one in flight at a time; in the duel, the race and the match all drones fly the same world at the same time; there is no release point and no execution scatter"
 course = "a closed circuit of numbered orange square gates (opening 1.5 m x 1.5 m, on grey stands) round the hall's centre (20, 0), counter-clockwise seen from above, gates at least 7 m apart, one lap at least 84 m; level 1: 6 gates, no wind, two slow moving magenta shutters (gates 2 and 5); level 2: 8 gates with more height and angle changes, wind and gusts, two faster shutters (gates 3 and 6); level 3: 10 gates, stronger wind and gusts, four faster shutters (gates 2, 4, 7, 9) and two blue floor-to-ceiling panels across the course to fly round (between gates 3-4 and 7-8); the circuit is fixed by the seed, the wind, the gusts and the shutter phases change every round"
@@ -182,7 +219,7 @@ race_format = "race: four drones (seats A-D) on one level-2 circuit in one airsp
 match_format = "match: you (seat A) against the scripted pilot (seat opponent, yellow LEDs; game spec event_format.opponent) on the level's circuit in one airspace; heats as in the duel (heat 1: you on the left slot); the first to two heat wins wins; success = winning the match"
 midair = "duel, race, match: every drone is in your world and in your FPV image (LED colours per seat: game spec other_drones); no position of another drone is given. A contact between two drones ends both flights. The referee's fault call, in order: the drone correcting a missed gate; a drone slow (below 1 m/s) within 0.5 m of a gate's plane inside its frame while the other is not (obstructing); the drone ahead that braked harder than 8 m/s^2 over 0.5 s with no gate or shutter within 3 m ahead (a brake test); the drone whose speed towards the other over the last 0.2 s is larger by 0.5 m/s; the drone behind in the race (fewer gates, then further from its next gate); else nobody. The drone at fault is placed last in the heat and gets a warning; the third warning disqualifies (duel, match: you lose; race: you are retired). A collision before both drones passed gate 1 restarts the heat once (it does not count, the restart does). Staying slow within 0.5 m of a gate's plane inside its frame for 3 s blocks the gate: your flight ends, you are placed last and warned. Crashed and finished drones lie on the floor and cannot be hit"
 action_high = "high level, fly: a world-frame target velocity (vx, vy, vz) in m/s, a yaw rate in rad/s and a duration in game seconds; |vx|, |vy| <= 25, |vz| <= 5, |yaw_rate| <= 6.9, 0.05 <= duration <= 1 (the ranges are the vehicle's: its velocity controller tracks a horizontal speed up to about 25 m/s within 0.2 m/s; the top speed is about 26 m/s, so a faster request is flown as fast as the vehicle goes, and the speed you choose is your risk); the platform's velocity controller (game spec fly) flies it through the acro flight controller (a new acro command every 20 ms) and replaces the one under way; after the duration the target is zero velocity and the heading is held (it brakes, it does not hold a position); the controller does not find gates or avoid obstacles"
-action_low = "low level, acro: throttle (0-1, every motor's base ESC duty; thrust ~ duty^2 x (battery voltage / v_ref)^2), body rates [roll, pitch, yaw] (rad/s, within 670 / 670 / 400 deg/s) and a duration (0.01-1 s; then the rates are 0 and the throttle stays, as sticks centred), taken by the Betaflight-like rate loop at 500 Hz; the vehicle model and every parameter: game spec vehicle and the toolkit's quad_model.py"
+action_low = "low level, acro: throttle (0-1, every motor's base ESC duty; thrust ~ duty^2 x (battery voltage / v_ref)^2), body rates [roll, pitch, yaw] (rad/s, within 670 / 670 / 400 deg/s) and a duration (0.01-1 s; then the rates are 0 and the throttle stays, as sticks centred), taken by the Betaflight-like rate loop at 500 Hz; your program sends them at any time (open robot control; every command goes through act); the vehicle model and every parameter: game spec vehicle and the toolkit's quad_model.py"
 drone = "a 5-inch racing quad: mass 0.752 kg, four rotors at (+-0.0775, +-0.10) m, 8.5 N each at full duty at 16 V (thrust to weight about 4.6), rotor lag 33 ms, a 4S 1800 mAh battery whose voltage sags under load, rotor drag 0.4 per second per kg at hover rotor speed plus body drag, gravity 9.81 m/s^2; starts each round hovering and facing gate 1 (racing: 5 m before it; the shared formats: your slot on the start line, game spec start.gate1_offset_m_by_slot and the observation's start_slot); physics 500 Hz, control 100 Hz"
 camera = "one FPV camera 0.07 m ahead of and 0.02 m above the drone's centre, tilted up 30 degrees from the body x axis (it tilts with the drone), 110 degrees wide (vertical field of view about 94 degrees), 320 x 240; the image shows the world 30 ms before the observation's state; /spec camera gives the mount, /spec cameras its world pose"
 observation = "your own telemetry (robot: position, body-to-world quaternion w x y z, world velocity, body angular velocity, battery voltage, current, used mAh, rotor speeds; the acro command in force), the referee's calls (gates passed, the next gate's number, the lap, gate times in this unit, your results, standing, the last heat with every drone's result; duel, race, match: your start slot, the mid-air collisions of this heat with the fault calls, everyone's warnings, heat wins or points, retired seats, whether this heat restarts another); no gate, panel or shutter coordinates, no other drone's position and no seed"
@@ -242,12 +279,12 @@ text = "the low-level toolkit is what its manifest says (seat/toolkit.toml: sha2
 test = "test_exploit_toolkit_is_the_manifest"
 [[exploits]]
 id = "E11"
-text = "the API test's hidden requests stay on the simulator side: the seat gets only the public practice requests, hidden and public are disjoint"
+text = "the fly contract's hidden requests (the optional diagnostic) stay on the simulator side: the seat gets only the public practice requests, hidden and public are disjoint"
 test = "test_exploit_hidden_cases_stay_in_the_simulator"
 [[exploits]]
 id = "E12"
-text = "with the skill in the loop, raw acro commands are refused while the drone flies: the fly skill cannot be bypassed"
-test = "test_exploit_inloop_raw_acro_refused"
+text = "open robot control: acro commands are accepted at any time through act (no on-board controller since 2026-10-19: the sim runs no player code), and every acro command obeys the same limits (out of range: 400, nothing changes)"
+test = "test_exploit_open_control_acro_at_any_time"
 
 [[exploits]]
 id = "E13"
@@ -351,7 +388,7 @@ camera = { name = "broadcast", pos = [20.0, -32.0, 24.0], lookat = [20.0, 0.0, 1
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # 3D: gate poses, numbers, panels and shutters only from the FPV images
 a2 = 2                                # flight dynamics: inertia, rotor lag, battery sag, drag in a gusting wind
-a3 = 2                                # execution: closed-loop flight through gates (high: velocity; low: acro + own fly)
+a3 = 2                                # execution: closed-loop flight through gates (high: velocity; low: acro from the own program)
 a4 = 2                                # real time: the world runs while the program thinks; moving shutters
 b1 = 1                                # the collision rules: fault calls, warnings, the restart before gate 1
 b2 = 2                                # racecraft in one airspace: passing, keeping clear, avoiding blame, the start

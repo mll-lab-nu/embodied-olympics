@@ -1,18 +1,31 @@
 """Protocol eai-standard-realtime/1.0: a continuous world paced at slowdown S (one control step every dt x S wall
 seconds), frozen at every unit end for the reviews of the seats the referee names (Phase.review).
 
-Phases: prepare (until every seat sent start/ready; after the first, START_TIMEOUT_S: a side that has not started by
-then loses, "no_show"; if none started, the match does not count; a single side has START_TIMEOUT_S from the service
-start, else it loses) -> running -> review (each seat
-in Phase.review sends ready WHY PLAN within READY_TIMEOUT_S, else its side loses, or with more than two sides retires
-while the others go on) -> running ... -> over. The collect (every player session has ended) before the end: before
-the start a side that has not started loses at once ("no_show", core 0.2.7; if no side started, "collected"); a single
-side whose match has started loses ("abandoned", a valid loss, core 0.2.6); otherwise the match ends "collected"
-(unfinished, not a valid trial).
-Acts: one per (seat, entity) in flight (429); program play needs a live metered session, per-response play a fresh
-completed model response (think_clock.py); the high action layer prepares off the world lock (in the seat's plan
-worker) and is lowered at the next control-step boundary, where the whole batch of ready acts takes effect together,
-or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
+Phases (core 0.4.0, fw_pattern §7 decision 3; core/phases.py): prepare (until every seat sent start/ready; the
+preparation window from t0: a side that has not started by then loses, "no_show"; if none started, the match does not
+count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, from any process of the seat; the world
+runs again when every seat due is ready, and at the window's end in any case: a missing review is recorded, never a
+loss) -> running ... -> over. POST /<seat>/resign: the side leaves (two sides: it loses). A harness session's end
+(SIGUSR1, the collect) is only an event: the seat's programs play on. The wall-clock cap (timing.wall_cap_s from t0,
+or the legacy timing.match_s from the match start) is a platform safety cut-off: reason wall_cap, void.
+Ready barriers (core 0.2.38): the preparation deadline counts from the service start (the common moment), the review
+deadline from the freeze at the unit end; no seat's start or ready moves either; every seat due ready -> the world runs
+(again) at once; a seat that misses a deadline gets the rules below. One action interface: see ARBITRATION (/spec).
+Two-phase timing and ready (D2, pilot 2026-10-18): start and ready return at once once recorded (they used to block
+until the next run); the world runs again as soon as every seat due has sent it (barrier + BARRIER_LEAD_S), which the
+seat learns from status or wait (a wait while the world is frozen returns when it runs again, when the match is over,
+or at once if a ready is due from the seat; at most WAIT_FROZEN_MAX_S). With PREPARE_TIMEOUT_S set, the start window
+opens for every seat at the service start (the same moment for all; a side with a seat that has not started by then
+loses, "no_show"; nobody is ever made ready); without it, the START_TIMEOUT_S rule above. MATCH_TIMEOUT_S (optional)
+counts from the match start (the first run); when it runs out the match ends as at the collect (Service.time_up).
+Deployment record (D3, core/deploys.py): every act's program identity (request headers) on its act_received row and
+final.json `deploys`; record only.
+Acts (core 0.3.0: one pipeline, core/acts.py): a request id makes a resent act take effect at most once; a batch
+({"acts": [...]}, one act per entity) takes effect at one boundary; one act per (seat, entity) in flight (429); program
+play needs a live metered session, per-response play a fresh completed model response (think_clock.py); the high
+action layer prepares off the world lock (in the seat's plan worker) and is lowered at the next control-step boundary
+(acts.ActionQueue: the layer's tick, the delayed commands due, then the acts in arrival order), where the whole batch of
+ready acts takes effect together, or `delay_steps` later (the effect step is what the episode logs). Declared reaction delay (core 0.2.18): a sport
 may declare D = sport.toml [timing] reaction_delay_steps; an act then takes effect (and is lowered) at step
 max(the next control-step boundary, s + D), s = the step of the latest world state the service sent to the seat before
 the act arrived (the `now` of any reply: observe, act, wait, status, ready), the same D for every seat, so that a
@@ -22,22 +35,35 @@ parameters, e.g. which camera) that the sport validates. Reply images (core 0.2.
 gets the images of its result (Match.reply_views), snapshotted at the effect step under the lock and drawn off the
 lock after the act's timing is taken (`wall_s_after_request` excludes it; `render_wall_s` reports it), like an
 observation; the world runs on meanwhile.
+The world thread (core 0.4.0, fwspec integrity): it only applies the boundary and steps the world; final.json is
+written by a reporter thread (REPORT_EVERY_S, and at once at a freeze or the end) from a snapshot taken under the lock,
+drawing happens in the seats' render workers (lower CPU priority, core/workers.py), and every step's lag behind its
+schedule and costs (lock wait, boundary, Match.step, Host work) go to final.json `integrity` (with the late acts:
+plan_miss, the late drawings: render_miss, the observations' age in steps) and slow_step rows. Observations (core
+0.4.0, eo-seat/1 ObserveReply): the image's newest frame, taken at step c, is delivered at step c + L, L the task's
+declared camera latency (sensors.cameras[].latency_steps; a gen-1 task: sport.toml [observation] latency_steps;
+RO_CAMERA_LATENCY_STEPS, an override), never earlier and the same for every seat; a drawing that ends after c + L is
+late (counted) and delivered at once; the reply's state (`now`) is the world's at delivery; `frames` stamp each frame's
+step and available step. Without a declared latency the image is delivered when drawn (no render_miss).
 """
 from __future__ import annotations
 
 import base64
 import json
 import math
-import os
+import threading
 import time
 
 import numpy as np
 
+from . import deploys as deploys_mod
+from . import sources
 from . import spec as spec_mod
+from .acts import ActionQueue, ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .episode import reaction_report
-from .service import Service
-from .sport import FINISHED, UNIT_OVER, Refused, parse_action
+from .service import Later, Service, camera_ids, camera_latency, frame_stamps
+from .sport import FINISHED, UNIT_OVER, PluginFault, Refused, parse_action, referee_events
 
 
 def query_of(body) -> dict | None:
@@ -47,6 +73,71 @@ def query_of(body) -> dict | None:
     if not isinstance(q, dict) or len(json.dumps(q)) > 4096:
         raise Refused("query must be a JSON object of at most 4 KiB")
     return q
+
+
+WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
+REPORT_EVERY_S = 1.0           # core 0.4.0: the mid-match final.json, from the reporter thread (wall seconds)
+
+
+class StepCosts:
+    """The world thread's timing (core 0.4.0, the integrity report: fw_pattern 原则 4): per control step the world's
+    lag behind its schedule at the step's start, the wait for the world lock, and the cost of the boundary (the acts'
+    lowering: an action layer planning at the boundary), of Match.step (physics, an in-world opponent, the referee)
+    and of the Host's own work; percentiles in final.json `integrity`. A step whose boundary, Match.step or Host
+    work took longer than SLOW_S is counted in `slow` by what took the time (and gets a diagnostic slow_step row)."""
+    KEYS = ("lag", "lock", "apply", "step", "host")
+    SLOW_S = 0.05
+
+    def __init__(self):
+        from array import array
+        self.v = {k: array("f") for k in self.KEYS}
+        self.slow = {"apply": 0, "step": 0, "host": 0, "lock": 0}
+
+    def add(self, **kw) -> list:
+        """Record one step; returns what took longer than SLOW_S (empty for a normal step)."""
+        for k, x in kw.items():
+            self.v[k].append(max(0.0, float(x)))
+        slow = [k for k in self.slow if kw.get(k, 0.0) > self.SLOW_S]
+        for k in slow:
+            self.slow[k] += 1
+        return slow
+
+    def copy(self) -> "StepCosts":
+        out = StepCosts.__new__(StepCosts)
+        out.v = {k: a[:] for k, a in self.v.items()}
+        out.slow = dict(self.slow)
+        return out
+
+    @staticmethod
+    def stats(a) -> dict | None:
+        if not len(a):
+            return None
+        x = np.asarray(a, dtype=float)
+        return {"p50": round(float(np.percentile(x, 50)), 4), "p99": round(float(np.percentile(x, 99)), 4),
+                "max": round(float(x.max()), 4), "n": int(x.size)}
+
+    def report(self) -> dict:
+        return {k: self.stats(self.v[k]) for k in self.KEYS}
+# One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration` (RealtimeService.arbitration).
+ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
+               "the same act endpoint under the same rules: no other or faster channel. A batch {\"acts\": [act, "
+               "...]} carries one act per robot (each names its robot as `entity`; a robot twice: 400; any robot whose "
+               "act would conflict or exceed its in-flight limit: the whole batch is refused) and takes effect at one "
+               "control-step boundary. An act may carry "
+               "a request_id (1-64 characters of A-Z a-z 0-9 _ -): the same id again (a resend after a lost reply) "
+               "waits for the first request or gets its reply, marked duplicate; it never takes effect twice (game and "
+               "ro_client do this for you). An act received at step r (the step the world is at when the service "
+               "admits it: received_step) takes effect at the control-step boundary e = r + D + L (effect_step; D the "
+               "declared reaction delay, L the action layer's planning budget, both in `action`), the same for every "
+               "seat and whatever you had observed; the reply comes once it took effect. Up to in_flight_per_robot "
+               "acts per robot may be received and not yet in effect (more: 429 in_flight); a second act for the same "
+               "robot with the same effect step, i.e. received at the same step, is refused (409 "
+               "effect_step_conflict). At a boundary the platform's own per-step command comes first, then the "
+               "delayed commands due, then the acts due in arrival order; a command stays in force until a later "
+               "applied command replaces it (the action layer's rule), so the latest applied command wins. The record "
+               "(final.json deploys / control_sources) names the source of every applied act: agent (your own shell), "
+               "program (a program process, via game act or the ro_client module), program_raw (no identity headers: "
+               "a program speaking HTTP itself; it works the same, recorded as a program of unknown version)")
 
 
 class RealtimeService(Service):
@@ -60,35 +151,83 @@ class RealtimeService(Service):
             raise ValueError("invalid slowdown")
         self.period = self.m.dt * self.slowdown
         self.ready_deadline = self.resume_at = self.anchor = self.segment_start = None
-        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
-            self.ready_deadline = time.monotonic() + self.start_window()
-        self.pending: dict = {}                  # (seat, entity) -> act waiting for the next boundary
-        self.scheduled: list = []                # [effect_k, seat, low] lowered acts with a delayed effect
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the common moment (core 0.3.0:
+        # t0, the start barrier, or the service start); no seat's start moves it. Before t0: none (on_t0 sets it)
+        self.ready_deadline = self.t0_mono + self.prep_window() if self.t0_open() else None
+        self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start
+        self.cap_deadline = self.wall_cap_deadline()             # core 0.4.0: timing.wall_cap_s after t0
         self.delay = int(getattr(self.layer, "delay_steps", 0) or 0)
-        self.react = spec_mod.reaction_delay(self.decl)        # declared reaction delay D (core 0.2.18), 0 = none
+        d = self.ts.reaction_delay()                           # D: the task's (eo-taskspec/1 action), else the
+        self.react = d if d is not None else spec_mod.reaction_delay(self.decl)   # sport's (core 0.2.18), 0 = none
+        self.plan = self.ts.layer_delay()                      # L: the action layer's planning budget (0: none)
+        self.k_cap = self.ts.in_flight_per_robot(self.react)   # K: acts per robot received, not yet in effect
         self.seen: dict = {}                                   # seat -> step of the latest world state sent to it
+        self.flight = {s: {} for s in self.cfg.seats}          # seat -> robot -> [effect steps of its open acts]
+        # core 0.3.0: one action pipeline (core/acts.py): the boundary step, the request entry, the derived limits
+        self.sched = ActionQueue(self.layer, self.react, self.delay, apply=self.sched_apply, seats=self.tick_seats,
+                                 reply_job=self.reply_job, on_effect=self.sched_effect, on_drop=self.sched_drop,
+                                 plan=self.plan)
+        self.pipeline = ActPipeline(self)
+        self.limits = derive_limits(self.m.dt, self.slowdown, {s: len(self.m.entities(s)) for s in self.cfg.seats},
+                                    self.ts, in_flight=self.k_cap)
         self.lates, self.run_steps, self.run_wall = [], 0, 0.0
+        self.costs = StepCosts()                 # core 0.4.0: the world thread's timing (final.json integrity)
+        self.report_now = threading.Event()      # core 0.4.0: the world loop asks the reporter for final.json
+        # core 0.4.0 (fwspec sensors.cameras[].latency_steps): the observation's newest frame, taken at step c, is
+        # delivered at c + L (the task's declaration; a gen-1 task: sport.toml [observation] latency_steps); None: not
+        # declared (delivered when drawn, no render_miss)
+        self.obs_latency = camera_latency(self.ts, self.decl)
+        self.camera_ids = camera_ids(self.ts)
         for st in self.seats.values():
             st.stats.update(attempts=0, applied=0, refused=0, refused_invalid=0, dropped=0, observations=0, plan_s=[],
-                            act_s=[], obs_age_s=[])
+                            act_s=[], obs_age_s=[], obs_age_steps=[])
 
     def routes(self, post):
         if post:
-            return {"start": self.ready, "ready": self.ready, "act": self.act, "wait": self.wait,
-                    "observe": self.observe, "say": self.say, "team": self.team}
+            return {"start": self.ready, "ready": self.ready, "act": self.pipeline.handle, "wait": self.wait,
+                    "observe": self.observe, "say": self.say, "team": self.team, "session": self.open_session,
+                    "resign": self.resign}
         return {"spec": self.spec, "status": self.status, "observe": self.observe, "team": self.team}
 
     def spec_core(self):
         return {"timing": {"slowdown": self.slowdown, "control_dt": self.m.dt, "period_s": self.period,
                            "policy": "report_only", "effect_delay_steps": self.delay,
                            "reaction_delay_steps": self.react},
+                "action": {"reaction_delay_steps": self.react, "layer_delay_steps": self.plan,
+                           "in_flight_per_robot": self.k_cap, "batch": True,
+                           "rule": "an act received at step r takes effect at step r + D + L "
+                                   f"(D = {self.react}, L = {self.plan}); at most {self.k_cap} per robot in flight; "
+                                   "the same effect step twice for a robot: 409 effect_step_conflict"},
                 "start": self.start_rule(),
+                "ready": {"returns": "at once, once recorded (start and review alike)",
+                          "resume": "the world runs again as soon as every seat due has sent ready (start in the "
+                                    "preparation, ready WHY PLAN in a review); learn it from status (phase, world) or "
+                                    "wait, which while the world is frozen returns when it runs again, when the match "
+                                    "is over, or at once if a ready is due from you",
+                          "review_timeout_s": self.review_window(),
+                          "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
+                                         "review_timeout_s of the freeze (the end of the unit, the same moment for "
+                                         "every seat; no seat's ready moves it); any process of your seat may send "
+                                         "it, its source and text are recorded; the world runs again as soon as every "
+                                         "seat due is ready, and at the window's end in any case: a missing review "
+                                         "never loses the match, it is recorded (review_missing)"},
+                "resign": {"endpoint": "POST /<seat>/resign {\"confirm\": true}",
+                           "rule": "your side leaves the match: with two sides it loses and the match ends; with more "
+                                   "it retires (its robots perform the safe exit action) and the others go on"},
+                "arbitration": ARBITRATION,
+                "phases": self.phase_rules(),
+                "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may observe and act without a new model response; "
-                                  "one act per seat in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
+                                  "one act per seat in flight" if self.ts.runtime.get("act_rule") == "program" else
                                   "one fresh completed model response per act, after both players resume")}
 
     def start_window(self) -> float:
-        return float(os.environ.get("START_TIMEOUT_S") or os.environ.get("READY_TIMEOUT_S", "60"))
+        """The preparation window when the task sets none: the review window (as before core 0.3.0)."""
+        return self.review_window()
+
+    def review_window(self) -> float:
+        """TaskSpec timing.review_s (READY_TIMEOUT_S, default 60 s): a review's window from the freeze."""
+        return float(self.ts.timing["review_s"])
 
     # ------------------------------------------------------------------ replies
     def state(self, seat, query=None, since=None):
@@ -110,6 +249,9 @@ class RealtimeService(Service):
         st = self.seats[seat]
         st.meter.settle()                                   # never under the world lock (may wait for a stream)
         with self.cond:
+            early = self.before_t0(seat)                    # core 0.3.0: the start barrier
+            if early:
+                return early
             if self.phase not in ("prepare", "review"):
                 return 409, {"error": "not awaiting ready", "now": self.state(seat)}
             if st.retired:
@@ -121,106 +263,210 @@ class RealtimeService(Service):
                 return 409, {"error": "ready already submitted"}
             why, plan = body.get("why", ""), body.get("plan", "")
             if not isinstance(why, str) or not isinstance(plan, str) or len(why) > 2000 or len(plan) > 2000:
-                return 400, {"error": "why and plan must be strings of at most 2000 characters"}
-            if self.phase == "review" and (not why.strip() or not plan.strip()):
-                return 400, {"error": "both review fields required"}
-            st.joined = st.ready = True
-            if self.ready_deadline is None:
-                self.ready_deadline = time.monotonic() + (self.start_window() if self.phase == "prepare" else
-                                                          float(os.environ.get("READY_TIMEOUT_S", "60")))
+                return 400, {"error": "why and plan must be strings of at most 2000 characters", "code": "bad_request"}
             if self.phase == "review":
-                self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan})
-            self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan)
+                refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
+                if refusal:                                  # only the research variant "shell" refuses (core 0.4.0)
+                    st.count("refused_ready_program")
+                    self.diag("ready_refused", seat=seat, unit=unit, proc=(deploys_mod.current() or {}).get("proc"))
+                    return 403, {"error": refusal, "now": self.state(seat)}
+            st.joined = st.ready = True
+            # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
+            # review: the freeze at the unit end); a ready never sets or moves them
+            ident = deploys_mod.current()
+            src = sources.tag(ident)                          # core 0.3.0: the source is recorded (any policy)
+            proc = (ident or {}).get("proc")                  # core 0.4.0: and the process path (seat-authorised)
+            if self.phase == "review":
+                empty = not why.strip() or not plan.strip()   # core 0.4.0: accepted, recorded for the diagnostics
+                st.count("reviews_submitted")
+                if empty:
+                    st.count("reviews_empty")
+                self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan, "source": src,
+                                     **({"proc": proc} if proc else {}), **({"empty": True} if empty else {})})
+            self.ep.write("ready", seat=seat, unit=unit, why=why, plan=plan, source=src,
+                          **({"proc": proc} if proc else {}))
             self.barrier()
             self.cond.notify_all()
-            while self.phase in ("prepare", "review") and self.m.unit() == unit:   # one start event releases all
-                self.cond.wait(.5)
-            return 200, {"accepted": "ready", "now": self.state(seat)}
+            # D2: ready returns at once (it used to block until the next run); the world resumes when every seat
+            # due is ready (barrier + BARRIER_LEAD_S): status / wait tell the seat
+            return 200, {"accepted": "ready", "now": self.state(seat),
+                         "resume": "when every required seat is ready",
+                         "waiting_for": [s for s in self.due() if not self.seats[s].ready],
+                         "deadlines": self.deadlines_now()}
 
     def barrier(self):
         if all(self.seats[s].ready for s in self.due()):
-            self.resume_at = time.monotonic() + float(os.environ.get("BARRIER_LEAD_S", ".2"))
+            self.resume_at = time.monotonic() + float(self.ts.timing["barrier_lead_s"])
 
     def due(self):
         seats = self.cfg.seats if self.phase == "prepare" else self.m.phase().review
         return [s for s in seats if not self.seats[s].retired]
 
     def act(self, seat, body):
+        """POST /<seat>/act: the action pipeline (core/acts.py ActPipeline -> act_step)."""
+        return self.pipeline.handle(seat, body)
+
+    def act_step(self, seat, body):
+        """The protocol step of the action pipeline: parse every act, admit it per (seat, entity), queue it for the
+        boundary (acts.ActionQueue) and wait for its effect -> (code, reply, admitted)."""
         st = self.seats[seat]
-        try:
-            cmd = parse_action(self.layer, seat, body, self.m, {})
-        except Refused as exc:                  # a malformed action: the player's own error, never a failure
-            with self.cond:
-                self.refused_invalid(seat, exc)
-            raise
-        entity = str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""
-        arrived = time.monotonic()
-        lock = st.act_lock(entity)
-        if not lock.acquire(False):
-            return 429, {"error": "one act request per seat" + (" and entity" if entity else "") + " may be in flight"}
-        try:
-            with self.cond:
-                st.count("attempts")
-                if self.phase != "running":
-                    return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
-                                 "now": self.state(seat)}
-                if st.retired:
-                    return 409, {"error": "your side has retired"}
-                unit = self.m.unit()
-                seen = self.seen.get(seat)              # the world state this act answers (reaction delay)
-            if not st.meter.decided_by_model():
+        many = batch_of(body)
+        if many is not None and not all(isinstance(b.get("entity"), str) and b["entity"] for b in many):
+            raise Refused("every act of a batch names its entity (one act per entity)")
+        cmds = []
+        for b in (many if many is not None else [body]):
+            try:
+                cmd = parse_action(self.layer, seat, b, self.m, {})
+            except Refused as exc:              # a malformed action: the player's own error, never a failure
                 with self.cond:
-                    st.count("refused")
-                    self.ep.write("refused_not_model", seat=seat, unit=unit)
-                return 429, {"error": "act needs a fresh completed response started after resume, one act per response"}
-            receipt = st.meter.last_call()
+                    if isinstance(exc, PluginFault):      # core 0.4.0: the plugin's fault (recorded), not the player's
+                        self.plugin_fault(seat, exc)
+                    else:
+                        self.refused_invalid(seat, exc)
+                raise
+            cmds.append((cmd, str(cmd.get("entity", "")) if isinstance(cmd, dict) else ""))
+        if many is not None:
+            ents = [e for _, e in cmds]
+            if not all(ents):
+                raise Refused("every act of a batch names its entity (one act per entity)")
+            if len(set(ents)) != len(ents):
+                raise Refused("an entity appears twice in the batch: one act per entity")
+        return self.act_admit(seat, st, cmds, many is not None, time.monotonic())
+
+    def act_admit(self, seat, st, cmds, batch, arrived):
+        """Admission (eo-seat/1 9.5): the phase -> the metering -> under the lock the receive step r and the effect
+        step e = r + D + L; per robot a second act with the same e is refused (409 effect_step_conflict), more than
+        K open acts too (429 in_flight); then the records, the planning off the lock, the queue, the effect."""
+        n = len(cmds)
+        ents = [entity for _, entity in cmds]
+        with self.cond:
+            st.count("attempts", n)
+            first = st.stats["attempts"] - n
+            early = self.before_t0(seat)                    # core 0.3.0: the start barrier
+            if early:
+                return (*early, False)
+            if self.phase != "running":
+                return 409, {"error": "the match is over" if self.phase == "over" else "world is not running",
+                             "code": "match_over" if self.phase == "over" else "not_running",
+                             "now": self.state(seat)}, False
+            if st.retired:
+                return 409, {"error": "your side has retired", "code": "side_retired"}, False
+            unit = self.m.unit()
+        if not st.meter.decided_by_model():
             with self.cond:
-                if self.phase != "running" or self.m.unit() != unit:
-                    return 409, {"error": "unit ended during response confirmation"}
-                job = self.layer.snapshot(seat, cmd, self.m, st.stats["attempts"])
+                st.count("refused")
+                self.ep.write("refused_not_model", seat=seat, unit=unit)
+            return 429, {"error": "act needs a fresh completed response started after resume, one act per response"}, \
+                False
+        receipt = st.meter.last_call()
+        rid = current_request()
+        items, jobs = [], []
+        with self.cond:
+            if self.phase != "running" or self.m.unit() != unit:
+                return 409, {"error": "unit ended during response confirmation", "code": "unit_ended"}, False
+            r = self.m.k                                # the receive step (core 0.4.0, fw_pattern §7 decision 4)
+            e = r + self.sched.lead()                   # its effect step: r + D + L, whatever the seat had seen
+            seen = self.seen.get(seat)                  # diagnostics only (the reaction report)
+            fl = self.flight[seat]
+            for entity in ents:
+                if e in fl.get(entity, ()):
+                    st.count("refused_conflict")
+                    return 409, {"error": f"an act for {'robot ' + entity if entity else 'your robot'} already takes "
+                                          f"effect at step {e} (received at step {r}): one act per robot per step" +
+                                          ("; the whole batch is refused" if batch else ""),
+                                 "code": "effect_step_conflict", "now": self.state(seat)}, False
+            for entity in ents:
+                if len(fl.get(entity, ())) >= self.k_cap:
+                    st.count("act_busy")            # FWTEST 10-19: an act refused for the in-flight limit, counted
+                    return 429, {"error": f"{'robot ' + entity if entity else 'your robot'} has {self.k_cap} act(s) "
+                                          "received and not yet in effect (in_flight_per_robot)" +
+                                          (": the whole batch is refused" if batch else ""),
+                                 "code": "in_flight"}, False
+            for entity in ents:
+                fl.setdefault(entity, []).append(e)
+            for i, (cmd, entity) in enumerate(cmds):
+                jobs.append(self.layer.snapshot(seat, cmd, self.m, first + i + 1))
                 act_id = self.acts.new(seat)            # diagnostics (core 0.2.25): act -> observation -> effect
+                dep = self.deploy_client(seat, self.m.k)        # D3: the program version that sent it
                 self.ep.write("act_received", seat=seat, unit=unit, decision=cmd, model_call=receipt, k=self.m.k,
                               act_id=act_id, obs_id_last=self.acts.last_obs.get(seat), seen=seen,
-                              entity=entity or None)
-            prepared = None
-            if job is not None:
-                prepared = (self.workers["plan", seat].call(job) if self.layer.worker else self.layer.prepare(job))
-            with self.cond:
-                if isinstance(prepared, dict) and "worker_s" in prepared:
-                    st.sample("plan_s", prepared["worker_s"])
-                if self.phase != "running" or self.m.unit() != unit:
-                    st.count("dropped")
-                    self.dropped({"act_id": act_id}, seat, "unit_over_planning" if self.phase != "over" else "match_over")
-                    return 409, {"error": "unit ended during planning", "now": self.state(seat)}
-                item = {"unit": unit, "cmd": cmd, "prepared": prepared, "arrived": arrived, "result": None,
-                        "act_id": act_id, "entity": entity}
+                              received_step=r, effect_step=e,
+                              entity=entity or None, client=deploys_mod.current(),
+                              deploy=dep["n"] if dep else None, actor=dep["actor"] if dep else None,
+                              **({"request_id": rid} if rid else {}), **({"batch": [i, n]} if batch else {}))
+                item = {"seat": seat, "unit": unit, "cmd": cmd, "prepared": None, "arrived": arrived, "result": None,
+                        "act_id": act_id, "entity": entity, "deploy": dep, "received": r}
                 if seen is not None:
                     item["seen"] = seen                 # the reaction report (core 0.2.23), any D
-                    if self.react:
-                        item["earliest"] = seen + self.react
-                self.pending[seat, entity] = item
-                while item["result"] is None and self.phase == "running" and self.m.unit() == unit:
-                    self.cond.wait(.5)
-                if item["result"] is None:
-                    return 409, {"error": "unit ended before effect", "now": self.state(seat)}
-                out = {"call": "act", "took_effect": item["result"], "now": self.state(seat)}
-            if item.get("images") is not None:                  # drawn off the lock: the world runs on
+                items.append(item)
+        try:
+            return self.act_effect(seat, st, items, jobs, unit, batch, r, e)
+        finally:
+            with self.cond:
+                for entity in ents:
+                    open_ = self.flight[seat].get(entity)
+                    if open_ and e in open_:
+                        open_.remove(e)
+
+    def act_effect(self, seat, st, items, jobs, unit, batch, r, e):
+        """The planning off the lock, the queue, the wait for the effect and the receipt (after the effect)."""
+        for item, job in zip(items, jobs):              # admitted: from here on the request id keeps its reply
+            if job is not None:
+                item["prepared"] = (self.workers["plan", seat].call(job, wait=True) if self.layer.worker
+                                    else self.layer.prepare(job))
+        with self.cond:
+            for item in items:
+                if isinstance(item["prepared"], dict) and "worker_s" in item["prepared"]:
+                    st.sample("plan_s", item["prepared"]["worker_s"])
+            if self.phase != "running" or self.m.unit() != unit:
+                for item in items:
+                    st.count("dropped")
+                    self.dropped(item, seat, "unit_over_planning" if self.phase != "over" else "match_over")
+                return 409, {"error": "unit ended during planning", "code": "unit_ended",
+                             "now": self.state(seat)}, True
+            self.sched.submit(items)
+            while (any(x["result"] is None and "dropped" not in x for x in items) and self.phase == "running"
+                   and self.m.unit() == unit):
+                self.cond.wait(.5)
+            now = self.state(seat)
+        if not batch:
+            item = items[0]
+            if item["result"] is None:
+                return 409, {"error": "unit ended before effect", "code": "unit_ended", "now": now}, True
+            out = {"call": "act", "act_id": item["act_id"], "received_step": r, "effect_step": e,
+                   "took_effect": item["result"], "now": now}
+        else:
+            out = {"call": "act", "received_step": r,
+                   "results": [{"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
+                                "effect_step": e, "took_effect": x["result"]}
+                               if x["result"] is not None else
+                               {"entity": x["entity"], "robot": x["entity"], "act_id": x["act_id"],
+                                "error": "unit ended before effect", "code": "unit_ended"}
+                               for x in items], "now": now}
+        for item, res in zip(items, out.get("results") or [out]):
+            if item.get("images") is not None:          # drawn off the lock: the world runs on
                 try:
-                    out["observation"] = self.reply_images(seat, item["images"])
+                    res["observation"] = self.reply_images(seat, item["images"])
                 except Exception as exc:  # noqa: BLE001
                     self.failure("act_images", exc)
-                    return 500, {**out, "error": "technical failure"}
-            return 200, out
-        finally:
-            lock.release()
+                    return 500, {**out, "error": "technical failure"}, True
+        if batch and not any(x["result"] is not None for x in items):
+            return 409, {**out, "error": "unit ended before effect", "code": "unit_ended"}, True
+        return 200, out, True
 
     def apply_now(self, seat, low, act=None):
         """Log and apply one low-level command. An act's row (act = its pending item) also carries `seen`, the step of
         the world state the act answered (None if the seat had been sent none): the reaction report (core 0.2.23)."""
-        self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, **({"seen": act.get("seen")} if act is not None else {}))
+        self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low,
+                      **({"seen": act.get("seen")} if act is not None else {}),
+                      **({"received_step": act["received"]} if act is not None and act.get("received") is not None
+                         else {}))
         info = self.m.apply(seat, low) or {}
+        if act is not None and act.get("deploy") is not None:       # D3: its version's first effect step
+            self.deploys.effect(act["deploy"], self.m.k)
         if act is not None and act.get("act_id") is not None:       # diagnostics (core 0.2.25): not in the cmd row
             self.diag("effect", seat=seat, act_id=act["act_id"], k=self.m.k, entity=act.get("entity") or None,
+                      **({"actor": act["deploy"]["actor"]} if act.get("deploy") else {}),
                       **({"rejected": True} if "rejected" in info else {}))
         return info
 
@@ -229,56 +475,44 @@ class RealtimeService(Service):
         if item.get("act_id") is not None:
             self.diag("act_dropped", seat=seat, act_id=item["act_id"], k=self.m.k, why=why)
 
+    # ------------------------------------------------------------------ the boundary (acts.ActionQueue hooks)
+    def tick_seats(self):
+        return [s for s in self.cfg.seats if not self.seats[s].retired]
+
+    def sched_apply(self, seat, low, item, when):
+        """Apply and record one low-level command: a layer's per-step command (when = "tick", a platform resource
+        such as a flight controller's velocity loop), a delayed effect ("delayed") or an act ("now")."""
+        info = self.apply_now(seat, low, item)
+        if when != "now" and "rejected" in info:
+            self.seats[seat].count("rejected")
+        return info
+
+    def sched_effect(self, item, info):
+        st = self.seats[item["seat"]]
+        if "rejected" in info:
+            st.count("rejected")
+        st.count("applied")
+        st.sample("act_s", item["result"]["wall_s_after_request"])
+        if item["result"].get("late_steps"):                  # core 0.4.0: after its effect step (plan_miss)
+            st.count("late_acts")
+
+    def sched_drop(self, item, why):
+        if why in ("unit_changed", "unit_over") and item.get("result") is None:
+            self.seats[item["seat"]].count("dropped")
+        self.dropped(item, item["seat"], why)
+
     def apply_pending(self):
-        tick = getattr(self.layer, "tick", None)       # a layer's per-step command (the skill in the loop's step(),
-        if tick is not None:                            # skilleval/inloop.py): applied and logged like any other
-            for seat in self.cfg.seats:
-                if self.seats[seat].retired:
-                    continue
-                low = tick(seat, self.m)
-                if low is not None and "rejected" in self.apply_now(seat, low):
-                    self.seats[seat].count("rejected")
-        due = [x for x in self.scheduled if x[0] <= self.m.k]
-        self.scheduled = [x for x in self.scheduled if x[0] > self.m.k]
-        for _, seat, low, act in due:
-            info = self.apply_now(seat, low, act)
-            if "rejected" in info:
-                self.seats[seat].count("rejected")
-        batch, self.pending = self.pending, {}
-        for (seat, _entity), item in batch.items():
-            st = self.seats[seat]
-            if item["unit"] != self.m.unit():
-                st.count("dropped")
-                self.dropped(item, seat, "unit_changed")
-                continue
-            if item.get("earliest", 0) > self.m.k:     # held until its reaction delay has passed (core 0.2.18)
-                self.pending[seat, _entity] = item
-                continue
-            low, info = self.layer.lower(seat, item["cmd"], item["prepared"], self.m)
-            if self.delay:
-                self.scheduled.append([self.m.k + self.delay, seat, low, {"seen": item.get("seen"),
-                                                                           "act_id": item["act_id"],
-                                                                           "entity": item["entity"]}])
-                info = {"effect_step": self.m.k + self.delay, **info}
-            else:
-                applied = self.apply_now(seat, low, item)
-                item["images"] = self.reply_job(seat, low, applied)
-                info = {**applied, **info}
-            if "rejected" in info:
-                st.count("rejected")
-            elapsed = time.monotonic() - item["arrived"]
-            item["result"] = {"step": self.m.k, "t_sim": self.m.k * self.m.dt, "wall_s_after_request": elapsed,
-                              **({"seen_step": item["seen"], "reaction_delay_steps": self.react}
-                                 if self.react and "seen" in item else {}),
-                              **self.layer.reply(seat, item["cmd"], info, self.m)}
-            st.count("applied")
-            st.sample("act_s", elapsed)
+        """At the boundary before step k: acts.ActionQueue (the layer's tick, the delayed commands due, then the acts
+        in arrival order)."""
+        return self.sched.apply_due(self.m)
 
     def observe(self, seat, body=None):
         st = self.seats[seat]
         query = query_of(body)
         since = self.team_since(body)
         if not st.view_lock.acquire(False):
+            with self.cond:
+                st.count("observe_busy")            # FWTEST 10-19: counted
             return 429, {"error": "one observation per seat may be in flight"}
         try:
             with self.cond:
@@ -288,16 +522,43 @@ class RealtimeService(Service):
                                                                           self.camera_job(seat, query)))
                 st.count("observations")
                 obs_id = st.stats["observations"]
-                k_obs = self.m.k
+                k_obs, unit = self.m.k, self.m.unit()
             meta = dict(meta)
             steps = view_steps(meta, job, k_obs)
             out = self.draw(seat, job) or {}
-            age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
             with self.cond:
+                # core 0.4.0 (eo-seat/1 ObserveReply; fwspec sensors.cameras[].latency_steps): the newest frame, taken
+                # at step c, is delivered at its available step c + L and never earlier, the same for every seat
+                # whatever the drawing cost; a drawing that ends after it is late (render_miss) and delivered at once.
+                # The state (`now`) is the world's at delivery (state latency 0)
+                newest = max(steps) if steps else k_obs
+                L = self.obs_latency
+                drawn = bool(out.get("png") or out.get("tiles")) and bool(steps)
+                avail = None if L is None or not drawn else newest + L      # no image: nothing to hold
+                late = None if avail is None else self.m.k > avail
+                if avail is not None and not late:
+                    end = time.monotonic() + max(1.0, 4 * (avail - self.m.k + 1) * self.period)
+                    while (self.phase == "running" and self.m.k < avail and self.m.unit() == unit
+                           and time.monotonic() < end):
+                        self.cond.wait(min(self.period, 0.05))
+                k_out, wall_out = self.m.k, time.time()
+                if self.phase != "over":                # (a query the sport cannot read now: the player's 400)
+                    now = self.query_guard(seat, query, lambda: self.state(seat, query, since))
+                age = max(0.0, time.monotonic() - meta.pop("wall_mono", time.monotonic()))
                 st.sample("obs_age_s", age)
-                self.ep.write("observe", seat=seat, obs_id=obs_id, age_s=age, query=query, k=k_obs, view_steps=steps)
+                if drawn:
+                    st.sample("obs_age_steps", k_out - newest)
+                if late is not None:
+                    st.count("frames_delivered")
+                    if late:
+                        st.count("frames_late")
+                self.ep.write("observe", seat=seat, obs_id=obs_id, age_s=age, query=query, k=k_obs, view_steps=steps,
+                              delivered_step=k_out, **({"late": True} if late else {}))
                 self.acts.observed(seat, obs_id)        # what the seat's next act answers (act_received)
-            obs = {"obs_id": obs_id, **meta, "obs_age_wall_s": age, "render_wall_s": out.get("worker_s", 0.0)}
+            frames = frame_stamps(self.camera_ids, steps, L, late) if drawn else []      # eo-seat/1 frames
+            obs = {"obs_id": obs_id, **meta, "obs_age_wall_s": age, "render_wall_s": out.get("worker_s", 0.0),
+                   "step": k_out, "frames": frames, "latency_steps": L, "delivered_step": k_out,
+                   "delivered_wall_s": round(wall_out, 3)}
             if out.get("png"):
                 obs["image_png_b64"] = base64.b64encode(out["png"]).decode()
             if out.get("tiles"):
@@ -315,10 +576,34 @@ class RealtimeService(Service):
             return 400, {"error": "dt must be 0..1 game seconds"}
         since = self.team_since(body)
         with self.cond:
+            if self.phase in ("prepare", "review"):          # D2: frozen: until the world runs again
+                end = time.monotonic() + WAIT_FROZEN_MAX_S
+                while (self.phase in ("prepare", "review") and not self.owes_ready(seat)
+                       and time.monotonic() < end):
+                    self.cond.wait(min(.5, max(.01, end - time.monotonic())))
+                return 200, {"now": self.state(seat, since=since), "deadlines": self.deadlines_now()}
             target, unit = self.m.k + int(np.ceil(d / self.m.dt)), self.m.unit()
             while self.phase == "running" and self.m.unit() == unit and self.m.k < target:
                 self.cond.wait(.5)
             return 200, {"now": self.state(seat, since=since)}
+
+    def deadlines_now(self) -> dict:
+        """With the lock held: Service.deadlines_now + `review_left_s` in a review (from the freeze; core 0.2.38)."""
+        out = super().deadlines_now()
+        out["review_left_s"] = (max(0.0, round(self.ready_deadline - time.monotonic(), 1))
+                                if self.phase == "review" and self.ready_deadline is not None else None)
+        return out
+
+    def owes_ready(self, seat) -> bool:
+        """With the lock held: the world waits for this seat (prepare: its start, from t0 on; review: its ready)."""
+        st = self.seats[seat]
+        return self.t0_open() and not st.retired and not st.ready and seat in self.due()
+
+    def on_t0(self):
+        """The start barrier opened (core/phases.py): the preparation deadline and the wall-clock cap count from t0."""
+        if self.phase == "prepare":
+            self.ready_deadline = self.t0_mono + self.prep_window()
+        self.cap_deadline = self.wall_cap_deadline()
 
     # ------------------------------------------------------------------ the world loop
     def on_end(self):
@@ -329,44 +614,45 @@ class RealtimeService(Service):
 
     def drop_all(self, why):
         """The acts waiting for their effect step will never take effect: act_dropped rows, queues cleared."""
-        for (s, _e), item in self.pending.items():
-            self.dropped(item, s, why)
-        for _k, s, _low, act in self.scheduled:
-            self.dropped(act, s, why)
-        self.pending.clear()
-        self.scheduled.clear()
+        return self.sched.drop_all(why)
 
     def timeout(self):
         """The ready window ran out. In prepare (the start window): a side that never started loses ("no_show", see
-        Service.close_start_window); in a review: a late side loses (or retires)."""
+        Service.close_start_window). In a review (core 0.4.0, fw_pattern §7 decision 3 b): the world runs again after
+        the lead time, nobody loses; each missing review is recorded (a review_missing row, final.json
+        review_missing; the Judge's diagnostics)."""
         if self.phase == "prepare":
             self.ready_deadline = None
             if self.close_start_window():
                 self.barrier()                  # the present seats have all started: run after the lead time
             return
-        missing = [s for s in self.due() if not self.seats[s].ready]
-        sides = []
-        for s in missing:
-            if self.cfg.side_of(s) not in sides:
-                sides.append(self.cfg.side_of(s))
-        if len(sides) == 1 or (len(self.active_sides()) > 2 and len(sides) < len(self.active_sides())):
-            for side in sides:
-                seat = next(s for s in missing if self.cfg.side_of(s) == side)
-                if not self.lose(seat, "ready_timeout"):
-                    return
-            self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))
-            self.barrier()
-            return
-        self.end("incomplete")
+        unit = self.m.unit()
+        for s in [x for x in self.due() if not self.seats[x].ready]:
+            self.seats[s].count("reviews_missing")
+            self.review_missing.append({"seat": s, "after_unit": unit, "k": int(self.m.k)})
+            self.diag("review_missing", seat=s, unit=unit, k=self.m.k)
+        self.ready_deadline = None
+        self.resume_at = time.monotonic() + float(self.ts.timing["barrier_lead_s"])
 
     def loop(self):
+        threading.Thread(target=self.reporter, daemon=True).start()     # core 0.4.0: final.json off the world thread
         try:
             while True:
                 with self.cond:
                     if self.phase == "over":
                         return
                     now = time.monotonic()
+                    if self.match_deadline is not None and now > self.match_deadline:
+                        self.match_deadline = None
+                        self.time_up("match_s")                     # the legacy cap from the match start ran out
+                        continue
+                    if self.cap_deadline is not None and now > self.cap_deadline:
+                        self.cap_deadline = None
+                        self.time_up("wall_cap_s")                  # core 0.4.0: the safety cut-off from t0
+                        continue
                     if self.phase in ("prepare", "review"):
+                        if self.phase == "prepare" and not self.t0_open():
+                            self.check_t0_wait()                    # core 0.3.0: the start barrier's own deadline
                         if self.resume_at is not None and now >= self.resume_at:
                             if self.m.phase().state == UNIT_OVER:
                                 self.ep.write("resume", k=self.m.k)
@@ -375,7 +661,18 @@ class RealtimeService(Service):
                             for st in self.seats.values():
                                 st.meter.begin_segment(epoch)
                                 st.ready = False
+                            # the development-world gate says "running" BEFORE the world runs (FWTEST 10-19: it was
+                            # written after the phase switch, so practice calls in that window still went through)
+                            starting = self.match_t0 is None
+                            if starting:
+                                self.mark_match_start()     # snapshot point (a); devworld gate (core 0.2.38)
+                            else:
+                                self.devgate("running")     # a resume
                             self.phase, self.anchor, self.segment_start = "running", (now, self.m.k), now
+                            if starting:                                # D2: the match starts
+                                self.match_t0 = now
+                                if self.match_window() is not None:
+                                    self.match_deadline = now + self.match_window()
                             self.resume_at = self.ready_deadline = None
                             self.ep.write("run", k=self.m.k, started_epoch=epoch)
                             self.bc.event("run")
@@ -388,75 +685,139 @@ class RealtimeService(Service):
                             continue
                     a, k = self.anchor
                     due = a + (self.m.k - k + 1) * self.period
-                delay = due - time.monotonic()
+                t_in = time.monotonic()
+                delay = due - t_in
                 if delay > 0:
                     time.sleep(min(delay, .02))
                     continue
                 with self.cond:
+                    t_lock = time.monotonic()
                     if self.phase != "running":
                         continue
                     self.apply_pending()
+                    t_apply = time.monotonic()
                     events = self.m.step()
+                    t_step = time.monotonic()
                     if events:                          # diagnostics (core 0.2.25): what the step returned
                         self.diag("event", k=self.m.k, events=jsonable(events))
+                        for ev in referee_events(events):   # core 0.4.0 (eo-world/1): side_retired acts; unit_over and
+                            if ev["kind"] == "side_retired":   # match_over follow Match.phase(), the compat path
+                                self.referee_retired(str(ev.get("side")), str(ev.get("why") or "referee"))
                     self.bc.frame(force=self.m.phase().state != "playing")
                     self.run_steps += 1
-                    self.lates.append(max(0.0, time.monotonic() - due))
+                    t_end = time.monotonic()
+                    self.lates.append(max(0.0, t_end - due))
+                    slow = self.costs.add(lag=t_in - due, lock=t_lock - t_in, apply=t_apply - t_lock,
+                                          step=t_step - t_apply, host=t_end - t_step)
+                    if slow:                            # diagnostics (core 0.4.0): where the world thread's time went
+                        self.diag("slow_step", k=self.m.k - 1, what=slow, lag_s=round(t_in - due, 4),
+                                  lock_s=round(t_lock - t_in, 4), apply_s=round(t_apply - t_lock, 4),
+                                  step_s=round(t_step - t_apply, 4), host_s=round(t_end - t_step, 4))
                     ph = self.m.phase()
                     if ph.state != "playing":
-                        for s, _e in self.pending:
-                            self.seats[s].count("dropped")
-                        self.drop_all("unit_over")
+                        self.drop_all("unit_over")             # pending acts count as dropped (sched_drop)
                         self.ep.write("unit_over", k=self.m.k, unit=self.m.unit(), reason=ph.reason)
                         self.bc.event("unit_over", unit=self.m.unit(), reason=ph.reason, scores=self.m.scores())
                         if ph.state == FINISHED:
                             self.end("match_over")
                         else:
                             self.phase = "review"
+                            for s in self.due():                   # core 0.4.0: the review diagnostics' base
+                                self.seats[s].count("reviews_due")
+                            self.devgate("review")                 # devworld_access = preparation_review: it reopens
                             self.run_wall += time.monotonic() - self.segment_start
                             self.segment_start = None
-                            self.ready_deadline = time.monotonic() + float(os.environ.get("READY_TIMEOUT_S", "60"))
+                            self.ready_deadline = time.monotonic() + self.review_window()
                             if not self.due():                  # nobody reviews: go on after the lead time
                                 self.barrier()
                     self.cond.notify_all()
-                    if self.m.k % 50 == 0 or self.phase != "running":
-                        self.write_final()
+                    if self.phase != "running":
+                        self.report_now.set()           # core 0.4.0: final.json from the reporter thread
         except Exception as exc:  # noqa: BLE001
             self.failure("world", exc)
 
-    def header_extra(self) -> dict:
-        """The episode header's timing (core 0.2.23): what the reaction report of a replay needs."""
-        return {"timing": {"reaction_delay_steps": spec_mod.reaction_delay(self.decl),
-                           "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0)}}
+    def reporter(self):
+        """The mid-match final.json (core 0.4.0): written by this thread every REPORT_EVERY_S and at once when the
+        world loop asks (a review, the end), never by the world thread (it hashed and serialized the whole record
+        under the lock every 50 steps); the finalizer writes the graded one."""
+        while not self.finalized:
+            self.report_now.wait(REPORT_EVERY_S)
+            self.report_now.clear()
+            if self.finalized:
+                return
+            try:
+                self.write_final()
+            except Exception as exc:  # noqa: BLE001  (a sport's final_fields: a technical failure, as before)
+                self.failure("world", exc)
+                return
 
-    def reaction_final(self) -> dict:
+    def header_extra(self) -> dict:
+        """The episode header's timing (core 0.2.23): what the reaction report of a replay needs (core 0.4.0: D is the
+        task's or the sport's, L the planning budget)."""
+        d = self.ts.reaction_delay()
+        return {"timing": {"reaction_delay_steps": d if d is not None else spec_mod.reaction_delay(self.decl),
+                           "effect_delay_steps": int(getattr(self.layer, "delay_steps", 0) or 0),
+                           "layer_delay_steps": self.ts.layer_delay()}}
+
+    def reaction_final(self) -> Later:
         """final.json `reaction` (core 0.2.23, report only: no effect on validity or grading): per seat, how many acts
         took effect within the declared reaction delay D, and the distribution of the actual delay, from the episode's
-        command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same."""
+        command rows (core/episode.reaction_report); `replayed`: the fresh-process replay's report is the same. Core
+        0.4.0: computed after the lock is released (Service.write_final), on a copy of the rows."""
         with self.ep.lock:
             rows = list(self.ep.commands)
-        out = reaction_report(rows, self.cfg.seats, self.react, self.delay)
-        rr = (self.replay or {}).get("reaction")
-        out["replayed"] = None if not self.replay else bool(rr and rr.get("by_seat") == out["by_seat"])
-        return out
+        seats, react, delay, plan, replay = self.cfg.seats, self.react, self.delay, self.plan, self.replay
+
+        def report():
+            out = reaction_report(rows, seats, react, delay, plan)
+            rr = (replay or {}).get("reaction")
+            out["replayed"] = None if not replay else bool(rr and rr.get("by_seat") == out["by_seat"])
+            return out
+        return Later(report)
 
     def extra_final(self):
-        L = self.lates
-        return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only", "timing_invalid": False,
-                "sim_lag": {"late_max_s": max(L, default=0), "late_p99_s": float(np.percentile(L, 99)) if L else 0,
-                            "run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt,
-                            "run_wall_s": self.run_wall, "period_s": self.period}}
+        """With the lock held: realtime's final.json fields; the percentiles are computed after (Later), on copies."""
+        lates = np.asarray(self.lates, dtype=float)
+        costs = self.costs.copy()
+        acts = sum(st.stats.get("applied", 0) for st in self.seats.values())
+        late_acts = sum(st.stats.get("late_acts", 0) for st in self.seats.values())
+        frames = sum(st.stats.get("frames_delivered", 0) for st in self.seats.values())
+        frames_late = sum(st.stats.get("frames_late", 0) for st in self.seats.values())
+        ages = [x for st in self.seats.values() for x in st.stats.get("obs_age_steps", [])]
+        lag = {"run_steps": self.run_steps, "run_sim_s": self.run_steps * self.m.dt, "run_wall_s": self.run_wall,
+               "period_s": self.period}
+        declared = self.obs_latency
 
-    def collect(self):
-        """Every player session has ended. Before the start every side that has not started loses ("no_show", a valid
-        loss; Service.no_show_at_collect, core 0.2.7); a single side whose match has started loses ("abandoned", a
-        valid loss; Service.abandon_single, core 0.2.6). Otherwise (two or more sides after the start, or no side
-        started) the match ends "collected": unfinished, no winner, not a valid trial."""
+        def sim_lag():
+            return {"late_max_s": float(lates.max()) if lates.size else 0,
+                    "late_p99_s": float(np.percentile(lates, 99)) if lates.size else 0, **lag}
+
+        def integrity():
+            """core 0.4.0: the integrity report (fwspec world-report integrity; the Judge compares the TaskSpec's
+            tolerance): the world's lag behind its schedule (at a step's start), the late steps (at a step's end),
+            the acts that took effect after their effect step (plan_miss), the observations whose newest frame came
+            after its available step (render_miss; None when the task declares no camera latency), the
+            observations' age when delivered (control steps) and where the world thread's time went (seconds)."""
+            rep = costs.report()
+            return {"world_lag_max_s": (rep["lag"] or {}).get("max", 0.0),
+                    "world_lag_p99_s": (rep["lag"] or {}).get("p99", 0.0),
+                    "late_step_p99_s": float(np.percentile(lates, 99)) if lates.size else 0.0,
+                    "late_step_max_s": float(lates.max()) if lates.size else 0.0,
+                    "plan_miss_fraction": round(late_acts / acts, 6) if acts else 0.0,
+                    "render_miss_fraction": (round(frames_late / frames, 6) if frames else 0.0)
+                    if declared is not None else None,
+                    "observation_latency_steps": declared, "observation_age_steps": StepCosts.stats(ages),
+                    "acts": acts, "late_acts": late_acts, "observations": frames, "late_observations": frames_late,
+                    "costs": rep, "slow_steps": costs.slow}
+        return {"reaction": self.reaction_final(), "slowdown": self.slowdown, "timing_policy": "report_only",
+                "timing_invalid": False, "sim_lag": Later(sim_lag), "integrity": Later(integrity)}
+
+    def collect(self, events: list | None = None):
+        """Harness sessions ended (SIGUSR1: the Backend's per-seat events, else every session; core 0.4.0, fw_pattern
+        §7 decision 3): only an event (core/phases.py session_end). The seats stay in the match: their programs play
+        on, and the match ends by its rules, by the preparation deadline (no_show) or at the wall-clock cap."""
         with self.cond:
-            if self.no_show_at_collect():
-                self.ready_deadline = None
-            elif not self.abandon_single():
-                self.end("collected")
+            self.session_end(events)
 
 
 __all__ = ["RealtimeService", "Refused"]

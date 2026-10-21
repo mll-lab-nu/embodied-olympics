@@ -1,15 +1,24 @@
 #!/usr/bin/env python3
 """The players list (players/players.toml): load it and check it. Standard library only (python >= 3.11; the run
-scripts' `think-model` also works on python 3.10, with a reader of the few string fields it needs).
+scripts' subcommands also work on python 3.10, with a reader of the TOML subset players.toml and adapters.toml use).
 
     python3 players/players.py check              # exit 1 on any problem
     python3 players/players.py list               # id, model, harness, version
     python3 players/players.py think-model ID     # the seat's model lock THINK_MODEL_<seat> (empty for built-ins)
     python3 players/players.py chatgpt-model ID   # the ChatGPT-backend model a subscription seat is pinned to
                                                   # (THINK_CHATGPT_MODEL_<seat>; empty: no pin)
+    python3 players/players.py seat-args ID SEAT  # Harbor's --seat / --seat-kwarg arguments of the player on SEAT (its
+                                                  # agent class, model and agent_kwargs, disallowed_tools included):
+                                                  # the one source of every run script's seat arguments (fw-v1)
+    python3 players/players.py adapter ID [--shells]   # the player's harness adapter (players/adapters.toml; empty for
+                                                  # a built-in player); --shells: its shell_markers comma-joined, the
+                                                  # runner's RO_AGENT_SHELLS_<seat> (core/client.py reads it in the seat)
+    python3 players/players.py entry ID           # the AgentEntry as JSON with its entry_sha256 (MatchRun)
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import sys
 from pathlib import Path
@@ -22,6 +31,13 @@ except ModuleNotFoundError:          # python 3.10 (the run scripts' hosts): loa
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 HARNESSES = ("claude-code", "codex", "builtin")
+ADAPTERS = HERE / "adapters.toml"      # per harness: shell_markers, adapters (core 0.3.0; the core names no harness)
+# The tools a seat must never have (framework_arch_zh.md "资源与计量": no web search, no web fetch, and nothing that wakes
+# a headless session later or from outside: a session that ends is a seat that ends), per harness, and how its adapter
+# takes the list (agent_kwargs). validate() checks every player against it, so every run script's seats carry the ban.
+REQUIRED_DISABLED = {"claude-code": ("WebSearch", "WebFetch", "ScheduleWakeup", "CronCreate", "CronDelete", "CronList",
+                                     "RemoteTrigger"),
+                     "codex": ("web_search",)}
 PLAYS = ("program",)                   # direct (no-code) play: branch archive/direct-play
 REQUIRED = ("id", "model", "harness", "agent_import_path", "play", "config_version")
 BUILTIN_PATHS = ("oracle", "nop")
@@ -34,21 +50,127 @@ def load(path: Path = HERE / "players.toml") -> list[dict]:
     return tomllib.loads(path.read_text())["player"]
 
 
-SIMPLE_FIELDS = ("id", "model", "deployment", "harness", "route")
-_SIMPLE = re.compile(r'^(%s)\s*=\s*"([^"\\]*)"\s*(#.*)?$' % "|".join(SIMPLE_FIELDS))
-
-
 def load_simple(path: Path = HERE / "players.toml") -> list[dict]:
-    """Without tomllib: the [[player]] tables with their one-line plain string fields id, model, deployment, harness, route
-    (a CI test keeps this equal to tomllib's reading of the same fields)."""
-    players: list[dict] = []
-    for line in path.read_text().splitlines():
-        line = line.strip()
-        if line == "[[player]]":
-            players.append({})
-        elif players and (m := _SIMPLE.match(line)):
-            players[-1][m.group(1)] = m.group(2)
-    return players
+    """Without tomllib (python 3.10, the run scripts' hosts): the [[player]] tables, read with simple_toml (a CI test
+    keeps this equal to tomllib's reading of players.toml)."""
+    return simple_toml(path.read_text()).get("player", [])
+
+
+_STR = r'"((?:[^"\\]|\\.)*)"'
+_KEY = re.compile(r'^([A-Za-z0-9_-]+|"[^"]*")\s*=\s*(.*)$')
+
+
+def _strings(text: str) -> list[str]:
+    return [json.loads(f'"{x}"') for x in re.findall(_STR, text)]
+
+
+def _value(raw: str):
+    """A value of the TOML subset: a basic string, a list of strings (one line or several), an inline table of string
+    values, a boolean or an integer."""
+    raw = raw.strip()
+    if raw.startswith('"'):
+        return _strings(raw)[0]
+    if raw.startswith("["):
+        return _strings(raw)
+    if raw.startswith("{"):
+        out = {}
+        for k, v in re.findall(r'([A-Za-z0-9_]+)\s*=\s*' + _STR, raw):
+            out[k] = json.loads(f'"{v}"')
+        return out
+    if raw in ("true", "false"):
+        return raw == "true"
+    return int(raw)
+
+
+def simple_toml(text: str) -> dict:
+    """The TOML subset of players.toml and adapters.toml, for python 3.10: [table] and [[array]] headers (one level),
+    key = value with values as _value reads them (a list may span lines), # comments outside strings."""
+    out: dict = {}
+    cur = out
+    pending, buf = None, ""
+    for line in text.splitlines():
+        code = _strip_comment(line)
+        if pending is not None:
+            buf += " " + code.strip()
+            if "]" in code:
+                cur[pending] = _value(buf)
+                pending = None
+            continue
+        st = code.strip()
+        if not st:
+            continue
+        if st.startswith("[["):
+            name = st.strip("[] ")
+            out.setdefault(name, []).append({})
+            cur = out[name][-1]
+        elif st.startswith("["):
+            cur = out.setdefault(st.strip("[] ").strip('"'), {})
+        elif (m := _KEY.match(st)):
+            key, val = m.group(1).strip('"'), m.group(2).strip()
+            if val.startswith("[") and "]" not in val:
+                pending, buf = key, val
+            else:
+                cur[key] = _value(val)
+    return out
+
+
+def _strip_comment(line: str) -> str:
+    """The line without its # comment (a # inside a string stays)."""
+    inside, out = False, []
+    for i, c in enumerate(line):
+        if c == '"' and (i == 0 or line[i - 1] != "\\"):
+            inside = not inside
+        if c == "#" and not inside:
+            break
+        out.append(c)
+    return "".join(out)
+
+
+def adapters(path: Path = ADAPTERS) -> dict:
+    """players/adapters.toml: {harness: {"shell_markers": [...], "adapters": [...]}}."""
+    text = path.read_text()
+    return tomllib.loads(text) if tomllib is not None else simple_toml(text)
+
+
+def adapter_of(p: dict) -> str:
+    """A player's harness adapter (its adapters.toml table): the harness; "" for a built-in player (no harness)."""
+    return "" if p.get("harness") == "builtin" else str(p.get("harness", ""))
+
+
+def shell_markers(harness: str | None = None, path: Path = ADAPTERS) -> list[str]:
+    """The process-name prefixes of a harness's own shell (adapters.toml shell_markers); harness None: the union over
+    every adapter (the tools that recognise any harness's processes: offline_eval, snapshot_watch, pkg1_audit)."""
+    ad = adapters(path)
+    if harness is None:
+        return sorted({m for v in ad.values() for m in v.get("shell_markers", [])})
+    if harness not in ad:
+        raise KeyError(f"no adapter {harness!r} in {path.name}")
+    return list(ad[harness].get("shell_markers", []))
+
+
+def seat_args(p: dict, seat: str) -> list[str]:
+    """Harbor's --seat / --seat-kwarg arguments of player p on `seat`: `--seat SEAT=<agent_import_path>@<model>` and
+    one `--seat-kwarg SEAT:k=v` per agent_kwargs entry (in players.toml order), or `--seat SEAT=oracle|nop` for a
+    built-in player. No value may hold whitespace (the run scripts split the words)."""
+    if p.get("harness") == "builtin":
+        out = ["--seat", f"{seat}={p['agent_import_path']}"]
+    else:
+        out = ["--seat", f"{seat}={p['agent_import_path']}@{p['model']}"]
+        for k, v in (p.get("agent_kwargs") or {}).items():
+            out += ["--seat-kwarg", f"{seat}:{k}={v}"]
+    bad = [x for x in out if re.search(r"\s", x)]
+    if bad:
+        raise ValueError(f"{p.get('id')}: seat arguments with whitespace: {bad}")
+    return out
+
+
+def entry(p: dict) -> dict:
+    """The AgentEntry of a player as a MatchRun records it: id, model, harness, harness_version, config_version,
+    adapter, and entry_sha256 = sha256 of the players.toml entry as canonical JSON (sorted keys)."""
+    canon = json.dumps(p, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return {"id": p.get("id"), "model": p.get("model") or None, "harness": p.get("harness"),
+            "harness_version": p.get("harness_version"), "config_version": p.get("config_version"),
+            "adapter": adapter_of(p) or None, "entry_sha256": hashlib.sha256(canon.encode()).hexdigest()}
 
 
 def bare_model(name) -> str:
@@ -114,6 +236,25 @@ def validate(players: list[dict] | None = None, text: str | None = None) -> list
         for name in p.get("account_env", []):
             if not re.fullmatch(r"[A-Z][A-Z0-9_]*", name):
                 errs.append(f"{who}: account_env holds variable names only, got {name!r}")
+        need = REQUIRED_DISABLED.get(p.get("harness"), ())
+        missing = [x for x in need if x not in (p.get("disabled_tools") or [])]
+        if missing:
+            errs.append(f"{who}: disabled_tools lacks {missing} (every {p.get('harness')} seat disables them)")
+        kw = p.get("agent_kwargs") or {}
+        if p.get("harness") == "claude-code":    # the adapter's disallowed_tools = disabled_tools (the seat's ban)
+            got = [x for x in str(kw.get("disallowed_tools", "")).split(",") if x]
+            if sorted(got) != sorted(p.get("disabled_tools") or []):
+                errs.append(f"{who}: agent_kwargs disallowed_tools {got} must equal disabled_tools "
+                            f"{p.get('disabled_tools')} (the run scripts pass agent_kwargs: players.py seat-args)")
+        if p.get("harness") == "codex" and "web_search" in (p.get("disabled_tools") or []) \
+                and kw.get("web_search") != "disabled":
+            errs.append(f"{who}: disabled_tools has web_search but agent_kwargs web_search is not \"disabled\"")
+        if p.get("harness") != "builtin" and ADAPTERS.is_file() and p.get("harness") not in adapters():
+            errs.append(f"{who}: harness {p.get('harness')!r} has no adapter in players/adapters.toml")
+        try:
+            seat_args(p, "A")
+        except (KeyError, ValueError) as e:
+            errs.append(f"{who}: seat arguments: {e}")
         if p.get("route") == "chatgpt" and p.get("account_scope") != "seat":
             errs.append(f"{who}: a ChatGPT subscription player (route chatgpt) needs account_scope = \"seat\"")
         if p.get("account_scope", "task") not in ("task", "seat"):
@@ -151,6 +292,35 @@ def main(argv: list[str]) -> int:
             print(f"chatgpt-model: no player {argv[1]!r} in players.toml", file=sys.stderr)
             return 1
         print(chatgpt_model(found[0]))
+        return 0
+    if argv[:1] == ["seat-args"] and len(argv) == 3:
+        found = [p for p in load() if p.get("id") == argv[1]]
+        if not found or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_]*", argv[2]):
+            print(f"seat-args: no player {argv[1]!r} in players.toml (or a bad seat {argv[2]!r})", file=sys.stderr)
+            return 1
+        print(" ".join(seat_args(found[0], argv[2])))
+        return 0
+    if argv[:1] == ["adapter"] and len(argv) in (2, 3) and argv[2:] in ([], ["--shells"]):
+        found = [p for p in load() if p.get("id") == argv[1]]
+        if not found:
+            print(f"adapter: no player {argv[1]!r} in players.toml", file=sys.stderr)
+            return 1
+        name = adapter_of(found[0])
+        if argv[2:] == ["--shells"]:
+            try:
+                print(",".join(shell_markers(name)) if name else "")
+            except (OSError, KeyError) as e:
+                print(f"adapter: {e}", file=sys.stderr)
+                return 1
+        else:
+            print(name)
+        return 0
+    if argv[:1] == ["entry"] and len(argv) == 2:
+        found = [p for p in load() if p.get("id") == argv[1]]
+        if not found:
+            print(f"entry: no player {argv[1]!r} in players.toml", file=sys.stderr)
+            return 1
+        print(json.dumps(entry(found[0]), sort_keys=True))
         return 0
     if argv[:1] == ["check"]:
         if tomllib is None:

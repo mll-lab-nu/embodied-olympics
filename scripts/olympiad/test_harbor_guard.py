@@ -33,7 +33,7 @@ import json, os, sys
 if sys.argv[1:] == ["run", "--help"]:
     print({help!r}, end="")
     sys.exit(0)
-keep = {{k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE", "CODEX_", "THINK_CHATGPT", "THINK_OPENAI_ROUTE"))}}
+keep = {{k: v for k, v in os.environ.items() if k.startswith(("THINK_MODEL", "PLAYER_MODE_", "RCB_PLAYER_MODE", "CODEX_", "THINK_CHATGPT", "THINK_OPENAI_ROUTE", "RO_AGENT_SHELLS_"))}}
 with open(os.environ["FAKE_HARBOR_OUT"], "a") as f:
     f.write(json.dumps({{"argv": sys.argv[1:], "env": keep}}) + "\\n")
 """

@@ -60,6 +60,19 @@ def uses_kit(sport: str) -> bool:
 
 
 def image(sport: str) -> str:
+    """The sport's simulator image as the tools run it: by its pinned digest (images/digests.json,
+    framework/task/images.py; gen-2), never by the tag a host may have rebuilt; the tag when it has no pin."""
+    tag = decl(sport)["sport"]["image"]
+    try:
+        import json
+        pins = json.loads((REPO / "images" / "digests.json").read_text())["images"]
+        return pins[tag]["digest"] if tag in pins else tag
+    except (OSError, ValueError, KeyError):
+        return tag
+
+
+def image_tag(sport: str) -> str:
+    """The image tag the sport declares (sport.toml [sport] image), for people."""
     return decl(sport)["sport"]["image"]
 
 

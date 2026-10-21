@@ -1,0 +1,140 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:2f609d8b5d66f8ac6e7ec71d5c4311f49c34740d206df7dbd953715bceaf26b1",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.0"
+  },
+  "judge": {
+   "digest": "sha256:31466ed0512aca416c6c87abc28758436d81fb9a4612afeed171d5760eae9ae4",
+   "ref": "racing_full-judge@racing-full-1+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "in": "seat_runtime",
+   "ref": "none"
+  },
+  "renderer": {
+   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.0"
+  },
+  "robot_assets": {
+   "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
+   "in": "official_runtime",
+   "ref": "racing_full-robot"
+  },
+  "rules": {
+   "digest": "sha256:1794d2d048cf2e7ed5ba2d4bbe427097f132696e3b40eec00efa6c5e94738291",
+   "in": "seat_runtime",
+   "ref": "racing-full-time-trial-athlete-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:03b4208028468c6d9eb2d3b0aa464581c7e60529948588a8f5ee234ea0ffa742",
+   "ref": "build:environment"
+  },
+  "world_decl": {
+   "digest": "sha256:f28c253b2fffe268fdb7f3323ee0175cec4d27d3985f1c63af293f927400a3ed",
+   "in": "official_runtime",
+   "ref": "racing_full-world-decl@racing-full-1+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:53ee85425e6d444123ff1c8d03ea2eaf48337a9b9f451ecc3b6d47bd29f3342e",
+   "in": "official_runtime",
+   "ref": "racing_full-world@racing-full-1+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:69d3ccbc8ca62b24c4a210b4227624a3a58a6f7ebaa9e8024986bd9d0056e6c0",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "time_trial",
+    "count": 20,
+    "published": "sha256:9aacb05ad1881739680a519f72ccb3215f33aa050043dd33f9deb4c892ea7808",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:87ad5ca56713c1068457434f11a4cc1363f8dd1c96a9f3bafe44ef3b4a2fff80",
+   "ref": "private://racing_full/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.0",
+  "gaps": [
+   {
+    "path": "track",
+    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.layer_delay_steps",
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+   },
+   {
+    "path": "sensors.cameras[front].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   },
+   {
+    "path": "practice",
+    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "racing_full-time_trial-wallclock-program-standard",
+  "plugin_facts": {
+   "source": "sha256:fd6b87d48335bd68617ac031743210816a403d62bb1b0dc42ce3f70edce0cc0e",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "racing-full-1+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "racing-full-time-trial-athlete",
+ "taskspec": {
+  "digest": "sha256:fa1a79847f2a53028632c216d682da5a8b13224f8b9f3ba424b642c20c1cc4db",
+  "path": "taskspec.json"
+ }
+}

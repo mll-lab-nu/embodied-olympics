@@ -2,13 +2,17 @@
 wall time, running only on its own turn, service time excluded; out of time = the match is lost), and after every
 action that does not end the match its actor reviews (ready WHY PLAN) before play goes on.
 
-Phases: prepare (until every seat sent start; after the first, START_TIMEOUT_S: a side that has not started by then
-loses, "no_show"; if none started, incomplete; a single side has START_TIMEOUT_S from the service start, else it
-loses; the collect before the start decides the same at once, core 0.2.7) -> play -> over.
-An action or review out of turn: 409; one action in flight per seat: 429; a seat that stops playing on its turn
-(collect hook) loses ("abandoned"); a single side whose match has started loses at the collect whoever is on turn
-(core 0.2.6). With more than two sides a side that loses on the clock may retire while the
-others play on (Match.retire); observations may carry a query (observation parameters) that the sport validates.
+Phases: prepare (until every seat sent start; the start window from t0: a side that has not started by then loses,
+"no_show"; if none started, incomplete) -> play -> over. Core 0.4.0 (fw_pattern §7 decision 3): the review after an
+action has a window (TaskSpec timing.review_s) on the actor's clock; when it runs out the turn passes on, the missing
+review recorded, never a loss; any process of the seat may send it. POST /<seat>/resign: the side leaves. The
+sessions' end (the collect) is only an event; a seat that stops playing on its turn loses on its clock. The
+wall-clock cap is a platform safety cut-off (reason wall_cap, void). On its own turn a seat's clock runs whatever it
+does, also while it uses the development world (N16). Deployment record (D3, core/deploys.py): every act's program
+identity; record only.
+An action or review out of turn: 409; one action in flight per seat: 429. With more than two sides a side that loses
+on the clock retires while the others play on (the one exit rule, core/phases.py); observations may carry a query
+(observation parameters) that the sport validates.
 Images (core 0.2.8): the observation's cameras and an action's reply images (Match.reply_views) are snapshotted under
 the lock and drawn after it is released, so drawing never blocks the other seats; the seat's clock stands still
 while its images are drawn. The core tells the sport whose review is due (Match.awaiting_review).
@@ -16,17 +20,31 @@ while its images are drawn. The core tells the sport whose review is due (Match.
 from __future__ import annotations
 
 import base64
-import os
 import threading
 import time
 import traceback
 
+from . import deploys as deploys_mod
+from . import sources
+from . import taskspec as taskspec_mod
+from .acts import ActPipeline, batch_of, current_request, derive_limits
 from .diaglog import jsonable, view_steps
 from .service import Service
 from .realtime import query_of
-from .sport import FINISHED, Refused, parse_action
+from .sport import FINISHED, PluginFault, Refused, parse_action
 
 WAIT_MAX_S = 60.0
+# One action interface (core 0.2.38): the public arbitration rule, /spec `arbitration`.
+ARBITRATION = ("every action of a seat, sent by you from your shell (game act) or by a program you run, goes through "
+               "the same act endpoint under the same rules: no other or faster channel. One action may be in flight "
+               "(429 otherwise, never queued) and only on your turn; the first valid action of the turn is played "
+               "and the turn passes to its review. One action per request (no batches). An action may carry a "
+               "request_id (1-64 characters of A-Z a-z 0-9 _ -): the same id again (a resend after a lost reply) "
+               "gets the first reply, marked duplicate, and is never played twice (game and ro_client do this for "
+               "you). The record (final.json deploys / control_sources) names the "
+               "source of every played action: agent (your own shell), program (a program process, via game act or "
+               "the ro_client module), program_raw (no identity headers: a program speaking HTTP itself; it works the "
+               "same, recorded as a program of unknown version)")
 REVIEW_MAX_CHARS = 2000
 
 
@@ -35,21 +53,34 @@ class TurnService(Service):
     protocol_id = "eai-standard-turn/1.0"
 
     def __init__(self, *a, **kw):
-        self.clock_s = float(os.environ.get("CLOCK_S", "3600"))
+        self.ts = kw.get("ts") or taskspec_mod.load(kw.get("environ"))   # the task's options (core/taskspec.py)
+        c = self.ts.timing.get("clock_s")
+        self.clock_s = float(c) if c is not None else 3600.0
         super().__init__(*a, clock_s=self.clock_s, **kw)
         self.start_deadline = self.on_turn = self.review_due = None
-        if len(self.cfg.side_list()) == 1:        # nobody to wait for: the start window opens now
-            self.start_deadline = time.time() + self.start_window()
+        # ready barrier (core 0.2.38): ONE preparation deadline for every seat, from the common moment (core 0.3.0:
+        # t0, the start barrier, or the service start); no seat's start moves it. Before t0: none (on_t0 sets it)
+        self.start_deadline = (time.time() - (time.monotonic() - self.t0_mono) + self.prep_window()
+                               if self.t0_open() else None)
+        self.match_deadline = None               # D2: MATCH_TIMEOUT_S after the match start (begin)
+        self.cap_deadline = self.wall_cap_deadline()             # core 0.4.0: timing.wall_cap_s after t0 (monotonic)
+        self.review_deadline = None              # core 0.4.0: the actor's review window (monotonic), then play goes on
         for st in self.seats.values():
             st.stats.update(n_act=0, n_observe=0, n_wait=0, refused_busy=0, refused_turn=0, refused_not_model=0,
                             refused_invalid=0, n_reviews=0)
+        self.pipeline = ActPipeline(self)         # core 0.3.0: one action pipeline (core/acts.py)
+        self.limits = derive_limits(0.0, 0.0, {s: len(self.m.entities(s)) for s in self.cfg.seats}, self.ts,
+                                    protocol="turn")
 
     def routes(self, post):
         fns = ({"start": self.start, "observe": self.observe, "act": self.act, "ready": self.ready, "wait": self.wait}
                if post else {"spec": self.spec, "status": self.status})
         out = {ep: self.guarded(ep, fn) for ep, fn in fns.items()}
         if post:
+            out["act"] = self.pipeline.handle     # request ids (core/acts.py), then the guarded act (act_step)
             out["say"] = self.say
+            out["session"] = self.open_session    # core 0.3.0: the start barrier (never charged to a clock)
+            out["resign"] = self.resign           # core 0.4.0: the side leaves the match
         out["team"] = self.team                    # read-only, never consumes (core 0.2.20)
         return out
 
@@ -59,9 +90,20 @@ class TurnService(Service):
 
     @review_due.setter
     def review_due(self, seat):
-        """The seat whose review is due; the sport sees it as Match.awaiting_review (core 0.2.8)."""
+        """The seat whose review is due; the sport sees it as Match.awaiting_review (core 0.2.8). Core 0.4.0: its
+        window (TaskSpec timing.review_s) starts now; when it runs out the turn passes on, nobody loses."""
         self._review_due = seat
         self.m.awaiting_review = seat
+        self.review_deadline = (time.monotonic() + self.review_window()) if seat is not None else None
+        if seat is not None:
+            self.seats[seat].count("reviews_due")
+
+    def review_window(self) -> float:
+        """A review's window (TaskSpec timing.review_s; READY_TIMEOUT_S), on the actor's clock; a task that declares
+        none (None, or 0: gen-2's "the review is on the chess clock") gets taskspec.UNDECIDED turn_review_window_s:
+        a missing review never loses the match (eo-seat/1 9.7), so the turn passes on at some point."""
+        v = self.ts.timing.get("review_s")
+        return float(v) if v else float(taskspec_mod.UNDECIDED["turn_review_window_s"])
 
     def guarded(self, ep, fn):
         """Every call runs under the lock, its service time is taken off the caller's clock, final.json follows. A
@@ -81,7 +123,7 @@ class TurnService(Service):
                     try:
                         res = fn(seat, body)
                     except Exception as exc:  # noqa: BLE001
-                        if exc.__class__.__name__ == "Refused":
+                        if any(c.__name__ == "Refused" for c in type(exc).__mro__):    # PluginFault too (0.4.0)
                             raise
                         traceback.print_exc()
                         self.failure(ep, exc)
@@ -130,10 +172,24 @@ class TurnService(Service):
     def spec_core(self):
         return {"clock": {"total_s": self.clock_s, "runs": "on your turn only (your actions and your reviews); the "
                           "time the service is busy does not count; out of time = you lose the match",
-                          "start_window_s": self.start_window()},
+                          "starts": "with play (after every seat has started): the preparation deadline is separate",
+                          "development_world": "whatever you do on your turn counts, also using the development "
+                                               "world (practice service); on the opponent's turn nothing is charged",
+                          "start_window_s": self.prep_window()},
                 "start": self.start_rule(),
+                "review": {"timeout_s": self.review_window(),
+                           "rule": "after each of your actions you review it (ready WHY PLAN) on your own clock; any "
+                                   "process of your seat may send it, its source and text are recorded; when the "
+                                   "window runs out play goes on: a missing review never loses the match, it is "
+                                   "recorded (review_missing)"},
+                "resign": {"endpoint": "POST /<seat>/resign {\"confirm\": true}",
+                           "rule": "your side leaves the match: with two sides it loses and the match ends; with more "
+                                   "it retires and the others play on"},
+                "arbitration": ARBITRATION,
+                "phases": self.phase_rules(),
+                "failure_rule": self.failure_rule(),
                 "decision_rule": ("program play: your own program may act without a new model response; one action "
-                                  "in flight" if os.environ.get("RCB_ACT_RULE") == "program" else
+                                  "in flight" if self.ts.runtime.get("act_rule") == "program" else
                                   "a new model response before every action")}
 
     # ------------------------------------------------------------------ clock and turns
@@ -145,7 +201,12 @@ class TurnService(Service):
         if seat is not None:
             self.seats[seat].start_turn(now)
             self.ep.write("turn", seat=seat, clock_left_s=round(self.seats[seat].clock_left(), 1))
+            if self.phase == "play":            # the development world of the seat on turn opens (core/practice.py)
+                self.devgate("running")
         self.cond.notify_all()
+
+    def gate_extra(self) -> dict:
+        return {"on_turn": self.on_turn}
 
     def busy(self, seat, t):
         st = self.seats[seat]
@@ -192,17 +253,23 @@ class TurnService(Service):
         return out
 
     def status(self, seat, body=None):
-        return 200, {"state": self.state(seat, since=self.team_since(body))}
+        return 200, {"state": self.state(seat, since=self.team_since(body)), "deadlines": self.deadlines_now()}
 
     def gate(self, seat):
         if self.phase == "over":                   # core 0.2.26: 409 and the final state, nothing drawn
             return 409, {"error": "the match is over", "state": self.state(seat)}
+        early = self.before_t0(seat)               # core 0.3.0: the start barrier
+        if early:
+            return early
         if self.phase == "prepare":
             return 409, {"error": "the match has not started (both players must send start)", "state": self.state(seat)}
         return None
 
     def start(self, seat, body):
         st = self.seats[seat]
+        early = self.before_t0(seat)               # core 0.3.0: the start barrier
+        if early:
+            return early
         if self.phase != "prepare" or st.joined:
             return 409, {"error": "already started", "state": self.state(seat)}
         st.meter.check_ready()
@@ -210,13 +277,15 @@ class TurnService(Service):
         self.ep.write("start", seat=seat)
         if all(s.joined for s in self.seats.values()):
             self.begin()
-        else:
-            self.start_deadline = time.time() + self.start_window()
         self.cond.notify_all()
-        return 200, {"started": True, "state": self.state(seat)}
+        return 200, {"started": True, "state": self.state(seat), "deadlines": self.deadlines_now()}
 
     def begin(self):
         self.phase, self.start_deadline = "play", None
+        self.match_t0 = time.monotonic()                  # D2: the match starts (the chess clocks start with it)
+        if self.match_window() is not None:
+            self.match_deadline = time.time() + self.match_window()
+        self.mark_match_start()                           # snapshot point (a); devworld gate (core 0.2.38)
         self.bc.event("run")
         self.bc.frame(force=True)
         self.set_turn(self.m.to_move())
@@ -236,6 +305,14 @@ class TurnService(Service):
         self.acts.observed(seat, obs_id)
         return 200, {"state": now, "observation": dict(meta)}, job     # drawn off the lock
 
+    def act_step(self, seat, body):
+        """The protocol step of the action pipeline (core/acts.py): one action, under the lock with the seat's clock
+        (guarded) -> (code, reply, admitted: the action was played or the clock ran out)."""
+        if batch_of(body) is not None:
+            raise Refused("turn-based: one action per request (no batches)")
+        code, out = self.guarded("act", self.act)(seat, body)
+        return code, out, code == 200
+
     def act(self, seat, body):
         g = self.gate(seat)
         if g:
@@ -249,7 +326,10 @@ class TurnService(Service):
             cmd = parse_action(self.layer, seat, body, self.m, {"clock_left_s": {s: x.clock_left() for s, x in
                                                                                  self.seats.items()}})
         except Refused as exc:                  # a malformed action: the player's own error, never a failure
-            self.refused_invalid(seat, exc)
+            if isinstance(exc, PluginFault):      # core 0.4.0: the plugin's fault (recorded), not the player's
+                self.plugin_fault(seat, exc)
+            else:
+                self.refused_invalid(seat, exc)
             raise
         if not st.meter.decided_by_model():
             st.count("refused_not_model")
@@ -260,12 +340,16 @@ class TurnService(Service):
             return 200, {"clock_forfeit": "your clock ran out: you lose the match", "state": self.state(seat)}
         low, info = self.layer.lower(seat, cmd, None, self.m)
         act_id = self.acts.new(seat)                           # diagnostics (core 0.2.25): act -> observation -> effect
+        dep = self.deploy_client(seat, self.m.k)               # D3: the program version that sent it
+        rid = current_request()
         self.diag("act_received", seat=seat, k=self.m.k, act_id=act_id, obs_id_last=self.acts.last_obs.get(seat),
-                  decision=cmd)
+                  decision=cmd, client=deploys_mod.current(), deploy=dep["n"] if dep else None,
+                  actor=dep["actor"] if dep else None, **({"request_id": rid} if rid else {}))
         self.ep.write("cmd", k=self.m.k, seat=seat, cmd=low, model_call=st.meter.last_call(),
                       clock_used_s=round(st.clock_used(), 1))
         k_cmd = self.m.k
         applied = self.m.apply(seat, low) or {}
+        self.deploys.effect(dep, k_cmd)
         self.diag("effect", seat=seat, act_id=act_id, k=k_cmd, info=jsonable(applied),
                   **({"rejected": True} if "rejected" in applied else {}))
         job = self.reply_job(seat, low, applied)              # the result's images: snapshot now, drawn off the lock
@@ -287,15 +371,28 @@ class TurnService(Service):
             st.count("refused_turn")
             return 409, {"error": "no review is due from you now (reviews follow each of your actions)",
                          "state": self.state(seat)}
-        why, plan = body.get("why"), body.get("plan")
-        if not (isinstance(why, str) and isinstance(plan, str) and why.strip() and plan.strip()):
-            return 400, {"error": "ready needs two non-empty texts: WHY and PLAN"}
+        why, plan = body.get("why", ""), body.get("plan", "")
+        if not (isinstance(why, str) and isinstance(plan, str)):
+            return 400, {"error": "ready needs two texts: WHY and PLAN", "code": "bad_request"}
         if len(why) > REVIEW_MAX_CHARS or len(plan) > REVIEW_MAX_CHARS:
-            return 400, {"error": f"WHY and PLAN are limited to {REVIEW_MAX_CHARS} characters each"}
+            return 400, {"error": f"WHY and PLAN are limited to {REVIEW_MAX_CHARS} characters each",
+                         "code": "bad_request"}
+        refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
+        if refusal:                                  # only the research variant "shell" refuses (core 0.4.0)
+            st.count("refused_ready_program")
+            self.diag("ready_refused", seat=seat, after_action=self.m.k,
+                         proc=(deploys_mod.current() or {}).get("proc"))
+            return 403, {"error": refusal, "state": self.state(seat)}
+        ident = deploys_mod.current()
+        empty = not why.strip() or not plan.strip()   # core 0.4.0: accepted, recorded for the diagnostics
         rv = {"seat": seat, "after_action": self.m.k, "why": why.strip(), "plan": plan.strip(),
-              "clock_used_s": round(st.clock_used(), 1)}
+              "clock_used_s": round(st.clock_used(), 1), "source": sources.tag(ident),
+              **({"proc": ident["proc"]} if (ident or {}).get("proc") else {}), **({"empty": True} if empty else {})}
         self.reviews.append(rv)
         st.count("n_reviews")
+        st.count("reviews_submitted")
+        if empty:
+            st.count("reviews_empty")
         self.ep.write("review", **rv)
         self.review_due = None
         if st.clock_left() < 0:
@@ -325,6 +422,21 @@ class TurnService(Service):
             with self.cond:
                 if self.finalizing:
                     return
+                if self.match_deadline is not None and time.time() > self.match_deadline:
+                    self.match_deadline = None
+                    if self.phase == "play":
+                        self.time_up("match_s")         # the legacy cap from the match start ran out
+                    continue
+                if self.cap_deadline is not None and time.monotonic() > self.cap_deadline:
+                    self.cap_deadline = None
+                    if self.phase != "over":
+                        self.time_up("wall_cap_s")      # core 0.4.0: the safety cut-off from t0
+                    continue
+                if self.phase == "play" and self.review_due is not None and self.review_deadline is not None \
+                        and time.monotonic() > self.review_deadline:
+                    self.review_timeout()               # core 0.4.0: play goes on, nobody loses
+                if self.phase == "prepare" and not self.t0_open():
+                    self.check_t0_wait()                # core 0.3.0: the start barrier's own deadline
                 if self.phase == "prepare" and self.start_deadline and time.time() > self.start_deadline:
                     self.start_deadline = None
                     if self.close_start_window():
@@ -332,16 +444,36 @@ class TurnService(Service):
                 elif self.phase == "play" and self.on_turn and self.seats[self.on_turn].clock_left() < 0:
                     self.lose(self.on_turn, "clock")
 
-    def collect(self):
+    def review_timeout(self):
+        """With the lock held: the actor's review window ran out (core 0.4.0, fw_pattern §7 decision 3: a missing
+        review never loses): a review_missing row, and the turn passes on as after a review."""
+        seat = self.review_due
+        self.seats[seat].count("reviews_missing")
+        self.review_missing.append({"seat": seat, "after_action": int(self.m.k)})
+        self.diag("review_missing", seat=seat, after_action=self.m.k)
+        self.review_due = None
+        if self.seats[seat].clock_left() < 0:
+            self.lose(seat, "clock")
+            return
+        if self.m.to_move() != seat:
+            self.set_turn(self.m.to_move())
+        self.cond.notify_all()
+
+    def on_t0(self):
+        """The start barrier opened (core/phases.py): the preparation deadline and the wall-clock cap count from t0."""
+        if self.phase == "prepare":
+            self.start_deadline = self.t0_epoch + self.prep_window()
+        self.cap_deadline = self.wall_cap_deadline()
+
+    def resign_now(self, seat):
+        return self.state(seat)
+
+    def collect(self, events: list | None = None):
+        """Harness sessions ended (SIGUSR1; core 0.4.0, fw_pattern §7 decision 3): only an event (core/phases.py
+        session_end). The seats stay in the match; a seat that stops playing on its turn loses on its chess clock."""
         def run():
             with self.cond:
-                if self.phase == "play" and self.on_turn:
-                    s = self.on_turn
-                    self.lose(s, "clock" if self.seats[s].clock_left() < 0 else "abandoned")
-                elif self.no_show_at_collect():           # before the start: a side not started loses (core 0.2.7)
-                    self.start_deadline = None
-                elif not self.abandon_single():           # a single side off its turn also loses (core 0.2.6)
-                    self.end("incomplete" if self.phase == "prepare" else "collected")
+                self.session_end(events)
         threading.Thread(target=run, daemon=True).start()
 
     def extra_final(self):
