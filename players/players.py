@@ -257,6 +257,8 @@ def validate(players: list[dict] | None = None, text: str | None = None) -> list
             errs.append(f"{who}: seat arguments: {e}")
         if p.get("route") == "chatgpt" and p.get("account_scope") != "seat":
             errs.append(f"{who}: a ChatGPT subscription player (route chatgpt) needs account_scope = \"seat\"")
+        if p.get("persistent_start") not in (None, "resume_session", "new_session_with_memory"):
+            errs.append(f"{who}: persistent_start (the resume policy) is resume_session or new_session_with_memory")
         if p.get("account_scope", "task") not in ("task", "seat"):
             errs.append(f"{who}: account_scope must be \"seat\" (or absent), got {p.get('account_scope')!r}")
     seat_only = {v for p in players if p.get("account_scope") == "seat" for v in p.get("account_env", [])}

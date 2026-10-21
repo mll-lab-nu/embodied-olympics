@@ -140,7 +140,7 @@ definitions:
           mode: {enum: [fresh, persistent], description: 本场的赛制。}
           position: {type: integer, minimum: 1, description: "这一场是系列赛的第几场（来自场次的 carry_in）。"}
           of: {type: integer, minimum: 1, description: "系列赛一共几场（来自赛事）。"}
-          carried: {type: array, items: {enum: [workspace, home]}, description: 带入的内容（工作区、home）。}
+          carried: {type: array, items: {enum: [workspace, home, harness_state]}, description: "带入的内容（工作区、home、harness 自己的状态目录：会话历史和记忆；harness_state 是 10-21 加的）。"}
           quota: {$ref: "common.schema.yaml#/definitions/Size", description: "快照容量上限。"}
       safe_action: {type: object, description: 安全动作（来自 TaskSpec）。}
       actions: {type: object, description: "插件声明的动作字段（本赛道的动作层）。"}

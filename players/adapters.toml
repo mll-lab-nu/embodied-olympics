@@ -13,20 +13,34 @@
 #
 # The persistent format (fw_pattern_1020.md §3.7; IMPL-RUN 10-20), declared per adapter and frozen with the Entry
 # (framework/run/entries.py puts them in the eo-entry/1 record, so they enter its entry_digest):
-#   persistent_start   how each match of a persistent line opens: "resume_session" (continue the last session,
-#                      resume_args) or "new_session_with_memory" (a new session that reads its memory files)
+#   persistent_start   how each match of a persistent line opens (the resume policy; a players.toml row may set its
+#                      own): "resume_session" = `last` (continue the previous session, resume_args; a new session
+#                      when the carried state has none) or "new_session_with_memory" = `none` (a new session; the
+#                      carried files and the harness's memory are there). The backends pass it to the adapter as
+#                      the seat kwarg resume=last|none in a persistent match; the adapter records what it did in
+#                      /logs/agent/resume.json
 #   resume_args        the harness arguments that continue the last session
-#   snapshot_include   the seat's persistent state carried between matches: the workspace and the agent's home
+#   snapshot_include   the seat's persistent state carried between matches, directories only: the workspace, the
+#                      agent's home, and the harness's own state directories (its session history and memory) when
+#                      the harness keeps them outside the home
 #   snapshot_exclude   credential and login files, never carried ($HOME = the agent user's home in the seat); every
 #                      match injects credentials afresh. The backends drop these paths from every carry-out snapshot.
+#   snapshot_skip      what the harness reinstalls every match (its program, its runtime, package caches): left out
+#                      of every snapshot (reported apart as `reinstallable`) so the carry holds the agent's state only
 
 [claude-code]
 shell_markers = ["claude", "node"]      # the Claude Code CLI (a node program)
 adapters = ["players.harnesses.claude_think:ClaudeThink"]
 persistent_start = "resume_session"
 resume_args = ["--continue"]
-snapshot_include = ["/app/output", "$HOME"]
-snapshot_exclude = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json"]
+# Harbor's Claude Code runs with CLAUDE_CONFIG_DIR=/logs/agent/sessions: its sessions (projects/<cwd>/*.jsonl), auto
+# memory, todos and settings live there, outside the home
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/sessions"]
+snapshot_exclude = ["$HOME/.claude/.credentials.json", "$HOME/.claude.json", "$HOME/.claude/backups",
+                    "/logs/agent/sessions/.credentials.json", "/logs/agent/sessions/.claude.json",
+                    "/logs/agent/sessions/backups"]
+snapshot_skip = ["$HOME/.local/share/claude", "$HOME/.local/bin/claude", "$HOME/.local/state/claude",
+                 "$HOME/.cache/claude", "$HOME/.claude/downloads", "$HOME/.npm", "$HOME/.cache/pip"]
 
 [codex]
 shell_markers = ["codex"]               # codex-x86_64-unknown-linux-musl and the like: Codex runs `bash -lc CMD` under it
@@ -35,15 +49,19 @@ adapters = ["players.harnesses.codex_azure_think:CodexAzureThink",
             "players.harnesses.codex_openrouter:CodexOpenRouter"]
 persistent_start = "resume_session"
 resume_args = ["exec", "resume", "--last"]
-snapshot_include = ["/app/output", "$HOME"]
+# Harbor's Codex runs with CODEX_HOME=/tmp/codex-home (removed when its session ends) and copies its sessions
+# (rollouts) to /logs/agent/sessions then; a session cut off at match end + grace leaves them in /tmp/codex-home only
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/sessions", "/tmp/codex-home/sessions"]
 snapshot_exclude = ["$HOME/.codex/auth.json"]
+snapshot_skip = ["$HOME/.nvm", "$HOME/.npm", "$HOME/.codex/tmp", "$HOME/.cache/pip"]
 
 [minish]                                # the minimal shell agent (FWTEST2 test branch; players/harnesses/minish.py)
 shell_markers = ["minish"]              # the agent runs as .../bin/minish (a link to the seat's python3): its argv[0]
 adapters = ["players.harnesses.minish:Minish"]
-persistent_start = "new_session_with_memory"   # no session of its own to resume: a new loop reads the carried files
-snapshot_include = ["/app/output", "$HOME"]
+persistent_start = "new_session_with_memory"   # a new loop reads the carried files (resume_session: its session file)
+snapshot_include = ["/app/output", "$HOME", "/logs/agent/minish-state"]   # its session file (the conversation)
 snapshot_exclude = []                   # nothing to exclude: it keeps no credential in the seat (the proxy holds it)
+snapshot_skip = ["$HOME/.npm", "$HOME/.cache/pip"]
 credentials = "none"                    # says so (framework/run/tests/test_run.py accepts an empty exclude list then)
 
 [builtin]                               # oracle / nop (players.toml harness = builtin): no harness, no credentials
@@ -52,3 +70,4 @@ adapters = []
 persistent_start = "new_session_with_memory"
 snapshot_include = ["/app/output", "$HOME"]
 snapshot_exclude = []
+snapshot_skip = []

@@ -14,3 +14,9 @@ The spec is still a draft: when it gets its own place in the repository, this co
 Local change (FWINT2, 10-20): `world_lag_p99_s` is added as an optional key next to `world_lag_max_s` in the
 TaskSpec's integrity tolerance, the world report's integrity and the Run's delivered timing. The Judge judges world lag
 by its p99 and keeps the maximum as a spike bound. The draft in the review repository does not have the key yet.
+
+Local change (IMPL-COMPOSE-MODEL, 10-21, the persistent-mode spec): the Entry's `persistence` takes an optional
+`snapshot_skip` (what the harness reinstalls every match: its program, runtime and package caches, left out of every
+snapshot and reported apart as `reinstallable`), and the seat protocol's `continuity.carried` takes `harness_state`
+(the harness's own session history and memory, in state directories the Entry's adapter declares in
+`snapshot_include`). The draft in the review repository does not have them yet.

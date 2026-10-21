@@ -26,6 +26,8 @@
 #                    azure_sol), if any; "chatgpt": the ChatGPT backend only (a subscription player): the run script
 #                    exports THINK_OPENAI_ROUTE_<seat>=chatgpt, the seat's proxy forwards /backend-api/* and refuses any
 #                    other model call, and core/launch.py gives that proxy no task-wide credential (no OpenRouter key)
+#   persistent_start the resume policy of a persistent line, when it differs from its adapter's (players/adapters.toml):
+#                    resume_session (continue the previous session) or new_session_with_memory (a new session)
 #   config_version   bump on any change that can alter results (results record it, rule: 4 versions per result)
 
 schema_version = "1"
