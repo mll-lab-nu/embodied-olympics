@@ -200,6 +200,8 @@ class HarborBackend(Backend):
         env.setdefault("RCB_RENDER_VIDEO", "0")
         env.update(plan.world_env)
         env["RO_SEAT_GRACE_S"] = str(plan.grace_s)          # the seat adapters' grace after the match (run_seat)
+        from framework.run.runner import outer_bound_s  # noqa: PLC0415
+        env["RO_SEAT_HOLD_MAX_S"] = str(int(outer_bound_s(task, plan.wall_cap_s)))   # never hold a seat past it
         for s, e in plan.seat_env.items():
             env.update(e)
         env.update((plan.reservation or {}).get("env") or {})

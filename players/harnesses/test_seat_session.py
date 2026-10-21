@@ -90,6 +90,11 @@ def test_only_the_replys_own_phase_and_done_count():
     assert ss.match_state(over) == (True, True)
     assert ss.match_state('{"now": {"phase": "over", "done": true}}') == (True, True)     # earlier cores: under now
     assert ss.match_state('{"now": {"phase": "running", "done": false}}') == (True, False)
+    turn = {"state": {"seat": "A", "phase": "over", "done": True, "last_shot": {"hole_finished": True}},
+            "deadlines": {"match_left_s": None}}                   # a turn-based reply: the state under `state`
+    assert ss.match_state(json.dumps(turn, indent=1)) == (True, True)
+    turn["state"].update(phase="play", done=False, last_shot={"done": True, "phase": "over"})
+    assert ss.match_state(json.dumps(turn, indent=1)) == (True, False)
     assert ss.match_state("connection refused") == (False, False)  # no answer
     assert ss.match_state('{"phase": "runn') == (False, False)     # a cut reply is no answer either
     assert ss.match_state('saved obs.png\n{"phase": "finished"}') == (True, True)
@@ -116,6 +121,21 @@ def test_a_harness_that_ignores_its_cancellation_is_reclaimed_all_the_same():
     assert took < 0.2 + 0.2 + 0.3 + 1.0, took                     # match end + grace + the bounded wait, not 1.5 s
     assert any(c == ss.RECLAIM_COMMAND for c in a.cmds), a.cmds     # the seat user's processes were stopped
     assert any("harness_reclaimed.json" in c for c in a.cmds), a.cmds   # recorded as an event
+
+
+def test_an_unreadable_reply_never_holds_the_seat_past_the_outer_bound():
+    class Odd(FakeAgent):
+        async def exec_as_agent(self, environment, command, timeout_sec=None):
+            self.cmds.append(command)
+            return Result('{"something": {"else": 1}}') if command.startswith("game status") else Result("")
+    a = Odd(over_at=None)
+    os.environ["RO_SEAT_HOLD_MAX_S"] = "0.4"
+    try:
+        t = time.monotonic()
+        asyncio.run(ss.run_seat(a, None, harness(0.01)))
+        assert 0.4 <= time.monotonic() - t < 2.0, time.monotonic() - t     # the bound, then the grace
+    finally:
+        os.environ.pop("RO_SEAT_HOLD_MAX_S", None)
 
 
 class FakeEnv:

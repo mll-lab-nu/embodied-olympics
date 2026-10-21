@@ -12,9 +12,9 @@ for the grace period. A harness still running at match end + grace is reclaimed:
 (the seat user's processes: TERM, then KILL), /logs/agent/harness_reclaimed.json records it (an event, neither the
 agent's fault nor the platform's), and the adapter returns, so a lingering session no longer keeps the trial (its
 cores, its model seat) until the agent timeout. The world is read with `game status` from inside the seat every
-RO_SEAT_POLL_S seconds (default 15): only the reply's own top-level phase / done count (the reply's observation may
-hold sport fields of the same names); RO_SEAT_GRACE_S (default 60) is the grace period; a world that stays unreachable
-for RO_SEAT_LOST_S (default 300) counts as over.
+RO_SEAT_POLL_S seconds (default 15): only the match state's own phase / done count (the reply's observation may hold
+sport fields of the same names); RO_SEAT_GRACE_S (default 60) is the grace period; a world that stays unreachable for
+RO_SEAT_LOST_S (default 300) counts as over, and so does a match past RO_SEAT_HOLD_MAX_S (the backend's outer bound).
 
 carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
 harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
@@ -65,9 +65,10 @@ async def open_seat_session(agent, environment) -> bool:
 
 
 def match_state(text: str) -> tuple[bool, bool]:
-    """(the world answered, the match is over) from `game status`'s output: the reply's own top-level `phase` /
-    `done` (core 0.4.0: the reply is the state; earlier cores: under `now`). Nested fields of the same names (a sport's
-    observation, the seat's finished requests) never count, and a reply that does not parse is no answer."""
+    """(the world answered, the match is over) from `game status`'s output: the match state's own `phase` / `done`,
+    where the reply keeps it: at the top (a realtime reply is the state), under `now` (earlier cores) or under `state`
+    (a turn-based reply: {"state", "deadlines"}). Deeper fields of the same names (a sport's observation, the seat's
+    finished requests) never count, and a reply that does not parse is no answer."""
     t = text or ""
     i = t.find("{")
     if i < 0:
@@ -78,7 +79,8 @@ def match_state(text: str) -> tuple[bool, bool]:
         return False, False
     if not isinstance(d, dict):
         return False, False
-    n = d if ("phase" in d or "done" in d) else d.get("now")
+    n = d if ("phase" in d or "done" in d) else next((d[k] for k in ("now", "state") if isinstance(d.get(k), dict)),
+                                                      None)
     if not isinstance(n, dict):
         return True, False
     return True, n.get("done") is True or str(n.get("phase") or "") in OVER_PHASES
@@ -89,10 +91,14 @@ def match_over(text: str) -> bool:
 
 
 async def wait_match_over(agent, environment) -> str:
-    """Until the world reports the match over ("over"), or stays unreachable for RO_SEAT_LOST_S ("lost")."""
-    poll, lost_s = _f("RO_SEAT_POLL_S", 15), _f("RO_SEAT_LOST_S", 300)
-    last_ok = time.monotonic()
+    """Until the world reports the match over ("over"), stays unreachable for RO_SEAT_LOST_S ("lost"), or the match
+    has outlived its outer bound RO_SEAT_HOLD_MAX_S from the seat's start ("bound": preparation + start barrier + wall
+    cap + margin, set by the backend; a reply this module cannot read never holds the seat past it)."""
+    poll, lost_s, hold_max = _f("RO_SEAT_POLL_S", 15), _f("RO_SEAT_LOST_S", 300), _f("RO_SEAT_HOLD_MAX_S", 0)
+    last_ok = start = time.monotonic()
     while True:
+        if hold_max > 0 and time.monotonic() - start > hold_max:
+            return "bound"
         try:
             r = await agent.exec_as_agent(environment, command=STATUS_COMMAND, timeout_sec=60)
             out = str(getattr(r, "stdout", "") or "")
