@@ -13,6 +13,7 @@ from pathlib import Path
 
 from . import VERSION
 from . import deploys as deploys_mod
+from . import reviews as reviews_mod
 from . import score as score_mod
 from . import seeds as seeds_mod
 from . import sources
@@ -32,6 +33,8 @@ from .workers import ProcessWorker
 
 ROOT = Path(__file__).resolve().parent
 FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
+# every seat's review counts in final.json `seats` (the lead 10-21; `review_counts` gives them per seat by name)
+REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program")
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -271,6 +274,11 @@ class Service(Views, PhaseRules):
                       taskspec={"id": self.ts.id, "sha256": self.ts.sha256}, **self.header_extra())
         self.init_phases()                       # core 0.3.0: the start barrier t0, seat states (core/phases.py)
         self.init_views(cfg.seats)
+        # the review rules (the lead 10-21, core/reviews.py): the unit the messages name, every seat's counts
+        self.review_unit = reviews_mod.unit_noun(self.decl, self.protocol)
+        for st in self.seats.values():
+            for k in REVIEW_COUNTS:
+                st.stats.setdefault(k, 0)
         self.video_info: dict = {}
         self.bc = Broadcast(sport, cfg, self.m, self.decl, environ=environ, slowdown=cfg.slowdown)   # spectators
         self.bc.clean = self.public
@@ -605,6 +613,9 @@ class Service(Views, PhaseRules):
                  "exits": list(self.exits), "faults": list(self.faults),
                  "harness_exits": {x: list(v) for x, v in self.harness_exits.items()},
                  "review_missing": list(self.review_missing),
+                 # the lead 10-21: per seat, the reviews due, written (accepted), missing and refused (sent by a
+                 # program), so that the public review rate can be computed
+                 "review_counts": self.review_counts(),
                  # core 0.4.0 (eo-world/1 Result): every side's status, score, rank and metrics
                  "result": self.result_record(out, valid),
                  "sport_fields": sport}
@@ -648,6 +659,44 @@ class Service(Views, PhaseRules):
         (Match.entities, the compatibility fallback), else none named (one robot)."""
         r = self.cfg.robots_of(seat)
         return list(r) if r else list(self.m.entities(seat) or ())
+
+    def review_gate(self, seat, why, plan, where: dict):
+        """With the lock held, for a review (realtime: ready in a review window; turn-based: ready after an action):
+        None when it may be accepted, else (code, reply). The lead's decision 10-21 (rule 3, core/reviews.py): a
+        model seat's review comes from the agent's own tool call (review.source shell; else 403, counted
+        reviews_refused_program); a refused review is recorded (a ready_refused row, reason program; the Judge reads
+        those rows) and may be sent again within the window. The text is not checked. Built-in players are never
+        refused."""
+        st = self.seats[seat]
+        if getattr(st, "mode", "model") != "model":
+            return None
+        ident = deploys_mod.current()
+        src = sources.tag(ident)
+        texts = {"why": str(why)[:300], "plan": str(plan)[:300]}
+        if not sources.review_allowed(self.ts.options["review.source"], st.mode, src):
+            st.count("reviews_refused_program")
+            st.count("refused_ready_program")                 # the name the Judge's refusal summary reads
+            self.diag("ready_refused", seat=seat, reason="program", source=src,
+                      proc=(ident or {}).get("proc"), **where, **texts)
+            return 403, {"error": reviews_mod.program_message(self.review_unit), "code": "review_from_program"}
+        return None
+
+    def review_authorship(self) -> str:
+        """/spec: who writes a review (the lead 10-21; the TaskSpec's review.source)."""
+        if self.ts.options["review.source"] == "shell":
+            return ("you write it yourself, with `game ready` from your own tool call: a review sent by one of your "
+                    "programs is refused (403) and you may send it again yourself within the window; its text is "
+                    "recorded")
+        return "any process of your seat may send it (a research variant), its source and text are recorded"
+
+    def review_counts(self) -> dict:
+        """With the lock held: final.json `review_counts` per seat (the lead 10-21)."""
+        out = {}
+        for s, st in self.seats.items():
+            g = st.stats.get
+            out[s] = {"due": g("reviews_due", 0), "written": g("reviews_written", 0), "missing": g("reviews_missing", 0),
+                      "refused_program": g("reviews_refused_program", 0), "mode": getattr(st, "mode", None)}
+        return out
 
     def plugin_fault(self, seat, exc):
         """With the lock held (core 0.4.0, eo-world/1): the plugin failed on `seat`'s request (PluginFault): a fault of

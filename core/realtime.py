@@ -3,9 +3,9 @@ seconds), frozen at every unit end for the reviews of the seats the referee name
 
 Phases (core 0.4.0, fw_pattern §7 decision 3; core/phases.py): prepare (until every seat sent start/ready; the
 preparation window from t0: a side that has not started by then loses, "no_show"; if none started, the match does not
-count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, from any process of the seat; the world
-runs again when every seat due is ready, and at the window's end in any case: a missing review is recorded, never a
-loss) -> running ... -> over. POST /<seat>/resign: the side leaves (two sides: it loses). A harness session's end
+count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, written by the agent itself: the lead's
+decision 10-21, core/reviews.py; the world runs again when every seat due is ready, and at the window's end in any
+case: a missing review is recorded, never a loss) -> running ... -> over. POST /<seat>/resign: the side leaves (two sides: it loses). A harness session's end
 (SIGUSR1, the collect) is only an event: the seat's programs play on. The wall-clock cap (timing.wall_cap_s from t0,
 or the legacy timing.match_s from the match start) is a platform safety cut-off: reason wall_cap, void.
 Ready barriers (core 0.2.38): the preparation deadline counts from the service start (the common moment), the review
@@ -207,10 +207,10 @@ class RealtimeService(Service):
                           "review_timeout_s": self.review_window(),
                           "review_rule": "in a review every seat named by the referee sends ready WHY PLAN within "
                                          "review_timeout_s of the freeze (the end of the unit, the same moment for "
-                                         "every seat; no seat's ready moves it); any process of your seat may send "
-                                         "it, its source and text are recorded; the world runs again as soon as every "
-                                         "seat due is ready, and at the window's end in any case: a missing review "
-                                         "never loses the match, it is recorded (review_missing)"},
+                                         "every seat; no seat's ready moves it); " + self.review_authorship() +
+                                         "; the world runs again as soon as every seat due is ready, and at the "
+                                         "window's end in any case: a missing review never loses the match, it is "
+                                         "recorded (review_missing)"},
                 "resign": {"endpoint": "POST /<seat>/resign {\"confirm\": true}",
                            "rule": "your side leaves the match: with two sides it loses and the match ends; with more "
                                    "it retires (its robots perform the safe exit action) and the others go on"},
@@ -264,12 +264,10 @@ class RealtimeService(Service):
             why, plan = body.get("why", ""), body.get("plan", "")
             if not isinstance(why, str) or not isinstance(plan, str) or len(why) > 2000 or len(plan) > 2000:
                 return 400, {"error": "why and plan must be strings of at most 2000 characters", "code": "bad_request"}
-            if self.phase == "review":
-                refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
-                if refusal:                                  # only the research variant "shell" refuses (core 0.4.0)
-                    st.count("refused_ready_program")
-                    self.diag("ready_refused", seat=seat, unit=unit, proc=(deploys_mod.current() or {}).get("proc"))
-                    return 403, {"error": refusal, "now": self.state(seat)}
+            if self.phase == "review":                    # the lead 10-21: from the agent itself
+                refused = self.review_gate(seat, why, plan, {"unit": unit, "k": int(self.m.k)})
+                if refused:
+                    return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now()}
             st.joined = st.ready = True
             # ready barrier (core 0.2.38): the deadlines were set when the phase opened (prepare: the service start;
             # review: the freeze at the unit end); a ready never sets or moves them
@@ -279,6 +277,7 @@ class RealtimeService(Service):
             if self.phase == "review":
                 empty = not why.strip() or not plan.strip()   # core 0.4.0: accepted, recorded for the diagnostics
                 st.count("reviews_submitted")
+                st.count("reviews_written")
                 if empty:
                     st.count("reviews_empty")
                 self.reviews.append({"seat": seat, "after_unit": unit, "why": why, "plan": plan, "source": src,

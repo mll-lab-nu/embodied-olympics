@@ -77,7 +77,7 @@ class TaskSpec(unittest.TestCase):
                           for c in ts["sensors"]["cameras"]], [("behind", 480, 360, 4, 25.0), ("side", 480, 360, 4, 25.0)])
         self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
         self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "self"])     # no official L1 (D5)
-        self.assertEqual(ts["review"]["submitter"], "any_seat_process")
+        self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
         self.assertIn("track", [x["path"] for x in gaps])                              # undeclared: a gap
 
     def test_slots_platform_and_teams(self):
