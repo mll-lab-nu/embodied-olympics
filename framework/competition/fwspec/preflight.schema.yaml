@@ -1,7 +1,8 @@
 # eo-preflight/1：开赛前检查（Backend 写，Runner 存进 Run）。
 # 需求来自 TaskSpec（座位数、每座位资源、时长、服务保证）和 Entry（安装期出网、persistent 快照），供给来自后端能力声明和当前空闲。
-# official 模式：任何一项不满足就 refuse，拒绝开赛，不降级运行。dev 模式（开发、筛查）：不满足的项可以写成豁免（waived），
-# 照常开赛，判定的 blockers 记 waived_requirements，成绩非正式。检查不只看资源账本，还看预留的核实际是否空闲。
+# official 模式：任何一项不满足就 refuse，拒绝开赛，不降级运行。dev 模式（开发、筛查）：只有资源大小、后端认证、GPU 型号三类可以写成豁免（waived）；
+# 隔离、断外网、观测白名单、证据封存、网络容量永远不能豁免，其余类别也不豁免。豁免后照常开赛，
+# 判定的 blockers 记 waived_requirements，成绩非正式。检查不只看资源账本，还看预留的核实际是否空闲。
 $schema: "http://json-schema.org/draft-07/schema#"
 $id: "https://eo.example/fwspec/preflight.schema.yaml"
 title: "eo-preflight/1"
@@ -66,9 +67,12 @@ properties:
     items:
       type: object
       additionalProperties: false
-      required: [name, need, offer, ok]
+      required: [name, category, need, offer, ok]
       properties:
         name: {type: string, description: 检查项。}
+        category:
+          enum: [resource_shape, certification, gpu_model, isolation, no_internet, observation_whitelist, evidence_sealing, network_capacity, topology, harness, service_guarantee, snapshot, timing]
+          description: "检查项的类别；dev 模式只能豁免 resource_shape、certification、gpu_model。"
         need: {type: [string, number, boolean], description: 需求。}
         offer: {type: [string, number, boolean], description: 供给。}
         ok: {type: boolean, description: 是否满足。}

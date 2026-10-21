@@ -295,7 +295,8 @@ class Backend(abc.ABC):
                 and g.get("seats", 0) >= sg.get("seats", 0) and g.get("result") == "pass"
                 and (sg.get("slowdown") is None or g.get("slowdown") == sg.get("slowdown"))]
         row("service_guarantee", f"{sg.get('sport')} x{sg.get('slowdown')}, {sg.get('seats')} seats",
-            f"pass ({have[0]['report']})" if have else "no full-load certificate", bool(have))
+            f"pass ({have[0]['report']})" if have else "no full-load certificate registered on this host "
+            "($EO_SERVICE_GUARANTEES or ~/.config/eo/service_guarantees.json; never waived, dev mode too)", bool(have))
         row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
         row("collect", True, c["collect"], c["collect"])
         for seat, ev in entries.items():

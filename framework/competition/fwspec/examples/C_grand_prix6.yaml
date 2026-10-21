@@ -298,18 +298,18 @@ request:
   wall_cap_s: 9000
   service_guarantee: {sport: racing, slowdown: 10, seats: 6}
 checks:
-  - {name: certified, need: true, offer: true, ok: true}
-  - {name: max_seats, need: 6, offer: 6, ok: true}
-  - {name: whole_cores (6 x 2 + world 2), need: 14, offer: 14, ok: true}
-  - {name: smt_share, need: false, offer: false, ok: true}
-  - {name: "memory GiB (6 x 4 + world 8)", need: 32, offer: 118, ok: true}
-  - {name: memory_pool, need: parent_cgroup, offer: parent_cgroup, ok: true}
-  - {name: gpus, need: 0, offer: 1, ok: true}
-  - {name: networks (2n+1), need: 13, offer: 28, ok: true}
-  - {name: seat_isolation, need: isolated, offer: isolated, ok: true}
-  - {name: egress_after_install, need: cut, offer: cut, ok: true}
-  - {name: long_running_harness, need: true, offer: true, ok: true}
-  - {name: "service_guarantee racing x10, 6 seats", need: pass, offer: pass, ok: true}
+  - {name: certified, category: certification, need: true, offer: true, ok: true}
+  - {name: max_seats, category: topology, need: 6, offer: 6, ok: true}
+  - {name: whole_cores (6 x 2 + world 2), category: resource_shape, need: 14, offer: 14, ok: true}
+  - {name: smt_share, category: resource_shape, need: false, offer: false, ok: true}
+  - {name: "memory GiB (6 x 4 + world 8)", category: resource_shape, need: 32, offer: 118, ok: true}
+  - {name: memory_pool, category: resource_shape, need: parent_cgroup, offer: parent_cgroup, ok: true}
+  - {name: gpus, category: resource_shape, need: 0, offer: 1, ok: true}
+  - {name: networks (2n+1), category: network_capacity, need: 13, offer: 28, ok: true}
+  - {name: seat_isolation, category: isolation, need: isolated, offer: isolated, ok: true}
+  - {name: egress_after_install, category: no_internet, need: cut, offer: cut, ok: true}
+  - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
+  - {name: "service_guarantee racing x10, 6 seats", category: service_guarantee, need: pass, offer: pass, ok: true}
 result: accept
 reservation:
   host: host-2
