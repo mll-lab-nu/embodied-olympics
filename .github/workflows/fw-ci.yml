@@ -1,13 +1,13 @@
-# fw CI on the self-hosted runner eo-host-1 (host-1; ci_checks/runner/setup.sh): every pull request into fw-v2 and
-# every push to fw-v2. Enabled on fw-v2 only; main's checks and branch protection are unchanged (static-checks.yml
-# still runs on GitHub's runners for every PR). Each step caps itself: ci_checks/runner/limit.sh (CPU quota, memory,
+# fw CI on the self-hosted runner eo-host-1 (host-1; ci_checks/runner/setup.sh): every pull request into main or
+# fw-v2 and every push to them (main since the new framework landed there, #276; the GitHub-hosted static-checks.yml
+# does not start on this account). Each step caps itself: ci_checks/runner/limit.sh (CPU quota, memory,
 # tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
 name: fw-ci
 on:
   pull_request:
-    branches: [fw-v2]
+    branches: [main, fw-v2]
   push:
-    branches: [fw-v2]
+    branches: [main, fw-v2]
   workflow_dispatch:
 permissions:
   contents: read
