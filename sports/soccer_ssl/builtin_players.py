@@ -638,6 +638,8 @@ class TeamBase:
         self.stats = dict(kicks=0, passes=0, shots=0, chips=0, clears=0, pass_ok=0, pass_lost=0)
         self.v: TeamView | None = None
         self.plc = None                  # our ball placement: dict(num, phase, t) (ball_placement)
+        self.blocked_since: dict = {}    # number -> time since its kick has been blocked by an opponent
+        self.ko_aim = None               # this kick-off's (aim, speed, mode)
 
     # ------------------------------------------------------------------------------------------------ entry
     def update(self, view: TeamView) -> list:
@@ -650,6 +652,8 @@ class TeamBase:
         st = view.ref.state
         if st != "BALL_PLACEMENT":
             self.plc = None
+        if st not in ("PREPARE_KICKOFF", "KICKOFF"):
+            self.ko_aim = None
         if st == "RUNNING":
             self.sp = None
             self.play()
@@ -967,8 +971,28 @@ class TeamBase:
             tol = max(0.02, min(0.07, math.atan2(0.12, D)))
         # the kick fires when the command takes effect (the observation's age plus the command's delay, ~0.05-0.1 s
         # later): the heading then, not now, must be right, and a robot still turning fast is not ready
-        err_then = wrap(ang - (r.yaw + r.w * self.kick_lead))
         blocker = self.kick_blocker(n)
+        bs = self.blocked_since.get(n)
+        if blocker is None and bs is not None and self.v.t - bs > 1.0:
+            self.blocked_since.pop(n, None)
+            bs = None
+        if blocker is not None and bs is None:
+            bs = self.blocked_since[n] = self.v.t
+        if bs is not None and self.v.t - bs > 0.5:
+            # squeezed for 0.5 s (the opponent follows the pull-back): turn the ball away from it and play it
+            # out sideways (a deadlock would end in no progress, or ball holding with a teammate arriving)
+            ob = blocker or min((o for o in self.v.opp.values() if o.on), key=lambda o: dist(o.p, b))
+            a_blk = math.atan2(ob.p[1] - b[1], ob.p[0] - b[0])
+            esc = min((a_blk + 1.4, a_blk - 1.4), key=lambda a: abs(wrap(a - ang)))
+            target = (r.p[0] + 2.0 * math.cos(esc), r.p[1] + 2.0 * math.sin(esc))
+            ang, speed, tol = esc, min(speed, 3.0), max(tol, 0.15)
+            err = wrap(ang - r.yaw)
+            blocker = None if abs(err) < 0.6 else blocker
+            if blocker is not None:
+                self.move(n, r.p, r.yaw + max(-0.9, min(0.9, err)), avoid=False, da=False)
+                self.dribble(n, 3000)
+                return False
+        err_then = wrap(ang - (r.yaw + r.w * self.kick_lead))
         if blocker is not None:
             # an opponent against the ball in front of the kicker: the plunger would push the ball into it (the
             # physical kicker; nothing leaves). Pull the ball back out of the squeeze (dribbler on; the grip holds
@@ -986,6 +1010,7 @@ class TeamBase:
                 speed = min(speed, KICK_SAFE - max(0.0, fwd))
             self.kick(n, speed, mode)
             self.hold_start.pop(n, None)
+            self.blocked_since.pop(n, None)
             return True
         step = max(-0.9, min(0.9, err))
         self.move(n, r.p, r.yaw + step, avoid=False, da=False)
@@ -1326,9 +1351,12 @@ class TeamBase:
         ids = self.field_ids()
         if ours and ids:
             kicker = 1 if 1 in ids else ids[0]
-            aim, _, _ = self.set_piece_aim(kicker, kickoff=True)
+            aim, _, _ = self.kickoff_aim(kicker)
             ux, uy = unit(aim[0], aim[1])
-            self.move(kicker, (-ux * 0.25, -uy * 0.25), math.atan2(uy, ux), avoid=False, da=False)
+            # around the ball, never through it (a kicker pushing the ball before the kick-off: in play, then a
+            # double touch)
+            self.move(kicker, (-ux * 0.25, -uy * 0.25), math.atan2(uy, ux), avoid=True, ball_obstacle=True,
+                      ball_clear=0.0, da=False)
             self.dribble(kicker, 0)
             ids = [k for k in ids if k != kicker]
         pos = assign(ids, spots, self.v)
@@ -1337,6 +1365,12 @@ class TeamBase:
             self.dribble(n, 0)
         if KEEPER in self.v.own and self.v.own[KEEPER].on:
             self.move(KEEPER, (-HALF_L + 0.2, 0.0), 0.0, da=False)
+
+    def kickoff_aim(self, n):
+        """the kick-off's (aim, speed, mode), drawn once per kick-off (set_piece_aim may choose a side at random)."""
+        if self.ko_aim is None:
+            self.ko_aim = self.set_piece_aim(n, kickoff=True)
+        return self.ko_aim
 
     def set_piece_taker(self):
         ids = self.field_ids()
@@ -1360,7 +1394,7 @@ class TeamBase:
         b = self.v.ball
         if n is not None:
             if self.sp is None or self.sp["num"] != n or "aim" not in self.sp:  # (a penalty's record has no aim)
-                aim, speed, mode = self.set_piece_aim(n, kickoff=self.v.ref.state == "KICKOFF")
+                aim, speed, mode = self.kickoff_aim(n) if self.v.ref.state == "KICKOFF" else self.set_piece_aim(n)
                 self.sp = dict(num=n, aim=aim, speed=speed, mode=mode, phase="line", t0=self.v.t)
             sp = self.sp
             r = self.v.own[n]
@@ -1379,10 +1413,14 @@ class TeamBase:
                         self.stats["chips"] += 1
                     self.locked_until[n] = self.v.t + 3.0
             if sp["phase"] == "go":
+                # the physical kicker pushes the ball through contact (it leaves 16-20 ms after the discharge): a
+                # robot driving on fast stays in contact > 0.05 m, a double touch (§8.2). Creep onto the ball at
+                # 0.25 m/s with the kick armed (it fires at the break beam; ~5 mm of contact)
                 if dist(b, sp["ball0"]) > 0.03 or math.hypot(*self.v.ball_v) > 0.3:
                     sp["phase"] = "done"  # kicked: keep off the ball (§8.2 double touch)
                 else:
-                    self.move(n, (b[0] - ux * 0.02, b[1] - uy * 0.02), th, vmax=0.8, avoid=False, da=False)
+                    tgt = (b[0] - ux * (KICK_REACH - 0.03), b[1] - uy * (KICK_REACH - 0.03))
+                    self.move(n, tgt, th, avoid=False, da=False, t=self.v.t + max(0.1, dist(r.p, tgt) / 0.25))
             if sp["phase"] == "done":
                 self.move(n, (r.p[0] - ux * 0.3, r.p[1] - uy * 0.3), th, avoid=False, da=False)
         if self.v.ref.state == "KICKOFF":  # the others stay where they stood for the kick-off (own half)
