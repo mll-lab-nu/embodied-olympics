@@ -394,6 +394,41 @@ class PreStart(unittest.TestCase):
             "credentials.")])
 
 
+class Provision(unittest.TestCase):
+    def test_an_operator_stop_during_the_install_releases_the_stack(self):
+        """SIGINT / SIGTERM (KeyboardInterrupt) while the harnesses install: provision releases what it started
+        (the Runner has no handle to release yet)."""
+        tv = view(shapes.duel())
+        released = []
+
+        class FakeProject:
+            def __init__(self, project, *a, **kw):
+                self.project, self.built, self.services = project, {}, {}
+
+            def prepare(self, extra=None):
+                pass
+
+            def up(self, **kw):
+                return {}
+
+        be = compose.ComposeBackend(log=lambda *a: None)
+        with tempfile.TemporaryDirectory() as d:
+            plan = base.Plan(run_id="ADHOC-x/run-1", run_dir=Path(d), task=tv, fixture={},
+                             entries={s: entries.resolve("luna-minish") for s in tv.seats})
+            stop = KeyboardInterrupt("operator stop")
+            with mock.patch.object(compose.dk, "ComposeProject", FakeProject), \
+                    mock.patch.object(compose.dk, "inspect", lambda ids: []), \
+                    mock.patch.object(compose.dk, "project_containers", lambda p: []), \
+                    mock.patch.multiple(compose.ComposeBackend, _check_lock=lambda *a: None,
+                                        _watch_events=lambda *a: None, _credentials_found=lambda *a: None,
+                                        _home=lambda *a: "/home/player", _world_probe=lambda *a: {},
+                                        _install=mock.Mock(side_effect=stop),
+                                        release=lambda self, h: released.append(h)):
+                with self.assertRaises(KeyboardInterrupt):
+                    be.provision(plan)
+            self.assertEqual(len(released), 1)
+
+
 class Lifecycle(unittest.TestCase):
     """At match end + grace every seat is reclaimed: an exited harness was an event (harness_exit, its own time);
     one still running is reclaimed (harness_reclaimed, after the match: no fault) and its driver stopped; the seats'

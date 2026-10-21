@@ -203,8 +203,8 @@ class ComposeBackend(Backend):
             if plan.options.get("probe_isolation"):
                 self._probe(h)
             return h
-        except Exception:
-            self.release(h)
+        except BaseException:          # also an operator stop during the minutes of a harness install: never a stack
+            self.release(h)            # or a seat driver left behind (the Runner has no handle to release)
             raise
 
     # ------------------------------------------------------------------ adapter seats (model_seats.py)
