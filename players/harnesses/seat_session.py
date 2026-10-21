@@ -179,7 +179,7 @@ async def run_seat(agent, environment, harness) -> None:
             task.cancel()
 
 
-CARRY_KWARGS = ("carry_in", "carry_dir", "carry_seat", "carry_include", "carry_exclude")
+CARRY_KWARGS = ("carry_in", "carry_dir", "carry_seat", "carry_include", "carry_exclude", "carry_skip")
 NEVER_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc", "/sys",
                "/dev", "/boot", "/tmp", "/app", "/home"}
 
@@ -197,6 +197,18 @@ async def _run(agent, environment, command: str, root: bool = False, timeout_sec
     return await environment.exec(command=command, timeout_sec=timeout_sec)
 
 
+def _roots_present(tar: str, roots: list) -> list:
+    """The declared roots the snapshot holds (the root itself or something under it); all of them when the tar
+    cannot be read here."""
+    import tarfile  # noqa: PLC0415
+    try:
+        with tarfile.open(tar, "r|*") as tf:
+            names = {"/" + m.name.strip("/") for m in tf}
+    except (OSError, tarfile.TarError):
+        return list(roots)
+    return [r for r in roots if r in names or any(n.startswith(r + "/") for n in names)]
+
+
 async def carry_in(agent, environment, spec: dict) -> bool:
     """Load the carry-in snapshot into the seat (see the module text); False when there is none to load."""
     tar, d, seat = spec.get("carry_in"), spec.get("carry_dir"), spec.get("carry_seat")
@@ -208,19 +220,28 @@ async def carry_in(agent, environment, spec: dict) -> bool:
     home = home or "/root"
     include = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_include") or "").split(",") if p]
     exclude = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_exclude") or "").split(",") if p]
+    skip = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_skip") or "").split(",") if p]
     for p in include:
         if p in NEVER_CLEAR or not p.startswith("/") or p.count("/") < 1:
             raise RuntimeError(f"carry-in: refusing to clear {p!r}")
+    # the seat starts from exactly the snapshot's state: every declared root the snapshot holds is emptied and loaded;
+    # a root it does not hold (the seat had none then, e.g. /tmp/codex-home/sessions after a session that ended on
+    # its own) is not made now, so the read-back can equal the snapshot
+    roots = _roots_present(tar, include)
+    for p in roots:
+        # missing parents made by the agent user (a harness state dir such as /tmp/codex-home/sessions: the harness
+        # writes next to it), then the root emptied as root
+        await _run(agent, environment, f"mkdir -p {shlex.quote(os.path.dirname(p))} 2>/dev/null; true")
         await _run(agent, environment, f"mkdir -p {shlex.quote(p)} && find {shlex.quote(p)} -mindepth 1 -maxdepth 1 "
                                        "-exec rm -rf {} +", root=True)
     await environment.upload_file(tar, "/tmp/eo_carry_in.tar")
     r = await _run(agent, environment, "tar -xpf /tmp/eo_carry_in.tar -C / && rm -f /tmp/eo_carry_in.tar", root=True)
     if getattr(r, "return_code", 0) != 0:
         raise RuntimeError(f"carry-in: unpacking failed: {str(getattr(r, 'stderr', ''))[-300:]}")
-    if owner and owner != "0:0":                     # the agent user owns its workspace and home again
-        await _run(agent, environment, "chown -R " + owner + " " + " ".join(shlex.quote(p) for p in include), root=True)
-    excl = " ".join("--exclude=" + shlex.quote(e.lstrip("/")) for e in exclude)
-    rel = " ".join(shlex.quote(p.lstrip("/")) for p in include)
+    if owner and owner != "0:0" and roots:           # the agent user owns its workspace and home again
+        await _run(agent, environment, "chown -R " + owner + " " + " ".join(shlex.quote(p) for p in roots), root=True)
+    excl = " ".join("--exclude=" + shlex.quote(e.lstrip("/")) for e in exclude + skip)
+    rel = " ".join(shlex.quote(p.lstrip("/")) for p in roots) or "-T /dev/null"
     await _run(agent, environment, f"tar -cf /tmp/eo_carry_state.tar {excl} -C / {rel}", root=True)
     Path(d).mkdir(parents=True, exist_ok=True)
     await environment.download_file("/tmp/eo_carry_state.tar", Path(d) / f"{seat}.in.state.tar")

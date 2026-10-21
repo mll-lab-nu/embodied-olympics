@@ -56,6 +56,8 @@ jobs:
           python3 players/harnesses/test_seat_session.py         # IMPL-RUN: harness exit is an event; the carry-in
           python3 tools/test_collect.py                          # the verifier waits for the match end (bounded)
           python3 players/harnesses/test_minish.py               # the minimal shell agent (a fake Responses API)
+          python3 framework/backends/tests/test_persistent_state.py   # persistent state: declarations, skip, resume
+          python3 players/harnesses/test_persistence.py          # the adapters' resume decision; minish --resume
           for t in airhockey audience billiards delivery program quality racing soccer; do
             python3 scripts/olympiad/test_broadcast_$t.py
           done

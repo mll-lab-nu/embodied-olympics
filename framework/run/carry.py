@@ -1,8 +1,10 @@
 """Persistent snapshots: the mechanism of the persistent format (fw_pattern_1020.md §3.7; snapshot format eo-snapshot/1).
 
 A snapshot is a seat's whole persistent state: the workspace (/app/output: code, weights, HANDOFF.md, other output) and
-the agent user's home ($HOME: the harness's own memory and session history), minus the credential and login files
-the Entry's adapter declares (snapshot_exclude). The backend reads the stopped seat (no compute between matches) and
+the agent user's home ($HOME) and the harness's own state directories (its memory and session history, wherever the
+harness keeps them), minus the credential and login files the Entry's adapter declares (snapshot_exclude) and minus
+what the harness reinstalls every match (snapshot_skip: its program, package caches; recorded apart as
+`reinstallable`). The backend reads the stopped seat (no compute between matches) and
 hands the file streams to this module; this module drops the excluded paths, checks the size cap (the same for every
 entrant: the Task's quota, which the Runner passes; 20 GiB by default, decision 9; over it nothing is carried out,
 carry_nothing, until the hosts can enforce a disk limit), writes a deterministic tar into the content-addressed store
@@ -56,15 +58,17 @@ def manifest_digest(entries: list) -> str:
     return canon.digest({"format": FORMAT, "entries": entries})
 
 
-def build(streams, exclude, out_tar: Path, cap: int | None = None) -> dict:
+def build(streams, exclude, out_tar: Path, cap: int | None = None, skip=()) -> dict:
     """streams: [(seat path, tar bytes or binary file of `docker cp <seat path> -`)]. Writes the deterministic snapshot
     tar to out_tar (members named by their absolute seat path without the leading /) and returns the manifest:
     {"format", "digest", "entries": [[path, type, mode, size, sha256 or link target]], "bytes", "files",
-     "excluded": [paths dropped], "skipped": [special files], "over_cap": bool, "roots": [seat paths]}.
-    Over the cap: no tar is written (over_cap true, digest null)."""
+     "excluded": [paths dropped: the credential and login files], "reinstallable": {"patterns", "files", "bytes"}
+     (what `skip` left out: the harness's program and package caches), "skipped": [special files], "over_cap": bool,
+     "roots": [seat paths]}. Over the cap: no tar is written (over_cap true, digest null)."""
     cap = cap_bytes() if cap is None else cap
     members: dict[str, tuple] = {}
     dropped, skipped = [], []
+    re_pats, re_files, re_bytes = set(), 0, 0
     for src, data in streams:
         fobj = io.BytesIO(data) if isinstance(data, (bytes, bytearray)) else data
         with tarfile.open(fileobj=fobj, mode="r|*") as tf:
@@ -73,6 +77,12 @@ def build(streams, exclude, out_tar: Path, cap: int | None = None) -> dict:
                 why = excluded(path, exclude)
                 if why:
                     dropped.append(path)
+                    continue
+                why = excluded(path, skip)
+                if why:
+                    re_pats.add(why)
+                    if m.isfile():
+                        re_files, re_bytes = re_files + 1, re_bytes + m.size
                     continue
                 if m.isdir():
                     members[path] = ("dir", m.mode & 0o7777, 0, "", None)
@@ -92,8 +102,9 @@ def build(streams, exclude, out_tar: Path, cap: int | None = None) -> dict:
     entries = [[p, t, mode, size, h] for p, (t, mode, size, h, _b) in sorted(members.items())]
     total = sum(e[3] for e in entries)
     man = {"format": FORMAT, "entries": entries, "bytes": total, "files": sum(1 for e in entries if e[1] == "file"),
-           "excluded": sorted(set(dropped)), "skipped": sorted(set(skipped)), "over_cap": total > cap, "cap": cap,
-           "roots": [s for s, _ in streams], "digest": None}
+           "excluded": sorted(set(dropped)), "skipped": sorted(set(skipped)),
+           "reinstallable": {"patterns": sorted(re_pats), "files": re_files, "bytes": re_bytes},
+           "over_cap": total > cap, "cap": cap, "roots": [s for s, _ in streams], "digest": None}
     if man["over_cap"]:
         return man
     man["digest"] = manifest_digest(entries)
@@ -115,11 +126,27 @@ def build(streams, exclude, out_tar: Path, cap: int | None = None) -> dict:
     return man
 
 
-def state_digest(streams, exclude=()) -> tuple[str, list]:
+def roots_present(tar_path, roots) -> list:
+    """The declared roots a snapshot holds (the root itself or something under it), in the order given. A root the
+    seat did not have when the snapshot was taken (a harness state dir its harness removes when its session ends on
+    its own) is neither created nor read back at the carry-in, so the loaded state can equal the snapshot."""
+    names = set()
+    with tarfile.open(tar_path, "r|*") as tf:
+        for m in tf:
+            names.add("/" + m.name.strip("/"))
+    out = []
+    for r in roots:
+        r = "/" + r.strip("/")
+        if r in names or any(n.startswith(r + "/") for n in names):
+            out.append(r)
+    return out
+
+
+def state_digest(streams, exclude=(), skip=()) -> tuple[str, list]:
     """The digest of a seat's current state (the same rule as a snapshot), for checking a carry-in after loading."""
     import tempfile  # noqa: PLC0415
     with tempfile.TemporaryDirectory() as tmp:
-        man = build(streams, exclude, Path(tmp) / "probe.tar", cap=1 << 62)
+        man = build(streams, exclude, Path(tmp) / "probe.tar", cap=1 << 62, skip=skip)
     return man["digest"], man["entries"]
 
 

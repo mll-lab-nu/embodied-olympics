@@ -183,7 +183,10 @@ class Entries(unittest.TestCase):
             no_creds = entries.pl().adapters().get(ev.record["harness"]["name"], {}).get("credentials") == "none"
             if not ev.builtin and not no_creds:                              # (minish: no credential in the seat)
                 self.assertTrue(ev.persistence["snapshot_exclude"], pid)     # credential paths declared
-                self.assertTrue(all(p.startswith("$HOME/") for p in ev.persistence["snapshot_exclude"]))
+            inc = [x.rstrip("/") for x in ev.persistence["snapshot_include"]]
+            for x in ev.persistence["snapshot_exclude"] + ev.persistence.get("snapshot_skip", []):
+                self.assertTrue(any(x == i or x.startswith(i + "/") for i in inc), (pid, x))   # inside a carried dir
+            self.assertIn(ev.launch["persistent_start"], entries.RESUME)
 
     def test_seat_env(self):
         env = entries.seat_env(entries.resolve("oracle"), "B")

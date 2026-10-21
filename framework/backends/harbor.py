@@ -225,7 +225,9 @@ class HarborBackend(Backend):
                 sp = plan.snapshot_paths.get(s) or {}
                 kw = {"carry_dir": plan.run_dir / "carry", "carry_seat": s,
                       "carry_include": ",".join(sp.get("include") or []),
-                      "carry_exclude": ",".join(sp.get("exclude") or [])}
+                      "carry_exclude": ",".join(sp.get("exclude") or []),
+                      "carry_skip": ",".join(sp.get("skip") or []),
+                      "resume": entmod.resume_policy(ev)}   # the Entry's resume policy (none | last)
                 if s in plan.carry_in:
                     kw["carry_in"] = plan.carry_in[s]["tar"]
                 args += [x for k, v in kw.items() if v != "" for x in ("--seat-kwarg", f"{s}:{k}={v}")]
@@ -521,11 +523,15 @@ class HarborBackend(Backend):
             home = container_home(c, agent_user) if c else "/root"
             include = entmod.expand_home(sp.get("include") or [], home)
             exclude = entmod.expand_home(sp.get("exclude") or [], home)
+            skip = entmod.expand_home(sp.get("skip") or [], home)
             st = cdir / f"{s}.in.state.tar"
             if s in h.plan.carry_in:
-                got = carry.state_digest([("/", st.read_bytes())], exclude)[0] if st.is_file() else None
+                got = carry.state_digest([("/", st.read_bytes())], exclude, skip)[0] if st.is_file() else None
+                tar = h.plan.carry_in[s].get("tar")
+                roots = carry.roots_present(tar, include) if tar and Path(tar).is_file() else None
                 canon.write_json(cdir / f"{s}.in.json", {"expected": h.plan.carry_in[s]["digest"], "loaded": got,
-                                                         "include": include, "exclude": exclude})
+                                                         "include": include, "roots": roots, "exclude": exclude,
+                                                         "skip": skip})
                 h.events.add("carry_in_loaded", seat=s, digest=got, expected=h.plan.carry_in[s]["digest"])
             st.unlink(missing_ok=True)
             if not c:
@@ -534,7 +540,7 @@ class HarborBackend(Backend):
                 h.events.tearing_down()
                 dk.sh(["docker", "stop", "-t", "10", c["Id"]], timeout=120)
             h.events.add("seat_reclaimed", seat=s)
-            out[s] = snapshot_seat(h.plan, h.events, s, c["Id"], include, exclude, home, run_dir)
+            out[s] = snapshot_seat(h.plan, h.events, s, c["Id"], include, exclude, home, run_dir, skip=skip)
         return out
 
     def release(self, h: HarborHandle) -> dict:

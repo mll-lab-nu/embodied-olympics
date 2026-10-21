@@ -27,9 +27,11 @@ from harbor.agents.model_connection import ResolvedModelConnection
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
     from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 
 PLACEHOLDER_ACCOUNT = "00000000-0000-4000-8000-000000000000"
@@ -74,6 +76,7 @@ def placeholder_auth(now: float | None = None) -> dict:
 class CodexChatGPTThink(GuardedModelRequests, Codex):
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
         self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
+        self._policy = pop_policy(kwargs)         # persistent: the Entry's resume policy (none | last); None: fresh
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL.
         self._think_proxy_url = think_proxy_url
@@ -116,5 +119,10 @@ class CodexChatGPTThink(GuardedModelRequests, Codex):
         if not str(self.model_name or "").startswith("openai/"):
             raise ValueError("CodexChatGPTThink model must be openai/<model>, e.g. openai/gpt-6-astra")
         await self.start_model_guard(environment, _think_url(self._think_proxy_url))
-        await open_seat_session(self, environment)          # core 0.3.0: the start barrier, before the harness
-        await run_seat(self, environment, super().run(instruction, environment, context))   # fw 3.3: harness exit = event
+        opened = await open_session(self, environment, self._policy, CODEX_SESSION, prepare=CODEX_MERGE)
+        self._resume = bool(opened["resumed"])              # Harbor's Codex runs `exec resume --last`
+        try:
+            await open_seat_session(self, environment)      # core 0.3.0: the start barrier, before the harness
+            await run_seat(self, environment, super().run(instruction, environment, context))   # harness exit = event
+        finally:
+            self._resume = False

@@ -418,6 +418,9 @@ class Provision(unittest.TestCase):
             def up(self, **kw):
                 return {}
 
+            def exec(self, *a, **kw):
+                return None
+
         be = compose.ComposeBackend(log=lambda *a: None)
         with tempfile.TemporaryDirectory() as d:
             plan = base.Plan(run_id="ADHOC-x/run-1", run_dir=Path(d), task=tv, fixture={},

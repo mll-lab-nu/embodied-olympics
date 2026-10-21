@@ -214,7 +214,9 @@ class ComposeBackend(Backend):
             for s in plan.entries:
                 h.homes[s] = self._home(h, s)
             h.numeric = self._world_probe(h)
-            for s, c in plan.carry_in.items():
+            for s in plan.entries:               # the platform's log dir (Harbor makes it so too): a carried harness
+                h.p.exec(h.seat_svc[s], "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
+            for s, c in plan.carry_in.items():   # state dir may live under it
                 self._load_carry(h, s, c)
             if h.adapters:
                 self._install(h)
@@ -252,6 +254,9 @@ class ComposeBackend(Backend):
         seats, user = ms.task_seats(task.path), ms.agent_user(task.path)
         extra = plan.options.get("seat_kwargs") or {}
         for s, ev in h.adapters.items():
+            more = dict(extra.get(s) or {})
+            if plan.carry_out:                   # persistent: the Entry's resume policy (none | last), as on Harbor
+                more.setdefault("resume", entmod.resume_policy(ev))
             svc = h.seat_svc[s]
             h.p.exec(svc, "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
             d = plan.run_dir / "platform" / "seats" / s
@@ -259,7 +264,7 @@ class ComposeBackend(Backend):
             (d / "instruction.md").write_text(ms.instruction(task.path, seats.get(s) or {}))
             spec = {"seat": s, "container": h.p.cid(svc), "service": svc, "user": user,
                     "import_path": ms.import_path(ev), "model_name": ev.player.get("model") or None,
-                    "kwargs": ms.adapter_kwargs(ev, seats.get(s) or {}, task.path, extra.get(s)),
+                    "kwargs": ms.adapter_kwargs(ev, seats.get(s) or {}, task.path, more),
                     "instruction_file": str(d / "instruction.md"), "logs_dir": str(d / "agent_host"),
                     "status_dir": str(d), "setup_timeout_s": ms.setup_timeout_s(),
                     "session_id": f"{h.p.project}__seat_{s}"}
@@ -367,22 +372,31 @@ class ComposeBackend(Backend):
             h.p.exec(h.seat_svc[seat], "chown -R " + owner + " " + " ".join(_q(p) for p in paths), timeout=600,
                      user="root")
 
-    def _paths(self, h: ComposeHandle, seat: str) -> tuple[list, list]:
+    def _paths(self, h: ComposeHandle, seat: str) -> tuple[list, list, list]:
+        """(include, exclude, skip) of a seat's snapshot, $HOME expanded: the Entry's persistence declaration."""
         sp = h.plan.snapshot_paths.get(seat) or {"include": ["/app/output", "$HOME"], "exclude": []}
         home = h.homes.get(seat) or "/root"
-        return entmod.expand_home(sp["include"], home), entmod.expand_home(sp["exclude"], home)
+        return (entmod.expand_home(sp["include"], home), entmod.expand_home(sp["exclude"], home),
+                entmod.expand_home(sp.get("skip") or [], home))
 
     def _streams(self, h: ComposeHandle, seat: str, include: list) -> list:
         from .base import container_streams  # noqa: PLC0415
         return container_streams(h.p.cid(h.seat_svc[seat]), include)
 
     def _load_carry(self, h: ComposeHandle, seat: str, c: dict) -> None:
-        include, exclude = self._paths(h, seat)
+        include, exclude, skip = self._paths(h, seat)
         svc = h.seat_svc[seat]
-        for path in include:                          # the seat starts from exactly the snapshot's state
+        for path in include:
             p = path.rstrip("/")
             if p in FORBIDDEN_CLEAR or p.count("/") < 1 or not p.startswith("/"):
                 raise BackendError(f"refusing to clear {path!r} in seat {seat} (not a workspace or home path)")
+        # the seat starts from exactly the snapshot's state: every declared root the snapshot holds is emptied and
+        # loaded; a root it does not hold (the seat had none then) is not made now
+        roots = carry.roots_present(c["tar"], include)
+        for p in roots:
+            # missing parents made by the seat's user (a harness state dir under /tmp: its harness writes next to
+            # it), then the root emptied as root
+            h.p.exec(svc, f"mkdir -p {_q(os.path.dirname(p))} 2>/dev/null; true", timeout=120)
             h.p.exec(svc, f"mkdir -p {_q(p)} && find {_q(p)} -mindepth 1 -maxdepth 1 -exec rm -rf {{}} +",
                      timeout=600, user="root")
         cid = h.p.cid(svc)
@@ -391,10 +405,11 @@ class ComposeBackend(Backend):
                                env=dk.minimal_env())
         if r.returncode != 0:
             raise BackendError(f"carry-in to seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
-        self._own(h, seat, [p.rstrip("/") for p in include])   # the snapshot is stored with uid/gid 0
-        got, _ = carry.state_digest(self._streams(h, seat, include), exclude)
+        self._own(h, seat, roots)                     # the snapshot is stored with uid/gid 0
+        got, _ = carry.state_digest(self._streams(h, seat, roots), exclude, skip)
         canon.write_json(h.plan.run_dir / "carry" / f"{seat}.in.json",
-                         {"expected": c["digest"], "loaded": got, "include": include, "exclude": exclude})
+                         {"expected": c["digest"], "loaded": got, "include": include, "roots": roots,
+                          "exclude": exclude, "skip": skip})
         h.events.add("carry_in_loaded", seat=seat, digest=got, expected=c["digest"])
         if got != c["digest"]:
             raise BackendError(f"seat {seat}: the loaded state {got} is not the carry-in snapshot {c['digest']}")
@@ -634,14 +649,14 @@ class ComposeBackend(Backend):
         """Stop the seat (no compute between matches; already done when the seats were reclaimed at match end +
         grace), then snapshot its persistent state."""
         from .base import snapshot_seat  # noqa: PLC0415
-        include, exclude = self._paths(h, seat)
+        include, exclude, skip = self._paths(h, seat)
         if not h.reclaimed:
             h.events.tearing_down()
             for g in _seat_group(h.plan.task, seat):
                 h.p.dc("stop", "-t", "10", g, timeout=120)
             h.events.add("seat_reclaimed", seat=seat)
         return snapshot_seat(h.plan, h.events, seat, h.p.cid(h.seat_svc[seat]), include, exclude, h.homes.get(seat),
-                             run_dir)
+                             run_dir, skip=skip)
 
     def release(self, h: ComposeHandle) -> dict:
         if h.released:

@@ -130,10 +130,13 @@ def record_of(p: dict) -> dict:
                         "scope": p.get("account_scope") or ("task" if p.get("account_env") else "seat")},
         "budget": {"enforcement": "record_only", "max_usd": None, "max_output_tokens": None},
         "launch": {"long_running": True, "session_open": "before_harness",
-                   "persistent_start": ad.get("persistent_start") or "new_session_with_memory",
+                   # the resume policy: the row's own (players.toml persistent_start), else its adapter's
+                   "persistent_start": p.get("persistent_start") or ad.get("persistent_start") or
+                   "new_session_with_memory",
                    **({"resume_args": list(ad["resume_args"])} if ad.get("resume_args") else {})},
         "persistence": {"snapshot_include": list(ad.get("snapshot_include") or ["/app/output", "$HOME"]),
-                        "snapshot_exclude": list(ad.get("snapshot_exclude") or [])},
+                        "snapshot_exclude": list(ad.get("snapshot_exclude") or []),
+                        "snapshot_skip": list(ad.get("snapshot_skip") or [])},
         "needs": {"egress_during_install": not builtin, "gpu": False},
     }
     return rec
@@ -228,6 +231,14 @@ def resolve(ref: str | dict, store: Path | None = None) -> EntryView:
 
 
 # ------------------------------------------------------------------ what a backend needs to launch an entry
+RESUME = {"resume_session": "last", "new_session_with_memory": "none"}
+
+
+def resume_policy(ev: EntryView) -> str:
+    """The Entry's resume policy as the adapters take it (seat kwarg resume): last | none."""
+    return RESUME.get(str(ev.launch.get("persistent_start") or ""), "none")
+
+
 def seat_env(ev: EntryView, seat: str) -> dict:
     """The per-seat variables the generated compose files read (seat container and its metering proxy):
     PLAYER_MODE_<seat>, THINK_MODEL_<seat> (the model lock), RO_AGENT_SHELLS_<seat> (the adapter's shell markers),

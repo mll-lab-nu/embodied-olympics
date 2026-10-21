@@ -20,6 +20,10 @@ Configuration (environment; the adapter sets the first four):
   MINISH_KEY            the bearer sent (a placeholder: the proxy holds the real credential)
   MINISH_EFFORT         reasoning effort ("" = none sent; default medium)
   MINISH_LOG            the JSONL transcript (default /logs/agent/minish.txt)
+  MINISH_SESSION        the session file (the whole conversation, rewritten after every step; "" = none). With
+                        --resume the agent continues the conversation it holds: the earlier instruction and steps
+                        (their encrypted reasoning items left out), then this match's instruction as a new user
+                        message (the persistent format's resume policy `last`)
   MINISH_CWD            where the commands run (default /app/output)
   MINISH_MAX_STEPS      model calls at most (default 100000)
   MINISH_WALL_S         wall-clock budget in seconds (default 0: none)
@@ -201,10 +205,40 @@ class Conversation:
             self.steps.pop(0)
             self.dropped += 1
 
+    def save(self, path):
+        """The whole conversation to `path` (atomic): what --resume continues."""
+        if not path:
+            return
+        os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"format": "minish-session/1", "head": self.head, "steps": self.steps, "dropped": self.dropped,
+                       "saved_at": round(time.time(), 3)}, f, ensure_ascii=False, default=str)
+        os.replace(tmp, path)
+
+    def resume(self, path, instruction):
+        """Continue the conversation saved at `path` with `instruction` as a new user message; False when there is
+        none to continue (the conversation stays new)."""
+        try:
+            with open(path) as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            return False
+        if not isinstance(data, dict) or not isinstance(data.get("head"), list):
+            return False
+        self.head = data["head"]
+        self.steps = [[it for it in group if isinstance(it, dict) and it.get("type") != "reasoning"]
+                      for group in data.get("steps") or [] if isinstance(group, list)]
+        self.dropped = int(data.get("dropped") or 0)
+        self.steps.append([{"type": "message", "role": "user", "content": [{"type": "input_text",
+                                                                          "text": instruction}]}])
+        return True
+
 
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="minish")
     ap.add_argument("--instruction-file")
+    ap.add_argument("--resume", action="store_true", help="continue the conversation of MINISH_SESSION")
     ap.add_argument("--version", action="store_true")
     a = ap.parse_args(argv)
     if a.version:
@@ -224,9 +258,13 @@ def main(argv=None):
     retries, read_timeout = env_num("MINISH_RETRIES", 8), env_num("MINISH_READ_TIMEOUT_S", 900.0)
     backoff = env_num("MINISH_BACKOFF_S", 5.0)
     with open(a.instruction_file) as f:
-        conv = Conversation(f.read(), env_num("MINISH_CONTEXT_CHARS", 1500000))
+        instruction = f.read()
+    conv = Conversation(instruction, env_num("MINISH_CONTEXT_CHARS", 1500000))
+    session = os.environ.get("MINISH_SESSION", "")
+    resumed = bool(a.resume and session and conv.resume(session, instruction))
     signal.signal(signal.SIGTERM, lambda *_: (log("stop", reason="sigterm"), sys.exit(143)))
-    log("start", version=VERSION, model=model, url=url, pid=os.getpid(), argv0=sys.argv[0], cwd=cwd)
+    log("start", version=VERSION, model=model, url=url, pid=os.getpid(), argv0=sys.argv[0], cwd=cwd,
+        resumed=resumed, resumed_steps=len(conv.steps) - 1 if resumed else 0)
     t0, totals, reason, step = time.time(), {"input_tokens": 0, "output_tokens": 0, "cached_tokens": 0}, None, 0
     while reason is None:
         if step >= max_steps:
@@ -297,6 +335,7 @@ def main(argv=None):
                 result = "error: bash needs a string `command`"
             group.append({"type": "function_call_output", "call_id": call.get("call_id"), "output": result})
         conv.steps.append(group)
+        conv.save(session)
         if not calls:
             reason = "no_tool_call"
     log("stop", reason=reason, steps=step, wall_s=round(time.time() - t0, 1), dropped_steps=conv.dropped, **totals)

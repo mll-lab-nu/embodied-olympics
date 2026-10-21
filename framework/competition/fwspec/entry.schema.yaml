@@ -105,6 +105,7 @@ properties:
     properties:
       snapshot_include: {type: array, items: {type: string}, description: "快照包含的路径（工作区和 agent 的 home）。"}
       snapshot_exclude: {type: array, items: {type: string}, description: "要排除的凭据和登录文件路径，由适配器声明。"}
+      snapshot_skip: {type: array, items: {type: string}, description: "每场重装、不带的内容（harness 程序、运行时、包缓存），由适配器声明（IMPL-COMPOSE-MODEL 10-21 加的可选键）。"}
   needs:
     type: object
     additionalProperties: false

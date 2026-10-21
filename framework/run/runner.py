@@ -182,7 +182,8 @@ class Runner:
         persistent = fixture["continuity"] == "persistent"
         for s, ev in ents.items():
             paths[s] = {"include": list(ev.persistence.get("snapshot_include") or ["/app/output", "$HOME"]),
-                        "exclude": list(ev.persistence.get("snapshot_exclude") or [])}
+                        "exclude": list(ev.persistence.get("snapshot_exclude") or []),
+                        "skip": list(ev.persistence.get("snapshot_skip") or [])}
             c = fixture["carry_in"].get(s)
             if persistent and isinstance(c, dict) and c.get("snapshot") not in (None, "empty"):
                 cin[s] = {"tar": self.store.tar(c["snapshot"]), "digest": c["snapshot"]}
@@ -371,6 +372,9 @@ class Runner:
             fp["task_package"] = task.verified
         if collected.get("seat_runtime"):                    # what ran each seat: adapter, harness version, install
             fp["seat_runtime"] = collected["seat_runtime"]   # egress cut, credential names (ComposeBackend)
+        opened = {s: canon.read_json(run_dir / "seats" / s / "agent" / "resume.json") for s in ents}
+        if any(opened.values()):                             # how each seat's harness opened (persistent: the Entry's
+            fp["resume"] = {s: r for s, r in opened.items() if r}   # resume policy; the adapter's own record)
         canon.write_json(run_dir / "fingerprint.json", fp)
         rec.data["execution_fingerprint"] = fingerprint.schema_view(fp)
         t0 = final.get("t0") or {}
@@ -478,8 +482,10 @@ def continuity_for_host(fixture: dict, paths: dict, cap: int | None) -> dict:
         for s, c in (fixture.get("carry_in") or {}).items():
             if isinstance(c, dict):
                 inc = (paths.get(s) or {}).get("include") or []
-                seats[s] = {"position": c.get("position"), "of": c.get("of"),
-                            "carried": [k for k, p in (("workspace", "/app/output"), ("home", "$HOME")) if p in inc]}
+                carried = [k for k, p in (("workspace", "/app/output"), ("home", "$HOME")) if p in inc]
+                if any(p not in ("/app/output", "$HOME") for p in inc):
+                    carried.append("harness_state")          # the harness's own sessions and memory (its state dirs)
+                seats[s] = {"position": c.get("position"), "of": c.get("of"), "carried": carried}
         out.update(seats=seats, quota=tasks.size_text(cap) if cap else None)
     return out
 
