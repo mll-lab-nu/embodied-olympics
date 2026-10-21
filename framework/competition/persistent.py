@@ -59,8 +59,9 @@ def carry_in(comp, state, row) -> dict:
 
 def commits_for(comp, state, row, fixture: dict, attempt) -> list[dict]:
     """The commit events of one judged Run of a persistent fixture: committed exactly when the Verdict is valid. The
-    Run must have loaded the fixture's carry_in (the Runner records it); a valid Run without a carry-out snapshot
-    (over the cap, over_quota carry_nothing) carries its carry-in forward unchanged."""
+    Run must have loaded the fixture's carry_in (the Runner records it); a valid Run whose carry-out is not carried
+    (over the persistent disk's soft cap: disk.over_cap not_carried, Run carry.<seat>.carried false; or no snapshot)
+    carries its carry-in forward unchanged, and the commit says why."""
     out = []
     seed_ref = row.seed.get("ref") if row.seed.get("kind") == "hidden" else None
     for seat, line in lines_of(state, row).items():
@@ -78,9 +79,13 @@ def commits_for(comp, state, row, fixture: dict, attempt) -> list[dict]:
         out_snap = got.get("out_candidate")
         committed = bool(attempt.valid)
         note = None
-        if committed and not out_snap:
+        if committed and got.get("carried") is False:          # decided 10-21: the soft cap, never truncated
+            note = (f"over the persistent disk's cap ({got.get('disk_bytes')} bytes; snapshot {out_snap} taken, not "
+                    "carried): the line continues from its last commit")
             out_snap = cur
-            note = "no carry-out snapshot (over the quota): the line continues from its last commit"
+        elif committed and not out_snap:
+            out_snap = cur
+            note = "no carry-out snapshot: the line continues from its last commit"
         ev = {"line": line, "entrant": row.seats[seat], "position": ln.position if ln else 1,
               "fixture_id": row.fixture_id, "run_id": attempt.run_id, "carry_in": cur, "carry_out": out_snap,
               "committed": committed, "seed_ref": seed_ref}

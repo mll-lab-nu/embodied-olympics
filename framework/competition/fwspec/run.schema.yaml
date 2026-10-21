@@ -222,6 +222,8 @@ properties:
         out_bytes: {type: integer, minimum: 0, description: 带出快照的大小（字节）。}
         excluded: {type: array, items: {type: string}, description: "实际排除的凭据路径。"}
         taken_at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "拍带出快照的时刻（座位全部进程停止之后）。"}
+        disk_bytes: {type: integer, minimum: 0, description: "赛后持久盘的用量（字节）。"}
+        carried: {type: boolean, description: "软上限：用量不超过上限才带出；超了这一场不带出。"}
   safeguards:
     type: object
     additionalProperties: false

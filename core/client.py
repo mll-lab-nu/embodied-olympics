@@ -44,6 +44,87 @@ def settings() -> dict:
     return _taskspec.seat_settings()
 
 
+# ---------------------------------------------------------------- the persistent disk's use (core 0.4.3)
+def _matches(path: str, patterns) -> bool:
+    """= framework/run/carry.py excluded(): the path itself, a directory above it, or an fnmatch glob."""
+    import fnmatch  # noqa: PLC0415
+    for pat in patterns or []:
+        p = pat.rstrip("/")
+        if path == p or path.startswith(p + "/") or fnmatch.fnmatchcase(path, p):
+            return True
+    return False
+
+
+def disk_use(counts: dict, home: str | None, budget_s: float = 20.0) -> tuple[int, bool]:
+    """(bytes, complete) of a persistent seat's carried state, counted as the snapshot counts it (framework/run/
+    carry.py build): the regular files under the include paths, without the exclude paths (credentials) and the skip
+    paths (what the harness reinstalls); $HOME and ~ are the agent user's home. complete is False when the walk ran
+    out of its time budget (the count is then a lower bound)."""
+    def expand(xs):
+        out = []
+        for x in xs or []:
+            x = str(x)
+            if home:
+                x = x.replace("$HOME", home.rstrip("/") or "/")
+                if x == "~" or x.startswith("~/"):
+                    x = home.rstrip("/") + x[1:]
+            out.append(os.path.normpath(x) if x.startswith("/") else x)
+        return out
+    inc, exc, skip = expand(counts.get("include")), expand(counts.get("exclude")), expand(counts.get("skip"))
+    total, seen, end = 0, set(), time.monotonic() + budget_s
+    stack = [p for p in inc if p.startswith("/")]
+    while stack:
+        if time.monotonic() > end:
+            return total, False
+        p = stack.pop()
+        if p in seen or _matches(p, exc) or _matches(p, skip):
+            continue
+        seen.add(p)
+        try:
+            st = os.lstat(p)
+        except OSError:
+            continue
+        import stat as _stat  # noqa: PLC0415
+        if _stat.S_ISREG(st.st_mode):
+            total += st.st_size
+        elif _stat.S_ISDIR(st.st_mode):
+            try:
+                stack.extend(e.path for e in os.scandir(p))
+            except OSError:
+                continue
+    return total, True
+
+
+def user_home() -> str | None:
+    """The seat user's home as the backend finds it for the snapshot ($HOME: the passwd entry), never the
+    environment."""
+    import pwd  # noqa: PLC0415
+    try:
+        return pwd.getpwuid(os.getuid()).pw_dir
+    except (KeyError, OSError):
+        return None
+
+
+def disk_status(disk: dict, home: str | None) -> dict:
+    """GET status `disk` from the Host (cap_bytes, warn_at, counts) -> what `game status` shows: used_bytes, cap_bytes,
+    warn (at warn_at of the cap), over, and a note (decided 10-21: a soft cap; over it at the end of the match this
+    match's state is not carried, the next match starts from your last carried state)."""
+    cap, warn_at = int(disk.get("cap_bytes") or 0), float(disk.get("warn_at") or 0.8)
+    used, complete = disk_use(disk.get("counts") or {}, home)
+    out = {"used_bytes": used, "cap_bytes": cap, "warn": bool(cap) and used >= warn_at * cap,
+           "over": bool(cap) and used > cap}
+    if not complete:
+        out["complete"] = False
+    gib = 1 << 30
+    if out["over"]:
+        out["note"] = (f"over the cap ({used / gib:.2f} of {cap / gib:g} GiB): if you are still over it when the match "
+                       "ends, this match's state is not carried; your next match starts from your last carried state")
+    elif out["warn"]:
+        out["note"] = (f"{used / gib:.2f} of {cap / gib:g} GiB used ({warn_at:.0%} reached): over the cap at the end "
+                       "of the match, this match's state is not carried")
+    return out
+
+
 # ---------------------------------------------------------------- D3: the identity of the program sending an act
 # (core/deploys.py; the same code in core/game.py): request headers, record only (never scored, never replayed).
 PROG_EXT = ("py", "sh", "bash", "js", "mjs", "ts", "toml", "yaml", "yml", "cfg", "ini", "c", "cc", "cpp", "h", "hpp",

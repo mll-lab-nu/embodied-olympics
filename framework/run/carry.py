@@ -5,10 +5,11 @@ the agent user's home ($HOME) and the harness's own state directories (its memor
 harness keeps them), minus the credential and login files the Entry's adapter declares (snapshot_exclude) and minus
 what the harness reinstalls every match (snapshot_skip: its program, package caches; recorded apart as
 `reinstallable`). The backend reads the stopped seat (no compute between matches) and
-hands the file streams to this module; this module drops the excluded paths, checks the size cap (the same for every
-entrant: the Task's quota, which the Runner passes; 20 GiB by default, decision 9; over it nothing is carried out,
-carry_nothing, until the hosts can enforce a disk limit), writes a deterministic tar into the content-addressed store
-and returns the manifest. The snapshot's identity is the digest of its manifest (every entry's path, type, mode, size and sha256; no
+hands the file streams to this module; this module drops the excluded paths, checks the soft disk cap (the same for
+every entrant: the Competition's persistent `disk`, = the Task's seat_resources.disk, which the Runner passes; 20 GiB,
+decisions 9 and 14 of 10-21: over it the snapshot is still taken and kept as evidence, marked over_cap, and not
+carried: the line goes on from its last carried snapshot; a hard cap waits for a disk quota on the hosts), writes a
+deterministic tar into the content-addressed store and returns the manifest. The snapshot's identity is the digest of its manifest (every entry's path, type, mode, size and sha256; no
 times, no owners), so the same state always has the same digest, and a carry-in is verified by re-reading the seat
 after loading and comparing digests.
 
@@ -64,7 +65,8 @@ def build(streams, exclude, out_tar: Path, cap: int | None = None, skip=()) -> d
     {"format", "digest", "entries": [[path, type, mode, size, sha256 or link target]], "bytes", "files",
      "excluded": [paths dropped: the credential and login files], "reinstallable": {"patterns", "files", "bytes"}
      (what `skip` left out: the harness's program and package caches), "skipped": [special files], "over_cap": bool,
-     "roots": [seat paths]}. Over the cap: no tar is written (over_cap true, digest null)."""
+     "roots": [seat paths]}. Over the cap the tar is written all the same (over_cap true; the snapshot is taken,
+     never truncated; whether it is carried is the Runner's and the Competition's: carried false)."""
     cap = cap_bytes() if cap is None else cap
     members: dict[str, tuple] = {}
     dropped, skipped = [], []
@@ -105,8 +107,6 @@ def build(streams, exclude, out_tar: Path, cap: int | None = None, skip=()) -> d
            "excluded": sorted(set(dropped)), "skipped": sorted(set(skipped)),
            "reinstallable": {"patterns": sorted(re_pats), "files": re_files, "bytes": re_bytes},
            "over_cap": total > cap, "cap": cap, "roots": [s for s, _ in streams], "digest": None}
-    if man["over_cap"]:
-        return man
     man["digest"] = manifest_digest(entries)
     out_tar = Path(out_tar)
     out_tar.parent.mkdir(parents=True, exist_ok=True)
@@ -216,7 +216,8 @@ class SnapshotStore:
 
 def advanceable(run: dict) -> dict:
     """{seat: carry-out digest} a valid Run makes available to the next match of each line ({} unless the Run is
-    judged valid)."""
+    judged valid; a snapshot over the persistent disk's soft cap, carried false, never)."""
     if run.get("state") != "judged" or not (run.get("outcome") or {}).get("valid"):
         return {}
-    return {s: c["out_candidate"] for s, c in (run.get("carry") or {}).items() if c.get("out_candidate")}
+    return {s: c["out_candidate"] for s, c in (run.get("carry") or {}).items()
+            if c.get("out_candidate") and c.get("carried", True)}

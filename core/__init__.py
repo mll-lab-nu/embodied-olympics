@@ -4,7 +4,12 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.1"   # 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
+VERSION = "0.4.3"   # 0.4.3 (spec1021b, decided 10-21): the persistent disk's soft cap: /spec continuity gives
+# carried, disk_cap, warn_at; GET status of a persistent match gives disk {cap_bytes, warn_at, counts} and `game
+# status` counts the carried state's use (client.disk_use: the snapshot's include / exclude / skip paths) and shows
+# used_bytes, cap_bytes, warn (80 %), over and a note (the home from the passwd entry, as the backend finds it);
+# taskspec.fixture keeps RO_CONTINUITY's disk and paths
+# 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
 # layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
 # action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
 # side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count

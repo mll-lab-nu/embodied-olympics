@@ -253,7 +253,11 @@ class TurnService(Service):
         return out
 
     def status(self, seat, body=None):
-        return 200, {"state": self.state(seat, since=self.team_since(body)), "deadlines": self.deadlines_now()}
+        out = {"state": self.state(seat, since=self.team_since(body)), "deadlines": self.deadlines_now()}
+        disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
+        if disk:
+            out["disk"] = disk
+        return 200, out
 
     def gate(self, seat):
         if self.phase == "over":                   # core 0.2.26: 409 and the final state, nothing drawn

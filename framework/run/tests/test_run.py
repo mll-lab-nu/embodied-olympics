@@ -271,8 +271,9 @@ class EvidenceAndCarry(unittest.TestCase):
             m2 = carry.build(streams, ["/root/.agentcfg/credentials.json"], Path(tmp) / "b.tar")
             self.assertEqual(m["digest"], m2["digest"])
             over = carry.build(streams, [], Path(tmp) / "c.tar", cap=3)
-            self.assertTrue(over["over_cap"])
-            self.assertIsNone(over["digest"])
+            self.assertTrue(over["over_cap"])                      # decided 10-21: over the soft cap the snapshot
+            self.assertEqual(over["digest"], carry.build(streams, [], Path(tmp) / "d.tar")["digest"])   # is taken whole
+            self.assertTrue((Path(tmp) / "c.tar").is_file())
 
 
 class RunnerOnFake(Base):
@@ -426,8 +427,10 @@ class RunnerOnFake(Base):
         self.assertEqual(r2["carry"]["A"]["out_candidate"], out)  # nothing changed in the seat: the same state
         cont = json.loads(be.seen_env[0]["RO_CONTINUITY"])          # what the Host tells the seats
         self.assertEqual(cont["mode"], "persistent")
-        self.assertEqual(cont["seats"]["A"], {"position": 1, "of": 2, "carried": ["workspace", "home"]})
-        self.assertEqual(cont["quota"], "20GiB")
+        self.assertEqual({k: v for k, v in cont["seats"]["A"].items() if k != "paths"},
+                         {"position": 1, "of": 2, "carried": ["workspace", "home"]})
+        self.assertIn("$HOME", cont["seats"]["A"]["paths"]["include"])   # what `game status` counts
+        self.assertEqual(cont["disk"], {"cap_bytes": 20 << 30, "warn_at": 0.8})   # the soft cap (decided 10-21)
         pre = canon.read_json(self.tmp / "runs" / second["fixture_id"] / "run-1" / "preflight.json")
         self.assertNotIn("snapshot_quota", pre["request"])         # the schema's request; the row says the quota
 
@@ -442,7 +445,14 @@ class RunnerOnFake(Base):
         self.assertEqual(tasks.snapshot_quota_of({"seat_resources": {"disk": "20GiB"}}), 20 << 30)  # TaskSpec disk
         r = self.runner(FakeBackend(seat_files={"A": {"app/output/big.bin": "x" * 64}})).run(f)[-1]
         self.assertTrue(r["outcome"]["valid"])
-        self.assertIsNone(r["carry"]["A"]["out_candidate"])        # over the quota: carry_nothing (no disk limit yet)
+        # decided 10-21: over the soft cap the snapshot is taken (kept as evidence) and marked, never carried
+        a = r["carry"]["A"]
+        self.assertTrue(a["out_candidate"].startswith("sha256:"))
+        self.assertEqual((a["carried"], a["disk_bytes"] >= 64), (False, True))
+        self.assertNotIn("A", carry.advanceable(r))
+        store = carry.SnapshotStore(self.tmp / "runs" / "_snapshots")
+        self.assertTrue(store.tar(a["out_candidate"]).is_file())
+        self.assertFalse(store.advanceable(a["out_candidate"]))
         out = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "carry" / "A.out.json")
         self.assertTrue(out["over_cap"])
         self.assertEqual(out["cap"], 8)
