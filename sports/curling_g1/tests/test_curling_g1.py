@@ -662,7 +662,6 @@ def test_robot_drawn_players_images_unchanged_and_within_budget():
     import render
     from core import spec as spec_mod
     from renderers.base import Scene
-    from renderers.budget import frame_ms
     decl = spec_mod.load(PLUGIN)
     budget = float(decl["observation"]["frame_budget_ms"])
     R = renderers.load(decl["observation"]["renderer"])
@@ -685,8 +684,25 @@ def test_robot_drawn_players_images_unchanged_and_within_budget():
     bare = R(Scene(xml=render.scene_xml(bare=True))).render(dict(st, qpos=[]), cams)
     assert all(np.array_equal(a, b) for a, b in zip(full, bare))
     for cs in [[c] for c in cams] + [cams]:
-        ms = frame_ms(R, SPORT.scene(DUEL), st, cs, n=3)
+        ms = _frame_ms(R, SPORT.scene(DUEL), st, cs, n=3)
         assert ms < budget / 3, (cs[0]["name"], ms)
+
+
+def _frame_ms(renderer_cls, scene, state, cameras, n: int = 3) -> float:
+    """Median wall milliseconds per observation after one untimed one (renderers/budget.py frame_ms; a sport imports
+    only renderers and renderers.base: tools/ci/check-sport-isolation.sh)."""
+    import time
+    r = renderer_cls(scene)
+    try:
+        r.render(state, cameras)
+        times = []
+        for _ in range(n):
+            t = time.perf_counter()
+            r.render(state, cameras)
+            times.append((time.perf_counter() - t) * 1000.0)
+    finally:
+        r.close()
+    return sorted(times)[n // 2]
 
 
 def test_delivery_frames_are_recorded_only():
