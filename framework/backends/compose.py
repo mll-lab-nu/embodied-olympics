@@ -277,7 +277,8 @@ class ComposeBackend(Backend):
         def ex(seat, argv):
             r = dk.sh(["docker", "exec", h.p.cid(h.seat_svc[seat]), *argv], timeout=120)
             return r.stdout
-        res = isolation_probe(ex, {s: h.seat_svc[s] for s in h.plan.entries}, list(h.p.services))
+        res = isolation_probe(ex, {s: h.seat_svc[s] for s in h.plan.entries}, list(h.p.services),
+                              groups={s: _seat_group(h.plan.task, s) for s in h.plan.entries})
         canon.write_json(h.plan.run_dir / "platform" / "isolation.json", res)
         h.events.add("isolation_probe", ok=all(v.get("ok") for v in res.values()))
         return res
