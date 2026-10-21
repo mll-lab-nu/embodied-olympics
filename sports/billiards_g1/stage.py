@@ -206,11 +206,13 @@ def cue_xml(ext_m: float = 0.0) -> tuple[str, str]:
 V_APEX = R_TIP * math.sqrt(2.0)
 V_WALL = 0.012                                   # half the wall's height along its slope
 V_T = 0.002                                      # half its thickness
-BRIDGE_M = {"hand": 0.05, "rest": 0.20}          # kg (the V block; the rest: a ~0.2 kg retractable rest, brass head)
-REST_HEAD_M = 0.05                               # kg of the rest's mass in its head (the rest spread along the shaft)
-REST_HEAD_MU = 0.2                               # the head's sliding friction on the cloth (estimated 0.2-0.5, as a
-                                                 # ball's on cloth; with MuJoCo's default 1.0 the head stuck and
-                                                 # jumped sideways: docs/screening/billiards_g1/diag/rest_params.json)
+BRIDGE_M = {"hand": 0.05, "rest": 0.25}          # kg (the V block; the rest: listings give 195 g for a retractable
+                                                 # rest with a brass head, 259 g for a 55.5 in telescoping one)
+REST_HEAD_M = 0.05                               # kg of it in the zinc-alloy or brass head (the rest along the shaft)
+REST_HEAD_MU = 0.35                              # the head's sliding friction on the cloth: no measured value exists;
+                                                 # the middle of the plausible 0.2-0.5 (a ball slides on cloth at 0.2).
+                                                 # With MuJoCo's default 1.0 the head stuck and jumped sideways
+                                                 # (docs/screening/billiards_g1/diag/rest_params.json)
 REST_LEN = 1.2                                   # m, head to butt (WPA mechanical bridge)
 REST_R = 0.007
 REST_ALPHA, REST_BETA = 20.0, 8.0               # deg: the shaft leaves the head back, 20 deg to the left of the cue

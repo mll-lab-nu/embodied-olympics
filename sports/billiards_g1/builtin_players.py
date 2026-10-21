@@ -367,7 +367,7 @@ def targets_for(table: dict, group: str) -> list:
     return [b for b, k in kind.items() if k in ("solid", "stripe")]
 
 
-BREAK_SPOT = (W / 2, 0.15)        # billiards_g1: the break from the head rail, the hand bridge (the fastest stroke)
+BREAK_SPOT = (W / 2, 0.25)        # billiards_g1: the break from the head rail with the hand bridge (the fastest stroke)
 
 
 def decide(table: dict, state: dict) -> dict:

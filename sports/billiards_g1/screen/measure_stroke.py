@@ -765,20 +765,23 @@ def robust_mean(y):
     return round(float(y[keep].mean()), 4)
 
 
-def calibrate_y(n_per=20, seed=5, log=print):
+def calibrate_y(n_per=20, seed=5, log=print, caps=CAPS_Y):
     """The speed and b calibration per posture (stroke_calibration.json) from n_per match-like draws per posture
     (another seed than the measurement's), planned uncalibrated (V as commanded, b as aimed): measured V0 =
     k1 V + k2 V^2 (least squares through 0) tabulated, the offset of b as c0 + c1 V (robust_line: the tip rises
     with the stroke's speed) and of phi (deg) as a constant (robust_mean: its slope on 20 shots is noise), as
-    skill.aim_bias reads them; v_max = CAPS_Y."""
-    real = SK.calibration
+    skill.aim_bias reads them; v_max = caps (the draws' speeds reach them)."""
+    real, vmax = SK.calibration, dict(SK.V_MAX)
     SK.calibration = lambda: {}
+    SK.V_MAX.update(caps)
     try:
-        rows = [shoot(d, log) for d in draws(2 * n_per, seed, CAPS_Y, quota=n_per)]
+        rows = [shoot(d, log) for d in draws(2 * n_per, seed, caps, quota=n_per)]
     finally:
         SK.calibration = real
+        SK.V_MAX.clear()
+        SK.V_MAX.update(vmax)
     cal = {}
-    for post, cap in CAPS_Y.items():
+    for post, cap in caps.items():
         hit = [r for r in rows if r["posture"] == post and r.get("contact")]
         V, V0 = (np.array([r[k] for r in hit]) for k in ("V", "V0"))
         k1, k2 = np.linalg.lstsq(np.c_[V, V * V], V0, rcond=None)[0]
@@ -925,11 +928,172 @@ def summary_y(res):
     return "\n".join(s) + "\n"
 
 
+# ---------------------------------------------------------------- the speed caps under STRICT (the typical rest)
+OUT_C = ROOT / "docs" / "screening" / "billiards_g1" / "caps"
+CAP_SPEEDS = (1.3, 1.5, 1.75, 2.0, 2.25, 2.5, 2.75)    # m/s searched
+CAP_N = 24                                            # shots per speed and bridge
+
+
+def cap_draws(bridge, V, n=CAP_N, seed=21):
+    """n shots for one bridge at speed V: the cue ball and phi uniform, 15 scattered balls, feasible() for the
+    bridge and a template that strokes V (skill.max_speed: its backswing), spins uniform in [-0.4, 0.4] (fewer if
+    none of 600 feasible draws allows V); and the share of the feasible draws that allow V (%)."""
+    rng = np.random.default_rng([seed, int(round(V * 100)), BRIDGE_CODE[bridge]])
+    out, feas = [], 0
+    while len(out) < n and (feas < 600 or out):
+        cue = (float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R)))
+        phi = float(rng.uniform(0.0, 360.0))
+        pos = dict(scatter(rng, 15, cue), cue=cue)
+        a, b = (float(v) for v in rng.uniform(-0.4, 0.4, 2))
+        if not SK.feasible(pos, phi, bridge):
+            continue
+        feas += 1
+        if SK.max_speed(pos, phi, bridge) >= V:
+            out.append({"pos": pos, "phi": phi, "V": V, "a": a, "b": b, "bridge": bridge, "posture": bridge})
+    return out, round(100.0 * len(out) / max(feas, 1), 1)
+
+
+BRIDGE_CODE = {"rest": 0, "hand": 1}
+
+
+def why_not(r):
+    """Why a stroke missed the strict bar (the first reason)."""
+    if r["lands"]:
+        return None
+    if "infeasible" in r:
+        return "refused: speed" if r["infeasible"].startswith("speed") else "refused: " + r["infeasible"][:24]
+    if r.get("fell"):
+        return "fell"
+    if r.get("touched"):
+        return "touched a ball"
+    if not r.get("contact"):
+        return "no contact"
+    for k, lim, name in (("dV_rel", STRICT["dV_rel"], "speed off"), ("da", STRICT["ab"], "sideways (a)"),
+                         ("db", STRICT["ab"], "height (b)"), ("dphi_deg", STRICT["dphi_deg"], "direction")):
+        if abs(r[k]) > lim:
+            return name
+    return "?"
+
+
+def caps_main(log=lambda m: print(m, flush=True)):
+    """The typical rest's landing (seeds 2, 6, 7, round Y's protocol, the calibration as it stood), a calibration
+    over the whole speed range, the landing per speed and bridge (CAP_SPEEDS), the caps (the fastest speed at which,
+    and at every slower one, >= 90 % land), stroke_calibration.json's v_max, and the break at the caps."""
+    OUT_C.mkdir(parents=True, exist_ok=True)
+    rest = {"head_friction": ST.REST_HEAD_MU, "rest_kg": ST.BRIDGE_M["rest"], "head_kg": ST.REST_HEAD_M}
+    res = {"rest": rest, "strict": STRICT}
+    old = OUT_C / "results.json"
+    if old.exists() and json.loads(old.read_text()).get("rest") == rest:      # (a run cut short: what it measured)
+        res = json.loads(old.read_text())
+    save = lambda: (OUT_C / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
+    if "landing" not in res:
+        log("(1) landing at the typical rest values (caps as in round Y)")
+        res["landing"] = {sd: posture_stats([shoot(d, log) for d in draws(60, sd, CAPS_Y)]) for sd in (2, 6, 7)}
+        save()
+    top = {p: CAP_SPEEDS[-1] for p in ("rest", "hand")}
+    if "calibration" not in res:
+        log("(2) calibration up to 2.75 m/s (seed 5)")
+        res["calibration"] = calibrate_y(n_per=25, seed=5, log=log, caps=top)["cal"]
+        save()
+    log("(3) landing per speed")
+    SK.V_MAX.update(top)
+    res.setdefault("sweep", {})
+    for br in ("rest", "hand"):
+        res["sweep"].setdefault(br, [])
+        for V in CAP_SPEEDS:
+            if any(st["V"] == V for st in res["sweep"][br]):
+                continue
+            ds, share = cap_draws(br, V)
+            rows = [shoot(d, log) for d in ds]
+            why = {}
+            for r in rows:
+                w = why_not(r)
+                if w:
+                    why[w] = why.get(w, 0) + 1
+            dv = [r["dV_rel"] for r in rows if r.get("contact")]
+            st = {"V": V, "n": len(rows), "lands": sum(r["lands"] for r in rows), "share_of_shots_pct": share,
+                  "misses": why, "dV_rel_mean": round(float(np.mean(dv)), 4) if dv else None}
+            st["lands_pct"] = round(100.0 * st["lands"] / st["n"], 1) if rows else 0.0
+            res["sweep"][br].append(st)
+            log(f"  {br} V {V}: {st['lands']}/{st['n']} ({share} % of its shots allow it) misses {why}")
+            save()
+    caps = {}
+    for br, steps in res["sweep"].items():
+        cap = None
+        for st in steps:
+            if st["lands_pct"] < 90.0:
+                break
+            cap = st["V"]
+        caps[br] = cap if cap is not None else CAP_SPEEDS[0]
+    res["caps"] = caps
+    cal = json.loads(SK.CALIBRATION.read_text())
+    for br, cap in caps.items():
+        cal[br]["v_max"] = cap
+    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
+    SK.V_MAX.clear()
+    SK.V_MAX.update(caps)
+    save()
+    log(f"caps {caps}")
+    log("(4) the break")
+    res["break"] = break_c(caps, log)
+    save()
+    (OUT_C / "summary.md").write_text(summary_c(res))
+
+
+def break_c(caps, log):
+    """The hand's break from (W/2, 0.15) toward the foot spot at the hand's cap (lower if the shot's backswing caps
+    it: skill.max_speed); a rest break from the kitchen (x = W/2) if it strokes faster; each stroke's measured cue
+    state over 40 racks in the sport's image (racks)."""
+    out = []
+    apex = (ST.W / 2, 3 * ST.L / 4)
+    hand_pos = {"cue": (ST.W / 2, 0.15)}
+    v_hand = min(caps["hand"], SK.max_speed(hand_pos, 90.0, "hand"))
+    tries = [("hand", 0.15, v_hand)]
+    best_rest = max(((y, min(caps["rest"], SK.max_speed({"cue": (ST.W / 2, y)}, 90.0, "rest")))
+                     for y in np.arange(0.15, ST.L / 4 + 1e-9, 0.025)), key=lambda t: t[1])
+    if best_rest[1] > v_hand:
+        tries.append(("rest", float(best_rest[0]), float(best_rest[1])))
+    for br, y, V in tries:
+        cue = (ST.W / 2, y)
+        phi = math.degrees(math.atan2(apex[1] - y, apex[0] - cue[0]))
+        r = shoot({"pos": {"cue": cue}, "phi": phi, "V": V, "a": 0.0, "b": 0.0, "bridge": br, "posture": br}, log)
+        b = {"bridge": br, "cue": list(cue), "V_req": V, "hand_cap": caps["hand"], **{k: r.get(k) for k in (
+            "lands", "contact", "V0", "dV_rel", "dphi_deg", "da", "db", "theta", "infeasible")}}
+        if r.get("contact"):
+            shot = {"V0": r["V0"], "dphi": r["dphi_deg"], "theta": r["theta"], "a": r["da"], "b": r["db"],
+                    "cue_y": y}
+            b["racks"] = racks(shot)
+        log(f"  break {br} from y {y:.3f} at {V:.2f}: V0 {b.get('V0')} racks {b.get('racks')}")
+        out.append(b)
+    return out
+
+
+def summary_c(res):
+    L = res["landing"]
+    s = ["# billiards_g1: the speed caps under the strict bar (the typical rest)\n",
+         f"The rest: head friction on the cloth {res['rest']['head_friction']}, {res['rest']['rest_kg']} kg "
+         f"(head {res['rest']['head_kg']} kg).\n",
+         "## Landing (round Y's protocol, its caps)\n", "| seed | rest | hand | all |", "|---|---|---|---|",
+         *(f"| {sd} | {v['rest']['lands']}/{v['rest']['n']} | {v['hand']['lands']}/{v['hand']['n']} | "
+           f"{v['all']['lands']}/{v['all']['n']} ({v['all']['lands_pct']} %) |" for sd, v in L.items()),
+         "\n## Landing per speed\n", "| bridge | V m/s | lands | share of its shots allowing V | misses |",
+         "|---|---|---|---|---|",
+         *(f"| {br} | {st['V']} | {st['lands']}/{st['n']} ({st['lands_pct']} %) | {st['share_of_shots_pct']} % | "
+           f"{st['misses']} |" for br, steps in res["sweep"].items() for st in steps),
+         f"\nCaps (the fastest speed at which, and at every slower one, >= 90 % land): {res['caps']}.\n",
+         "## Break\n", *(f"- {b['bridge']} from {b['cue']} at {b['V_req']:.2f} m/s: V0 {fmt(b.get('V0'), 3)}, "
+                         f"racks {b.get('racks')}" for b in res["break"])]
+    return "\n".join(s) + "\n"
+
+
 def main():
     if "--reachtable" in sys.argv:                   # build skill's reach table (reach_table.npz)
         t = time.perf_counter()
         pct = SK.build_reach_table(log=lambda m: print(m, flush=True))
         print("agreement %", pct, f"({time.perf_counter() - t:.0f} s)")
+        return
+    if "--caps" in sys.argv:                         # the typical rest's landing, the caps, the break
+        caps_main()
         return
     if "--summaryY" in sys.argv:                     # round Y's summary again (with seeds.json, the reach table)
         (OUT_Y / "summary.md").write_text(summary_y(json.loads((OUT_Y / "results.json").read_text())))
