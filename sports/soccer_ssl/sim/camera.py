@@ -34,7 +34,8 @@ import numpy as np
 CAMERA_HEIGHT = 4.0          # m above the carpet (RoboCup 2022 SSL page; SSL-Vision tuned for ~4 m)
 ROBOT_TOP = 0.15             # m: the robots' tops (rules §3.2.2: at most 0.15 m high); coverage is checked at this height
 OVERLAP = 0.10               # m: each camera sees this far past the centre line(s) at robot-top height (estimate)
-WALL_HALF = (4.8, 3.3)       # m: half extents of the walled area, division B (9 x 6 m + 0.3 m margin, rules §2.1.2)
+WALL_HALF = (6.6, 4.8)       # m: half extents of the walled area (configure(): Division A 12 x 9 m + 0.6 / 0.3 m
+                             # margins, B 9 x 6 m + 0.3 m; rules §2.1.2)
 DEFAULT_LAYOUT = "ssl4"
 DEFAULT_SIZE = {"ssl4": (800, 600), "ssl2": (600, 800), "single": (1200, 840)}   # (width, height) per tile
 NAME = "ssl_cam"
@@ -50,6 +51,12 @@ PATTERN = {
             "GGGG", "PPPP", "PPGG", "GGPP", "GPGG", "GPPP", "PGGG", "PGPP"],
     "rgb": {"blue": (0.0, 0.0, 1.0), "yellow": (1.0, 1.0, 0.0), "P": (1.0, 0.0, 1.0), "G": (0.0, 1.0, 0.0)},
 }
+
+
+def configure(d: dict):
+    """The walled area of one division (sim/division.py)."""
+    global WALL_HALF
+    WALL_HALF = (d["field_length"] / 2 + d["margin_goal"], d["field_width"] / 2 + d["margin_touch"])
 
 
 # ------------------------------------------------------------------------------------------------- layouts

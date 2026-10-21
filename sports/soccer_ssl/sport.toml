@@ -109,27 +109,49 @@ rule = "§3.2.4 (dribbling device)"
 text = "the dribbler is the official model 'contact + capped adhesion' (user decision 2026-10-11): the bar touches the ball physically and, while the bar spins and the ball is in the dribbler opening, a horizontal spring-damper pulls the ball to the holding point with at most 0.5 N (no lift, never welded: a push of about 0.75 N takes the held ball; bodies/ssl_robot assist.py). It lets go above release thresholds calibrated so that ZJUNlict's dribbling test (accelerating at 3 m/s^2 with the ball) loses the ball where their v2023 robot does: backwards 2.3 m/s, sideways 2.6 m/s, turning 9.3 rad/s (ZJUNlict 2024 TDP, table 1; the v2019 robot 3.9 / 3.9 / 12.9). Reason: the rigid contact alone loses the ball sideways at 0.55 m/s and turning at 3 rad/s. With the bar above about 8000 rpm the contact alone lets a robot back up with the ball to about 2.8 m/s (between the two real generations, 2.3 and 3.9 m/s); the bar speed is not capped. The adhesion can be switched off for control experiments (bodies/ssl_robot/body.toml [dribbler_assist] enabled = false)"
 affects_result = true
 
-[formats.match]                       # one seat (blue) against the scripted yellow team inside the world (plugin.scripted_team)
-seats = ["A"]
+# The main configuration is Division A (11 v 11 on the 12 x 9 m field; decided 10-21: this release follows RoboCup
+# exactly): formats match and duel. Division B (5 v 5 on the 9 x 6 m field, soccer_ssl-1) stays playable as PREVIEW
+# formats (*_b, the onboard formats): never an official configuration, no hidden seeds (sim/division.py).
+[formats.match]                       # one seat (blue, a coach: the whole team) against the scripted yellow team
+seats = ["A"]                         # inside the world (plugin.scripted_team)
+division = "A"
 opponent = true                       # success = winning a valid match (core/grading.py)
 levels = [1, 2, 3]                    # RCB_LEVEL; 1 = warm-up, 2 and 3 official (proposal §10.5)
 default_level = 2
-[formats.match_onboard]               # the second perception mode (S17): onboard front cameras, the scripted team.
-                                      # PREVIEW, not official (10-13): no task, no hidden seeds (no onboard reference yet)
+[formats.duel]                        # one player (a coach) per team
+seats = ["A", "B"]
+division = "A"
+first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
+[formats.match_b]                     # Division B 5 v 5 (soccer_ssl-1's match format). PREVIEW
 seats = ["A"]
+division = "B"
+preview = true
 opponent = true
 levels = [1, 2, 3]
 default_level = 2
-[formats.duel]                        # one player per team
+[formats.duel_b]                      # Division B 5 v 5 (soccer_ssl-1's duel format). PREVIEW
 seats = ["A", "B"]
-first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
-[formats.duel_onboard]                # the second perception mode (S17), one player per team. PREVIEW, not official
-                                      # (10-13): no task, no hidden seeds
-seats = ["A", "B"]
+division = "B"
+preview = true
 first = ["A", "B"]
-[formats.team]                        # one player per robot (S6); sides = the teams
-seats = ["A0", "A1", "A2", "A3", "A4", "B0", "B1", "B2", "B3", "B4"]
+[formats.team_b]                      # Division B, one player per robot (S6; soccer_ssl-1's team format); sides = the
+seats = ["A0", "A1", "A2", "A3", "A4", "B0", "B1", "B2", "B3", "B4"]   # teams. PREVIEW (a decentralized Division A
 sides = { A0 = "A", A1 = "A", A2 = "A", A3 = "A", A4 = "A", B0 = "B", B1 = "B", B2 = "B", B3 = "B", B4 = "B" }
+division = "B"                        # team would need 22 seats, each drawing the cameras: not offered)
+preview = true
+first = ["A", "B"]
+[formats.match_onboard]               # the second perception mode (S17): onboard front cameras, the scripted team,
+                                      # Division B. PREVIEW, not official (10-13): no task, no hidden seeds
+seats = ["A"]
+division = "B"
+preview = true
+opponent = true
+levels = [1, 2, 3]
+default_level = 2
+[formats.duel_onboard]                # the second perception mode (S17), one player per team, Division B. PREVIEW
+seats = ["A", "B"]
+division = "B"
+preview = true
 first = ["A", "B"]
 
 [[deviations]]

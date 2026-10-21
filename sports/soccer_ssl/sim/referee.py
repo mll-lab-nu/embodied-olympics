@@ -1,4 +1,5 @@
-"""The automatic referee of wheeled 5 v 5 soccer (RoboCup Small Size League, Division B).
+"""The automatic referee of wheeled robot soccer (RoboCup Small Size League, Division A 11 v 11; Division B 5 v 5 as a
+preview).
 
 Rules: "Rules of the RoboCup Small Size League", HTML edition of 2026-09-19 (github.com/RoboCup-SSL/ssl-rules, commit
 2ff4be0c). Every check below names its section (§). Where the rulebook leaves a decision to the human referee, or to the
@@ -11,9 +12,11 @@ sub-steps of that control step for the fast things (touches, ball speed, the bal
 never changes physics to make a result: its only actions are the ones a human referee or robot handler performs
 (placing the ball, moving or removing a robot), returned to the world as `actions`.
 
-Game states (rulebook appendix B "Game States"): STOP, PREPARE_KICKOFF, KICKOFF, FREE_KICK, PREPARE_PENALTY, PENALTY,
-RUNNING; stages FIRST_HALF, SECOND_HALF, SHOOTOUT, POST_GAME. There is no HALT (no humans enter the field) and no
-timeout or ball placement by robots (S3, S4).
+Game states (rulebook appendix B "Game States"): STOP, BALL_PLACEMENT (Division A), PREPARE_KICKOFF, KICKOFF,
+FREE_KICK, PREPARE_PENALTY, PENALTY, RUNNING; stages FIRST_HALF, SECOND_HALF, SHOOTOUT, POST_GAME. There is no HALT
+(no humans enter the field) and no timeout (S4). The division (sim/division.py, configure()) sets the timings, the
+aimless kick and who places the ball: in Division A the robots of a team (§5.2, BALL_PLACEMENT), in Division B the
+referee (S3).
 """
 
 from __future__ import annotations
@@ -35,11 +38,13 @@ GRACE_S = 2.0  # §8.4.1.1, §8.4.3.2 grace periods; §8.4.2 / §8.4.3 re-trigge
 DA_KEEPOUT = 0.2  # §8.4.1.1: 0.2 m from the opponent defense area in stop / free kick
 IN_PLAY_MOVE = 0.05  # §5.4, §8.2: the ball is in play after moving 0.05 m
 KICKOFF_TIMEOUT_S = 10.0  # §5.4: in play 10 s after a kick-off
-FREE_KICK_TIMEOUT_S = 10.0  # §5.4: Division B
+FREE_KICK_TIMEOUT_S = 5.0  # §5.4: 5 s (Division A) / 10 s (B); configure()
 PENALTY_TIMEOUT_S = 10.0  # §5.3.5
-NO_PROGRESS_S = 10.0  # §8.1 Division B
+NO_PROGRESS_S = 5.0  # §8.1: 5 s (A) / 10 s (B); configure()
 NO_PROGRESS_MOVE = 0.1  # GC engine/process_noprogress.go distanceTolerance
-KEEPER_HELD_S = 10.0  # §8.4.1.7 Division B
+KEEPER_HELD_S = 5.0  # §8.4.1.7: 5 s (A) / 10 s (B); configure()
+AIMLESS_KICK = False  # §6.2.3: Division B only; configure()
+ROBOT_PLACEMENT = True  # §5.2: the robots place the ball (mandatory in Division A); B: the referee (S3); configure()
 DRIBBLE_MAX = 1.0  # §8.4.1.8
 BALL_SPEED_MAX = 6.5  # §8.4.2.2 (3D)
 CRASH_DV = 1.5  # §8.4.2.3
@@ -68,8 +73,40 @@ PENALTY_BACK_TOL = 0.05  # S1: "the ball has to only move towards the goal": 5 c
 SHOOTOUT_MAX_ROUNDS = 10  # S5: §10 note ("after 10 shoot-outs") -> then a seeded coin toss
 KEEPER = 0  # interfaces v1 §3: robot 0 is the keeper (§4.3.6)
 
+# §5.2 automatic ball placement (Division A; game controller config ball-placement-*, TIGERs AutoReferee
+# BallPlacementSucceededDetector / BallPlacementInterferenceDetector, Sumatra 496376d7)
+PLACEMENT_TIME_S = 30.0  # §5.2 / GC ball-placement-time
+PLACEMENT_TOP_UP_S = 10.0  # §8.4.3.4 / GC ball-placement-time-top-up: each interference adds 10 s
+PLACEMENT_MIN_S = 2.0  # §5.2: not earlier than 2 s after the placement command
+PLACEMENT_REQUIRED_DIST = 1.0  # §5.2: no placement when the ball is closer than 1 m to the position ...
+PLACEMENT_DA_DIST = 0.7  # ... and at least 0.7 m from any defense area (GC ball-placement-min-distance-to-defense-area)
+PLACEMENT_OWN_FK_DIST = 0.05  # §5.2: no robot within 0.05 m of the ball if the next command is the placing team's
+# free kick, else 0.5 m (AutoReferee: robot centre - bot radius to the ball centre)
+PLACEMENT_STILL_SPEED = 0.02  # the ball "is stationary" (AutoReferee: an EMA of its position moves < 5 mm; ESTIMATE)
+PLACEMENT_FAILURES_MAX = 5  # §5.2 / GC multiple-placement-failures
+INTERFERENCE_S = 2.0  # §8.4.3.4: a robot of the other team within 0.5 m of the ball-to-target line for > 2 s
+INTERFERENCE_DIST = 0.5
+
 RUNNING_STATES = ("RUNNING", "KICKOFF", "FREE_KICK", "PENALTY")  # §4.4.1: the clock runs
 STOPPING = True
+
+
+def configure(d: dict):
+    """The rules of one division (sim/division.py): its timings, the aimless kick, who places the ball."""
+    g = globals()
+    g["FREE_KICK_TIMEOUT_S"] = float(d["free_kick_timeout_s"])
+    g["NO_PROGRESS_S"] = float(d["no_progress_s"])
+    g["KEEPER_HELD_S"] = float(d["keeper_held_s"])
+    g["AIMLESS_KICK"] = bool(d["aimless_kick"])
+    g["ROBOT_PLACEMENT"] = d["placement"] == "robots"
+
+
+def _seg_dist(px, py, ax, ay, bx, by) -> float:
+    """distance from (px, py) to the segment a-b (the placement 'stadium', §8.4.3.4)."""
+    dx, dy = bx - ax, by - ay
+    n2 = dx * dx + dy * dy
+    u = 0.0 if n2 < 1e-12 else max(0.0, min(1.0, ((px - ax) * dx + (py - ay) * dy) / n2))
+    return math.hypot(px - ax - u * dx, py - ay - u * dy)
 
 
 def _rid(team, number):
@@ -86,9 +123,24 @@ class Referee:
         max_robots: int | None = None,
         rng=None,
         shootout_kicker: int = 1,
+        placement_rng=None,
     ):
         self.n = n_per_team
-        self.max_robots = max_robots if max_robots is not None else n_per_team  # S9
+        self.max_robots = max_robots if max_robots is not None else n_per_team  # A: 11 (§3.1); B: 5 (S9)
+        # §5.2: the team drawn by chance to place the ball before a force start (its own stream: the coin toss of the
+        # shoot-out keeps its draws)
+        self.placement_rng = placement_rng if placement_rng is not None else np.random.default_rng(seed + 7)
+        self.placement_failures = {t: 0 for t in TEAMS}  # §5.2: -1 per success, never below 0; 5 = no more placing
+        self.placement_team = None  # the team placing now (state BALL_PLACEMENT)
+        self.placement_failed: list = []  # the teams that failed in the current stop
+        self.placement_deadline = 0.0
+        self.placement_t0 = 0.0
+        self.placement_counted = False  # §8.4.3.4: one interference foul per placement counts
+        self.interference: dict = {}  # rid -> t when it entered the forbidden stadium
+        self.interference_punished: set = set()
+        self.robot_placed = False  # the ball rests where the robots put it (or where it lay: no placement needed)
+        self.quick_continue = False  # GC: the placing team's own free kick continues at once after the placement
+        self.ball_left = False  # the stop came from the ball leaving the field (Division A: PLACEMENT_FAILED rule)
         self.first_kickoff = first_kickoff
         self.half_s = half_s
         self.rng = rng if rng is not None else np.random.default_rng(seed)
@@ -163,8 +215,16 @@ class Referee:
         not applied automatically; ssl-rules 2ff4be0c chapters/robots.adoc, refereecommands.adoc)."""
         return max(0, self.max_robots - len(self.yellow[team]) - self.red[team])
 
+    def in_goal_sub_area(self, rid) -> bool:
+        """§9.1.1 (Division A): the robot is in its team's goal substitution area (it does not count, §3.1)."""
+        r = self.robots.get(rid)
+        return r is not None and F.in_goal_substitution_area(r[0], r[1], -self.sign(rid[0]))
+
     def count_on_field(self, team):
-        return sum(1 for (tm, _), on in self.on_field.items() if tm == team and on)
+        """§3.1: the team's robots on the field; robots in the goal substitution area (Division A) do not count."""
+        return sum(
+            1 for rid, on in self.on_field.items() if rid[0] == team and on and not self.in_goal_sub_area(rid)
+        )
 
     def event(self, kind, team=None, robot=None, **kw):
         e = dict(t=round(self.t, 4), stage=self.stage, half=self.half, play_time=round(self.play_time, 3), type=kind)
@@ -187,6 +247,12 @@ class Referee:
         if placement is not None:
             self.placement = tuple(float(v) for v in placement)
         self.placed = False
+        self.robot_placed = False
+        self.quick_continue = False
+        self.placement_team = None
+        self.placement_failed = []
+        self.ball_left = False
+        self.random_placing_team = None
         self.stop_speed_done = set()
         self.da_grace_t0 = {t: self.t for t in TEAMS}
         self.da_fouls_in_stop = {t: 0 for t in TEAMS}
@@ -266,7 +332,12 @@ class Referee:
             self.next_cmd = ("FREE_KICK", other(team))
             self.placement = tuple(float(v) for v in pos)
             if self.placed and math.hypot(self.ball[0] - pos[0], self.ball[1] - pos[1]) > PLACEMENT_TOL:
-                self._place_ball(*pos)
+                if ROBOT_PLACEMENT:  # §5.2: the ball is placed again for the new command (by the robots)
+                    self.placed, self.robot_placed, self.quick_continue = False, False, False
+                    self.placement_failed = []
+                    self.state_t0 = self.t - PLACE_DELAY_S
+                else:
+                    self._place_ball(*pos)
             return
         self.stop(("FREE_KICK", other(team)), pos)
 
@@ -552,7 +623,7 @@ class Referee:
         toucher = lt[0][0]
         s = self.sign(toucher)
         own_line = (x * s) < 0  # the toucher's own goal line
-        if not own_line and self.crossed_half_since_touch and lt[2][0] * s < 0:
+        if AIMLESS_KICK and not own_line and self.crossed_half_since_touch and lt[2][0] * s < 0:
             # §6.2.3 aimless kick (Division B): touched, crossed the halfway line, out over the opponent goal line
             self.event("AIMLESS_KICK", toucher, lt[0], kick_location=[round(lt[2][0], 3), round(lt[2][1], 3)])
             self._after_out(F.valid_free_kick_pos(*lt[2]))
@@ -571,6 +642,7 @@ class Referee:
         self.out_toucher = lt
         self.stop(("FREE_KICK", team) if team else ("FORCE_START", None), pos)
         self.boundary_watch = True
+        self.ball_left = True
 
     # ------------------------------------------------------------------------------------- per control step
     def _control_step(self, bx, by, bz):
@@ -580,6 +652,8 @@ class Referee:
             return
         if st == "STOP":
             self._stop_step(bx, by, bz)
+        elif st == "BALL_PLACEMENT":
+            self._placement_step(bx, by)
         elif st == "PREPARE_KICKOFF":
             self._prepare_kickoff(bx, by)
         elif st == "PREPARE_PENALTY":
@@ -619,10 +693,11 @@ class Referee:
             return
         if not self.placed:
             if el >= PLACE_DELAY_S:
-                self._place_ball(*self.placement)
-                self.placed = True
-                self.boundary_watch = False
-                self.placed_t = self.t
+                nxt = self.next_cmd[0] if self.next_cmd else None
+                if ROBOT_PLACEMENT and nxt in ("FREE_KICK", "FORCE_START"):
+                    self._start_robot_placement(bx, by)
+                else:
+                    self._referee_places()
             return
         cmd, team = self.next_cmd
         if cmd in ("KICKOFF", "PENALTY"):
@@ -643,17 +718,148 @@ class Referee:
                 self.ready_since = self.t
         else:
             self.ready_since = None
-        go = (self.ready_since is not None and self.t - self.ready_since >= PREP_S) or (
+        prep = 0.0 if self.quick_continue else PREP_S  # GC: the placing team's own free kick goes on at once
+        go = (self.ready_since is not None and self.t - self.ready_since >= prep) or (
             self.t - self.placed_t >= STOP_MAX_S
         )
         if go:
-            if math.hypot(bx - self.placement[0], by - self.placement[1]) > PLACEMENT_TOL:
+            if not self.robot_placed and math.hypot(bx - self.placement[0], by - self.placement[1]) > PLACEMENT_TOL:
                 self._place_ball(*self.placement)
             if cmd == "FREE_KICK":
                 self._begin_restart("FREE_KICK", team)
             else:
                 self.event("FORCE_START")
                 self._begin_running()
+
+    def _referee_places(self, reason=None):
+        """the referee (or the assistant) places the ball by hand (Division B: S3; Division A: kick-offs, penalties,
+        and when no team may place, §5.2)."""
+        self._place_ball(*self.placement)
+        self.placed = True
+        self.boundary_watch = False
+        self.placed_t = self.t
+        if reason is not None:
+            self.event("BALL_PLACED_BY_REFEREE", reason=reason, location=[round(v, 3) for v in self.placement])
+
+    def _placement_needed(self, bx, by) -> bool:
+        """§5.2 (GC engine ballPlacementRequired): no placement when the ball is stationary, closer than 1 m to the
+        position, inside the field and at least 0.7 m from both defense areas."""
+        if math.hypot(self.ball[3], self.ball[4]) >= BALL_STEADY:
+            return True
+        if math.hypot(bx - self.placement[0], by - self.placement[1]) > PLACEMENT_REQUIRED_DIST:
+            return True
+        if abs(bx) > F.HALF_L or abs(by) > F.HALF_W:
+            return True
+        return any(F.dist_to_rect(bx, by, F.defense_area(s)) < PLACEMENT_DA_DIST for s in (1, -1))
+
+    @staticmethod
+    def _ball_unreachable(bx, by) -> bool:
+        """§5.2: 'the ball must not be inside a field corner, a goal corner or behind the goal' (nor beyond the
+        walls) before the robots place it: the referee places it then."""
+        if F.beyond_boundary(bx, by):
+            return True
+        if abs(bx) > F.HALF_L and abs(by) < F.GOAL_W / 2 + F.GOAL_T + F.BALL_R:  # in the goal or behind it
+            return True
+        return abs(bx) > F.HALF_L and abs(by) > F.HALF_W  # a field corner (outside both lines)
+
+    def _placing_team(self):
+        """§5.2 (GC engine ballPlacementTeam): the team of the next command (a force start: one drawn by chance);
+        after one failure the other team; never a team with 5 failures this half; None: the referee places."""
+        ok = lambda t: self.placement_failures[t] < PLACEMENT_FAILURES_MAX  # noqa: E731
+        if len(self.placement_failed) > 1:
+            return None
+        if len(self.placement_failed) == 1:
+            o = other(self.placement_failed[0])
+            return o if ok(o) else None
+        team = self.next_cmd[1] if self.next_cmd else None
+        if team is None:
+            if self.random_placing_team is None:
+                self.random_placing_team = TEAMS[int(self.placement_rng.integers(2))]
+            team = self.random_placing_team
+        if ok(team):
+            return team
+        return other(team) if ok(other(team)) else None
+
+    def _start_robot_placement(self, bx, by):
+        """Division A (§5.2): after a stop the robots of a team place the ball (BALL_PLACEMENT), unless none is
+        needed (then the game goes on from where the ball lies)."""
+        self.boundary_watch = False
+        if not self.placement_failed and not self._placement_needed(bx, by):
+            self.placed, self.robot_placed, self.placed_t = True, True, self.t
+            self.event("BALL_PLACEMENT_NOT_NEEDED", location=[round(bx, 3), round(by, 3)])
+            return
+        if self._ball_unreachable(bx, by):
+            self._referee_places("BALL_UNREACHABLE")
+            return
+        team = self._placing_team()
+        if team is None:
+            self._referee_places("NO_TEAM_CAN_PLACE")
+            return
+        self.set_state("BALL_PLACEMENT", team)
+        self.placement_team = team
+        self.placement_t0 = self.t
+        self.placement_deadline = self.t + PLACEMENT_TIME_S
+        self.placement_counted = False
+        self.interference, self.interference_punished = {}, set()
+        self.event("BALL_PLACEMENT", team, target=[round(v, 3) for v in self.placement],
+                   location=[round(bx, 3), round(by, 3)])
+
+    def _placement_step(self, bx, by):
+        """BALL_PLACEMENT: the interference foul (§8.4.3.4), success and failure (§5.2)."""
+        team = self.placement_team
+        tx, ty = self.placement
+        for rid, r in self._robots_on(other(team)):
+            if _seg_dist(r[0], r[1], bx, by, tx, ty) < INTERFERENCE_DIST + F.ROBOT_R:
+                t0 = self.interference.setdefault(rid, self.t)
+                if self.t - t0 > INTERFERENCE_S and rid not in self.interference_punished:
+                    self.interference_punished.add(rid)
+                    self.placement_deadline += PLACEMENT_TOP_UP_S
+                    self.foul("BOT_INTERFERED_PLACEMENT", rid[0], rid, counts=not self.placement_counted,
+                              location=[round(r[0], 3), round(r[1], 3)])
+                    self.placement_counted = True
+            else:
+                self.interference.pop(rid, None)
+        rem = math.hypot(bx - tx, by - ty)
+        if (
+            self.t - self.placement_t0 > PLACEMENT_MIN_S
+            and rem <= PLACEMENT_TOL
+            and math.hypot(self.ball[3], self.ball[4]) < PLACEMENT_STILL_SPEED
+        ):
+            own_fk = tuple(self.next_cmd or ()) == ("FREE_KICK", team)
+            dmin = F.ROBOT_R + (PLACEMENT_OWN_FK_DIST if own_fk else STOP_BALL_DIST)
+            if all(math.hypot(r[0] - bx, r[1] - by) >= dmin for _, r in self._robots_on()):
+                self._placement_done(team, True, rem)
+                return
+        if self.t >= self.placement_deadline:
+            self._placement_done(team, False, rem)
+
+    def _placement_done(self, team, success, rem):
+        el = round(self.t - self.placement_t0, 2)
+        self.placement_team = None
+        if success:
+            self.event("PLACEMENT_SUCCEEDED", team, time_s=el, remaining=round(rem, 3))
+            self.placement_failures[team] = max(0, self.placement_failures[team] - 1)
+            nxt = self.next_cmd
+            if (
+                self.ball_left
+                and nxt is not None
+                and nxt[0] == "FREE_KICK"
+                and self.placement_failures[other(team)] >= PLACEMENT_FAILURES_MAX
+            ):
+                self.next_cmd = ("FREE_KICK", team)  # GC: the other team may not place any more: the kick is ours
+            self.set_state("STOP")
+            self.placed, self.robot_placed, self.placed_t = True, True, self.t
+            self.quick_continue = self.next_cmd is not None and self.next_cmd[1] == team
+            self.last_touch, self.prev_touch = None, set()
+            self.dribble.clear()
+            return
+        self.event("PLACEMENT_FAILED", team, time_s=el, remaining=round(rem, 3))
+        self.placement_failures[team] += 1
+        self.placement_failed.append(team)
+        if self.ball_left:  # appendix A: PLACEMENT_FAILED -> free kick for the other team (Division A)
+            self.next_cmd = ("FREE_KICK", other(team))
+        self.set_state("STOP")
+        self.placed = False
 
     def _too_close_to_da(self):
         """§8.4.1.1: in stop and before a free kick is taken, robots keep 0.2 m from the opponent defense area. Judged
@@ -756,7 +962,7 @@ class Referee:
             self.event("BALL_IN_PLAY", team, kicker, by="moved" if moved else "timeout")
 
     def _running_step(self, bx, by):
-        # §8.4.1.7 keeper held ball: the ball in a defense area for more than 10 s (Division B)
+        # §8.4.1.7 keeper held ball: the ball in a defense area for more than KEEPER_HELD_S (5 s A, 10 s B)
         for team in TEAMS:
             if F.point_in_rect(bx, by, self.own_da(team)):
                 if self.keeper_hold[team] is None:
@@ -999,7 +1205,7 @@ class Referee:
             if self.t < dl:
                 continue
             while self.count_on_field(team) > self.allowed(team):
-                cand = [rid for rid, _ in self._robots_on(team)]
+                cand = [rid for rid, _ in self._robots_on(team) if not self.in_goal_sub_area(rid)]
                 if not cand:  # nothing left to take off (count_on_field and the robot table disagree): record it
                     self.event("NO_ROBOT_TO_REMOVE", team)
                     break
@@ -1017,11 +1223,12 @@ class Referee:
 
     def can_substitute_out(self, rid):
         """§9.2: a robot in its team's substitution area (§9.1.2: at least partly in the field margin, within 1 m of the
-        halfway line) with the ball at least 0.5 m away."""
+        halfway line; Division A also §9.1.1: the goal substitution area behind its own goal line) with the ball at
+        least 0.5 m away."""
         r = self.robots.get(rid)
         if r is None or not self.on_field.get(rid, True):
             return False
-        in_area = abs(r[1]) + F.ROBOT_R > F.HALF_W and abs(r[0]) <= 1.0
+        in_area = (abs(r[1]) + F.ROBOT_R > F.HALF_W and abs(r[0]) <= 1.0) or self.in_goal_sub_area(rid)
         return in_area and math.hypot(r[0] - self.ball[0], r[1] - self.ball[1]) >= 0.5
 
     def can_substitute_in(self, team):
@@ -1032,6 +1239,7 @@ class Referee:
         if self.stage == "FIRST_HALF":
             self.event("HALF_TIME", score=dict(self.score))
             self.stage, self.half, self.play_time = "SECOND_HALF", 2, 0.0
+            self.placement_failures = {t: 0 for t in TEAMS}  # §5.2: "for the rest of the game half"
             self.yellow = {t: [e - self.half_s for e in v] for t, v in self.yellow.items()}  # playing time carries over
             from .world import kickoff_formation  # noqa: PLC0415
 
@@ -1160,6 +1368,12 @@ class Referee:
             red_cards=dict(self.red),
             allowed_robots={t: self.allowed(t) for t in TEAMS},
             placement=list(self.placement),
+            placement_team=self.placement_team,
+            placement_time_left=(
+                round(max(0.0, self.placement_deadline - self.t), 2) if self.state == "BALL_PLACEMENT" else None
+            ),
+            placement_failures=dict(self.placement_failures),
+            robot_placement=ROBOT_PLACEMENT,
             keeper=KEEPER,
             attack_sign={t: self.sign(t) for t in TEAMS},
             shootout=None

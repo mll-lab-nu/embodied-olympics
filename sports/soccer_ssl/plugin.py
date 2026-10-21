@@ -49,12 +49,13 @@ import skill_api as K  # noqa: E402
 from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, check_command  # noqa: E402
 from sim import camera as CAM  # noqa: E402
+from sim import division as DIV  # noqa: E402
 from sim import onboard as ONB  # noqa: E402
 from sim import field as F  # noqa: E402
 from sim import world as W  # noqa: E402
 from sim.frames import TEAMS, other, to_team  # noqa: E402
 
-N = K.ROBOTS_PER_TEAM
+N = K.ROBOTS_PER_TEAM  # robots per team of the division in use (use_division)
 TEAM_OF = {"A": "blue", "B": "yellow"}  # side -> world team (blue = team A, attacks +x in the first half)
 OPP = "opponent"  # the scripted team's side in the match format
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
@@ -65,18 +66,43 @@ POS_KEYS = ("location", "kick_location", "start", "end")
 ROBOT_KEYS = ("robot", "victim", "kicked_by", "kicker")
 
 # ---------------------------------------------------------------------------------------------- the schemas
-SUBST = {"to": dict(K.SUBSTITUTE["args"]["to"])}
-BATCH = {"commands": dict(K.BATCH["args"]["commands"])}
-SCHEMA = {**{n: c.request_schema()[n] for n, c in K.CONTRACTS.items()}, "substitute": SUBST, "batch": BATCH}
-# the low level: the robot's servo interface (no timed or moving arrival: that planning is the skill)
-LOW_SCHEMA = {
-    "move": {k: v for k, v in SCHEMA["move"].items() if k in ("x", "y", "theta")},
-    "kick": SCHEMA["kick"],
-    "dribble": SCHEMA["dribble"],
-    "substitute": SUBST,
-    "batch": BATCH,
-}
 SINGLE = ("move", "kick", "dribble", "substitute")
+
+
+def _schemas():
+    """the act schemas of both levels from the skill contract (skill_api.py) of the division in use."""
+    global SUBST, BATCH, SCHEMA, LOW_SCHEMA
+    SUBST = {"to": dict(K.SUBSTITUTE["args"]["to"])}
+    BATCH = {"commands": dict(K.BATCH["args"]["commands"])}
+    SCHEMA = {**{n: c.request_schema()[n] for n, c in K.CONTRACTS.items()}, "substitute": SUBST, "batch": BATCH}
+    # the low level: the robot's servo interface (no timed or moving arrival: that planning is the skill)
+    LOW_SCHEMA = {
+        "move": {k: v for k, v in SCHEMA["move"].items() if k in ("x", "y", "theta")},
+        "kick": SCHEMA["kick"],
+        "dribble": SCHEMA["dribble"],
+        "substitute": SUBST,
+        "batch": BATCH,
+    }
+
+
+def division_of(fmt) -> str:
+    """the division a format plays (sport.toml [formats.*] division; Division A unless it says otherwise)."""
+    return str((DECL["formats"].get(str(fmt)) or {}).get("division", DIV.DEFAULT)).upper()
+
+
+def use_division(fmt) -> str:
+    """Point the field, the referee, the world, the cameras, the skill contract and the schemas at the division of
+    format `fmt` (one match per process; sim/division.py)."""
+    global N
+    name = division_of(fmt)
+    d = DIV.use(name)
+    K.configure(d)
+    N = K.ROBOTS_PER_TEAM
+    _schemas()
+    return name
+
+
+_schemas()
 
 
 def robots_of(seat: str) -> tuple[int, ...]:
@@ -130,7 +156,7 @@ def scripted_team(level: int, team: str, rng):
     is delivered, the placeholder below."""
     try:
         mod = importlib.import_module("opponents")
-        return mod.ScriptedTeam(int(level), team, rng)
+        return mod.ScriptedTeam(int(level), team, rng, field=F.geometry())
     except ModuleNotFoundError as e:
         if e.name != "opponents":
             raise
@@ -204,6 +230,7 @@ class Placeholder:
 class SSLMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
+        self.division = use_division(cfg.format)
         sides = cfg.side_list()
         self.single = len(sides) == 1
         self.level = int(cfg.level or DEFAULT_LEVEL) if self.single else 0
@@ -582,11 +609,12 @@ def onboard_scene_xml() -> str:
     """The onboard formats' scene: the match scene with sim/onboard.py's visual settings (near clip plane for a lens
     13 cm above the carpet, a plain grey hall as the background, no MSAA; the team colour bands are line A's,
     bodies/ssl_robot S12, so onboard's own bands are off)."""
-    if "onboard" not in _SCENE:
+    key = ("onboard", DIV.current())
+    if key not in _SCENE:
         spec, handles = F.build_scene(N, 0)
         ONB.add_onboard_cameras(spec, handles["robots"], team_band=False)
-        _SCENE["onboard"] = spec.to_xml()
-    return _SCENE["onboard"]
+        _SCENE[key] = spec.to_xml()
+    return _SCENE[key]
 
 
 # ---------------------------------------------------------------------------------------------- the scene
@@ -597,11 +625,12 @@ def scene_xml() -> str:
     """The match scene for the renderers: the field, the ball and the ten robots (sim/field.py build_scene, the same
     model the world compiles) with the overhead cameras' visual settings (sim/camera.py add_cameras: no MSAA, even
     light)."""
-    if "xml" not in _SCENE:
+    key = ("xml", DIV.current())
+    if key not in _SCENE:
         spec, handles = F.build_scene(N, 0)
         CAM.add_cameras(spec, handles["field"])
-        _SCENE["xml"] = spec.to_xml()
-    return _SCENE["xml"]
+        _SCENE[key] = spec.to_xml()
+    return _SCENE[key]
 
 
 # ---------------------------------------------------------------------------------------------- built-in players
@@ -678,6 +707,7 @@ class SSLSport:
     def scene(self, cfg):
         from renderers.base import Scene
 
+        use_division(cfg.format)
         return Scene(xml=onboard_scene_xml() if is_onboard(cfg.format) else scene_xml())
 
     def worker_init(self, kind, seat, cfg):
@@ -686,6 +716,8 @@ class SSLSport:
         from core.observe import CameraWorker
         from renderers.base import Scene
 
+        if cfg is not None:
+            use_division(cfg.format)
         return CameraWorker(Scene(xml=onboard_scene_xml()), None)
 
     def worker_call(self, obj, kind, job):
@@ -710,12 +742,14 @@ class SSLSport:
             + str(list(robots_of(seat))),
             "match": {
                 "format": cfg.format,
+                "division": m.division,
                 "robots_per_team": N,
                 "half_s": m.w.referee.half_s,
                 "first_kickoff": "us" if m.first_team == team else "them",
                 "opponent": "scripted team" if m.single else "another player",
                 "opponent_level": m.level if m.single else None,
             },
+            "field_geometry": F.geometry(),
             "vision_pattern": {
                 **CAM.PATTERN,
                 "note": "robot frame x forward, y left (metres); ids by the colours of "
