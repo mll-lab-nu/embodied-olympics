@@ -8,7 +8,7 @@ __pycache__/
 .env
 .env.*
 !.env.example
-images/mujoco/rcb_mj/
+tools/images/mujoco/rcb_mj/
 build/
 
 # presentation-scene model files (renderers/presentation/assets.py fetch)
@@ -23,7 +23,7 @@ build/
 # gen-2 (IMPL-TASK, fw_pattern_1020.md 3.8 "先建锁定，再删副本"): a task directory commits only the Task's own files
 # (taskspec.json, instruction.md, manifest.json, manifest.lock.json, release.json); its Harbor package is a build
 # product of the same sources - `python3 tools/generate.py` writes it, `generate.py ensure TID` before a match,
-# ci_checks/check-task-lock.sh checks it against the lock
+# tools/ci/check-task-lock.sh checks it against the lock
 /tasks/*/task.toml
 /tasks/*/README.md
 /tasks/*/environment/

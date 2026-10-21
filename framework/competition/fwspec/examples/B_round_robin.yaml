@@ -25,7 +25,7 @@ artifacts:
 private:
   seed_pool: {ref: "private://tabletennis/seeds-v2", kind: seed_pool, cell: duel}
 public_closure:
-  allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, kit/, framework/world/sandbox/]
+  allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, sports/_kit/, framework/world/sandbox/]
   deny: [sports/tabletennis/builtin_players.py, sports/tabletennis/opponent/, sports/tabletennis/golden/, "**/seeds*"]
 ---
 # TaskSpec（taskspec.json）：评测配置。和 instruction.md、锁定文件一起算出 Task 发布摘要。

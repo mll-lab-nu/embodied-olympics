@@ -90,7 +90,7 @@ def replay(sport: str, external: str | None = None) -> list[dict]:
 def opponent_levels(d: dict, fmt: str) -> list | None:
     """The levels a golden case of the format may set as MatchConfig.level (the scripted opponent's level, or a graded
     format's own level), i.e. every PLAYABLE level, warm-up levels included (a warm-up level is outside [official]
-    levels: playable, never scheduled; scripts/olympiad/plan.py levels_of, tools/check.py opponent_levels):
+    levels: playable, never scheduled; tools/olympiad/plan.py levels_of, tools/check.py opponent_levels):
       a list  the format's own [formats.<f>] levels (official and warm-up, e.g. soccer match 1-2 with L1 warm-up)
       None    a format against the scripted opponent without its own levels: sport.toml does not list every playable
               level ([official] levels are only the official ones; e.g. curling-4: [official] levels = [2, 3], L1 a

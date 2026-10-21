@@ -1,4 +1,4 @@
-"""Scene export for the path-traced renderers (cycles, isaac): the format of scripts/olympiad/showcase/blender/
+"""Scene export for the path-traced renderers (cycles, isaac): the format of tools/olympiad/showcase/blender/
 export_scene.py (scene.json, meshes.npz, poses.npz), written from a renderer's own MuJoCo model, a list of world
 states and one camera per state. Geometry = the model's own meshes and tessellated primitives; materials and lights
 = the showcase model's; the camera of each frame = its CameraDef (as lookat / distance / azimuth / elevation; the
@@ -14,7 +14,7 @@ import numpy as np
 from .base import CameraDef
 from .scene_check import DEFAULT_RGBA, effective_rgba
 
-SHOWCASE_TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "olympiad",
+SHOWCASE_TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tools", "olympiad",
                               "showcase")
 
 

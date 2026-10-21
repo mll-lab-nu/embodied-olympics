@@ -5,7 +5,7 @@
    "from": "sport"
   },
   "official_runtime": {
-   "build": "images/olympiad-soccer/Dockerfile",
+   "build": "tools/images/olympiad-soccer/Dockerfile",
    "includes": [
     "host_runtime",
     "world_plugin",
