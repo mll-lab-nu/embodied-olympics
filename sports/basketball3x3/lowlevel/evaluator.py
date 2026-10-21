@@ -1,4 +1,4 @@
-"""basketball3x3's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low]
+"""basketball3x3's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
 evaluator).
 
 skill_spec()                  what every call of the skill receives as `spec`: the low-level seat's game spec
@@ -292,7 +292,7 @@ class _Wiring:
 
 def _another(skill):
     """A fresh instance of the evaluated skill for another robot: a process of the same deliverable with the harness's
-    settings (skilleval/evaluate.py new_skill), or an in-process implementation loaded again."""
+    settings (framework/skilleval/evaluate.py new_skill), or an in-process implementation loaded again."""
     if isinstance(skill, SkillProcess):
         return SkillProcess(
             skill.dir,

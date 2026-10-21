@@ -1,5 +1,5 @@
 """tools/screen hooks of the javelin (tools/screen/README.md): the lists tools/screen/gates.py reads. The matches are played by
-kit/throwing/validate.py (its configs are the variants) and written as tools/screen result files with its --screen
+sports/_kit/throwing/validate.py (its configs are the variants) and written as tools/screen result files with its --screen
 option, not by tools/screen/play.py (play.py plays one seat only in a format named "match"; the throws' is "single").
 Only the low level is judged: the high level is kept but not evaluated (its only decision is which throw of the
 library, and a fixed program equals the reference; docs/screening/throws.md). The gates pair every variant with one

@@ -9,12 +9,12 @@ subscription). The proxy
     cannot bypass the meter;
   * routes by request: Anthropic-style requests (an `anthropic-version` header, or a /v1/messages path)
     go to https://api.anthropic.com with the subscription token as Bearer; /backend-api/* (Codex logged in with a
-    ChatGPT subscription, see harbor_agents/codex_chatgpt_think.py) goes to https://chatgpt.com with the sidecar's
+    ChatGPT subscription, see players/harnesses/codex_chatgpt_think.py) goes to https://chatgpt.com with the sidecar's
     CODEX_ACCESS_TOKEN / CODEX_ACCOUNT_ID; everything else goes to OpenRouter (or Azure, THINK_OPENAI_ROUTE). A seat
     on THINK_OPENAI_ROUTE=chatgpt gets the ChatGPT backend only: any other request is refused (403);
   * follows no upstream redirect: a 30x goes back to the agent, never with the real credentials to another host;
   * forwards everything to OpenRouter unchanged, except the model-turn repair that Gemini needs
-    (same rule as harbor_agents/or_proxy.py);
+    (same rule as players/harnesses/or_proxy.py);
   * reads the `usage` of every completed response (streamed or not) and keeps cumulative counts:
     requests, input, cached input, output and reasoning tokens;
   * publishes the counts atomically to `THINK_USAGE_FILE` (default /data/think_usage.json) and on

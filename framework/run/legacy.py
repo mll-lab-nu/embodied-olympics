@@ -1,4 +1,4 @@
-"""The old runners' entry into the Runner (scripts/olympiad/run_{single,duel,team,race}.sh, run_round.py): their
+"""The old runners' entry into the Runner (tools/olympiad/run_{single,duel,team,race}.sh, run_round.py): their
 command lines, kept as they were, become one Fixture run by the Runner on HarborBackend (the default; EO_BACKEND=compose
 for built-in seats). The scripts keep only what touches credential files (the per-seat ChatGPT / SOL accounts, which
 they export as before); everything derivable from players/players.toml (the legal entrants, the seat arguments, the
@@ -12,7 +12,7 @@ Seeds: a public dev seed of the task (its tests/contract.json official.seeds; th
 an ad-hoc fixture; hidden:I makes an official fixture of competition NAME (default legacy-<script>) bound to the hidden
 pool cell of the task's format (and level), which the Runner resolves on this host. Any other number is refused.
 The last line on stdout stays `<job>: <reward.json>` (the job: the Harbor job of the last Run, also linked as
-jobs/<job>); each trial still gets its MatchRun record (scripts/olympiad/matchrun.py) next to the Run record.
+jobs/<job>); each trial still gets its MatchRun record (tools/olympiad/matchrun.py) next to the Run record.
 """
 from __future__ import annotations
 
@@ -153,7 +153,7 @@ def main(argv=None) -> int:
         link.parent.mkdir(exist_ok=True)
         if not link.exists():
             link.symlink_to(jobs[0])
-        cmd = [sys.executable, str(REPO / "scripts" / "olympiad" / "matchrun.py"), "--job-dir", str(jobs[0]),
+        cmd = [sys.executable, str(REPO / "tools" / "olympiad" / "matchrun.py"), "--job-dir", str(jobs[0]),
                "--task", str(task.path), "--seed-tag", _seed_tag(fixture)]
         cmd += [f"--seat={s}={ents[s].entrant}" for s in task.seats]
         if last.get("rerun_of"):

@@ -199,7 +199,7 @@ def chatgpt_model(p: dict) -> str:
 
 def module_file(import_path: str) -> Path | None:
     mod = import_path.split(":", 1)[0]
-    if not mod.startswith(("players.", "harbor_agents.")):
+    if not mod.startswith("players."):
         return None
     p = ROOT.joinpath(*mod.split("."))
     return p.with_suffix(".py") if p.with_suffix(".py").is_file() else (p / "__init__.py" if p.is_dir() else None)
@@ -225,7 +225,7 @@ def validate(players: list[dict] | None = None, text: str | None = None) -> list
                 errs.append(f"{who}: a built-in player's agent_import_path is one of {BUILTIN_PATHS}")
         else:
             if ":" not in ip or module_file(ip) is None:
-                errs.append(f"{who}: agent_import_path {ip!r} is not module:Class under players/ or harbor_agents/")
+                errs.append(f"{who}: agent_import_path {ip!r} is not module:Class under players/")
             elif f"class {ip.split(':')[1]}" not in module_file(ip).read_text():
                 errs.append(f"{who}: {ip!r}: no class {ip.split(':')[1]} in {module_file(ip).relative_to(ROOT)}")
             if not p.get("harness_version"):

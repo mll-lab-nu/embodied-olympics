@@ -62,7 +62,7 @@ def crash_verdict(error: str, data: Path) -> dict:
 
 
 def grade(d: dict, r: dict, contract: dict, evaluate, audits: dict | None = None) -> dict:
-    """For callers of the core 0.3.0 grader's grade() (scripts/olympiad/plan.py reads official_config): reward.json of
+    """For callers of the core 0.3.0 grader's grade() (tools/olympiad/plan.py reads official_config): reward.json of
     the match described by a final.json `d` and replay_check.json `r`, judged by the Judge (no episode, no gateway
     logs: only what the two records say)."""
     ev = evidence.Evidence(root=Path("."), layout="verifier")

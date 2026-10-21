@@ -145,7 +145,7 @@ artifacts:
 private:
   seed_pool: {ref: "private://tabletennis/seeds-v2", kind: seed_pool, cell: duel}
 public_closure:
-  allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, kit/, framework/world/sandbox/]
+  allow: [sports/tabletennis/sim/, sports/tabletennis/plugin.py, bodies/franka_panda/, sports/_kit/, framework/world/sandbox/]
   deny: [sports/tabletennis/builtin_players.py, sports/tabletennis/opponent/, sports/tabletennis/golden/, "**/seeds*"]
 ---
 # 锁定文件：除 taskspec 和 instruction 两个摘要以外，和 fresh 版的锁定文件逐项相同（同一套镜像、组件、种子池）

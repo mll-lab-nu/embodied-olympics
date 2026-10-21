@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:271122eaa44f31c9e74af8d02300731779d354af3b2575dbcdce9515c6ec0745",
+   "digest": "sha256:d8e45dd6a9d96eadc4700123e90971359693457fd3850a519a34bcae79566722",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:22d8352695ecacde39e5203957b15b9bdd4d96eb12c0a6255ce1cf7350862a9f",
+   "digest": "sha256:25337562022aeced6b3d78f2368dd8eee4f9179f9162745724cfc3ae155fd7ac",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
    "ref": "renderers@0.4.1"
   },
@@ -34,21 +34,21 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a39a73972af656127facecaaaf89f48309dcf88b8dbde8da2f0fbf5be04c492f",
+   "digest": "sha256:8f2734eaa95b60fe1ad618b5604c1f401aa9e66b7630d051a1772466d264082d",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:125f55b703d03721ab5ef05b802d922b978a0c9b91d92d0d4c252246bd07ca86",
+   "digest": "sha256:333331bb196c8f45b0c27189ba7555703765e961d61aeaa7172f2134d1998832",
    "in": "seat_runtime",
    "ref": "drone-toolkit@drone-race-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:850c152cac2680f8a4e295dbf898567dbd399bbbc5692e7e7da82fcd68cf681c",
+   "digest": "sha256:b20d0dc651a1972e5b23419b6e46d207aff331fbf3b29273781e0e2bc79ba1b0",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d1761fb6a23632437c36687b8a1dff680e44e58d93680dd3cbe42b36e7321819",
+   "digest": "sha256:d7142aadad81ad386bd4e37a615cef6c3dd09c97d9289d55d2e13fd6b3cb7eda",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:4d9899881126d2febc2fdfc592b9d1c41d02e82979d8a133d78b6f476f7b2301",
+   "digest": "sha256:adc9ba57313c2dc8d8e1151ccdcb2f06dd3d9dc7a8db1abed49dc6d578d1b20b",
    "ref": "private://drone/opponent"
   },
   "seed_pool": {
@@ -130,7 +130,7 @@
   },
   "legacy_task_id": "drone-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:8eb156112e502513606e77e8673cc96c84c6fdb4ad2dcaeee51bfa1cf82fd7b6",
+   "source": "sha256:a6415f82b9c53343c48e8649f1d92d5dbb0e8e2d650354afbe96fae1659aa54e",
    "stale": null
   },
   "resolver": "framework.task.lock",

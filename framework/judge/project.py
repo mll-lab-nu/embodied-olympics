@@ -5,7 +5,7 @@ that the legacy reward always carried: seed, video, play and action layer).
   reward(verdict, world, success_line)   reward.json: numbers only, the keys of the core 0.3.0 verifier
   leaderboard_rows(verdict)               one row per entrant side, what a Competition aggregates
   legacy_verdict(verdict)                 the core 0.3.0 verdict.json shape (status, failure, sides) for the tools
-                                          that still read it (scripts/olympiad/matchrun.py, run_round.py); written
+                                          that still read it (tools/olympiad/matchrun.py, run_round.py); written
                                           as verdict_v0.json
 
 Legacy failure classes: platform, plugin and undetermined -> infrastructure; external -> external_provider; agent ->

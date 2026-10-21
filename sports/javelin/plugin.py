@@ -1,4 +1,4 @@
-"""javelin: the javelin throw final by robots, a configuration of the shared throwing kit (kit/throwing).
+"""javelin: the javelin throw final by robots, a configuration of the shared throwing kit (sports/_kit/throwing).
 
 The four groups of contract ② are kit.throwing.sport (world, actions, referee, observation); this file only builds
 the event from sport.toml [spec]: a 500 g javelin with the crossflow model of kit.aero.Slender (the centre of
@@ -25,7 +25,7 @@ G1 = load_body("unitree_g1")          # sport.toml [body]: the robot library's G
 
 def rig(model):
     """The library's rig of the G1 in a compiled match model (no hand mounted; the walking policy of the walk
-    command): its servo and limits drive every torque, its self-collision record is kept (kit/throwing/world.py)."""
+    command): its servo and limits drive every torque, its self-collision record is kept (sports/_kit/throwing/world.py)."""
     return G1.rig(model, "", hand=None, walker=throwing.world.WALKER)
 
 
@@ -59,6 +59,6 @@ HighLayer = throwing.sport.HighLayer   # the high level's implementation of the 
 
 
 def reference_match(format="single", level=None, seed=1, perception="truth"):
-    """sport.toml [reference] match: one final of the reference (kit/throwing/validate.py reference_match)."""
+    """sport.toml [reference] match: one final of the reference (sports/_kit/throwing/validate.py reference_match)."""
     from kit.throwing import validate
     return validate.reference_match(os.path.join(HERE, "plugin.py"), format, level, seed, perception)
