@@ -65,7 +65,7 @@ class FakeBackend(Backend):
         return {"schema": "eo-preflight/1", "run_id": run_id, "mode": mode, "backend_id": self.backend_id,
                 "request": {k: request[k] for k in ("seats", "per_seat", "world", "networks", "snapshot",
                                                      "wall_cap_s", "service_guarantee")},
-                "checks": [{"name": "fake", "need": True, "offer": ok, "ok": ok}],
+                "checks": [{"name": "fake", "category": "topology", "need": True, "offer": ok, "ok": ok}],
                 "result": "accept" if ok else "refuse", "reservation": {"key": ids.slug(run_id), "env": {}} if ok
                 else None}
 

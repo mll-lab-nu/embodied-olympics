@@ -35,6 +35,7 @@ from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import docker as dk
 from . import model_seats as ms
+from . import base
 from .base import Backend, BackendError, EventLog, Plan
 
 FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
@@ -120,7 +121,8 @@ class ComposeBackend(Backend):
                     "events": ["container_start", "container_exit", "oom_kill", "harness_install", "egress_cut",
                                "harness_start", "harness_exit", "harness_reclaimed", "carry_in_loaded", "match_start",
                                "match_end", "seat_reclaimed", "fault_injected", "cleanup"],
-                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+                    "collect": True, "long_running_harness": True,
+                    "service_guarantees": base.declared_service_guarantees("compose")}}
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and str(entry.player.get("agent_import_path") or
@@ -151,12 +153,8 @@ class ComposeBackend(Backend):
         ok = all(r["ok"] for r in rows)
         pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task, mode=mode,
                             carry_in=carry_in)
-        if adapters:                   # every network of the compose is needed (no lean variant with model seats);
-            for r in pre["checks"]:    # network capacity is never waived (decided 10-21): refuse, the Runner retries
-                if r["name"] == "networks" and not r["ok"] and r.pop("waived", False):
-                    r["offer"] = f"{r['offer']} (not waived: a match with adapter seats needs all its networks)"
-        pre["checks"] += rows
-        if not all(r["ok"] or r.get("waived") for r in pre["checks"]):
+        pre["checks"] += rows          # network capacity is never waived (decided 10-21): refuse, the Runner retries
+        if base.verdict_of(pre["checks"], mode) == "refuse":      # the one waiver rule (base.WAIVABLE_CATEGORIES)
             if pre.get("reservation"):
                 alloc.release(pre["reservation"]["key"])
             pre["result"], pre["reservation"] = "refuse", None

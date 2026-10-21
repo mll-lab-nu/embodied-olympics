@@ -28,6 +28,7 @@ from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.fingerprint import PORTABLE_ENV
 from framework.run.tasks import size_text
 from . import docker as dk
+from . import base
 from .base import Backend, BackendError, EventLog, Plan
 from .compose import _container_resources, _net_internal, _seat_group, _svc_of
 
@@ -142,7 +143,8 @@ class HarborBackend(Backend):
                     "seat_auth": "address",
                     "events": ["container_start", "container_exit", "harness_start", "harness_exit", "egress_cut",
                                "match_start", "match_end", "fault_injected", "cleanup"],
-                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+                    "collect": True, "long_running_harness": True,
+                    "service_guarantees": base.declared_service_guarantees("harbor")}}
 
     def launchable(self, entry) -> str | None:
         ip = str(entry.player.get("agent_import_path") or "")
@@ -169,12 +171,9 @@ class HarborBackend(Backend):
                                       "offer": ip if ok_c else f"{ip}: Harbor's own agent cannot ({ORACLE_SEAT} "
                                       "plays the reference player and can)", "ok": ok_c})
         if task is not None and not task.pool:        # Harbor runs the task's compose as it is: no cpuset to fill in
-            r = {"name": "seat_cpuset", "need": "whole cores pinned per seat", "offer": "CPU quota only (the task "
-                 "declares no [pool]; ComposeBackend pins it)", "ok": False}
-            if mode == "dev":
-                r["waived"] = True
-            pre["checks"].append(r)
-        if not ok or any(not (r["ok"] or r.get("waived")) for r in pre["checks"]):
+            pre["checks"].append({"name": "seat_cpuset", "need": "whole cores pinned per seat", "offer": "CPU quota "
+                                  "only (the task declares no [pool]; ComposeBackend pins it)", "ok": False})
+        if base.verdict_of(pre["checks"], mode) == "refuse":      # the one waiver rule (base.WAIVABLE_CATEGORIES)
             if pre.get("reservation"):
                 alloc.release(pre["reservation"]["key"])
             pre["result"], pre["reservation"] = "refuse", None

@@ -109,12 +109,25 @@ class SeatGroups(unittest.TestCase):
         self.assertEqual((r["cpuset"], r["memory"], r["pids"], r["gpu"]), ("3-5,19-21", "12GiB", 512, None))
 
 
+def guarantees_file(tv, d: str) -> str:
+    """A host registry declaring a passing full-load test for the task's sport, slowdown and seats (the service
+    guarantee is never waived, so a host without one runs no match)."""
+    f = Path(d) / "service_guarantees.json"
+    f.write_text(json.dumps([{"backend": "*", "sport": tv.sport, "slowdown": tv.slowdown, "seats": len(tv.seats),
+                              "result": "pass", "report": "test"}]))
+    return str(f)
+
+
 class PreStartCheck(unittest.TestCase):
     def setUp(self):
         os.environ["EO_POOL"] = "off"
+        self.tmp = tempfile.TemporaryDirectory()
+        os.environ["EO_SERVICE_GUARANTEES"] = guarantees_file(tt_view(), self.tmp.name)
 
     def tearDown(self):
         os.environ.pop("EO_POOL", None)
+        os.environ.pop("EO_SERVICE_GUARANTEES", None)
+        self.tmp.cleanup()
 
     def be(self):
         b = compose.ComposeBackend(log=lambda *a: None)
@@ -195,6 +208,119 @@ class PreStartCheck(unittest.TestCase):
             pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), {s: seat for s in tv.seats}, task=tv,
                            mode="dev")
         self.assertEqual(pre["result"], "accept", [c for c in pre["checks"] if not c["ok"]])
+
+
+class DevWaivers(unittest.TestCase):
+    """Decided 10-21 (fwspec decision 7): dev mode may waive the resource shape, the backend's certification and the
+    GPU model; never isolation, no internet, the observation whitelist, evidence sealing or network capacity; the
+    categories the decision does not list (topology, harness, service guarantee, snapshot, timing) are not waived
+    either. Every pre-start row carries its category (fwspec preflight.schema.yaml)."""
+
+    SCHEMA_CATEGORIES = {"resource_shape", "certification", "gpu_model", "isolation", "no_internet",
+                         "observation_whitelist", "evidence_sealing", "network_capacity", "topology", "harness",
+                         "service_guarantee", "snapshot", "timing"}
+
+    def setUp(self):
+        os.environ["EO_POOL"] = "off"
+        self.tmp = tempfile.TemporaryDirectory()
+        self.tv = tt_view()
+        os.environ["EO_SERVICE_GUARANTEES"] = guarantees_file(self.tv, self.tmp.name)
+        self.ents = {s: entries.resolve("oracle") for s in self.tv.seats}
+
+    def tearDown(self):
+        os.environ.pop("EO_POOL", None)
+        os.environ.pop("EO_SERVICE_GUARANTEES", None)
+        self.tmp.cleanup()
+
+    def be(self, **caps):
+        b = compose.ComposeBackend(log=lambda *a: None)
+        b.free_networks = lambda: 100
+        real = b.capabilities
+
+        def patched():
+            out = real()
+            out["capabilities"].update(caps)
+            return out
+        b.capabilities = patched
+        return b
+
+    def check(self, b, mode, **kw):
+        return b.check("ADHOC-x/run-1", self.tv.requirements(), self.ents, task=self.tv, mode=mode, **kw)
+
+    def test_the_lists_are_the_decided_ones(self):
+        self.assertEqual(set(base.WAIVABLE_CATEGORIES), {"resource_shape", "certification", "gpu_model"})
+        self.assertEqual(set(base.NEVER_WAIVED), {"isolation", "no_internet", "observation_whitelist",
+                                                  "evidence_sealing", "network_capacity"})
+        self.assertEqual(set(base.NEVER_WAIVED_UNLISTED), {"topology", "harness", "service_guarantee", "snapshot",
+                                                           "timing"})
+        self.assertEqual(set(base.CATEGORIES), self.SCHEMA_CATEGORIES)
+        self.assertFalse(set(base.WAIVABLE_CATEGORIES) & (set(base.NEVER_WAIVED) | set(base.NEVER_WAIVED_UNLISTED)))
+        with self.assertRaises(KeyError):            # a backend cannot add an uncategorised row
+            base.category_of("something_new")
+
+    def test_every_row_has_a_category(self):
+        for mode in ("official", "dev"):
+            pre = self.check(self.be(), mode)
+            self.assertTrue(pre["checks"])
+            for r in pre["checks"]:
+                self.assertIn(r.get("category"), self.SCHEMA_CATEGORIES, r)
+                if r.get("waived"):
+                    self.assertEqual(mode, "dev")
+                    self.assertIn(r["category"], base.WAIVABLE_CATEGORIES, r)
+        names = {r["name"] for r in self.check(self.be(), "dev")["checks"]}
+        self.assertTrue({"isolation", "no_internet", "observation_whitelist", "collect", "networks"} <= names, names)
+
+    def test_dev_waives_shape_certification_gpu_model_only(self):
+        dev = self.check(self.be(), "dev")                       # this host: no certification
+        self.assertEqual(dev["result"], "accept", [r for r in dev["checks"] if not r["ok"]])
+        cert = [r for r in dev["checks"] if r["name"] == "backend_certified"][0]
+        self.assertEqual((cert["category"], cert["ok"], cert.get("waived")), ("certification", False, True))
+        self.assertEqual(self.check(self.be(), "official")["result"], "refuse")
+        with mock.patch.object(base, "_mem_available", lambda: 1):              # the resource shape: memory
+            dev = self.check(self.be(), "dev")
+        mem = [r for r in dev["checks"] if r["name"] == "memory"][0]
+        self.assertEqual((dev["result"], mem["category"], mem.get("waived")), ("accept", "resource_shape", True))
+        rows = [{"name": "gpu_model", "need": "rtx4090", "offer": "NVIDIA A40", "ok": False}]   # the GPU model
+        self.assertEqual(base.verdict_of(rows, "dev"), "accept")
+        self.assertEqual((rows[0]["category"], rows[0].get("waived")), ("gpu_model", True))
+        self.assertEqual(base.verdict_of(rows, "official"), "refuse")
+        self.assertIsNone(rows[0].get("waived"))
+        self.assertTrue(base.gpu_class_matches("rtx4090", "NVIDIA GeForce RTX 4090"))
+        self.assertFalse(base.gpu_class_matches("rtx4090", "NVIDIA A40"))
+
+    def test_never_waived_in_dev(self):
+        iso_ok = {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"}
+        cases = {"isolation": {"isolation": dict(iso_ok, seat_network="shared")},
+                 "no_internet": {"isolation": dict(iso_ok, egress_after_install="open")},
+                 "observation_whitelist": {"seat_auth": None},
+                 "collect": {"collect": False},
+                 "long_running_harness": {"long_running_harness": False},
+                 "seats": {"max_seats": 1}}
+        for name, caps in cases.items():
+            with self.subTest(name):
+                dev = self.check(self.be(**caps), "dev")
+                bad = [r for r in dev["checks"] if r["name"] == name][0]
+                self.assertEqual((dev["result"], bad["ok"], bad.get("waived")), ("refuse", False, None), bad)
+                self.assertNotIn(bad["category"], base.WAIVABLE_CATEGORIES)
+        b = self.be()
+        b.free_networks = lambda: 0                               # network capacity
+        net = [r for r in self.check(b, "dev")["checks"] if r["name"] == "networks"][0]
+        self.assertEqual((net["category"], net.get("waived")), ("network_capacity", None))
+
+    def test_service_guarantee_is_never_waived(self):
+        os.environ["EO_SERVICE_GUARANTEES"] = str(Path(self.tmp.name) / "none.json")   # no full-load result
+        dev = self.check(self.be(), "dev")
+        sg = [r for r in dev["checks"] if r["name"] == "service_guarantee"][0]
+        self.assertEqual((dev["result"], sg["category"], sg.get("waived")), ("refuse", "service_guarantee", None))
+
+    def test_a_backend_cannot_waive_more(self):
+        rows = [{"name": "isolation", "need": "x", "offer": "y", "ok": False, "waived": True},
+                {"name": "seat_cpuset", "need": "x", "offer": "y", "ok": False}]
+        self.assertEqual(base.verdict_of(rows, "dev"), "refuse")
+        self.assertIsNone(rows[0].get("waived"))
+        self.assertTrue(rows[1].get("waived"))                    # the resource shape (Harbor's CPU quota only)
+        rows = [{"name": "whole_cores", "need": 4, "offer": "no room", "ok": False}]   # live capacity: never waived
+        self.assertEqual(base.verdict_of(rows, "dev"), "refuse")
 
 
 class HarborSeats(unittest.TestCase):
