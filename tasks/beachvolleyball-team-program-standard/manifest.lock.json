@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:176030aa1bd773511864be498d387653d047983daf22c404eb7ea44d62f9ab4f",
+   "digest": "sha256:d784f96951b03f9ce436c727ea753c29075d82ba7993d4802e21584bc9f02e8c",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:304ad1dcceecc5bae8e825d35229f9b4053aa1999406a5e82caf9ac38c78c50e",
-   "ref": "beachvolleyball-judge@beachvolleyball-6"
+   "digest": "sha256:a7b43a3973cef1e21df56c557e167261ee85cb02c360c7c12a9928d4df99b4dc",
+   "ref": "beachvolleyball-judge@beachvolleyball-7"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,23 +29,23 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0615d6b49c7e12280f6bd63f95a4f5d8d4fb2f9bad9634f0e6be5b87d9921a72",
+   "digest": "sha256:9ca26e928768f2f462d7d3ed8227b3df3ea3a52d38041006909fa0ee68c85725",
    "in": "seat_runtime",
    "ref": "beachvolleyball-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4f429958d40771ccaf21c2d2ce9b4123f6dd8e542501772a2f202b433618be69",
+   "digest": "sha256:e121c4819c30ebeb2ce7b90c11005dfdc6cfd69db836ec7334a827be7d7277e0",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:dfaf87ac5e7612f0bcc7392612214dea1c8b033ed5fe3d609bb9c88c5b2d4135",
+   "digest": "sha256:4fa1b830f13cca1eea7da9701361eca74d2b6fc563f7f59c856f172e9dabba9b",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world-decl@beachvolleyball-6"
+   "ref": "beachvolleyball-world-decl@beachvolleyball-7"
   },
   "world_plugin": {
-   "digest": "sha256:1ad66376790c80c0d0cc9219874ea0393cc25636d2bfab60d69169d3e8d01aec",
+   "digest": "sha256:c127c11370390e105127e26ffa49bc432555c8658c05c95ba82cdbe4c6c2bbcb",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world@beachvolleyball-6"
+   "ref": "beachvolleyball-world@beachvolleyball-7"
   }
  },
  "compat": {
@@ -121,16 +121,16 @@
   },
   "legacy_task_id": "beachvolleyball-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
+   "source": "sha256:07f9f9b93cdcb61c244ce45b30f8bbf76312a0861755ef494c890e01a65bca30",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "beachvolleyball-6"
+  "sport_revision": "beachvolleyball-7"
  },
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-team-athlete",
  "taskspec": {
-  "digest": "sha256:cbe59d6541e6e1b2f1656c5125e4136b49462a4a6c4d87cfc4d1dc3442bfa854",
+  "digest": "sha256:b8e055a8199b7ebbf7bb0120ff3d01a15536a8461e4cddccd64c5c175056c023",
   "path": "taskspec.json"
  }
 }

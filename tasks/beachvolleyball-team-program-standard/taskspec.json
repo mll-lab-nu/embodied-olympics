@@ -210,7 +210,7 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "beachvolleyball/team@beachvolleyball-6",
+   "ref": "beachvolleyball/team@beachvolleyball-7",
    "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner; there are no draws."
   },
   "wall_bound_s": null

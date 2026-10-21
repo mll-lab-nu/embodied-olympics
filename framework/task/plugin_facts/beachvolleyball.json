@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
+ "source": "sha256:07f9f9b93cdcb61c244ce45b30f8bbf76312a0861755ef494c890e01a65bca30",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-7",
    "seats": {
     "A": {
      "actions": [
@@ -194,7 +194,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-7",
    "seats": {
     "A": {
      "actions": [
@@ -367,7 +367,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-7",
    "seats": {
     "A": {
      "actions": [
@@ -464,7 +464,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-7",
    "seats": {
     "A": {
      "actions": [
@@ -556,7 +556,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-6",
+   "revision": "beachvolleyball-7",
    "seats": {
     "A1": {
      "actions": [
