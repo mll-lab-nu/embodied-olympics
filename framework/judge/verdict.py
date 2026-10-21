@@ -22,7 +22,7 @@ NAME = "eo-judge"
 VERSION = "0.1.0"
 SCHEMA = "eo-verdict/1"
 FAULT_CLASSES = ("agent", "plugin", "platform", "external", "undetermined")
-TERMINATIONS = ("completed", "resigned", "no_show", "wall_cap", "platform_fault", "not_started")
+TERMINATIONS = ("completed", "resigned", "no_show", "wall_cap", "platform_fault", "integrity_abort", "not_started")
 CLASS_ORDER = {c: i for i, c in enumerate(FAULT_CLASSES)}
 EFFECT_ORDER = {"void_match": 0, "void_side": 1, "recorded": 2}
 # platform events (eo-run/1 platform/events.jsonl) that mean the platform did not deliver the match, when they
@@ -48,7 +48,10 @@ class Facts:
     end_where: str | None = None
     end_step: int | None = None
     end_ts: float | None = None
+    start_ts: float | None = None                          # when play began (the first match_start / run row)
+    prep_ts: float | None = None                           # when the preparation began (t0: the barrier opened)
     started: bool = False                                  # play began (a match_start / run row, or a later end)
+    failed_before_start: bool = False                      # the platform could not start the match (B6)
     t0: dict = field(default_factory=dict)
     scores: dict = field(default_factory=dict)             # side -> number | None
     metrics: dict = field(default_factory=dict)            # side -> {}
@@ -68,6 +71,24 @@ class Facts:
     barrier_declared: bool = False                         # the task asked for the start barrier
     sources: dict = field(default_factory=dict)            # seat -> {source tag: acts}
     notes: dict = field(default_factory=dict)
+
+    @property
+    def match_s(self) -> float | None:
+        """The match's actual duration: from the start of play to its end (wall seconds); None when either is
+        unknown (the model access rule then uses its floor alone)."""
+        if self.start_ts is None or self.end_ts is None or self.end_ts < self.start_ts:
+            return None
+        return round(self.end_ts - self.start_ts, 1)
+
+    @property
+    def session_s(self) -> float | None:
+        """The session's actual duration, preparation and match (Chi 10-21, the model access rule): from t0 (the
+        preparation's start) to the match end; the match alone when t0 is unknown (a legacy layout), None when the
+        end is."""
+        if self.prep_ts is None or self.end_ts is None or self.end_ts < self.prep_ts or (
+                self.start_ts is not None and self.prep_ts > self.start_ts):
+            return self.match_s
+        return round(self.end_ts - self.prep_ts, 1)
 
 
 # ---------------------------------------------------------------------------------------------- facts
@@ -133,6 +154,9 @@ def facts_of(ev) -> Facts:
         f.replay_note = "replay not comparable: " + f.replay_comparable["why"] + \
             (f" (it {'agreed' if f.replay_ok else 'differed'})" if f.replay_ok is not None else "")
         f.replay_ok = None                                 # checks.replay n/a, never a replay fault
+    f.failed_before_start = failed_before_start(ev, f)
+    if f.failed_before_start:            # B6 (FWTEST2): no match was played, so nothing of a match is missing; the
+        f.needed_items = set()           # platform's own records (abort.json, the backend's exit) say why
     for side in f.sides:                                   # who sat where (the Fixture, else the legacy run record)
         seats = [s for s in f.seats if f.side_of.get(s) == side]
         ent = {}
@@ -143,6 +167,25 @@ def facts_of(ev) -> Facts:
         if ent:
             f.entries[side] = ent
     return f
+
+
+def failed_before_start(ev, f: Facts) -> bool:
+    """B6 (FWTEST2 10-21): the platform could not start the match. No play began, and the platform's own records say
+    it failed: the Runner aborted the Run (platform/abort.json: provisioning, the environment, the network pool), the
+    backend exited non-zero, or the trial's setup raised. Such a Run is judged by that failure alone: the images it
+    never started, the resources it never delivered and the match records it never wrote are not separate faults."""
+    if f.started:
+        return False
+    p, run = ev.platform or {}, ev.run or {}
+    if p.get("abort") is not None or run.get("state") == "aborted":
+        return True
+    if (p.get("end") or {}).get("code") not in (0, None):
+        return True
+    if any((e.get("ev") or e.get("kind")) == "backend_exit" and e.get("code") not in (0, None)
+           for e in p.get("events") or [] if isinstance(e, dict)):
+        return True
+    tx = p.get("trial_exception") or {}
+    return tx.get("type") in SETUP_EXCEPTIONS | {"AgentTimeoutError"}
 
 
 def _facts_legacy(ev, d: dict) -> Facts:
@@ -182,7 +225,9 @@ def _facts_legacy(ev, d: dict) -> Facts:
         f.end_step = d.get("steps")
     f.started = any(r.get("ev") in ("match_start", "run") for r in rows) or (
         not ev.episode_read and f.end_reason == "match_over")
+    f.start_ts = _start_ts(rows)
     f.t0 = d.get("t0") or {}
+    f.prep_ts = _prep_ts(rows) or _num(f.t0.get("epoch"))
     cont = ((d.get("continuous") or {}).get("by_side")) or {}
     if cont:
         f.continuous = "continuous"                        # the legacy name stays in diagnostics.legacy
@@ -247,6 +292,21 @@ def _facts_legacy(ev, d: dict) -> Facts:
     return f
 
 
+def _prep_ts(rows: list) -> float | None:
+    """When the preparation began: the t0 row's epoch (core/phases.py: the barrier opened; the preparation deadline
+    counts from it)."""
+    r = next((x for x in rows if x.get("ev") == "t0"), None)
+    return _num((r or {}).get("epoch"))
+
+
+def _start_ts(rows: list) -> float | None:
+    """When play began: the first match_start or run row's time (its started_epoch, else its ts)."""
+    r = next((x for x in rows if x.get("ev") in ("match_start", "run")), None)
+    if r is None:
+        return None
+    return _num(r.get("started_epoch")) or _num(r.get("ts"))
+
+
 def _epoch(v):
     """An epoch from a number or a UTC ISO time (eo-world-report/1 writes arrivals as UTC text)."""
     if _num(v) is not None:
@@ -292,11 +352,14 @@ def _facts_v1(ev, w: dict) -> Facts:
     f.end_where, f.end_step = end.get("where"), end.get("step")
     erow = next((r for r in reversed(ev.episode) if r.get("ev") == "end"), None)
     f.end_ts = _num((erow or {}).get("ts")) or _epoch(((ev.run or {}).get("timeline") or {}).get("match_end"))
+    f.start_ts = _start_ts(ev.episode) or _epoch(((ev.run or {}).get("timeline") or {}).get("match_start"))
     f.started = any(r.get("ev") in ("match_start", "run") for r in ev.episode) or bool(
         ((ev.run or {}).get("timeline") or {}).get("match_start")) or f.end_reason in ("completed", "resigned",
                                                                                          "wall_cap")
     t0 = w.get("t0") or {}
     f.t0 = {"source": t0.get("source"), "arrivals": {s: _epoch(a) for s, a in (t0.get("arrivals") or {}).items()}}
+    f.prep_ts = _prep_ts(ev.episode) or _epoch(t0.get("epoch")) or \
+        _epoch(((ev.run or {}).get("timeline") or {}).get("t0"))
     for x in f.sides:
         r = res.get(x) or {}
         f.scores[x] = _num(r.get("score"))
@@ -422,6 +485,8 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
         F.add("platform", "wall_cap", "R-WALLCAP", evidence=["platform_events"],
               note="the wall-clock cap ran out and the world never wrote its end; the match is void")
         return "wall_cap"
+    if reason is None and breaches(ev) and f.started:
+        return "integrity_abort"                 # the Runner ended the match, the world never wrote its end (hung)
     if reason is None:
         if ev.world is None or any(x["rule"] == "R-PLATFORM-EVENT" for x in F.items):
             return "platform_fault" if f.started else "not_started"      # the backend's own fault says why
@@ -444,6 +509,21 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
             f.world_status[side], f.world_exit[side] = "retired", "resigned"
         return "resigned"
     if reason == "aborted":                      # core 0.4.0: the platform ended the match (SIGUSR2)
+        if any(x.get("code") == "no_arrival" for x in d.get("faults") or []) and not f.started:
+            for s in f.seats:                    # safeguard (b): no seat arrived by the barrier's wait + preparation:
+                F.add("platform", "no_session", "R-NOSESSION", scope="seat", side=f.side_of.get(s), seat=s,
+                      evidence=["world_report#faults"],     # the harness or its container never came up
+                      note=f"seat {s} never opened its session; the Runner ended the Run (no seat arrived)")
+            return "not_started"
+        host_breach = [x for x in d.get("faults") or [] if x.get("code") == "integrity_abort"]
+        if host_breach or breaches(ev):          # the Runner's abort at an integrity breach (integrity.abort)
+            if not breaches(ev):                 # the Host's own record names where; the Runner's event, the metric
+                for x in host_breach:
+                    cls, code, seat = breach_fault(x.get("where"))
+                    F.add(cls, code, "R-INTEGRITY", scope="seat" if seat else "match", side=f.side_of.get(seat),
+                          seat=seat, at_step=x.get("at_step"), evidence=["world_report#faults"],
+                          note=f"the Runner ended the match at an integrity breach ({x.get('where')})")
+            return "integrity_abort"
         if not any(x.get("class") == "platform" for x in d.get("faults") or []):
             F.add("platform", "aborted", "R-PLATFORM-EVENT", at_step=f.end_step, evidence=["world_report#end"],
                   note="the platform ended the match (the Host's abort)")
@@ -513,6 +593,8 @@ def _absence(ev, f: Facts, F: Faults, deadline: bool) -> str:
 
 def _end_v1(ev, f: Facts, F: Faults) -> str:
     reason, where = f.end_reason, f.end_where or ""
+    if reason is None and breaches(ev) and f.started:
+        return "integrity_abort"                 # the Runner ended the match, the world never wrote its end (hung)
     if reason in (None, "not_started"):
         # arrivals are known only from a world report, and a match that started had every seat at the barrier
         missing = [s for s in f.seats if ev.world and not f.started and _barrier(f) and not _arrived(f, s)]
@@ -568,6 +650,12 @@ def _end_v1(ev, f: Facts, F: Faults) -> str:
             F.add("undetermined", "world_fault", "R-WORLD", at_step=f.end_step, evidence=["world_report#end"],
                   note=f"the match ended on a fault the record does not place ({where or 'no location'})")
         return "platform_fault"
+    if reason == "integrity_abort":              # the Runner ended the match at an integrity breach (at_breach)
+        cls, code, seat = breach_fault(where)
+        F.add(cls, code, "R-INTEGRITY", scope="seat" if seat else "match", side=f.side_of.get(seat), seat=seat,
+              at_step=f.end_step, evidence=["world_report#end"],
+              note=f"the Runner ended the match at an integrity breach ({where or 'no location'})")
+        return "integrity_abort"
     F.add("undetermined", "unknown_end_reason", "R-TERM", at_step=f.end_step, evidence=["world_report#end"],
           note=f"end reason {reason!r} is not one the judge knows")
     return "platform_fault"
@@ -622,6 +710,8 @@ def error_faults(ev, f: Facts, F: Faults) -> None:
     host = (ev.world or {}).get("faults") if f.legacy else None
     if isinstance(host, list):                   # core 0.4.0: the faults the Host observed (final.json `faults`)
         for x in host:
+            if x.get("code") in ("integrity_abort", "no_arrival"):
+                continue                         # the Runner's abort at a breach / no arrival: end_faults reads it
             cls = x.get("class") if x.get("class") in FAULT_CLASSES else "undetermined"
             code = str(x.get("code") or x.get("where") or "fault")[:60]
             rule = "R-WALLCAP" if code == "wall_cap" else {"plugin": "R-PLUGIN", "external": "R-API-OUTAGE",
@@ -657,43 +747,41 @@ def replay_faults(f: Facts, F: Faults) -> None:
 
 
 def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
-    """The external-service rule per model seat; returns the per-seat reports and the rule used."""
+    """The model access rule per model seat (gateway.MODEL_ACCESS_RULE, decided 10-21): a seat that lost more time to
+    model-service failures than max(min_s, match_fraction x the session's actual duration, preparation + match: Chi
+    10-21) voids the match, the fault's
+    class by cause (the gateway: platform, the provider: external, else undetermined); error counts alone never void.
+    Returns the per-seat reports and the rule."""
     ts = ev.task.get("taskspec") or {}
     tol = ((ts.get("integrity") or {}).get("tolerance") or {}) if ev.task.get("kind") == "eo-taskspec/1" else {}
-    delivered = ((ev.run or {}).get("delivered") or {}).get("gateway") or {}
+    rule = gateway.MODEL_ACCESS_RULE
+    limit = tol.get("model_access_lost") if isinstance(tol.get("model_access_lost"), dict) else \
+        gateway.MODEL_ACCESS_DEFAULT
+    threshold = gateway.access_threshold(limit, f.session_s)
     reports = {}
-    if delivered and "gateway_outage_max_s" in tol and "provider_outage_max_s" in tol:
-        rule = "integrity/gateway_provider_outage@1"
-        for s, g in sorted(delivered.items()):
-            if _num(g.get("outage_s")) is not None and g["outage_s"] > tol["gateway_outage_max_s"]:
-                F.add("platform", "gateway_outage", "R-API-OUTAGE", scope="seat", side=f.side_of.get(s), seat=s,
-                      evidence=["delivered", f"gateway.{s}"],
-                      note=f"{rule}: the gateway was out {g['outage_s']} s > {tol['gateway_outage_max_s']} s")
-            if _num(g.get("provider_outage_s")) is not None and g["provider_outage_s"] > tol["provider_outage_max_s"]:
-                F.add("external", "provider_outage", "R-API-OUTAGE", scope="seat", side=f.side_of.get(s), seat=s,
-                      evidence=["delivered", f"gateway.{s}"],
-                      note=f"{rule}: the provider was out {g['provider_outage_s']} s > "
-                           f"{tol['provider_outage_max_s']} s")
-    else:
-        rule = gateway.INTERIM_RULE
     for s in sorted(set(f.model_seats) | set(ev.gateway)):
         if s not in ev.gateway:
-            if any(m.get("name") == f"gateway.{s}" for m in ev.missing):
+            if any(m.get("name") == f"gateway.{s}" for m in ev.missing) and not f.failed_before_start:
                 F.add("undetermined", "gateway_log_missing", "R-GATEWAY-LOG", scope="seat", side=f.side_of.get(s),
                       seat=s, evidence=[f"gateway.{s}"], note=f"no gateway log for model seat {s}")
             continue
         rep = gateway.seat_report(ev.gateway[s], ev.usage.get(s), f.end_ts)
+        rep["access"].update(threshold_s=threshold, session_s=f.session_s, match_s=f.match_s)
         reports[s] = rep
-        if rule == gateway.INTERIM_RULE:
-            for cls, code, summ in gateway.OUTAGE_RULES[rule](rep):
-                F.add(cls, code, "R-API-OUTAGE", scope="seat", side=f.side_of.get(s), seat=s,
-                      evidence=[f"gateway.{s}"],
-                      note=f"{rule}: {summ['transient']} recovered, {summ['unrecovered']} unrecovered error(s), "
-                           f"{summ['wait_s']} s lost of {summ['session_s']} s (calls before the match end)")
-            if rep["unlogged_failures"] and f.end_reason is not None:
-                F.add("undetermined", "gateway_log_incomplete", "R-GATEWAY-LOG", scope="seat",
-                      side=f.side_of.get(s), seat=s, evidence=[f"gateway.{s}", f"gateway_usage.{s}"],
-                      note=f"the gateway counted {rep['unlogged_failures']} failure(s) it never logged")
+        acc = rep["access"]
+        for cls in gateway.access_faults(acc, threshold):
+            F.add(cls, "model_access_lost", "R-API-OUTAGE", scope="seat", side=f.side_of.get(s), seat=s,
+                  evidence=[f"gateway.{s}"],
+                  note=f"{rule}: seat {s} lost {acc['lost_s']} s of model access (gateway {acc['gateway_s']} s, "
+                       f"provider {acc['provider_s']} s, undetermined {acc['unknown_s']} s; calls before the match "
+                       f"end, the preparation's included) > {threshold} s = max({limit.get('min_s')} s, "
+                       f"{limit.get('match_fraction')} x "
+                       + (f"the {f.session_s} s session: preparation + match)" if f.session_s is not None
+                          else "a match that never ran)"))
+        if rep["unlogged_failures"] and f.end_reason is not None:
+            F.add("undetermined", "gateway_log_incomplete", "R-GATEWAY-LOG", scope="seat",
+                  side=f.side_of.get(s), seat=s, evidence=[f"gateway.{s}", f"gateway_usage.{s}"],
+                  note=f"the gateway counted {rep['unlogged_failures']} failure(s) it never logged")
     return reports, rule
 
 
@@ -712,6 +800,31 @@ def _match_over_t(f: Facts, rows: list) -> float | None:
     ts = [_num(e.get("t")) or _epoch(e.get("at")) for e in rows if (e.get("ev") or e.get("kind")) in TEARDOWN_EVENTS]
     ts = [t for t in ts if t is not None]
     return min(ts) if ts else None
+
+
+BREACH_WHERE = {"world": ("platform", "world_lag_max"), "world_lag": ("platform", "world_lag_max"),
+                "world_lag_max": ("platform", "world_lag_max"), "world_stall": ("platform", "world_stall"),
+                "heartbeat": ("platform", "world_stall")}
+BREACH_SEAT = {"gateway": "platform", "provider": "external", "model": "undetermined"}   # model access, by cause
+
+
+def breach_fault(where: str | None) -> tuple[str, str, str | None]:
+    """(class, code, seat) of an integrity breach the Runner ended the match for (integrity.abort = at_breach), from
+    where it happened: the world's single lag spike (world: world_lag_max), the heartbeat (world_stall), a seat's model
+    access by cause (gateway.<seat>: platform, provider.<seat>: external, model.<seat>: undetermined)."""
+    w = str(where or "")
+    if w in BREACH_WHERE:
+        return (*BREACH_WHERE[w], None)
+    head, _, seat = w.partition(".")
+    if head in BREACH_SEAT and seat:
+        return BREACH_SEAT[head], "model_access_lost", seat
+    return "platform", "integrity_abort", None
+
+
+def breaches(ev) -> list:
+    """The Runner's integrity_breach events (platform/events.jsonl), in order."""
+    return [e for e in (ev.platform or {}).get("events") or []
+            if isinstance(e, dict) and (e.get("ev") or e.get("kind")) == "integrity_breach"]
 
 
 def platform_faults(ev, f: Facts, F: Faults) -> dict:
@@ -735,6 +848,10 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
                   seat=s, evidence=["platform_events"], note=f"seat {s}: {x.get('message', '')[:160]}")
     rows = p.get("events") or []                          # eo-run/1: platform/events.jsonl ({at, t, ev, ...})
     over = _match_over_t(f, rows)
+    ended_by_runner = [_num(e.get("t")) for e in rows if (e.get("ev") or e.get("kind")) in
+                       ("integrity_breach", "no_arrival") and _num(e.get("t")) is not None]
+    cut = min(ended_by_runner) if ended_by_runner else None   # from then on the platform ends its own match (the
+    #                                                              abort, a world it stopped): no fault of its own
     for e in rows:
         kind, seat = e.get("kind") or e.get("ev") or e.get("event"), e.get("seat")
         if kind == "harness_exit":
@@ -743,6 +860,8 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
         if e.get("during_match") is False or (e.get("during_match") is None and over is not None and t is not None
                                               and t > over):
             continue                                       # after the match: the backend tearing it down
+        if cut is not None and t is not None and t > cut and kind in CONTAINER_EVENTS + ("world_stopped",):
+            continue
         code, cls, rule = FATAL_EVENTS.get(kind), "platform", "R-PLATFORM-EVENT"
         service = str(e.get("service") or "")
         if kind in CONTAINER_EVENTS:
@@ -760,6 +879,11 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
                 events.setdefault("containers", []).append(f"{kind}:{service}")
         elif kind == "fault_injected":
             code = "fault_injected"                        # the Runner's own fault injection (the rerun path's test)
+        elif kind == "integrity_breach":                   # the Runner ended the match at a breach (at_breach)
+            cls, code, seat = breach_fault(e.get("where"))
+            rule = "R-INTEGRITY"
+            e = {**e, "note": f"the Runner ended the match: {e.get('metric')} {e.get('value')} > {e.get('limit')} "
+                              f"at {e.get('where')}"}
         if code:
             F.add(cls, code, rule, scope="seat" if seat else "match",
                   side=f.side_of.get(seat) if seat else None, seat=seat, evidence=["platform_events"],
@@ -792,7 +916,7 @@ def input_faults(res, F: Faults) -> None:
                 "carry_matches": "platform", "evidence_complete": "undetermined"}
     for name, cls in rule_cls.items():
         for code, note in res.why.get(name, []):
-            F.add(cls, code, "R-INPUT", evidence=[name], note=note[:300])
+            F.add(cls, code, "R-INTEGRITY" if name == "integrity" else "R-INPUT", evidence=[name], note=note[:300])
 
 
 def _outage_excuses(F: Faults) -> None:
@@ -882,6 +1006,7 @@ def _platform_services(F: Faults, reports: dict, events: dict, f: Facts) -> str:
     fail when such a platform fault is on record, pass when there are platform events or gateway logs and nothing
     failed, n/a when there is nothing to tell."""
     bad = {"metering", "gateway_fault", "gateway_outage", "render_fault", "gateway_restart", "snapshot_store",
+           "model_access_lost", "world_stall",
            "world_exit", "world_oom_kill", "fault_injected", "host_restart", "network_lost", "backend_failed"}
     if any(x["class"] == "platform" and x["code"] in bad for x in F.items):
         return "fail"
@@ -915,7 +1040,7 @@ def judge(ev, *, sport_fields: dict | None = None, audits: dict | None = None, l
                       evidence=["gateway." + s], note=f"{len(bad)} tool call(s) in direct play")
                 f.world_status[side] = "disqualified"
     _outage_excuses(F)
-    if termination in ("platform_fault", "not_started") and not F.voiding():
+    if termination in ("platform_fault", "integrity_abort", "not_started") and not F.voiding():
         # a match that never ran to an end cannot be a result, even when no record says why (R-COMPLETE)
         F.add("undetermined", "no_cause_recorded", "R-COMPLETE", evidence=["world_report"],
               note=f"the match ended as {termination} and no record names a cause")
@@ -985,8 +1110,9 @@ def _diagnostics(ev, f: Facts, validity, reports, api_rule, events, legacy_offic
                                               "source")},
         "external_rule": api_rule,
         "model_api": {s: {k: r[k] for k in ("calls", "completed", "errors_by_cause", "after_match_end",
-                                            "unlogged_failures", "rule", "union", "routes", "deployments")}
+                                            "unlogged_failures", "rule", "errors", "routes", "deployments")}
                       for s, r in sorted(reports.items())},
+        "model_access": {s: dict(r["access"]) for s, r in sorted(reports.items())},
         "platform_events": events,
         "integrity": f.integrity,
         "replay": {"comparable": f.replay_comparable.get("comparable"), "why": f.replay_comparable.get("why"),

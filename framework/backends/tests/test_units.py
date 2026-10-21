@@ -414,6 +414,50 @@ class LiveMetrics(unittest.TestCase):
         self.assertEqual(base.integrity_of(None), {})
 
 
+class GatewayTailRead(unittest.TestCase):
+    def test_live_model_access_from_the_growing_gateway_log(self):
+        """The integrity monitor's model access reading: the seat's live gateway log read a chunk at a time (whole
+        lines only), its lost time by the Judge's own arithmetic."""
+        def call(seq, t0, ok=True, status=200):
+            return json.dumps({"model_call": True, "seq": seq, "t0": t0, "t1": t0 + 2, "status": status,
+                               "completed": ok, **({} if ok else {"stream_error": True})}) + "\n"
+        log = {"A": call(1, 0.0)}
+        tail = base.GatewayTail(["A"], lambda s, off: log[s].encode()[off:].decode())
+        self.assertEqual(tail.access()["A"]["lost_s"], 0.0)
+        log["A"] += "".join(call(2 + i, 10.0 + 10 * i, ok=False) for i in range(20)) + call(30, 210.0)[:-9]
+        self.assertEqual(tail.access()["A"]["provider_s"], 192.0)       # the torn last line waits for its end
+        log["A"] = log["A"][:-len(call(30, 210.0)[:-9])] + call(30, 210.0)
+        acc = tail.access()["A"]
+        self.assertEqual((acc["lost_s"], acc["provider_s"], acc["gateway_s"]), (200.0, 200.0, 0.0))
+        self.assertEqual(len(tail.records["A"]), 22)
+
+
+class NopSeat(unittest.TestCase):
+    def test_the_built_in_nop_opens_its_session_and_never_plays(self):
+        """ComposeBackend: the built-in nop opens its seat's session (it is at the start barrier, so being absent at
+        the preparation deadline is its own no-show) and deploys nothing; before, it never opened one and every Run
+        with it was void (platform/no_session)."""
+        from types import SimpleNamespace  # noqa: PLC0415
+        tv = tt_view()
+        calls, events = [], []
+        h = SimpleNamespace(plan=SimpleNamespace(task=tv, entries={s: entries.resolve("nop") for s in tv.seats}),
+                            seat_svc=dict(tv.services), drivers={}, harness_done={}, owners={},
+                            p=SimpleNamespace(exec=lambda svc, cmd, **kw: calls.append((svc, cmd, kw)),
+                                              cp_in=lambda *a, **kw: calls.append(("cp_in",) + a)),
+                            events=SimpleNamespace(add=lambda ev, **kw: events.append((ev, kw))))
+        compose.ComposeBackend().start(h)
+        for s in tv.seats:
+            mine = [c for c in calls if c[0] == tv.services[s]]
+            sess = [c for c in mine if "ro_client --session" in c[1]]
+            self.assertEqual(len(sess), 1, mine)
+            self.assertTrue(sess[0][2].get("detach"))            # it waits for t0 in the background
+            self.assertNotIn("user", sess[0][2])                 # as the seat's own user
+            self.assertFalse([c for c in mine if "solve.sh" in c[1]])
+            self.assertTrue(h.harness_done[s])
+        self.assertFalse([c for c in calls if c[0] == "cp_in"])  # no solution is deployed
+        self.assertEqual(sorted(kw["seat"] for ev, kw in events if ev == "harness_start"), sorted(tv.seats))
+
+
 class SessionChannel(unittest.TestCase):
     def test_harness_exit_reaches_a_040_host_only(self):
         """ComposeBackend tells a core >= 0.4.0 Host about a harness exit (session_events.jsonl + SIGUSR1); an older

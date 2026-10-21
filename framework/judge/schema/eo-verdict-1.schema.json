@@ -316,13 +316,14 @@
    "type": "string"
   },
   "termination": {
-   "description": "比赛怎么结束（和世界报告 end.reason 同一套词）：运动规则结束、认输、缺席、撞平台安全截止、平台故障中止、没开赛。",
+   "description": "比赛怎么结束（和世界报告 end.reason 同一套词）：运动规则结束、认输、缺席、撞平台安全截止、平台故障中止、完整性越界中止（越界的指标写在 faults 里）、没开赛。",
    "enum": [
     "completed",
     "resigned",
     "no_show",
     "wall_cap",
     "platform_fault",
+    "integrity_abort",
     "not_started"
    ]
   },

@@ -33,7 +33,7 @@ properties:
         items: {enum: [adhoc_fixture, dev_seed, candidate_release, uncertified_backend, waived_requirements, runtime_override, invalid]}
         description: "不能进正式成绩的原因。"
   termination:
-    enum: [completed, resigned, no_show, wall_cap, platform_fault, not_started]
+    enum: [completed, resigned, no_show, wall_cap, platform_fault, integrity_abort, not_started]
     description: "比赛怎么结束（和世界报告 end.reason 同一套词）：运动规则结束、认输、缺席、撞平台安全截止、平台故障中止、没开赛。"
   sides:
     type: object

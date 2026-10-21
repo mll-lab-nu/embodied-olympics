@@ -26,6 +26,7 @@ import time
 from pathlib import Path
 
 from . import admission, canon, carry, entries as entmod, evidence, fingerprint, fixture as fxmod, ids, judging, stop, tasks
+from . import monitor as monmod
 from .record import RunRecord
 
 REPO = Path(__file__).resolve().parents[2]
@@ -243,7 +244,7 @@ class Runner:
             self.backend.start(h)
             rec.to("running")
             timers = [self._arm_fault(h, f) for f in inject]
-            mon = self._arm_breach_monitor(h, task)
+            mon = self._arm_breach_monitor(h, task, fixture)
             if hooks.get("running"):
                 hooks["running"](self.backend, h)
             end = self.backend.wait(h, time.time() + outer_bound_s(task, plan.wall_cap_s))
@@ -301,48 +302,17 @@ class Runner:
         if interrupted:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
 
-    def _arm_breach_monitor(self, h, task):
-        """integrity.abort = at_breach (fwspec taskspec Integrity): end a match early through the Host's management
-        channel once a maximum or cumulative reading passes the Task's tolerance, so a void match stops holding its
-        seats. Built as a capability, OFF until the rule is decided (fwspec decisions, item 7): enable with the
-        Runner option integrity_abort="on" or EO_INTEGRITY_ABORT=on. Readings come from backend.live_metrics()."""
-        integ = (task.taskspec or {}).get("integrity") or {}
-        if integ.get("abort") != "at_breach":
+    def _arm_breach_monitor(self, h, task, fixture):
+        """framework/run/monitor.py, on every Run with an eo-taskspec Task. integrity.abort = at_breach (decided 10-21,
+        on by default): it ends the match through the Host's management channel once the world's lag spike, a seat's
+        lost model access or the world-progress heartbeat is past the Task's tolerance, so a void match stops holding
+        its seats; off only for a Task without at_breach, or a non-official fixture with the Runner option
+        integrity_abort="off" (EO_INTEGRITY_ABORT=off). Safeguard (b) always: no seat arrived by the barrier's wait
+        plus the preparation window, the Run ends."""
+        if not isinstance(getattr(task, "taskspec", None), dict) or not task.taskspec:
             return None
-        if (self.options.get("integrity_abort") or os.environ.get("EO_INTEGRITY_ABORT", "off")) != "on":
-            return None
-        tol = integ.get("tolerance") or {}
-        stop = threading.Event()
-
-        def breach(m: dict) -> str | None:
-            """Readings that only grow (the spec's at_breach: the maximum world lag, the cumulative outages) end
-            the match at once; percentiles and fractions (world_lag_p99_s, late_step_p99_s, render and plan misses)
-            can still come back under their tolerance, so the Judge compares them after the match."""
-            if tol.get("world_lag_max_s") is not None and (m.get("world_lag_max_s") or 0) > tol["world_lag_max_s"]:
-                return "world"
-            for s, g in (m.get("gateway") or {}).items():
-                if tol.get("gateway_outage_max_s") is not None and g.get("outage_s", 0) > tol["gateway_outage_max_s"]:
-                    return f"gateway.{s}"
-                if tol.get("provider_outage_max_s") is not None and \
-                        g.get("provider_outage_s", 0) > tol["provider_outage_max_s"]:
-                    return f"provider.{s}"
-            return None
-
-        def watch():
-            while not stop.wait(5.0):
-                try:
-                    where = breach(self.backend.live_metrics(h) or {})
-                except Exception:  # noqa: BLE001
-                    continue
-                if where:
-                    self.log(f"integrity breach at {where}: ending the match (management channel)")
-                    try:
-                        self.backend.abort(h, "platform_fault", where)
-                    except Exception as e:  # noqa: BLE001
-                        self.log(f"abort failed: {e}")
-                    return
-        threading.Thread(target=watch, daemon=True).start()
-        return stop
+        guard = monmod.enabled(task, fixture, self.options)
+        return monmod.Monitor(self.backend, h, task.taskspec, self.log, guard=guard).start()
 
     def _arm_fault(self, h, f: dict):
         def fire():
@@ -395,6 +365,9 @@ class Runner:
                        "late_step_p99_s": reading("late_step_p99_s", lag.get("late_p99_s")),
                        "render_miss_fraction": reading("render_miss_fraction"),
                        "plan_miss_fraction": reading("plan_miss_fraction")}}
+        access = model_access_of(world, list(ents), evs_end(collected.get("events") or []))
+        if access:                       # each seat's time lost to model-service failures (the Judge recomputes it)
+            rec.data["delivered"]["model_access"] = access
         evs = collected.get("events") or []
         sessions = {}
         arrivals = t0.get("arrivals") or {}
@@ -415,6 +388,7 @@ class Runner:
                 rec.data["timeline"][k_tl] = e[-1]["at"]
         if delivered.get("released_at"):
             rec.data["timeline"]["released"] = delivered["released_at"]
+        rec.data["safeguards"] = safeguards_of(evs, delivered, bool(rec.data["timeline"].get("match_start")))
         cout = collected.get("carry_out") or {}
         for s, c in rec.data["carry"].items():
             o = cout.get(s) or {}
@@ -427,6 +401,39 @@ class Runner:
             if o.get("taken_at"):
                 c["taken_at"] = o["taken_at"]
         rec.save()
+
+
+def safeguards_of(events: list, delivered: dict, started: bool) -> dict:
+    """run.schema `safeguards` (decided 10-21, the three that make "allocated at the start, released at the end" hold):
+    when the seats were reclaimed after the match (its end + grace; null: never started), whether the Run ended
+    because no seat arrived, what the release removed (the Run's own containers, by its compose project)."""
+    ended = [e["t"] for e in events if e.get("ev") == "match_end" and isinstance(e.get("t"), (int, float))]
+    after = [e["at"] for e in events if e.get("ev") == "seat_reclaimed" and
+             (not ended or (e.get("t") or 0) >= min(ended))]
+    rm = delivered.get("removed") or {}
+    return {"seats_reclaimed": after[0] if (started and after) else None,
+            "no_arrival_end": any(e.get("ev") == "no_arrival" for e in events),
+            "containers_removed": {"at": rm.get("at") or delivered.get("released_at") or ids.utc_now(),
+                                   "count": int(rm.get("count") or 0), "leftover": int(rm.get("leftover") or 0)}}
+
+
+def evs_end(events: list) -> float | None:
+    """The match end (epoch) the backend saw, for the calls that count; None: every call."""
+    t = [e.get("t") for e in events if e.get("ev") == "match_end" and isinstance(e.get("t"), (int, float))]
+    return min(t) if t else None
+
+
+def model_access_of(world: Path, seats: list, end: float | None) -> dict:
+    """run.schema delivered.model_access: per seat with a gateway log, the time lost to model-service failures
+    (framework/judge/gateway.py model_access: {lost_s, gateway_s, provider_s, unknown_s}) of the calls started before
+    the match end."""
+    from framework.judge import evidence as jev, gateway  # noqa: PLC0415
+    out = {}
+    for s in seats:
+        f = Path(world) / f"think_calls_{s}.jsonl"
+        if f.is_file() and f.stat().st_size:
+            out[s] = gateway.model_access(jev.read_jsonl(f), end)
+    return out
 
 
 def _world_view(w: dict) -> dict:
