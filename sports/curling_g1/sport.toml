@@ -96,15 +96,45 @@ b9_test = "test_b9_every_throw_request_is_feasible"   # robot and mode rule 2 (t
                                       # every throw of the high level's ranges within the low level's
 [modes.high]                          # Agent as Athlete: the platform's delivery skill (skill.py)
 skills = ["throw"]                    # the high level's act; its answer is a deliver command (the low level's act)
-contract = "skill_api.py"             # CONTRACTS = {"throw": ...}: from the low level's skill evaluation (with lowlevel/ and
-                                      # seat/); until it is merged stage 1 fails this row
+contract = "skill_api.py"             # CONTRACTS = {"throw": ...}, the source of the throw schema (plugin.SCHEMA)
 implementation = "plugin.py:ThrowLayer"
 
 # ---------------------------------------------------------------------------------------------------- the low level
-# [modes.low], [modes.low.deliverable], [modes.low.cases] and [seat.low] (the low level's skill evaluation: skill_api.py,
-# lowlevel/, seat/) go here; without them the low level is an action level only (DeliverLayer) and stage 1 checks
-# [modes.high] alone.
 # ------------------------------------------------------------------------------------------------------------------
+[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+implements = ["throw"]
+toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["deliver_interface", "delivery_model", "robot_model", "delivery_numbers", "rehearsal", "g1_model", "g1_body",
+         "g1_declaration", "g1_package", "g1_license", "g1_meshes", "g1_policy_motion_npz",
+         "g1_policy_license_unitree_rl_gym", "robot_library_init", "servo", "selfcollision", "limits", "sources",
+         "assembly", "hands", "control_init", "ik_library"]
+forbidden = ["throw"]                 # the core skill: never given at the low level
+evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+reference = "lowlevel/reference"      # our throw from the toolkit only (rule 4): data.json made by make_data.py with lib/slide.py
+boundary = "lowlevel/boundary"        # push off at the requested speed along the requested angle, the pose held (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/throw.py"
+signature = "throw(speed, angle, spin, *, state, spec) -> {'type': 'deliver', 'push_off': m/s, 'angle': deg, 'start_x': m, 'plan': {'k0': int, 'rows': [[17 joint targets, rad], ...]}}"
+optional = []
+allowed = "numpy, mujoco, the toolkit under /opt/robot (the delivery model and its rehearsal lib/slide.py, the robot model, the robot library, the IK library) and files inside /app/output/skill; module-level memory between calls of one run; state = the observe state (no images), spec = game spec at the low level; no network, no other files, no other processes"
+memory = "per_run"                    # one process for all requests of a run (the API test); one per match (the competition test)
+time_limits_s = { load = 30, throw = 10 }   # a call may rehearse a delivery or two in lib/slide.py (about 1 s each)
+[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 sports/curling_g1/lowlevel/evaluator.py make-cases`
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests and our implementation's errors)
+practice_path = "/opt/robot/throw_cases_public.jsonl"
+
+[seat.low]                            # the low level's toolkit (seat/toolkit.toml): the delivery model and its rehearsal, the robot model, MuJoCo, the robot library, the IK library
+files = { "/opt/robot/delivery.xml" = "seat/delivery.xml", "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/slide.json" = "seat/slide.json", "/opt/robot/lib/slide.py" = "seat/lib/slide.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure (as discus)
+run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/robot_only.xml'); assert (m.njnt, m.nu) == (30, 29)\"",
+       "python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/delivery.xml'); assert (m.nq, m.nu, m.neq, m.nkey) == (46, 29, 1, 1)\"",
+       "python -c \"import sys; sys.path.insert(0, '/opt/robot/lib'); import slide; r = slide.Rehearsal().run(3.0, 0.0, after_s=0.0); assert r['released'] and r['fault'] is None\""]
+note = "Your toolkit is /opt/robot/toolkit.toml: the delivery's own model, /opt/robot/delivery.xml (the ice, your G1 in the slide pose with the stone's handle in its right hand and a palm pad in its left, the stone with its floating grip; keyframe start: settled in the hack) with its numbers /opt/robot/slide.json, and /opt/robot/lib/slide.py, which runs a deliver command in your own MuJoCo exactly as the match does (the ice's friction law, the locked legs, the upper body on the robot library's servo, the release at y = 8.5 m, the faults); /opt/robot/robot_only.xml (the robot alone, a site grip at the handle) for the IK library /opt/robot/bodies/control/kinematics.py; MuJoCo at the simulator's version and the robot library as the simulator has it (/opt/robot/bodies). There is no throw skill and no calibration at this level: you develop throw yourself (game spec skill_contract), and the match is graded as before"
 
 [timing]
 clock_s = 3600                        # each player's chess clock, running only on its own turn; an act's service time
@@ -208,6 +238,22 @@ test = "test_exploit_self_collision_recorded_not_penalised"
 id = "E16"
 text = "the right arm is the platform's from the release on, at both levels: rows after the release do not move it (two plans that differ only after the release give the same release and the same robot), so a plan cannot reach back for the moving stone"
 test = "test_exploit_right_arm_is_the_platforms_after_the_release"
+[[exploits]]
+id = "E17"
+text = "the low-level toolkit is what its manifest says (seat/toolkit.toml: sha256 of every file, the seat ships exactly them, no forbidden module: skill.py, calibration.json, slide_pose.json, the evaluator); its code imports nothing of the simulator, and the reference skill is built from it alone"
+test = "test_exploit_toolkit_is_the_manifest"
+[[exploits]]
+id = "E18"
+text = "the toolkit's rehearsal (lib/slide.py with delivery.xml and slide.json, made from the simulator's delivery) runs a deliver command bit for bit as the match does: the release state, the faults, the sensor log up to the cut and the self-collision record"
+test = "test_exploit_toolkit_rehearses_the_delivery_exactly"
+[[exploits]]
+id = "E19"
+text = "the API test's hidden requests stay on the simulator side: the seat gets only the public practice requests (request and our errors; no state, no seed), hidden and public are disjoint, every request is valid"
+test = "test_exploit_hidden_cases_stay_in_the_simulator"
+[[exploits]]
+id = "E20"
+text = "in the competition test the player's throw gets only the seat's whitelisted observation (no stone coordinates, no ice scale, no release); its answer passes the low level's own parse; a failed call delivers nothing (no push-off: the stone leaves play) and is counted"
+test = "test_exploit_skill_sees_only_the_observation"
 
 [players]
 reference = "reference"

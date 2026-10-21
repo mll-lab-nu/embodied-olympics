@@ -1,0 +1,196 @@
+{
+ "boundary": {
+  "api_test": {
+   "direction_err_deg": {
+    "max": 0.02629,
+    "mean": 0.01338,
+    "median": 0.01107,
+    "p90": 0.02325
+   },
+   "faults_total": 0,
+   "fell": {
+    "max": 0.0,
+    "mean": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "measured": 74,
+   "n": 74,
+   "pass_direction_err_deg": 1.0,
+   "pass_release_x_err_m": 1.0,
+   "pass_speed_err_m_s": 0.0,
+   "refused_total": 0,
+   "release_x_err_m": {
+    "max": 0.00172,
+    "mean": 0.00089,
+    "median": 0.00074,
+    "p90": 0.00153
+   },
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_err_m_s": {
+    "max": 0.40266,
+    "mean": 0.28176,
+    "median": 0.25934,
+    "p90": 0.37824
+   },
+   "success": 0,
+   "success_rate": 0.0,
+   "wrong_spin_total": 74
+  },
+  "competition_test": {
+   "mean_points_against": 16.75,
+   "mean_points_for": 0.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_failures": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_stone_share": 0.0,
+   "n": 4,
+   "success": 0,
+   "success_rate": 0.0
+  },
+  "date": "2026-10-20",
+  "determinism": {
+   "calls": 5,
+   "checked": 5,
+   "deterministic": true
+  },
+  "isolation": "PROVISIONAL: in-process python3 -m skilleval.evaluate (isolation none) on a scratch copy of the sport with lowlevel's sport.toml snippet merged; re-record with tools/skill_eval.py curling_g1 platform|reference|boundary --record",
+  "revision": "curling_g1-2",
+  "skill_sha256": "99da3076cebf77d61704c280bd43abe59382bbd89a5b15e24b174d1684dc3951",
+  "toolkit": {
+   "id": "curling_g1-g1-low",
+   "version": "1.0.0"
+  }
+ },
+ "platform": {
+  "api_test": {
+   "direction_err_deg": {
+    "max": 0.00319,
+    "mean": 0.00129,
+    "median": 0.00111,
+    "p90": 0.00301
+   },
+   "faults_total": 0,
+   "fell": {
+    "max": 0.0,
+    "mean": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "measured": 74,
+   "n": 74,
+   "pass_direction_err_deg": 1.0,
+   "pass_release_x_err_m": 1.0,
+   "pass_speed_err_m_s": 1.0,
+   "refused_total": 0,
+   "release_x_err_m": {
+    "max": 1e-05,
+    "mean": 1e-05,
+    "median": 1e-05,
+    "p90": 1e-05
+   },
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_err_m_s": {
+    "max": 0.00023,
+    "mean": 0.00012,
+    "median": 0.00013,
+    "p90": 0.0002
+   },
+   "success": 74,
+   "success_rate": 1.0,
+   "wrong_spin_total": 0
+  },
+  "competition_test": {
+   "mean_points_against": 1.75,
+   "mean_points_for": 2.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_failures": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_stone_share": 0.4375,
+   "n": 4,
+   "success": 2,
+   "success_rate": 0.5
+  },
+  "date": "2026-10-20",
+  "determinism": {
+   "checked": 0,
+   "deterministic": true
+  },
+  "isolation": "PROVISIONAL: in-process python3 -m skilleval.evaluate (isolation none) on a scratch copy of the sport with lowlevel's sport.toml snippet merged; re-record with tools/skill_eval.py curling_g1 platform|reference|boundary --record",
+  "revision": "curling_g1-2",
+  "skill_sha256": null,
+  "toolkit": {
+   "id": "curling_g1-g1-low",
+   "version": "1.0.0"
+  }
+ },
+ "reference": {
+  "api_test": {
+   "direction_err_deg": {
+    "max": 0.00092,
+    "mean": 0.00025,
+    "median": 0.00021,
+    "p90": 0.00058
+   },
+   "faults_total": 0,
+   "fell": {
+    "max": 0.0,
+    "mean": 0.0,
+    "median": 0.0,
+    "p90": 0.0
+   },
+   "measured": 74,
+   "n": 74,
+   "pass_direction_err_deg": 1.0,
+   "pass_release_x_err_m": 1.0,
+   "pass_speed_err_m_s": 1.0,
+   "refused_total": 0,
+   "release_x_err_m": {
+    "max": 1e-05,
+    "mean": 0.0,
+    "median": 1e-05,
+    "p90": 1e-05
+   },
+   "set": "hidden",
+   "skill_errors": 0,
+   "skill_timeouts": 0,
+   "speed_err_m_s": {
+    "max": 0.00011,
+    "mean": 3e-05,
+    "median": 2e-05,
+    "p90": 8e-05
+   },
+   "success": 74,
+   "success_rate": 1.0,
+   "wrong_spin_total": 0
+  },
+  "competition_test": {
+   "mean_points_against": 2.0,
+   "mean_points_for": 3.0,
+   "mean_skill_errors": 0.0,
+   "mean_skill_failures": 0.0,
+   "mean_skill_timeouts": 0.0,
+   "mean_stone_share": 0.5625,
+   "n": 4,
+   "success": 2,
+   "success_rate": 0.5
+  },
+  "date": "2026-10-20",
+  "determinism": {
+   "calls": 5,
+   "checked": 5,
+   "deterministic": true
+  },
+  "isolation": "PROVISIONAL: in-process python3 -m skilleval.evaluate (isolation none) on a scratch copy of the sport with lowlevel's sport.toml snippet merged; re-record with tools/skill_eval.py curling_g1 platform|reference|boundary --record",
+  "revision": "curling_g1-2",
+  "skill_sha256": "7eda85f628319d17f40d93fb8f28448beb8c3c85be1f7433d6f3c81ad510fb95",
+  "toolkit": {
+   "id": "curling_g1-g1-low",
+   "version": "1.0.0"
+  }
+ }
+}
