@@ -130,7 +130,7 @@ async def run_seat(agent, environment, harness) -> None:
             task.cancel()
 
 
-CARRY_KWARGS = ("carry_in", "carry_dir", "carry_seat", "carry_include", "carry_exclude")
+CARRY_KWARGS = ("carry_in", "carry_dir", "carry_seat", "carry_include", "carry_exclude", "carry_skip")
 NEVER_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc", "/sys",
                "/dev", "/boot", "/tmp", "/app", "/home"}
 
@@ -159,9 +159,13 @@ async def carry_in(agent, environment, spec: dict) -> bool:
     home = home or "/root"
     include = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_include") or "").split(",") if p]
     exclude = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_exclude") or "").split(",") if p]
+    skip = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_skip") or "").split(",") if p]
     for p in include:
         if p in NEVER_CLEAR or not p.startswith("/") or p.count("/") < 1:
             raise RuntimeError(f"carry-in: refusing to clear {p!r}")
+        # missing parents made by the agent user (a harness state dir such as /tmp/codex-home/sessions: the harness
+        # writes next to it), then emptied as root
+        await _run(agent, environment, f"mkdir -p {shlex.quote(p)} 2>/dev/null; true")
         await _run(agent, environment, f"mkdir -p {shlex.quote(p)} && find {shlex.quote(p)} -mindepth 1 -maxdepth 1 "
                                        "-exec rm -rf {} +", root=True)
     await environment.upload_file(tar, "/tmp/eo_carry_in.tar")
@@ -170,7 +174,7 @@ async def carry_in(agent, environment, spec: dict) -> bool:
         raise RuntimeError(f"carry-in: unpacking failed: {str(getattr(r, 'stderr', ''))[-300:]}")
     if owner and owner != "0:0":                     # the agent user owns its workspace and home again
         await _run(agent, environment, "chown -R " + owner + " " + " ".join(shlex.quote(p) for p in include), root=True)
-    excl = " ".join("--exclude=" + shlex.quote(e.lstrip("/")) for e in exclude)
+    excl = " ".join("--exclude=" + shlex.quote(e.lstrip("/")) for e in exclude + skip)
     rel = " ".join(shlex.quote(p.lstrip("/")) for p in include)
     await _run(agent, environment, f"tar -cf /tmp/eo_carry_state.tar {excl} -C / {rel}", root=True)
     Path(d).mkdir(parents=True, exist_ok=True)
