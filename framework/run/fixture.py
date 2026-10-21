@@ -176,6 +176,41 @@ def validate(fx: dict, task=None) -> list[str]:
             bad.append(f"dev seed {seed.get('value')} is not one of the task's public dev seeds {task.dev_seeds}")
         if cont and cont not in task.continuity:
             bad.append(f"task {task.key} is {task.continuity[0]} only")
+        bad += seating_problems(fx, task)
+    return bad
+
+
+def seating_problems(fx: dict, task) -> list[str]:
+    """The seating rules decided 10-21 (fwspec decision 13): a side may be filled by one Entry (one entrant, one
+    pseudonym, every seat of the side the same system; any seat resigns for the side); in an official fixture opposing
+    sides are never the same Entry and a side never mixes Entries (self-play and mixed sides: ad-hoc fixtures only,
+    unofficial); a persistent fixture needs one seat per side (persistent v1; a coach match, one seat commanding all
+    of its side's robots, is one seat)."""
+    bad = []
+    seats = fx.get("seats") or {}
+    side_of = dict(task.sides or {})
+    by_side: dict = {}
+    sides_of: dict = {}
+    for s, ref in seats.items():
+        side = side_of.get(s, s)
+        by_side.setdefault(side, []).append(s)
+        sides_of.setdefault((ref or {}).get("entry"), set()).add(side)
+    if fx.get("continuity") == "persistent":
+        multi = {side: ss for side, ss in by_side.items() if len(ss) > 1}
+        if multi:
+            bad.append(f"persistent v1 is only for formats with one seat per side: task {task.key} seats "
+                       + ", ".join(f"side {k}: {v}" for k, v in sorted(multi.items()))
+                       + " (a coach match, one seat commanding all of its side's robots, is one seat; decided 10-21)")
+    if fx.get("kind") == "official":
+        for e, sides in sides_of.items():
+            if len(sides) > 1:
+                bad.append(f"Entry {e} sits on sides {sorted(sides)}: opposing sides are never the same Entry in an "
+                           "official fixture (self-play is ad hoc only; decided 10-21)")
+        for side, ss in by_side.items():
+            ents = {(seats[s] or {}).get("entry") for s in ss}
+            if len(ents) > 1:
+                bad.append(f"side {side} mixes Entries {sorted(str(e) for e in ents)}: a side is filled by one Entry "
+                           "in an official fixture (mixed sides are not in the official formats; decided 10-21)")
     return bad
 
 

@@ -214,7 +214,7 @@ continuity:
     advance_on: valid_verdict
     between_fixtures: no_compute
     seeds_unique_per_line: true
-    one_seat_per_line: true
+    one_seat_per_side: true
     over_quota: disk_limit                 # 持久卷的大小就是 20GiB 上限，座位里写满即报磁盘满
     snapshot_at: after_seat_stopped        # 座位全部进程停止后再拍快照
     no_result: keep_last_commit_retire_seed

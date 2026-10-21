@@ -74,8 +74,8 @@ properties:
       persistent:
         type: object
         additionalProperties: false
-        required: [lines, carry, snapshot_quota, over_quota, snapshot_at, start_empty, advance_on, no_result, between_fixtures, seeds_unique_per_line, one_seat_per_line]
-        description: "persistent 的规则（3.7 的不变量）。"
+        required: [lines, carry, snapshot_quota, over_quota, snapshot_at, start_empty, advance_on, no_result, between_fixtures, seeds_unique_per_line, one_seat_per_side]
+        description: "persistent 的规则（3.7 的不变量）；v1 只用于每方一个座位的项目（含一个座位控多台机器人的教练赛）。"
         properties:
           lines: {const: per_entrant, description: "每个参赛者一条作品线。"}
           carry: {type: array, items: {enum: [workspace, home]}, description: "带入的内容：工作区（作品延续）和 agent 的 home（会话延续）。"}
@@ -87,7 +87,7 @@ properties:
           no_result: {const: keep_last_commit_retire_seed, description: "重赛用完仍无成绩的场次：两条作品线都停在上一次提交，不占位置，这个种子对两条线都作废。"}
           between_fixtures: {const: no_compute, description: "场与场之间不给算力，只保留快照；平台和人都不改快照。"}
           seeds_unique_per_line: {const: true, description: "隐藏种子在一条作品线里不重复。"}
-          one_seat_per_line: {const: true, description: "一个场次里同一条作品线只占一个座位。"}
+          one_seat_per_side: {const: true, description: "只用于每方一个座位的 Task（一个座位可以控多台机器人）；每条作品线在一个场次里只占一个座位。"}
       control:
         type: array
         description: "对照组赛事和角色：same_prep（准备时间相同的 fresh 赛事）、cumulative_prep（准备时间等于 persistent 累计准备时间的 fresh 赛事，要用另一个 Task release）。"
