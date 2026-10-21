@@ -822,6 +822,9 @@ class World:
                 "them": sum(1 for r in self.ids if r[0] != team and self.on_field[r]),
             },
             placement=[round(px, 4), round(py, 4)],
+            placement_time_left=st["placement_time_left"],  # BALL_PLACEMENT (Division A): seconds left to place
+            placement_failures={"us": st["placement_failures"][team], "them": st["placement_failures"][other(team)]},
+            robot_placement=st["robot_placement"],  # Division A: the robots place the ball (B: the referee)
             keeper=st["keeper"],
             attack_sign=s,
             winner=who.get(st["winner"]),

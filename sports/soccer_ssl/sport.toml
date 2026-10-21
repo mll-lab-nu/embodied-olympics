@@ -333,6 +333,11 @@ id = "E11"
 text = "the onboard mode (S17) gives no global pose: no camera definitions in /spec, no pose, velocity or target in the robots' state, move targets taken in the odometry frame (an odometry error carries into the field), the told pose only after a handler move"
 test = "test_exploit_onboard_mode_gives_no_global_pose"
 
+[[exploits]]
+id = "E12"
+text = "Division A ball placement (§5.2): only the placing team's robots can bring the ball to the position (no command or field moves the ball); a team that does not place fails after 30 s (+10 s per interference) and the other team places; the position and the time left come only from the referee's information"
+test = "test_exploit_ball_placement_only_through_the_robots"
+
 [reference]                           # tools/check stage 5, the reference check (docs/screening/README.md)
 match = "plugin:reference_match"      # one match of the reference (line D's player) against the scripted team
 seeds = 20                            # truth reference: seeds 1..20 per official level (2, 3)
