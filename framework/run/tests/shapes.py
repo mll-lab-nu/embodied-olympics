@@ -1,5 +1,5 @@
 """Tasks for the framework's tests, picked by their shape: the framework names no sport (fw_pattern_1020.md principle 8;
-ci_checks/check-core-purity.sh), so a test asks for "a two-seat duel" and gets the first task of that shape under
+tools/ci/check-core-purity.sh), so a test asks for "a two-seat duel" and gets the first task of that shape under
 tasks/ and build/tasks/ (sorted by directory name, so the pick is stable for a given tree).
 
     duel()      two entrant seats A and B on two sides, no platform side, at least three public dev seeds including 1,

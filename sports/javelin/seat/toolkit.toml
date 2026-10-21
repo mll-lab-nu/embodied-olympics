@@ -1,5 +1,5 @@
 # Toolkit manifest: javelin x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
-# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the low-level
+# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's throw skill,
 # the event's library of throws, the technique search, the simulator) is not available. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
@@ -34,7 +34,7 @@ servo = "every 1 ms a planned joint's motor torque is kp (q_row - q) + kd (qd_ro
 name = "robot_model"
 kind = "model"
 file = "/opt/robot/robot_only.xml"
-source = "seat/robot_only.xml"               # kit/throwing/seat.py: the library's floating G1 + a site grip
+source = "seat/robot_only.xml"               # sports/_kit/throwing/seat.py: the library's floating G1 + a site grip
 sha256 = "4ba5e099cfe5f78bec20c828a487c3f7357a2b72bd0fcf7436c35c69ecd48536"
 api = ["MJCF of the robot alone (the library's floating-base G1, no hand; its 29 joints in /spec robot.joints order; a site grip where the javelin is held, at the right palm): the IK library's model; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
@@ -43,7 +43,7 @@ license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)
 name = "thrower_model"
 kind = "model"
 file = "/opt/robot/thrower.xml"
-source = "seat/thrower.xml"                  # kit/throwing/seat.py: the match's model without the scenery and the air
+source = "seat/thrower.xml"                  # sports/_kit/throwing/seat.py: the match's model without the scenery and the air
 sha256 = "b32fe0bb6e60ed18e17c569dfba358e0e8610824ef216997239d5e0e27f0b27d"
 api = ["MJCF of the robot holding the javelin (weld grip; eq_active 0 lets go) on flat ground: the match's physics without the scenery and the air, for rehearsals (1 ms steps); drive its motors through the robot library's arbiter (robot_library, arbiter) as the match does: the same command sequence gives the same motion, bit for bit"]
 frame = "the match frame: the circle's centre on the ground, +x the middle of the sector, +y left, z up"
@@ -205,7 +205,7 @@ name = "servo"
 kind = "controller"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "8fda6665e86e2d214e712013547b0e9235e7f585b6372f0a544eb23902e4613e"
+sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
 version = "g1-4"
 api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators), the walking command's limits; every motor torque of the match goes through it"]
 
@@ -232,7 +232,7 @@ name = "sources"
 kind = "library"
 file = "/opt/robot/bodies/sources.py"
 source = "../../bodies/sources.py"
-sha256 = "1e9f1c022629da0652e35145ea221f8cf081d5a4854b59f00ec93137c91b54a5"
+sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the robot library's source registry of every limit"]
 
@@ -293,7 +293,7 @@ enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and t
 
 [forbidden]                                  # the event's core skill: the player develops it
 skills = ["throw: our implementation, the high level's act {speed, angle, heading} (kit.throwing.sport.HighLayer) - the player implements throw itself",
-          "the event's library of throws and the techniques behind it (/spec throws at the high level; techniques.json, throws.json) and the technique search (kit/throwing/optimize.py)"]
+          "the event's library of throws and the techniques behind it (/spec throws at the high level; techniques.json, throws.json) and the technique search (sports/_kit/throwing/optimize.py)"]
 modules = ["techniques.json", "throws.json", "lowlevel/evaluator.py"]   # not in the seat image
 develop = "throw(speed, angle, heading): a whole-body motion of the G1 that keeps its feet in the circle and itself standing, and lets go of the javelin at the requested speed, angle and heading; where it stands, a turn or a run-up are its own"
 privileged = "no simulator handle, no wind and no landing coordinates: those only from the cameras"

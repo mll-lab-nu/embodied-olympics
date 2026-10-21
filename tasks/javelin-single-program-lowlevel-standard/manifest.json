@@ -5,7 +5,7 @@
    "from": "sport"
   },
   "official_runtime": {
-   "build": "images/olympiad/Dockerfile",
+   "build": "tools/images/olympiad/Dockerfile",
    "includes": [
     "host_runtime",
     "world_plugin",
@@ -114,7 +114,7 @@
   },
   "kit": [
    {
-    "decl": "kit/",
+    "decl": "sports/_kit/",
     "name": "kit"
    }
   ],

@@ -22,7 +22,7 @@ public practice opponents (`none`, the sport's own public ones) and self-play (`
                       freezing; the generator writes it for the declared case from the same rule, declared_official).
 
     python3 -m framework.task.practice check [TASK_DIR ...]   every violation; exit 1 on one that is not marked
-                                                              (CI: ci_checks/check-task-lock.sh)
+                                                              (CI: tools/ci/check-task-lock.sh)
     python3 -m framework.task.practice list [TASK_DIR ...]    the Tasks that fail, marked or not (the report)
 
 The release tool refuses to freeze a Task with any violation (framework/task/release.py freeze).

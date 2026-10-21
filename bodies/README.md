@@ -127,7 +127,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 - **检查**：`python -m bodies.selfcollision check`（每个机器人、每种手：站姿下没有启用的对相交；200 个随机合法姿态里没有
   哪对在 95% 以上都相交——那是安装处的结构性重叠，必须写成排除；没有用不上的排除）；一致性测试第 9 项另外验证"挡得住"：
   手臂按速度上限冲向身体里面 8–11 cm 的目标，开自碰撞后穿透 < 1.5 cm（实测 0.1–0.6 cm），关掉时 ≥ 3 cm；
-  `ci_checks/check-robot-limits.py` L4（声明，标准库）、L5（几何，CI 装 mujoco）、S4（运动自己的场景里的生成块和声明一致）。
+  `tools/ci/check-robot-limits.py` L4（声明，标准库）、L5（几何，CI 装 mujoco）、S4（运动自己的场景里的生成块和声明一致）。
 - **运动自己场景里的机械臂**（Franka）：`sport.toml [self_collision]` 写 `body` 和每个场景的名字映射（前缀、后缀、属于基座的
   世界几何体），`python -m bodies.selfcollision scene sports/<运动>` 把接触对写进场景文件的生成块；CI 的 S4 核对。
 - **避开自碰撞的 IK**：`bodies/control/kinematics.py` 的 `solve()` 在模型带自碰撞对时默认让被求解关节带动的每一对至少相距
@@ -137,7 +137,7 @@ cfg.id      # "unitree_g1@g1-2+paddle+wholebody#<12 位哈希>"
 - 关掉：`mount(..., self_collision=False)`、`robot_only_xml(..., self_collision=False)`（对比实验用；正式比赛不允许）。
 
 
-CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
+CI（`tools/ci/check-robot-limits.py`，只用标准库）检查：每个机器人的限位都有来源；每个机器人的伺服建在 `servo.py`
 里、库里没有别处写 `.ctrl`；每个引用库机器人的运动（`[arm] body`、`[legs] body` 或 `[body] name`；`[legs]` 要用
 `servo.Actuators` 和 `servo.WalkCommand`）都导入并使用这条路径，不自定义
 同名限位器、不给 `limits` / `servo` 模块或 rig 的伺服打补丁、不用 `scaled(k>1)` 放宽限位。场景里有库中机器人却没有
@@ -292,7 +292,7 @@ CI（`ci_checks/check-robot-limits.py`，只用标准库）检查：每个机器
    它和精细网格都与仿真运动学一致（精细网格缺失则只比较 25k）；6 确定性重放；7 装配哈希稳定；8 可选控制库能在它上面运行（报告）。
 5. **自碰撞**：`body.toml [self_collision]`（§4.1）：部分、规则、`warn_force_n` 及来源、排除清单（每条写理由）；
    `python -m bodies.selfcollision check <name>` 通过。
-6. `ci_checks/run_all.sh` 通过（包括 `check-robot-limits.py`）。
+6. `tools/ci/run_all.sh` 通过（包括 `check-robot-limits.py`）。
 
 2026-10-08 的结果：五个机器人和三个机械臂条目全部 PASS。记录下来的差异（WARN，不影响运动学）：几个机器人的
 精细网格和抽稀网格（仿真级别、25k 级别）形状不同（例如 RB-Y1 的 `LINK_2_0`、`LINK_3_0`、`m_base_5` 差 15–18 cm：

@@ -120,7 +120,7 @@ def manifest(ctx: dict, ts: dict) -> dict:
                "host_runtime": {"name": "eo-host", "decl": "core/__init__.py"},
                "renderer": {"name": "renderers", "decl": "renderers/__init__.py"}}
     if ctx.get("uses_kit"):
-        sources["kit"] = [{"name": "kit", "decl": "kit/"}]
+        sources["kit"] = [{"name": "kit", "decl": "sports/_kit/"}]
     arts = {"official_runtime": {"build": f"{recipe}/Dockerfile" if recipe else img,
                                  "includes": ["host_runtime", "world_plugin", "world_decl", "robot_assets", "renderer"]},
             "seat_runtime": {"build": "tools/generate.py (the seat Dockerfile)",

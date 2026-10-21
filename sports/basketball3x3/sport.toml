@@ -108,18 +108,18 @@ max_bytes = 512
 min_interval_s = 0.2
 max_messages = 3000
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["low"]               # only the low level is published (the throw's high level is not offered)
 plays = ["program"]
 b9_test = "test_b9_shots_feasible_under_the_real_limits"   # robot and mode rule 2 (tests/test_basketball3x3.py)
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements the skill API
 implements = ["throw"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["joint_interface", "robot_model", "robot_meshes", "licenses", "robot_spec", "falcon_policy", "falcon_weights", "ik_library", "practice_simulator"]
 forbidden = ["throw"]                 # the core skill: never given at this level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our throw from the toolkit only: calibrated in the practice simulator (rule 4)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skill: the IK carries the ball, no swing (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
@@ -131,7 +131,7 @@ optional = ["step(*, state, spec) -> a low-level command or None (after throw(),
 allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
 memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match (lowlevel/evaluator.py competition_match)
 time_limits_s = { load = 30, throw = 2, step = 3 }   # step: the rehearsals in the practice simulator (a compute budget; the evaluation waits)
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/ro/practice.jsonl"

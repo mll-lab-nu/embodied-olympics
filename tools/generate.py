@@ -79,7 +79,7 @@ Optional declarations (absent = nothing changes in the written task):
                                   (sports/<sport>/seed_commitments.json, checked against the sha256); the sim service
                                   takes the seed's salt from RCB_SEED_SALT
   [score]                         the continuous score (core 0.2.14, core/score.py): contract.json and the README
-  [modes.high] / [modes.low]      the two modes (skilleval/README.md): a high task's prompt names the skill API; a low
+  [modes.high] / [modes.low]      the two modes (framework/skilleval/README.md): a high task's prompt names the skill API; a low
                                   task's prompt gets the engineering task (implement the skill API: deliverable,
                                   toolkit, practice requests, the post-match evaluation) and its task.toml the
                                   deliverable and the evaluation command
@@ -97,7 +97,7 @@ Optional declarations (absent = nothing changes in the written task):
                                   framework (tools/legacy/skill_gen.py: the skill API to implement, the post-match
                                   evaluation, and with [modes.low.inloop] the skill in the loop: one skill container
                                   per seat); its task.toml says legacy = true. The new path never calls it
-                                  (ci_checks/check-legacy-isolation.sh)
+                                  (tools/ci/check-legacy-isolation.sh)
   [options]                       the sport's TaskSpec option defaults (above); a [[tasks]] entry's options = {...}
 Play mode: program play only (play = "program"). Direct (no-code) play was removed from main on 2026-10-10 and kept on
 branch archive/direct-play; the verifier's no-code audit (players/nocode/nocode_audit.py) is still in tests/ for every
@@ -133,7 +133,7 @@ from framework.task import rules as task_rules  # noqa: E402
 from framework.task import secretset  # noqa: E402
 from framework.task import spec as task_spec  # noqa: E402
 
-PINS = REPO / "scripts" / "eai_standard" / "client-requirements.txt"
+PINS = REPO / "tools" / "eai_standard" / "client-requirements.txt"
 PY_IMAGE = ("docker.io/library/python:3.12.14-slim@sha256:"
             "f77ac9e44ae96ef2c90b8053ea08c31f8be030f824196b0ae4db6d462c84e51f")
 PROTOCOLS = {"realtime": "eai-standard-realtime/1.0", "turn": "eai-standard-turn/1.0"}
@@ -715,7 +715,7 @@ def taskspec_block(spec: dict, sha: str) -> str:
 def write_taskspec(task: Path, spec: dict) -> str:
     """Write a task's TaskSpec: environment/sim/taskspec.json and tests/taskspec.json (the same bytes) and, when
     task.toml exists, its [metadata.taskspec] (replaced). Returns the sha256 of the file. A task built on a generated
-    one (pilots/soccer_joint/make_v5_tasks.py) calls it again with its own id."""
+    one (tools/pilots/soccer_joint/make_v5_tasks.py) calls it again with its own id."""
     raw = (json.dumps(spec, indent=1, sort_keys=True, ensure_ascii=False) + "\n").encode()
     sha = hashlib.sha256(raw).hexdigest()
     for f in (task / "environment" / "sim" / "taskspec.json", task / "tests" / "taskspec.json"):
@@ -1001,7 +1001,7 @@ def devworld(d, t) -> dict | None:
 DEVWORLD_ACCESS = ("throughout", "preparation", "preparation_review")
 DEVWORLD_GATE = "/devgate/state.json"
 GATE_VOLUME = "devworld_gate_trusted"     # the sim writes it, the practice services read it, no seat mounts it: a
-                                          # *_trusted volume (ci_checks/check-verifier-isolation.sh)
+                                          # *_trusted volume (tools/ci/check-verifier-isolation.sh)
 
 
 def access_line(d, t) -> str:
@@ -1214,7 +1214,7 @@ def pool(d, t) -> dict | None:
 
     One pool per seat, shared by the seat's containers (player, its practice service, its skill container): `cpus`
     logical CPUs as ONE cpuset (all of the seat's containers pinned to the same CPUs, disjoint from the other seats'
-    and the sim's; chosen at run time: RCB_POOL_CPUS_<SEAT>, RCB_SIM_CPUS, scripts/pool_alloc.py), `memory` split per
+    and the sim's; chosen at run time: RCB_POOL_CPUS_<SEAT>, RCB_SIM_CPUS, tools/pool_alloc.py), `memory` split per
     container (docker has no shared memory limit without a parent cgroup, which needs root: see
     review-notes/handoff/pilot_pilot-d4.md), `gpus` = 1: the GPU tier, one GPU (RCB_POOL_GPU_<SEAT>) seen by the
     player and its practice service. sport.toml [pool] (a task entry's `pool = {...}` over it):
@@ -1261,7 +1261,7 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
     its cpuset when the task has a pool, so that no seat's load lands on the simulator's CPUs.
 
     Default cpusets (no allocator: one trial on a host with enough CPUs) are contiguous blocks: sim 0..sim_cpus-1,
-    then the seats in order, `cpus` each; the runner overrides them per trial (scripts/pool_alloc.py). A task without a
+    then the seats in order, `cpus` each; the runner overrides them per trial (tools/pool_alloc.py). A task without a
     pool keeps its per-container limits and is pinned the same way: each seat's containers to the seat's one cpuset of
     the player's `cpus`, the sim to its own."""
     p = pool(d, t)
@@ -1295,7 +1295,7 @@ def pool_lines(d, t, role: str, seat: str, default: list[str]) -> list[str]:
 
 
 def official_image(d) -> str:
-    """The official world's image as compose names it: by its pinned digest (images/digests.json), never by tag."""
+    """The official world's image as compose names it: by its pinned digest (tools/images/digests.json), never by tag."""
     return task_images.compose_ref(task_images.resolve(d["sport"]["image"]))
 
 
@@ -1321,7 +1321,7 @@ def compose(d, t) -> str:
         lines.append("    volumes: [agent_output:/app/output]")
     command = "python3 /srv/core/launch.py"
     il = inloop(d, t)
-    lines += ["  sim:", f"    image: {official_image(d)}   # {d['sport']['image']} (images/digests.json)"]
+    lines += ["  sim:", f"    image: {official_image(d)}   # {d['sport']['image']} (tools/images/digests.json)"]
     if il is not None:
         lines.append(f"    depends_on: [{', '.join(f'skill_{s.lower()}' for s in seats)}]")
     lines += ["    volumes:", "      - ./sim:/srv:ro"]
@@ -1382,7 +1382,7 @@ def task_toml(d, t, tid, taskspec_lines: str = "") -> str:
     for s in seats:
         arts += [f'{{ source = "/data/think_usage_{s}.json", service = "sim" }}',
                  f'{{ source = "/data/think_calls_{s}.jsonl", service = "sim" }}']
-    if inloop(d, t) is not None:                   # every call of the skill in the loop (skilleval/inloop.py)
+    if inloop(d, t) is not None:                   # every call of the skill in the loop (framework/skilleval/inloop.py)
         arts += skill_gen.artifacts(seats)
     port = 18090
     seat_rows = "".join(
@@ -1460,9 +1460,9 @@ def seat_layers(src: Path, d, t, player: Path) -> str:
 
 
 def _conventions():
-    """scripts/task_conventions.py (README, task.toml and tests/test.sh in the protocol v1.0 layout)."""
+    """tools/task_conventions.py (README, task.toml and tests/test.sh in the protocol v1.0 layout)."""
     import importlib.util
-    path = Path(__file__).resolve().parent.parent / "scripts" / "task_conventions.py"
+    path = Path(__file__).resolve().parent.parent / "tools" / "task_conventions.py"
     spec = importlib.util.spec_from_file_location("task_conventions", path)
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
@@ -1590,7 +1590,7 @@ SESSION_LINE = ("python3 -m ro_client --session || echo \"solve.sh: ro_client --
 
 
 def normalize(out: Path):
-    """scripts/task_conventions.py on a written task. The conventions read the mode from the directory's suffix
+    """tools/task_conventions.py on a written task. The conventions read the mode from the directory's suffix
     (-standard): a variant (TID__arm) is normalized under its base id, then its own id is put back in task.toml and the
     README title."""
     conv = _conventions()

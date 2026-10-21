@@ -11,8 +11,8 @@ run      as every adapter: the model guard in front of the seat's metering proxy
          bearer: no credential ever enters the seat; the proxy holds it, routes it (openrouter / azure, the seat's
          THINK_OPENAI_ROUTE) and locks the model (THINK_MODEL).
 
-    scripts/olympiad/run_single.sh --task tabletennis-match-wallclock-program-standard --agent luna-minish --level 1
-    LUNA_ROUTE=azure scripts/olympiad/run_single.sh ... --agent luna-minish      # Luna on the Azure deployments
+    tools/olympiad/run_single.sh --task tabletennis-match-wallclock-program-standard --agent luna-minish --level 1
+    LUNA_ROUTE=azure tools/olympiad/run_single.sh ... --agent luna-minish      # Luna on the Azure deployments
 """
 from __future__ import annotations
 

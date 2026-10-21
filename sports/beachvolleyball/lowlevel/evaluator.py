@@ -1,4 +1,4 @@
-"""beachvolleyball's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low]
+"""beachvolleyball's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
 evaluator).
 
 skill_spec()                  what every call of the skill receives as `spec`: the low-level seat's game spec

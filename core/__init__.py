@@ -1,7 +1,7 @@
 """RoboOlympics match core (docs/framework_zh.md §5): hosts every match under one set of rules.
 
 Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, modes), records (episode log, replay,
-metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
+metering) and judgement (outcome, validity). It names no sport and no harness (tools/ci/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
 VERSION = "0.4.2"   # 0.4.2 (spec1021b): practice shows public content only (decided 10-21): the practice help and
@@ -12,7 +12,7 @@ VERSION = "0.4.2"   # 0.4.2 (spec1021b): practice shows public content only (dec
 # side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
 # as plan misses in final.json integrity: platform_commands, platform_late)
 # 0.4.0 (impl/core, fw_pattern_1020.md 3.9 and §7): core/taskspec.py is the one reader of the task
-# and of the process environment (ci_checks/check-core-env.py; the allowed environment overrides are recorded; the
+# and of the process environment (tools/ci/check-core-env.py; the allowed environment overrides are recorded; the
 # slowdown has one path, TaskSpec -> MatchConfig; eo-taskspec/1 files are read too; the fixture's binding:
 # taskspec.fixture); the seat ships ro_taskspec.py next to ro_client.py. Also in 0.4.0: acts.ActionQueue (core/local.py
 # applies through it); e = r + D + L from the server's receipt, K = D + L + 1 in flight per robot, 409 on the same

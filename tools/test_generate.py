@@ -135,7 +135,7 @@ class TaskSpecFiles(unittest.TestCase):
             self.assertEqual((ts["schema"], ts["task_key"], ts["track"]),
                              ("eo-taskspec/1", "tabletennis-match-athlete", "athlete"))
             self.assertNotIn("legacy", meta)
-            # a task built on a generated one rewrites its TaskSpec (pilots/soccer_joint/make_v5_tasks.py)
+            # a task built on a generated one rewrites its TaskSpec (tools/pilots/soccer_joint/make_v5_tasks.py)
             spec2 = dict(spec, id="other-standard")
             sha2 = g.write_taskspec(out, spec2)
             meta2 = tomllib.loads((out / "task.toml").read_text())["metadata"]
@@ -190,17 +190,17 @@ class TaskSpecFiles(unittest.TestCase):
 
 class SolveSession(unittest.TestCase):
     def test_v5_solve_opens_the_session_first(self):
-        """FWTEST 10-19: pilots/soccer_joint/make_v5_tasks.py rewrote solve.sh without the session line every generated
+        """FWTEST 10-19: tools/pilots/soccer_joint/make_v5_tasks.py rewrote solve.sh without the session line every generated
         solve.sh starts with (the oracle seat's arrival at the start barrier)."""
         import subprocess
         sd = sportlib.decl("soccer")
         if not any(g.has_sidecar(sd, t) for _, t in g.tasks_of("soccer")):
             # gen-2 (design review D5): a practice sidecar mounts only the public list and soccer's world is still in a
             # private file (soccer.py), so its tasks have no practice service; the v5 pilot builds on one
-            # (pilots/soccer_joint/make_pilot_tasks.py compose). Back with the soccer split (no black-box sidecar:
+            # (tools/pilots/soccer_joint/make_pilot_tasks.py compose). Back with the soccer split (no black-box sidecar:
             # decided 10-21, practice shows public content only).
             self.skipTest("soccer has no practice sidecar (public-only sidecars, soccer.py not split)")
-        v5 = TOOLS.parent / "pilots" / "soccer_joint"
+        v5 = TOOLS / "pilots" / "soccer_joint"
         with tempfile.TemporaryDirectory() as tmp:
             r = subprocess.run([sys.executable, "make_v5_tasks.py", tmp, "--level", "2"], cwd=v5, capture_output=True,
                                text=True)

@@ -30,7 +30,7 @@ properties:
     properties:
       sport: {$ref: "#/definitions/Source", description: "Sport（例如 sports/tabletennis 和它的 sport.toml）。"}
       bodies: {type: array, items: {$ref: "#/definitions/Source"}, description: "用到的身体（bodies/<身体>/body.toml）。"}
-      kit: {type: array, items: {$ref: "#/definitions/Source"}, description: "共享物理（kit/）。"}
+      kit: {type: array, items: {$ref: "#/definitions/Source"}, description: "共享物理（sports/_kit/）。"}
       host_runtime: {$ref: "#/definitions/Source", description: "框架核心：Host、动作队列、座位协议、时序语义。"}
       renderer: {$ref: "#/definitions/Source", description: "给选手画图的渲染器或渲染器插件。"}
   artifacts:
