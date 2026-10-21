@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c5a9424511d3e500ce537bf80b268da44bfd6fce3357566709e709329968f22b",
+   "digest": "sha256:85552d5bc8999f460227b89552647a50e7ae845e21034909bdc72e61b20f31ca",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6b1b4690c53b939a898a7be27795c0b65e41f51a19cb205653bbdf00b6a7149f",
+   "digest": "sha256:d566d92d27dd6b03f49c14833523d44525b468fa17ea22bf37531388e4fb2d3b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -81,14 +81,6 @@
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
     "path": "sensors.cameras[robot1].latency_steps",
     "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
@@ -120,7 +112,7 @@
   },
   "legacy_task_id": "soccer_hsl-team-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
+   "source": "sha256:3ecd0ff1c2c9c987eefb97f707d520c6d907e0f2783b50ccd7f3131bfbd2d2a8",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -129,7 +121,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:3dfa000cf02f963c321f5d9fb11a4b5d28b89e7abafacf08b7e3d2fc92fb605a",
+  "digest": "sha256:4973a48c4a83be16be1ac5ed3712f621b0605428ae905f4e22393873205b3567",
   "path": "taskspec.json"
  }
 }

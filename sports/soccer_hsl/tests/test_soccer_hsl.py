@@ -972,6 +972,33 @@ def test_b9_joint_level_feasibility():
     assert w.ball_xy()[0] > 4.0 or w.score["A"] >= 1, (w.ball_xy(), w.score)
 
 
+def test_termination_bounds_follow_the_rules():
+    """sport.toml [termination] (fwspec C7: finite bounds, the wall bound from them) is what the rules give: a period
+    = its first ready + set with the clock stopped + HALF_S of clock + the ball-stop extension; every stoppage inside a
+    period is followed by a ready + set on the running clock (so at most 1 + (HALF_S + ext) / (READY_S + SET_S) per
+    period); half time and full time; a shoot-out of at most 2 x (PSO_KICKS + PSO_SD_ROUNDS) kicks of at most
+    PSO_TIME_S + 10 s each, every kick but the last a unit. The world's restarts behave as assumed."""
+    tb = P.DECL["termination"]
+    rs = S.READY_S + S.SET_S
+    per_period = S.HALF_S + S.BALL_STOP_EXT_S
+    stops = int(per_period // rs) + 1
+    kicks = 2 * (S.PSO_KICKS + S.PSO_SD_ROUNDS)
+    assert tb["max_units"] >= 2 * stops + 2 + (kicks - 1), (tb, stops, kicks)
+    assert tb["max_unit_sim_s"] >= rs + per_period
+    assert tb["max_sim_s"] >= 2 * (rs + per_period) + kicks * (S.PSO_TIME_S + 10.0 + S.CONTROL_DT)
+    assert tb["max_sim_s"] <= tb["max_units"] * tb["max_unit_sim_s"]
+    w = world()                                         # a goal's restart: ready for READY_S on the running clock
+    assert w.ready["clock"] is False and w.ready["dur"] == S.READY_S     # the first ready of a period: clock stopped
+    w.state, w.ko, w.ready = "play", None, None
+    w._goal("A")
+    assert w.stopped and w.ready["clock"] is True and w.ready["dur"] == S.READY_S
+    w.resume()
+    c0, k0 = w.clock(), w.k
+    while w.state == "ready":
+        w.advance()
+    assert abs((w.k - k0) * S.CONTROL_DT - S.READY_S) < 0.05 and abs(w.clock() - c0 - S.READY_S) < 0.05
+
+
 if __name__ == "__main__":
     import time
     for name, f in list(globals().items()):

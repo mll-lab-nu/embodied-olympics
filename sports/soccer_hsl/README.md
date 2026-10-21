@@ -48,6 +48,7 @@ and the player is free to train its own gaits; the observation is the cameras, t
 |---|---|---|
 | `soccer_hsl-match-wallclock-program-lowlevel-standard` | `match` (coach format, fixed opponent) | A (the three robots of team A) against the scripted team B |
 | `soccer_hsl-duel-wallclock-program-lowlevel-standard` | `duel` (coach format) | A against B |
+| `soccer_hsl-team-wallclock-program-lowlevel-standard` | `team` (decentralized 3 v 3, PREVIEW) | A1-A3 against B1-B3, one robot each, the team channel (HSL Law 3.9: 512 bytes, one message per robot every 0.2 s) |
 
 - **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level): per robot `joints` (12 targets for the next 20 ms
   control step), `traj` (up to 50 rows), `hold`; a batch takes effect at one step. Each row is clipped to the joint
@@ -67,6 +68,9 @@ and the player is free to train its own gaits; the observation is the cameras, t
   from midfield into the attacking third without a fall), `screen/joint_match.py` (in-process joint-level matches with
   the live timing modelled in steps: the state every step, the cameras every 5 steps delivered 5 steps late); results
   in `docs/screening/soccer_hsl.md`.
+- **Termination and safe action** (`[termination]`, `[safe_action.*]`): at most 41 units, 651 s per unit, 2141 s of
+  simulated time (derived from the rules: `test_termination_bounds_follow_the_rules`); wall bound 47 810 s at x10 with
+  600 s reviews. On silence a robot holds its last row (a T1 left alone falls and is stood up 3 s later).
 
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 

@@ -156,6 +156,24 @@ pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "
 run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot/lib'); import t1_sim, t1_walk; s = t1_sim.T1Sim(); w = t1_walk.T1Walk(); st = s.reset(); st = s.step(w.step(st, [0.3, 0.0, 0.0]), 1); assert len(st['joint_pos']) == 12\""]
 note = "Your robots' own model is /opt/robot/t1_robot_only.xml (MJCF: one T1 lower body on the turf, exactly the match robot without its visual meshes), with MuJoCo at the simulator's version. Your toolkit (/opt/robot/toolkit.toml) also holds /opt/robot/lib/t1_sim.py (T1Sim: one robot under the match's execution chain, to roll out, test or train controllers on your CPUs) and /opt/robot/lib/t1_walk.py (T1Walk: the released Booster T1 walking policy in NumPy, an optional tool). There is no walk, stand or kick skill at this level: your program sends each robot's 12 joint targets (joints / traj / hold) during the match and plays it with them (open robot control). Balance, walking, turning, kicking, perception from the head cameras and the team's play are yours to engineer. Every command goes through act (the simulator runs none of your code)."
 
+[termination]                         # finite bounds (fwspec C7; derived from the rules, test_termination_bounds_follow_the_rules):
+                                      # a period is its first ready + set (47 s, the clock stopped) and 600 s of clock + at most
+                                      # 3 s of ball-stop extension = 650 s; every stoppage in a period (goal, no goal, dropped ball)
+                                      # is followed by 47 s of ready + set on the running clock, so at most 14 per period, plus
+                                      # half time and full time; a shoot-out of at most 3 + 3 kicks and 3 sudden-death rounds
+                                      # (12 kicks, each at most 70 s; every kick but the last a unit)
+max_units = 41                        # 2 x 14 + half time + full time + 11 shoot-out kicks
+max_unit_sim_s = 651                  # the longest unit: a period's first ready + set + the whole period (650 s)
+max_sim_s = 2141                      # 2 x 650 s + 12 x 70 s (+ 1 s of step rounding)
+
+[safe_action.athlete]                 # what the robots do when the seat sends nothing / after its side has left
+on_silence = "hold_last"
+on_exit = "stop"
+text = "If your program sends nothing, each robot keeps its last command (a walk goes on at its velocity, a kick runs to its end and the robot then stands); a penalized or fallen robot stands until it may act again. When your side resigns the match ends."
+[safe_action.engineer]
+on_silence = "hold_last"
+on_exit = "stop"
+text = "If your program sends nothing, each robot holds its last row of joint targets (a traj its last row); a T1 does not balance on fixed targets, so a robot left alone falls, lies 3 s and is stood up where it lies in Booster's default stance, held 1 s; nothing else moves it. When your side resigns the match ends."
 
 [observation]
 fields = ["team", "your_robots", "stoppages", "referee", "robots", "events", "stoppage", "result"]   # no ground truth at either level (Chi 2026-10-21)
@@ -379,6 +397,13 @@ format = "match"
 action_level = "low"
 agent_timeout_s = 18000                # 5 h: preparation (30 min) + 2 x 10 min at x10 (12000 s) + the ready / set phases and the reviews
 pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }   # the seat's controller (joint rows every control step), its camera perception and its own training share it
+[[tasks]]                             # the Engineer track, decentralized 3 v 3 (PREVIEW, format team: one seat per robot, six seats; teammates talk only through the team channel, HSL Law 3.9's 512 bytes, one message per robot every 0.2 s)
+track = "engineer"
+id = "soccer_hsl-team-wallclock-program-lowlevel-standard"
+format = "team"
+action_level = "low"
+agent_timeout_s = 18000
+pool = { cpus = 3, memory = "8g", pids = { player = 4096 } }
 [[tasks]]                             # the Engineer track: coach format duel (seat A team A, seat B team B), joint level
 track = "engineer"
 id = "soccer_hsl-duel-wallclock-program-lowlevel-standard"

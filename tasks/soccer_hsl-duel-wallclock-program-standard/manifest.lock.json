@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:00ab9dcac98ff78c8b548c3fe096c13e336841511e5334fed86cbf02b64951b9",
+   "digest": "sha256:bf191d12b1aed93a927714e89b386d2a9b5797cec7cbad6437b40573e1d44255",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6b1b4690c53b939a898a7be27795c0b65e41f51a19cb205653bbdf00b6a7149f",
+   "digest": "sha256:d566d92d27dd6b03f49c14833523d44525b468fa17ea22bf37531388e4fb2d3b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -79,14 +79,6 @@
    {
     "path": "action.layer_delay_steps",
     "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[robot1].latency_steps",
@@ -128,7 +120,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
+   "source": "sha256:3ecd0ff1c2c9c987eefb97f707d520c6d907e0f2783b50ccd7f3131bfbd2d2a8",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -137,7 +129,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:1c4118ea8f2c291e44020327453d1b52da9a6487d555362ec25acb6a93a764cd",
+  "digest": "sha256:9a20f68c3659dcc8651a47612f21181fff2f0ce0356f4f0874bca0974ed94ce0",
   "path": "taskspec.json"
  }
 }

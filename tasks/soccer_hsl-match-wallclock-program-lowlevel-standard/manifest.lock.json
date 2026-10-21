@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:67a9879ddc1d57472a105bd5f1bb55fc5ff24bfa932a164f1ff52c25b22c3055",
+   "digest": "sha256:2687c8b817e9c2860232b0df899509fc9a7938e10c7f581acac788e7b3d7cfd7",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:6b1b4690c53b939a898a7be27795c0b65e41f51a19cb205653bbdf00b6a7149f",
+   "digest": "sha256:d566d92d27dd6b03f49c14833523d44525b468fa17ea22bf37531388e4fb2d3b",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -64,7 +64,7 @@
  },
  "private": {
   "opponent": {
-   "digest": "sha256:2e981b84827e840ea2792671363f278179fb12cb041f454d7cfdb08ab00f7939",
+   "digest": "sha256:7aae7467379347d1861da923574a349bedb09d88f0506fd1c6f05e3b4dd110da",
    "ref": "private://soccer_hsl/opponent"
   },
   "seed_pool": {
@@ -88,14 +88,6 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[robot1].latency_steps",
@@ -133,7 +125,7 @@
   },
   "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
+   "source": "sha256:3ecd0ff1c2c9c987eefb97f707d520c6d907e0f2783b50ccd7f3131bfbd2d2a8",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -142,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-engineer",
  "taskspec": {
-  "digest": "sha256:4e9372381688e7cc60933ae08b552d217068655d25a3a8e561b68d40d588fe04",
+  "digest": "sha256:0ebbfa30ef4519064fa5562ec8531c278785fe6886583992f8a8087aacd66cd3",
   "path": "taskspec.json"
  }
 }
