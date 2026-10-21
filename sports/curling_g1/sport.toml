@@ -147,7 +147,7 @@ start_timeout_s = 1800               # (the fresh-process replay after a match r
 fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",
           "end", "extra_end", "throw_in_end", "your_stone", "hammer", "stones_left_to_throw", "stones_in_play"]
 renderer = "mujoco"
-frame_budget_ms = 1500                # measured ~490 ms; house 600 x 1000 + hack 1024 x 576, CPU (osmesa)
+frame_budget_ms = 1500                # measured ~45 ms with the robot in the scene; house 600 x 1000 + hack 1024 x 576, CPU (osmesa)
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
 columns = 2
 
@@ -167,7 +167,7 @@ scoring = "after all 10 stones of an end, the team with the stone closest to the
 hammer = "the team without the hammer (the last stone of the end) throws first and the teams alternate; after an end the team that scored throws first in the next end; a blank end keeps the hammer"
 match_format = "one player (seat A, yellow) against a scripted computer team (red) of level RCB_LEVEL 1-3 (level 1 is a warm-up level; levels 2 and 3 are the official ones): level 1 draws to the button and takes out your stones, choosing the shot that would score best if the end ended now; levels 2 and 3 choose among draws, takeouts (also off-centre and firm), centre and corner guards, peels of your guards once the free guard zone allows and, with the last stone, throw-aways, by a positional value (the score if the end ended now, discounted early in the end; its centre guards when it lacks the hammer; your guards and stones in the house when it has it; a finished end by its chance to win the match) and look one reply of yours ahead; level 3 throws more precisely than level 2; it plays on the true ice (deviation D8); its execution error is its own size; a coin toss drawn from the seed decides who has the hammer in end 1 (`game spec` match.hammer_end_1 says who); its chess clock never runs. Success = winning the match"
 duel_format = "seat A (yellow) against seat B (red); a coin toss drawn from the seed decides who throws the first stone of end 1 (FIRST_PLAYER when it falls 0, else the other player; `game spec` match.throws_first_in_end_1 says who), and the other player has the hammer in end 1"
-observation = "the score, the end, the throw in the end, the hammer, the stones left to throw and in play, the ends so far, the throws since your last one (what was heard: the spin, collisions, stones removed and why, a delivery fault among them; your own command; no stone coordinates), your last delivery's record without its samples (your_last_delivery), and one PNG of two camera tiles: house (straight above the far house, image up = +y, image right = +x) and hack (behind the hack looking down the sheet). Stones are grey granite with a coloured top and handle; the robot is not drawn (it leaves the sheet after each delivery)"
+observation = "the score, the end, the throw in the end, the hammer, the stones left to throw and in play, the ends so far, the throws since your last one (what was heard: the spin, collisions, stones removed and why, a delivery fault among them; your own command; no stone coordinates), your last delivery's record without its samples (your_last_delivery), and one PNG of two camera tiles: house (straight above the far house, image up = +y, image right = +x) and hack (behind the hack looking down the sheet). Stones are grey granite with a coloured top and handle; the robot waits at the side of the sheet between throws, outside both cameras' views (it is not in the images)"
 
 [tiebreaks]
 order = ["points", "chess_clock", "hammer_in_end_1"]
@@ -305,7 +305,9 @@ format = "duel"
 action_level = "low"
 
 [broadcast]
-camera = { name = "broadcast", pos = [0.0, 30.0, 4.0], lookat = [0.0, 38.4, 0.0], fovy_deg = 40, width = 640, height = 360 }
+camera = { name = "broadcast", pos = [0.0, -4.0, 2.4], lookat = [0.0, 10.0, 0.3], fovy_deg = 32, width = 640, height = 360 }
+                                      # behind the hack: the replay video shows the G1's slide and the release (the far
+                                      # house small); curling's camera looked at the far house ([0, 30, 4] -> [0, 38.4, 0])
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 1                                # stones from the top-down image (back-projection)

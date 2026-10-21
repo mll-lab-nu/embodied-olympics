@@ -601,3 +601,88 @@ def test_exploit_right_arm_is_the_platforms_after_the_release():
     assert (k0 + len(rows)) * DV.ROW_DT > a["t_release"] and a["fault"] is None
     assert a == b
 
+
+
+# ------------------------------------------------------------------------------------------------ the robot drawn
+def test_robot_drawn_players_images_unchanged_and_within_budget():
+    """The robot is in the scene (render.scene_xml: the delivery's G1), posed by render_state (ready at the side of the
+    sheet: the same state from every build, its feet on the ice, its joints in the delivery's order); the players'
+    images (house, hack) are pixel for pixel those of the scene without curling_g1's additions, and each camera and
+    the observation stay well inside [observation] frame_budget_ms."""
+    import mujoco
+    import numpy as np
+    import renderers
+    import render
+    from core import spec as spec_mod
+    from renderers.base import Scene
+    from renderers.budget import frame_ms
+    decl = spec_mod.load(PLUGIN)
+    budget = float(decl["observation"]["frame_budget_ms"])
+    R = renderers.load(decl["observation"]["renderer"])
+    m = SPORT.build(DUEL)
+    st = m.render_state([{"id": 0, "team": 0, "x": 0.3, "y": 37.5, "a": 0.4},
+                         {"id": 6, "team": 1, "x": -0.5, "y": 36.2, "a": 1.0}])
+    assert st == SPORT.build(DUEL).render_state([{"id": 0, "team": 0, "x": 0.3, "y": 37.5, "a": 0.4},
+                                                {"id": 6, "team": 1, "x": -0.5, "y": 36.2, "a": 1.0}])
+    model = mujoco.MjModel.from_xml_string(SPORT.scene(DUEL).xml)
+    assert len(st["qpos"]) == model.nq == 7 + len(DV.LOG_JOINTS) and model.nmocap == render.NSLOT
+    assert [model.joint(j).name for j in range(1, model.njnt)] == DV.LOG_JOINTS
+    d = mujoco.MjData(model)
+    d.qpos[:] = st["qpos"]
+    mujoco.mj_kinematics(model, d)
+    feet = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_SPHERE
+            and model.body_rootid[model.geom_bodyid[g]] != 0]
+    assert abs(min(d.geom_xpos[g][2] - model.geom_size[g][0] for g in feet)) < 1e-3
+    cams = m.cameras("A")
+    full = R(SPORT.scene(DUEL)).render(st, cams)
+    bare = R(Scene(xml=render.scene_xml(bare=True))).render(dict(st, qpos=[]), cams)
+    assert all(np.array_equal(a, b) for a, b in zip(full, bare))
+    for cs in [[c] for c in cams] + [cams]:
+        ms = frame_ms(R, SPORT.scene(DUEL), st, cs, n=3)
+        assert ms < budget / 3, (cs[0]["name"], ms)
+
+
+def test_delivery_frames_are_recorded_only():
+    """delivery.Delivery.run's frames_every (the replay videos) records the robot's and the stone's qpos every so often
+    from the start to the end of the run; every other field is the same as without it (bit for bit)."""
+    dl = DV.shared()
+    cmd = SK.command(2.13, 3.1, "ccw")
+    a = dl.deliver(cmd, (0.01, -0.02), sensor_key=[1, 0, 1, 0])
+    b = dl.deliver(cmd, (0.01, -0.02), sensor_key=[1, 0, 1, 0], frames_every=0.1)
+    fr = b.pop("frames")
+    assert "frames" not in a and a == b
+    assert [f["t"] for f in fr[:3]] == [0.0, 0.1, 0.2] and fr[-1]["t"] == round(a["diag"]["sim_s"], 3)
+    assert all(len(f["robot"]) == 7 + len(DV.LOG_JOINTS) and len(f["stone"]) == 7 for f in fr)
+    assert fr[-1]["stone"][1] > DV.Y_RELEASE > fr[0]["stone"][1]
+
+
+def test_replay_videos_show_the_delivery_and_change_nothing():
+    """The replay videos draw every delivery (render.Recorder): duel_core.render_video writes a video of one delivery
+    (chase view, then the travel); the core's spectator frames (CurlingMatch.spectator_frames) hold the delivery (the
+    robot away from its place) and the travel (the robot back), and the match reaches the same state digest as without
+    them, also for the scripted team's first stone thrown while the match was built (match format)."""
+    import imageio.v2 as imageio
+    import duel_core as D
+    import plugin as P
+    import render
+    out = Path(tempfile.mkdtemp(prefix="curling-g1-video-")) / "one.mp4"
+    cmd = SK.command(2.13, 3.1, "ccw")
+    D.render_video(1, "A", [{"seat": "A", "cmd": cmd}], str(out), P.make_deliver(DUEL), P.ice_kd(DUEL))
+    n = imageio.get_reader(str(out)).count_frames()
+    assert n > 10 + render.HOLD_FRAMES + 30, n                   # the title card, the delivery at 10 fps, the travel
+    m, plain = SPORT.build(LOW), SPORT.build(LOW)
+    assert m.spectator_frames() == []
+    m.apply("A", cmd)
+    plain.apply("A", cmd)
+    frames = m.spectator_frames()
+    assert m.state_digest() == plain.state_digest() and m.spectator_frames() == []
+    away = [f["qpos"] != render.READY_QPOS for f in frames]
+    assert sum(away) > 30 and not any(away[sum(away):]) and all(away[:sum(away)])
+    cfg = next(MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=s, first="A", action_level="low",
+                           level=1) for s in range(1, 50) if P.match_hammer(MatchConfig(
+                               sport="curling_g1", format="match", seats=("A",), seed=s, first="A", level=1)) == 0)
+    m = SPORT.build(cfg)
+    assert len(m.g.log) == 1                                     # the scripted team's first stone
+    d0 = m.state_digest()
+    first = m.spectator_frames()
+    assert m.state_digest() == d0 and sum(f["qpos"] != render.READY_QPOS for f in first) > 30

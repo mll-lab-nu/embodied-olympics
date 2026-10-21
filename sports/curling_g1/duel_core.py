@@ -93,34 +93,37 @@ class Duel(C.Match):
 
 
 def render_video(seed: int, first: str, decisions: list[dict], path: str, deliver, kd: float, fps: int = 10) -> None:
-    """Replay video of a recorded duel (1 s of simulated time per frame): its decisions (Match.decisions) replayed with
-    the match's delivery (plugin.make_deliver(cfg): the G1; the ideal stub cannot deliver the robot's commands) on its
-    ice (plugin.ice_kd(cfg))."""
+    """Replay video of a recorded duel: its decisions (Match.decisions) replayed with the match's delivery
+    (plugin.make_deliver(cfg): the G1; the ideal stub cannot deliver the robot's commands) on its ice
+    (plugin.ice_kd(cfg)). Every delivery in the chase view at real time, then the stones' travel in the hack view
+    (1 s of simulated time per frame): render.render_match_video's frames (render.Recorder, render.write_throw)."""
     import imageio.v2 as imageio
     import render
     rd = render.Renderer()
     w = imageio.get_writer(path, fps=fps, codec="libx264", quality=7, macro_block_size=4)
     who = {0: "A (yellow)", 1: "B (red)"}
+    m = Duel(seed, first, kd)
+    rec = render.Recorder(m, deliver, every=1.0 / fps)
+    inner = m.frames_cb
 
-    def cb(frames, rec, m):
+    def cb(frames, info, mm):
+        inner(frames, info, mm)
+        items = rec.take()
         if frames is None:
-            msg = "blank end" if rec["team"] < 0 else f"{who[rec['team']]} scores {rec['points']}"
+            msg = "blank end" if info["team"] < 0 else f"{who[info['team']]} scores {info['points']}"
             for _ in range(fps * 2):
-                w.append_data(rd.video_frame(f"End {rec['end_over'] + 1} over: {msg}   |   A {m.score[0]} - {m.score[1]} B"))
+                w.append_data(rd.video_frame(f"End {info['end_over'] + 1} over: {msg}   |   A {mm.score[0]} - {mm.score[1]} B"))
             return
-        ban = (f"End {rec['end'] + 1}  throw {rec['k'] + 1}/{2 * C.N_STONES}  {who[rec['team']]}  {C.command_text(rec)}"
-               f"   |   A {m.score[0]} - {m.score[1]} B")
-        for _t, st in frames:
-            rd.set_stones(st)
-            w.append_data(rd.video_frame(ban))
-        for _ in range(fps // 2):
-            w.append_data(rd.video_frame(ban))
+        ban = (f"End {info['end'] + 1}  throw {info['k'] + 1}/{2 * C.N_STONES}  {who[info['team']]}  "
+               f"{C.command_text(info)}   |   A {mm.score[0]} - {mm.score[1]} B")
+        render.write_throw(w, rd, items, ban, fps)
 
+    m.frames_cb = cb
     rd.set_stones([])
     for _ in range(fps):
         w.append_data(rd.video_frame(f"Curling duel: A (yellow) vs B (red), first player {first}"))
-    m = Duel(seed, first, kd)
-    m.deliver = deliver
-    m.frames_cb = cb
-    m.replay(decisions)
-    w.close()
+    try:
+        m.replay(decisions)
+    finally:
+        w.close()
+        rd.close()

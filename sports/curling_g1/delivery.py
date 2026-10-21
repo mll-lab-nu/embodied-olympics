@@ -303,6 +303,9 @@ class Addr:
         self.is_stone = np.array([m.body_rootid[m.geom_bodyid[g]] == self.stone for g in range(m.ngeom)])
         self.stone_hull = [gid(n) for n in ("stone_body", "handle_post", "handle_grip")]
         self.sliders = np.array([g for g in range(m.ngeom) if m.geom_condim[g] == 1 and g != self.ice], int)
+        self.robot_q = np.array([int(m.jnt_qposadr[j]) + i for j in range(m.njnt)          # the robot's qpos (its free
+                                 if m.body_rootid[m.jnt_bodyid[j]] == self.pelvis           # joint, then its joints in
+                                 for i in range(7 if m.jnt_type[j] == mujoco.mjtJoint.mjJNT_FREE else 1)])   # model order)
 
     def joint_qpos(self, d) -> dict:
         """Every joint's qpos by name (the free joints' 7 numbers)."""
@@ -749,19 +752,22 @@ class Delivery:
         return check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, self.robot.speed)
 
     # -------------------------------------------------------------- the delivery
-    def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S, sensor_key=None) -> dict:
+    def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S, sensor_key=None,
+                frames_every: float | None = None) -> dict:
         """The low level's deliver command {push_off, angle, start_x (optional, 0), plan (optional): {k0, rows}} after
         the execution scatter (dv, da): run() at push_off + dv (at least 0) and angle + da, the sensor log ending at
-        cut_s of the COMMANDED push-off and angle; with sensor_key (a match's throw) the sensors get SENSOR_NOISE."""
+        cut_s of the COMMANDED push-off and angle; with sensor_key (a match's throw) the sensors get SENSOR_NOISE.
+        frames_every: run()'s (the replay videos only)."""
         dv, da = scatter
         plan = cmd.get("plan")
         return self.run(max(float(cmd["push_off"]) + dv, 0.0), float(cmd["angle"]) + da,
                         rows=plan["rows"] if plan else None, k0=plan["k0"] if plan else 0,
                         start_x=cmd.get("start_x", 0.0), log_s=self.cut_s(cmd["push_off"], cmd["angle"]),
-                        after_s=after_s, sensor_key=sensor_key)
+                        after_s=after_s, sensor_key=sensor_key, frames_every=frames_every)
 
     def run(self, push_off: float, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *,
-            log_s: float = math.inf, after_s: float = AFTER_S, sensor_key=None) -> dict:
+            log_s: float = math.inf, after_s: float = AFTER_S, sensor_key=None,
+            frames_every: float | None = None) -> dict:
         """One delivery: push_off (m/s) along the delivery angle (deg from +y, + = right), robot and stone turned
         about the hack point by the angle and then moved start_x (m, + = right, |start_x| <= START_X_MAX) along the
         hack. rows=None: the pose's targets held (no handle turn: no spin). rows given: the upper-body targets
@@ -779,7 +785,10 @@ class Delivery:
         touched the moving stone after it, FAULT_NO_RELEASE: the stone never reached the line); fell: a fall at any
         time; the times from the push-off; log every 20 ms up to log_s, log_self_collisions the rig's record
         (bodies/selfcollision.py) at log_s, self_collisions at the end (the only non-scalar fields: these and
-        diag)."""
+        diag). frames_every (s; the replay videos only, None in a match): also "frames", the robot's qpos (its free
+        joint and its joints, Addr.robot_q) and the stone's (its free joint) every frames_every s of simulated time
+        from the start to the end of the run, [{t, robot, stone}]; recorded, never fed back (every other field is
+        the same with or without it; None: no "frames" key)."""
         push_off, angle, start_x, log_s = float(push_off), float(angle), float(start_x), float(log_s)
         if not (math.isfinite(push_off) and 0.0 <= push_off <= PUSH_OFF_LIMIT):
             raise ValueError(f"push_off must be 0..{PUSH_OFF_LIMIT} m/s")
@@ -789,6 +798,8 @@ class Delivery:
             raise ValueError(f"start_x must be within +-{START_X_MAX} m")
         if math.isnan(log_s):
             raise ValueError("log_s must be a time (s) or inf")
+        if frames_every is not None and not (math.isfinite(frames_every) and frames_every > 0.0):
+            raise ValueError("frames_every must be a time (s) > 0")
         plan = None
         if rows is not None:
             why = self.check_plan(rows, k0)
@@ -798,13 +809,15 @@ class Delivery:
             k0 = int(k0)
         m, d, A = self.m, self.d, self.A
         try:
-            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key)
+            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key,
+                             frames_every)
         finally:
             for g, c in self.hull_aff.items():            # the model as built (the release changes these)
                 m.geom_conaffinity[g] = c
             m.body_conaffinity[A.stone] = self.stone_body_aff
 
-    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key=None):
+    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key=None,
+             frames_every=None):
         # the start: the settled state turned about the origin by the delivery angle, moved start_x along the hack,
         # at rest; the push-off
         mujoco.mj_resetData(m, d)
@@ -843,8 +856,14 @@ class Delivery:
         k = 0
         k_end = None
         fault = None
+        frames = None if frames_every is None else []          # the replay videos' frames (recorded only)
+        fe = None if frames_every is None else max(1, int(round(frames_every / DT)))
+        frame = lambda: {"t": round(k * DT, 3), "robot": d.qpos[A.robot_q].tolist(),           # noqa: E731
+                         "stone": d.qpos[sq:sq + 7].tolist()}
         while True:
             t = k * DT
+            if fe is not None and k % fe == 0:
+                frames.append(frame())
             if t > log_s and sc_log is None:
                 sc_log = rob.rig.self_collisions()        # the record the player gets: up to log_s
             if k % LOG_STEPS == 0 and t <= log_s:
@@ -921,6 +940,8 @@ class Delivery:
                     if not released:
                         fault = FAULT_FALL                # a delivery fault: the stone is removed from play
                         break
+        if frames is not None and frames[-1]["t"] != round(k * DT, 3):
+            frames.append(frame())                       # the run's last state
         if not released:
             rel = dict(x=float(d.qpos[sq]), y=float(d.qpos[sq + 1]), vx=0.0, vy=0.0, omega=0.0, t_release=None)
         elif touched_t is not None:
@@ -948,7 +969,8 @@ class Delivery:
                 "touched_stone": touched_t is not None, "touched_t": touched_t, "log": log,
                 "log_self_collisions": sc if sc_log is None else sc_log, "self_collisions": sc,
                 "diag": {"pelvis_drop_max_m": float(drop_max), "tilt_max_deg": float(tilt_max), "steps": k,
-                         "sim_s": k * DT}}
+                         "sim_s": k * DT},
+                **({} if frames is None else {"frames": frames})}
 
 
 # ---------------------------------------------------------------------------------------------------------- CLI

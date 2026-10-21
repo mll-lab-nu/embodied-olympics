@@ -30,7 +30,7 @@ sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks: `cur
 | `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables |
 | `curling.py` | FCV1 ice times kd, collisions, rules, the scripted team (levels 1-3, its throws through the skill), `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone) |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
-| `render.py` | the MJCF sheet and stones and the two camera poses (the robot is not drawn) |
+| `render.py` | the MJCF sheet and stones, the two camera poses and the G1 (drawn only: it waits at the side of the sheet, outside both cameras' views, so the players' images are unchanged; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`) |
 | `builtin_players.py` | `Reference` (camera-only, learns kd), `Random`; at the low level they send the throw's deliver command without a plan (no spin) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop |

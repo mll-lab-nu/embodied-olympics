@@ -27,7 +27,9 @@ The four groups of contract ②:
                the player's throw, until it is the player's turn again (the legacy service did that after the review)
   observation  observe (score board, end, hammer, stones left, the throws since your last one: what a player on the
                ice hears, no coordinates; a summary of your last delivery) + cameras (house: top-down over the far
-               house; hack: behind the hack), drawn by the task's renderer from scene() and render_state(); the reply
+               house; hack: behind the hack), drawn by the task's renderer from scene() and render_state() (the G1
+               stands ready at the side of the sheet, outside both views; the replay video adds every delivery:
+               spectator_frames); the reply
                to a throw adds the robot's sensors of its delivery (robot_record: cut before the release, E7)
 The execution noise (revision curling-2, 2026-10-08): each team its own stream, numpy default_rng([seed, end, stream,
 n]) for its n-th stone of the end (match: the player 1, the scripted team 2; duel: the first player 1, the other 2, so
@@ -45,6 +47,7 @@ import curling as C
 import delivery as DV
 import duel_core as D
 import render
+import skill_api
 import skill as SK
 from core.rng import stream
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, Phase, Refused, check_command
@@ -60,15 +63,8 @@ STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every s
 OPP = "opponent"                        # the scripted team's side in the `match` format
 COLOUR = {0: "yellow", 1: "red"}        # team 0 = seat A, team 1 = seat B or the scripted team
 NUM = {"type": "number"}
-# the high level's act = the skill `throw`'s request (sport.toml [modes.high]; its contract module, skill_api.py, is to
-# take this schema over as the single source)
-SCHEMA = {"throw": {
-    "speed": {**NUM, "min": C.V_MIN, "max": C.V_MAX, "unit": "m/s",
-              "doc": f"the stone's speed at the release line (y = {C.RELEASE_Y} m)"},
-    "angle": {**NUM, "min": -C.ANGLE_MAX_DEG, "max": C.ANGLE_MAX_DEG, "unit": "deg",
-              "doc": "the delivery line from the centre line, + = to the right (+x): the robot slides along it from the "
-                     "hack and releases the stone where it crosses the release line; the release direction"},
-    "spin": {"type": "enum", "values": ["ccw", "cw"], "doc": "ccw curls to the left (-x), cw to the right (+x)"}}}
+SCHEMA = skill_api.THROW.request_schema()  # the high level's act = the skill `throw`'s request: its contract
+                                          # (skill_api.py, sport.toml [modes.high]) is the single source of the ranges
 ROWS_DOC = (f"one row of {len(DV.ROW_JOINTS)} joint targets (rad, in the order of /spec delivery.row_joints: waist yaw, "
             "roll, pitch, left arm 7, right arm 7) per 20 ms: row i is reached at (k0 + i + 1) x 20 ms after the push-off, "
             "moved to linearly from the row before (the first from the slide pose's targets, which hold until k0); the "
@@ -135,20 +131,23 @@ def make_deliver(cfg):
     return deliver
 
 
-def deliver(team: int, cmd: dict, noise, key=None) -> dict:
+def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     """curling.Match.deliver: (team, command, (dv, da)) -> the release dict. A throw command (the scripted team's) is
     first lowered by the platform's skill (skill.command, the high level's lowering); the deliver command runs after
     the execution scatter (push_off + dv, angle + da: delivery.Delivery.deliver). Returns the stone's state at the
     release line (x, y, vx, vy; w by the spin rule), spin, fault (a delivery fault removes the stone), the fall,
     touch and release times and the actual release (the match log only, never a player), the lowered command's
-    scalars for a throw, and "robot": robot_record. key: the throw's sensor-noise stream (Match.sensor_key)."""
+    scalars for a throw, and "robot": robot_record. key: the throw's sensor-noise stream (Match.sensor_key).
+    frames_every (the replay videos only, render.Recorder): also "frames", the delivery's (delivery.Delivery.run)."""
     low = SK.command(cmd["speed"], cmd["angle"], cmd["spin"]) if cmd["type"] == "throw" else cmd
-    r = DV.shared().deliver(low, noise, sensor_key=key)
+    r = DV.shared().deliver(low, noise, sensor_key=key, frames_every=frames_every)
     out = {k: r[k] for k in ("x", "y", "vx", "vy", "w", "spin", "fault", "fell", "fell_t", "touched_stone",
                              "t_release", "speed", "direction_deg", "omega")}
     if cmd["type"] == "throw":
         out.update(push_off=low["push_off"], delivery_angle=low["angle"], start_x=low["start_x"])
     out["robot"] = robot_record(low, r)
+    if frames_every is not None:
+        out["frames"] = r["frames"]
     return out
 
 
@@ -396,12 +395,28 @@ class CurlingMatch(MatchBase):
         return CAMERAS
 
     def render_state(self, stones=None):
-        pos = [[20.0 + i, -20.0, 0.0] for i in range(render.NSLOT)]   # unused stones wait off the sheet
-        quat = [[1.0, 0.0, 0.0, 0.0] for _ in range(render.NSLOT)]
-        for s in (self.g.sheet.stones if stones is None else stones):
-            pos[s["id"]] = [s["x"], s["y"], 0.0]
-            quat[s["id"]] = [math.cos(s["a"] / 2), 0.0, 0.0, math.sin(s["a"] / 2)]
-        return {"qpos": [], "mocap_pos": pos, "mocap_quat": quat}
+        """The stones (unused ones wait off the sheet) and the robot ready at the side of the sheet (render.state)."""
+        return render.state([(s["id"], s.get("team"), s["x"], s["y"], s["a"])
+                             for s in (self.g.sheet.stones if stones is None else stones)])
+
+    def spectator_frames(self):
+        """Extra frames of the replay video (core 0.2.29; never the match): every throw since the last call, its
+        delivery (the G1 sliding from the hack in its slide pose, the handle turn, the release, the hand lift: a frame
+        every 0.1 s) and the stones' travel after it (a frame every 1 s): render.Recorder. The first call (the initial
+        state) sets the recorder on the match; the throws made while it was built (match: the scripted team's first
+        stone) are thrown again on a fresh copy for their frames, used only if that copy reaches the same state."""
+        if not hasattr(self, "_rec"):
+            g, out = self.g, []
+            if self.single and g.log:
+                twin = C.Match(g.level, g.kd)
+                twin.L["seed"], twin.hammer = g.L["seed"], self.hammer1
+                rec = render.Recorder(twin, make_deliver(self.cfg))
+                twin.run_to_decision()
+                if twin.state_sha() == g.state_sha():
+                    out = rec.take()
+            self._rec = render.Recorder(g, make_deliver(self.cfg))
+            return [st for _kind, st, _info in out if st is not None]
+        return [st for _kind, st, _info in self._rec.take() if st is not None]
 
     def reply_views(self, seat, cmd, info):
         """The house camera right after the throw came to rest, before the next stone (curling-3): in the match format
