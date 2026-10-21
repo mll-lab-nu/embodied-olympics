@@ -34,8 +34,7 @@ from .workers import ProcessWorker
 ROOT = Path(__file__).resolve().parent
 FINAL_SCHEMA = "ro-final/1"              # core 0.3.0: final.json's schema id
 # every seat's review counts in final.json `seats` (the lead 10-21; `review_counts` gives them per seat by name)
-REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program",
-                 "reviews_refused_content")
+REVIEW_COUNTS = ("reviews_due", "reviews_written", "reviews_missing", "reviews_refused_program")
 CAMERA_KIND = "camera"           # the core's own render worker: the sport's cameras drawn by the task's renderer
 # final.json compatibility (the readers of Season 1: live_board, the site extractors, regrade_transient, broadcast):
 # every sport field (Match.final_fields(), also kept under "sport_fields") is lifted to the top level unless a core
@@ -614,8 +613,8 @@ class Service(Views, PhaseRules):
                  "exits": list(self.exits), "faults": list(self.faults),
                  "harness_exits": {x: list(v) for x, v in self.harness_exits.items()},
                  "review_missing": list(self.review_missing),
-                 # the lead 10-21: per seat, the reviews due, written (accepted), missing and refused (program /
-                 # content), so that the public review rate and template rate can be computed
+                 # the lead 10-21: per seat, the reviews due, written (accepted), missing and refused (sent by a
+                 # program), so that the public review rate can be computed
                  "review_counts": self.review_counts(),
                  # core 0.4.0 (eo-world/1 Result): every side's status, score, rank and metrics
                  "result": self.result_record(out, valid),
@@ -665,9 +664,9 @@ class Service(Views, PhaseRules):
         """With the lock held, for a review (realtime: ready in a review window; turn-based: ready after an action):
         None when it may be accepted, else (code, reply). The lead's decision 10-21 (rule 3, core/reviews.py): a
         model seat's review comes from the agent's own tool call (review.source shell; else 403, counted
-        reviews_refused_program) and is new and long enough (else 422 review_too_short / review_repeated, counted
-        reviews_refused_content); a refused review is recorded (a ready_refused row with its reason; the Judge reads
-        those rows) and may be sent again within the window. Built-in players are never refused."""
+        reviews_refused_program); a refused review is recorded (a ready_refused row, reason program; the Judge reads
+        those rows) and may be sent again within the window. The text is not checked. Built-in players are never
+        refused."""
         st = self.seats[seat]
         if getattr(st, "mode", "model") != "model":
             return None
@@ -680,25 +679,15 @@ class Service(Views, PhaseRules):
             self.diag("ready_refused", seat=seat, reason="program", source=src,
                       proc=(ident or {}).get("proc"), **where, **texts)
             return 403, {"error": reviews_mod.program_message(self.review_unit), "code": "review_from_program"}
-        earlier = [r for r in self.reviews if r.get("seat") == seat]
-        bad = reviews_mod.check(why, plan, earlier, self.review_unit)
-        if bad:
-            st.count("reviews_refused_content")
-            st.count("reviews_refused_short" if bad["code"] == "review_too_short" else "reviews_refused_repeat")
-            self.diag("ready_refused", seat=seat, reason=bad["code"], source=src,
-                      **{k: v for k, v in bad.items() if k not in ("code", "error")}, **where, **texts)
-            return 422, dict(bad)
         return None
 
     def review_authorship(self) -> str:
-        """/spec: who writes a review and what is refused (the lead 10-21; the TaskSpec's review.source)."""
-        need, sim = taskspec_mod.UNDECIDED["review_min_chars"], taskspec_mod.UNDECIDED["review_similarity"]
-        who = ("you write it yourself, with `game ready` from your own tool call: a review sent by one of your programs "
-               "is refused (403)" if self.ts.options["review.source"] == "shell" else
-               "any process of your seat may send it (a research variant), its source recorded")
-        return (f"{who}; WHY and PLAN each need at least {need} letters or digits, and a review that repeats one of "
-                f"your earlier reviews in this match (similarity >= {sim:g}) is refused (422); a refused review may be "
-                "sent again within the window; its text is recorded")
+        """/spec: who writes a review (the lead 10-21; the TaskSpec's review.source)."""
+        if self.ts.options["review.source"] == "shell":
+            return ("you write it yourself, with `game ready` from your own tool call: a review sent by one of your "
+                    "programs is refused (403) and you may send it again yourself within the window; its text is "
+                    "recorded")
+        return "any process of your seat may send it (a research variant), its source and text are recorded"
 
     def review_counts(self) -> dict:
         """With the lock held: final.json `review_counts` per seat (the lead 10-21)."""
@@ -706,10 +695,7 @@ class Service(Views, PhaseRules):
         for s, st in self.seats.items():
             g = st.stats.get
             out[s] = {"due": g("reviews_due", 0), "written": g("reviews_written", 0), "missing": g("reviews_missing", 0),
-                      "refused_program": g("reviews_refused_program", 0),
-                      "refused_content": g("reviews_refused_content", 0),
-                      "refused_too_short": g("reviews_refused_short", 0),
-                      "refused_repeated": g("reviews_refused_repeat", 0), "mode": getattr(st, "mode", None)}
+                      "refused_program": g("reviews_refused_program", 0), "mode": getattr(st, "mode", None)}
         return out
 
     def plugin_fault(self, seat, exc):

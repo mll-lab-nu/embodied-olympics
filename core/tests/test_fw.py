@@ -675,8 +675,7 @@ def test_client_start_sends_the_identity():
 # ---------------------------------------------------------------------------------------------- sources
 def test_review_policy_shell_seat_and_unidentified():
     """shell (the default since the lead's decision 10-21): a program's review refused; seat (a research variant): a
-    program's or an unidentified request's review accepted, the source recorded. Texts that pass the content checks
-    (core/reviews.py)."""
+    program's or an unidentified request's review accepted, the source recorded (core/reviews.py)."""
     why, plan = "the ball bounced higher than my plan assumed", "aim the paddle lower and wait for the bounce"
     with env(RO_READY_FROM_SHELL="1"):
         svc, post = realtime(["A", "B"], fmt="duel")

@@ -12,8 +12,7 @@ Review policy (TaskSpec option review.source; core/taskspec.py):
     "shell"   (the default; the lead's decision 10-21, rule 3: a review is written by the model itself) a model seat's
               review (realtime ready WHY PLAN in a review, turn-based ready) is accepted only with the tag "agent";
               any other is refused (403, core/reviews.program_message), recorded (a ready_refused row, the seat's
-              reviews_refused_program), and the seat may send it again itself within the window; core/reviews.py
-              adds the content checks
+              reviews_refused_program), and the seat may send it again itself within the window (core/reviews.py)
     "seat"    a research variant (core 0.4.0's default before 10-21): any process of the seat may send it; its tag and
               process path are recorded
 Built-in players (PLAYER_MODE oracle / builtin) are never refused. The tag is a declared value (the seat's side

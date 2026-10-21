@@ -3,9 +3,9 @@ seconds), frozen at every unit end for the reviews of the seats the referee name
 
 Phases (core 0.4.0, fw_pattern §7 decision 3; core/phases.py): prepare (until every seat sent start/ready; the
 preparation window from t0: a side that has not started by then loses, "no_show"; if none started, the match does not
-count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, written by the agent itself and new: the
-lead's decision 10-21, core/reviews.py; the world runs again when every seat due is ready, and at the window's end in
-any case: a missing review is recorded, never a loss) -> running ... -> over. POST /<seat>/resign: the side leaves (two sides: it loses). A harness session's end
+count) -> running -> review (each seat in Phase.review sends ready WHY PLAN, written by the agent itself: the lead's
+decision 10-21, core/reviews.py; the world runs again when every seat due is ready, and at the window's end in any
+case: a missing review is recorded, never a loss) -> running ... -> over. POST /<seat>/resign: the side leaves (two sides: it loses). A harness session's end
 (SIGUSR1, the collect) is only an event: the seat's programs play on. The wall-clock cap (timing.wall_cap_s from t0,
 or the legacy timing.match_s from the match start) is a platform safety cut-off: reason wall_cap, void.
 Ready barriers (core 0.2.38): the preparation deadline counts from the service start (the common moment), the review
@@ -264,7 +264,7 @@ class RealtimeService(Service):
             why, plan = body.get("why", ""), body.get("plan", "")
             if not isinstance(why, str) or not isinstance(plan, str) or len(why) > 2000 or len(plan) > 2000:
                 return 400, {"error": "why and plan must be strings of at most 2000 characters", "code": "bad_request"}
-            if self.phase == "review":                    # the lead 10-21: from the agent itself, new, long enough
+            if self.phase == "review":                    # the lead 10-21: from the agent itself
                 refused = self.review_gate(seat, why, plan, {"unit": unit, "k": int(self.m.k)})
                 if refused:
                     return refused[0], {**refused[1], "now": self.state(seat), "deadlines": self.deadlines_now()}
@@ -275,7 +275,7 @@ class RealtimeService(Service):
             src = sources.tag(ident)                          # core 0.3.0: the source is recorded (any policy)
             proc = (ident or {}).get("proc")                  # core 0.4.0: and the process path (seat-authorised)
             if self.phase == "review":
-                empty = not why.strip() or not plan.strip()   # (a built-in player's; a model seat's is refused)
+                empty = not why.strip() or not plan.strip()   # core 0.4.0: accepted, recorded for the diagnostics
                 st.count("reviews_submitted")
                 st.count("reviews_written")
                 if empty:

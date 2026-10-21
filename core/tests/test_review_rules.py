@@ -1,10 +1,9 @@
-"""The review rules (the lead's decision 10-21, rule 3: a review is written by the model itself; core/reviews.py,
-core/sources.py): a model seat's review is accepted only from the agent's own tool call (a program's: 403, recorded,
-counted reviews_refused_program) and when WHY and PLAN are long enough and not a repeat of an earlier review of the
-seat (422 review_too_short / review_repeated, counted reviews_refused_content); a refused review may be sent again
-within the window, the window still resumes the world at its deadline and a missing review is recorded; final.json
+"""The review rule (the lead's decision 10-21, rule 3: a review is written by the model itself; core/reviews.py,
+core/sources.py): a model seat's review is accepted only from the agent's own tool call; a program's is refused (403
+with the message, a ready_refused row, counted reviews_refused_program) and may be sent again within the window; the
+text is not checked; the window still resumes the world at its deadline and a missing review is recorded; final.json
 review_counts per seat. Built-in players are never refused; review.source = seat (a research variant) lets a program
-send it, the content checks still hold. Run in the sim image:
+send it. Run in the sim image:
     docker run --rm -v $PWD:/w -w /w ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 core/tests/test_review_rules.py
 """
 from __future__ import annotations
@@ -32,12 +31,6 @@ def ident(interactive: bool):
 
 
 PROGRAM, AGENT = ident(False), ident(True)
-GOOD = [("the return went long because I hit the ball too late after the bounce",
-         "move the contact point earlier and aim for the middle of the far half"),
-        ("my robot stood too far left so the cross-court ball passed outside its reach",
-         "keep the base nearer the centre line and react to the serve direction first"),
-        ("the opponent attacked my backhand twice and I answered both too slowly",
-         "prepare the backhand stroke while the ball crosses the net and shorten the swing")]
 
 
 def until(pred, timeout=10.0):
@@ -87,30 +80,17 @@ class env:
         taskspec.reset()
 
 
-# ----------------------------------------------------------------------------------------------- the checks
-def test_content_checks_are_mechanical_and_deterministic():
-    assert reviews.normalize("  Hit LATE, again!! (x2) ") == "hit late again x2"
-    assert reviews.letters("a-b c") == 3
-    short = reviews.check("too late", GOOD[0][1], [], "point")
-    assert short["code"] == "review_too_short" and short["short"] == ["WHY"] and "point" in short["error"], short
-    assert reviews.check(*GOOD[0], [], "point") is None
-    earlier = [{"why": GOOD[0][0], "plan": GOOD[0][1], "after_unit": 1}]
-    same = reviews.check(GOOD[0][0].upper() + "!", GOOD[0][1] + ".", earlier, "point")
-    assert same["code"] == "review_repeated" and same["similarity"] == 1.0 and same["similar_to"] == {"after_unit": 1}
-    near = reviews.check(GOOD[0][0].replace("too late", "very late"), GOOD[0][1], earlier, "point")
-    assert near["code"] == "review_repeated" and 0.9 <= near["similarity"] < 1.0, near
-    assert reviews.check(*GOOD[1], earlier, "point") is None
-    a, b = reviews.text_of(*GOOD[0]), reviews.text_of(*GOOD[1])
-    assert reviews.similarity(a, b) == reviews.similarity(a, b) < 0.9            # deterministic
+def test_unit_and_message():
     assert reviews.unit_noun({"spec": {"rules": "Play stops: after each point the world freezes for the reviews."}},
                              "realtime") == "point"                  # (framework/task/rules.unit_noun's pattern)
     assert reviews.unit_noun({}, "realtime") == "scoring unit" and reviews.unit_noun({}, "turn") == "action"
     assert reviews.program_message("rally") == ("Reviews must be written by you, not by your programs: think about "
                                                 "the rally and send `game ready` yourself.")
+    assert not hasattr(reviews, "check")                             # the lead 10-21 (#271): no content checks
 
 
 # ----------------------------------------------------------------------------------------------- realtime
-def test_realtime_program_and_content_refusals_and_the_counts():
+def test_realtime_program_refused_agent_accepted_and_the_counts():
     with env(READY_TIMEOUT_S="4"):
         svc, post = tc.service(["A", "B"], fmt="duel")
     assert svc.ts.options["review.source"] == "shell"
@@ -118,31 +98,23 @@ def test_realtime_program_and_content_refusals_and_the_counts():
     for s in "AB":
         post["start"](s, {})
     until(lambda: svc.phase == "review")
-    code, out = send(post, "A", *GOOD[0], PROGRAM)                       # a program's review: refused
+    code, out = send(post, "A", "w", "p", PROGRAM)                      # a program's review: refused
     assert code == 403 and out["code"] == "review_from_program", out
     assert out["error"].startswith("Reviews must be written by you, not by your programs: think about the "), out
     assert svc.phase == "review" and not svc.seats["A"].ready             # it may send again
-    code, out = send(post, "A", *GOOD[0], AGENT)
-    assert code == 200, out
-    code, out = send(post, "B", "lost it", "do better", AGENT)          # too short: refused, then nothing
-    assert code == 422 and out["code"] == "review_too_short" and out["short"] == ["WHY", "PLAN"], out
-    until(lambda: svc.phase != "review", 8)                              # the window resumes the world: B missing
+    assert send(post, "A", "w", "p", AGENT)[0] == 200                    # the agent's own: accepted, any text
+    until(lambda: svc.phase != "review", 8)                              # B never: the window resumes, B missing
     until(lambda: svc.phase == "review", 10)
-    code, out = send(post, "A", GOOD[0][0] + " again", GOOD[0][1], AGENT)   # a near repeat of A's first review
-    assert code == 422 and out["code"] == "review_repeated" and out["similar_to"]["after_unit"] == 0, out
-    assert send(post, "A", *GOOD[1], AGENT)[0] == 200
-    assert send(post, "B", *GOOD[2], AGENT)[0] == 200
+    assert send(post, "A", "w", "p", AGENT)[0] == 200                    # the same text again: accepted
+    assert send(post, "B", "", "", AGENT)[0] == 200                      # empty: accepted, recorded empty
     stop = threading.Event()
 
     def answer():
-        n = 0
         while not stop.is_set() and svc.phase != "over":
             if svc.phase == "review":
                 for s in "AB":
                     if s in svc.due() and not svc.seats[s].ready:
-                        n += 1
-                        send(post, s, f"review number {n} of seat {s}: " + GOOD[n % 3][0],
-                             f"plan number {n}: " + GOOD[n % 3][1], AGENT)
+                        send(post, s, "w", "p", AGENT)
             time.sleep(0.005)
     threading.Thread(target=answer, daemon=True).start()
     fin = tc.finish(svc)
@@ -150,19 +122,16 @@ def test_realtime_program_and_content_refusals_and_the_counts():
     assert fin["reason"] == "match_over" and fin["deterministic"], (fin["reason"], fin["errors"])   # (model seats
     # without a metered session: not a valid trial, which this test does not need)
     rc = fin["review_counts"]
-    assert rc["A"] == {"due": 2, "written": 2, "missing": 0, "refused_program": 1, "refused_content": 1,
-                       "refused_too_short": 0, "refused_repeated": 1, "mode": "model"}, rc["A"]
-    assert rc["B"] == {"due": 2, "written": 1, "missing": 1, "refused_program": 0, "refused_content": 1,
-                       "refused_too_short": 1, "refused_repeated": 0, "mode": "model"}, rc["B"]
+    assert rc["A"] == {"due": 2, "written": 2, "missing": 0, "refused_program": 1, "mode": "model"}, rc["A"]
+    assert rc["B"] == {"due": 2, "written": 1, "missing": 1, "refused_program": 0, "mode": "model"}, rc["B"]
     for s in "AB":
         st = fin["seats"][s]
-        assert {k: st[k] for k in ("reviews_written", "reviews_missing", "reviews_refused_program",
-                                   "reviews_refused_content")} == \
-            {k: rc[s][k.replace("reviews_", "")] for k in ("reviews_written", "reviews_missing",
-                                                           "reviews_refused_program", "reviews_refused_content")}
+        assert (st["reviews_written"], st["reviews_missing"], st["reviews_refused_program"]) == \
+            (rc[s]["written"], rc[s]["missing"], rc[s]["refused_program"])
+        assert "reviews_refused_content" not in st
     assert [x["seat"] for x in fin["review_missing"]] == ["B"]
     refused = [(r["seat"], r["reason"]) for r in read_rows(svc.data / "episode.jsonl") if r["ev"] == "ready_refused"]
-    assert refused == [("A", "program"), ("B", "review_too_short"), ("A", "review_repeated")], refused
+    assert refused == [("A", "program")], refused
     assert all(r["source"] == "agent" for r in fin["reviews"]), fin["reviews"]
     rule = svc.spec("A")[1]["ready"]["review_rule"]
     assert "you write it yourself" in rule and "refused (403)" in rule and "never loses" in rule, rule
@@ -174,7 +143,7 @@ def test_builtin_players_are_never_refused():
         for s in "AB":
             post["start"](s, {})
         until(lambda: svc.phase == "review")
-        assert send(post, "A", "w", "p", PROGRAM)[0] == 200              # a program, a short text: accepted
+        assert send(post, "A", "w", "p", PROGRAM)[0] == 200              # a program: accepted
         assert send(post, "B", "w", "p", None)[0] == 200
     finally:
         svc.end("collected")
@@ -182,7 +151,7 @@ def test_builtin_players_are_never_refused():
     assert fin["review_counts"]["A"]["written"] == 1 and fin["review_counts"]["A"]["mode"] == "oracle"
 
 
-def test_research_variant_seat_takes_a_programs_review_and_still_checks_it():
+def test_research_variant_seat_takes_a_programs_review():
     with env(RO_READY_FROM_SHELL="0", READY_TIMEOUT_S="4"):
         svc, post = tc.service(["A", "B"], fmt="duel")
     try:
@@ -191,11 +160,9 @@ def test_research_variant_seat_takes_a_programs_review_and_still_checks_it():
         for s in "AB":
             post["start"](s, {})
         until(lambda: svc.phase == "review")
-        assert send(post, "A", "w", "p", PROGRAM)[1]["code"] == "review_too_short"
-        code, out = send(post, "A", *GOOD[0], PROGRAM)
-        assert code == 200, out
+        assert send(post, "A", "w", "p", PROGRAM)[0] == 200
         r = [x for x in read_rows(svc.data / "episode.jsonl") if x["ev"] == "ready" and x["seat"] == "A"
-             and x.get("why") == GOOD[0][0]]
+             and x.get("why") == "w"]
         assert r and r[0]["source"] == "program" and r[0]["proc"]["argv"][-1] == "/app/output/bot.py", r
         assert "a research variant" in svc.spec("A")[1]["ready"]["review_rule"]
     finally:
@@ -204,7 +171,7 @@ def test_research_variant_seat_takes_a_programs_review_and_still_checks_it():
 
 
 # ----------------------------------------------------------------------------------------------- turn-based
-def test_turn_reviews_follow_the_same_rules():
+def test_turn_reviews_follow_the_same_rule():
     svc, post = tc.turn_service(["A", "B"])
     model(svc, "A", "B")
     try:
@@ -216,33 +183,18 @@ def test_turn_reviews_follow_the_same_rules():
             assert post["act"]("A", {"v": 0.5})[0] == 200
         finally:
             deploys.bind(None)
-        code, out = send(post, "A", *GOOD[0], PROGRAM)
+        code, out = send(post, "A", "w", "p", PROGRAM)
         assert code == 403 and out["code"] == "review_from_program" and "think about the action" in out["error"], out
         assert svc.review_due == "A"
-        assert send(post, "A", "fine", "fine", AGENT)[1]["code"] == "review_too_short"
-        assert send(post, "A", *GOOD[0], AGENT)[0] == 200
+        assert send(post, "A", "w", "p", AGENT)[0] == 200
         until(lambda: svc.on_turn == "B")
-        deploys.bind(AGENT)
-        try:
-            assert post["act"]("B", {"v": 0.5})[0] == 200
-        finally:
-            deploys.bind(None)
-        assert send(post, "B", *GOOD[0], AGENT)[0] == 200                # another seat's: its own history
-        until(lambda: svc.on_turn == "A")
-        deploys.bind(AGENT)
-        try:
-            assert post["act"]("A", {"v": 0.5})[0] == 200
-        finally:
-            deploys.bind(None)
-        code, out = send(post, "A", *GOOD[0], AGENT)                    # A's own repeat
-        assert code == 422 and out["code"] == "review_repeated" and "after_action" in out["similar_to"], out
         rule = svc.spec("A")[1]["review"]["rule"]
         assert "you write it yourself" in rule, rule
     finally:
         svc.end("collected")
         fin = tc.finish(svc)
     rc = fin["review_counts"]["A"]
-    assert (rc["written"], rc["refused_program"], rc["refused_content"], rc["refused_repeated"]) == (1, 1, 2, 1), rc
+    assert (rc["written"], rc["refused_program"]) == (1, 1), rc
 
 
 def main():

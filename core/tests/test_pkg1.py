@@ -43,7 +43,7 @@ def program():
         {"pid": 9, "start": 1, "argv": ["python3", "bot.py"], "via": "game", "interactive": False})})
 
 
-# a review that passes the content checks (the lead 10-21, core/reviews.py: long enough, new)
+# a review's text (the Host does not check it; only who sends it, core/reviews.py)
 WHY, PLAN = "the ball came faster than my stroke could follow", "start the swing earlier and stay closer to the table"
 
 

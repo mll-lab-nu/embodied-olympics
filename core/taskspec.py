@@ -27,7 +27,7 @@ Options (OPTIONS below; the generator applies --variant > the task entry's optio
     timing.match_cap   void                            the wall-clock cap is a platform safety cut-off: hitting it voids
     review.source      shell | seat                   shell (the default; the lead's decision 10-21, rule 3: a review
                                                        is written by the model itself): a model seat's review only
-                                                       from the agent's own tool call, and new (core/reviews.py);
+                                                       from the agent's own tool call (core/reviews.py);
                                                        seat: a research variant, any process of the seat (core 0.4.0's
                                                        default before 10-21; core/sources.py)
     final_program      optional | required             required: the instructions ask for /app/output/final/run.sh
@@ -167,8 +167,6 @@ UNDECIDED: dict = {
     "wall_cap_from": {"eo-taskspec/1": "t0", "ro-taskspec/1": "match_start"},   # #1: where the safety cut-off counts from
     "turn_review_window_s": 300.0,     # a turn task's per-move review window when it declares none (gen-2 writes
                                        # review.window_s = 0: "on the chess clock"); eo-seat/1 9.7: it never forfeits
-    "review_min_chars": 20,            # the lead 10-21: WHY and PLAN each at least this many letters or digits
-    "review_similarity": 0.9,          # the lead 10-21: a review this similar to an earlier one of the seat is refused
 }
 
 

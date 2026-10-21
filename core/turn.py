@@ -5,7 +5,7 @@ action that does not end the match its actor reviews (ready WHY PLAN) before pla
 Phases: prepare (until every seat sent start; the start window from t0: a side that has not started by then loses,
 "no_show"; if none started, incomplete) -> play -> over. Core 0.4.0 (fw_pattern §7 decision 3): the review after an
 action has a window (TaskSpec timing.review_s) on the actor's clock; when it runs out the turn passes on, the missing
-review recorded, never a loss; the review is written by the agent itself and new (the lead 10-21, core/reviews.py).
+review recorded, never a loss; the review is written by the agent itself (the lead 10-21, core/reviews.py).
 POST /<seat>/resign: the side leaves. The
 sessions' end (the collect) is only an event; a seat that stops playing on its turn loses on its clock. The
 wall-clock cap is a platform safety cut-off (reason wall_cap, void). On its own turn a seat's clock runs whatever it
