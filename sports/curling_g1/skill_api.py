@@ -54,7 +54,8 @@ THROW = SkillContract(
                           "0.03 deg of direction makes at the tee)")),
     must_be_zero=("refused", "faults", "wrong_spin"),
     metrics=("fell",),
-    feasible="every API-test request comes from our reference player's own matches and the platform's implementation "
-    "delivers it within the tolerances (the B9 test re-runs every hidden one)",
+    feasible="every API-test request comes from real matches (our reference player's and the scripted team's throws, "
+    "each with its mirror) or the scripted planner's draw and guard lines on a bare sheet, and the platform's "
+    "implementation delivers it within the tolerances (tests/test_lowlevel.py re-runs every hidden one)",
 )
 CONTRACTS = {"throw": THROW}

@@ -21,13 +21,17 @@ Why api_case runs the delivery itself and not the match's apply: apply would add
 noiseless) and the stone's path on the sheet, which the contract does not judge; the delivery is the same
 delivery.Delivery.run the plugin's delivery calls, on the command the low level's parse accepted.
 
-  python3 sports/curling_g1/lowlevel/evaluator.py make-cases     (sport image, repo root) rebuild lowlevel/cases/
+  python3 sports/curling_g1/lowlevel/evaluator.py make-cases     (sport image, repo root) rebuild lowlevel/cases/ (the
+                              matches run in parallel, a few minutes)
 """
 from __future__ import annotations
 
+import itertools
 import json
 import math
+import multiprocessing
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -36,6 +40,7 @@ for p in (SPORT_DIR, *(q for q in (SPORT_DIR.parent, SPORT_DIR.parents[1]) if (q
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
 
+import curling as CURL  # noqa: E402
 import plugin as P  # noqa: E402
 import refcheck  # noqa: E402
 from core import local  # noqa: E402
@@ -55,8 +60,19 @@ CTX_KEYS = ("clock_left_s",)          # core facts the action layers copy into a
 CLOCK_S = 3600.0
 COMPETITION_LEVEL = 3
 COMPETITION_SEEDS = [7303, 7313, 7323, 7343]   # the official level-3 match seeds (the hammer in end 1 balanced)
-CASE_SEEDS = range(1001, 1006)        # the reference player's matches (level 3) the API-test requests come from
-MAX_CASES = 100                       # requests tried, evenly over those matches (the API test's time: ~1.3 s each)
+CASE_SEEDS = range(1001, 1011)        # the matches (the reference player against the scripted team) the API-test requests
+CASE_LEVELS = (2, 3)                  # come from, one per (scripted level, seed)
+SPEED_BANDS = ((0.0, 2.0), (2.0, 2.3), (2.3, 2.8), (2.8, 9.9))   # m/s at the release: short guards, guards and draws,
+PAIRS = 60                            # light takeouts and peels, hard takeouts; a throw and its mirror = 2 cases, so
+                                      # 60 pairs = 120 cases, evenly over the bands (a band with fewer gives what it has,
+                                      # the others take its share)
+PUBLIC_SHARE = 0.3
+PUBLIC_PER_BAND = 5                   # pairs the public practice set holds in every band at least (all but one of a
+                                      # band that has fewer: the hidden set keeps a pair of every band too)
+SPLIT_SALT = "7"                      # of skilleval.cases.split: the first of "", "0", "1", ... that gives every band its
+                                      # PUBLIC_PER_BAND public pairs ("" leaves 3 pairs in the hard-takeout band and none
+                                      # above 3.05 m/s; make_cases fails and names the salt when the pairs change)
+DEDUP = (0.04, 0.4)                   # requests closer than this (m/s, deg: one grid cell) count as the same throw
 NO_THROW = {"type": "deliver", "push_off": 0.0, "angle": 0.0}
 ERRORS = ("speed_err_m_s", "direction_err_deg", "release_x_err_m")
 MIRROR = {"ccw": "cw", "cw": "ccw"}
@@ -233,37 +249,138 @@ class _Recorder:
 def spread(items: list, n: int) -> list:
     if len(items) <= n:
         return list(items)
-    return [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)]
+    return [items[round(i * (len(items) - 1) / (n - 1))] for i in range(n)] if n > 1 else [items[len(items) // 2]]
 
 
-def make_cases(share: float = 0.3) -> tuple[int, int]:
-    """Requests from our reference player's own matches (CASE_SEEDS, the match format against level 3, the high
-    level): MAX_CASES / 2 of its throws evenly over them, each with its mirror image (speed, -angle, the other spin:
-    the sheet and the ice law are symmetric about the centre line, so it is the throw of the mirrored position; the
-    reference tries ccw first and almost never throws cw, so without the mirrors the API test would not ask for cw).
-    Kept if feasible under the real limits: our implementation delivers it within the contract's tolerances
-    (noiseless, the same api_case). A throw and its mirror go to the same side of the hidden / public split."""
-    tried = []
-    for seed in CASE_SEEDS:
-        rec = _Recorder(P.SPORT.action_layer("high"))
-        play(rec, seed)
-        tried += [(seed, i, r) for i, r in enumerate(rec.seen)]
-    plat = InProcessSkill(platform(), context={"spec": skill_spec()})
+def standing_lines(m) -> list[dict]:
+    """The scripted team's draws and guards as the match's ice makes them (its planner's standing lines on a bare sheet,
+    curling.l3_candidates): the matches themselves seldom throw a guard (none in 20 matches), but the game asks the
+    skill for them."""
+    kd = m.g.kd
+    out = []
+    for c in CURL.l3_candidates(CURL.Sheet(kd), m.g.context(), False, False):
+        t = CURL.plan_to_throw(c, kd)
+        if t is not None and c["kind"] in ("draw", "guard"):
+            out.append({"speed": t[0], "angle": t[1], "spin": t[2]})
+    return out
+
+
+def match_requests(level: int, seed: int) -> list[dict]:
+    """The high-level throw requests of both teams in one match (the reference player against the scripted team of
+    `level`): the reference's, recorded at its action layer, the scripted team's, the throw commands of the match log
+    (team 1; the log keeps the request, the execution scatter is drawn apart from it), and the scripted team's standing
+    lines (standing_lines)."""
+    rec = _Recorder(P.SPORT.action_layer("high"))
+    m, _ = play(rec, seed, level)
+    scripted = [r["cmd"] for r in m.g.log if r["team"] == 1 and "cmd" in r]
+    return [{"id": f"{who}-l{level}-s{seed}-{i + 1}",
+             "request": {"speed": round(float(r["speed"]), 4), "angle": round(float(r["angle"]), 4), "spin": r["spin"]}}
+            for who, seen in (("ref", rec.seen), ("scr", scripted), ("std", standing_lines(m)))
+            for i, r in enumerate(seen)]
+
+
+def mirrored(q: dict) -> dict:
+    """The same throw mirrored about the centre line (the sheet and the ice law are symmetric): same speed, the angle
+    negated, the other spin."""
+    return {"speed": q["speed"], "angle": round(-q["angle"], 4) + 0.0, "spin": MIRROR[q["spin"]]}
+
+
+def ccw_angle(q: dict) -> float:
+    """The angle of the throw or of its mirror, whichever curls ccw: the key a throw and its mirror share."""
+    return q["angle"] if q["spin"] == "ccw" else -q["angle"]
+
+
+def band_of(q: dict) -> int:
+    return next(i for i, (lo, hi) in enumerate(SPEED_BANDS) if lo <= q["speed"] < hi)
+
+
+def distinct(cases: list[dict]) -> list[dict]:
+    """The first of the requests that fall in one grid cell (DEDUP) of speed and ccw angle: a throw and its mirror
+    are one."""
+    seen, out = set(), []
+    for c in cases:
+        q = c["request"]
+        cell = (round(q["speed"] / DEDUP[0]), round(ccw_angle(q) / DEDUP[1]))
+        if cell not in seen:
+            seen.add(cell)
+            out.append(c)
+    return out
+
+
+def feasible_pair(plat, c: dict) -> list[dict]:
+    """The case and its mirror (id + "m") that our implementation delivers within the contract's tolerances
+    (noiseless, the same api_case), each with its `reference` result."""
+    keep = []
+    for suffix, q in (("", c["request"]), ("m", mirrored(c["request"]))):
+        if THROW.valid_request(q):
+            continue
+        got = api_case({"request": q}, plat)
+        if THROW.judge(got)["success"]:
+            keep.append({"id": c["id"] + suffix, "request": q, "reference": {k: got[k] for k in ERRORS}})
+    return keep
+
+
+def shares(supply: list[int], total: int) -> list[int]:
+    """`total` split one by one over the bands, none above its supply."""
+    out = [0] * len(supply)
+    while total > 0 and any(o < n for o, n in zip(out, supply)):
+        for b, n in enumerate(supply):
+            if total > 0 and out[b] < n:
+                out[b] += 1
+                total -= 1
+    return out
+
+
+def select(plat, pool: list[dict]) -> list[list[dict]]:
+    """PAIRS throws and their mirrors, evenly over the speed bands (shares), in a band spread evenly over the angle,
+    each one feasible (an infeasible one is replaced by one of those left in its band)."""
+    left = [sorted((c for c in distinct(pool) if band_of(c["request"]) == b), key=lambda c: ccw_angle(c["request"]))
+            for b in range(len(SPEED_BANDS))]
     pairs = []
-    for seed, i, r in spread(tried, MAX_CASES // 2):
-        req = {"speed": round(float(r["speed"]), 4), "angle": round(float(r["angle"]), 4), "spin": r["spin"]}
-        mirror = {"speed": req["speed"], "angle": round(-req["angle"], 4) + 0.0, "spin": MIRROR[req["spin"]]}
-        keep = []
-        for suffix, q in (("", req), ("m", mirror)):
-            if THROW.valid_request(q):
-                continue
-            got = api_case({"request": q}, plat)
-            if THROW.judge(got)["success"]:
-                keep.append({"id": f"s{seed}-t{i + 1}{suffix}", "request": q,
-                             "reference": {k: got[k] for k in ERRORS}})
-        if keep:
-            pairs.append(keep)
-    public_ids = {c["id"] for c in C.split([p[0] for p in pairs], share)[0]}
+    for b, n in enumerate(shares([len(x) for x in left], PAIRS)):
+        got = []
+        while len(got) < n and left[b]:
+            for c in spread(left[b], n - len(got)):
+                left[b].remove(c)
+                keep = feasible_pair(plat, c)
+                if keep:
+                    got.append(keep)
+        pairs += got
+    return pairs
+
+
+def public_pairs(pairs: list[list[dict]], salt: str) -> set:
+    """The ids (of the pairs' first cases) in the public set: skilleval.cases.split on those, so a throw and its
+    mirror stay on one side."""
+    return {c["id"] for c in C.split([p[0] for p in pairs], PUBLIC_SHARE, salt)[0]}
+
+
+def splits_bands(pairs: list[list[dict]], salt: str) -> bool:
+    """Every band has its PUBLIC_PER_BAND pairs in the public set (fewer: all but one) and one in the hidden set."""
+    pub = public_pairs(pairs, salt)
+    for b in range(len(SPEED_BANDS)):
+        n = [p[0]["id"] in pub for p in pairs if band_of(p[0]["request"]) == b]
+        if sum(n) < min(PUBLIC_PER_BAND, len(n) - 1) or sum(n) == len(n):
+            return False
+    return True
+
+
+def make_cases() -> tuple[int, int]:
+    """The API test's requests: the high-level throws of BOTH teams in real matches (the reference player and the
+    scripted team, levels CASE_LEVELS, seeds CASE_SEEDS, plus the scripted team's standing lines), kept if our
+    implementation can deliver them (noiseless, the same api_case), each with its mirror image (the reference tries ccw
+    first and almost never throws cw, so without the mirrors the API test would not ask for cw), PAIRS of them evenly
+    over the speed bands (select). A throw and its mirror go to the same side of the hidden / public split, whose salt
+    (SPLIT_SALT) leaves every speed band in both sets (splits_bands)."""
+    jobs = [(lv, sd) for lv in CASE_LEVELS for sd in CASE_SEEDS]
+    with ProcessPoolExecutor(min(len(jobs), 8), mp_context=multiprocessing.get_context("fork")) as ex:
+        pool = [c for cs in ex.map(match_requests, *zip(*jobs)) for c in cs]
+    plat = InProcessSkill(platform(), context={"spec": skill_spec()})
+    pairs = select(plat, pool)
+    if not splits_bands(pairs, SPLIT_SALT):
+        salt = next(s for s in ("", *map(str, itertools.count())) if splits_bands(pairs, s))
+        raise SystemExit(f"the split misses a speed band with SPLIT_SALT = {SPLIT_SALT!r}: set it to {salt!r}")
+    public_ids = public_pairs(pairs, SPLIT_SALT)
     public = [c for p in pairs if p[0]["id"] in public_ids for c in p]
     hidden = [c for p in pairs if p[0]["id"] not in public_ids for c in p]
     C.write(HERE / "cases" / "hidden.jsonl", hidden)
