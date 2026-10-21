@@ -26,7 +26,9 @@ multi = players only (multi ranks every side).
 """
 from __future__ import annotations
 
+import copy
 import os
+import threading
 
 import numpy as np
 
@@ -74,22 +76,58 @@ class Throws(MatchBase):
         self.F = World(ev, scene.dressing(ev.venue)) if self.scripted else None     # the scripted athletes' world
         self.current = self.thrown = None             # the trial on turn; the player's trial under review
         self.waiting = False
+        self.pending = None                           # the scripted athletes' trials being thrown in a thread
         self.field_turns()
         self.begin()
 
     # ------------------------------------------------------------------ world
     def field_turns(self):
-        """The scripted athletes throw at once, in their own world, until a player is on turn (or the series ends)."""
-        while (nx := self.series.next()) is not None and self.who[nx[1]] == FIELD:
-            bold = nx[0] >= fieldmod.BOLD_FROM and self.behind(nx[1])
-            stance, plan = self.field.commands(self.scripted.index(nx[1]), bold)
-            self.record(nx, self.F.throw(plan["rows"], plan["release_s"], start(stance), *self.conditions(*nx),
-                                         qd=plan["qd"]), bold)
-        self.current = nx
+        """The scripted athletes' trials until a player is on turn (or the series ends), recorded in order: the ones
+        thrown in the thread of later(), else thrown now."""
+        if self.pending is None:
+            done = self.field_throws(copy.deepcopy(self.series))
+        else:
+            thread, box = self.pending
+            thread.join()
+            self.pending = None
+            if "error" in box:
+                raise box["error"]
+            done = box["done"]
+        for nx, r, bold in done:
+            self.record(nx, r, bold)
+        self.current = self.series.next()
 
-    def behind(self, bib: int) -> bool:
-        """Is this athlete's best mark below the final's best so far (or has it none while someone has one)?"""
-        best = {b: self.series.best(b) or 0.0 for b in self.series.marks}
+    def later(self):
+        """The scripted athletes' next trials thrown in a thread while the world is frozen for the player's review
+        (core 0.4: nothing slow on the world thread); resume() records them (field_turns), so the final is the same."""
+        series, box = copy.deepcopy(self.series), {}
+
+        def run():
+            try:
+                box["done"] = self.field_throws(series)
+            except BaseException as e:  # noqa: BLE001  (raised again on the world thread, in field_turns)
+                box["error"] = e
+        self.pending = (threading.Thread(target=run, name="field", daemon=True), box)
+        self.pending[0].start()
+
+    def field_throws(self, series) -> list:
+        """The scripted athletes throw, in their own world, until a player is on turn (or the series ends), each mark
+        recorded on `series` (a copy of the final's) as they go, so a bold technique sees the standings of its
+        moment: [(the turn, the world's result, bold)]."""
+        out = []
+        while (nx := series.next()) is not None and self.who[nx[1]] == FIELD:
+            bold = nx[0] >= fieldmod.BOLD_FROM and self.behind(nx[1], series)
+            stance, plan = self.field.commands(self.scripted.index(nx[1]), bold)
+            r = self.F.throw(plan["rows"], plan["release_s"], start(stance), *self.conditions(*nx), qd=plan["qd"])
+            series.record(nx[1], judge(self.ev, r)[0])
+            out.append((nx, r, bold))
+        return out
+
+    def behind(self, bib: int, series=None) -> bool:
+        """Is this athlete's best mark below the final's (or `series`') best so far (or has it none while someone has
+        one)?"""
+        series = self.series if series is None else series
+        best = {b: series.best(b) or 0.0 for b in series.marks}
         return best[bib] < max(best.values())
 
     def begin(self):
@@ -111,7 +149,10 @@ class Throws(MatchBase):
             return []
         rec = self.record(self.current, self.W.out)
         self.waiting, self.thrown = True, self.current
-        self.field_turns()
+        if any(len(self.series.marks[b]) < self.ev.rounds for b in self.bib.values()):
+            self.later()                              # thrown during the review, recorded at resume()
+        else:
+            self.field_turns()                        # the players are done: the final ends with the field's last trials
         return [{"kind": "trial", **public(rec)}]
 
     def record(self, nx, r, bold: bool = False) -> dict:
@@ -129,6 +170,7 @@ class Throws(MatchBase):
 
     def resume(self):
         if self.waiting:
+            self.field_turns()
             self.waiting = False
             self.begin()
 

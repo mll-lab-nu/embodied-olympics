@@ -6,16 +6,16 @@ The winner: the better best mark wins; if equal, the second best mark, then the 
 
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
-- Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect at a fixed delay after it arrives (`game spec`).
+- Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect at the next 10 ms control step after it arrives.
 - Reviews: after every scoring unit, the world freezes for up to 300 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
 - Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, thrower model, g1 model, g1 body, g1 declaration, g1 falcon, g1 agile, g1 package, g1 license, g1 meshes, g1 meshes 25k, g1 policy license falcon, g1 policy license agile, g1 policy agile g1 velocity height npz, g1 policy license unitree rl gym, g1 policy falcon g1 29dof npz, g1 policy g1 deploy mujoco yaml, g1 policy motion npz, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else.
-- Control: one action in flight per robot. Exact command formats: `game spec`.
-- What you see: your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`handback`, `plan`, `stance`, `walk`). Provided toolkit: the joint interface, your robot's model, thrower model, g1 model, g1 body, g1 declaration, g1 falcon, g1 agile, g1 package, g1 license, g1 meshes, g1 meshes 25k, g1 policy license falcon, g1 policy license agile, g1 policy agile g1 velocity height npz, g1 policy license unitree rl gym, g1 policy falcon g1 29dof npz, g1 policy g1 deploy mujoco yaml, g1 policy motion npz, robot library init, servo, selfcollision, limits, sources, assembly, hands, control init, arbiter and an inverse-kinematics library; nothing else.
+- Control: control step 10 ms; one action in flight per robot. Exact command formats: `game spec`.
+- What you see: two cameras (`behind`, `side`), 640×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you 15 control steps (150 ms of game time) after it is taken.
 
 ## Practice and resources
 - This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
@@ -31,8 +31,8 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Single format: the final is filled with 7 scripted robots of one level (they throw through the same world: same robot, wind and scatter)
 - A complete tie (every mark equal) is not shared (the rulebook declares a tie): a drawing of lots from the match seed decides (last resort)
 - Each trial is played in real time at 1/slowdown of real speed (your thinking costs game time); the 1-minute limit counts game time from the whistle (trial_cap_s): a trial without a release by then is a failure.
+- Before the robot moves in a trial, the athlete places it standing ready at its mark on the runway (game stance: x, y, facing; the robot is put there, it does not walk there); once it moves, every motion is its own.
 - The throw over the shoulder, measured on the robot: as the hand lets go, the origin of right_wrist_yaw_link (the throwing hand's wrist) is at least as high as the origin of right_shoulder_pitch_link (the throwing shoulder); slinging and hurling are not otherwise judged.
-- Every athlete throws the 500 g javelin of the under-18 women (the lightest of the rulebook; 2.00-2.10 m long, its centre of mass 0.78-0.88 m from the tip): the G1 (35 kg) weighs about 40 % of a senior thrower, and 40 % of the men's 800 g is 320 g. Its pitch inertia and centre of pressure are the men's javelin's (0.42 kg m^2, 0.255 m behind the centre of mass) scaled by mass x length^2 and by length.
 - Full rules and every deviation from the World Athletics Book C - C2.1 Technical Rules (Javelin Throw: TR 25, 32, 38): `game rules`.
 
 ## Not allowed

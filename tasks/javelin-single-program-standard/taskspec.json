@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "If your program stops sending commands, your robot keeps its last command: a plan holds its last row (the servo keeps the joints at those targets with the plan's gains), a walk velocity stays in force on the walking policy, and before your first plan the robot stays in its stand; the trial's minute runs on, and a trial without a release by then is a failure."
   }
  },
  "action_layer": "skill",
@@ -101,7 +101,24 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": 360,
+    "history": 1,
+    "id": "behind",
+    "latency_steps": 15,
+    "rate_hz": 100.0,
+    "width": 640
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "side",
+    "latency_steps": 15,
+    "rate_hz": 100.0,
+    "width": 640
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -168,30 +185,30 @@
  "sport": "javelin",
  "task_key": "javelin-single-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 456.0,
+  "max_unit_sim_s": 76.0,
+  "max_units": 6,
   "rule": {
    "ref": "javelin/single@javelin-13",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 8160.2
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": null,
+  "control_dt_s": 0.01,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": null,
+  "period_s": 0.1,
   "prepare_s": 1800.0,
   "slowdown": 10.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 7200.0
+  "wall_cap_s": 8569.0
  },
  "title": "Javelin throw · Fixed opponent · Athlete",
  "tools": {

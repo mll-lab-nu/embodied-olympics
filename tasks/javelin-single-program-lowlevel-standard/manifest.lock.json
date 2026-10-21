@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4e3c53ab9a75aded0a7e572ebb4dfe8b3928e1e73f78ad215ca5719d0f0317eb",
+   "digest": "sha256:785097cc0ed9de8e501308302afa4699d9a6c0f98ae7412f0756e92c887fa7cf",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -29,12 +29,12 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:7dd2881e25a504f2a70e6da392611c1d39f32f81a8db31c9602cf940689fa1fb",
+   "digest": "sha256:d67bc27b9528474c2595da7fe60b275fb5c3cc2164111e210dd7618dd07679b1",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:a3c21d787be0057f72f91569491a1001cc1453d04e27d00ad8e4bef9668d4997",
+   "digest": "sha256:0121a896447c07130eb5a1ce1a281ec0f6ae948b0ad3aa0afd31e3ec9d85944f",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "javelin-toolkit@javelin-13"
   },
   "world_decl": {
-   "digest": "sha256:fb600e69c1e6d9c515b8bc94529bc852705f06e614d4cb16b220ba443ab1334c",
+   "digest": "sha256:bc12b4ce14db344b4d97733e64e4447401d23e324964014b58d25797d43dd412",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-13"
   },
   "world_plugin": {
-   "digest": "sha256:88303d8230f84dc97684c6a2f8dca72aa8282c2959aea660030d334943b46331",
+   "digest": "sha256:910f684bcb94c84f12428f6074d034436fcb1f5b0824317a5213330ce804ed9b",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-13"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9c0d93bcefd6e9b3fc0b910bec12724e5eceba637d0d5cd7abe6854d1027dc99",
+  "digest": "sha256:e29ff1ac50d1f5bb2f7f8da530402ce4cbd56083864d008463c61b4a617a02fa",
   "path": "instruction.md"
  },
  "private": {
@@ -90,20 +90,8 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
-    "path": "timing.control_dt_s",
-    "why": "no plugin facts (framework/task/facts.py probe)"
-   },
-   {
     "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "integrity.tolerance",
@@ -134,7 +122,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:8fee28c910a344adf013f43709dc802dc97b6690cc7bfcaefdb1e4d80b4755b4",
+   "source": "sha256:dd48d70bc4973851ad72e11569617b4fd596cdec0c4d4931cd537a01f7458144",
    "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
@@ -143,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:a079df0746afb0365d41516f7b7f9645aea424cbd323149116a0f0a49959cb4c",
+  "digest": "sha256:de117e634d38499612f8f9ba2b983efe2649a9da1f4ea43c40a886694e2c1511",
   "path": "taskspec.json"
  }
 }
