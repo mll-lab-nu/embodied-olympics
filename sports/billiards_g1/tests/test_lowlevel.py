@@ -1,5 +1,5 @@
 """billiards_g1's low level (the skill API, sport.toml [modes]): the B9 feasibility test, which tools/check stage 6
-runs in the sport's image (skilleval/runtest.py). Not an exploit test (core/testkit.py runs only those); the
+runs in the sport's image (framework/skilleval/runtest.py). Not an exploit test (core/testkit.py runs only those); the
 evaluator's hooks (lowlevel/evaluator.py) are loaded by the test itself."""
 import importlib.util
 from pathlib import Path

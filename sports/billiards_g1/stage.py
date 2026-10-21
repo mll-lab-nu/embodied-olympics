@@ -75,7 +75,7 @@ DT = BODY.dt / BODY.substeps                     # 1 ms physics
 SUBSTEPS = BODY.substeps                         # 10 per 10 ms control step
 LL = BODY.decl["lowlevel"]
 MAX_ROWS = int(LL["max_rows"])
-FALL_Z = 0.45                                    # m: a pelvis lower than this has fallen (as kit/throwing)
+FALL_Z = 0.45                                    # m: a pelvis lower than this has fallen (as sports/_kit/throwing)
 READY_S = 3.0                                    # the robot settles in CARRY this long when a model is built
 
 # ---------------------------------------------------------------- the table (pooltool Table.default(): 7 ft)
@@ -348,7 +348,7 @@ def balls_xml() -> str:
 
 
 def held_pairs(root: ET.Element, tool: str, hand: str) -> None:
-    """A held tool against the robot (the robot library's rule: a tool in a hand meets the body; kit/throwing/world.py
+    """A held tool against the robot (the robot library's rule: a tool in a hand meets the body; sports/_kit/throwing/world.py
     held_pairs): pairs between each collision geom of `tool` and each geom of the robot's own pairs, but those of the
     hand that holds it and of the link one joint above (they overlap at the grip by design)."""
     parent = {c: b for b in root.iter("body") for c in b.findall("body")}
@@ -430,7 +430,7 @@ def carry(bridge: str) -> np.ndarray:
 
 
 def default_gains() -> tuple[np.ndarray, np.ndarray]:
-    """kp, kd of a plan without its own (as kit/throwing): each motor's peak torque at 0.1 rad, damping 3 % of it,
+    """kp, kd of a plan without its own (as sports/_kit/throwing): each motor's peak torque at 0.1 rad, damping 3 % of it,
     within the arbiter's caps (body.toml [lowlevel])."""
     L = BODY.decl["limits"]
     torque = np.r_[[L["leg"]["torque_nm"][i % 6] for i in range(12)], L["waist"]["torque_nm"], L["arm"]["torque_nm"],
@@ -505,7 +505,7 @@ class World:
 
     def _ready_up(self) -> None:
         """The arbiter afresh and the robot holding CARRY (a one-row plan at READY_GAINS) for the arbiter's plan
-        interval, so the first row of a stroke is taken at once (as kit/throwing world.ready_up)."""
+        interval, so the first row of a stroke is taken at once (as sports/_kit/throwing world.ready_up)."""
         mujoco.mj_forward(self.m, self.d)
         self.arb.reset(self.d)
         why = self.arb.plan(self.d, GROUP_ORDER, [self.carry], kp=READY_GAINS[0], kd=READY_GAINS[1])

@@ -1,4 +1,4 @@
-"""billiards_g1's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low]
+"""billiards_g1's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
 evaluator), and the commands that build the low level's data:
 
 skill_spec()                  what every call of the skill gets as `spec`: the low-level seat's game spec
@@ -278,7 +278,7 @@ def draw(rng):
 
 def make_cases(out: Path | None = None, share: float = 0.3) -> tuple[int, int]:
     """The API-test requests: draws (CASE_SEED) the platform's skill delivers within the contract's tolerances,
-    N_CASES of them at most (MAX_TRIED drawn); public by the id's hash (skilleval/cases.py)."""
+    N_CASES of them at most (MAX_TRIED drawn); public by the id's hash (framework/skilleval/cases.py)."""
     rng = np.random.default_rng([CASE_SEED, 1])
     contract = CONTRACTS["shoot"]
     rows, tried = [], 0

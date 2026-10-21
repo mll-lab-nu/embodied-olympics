@@ -563,7 +563,8 @@ def stroke_fault(st: dict) -> str | None:
         t = st["touched"][0]
         return f"touched ball: the {t['by']} touched ball {t['ball']} (WPA 3.6)"
     if not st.get("contact"):
-        why = "the robot fell" if st.get("fell") else "the cue tip did not reach the cue ball in time"
+        why = ("the robot fell" if st.get("fell") else f"no stroke ({st['no_stroke']})" if st.get("no_stroke")
+               else "the cue tip did not reach the cue ball in time")
         return f"shot clock: {why} (WPA 3.14)"
     return None
 

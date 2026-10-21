@@ -244,6 +244,8 @@ class BilliardsMatch(MatchBase):
         loop has just run this stroke: its result is taken as it is); high level and the scripted opponent: the
         platform's skill (the opponent takes the hand bridge where it reaches, else the rest; a stroke neither can
         play fouls on the shot clock)."""
+        if dec.get("no_stroke"):
+            return {"contact": False, "no_stroke": dec["no_stroke"]}
         if dec["type"] == "stroke":
             bridge, plan = dec["bridge"], dec["plan"]
             done, self._rehearsed = self._rehearsed, None
@@ -270,9 +272,12 @@ class BilliardsMatch(MatchBase):
         g = self.g
         if g.done or self.to_move() != seat:
             raise Refused("it is not your turn", 409)
-        if cmd["type"] == "noop":                            # the skill in the loop gave no stroke: nothing happens
+        if cmd["type"] == "noop" and "shot" not in cmd:      # a bare noop (the framework's): nothing happens
             return {"rejected": cmd.get("why") or "no stroke"}
-        dec = self.decision(cmd)
+        if cmd["type"] == "noop":                            # the skill in the loop gave no stroke: the shot is played
+            dec = dict(self.decision(cmd["shot"]), no_stroke=cmd.get("why") or "no stroke")   # as a shot-clock foul
+        else:
+            dec = self.decision(cmd)
         err = g.check(self.player[seat], dec)
         if err:
             raise Refused(err, 409 if err == "it is not your turn" else 400)
@@ -773,14 +778,14 @@ def skill_stroke(call, req: dict, pos: dict, state: dict, closed: bool):
 
 
 class SkillLayer(ShootLayer):
-    """The low level with the skill in the loop (sport.toml [modes.low.inloop], skilleval/inloop.py): the program
+    """The low level with the skill in the loop (sport.toml [modes.low.inloop], framework/skilleval/inloop.py): the program
     sends the shot as at the high level (shoot; a raw stroke is refused, 409) and the seat's own stroke.py makes the
     stroke (skill_stroke: shoot(...) with the seat's observation and the cameras' tiles of the table as the stroke
     finds it, never its coordinates, then step() every 30 ms with the robot's own sensors); the low-level command is
     logged with its closed loop's updates, so the match replays without the skill (execute takes this run's result).
     The skill is reloaded at a shot if its files changed. A failed call, no command or one the low level refuses
-    lowers to noop: nothing happens, the shot is still to play (the reply says why). The turn protocol: the world
-    waits for every call."""
+    lowers to noop: the shot is a shot-clock foul (WPA 3.14, D16: the robot did not stroke; the reply says why), so a
+    broken skill cannot stall the match. The turn protocol: the world waits for every call."""
     level = "low"
 
     def __init__(self, loops: dict):
@@ -800,7 +805,7 @@ class SkillLayer(ShootLayer):
     def lower(self, seat, cmd, prepared, match):
         loop, info = self.loops.get(seat), {"skill": "shoot", "ok": False}
         if loop is None:
-            return {"type": "noop", "why": "no skill in the loop for this seat"}, info
+            return {"type": "noop", "why": "no skill in the loop for this seat", "shot": shot_fields(cmd)}, info
         loop.refresh(match.g.k)
         k = match.k
         dec = match.decision(cmd)
@@ -814,7 +819,7 @@ class SkillLayer(ShootLayer):
         except Refused as exc:
             failed = loop.last if loop.last.get("fn") == "shoot" and not loop.last.get("ok") else {}
             why = str(failed.get("error") or exc)[:400]
-            return {"type": "noop", "why": why}, {**info, "skill_failed": True, "error": why}
+            return {"type": "noop", "why": why, "shot": shot_fields(cmd)}, {**info, "skill_failed": True, "error": why}
         low["clock_left_s"] = cmd.get("clock_left_s")
         match._rehearsed = (stroke_key(pos, low["bridge"], match.decision(low)["plan"]), st)
         return low, {**info, "ok": True, "replans": len(run.updates), "bad_updates": run.bad[:3] or None}
@@ -877,6 +882,12 @@ def robot_spec() -> dict:
     }
 
 
+def shot_fields(cmd: dict) -> dict:
+    """The shot of a command without its stroke: what a noop is played as (its placement and call)."""
+    return {k: v for k, v in cmd.items() if k in ("type", "aim_deg", "speed", "spin_x", "spin_y", "bridge", "cue_x",
+                                                   "cue_y", "call", "clock_left_s")}
+
+
 class Billiards:
     name, protocol, revision, source_dirs, workers = "billiards_g1", "turn", REVISION, [HERE], ()
     _inloop = None                                  # the skill in the loop's layer (None: not built; False: none)
@@ -892,7 +903,7 @@ class Billiards:
         raise ValueError("billiards_g1 has two action levels: high (the shot) and low (the stroke)")
 
     def inloop_layer(self):
-        """The skill in the loop (sport.toml [modes.low.inloop], skilleval/inloop.py) when the task names a seat's skill
+        """The skill in the loop (sport.toml [modes.low.inloop], framework/skilleval/inloop.py) when the task names a seat's skill
         (RCB_SKILL_INLOOP_<seat>), else None: SkillLayer, each seat's shots made by its own stroke.py."""
         if self._inloop is None:
             from skilleval.inloop import layer_from_env

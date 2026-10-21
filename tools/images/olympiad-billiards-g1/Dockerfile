@@ -1,7 +1,7 @@
 # eai-olympiad-billiards-g1: the billiards_g1 sport's simulator stack: the eai-olympiad-billiards stack (pooltool 0.6.0,
 # event-based billiards physics, numba JIT on CPU; a PIL renderer's fonts; ffmpeg) plus the eai-olympiad stack (MuJoCo
 # 3.3.7 on CPU with OSMesa rendering, no GPU) for the Unitree G1 that strokes the cue. Same pinned Python base as both.
-# The task mounts its code at /srv (docker-compose: ./sim:/srv:ro). Build locally: scripts/build_images.sh billiards-g1
+# The task mounts its code at /srv (docker-compose: ./sim:/srv:ro). Build locally: tools/build_images.sh olympiad-billiards-g1
 FROM docker.io/library/python:3.12.11-slim-bookworm@sha256:519591d6871b7bc437060736b9f7456b8731f1499a57e22e6c285135ae657bf7
 ENV DEBIAN_FRONTEND=noninteractive PIP_NO_CACHE_DIR=1 PYTHONDONTWRITEBYTECODE=1 MUJOCO_GL=osmesa PYOPENGL_PLATFORM=osmesa \
     OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1

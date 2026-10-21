@@ -1,6 +1,6 @@
 """billiards' part of reward.json (the common part is core/grading.py: success, valid_trial, <seat>_won, ...): numbers
 only, from final.json (and the seats' metering summaries, think_usage_<seat>.json, both declared artifacts of the
-sim). The keys keep the legacy reward names of both tasks (scripts/olympiad/billiards/{eightball,duel}/tests/
+sim). The keys keep the legacy reward names of both tasks (tools/olympiad/billiards/{eightball,duel}/tests/
 grade.py), official_config with the per-format official configurations; new: breaker (duel: the seat that broke,
 0 = A, 1 = B; since billiards-2 the seed's coin toss, so it may differ from first_player; eightball since billiards-3:
 1 if the player broke, 0 if the scripted opponent did), physics_retries, ball_share (billiards-3: the continuous score,

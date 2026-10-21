@@ -1,5 +1,14 @@
 {
  "images": {
+  "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0": {
+   "created": "2026-10-20T16:15:23.634687532-05:00",
+   "digest": "sha256:74f89e29e0fb684127661acc64e7c599963b704eea9b7fa5c7ed1a53db769242",
+   "pinned_at": "2026-10-21T19:28:52Z",
+   "pinned_on": "host-2",
+   "recipe": "tools/images/olympiad-billiards-g1",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1",
+   "repo_digests": []
+  },
   "ghcr.io/mll-lab-nu/eai-olympiad-billiards:0.1.0": {
    "created": "2026-10-02T04:05:01.982751999-05:00",
    "digest": "sha256:02e46c3290caefbdda49ca03431b6416c804a8a6738bcba3c4b51f33d9dbd667",

@@ -128,7 +128,7 @@ opponent = true                       # the scripted opponent of eightball.py (R
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: the shot and the bridge (ShootLayer: the platform's stroke skill);
                                       # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets;
                                       # with the skill in the loop SkillLayer: the shot, made by the seat's stroke.py)
@@ -137,19 +137,19 @@ b9_test = "test_b9_every_hidden_request_feasible"   # robot and mode rule 2 (tes
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["shoot"]                    # the high level's act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge, ...}
-contract = "skill_api.py"             # CONTRACTS: the shot's fields, the measurement, the tolerances (skilleval/contract.py)
+contract = "skill_api.py"             # CONTRACTS: the shot's fields, the measurement, the tolerances (framework/skilleval/contract.py)
 implementation = "plugin.py:ShootLayer"   # our implementation (skill.py): the reference row of the API test
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
 implements = ["shoot"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["joint_interface", "stroke_stage", "grip", "kit_package", "g1_model", "g1_body", "g1_declaration",
          "g1_package", "g1_license", "g1_meshes", "g1_policy_motion_npz", "g1_policy_license_unitree_rl_gym",
          "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
          "arbiter", "ik_library"]
 forbidden = ["shoot"]                 # the core skill: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # the platform's stroke skill run on the toolkit alone (rule 4)
 boundary = "lowlevel/boundary"        # the right arm alone swung open loop (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
@@ -163,15 +163,16 @@ allowed = "numpy, scipy, mujoco, the toolkit under /opt/robot (the stroke stage,
 memory = "per_case"                   # a fresh process per request (the API test); one per match (the competition test,
                                       # 4 seeds: lowlevel/evaluator.py COMPETITION_SEEDS; a rack takes ~2.5 min)
 time_limits_s = { load = 60, shoot = 120, step = 10 }
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases` (the image)
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases` (the image)
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (the request, the skill's state with the tiles, the true table)
 practice_path = "/opt/robot/shoot_cases_public.jsonl"
 
-[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; plugin.SkillLayer; tools/generate.py)
+[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; plugin.SkillLayer; tools/generate.py)
 skills = ["shoot"]                    # each shot is made by the player's own stroke.py (shoot, then step every 30 ms)
 step_every = 3                        # step() every 30 ms, in the stroke
-noop = { type = "noop" }              # a failed call changes nothing: the shot is still to play (plugin.BilliardsMatch.apply)
+noop = { type = "noop" }              # a failed call: SkillLayer.lower adds the shot, played as a shot-clock foul (WPA 3.14,
+                                      # D16; plugin.BilliardsMatch.apply); a bare noop changes nothing
 cpus = 1                              # the seat's skill container
 memory = "2g"
 reference_class = "builtin_players:Reference"   # the in-loop oracle: the reference's shots, made by lowlevel/reference
@@ -179,11 +180,15 @@ raw_rule = "at any time: every stroke is made by your stroke.py (send shoot)"
 state = "for shoot your observation state plus `observation` (the top and sight tiles as /observe draws them, image_png_b64 with tiles and cameras, of the table as the stroke finds it: the cue ball placed first with ball in hand; the sight along aim_deg), never the table's coordinates; for step the robot's own sensors only (step, t, q, qd, tau, imu_quat, imu_gyro)"
 
 [seat.low]                            # the low level's toolkit (seat/toolkit.toml): the stroke stage, the robot library, the IK library
-files = { "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../../kit/grip.py", "/opt/robot/kit/__init__.py" = "../../kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../_kit/grip.py", "/opt/robot/kit/__init__.py" = "../_kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot'); import stage; assert stage.legal_stance((-0.8, 1.0, 0.0), 'rest') is None\""]
 note = "Your toolkit is /opt/robot/toolkit.toml: the stroke stage itself (/opt/robot/stage.py: the stroke scene's MJCF, the cue and the bridges, the stance and plan checks, and a stroke run exactly as the match runs it, with its measurement), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the IK library bodies/control/kinematics.py). There is no stroke skill at this level: you develop shoot yourself (game spec skill_contract), and the match is graded as before"
+
+[tracks]                              # the one track mapping (decided 10-21): the skill level serves Athlete, the joint level
+athlete = "high"                      # (the player's own stroke skill in the loop) Engineer
+engineer = "low"
 
 [timing]
 clock_s = 3600                        # each player's chess clock, running only on its own turn
@@ -318,15 +323,19 @@ episodes = "golden"
 [[tasks]]
 format = "eightball"
 action_level = "high"
+track = "athlete"
 [[tasks]]
 format = "eightball"
 action_level = "low"
+track = "engineer"
 [[tasks]]
 format = "duel"
 action_level = "high"
+track = "athlete"
 [[tasks]]
 format = "duel"
 action_level = "low"
+track = "engineer"
 
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 2                                # ball positions from the overhead image (back-projection), the sighting view

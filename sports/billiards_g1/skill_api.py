@@ -1,4 +1,4 @@
-"""billiards_g1's skill API (docs/framework_zh.md §6.3; skilleval/README.md): one skill, `shoot`, the same in both
+"""billiards_g1's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `shoot`, the same in both
 modes.
 
   high  Agent as Athlete: the act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge[, cue_x, cue_y][, call]} IS the
@@ -10,7 +10,7 @@ modes.
         shoot act is played through the player's own file (the skill in the loop, plugin.SkillLayer)
 
 This file is the contract's single source: the shot's fields (the high level's act schema is FIELDS: plugin.SCHEMA),
-what is measured, the tolerances and what counts as success (skilleval/contract.py). The ranges come from the sport's
+what is measured, the tolerances and what counts as success (framework/skilleval/contract.py). The ranges come from the sport's
 own modules (the speed's top is the robot's fastest stroke, skill.speed_cap)."""
 
 from __future__ import annotations

@@ -4,7 +4,7 @@ billiards (`sports/billiards`, revision billiards-3) with the cue in the hands o
 but the stroke is billiards': the WPA 8-ball rules and deviations D1-D10, the formats (`eightball` against the scripted
 opponent of levels 1-3, `duel`), the 60-shot limit, the scores, the clocks, the cameras, the fairness configuration.
 Revision `billiards_g1-1`. Physics: MuJoCo 3.3.7 for the stroke, pooltool 0.6.0 for the table; image
-`ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`images/olympiad-billiards-g1`: both).
+`ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1` (`tools/images/olympiad-billiards-g1`: both).
 
 **The stroke (two physics).** Each shot the robot is teleported to a legal stance on the floor outside the table (no
 walking, D12), bends and strokes in MuJoCo (`stage.py`). Where the cue tip meets the cue ball, the cue's state is
@@ -16,7 +16,7 @@ foul (WPA 3.14, D16).
 | Part | What |
 |---|---|
 | robot | the library's G1 (29 DOF, no fingers), driven only through its joint arbiter (`bodies/control/arbiter.py`) |
-| cue | pooltool's (1.47 m, 0.567 kg), welded in the right hand (`kit/grip.py`'s way) |
+| cue | pooltool's (1.47 m, 0.567 kg), welded in the right hand (`sports/_kit/grip.py`'s way) |
 | bridges (the player's choice) | `rest`: a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg, head friction 0.35 on the cloth); `hand`: the left hand on the rail, a V-guide that closes over the cue like the finger of a closed bridge |
 | reach | either bridge plays 81 % of (cue-ball position, direction) pairs on an empty table; the hand only near the cushion behind (0.08-0.33 m, 12 %); `/spec robot.bridges.reach` is the table |
 | speed | 0.3-2.0 m/s: rest up to 1.3, hand up to 2.0, lower with a short backswing (D17); billiards: 0.3-7 |
