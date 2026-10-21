@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0c29ffd98045c324af276c0df8c537eb2dd636d3d1abeed542b85ce3a7b01091",
+   "digest": "sha256:33e708b37d36e2b366ed45c9d770d918ce8562bebb6dcb8c103adeb3f85401b0",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f2f6fea6f9d071dadae1efa4a189f8cd588bb043550bf8e848eca5cff0d3dcde",
+   "digest": "sha256:0e29d8d152c99c9d18bb4aa0ebd78549b61902e000336c4c3c6891b9f68a8f5b",
    "ref": "build:environment/seat"
   },
   "world_decl": {

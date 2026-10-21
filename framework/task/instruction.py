@@ -200,7 +200,8 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     prac = []
     sb_opp = ctx.get("sandbox_opponents") or []
     sc_opp = ctx.get("sidecar_opponents") or []
-    opp_names = _practice_opponents(sb_opp, sc_opp)
+    npc = ((ctx.get("decl") or {}).get("devworld") or {}).get("npc")
+    opp_names = _practice_opponents(sb_opp, sc_opp, (npc or {}).get("name", "npc") if isinstance(npc, dict) else None)
     access = ts["practice"]["access"]
     service_when = {"throughout": "",
                     "preparation": " The practice service next to your seat (`game practice`) closes when the match "
@@ -289,7 +290,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
     return "\n".join(out) + "\n"
 
 
-def _practice_opponents(sandbox: list, sidecar: list) -> str:
+def _practice_opponents(sandbox: list, sidecar: list, npc: str | None = None) -> str:
     names = []
     for x in [*sandbox, *sidecar]:
         if x in names:
@@ -301,6 +302,9 @@ def _practice_opponents(sandbox: list, sidecar: list) -> str:
             text.append("none")
         elif x == "self":
             text.append("your own program")
+        elif npc is not None and x == npc:      # the sport's black-box practice NPC (decided 10-21)
+            text.append(f"the practice partner `{x}` (a program of its own, not the official opponent; in the "
+                        "practice service `game practice` only)")
         elif x[:1] == "L" and x[1:].isdigit():   # an official opponent level: never in practice (decided 10-21)
             raise ValueError(f"practice opponent {x!r} is an official opponent level; practice shows public content "
                              "only (framework/task/practice.py)")

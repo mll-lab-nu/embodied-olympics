@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8ee972d62c199e87fb833506a9ba2894cc6a11dddfba3c02746db8a58b034e2f",
+   "digest": "sha256:7c87e784cecd37fe44d532651034d280cd86a95be99da8844fc5d62d47da93bc",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:af802f36ab2c7d5173ded911b122a52c6c3f6832655ebca99492dda5a2704914",
+   "digest": "sha256:a8df791675d6ba6943820b2ee042365ca58c345ddf241d38aa137717bb7a3a38",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-2"
   },
@@ -29,21 +29,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:3af956130cb37699f5ff0f1472c5b4ad42313e1bd6850af6b3d8112b52a55cbd",
+   "digest": "sha256:98823d5f52bcc147b2d48c7f5eb1369e6f7c811712d6d1f9b76272a01a633bdb",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:39fd60f5988e571ee2212bcf0fb2a48aaf1674bad7a91708de5df73b2602799e",
+   "digest": "sha256:64c993547ab360ebc93f25f4445b99499ffcf1ffb953cd3c58404babcf6c3a7b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:0c5aa64a3f69b82c35e0a40ffbcfc716cf94dc348d7938647052282eab87b136",
+   "digest": "sha256:e2d76d22ab53978a83fe702eac376e14e5bbde9f7a0265246b4fab8ce1fe79b0",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-2"
   },
   "world_plugin": {
-   "digest": "sha256:db1852da5b9a1fca09df4125795195926aef425d82fdd93faa35a33bd30edd87",
+   "digest": "sha256:87e81f6ac928c85a2a310cfe452950b45644361fea11c362ebf50d3d53529147",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-2"
   }
@@ -129,8 +129,8 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:c5e93e2ea3646dc12b0e1ede959766352c5d9eb9c436321169fb46295cb8ac69",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:dd5216f5e551d83607cd433427093d7df93319a00f44c5237a47ad53117e9d36",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-2"
