@@ -1,4 +1,7 @@
-"""billiards' built-in players (the same action interface as a model's program; core/client.py plays them over HTTP).
+"""billiards_g1's built-in players: billiards' players (the same action interface as a model's program; core/client.py
+plays them over HTTP), plus the robot's reach. Every player plays only strokes the robot can play, by the reach table of
+/spec robot.bridges (bridge_for: the hand where it reaches, else the rest; the other balls by the table's boxes), with
+the speed within the bridge's cap; a stroke the service still refuses at the same shot is not tried again (REFUSED).
 
   Reference  the camera-only planning player (billiards-3; the task's oracle, solution/): the top camera image (the
              `top` tile of the observation PNG), its documented pose and intrinsics (the observation's `cameras`), the
@@ -62,6 +65,68 @@ for _k, (_x, _y) in POCKET_XY.items():
 def set_table(spec_table: dict) -> None:
     for k, p in spec_table["pockets"].items():
         POCKET_R[k] = float(p["radius"]); POCKET_C[k] = np.array(p["centre_xy"], dtype=float)
+
+
+# ----------------------------------------------------------------------------- the robot's reach (billiards_g1)
+ROBOT: dict = {}          # /spec robot.bridges: the reach table (where each bridge reaches) and the speed caps
+REFUSED: set = set()      # strokes (cell, direction) the service refused at this shot: not tried again
+
+
+def set_robot(spec: dict) -> None:
+    ROBOT.clear()
+    ROBOT.update((spec.get("robot") or {}).get("bridges") or {})
+    REFUSED.clear()
+
+
+def _stroke_bin(cue, phi: float) -> tuple:
+    r = ROBOT["reach"]
+    i = min(range(len(r["x_m"])), key=lambda k: abs(r["x_m"][k] - cue[0]))
+    j = min(range(len(r["y_m"])), key=lambda k: abs(r["y_m"][k] - cue[1]))
+    return i, j, int(round((phi % 360.0) / r["dir_deg"])) % len(r["dirs_deg"])
+
+
+def bridge_for(cue, phi: float, balls: dict) -> str | None:
+    """The bridge for a stroke from `cue` along `phi` (deg): the hand where the reach table says it reaches (it lands
+    nearly every stroke), else the rest; None if neither, if another ball lies in that bridge's boxes (the shot's frame:
+    the cue ball at the origin, x along the shot, y to its left) or if the service refused that stroke at this shot.
+    Without a reach table: the rest."""
+    r = ROBOT.get("reach")
+    if not r:
+        return "rest"
+    if cue is None:
+        return None
+    i, j, d = _stroke_bin(cue, phi)
+    if (i, j, d) in REFUSED:
+        return None
+    c, s = math.cos(math.radians(phi)), math.sin(math.radians(phi))
+    local = [((q[0] - cue[0]) * c + (q[1] - cue[1]) * s, -(q[0] - cue[0]) * s + (q[1] - cue[1]) * c)
+             for q in balls.values()]
+    for br in ("hand", "rest"):
+        if r["feasible"][br][i][j][d] != "1":
+            continue
+        if any(x0 <= x <= x1 and y0 <= y <= y1 for _p, x0, x1, y0, y1 in r["ball_boxes"][br] for x, y in local):
+            continue
+        return br
+    return None
+
+
+def robot_shot(dec: dict, cue, balls: dict) -> dict:
+    """A decision the robot can play: its bridge, and the speed within that bridge's cap. A direction no bridge reaches
+    is turned to the nearest one that is reachable (a worse shot, but a stroke)."""
+    phi = float(dec["aim_deg"])
+    br = bridge_for(cue, phi, balls)
+    step = ROBOT.get("reach", {}).get("dir_deg", 5.0)
+    k = 1
+    while br is None and k * step <= 180.0:
+        for cand in (phi + k * step, phi - k * step):
+            br = bridge_for(cue, cand, balls)
+            if br is not None:
+                phi = cand % 360.0
+                break
+        k += 1
+    br = br or "rest"
+    cap = float(ROBOT.get("speed_cap_m_s", {}).get(br, 7.0))
+    return dict(dec, aim_deg=phi, speed=min(float(dec["speed"]), cap), bridge=br)
 
 
 def placement_error(balls: dict, xy, kitchen: bool):
@@ -251,6 +316,8 @@ def pot_options(cue, balls: dict, targets, margin: float = 0.006, avoid_scratch:
             if avoid_scratch and scratch_risk(ghost, d1v / d1, u):
                 diff += 10.0
             V = float(np.clip(0.9 + 0.55 * d1 + 0.9 * d2 / max(cosc, 0.35), 1.0, 4.5))
+            if bridge_for(cue, math.degrees(math.atan2(d1v[1], d1v[0])), balls) is None:
+                continue
             opts.append({"ball": bid, "pocket": pk, "phi": math.degrees(math.atan2(d1v[1], d1v[0])) % 360.0, "V": V,
                          "cut_deg": math.degrees(math.acos(min(1.0, cosc))), "difficulty": diff, "d1": d1, "d2": d2})
     opts.sort(key=lambda o: o["difficulty"])
@@ -300,6 +367,9 @@ def targets_for(table: dict, group: str) -> list:
     return [b for b, k in kind.items() if k in ("solid", "stripe")]
 
 
+BREAK_SPOT = (W / 2, 0.15)        # billiards_g1: the break from the head rail, the hand bridge (the fastest stroke)
+
+
 def decide(table: dict, state: dict) -> dict:
     """The next shot (the HTTP body of `act`) plus a `plan` text."""
     balls = table["balls"]
@@ -308,7 +378,7 @@ def decide(table: dict, state: dict) -> dict:
     cue = table["cue"]
     if state.get("break_shot"):
         apex = min(balls.values(), key=lambda p: p[1]) if balls else (W / 2, 3 * L / 4)
-        cue = KITCHEN_SPOT if placement_error(balls, KITCHEN_SPOT, True) is None else kitchen_spot(balls)
+        cue = BREAK_SPOT if placement_error(balls, BREAK_SPOT, True) is None else kitchen_spot(balls)
         d = np.asarray(apex) - np.asarray(cue)
         dec.update(cue_x=float(cue[0]), cue_y=float(cue[1]), aim_deg=math.degrees(math.atan2(d[1], d[0])) % 360.0,
                    speed=6.0)
@@ -760,6 +830,8 @@ class Planner:
             for c in PLAN["safety_cuts"]:
                 aim = obs[t] + c * 2 * R * perp - cue
                 phi = math.degrees(math.atan2(aim[1], aim[0])) % 360.0
+                if bridge_for(cue, phi, self.balls) is None:
+                    continue
                 for V in PLAN["safety_speeds"]:
                     v = self.safety_value(cue, t, phi, V)
                     if v is not None:
@@ -843,7 +915,8 @@ class Greedy:
 
     def __init__(self, spec, seat, seed=0):
         set_table(spec["table"])
-        self.last, self.retry, self.plan = None, 0, ""
+        set_robot(spec)
+        self.last, self.retry, self.plan, self.tried = None, 0, "", None
 
     def choose(self, table, st):
         return decide(table, st)
@@ -861,18 +934,30 @@ class Greedy:
 
     def act(self, view):
         st = view["state"]
-        table = self.table(view)
-        dec = self.choose(table, st)
-        self.plan = dec.pop("plan")
         n = st.get("shot_number")
         self.retry = self.retry + 1 if n == self.last else 0
         self.last = n
-        if self.retry >= 1:
+        if self.retry == 0:
+            REFUSED.clear()
+        elif self.tried is not None:                 # the service refused the last stroke: not that one again
+            REFUSED.add(self.tried)
+        table = self.table(view)
+        dec = self.choose(table, st)
+        self.plan = dec.pop("plan")
+        if self.retry >= 3:
             dec.pop("cue_x", None)
             dec.pop("cue_y", None)
-        if self.retry >= 2 and "call" in dec:
+        if self.retry >= 4 and "call" in dec:
             dec["call"] = "safety"
+        dec = self.robot(dec, table)
         return {k: (_r6(v) if isinstance(v, float) else v) for k, v in dec.items()}
+
+    def robot(self, dec: dict, table: dict) -> dict:
+        """The decision as the robot can play it (robot_shot), remembering the stroke for a refusal."""
+        cue = (dec["cue_x"], dec["cue_y"]) if "cue_x" in dec else table["cue"]
+        out = robot_shot(dec, cue, table["balls"])
+        self.tried = _stroke_bin(cue, out["aim_deg"]) if ROBOT.get("reach") and cue is not None else None
+        return out
 
     def review(self, reply):
         return "reference player: " + (self.plan or "shot recorded"), "reference player: easiest legal pot next"
@@ -928,16 +1013,42 @@ TRUTH_PLAYERS = {
     "nopos_weak": _truth(Reference, {"gamma": 0.25}, "TruthNoPosWeak"),           # position weighted a quarter
 }
 
+class BlindRobot:
+    """The robot's reach for the players that do not look (Random, Fixed): the cue ball from the top image, the other
+    balls ignored; a refused stroke is not tried again at the same shot."""
+
+    def __init__(self, spec):
+        set_table(spec["table"])
+        set_robot(spec)
+        self.last, self.tried = None, None
+
+    def shot(self, body: dict, view) -> dict:
+        st, obs = view["state"], view["observation"]
+        n = st.get("shot_number")
+        if n != self.last:
+            REFUSED.clear()
+        elif self.tried is not None:
+            REFUSED.add(self.tried)
+        self.last = n
+        cam = next(c for c in obs["cameras"] if c["name"] == "top")
+        cue = perceive(top_image(obs), cam, st.get("balls_on_table")).get("cue") or HEAD_SPOT
+        out = robot_shot(body, cue, {})
+        self.tried = _stroke_bin(cue, out["aim_deg"]) if ROBOT.get("reach") else None
+        return {k: (_r6(v) if isinstance(v, float) else v) for k, v in out.items()}
+
+
 class Random:
     """Random valid shots, by seed only (not by seat): any direction, a firm speed, no spin, the cue ball where the
     rules put it, called safety after the break."""
 
     def __init__(self, spec, seat, seed=0):
         self.g = np.random.default_rng(int(seed) * 7919 + 23)
+        self.robot = BlindRobot(spec)
 
     def act(self, view):
         body = {"type": "shoot", "aim_deg": _r6(self.g.uniform(0.0, 360.0)), "speed": _r6(self.g.uniform(1.0, 6.0)),
                 "spin_x": 0.0, "spin_y": 0.0}
+        body = self.robot.shot(body, view)
         if not view["state"].get("break_shot"):
             body["call"] = "safety"
         return body
@@ -948,10 +1059,11 @@ class Fixed:
     break; the cue ball where the rules put it."""
 
     def __init__(self, spec, seat, seed=0):
-        pass
+        self.robot = BlindRobot(spec)
 
     def act(self, view):
         body = {"type": "shoot", "aim_deg": 90.0, "speed": 3.0, "spin_x": 0.0, "spin_y": 0.0}
+        body = self.robot.shot(body, view)
         if not view["state"].get("break_shot"):
             body["call"] = "safety"
         return body
