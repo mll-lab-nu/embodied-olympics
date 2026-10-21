@@ -166,14 +166,25 @@ affects_result = true
 
 [devworld]                            # the practice world (core/practice.py; plugin practice_config / practice_set /
                                       # practice_scene / practice_truth): public opponents only (decided 10-21)
-opponents = ["none", "self"]          # none: the other team's robots stand still (place them with /set); self: both teams
-                                      # yours (duel formats only); the scripted levels L1-L3 are official: never offered
-opponents_by_format = { match = ["none"], duel = ["none", "self"], match_b = ["none"], duel_b = ["none", "self"] }
+opponents = ["none", "self", "npc"]   # none: the other team's robots stand still (place them with /set); self: both teams
+                                      # yours (duel formats only); npc: the practice coach ([devworld.npc]) commands the
+                                      # other team; the scripted levels L1-L3 are official: never offered
+opponents_by_format = { match = ["none", "npc"], duel = ["none", "self", "npc"], match_b = ["none", "npc"], duel_b = ["none", "self", "npc"] }
 set = "place robots and the ball in your team's frame and let play run (the referee's state becomes RUNNING): {\"robots\": {\"N\": [x, y, theta]}, \"opponents\": {\"N\": [x, y, theta]}, \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; placed robots stand at rest until commanded (the other team's robots stay where they are); /new takes the same as scene"
 max_worlds = 2                        # an 11 v 11 world with its cameras is heavy for a seat's 2 cores
 formats = ["match", "duel", "match_b", "duel_b"]
 levels = ["high"]
-note = "a practice world is the match's world (same robots, physics, referee, cameras and ball placement) with the world seed 1 000 000 + your seed; opponent none: the other team's eleven (Division B: five) robots stand still on their kick-off spots unless you place them, they never place the ball (their placements fail; then you place or the referee does); self (duel formats): you command both teams (acts {A: [...], B: [...]}); a stoppage is resumed at once (no reviews); practice never counts"
+note = "a practice world is the match's world (same robots, physics, referee, cameras and ball placement) with the world seed 1 000 000 + your seed; opponent none: the other team's eleven (Division B: five) robots stand still on their kick-off spots unless you place them, they never place the ball (their placements fail; then you place or the referee does); self (duel formats): you command both teams (acts {A: [...], B: [...]}); npc: the practice coach, a player program of its own (not the scripted team, at none of its levels; between the warm-up level and the official level 2 in strength), commands the other team through a player's interface (its robots' state, the referee, the overhead cameras; the skills) in the duel's world (format match: you are blue, seat A; a duel: your seat), including the ball placements and the stop rules; /new first: you | opponent (who kicks off first); synchronous worlds only (no realtime rehearsal against it); a stoppage is resumed at once (no reviews); practice never counts"
+
+[devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
+name = "npc"                          # its practice opponent name (/new {opponent: npc})
+official = false                      # none of the scripted levels (opponents/) and not the reference player (builtin_players.py); framework/task/practice.py refuses an NPC that is official, holds an official file or imports one
+dir = "npc"                           # sports/soccer_ssl/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+player = "coach:Coach"                # module:class with core/local.py's player interface (Coach(spec, seat, seed).act(view)): a coach of the whole team (11 robots in Division A, 5 in B)
+level = "high"                        # its action level: the skill level (move, kick, dribble, substitute, batch)
+every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect D = 2 steps later
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>]); a decision with the image decode about 15 ms (screen/npcrun.py npc_cost_ms)
+strength = "screen/npcrun.py"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric)
 seed = 3
