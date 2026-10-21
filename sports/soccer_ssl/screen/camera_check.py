@@ -13,6 +13,7 @@ import math
 import os
 import random
 import sys
+import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SPORT = os.path.dirname(HERE)
@@ -47,7 +48,7 @@ def main():
     cmap = {c["name"]: c for c in cams}
     rng = random.Random(a.seed)
     tot = dict(robots=0, found=0, id_ok=0, team_ok=0, ball=0, ball_found=0)
-    pos_err, yaw_err, ball_err, misses = [], [], [], []
+    pos_err, yaw_err, ball_err, misses, det_ms = [], [], [], [], []
     for sc in range(a.scenes):
         taken = []
         for rid in w.ids:
@@ -75,7 +76,9 @@ def main():
             x0, y0 = (i % 2) * W, (i // 2) * H
             img[y0:y0 + H, x0:x0 + W] = tile
             meta.append(dict(camera=cam["name"], x=x0, y=y0, w=W, h=H))
+        c0 = time.perf_counter()
         robots, balls = BP.detect_tiles(img, meta, cmap)
+        det_ms.append(1e3 * (time.perf_counter() - c0))
         for rid in w.ids:
             p, _ = w.robot_pose(rid)
             tot["robots"] += 1
@@ -105,7 +108,7 @@ def main():
                pos_err_p99_mm=round(1e3 * float(np.percentile(pos_err, 99)), 1) if pos_err else None,
                yaw_err_med_deg=round(math.degrees(float(np.median(yaw_err))), 2) if yaw_err else None,
                ball_err_med_mm=round(1e3 * float(np.median(ball_err)), 1) if ball_err else None,
-               misses=misses[:30])
+               detect_ms_mean=round(float(np.mean(det_ms)), 1), misses=misses[:30])
     print(json.dumps(out, indent=1))
 
 

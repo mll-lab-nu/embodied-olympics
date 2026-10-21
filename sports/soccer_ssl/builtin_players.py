@@ -2521,8 +2521,8 @@ PAT_CODE = {c: i for i, c in enumerate(PAT_IDS)}
 def _hsv(img):
     x = img[..., :3].astype(np.float32) / 255.0
     r, g, b = x[..., 0], x[..., 1], x[..., 2]
-    v = x.max(-1)
-    c = v - x.min(-1)
+    v = np.maximum(np.maximum(r, g), b)  # (elementwise: a reduction over the short last axis is ~10x slower)
+    c = v - np.minimum(np.minimum(r, g), b)
     s = np.where(v > 0, c / np.maximum(v, 1e-6), 0)
     cc = np.maximum(c, 1e-6)
     h = np.where(v == r, ((g - b) / cc) % 6, np.where(v == g, (b - r) / cc + 2, (r - g) / cc + 4)) * 60.0
@@ -2530,14 +2530,29 @@ def _hsv(img):
 
 
 def _masks(img):
-    h, s, v = _hsv(img)
-    return {
-        "ball": (h > 12) & (h < 42) & (s > 0.6) & (v > 0.5),
-        "yellow": (h > 48) & (h < 72) & (s > 0.5) & (v > 0.55),
-        "G": (h > 95) & (h < 145) & (s > 0.6) & (v > 0.7),
-        "blue": (h > 215) & (h < 265) & (s > 0.6) & (v > 0.45),
-        "P": (h > 280) & (h < 320) & (s > 0.5) & (v > 0.5),
-    }
+    """the colour masks. Every mask needs saturation > 0.5 and value > 0.45: those pixels are found first with
+    integer arithmetic (a few % of the picture: the dots, the ball) and the hue is computed for them only (the same
+    masks, ~10x faster on the four 800 x 600 tiles of Division A)."""
+    x = img[..., :3]
+    r, g, b = (x[..., i].astype(np.int16) for i in range(3))
+    mx = np.maximum(np.maximum(r, g), b)
+    mn = np.minimum(np.minimum(r, g), b)
+    cand = (mx > 114) & ((mx - mn) * 2 > mx)
+    # green-dominant pixels can only be a green dot (value > 0.7) or yellow (hue <= 72: r >= 0.8 g + 0.2 b): the
+    # carpet is neither (it is ~90 % of the picture)
+    cand &= ~((g == mx) & (mx <= 178) & (5 * r < 4 * g + b))
+    ys, xs = np.nonzero(cand)
+    h, s, v = _hsv(x[ys, xs])
+    out = {}
+    for name, keep in (("ball", (h > 12) & (h < 42) & (s > 0.6) & (v > 0.5)),
+                       ("yellow", (h > 48) & (h < 72) & (s > 0.5) & (v > 0.55)),
+                       ("G", (h > 95) & (h < 145) & (s > 0.6) & (v > 0.7)),
+                       ("blue", (h > 215) & (h < 265) & (s > 0.6) & (v > 0.45)),
+                       ("P", (h > 280) & (h < 320) & (s > 0.5) & (v > 0.5))):
+        m = np.zeros(mx.shape, bool)
+        m[ys[keep], xs[keep]] = True
+        out[name] = m
+    return out
 
 
 def _blobs(mask, min_px=3):
