@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:581ff3c08d372820988e3ef5236573ea32b086f87db2a313d99758aa5cf88a46",
+   "digest": "sha256:622a812317bf435cde50fd42a635af42c6c1f63c4575aa53297ca57a80ab0e7d",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-race-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:53db428b351f24445f62c822a673f41819fe290f0385073f199b2a501890da7e",
+   "digest": "sha256:c75f60456706aac1231200eca60e4fb99dc2c5edd8f335aab0389022aabc5b2e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cc9c6d0656230b8f015d205fb645081d16204de10144ab067c873296434e4db7",
+   "digest": "sha256:901fdc8874bcbfbe45b9ede2bfa832ea6973006595bd273331618305f39c6939",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }

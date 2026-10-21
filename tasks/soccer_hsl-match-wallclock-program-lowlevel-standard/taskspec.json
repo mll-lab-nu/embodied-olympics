@@ -1,0 +1,266 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "reaction_delay_steps": 0,
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "hold_last",
+   "text": "If you send nothing, your robot keeps its last command."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "optional"
+ },
+ "format": "single",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "api",
+  "sandbox": {
+   "in_seat": false,
+   "resettable_host": false,
+   "truth": false
+  },
+  "sidecar": {
+   "exposes": "public_only",
+   "max_worlds": 0,
+   "opponents": [],
+   "realtime_rehearsal": false
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "why_max_chars": 2000,
+  "window_s": 600.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "goal_difference",
+   "range": [
+    -10.0,
+    10.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 6,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpus": 0,
+  "memory": "16GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 4096,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "match",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 360,
+    "history": 1,
+    "id": "robot1",
+    "latency_steps": 0,
+    "rate_hz": 50.0,
+    "width": 480
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "robot2",
+    "latency_steps": 0,
+    "rate_hz": 50.0,
+    "width": 480
+   },
+   {
+    "height": 360,
+    "history": 1,
+    "id": "robot3",
+    "latency_steps": 0,
+    "rate_hz": 50.0,
+    "width": 480
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "booster_t1",
+    "id": "r1"
+   },
+   {
+    "body": "booster_t1",
+    "id": "r2"
+   },
+   {
+    "body": "booster_t1",
+    "id": "r3"
+   },
+   {
+    "body": "booster_t1",
+    "id": "r4"
+   },
+   {
+    "body": "booster_t1",
+    "id": "r5"
+   },
+   {
+    "body": "booster_t1",
+    "id": "r6"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1",
+     "r2",
+     "r3"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1",
+       "r2",
+       "r3"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "params": {
+      "levels": [
+       "L1",
+       "L2",
+       "L3"
+      ]
+     },
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r4",
+     "r5",
+     "r6"
+    ]
+   }
+  ]
+ },
+ "sport": "soccer_hsl",
+ "task_key": "soccer-hsl-match-engineer",
+ "termination": {
+  "max_sim_s": null,
+  "max_unit_sim_s": null,
+  "max_units": null,
+  "rule": {
+   "ref": "soccer_hsl/match@soccer-rc-1+core-0.2",
+   "text": "The winner: more goals after two halves wins (or a 10-goal lead at any time, the mercy rule); if level, a penalty shoot-out of 3 kicks each (the team that kicked off first shoots first); if still level, up to 3 sudden-death rounds, each won by the better kick category (goal, saved, post, wide, other, no kick); then (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
+  },
+  "wall_bound_s": null
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.02,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.2,
+  "prepare_s": 1800.0,
+  "slowdown": 10.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 18000.0
+ },
+ "title": "Robot soccer 3 v 3 (RoboCup HSL) · Fixed opponent · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "match"
+  }
+ }
+}

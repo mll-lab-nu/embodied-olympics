@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a8b04c30e13c04460c645ac8a525cbe39c6a6deb5e5fc98a773c7a02e12b6e41",
+   "digest": "sha256:43524451b44f81155b8e47914c3aefedd6015653b8d4a6088f794d3f5c7f8a09",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:dc17fc4470ad7b1b47df2bc09296ce3aefd295736de271f31b59dd99bd0fa1f3",
+   "digest": "sha256:ef74eb00dd828054939c9278122606554fcc66d448cef88a6936f00a6bc57688",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-1"
   },
   "world_plugin": {
-   "digest": "sha256:18945cf3c74a1bfcb68c52bb16360d42e38f9fa71fda3c97efc4c31222d29944",
+   "digest": "sha256:71cf3d21873c4614b013c6b1e41b011a213480619c51960c8a07f7ead8dba48e",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-1"
   }

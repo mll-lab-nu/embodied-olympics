@@ -1,0 +1,148 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:0887067ea0dd37b453dceac7b846154b6c466076b6fc7f591a25c1dd5cf73b86",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.3"
+  },
+  "judge": {
+   "digest": "sha256:b781aa02af6110b5841c7d3144bbf5ec369844f425dd7fa4ae4918a015ba3657",
+   "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
+  },
+  "official_runtime": {
+   "digest": "sha256:8dc7e562b48b3ca57de243d83db820f50a664fc8374b2fb8a402d502e582f1d5",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad-soccer"
+  },
+  "practice": {
+   "digest": "sha256:d67035e6a481dc4c0f1f30fa72c6748e557d5571ab3578510878379b18c5cfe0",
+   "in": "seat_runtime",
+   "ref": "none"
+  },
+  "renderer": {
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.3"
+  },
+  "robot_assets": {
+   "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
+   "in": "official_runtime",
+   "ref": "booster_t1"
+  },
+  "rules": {
+   "digest": "sha256:3909eb2df7748b9c9ef32bc4b52aa144ec36e3eaff69c2d23a60714d1443b624",
+   "in": "seat_runtime",
+   "ref": "soccer-hsl-match-engineer-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:e4d7792600958b29f7d60f043a7f69d37f5d54d3e9de0831d13377698f12cb79",
+   "ref": "build:environment"
+  },
+  "toolkit": {
+   "digest": "sha256:891338b7b00260645c2fbcf8e4a63a66fff4c3d3ca7536558b587d726d157c3f",
+   "in": "seat_runtime",
+   "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
+  },
+  "world_decl": {
+   "digest": "sha256:67a9879ddc1d57472a105bd5f1bb55fc5ff24bfa932a164f1ff52c25b22c3055",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
+  },
+  "world_plugin": {
+   "digest": "sha256:5bcda8df0061850ccf39c33238a6a9e2caeb9356ad8ca76940180aeb6f44deb6",
+   "in": "official_runtime",
+   "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:79d707776277b28cfffef57ef64003a004aeb5ae3ef574dcb78b070a2128ed97",
+  "path": "instruction.md"
+ },
+ "private": {
+  "opponent": {
+   "digest": "sha256:57d10654a29a3561aeffb44316ef5d4da2dd65ccb346e0dc8b7e3d80e4dc49cb",
+   "ref": "private://soccer_hsl/opponent"
+  },
+  "seed_pool": {
+   "commitment": {
+    "cell": "match",
+    "count": 40,
+    "published": "sha256:02ac7b93407d6c3d20a816cc14a726c4916f1536639349dacb894b6f042c3f46",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:68928c5bca869359ed3d45ca813b8b4235ef3b8d344a838f5d3185e56876f609",
+   "ref": "private://soccer_hsl/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.3",
+  "gaps": [
+   {
+    "path": "slots.sides[B].controller.level",
+    "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
+   },
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
+   },
+   {
+    "path": "sensors.cameras[robot1].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[robot2].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[robot3].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "defaults.toml [seat] disk; no quota is enforced today"
+   },
+   {
+    "path": "practice",
+    "why": "no practice world for this task (decision 2): no sandbox, no sidecar"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad-soccer@sha256:b6fbfae73399a7daee9c623eb34cfe18de63b458349b5a2b9d122c00e9f1602b"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad-soccer:0.1.0"
+   }
+  },
+  "legacy_task_id": "soccer_hsl-match-wallclock-program-lowlevel-standard",
+  "plugin_facts": {
+   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "soccer-rc-1+core-0.2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "soccer-hsl-match-engineer",
+ "taskspec": {
+  "digest": "sha256:4e9372381688e7cc60933ae08b552d217068655d25a3a8e561b68d40d588fe04",
+  "path": "taskspec.json"
+ }
+}

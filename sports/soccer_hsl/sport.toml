@@ -130,16 +130,35 @@ athlete = "high"
 engineer = "low"
 
 [modes]
-action_levels = ["high", "low"]       # high (Agent as Athlete): the walking controller's velocity command, stand, the kick skill: every soccer_hsl task; low (the joint-level code path copied from sports/soccer): declared because the framework requires the level, no low-level task here (the joint-level pilot is sports/soccer's, soccer-2v2-11)
+action_levels = ["high", "low"]       # high (Agent as Athlete): the walking controller's velocity command, stand, the kick skill; low (Agent as Robotics Engineer, Chi 2026-10-21 "ENGINEER MODE FIRST"): the 12 leg joint targets of each T1 every 20 ms (soccer.World joint level), no walking controller and no kick skill in the simulator for the seat's robots
 plays = ["program"]
+b9_test = "test_b9_joint_level_feasibility"   # robot and mode rule 2: the toolkit's walking policy at the joint level walks the T1 to the ball and drives it toward the goal (screen/joint_match.py has the match-level evidence)
+
+[modes.low]                           # Agent as Robotics Engineer: open robot control (decided 2026-10-18; soccer_hsl 2026-10-21)
+official = "open"                     # the program drives the robots through the joint-level actions (every act through /act); no skill contract, nothing delivered, no post-match skill test
+oracle_class = "builtin_players:JointReference"   # the low tasks' oracle: the camera reference's decisions executed in the player's own process with the toolkit's walking policy (joint rows every control step), kicks played as walking through the ball
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["joint_interface", "robot_model", "robot_sim", "motor_model", "motor_model_limits", "motor_model_sources",
+         "robot_limits", "walking_policy", "walking_policy_weights"]
+forbidden = ["walk", "stand", "kick"]  # the Athlete track's skills: never given at this level
+open_note = "Timing: a batch of joints acts (one per robot) takes effect at the first 20 ms control step after it arrives and the world does not wait (x10: 200 ms of wall time per control step); `game status` gives the joint-level state without images (cheap enough for every control step), `game observe` adds the head-camera tiles (slower: run it apart from your control loop). After every placement by the referee (kick-off, restart, get-up, back from a penalty) the robot stands in Booster's default stance, held 1 s (`held_s`) while your rows already act: your controller must take over its balance at once (a T1 cannot stand on fixed targets). The toolkit's walking policy (/opt/robot/lib/t1_walk.py) walks on velocity commands from the robot's own state; /opt/robot/lib/t1_sim.py runs one robot with the match's execution chain to develop or train your own controllers on your CPUs."
 
 [timing]
 slowdown = 10                         # the legacy default (RCB_SLOWDOWN; official: match 1, 2, 5, 10; duel and team 10)
 start_timeout_s = 1800
 ready_timeout_s = 600                 # every review, every format (300 up to soccer-2v2-4: the screening's first model duel ended incomplete when neither seat answered a goal review within 300 s)
 
+[seat.low]                            # the low action level's toolkit (seat/toolkit.toml): the robot-only model, the robot-only simulator and its motor model, the released walking policy
+files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/t1_robot_only.xml" = "seat/t1_robot_only.xml", "/opt/robot/lib/t1_sim.py" = "seat/lib/t1_sim.py", "/opt/robot/lib/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/lib/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/lib/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/lib/bodies/booster_t1/body.toml" = "../../bodies/booster_t1/body.toml", "/opt/robot/lib/t1_walk.py" = "seat/lib/t1_walk.py", "/opt/robot/lib/t1_walk_policy.npz" = "seat/lib/t1_walk_policy.npz" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure (as table tennis's low seat)
+run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot/lib'); import t1_sim, t1_walk; s = t1_sim.T1Sim(); w = t1_walk.T1Walk(); st = s.reset(); st = s.step(w.step(st, [0.3, 0.0, 0.0]), 1); assert len(st['joint_pos']) == 12\""]
+note = "Your robots' own model is /opt/robot/t1_robot_only.xml (MJCF: one T1 lower body on the turf, exactly the match robot without its visual meshes), with MuJoCo at the simulator's version. Your toolkit (/opt/robot/toolkit.toml) also holds /opt/robot/lib/t1_sim.py (T1Sim: one robot under the match's execution chain, to roll out, test or train controllers on your CPUs) and /opt/robot/lib/t1_walk.py (T1Walk: the released Booster T1 walking policy in NumPy, an optional tool). There is no walk, stand or kick skill at this level: your program sends each robot's 12 joint targets (joints / traj / hold) during the match and plays it with them (open robot control). Balance, walking, turning, kicking, perception from the head cameras and the team's play are yours to engineer. Every command goes through act (the simulator runs none of your code)."
+
+
 [observation]
-fields = ["team", "your_robots", "stoppages", "referee", "robots", "events", "stoppage", "result", "truth"]   # truth: only at the low level (pilot: full state; RCB_SOCCER_FULLSTATE=0 turns it off)
+fields = ["team", "your_robots", "stoppages", "referee", "robots", "events", "stoppage", "result"]   # no ground truth at either level (Chi 2026-10-21)
 renderer = "mujoco"
 frame_budget_ms = 1500                # three head cameras of 480 x 360 (match, duel): about 0.45 s on a loaded CPU host
 columns = 3                           # one tile per own robot, side by side
@@ -255,6 +274,21 @@ id = "E22"
 text = "the nets are soft (a hard shot keeps little speed off the net) and the ball is put on the centre mark only at set: no instant reset that a program could time"
 test = "test_exploit_soft_net_and_delayed_reset"
 
+[[exploits]]
+id = "E23"
+text = "the Engineer track (joint level) gets no ground truth: the head cameras, its own robots' state (with the joint-level proprioception) and the referee, as the Athlete track; no ball or opponent coordinates, no seed (Chi 2026-10-21; sports/soccer's pilot switch RCB_SOCCER_FULLSTATE does not exist here)"
+test = "test_exploit_joint_level_has_no_ground_truth"
+
+[[exploits]]
+id = "E24"
+text = "self-collision is on at the joint level: a T1's legs are solid to each other (no leg passes through the other), the rows are clipped to the joint ranges and speeds"
+test = "test_exploit_self_collision_at_the_joint_level"
+
+[[exploits]]
+id = "E25"
+text = "the Engineer seat's toolkit is exactly seat/toolkit.toml (sha256 of every file): the robot-only model and simulator execute rows as the match does, the motor model is the simulator's own, the walking policy is the released one; no Athlete skill (walk, stand, kick) is executed by the simulator for an Engineer seat's robots"
+test = "test_exploit_toolkit_is_the_manifest"
+
 [players]
 reference = "reference"               # Sport.players() names: camera-only (swing kicks); on the soccer-2v2-8 physics it won 0 of 10 against the swing-kick level 2 (docs/screening/soccer.md section 13)
 reference_class = "builtin_players:Reference"   # in team_match (preview) it plays the in-walk kick (2026-10-13)
@@ -338,8 +372,20 @@ format = "team_match"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 
-# no low-level task: the joint-level pilot (soccer-match / soccer-duel ...-lowlevel-standard, the RL opponents L4 / L5)
-# is sports/soccer's (soccer-2v2-11): it was trained and screened on the 2 v 2 pitch
+[[tasks]]                             # the Engineer track (Chi 2026-10-21): coach format (one seat, the three robots of team A) against the scripted team, joint level
+track = "engineer"
+id = "soccer_hsl-match-wallclock-program-lowlevel-standard"
+format = "match"
+action_level = "low"
+agent_timeout_s = 18000                # 5 h: preparation (30 min) + 2 x 10 min at x10 (12000 s) + the ready / set phases and the reviews
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }   # the seat's controller (joint rows every control step), its camera perception and its own training share it
+[[tasks]]                             # the Engineer track: coach format duel (seat A team A, seat B team B), joint level
+track = "engineer"
+id = "soccer_hsl-duel-wallclock-program-lowlevel-standard"
+format = "duel"
+action_level = "low"
+agent_timeout_s = 18000
+pool = { cpus = 6, memory = "16g", pids = { player = 4096 } }
 
 [broadcast]                           # spectators: the broadcast log every 5 control steps, the replay video's camera
 every = 5

@@ -129,7 +129,9 @@ LOW_SCHEMA = {
                           "the last row the robot holds it; a new joints / traj replaces the rest of the plan"}},
     "hold": {},
 }
-FULL_STATE = os.environ.get("RCB_SOCCER_FULLSTATE", "1") == "1"   # the low-level pilot: the ball's and every robot's truth (0: off, the camera mode)
+# No ground truth at either level (Chi, 2026-10-21): the joint level sees what the Athlete level sees (the head cameras,
+# its own robots' state, the referee); sports/soccer's pilot switch RCB_SOCCER_FULLSTATE does not exist here. A task
+# with the true state would be a separate, declared Task.
 
 
 def robots_of(seat: str) -> tuple[str, ...]:
@@ -324,8 +326,6 @@ class SoccerMatch(MatchBase):
         if self.joint_level:
             for r in robots_of(seat):
                 out["robots"][r[1]].update(w.joint_state(r))
-            if FULL_STATE:
-                out["truth"] = w.truth_full(team)
         if w.stopped:
             st = w.stopped
             out["stoppage"] = {"kind": st["kind"], "score": {"us": st["score"][team], "them": st["score"][S.OTHER[team]]},
@@ -473,12 +473,16 @@ JOINT_SPEC_TEXT = {
                "(HTTP 409); one act per robot in flight; it takes effect at the next control-step boundary",
     "observation": "per own robot its state (pose in your frame, velocity, IMU, trunk height, fallen, penalized) and the "
                    "joint level's fields (joint_pos, joint_vel, trunk_quat w x y z, gyro, accelerometer, trunk_pos_z, "
-                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step); `truth`: the ball's position and "
-                   "velocity and every robot's pose (the pilot's full state); the referee's information (score, period, "
-                   "clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit; the "
-                   "head-camera tiles are there too (not needed)",
+                   "trunk_vel, row, plan_rows_left, held_s, motor_heat, step); the referee's information (score, "
+                   "period, clock, kick-off, every robot's penalty, the shoot-out) and its events of the current unit; "
+                   "per own robot one head-camera tile (480 x 360, 80 degree vertical field of view, tile robotN): the "
+                   "ball and the other robots only from the cameras (no ball or opponent coordinates are served). "
+                   "`game status` returns the state without images (cheap: read it every control step); `game observe` "
+                   "adds the camera tiles",
     "simulator": "mujoco 3.3.7; Booster T1 lower bodies (sai-mujoco 0.1.30 model); your robots under joint control "
-                 "(no walking policy); the scripted team (match format) walks on the released walking policy",
+                 "(the simulator runs no walking policy for them; your toolkit has the released one as an optional "
+                 "tool, /opt/robot/lib/t1_walk.py); the scripted team (match format) walks on the released walking "
+                 "policy inside the world",
 }
 
 

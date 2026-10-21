@@ -769,6 +769,208 @@ def test_exploit_soft_net_and_delayed_reset():
     assert w.ball_pos()[0] > S.HALF_L and w.state == "ready"   # still in the net, ready under way
 
 
+# ------------------------------------------------------------------------------------------------ Engineer track
+SEAT_LIB = os.path.join(HERE, "seat", "lib")
+
+
+def _seat_lib():
+    if SEAT_LIB not in sys.path:
+        sys.path.insert(0, SEAT_LIB)
+    import t1_sim
+    import t1_walk
+    return t1_sim, t1_walk
+
+
+def jcfg(fmt="match", seed=1, level=1):
+    return MatchConfig(sport="soccer_hsl", format=fmt, seats=P.FORMAT_SEATS[fmt], seed=seed, first="A",
+                       action_level="low", level=level if fmt in ("match", "team_match") else None,
+                       sides=P.FORMAT_SIDES[fmt])
+
+
+def test_exploit_joint_level_has_no_ground_truth():
+    """E23: the Engineer track (joint level) sees what the Athlete track sees plus its own robots' proprioception: no
+    ball or opponent coordinates, no `truth` (RCB_SOCCER_FULLSTATE of sports/soccer's pilot does not exist here, even
+    when set), no seed; the observation whitelist of sport.toml has no `truth`."""
+    old = os.environ.get("RCB_SOCCER_FULLSTATE")
+    os.environ["RCB_SOCCER_FULLSTATE"] = "1"
+    try:
+        Pj = plugin()                                        # the module re-read with the variable set
+    finally:
+        if old is None:
+            os.environ.pop("RCB_SOCCER_FULLSTATE", None)
+        else:
+            os.environ["RCB_SOCCER_FULLSTATE"] = old
+    assert "truth" not in P.DECL["observation"]["fields"]
+    seed = 987653
+    for fmt in ("match", "duel"):
+        m = Pj.SPORT.build(jcfg(fmt, seed=seed))
+        w = m.w
+        assert set(w.joint) >= set(S.TEAM_ROBOTS["A"])
+        w.place_ball(1.2345, -0.6789)
+        marks = {"B1": (2.4681, 0.9135), "B2": (3.5791, -2.2468), "B3": (5.6543, 1.3579)}
+        for r, (x, y) in marks.items():
+            w.place(r, x, y, -2.7654)
+        mujoco.mj_forward(w.m, w.d)
+        for seat in m.cfg.seats:
+            st = m.observe(seat)
+            assert "truth" not in st, (fmt, seat)
+            keys, values = set(), []
+            walk_json(st, keys, values)
+            assert not keys & {"ball", "ball_v", "truth", "qpos", "opponents", "xy", "seed"}, (fmt, seat, keys)
+            assert {"joint_pos", "joint_vel", "trunk_quat", "gyro", "motor_heat", "held_s"} <= set(st["robots"]["1"])
+            if seat == "A":
+                secret = [S.to_team("A", (1.2345, -0.6789))] + [S.to_team("A", xy) for xy in marks.values()]
+                for path, v in values:
+                    for pnt in secret:
+                        for c in pnt:
+                            assert not (abs(v - c) < 2e-3 and abs(c) > 0.5), (fmt, seat, path, v)
+            assert str(seed) not in json.dumps(st)
+
+
+def test_exploit_self_collision_at_the_joint_level():
+    """E24: self-collision is on: a T1's legs are solid to each other (the 7 collision geoms of each robot collide
+    pairwise except parent and child), so joint rows that swing one leg across the other make the legs touch and
+    never pass through each other; the rows are clipped to the joint ranges."""
+    m = P.SPORT.build(jcfg("duel"))
+    w = m.w
+    mm = w.m
+    r = w.rob["A1"]
+    legs = [g for g in r.gsorted if any(k in mm.body(int(mm.geom_bodyid[g])).name for k in ("Shank", "foot", "Hip_Yaw"))]
+    left = [g for g in legs if "Left" in mm.body(int(mm.geom_bodyid[g])).name or "left" in mm.body(int(mm.geom_bodyid[g])).name]
+    right = [g for g in legs if g not in left]
+    assert left and right
+    for g1 in left:
+        for g2 in right:
+            b1, b2 = int(mm.geom_bodyid[g1]), int(mm.geom_bodyid[g2])
+            assert (mm.geom_contype[g1] & mm.geom_conaffinity[g2]) or (mm.geom_contype[g2] & mm.geom_conaffinity[g1])
+            assert mm.body_parentid[b1] != b2 and mm.body_parentid[b2] != b1
+    w.state, w.ko, w.ready = "play", None, None
+    for x in S.ROBOTS:
+        if x != "A1":
+            w._penalize(x, "test", counts=False)
+    w.place("A1", -3.0, 0.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    row = np.array(w._jstance["joints"], float)
+    row[1] = -0.3                                  # left hip roll inward (its range's end)
+    row[7] = 0.3                                   # right hip roll inward
+    row[2], row[8] = -1.0, 1.0                     # hip yaws crossed
+    touched = 0
+    for i in range(60):
+        if w.stopped or w.done:
+            break
+        w.command("A1", {"type": "joints", "q": [float(x) for x in row]})
+        w.advance()
+        assert np.all(w.jrow["A1"] >= w._jlo["A1"] - 1e-9) and np.all(w.jrow["A1"] <= w._jhi["A1"] + 1e-9)
+        for c in range(w.d.ncon):
+            con = w.d.contact[c]
+            if {int(con.geom1), int(con.geom2)} & set(left) and {int(con.geom1), int(con.geom2)} & set(right):
+                touched += 1
+                assert con.dist > -0.02, con.dist          # solid: no deep interpenetration
+    assert touched > 0
+
+
+def test_exploit_toolkit_is_the_manifest():
+    """E25: the Engineer seat gets exactly the toolkit of seat/toolkit.toml (every file's sha256), its motor model is
+    the simulator's own (seat/lib/bodies = the repository's bodies files), the walking policy is the released one
+    (the NumPy port equals the TorchScript model where torch is available) and the robot-only simulator executes rows
+    as the match does (the same rows open loop: the trunk within 2 mm after 1 s)."""
+    import hashlib
+    import tomllib
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(HERE)), "framework", "skilleval")) \
+        if os.path.isdir(os.path.join(os.path.dirname(os.path.dirname(HERE)), "framework")) else None
+    man = tomllib.loads(open(os.path.join(HERE, "seat", "toolkit.toml"), "rb").read().decode())
+    try:
+        import toolkit as tk                               # framework/skilleval (a checkout / the check image)
+        assert not tk.problems(os.path.join(HERE, "seat", "toolkit.toml"), "soccer_hsl", "low")
+    except ImportError:
+        pass
+    for t in man["tools"]:                                 # the motor model: the robot library's own files
+        if t["name"].startswith("motor_model") or t["name"] == "robot_limits":
+            assert t["source"].startswith("../../bodies/"), t
+            src = os.path.join(HERE, t["source"])
+            if os.path.isfile(src):                            # a checkout (the sim has bodies/ next to sport/)
+                assert hashlib.sha256(open(src, "rb").read()).hexdigest() == t["sha256"], t["name"]
+    assert {t["name"] for t in man["tools"]} == set(P.DECL["modes"]["low"]["tools"])
+    t1_sim, t1_walk = _seat_lib()
+    x = np.random.default_rng(1).normal(size=(16, 47))
+    try:
+        import torch
+        tm = torch.jit.load(os.path.join(HERE, "models", "robot", "lower_t1_control.pt"))
+        ref = tm(torch.from_numpy(x.astype(np.float32))).detach().numpy()
+        assert np.abs(t1_walk.Mlp()(x) - ref).max() < 1e-4
+    except ImportError:
+        pass
+    w = world(seed=5, joint=("A",))
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.state, w.ko, w.ready = "play", None, None
+    w.place("A2", -3.0, 1.0, 0.3)
+    w.place_ball(3.0, 3.0)
+    mujoco.mj_forward(w.m, w.d)
+    sim = t1_sim.T1Sim()
+    st = sim.reset(-3.0, 1.0, 0.3)
+    assert abs(sim.stance_z - w._jstance["z"]) < 1e-6
+    rows = []
+    walker = t1_walk.T1Walk()
+    for i in range(50):
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        q = walker.step(o, (0.5, 0.0, 0.2) if i > 5 else (0.0, 0.0, 0.0))
+        rows.append(q)
+        w.command("A2", {"type": "joints", "q": q})
+        w.advance()
+    for q in rows:
+        st = sim.step(q)
+    p = w.rob["A2"].xy(w.d)
+    assert abs(st["pose"]["x"] - p[0]) < 2e-3 and abs(st["pose"]["y"] - p[1]) < 2e-3, (st["pose"], p)
+    assert np.abs(np.array(st["joint_pos"]) - w.d.qpos[w.rob["A2"].jq]).max() < 2e-2
+
+
+def test_b9_joint_level_feasibility():
+    """Robot and mode rule 2 (feasibility) at the joint level: with only the toolkit (the released walking policy
+    run by the player at the joint level), a T1 walks from 2 m away to behind the ball and drives it toward the goal by
+    walking through it, without a fall (the test's controller knows the ball's position, as an upper bound of
+    perception; the match-level evidence with camera perception is screen/joint_match.py, docs/screening/soccer_hsl.md)."""
+    t1_sim, t1_walk = _seat_lib()
+    w = world(seed=7, joint=("A",))
+    for r in S.ROBOTS:
+        if r != "A2":
+            w._penalize(r, "test", counts=False)
+    w.state, w.ko, w.ready = "play", None, None
+    w.place("A2", 0.0, -1.5, 0.0)
+    w.place_ball(2.0, 0.0)
+    mujoco.mj_forward(w.m, w.d)
+    walker = t1_walk.T1Walk()
+    falls = 0
+    for i in range(1000):
+        if w.stopped:
+            w.resume()
+        o = dict(w.self_state("A2", team_frame=False), **w.joint_state("A2", team_frame=False))
+        if w.fallen["A2"] is not None or w.penalty["A2"] is not None:
+            walker.reset()
+            w.advance()
+            continue
+        if o["held_s"] > 0:
+            walker.reset()
+        b = w.ball_xy()
+        p = w.rob["A2"].xy(w.d)
+        yaw = w.rob["A2"].yaw(w.d)
+        u = np.array([S.HALF_L, 0.0]) - b
+        u /= np.linalg.norm(u)
+        tgt = b - 0.35 * u if np.dot(p - b, u) > -0.25 else b + 0.3 * u      # behind the ball, then through it
+        e = tgt - p
+        face = math.atan2(u[1], u[0]) if np.linalg.norm(b - p) < 0.9 else math.atan2(e[1], e[0])
+        c, s_ = math.cos(yaw), math.sin(yaw)
+        v = 1.2 * np.array([c * e[0] + s_ * e[1], -s_ * e[0] + c * e[1]])
+        v = np.clip(v, [-0.3, -0.3], [0.7, 0.3])
+        wz = float(np.clip(1.5 * S._wrap(face - yaw), -0.8, 0.8))
+        w.command("A2", {"type": "joints", "q": walker.step(o, (float(v[0]), float(v[1]), wz))})
+        was = w.fallen["A2"] is None
+        w.advance()
+        falls += int(was and w.fallen["A2"] is not None)
+    assert falls == 0, falls
+    assert w.ball_xy()[0] > 4.0 or w.score["A"] >= 1, (w.ball_xy(), w.score)
+
 
 if __name__ == "__main__":
     import time

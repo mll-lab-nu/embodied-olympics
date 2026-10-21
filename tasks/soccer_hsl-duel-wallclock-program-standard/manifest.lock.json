@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:746db03f135ef932e830ba1ec109b7c6a2dd8614ab4d66b119fedb93393fffcc",
+   "digest": "sha256:54c35132b960ad442e06b32bda4396f5c8ad488119d12b5419e738629bfea386",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -34,16 +34,16 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9fc1d519781f0579ef11ad697d3efde065bddd2c72371e376be221eff5a236b1",
+   "digest": "sha256:2cd134a8c8ff3d57d74de118ffd6af4316df84319c90ce7313c880f0115f123e",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:c9857845ef2b7f9d80516efca98d60232719abea29a2fe41e455a278f061a247",
+   "digest": "sha256:00ab9dcac98ff78c8b548c3fe096c13e336841511e5334fed86cbf02b64951b9",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:3a3a8e7f7a375d80266c1102a24ea1678f1ee9a2c3f31593fa1943efde38deef",
+   "digest": "sha256:5bcda8df0061850ccf39c33238a6a9e2caeb9356ad8ca76940180aeb6f44deb6",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -128,7 +128,7 @@
   },
   "legacy_task_id": "soccer_hsl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:6fe939adc0abfd796de5714794edb0f963ebd87e77039e3a88601fa598fa2821",
+   "source": "sha256:90e8116450b90e1aa0817004eb0a40e010f53823fe7d6977fef5fe14b63c22ac",
    "stale": null
   },
   "resolver": "framework.task.lock",

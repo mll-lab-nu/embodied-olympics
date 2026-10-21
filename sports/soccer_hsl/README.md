@@ -37,6 +37,37 @@ same field; the tasks are 3 v 3. Four tasks:
 Run: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check soccer` (all stages; stage 5 needs `--harbor` at x10, see
 below). Generate: `python3 tools/generate.py soccer_hsl` (publish = true: `tasks/soccer_hsl-*`).
 
+## Engineer track (joint level, 2026-10-21)
+
+Chi's decision of 2026-10-21 ("ENGINEER MODE FIRST"): the Engineer seat gets the joint interface of each T1 (the real
+limits of bodies/booster_t1, self-collision on), no platform skill; the released walking policy is offered as a tool
+and the player is free to train its own gaits; the observation is the cameras, the own robots' state and the referee,
+**no ground truth** (sports/soccer's pilot switch `RCB_SOCCER_FULLSTATE` does not exist here; exploit E23).
+
+| task | format | seats |
+|---|---|---|
+| `soccer_hsl-match-wallclock-program-lowlevel-standard` | `match` (coach format, fixed opponent) | A (the three robots of team A) against the scripted team B |
+| `soccer_hsl-duel-wallclock-program-lowlevel-standard` | `duel` (coach format) | A against B |
+
+- **Interface** (`plugin.LOW_SCHEMA`, `soccer.World` joint level): per robot `joints` (12 targets for the next 20 ms
+  control step), `traj` (up to 50 rows), `hold`; a batch takes effect at one step. Each row is clipped to the joint
+  ranges and to URDF speed x 20 ms from the row before, then PD every 2 ms at Booster's deployment gains, then the motor
+  model of `bodies/servo.py`. After every placement the referee holds the trunk 1 s while the rows already act.
+- **Toolkit** (`seat/toolkit.toml`, at `/opt/robot` in the seat; exploit E25): `t1_robot_only.xml` (the match robot
+  without visual meshes: `seat/make_robot_only.py`), `lib/t1_sim.py` (one robot under the match's execution chain: a
+  walk of the released policy here and in the match world ends within millimetres), `lib/bodies` (the motor model: the
+  robot library's own servo.py, limits.py, sources.py and booster_t1/body.toml), `lib/t1_walk.py` + `lib/t1_walk_policy.npz` (the released Booster
+  policy in NumPy, `models/make_walk_npz.py`; max |numpy - torch| 1.7e-6; optional). No walk / stand / kick skill.
+- **Reference program** (`builtin_players.JointReference`, the oracle of the low tasks, `[modes.low] oracle_class`):
+  the camera reference's decisions executed at the joint level with the toolkit: the walking policy every control step,
+  and its own in-walk kick (`JointKick`: the robot-only kinematics, the policy keeping the support leg with its gait
+  clock held; drill: the ball off at 3.2-4.2 m/s, no fall). Over HTTP it runs its own loop (`play`: `status` every
+  control step, `observe` in a second thread; core/client.py calls a player's `play` when it has one).
+- **Evidence**: `tests/test_soccer_hsl.py` `test_b9_joint_level_feasibility` (a T1 at the joint level drives the ball
+  from midfield into the attacking third without a fall), `screen/joint_match.py` (in-process joint-level matches with
+  the live timing modelled in steps: the state every step, the cameras every 5 steps delivered 5 steps late); results
+  in `docs/screening/soccer_hsl.md`.
+
 ## The rules of soccer-rc-1 (HSL Rule Book 2026 v1.1.1)
 
 The T1 (1.18 m, about 30 kg) is in the HSL **Large** division (Law 3.5: Middle allows at most 25 kg), which plays on
