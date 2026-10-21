@@ -68,11 +68,12 @@ class Duel(C.Match):
     def score_by_seat(self) -> dict:
         return {"A": self.score[0], "B": self.score[1]}
 
-    def play(self, seat: str, dec: dict) -> dict:
+    def play(self, seat: str, cmd: dict) -> dict:
+        """`seat`'s stone by `cmd` (the plugin's: the low level's deliver command; see curling.Match.deliver)."""
         assert not self.done and seat == self.turn
-        self.decisions.append({"seat": seat, "type": "throw", "v": dec["v"], "angle": dec["angle"], "spin": dec["spin"]})
+        self.decisions.append({"seat": seat, "type": "throw", "cmd": cmd})
         n_ends = len(self.ends)
-        rec = self._throw(TEAM[seat], dec["v"], dec["angle"], dec["spin"], {"seat": seat})
+        rec = self._throw(TEAM[seat], cmd, {"seat": seat})
         rec = dict(rec, end_finished=self.ends[-1] if len(self.ends) > n_ends else None)
         self.shots.append(rec)
         return rec
@@ -81,7 +82,7 @@ class Duel(C.Match):
         for d in decisions:
             if self.done:
                 break
-            self.play(d["seat"], d)
+            self.play(d["seat"], d["cmd"])
 
     def state_sha(self) -> str:
         blob = json.dumps({"score": self.score, "log": self.log, "ends": self.ends, "done": self.done,
@@ -91,8 +92,10 @@ class Duel(C.Match):
         return hashlib.sha256(blob.encode()).hexdigest()
 
 
-def render_video(seed: int, first: str, decisions: list[dict], path: str, fps: int = 10) -> None:
-    """Replay video of a recorded duel (1 s of simulated time per frame)."""
+def render_video(seed: int, first: str, decisions: list[dict], path: str, deliver, kd: float, fps: int = 10) -> None:
+    """Replay video of a recorded duel (1 s of simulated time per frame): its decisions (Match.decisions) replayed with
+    the match's delivery (plugin.make_deliver(cfg): the G1; the ideal stub cannot deliver the robot's commands) on its
+    ice (plugin.ice_kd(cfg))."""
     import imageio.v2 as imageio
     import render
     rd = render.Renderer()
@@ -105,8 +108,8 @@ def render_video(seed: int, first: str, decisions: list[dict], path: str, fps: i
             for _ in range(fps * 2):
                 w.append_data(rd.video_frame(f"End {rec['end_over'] + 1} over: {msg}   |   A {m.score[0]} - {m.score[1]} B"))
             return
-        ban = (f"End {rec['end'] + 1}  throw {rec['k'] + 1}/{2 * C.N_STONES}  {who[rec['team']]}  v={rec['v']:.3f} m/s  "
-               f"angle={rec['angle']:+.3f} deg  {rec['spin']}   |   A {m.score[0]} - {m.score[1]} B")
+        ban = (f"End {rec['end'] + 1}  throw {rec['k'] + 1}/{2 * C.N_STONES}  {who[rec['team']]}  {C.command_text(rec)}"
+               f"   |   A {m.score[0]} - {m.score[1]} B")
         for _t, st in frames:
             rd.set_stones(st)
             w.append_data(rd.video_frame(ban))
@@ -116,7 +119,8 @@ def render_video(seed: int, first: str, decisions: list[dict], path: str, fps: i
     rd.set_stones([])
     for _ in range(fps):
         w.append_data(rd.video_frame(f"Curling duel: A (yellow) vs B (red), first player {first}"))
-    m = Duel(seed, first)
+    m = Duel(seed, first, kd)
+    m.deliver = deliver
     m.frames_cb = cb
     m.replay(decisions)
     w.close()

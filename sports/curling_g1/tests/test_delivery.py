@@ -1,4 +1,4 @@
-"""curling_g1's delivery tests (delivery.py, skill.py): a handful of MuJoCo deliveries, about 15 s. Run alone:
+"""curling_g1's delivery tests (delivery.py, skill.py): a few dozen MuJoCo deliveries, about a minute. Run alone:
 python3 -m pytest sports/curling_g1/tests/test_delivery.py (or python3 sports/curling_g1/tests/test_delivery.py), in the
 sport's image (MuJoCo 3.3.7, numpy 2.2.6)."""
 import json
@@ -14,16 +14,13 @@ if str(HERE) not in sys.path:
 import delivery as D  # noqa: E402
 import skill as K  # noqa: E402
 
-TOL_SPEED = 0.005                # m/s: the skill's release speed against the request (the game's scatter: 0.004)
-TOL_DIR = 0.02                   # deg: its direction (the scatter: 0.03)
+TOL_SPEED = 0.001                # m/s: the skill's noiseless release speed against the request (the scatter: 0.004)
+TOL_DIR = 0.01                   # deg: its direction (the scatter: 0.03)
 TOL_X = 0.002                    # m: its release x against the planners' ideal point P(angle)
-_DL = []
 
 
 def dl() -> D.Delivery:
-    if not _DL:
-        _DL.append(D.Delivery())
-    return _DL[0]
+    return D.shared()
 
 
 def same(a: dict, b: dict) -> bool:
@@ -42,25 +39,32 @@ def lean_plan(n: int = 25) -> list:
 def test_deterministic_bit_for_bit():
     """The same request gives the same result, log included, also after another delivery in between; start_x moves
     the release by itself."""
-    a = dl().run(2.8, 1.0, spin="ccw")
+    cmd = K.command(2.65, 1.0, "ccw")
+    a = dl().deliver(cmd)
     dl().run(1.9, -2.0, rows=lean_plan(), k0=5)
-    b = dl().run(2.8, 1.0, spin="ccw")
+    b = dl().deliver(cmd)
     assert same(a, b)
     assert a["released"] and a["fault"] is None
-    c = dl().run(2.8, 1.0, spin="ccw", start_x=-0.04)
+    c = dl().deliver({**cmd, "start_x": cmd["start_x"] - 0.04})
     assert abs(c["x"] - a["x"] + 0.04) < 1e-6 and abs(c["vx"] - a["vx"]) < 1e-6 and abs(c["vy"] - a["vy"]) < 1e-6
 
 
-def test_skill_hits_the_request_without_falls():
-    """Low and high speed, both spins: the release within TOL of the request at the ideal point P(angle) (the
-    planners'), the spin rule gives the spin, the robot stays up through the release and the 1 s after it and does
-    not touch the stone."""
-    for speed, angle, spin in ((K.SPEED_RANGE[0], 3.0, "ccw"), (K.SPEED_RANGE[0], -2.5, "cw"),
-                               (K.SPEED_RANGE[1], -1.0, "ccw"), (K.SPEED_RANGE[1], 4.0, "cw")):
-        push, a, sp, sx = K.command(speed, angle, spin)
-        r = dl().run(push, a, spin=sp, start_x=sx)
+def test_b9_every_throw_request_is_feasible():
+    """Robot and mode rule 2: every throw of the high level's ranges is a valid low-level command the robot delivers.
+    At the corners of the ranges (speed 0.5 and 3.2 m/s, angle -5 and +5 deg, both spins) and in the middle, the
+    skill's deliver command is inside the low level's ranges and the body's limits (check_plan), and its noiseless
+    delivery releases within TOL of the request (speed, direction) at the planners' ideal point P(angle), with the
+    spin; the robot stays up through the release and the 1 s after it, does not touch the stone and does not hit
+    itself."""
+    for speed, angle, spin in [(v, a, sp) for v in K.SPEED_RANGE for a in (-5.0, 5.0) for sp in K.SPINS] + \
+            [(2.13, 0.0, "ccw")]:
+        cmd = K.command(speed, angle, spin)
+        what = (speed, angle, spin, {k: v for k, v in cmd.items() if k != "plan"})
+        assert 0.0 <= cmd["push_off"] <= D.PUSH_OFF_MAX and abs(cmd["angle"]) <= D.ANGLE_MAX_DEG, what
+        assert abs(cmd["start_x"]) <= D.START_X_MAX and dl().check_plan(cmd["plan"]["rows"], cmd["plan"]["k0"]) is None
+        r = dl().deliver(cmd)
         x, y = K.release_point(speed, angle, spin)
-        what = (speed, angle, spin, r["speed"], r["direction_deg"], r["x"], x)
+        what = (*what, r["speed"], r["direction_deg"], r["x"], x)
         assert (x, y) == (D.Y_RELEASE * math.tan(math.radians(angle)), D.Y_RELEASE)
         assert r["released"] and r["fault"] is None and not r["fell"] and not r["touched_stone"], what
         assert abs(r["speed"] - speed) <= TOL_SPEED, what
@@ -70,12 +74,23 @@ def test_skill_hits_the_request_without_falls():
         assert r["self_collisions"]["events"] == 0, what
 
 
-def test_plan_holding_the_pose_is_the_platform_hold():
-    """Rows that hold the pose's targets deliver exactly as the platform's hold without a spin (no spin results)."""
+def test_plan_holding_the_pose_is_no_plan():
+    """Rows that hold the pose's targets deliver exactly as no plan (the pose held): no handle turn, no spin."""
     h = dl().run(3.0, 0.5)
     r = dl().run(3.0, 0.5, rows=[list(dl().pose_row)] * 5, k0=3)
     assert same(h, r)
     assert h["spin"] is None and h["w"] == 0.0 and abs(h["omega"]) < D.SPIN_OMEGA and not h["fell"]
+
+
+def test_the_declared_slide():
+    """The pose held, the release comes within 2 ms of planned_release_s (the declared slide: robot and stone slowing
+    together at decel) from low to high push-off; cut_s lies CUT_M of the slide before it."""
+    for p in (1.35, 2.2, 3.45):
+        r = dl().run(p, 2.0, after_s=0.0)
+        t = dl().planned_release_s(p, 2.0)
+        assert abs(r["t_release"] - t) < 0.002, (p, r["t_release"], t)
+        cut = dl().cut_s(p, 2.0)
+        assert abs(dl().time_to_line(dl().path_m(2.0) - D.CUT_M, p) - cut) < 1e-12 and cut < t
 
 
 def test_a_falling_plan_is_a_delivery_fault():
@@ -91,17 +106,28 @@ def test_no_push_off_no_release():
 
 
 def test_sensor_log():
-    """Every 20 ms from the push-off: joints and joint speeds (29), pelvis attitude and gyro, fallen; nothing else
-    (no linear velocities, no release time)."""
-    r = dl().run(3.2, -1.0, spin="cw", after_s=0.3)
+    """Every 20 ms from the push-off to log_s (Delivery.deliver: cut_s of the commanded push-off and angle, before the
+    release): joints and joint speeds (29), the pelvis attitude in the delivery frame (the same at the start for every
+    delivery angle) and gyro, fallen, at SENSOR_DIGITS; nothing else (no linear velocities, no release time); the
+    self-collision record given with it is the one at log_s."""
+    cmd = K.command(3.2, -1.0, "cw")
+    r = dl().deliver(cmd)
     log = r["log"]
     assert [round(e["t"], 3) for e in log] == [round(0.02 * i, 3) for i in range(len(log))]
+    assert log[-1]["t"] <= dl().cut_s(cmd["push_off"], cmd["angle"]) < log[-1]["t"] + 0.02 < r["t_release"]
+    q = 10 ** -D.SENSOR_DIGITS
     for e in log:
         assert set(e) == {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro", "fallen"}
         assert len(e["joints"]) == len(e["joint_speeds"]) == len(D.LOG_JOINTS) == 29
-        assert abs(np.linalg.norm(e["pelvis_quat"]) - 1.0) < 1e-5 and len(e["pelvis_gyro"]) == 3
+        assert abs(np.linalg.norm(e["pelvis_quat"]) - 1.0) < 1e-3 and len(e["pelvis_gyro"]) == 3
         assert e["fallen"] is False
-    assert log[0]["joints"][12:] == [round(float(v), 6) for v in dl().starts["cw"][0][dl().A.row_q]]
+        assert all(abs(round(x / q) * q - x) < 1e-9 for x in e["joints"] + e["pelvis_gyro"])
+    assert log[0]["joints"][12:] == [round(float(v), D.SENSOR_DIGITS) for v in dl().q_start[dl().A.row_q]]
+    assert dl().run(2.0, 4.0)["log"][0]["pelvis_quat"] == dl().run(2.0, -3.0)["log"][0]["pelvis_quat"]
+    full = dl().run(cmd["push_off"], cmd["angle"], rows=cmd["plan"]["rows"], k0=cmd["plan"]["k0"],
+                    start_x=cmd["start_x"])
+    assert full["log"][:len(log)] == log and len(full["log"]) > len(log)
+    assert r["log_self_collisions"]["pairs"] == r["self_collisions"]["pairs"]
 
 
 def test_bad_requests_are_refused():
@@ -125,7 +151,7 @@ def test_bad_requests_are_refused():
             pass
     assert dl().check_plan(ok, 0) is None and dl().check_plan([list(p)] * D.MAX_ROWS, D.MAX_K0) is None
     for kw in (dict(push_off=-0.1, angle=0.0), dict(push_off=math.inf, angle=0.0), dict(push_off=2.0, angle=12.0),
-               dict(push_off=2.0, angle=0.0, spin="left"), dict(push_off=2.0, angle=0.0, rows=ok, spin="ccw"),
+               dict(push_off=2.0, angle=0.0, log_s=math.nan),
                dict(push_off=2.0, angle=0.0, start_x=D.START_X_MAX + 0.001), dict(push_off=2.0, angle=0.0,
                                                                                     start_x=math.nan)):
         try:

@@ -1,41 +1,45 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering the stones. For now a faithful clone of `sports/curling` (origin/main
-73180bab0; same rules, simulator, scripted team, built-in players and tests); the delivery is replaced in later
-revisions. Not published (`publish = false`); `golden/` and the hidden seeds are not copied (to be recorded and
-registered for this sport); the sections below describe the original and its history.
+Curling with a Unitree G1 delivering every stone (revision curling_g1-2; design:
+`progress/reports/14-curling-g1-impl/design.md`). The game is `sports/curling` (curling-4, origin/main 73180bab0):
+same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
+is the delivery. Not published (`publish = false`); no `golden/` or hidden seeds yet.
 
-Curling on the v0.2 framework (docs/framework_zh.md §4.2, §10 stage 1), migrated from the legacy tree
-(`scripts/olympiad/curling/`, `scripts/olympiad/shared/curling/`). Two tasks (the original's names are `curling-*`):
-`curling_g1-match-program-standard` (format `match`: seat A against the scripted red team, levels 1-3, official 2-3) and
-`curling_g1-duel-program-standard` (format `duel`: seat A yellow against seat B red). Rules: World Curling, The Rules of
-Curling (July 2025) with the deviations of `sport.toml` (4 ends of 5 stones, at most 3 extra ends, no sweeping, ...).
+**The delivery** (`delivery.py`, MuJoCo, 1 ms steps): the full G1 of `bodies/unitree_g1` in a curler's slide pose (left
+foot sliding, right leg trailing on its toe, left palm on a slider pad, right hand on a floating grip), legs locked at
+`body.toml`'s gain caps, waist and arms on the library's servo, the ice's Coulomb friction applied by the sport. The
+platform pushes robot and stone off together along the delivery angle (D7, at most 3.45 m/s); the grip opens when
+the stone reaches the release line y = 8.5 m (D4); the stone's state there starts its FCV1 path. A fall before the
+release is a delivery fault (the stone leaves play). The spin is the handle's turn at the release (D10).
 
-**The thrower is a declared delivery machine** (deviation D7, 2026-10-09; no change of play, no new revision): like
-Sone and Kawamura's pneumatic stone delivery robot ([J. Robot. Mechatron. 36(4) 2024](https://doi.org/10.20965/jrm.2024.p0864),
-2.0-4.0 m/s) and Curly ([Science Robotics 2020](https://doi.org/10.1126/scirobotics.abb9764)). The release speed
-0.5-4.0 m/s tops out at the Sone machine's 4.0 m/s; below about 2.2 m/s a stone stops short of the far hog line and
-is removed from play, so every throw that stays in play is within the machine's range. The spin and the execution
-scatter have no robot source (estimates). B9 (real-machine feasibility, research branch b9-release): draws into the
-house 200/200 and takeouts of guarded stones 200/200; every successful throw used 2.38-3.61 m/s (2.35-3.64 m/s over
-the hidden ice's range, curling-3).
+**Two action levels.** High (Agent as Athlete): `{"type": "throw", speed, angle, spin}` at the release line; the
+platform's skill (`skill.py`) lowers it to the deliver command (push-off, delivery angle, start offset and the handle's
+standard turn as 20 ms rows; noiseless within 0.001 m/s, 0.01 deg, 2 mm). Low (Agent as Robotics Engineer):
+`{"type": "deliver", push_off, angle, start_x, plan: {k0, rows}}`, 17 upper-body joint targets per 20 ms. The episode
+keeps the deliver command; the execution noise acts on the push-off and the angle. Each reply carries the robot's
+sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks: `curling_g1-{match,duel}-program-standard`
+(high) and `curling_g1-{match,duel}-program-lowlevel-standard` (low). The low level's skill evaluation (`skill_api.py`,
+`lowlevel/`, `seat/`, `[modes.low]`) is a separate piece of work.
 
-| File | Part of contract ② | What it is |
-|---|---|---|
-| `sport.toml` | declarations | rulebook and deviations D1-D8, formats, modes, timing, observation whitelist, rule constants, tiebreaks, exploits E1-E8, players, fairness, official configurations, tasks, capabilities |
-| `plugin.py` | world, actions, referee, observation | `CurlingMatch` (MatchBase) around the legacy `curling.Match` / `duel_core.Duel`; `ice_kd()` (the hidden ice of the seed); `ThrowLayer` (the one action level); `Curling.scene()` (render.py's MuJoCo sheet) |
-| `curling.py` | world (legacy; the noise streams since curling-2; the ice scale kd and level 3 since curling-3) | FCV1 ice model times kd, impulse collisions, rules (in play, free guard zone, scoring, hammer), the scripted team (levels 1-3), `Match` |
-| `duel_core.py` | world (legacy; the noise streams since curling-2; kd since curling-3) | `Duel(curling.Match)`: two seats, each player's own execution-noise stream (the first player's 1, the other's 2) |
-| `render.py` | scene (legacy, unchanged) | the MJCF sheet and stones (mocap bodies) and the two camera poses; its own `Renderer` / video code is no longer used (the core's renderer and spectator video draw from `scene()`) |
-| `builtin_players.py` | built-in players | `Reference` (the Season-1 scripted player; perception rewritten without SciPy, which the sim image lacks; since curling-3 it learns the ice online, `IceFit`), `Random` |
-| `grade.py` | reward fields | the legacy reward keys of both tasks |
-| `refcheck.py` | reference check | `reference_match()`: the built-in reference against the scripted team with camera or true perception, as the live turn service plays it (reviews with the reply image); `tools/check` stage 5 (`[reference] match`) |
-| `screen/` | screening hooks (not in the sim) | `hooks.py`: the variants of `tools/screen` (turn protocol): the reference, the simple baselines (fixed, one rule, takeout-only, curling-2's greedy plan), the sensitivity impairments; `fastsim.c`, the bit-identical C stepping loop of `speedup()` |
-| `tests/test_curling_g1.py` | exploit list | one test per `[[exploits]]` entry, and the reference learning the ice from the reply image |
-| `golden/` | golden replays | not yet recorded for this sport (the original has recorded v0.2 matches + `convert.py`); `[golden]` in `sport.toml` is kept |
+| File | What it is |
+|---|---|
+| `sport.toml` | declarations: deviations D1-D10, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors), exploits E1-E16, tasks |
+| `plugin.py` | `CurlingMatch` around `curling.Match` / `duel_core.Duel`; `make_deliver` (every real throw is the G1's, one model per process); `ThrowLayer` (high, the skill) and `DeliverLayer` (low, `parse_deliver`); `robot_record` (the sensors cut before the release) |
+| `delivery.py` | the G1's delivery: model, settle (`python3 delivery.py pose` writes `slide_pose.json`'s settled block), `Delivery.run` / `deliver`, `check_plan`, the declared slide (`planned_release_s`, `cut_s`) |
+| `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check) |
+| `slide_pose.json` | the slide pose and its settled state, turn, lift and side tables |
+| `curling.py` | FCV1 ice times kd, collisions, rules, the scripted team (levels 1-3, its throws through the skill), `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone) |
+| `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
+| `render.py` | the MJCF sheet and stones and the two camera poses (the robot is not drawn) |
+| `builtin_players.py` | `Reference` (camera-only, learns kd), `Random`; at the low level they send the throw's deliver command without a plan (no spin) |
+| `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
+| `screen/` | screening hooks (high level) and the C stepping loop |
+| `tests/test_curling_g1.py`, `tests/test_delivery.py` | one test per exploit; the delivery and the skill (b9 test) |
 
-Run: `PYTHON=python3.12 tools/check curling_g1` (all stages; stage 3 needs `golden/` first). Generate:
-`python3 tools/generate.py curling_g1` (publish = false: no `tasks/curling_g1-*` yet).
+Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
+(about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.
+
+The sections below describe the original sport (`sports/curling`) and its history.
 
 ## What changed from the legacy tasks
 

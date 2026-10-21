@@ -142,9 +142,12 @@ class Renderer:
         return np.asarray(canvas)
 
 
-def render_match_video(level: int, decisions: list[dict], path: str, fps: int = 10) -> None:
+def render_match_video(level: int, seed: int, decisions: list[dict], path: str, deliver, kd: float, hammer: int,
+                       fps: int = 10) -> None:
     """Replay the match in a fresh Match and write a video (every 1 s of simulated time = one frame, 10x speed;
-    the final position of every throw and the end's result are held for a moment)."""
+    the final position of every throw and the end's result are held for a moment). curling_g1: as CurlingMatch builds
+    it, with the match's delivery (plugin.make_deliver(cfg): the G1), noise seed, ice (plugin.ice_kd(cfg)) and hammer
+    in end 1 (plugin.match_hammer(cfg))."""
     import imageio.v2 as imageio
     rd = Renderer()
     w = imageio.get_writer(path, fps=fps, codec="libx264", quality=7, macro_block_size=4)
@@ -158,7 +161,7 @@ def render_match_video(level: int, decisions: list[dict], path: str, fps: int = 
                 w.append_data(rd.video_frame(ban))
             return
         ban = (f"End {rec['end'] + 1}  throw {rec['k'] + 1}/{2 * C.N_STONES}  {who[rec['team']]}   "
-               f"v={rec['v']:.3f} m/s  angle={rec['angle']:+.3f} deg  {rec['spin']}   |   you {m.score[0]} - {m.score[1]} opp")
+               f"{C.command_text(rec)}   |   you {m.score[0]} - {m.score[1]} opp")
         for _t, st in frames:
             rd.set_stones(st)
             w.append_data(rd.video_frame(ban))
@@ -168,7 +171,9 @@ def render_match_video(level: int, decisions: list[dict], path: str, fps: int = 
     rd.set_stones([])
     for _ in range(fps):                                     # title card (also: a video even with no throws)
         w.append_data(rd.video_frame(f"Curling match, opponent level {level}: YOU (yellow) vs OPPONENT (red)"))
-    m = C.Match(level)
+    m = C.Match(level, kd)
+    m.deliver, m.hammer = deliver, hammer
+    m.L["seed"] = int(seed)
     m.frames_cb = cb
     m.replay(decisions)
     w.close()

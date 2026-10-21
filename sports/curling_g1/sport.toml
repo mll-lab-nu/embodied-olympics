@@ -1,4 +1,7 @@
-# curling_g1: curling with a Unitree G1 delivering the stones (clone of sports/curling at origin/main 73180bab0; the delivery is replaced in later revisions)
+# curling_g1: curling with a Unitree G1 delivering the stones (a clone of sports/curling at origin/main 73180bab0,
+# curling-4). curling_g1-2 (2026-10-20): the G1's slide delivery in MuJoCo (delivery.py), the throw at a fixed release
+# line (y = 8.5 m), two action levels: high = the throw lowered by the platform's skill (skill.py), low = the robot's
+# push-off and upper-body plan. Design: progress/reports/14-curling-g1-impl/design.md.
 # curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (scripts/olympiad/curling/). Two
 # formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
 # curling-3 (2026-10-11): the ice's deceleration scale kd is hidden and drawn per seed, scripted level 3; the golden
@@ -9,14 +12,19 @@
 [sport]
 name = "curling_g1"
 title = "Curling (G1)"
-summary = "two teams slide granite stones down a sheet of ice towards the house, 4 ends of 5 stones per team; you skip one team and throw every one of its stones (release speed, direction and spin); in the `match` format the other team is a scripted computer team, in the `duel` format another player"
+summary = "two teams slide granite stones down a sheet of ice towards the house, 4 ends of 5 stones per team; you skip one team and a Unitree G1 robot delivers every one of its stones, sliding from the hack and letting go at the release line: at the high level you choose each release (speed, direction, spin) and the platform's skill makes the robot deliver it, at the low level you program the robot's delivery (push-off and upper-body joint targets); in the `match` format the other team is a scripted computer team, in the `duel` format another player"
 protocol = "turn"
-revision = "curling_g1-1"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
-physics = "curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
+revision = "curling_g1-2"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
+physics = "the Unitree G1's slide delivery in MuJoCo (1 ms steps; the ice's Coulomb friction applied by the sport) up to the release line, then the curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
 publish = false
 category = "robotics-sports-arena"
+
+[body]                                # the robot library (bodies/README.md): the full G1 (no hands mounted: the right hand
+name = "unitree_g1"                   # holds the stone's grip by a weld, the left carries a slider pad), driven through its
+                                      # rig (the legs' output stage) and bodies/servo.py (the upper body); no control
+                                      # library of bodies/control
 
 [rulebook]
 name = "World Curling, The Rules of Curling and Rules of Competition"
@@ -40,8 +48,8 @@ text = "no sweeping"
 affects_result = true
 [[deviations]]
 id = "D4"
-rule = "R5"
-text = "the stone is released at the hack with the given speed, direction and spin (no delivery rules)"
+rule = "R5 (delivery)"
+text = "the stone is released at a fixed line, y = 8.5 m from the hack, 1.56 m before the near hog line: the robot's grip opens when the stone's centre reaches it (officially the thrower chooses where to let go before the near hog line); rule R5(e) (the stone released before it reaches the near hog line) is met by construction"
 affects_result = false
 [[deviations]]
 id = "D5"
@@ -56,13 +64,23 @@ affects_result = true
 [[deviations]]
 id = "D7"
 rule = "R5 (delivery)"
-text = "the stones are thrown by a declared delivery machine, like the real curling robots: Sone and Kawamura's pneumatic stone delivery robot (Shinshu University; J. Robot. Mechatron. 36(4), 864-870, 2024, https://doi.org/10.20965/jrm.2024.p0864) delivers at 2.0 to 4.0 m/s with high repeatability, and Curly (Korea University; Won, Mueller and Lee, Science Robotics 5(46), eabb9764, 2020, https://doi.org/10.1126/scirobotics.abb9764) won 3 of 4 official matches against top-level human teams. Release speed 0.5 to 4.0 m/s: the top is the Sone machine's; below about 2.2 m/s a stone stops short of the far hog line and is removed from play, so every throw that stays in play is within the machine's 2.0 to 4.0 m/s. The spin (always pi/2 rad/s, either way) is within the human range but has no robot source, and the execution scatter is an estimate, not a machine's number"
+text = "the push-off out of the hack is given by the platform: robot and stone start sliding together at the same speed along the delivery angle, 0 to 3.45 m/s (the leg drive out of the hack is not simulated). With the slide's friction the release is then at most about 3.2 m/s, the top of measured human release speeds: takeouts 2.4-3.2 m/s (Harms 2000, https://commons.und.edu/pt-grad/194), draws 2.0-2.33 m/s (Kivi & Auld, https://ojs.ub.uni-konstanz.de/cpa/article/view/4577/4264). A human pushes off at about 1.2-2.2 m/s and adds speed with the arm; here the arm holds and turns the stone, the push-off gives all the speed"
 affects_result = false
 [[deviations]]
 id = "D8"
 rule = "- (the ice and pre-game practice, not from the rulebook)"
 text = "the ice's deceleration scale kd (hidden, drawn per match from 0.97-1.03, the same for both teams) is learnt during the match: there is no pre-game practice on the sheet. Match format: the scripted computer team plays on the true ice (it knows kd, like a home team on its own ice); you learn it from your throws"
 affects_result = true
+[[deviations]]
+id = "D9"
+rule = "R5 (delivery)"
+text = "the robot slides with its left palm on the ice on a slider pad, as a curler's stabiliser (a broom or a stabiliser under the free hand), and its grip on the handle floats vertically: the hand holds the handle horizontally and in yaw while the handle slides 4 cm up or down and tilts on the stone, so the robot neither leans on the stone nor lifts it (the stone carries its own weight on the ice)"
+affects_result = false
+[[deviations]]
+id = "D10"
+rule = "- (the ice model)"
+text = "spin: the ice model (FCV1) gives every stone that the handle turned at 0.5 rad/s or more at the release pi/2 rad/s in the turn's direction (its curl depends on the spin's direction only); a stone turned slower is released without spin and runs straight (no curl). The platform's standard turn releases at about 1.6 rad/s"
+affects_result = false
 
 [formats.match]
 seats = ["A"]
@@ -72,35 +90,54 @@ seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
 [modes]
-action_levels = ["low"]               # one level: the release (speed, angle, spin)
+action_levels = ["high", "low"]       # high first (tools/check stage 4, the fairness check, plays action_levels[0])
 plays = ["program"]
+b9_test = "test_b9_every_throw_request_is_feasible"   # robot and mode rule 2 (tests/test_delivery.py): the skill delivers
+                                      # every throw of the high level's ranges within the low level's
+[modes.high]                          # Agent as Athlete: the platform's delivery skill (skill.py)
+skills = ["throw"]                    # the high level's act; its answer is a deliver command (the low level's act)
+contract = "skill_api.py"             # CONTRACTS = {"throw": ...}: from the low level's skill evaluation (with lowlevel/ and
+                                      # seat/); until it is merged stage 1 fails this row
+implementation = "plugin.py:ThrowLayer"
+
+# ---------------------------------------------------------------------------------------------------- the low level
+# [modes.low], [modes.low.deliverable], [modes.low.cases] and [seat.low] (the low level's skill evaluation: skill_api.py,
+# lowlevel/, seat/) go here; without them the low level is an action level only (DeliverLayer) and stage 1 checks
+# [modes.high] alone.
+# ------------------------------------------------------------------------------------------------------------------
 
 [timing]
-clock_s = 3600                        # each player's chess clock, running only on its own turn
-start_timeout_s = 1800
+clock_s = 3600                        # each player's chess clock, running only on its own turn; an act's service time
+                                      # counts (the robot's delivery, about 0.8-2 s, and in the match format the scripted
+                                      # team's turn: its planning and delivery)
+start_timeout_s = 1800               # (the fresh-process replay after a match runs every delivery again: about 40 s for
+                                      # a match of 41 deliveries, within the 600 s default of replay_timeout_s)
 
 [observation]
-fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "end", "extra_end",
-          "throw_in_end", "your_stone", "hammer", "stones_left_to_throw", "stones_in_play"]
+fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",
+          "end", "extra_end", "throw_in_end", "your_stone", "hammer", "stones_left_to_throw", "stones_in_play"]
 renderer = "mujoco"
 frame_budget_ms = 1500                # measured ~490 ms; house 600 x 1000 + hack 1024 x 576, CPU (osmesa)
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
 columns = 2
 
 [spec]                                # the rule constants: /spec shows them, the prompt lists them
-world = "metres; the release point (the hack) is the origin, +y runs down the sheet towards the far house, +x is to the right as seen from the hack, z up"
+world = "metres; the hack is the origin (the robot starts its slide there), +y runs down the sheet towards the far house, +x is to the right as seen from the hack, z up; the release line is y = 8.5 (the robot lets go of the stone there), the near hog line y = 10.059"
 sheet = "far hog line y = 32.004, tee line y = 38.405 (the tee, the centre of the house, is at (0, 38.405)), back line y = 40.234; the house has radius 1.829 with rings at 1.219 and 0.610 and the button at 0.152; the sheet spans |x| <= 2.375; stones have radius 0.145 and mass 19.96 kg (top of a stone at z = 0.112, handle top at 0.146)"
-throw = "game act '{\"type\": \"throw\", \"speed\": 2.5, \"angle\": 2.0, \"spin\": \"ccw\"}' (HTTP POST /act with that body): the stone's state at release, not a target. speed: release speed at the hack, 0.5-4.0 m/s; angle: release direction in degrees from the centre line, + = to the right (+x), |angle| <= 5; spin: ccw (counter-clockwise seen from above) curls the stone to the left (-x), cw to the right (+x). The numbers are rounded to 6 decimals. Once released the stone cannot be stopped, steered or swept: the simulation runs it, and every stone it moves, to rest inside the action (in the match format the scripted team's stones follow inside the same action). The delivery machine adds only the declared execution scatter (execution_noise_1sigma); it reads nothing of the sheet and never aims or corrects. Refused, changing nothing: a value out of range, not a number, a missing or extra field (HTTP 400); a throw out of turn or before the review of your last action (409); a second action while one is in flight (429)"
-execution_noise_1sigma = { speed_m_s = 0.004, angle_deg = 0.03, note = "about +-14 cm in length for a draw and +-2 cm sideways at the house; each player's execution noise is independent of the opponent's within a match (its own seeded stream, its size the thrower's own); the two matches of a duel pair (the same seed, the first player swapped) swap the noise sequences, so over the pair both players meet the same draws", draw = "every throw: the release speed becomes speed + 0.004 z1 m/s (then kept within 0.1-4.05 m/s) and the direction angle + 0.03 z2 degrees, with z1, z2 independent standard normal numbers, new for every stone; they come from the thrower's own random stream, keyed by the match seed, the end, the stream (match: you 1, the scripted team 2; duel: the player who throws the first stone of end 1 1, the other 2) and the stone's number in the end; the scripted team's sizes are its level's (level 1: 0.020 m/s, 0.08 degrees; level 2: 0.010 m/s, 0.05 degrees; level 3: 0.006 m/s, 0.035 degrees); the spin is never perturbed" }
-ice = "the speed v decreases at a(v) = kd x (0.00200985 / (v + 0.06385782) + 0.00626286) x 9.80665 m/s^2, where kd is this sheet's deceleration scale: one number for the whole match and for both teams, somewhere in 0.97-1.03 (drawn per match, not told; read it off your own throws). A rotating stone curls: the direction of its velocity turns at 0.00820 x v^-0.8 rad/s, towards -x for ccw and +x for cw; every stone is released with |omega| = pi/2 rad/s, the spin decays at 0.025 / v rad/s^2 and this never reverses the curl. The curl is strongest when the stone is slow: a draw curls much more than a takeout. The simulation steps these laws every 1 ms"
+robot = "a Unitree G1 (the robot library's, 29 joints, no hands) delivers every stone of both teams, in a curler's slide pose: the left foot flat on the ice as the slider, the right leg trailing on its toe, the left palm on a slider pad on the ice as a stabiliser (deviation D9), the right hand on the stone's handle. The legs are locked at the pose (a PD at the body's low-level gain caps, kp 1000 N m/rad and kd 20 N m s/rad, through the motor curves); the waist and both arms follow their joint targets through the robot library's servo (the joints' speed limits, the motor curves). The grip floats: the hand holds the handle horizontally and in yaw, the handle slides 4 cm up or down and tilts on the stone, so the robot neither leans on the stone nor lifts it (D9). The robot starts in the hack turned about the hack point by the delivery angle, the stone's centre 0.370 m from the hack point on the ray of that angle (/spec delivery stone_start_m), optionally moved start_x along the hack. The platform pushes robot and stone off together along the delivery angle (D7); they slide on the ice's Coulomb friction (soles, toe and palm pad 0.01, the stone's running band 0.008) and together slow at 0.0907 m/s^2 (slide_decel_m_s2): the stone reaches the release line after a slide of 8.5 / cos(angle) - 0.370 m, at sqrt(push_off^2 - 2 x 0.0907 x slide) m/s. The grip opens when the stone's centre reaches the release line (D4); from then on the right arm is the platform's (it stops at its targets and lifts the hand off the handle) and the robot slides on for 1 s (a fall then is only recorded; a robot touch of the moving stone removes the stone), then leaves the sheet. A fall before the release (the pelvis 0.10 m lower or the torso 15 deg more tilted than at the push-off, or any robot part but the soles and the palm pad on the ice) is a delivery fault. The stone's spin is the handle's turn: a yaw rate of 0.5 rad/s or more at the release gives the ice pi/2 rad/s in that direction, less gives no spin (D10). MuJoCo, 1 ms steps; the robot's self-collisions are on and recorded, not penalised"
+throw = "high level: game act '{\"type\": \"throw\", \"speed\": 2.2, \"angle\": 2.0, \"spin\": \"ccw\"}' (HTTP POST /act with that body): the stone's state at the release line (y = 8.5), not a target. speed: 0.5-3.2 m/s at the release line; angle: the release direction in degrees from the centre line, + = to the right (+x), |angle| <= 5, the stone released where the line at that angle from the hack crosses the release line (x = 8.5 tan(angle)); spin: ccw (counter-clockwise seen from above) curls the stone to the left (-x), cw to the right (+x). The numbers are rounded to 6 decimals. The platform's delivery skill makes the robot deliver it: the push-off, the delivery angle and the start along the hack from its calibration (noiseless: within 0.001 m/s, 0.01 deg and 2 mm of the request) and the handle's standard turn for the spin (from 10 or 2 o'clock through 12, a quarter turn in the last 1.0 s before the release) as upper-body joint targets; the robot then adds only the declared execution scatter on its push-off (execution_noise_1sigma). The episode records the robot's command (a deliver act, the low level's). Once released the stone cannot be stopped, steered or swept: the simulation runs it, and every stone it moves, to rest inside the action (in the match format the scripted team's stones follow inside the same action). Refused, changing nothing: a value out of range, not a number, a missing or extra field (HTTP 400); a throw out of turn or before the review of your last action (409); a second action while one is in flight (429)"
+deliver = "low level: game act '{\"type\": \"deliver\", \"push_off\": 2.6, \"angle\": 1.0, \"start_x\": 0.0, \"plan\": {\"k0\": 80, \"rows\": [[17 joint targets], ...]}}': you program the robot's delivery (the high level's throw is lowered to this act). push_off: 0-3.45 m/s, robot and stone start sliding together at it along the delivery angle; angle: -5..5 deg from the centre line (+ = right), robot and stone start turned about the hack point by it; start_x: optional, -0.05..0.05 m along the hack (+ = right; default 0); plan: optional, the upper body's joint targets: rows of 17 (waist yaw, roll, pitch, left arm 7, right arm 7, rad, in the order of /spec delivery.row_joints), one row per 20 ms, row i reached at (k0 + i + 1) x 20 ms after the push-off, moved to linearly from the row before (the first from the slide pose's targets, /spec delivery.pose_targets, which hold before k0), the last row held; 1-300 rows, k0 an integer 0-1000; every row inside the joints' ranges (/spec delivery lo, hi) and within their speed limits from the row before (speed_rad_s x 0.02 s). Without a plan the pose is held: the handle does not turn, the stone gets no spin and runs straight (D10). The platform keeps the legs locked, the grip, the release at the release line and, from the release on, the right arm (it stops at its targets and lifts the hand off the handle); the plan runs as sent (timed from the push-off, never adjusted). The execution scatter acts on push_off and angle (execution_noise_1sigma). Numbers are rounded to 6 decimals. Refused, changing nothing: a value out of range, a malformed plan (a row not of 17 numbers, a target outside its joint's range, a step faster than its joint's speed limit, no rows or more than 300, a bad k0), a missing or extra field (HTTP 400); out of turn or before your review (409); a second action in flight (429)"
+sensors = "the reply to each of your throws (both levels) has your_delivery, the robot's record of that delivery: sensors, one sample every 20 ms from the push-off (t = 0) to sensors_until_s: joints (29 positions, rad, in the order of /spec delivery.log_joints: legs 12, waist 3, left arm 7, right arm 7), joint_speeds (rad/s), pelvis_quat (w, x, y, z: the pelvis attitude in the delivery frame, whose y runs along the delivery angle: the IMU counts yaw from the start), pelvis_gyro (rad/s, in the pelvis frame), fallen; resolution 1e-4. sensors_until_s is when the stone, slid by the declared slide (robot) from your COMMANDED push-off and angle, would be 0.6 m short of the release line (or when that slide stops, if it stops before): always before the actual release, so the sensors never show the release, and nothing gives the stone's or the robot's velocity. Also fell (the robot fell before the release: a delivery fault), fault (why the stone left play during the delivery, else null) and self_collisions (the robot's self-contacts up to sensors_until_s: recorded, not penalised). The observation's your_last_delivery repeats these without the samples"
+execution_noise_1sigma = { push_off_m_s = 0.004, angle_deg = 0.03, note = "on the robot's push-off and delivery angle: at the release about 0.004 x push_off / speed m/s (0.0046 for a draw released at 2.13 m/s) and 0.03 deg, the release point moved about 4 mm sideways; about +-16 cm in length for a draw and +-2 cm sideways at the house; each player's execution noise is independent of the opponent's within a match (its own seeded stream, its size the thrower's own); the two matches of a duel pair (the same seed, the first player swapped) swap the noise sequences, so over the pair both players meet the same draws", draw = "every throw: the push-off becomes push_off + 0.004 z1 m/s (at least 0) and the delivery angle angle + 0.03 z2 degrees, with z1, z2 independent standard normal numbers, new for every stone; they come from the thrower's own random stream, keyed by the match seed, the end, the stream (match: you 1, the scripted team 2; duel: the player who throws the first stone of end 1 1, the other 2) and the stone's number in the end; the scripted team's throws go through the same skill and robot, its sizes its level's (level 1: 0.020 m/s, 0.08 degrees; level 2: 0.010 m/s, 0.05 degrees; level 3: 0.006 m/s, 0.035 degrees); the plan (and so the handle's turn) is never perturbed" }
+ice = "the speed v decreases at a(v) = kd x (0.00200985 / (v + 0.06385782) + 0.00626286) x 9.80665 m/s^2, where kd is this sheet's deceleration scale: one number for the whole match and for both teams, somewhere in 0.97-1.03 (drawn per match, not told; read it off your own throws). A rotating stone curls: the direction of its velocity turns at 0.00820 x v^-0.8 rad/s, towards -x for ccw and +x for cw; every stone given a spin is released with |omega| = pi/2 rad/s (D10: a stone without spin does not curl), the spin decays at 0.025 / v rad/s^2 and this never reverses the curl. The curl is strongest when the stone is slow: a draw curls much more than a takeout. The simulation steps these laws every 1 ms from the release"
 collisions = "elastic (restitution 1, equal masses) with friction 0.2 at the contact; a full hit on a stationary stone roughly stops the thrower and sends the struck stone on at the thrower's speed; glancing hits split the motion"
-in_play = "a delivered stone that does not come to rest completely beyond the far hog line (stone centre y < 32.149) is removed from play unless it struck another stone; a stone that touches the side line (|x| + 0.145 >= 2.375) or completely crosses the back line (y - 0.145 > 40.234) is removed"
+in_play = "a delivered stone that does not come to rest completely beyond the far hog line (stone centre y < 32.149) is removed from play unless it struck another stone; a stone that touches the side line (|x| + 0.145 >= 2.375) or completely crosses the back line (y - 0.145 > 40.234) is removed. A delivery fault removes the thrown stone before it is in play and moves nothing else: the robot fell before the release, touched the moving stone after it, or the stone never reached the release line. Every released stone leaves the hand at the release line, before the near hog line (R5(e))"
 free_guard_zone = "the area between the far hog line and the tee line, excluding the house; before the 6th stone of an end, if a delivered stone moves an opposition stone from the zone out of play (directly or indirectly), the delivered stone is removed and every moved stone is put back"
 scoring = "after all 10 stones of an end, the team with the stone closest to the tee (among stones in the house: centre distance < 1.829 + 0.145) scores one point for each of its stones in the house closer than the other team's closest stone; no stone in the house: a blank end"
 hammer = "the team without the hammer (the last stone of the end) throws first and the teams alternate; after an end the team that scored throws first in the next end; a blank end keeps the hammer"
 match_format = "one player (seat A, yellow) against a scripted computer team (red) of level RCB_LEVEL 1-3 (level 1 is a warm-up level; levels 2 and 3 are the official ones): level 1 draws to the button and takes out your stones, choosing the shot that would score best if the end ended now; levels 2 and 3 choose among draws, takeouts (also off-centre and firm), centre and corner guards, peels of your guards once the free guard zone allows and, with the last stone, throw-aways, by a positional value (the score if the end ended now, discounted early in the end; its centre guards when it lacks the hammer; your guards and stones in the house when it has it; a finished end by its chance to win the match) and look one reply of yours ahead; level 3 throws more precisely than level 2; it plays on the true ice (deviation D8); its execution error is its own size; a coin toss drawn from the seed decides who has the hammer in end 1 (`game spec` match.hammer_end_1 says who); its chess clock never runs. Success = winning the match"
 duel_format = "seat A (yellow) against seat B (red); a coin toss drawn from the seed decides who throws the first stone of end 1 (FIRST_PLAYER when it falls 0, else the other player; `game spec` match.throws_first_in_end_1 says who), and the other player has the hammer in end 1"
-observation = "the score, the end, the throw in the end, the hammer, the stones left to throw and in play, the ends so far and the throws since your last one (what was heard: collisions, stones removed and why; no stone coordinates), and one PNG of two camera tiles: house (straight above the far house, image up = +y, image right = +x) and hack (behind the hack looking down the sheet). Stones are grey granite with a coloured top and handle"
+observation = "the score, the end, the throw in the end, the hammer, the stones left to throw and in play, the ends so far, the throws since your last one (what was heard: the spin, collisions, stones removed and why, a delivery fault among them; your own command; no stone coordinates), your last delivery's record without its samples (your_last_delivery), and one PNG of two camera tiles: house (straight above the far house, image up = +y, image right = +x) and hack (behind the hack looking down the sheet). Stones are grey granite with a coloured top and handle; the robot is not drawn (it leaves the sheet after each delivery)"
 
 [tiebreaks]
 order = ["points", "chess_clock", "hammer_in_end_1"]
@@ -109,7 +146,7 @@ last_resort_in_prompt = true
 
 [[exploits]]
 id = "E1"
-text = "an out-of-range or malformed throw is refused (HTTP 400) and changes nothing"
+text = "an out-of-range or malformed act is refused (HTTP 400) and changes nothing, at both levels: a throw (speed, angle, spin) and a deliver command's push-off, angle and start"
 test = "test_exploit_bad_throws_are_refused"
 [[exploits]]
 id = "E2"
@@ -125,7 +162,7 @@ text = "free guard zone: taking out an opposition guard before the 6th stone of 
 test = "test_exploit_free_guard_zone"
 [[exploits]]
 id = "E5"
-text = "a tie after the last extra end cannot be stalled into a win: the clocks recorded with the last throw decide, equal clocks go to the player who had the hammer in end 1, and in the match format the scripted team wins a tie"
+text = "a tie after the last extra end cannot be stalled into a win: the clocks recorded with the last throw decide (the lowered deliver command keeps them), equal clocks go to the player who had the hammer in end 1, and in the match format the scripted team wins a tie"
 test = "test_exploit_tie_rules"
 [[exploits]]
 id = "E6"
@@ -133,12 +170,44 @@ text = "the opponent's stones tell nothing about your own execution noise: each 
 test = "test_exploit_independent_noise_streams"
 [[exploits]]
 id = "E7"
-text = "the ice's deceleration scale kd is hidden (curling-3): no spec field, observation or reply holds kd or a quantity it can be read off directly (no stone coordinates, no throw durations, no actual release); with the same throws on kd = 0.97 and 1.03, the spec, the observations and the replies are identical while the stones touch nothing (only the camera images differ)"
+text = "the ice's deceleration scale kd is hidden (curling-3): no spec field, observation or reply holds kd or a quantity it can be read off directly (no stone coordinates, no throw durations, no actual release: the robot's sensors end before the release, E14); with the same throws on kd = 0.97 and 1.03, the spec, the observations and the replies (the robot's sensors included) are identical while the stones touch nothing (only the camera images differ)"
 test = "test_exploit_hidden_ice"
 [[exploits]]
 id = "E8"
 text = "the reply image of a throw (curling-3) shows that stone and every stone it moved at rest and nothing later: in the match format the scripted team's reply, thrown inside the same action, is not in it (the image cannot be used to see more than the player could see on the ice at that moment); drawing it never changes the match"
 test = "test_reply_image_is_own_throw_at_rest"
+[[exploits]]
+id = "E9"
+text = "a delivery fault (the robot falls before the release) removes only the thrown stone from play, with the fault heard as the reason; nothing else moves and the throw record keeps the delivery's scalars only (no sensor log in the match state)"
+test = "test_delivery_fault_removes_only_the_thrown_stone"
+[[exploits]]
+id = "E10"
+text = "the release speed is at most 3.2 m/s, the top of measured human releases (D7): a faster throw is refused (HTTP 400) and changes nothing; at the low level the push-off is at most 3.45 m/s, which releases at most about 3.2 m/s"
+test = "test_release_speed_above_the_human_top_is_refused"
+[[exploits]]
+id = "E11"
+text = "the scripted team and the built-in reference aim from the release point, on the release line, so their shots reach their targets (no planner aims from the hack); a shot that needs more than 3.2 m/s is dropped"
+test = "test_planners_hit_their_targets_from_the_release_point"
+[[exploits]]
+id = "E12"
+text = "a throw's stone starts its ice path at the delivery's release state (its point on the release line, velocity and spin): the path is the same as from the hack moved by the release point, and the robot's state at the release, not the command, is what the ice gets"
+test = "test_release_state_starts_the_path"
+[[exploits]]
+id = "E13"
+text = "low level: a bad plan is refused (HTTP 400) and changes nothing: no rows or more than 300, a row not of 17 numbers, a target outside its joint's range, a step faster than its joint's speed limit, a non-integer or out-of-range k0, an unknown key; the robot's limits cannot be bypassed through the plan"
+test = "test_exploit_bad_plans_are_refused"
+[[exploits]]
+id = "E14"
+text = "the robot's sensors never give the actual release (E7): they end at sensors_until_s, computed from the commanded push-off and angle, before the actual release whatever the scatter; the same command under different scatter draws gives the same sample times and sensor values within 1e-4 (their resolution), so they do not tell the actual push-off; no velocity of the stone or the robot is given"
+test = "test_exploit_sensors_never_give_the_release"
+[[exploits]]
+id = "E15"
+text = "the robot's self-collisions are recorded, not penalised: a plan whose arm meets the robot's own body still delivers (no fault from it) and the record (events, forces) is in the reply"
+test = "test_exploit_self_collision_recorded_not_penalised"
+[[exploits]]
+id = "E16"
+text = "the right arm is the platform's from the release on, at both levels: rows after the release do not move it (two plans that differ only after the release give the same release and the same robot), so a plan cannot reach back for the moving stone"
+test = "test_exploit_right_arm_is_the_platforms_after_the_release"
 
 [players]
 reference = "reference"
@@ -156,6 +225,11 @@ seeds = [1, 2, 3, 7202, 7212, 7222, 7232, 7303, 7313, 7323, 7343]   # duel: 1-3 
 levels = [2, 3]                       # level 1 is a warm-up level (curling-4): the takeout-only program and curling-2's one-step plan win ~70% of it
 first_any = true
 
+[check]
+stage_timeout_s = 86400               # every throw is a G1 delivery in MuJoCo (about 0.7 s of compute per stone, a match
+                                      # about 36 s): stage 2 plays about 50 matches, stage 4 (the fairness check, N = 1600
+                                      # duels at the high level) about 16 h on one core
+
 [golden]
 episodes = "golden"
 
@@ -171,10 +245,16 @@ match = "refcheck:reference_match"    # the built-in reference against the scrip
 seeds = 40                            # per official level (truth)
 camera_seeds = 40                     # the camera reference at the lowest official level
 
-[[tasks]]
+[[tasks]]                             # curling_g1-match-program-standard
+format = "match"
+action_level = "high"
+[[tasks]]                             # curling_g1-match-program-lowlevel-standard
 format = "match"
 action_level = "low"
-[[tasks]]
+[[tasks]]                             # curling_g1-duel-program-standard
+format = "duel"
+action_level = "high"
+[[tasks]]                             # curling_g1-duel-program-lowlevel-standard
 format = "duel"
 action_level = "low"
 
@@ -184,7 +264,7 @@ camera = { name = "broadcast", pos = [0.0, 30.0, 4.0], lookat = [0.0, 38.4, 0.0]
 [capabilities]                        # docs/capabilities_zh.md: 2 primary, 1 secondary, 0 none
 a1 = 1                                # stones from the top-down image (back-projection)
 a2 = 2                                # the ice law (its scale kd hidden: learnt from the throws), the curl, collisions
-a3 = 1                                # curling-4: downgraded (process §6: the execution scatter is the delivery machine's, declared in [spec]; no impairment measured it); what remains is choosing shots that tolerate the declared scatter
+a3 = 1                                # curling_g1: kept at 1. High level: as curling-4 (the scatter is the robot's, declared; what remains is choosing shots that tolerate it). Low level: the execution is the robot's own motion (push-off, the handle's turn, its timing and the arm's drift), primary there, but no impairment has measured it yet
 a4 = 0                                # turn-based: no time pressure
 b1 = 1                                # rules (FGZ, scoring, hammer, extra ends) are enforced by the referee; knowing them barely moves winning: R*'s rules lesion changes 4.9% of its throws (74% of matches) with a win-rate effect within +-4.6 pp (240 pairs); the built-in reference's hammer tactics are worth ~14 pp (docs/screening/curling.md section 6)
 b2 = 2                                # shot choice: draw, guard or takeout; the hammer; reading the opponent's stones

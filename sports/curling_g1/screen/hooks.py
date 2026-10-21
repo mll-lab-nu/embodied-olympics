@@ -38,7 +38,7 @@ import numpy as np
 import builtin_players as B
 
 FORMAT = "match"
-ACTION_LEVEL = "low"
+ACTION_LEVEL = "high"                 # the throw (curling_g1: the platform's skill and the G1 deliver it)
 DELAY = 0
 LEVELS = [2, 3]                       # sport.toml [official] levels (level 1 is the warm-up level)
 REFERENCE = "reference"

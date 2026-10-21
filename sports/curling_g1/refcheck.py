@@ -1,5 +1,6 @@
 """tools/check stage 5, the reference check (docs/screening/README.md "Reference check"): one match of the built-in
-reference player (builtin_players.Reference) against the scripted team, in process, as the live turn service plays it:
+reference player (builtin_players.Reference) against the scripted team, in process, as the live turn service plays it
+(the high level: its throws delivered by the platform's skill and the G1):
 the observation's camera images for its act(), and after every throw that does not end the match its review() gets
 the reply with the reply image of its own stone at rest (Match.reply_views, drawn by the task's renderer).
 
@@ -44,11 +45,11 @@ def reference_match(format="match", level=None, seed=1, perception="camera"):
     sport = load_plugin(PLUGIN)
     from core import spec as spec_mod
     decl = spec_mod.load(PLUGIN)
-    cfg = MatchConfig(sport="curling_g1", format=format, seats=("A",), seed=int(seed), first="A", action_level="low",
+    cfg = MatchConfig(sport="curling_g1", format=format, seats=("A",), seed=int(seed), first="A", action_level="high",
                       **({"level": int(level)} if level is not None else {}))
     truth = perception == "truth"
     m = sport.build(cfg)
-    layer = sport.action_layer("low")
+    layer = sport.action_layer("high")
     views = local.Views(sport, cfg, m, decl, not truth, PLUGIN)
     p = (Truth if truth else B.Reference)(local.seat_spec(sport, cfg, "A", plugin=PLUGIN), "A", int(seed))
     cam = None

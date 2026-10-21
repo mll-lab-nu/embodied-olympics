@@ -1,30 +1,39 @@
-"""curling_g1: the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2), wrapping the unchanged legacy simulator.
+"""curling_g1: the RoboOlympics v0.2 sport (docs/framework_zh.md §4.2): curling with the stones delivered by a
+Unitree G1 (the robot library's, bodies/unitree_g1) in MuJoCo.
 
 Two formats on one plugin. `match`: one seat (A, yellow) against the scripted red team of curling.py (levels 1-3);
 `duel`: seat A (yellow) against seat B (red). 4 ends of 5 stones per team, up to 3 extra ends while tied, the free
-guard zone (five-rock rule), DigitalCurling's FCV1 ice model with impulse collisions (pure Python, 1 ms steps).
+guard zone (five-rock rule), DigitalCurling's FCV1 ice model with impulse collisions (pure Python, 1 ms steps) from
+the stone's release on.
 
-The simulator files are the legacy ones: curling.py (ice, collisions, rules, scripted team, curling.Match),
-duel_core.py (duel_core.Duel = curling.Match with two seats) and render.py (the MuJoCo scene and the two camera
-poses), changed for the execution-noise streams (revision curling-2) and for the hidden ice and scripted level 3
-(curling-3: the deceleration scale kd of the ice, ice_kd() below, is drawn per seed and never shown; the scripted
-team plays on the true ice, deviation D8). The four groups of contract ②:
-  world        CurlingMatch wraps curling.Match (match) or duel_core.Duel (duel); state_digest = their state_sha()
-               (so the legacy golden recordings replay to the same hash)
-  actions      one level: {"type": "throw", speed, angle, spin}, the stone's state at the release line (curling_g1: the
-               G1 slides from the hack along the delivery line and lets go at y = curling.RELEASE_Y; Match.deliver,
-               make_deliver below), checked against the schema; the chess clocks at the throw ride along in the
-               command (clock_left_s), because a tie after the last extra end goes to the player with more clock left
-               and the replay must see the same clocks
+The files: curling.py (ice, collisions, rules, scripted team, curling.Match), duel_core.py (duel_core.Duel =
+curling.Match with two seats), render.py (the MuJoCo scene and the two camera poses), delivery.py (the G1's slide
+delivery: push-off out of the hack, locked legs, the plan's upper-body rows, the release at curling.RELEASE_Y),
+skill.py (the platform's delivery skill: a throw at the release line -> a deliver command). The ice's deceleration
+scale kd (ice_kd below) is drawn per seed and never shown; the scripted team plays on the true ice (deviation D8).
+The four groups of contract ②:
+  world        CurlingMatch wraps curling.Match (match) or duel_core.Duel (duel); state_digest = their state_sha(). Every
+               real throw of both teams is the G1's delivery (make_deliver: MuJoCo, one model per process); the
+               scripted team's throws go through the platform's skill (the high level)
+  actions      two levels (sport.toml [modes]). low (Agent as Robotics Engineer, DeliverLayer): {"type": "deliver",
+               push_off, angle, start_x, plan: {k0, rows}}, the push-off out of the hack, the delivery angle, the start
+               along the hack and the upper body's joint targets (17 per row, one row per 20 ms; parse_deliver). high
+               (Agent as Athlete, ThrowLayer): {"type": "throw", speed, angle, spin}, the stone's state at the release
+               line, lowered by the platform's skill (skill.command) to a deliver command: the episode log keeps the
+               deliver command (framework rule 3). Both copy the chess clocks at the throw into the command
+               (clock_left_s), because a tie after the last extra end goes to the player with more clock left and the
+               replay must see the same clocks
   referee      phase / scores / tiebreaks / to_move; in `match` the scripted team throws inside apply(), right after
                the player's throw, until it is the player's turn again (the legacy service did that after the review)
   observation  observe (score board, end, hammer, stones left, the throws since your last one: what a player on the
-               ice hears, no coordinates) + cameras (house: top-down over the far house; hack: behind the hack), drawn
-               by the task's renderer from scene() and render_state()
+               ice hears, no coordinates; a summary of your last delivery) + cameras (house: top-down over the far
+               house; hack: behind the hack), drawn by the task's renderer from scene() and render_state(); the reply
+               to a throw adds the robot's sensors of its delivery (robot_record: cut before the release, E7)
 The execution noise (revision curling-2, 2026-10-08): each team its own stream, numpy default_rng([seed, end, stream,
 n]) for its n-th stone of the end (match: the player 1, the scripted team 2; duel: the first player 1, the other 2, so
-the two first orders of a seed swap them). Until curling-1 both teams' n-th stones drew the same numbers
-(default_rng([seed, end, n])), which a team throwing later could read off the other's stone and pre-compensate.
+the two first orders of a seed swap them), on the push-off and the delivery angle (curling_g1). Until curling-1 both
+teams' n-th stones drew the same numbers (default_rng([seed, end, n])), which a team throwing later could read off
+the other's stone and pre-compensate.
 """
 from __future__ import annotations
 
@@ -33,14 +42,17 @@ import math
 import os
 
 import curling as C
+import delivery as DV
 import duel_core as D
 import render
+import skill as SK
 from core.rng import stream
-from core.sport import FINISHED, PLAYING, MatchBase, Phase, Refused, SchemaLayer
+from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, Phase, Refused, check_command
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REVISION = "curling_g1-1"               # v0.2 sport revision (clone of curling-4; legacy: match turn-2, duel duel-turn-2; 2: noise streams;
-                                        # 3: hidden ice kd, scripted level 3; 4: level 2 = level 3's planner, noisier)
+REVISION = "curling_g1-2"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+                                        # levels; curling: 2 noise streams, 3 hidden ice kd and scripted level 3, 4
+                                        # level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
                                         # under the original's name on purpose, so a seed has the same kd and hammer as in
                                         # sports/curling (the official seeds keep their hammer balance; the machine and the G1
@@ -48,6 +60,8 @@ STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every s
 OPP = "opponent"                        # the scripted team's side in the `match` format
 COLOUR = {0: "yellow", 1: "red"}        # team 0 = seat A, team 1 = seat B or the scripted team
 NUM = {"type": "number"}
+# the high level's act = the skill `throw`'s request (sport.toml [modes.high]; its contract module, skill_api.py, is to
+# take this schema over as the single source)
 SCHEMA = {"throw": {
     "speed": {**NUM, "min": C.V_MIN, "max": C.V_MAX, "unit": "m/s",
               "doc": f"the stone's speed at the release line (y = {C.RELEASE_Y} m)"},
@@ -55,6 +69,27 @@ SCHEMA = {"throw": {
               "doc": "the delivery line from the centre line, + = to the right (+x): the robot slides along it from the "
                      "hack and releases the stone where it crosses the release line; the release direction"},
     "spin": {"type": "enum", "values": ["ccw", "cw"], "doc": "ccw curls to the left (-x), cw to the right (+x)"}}}
+ROWS_DOC = (f"one row of {len(DV.ROW_JOINTS)} joint targets (rad, in the order of /spec delivery.row_joints: waist yaw, "
+            "roll, pitch, left arm 7, right arm 7) per 20 ms: row i is reached at (k0 + i + 1) x 20 ms after the push-off, "
+            "moved to linearly from the row before (the first from the slide pose's targets, which hold until k0); the "
+            "last row holds. Each row within the joints' ranges and speed limits (/spec delivery lo, hi, speed_rad_s)")
+LOW_SCHEMA = {"deliver": {
+    "push_off": {**NUM, "min": 0.0, "max": DV.PUSH_OFF_MAX, "unit": "m/s",
+                 "doc": "the push-off out of the hack: robot and stone start sliding together at this speed along the "
+                        "delivery angle"},
+    "angle": {**NUM, "min": -DV.ANGLE_MAX_DEG, "max": DV.ANGLE_MAX_DEG, "unit": "deg",
+              "doc": "the delivery angle from the centre line, + = to the right (+x): robot and stone start turned about "
+                     "the hack point by it and slide along it"},
+    "start_x": {**NUM, "min": -DV.START_X_MAX, "max": DV.START_X_MAX, "default": 0.0, "unit": "m",
+                "doc": "optional (0): robot and stone start this far to the right (+) or left along the hack"},
+    "plan": {"type": "object", "keys": ["k0", "rows"], "optional": True,
+             "doc": "optional (none: the slide pose held, no handle turn, so no spin): the upper body's plan; the legs "
+                    "stay locked, the grip and the release at the release line are the platform's, and from the "
+                    "release on the right arm is the platform's (it stops and lifts the hand off the handle)",
+             "fields": {"k0": {"type": "integer", "min": 0, "max": DV.MAX_K0, "default": 0,
+                               "doc": "the 20 ms step after the push-off at which the rows start"},
+                        "rows": {"type": "rows", "len": len(DV.ROW_JOINTS), "max_rows": DV.MAX_ROWS, "unit": "rad",
+                                 "doc": ROWS_DOC}}}}}
 
 
 def camera_defs() -> list[dict]:
@@ -94,15 +129,72 @@ def ice_kd(cfg) -> float:
 
 
 def make_deliver(cfg):
-    """The delivery of the match (curling.Match.deliver): (team, speed, angle, spin) after the execution scatter ->
-    the release dict (the stone's x, y, vx, vy, w at the release line, "fault", small scalars). For now the ideal stub
-    (curling.ideal_deliver: the release model, no robot). The MuJoCo G1 delivery plugs in HERE: skill.command(speed,
-    angle, spin) -> (push_off, angle', spin), delivery.Delivery().run(push_off, angle', spin=spin) -> its state at the
-    release (w = sign(omega) pi/2 if |omega| >= 0.5 rad/s, else 0), fault = curling.DELIVERY_FAULT when the robot fell
-    before the release (its own reason when it touched the stone after it), its log left out; and with it
-    curling.release_point =
-    skill.release_point, so the planners aim from the skill's release point."""
-    return C.ideal_deliver
+    """The delivery of every real throw of the match, both teams, both formats (curling.Match.deliver): the G1 in
+    MuJoCo (delivery.shared(): one model per process; the same for every match, so cfg is not read). Planning copies
+    (the scripted team's Sheet copies) keep the release model (curling.release_state); the skill releases on it."""
+    return deliver
+
+
+def deliver(team: int, cmd: dict, noise) -> dict:
+    """curling.Match.deliver: (team, command, (dv, da)) -> the release dict. A throw command (the scripted team's) is
+    first lowered by the platform's skill (skill.command, the high level's lowering); the deliver command runs after
+    the execution scatter (push_off + dv, angle + da: delivery.Delivery.deliver). Returns the stone's state at the
+    release line (x, y, vx, vy; w by the spin rule), spin, fault (a delivery fault removes the stone), the fall,
+    touch and release times and the actual release (the match log only, never a player), the lowered command's
+    scalars for a throw, and "robot": robot_record."""
+    low = SK.command(cmd["speed"], cmd["angle"], cmd["spin"]) if cmd["type"] == "throw" else cmd
+    r = DV.shared().deliver(low, noise)
+    out = {k: r[k] for k in ("x", "y", "vx", "vy", "w", "spin", "fault", "fell", "fell_t", "touched_stone",
+                             "t_release", "speed", "direction_deg", "omega")}
+    if cmd["type"] == "throw":
+        out.update(push_off=low["push_off"], delivery_angle=low["angle"], start_x=low["start_x"])
+    out["robot"] = robot_record(low, r)
+    return out
+
+
+def robot_record(low: dict, r: dict) -> dict:
+    """What the thrower may know of its robot in a delivery (the reply's your_delivery; observe's your_last_delivery
+    without the samples): the sensors every 20 ms from the push-off to sensors_until_s = cut_s of the COMMANDED
+    push-off and angle (delivery.Delivery.cut_s: before the actual release whatever the scatter, so they never give
+    the actual release, E7), the self-collision record up to then, whether the robot fell before the release and the
+    delivery fault (the stone left play: also in the throw as heard)."""
+    return {"sensors_until_s": round(DV.shared().cut_s(low["push_off"], low["angle"]), 3), "sensors": r["log"],
+            "self_collisions": r["log_self_collisions"], "fell": r["fault"] == DV.FAULT_FALL, "fault": r["fault"]}
+
+
+def parse_deliver(body) -> dict:
+    """A low-level act checked and normalized (raises Refused, HTTP 400): LOW_SCHEMA's fields and ranges; a plan of
+    1..MAX_ROWS rows of 17 finite targets inside the joints' ranges and within their speed limits from the row before
+    (delivery.check_plan), k0 an integer 20 ms step 0..MAX_K0; the numbers rounded to 6 decimals (as the core rounds
+    acts). What an evaluator checks a skill's answer with too (core.sport.check_command has no rows or object type)."""
+    if not isinstance(body, dict) or body.get("type") != "deliver":
+        raise Refused("the action must be a JSON object of type 'deliver' (see /spec actions)")
+    spec = LOW_SCHEMA["deliver"]
+    extra = sorted(set(body) - set(spec) - {"type"})
+    if extra:
+        raise Refused(f"unknown field(s) {extra} for deliver")
+    cmd = check_command({"deliver": {k: f for k, f in spec.items() if k != "plan"}},
+                        {k: v for k, v in body.items() if k != "plan"})
+    if "plan" in body:
+        cmd["plan"] = parse_plan(body["plan"])
+    return cmd
+
+
+def parse_plan(plan) -> dict:
+    """The plan of a deliver act: {"k0": step (optional, 0), "rows": [[17 targets], ...]} (raises Refused)."""
+    if not isinstance(plan, dict) or "rows" not in plan or set(plan) - {"k0", "rows"}:
+        raise Refused('plan must be an object {"k0": step, "rows": [[17 joint targets], ...]}')
+    k0, rows = plan.get("k0", 0), plan["rows"]
+    if isinstance(k0, float) and k0.is_integer():                  # 5.0 from a JSON client is step 5
+        k0 = int(k0)
+    if not isinstance(rows, list) or not all(isinstance(r, list) and all(
+            not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x) for x in r) for r in rows):
+        raise Refused("plan rows must be a list of rows of finite numbers")
+    rows = [[round(float(x), 6) for x in r] for r in rows]
+    why = DV.shared().check_plan(rows, k0)
+    if why:
+        raise Refused(f"plan refused: {why}")
+    return {"k0": int(k0), "rows": rows}
 
 
 def match_hammer(cfg) -> int:
@@ -151,18 +243,21 @@ class CurlingMatch(MatchBase):
         return self.g.state_sha()
 
     def schema(self, seat):
-        return SCHEMA
+        return LOW_SCHEMA
 
     def apply(self, seat, cmd):
+        """A low-level command (the deliver command; both layers lower to it) takes effect: the seat's stone is
+        delivered by the G1 and run to rest (match: then the scripted team's stones up to the player's next one)."""
         g = self.g
         if g.done or self.to_move() != seat:
             raise Refused("it is not your turn", 409)
+        throw = {k: v for k, v in cmd.items() if k != "clock_left_s"}
         if self.single:
-            rec = g.player_throw(cmd["speed"], cmd["angle"], cmd["spin"])
+            rec = g.player_throw(throw)
             after = self.at_rest()
             opp = g.run_to_decision()                        # the scripted team, up to the player's next stone
         else:
-            rec = g.play(seat, {"v": cmd["speed"], "angle": cmd["angle"], "spin": cmd["spin"]})
+            rec = g.play(seat, throw)
             after = self.at_rest()
             opp = []
         self.settle_tie(cmd.get("clock_left_s"))
@@ -230,8 +325,9 @@ class CurlingMatch(MatchBase):
         return "you" if team == self.team[seat] else "opponent"
 
     def heard(self, r, seat):
-        """What a player on the ice knows about a throw: who threw, the spin, collisions heard, stones removed (no
-        coordinates); your own release; the end's result if the throw was the end's last stone."""
+        """What a player on the ice knows about a throw: who threw, the spin the stone was given (the robot's: "none"
+        when the handle did not turn it), collisions heard, stones removed and why (a delivery fault among them; no
+        coordinates); your own command; the end's result if the throw was the end's last stone."""
         if "pass" in r:
             return {"end": r["end"] + 1, "throw": r["k"] + 1, "by": self.who(r["team"], seat), "pass": r["pass"]}
         rem, why = {"you": 0, "opponent": 0}, []
@@ -240,13 +336,13 @@ class CurlingMatch(MatchBase):
             rem[self.who(t, seat)] += 1
             why.append(f"{'your' if t == self.team[seat] else 'an opponent'} stone"
                        f"{' (the thrown one)' if sid == r.get('sid') else ''}: {reason}")
-        h = {"end": r["end"] + 1, "throw": r["k"] + 1, "by": self.who(r["team"], seat), "spin": r["spin"],
+        h = {"end": r["end"] + 1, "throw": r["k"] + 1, "by": self.who(r["team"], seat), "spin": r["spin"] or "none",
              "collisions_heard": r["collisions"], "stones_removed": rem, "removed_why": why}
         if r.get("fgz_violation"):
             h["free_guard_zone_violation"] = ("the thrown stone moved an opposition guard out of play: it was removed "
                                               "and the stones were put back")
         if r["team"] == self.team[seat]:
-            h["your_release"] = {"speed": r["v"], "angle_deg": r["angle"], "spin": r["spin"]}
+            h["your_command"] = r["cmd"]                  # as the match took it (the plan as k0, rows, sha256)
         if r["k"] == 2 * C.N_STONES - 1:
             e = next((e for e in self.g.ends if e["end"] == r["end"]), None)
             if e is not None:
@@ -265,7 +361,8 @@ class CurlingMatch(MatchBase):
         since = log[mine[-1]:] if mine else log
         out = {"score": {"you": g.score[t], "opponent": g.score[1 - t]}, "your_colour": COLOUR[t],
                "regulation_ends": C.N_ENDS, "ends_so_far": [self.end_summary(e, seat) for e in g.ends],
-               "throws_since_your_last": [self.heard(r, seat) for r in since]}
+               "throws_since_your_last": [self.heard(r, seat) for r in since],
+               "your_last_delivery": self.delivery_summary(t)}
         if not g.done:
             out.update({"end": g.end + 1, "extra_end": g.end >= C.N_ENDS, "throw_in_end": g.k + 1,
                         "your_stone": C.N_STONES - g.stones_left(t) + 1,
@@ -273,6 +370,26 @@ class CurlingMatch(MatchBase):
                         "stones_left_to_throw": {"you": g.stones_left(t), "opponent": g.stones_left(1 - t)},
                         "stones_in_play": {"you": sum(1 for s in g.sheet.stones if s["team"] == t),
                                            "opponent": sum(1 for s in g.sheet.stones if s["team"] != t)}})
+        return out
+
+    def delivery_summary(self, team):
+        """observe's your_last_delivery: the robot record of the team's last delivery (robot_record) without its
+        sensor samples (those are in the throw's reply), None before its first throw."""
+        rec = self.g.delivery_record.get(team)
+        if rec is None:
+            return None
+        sc = rec["self_collisions"]
+        return {"sensors_until_s": rec["sensors_until_s"], "sensor_samples": len(rec["sensors"]), "fell": rec["fell"],
+                "fault": rec["fault"], "self_collisions": {k: sc[k] for k in ("events", "warnings", "peak_force_n")}}
+
+    def throw_reply(self, seat, info, head: dict) -> dict:
+        """The reply to a throw (both levels): `head` (what was accepted), the throw as heard, your robot's record of
+        the delivery (robot_record: the sensors cut before the release) and, in the match format, the scripted team's
+        throws that followed."""
+        out = {**head, "your_throw": self.heard(info["rec"], seat),
+               "your_delivery": self.g.delivery_record.get(self.team[seat])}
+        if self.single:
+            out["opponent_throws"] = [self.heard(r, seat) for r in info["opp"]]
         return out
 
     def cameras(self, seat, query=None):
@@ -304,31 +421,67 @@ class CurlingMatch(MatchBase):
     def final_fields(self):
         """The legacy final.json fields the Season-1 readers use (live_board, regrade_transient)."""
         g = self.g
+        faults = [sum(1 for r in g.log if r["team"] == t and (r.get("release") or {}).get("fault")) for t in (0, 1)]
         out = {"ends": g.ends, "n_ends_played": len(g.ends), "throws": g.n_throws, "log": g.log,
                "decisions": g.decisions, "tiebreak": getattr(g, "tiebreak", None),
                "ice_kd": g.kd}                                 # after the match only (final.json), never to a player
         if self.single:
             out.update(level=g.level, points_for=g.score[0], points_against=g.score[1],
                        hammer_end_1="you" if self.hammer1 == 0 else "opponent",
-                       stone_share=stone_share(g.score[0], g.score[1]))
+                       stone_share=stone_share(g.score[0], g.score[1]),
+                       delivery_faults={"you": faults[0], "opponent": faults[1]})
         else:
             out.update(n_shots=len(g.decisions), first_player=self.cfg.first, threw_first_in_end_1=g.first,
-                       stone_share={"A": stone_share(g.score[0], g.score[1]), "B": stone_share(g.score[1], g.score[0])})
+                       stone_share={"A": stone_share(g.score[0], g.score[1]), "B": stone_share(g.score[1], g.score[0])},
+                       delivery_faults={"A": faults[0], "B": faults[1]})
         return out
 
 
-class ThrowLayer(SchemaLayer):
-    """The low level: the throw as the schema says, plus the chess clocks at the throw (ctx) for the tie rule."""
+class ThrowLayer(LowLayer):
+    """The high level (Agent as Athlete) and the platform's implementation of the skill `throw` (sport.toml
+    [modes.high]): the throw as SCHEMA says, lowered by skill.command to the deliver command whose push-off, delivery
+    angle and start put the release at the request (P(angle): the planners' release point) and whose rows turn the
+    handle for the spin; the episode log keeps that deliver command. The chess clocks at the throw (ctx) ride along
+    for the tie rule."""
+    level = "high"
 
     def __init__(self):
-        super().__init__(ctx_keys=("clock_left_s",))
+        super().__init__(None)
+
+    def schema(self, match, seat):
+        return SCHEMA
+
+    def parse(self, seat, body, match, ctx):
+        cmd = check_command(SCHEMA, body)
+        cmd["clock_left_s"] = ctx.get("clock_left_s")
+        return cmd
+
+    def lower(self, seat, cmd, prepared, match):
+        low = SK.command(cmd["speed"], cmd["angle"], cmd["spin"])   # every throw in SCHEMA's ranges (tests: b9)
+        low["clock_left_s"] = cmd.get("clock_left_s")
+        return low, {}
 
     def reply(self, seat, cmd, info, match):
-        out = {"accepted": {k: cmd[k] for k in ("speed", "angle", "spin")},
-               "your_throw": match.heard(info["rec"], seat)}
-        if match.single:
-            out["opponent_throws"] = [match.heard(r, seat) for r in info["opp"]]
-        return out
+        return match.throw_reply(seat, info, {"accepted": {k: cmd[k] for k in ("speed", "angle", "spin")}})
+
+
+class DeliverLayer(LowLayer):
+    """The low level (Agent as Robotics Engineer): the deliver command as LOW_SCHEMA says (parse_deliver: the ranges,
+    the plan against the body's limits), plus the chess clocks at the throw (ctx) for the tie rule."""
+
+    def __init__(self):
+        super().__init__(None)
+
+    def schema(self, match, seat):
+        return LOW_SCHEMA
+
+    def parse(self, seat, body, match, ctx):
+        cmd = parse_deliver(body)
+        cmd["clock_left_s"] = ctx.get("clock_left_s")
+        return cmd
+
+    def reply(self, seat, cmd, info, match):
+        return match.throw_reply(seat, info, {"accepted": C.command_record(cmd)})
 
 
 class Curling:
@@ -338,9 +491,11 @@ class Curling:
         return CurlingMatch(cfg)
 
     def action_layer(self, level):
-        if level != "low":
-            raise ValueError("curling_g1 has one action level: low (the throw: the stone's state at the release line)")
-        return ThrowLayer()
+        if level == "high":
+            return ThrowLayer()
+        if level == "low":
+            return DeliverLayer()
+        raise ValueError("curling_g1 has two action levels: high (the throw) and low (the deliver command)")
 
     def scene(self, cfg):
         from renderers.base import Scene
@@ -368,7 +523,8 @@ class Curling:
                           "house", "+x": "right", "release_line_y": C.RELEASE_Y, "near_hog_line_y": C.NEAR_HOG_Y,
                           "tee": [0.0, C.TEE_Y], "far_hog_line_y": C.HOG_Y, "back_line_y": C.BACK_Y,
                           "house_radius": C.HOUSE_R, "sheet_half_width": C.HALF_W, "stone_radius": C.R,
-                          "stone_top_z": 0.112, "handle_top_z": 0.146}}
+                          "stone_top_z": 0.112, "handle_top_z": 0.146},
+                "delivery": DV.shared().spec()}                # the robot's plan interface, sensors, declared slide
 
     def players(self):
         import builtin_players as bp

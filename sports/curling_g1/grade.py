@@ -1,4 +1,4 @@
-"""curling's part of reward.json (the common part is core/grading.py: success, valid_trial, <seat>_won, ...): numbers
+"""curling_g1's part of reward.json (the common part is core/grading.py: success, valid_trial, <seat>_won, ...): numbers
 only, from final.json (and the seats' metering summaries, think_usage_<seat>.json, both declared artifacts of the
 sim). The keys keep the legacy reward names of both tasks (scripts/olympiad/curling/{match,duel}/tests/grade.py)."""
 import json
@@ -37,6 +37,7 @@ def evaluate(d):
             replay_points_for=int(rp.get(s, -1)), replay_points_against=int(rp.get("opponent", -1)),
             finalized=int(bool(d.get("finalized"))), n_ends_played=int(f.get("n_ends_played", 0)),
             throws=int(f.get("throws", 0)), clock_left_s=round(clock_s - float(used.get(s, 0.0)), 1),
+            delivery_faults=int((f.get("delivery_faults") or {}).get("you", 0)),      # curling_g1: the G1's
             n_decisions=int(st.get("n_act", 0)), n_reviews=int(st.get("n_reviews", 0)),
             refused_busy=int(st.get("refused_busy", 0)), refused_not_model=int(st.get("refused_not_model", 0)),
             sim_error=int(bool(d.get("errors"))), replay_error=int(not d.get("deterministic")),
@@ -55,6 +56,7 @@ def evaluate(d):
     for s in seats:
         st = stats.get(s, {})
         out[s + "_points"] = int(sc.get(s, 0))
+        out[s + "_delivery_faults"] = int((f.get("delivery_faults") or {}).get(s, 0))
         out[s + "_stone_share"] = 0.5 if tot == 0 else round(int(sc.get(s, 0)) / tot, 6)
         out[s + "_clock_forfeit"] = int(reason == "clock" and forfeiting == s)
         out[s + "_n_decisions"] = int(st.get("n_act", 0))

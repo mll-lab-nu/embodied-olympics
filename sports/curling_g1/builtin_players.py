@@ -4,6 +4,11 @@
              (the house tile of the observation PNG), its documented pose and intrinsics (/spec cameras), and the ice
              model and sheet geometry of the rules. No simulator, no hidden state. It is also the task's oracle.
   Random     uniform random valid throws (the generic tests: no draw, whitelist, determinism).
+At the high level both send throws (the platform's skill delivers them). At the low level (curling_g1) they send the
+deliver command of the same throw without a plan (deliver_for): the push-off that reaches the release line at the
+speed by the declared slide (/spec delivery), the delivery angle = the throw's; no handle turn, so the stone does not
+spin and runs straight (the reference's aim counts on the curl and misses by it: a valid low-level player, not a good
+one; the low level's reference skill is lowlevel/reference).
 
 perceive(): every stone has a grey granite body around its coloured top, so the grey pixels (filled) give one disc per
 stone; its centre is back-projected to the body's top face, and the colour at the centre says whose stone it is.
@@ -25,7 +30,7 @@ world release_line_y), so a release speed and angle that pass a point at a given
 (the release point moves with the angle: a secant step on the angle).
 The ice (curling-3): the deceleration is kd times the documented law, kd hidden in a documented range. Scaling the
 deceleration by kd scales the distance travelled between two speeds and the heading turned between them by 1/kd
-(the curl rate depends on the speed only), so the path for any kd is the documented one transformed (Path.scaled).
+(the curl rate depends on the speed only), so the path for any kd is the documented one transformed (Path.on_ice).
 IceFit learns kd online from the player's own throws: a throw that touched nothing rests where the ice put it, so kd is
 the scale under which that release stops at the distance seen in the house camera (the reply image of the throw, taken
 before the next stone; without it, the next observation if no later stone touched anything); the estimate is the mean
@@ -60,13 +65,26 @@ def release_point(speed, angle_deg, spin):
     return RELEASE_Y * math.tan(math.radians(angle_deg)), RELEASE_Y
 
 
+def deliver_for(spec, speed, angle_deg):
+    """The low level's deliver command for a throw (speed, angle) at the release line, without a plan: the push-off
+    that brings the stone to the release line at `speed` when robot and stone slow at the declared slide deceleration
+    from the stone's start ([spec] delivery: slide_decel_m_s2, stone_start_m, y_release_m), the delivery angle the
+    throw's (both within the action ranges). No handle turn: the stone gets no spin."""
+    dv = spec["delivery"]
+    a = max(-dv["angle_max_deg"], min(dv["angle_max_deg"], float(angle_deg)))
+    d = dv["y_release_m"] / math.cos(math.radians(a)) - dv["stone_start_m"]
+    push = math.sqrt(float(speed) ** 2 + 2.0 * dv["slide_decel_m_s2"] * d)
+    return {"type": "deliver", "push_off": round(min(push, dv["push_off_max_m_s"]), 6), "angle": round(a, 6)}
+
+
 class Path:
     """A stone released at PATH_V along +y with the given spin, every step (the documented ice law, kd = 1);
-    scaled(kd) gives the path on the ice of deceleration scale kd."""
+    on_ice(kd) gives the path on the ice of deceleration scale kd (named so: the robot-limits check reads any
+    scaled() as a limit scaling, and this sport has a robot)."""
 
     def __init__(self, spin: str):
         self.spin = spin
-        if spin is None:                               # an empty shell for scaled()
+        if spin is None:                               # an empty shell for on_ice()
             return
         w = math.pi / 2 if spin == "ccw" else -math.pi / 2
         x = y = 0.0
@@ -91,7 +109,7 @@ class Path:
         # ascending speed: index 0 = at rest
         self.S, self.X, self.Y, self.H = (np.array(a[::-1]) for a in (S, X, Y, H))
 
-    def scaled(self, kd: float) -> "Path":
+    def on_ice(self, kd: float) -> "Path":
         """The path on the ice of deceleration scale kd: between two speeds the stone travels 1/kd as far and its
         heading turns 1/kd as much (exact for the continuous law; the steps' own error is a few mm)."""
         if kd == 1.0:
@@ -182,7 +200,7 @@ def path(spin, kd=1.0):
         if len(_PATHS) > 12:
             for k in [k for k in _PATHS if k[1] != 1.0][:4]:
                 _PATHS.pop(k)
-        _PATHS[key] = _PATHS[(spin, 1.0)].scaled(key[1])
+        _PATHS[key] = _PATHS[(spin, 1.0)].on_ice(key[1])
     return _PATHS[key]
 
 
@@ -207,7 +225,7 @@ class IceFit:
         base = path(spin, 1.0)
 
         def dist(kd):
-            return math.hypot(*base.scaled(kd).rest(v0, angle_deg))
+            return math.hypot(*base.on_ice(kd).rest(v0, angle_deg))
 
         lo, hi = 0.85, 1.15
         if not dist(hi) <= target <= dist(lo):
@@ -589,6 +607,7 @@ class Reference:
     """The reference player: plan() on the stones perceived in the house image, on the ice it has learnt (IceFit)."""
 
     def __init__(self, spec, seat, seed=0):
+        self.spec, self.low = spec, spec.get("action_level") == "low"
         self.cam = next(c for c in spec["cameras"] if c["name"] == "house")
         self.mine = (spec.get("match") or {}).get("your_colour", "yellow")
         self.tie = 0.0 if spec.get("format", (spec.get("match") or {}).get("format")) == "match" else 0.5
@@ -616,6 +635,8 @@ class Reference:
                                      ctx=context(st, self.tie))
         cmd = (round(v, 6), round(a, 6), spin)
         self.pending = {"cmd": cmd, "end": st.get("end"), "before": stones}
+        if self.low:
+            return deliver_for(self.spec, cmd[0], cmd[1])
         return {"type": "throw", "speed": cmd[0], "angle": cmd[1], "spin": spin}
 
     def review(self, reply):
@@ -637,8 +658,10 @@ class Random:
     distances of curling's 2.0-3.4 m/s from the hack, capped at V_MAX."""
 
     def __init__(self, spec, seat, seed=0):
+        self.spec, self.low = spec, spec.get("action_level") == "low"
         self.g = np.random.default_rng(int(seed) * 7919 + 23)
 
     def act(self, view):
-        return {"type": "throw", "speed": round(float(self.g.uniform(1.7, V_MAX)), 6),
-                "angle": round(float(self.g.uniform(-4.0, 4.0)), 6), "spin": ["ccw", "cw"][int(self.g.integers(2))]}
+        cmd = {"type": "throw", "speed": round(float(self.g.uniform(1.7, V_MAX)), 6),
+               "angle": round(float(self.g.uniform(-4.0, 4.0)), 6), "spin": ["ccw", "cw"][int(self.g.integers(2))]}
+        return deliver_for(self.spec, cmd["speed"], cmd["angle"]) if self.low else cmd

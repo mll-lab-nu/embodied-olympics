@@ -16,8 +16,11 @@ line 40.234, house radius 1.829, sheet |x| <= 2.375, stone radius 0.145.
 
 The delivery (curling_g1): a Unitree G1 slides from the hack along the delivery line and lets go of the stone at the
 release line y = RELEASE_Y; a throw is the stone's state there (speed, direction, spin). The stone's path starts at its
-release state (Sheet.throw_from). Match.deliver turns a command into that state (plugin.make_deliver: the robot, or the
-ideal stub); the planners aim from the release point of the release model (release_point).
+release state (Sheet.throw_from). Match.deliver(team, command, noise) turns a command into that state: the low level's
+deliver command (push-off, delivery angle, start offset, upper-body plan) or a throw (speed, angle, spin at the
+release: the scripted team's, lowered by the platform's skill) with the team's execution noise (plugin.make_deliver:
+the robot, MuJoCo; the default ideal_deliver: throws only, no robot, for curling.py on its own and fast tests). The
+planners aim from the release point of the release model (release_point); the skill releases there.
 
 Hidden ice (revision curling-3, 2026-10-11): the deceleration is a(v) times the ice's deceleration scale kd, the same
 for both teams and fixed for a match, drawn per match seed from KD_RANGE (plugin.ice_kd: core.rng stream "ice"); the
@@ -57,7 +60,8 @@ MASTER_V = 4.0            # the master paths' top speed [m/s] (covers V_MAX; the
 ANGLE_MAX_DEG = 5.0
 RELEASE_Y = 8.5           # the release line [m]: the robot's grip opens when the stone's centre reaches it (design.md)
 NEAR_HOG_Y = 10.059       # the near hog line [m]: hack line to tee line 3.658 m + tee line to hog line 6.401 m (WCF)
-DELIVERY_FAULT = "delivery fault: the robot fell"   # the removal reason when the robot falls before the release
+DELIVERY_FAULT = "delivery fault"  # every reason a delivery removes its stone starts so (delivery.FAULT_*: the robot
+                                   # fell before the release, touched the stone after it, the stone never reached it)
 
 N_STONES = 5              # per team per end
 N_ENDS = 4
@@ -67,7 +71,8 @@ FGZ_STONES = 5            # WCF R6(b) five-rock rule: before the 6th stone of an
 
 KD_RANGE = (0.97, 1.03)   # the ice's deceleration scale kd, uniform in this range per match (hidden; curling-3)
 
-# execution noise (seeded per throw): release speed [m/s] and direction [deg]
+# execution noise (seeded per throw): on the robot's push-off [m/s] and delivery angle [deg] (curling_g1; the ideal
+# stub, ideal_deliver: on the release speed and direction)
 PLAYER_NOISE = {"speed": 0.004, "angle_deg": 0.03}
 LEVELS = {   # seed: the level's default instance; MATCH_SEED (env) selects another instance of the same level
     1: {"seed": 7101, "speed": 0.020, "angle_deg": 0.08, "guards": False},
@@ -107,10 +112,36 @@ def release_state(v: float, angle_deg: float, spin: str) -> dict:
             "w": SPIN_W if spin == "ccw" else -SPIN_W}
 
 
-def ideal_deliver(team: int, v: float, angle_deg: float, spin: str) -> dict:
-    """The default Match.deliver, the ideal stub (planning copies, fast tests): no robot; the command after the
-    execution scatter is the release state of the release model, and nothing goes wrong (fault None)."""
-    return {**release_state(v, angle_deg, spin), "fault": None}
+def ideal_deliver(team: int, cmd: dict, noise: tuple[float, float]) -> dict:
+    """The default Match.deliver, the ideal stub (curling.py on its own, fast tests): no robot; a throw command
+    {"type": "throw", speed, angle, spin} with the execution scatter (speed + dv, kept within 0.1..V_MAX + 0.05;
+    angle + da) is the release state of the release model, and nothing goes wrong (fault None). A deliver command
+    (the robot's) needs the robot: plugin.make_deliver."""
+    if cmd.get("type") != "throw":
+        raise ValueError("the ideal delivery takes throw commands only (a deliver command: plugin.make_deliver)")
+    v = min(V_MAX + 0.05, max(0.1, cmd["speed"] + noise[0]))
+    a = cmd["angle"] + noise[1]
+    return {**release_state(v, a, cmd["spin"]), "fault": None, "spin": cmd["spin"], "speed": v, "direction_deg": a}
+
+
+def command_record(cmd: dict) -> dict:
+    """A command as the throw record keeps it (the match log, its digest): a deliver command's plan as k0, the number
+    of rows and the sha256 of the rows (the rows themselves are in the episode's command and Match.decisions)."""
+    out = {k: v for k, v in cmd.items() if k not in ("plan", "clock_left_s")}
+    plan = cmd.get("plan")
+    if plan:
+        blob = json.dumps(plan["rows"], separators=(",", ":")).encode()
+        out["plan"] = {"k0": plan["k0"], "rows": len(plan["rows"]), "sha256": hashlib.sha256(blob).hexdigest()[:16]}
+    return out
+
+
+def command_text(rec: dict) -> str:
+    """A throw record's command in a few words (the replay videos' banners)."""
+    c = rec["cmd"]
+    if c.get("type") == "throw":
+        return f"v={c['speed']:.3f} m/s  angle={c['angle']:+.3f} deg  {c['spin']}"
+    return (f"push-off={c['push_off']:.3f} m/s  angle={c['angle']:+.3f} deg  start_x={1000 * c.get('start_x', 0.0):+.0f}"
+            f" mm  spin {rec.get('spin') or 'none'}")
 
 
 def _small(rel: dict) -> dict:
@@ -191,8 +222,8 @@ class Sheet:
                     frame_every: float | None = None, fast: bool = False, state: dict | None = None) -> dict:
         """throw() with the free guard zone rule (WCF R6(b)) when `fgz`: if the delivered stone moves an opposition
         stone from the zone out of play (directly or indirectly), the delivered stone is removed and every moved stone
-        is put back where it was. `state`: the release state to start from (Match: the delivery's); None = the release
-        model's for (v0, angle_deg, spin)."""
+        is put back where it was. `state`: the release state to start from (Match: the delivery's; v0, angle_deg and
+        spin are then unused); None = the release model's for (v0, angle_deg, spin)."""
         before = [dict(st) for st in self.stones]
         guards = {st["id"] for st in self.stones if st["team"] != team and self.in_fgz(st)} if fgz else set()
         if state is None:
@@ -746,10 +777,14 @@ class Match:
         self.last_throw: dict | None = None
         self.last_opp: list[dict] = []
         self.frames_cb = None       # optional callback(frames, meta) for rendering replays
-        # the delivery: (team, speed, angle_deg, spin) after the execution scatter -> the release dict: the stone's
-        # state at the release (x, y, vx, vy, w), "fault" (None, or why the stone never reached play: it is removed
-        # and nothing else moves) and small scalars about the delivery (recorded with the throw); plugin.make_deliver
+        # the delivery: (team, command, (dv, da): the team's execution noise) -> the release dict: the stone's state at
+        # the release (x, y, vx, vy, w), "spin" (the spin it was given: "ccw" / "cw" / None), "fault" (None, or why the
+        # stone never reached play: it is removed and nothing else moves), small scalars about the delivery (recorded
+        # with the throw) and optionally "robot" (what the thrower may know of its robot: delivery_record);
+        # plugin.make_deliver
         self.deliver = ideal_deliver
+        self.delivery_record: dict[int, dict] = {}   # team -> the "robot" record of its last delivery (not in the
+                                                     # state digest: it follows from the commands)
 
     # --- whose turn
     def n_ends_total(self) -> int:
@@ -784,20 +819,20 @@ class Match:
         nz = PLAYER_NOISE if team == 0 else self.L
         return float(z[0] * nz["speed"]), float(z[1] * nz["angle_deg"])
 
-    def _throw(self, team: int, v: float, ang: float, spin: str, meta: dict) -> dict:
-        dv, da = self._noise(team)
-        v_act = min(V_MAX + 0.05, max(0.1, v + dv))
-        a_act = ang + da
+    def _throw(self, team: int, cmd: dict, meta: dict) -> dict:
+        """One stone of `team` by `cmd` (a deliver or a throw command, see deliver above) with the team's noise."""
+        noise = self._noise(team)
         fe = 1.0 if self.frames_cb is not None else None
         sid = self.stone_id(team)
-        rel = self.deliver(team, v_act, a_act, spin)
+        rel = self.deliver(team, cmd, noise)
+        self.delivery_record[team] = rel.get("robot")
         if rel.get("fault"):                        # the stone never reached play: removed, nothing else moves
             ev = {"collisions": 0, "removed": [(sid, rel["fault"])], "t": 0.0, "frames": [] if fe is None else
                   [(0.0, [(s["id"], s["team"], s["x"], s["y"], s["a"]) for s in self.sheet.stones])]}
-        else:
-            ev = self.sheet.throw_rules(sid, team, v_act, a_act, spin, self.k < FGZ_STONES, frame_every=fe, state=rel)
-        rec = {"end": self.end, "k": self.k, "team": team, "sid": sid, "v": v, "angle": ang, "spin": spin,
-               "v_actual": v_act, "angle_actual": a_act, "release": _small(rel), "collisions": ev["collisions"],
+        else:                                       # the path from the delivery's release state
+            ev = self.sheet.throw_rules(sid, team, None, None, None, self.k < FGZ_STONES, frame_every=fe, state=rel)
+        rec = {"end": self.end, "k": self.k, "team": team, "sid": sid, "cmd": command_record(cmd),
+               "noise": list(noise), "spin": rel.get("spin"), "release": _small(rel), "collisions": ev["collisions"],
                "removed": [list(r) for r in ev["removed"]], "fgz_violation": bool(ev.get("fgz_violation")),
                "t": ev["t"], **meta}
         if self.frames_cb is not None:
@@ -843,7 +878,7 @@ class Match:
         plan = opponent_plan(self.sheet, self.level, is_last, self.stone_id(1), fgz=self.k < FGZ_STONES,
                              ctx=self.context())
         v, ang, spin = plan_to_throw(plan, self.kd)
-        return self._throw(1, v, ang, spin, {"plan": plan["kind"]})
+        return self._throw(1, {"type": "throw", "speed": v, "angle": ang, "spin": spin}, {"plan": plan["kind"]})
 
     def run_to_decision(self, stop_at_end: bool = False) -> list[dict]:
         """Play the opponent's throws (and the player's forfeited stones) until the player must decide. With
@@ -859,10 +894,11 @@ class Match:
                 out.append(self._pass(0, "match clock exhausted"))
         return out
 
-    def player_throw(self, v: float, ang: float, spin: str) -> dict:
+    def player_throw(self, cmd: dict) -> dict:
+        """The player's stone by `cmd` (the plugin's: the low level's deliver command)."""
         assert not self.done and self.thrower() == 0
-        self.decisions.append({"type": "throw", "v": v, "angle": ang, "spin": spin})
-        return self._throw(0, v, ang, spin, {})
+        self.decisions.append({"type": "throw", "cmd": cmd})
+        return self._throw(0, cmd, {})
 
     def player_forfeit(self, at_boundary: bool = False) -> None:
         """The match clock ran out: this and all the player's later stones are not thrown; the opponent finishes the
@@ -883,7 +919,7 @@ class Match:
                 break
             if d["type"] == "throw":
                 self.run_to_decision()
-                self.player_throw(d["v"], d["angle"], d["spin"])
+                self.player_throw(d["cmd"])
             else:
                 if not d.get("at_boundary"):
                     self.run_to_decision()

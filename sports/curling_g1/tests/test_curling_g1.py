@@ -10,32 +10,56 @@ from core.sport import MatchConfig, Refused
 
 PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
 SPORT = load_plugin(PLUGIN)
-DUEL = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
-MATCH = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A", action_level="low", level=1)
+DUEL = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
+MATCH = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=1, first="A", action_level="high", level=1)
+LOW = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
 DRAW = {"type": "throw", "speed": 2.13, "angle": 3.1, "spin": "ccw"}   # at the release line (curling's 2.39 at the hack)
 
 import curling as C  # noqa: E402  (the plugin's directory is on sys.path now)
+import delivery as DV  # noqa: E402
+import skill as SK  # noqa: E402
 
 
 def throw(m, seat, body, clocks=None):
-    layer = SPORT.action_layer("low")
+    """A throw (high level) or a deliver command (low level) through its layer, as the core applies it."""
+    layer = SPORT.action_layer("high" if body.get("type") == "throw" else "low")
     cmd = layer.parse(seat, body, m, {"clock_left_s": clocks or {s: 3600.0 for s in m.cfg.seats}})
     return m.apply(seat, layer.lower(seat, cmd, None, m)[0])
 
 
+def ramp(goal, n, frac=1.0):
+    """Rows from the slide pose's targets towards `goal` (17), each step frac of the joints' speed limits."""
+    import numpy as np
+    dl = DV.shared()
+    out, prev, step = [], dl.pose_row.copy(), dl.robot.speed * DV.ROW_DT * frac
+    for _ in range(n):
+        prev = prev + np.clip(np.asarray(goal) - prev, -step, step)
+        out.append([round(float(v), 6) for v in prev])
+    return out
+
+
 def test_exploit_bad_throws_are_refused():
+    """Both levels: a throw (high) or a deliver command's scalars (low) out of range or malformed is refused (400) and
+    changes nothing; a throw is not a low-level act nor a deliver command a high-level one."""
+    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0}
+    bad = {"high": ({**DRAW, "speed": 4.5}, {**DRAW, "speed": 3.25}, {**DRAW, "speed": 0.2}, {**DRAW, "angle": 7.0},
+                    {**DRAW, "spin": "left"}, {**DRAW, "spin": "CCW"}, {"type": "throw", "speed": 2.4, "angle": 0.0},
+                    {**DRAW, "speed": float("nan")}, {**DRAW, "angle": float("inf")}, {**DRAW, "sweep": True},
+                    {**DRAW, "type": "sweep"}, {**DRAW, "speed": "2.4"}, go),
+           "low": ({**go, "push_off": 3.46}, {**go, "push_off": -0.01}, {**go, "angle": 5.01}, {**go, "start_x": 0.051},
+                   {**go, "start_x": -0.06}, {"type": "deliver", "angle": 1.0}, {**go, "push_off": "2"},
+                   {**go, "push_off": float("nan")}, {**go, "spin": "ccw"}, {**go, "plan": None}, DRAW)}
     for cfg in (DUEL, MATCH):
-        m, layer = SPORT.build(cfg), SPORT.action_layer("low")
+        m = SPORT.build(cfg)
         d0 = m.state_digest()
-        for body in ({**DRAW, "speed": 4.5}, {**DRAW, "speed": 3.25}, {**DRAW, "speed": 0.2}, {**DRAW, "angle": 7.0}, {**DRAW, "spin": "left"},
-                     {**DRAW, "spin": "CCW"}, {"type": "throw", "speed": 2.4, "angle": 0.0},
-                     {**DRAW, "speed": float("nan")}, {**DRAW, "angle": float("inf")}, {**DRAW, "sweep": True},
-                     {**DRAW, "type": "sweep"}, {**DRAW, "speed": "2.4"}):
-            try:
-                layer.parse("A", body, m, {"clock_left_s": {}})
-                raise AssertionError(f"accepted {body}")
-            except Refused as e:
-                assert e.code == 400
+        for level, bodies in bad.items():
+            layer = SPORT.action_layer(level)
+            for body in bodies:
+                try:
+                    layer.parse("A", body, m, {"clock_left_s": {}})
+                    raise AssertionError(f"{level} accepted {body}")
+                except Refused as e:
+                    assert e.code == 400
         assert m.state_digest() == d0 and m.k == 0
 
 
@@ -90,7 +114,7 @@ def test_exploit_free_guard_zone():
     assert rec["fgz_violation"] and rec["removed"][0][0] == rec["sid"], rec
     left = [s for s in m.g.sheet.stones]
     assert len(left) == 1 and (left[0]["x"], left[0]["y"]) == (guard["x"], guard["y"])   # put back exactly
-    assert "free_guard_zone_violation" in SPORT.action_layer("low").reply("B", {**DRAW}, info, m)["your_throw"]
+    assert "free_guard_zone_violation" in SPORT.action_layer("high").reply("B", {**DRAW}, info, m)["your_throw"]
 
 
 def tie_at_the_last_stone(cfg):
@@ -109,7 +133,7 @@ def test_exploit_tie_rules():
                                     ("A", {"A": 50.0, "B": 100.0}, "B", "chess_clock"),
                                     ("A", {"A": 70.0, "B": 70.0}, "B", "hammer_in_end_1"),
                                     ("B", {"A": 70.0, "B": 70.0}, "A", "hammer_in_end_1")):
-        cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first=first, action_level="low")
+        cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=1, first=first, action_level="high")
         m = tie_at_the_last_stone(cfg)
         throw(m, m.to_move(), short, clocks)
         assert m.g.done and m.g.score == [2, 2] and m.g.tiebreak["clock_left_s"] == [clocks["A"], clocks["B"]]
@@ -122,7 +146,7 @@ def test_exploit_tie_rules():
     for seed in off["seeds"]:
         if seed > 1000:
             cfg = MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=seed, first="A",
-                              action_level="low", level=seed // 100 - 70)
+                              action_level="high", level=seed // 100 - 70)
             m = SPORT.build(cfg)
             assert m.g.hammer == g["match_hammer"](cfg) == m.hammer1
             per.setdefault(cfg.level, []).append(m.hammer1)
@@ -139,7 +163,7 @@ def test_exploit_independent_noise_streams():
     independently; the other first order of a duel on the same seed swaps the streams (the same luck over the pair)."""
     seen = {}
     for first in ("A", "B"):
-        cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=7, first=first, action_level="low")
+        cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=7, first=first, action_level="high")
         m = SPORT.build(cfg)
         role = {m.g.first: "first", {"A": "B", "B": "A"}[m.g.first]: "second"}
         while not m.g.done and m.g.end < 2:
@@ -168,7 +192,8 @@ def test_exploit_hidden_ice():
     both formats and both first orders of a seed, inside the documented range) and never shown: (1) with the same
     throws that touch nothing, kd = 0.97 and 1.03 give byte-identical spec, observations and replies (only the camera
     images differ); (2) in played matches no spec, observation or reply text holds kd's digits, and the throws heard
-    carry only the whitelisted fields (no duration, no actual release, no coordinates)."""
+    carry only the whitelisted fields (no duration, no actual release, no coordinates). The robot's sensors are kd's
+    no matter: the delivery runs before the ice (E14: they end before the release)."""
     import json
     from core.local import seat_spec
     lo, hi = C.KD_RANGE
@@ -176,11 +201,11 @@ def test_exploit_hidden_ice():
     kds = {}
     for seed in range(1, 201):
         for cfg in (MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=seed, first="A",
-                                action_level="low"),
+                                action_level="high"),
                     MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=seed, first="B",
-                                action_level="low"),
+                                action_level="high"),
                     MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=seed, first="A",
-                                action_level="low", level=1)):
+                                action_level="high", level=1)):
             kds.setdefault(seed, set()).add(g["ice_kd"](cfg))
     assert all(len(v) == 1 for v in kds.values())           # one ice per seed: seats, formats, first orders
     vals = [next(iter(v)) for v in kds.values()]
@@ -188,7 +213,7 @@ def test_exploit_hidden_ice():
                                                                                                     max(vals))
     assert SPORT.build(DUEL).g.kd == kds[1].pop() and SPORT.build(MATCH).g.kd == SPORT.build(DUEL).g.kd
 
-    layer = SPORT.action_layer("low")
+    layer = SPORT.action_layer("high")
     # (1) kd-invariance: two stones that touch nothing (A: ccw from the right, B: cw from the left)
     shots = {"A": {"type": "throw", "speed": 2.13, "angle": 4.0, "spin": "ccw"},
              "B": {"type": "throw", "speed": 2.13, "angle": -4.0, "spin": "cw"}}
@@ -214,9 +239,9 @@ def test_exploit_hidden_ice():
 
     # (2) played matches on the real ice: kd's digits nowhere, the heard throws whitelisted
     allowed = {"end", "throw", "by", "spin", "collisions_heard", "stones_removed", "removed_why",
-               "free_guard_zone_violation", "your_release", "end_finished", "pass"}
+               "free_guard_zone_violation", "your_command", "end_finished", "pass"}
     for cfg in (DUEL, MATCH, MatchConfig(sport="curling_g1", format="match", seats=("A",), seed=7303, first="A",
-                                         action_level="low", level=3)):
+                                         action_level="high", level=3)):
         m = SPORT.build(cfg)
         kd = m.g.kd
         text = [json.dumps(seat_spec(SPORT, cfg, s, m, PLUGIN), default=float) for s in cfg.seats]
@@ -227,7 +252,9 @@ def test_exploit_hidden_ice():
             body = {"type": "throw", "speed": 2.0 + 0.1 * (i % 3), "angle": 3.0 - 0.5 * (i % 4), "spin": "ccw"}
             info = throw(m, seat, body)
             rep = layer.reply(seat, body, info, m)
-            text.append(json.dumps(rep, default=float))
+            # the robot's sensor samples are left out of the digit search: the delivery never reads kd (part (1): the
+            # same replies, samples included, on both ices) and a 4-digit joint angle may equal kd's digits by chance
+            text.append(json.dumps({**rep, "your_delivery": {**rep["your_delivery"], "sensors": None}}, default=float))
             text += [json.dumps(m.observe(s), default=float) for s in cfg.seats]
             for h in [rep["your_throw"], *rep.get("opponent_throws", [])] + \
                     [h for s in cfg.seats for h in m.observe(s)["throws_since_your_last"]]:
@@ -253,10 +280,11 @@ def test_reply_image_is_own_throw_at_rest():
             seat = m.to_move()
             twin = m.g.clone()                                   # the same throw on a copy, stopped right after it
             body = {"type": "throw", "speed": 2.0 + 0.1 * (i % 3), "angle": 3.0 - 0.5 * (i % 4), "spin": "ccw"}
+            low = SK.command(body["speed"], body["angle"], body["spin"])   # what the high level lowers it to
             if cfg.format == "match":
-                twin.player_throw(body["speed"], body["angle"], body["spin"])
+                twin.player_throw(low)
             else:
-                twin.play(seat, {"v": body["speed"], "angle": body["angle"], "spin": body["spin"]})
+                twin.play(seat, low)
             want = m.render_state(twin.sheet.stones if twin.k > 0 else twin.end_sheet.stones)
             info = throw(m, seat, body)
             d0 = m.state_digest()
@@ -285,7 +313,7 @@ def test_reference_learns_the_ice_from_the_reply_image():
     from core.observe import CameraWorker, players_scene, reply_job
     import builtin_players as bp
     decl = spec_mod.load(PLUGIN)
-    layer = SPORT.action_layer("low")
+    layer = SPORT.action_layer("high")
     for with_reply in (True, False):
         m = SPORT.build(MATCH)
         views = local.Views(SPORT, MATCH, m, decl, True, PLUGIN)
@@ -317,8 +345,9 @@ def test_reference_learns_the_ice_from_the_reply_image():
 def test_release_state_starts_the_path():
     """curling_g1: a throw starts its FCV1 path at the release state. throw() (the release model) and throw_from() of
     the same release state give identical stones; the path from the release point is the path from the hack moved by
-    the release point (translation invariance, to rounding); the planning shortcut (fast) stays within a few mm; the
-    match's default delivery (the ideal stub) releases the scattered command at its release point and records it."""
+    the release point (translation invariance, to rounding); the planning shortcut (fast) stays within a few mm; in a
+    match the stone runs from the robot's release state (recorded with the throw: near the request, within the
+    scatter), and curling.Match's default delivery (the ideal stub) releases a scattered throw at its release point."""
     import json
     import math
     def stepped(state):                                                # the bare ice law, no rules
@@ -343,9 +372,21 @@ def test_release_state_starts_the_path():
         assert math.hypot(f.stones[0]["x"] - pa["x"], f.stones[0]["y"] - pa["y"]) < 0.005
     m = SPORT.build(DUEL)
     rec = throw(m, "A", DRAW)["rec"]
-    want = C.release_state(rec["v_actual"], rec["angle_actual"], "ccw")
-    assert all(rec["release"][k] == want[k] for k in want) and rec["release"]["fault"] is None
-    json.dumps(rec)
+    rel = rec["release"]
+    assert rel["fault"] is None and rel["spin"] == "ccw" and rec["spin"] == "ccw" and rel["y"] == C.RELEASE_Y
+    assert abs(rel["speed"] - DRAW["speed"]) < 0.02 and abs(rel["direction_deg"] - DRAW["angle"]) < 0.15   # 3 sigma
+    assert abs(rel["x"] - C.RELEASE_Y * math.tan(math.radians(DRAW["angle"]))) < 0.03
+    alone = C.Sheet(m.g.kd)
+    alone.throw_from(rec["sid"], 0, rel)                            # the same release state on an empty sheet
+    assert [(s["x"], s["y"]) for s in alone.stones] == [(s["x"], s["y"]) for s in m.g.sheet.stones]
+    plan = rec["cmd"]["plan"]                                      # the record keeps the plan's size and hash
+    assert rec["cmd"]["type"] == "deliver" and set(plan) == {"k0", "rows", "sha256"} and isinstance(plan["rows"], int)
+    assert len(json.dumps(rec)) < 1500
+    g = C.Match(1)                                                  # curling.py alone: the ideal stub
+    g.hammer = 1
+    r0 = g.player_throw(DRAW)
+    want = C.release_state(DRAW["speed"] + r0["noise"][0], DRAW["angle"] + r0["noise"][1], "ccw")
+    assert all(r0["release"][k] == want[k] for k in want) and r0["release"]["fault"] is None
 
 
 def test_planners_hit_their_targets_from_the_release_point():
@@ -376,31 +417,39 @@ def test_planners_hit_their_targets_from_the_release_point():
             assert C.plan_to_throw({"spin": sp, "target": (0.0, C.TEE_Y), "v_at": 2.6}) is None
 
 
+def lean_plan(n=25):
+    """The left palm lifted off the ice (shoulder roll to 0) while the waist leans right to its limit: a fall."""
+    dl = DV.shared()
+    pose, names = dl.pose_row, DV.ROW_JOINTS
+    goal = pose.copy()
+    goal[names.index("left_shoulder_roll_joint")] = 0.0
+    goal[names.index("waist_roll_joint")] = dl.A.hi[names.index("waist_roll_joint")]
+    return [[round(float(v), 6) for v in pose + (goal - pose) * (i + 1) / n] for i in range(n)]
+
+
 def test_delivery_fault_removes_only_the_thrown_stone():
-    """A delivery fault (the robot fell before the release) removes the thrown stone from play with the fault as the
-    reason and moves nothing else; the throw record keeps the delivery's scalars and drops its logs."""
+    """A delivery fault (the robot falls before the release: a low-level plan that lifts the palm and leans) removes
+    the thrown stone from play with the fault as the reason and moves nothing else; the throw record keeps the
+    delivery's scalars, never its sensor log; the reply's robot record says the robot fell."""
     import json
-    m = SPORT.build(DUEL)
+    m = SPORT.build(LOW)
     for i in range(3):
-        throw(m, m.to_move(), {**DRAW, "angle": 2.5 + 0.3 * i})
+        throw(m, m.to_move(), SK.command(DRAW["speed"], 2.5 + 0.3 * i, "ccw"))
     assert m.g.sheet.stones
     before = [dict(s) for s in m.g.sheet.stones]
-    ideal = m.g.deliver
-
-    def falls(team, v, ang, spin):
-        return {**ideal(team, v, ang, spin), "fault": C.DELIVERY_FAULT, "fell": True, "fell_t": 1.25,
-                "touched_stone": False, "log": [[0.0] * 17] * 100}
-
-    m.g.deliver = falls
     seat = m.to_move()
-    info = throw(m, seat, DRAW)
+    body = {"type": "deliver", "push_off": 2.5, "angle": 0.0, "plan": {"k0": 10, "rows": lean_plan()}}
+    info = throw(m, seat, body)
     rec = info["rec"]
-    assert rec["removed"] == [[rec["sid"], C.DELIVERY_FAULT]] and rec["collisions"] == 0, rec
-    assert m.g.sheet.stones == before
-    assert rec["release"]["fell"] is True and rec["release"]["fell_t"] == 1.25 and "log" not in rec["release"]
-    assert len(json.dumps(rec)) < 1000
-    heard = SPORT.action_layer("low").reply(seat, DRAW, info, m)["your_throw"]
-    assert any(C.DELIVERY_FAULT in w for w in heard["removed_why"]), heard
+    assert rec["removed"] == [[rec["sid"], DV.FAULT_FALL]] and rec["collisions"] == 0, rec
+    assert DV.FAULT_FALL.startswith(C.DELIVERY_FAULT) and m.g.sheet.stones == before
+    assert rec["release"]["fell"] is True and rec["release"]["fell_t"] < 2.0 and "robot" not in rec["release"]
+    assert len(json.dumps(rec)) < 1500
+    rep = SPORT.action_layer("low").reply(seat, body, info, m)
+    assert any(C.DELIVERY_FAULT in w for w in rep["your_throw"]["removed_why"]), rep["your_throw"]
+    yd = rep["your_delivery"]
+    assert yd["fell"] is True and yd["fault"] == DV.FAULT_FALL and yd["sensors"][-1]["t"] <= rec["release"]["fell_t"]
+    assert m.observe(seat)["your_last_delivery"]["fault"] == DV.FAULT_FALL
 
 
 def test_release_speed_above_the_human_top_is_refused():
@@ -423,3 +472,120 @@ def test_release_speed_above_the_human_top_is_refused():
                 assert e.code == 400, (speed, e.code)
         assert svc.m.k == 0 and svc.m.state_digest() == d0
         assert post["act"]("A", {**DRAW, "speed": 3.2})[0] == 200 and svc.m.k == 1
+
+
+def test_exploit_bad_plans_are_refused():
+    """Low level: a malformed plan is refused (HTTP 400, through the core's parse_action too) and changes nothing; a
+    plan inside the limits is accepted (k0 5.0 from a JSON client is step 5)."""
+    from core.sport import parse_action
+    import numpy as np
+    dl = DV.shared()
+    pose = list(dl.pose_row)
+    out = list(pose)
+    out[1] = float(dl.A.hi[1]) + 0.01                                  # waist roll beyond its range
+    fast = list(pose)
+    fast[3] += float(dl.robot.speed[3]) * DV.ROW_DT * 1.5              # left shoulder pitch: 1.5 x its speed limit
+    m = SPORT.build(LOW)
+    layer = SPORT.action_layer("low")
+    d0 = m.state_digest()
+    go = {"type": "deliver", "push_off": 2.4, "angle": 1.0}
+    plans = [{"k0": 0, "rows": []}, {"k0": 0, "rows": [pose] * (DV.MAX_ROWS + 1)}, {"k0": 0, "rows": [pose[:16]]},
+             {"k0": 0, "rows": [pose[:16] + [float("nan")]]}, {"k0": 0, "rows": [out]}, {"k0": 0, "rows": [fast]},
+             {"k0": 0, "rows": [pose, fast]}, {"k0": -1, "rows": [pose]}, {"k0": 1.5, "rows": [pose]},
+             {"k0": True, "rows": [pose]}, {"k0": DV.MAX_K0 + 1, "rows": [pose]}, {"k0": "1", "rows": [pose]},
+             {"k0": 0, "rows": [pose], "k1": 0}, {"k0": 0}, "x", [1, 2], {"k0": 0, "rows": "x"},
+             {"k0": 0, "rows": [[1, 2]]}, {"k0": 0, "rows": [[True] * 17]}]
+    for plan in plans:
+        for parse in (lambda b: layer.parse("A", b, m, {"clock_left_s": {}}),
+                      lambda b: parse_action(layer, "A", b, m, {"clock_left_s": {}})):
+            try:
+                parse({**go, "plan": plan})
+                raise AssertionError(f"accepted plan {str(plan)[:80]}")
+            except Refused as e:
+                assert e.code == 400
+    assert m.state_digest() == d0 and m.k == 0
+    cmd = layer.parse("A", {**go, "plan": {"k0": 5.0, "rows": [pose, list(np.array(pose) + 0.001)]}}, m, {})
+    assert cmd["plan"]["k0"] == 5 and len(cmd["plan"]["rows"]) == 2 and cmd["start_x"] == 0.0
+
+
+def test_exploit_sensors_never_give_the_release():
+    """E7 for the robot: the sensors end at sensors_until_s (the commanded push-off and angle), before the actual
+    release whatever the scatter (draws up to 5 sigma, also at the slowest releases); the same command under different
+    draws gives the same sample times and values within 1e-4 (their resolution) at in-play speeds; the samples hold
+    no velocity of the stone or the robot. Through the plugin: the same throw in two matches whose scatter differs
+    replies with the same sensors_until_s and samples within 1e-4."""
+    dl = DV.shared()
+    keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro", "fallen"}
+    draws = ((0.0, 0.0), (0.008, 0.06), (-0.008, -0.06), (0.02, -0.1), (-0.02, 0.1))
+    for cmd in (SK.command(2.13, 3.1, "cw"), SK.command(3.1, -1.0, "ccw"), {"type": "deliver", "push_off": 2.6,
+                                                                           "angle": -2.0}):
+        until = dl.cut_s(cmd["push_off"], cmd["angle"])
+        logs = []
+        for sc in draws:
+            r = dl.deliver(cmd, sc)
+            assert r["released"] and r["log"][-1]["t"] <= until < r["t_release"], (cmd["push_off"], sc)
+            logs.append(r["log"])
+        for log in logs[1:]:
+            assert [e["t"] for e in log] == [e["t"] for e in logs[0]]
+            for a, b in zip(logs[0], log):
+                assert set(a) == set(b) == keys
+                for k in keys - {"t", "fallen"}:
+                    assert max(abs(x - y) for x, y in zip(a[k], b[k])) <= 1e-4 + 1e-9, (k, a["t"])
+    slow = SK.command(0.6, 2.0, "ccw")                                  # a 9 s slide: the scatter moves the release most
+    until = dl.cut_s(slow["push_off"], slow["angle"])
+    for sc in ((0.02, 0.1), (-0.02, -0.1)):
+        r = dl.deliver(slow, sc)
+        assert r["log"][-1]["t"] <= until < r["t_release"] - 0.3, (sc, until, r["t_release"])
+    seen = []
+    for seed in (1, 2):
+        cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=seed, first="A",
+                          action_level="high")
+        m = SPORT.build(cfg)
+        seat = m.to_move()
+        info = throw(m, seat, DRAW)
+        seen.append((info["rec"]["noise"], SPORT.action_layer("high").reply(seat, DRAW, info, m)["your_delivery"]))
+    (n1, a), (n2, b) = seen
+    assert n1 != n2 and a["sensors_until_s"] == b["sensors_until_s"] and len(a["sensors"]) == len(b["sensors"])
+    for x, y in zip(a["sensors"], b["sensors"]):
+        assert all(abs(u - v) <= 1e-4 + 1e-9 for k in keys - {"t", "fallen"} for u, v in zip(x[k], y[k]))
+
+
+def test_exploit_self_collision_recorded_not_penalised():
+    """A low-level plan that swings the right shoulder out (roll to half its range) brings the arm into the robot's
+    own body: the delivery goes on (no fault; the stone, released at about 2.13 m/s, comes to rest in the house) and the
+    reply's robot record holds the contacts."""
+    dl = DV.shared()
+    goal = dl.pose_row.copy()
+    j = DV.ROW_JOINTS.index("right_shoulder_roll_joint")
+    goal[j] += 0.5 * (dl.A.hi[j] - goal[j])
+    m = SPORT.build(LOW)
+    body = {"type": "deliver", "push_off": 2.45, "angle": 0.0, "plan": {"k0": 10, "rows": ramp(goal, 60, 0.5)}}
+    info = throw(m, "A", body)
+    rec = info["rec"]
+    assert rec["release"]["fault"] is None and not rec["removed"] and len(m.g.sheet.stones) == 1, rec
+    yd = SPORT.action_layer("low").reply("A", body, info, m)["your_delivery"]
+    assert yd["fault"] is None and not yd["fell"] and yd["self_collisions"]["events"] >= 1, yd["self_collisions"]
+    assert m.observe("A")["your_last_delivery"]["self_collisions"]["events"] == yd["self_collisions"]["events"]
+
+
+def test_exploit_right_arm_is_the_platforms_after_the_release():
+    """From the release on the right arm is the platform's: a plan that goes on after the release, swinging the right
+    arm (towards the moving stone), gives the same release and the same robot, sample for sample, as the plan that
+    stops there."""
+    dl = DV.shared()
+    cmd = SK.command(2.2, 0.0, "ccw")
+    rows, k0 = cmd["plan"]["rows"], cmd["plan"]["k0"]
+    goal = list(rows[-1])
+    goal[DV.ROW_JOINTS.index("right_elbow_joint")] = float(dl.A.lo[DV.ROW_JOINTS.index("right_elbow_joint")]) + 0.05
+    goal[DV.ROW_JOINTS.index("right_shoulder_pitch_joint")] -= 0.8
+    more, prev = [], list(rows[-1])
+    step = dl.robot.speed * DV.ROW_DT * 0.9
+    for _ in range(40):                                                  # after the planned release + 0.19 s
+        prev = [p + max(-s, min(s, g - p)) for p, g, s in zip(prev, goal, step)]
+        more.append([round(v, 6) for v in prev])
+    kw = dict(start_x=cmd["start_x"])
+    a = dl.run(cmd["push_off"], cmd["angle"], rows=rows, k0=k0, **kw)
+    b = dl.run(cmd["push_off"], cmd["angle"], rows=rows + more, k0=k0, **kw)
+    assert (k0 + len(rows)) * DV.ROW_DT > a["t_release"] and a["fault"] is None
+    assert a == b
+
