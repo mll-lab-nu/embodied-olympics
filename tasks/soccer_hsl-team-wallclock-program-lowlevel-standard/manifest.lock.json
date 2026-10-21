@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:471d6c81e237fb4dbeaa41b3f8c80726afdcb71478d1ccf31394bc557ceec615",
+   "digest": "sha256:8fe11b31302e8320a0be709abf25753b9c37cd44f1250fb034cec4884cc472b2",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "soccer_hsl-toolkit@soccer-rc-1+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:cffb383f8cc82d16a8e3044b13ac04da157d8b7fb93480662578f3c1101d73ba",
+   "digest": "sha256:f11a189c8a07003d70886d6da83e9b90b27ac47aaed715598fb6dd7a012c29eb",
    "in": "official_runtime",
    "ref": "soccer_hsl-world-decl@soccer-rc-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:82b46ad2b211a60b6f1e109412d1d5b946f60be5a76c1a5b240fc2a5319144e0",
+   "digest": "sha256:1b908d837f3de1611a1d7d16d63d0734eba14e801d5c269f9d2b4489290e7d69",
    "in": "official_runtime",
    "ref": "soccer_hsl-world@soccer-rc-1+core-0.2"
   }
@@ -110,7 +110,7 @@
   "legacy_task_id": "soccer_hsl-team-wallclock-program-lowlevel-standard",
   "plugin_facts": {
    "source": "sha256:8dc17f0750062265117c5f77302d612f67b10a63bc3f42035cbad9eb75bbfbdf",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer-rc-1+core-0.2"
