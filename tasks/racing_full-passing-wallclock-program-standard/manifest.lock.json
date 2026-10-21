@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:98d0490b9e864c0cb62e4b8c935a4621fdcd4d7bf3a85ca21a9297c1566a119a",
+   "digest": "sha256:a8182fb3ced37ceb27f7379312927af1ad1ea1f7523ecaeecfdca98830e1102e",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:bda511b1b2395ac557ee0ceb35a7a590e0e8c7977bfa80541e133d5ebfc64632",
+   "digest": "sha256:05100848ec1ffa50a305a4151d3e763d1ecb690c2e75570ae04c355bf95edfa8",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:00c02bc7c81edbd4b715cf135064133915bc625f8b1e56c129e0e23e2f358634",
+   "digest": "sha256:bc6a34b627e0177aa298570d9178fa7ccbb8ad0c3c76e7c172fe5e85d3c5f760",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:59bfb149586f3ad74ea005a0afe29342b2597704bb33016c05cc6da2455af54d",
+  "digest": "sha256:571910191a23607c1bf79b5a7c334082c3732f9940c099a71cb13f88a34d3ed8",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -90,7 +90,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-athlete",
  "taskspec": {
-  "digest": "sha256:da7bfe0acd7958a388679cbb4171c3c2e403467928a0c1251faaded58b2a3757",
+  "digest": "sha256:9304e8a9a0be024893b081a33418c1f813b9bc71c8caa27c31ec9c4ee29aa00a",
   "path": "taskspec.json"
  }
 }

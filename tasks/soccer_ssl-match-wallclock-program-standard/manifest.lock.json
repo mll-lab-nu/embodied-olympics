@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5d72a2033235d808c2b839a55ffdf166835ad0c9547c3e95498729df4860997d",
+   "digest": "sha256:b11aa45e4ed9467d5fd3021a140754dacb7b12f804608e7ef238815db5a0d821",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:cbf60f4d594e7fc8e27f19f29733c74938c36a64f209da2f95ab6157d9941ddd",
+   "digest": "sha256:2a8745b5d8bfac4c2c8e57389fa7436adcd28f6b15b7b387eb7c2ce8e9794913",
    "ref": "soccer_ssl-judge@soccer_ssl-1"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:165ee5b72d6594a7516367ed02f90d89ea4a31d9011b685577c28d7ed2e6aab6",
@@ -34,7 +34,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5281e538666cf11acd5b2386adab78ed4ee989563b246c2a8abf267dd7760f0d",
+   "digest": "sha256:aa831013dd375828d2f6efa8560ceaac73b4ded77ef4f8d5d38434d2a73103ed",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ec4d6e7c92b4c7788ae4c23a7659d446d550d3eec0dc2c89571393c4f8bc7b09",
+  "digest": "sha256:888cbf07b82c648f265ba0a0233e07f2e7a482094114c1c2a8036894293c9d6d",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -90,7 +90,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -154,7 +154,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:6cc1b7ba106029854a620e37a350ddc70bc84ca80575c23f7eebef04f39fd692",
+  "digest": "sha256:1644282f2b138d6b71eecf4c446883a384bc75f59515cee67df70e343318d1d2",
   "path": "taskspec.json"
  }
 }

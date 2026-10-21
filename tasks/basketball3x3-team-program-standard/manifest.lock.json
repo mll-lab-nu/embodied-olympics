@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ad2bf15fe1966e9ea8d98a2db13b05cffb60d4c2076ffcb765661c257abd3c3c",
+   "digest": "sha256:3daa1b9095831730475ab849bb7b26b4c87c3556cb76847b1dd075f41d5d3a44",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:c0947e452c092732ae841dda87ee660dc5655b0e6d1880de28361af816fec17b",
+   "digest": "sha256:f703c56f793ae18e12970e37ebd910112b4686b149d3620f0185bd1e7a28b90c",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:569329e33a7bec13744cfeebf5085bb2c372b3417495c236328ae6f157bc156b",
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cfeabf07f918ca152bf776b9fa34f673806bfbfe4ef55f5122ab919b371bed4d",
+   "digest": "sha256:f9ea2948a32187d5f777d97b42e0160eb2b94ae14a875d9c6c67be8fa68645e9",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:337b33b8177c6a0a4a6bb1bc2afc15ed1743e3595c6953477be3de3aadca5e29",
+  "digest": "sha256:cea30e795121a4550bf1e8826e682028b6060cf41ae854a3aee2c0ba6ff8539e",
   "path": "instruction.md"
  },
  "private": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -87,7 +87,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-athlete",
  "taskspec": {
-  "digest": "sha256:c037fc31add5a5759449ed8bd79ccc79630ca4039be356b54ea278a36a1992e4",
+  "digest": "sha256:0ed7106152d6c81890b665b129d09eb523be7cf37534bc349e51ed3a722bf64f",
   "path": "taskspec.json"
  }
 }

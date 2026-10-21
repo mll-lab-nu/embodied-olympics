@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2e5b805f0008439158d3d28345acb49f535e73497c14dd4e66bbaeedc13a3c64",
+   "digest": "sha256:f5d528a8e91e0ef9e89b61ad9bd69120547f8c9d74a74ba9ccb22c5fe2fbd211",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:7740840e7c256670975536dfa2aa0f970bab6619875e19e3dfbd903d747cca43",
+   "digest": "sha256:9f784c7c1822b24a621d423d06325b88d5e468a167f640ad1043f5b8a2b50596",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bca07cbdd33fc5f212d09c11b6d7d0686af460c5831dcf6a6ed29932f7c62a64",
+   "digest": "sha256:5298498adb86e6525e4af7378756cb0756adfe9eeed60456122ff86ac529bb5f",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:9abbdc25cb2ecf50955e23035016c0233891f9387b8a33f1f6d9dde0ee703c03",
+  "digest": "sha256:48bab6b0802165055b550384ed9960141a60420602aeda429f57a17054a2d235",
   "path": "instruction.md"
  },
  "private": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -90,7 +90,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -138,7 +138,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-athlete",
  "taskspec": {
-  "digest": "sha256:a96f96040d747d30f02390aa2bab644e4e67ed916876bdd24a7ac7216de7550a",
+  "digest": "sha256:107f39d8e0feb5d60a0030c5e81e93c0a6c5a4543443f6d2083950006c0ed945",
   "path": "taskspec.json"
  }
 }

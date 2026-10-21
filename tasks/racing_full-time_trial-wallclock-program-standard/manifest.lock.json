@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:e26def480e67f9dd374ac5ec0542c30ae68f0685a9b3aeebb62088f020b33acb",
+   "digest": "sha256:349432ec240079f5ffb811b8c622a82418fc6ff7133541992a6000d16a035c6f",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:31466ed0512aca416c6c87abc28758436d81fb9a4612afeed171d5760eae9ae4",
+   "digest": "sha256:09013d0a4672c311e117d96b3a35035b6c9ec627cc4589633ffcbff491127817",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:03b4208028468c6d9eb2d3b0aa464581c7e60529948588a8f5ee234ea0ffa742",
+   "digest": "sha256:9d20e861dafe006647eaf671f1ec5b96af425ea953d55100bf48eb7da95f7575",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:69d3ccbc8ca62b24c4a210b4227624a3a58a6f7ebaa9e8024986bd9d0056e6c0",
+  "digest": "sha256:267371893c49a30f58e17fde0e9bc4fffc1d9baefcac72a410c008e324138427",
   "path": "instruction.md"
  },
  "private": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -82,7 +82,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-athlete",
  "taskspec": {
-  "digest": "sha256:fa1a79847f2a53028632c216d682da5a8b13224f8b9f3ba424b642c20c1cc4db",
+  "digest": "sha256:b0eb58e20b12ea072350d8440ef6e126a3befb2492a384555fcdde67d3940243",
   "path": "taskspec.json"
  }
 }

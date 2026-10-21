@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:d53254b26e4791068165b2abcab3b3b19375f60534a084025581c0bdd2750967",
+   "digest": "sha256:477fbc64626f808fe5dd00fa03b1656f60a2106f570f9ad81e2fa7891ec5686c",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:56bfbb14e5644079c00fe4d8ce978fb870b06b14d689666dc22273deaf821bf2",
+   "digest": "sha256:95f9230f4e19b628576d0b514f79a61f46b3cfeb7dd1e6dec36d23a68dc0bc2d",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "baseball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:698a15f73f7395da19ef95a784ba444b69b3016eb2fd82a49a3b32b82b5b9523",
+   "digest": "sha256:0ddf87e5e9627e81c66852e1ea184737d5ad4df0acd0875f3322f0bffee639de",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c15535318c09ce850ba28ce72bf0ef3e4a40f20b0e6f7fa80e78867e52f55141",
+  "digest": "sha256:af6321fb64b3d333a9e829be9ca1c192b741f957ae89982cae89496071593a5b",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -71,7 +71,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:40e2e49d2a5e58b148c942d152414c272d845c61f6e2838a2fb92ad6ef5680d2",
+  "digest": "sha256:5380939230ae7cc9dc4bc6867fc6bb72d751af37d5b4fd56212abff45e6b7e52",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:54e97b7a5f8e9f44e642088fdc8a981c4cc714321fb423dcc85f617757a798ac",
+   "digest": "sha256:c338f2065c516b3f5a8c7a70baaa55e93eced3182c059e100d3404b9cbd8e701",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.0"
+   "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:d2f3027d1e2c122ddb9aec74c9282336cdd1019508175bc56e8e72c0ba0b07af",
+   "digest": "sha256:3c413e2124b9902b6a551a119685baa3d1ff66d5432a56ac879345a1267f0d57",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.0"
+   "ref": "renderers@0.4.1"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "baseball-batting-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e61198d51a893d67ef8026e4cbb4bd9e8c856a789aa206e8a8b33e4e5cd7b636",
+   "digest": "sha256:945e561cfc624cee946d9afc8bd84ca58fffd6a46dcf63dbca752de66bbe382d",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,12 +54,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c1de5ff6d7c996e435d022fda32f48abf49af440dc4869475c1689c81bb90195",
+  "digest": "sha256:6d0cf2cd1f9251635cb25db36de6a0e7da02856e6b02f2350606393db9786ead",
   "path": "instruction.md"
  },
  "private": {},
  "provenance": {
-  "core": "0.4.0",
+  "core": "0.4.1",
   "gaps": [
    {
     "path": "track",
@@ -71,7 +71,7 @@
    },
    {
     "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3)"
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:052d883ace720966f860df03e2c392c70ca5cac12a573aff03400b498d7f18da",
+  "digest": "sha256:af78c2a86e133f9182c0f593984cb57e611473adcf620af6659df30b8ffb3257",
   "path": "taskspec.json"
  }
 }
