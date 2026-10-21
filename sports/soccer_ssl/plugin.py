@@ -1,13 +1,17 @@
-"""soccer_ssl: wheeled robot soccer 5 v 5 after the RoboCup Small Size League, Division B (docs/framework_zh.md §4.2).
+"""soccer_ssl: wheeled robot soccer after the RoboCup Small Size League (docs/framework_zh.md §4.2): Division A 11 v 11
+(the main configuration since soccer_ssl-2), Division B 5 v 5 (previews; sim/division.py; the format's `division` in
+sport.toml picks it: use_division()).
 
-Ten SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip kicker, dribbler)
-and an orange golf ball on the 9 x 6 m field, two halves of 300 s of playing time, the automatic referee of
-sim/referee.py. Three formats on one world (sim/world.py World):
-  match   one seat (A) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2 and L3
-          official); the scripted team uses the same skills through the same checks (skill_api.py)
-  duel    seat A commands blue, seat B yellow (one program per team, as in real SSL)
-  team    one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B); teammates talk only through the core's team
-          channel (sport.toml [team_channel]); an experimental condition SSL does not have (deviation S6)
+Twenty-two (ten) SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip
+kicker, dribbler) and an orange golf ball on the 12 x 9 m (9 x 6 m) field, two halves of 300 s of playing time, the
+automatic referee of sim/referee.py (Division A: the robots place the ball). The formats on one world (sim/world.py):
+  match    one seat (A, a coach) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2
+           and L3 official); the scripted team uses the same skills through the same checks (skill_api.py)
+  duel     seat A commands blue, seat B yellow (one program per team, as in real SSL)
+  *_b      the same in Division B (previews); team_b: one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B);
+           teammates talk only through the core's team channel (sport.toml [team_channel]); an experimental condition
+           SSL does not have (deviation S6)
+  *_onboard  Division B with each robot's own front camera (S17; previews)
 
 The four groups of contract ②:
   world        SSLMatch.step(): the scripted team's commands (match format), then World.step() (one 10 ms control
@@ -106,7 +110,8 @@ _schemas()
 
 
 def robots_of(seat: str) -> tuple[int, ...]:
-    """The robots a seat commands: a team seat (A, B) all five, a robot seat (A0 ... B4) its own."""
+    """The robots a seat commands: a team seat (A, B) all of its team (11 in Division A, 5 in B), a robot seat
+    (A0 ... B4) its own."""
     return (int(seat[1:]),) if len(seat) > 1 else tuple(range(N))
 
 
@@ -169,7 +174,8 @@ class Placeholder:
     opponent goal with an armed flat kick; the others hold their spots. Reads the truth with a reaction delay (0.4 s
     at level 1, 0.3 at 2, 0.2 at 3), decides every 0.1 s. Commands through the same skills and checks."""
 
-    SPOTS = {1: (-1.5, 1.2), 2: (-1.5, -1.2), 3: (-2.6, 0.6), 4: (-2.6, -0.6)}
+    SPOTS = {1: (-1.5, 1.2), 2: (-1.5, -1.2), 3: (-2.6, 0.6), 4: (-2.6, -0.6), 5: (-1.5, 2.6), 6: (-1.5, -2.6),
+             7: (-3.6, 1.2), 8: (-3.6, -1.2), 9: (-3.0, 2.6), 10: (-3.0, -2.6)}   # scaled to the field in act()
 
     def __init__(self, level, team, rng):
         self.level, self.team, self.rng = level, team, rng
@@ -200,14 +206,14 @@ class Placeholder:
         for n, r in us.items():
             x, y = r["pose"][:2]
             if n == 0:
-                gx, gy, th = -4.35, float(np.clip(by, -0.45, 0.45)), 0.0
+                gx, gy, th = -(F.HALF_L - 0.15), float(np.clip(by, -F.GOAL_W * 0.45, F.GOAL_W * 0.45)), 0.0
             elif n == chaser:
-                th = math.atan2(-by, 4.5 - bx)
+                th = math.atan2(-by, F.HALF_L - bx)
                 gx, gy = bx - 0.1 * math.cos(th), by - 0.1 * math.sin(th)
                 cmds.append({"type": "kick", "entity": str(n), "speed": 4.0, "armed_for": 0.5})
             else:
-                gx, gy = self.SPOTS.get(n, (-2.0, 0.0))
-                th = 0.0
+                sx, sy = self.SPOTS.get(n, (-2.0, 0.0))
+                gx, gy, th = sx * F.HALF_L / 4.5, sy * F.HALF_W / 3.0, 0.0
             if not play and math.hypot(gx - bx, gy - by) < 0.7:  # keep away from the ball in a stop
                 gy += 0.8 if gy >= by else -0.8
             d = math.hypot(gx - x, gy - y)
@@ -668,8 +674,8 @@ class Random:
         return {
             "type": "move",
             "entity": e,
-            "x": float(self.rng.uniform(-4.0, 4.0)),
-            "y": float(self.rng.uniform(-2.8, 2.8)),
+            "x": float(self.rng.uniform(-(F.HALF_L - 0.5), F.HALF_L - 0.5)),
+            "y": float(self.rng.uniform(-(F.HALF_W - 0.2), F.HALF_W - 0.2)),
             "theta": float(self.rng.uniform(-3.1, 3.1)),
         }
 
