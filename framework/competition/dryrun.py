@@ -207,8 +207,8 @@ def demo_competitions(tasks: dict, entries: dict) -> dict:
     pw = {"rule": "pairwise_matrix+bradley_terry@1", "primary": "pairwise_matrix", "secondary": "bradley_terry",
           "missing": "no_result"}
     trio = ["alpha", "beta", "gamma"]
-    persistent_rules = {"lines": "per_entrant", "carry": ["workspace", "home"], "snapshot_quota": "20GiB",
-                        "over_quota": "disk_limit", "snapshot_at": "after_seat_stopped", "start_empty": True,
+    persistent_rules = {"lines": "per_entrant", "carry": ["workspace", "home"], "disk": {"cap": "20GiB", "mode": "soft", "warn_at": 0.8, "over_cap": "not_carried",
+                                 "usage_in_status": True}, "snapshot_at": "after_seat_stopped", "start_empty": True,
                         "advance_on": "valid_verdict", "no_result": "keep_last_commit_retire_seed",
                         "between_fixtures": "no_compute", "seeds_unique_per_line": True, "one_seat_per_line": True}
     out = {}

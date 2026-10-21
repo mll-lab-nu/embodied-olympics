@@ -40,8 +40,10 @@ sidecar_mount = "public"           # what a practice sidecar mounts. "public" (I
 sidecar_opponents = ["none", "self"]   # the opponents a "public" sidecar offers
 no_world_package = "api"           # the practice package of a task whose sport has no practice world yet
 
-[series]                           # decision 9: the persistent snapshot cap (the Series section of the instruction)
-snapshot_cap_gb = 20
+[series]                           # decision 9: the persistent disk's soft cap (the Series section of the instruction)
+snapshot_cap_gb = 20               # the same for every entrant (decided 10-21; the harnesses' measured snapshots are
+                                   # 3-151 MB). Soft: over it the snapshot is taken and not carried
+disk_warn_at = 0.8                 # decided 10-21: game status shows the use and warns at 80 % of the cap
 
 [timing]
 grace_s = 300                      # a seat container lives this long after the match (harness exit is no withdrawal)

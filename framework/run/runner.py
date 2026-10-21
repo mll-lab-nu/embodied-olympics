@@ -201,9 +201,10 @@ class Runner:
 
     @staticmethod
     def _snapshot_cap(fixture: dict, task) -> int:
-        """The snapshot cap of this Run, the same for every entrant: the Task's (its TaskSpec's seat_resources.disk,
-        else the Task package's default, 20 GiB). Over it nothing is carried out (snapshot_over_cap); the line goes
-        on from its last commit (the Competition's side): these hosts cannot enforce a storage quota without root."""
+        """The persistent disk's soft cap of this Run, the same for every entrant: the Task's (its TaskSpec's
+        seat_resources.disk, else the Task package's default, 20 GiB; a Competition's persistent `disk.cap` must equal
+        it). Over it the snapshot is still taken (snapshot_over_cap) but not carried (carry.<seat>.carried false); the
+        line goes on from its last commit (the Competition's side): these hosts cannot enforce a disk quota yet."""
         return int(task.snapshot_quota)
 
     def _one(self, rec: RunRecord, fixture, task, ents, inject, hooks) -> None:
@@ -296,7 +297,7 @@ class Runner:
         rec.to("judged", judged=ids.utc_now())
         if verdict.get("valid") and persistent:
             for s, c in rec.data["carry"].items():
-                if c.get("out_candidate"):
+                if c.get("out_candidate") and c.get("carried", True):   # over the soft cap: taken, never advanced
                     self.store.mark_advanceable(c["out_candidate"], rec.run_id)
         if interrupted:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
@@ -421,6 +422,9 @@ class Runner:
             c["out_candidate"] = o.get("digest")
             if "bytes" in o:
                 c["out_bytes"] = o["bytes"]
+                c["disk_bytes"] = o["bytes"]   # the persistent disk's use, counted as the snapshot counts it (credentials
+                #                                and what the harness reinstalls not counted; game status counts the same)
+                c["carried"] = bool(o.get("digest")) and not o.get("over_cap")   # the soft cap (decided 10-21)
             if "excluded" in o:            # the declared credential paths that were present and left out
                 decl = (plan.snapshot_paths.get(s) or {}).get("exclude") if plan else None
                 c["excluded"] = _declared(o["excluded"], decl or [], o.get("home"))
@@ -472,10 +476,12 @@ def outer_bound_s(task, wall_cap_s: float) -> float:
     return float(task.prepare_s or 0) + float(t0_wait) + float(wall_cap_s) + WAIT_SLACK_S
 
 
-def continuity_for_host(fixture: dict, paths: dict, cap: int | None) -> dict:
+def continuity_for_host(fixture: dict, paths: dict, cap: int | None, warn_at: float | None = None) -> dict:
     """What the Host tells each seat in the spec's `continuity` (seat-protocol.schema.yaml): the mode, and for a
     persistent fixture each seat's position and line length (from its carry_in), what is carried (workspace = the
-    seat's /app/output, home = $HOME, from the Entry's snapshot paths) and the quota. Passed as RO_CONTINUITY."""
+    seat's /app/output, home = $HOME, from the Entry's snapshot paths), the persistent disk's soft cap (`disk`: cap
+    bytes, the warning fraction) and each seat's snapshot paths (`paths`: include / exclude / skip, so that `game
+    status` counts the use as the snapshot will). Passed as RO_CONTINUITY."""
     out = {"mode": fixture["continuity"]}
     if fixture["continuity"] == "persistent":
         seats = {}
@@ -485,8 +491,11 @@ def continuity_for_host(fixture: dict, paths: dict, cap: int | None) -> dict:
                 carried = [k for k, p in (("workspace", "/app/output"), ("home", "$HOME")) if p in inc]
                 if any(p not in ("/app/output", "$HOME") for p in inc):
                     carried.append("harness_state")          # the harness's own sessions and memory (its state dirs)
-                seats[s] = {"position": c.get("position"), "of": c.get("of"), "carried": carried}
-        out.update(seats=seats, quota=tasks.size_text(cap) if cap else None)
+                p = paths.get(s) or {}
+                seats[s] = {"position": c.get("position"), "of": c.get("of"), "carried": carried,
+                            "paths": {k: list(p.get(k) or []) for k in ("include", "exclude", "skip")}}
+        out.update(seats=seats, disk={"cap_bytes": int(cap), "warn_at": float(warn_at if warn_at is not None
+                                                                              else tasks.disk_warn_at())} if cap else None)
     return out
 
 

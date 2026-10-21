@@ -407,9 +407,8 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
     rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "reinstallable", "over_cap", "cap")}
     rec.update(include=include, exclude=exclude, skip=list(skip or []), home=home, taken_at=ids.utc_now())
-    if man["digest"]:
-        plan.snapshot_store.put(tmp, man, plan.run_id, seat)
-    else:
+    plan.snapshot_store.put(tmp, man, plan.run_id, seat)        # taken over the cap too (kept, never carried)
+    if man["over_cap"]:
         events.add("snapshot_over_cap", seat=seat, bytes=man["bytes"], cap=man["cap"])
     canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.json", rec)
     canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.manifest.json",

@@ -364,6 +364,16 @@ def series_cap_default() -> int:
         return 20 << 30
 
 
+def disk_warn_at() -> float:
+    """The fraction of the persistent disk's soft cap at which `game status` warns (decided 10-21: 80 %; framework/
+    task/defaults.toml [series] disk_warn_at), the same for every entrant."""
+    try:
+        from framework.task import defaults  # type: ignore  # noqa: PLC0415
+        return float(defaults.get("series.disk_warn_at"))
+    except (ImportError, KeyError, TypeError, ValueError, OSError):
+        return 0.8
+
+
 def snapshot_quota_of(spec: dict) -> int:
     """The snapshot cap of a persistent Task: its TaskSpec's seat_resources.disk (the workspace and home a seat may
     carry; 20GiB in the persistent TaskSpecs; 10-20 decision), else the Task package's default. A fresh TaskSpec's

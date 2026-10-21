@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a8182fb3ced37ceb27f7379312927af1ad1ea1f7523ecaeecfdca98830e1102e",
+   "digest": "sha256:eec11a9b0afb02053248c71c56dabc2c4e88f2289bc0dc73ec9a489d42a8a842",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:05100848ec1ffa50a305a4151d3e763d1ecb690c2e75570ae04c355bf95edfa8",
+   "digest": "sha256:6ee2996e61aa375c1f49983956692a832cef226e852c89623313f821a2313974",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bc6a34b627e0177aa298570d9178fa7ccbb8ad0c3c76e7c172fe5e85d3c5f760",
+   "digest": "sha256:9c5763de04901708f9c3b80a0819a578e7aa9ec2845fb510458207d6f643b2b1",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "track",

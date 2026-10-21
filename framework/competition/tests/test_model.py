@@ -82,7 +82,7 @@ class Definition(unittest.TestCase):
         self.assertEqual(p.concurrency, 4)
         p = H.comp(p.rec, schedule__params__policy={"persistent_concurrency": "one"})
         self.assertEqual(p.concurrency, 1)
-        self.assertEqual(p.persistent["snapshot_quota"], "20GiB")
+        self.assertEqual(p.persistent["disk"]["cap"], "20GiB")
         self.assertEqual(c.digest, canon.digest(c.rec))
 
     def test_policies(self):
@@ -113,21 +113,28 @@ class Definition(unittest.TestCase):
                                                     "max_output_tokens": None})
         self.assertTrue(validate.check(c, tasks, ents, schema=False).ok)
 
-    def test_snapshot_quota_is_the_tasks(self):
-        """FWINT2 10-20: the persistent snapshot cap is the Task's (seat_resources.disk, the Runner applies it); a
-        competition naming another quota is warned, and over_quota is disk_limit, the one rule."""
+    def test_disk_soft_cap(self):
+        """Decided 10-21: the persistent disk rule `disk` (replaces snapshot_quota / over_quota) is a soft cap the same
+        for every entrant, {cap, mode soft, warn_at, over_cap not_carried, usage_in_status}; the cap is the Task's
+        (seat_resources.disk, the Runner applies it): another cap is warned; the old keys and other values are errors."""
         from framework.competition import validate  # noqa: PLC0415
         name = next(k for k, c in self.comps.items() if (c.get("continuity") or {}).get("mode") == "persistent")
         c = H.comp(self.comps[name])
         tasks = {r["key"]: self.cat.task(r) for r in c.task_refs}
         ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in c.entrants}
         disks = {(info.taskspec or {}).get("seat_resources", {}).get("disk") for info in tasks.values()}
-        self.assertEqual(disks, {c.persistent["snapshot_quota"]})
-        self.assertFalse([w for w in validate.check(c, tasks, ents, schema=False).warnings if "snapshot_quota" in w])
-        other = H.comp(self.comps[name], continuity__persistent__snapshot_quota="30GiB")
-        self.assertTrue([w for w in validate.check(other, tasks, ents, schema=False).warnings if "snapshot_quota" in w])
-        nothing = H.comp(self.comps[name], continuity__persistent__over_quota="carry_nothing")
-        self.assertTrue([e for e in validate.check(nothing, tasks, ents, schema=False).errors if "over_quota" in e])
+        self.assertEqual(disks, {c.persistent["disk"]["cap"]})
+        rep = validate.check(c, tasks, ents, schema=False)
+        self.assertFalse([m for m in rep.errors + rep.warnings if "disk" in m], rep.errors + rep.warnings)
+        disk = dict(c.persistent["disk"])
+        other = H.comp(self.comps[name], continuity__persistent__disk={**disk, "cap": "30GiB"})
+        self.assertTrue([w for w in validate.check(other, tasks, ents, schema=False).warnings if "disk.cap" in w])
+        for k, bad in (("mode", "hard"), ("over_cap", "truncate"), ("usage_in_status", False), ("warn_at", 1.5)):
+            x = H.comp(self.comps[name], continuity__persistent__disk={**disk, k: bad})
+            self.assertTrue([e for e in validate.check(x, tasks, ents, schema=False).errors if f"disk.{k}" in e], k)
+        old = H.comp(self.comps[name], continuity__persistent__snapshot_quota="20GiB")
+        self.assertTrue([e for e in validate.check(old, tasks, ents, schema=False).errors
+                         if "snapshot_quota is replaced" in e])
 
     def test_load_competition(self):
         with tempfile.TemporaryDirectory() as tmp:
