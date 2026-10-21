@@ -61,7 +61,9 @@ def test_exploit_bad_actions_are_refused():
                  {**ok, "kp": "stiff"}, {**ok, "entity": "3"}, {**ok, "extra": 1},
                  {"type": "walk", "entity": "1", "v": [0.5, 0.0]}, {"type": "walk", "entity": "1", "v": "fast"},
                  {"type": "release", "entity": "1", "group": "hands"}, {"type": "toss", "entity": "1", "height": 9.0},
-                 {"type": "move", "entity": "1", "x": 0, "y": 0, "yaw": 0}):
+                 {"type": "move", "entity": "1", "x": 0, "y": 0, "yaw": 0},
+                 {"type": "walk_plan", "entity": "1", "goal": [-2.0, 0.0, 0.5]},       # no navigation at the low level
+                 {"type": "walk_plan", "entity": "1", "v": [0.3, 0.0, 0.0], "face": 0.5}):
         assert refused(low, m, "A", body), str(body)[:90]
     reach = [list(r) for r in ok["q"]]
     reach[0][1] = 4.0                                                    # an arm target beyond its joint's range
@@ -95,7 +97,7 @@ def test_exploit_moves_only_through_the_arbiter():
     it no faster than FALCON walks (a margin for the gait's sway) and it keeps its feet; at the low level a walking
     command beyond the G1's joystick range is clipped to it, and legs taken from FALCON stand only on the player's
     targets (open control: the posture held by the platform's PD without feedback, the robot falls: nothing of the
-    sport holds it up)."""
+    sport holds it up); a goal (the high level's move) is walked to by the world's navigation."""
     m = SPORT.build(DUEL_HIGH)
     w = S["walking"]
     for e, cmd in (("1", [w["vx_max_m_s"], 0.0, 0.0]), ("2", [0.0, w["vy_max_m_s"], w["wz_max_rad_s"]])):
@@ -121,12 +123,12 @@ def test_exploit_moves_only_through_the_arbiter():
         st = m.W.robot_state(fast)
         top = max(top, float(np.hypot(st["vx"], st["vy"])))
     assert top < 1.3 * float(np.hypot(*arb.cmd_max[:2])) and m.W.robot_state(limp)["fallen"]
-    m = SPORT.build(DUEL)                                                # a walk_plan's goal: the world walks it there
+    m = SPORT.build(DUEL_HIGH)                                           # a walk_plan's goal: the world walks it there
     goals, there = {}, {}
     for e, hold in (("1", True), ("2", False)):
         st = m.W.robot_state(m.robot("A", e))
         goals[e] = (st["x"] + 1.0, st["y"] + 0.6)
-        act(m, "A", {"type": "walk_plan", "entity": e, "goal": [*goals[e], 0.8], "face": 0.5, "hold_face": hold})
+        m.W.command(m.robot("A", e), {"type": "walk_plan", "goal": [*goals[e], 0.8], "face": 0.5, "hold_face": hold})
     for _ in range(600):
         m.W.step()
         for e in ("1", "2"):
@@ -319,12 +321,17 @@ def test_exploit_reference_carries_the_planner():
             else:
                 assert repr(mine) == repr(theirs), (mod.__name__, name)
     assert bp.HOLD == world.HOLD
+    plug = type(SPORT).spec.__globals__                                 # the server's arms: the planner's IK
+    q = P.Body(plug["ROBOT"]).ik(np.zeros(3), np.eye(3), "right", np.array(plug["SERVE_PALM"]),
+                                 np.array([0.0, 0.0, 1.0]), np.array(RB.ARM_REST[7:]))
+    assert plug["SERVER_ARMS"] == RB.ARM_REST[:7] + [round(float(x), 4) for x in q]
 
 
 def test_exploit_toolkit_is_the_manifest():
     """The low level's toolkit is what its manifest says (sha256 of every file, the seat ships exactly them; the
-    declarations check); its robot model is the sport's own robot (robot.py, no meshes); no task skill (no kick) and
-    no match world with the ball in the seat (world.py, court.py, impact.py, aero.py: the practice service has it);
+    declarations check); its robot model is the sport's own robot (robot.py, no meshes); no task skill (no kick, no
+    navigation to a goal, no planner or players' helpers), of the walking policies only FALCON's files, and no match
+    world with the ball in the seat (world.py, court.py, impact.py, aero.py: the practice service has it);
     the simulator side's one-robot world of the skill diagnostic (lowlevel/practice_world.py) moves the robot exactly
     as the match does, under open control too: the same commands from the same placement give the same state, bit for
     bit (the venue's looks, left out there, change nothing)."""
@@ -337,8 +344,10 @@ def test_exploit_toolkit_is_the_manifest():
     assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     assert (here / "seat" / "g1_robot_only.xml").read_text() == RB.robot_only_xml(meshes=False)
     shipped = {Path(v).name for v in d["seat"]["low"]["files"].values()}
-    assert not shipped & {"kick.py", "world.py", "court.py", "impact.py", "aero.py", "plan.py", "scripted.py"}
-    assert "g1_kick" not in d["modes"]["low"]["tools"]
+    assert not shipped & {"kick.py", "world.py", "court.py", "impact.py", "aero.py", "plan.py", "scripted.py",
+                          "navigate.py", "tactics.py", "b9.py", "agile.py", "agile_g1_velocity_height.npz", "motion.npz",
+                          "g1_deploy_mujoco.yaml"}
+    assert not {"g1_kick", "sim_navigate", "agile_policy", "unitree_policy"} & set(d["modes"]["low"]["tools"])
     sys.path.insert(0, str(here / "lowlevel"))
     from practice_world import PARKED, Practice
     m = SPORT.build(DUEL)
@@ -422,15 +431,16 @@ def test_practice_world_observes_as_the_match():
             pm = SPORT.build(pc)
             assert shape(pc, pm, SPORT.practice_seats(pc, seat)[0]) == want
     pm = SPORT.build(SPORT.practice_config(cfg, "A", "none", 7, None))
-    assert SPORT.practice_set(pm, "A", {"serve": {}}) == {"ok": True, "launched": 1}
+    ball = {"launch": {"p": [1.0, 0.0, 2.6], "v": [-3.0, 0.0, 1.0]}}           # over the net into our half
+    assert SPORT.practice_set(pm, "A", ball) == {"ok": True, "launched": 1}
     for _ in range(400):
         pm.step()
     assert pm.points and pm.points[-1]["launched"] and pm.points[-1]["winner"] == "scripted"
-    for bad in ({"launch": {"p": [-2.5, 0, 2], "v": [3, 0, 2]}}, {"wind": [1, 0]}, {"serve": {"apex": [1, 2]}}):
+    for bad in ({"launch": {"p": [-2.5, 0, 2], "v": [3, 0, 2]}}, {"wind": [1, 0]}, {"serve": {}}):
         with pytest_raises(Refused):
             SPORT.practice_set(pm, "A", bad)
     with pytest_raises(Refused):
-        SPORT.practice_set(SPORT.build(SPORT.practice_config(cfg, "A", "L1", 1, None)), "A", {"serve": {}})
+        SPORT.practice_set(SPORT.build(SPORT.practice_config(cfg, "A", "L1", 1, None)), "A", ball)
     with pytest_raises(Refused):
         SPORT.practice_config(cfg, "A", "L2", 1, None)
 
@@ -509,35 +519,6 @@ def test_walk_goes_around_other_robots():
 
 
 
-def test_skill_in_the_loop_rules(tmp_path):
-    """The skill in the loop ([modes.low.inloop]): a hit call is lowered by the seat's own hit.py for the called robot;
-    a command of its step() that names no robot goes to the robot of the seat's last hit; from the toss until the
-    rally is decided the player's own arm commands are refused, walking is not."""
-    import plugin as plug
-    from skilleval.inloop import layer_from_env
-    (tmp_path / "hit.py").write_text("def hit(in_s, arm, p, n, speed, *, state, spec):\n"
-                                     "    return {'type': 'walk_plan', 'goal': [state['x'], state['y'], 0.5]}\n"
-                                     "def step(*, state, spec):\n"
-                                     "    return {'type': 'walk', 'v': [0.0, 0.0, 0.0]}\n")
-    layer = layer_from_env(plug.InLoopPlanLayer(), {"hit": plug.HIT}, plug.DECL, spec={}, control_dt=plug.DT,
-                           raw_allowed=plug.raw_allowed, state_of=plug.skill_state,
-                           environ={"RCB_SKILL_INLOOP_A": str(tmp_path), "RCB_SKILL_INLOOP_TIMING": "free"})
-    m = SPORT.build(DUEL)
-    arms = {"type": "plan", "entity": "1", "q": [[0.0]]}
-    walk = {"type": "walk_plan", "entity": "1", "goal": [-2.0, 0.0, 0.5]}
-    assert plug.raw_allowed("A", m, arms) and plug.raw_allowed("A", m, walk)          # before the toss: anything
-    server = m.robots_of("A").index(m.server) + 1
-    m.apply("A", {"type": "toss", "entity": str(server), "height": 3.0})
-    assert not plug.raw_allowed("A", m, arms) and plug.raw_allowed("A", m, walk)      # a live rally: walking only
-    call = layer.parse("A", {"type": "hit", "entity": "2", "in_s": 1.0, "arm": "right", "p": [-1.0, 0.5, 1.5],
-                             "n": [1.0, 0.0, 0.0], "speed": 3.0}, m, {"clock_left_s": {}})
-    low, info = layer.lower("A", call, None, m)
-    assert info["ok"] and low["type"] == "walk_plan" and low["entity"] == "2", (low, info)
-    while m.k % 2:
-        m.step()
-    assert layer.tick("A", m) == {"type": "walk", "entity": "2", "v": [0.0, 0.0, 0.0]}
-
-
 def test_scene_variants_play_the_same_and_both_render(monkeypatch):
     """The scene variants (sport.toml [scene] variant: the arena, the default, and the outdoor beach) are looks only:
     a match plays bit for bit the same in both, and both render."""
@@ -566,9 +547,9 @@ def test_digest_same_for_numpy_and_json_commands():
         m.apply("A", cmd)
         m.step()
         return m.state_digest()
-    goal = {"type": "walk_plan", "entity": "1", "goal": [-2.5, -0.5, 0.7], "k0": 500}
-    mixed = dict(goal, type=np.str_("walk_plan"), goal=[np.float64(x) for x in goal["goal"]])
-    assert digest(mixed) == digest(goal)
+    walk = {"type": "walk_plan", "entity": "1", "v": [0.3, -0.1, 0.2], "k0": 500}
+    mixed = dict(walk, type=np.str_("walk_plan"), v=[np.float64(x) for x in walk["v"]])
+    assert digest(mixed) == digest(walk)
 
 
 def test_b9_receives_legal_services():

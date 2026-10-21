@@ -13,7 +13,8 @@ torque through the library's output stage, bodies/servo.py), by the low level's 
                OpenArbiter.command (targets saturated at the ranges and speed limits, the platform's gains)
     walk_plan  a walk and a plan together (what the high level lowers to): the walk one of v (a walking command,
                held), v as rows (one per control step, then standing), goal [x, y, speed] with face and hold_face (the
-               world walks the robot there: navigate.Navigator, a command every control step, until it is within
+               high level's and the scripted pair's only, never a player's at the low level: the world walks the robot
+               there, navigate.Navigator, imported then, a command every control step, until it is within
                navigate.ARRIVED, facing `face`; then it stands); the plan as plan's, handed over at the first step
                the arbiter takes it (one plan per 20 ms) from that step's row
 A plan or walk_plan may carry k0, the control step it takes over at (waiting.py: the commands before it go on until
@@ -39,7 +40,6 @@ from bodies.control.opencontrol import OpenArbiter, walker_usage
 
 import court
 import impact
-import navigate as NV
 import waiting
 import robot as RB
 
@@ -253,6 +253,7 @@ class World:
             if why := self.send_plan(i):
                 return why
         if "goal" in cmd:
+            import navigate as NV
             x, y, speed = cmd["goal"]
             self.rows[i] = None
             self.goals[i] = NV.Navigator(self.spec["walking"], x, y, speed, cmd.get("face"), cmd.get("hold_face", False))
@@ -355,6 +356,7 @@ class World:
     def walk_ahead(self, i) -> list | None:
         """Robot i's walking commands from now on (a walk_plan's rows, or its navigator's prediction), or None."""
         if self.goals[i] is not None:
+            import navigate as NV
             return NV.rows(self.goals[i], self.robot_state(i), 300)
         if self.rows[i] is None:
             return None

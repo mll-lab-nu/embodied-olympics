@@ -3,9 +3,10 @@
   world        World (world.py): four G1s of the robot library in MuJoCo, each driven only through its joint-group
                arbiter (FALCON walking the legs); the ball (court.py) by impulses on the palms, bodies and the net
   actions      low: the arbiter's own commands for a robot: walk (FALCON's velocity command), plan (rows of joint
-               targets for some of legs / waist / arms), release (a group back), walk_plan (a walk: v, v as rows or a
-               goal the world walks to; with a plan), and toss; high: move / hit / toss, lowered by plan.py into
-               walk_plan commands (move: a goal; hit: the arms' plan)
+               targets for some of legs / waist / arms), release (a group back), walk_plan (a walk: v or v as rows;
+               with a plan), and toss (open control: joints too; no goal: the player walks its robots); high: move /
+               hit / toss, lowered by plan.py (not public: imported only for them) into walk_plan commands (move: a
+               goal the world walks to; hit: the arms' plan)
   referee      referee.py rules a rally from the world's events; this file keeps the score, the side switches every
                5 points and the service order (FIVB 12.2); one set to 15 (2 ahead), capped at 21-all; and the falls
                (D11: a robot not up within 3 s of a fall is stood up where it lies)
@@ -16,17 +17,16 @@ The side that serves first starts on the half x < 0 with robots 0 and 1; a seat 
 """
 from __future__ import annotations
 
+import functools
 import math
 import os
 
 import mujoco
 import numpy as np
 
-import plan as P
 import referee as R
 import robot as RB
 import scenery
-import tactics
 import wind as windmod
 from court import HALF_L
 from core.spec import load
@@ -68,13 +68,11 @@ SIDELINE = {"name": "sideline", "pos": [0.0, -6.5, 3.4], "lookat": [0.0, 0.0, 0.
             "width": 480, "height": 270}
 HEAD = {"width": 360, "height": 270}                         # the head camera's image (its optics: /spec robot)
 ROBOT = RB.spec(S["walking"], S["walker"])
-BODY = P.Body(ROBOT)
 SERVE_PALM = (0.30, -0.12, 0.08)                             # the server's right palm (trunk frame), facing up:
                                                              # the tossed ball falls clear of the trunk
-SERVER_ARMS = RB.ARM_REST[:7] + [round(float(x), 4) for x in BODY.ik(np.zeros(3), np.eye(3), "right",
-                                                                     np.array(SERVE_PALM), np.array([0.0, 0.0, 1.0]),
-                                                                     np.array(RB.ARM_REST[7:]))]
-MAX_ROWS = P.HORIZON
+SERVER_ARMS = RB.ARM_REST[:7] + [-0.1908, -0.7469, 0.4466, -0.0227, -0.835, -0.2315, -0.1129]   # its right arm:
+                                                             # plan.Body.ik of SERVE_PALM, rounded (a test checks)
+MAX_ROWS = RB.B.decl["lowlevel"]["max_rows"]                 # a walk_plan's walking rows (3 s)
 NUM = {"type": "number", "digits": 4}
 TOSS_DOC = "the server lets the ball go straight up, fast enough to rise this high without drag"
 FALL_UP_S = 3.0                                              # D11: not up within 3 s of a fall: stood up
@@ -87,7 +85,7 @@ class Volley(MatchBase):
 
     def __init__(self, cfg):
         self.cfg, self.k = cfg, 0
-        self.robot_spec, self.body = ROBOT, BODY
+        self.robot_spec = ROBOT
         sides = cfg.side_list()
         self.single = len(sides) == 1
         first = cfg.first if cfg.first in sides else sides[0]
@@ -117,6 +115,11 @@ class Volley(MatchBase):
             import scripted
             self.scripted = scripted.Team(self, [2, 3], int(cfg.level or 1))
         self.setup()
+
+    @property
+    def body(self):
+        """The planner's robot (plan.Body): the high level's and the scripted pair's."""
+        return planner_body()
 
     # ------------------------------------------------------------------ seats and robots
     def robots_of(self, seat) -> list[int]:
@@ -374,8 +377,6 @@ class Volley(MatchBase):
         return low_schema(self.entities(seat), open_control=self.open)
 
     def apply(self, seat, cmd):
-        if cmd["type"] == "noop":                         # the skill in the loop gave no valid command
-            return {}
         i = self.robot(seat, cmd["entity"])
         if cmd["type"] == "toss":
             self.toss(i, cmd["height"])
@@ -386,6 +387,14 @@ class Volley(MatchBase):
 
 PARK = (6.5, 4.0)                                            # practice without an opponent: the other pair stands
                                                              # here (x times its half's sign, y +-), out of the play
+
+
+@functools.cache
+def planner_body():
+    """plan.Body of the robot: plan.py is the platform's planner (private: never in a seat or its practice sandbox),
+    imported only when the high level or the scripted pair plans."""
+    import plan as P
+    return P.Body(ROBOT)
 
 
 def head_camera(m, d, i, name):
@@ -439,12 +448,6 @@ def low_schema(entities, open_control: bool = False):
             "walk_plan": {"entity": ent,
                           "v": {"type": "vector or rows", "unit": "[m/s, m/s, rad/s]",
                                 "doc": "a walking command (held), or one per control step (then standing)"},
-                          "goal": {"type": "vector", "len": 3, "unit": "[m, m, m/s]",
-                                   "doc": "walk to (x, y) at up to speed (FALCON, the world's navigation: navigate.py)"},
-                          "face": {**NUM, "unit": "rad", "doc": "with goal: the facing at the end"},
-                          "hold_face": {"type": "boolean", "doc": "with goal: face `face` all the way (stepping "
-                                        "sideways or back); else face the way it goes, keep the heading over the last "
-                                        "metre and turn to face once there"},
                           "groups": {"type": "list", "doc": "the plan's groups, as plan's"},
                           "q": {**rows, "unit": "rad"}, "qd": {**rows, "unit": "rad/s"}, "tau": {**rows, "unit": "N m"},
                           "kp": {"type": "number or list"}, "kd": {"type": "number or list"},
@@ -493,32 +496,18 @@ class PlanLayer(LowLayer):
                 raise Refused("v must be [vx, vy, wz]")
             return {**out, "v": v}
         if kind in ("plan", "walk_plan"):
-            fields = ("groups", "q", "qd", "tau", "kp", "kd", "k0", "v", "goal", "face", "hold_face")
+            if any(k in body for k in ("goal", "face", "hold_face")):    # the world's navigation is the high level's
+                raise Refused("no goal at the low level: your program walks the robot (walk, or walk_plan v)")
+            fields = ("groups", "q", "qd", "tau", "kp", "kd", "k0", "v")
             out = check_command({kind: {"entity": kinds[kind]["entity"]}},
                                 {k: v for k, v in body.items() if k not in fields})
-            if kind == "plan" and any(k in body for k in ("v", "goal", "face", "hold_face")):
+            if kind == "plan" and "v" in body:
                 raise Refused("plan takes groups, q, qd, tau, kp, kd (a walk too: walk_plan)")
-            if "v" in body and "goal" in body:
-                raise Refused("walk_plan walks by v or by goal, not both")
             if "v" in body:
                 v = numbers(body["v"], "v")
                 if np.shape(v)[-1:] != (3,) or np.ndim(v) not in (1, 2) or len(v) > MAX_ROWS:
                     raise Refused(f"v must be [vx, vy, wz] or up to {MAX_ROWS} rows of them")
                 out["v"] = v
-            if "goal" in body:
-                g = numbers(body["goal"], "goal")
-                if len(g) != 3 or not 0 < g[2] <= 2.0:
-                    raise Refused("goal must be [x, y, speed] with 0 < speed <= 2 m/s")
-                out["goal"] = g
-            if "face" in body or "hold_face" in body:
-                if "goal" not in body:
-                    raise Refused("face and hold_face go with goal")
-                if "face" in body:
-                    out["face"] = numbers([body["face"]], "face")[0]
-                if "hold_face" in body:
-                    if not isinstance(body["hold_face"], bool):
-                        raise Refused("hold_face is true or false")
-                    out["hold_face"] = body["hold_face"]
             if kind == "plan" or "q" in body:
                 groups = body.get("groups")
                 if not isinstance(groups, list) or not groups or any(g not in GROUPS for g in groups):
@@ -542,7 +531,8 @@ class PlanLayer(LowLayer):
 
 
 class HighLayer(LowLayer):
-    """The high level: intents per robot channel (walk, arms), lowered to walk_plan commands (plan.py)."""
+    """The high level: intents per robot channel (walk, arms), lowered to walk_plan commands (plan.py, imported here
+    only: the low level never needs it)."""
     level = "high"
 
     def __init__(self):
@@ -564,12 +554,14 @@ class HighLayer(LowLayer):
         """A hit's job for prepare (off the world lock): the world as it is now, copied."""
         if cmd.get("type") != "hit":
             return None
+        import plan as P
         i = match.robot(seat, cmd["entity"])
         walk = P.walk_of(P.channels(match.channels, match.W, i), match.k)
         return {"k": match.k, "i": i, "cmd": cmd, "world": match.W.copy(), "body": match.body, "walk": walk}
 
     def prepare(self, job):
         """A hit's swing, planned and previewed on the copied world (plan.swing)."""
+        import plan as P
         return dict(P.swing(job["body"], job["world"], job["i"], job["cmd"], job["walk"]), k=job["k"])
 
     def lower(self, seat, cmd, prepared, match):
@@ -579,6 +571,7 @@ class HighLayer(LowLayer):
         i = match.robot(seat, cmd["entity"])
         if cmd["type"] == "toss":
             return cmd, {}
+        import plan as P
         low, why = P.lower_intent(P.channels(match.channels, match.W, i), match, i, cmd, prepared)
         info = {"not_done": why, **hit_hint(match, i, cmd, why)} if why else {}
         return {"type": "walk_plan", "entity": cmd["entity"], **(low or {})}, info
@@ -591,6 +584,8 @@ def hit_hint(match, i, cmd, why: str) -> dict:
     from where the trunk will be (/spec robot reach); into the body or too fast -> what to change."""
     if cmd["type"] != "hit":
         return {}
+    import plan as P
+    from tactics import stance
     if why == "too soon":
         return {"least_in_s": round(P.LEAD / P.RATE + P.CRUISE + 0.06, 2)}
     if not why.startswith("the palm cannot be there"):
@@ -598,7 +593,7 @@ def hit_hint(match, i, cmd, why: str) -> dict:
     st, w = match.W.robot_state(i), match.robot_spec["walking"]
     p, n = np.asarray(cmd["p"], float), np.asarray(cmd["n"], float) / np.linalg.norm(cmd["n"])
     facing = (math.cos(st["yaw"]), math.sin(st["yaw"]))
-    stand, _ = tactics.stance(p, n, facing, cmd["arm"], p[2] > 1.1, w["stand_trunk_m"])
+    stand, _ = stance(p, n, facing, cmd["arm"], p[2] > 1.1, w["stand_trunk_m"])
     d = P.rot_z(-st["yaw"])[:2, :2] @ (stand - [st["x"], st["y"]])          # the robot's frame
     walk_s = max(abs(d[0]) / w["vx_max_m_s"], abs(d[1]) / (w["vy_max_m_s"] * w["vy_gain"])) + P.LAG[0]
     root = P.trunk_at(st, cmd["in_s"], P.walk_of(P.channels(match.channels, match.W, i), match.k), w["vy_gain"])
@@ -632,7 +627,8 @@ class VolleySport:
 
     def spec(self, cfg, seat, match):
         """/spec: the cameras, the robot, the windsocks; the skill API's contract at both levels; at the low level also
-        the deliverable and the toolkit (sport.toml [modes.low]: implement hit yourself, evaluated after the match)."""
+        the open control's numbers, the toolkit, and the deliverable of the optional diagnostic (sport.toml [modes.low]:
+        a hit of your own, evaluated after the match, not scored)."""
         from renderers.base import CameraDef
         cams = match.cameras(seat)
         lo = DECL["modes"]["low"]
@@ -650,7 +646,10 @@ class VolleySport:
                                "legs) and saturated (the joints whose targets were saturated this step)",
                 "walker_usage": "whether you used the walking policy for the legs is recorded per robot (the match "
                                 "record, final.json walker_usage); it is not scored",
-                "skills": "none: no hit, no kick (a kick is refused); the walker is an optional service"}
+                "skills": "none: no hit, no kick (a kick is refused), no walking to a goal",
+                "walker_service": "optional: FALCON on the legs only (walker above), by walk, walk_plan v or joints "
+                                  "walk; its command clipped to the G1's joystick range (walker command_max, "
+                                  "command_accel); its use recorded (walker_usage), not scored"}
         return {**skill, "cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams],
                 "head_camera": {**match.robot_spec["head_camera"], **HEAD,
                                 "looks": "the G1's head camera (head_left, the D435i stand-in) on the trunk: pos, "
@@ -684,51 +683,25 @@ class VolleySport:
 
     def practice_set(self, match, seat, body):
         """/set (opponent "none" only): the launcher. {"launch": {"p": [x, y, z], "v": [vx, vy, vz]}}: a ball in flight
-        from p (the opponents' side of the net) at v; or {"serve": {"depth": [lo, hi], "apex": [lo, hi], "seed": n}}
-        (all optional): a legal service drawn from the public distribution of b9.py (from behind the opponents' end
-        line, coming down depth m off the net in your half, its arc's top apex m high, in this world's wind). The ball
-        is the opposing side's, just played over: a new rally (D1: the reply has no world quantities)."""
+        from p (the opponents' side of the net) at v, the opposing side's ball just played over: a new rally (D1: the
+        reply has no world quantities). No serve: drawing a legal service takes the flight model's launch solver
+        (tactics.py), a player's helper that is not public (the practice service runs the public files only)."""
         if not getattr(match, "no_opponent", False):
             raise Refused('/set launches balls in a practice world without an opponent (opponent "none")')
-        extra = sorted(set(body) - {"id", "launch", "serve"})
+        extra = sorted(set(body) - {"id", "launch"})
         if extra:
-            raise Refused(f"unknown fields {extra}: /set takes launch or serve")
-        if ("launch" in body) == ("serve" in body):
-            raise Refused("/set takes one of launch {p, v} or serve {depth, apex, seed}")
-        mine = match.half[match.order[0]]
-        if "launch" in body:
-            L = body["launch"]
-            if not isinstance(L, dict) or set(L) != {"p", "v"}:
-                raise Refused("launch is {p: [x, y, z], v: [vx, vy, vz]}")
-            p, v = (np.asarray(numbers(L[k], k), float) for k in ("p", "v"))
-            if p.shape != (3,) or v.shape != (3,):
-                raise Refused("p and v have 3 numbers each")
-            lo, hi = np.array(LAUNCH_BOX[0]), np.array(LAUNCH_BOX[1])
-            if (p < lo).any() or (p > hi).any() or p[0] * mine > -0.2:
-                raise Refused(f"p must be on the opponents' side of the net (at least 0.2 m), within {LAUNCH_BOX}")
-            if np.linalg.norm(v) > LAUNCH_SPEED:
-                raise Refused(f"the launch speed is at most {LAUNCH_SPEED} m/s")
-        else:
-            sv = body["serve"] if body["serve"] is not None else {}
-            if not isinstance(sv, dict) or set(sv) - {"depth", "apex", "seed"}:
-                raise Refused("serve is {depth?: [lo, hi], apex?: [lo, hi], seed?: n}")
-            import b9
-            rng = {}
-            for k, full in (("depth", b9.DEPTH), ("apex", b9.APEX)):
-                r = numbers(sv.get(k, list(full)), k)
-                if len(r) != 2 or not full[0] - 1e-9 <= r[0] <= r[1] <= full[1] + 1e-9:
-                    raise Refused(f"{k} is [lo, hi] within {[round(x, 3) for x in full]}")
-                rng[k] = r
-            n = sv.get("seed", 0)
-            if isinstance(n, bool) or not isinstance(n, int) or n < 0:
-                raise Refused("seed is a non-negative integer")
-            g = np.random.default_rng([match.cfg.seed, match.launches, n])
-            got = public_service(g, match.W.wind, rng["depth"], rng["apex"])
-            if got is None:
-                raise Refused("no legal service of that depth and apex in this world (try wider ranges)")
-            p, v = got
-            if mine < 0:                                     # b9's services go from x < 0 into x > 0
-                p, v = p * [-1, 1, 1], v * [-1, 1, 1]
+            raise Refused(f"unknown fields {extra}: /set takes launch {{p, v}}")
+        L = body.get("launch")
+        if not isinstance(L, dict) or set(L) != {"p", "v"}:
+            raise Refused("launch is {p: [x, y, z], v: [vx, vy, vz]}")
+        p, v = (np.asarray(numbers(L[k], k), float) for k in ("p", "v"))
+        if p.shape != (3,) or v.shape != (3,):
+            raise Refused("p and v have 3 numbers each")
+        lo, hi = np.array(LAUNCH_BOX[0]), np.array(LAUNCH_BOX[1])
+        if (p < lo).any() or (p > hi).any() or p[0] * match.half[match.order[0]] > -0.2:
+            raise Refused(f"p must be on the opponents' side of the net (at least 0.2 m), within {LAUNCH_BOX}")
+        if np.linalg.norm(v) > LAUNCH_SPEED:
+            raise Refused(f"the launch speed is at most {LAUNCH_SPEED} m/s")
         if match.over:
             raise Refused("the practice world is over")
         if match.waiting:
@@ -759,71 +732,5 @@ LAUNCH_BOX = ((-7.0, -4.0, 0.1), (7.0, 4.0, 5.0))           # m: where the pract
 LAUNCH_SPEED = 20.0                                          # m/s
 
 
-def public_service(g, wind, depth, apex):
-    """A legal service from the half x < 0 (b9.py's public distribution, in this wind): (p, v), or None."""
-    import b9
-    import court
-    from tactics import Flight
-    fl = Flight(S["ball"] | {"air_density_kg_m3": S["air_density_kg_m3"]}, np.asarray(wind, float)[:2])
-    for _ in range(200):
-        p0 = np.array([-(court.HALF_L + g.uniform(*b9.CONTACT[0])), g.uniform(-b9.CONTACT[1], b9.CONTACT[1]),
-                       g.uniform(*b9.CONTACT[2])])
-        d, a = g.uniform(*depth), g.uniform(*apex)
-        target = np.array([d, g.uniform(-court.HALF_W + 0.1, court.HALF_W - 0.1), fl.r])
-        v0 = fl.launch(p0, target, a)
-        if v0 is not None and b9.legal(fl, p0, v0):
-            return p0, np.asarray(v0, float)
-    return None
-
-
 SPORT = VolleySport()
 
-
-# ------------------------------------------------------------------------------------------------ the skill in the loop (diagnostic)
-# Not wired into action_layer since fw-v1 (open robot control has no on-board controller): the in-loop tests and tools
-# build skilleval.inloop's layer on InLoopPlanLayer themselves.
-_INLOOP: dict = {"hitter": {}}                    # each seat's last hitting robot (and the spec, once per process)
-
-
-def rally_live(m) -> bool:
-    """From the server's toss until the rally is decided: then a robot's arms move only through the player's hit."""
-    return not (m.waiting or m.over) and m.rally is not None and bool(m.rally.tossed)
-
-
-def raw_allowed(seat, m, cmd) -> bool:
-    """The player's own commands besides the free ones (walk, toss): any while no rally is live, else walking only
-    (a walk_plan without arm rows)."""
-    return not rally_live(m) or (cmd.get("type") == "walk_plan" and "q" not in cmd)
-
-
-def skill_state(seat, m, cmd=None) -> dict:
-    """What an in-loop call gets as state, as in the competition test: the robot's observed state and t. hit(): the
-    called robot's (its entity); step(): the robot of the seat's last hit."""
-    if cmd is not None and cmd.get("entity") is not None:
-        _INLOOP["hitter"][seat] = str(cmd["entity"])
-    e = _INLOOP["hitter"].get(seat, "1")
-    obs = m.observe(seat)
-    return obs["robots"][e] | {"t": obs["time_s"], "entity": e}
-
-
-class InLoopPlanLayer(PlanLayer):
-    """The low level under the skill in the loop: a command of the skill's (its parse gets no context) that names no
-    robot goes to the robot of the seat's last hit, the one step() was given. The player's own acts name their robot
-    (the schema requires it before this parse)."""
-
-    def parse(self, seat, body, match, ctx):
-        if not ctx and isinstance(body, dict) and "entity" not in body:
-            body = {**body, "entity": _INLOOP["hitter"].get(seat, "1")}
-        return super().parse(seat, body, match, ctx)
-
-
-def inloop_skill_spec() -> dict:
-    """What every in-loop call of the player's hit receives as spec: the low level's seat spec of the single format,
-    as the post-match evaluator's (lowlevel/evaluator.skill_spec)."""
-    if "spec" not in _INLOOP:
-        from core import local
-        from core.sport import MatchConfig
-        cfg = MatchConfig(sport="beachvolleyball", format="single", seats=("A",), seed=1, first="A",
-                          action_level="low", level=1)
-        _INLOOP["spec"] = local.seat_spec(SPORT, cfg, "A", plugin=os.path.join(HERE, "plugin.py"))
-    return _INLOOP["spec"]

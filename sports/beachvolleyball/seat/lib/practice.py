@@ -7,9 +7,8 @@ the images (as game observe); no ball or palm coordinates, no wind.
     from practice import Practice
     sim = Practice(seed=0, opponent="none")      # a new practice world: opponent "none" (a ball launcher) or "L1"
                                                  # (the public scripted pair, a black box)
-    sim.serve()                                  # opponent "none": a legal service at your side, from the public
-                                                 # distribution (depth=[lo, hi], apex=[lo, hi], seed=n optional)
-    sim.launch(p, v)                             # opponent "none": a ball in flight from p (their side) at v
+    sim.launch(p, v)                             # opponent "none": a ball in flight from p (their side) at v (a
+                                                 # service too: work out its p and v from /spec flight)
     sim.act({"type": "joints", "entity": "1", "q": [...]})   # your match's low-level actions, sent with the next step
     got = sim.step(n)                            # n control steps (1..50): now, results (one per act), stoppages, done
     sim.now, sim.state("1")                      # the latest observation; your robot 1 in it (+ t)
@@ -50,9 +49,6 @@ class Practice:
         got = call("/set", {"id": self.id, **body}, self.url)
         self.now = got.get("now", self.now)
         return got
-
-    def serve(self, **kw) -> dict:
-        return self._set(serve=kw)
 
     def launch(self, p, v) -> dict:
         return self._set(launch={"p": [float(x) for x in p], "v": [float(x) for x in v]})

@@ -9,14 +9,16 @@
              with both palms (overhead, or a bump if the ball comes low; one palm when both cannot reach), or walks
              closer while it cannot make it yet; then both go back to defend. It serves underhand and high, to the
              receivers' depth (a short serve beats a walking G1 every time). High level: move / hit / toss. Low
-             level: the same intents as the arbiter's commands: walk_plan goals (the world walks the robot, as the
-             high level's) and arm plans (its copy of the planner's swing rows, their speeds fed forward);
-             or, given an evaluated hit (skill: the low level's competition test), its hits by that implementation
-             (hit(), then step() every call until 0.3 s after the contact).
+             level: the same intents as the arbiter's commands: walk_plan rows of walking commands (its own copy of
+             the navigation, planned again from where the robot is every WALK_EVERY: the low level has no goal)
+             and arm plans (its copy of the planner's swing rows, their speeds fed forward); or, given a hit of its
+             own (skill: OpenReference's, or the evaluated one of the diagnostic's competition test), its hits by
+             that implementation (hit(), then step() every call until 0.3 s after the contact).
              In the team format each seat plays its own robot: the robots split the court (robot 1 the half y < 0).
   Random     plausible random intents (generic tests).
 No simulator import: this file runs in the player's container (numpy + pillow only). The
-kinematics, the planner and the flight model below are copies of plan.py and tactics.py (a test checks they match)."""
+kinematics, the planner, the navigation and the flight model below are copies of plan.py, navigate.py and tactics.py
+(a test checks they match)."""
 from __future__ import annotations
 
 import base64
@@ -888,6 +890,7 @@ LOW_TOSS = 0.3                                   # m: our toss in a wind that wo
                                                  # SHIFT_MIN (its swing goes out with it, not after seeing the ball)
 SHIFT_MIN, SHIFT_S = 0.15, 0.6                   # a toss the wind takes farther (m): the palm first moves upwind by
                                                  # as much, in this long (s; a hit with the palm up, at rest)
+WALK_EVERY = 0.1                                 # s: low level: a walking robot's rows planned again from where it is
 
 
 class Reference:
@@ -975,7 +978,7 @@ class Reference:
                     continue
                 return dict(body, entity=e)
             return item
-        return None
+        return None if self.high else self.rewalk(st, t)
 
     def clock(self, view, st):
         """On a realtime service (its observations carry obs_id) the world goes on while the player thinks: the
@@ -998,19 +1001,41 @@ class Reference:
         return ((self.age + time.monotonic() - self.t_in + SEND_S) * self.rate + TAKEN_STEPS) / RATE
 
     def low(self, st, e):
-        """Low level: robot e's next command from its channels, one walk_plan: the goal of a new move (the world walks
-        it, as the high level's) and the arm plan of a new swing (its copy of the planner's rows, from their step)."""
+        """Low level: robot e's next command from its channels, one walk_plan: the walking rows of a new move (its
+        navigation copy's commands, from their step) and the arm plan of a new swing (its copy of the planner's rows,
+        from their step)."""
         ch, rob = self.ch.get(e, {}), st["robots"][e]
         sent = self.sent.setdefault(e, [None, None])
-        goal, arms = ch.get("goal"), ch.get("arms")
+        walk, arms = ch.get("walk"), ch.get("arms")
         cmd = {"type": "walk_plan", "entity": e}
-        if goal is not None and sent[0] is not goal:
-            sent[0] = goal
-            cmd.update(goal=[goal[0], goal[1], self.body.v_fwd], face=goal[2], hold_face=True)
         if arms is not None and sent[1] is not arms and self.skill is None:
             sent[1] = arms
             cmd.update(self.arm_plan(e, rob, arms), type="walk_plan")
+        if walk is not None and sent[0] is not walk:
+            sent[0] = walk
+            k0 = cmd.get("k0", walk[0])                    # (a swing lowered with the move: the same step)
+            cmd.update(v=np.round(walk[1][max(0, k0 - walk[0]):], 3).tolist(), k0=k0)
         return cmd if len(cmd) > 2 else None
+
+    def rewalk(self, st, t):
+        """Low level: the walk of the robot whose rows are the oldest (at least WALK_EVERY), planned again from where
+        it is now, around its partner (the walker follows with a lag the rows only model): the walk_plan, or None
+        while every walking robot is at its spot, facing the way."""
+        k = int(round(t * RATE))
+        for _, e in sorted((ch["walk"][0], e) for e, ch in self.ch.items() if ch.get("nav") is not None
+                           and e in st["robots"] and self.sent.get(e, [None])[0] is ch["walk"]):
+            ch, rob = self.ch[e], st["robots"][e]
+            if k - ch["walk"][0] < WALK_EVERY * RATE:
+                break
+            nav, p = ch["nav"], np.array([rob["x"], rob["y"]])
+            dist = float(np.linalg.norm(nav.goal - p))
+            nav.there = dist < ARRIVED or nav.there and dist < LEAVE           # (as navigate's step)
+            if nav.there and abs(wrap(nav.face - rob["yaw"])) <= nav.face_tol:
+                continue
+            nav.via = detour(p, nav.goal, [(r["x"], r["y"]) for f, r in st["robots"].items() if f != e])
+            ch["walk"] = self.sent[e][0] = (k, rows(nav, rob, HORIZON))
+            return {"type": "walk_plan", "entity": e, "v": np.round(ch["walk"][1], 3).tolist(), "k0": k}
+        return None
 
     def arm_plan(self, e, rob, arms):
         """Low level: the plan command of robot e's swing rows (k0, rows): from step k0 (the world skips the rows of
@@ -1112,8 +1137,7 @@ class Reference:
         rob, k = st["robots"][e], int(round(st["time_s"] * RATE))
         if cmd["type"] == "move":
             nav = Navigator(self.spec["robot"]["walking"], cmd["x"], cmd["y"], None, cmd["yaw"], hold_face=True)
-            ch["walk"] = (k, rows(nav, rob, HORIZON))
-            ch["goal"] = (cmd["x"], cmd["y"], cmd["yaw"])
+            ch["walk"], ch["nav"] = (k, rows(nav, rob, HORIZON)), nav
         else:
             w = ch.get("walk")
             walk = None if w is None else [list(r) for r in w[1][max(0, k - w[0]):]]
@@ -1385,23 +1409,6 @@ class Reference:
         return "reference: rally over", "track the ball, receive, set, attack"
 
 
-
-class InLoopCalls:
-    """The skill the Reference calls at the low level when the skill is in the loop: its hit is the act itself, a hit
-    call the simulator lowers with the seat's own hit.py (which steps itself: no step here)."""
-
-    def call(self, fn, *args, state):
-        return dict(zip(("in_s", "arm", "p", "n", "speed"), args), type="hit") if fn == "hit" else None
-
-
-class SkillReference(Reference):
-    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class): the Reference's hits sent as hit
-    calls, lowered by the seat's own hit.py in the simulator; its walks and tosses as they are."""
-
-    def __init__(self, spec, seat, seed=0):
-        super().__init__(spec, seat, seed, skill=InLoopCalls())
-
-
 class LocalSkill:
     """Our reference skill (the toolkit-only hit: lowlevel/reference/hit.py; in a task solution/skill/hit.py) called in
     the player's own process: a library of the open reference's program, not a skill of the platform's."""
@@ -1429,9 +1436,10 @@ class LocalSkill:
 
 class OpenReference(Reference):
     """The low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the Reference's
-    decisions as raw commands from its own program: walking by walk_plan goals (the walker, an optional service: the
-    world's navigation walks it), the hits made in its own process by our reference skill (LocalSkill: arm plans at
-    the platform's gains, the swing's torques as target offsets) and sent as plan commands, the toss."""
+    decisions as raw commands from its own program: walking by walk_plan rows of its own navigation copy's commands
+    (the walker, an optional service; no goal at the low level), the hits made in its own process by our reference
+    skill (LocalSkill: arm plans at the platform's gains, the swing's torques as target offsets) and sent as plan
+    commands, the toss."""
 
     def __init__(self, spec, seat, seed=0):
         super().__init__(spec, seat, seed, skill=LocalSkill(spec, f"{seat}_{id(self)}"))
