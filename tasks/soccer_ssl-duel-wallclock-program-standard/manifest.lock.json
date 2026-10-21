@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:537babc261c04f5fb0e4e7c9772a3cb3ee34052517f3bc89d4694f8b57b8c0c0",
+   "digest": "sha256:e770012074bbdab2cd3370ad375db62c5b33edff3ed228cb9cc95ace5db5634f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:a3a734a2d5c5e71d4c09afa1b59e41e118dc973698e8f94d23b4db4c33bf4cfb",
+   "digest": "sha256:9685fac313abc7afa969cedc4e0d5ff400fee9adfb4708a3b419a61c4469f17a",
    "ref": "soccer_ssl-judge@soccer_ssl-2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:bb4fbf680849a25a332268d0592b8ee6e63877185cfecb1df8ab43b703a45b25",
+   "digest": "sha256:06ea3b539591deb86d24faa9d6c697a51b0ebdb1f5f01426c38cebd56c1c3182",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-2"
   },
@@ -29,21 +29,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:4dbceb5c167f827ded11557912329944ad7d27ac22b8a67f2d124a4da33468d9",
+   "digest": "sha256:c1944ef5bb32bcc0b8009aa20122d240476f7757e9233a4b0ceb121ae7c0c34f",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:0730684e1951214f9cfcc2bd05c3133a7dcc6f189189bdc341070357f515092f",
+   "digest": "sha256:c0a2304ffdbc92627c545d567990b80c139724ffd1adb67084b834146b55481b",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:e2d76d22ab53978a83fe702eac376e14e5bbde9f7a0265246b4fab8ce1fe79b0",
+   "digest": "sha256:ce356bc8e67d6516d5b5d6b4616c56ac9e6684ae43f3492053d784f6cf447be2",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-2"
   },
   "world_plugin": {
-   "digest": "sha256:87e81f6ac928c85a2a310cfe452950b45644361fea11c362ebf50d3d53529147",
+   "digest": "sha256:b64a08fb9ba83b475f18fa626353dd43018e8e5a8249fc311093aaa652428dfd",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e5aad1c6a2df66fe80bc0270612b88c04f8bddd60a6525293d6b367efd370531",
+  "digest": "sha256:0937e8ccc989ea55228a588f8e251319b6ffc5cb6125ed317f488d054942609d",
   "path": "instruction.md"
  },
  "private": {
@@ -82,11 +82,7 @@
    },
    {
     "path": "action.safe_action",
-    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "sensors.cameras[ssl_cam0].latency_steps",
@@ -130,7 +126,7 @@
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
    "source": "sha256:dd5216f5e551d83607cd433427093d7df93319a00f44c5237a47ad53117e9d36",
-   "stale": null
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "soccer_ssl-2"
@@ -138,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:42b7cca2f07353d7e3015a6082996ae619455c6282e3b28f1d60d07a2fd78b47",
+  "digest": "sha256:7360e1d8c0dd0b81832595b237ad2a4a501f98f23bcdf6cd5277a074d5921d3c",
   "path": "taskspec.json"
  }
 }

@@ -297,6 +297,21 @@ def test_goal_substitution_area_does_not_count():
     assert w.execute("blue", 7, "substitute", {"to": "off"})["status"] == "ok"
 
 
+# ------------------------------------------------------------------------------------------------ the finite bound
+def test_half_game_time_limit():
+    """S18: a half ends at the latest at game time 900 s (1800 s for the second), whatever its playing time."""
+    setup()
+    w = world()
+    sideline(w)
+    ball(w, 1.0, 1.0)
+    stop_for(w, ("FORCE_START", None), (3.0, -2.0), ball_left=False)
+    w.data.time = R.HALF_GAME_LIMIT_S - 0.05
+    run(w, 0.2)
+    e = events(w, "HALF_GAME_TIME_LIMIT")
+    assert e and e[0]["half"] == 1 and w.referee.stage == "SECOND_HALF", e
+    assert events(w, "HALF_TIME")
+
+
 # ------------------------------------------------------------------------------------------------ the plugin
 def test_plugin_formats_and_schemas():
     """The main formats play Division A (11 robots, the larger field); the *_b formats Division B (5 robots)."""
