@@ -91,6 +91,11 @@ opponent = true                       # the scripted team of curling.py (RCB_LEV
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]
 action_levels = ["high", "low"]       # high first (tools/check stage 4, the fairness check, plays action_levels[0])
 plays = ["program"]
@@ -308,16 +313,20 @@ match = "refcheck:reference_match"    # the built-in reference against the scrip
 seeds = 40                            # per official level (truth)
 camera_seeds = 40                     # the camera reference at the lowest official level
 
-[[tasks]]                             # curling_g1-match-program-standard
+[[tasks]]                             # curling-g1-match-athlete (directory curling_g1-match-program-standard)
+track = "athlete"                     # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "match"
 action_level = "high"
-[[tasks]]                             # curling_g1-match-program-lowlevel-standard
+[[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-program-lowlevel-standard)
+track = "engineer"                    # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "match"
 action_level = "low"
-[[tasks]]                             # curling_g1-duel-program-standard
+[[tasks]]                             # curling-g1-duel-athlete (directory curling_g1-duel-program-standard)
+track = "athlete"
 format = "duel"
 action_level = "high"
-[[tasks]]                             # curling_g1-duel-program-lowlevel-standard
+[[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-program-lowlevel-standard)
+track = "engineer"
 format = "duel"
 action_level = "low"
 
