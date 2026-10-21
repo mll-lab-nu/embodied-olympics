@@ -65,6 +65,15 @@ def logical_cpus(seat: dict) -> int | None:
     return None
 
 
+def nothing_delivered(seat: dict | None) -> bool:
+    """A seat record with no container behind it: no cpuset, no memory, no whole cores (what a backend reports for a
+    seat whose containers never ran)."""
+    if not seat:
+        return True
+    return not str(seat.get("cpuset") or "").strip() and not size_bytes(seat.get("memory")) and \
+        not seat.get("whole_cores")
+
+
 def release_preimage(taskspec: dict, instruction: bytes, lock: dict) -> dict:
     return {"taskspec": canon.digest(taskspec), "instruction": canon.bytes_digest(instruction),
             "lock": canon.digest({k: v for k, v in lock.items() if k != "provenance"})}
@@ -161,10 +170,20 @@ def run_checks(ev, facts) -> Result:
     fp = run.get("execution_fingerprint") or {}
     arts = (lock or {}).get("artifacts") or {}
     if fp.get("images") and arts:
-        bad = [k for k in ("official_runtime", "seat_runtime")
-               if (arts.get(k) or {}).get("digest") and not _same((arts.get(k) or {}).get("digest"),
-                                                                   (fp.get("images") or {}).get(k))]
-        res.set("images_match_lock", not bad, "image_mismatch", "image(s) not the lock's: " + ", ".join(bad))
+        # B6 (FWTEST2 10-21): an image the Run never started has no identity to compare (a Run that never reached the
+        # start records null): nothing to check, never a mismatch. Once play began, an image the Run did not record
+        # cannot be shown to be the lock's
+        have = fp.get("images") or {}
+        locked = [k for k in ("official_runtime", "seat_runtime") if (arts.get(k) or {}).get("digest")]
+        bad = [k for k in locked if have.get(k) and not _same((arts.get(k) or {}).get("digest"), have.get(k))]
+        unrecorded = [k for k in locked if not have.get(k)]
+        if bad:
+            res.set("images_match_lock", False, "image_mismatch", "image(s) not the lock's: " + ", ".join(bad))
+        elif unrecorded and facts.started:
+            res.set("images_match_lock", False, "image_unrecorded",
+                    "the match was played but the Run did not record its image(s): " + ", ".join(unrecorded))
+        elif len(unrecorded) < len(locked):
+            res.set("images_match_lock", True)
     # delivered resources. CPUs: the TaskSpec's `cpus` against the logical CPUs of the seat's whole cores (the size of
     # its cpuset). fwspec taskspec.schema.yaml says physical cores, but the generator writes logical CPUs and the
     # Runner's pool hands out whole cores by logical CPU (6 = 3 cores with their two threads); until the unit is
@@ -172,9 +191,12 @@ def run_checks(ev, facts) -> Result:
     need = (ts or {}).get("seat_resources") if task.get("kind") == "eo-taskspec/1" else None
     got = ((run.get("delivered") or {}).get("seats")) or {}
     if need and got:
-        short = []
+        short, seen = [], 0
         for seat in facts.seats:
             g = got.get(seat)
+            if not facts.started and nothing_delivered(g):
+                continue              # B6: the seat's containers never ran because the match never started: n/a
+            seen += 1
             if g is None:
                 short.append(f"{seat}: nothing delivered")
                 continue
@@ -189,7 +211,8 @@ def run_checks(ev, facts) -> Result:
                 short.append(f"{seat}: memory {g.get('memory')} < {need.get('memory')}")
             if int(need.get("gpus") or 0) > 0 and not g.get("gpu"):
                 short.append(f"{seat}: no GPU")
-        res.set("delivered_resources", not short, "under_resourced", "; ".join(short))
+        if seen:
+            res.set("delivered_resources", not short, "under_resourced", "; ".join(short))
     # integrity: every declared tolerance against the world's reading (world lag p99 and max, late steps, render
     # and plan misses); the per-seat gateway and provider outages are the outage rule's (verdict.gateway_faults). A
     # declared tolerance without a reading (render misses when the task declares no camera latency, a core before

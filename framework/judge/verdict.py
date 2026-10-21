@@ -49,6 +49,7 @@ class Facts:
     end_step: int | None = None
     end_ts: float | None = None
     started: bool = False                                  # play began (a match_start / run row, or a later end)
+    failed_before_start: bool = False                      # the platform could not start the match (B6)
     t0: dict = field(default_factory=dict)
     scores: dict = field(default_factory=dict)             # side -> number | None
     metrics: dict = field(default_factory=dict)            # side -> {}
@@ -133,6 +134,9 @@ def facts_of(ev) -> Facts:
         f.replay_note = "replay not comparable: " + f.replay_comparable["why"] + \
             (f" (it {'agreed' if f.replay_ok else 'differed'})" if f.replay_ok is not None else "")
         f.replay_ok = None                                 # checks.replay n/a, never a replay fault
+    f.failed_before_start = failed_before_start(ev, f)
+    if f.failed_before_start:            # B6 (FWTEST2): no match was played, so nothing of a match is missing; the
+        f.needed_items = set()           # platform's own records (abort.json, the backend's exit) say why
     for side in f.sides:                                   # who sat where (the Fixture, else the legacy run record)
         seats = [s for s in f.seats if f.side_of.get(s) == side]
         ent = {}
@@ -143,6 +147,25 @@ def facts_of(ev) -> Facts:
         if ent:
             f.entries[side] = ent
     return f
+
+
+def failed_before_start(ev, f: Facts) -> bool:
+    """B6 (FWTEST2 10-21): the platform could not start the match. No play began, and the platform's own records say
+    it failed: the Runner aborted the Run (platform/abort.json: provisioning, the environment, the network pool), the
+    backend exited non-zero, or the trial's setup raised. Such a Run is judged by that failure alone: the images it
+    never started, the resources it never delivered and the match records it never wrote are not separate faults."""
+    if f.started:
+        return False
+    p, run = ev.platform or {}, ev.run or {}
+    if p.get("abort") is not None or run.get("state") == "aborted":
+        return True
+    if (p.get("end") or {}).get("code") not in (0, None):
+        return True
+    if any((e.get("ev") or e.get("kind")) == "backend_exit" and e.get("code") not in (0, None)
+           for e in p.get("events") or [] if isinstance(e, dict)):
+        return True
+    tx = p.get("trial_exception") or {}
+    return tx.get("type") in SETUP_EXCEPTIONS | {"AgentTimeoutError"}
 
 
 def _facts_legacy(ev, d: dict) -> Facts:
@@ -678,7 +701,7 @@ def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
         rule = gateway.INTERIM_RULE
     for s in sorted(set(f.model_seats) | set(ev.gateway)):
         if s not in ev.gateway:
-            if any(m.get("name") == f"gateway.{s}" for m in ev.missing):
+            if any(m.get("name") == f"gateway.{s}" for m in ev.missing) and not f.failed_before_start:
                 F.add("undetermined", "gateway_log_missing", "R-GATEWAY-LOG", scope="seat", side=f.side_of.get(s),
                       seat=s, evidence=[f"gateway.{s}"], note=f"no gateway log for model seat {s}")
             continue
