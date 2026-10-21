@@ -78,7 +78,8 @@ class Minish(GuardedModelRequests, BaseInstalledAgent):
         return "minish"
 
     def version(self) -> str | None:
-        return self._version or VERSION
+        v = self._version or VERSION              # Harbor parses --seat-kwarg version=1 as the int 1; AgentInfo
+        return None if v is None else str(v)      # takes a string only (FWTEST2 row 8 failed at setup, 10-20)
 
     def get_version_command(self) -> str | None:
         return f"{INSTALL_DIR}/bin/minish {INSTALL_DIR}/minish_agent.py --version"
