@@ -1,4 +1,4 @@
-"""javelin's skill API (docs/framework_zh.md §6.3; skilleval/README.md): one skill, `throw`, the same in both modes.
+"""javelin's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `throw`, the same in both modes.
 
   high  Agent as Athlete: the act {type: throw, speed, angle, heading} IS the skill; the platform implements it
         (kit.throwing.sport.HighLayer: the nearest throw of the event's library, from its own stance turned for the
@@ -8,7 +8,7 @@
         throw, a turn, a run-up on the walking policy)
 
 This file is the contract's single source: the request ranges (the high level's act schema is built from them), what
-is measured, the tolerances and what counts as success (skilleval/contract.py). Standard library only."""
+is measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only."""
 
 from skilleval.contract import SkillContract, Tolerance
 

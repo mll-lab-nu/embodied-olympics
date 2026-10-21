@@ -20,8 +20,8 @@ channel) and §9 (选手规则 1–4). A player knows no sport and never sees ma
 `metering/think_proxy.py` is the source: `tools/generate.py` copies it into every task byte for byte
 (`tools/generate.py check` keeps the copies identical), as it copies `nocode/nocode_audit.py` into every task's `tests/`.
 
-Old paths keep working: `harbor_agents/<module>.py` are shims that alias the moved adapters (same module object), so
-`harbor_agents.claude_think:ClaudeThink` behaves exactly as `players.harnesses.claude_think:ClaudeThink`.
+The old import path `harbor_agents.<module>` is gone (its shims were removed in the root tidy-up); use
+`players.harnesses.<module>:<Class>` (`tools/repath.py` rewrites old mentions).
 
 ## Model lock
 
@@ -40,7 +40,7 @@ another model. The lock is set **explicitly** (user decision 2026-10-08, P21 poi
   unknown player) stops the run before Harbor starts; a value inherited from the caller's shell is always overwritten.
 * **Safety net only**: without `THINK_MODEL` the proxy locks the seat to the first model it calls. No runner of ours
   relies on it; a new runner must call `seat_model` too.
-* **Checked**: `ci_checks/check-model-lock.sh` (in `run_all.sh`) runs `scripts/olympiad/test_model_lock.py`: each
+* **Checked**: `tools/ci/check-model-lock.sh` (in `run_all.sh`) runs `tools/olympiad/test_model_lock.py`: each
   runner with a fake Harbor, every model seat must carry the lock from `players.toml` and the lock must admit the
   seat's model and refuse the other players' models; then the proxy under those locks against a fake upstream.
 

@@ -53,7 +53,7 @@ Checks (each one a row {check, pass, numbers, note}; pass null = not available y
   manifest (fw-v1, the reference stack's match) taskspec.json has every TaskSpec field and final.json taskspec.sha256
           is its hash; final.json has the ro-final/1 fields (t0, limits, seat_status, side_outcome); the task's
           verifier (tests/grade.py on the host) writes reward.json and verdict.json with their fields; the MatchRun
-          record (scripts/olympiad/matchrun.py --no-harbor) has its fields
+          record (tools/olympiad/matchrun.py --no-harbor) has its fields
   numeric (no stack; a package-1 task) tools/practice_check.py TASK --numeric --build-seat (R2): the practice
           world in the seat image and in the official world's image within 1e-9, the public-only sandbox and the full
           code to the same state hash (a transitional cut may differ: reported)
@@ -597,8 +597,8 @@ class Stack(dk.ComposeProject):
         project = f"pc-{slug(task.path.name, 28)}-{os.getpid()}-{int(time.time()) % 100000}"
         env = dict(env)
         pool_alloc = None
-        if "RCB_POOL_CPUS_" in task.compose.read_text():     # D4: disjoint cpusets for this trial (scripts/pool_alloc.py)
-            r = sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "alloc", "--trial", project,
+        if "RCB_POOL_CPUS_" in task.compose.read_text():     # D4: disjoint cpusets for this trial (tools/pool_alloc.py)
+            r = sh([sys.executable, str(REPO / "tools" / "pool_alloc.py"), "alloc", "--trial", project,
                     "--compose", str(task.compose), "--json"], timeout=120)
             if r.returncode != 0:
                 raise RuntimeError(f"pool_alloc: no room on this host ({(r.stderr or r.stdout).strip()[-300:]})")
@@ -620,7 +620,7 @@ class Stack(dk.ComposeProject):
 
     def down(self):
         if self.pool_alloc is not None and not self.keep:
-            sh([sys.executable, str(REPO / "scripts" / "pool_alloc.py"), "release", "--trial", self.project], timeout=60)
+            sh([sys.executable, str(REPO / "tools" / "pool_alloc.py"), "release", "--trial", self.project], timeout=60)
         super().down()
 
 
@@ -1476,7 +1476,7 @@ class Run:
             if src.is_file():
                 shutil.copy2(src, trial / "verifier" / dst)
         (trial / "trial.log").write_text("conformance: no Harbor\n")
-        cmd = [sys.executable, str(REPO / "scripts" / "olympiad" / "matchrun.py"), "--job-dir", str(job), "--task",
+        cmd = [sys.executable, str(REPO / "tools" / "olympiad" / "matchrun.py"), "--job-dir", str(job), "--task",
                str(self.task.path), "--no-harbor", *[x for s in self.seats for x in ("--seat", f"{s}=oracle")]]
         r = sh(cmd, timeout=120)
         mr = load_json(trial / "matchrun.json")

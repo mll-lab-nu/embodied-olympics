@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f72ffa3c5e04712d381ac8095f3f8d71c038a0f6a33e6a534c7e4d7ce4e83809",
+   "digest": "sha256:b1696297f452c1cc1fa397b5dfa1aa65d837e6707b55695ad73fd04cfcfc5720",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:f318e256efd1dd0912b41902a70010b9e2bde057bfb8c39e39bf2472c6b83d8d",
+   "digest": "sha256:f7cc355d6cfc723a75b64610247f7630f95019722508acefd21e974ea97fda10",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
    "ref": "renderers@0.4.1"
   },
@@ -34,16 +34,16 @@
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:747f6c33525be6afb82731b2ba808128b9554ada26959b8c19772450105952c5",
+   "digest": "sha256:a5391c37a7f8b6fb4c9ab7f5a01d928109ba36bb436853ff6fc4eb80f101bbc9",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:4e745e801fb1dd06fb14bda6f8708b3759f52f2d164c656e1a9823b6536bf510",
+   "digest": "sha256:16c9a786faf8e2ec1d41f9f297c952e7c91d26eb80f6b5e35b76117dbb70bdaf",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:fed375f8496341153a506b846dc94a6786272ee1329d4535a5c2bef26960bbcb",
+   "digest": "sha256:cc9c6d0656230b8f015d205fb645081d16204de10144ab067c873296434e4db7",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -117,7 +117,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:51b30e86ab2fea4fd299e151cd1c74867c06c3516d9c874983d2667706de264e",
+   "source": "sha256:096f4bb00390a45dc523f736ddb6da9a35f3ec6726f5828db9487e236e5cbdc2",
    "stale": null
   },
   "resolver": "framework.task.lock",

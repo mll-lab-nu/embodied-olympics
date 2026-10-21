@@ -1,6 +1,6 @@
 # The framework conformance cases (tools/conformance.py; fw-v1, review-notes/handoff/fw_code_design_zh.md "测试计划"):
 # the six pilot tasks (five in tasks/, the soccer joint-level v5 task built into build/pilot_tasks/ by
-# pilots/soccer_joint/make_v5_tasks.py). Practice package: open for table tennis, curling, beach volleyball and the
+# tools/pilots/soccer_joint/make_v5_tasks.py). Practice package: open for table tennis, curling, beach volleyball and the
 # drone (sport.toml [options]); soccer v5 api until its code is split.
 #
 # Per case:

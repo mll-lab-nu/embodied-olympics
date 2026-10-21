@@ -372,7 +372,7 @@ class CapabilitiesPreview(unittest.TestCase):
 
 
 class Kit(unittest.TestCase):
-    """sportlib.uses_kit: a sport that imports kit/ gets a copy of it in its simulator (assemble_sim)."""
+    """sportlib.uses_kit: a sport that imports sports/_kit/ gets a copy of it in its simulator (assemble_sim)."""
 
     def test_uses_kit(self):
         import sportlib

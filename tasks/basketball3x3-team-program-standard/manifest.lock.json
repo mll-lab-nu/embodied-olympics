@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0d1794bb18b7f1fd71d433496616385bf5039a7e79a844a5fd2046bfb1b1b91b",
+   "digest": "sha256:63e0273389ea84947aa6a48347feb652cb4ec710d2b1814c8be17d46e6107575",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:a449bdaafa587039c3acd076ed79e471398f0b3baffeba336702de1e39f706c0",
+   "digest": "sha256:5d382e26a6e0cf1c8fc32b2418a540f00c579674f2aa77d2464d16ebfc984612",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -19,12 +19,12 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
    "ref": "renderers@0.4.1"
   },
   "robot_assets": {
-   "digest": "sha256:569329e33a7bec13744cfeebf5085bb2c372b3417495c236328ae6f157bc156b",
+   "digest": "sha256:da8e232becd4ed0d3911a1a032bae6ddda7b38a0a6f344083a10140b892b9a8d",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,11 +34,11 @@
    "ref": "basketball3x3-team-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:98560d55ec616dc518e935f451a2b807f20b4f3fce9c1759d9839c2f6c3cf42d",
+   "digest": "sha256:f5e9de0c7249bbc8356959ba3e7316373e3a72520756aee115e2dcaf0353bd5d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:3c4a5eec43c1c35154f9ce7b83eb81acd7a5a4f270a780d87956f27981c9d746",
+   "digest": "sha256:1d649a6ee36c464c32a9397dacfd91afdd354096948c5094fdf41d0bec3eb310",
    "in": "seat_runtime",
    "ref": "basketball3x3-toolkit@basketball3x3-low-8+core-0.2"
   },
@@ -48,7 +48,7 @@
    "ref": "basketball3x3-world-decl@basketball3x3-low-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:98f58c92f45b6125a6c8bbdb0936936025fa4bef98f427578a46b71032d5da0c",
+   "digest": "sha256:b06f3beae362aab9594f5b4230f0d59c16b85e5c5882aa382195dad8f4cc7862",
    "in": "official_runtime",
    "ref": "basketball3x3-world@basketball3x3-low-8+core-0.2"
   }
@@ -122,7 +122,7 @@
   },
   "legacy_task_id": "basketball3x3-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:ad783bf36a8a6465f4a12e2112d29f7ad0085711b71bef950d9b8aef90ab1e4b",
+   "source": "sha256:21d35c0416b08c398f97456f242d74c98cebd126eb4e096b139b3dd3aafd6fb4",
    "stale": null
   },
   "resolver": "framework.task.lock",

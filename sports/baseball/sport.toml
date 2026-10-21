@@ -1,5 +1,5 @@
 # baseball: robot baseball in real time (docs/framework_zh.md §4.2, §8). Migrated from the legacy tree in stage 4
-# (scripts/olympiad/baseball, scripts/olympiad/shared/baseball): the simulator (bb.py: ball flight, swing rig,
+# (tools/olympiad/baseball, tools/olympiad/shared/baseball): the simulator (bb.py: ball flight, swing rig,
 # bat-ball impact, fielders, the scripted pitcher; bbrt.py: the 100 Hz pitch clock; bbduel.py: pitcher against batter)
 # is unchanged, so the legacy recordings replay bit-exactly (golden/convert.py). [[tasks]] ids keep the legacy task
 # names (baseball-batting-wallclock-program-standard, baseball-duel-wallclock-program-standard).

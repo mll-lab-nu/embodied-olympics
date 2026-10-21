@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:95fff8cd68d7519a81c2ee06f31531da8e86ce964a4cdb3db32ad390436aa2c0",
+   "digest": "sha256:b0a76414b44bb683292ddb84c169d5da7988ac15c639493267fbfdcfd4caa13e",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:12d807c76f425fd3541f5585c833663e72409dea43b5c87d5e68b97e905d787a",
+   "digest": "sha256:6354b26795f302f290e5ca6e6ffcb4d80649d29107f4f48a8ca75060efd50ce1",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -19,12 +19,12 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
    "ref": "renderers@0.4.1"
   },
   "robot_assets": {
-   "digest": "sha256:dd103b7151a3e3055953bce3b09451d8cfd36044d9c70fbf149f358193edbf48",
+   "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:14afc63c96c3cae8c51c8728fd3fd8ff29b1fd5a9a51ee6a0678e006291f7ef0",
+   "digest": "sha256:d48931c0d3bb985204bf79a375b99d38ec25a69be238cae89c1b3a5032d63dba",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -43,7 +43,7 @@
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:dad426681301c3d780782f6554ec75d5924a99e2995d18fb41c1d9f8eaf871d8",
+   "digest": "sha256:1ad66376790c80c0d0cc9219874ea0393cc25636d2bfab60d69169d3e8d01aec",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -125,7 +125,7 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:a3bb81304bb3e6c7633df6ec1d4d0ffd50c3fcde9d518a1fe1e9568303529801",
+   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
    "stale": null
   },
   "resolver": "framework.task.lock",

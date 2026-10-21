@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eccdeb4188ed6fa7e6178a600e5f56bdcb3ac5d79865685bc2829d656eb9d1c2",
+   "digest": "sha256:ecdc529d3a6b39859ff9e98d72b24b43417b7062f8520ab5ef168ea9144b560a",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:ce106aa2958e8105f8689e8c0b7cb894942d0b8aeec1554773a07f13bf542c73",
+   "digest": "sha256:387da9afb9d4fa5b26a7290daf75332847f46627e66d3aa9f21f4a91905cc2a6",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -14,12 +14,12 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:913107029734ae317600a1b5f8c29499cdeffb8f565bfe387e02cacce7ce7619",
+   "digest": "sha256:b2f7f6078cf0205f9c3cd39c5b6406121b2c1a94f5a9004e804a385bfd1786a7",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-8+core-0.2"
   },
   "renderer": {
-   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
    "ref": "renderers@0.4.1"
   },
@@ -34,16 +34,16 @@
    "ref": "drone-racing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:16d11f0b88e33de92a15e8ff190aed8b27eb2d0a6fe3a03699f858f4aef0e07e",
+   "digest": "sha256:6133adbc5e6afdea98541d25b86d6aabc513d3d4fbb32e43cd8619a7d10aed67",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:d73fa02ce66fc7884fb418e630a93a7ad4ea9220bb4513fc29d79b054177219c",
+   "digest": "sha256:56d4bfa561537cfc481a4e31006ff6eada102c52c9bcbd317e79ca35c35d00e7",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:fed375f8496341153a506b846dc94a6786272ee1329d4535a5c2bef26960bbcb",
+   "digest": "sha256:cc9c6d0656230b8f015d205fb645081d16204de10144ab067c873296434e4db7",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -117,7 +117,7 @@
   },
   "legacy_task_id": "drone-racing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:51b30e86ab2fea4fd299e151cd1c74867c06c3516d9c874983d2667706de264e",
+   "source": "sha256:096f4bb00390a45dc523f736ddb6da9a35f3ec6726f5828db9487e236e5cbdc2",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -7,7 +7,7 @@ game clock; the agent container receives only a placeholder token, so it cannot 
 Without the variable this behaves exactly like Harbor's claude-code agent.
 
     RCB_THINK_PROXY_URL=http://sim:18090 harbor run -p tasks/<task> \\
-        -a harbor_agents.claude_think:ClaudeThink -m anthropic/claude-opus-5-5 --env-file .env -k 1 -n 1
+        -a players.harnesses.claude_think:ClaudeThink -m anthropic/claude-opus-5-5 --env-file .env -k 1 -n 1
 """
 from __future__ import annotations
 
