@@ -5,8 +5,9 @@ Variants (the first seat, A, against the scripted team of the level; `match` for
 the simple baselines with the truth first and re-runs a winning one with the cameras); every other variant sees what
 a model sees (the observation's house tile, builtin_players.perceive).
 
-  reference     the built-in reference player (builtin_players.Reference: plan() with the hammer tactics on the ice it
-                learns from the reply image of its own throws, review())
+  reference     the built-in reference player (builtin_players.Reference: plan() searches its shots on its own model
+                of the sheet, valued by the match's win chance, on the ice it learns from the reply image of its own
+                throws, review()); reference_truth: the same player (Ref) reading the true stones
   replica       the reference with every throw's angle +0.01 deg (the noise floor of the gates: same player, a hair off)
   fixed         always the draw to the button on the documented ice (kd = 1); looks at nothing
   rule          one rule: from the 6th stone of the end, a takeout of their shot stone (at 2.2 m/s at the stone),
@@ -17,10 +18,13 @@ a model sees (the observation's house tile, builtin_players.perceive).
   greedy        curling-2's reference (the Season-1 one-step plan, builtin_players.basic: their shot stone taken out
                 along a clear path, else a draw to the free spot nearest the button) on the documented ice
   throwaway     every stone thrown away short of the hog line (removed, touches nothing): the necessity check
-Sensitivity (impairments of the reference, its skill unchanged): a1_w / a1_s position noise 2 / 7 cm on every stone it
-reads; a2_w / a2_s the ice calibration halved / off; b2_w / b2_s no win table (one point always beats a blank end) /
-no tactics (basic only). The capability evidence of the report comes from the research yardstick R* (Chi Gui,
-2026-10-12): these impairments of the built-in reference measure its own strategy as much as the match.
+Sensitivity (Ref: builtin_players.Reference's own act() and review(), its skill unchanged, one impairment at its
+place): a1_w / a1_s position noise 2 / 7 cm on every stone it reads (see()); a2_w / a2_s the kd it plans with, the
+learnt one moved halfway / all the way back to the documented kd = 1 (Ice; its uncertainty and fits as learnt);
+b2_w no win table (wp() replaced by the lead in points: a finished end is worth its points, mid-end the score if it
+ended now); b2_s no search (no ctx: basic() only). The capability evidence of the report comes from the research
+yardstick R* (Chi Gui, 2026-10-12): these impairments of the built-in reference measure its own strategy as much as
+the match.
 
 Every program aims from the release point (curling_g1: builtin_players.Path.aim, release_point).
 speedup(): the 1 ms stepping loop (curling.Sheet._run) replaced by fastsim.c, compiled into /tmp; bit-identical to the
@@ -54,9 +58,10 @@ SENSITIVITY = {"a1": ["a1_w", "a1_s"], "a2": ["a2_w", "a2_s"], "b2": ["b2_w", "b
 TEE = (0.0, B.TEE_Y)
 
 
-def stones_of(m):
-    """The true stones of the match (team colour by team: the player is yellow)."""
-    return [(s["x"], s["y"], "yellow" if s["team"] == 0 else "red") for s in m.g.sheet.stones]
+def true_stones(state):
+    """[(x, y, colour)] of a render state (CurlingMatch.render_state / apply's "after": stone id < 5 is the yellow
+    team's, the player's; unused slots wait off the sheet at y < 0), in its order (as refcheck.Truth reads them)."""
+    return [(p[0], p[1], "yellow" if i < 5 else "red") for i, p in enumerate(state["mocap_pos"]) if p[1] > 0.0]
 
 
 class Program:
@@ -66,27 +71,20 @@ class Program:
     calibrates = False
     looks = True
 
-    def __init__(self, spec, seat, seed, truth=False, sigma=0.0, cal=1.0):
+    def __init__(self, spec, seat, seed, truth=False):
         self.cam = next(c for c in spec["cameras"] if c["name"] == "house")
-        self.truth, self.sigma, self.cal = truth, sigma, cal
-        self.g = np.random.default_rng([int(seed), 7, 3])
+        self.truth = truth
         self.ice = B.IceFit()
         self.pending = None
         self.m = None                                         # the match (truth variants, set by augment_view)
-        self.last = ""
 
     def kd(self):
-        return 1.0 + self.cal * (self.ice.kd - 1.0) if self.calibrates else 1.0
+        return self.ice.kd if self.calibrates else 1.0
 
     def read(self, view):
         if self.truth:
-            st = list(view["state"]["_truth_stones"])
-        else:
-            st = B.perceive(B.house_image(view["observation"]), self.cam)
-        if self.sigma:
-            st = [(x + float(self.g.normal(0, self.sigma)), y + float(self.g.normal(0, self.sigma)), t)
-                  for x, y, t in st]
-        return st
+            return list(view["observation"]["_stones"])
+        return B.perceive(B.house_image(view["observation"]), self.cam)
 
     def act(self, view):
         st = view["state"]
@@ -104,16 +102,12 @@ class Program:
             after = getattr(self.m, "_screen_after", None)
             if after is None:
                 return "screening program", "same program"
-            stones = [(x, y, "yellow" if i < 5 else "red") for i, (x, y, _z) in enumerate(after["mocap_pos"])
-                      if y > 0.0]
+            stones = true_stones(after)
         else:
             obs = reply.get("observation") or {}
             if not obs.get("image_png_b64"):
                 return "screening program", "same program"
             stones = B.perceive(B.house_image(obs), self.cam)
-        if self.sigma:
-            stones = [(x + float(self.g.normal(0, self.sigma)), y + float(self.g.normal(0, self.sigma)), t)
-                      for x, y, t in stones]
         rest = B.new_stone(p["before"], stones, "yellow")
         if rest is not None:
             self.ice.observe(*p["cmd"], rest)
@@ -203,27 +197,64 @@ class ThrowAway(Program):
         return B.THROW_AWAY[:3]
 
 
-class Ref(Program):
-    """builtin_players.Reference's policy (plan() with the tactics) with the screening impairments."""
+class Ice(B.IceFit):
+    """IceFit with the learnt kd moved toward the documented kd = 1 by the factor cal (a2: 0.5 halved, 0 not used);
+    its fits and uncertainty (sd) are the learnt ones."""
 
-    calibrates = True
+    def __init__(self, cal=1.0):
+        super().__init__()
+        self.cal = cal
+
+    def observe(self, v0, angle_deg, spin, rest):
+        k = super().observe(v0, angle_deg, spin, rest)
+        if self.cal != 1.0:
+            self.kd = round(1.0 + self.cal * (self.kd - 1.0), 5)
+        return k
+
+
+def points(d, *_a, **_k):
+    """b2_w's wp(): the lead in points (no win table), plus 100 to keep every value above search()'s start (-1); a
+    constant changes no decision."""
+    return 100.0 + float(d)
+
+
+class Ref(B.Reference):
+    """builtin_players.Reference itself (its act() and review(): perception, ice learning, plan()) with the screening
+    impairments at their places: see() (truth: the true stones, refcheck.Truth's convention; sigma: noise on every
+    stone it reads), the ice (Ice: cal), the value (no_wp: wp() is points() while it plans) and the plan (basic: no
+    ctx while it plans, so plan() is basic())."""
 
     def __init__(self, spec, seat, seed, truth=False, sigma=0.0, cal=1.0, no_wp=False, basic=False):
-        super().__init__(spec, seat, seed, truth, sigma, cal)
-        self.no_wp, self.basic = no_wp, basic
-        self.tie = 0.0
+        super().__init__(spec, seat, seed)
+        self.truth, self.sigma = truth, sigma
+        self.g = np.random.default_rng([int(seed), 7, 3])
+        self.ice = Ice(cal)
+        self.swap = {"wp": points} if no_wp else {"context": lambda st, tie=0.0: None} if basic else {}
+        self.m = None                                         # the match (truth, set by augment_view)
 
-    def plan(self, stones, st):
-        ctx = None if self.basic else B.context(st, self.tie)
-        wp = B.wp
-        if self.no_wp:
-            B.wp = lambda d, *a, **k: float(d)               # no win table: one point always beats a blank end
+    def see(self, obs):
+        st = list(obs["_stones"]) if self.truth else super().see(obs)
+        if self.sigma:
+            st = [(x + float(self.g.normal(0, self.sigma)), y + float(self.g.normal(0, self.sigma)), t)
+                  for x, y, t in st]
+        return st
+
+    def act(self, view):
+        old = {k: getattr(B, k) for k in self.swap}
+        for k, f in self.swap.items():
+            setattr(B, k, f)
         try:
-            v, a, spin, self.last = B.plan(stones, "yellow", fgz=int(st.get("throw_in_end") or 99) <= 5,
-                                           kd=self.kd(), ctx=ctx)
+            return super().act(view)
         finally:
-            B.wp = wp
-        return v, a, spin
+            for k, f in old.items():
+                setattr(B, k, f)
+
+    def review(self, reply):
+        after = getattr(self.m, "_screen_after", None) if self.truth else None
+        if after is not None:                                 # the reply image of my throw at rest, as true stones
+            reply = {**reply, "observation": {"image_png_b64": "-", "tiles": [{"camera": "house"}],
+                                              "_stones": true_stones(after)}}
+        return super().review(reply)
 
 
 class Replica(B.Reference):
@@ -266,8 +297,9 @@ def patch_match(m, variant, opts):
 
 
 def augment_view(view, m, seat, player):
+    """Truth variants: the observation carries the true stones (`_stones`) instead of an image."""
     if getattr(player, "truth", False):
-        view["state"]["_truth_stones"] = stones_of(m)
+        view["observation"] = {**(view.get("observation") or {}), "_stones": true_stones(m.render_state())}
         player.m = m
 
 

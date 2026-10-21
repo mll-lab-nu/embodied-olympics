@@ -33,7 +33,7 @@ refused, 409); a call that fails delivers nothing (no push-off: the stone leaves
 | `curling.py` | FCV1 ice times kd, collisions, rules, the scripted team (levels 1-3, its throws through the skill), `Match` (`deliver(team, command, noise)`, the ideal stub for curling.py alone) |
 | `duel_core.py` | `Duel(curling.Match)`: two seats, each its own noise stream |
 | `render.py` | the MJCF sheet and stones, the two camera poses and the G1 (drawn only: it waits at the side of the sheet, outside both cameras' views, so the players' images are unchanged; the replay videos show each delivery in a chase view, `Recorder`, from `delivery.py`'s `frames_every`) |
-| `builtin_players.py` | `Reference` (camera-only, learns kd), `Random`; at the low level they send the throw's deliver command without a plan (no spin) |
+| `builtin_players.py` | `Reference` (camera-only, learns kd; since 2026-10-21 it searches its shots on its own model of the sheet, valued by the match's win chance, in place of the original's `tactics()` below; ideal release: wins L1 100 % (seeds 1-100), L2 76.8 %, L3 70.0 % (seeds 1-400)), `Random`; at the low level they send the throw's deliver command without a plan (no spin) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop |
 | `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
