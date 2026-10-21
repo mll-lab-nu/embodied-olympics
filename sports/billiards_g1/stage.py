@@ -3,22 +3,25 @@ cue ball the stage measures the stroke (V0, phi, theta, a, b) that pooltool then
 
     import stage as ST
     out = ST.run(pos, "rest", stance, rows, qd=None, kp=None, kd=None, cap_s=10.0, record=False, tau=None,
-                 grip_m=None, ext_m=0.0, replan=None)
+                 grip_m=None, ext_m=0.0, controller=None)
     ST.legal_stance(stance, "hand")        # None, or why the robot may not stand there
 
 pos: the balls at rest, {id: (x, y)} in pooltool's frame (playing surface x in [0, W], y in [0, L]); stance: (x, y,
 yaw) of the robot's floor point under the pelvis and its facing (rad, + = left of +x), where the platform teleports
-it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand) or "rest" (a mechanical bridge held at its
-butt end; its head stands on the cloth or the rail top on two feet, HEAD_H below the notch); grip_m: where the right
+it in the CARRY posture; bridge: "hand" (a V-guide block on the left hand, closed by a finger loop over the cue once
+the cue lies in it: LOOP_GAP above it) or "rest" (a mechanical bridge held at its butt end; its head stands on the
+cloth or the rail top on two feet, HEAD_H below the notch); grip_m: where the right
 hand holds the cue, m behind the dome centre (default GRIP[bridge]; the player's choice per stroke: the weld's pose is
 set before the run, CARRY is settled once per grip); rows: full-body joint targets (29 joints, the arbiter's order:
 legs, waist, arms), one per 10 ms control step from the first step (the first continues CARRY's target); kp, kd:
 per joint or per row (a new plan is sent where they change: stiff to hold still, soft for a fast stroke); qd, tau:
 their joint speeds and torques (the arbiter's velocity and torque feed-forward; tau: the arbiter's own TAU, which a
 fast stroke needs because a 10 ms zero-order-hold target at a stiff gain saturates the 5 N m wrists); kp, kd default to
-READY_GAINS; ext_m: the cue's extender (EXTENDERS; one compiled model per length); replan: (k, fn), the two-phase
-plan: at step k the stage calls fn(sensors) with what the robot measures (World.sensors: encoders, IMU) and the rows,
-qd, tau, kp, kd it returns replace the plan from step k (None: the plan kept). The rows go to the arbiter as plans of
+READY_GAINS; ext_m: the cue's extender (EXTENDERS; one compiled model per length); controller: the closed loop, an
+object with `period` (control steps, >= the arbiter's plan interval) and `step(sensors) -> plan | None`, called every
+period steps with what the robot measures (World.sensors: plain lists of its encoders, motor torques and IMU, the
+step and its time); a plan it returns ({"rows", and optionally "qd", "tau", "kp", "kd"}, the arbiter's terms, from this
+step on) replaces the rest of the rows (a column left out keeps its last row). The rows go to the arbiter as plans of
 at most MAX_ROWS, each sent 10 steps before the last runs out. The stage ends at the dome-ball contact, at a fall,
 at a refused plan, or at cap_s.
 It returns
@@ -33,6 +36,8 @@ It returns
                  cue ball excepted), by part name
     fell         the pelvis dropped below FALL_Z (time) or None
     refused      the arbiter's reason if it refused a plan ({"step", "why"}) or None
+    replans      how many times the controller returned a plan
+    loop_closed_s  when the hand bridge's finger closed over the cue (None: never, or the rest)
     frames       (record=True) qpos rows every 10 ms for a broadcast, with the balls' positions in ball_xyz
 
 The world (pooltool's 7-ft table, real size): floor at z = 0, cloth at CLOTH_Z, rails of RAIL_W to RAIL_TOP, the
@@ -211,19 +216,30 @@ REST_DIR = (-math.cos(math.radians(REST_ALPHA)) * math.cos(math.radians(REST_BET
 REST_FOOT = np.array([-0.012, 0.0, -0.018])      # where the shaft leaves the head (behind and below the notch)
 HEAD_H = 0.05                                    # the notch's cue axis above the bottom of the head's feet: the head
                                                  # stands on the cloth (axis 0.79 m) or on the rail top (0.83 m)
+# The hand's closed bridge (the index finger looped over the cue): a bar across the V's top, LOOP_GAP above the cue
+# lying in the V, so the cue slides in a closed channel and cannot lift out of the V or settle beside it. The finger
+# closes once the cue lies in the V (stage.World.run: the bar moves from inside the hand's base to the top); open
+# while the cue comes down onto the V.
+LOOP_R, LOOP_GAP = 0.002, 0.001
+LOOP_Z = R_TIP + LOOP_GAP + LOOP_R               # the bar's axis above the cue's
+LOOP_HALF = 2 * V_WALL * math.sqrt(0.5)          # m: half its length, out to the walls' top edges
+HAND_BASE_Z = -V_APEX - 0.012                    # the hand's base block (the finger's bar folded inside it)
+SEATED = 0.0005                                  # m: the cue lies in the V (its axis this near the V's seat)
+ROT_X90 = f"{math.sqrt(0.5):.9g} {math.sqrt(0.5):.9g} 0 0"     # a capsule's axis along y
 
 
-def _v_walls(half_len: float) -> str:
-    """The two walls of the V groove (along x, apex V_APEX below the origin)."""
+def _v_walls(half_len: float, wall: float = V_WALL) -> str:
+    """The two walls of the V groove (along x, apex V_APEX below the origin; `wall`: half each wall's height along
+    its slope)."""
     out = []
     for sgn, name in ((1, "vl"), (-1, "vr")):
         e = np.array([0.0, sgn * math.sqrt(0.5), math.sqrt(0.5)])     # up the wall's surface
         n = np.array([0.0, -sgn * math.sqrt(0.5), math.sqrt(0.5)])    # its normal into the groove
-        c = np.array([0.0, 0.0, -V_APEX]) + e * V_WALL - n * V_T
+        c = np.array([0.0, 0.0, -V_APEX]) + e * wall - n * V_T
         ang = sgn * math.pi / 4
         q = (math.cos(ang / 2), math.sin(ang / 2), 0.0, 0.0)
         out.append(f'<geom name="bridge_{name}" type="box" pos="{_fmt(c)}" quat="{_fmt(q)}" '
-                   f'size="{half_len} {V_WALL} {V_T}" material="bridge" contype="1" conaffinity="0" mass="0"/>')
+                   f'size="{half_len} {wall} {V_T}" material="bridge" contype="1" conaffinity="0" mass="0"/>')
     return "\n      ".join(out)
 
 
@@ -231,10 +247,12 @@ def bridge_xml(bridge: str) -> str:
     """The bridge's inner body XML in its frame: its inertia and geoms."""
     m = BRIDGE_M[bridge]
     if bridge == "hand":
-        base_z = -V_APEX - 0.012
+        base_z = HAND_BASE_Z
         geoms = f"""{_v_walls(0.012)}
       <geom name="bridge_base" type="box" pos="0 0 {base_z:.6g}" size="0.012 0.016 0.006" material="bridge"
-            contype="1" conaffinity="0" mass="0"/>"""
+            contype="1" conaffinity="0" mass="0"/>
+      <geom name="bridge_loop" type="capsule" pos="0 0 {base_z:.6g}" quat="{ROT_X90}" size="{LOOP_R} {LOOP_HALF:.6g}"
+            material="bridge" contype="1" conaffinity="0" mass="0"/>"""
         inertial = f'<inertial pos="0 0 {base_z:.6g}" mass="{m}" diaginertia="1e-5 1e-5 1e-5"/>'
     else:
         d = np.asarray(REST_DIR)
@@ -385,7 +403,8 @@ def world_xml(bridge: str, ext_m: float = 0.0) -> str:
 # the rail in a turned stance; the wrists set (by IK) so that both stand plumb.
 _LEGS = tuple(BODY.decl["walk"]["default_angles"])
 _RIGHT = (0.0, -0.2, -2.3, 0.0, 1.438, 0.0099, -0.1488)
-CARRY_ARMS = {"hand": ((0.2, 0.2, 0.0, 1.28, 0.0, 0.0, 0.0), _RIGHT),
+CARRY_ARMS = {"hand": ((-1.0, 0.5, 0.0, 1.0, 0.0, 0.0, 0.0), _RIGHT),   # the hand's V held up in front (above the rail
+                                                                     # top: the way to the rail never cuts the table)
               "rest": ((0.0, 0.2, 2.3002, 0.0706, 1.6894, 0.0004, -0.0621), _RIGHT)}
 SETTLE_AT = (-3.0, -3.0)                         # where a new model's robot settles (far from the table)
 
@@ -444,6 +463,8 @@ class World:
         self.parts, self.gid = part, np.array(gid)
         self.rb = m.geom_rbound[self.gid].copy()
         self.table = [m.geom(n).id for n in ("table_bed", "rail_l", "rail_r", "rail_b", "rail_t")]
+        self.loop = m.geom("bridge_loop").id if bridge == "hand" else None    # the closed bridge's finger
+        self.bridge_id = m.body("bridge").id
         self.carry = carry(bridge)
         self.grip, self._ready = None, {}
         self.set_grip(GRIP[bridge])
@@ -512,34 +533,52 @@ class World:
         mujoco.mju_mulQuat(q, np.array([math.cos(yaw / 2), 0.0, 0.0, math.sin(yaw / 2)]), d.qpos[r + 3:r + 7].copy())
         d.qpos[r + 3:r + 7] = q
         self._hold()
+        self.close_loop(False)
         for b in BALLS:
             xy = (pos or {}).get(b)
             d.mocap_pos[self.mocap[b]] = PARK if xy is None else (float(xy[0]), float(xy[1]), BALL_Z)
         self._ready_up()
 
-    # ------------------------------------------------------------ a stroke
-    def sensors(self) -> dict:
-        """What the robot itself measures: its joint encoders (q, qd; the arbiter's order) and its pelvis IMU
-        (orientation w x y z in the world, angular velocity in the pelvis frame)."""
+    def close_loop(self, closed: bool) -> None:
+        """The hand's finger over the cue (the bar LOOP_GAP above it) or folded into the base (open)."""
+        if self.loop is not None:
+            self.m.geom_pos[self.loop] = (0.0, 0.0, LOOP_Z if closed else HAND_BASE_Z)
+            self.loop_closed = closed
+
+    def seated(self) -> bool:
+        """Whether the cue lies in the V (its axis within SEATED of the seat where it crosses the bridge's frame)."""
         d = self.d
-        return {"q": d.qpos[self.arb.qadr].copy(), "qd": d.qvel[self.arb.vadr].copy(),
-                "imu_quat": d.qpos[self.root + 3:self.root + 7].copy(),
-                "imu_gyro": d.qvel[self.rig.fvadr + 3:self.rig.fvadr + 6].copy()}
+        Rb = d.xmat[self.bridge_id].reshape(3, 3)
+        o = Rb.T @ (d.qpos[self.cq:self.cq + 3] - d.xpos[self.bridge_id])
+        x = np.zeros(9)
+        mujoco.mju_quat2Mat(x, d.qpos[self.cq + 3:self.cq + 7])
+        w = Rb.T @ x.reshape(3, 3)[:, 0]
+        p = o - (o[0] / w[0]) * w
+        return abs(p[1]) < SEATED and abs(p[2]) < SEATED
+
+    # ------------------------------------------------------------ a stroke
+    def sensors(self, k: int) -> dict:
+        """What the robot itself measures, as plain lists: its joint encoders (q, qd; the arbiter's order) and motor
+        torques (tau), its pelvis IMU (orientation w x y z in the world, angular velocity in the pelvis frame); the
+        control step k and its time."""
+        d = self.d
+        return {"step": int(k), "t": round(k * BODY.dt, 6), "q": d.qpos[self.arb.qadr].tolist(),
+                "qd": d.qvel[self.arb.vadr].tolist(), "tau": d.actuator_force[self.arb.aid].tolist(),
+                "imu_quat": d.qpos[self.root + 3:self.root + 7].tolist(),
+                "imu_gyro": d.qvel[self.rig.fvadr + 3:self.rig.fvadr + 6].tolist()}
 
     def run(self, pos, stance, rows, qd=None, kp=None, kd=None, cap_s=10.0, record=False, tau=None, grip_m=None,
-            lead=10, replan=None) -> dict:
+            lead=10, controller=None) -> dict:
         m, d, arb = self.m, self.d, self.arb
         self.place(stance, pos, grip_m)
         rows = np.atleast_2d(np.asarray(rows, float))
-        qd = None if qd is None else np.atleast_2d(np.asarray(qd, float))
-        tau = None if tau is None else np.atleast_2d(np.asarray(tau, float))
         n = len(rows)
-        # the gains per row: a new plan where they change
-        kp = np.broadcast_to(READY_GAINS[0] if kp is None else np.asarray(kp, float), (n, NJ))
-        kd = np.broadcast_to(READY_GAINS[1] if kd is None else np.asarray(kd, float), (n, NJ))
-        change = [0] + [i for i in range(1, n) if (kp[i] != kp[i - 1]).any() or (kd[i] != kd[i - 1]).any()] + [n]
+        full = lambda v, dflt: None if v is None and dflt is None else \
+            np.array(np.broadcast_to(np.asarray(dflt if v is None else v, float), (n, NJ)))
+        plan = {"rows": rows, "qd": full(qd, None), "tau": full(tau, None), "kp": full(kp, READY_GAINS[0]),
+                "kd": full(kd, READY_GAINS[1])}
         out = {"contact": False, "t_contact_s": None, "V0": None, "phi": None, "theta": None, "a": None, "b": None,
-               "v_lateral": None, "touched": [], "fell": None, "refused": None}
+               "v_lateral": None, "touched": [], "fell": None, "refused": None, "replans": 0, "loop_closed_s": None}
         frames = [] if record else None
         balls = {b: np.array([*pos[b], BALL_Z], float) for b in BALLS if b in pos}
         bnames = list(balls)
@@ -547,38 +586,42 @@ class World:
         seen = set()
         cue_ball = balls.get("cue")
         rr = R + TIP_R
-        sent, k, steps = 0, 0, int(round(cap_s / BODY.dt))
-        k_re, fn = replan if replan is not None else (None, None)
+        k, steps = 0, int(round(cap_s / BODY.dt))
+        sent_end, last_send, stale, cut = 0, -10 ** 9, True, False   # the rows the arbiter has, when it got them
+        gap = int(LL["min_plan_interval_steps"])
         while k < steps:
-            new = fn(self.sensors()) if k == k_re else None   # the two-phase plan: the rows from here on from the
-            if new is not None:                                # robot's sensors (None: the first plan kept)
-                cols = {"rows": rows, "qd": qd, "tau": tau, "kp": kp, "kd": kd}
-                for key, old in cols.items():
-                    if old is None or new.get(key) is None:
-                        cols[key] = None if old is None and new.get(key) is None else \
-                            np.vstack([old[:k] if old is not None else np.zeros((k, NJ)),
-                                       np.atleast_2d(np.asarray(new[key], float)) if new.get(key) is not None
-                                       else np.zeros((len(new["rows"]), NJ))])
-                    else:
-                        cols[key] = np.vstack([old[:k], np.broadcast_to(np.asarray(new[key], float),
-                                                                         (len(new["rows"]), NJ))])
-                rows, qd, tau, kp, kd = (cols[c] for c in ("rows", "qd", "tau", "kp", "kd"))
-                n = len(rows)
-                change = sorted(set([c for c in change if c < k] + [k, n] +
-                                    [i for i in range(k + 1, n) if (kp[i] != kp[i - 1]).any()
-                                     or (kd[i] != kd[i - 1]).any()]))
-                sent = k
-                out.setdefault("replanned_at", []).append(k)
-                k_re, fn = new.get("replan") or (None, None)   # a further look the last one chains
-            if sent < n and (k == 0 or (k == sent - lead and sent not in change) or (k == sent and k in change)):
-                end = min(n, k + MAX_ROWS, next(c for c in change if c > k))
+            if self.loop is not None and not self.loop_closed and self.seated():   # the finger closes over the cue
+                self.close_loop(True)
+                out["loop_closed_s"] = round(k * BODY.dt, 4)
+            if controller is not None and k > 0 and k % controller.period == 0:
+                new = controller.step(self.sensors(k))     # the closed loop: the plan from here on, or None
+                if new is not None:
+                    n = k + len(new["rows"])
+                    for key in plan:                       # a column the controller leaves out keeps its last row
+                        old = plan[key]
+                        if old is None and new.get(key) is None:
+                            continue
+                        nv = new.get(key)
+                        tail = np.broadcast_to(np.asarray(nv, float), (n - k, NJ)) if nv is not None else \
+                            np.broadcast_to(old[min(k, len(old) - 1)], (n - k, NJ))
+                        head = old[:k] if old is not None else np.zeros((k, NJ))
+                        plan[key] = np.vstack([head, tail])
+                    stale = True
+                    out["replans"] += 1
+            kp_, kd_ = plan["kp"], plan["kd"]
+            change = k > 0 and k < n and ((kp_[k] != kp_[k - 1]).any() or (kd_[k] != kd_[k - 1]).any())
+            due = k < n and (stale or change or (k >= sent_end - lead and sent_end < n and not cut))
+            if due and k - last_send >= gap:
+                end = k + 1
+                while end < min(n, k + MAX_ROWS) and not ((kp_[end] != kp_[k]).any() or (kd_[end] != kd_[k]).any()):
+                    end += 1
                 part = slice(k, end)
-                why = arb.plan(d, GROUP_ORDER, rows[part], None if qd is None else qd[part],
-                               None if tau is None else tau[part], kp=kp[k], kd=kd[k])
+                why = arb.plan(d, GROUP_ORDER, plan["rows"][part], None if plan["qd"] is None else plan["qd"][part],
+                               None if plan["tau"] is None else plan["tau"][part], kp=kp_[k], kd=kd_[k])
                 if why is not None:
                     out["refused"] = {"step": k, "why": why}
                     break
-                sent = part.stop
+                sent_end, last_send, stale, cut = end, k, False, end < min(n, k + MAX_ROWS)
             arb.begin_step(d)
             for j in range(1, SUBSTEPS + 1):
                 arb.apply(d, j)
@@ -669,9 +712,9 @@ def world(bridge: str, ext_m: float = 0.0) -> World:
 
 
 def run(pos: dict, bridge: str, stance, rows, qd=None, kp=None, kd=None, cap_s: float = 10.0, record: bool = False,
-        tau=None, grip_m: float | None = None, ext_m: float = 0.0, replan=None) -> dict:
+        tau=None, grip_m: float | None = None, ext_m: float = 0.0, controller=None) -> dict:
     """One stroke from CARRY at stance (see the module docstring)."""
-    return world(bridge, ext_m).run(pos, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, replan=replan)
+    return world(bridge, ext_m).run(pos, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, controller=controller)
 
 
 def legal_stance(stance, bridge: str, grip_m: float | None = None, ext_m: float = 0.0) -> str | None:

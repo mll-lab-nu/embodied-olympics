@@ -415,9 +415,9 @@ def stroke3(pos, phi, V, bridge, a=0.0, b=0.0, replan=True):
     t1 = time.perf_counter()
     o = ST.run(pos, bridge, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
                grip_m=p["grip_m"], ext_m=p["ext_m"], cap_s=p["t_contact_s"] + 0.5,
-               replan=p["replan"] if replan else None)
+               controller=p["controller"] if replan else None)
     r = {"posture": posture(bridge, p["template"]), "template": p["template"], "V_req": V,
-         "plan_s": round(t1 - t0, 2), "run_s": round(time.perf_counter() - t1, 2), "replan": dict(p["replan_log"]),
+         "plan_s": round(t1 - t0, 2), "run_s": round(time.perf_counter() - t1, 2), "replan": dict(p["controller_log"]),
          **{k: o[k] for k in ("contact", "V0", "theta", "a", "b", "v_lateral", "fell", "refused")},
          "touched": [f"{e['by']}:{e['ball']}" for e in o["touched"]], "theta_cmd": round(p["theta"], 2)}
     if o["contact"]:
@@ -665,13 +665,14 @@ OUT_P1 = ROOT / "docs" / "screening" / "billiards_g1" / "phase1"
 STRICT = {"dphi_deg": 0.5, "dV_rel": 0.05, "ab": 0.15}   # a stroke lands: contact, no touch, no fall, within these
 
 
-def phase1(n=60, seed=2, log=print):
+def draws(n, seed, caps, quota=None):
     """Shots drawn as the matches draw them: the cue ball and the direction uniform, 15 scattered balls, a bridge
-    that feasible() accepts (the rest first), V uniform in [0.5, V_MAX of the posture plan would choose], spins
-    uniform in [-0.4, 0.4]; plan (timed) and stage.run: does it land (STRICT)?"""
+    that feasible() accepts (the rest first; their reaches barely overlap: the hand first moves one shot in 60), V
+    uniform in [0.5, the shot's cap: caps[posture plan would choose], or less if skill.max_speed is (a short
+    backswing)], spins uniform in [-0.4, 0.4]. quota: at most this many per posture (draws past it are skipped)."""
     rng = np.random.default_rng([seed, 1])
-    rows = []
-    while len(rows) < n:
+    out, count = [], {}
+    while len(out) < n:
         cue = (float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R)))
         phi = float(rng.uniform(0.0, 360.0))
         pos = dict(scatter(rng, 15, cue), cue=cue)
@@ -679,32 +680,51 @@ def phase1(n=60, seed=2, log=print):
         if br is None:
             continue
         post = SK.posture(br, SK.candidates(pos, phi, br, first=True)[0])
-        V = float(rng.uniform(0.5, SK.V_MAX.get(post, 1.5)))
+        cap = min(caps.get(post, 1.5), SK.max_speed(pos, phi, br))
+        V = float(rng.uniform(0.5, cap))
         a, b = (float(v) for v in rng.uniform(-0.4, 0.4, 2))
-        r = {"cue": list(cue), "phi": phi, "V": V, "a": a, "b": b, "bridge": br, "posture": post,
-             "D": back_distance(*cue, phi)}
+        if quota and count.get(post, 0) >= quota:
+            continue
+        count[post] = count.get(post, 0) + 1
+        out.append({"pos": pos, "phi": phi, "V": V, "a": a, "b": b, "bridge": br, "posture": post, "cap": cap})
+    return out
+
+
+def shoot(d, log=print):
+    """plan (timed) and stage.run (with the plan's controller) of a draw: the outcome against the request; does it
+    land (STRICT)?"""
+    pos, phi, V, a, b, br = (d[k] for k in ("pos", "phi", "V", "a", "b", "bridge"))
+    r = {"cue": list(pos["cue"]), "phi": phi, "V": V, "a": a, "b": b, "bridge": br, "posture": d["posture"],
+         "D": back_distance(*pos["cue"], phi), "cap": d.get("cap")}
+    t = time.perf_counter()
+    try:
+        p = SK.plan(pos, phi, V, a, b, br)
+    except SK.Infeasible as e:
+        p, r["infeasible"] = None, str(e)
+    r["plan_s"] = round(time.perf_counter() - t, 3)
+    if p is not None:
         t = time.perf_counter()
-        try:
-            p = SK.plan(pos, phi, V, a, b, br)
-        except SK.Infeasible as e:
-            p, r["infeasible"] = None, str(e)
-        r["plan_s"] = round(time.perf_counter() - t, 3)
-        if p is not None:
-            t = time.perf_counter()
-            o = ST.run(pos, br, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
-                       grip_m=p["grip_m"], ext_m=p["ext_m"], replan=p["replan"])
-            r.update(run_s=round(time.perf_counter() - t, 3), posture=p["posture"], template=p["template"],
-                     contact=o["contact"], fell=o["fell"], touched=[f"{e['by']}:{e['ball']}" for e in o["touched"]])
-            if o["contact"]:
-                r.update(dV_rel=(o["V0"] - V) / V, dphi_deg=wrap(o["phi"] - phi), da=o["a"] - a, db=o["b"] - b,
-                         theta=o["theta"])
-        r["lands"] = bool(r.get("contact") and not r.get("fell") and not r.get("touched")
-                          and abs(r["dphi_deg"]) <= STRICT["dphi_deg"] and abs(r["dV_rel"]) <= STRICT["dV_rel"]
-                          and abs(r["da"]) <= STRICT["ab"] and abs(r["db"]) <= STRICT["ab"])
-        rows.append(r)
-        log(f"  {r['posture']:9s} D {r['D']:.2f} V {V:.2f}: lands {r['lands']} dphi {fmt(r.get('dphi_deg'), 2)} "
-            f"da {fmt(r.get('da'), 2)} db {fmt(r.get('db'), 2)} {r.get('infeasible', '')}")
-    return rows
+        o = ST.run(pos, br, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                   grip_m=p["grip_m"], ext_m=p["ext_m"], controller=p["controller"])
+        r.update(run_s=round(time.perf_counter() - t, 3), posture=p["posture"], template=p["template"],
+                 xi_b=p["controller"].ctx["xi"][2],
+                 contact=o["contact"], fell=o["fell"], touched=[f"{e['by']}:{e['ball']}" for e in o["touched"]],
+                 controller=dict(p["controller_log"]), replans=o.get("replans"))
+        if o["contact"]:
+            r.update(V0=o["V0"], dV_rel=(o["V0"] - V) / V, dphi_deg=wrap(o["phi"] - phi), da=o["a"] - a,
+                     db=o["b"] - b, theta=o["theta"])
+    r["lands"] = bool(r.get("contact") and not r.get("fell") and not r.get("touched")
+                      and abs(r["dphi_deg"]) <= STRICT["dphi_deg"] and abs(r["dV_rel"]) <= STRICT["dV_rel"]
+                      and abs(r["da"]) <= STRICT["ab"] and abs(r["db"]) <= STRICT["ab"])
+    log(f"  {r['posture']:9s} D {r['D']:.2f} V {V:.2f}: lands {r['lands']} dV {fmt(r.get('dV_rel'), 3)} dphi "
+        f"{fmt(r.get('dphi_deg'), 2)} da {fmt(r.get('da'), 2)} db {fmt(r.get('db'), 2)} plan {r['plan_s']:.1f} s "
+        f"{r.get('infeasible', '')}{' touched ' + str(r.get('touched')) if r.get('touched') else ''}")
+    return r
+
+
+def phase1(n=60, seed=2, log=print):
+    """Phase 1's protocol: n draws (seed), V up to V_MAX, each shot."""
+    return [shoot(d, log) for d in draws(n, seed, SK.V_MAX)]
 
 
 def phase1_main():
@@ -725,7 +745,204 @@ def phase1_main():
     print(json.dumps({k: {q: v[q] for q in ("n", "planned", "contact", "lands")} for k, v in st.items()}))
 
 
+# ---------------------------------------------------------------- round Y: the closed-loop stroke under STRICT
+OUT_Y = ROOT / "docs" / "screening" / "billiards_g1" / "roundY"
+CAPS_Y = {"rest": 1.3, "hand": 1.65}              # m/s: the speed caps measured under STRICT (round 3's: 2.33, 2.75;
+                                                  # the hand's: what the break's backswing allows, skill.run_cap)
+
+
+def robust_line(x, y):
+    """[c0, c1] of y = c0 + c1 x, refitted without the points more than 2.5 sd off the first fit."""
+    c = np.polyfit(x, y, 1)
+    res = y - np.polyval(c, x)
+    keep = np.abs(res) <= 2.5 * res.std() + 1e-12
+    return [round(float(v), 4) for v in np.polyfit(x[keep], y[keep], 1)[::-1]]
+
+
+def robust_mean(y):
+    """The mean of y without the points more than 2.5 sd off it."""
+    keep = np.abs(y - y.mean()) <= 2.5 * y.std() + 1e-12
+    return round(float(y[keep].mean()), 4)
+
+
+def calibrate_y(n_per=20, seed=5, log=print):
+    """The speed and b calibration per posture (stroke_calibration.json) from n_per match-like draws per posture
+    (another seed than the measurement's), planned uncalibrated (V as commanded, b as aimed): measured V0 =
+    k1 V + k2 V^2 (least squares through 0) tabulated, the offset of b as c0 + c1 V (robust_line: the tip rises
+    with the stroke's speed) and of phi (deg) as a constant (robust_mean: its slope on 20 shots is noise), as
+    skill.aim_bias reads them; v_max = CAPS_Y."""
+    real = SK.calibration
+    SK.calibration = lambda: {}
+    try:
+        rows = [shoot(d, log) for d in draws(2 * n_per, seed, CAPS_Y, quota=n_per)]
+    finally:
+        SK.calibration = real
+    cal = {}
+    for post, cap in CAPS_Y.items():
+        hit = [r for r in rows if r["posture"] == post and r.get("contact")]
+        V, V0 = (np.array([r[k] for r in hit]) for k in ("V", "V0"))
+        k1, k2 = np.linalg.lstsq(np.c_[V, V * V], V0, rcond=None)[0]
+        grid = np.round(np.arange(0.5, cap + 0.51, 0.25), 2)
+        cal[post] = {"commanded": grid.tolist(), "measured": np.round(k1 * grid + k2 * grid ** 2, 4).tolist(),
+                     "v_max": cap, "b_bias": robust_line(V, np.array([r["db"] for r in hit])),
+                     "phi_bias": [robust_mean(np.array([r["dphi_deg"] for r in hit])), 0.0], "n": len(hit),
+                     "seed": seed}
+    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
+    SK.V_MAX.clear()
+    SK.V_MAX.update({k: v["v_max"] for k, v in cal.items()})
+    return {"cal": cal, "shots": rows}
+
+
+def posture_stats(rows):
+    """Landing per posture (and all): drawn, planned, contact, landed, touched, the errors' mean and sd, times."""
+    st = {}
+    for k in tuple(CAPS_Y) + ("all",):
+        sel = [r for r in rows if k in ("all", r["posture"])]
+        hit = [r for r in sel if r.get("contact")]
+        st[k] = {"n": len(sel), "planned": sum("infeasible" not in r for r in sel), "contact": len(hit),
+                 "lands": sum(r["lands"] for r in sel), "touched": sum(bool(r.get("touched")) for r in sel),
+                 "fell": sum(bool(r.get("fell")) for r in sel),
+                 **{f"{q}_mean_sd": [round(float(np.mean([r[q] for r in hit])), 3) if hit else None,
+                                     round(float(np.std([r[q] for r in hit])), 3) if hit else None]
+                    for q in ("dphi_deg", "da", "db", "dV_rel")},
+                 "plan_s": stats([r["plan_s"] for r in sel]), "run_s": stats([r["run_s"] for r in sel if "run_s" in r])}
+        st[k]["lands_pct"] = round(100.0 * st[k]["lands"] / max(st[k]["n"], 1), 1)
+    return st
+
+
+def false_yes(n=200, seed=4, log=print):
+    """feasible() against plan(): n draws feasible() accepts (V up to the cap), planned only; the share plan()
+    refuses, and the plan times."""
+    rows = []
+    for d in draws(n, seed, CAPS_Y):
+        t = time.perf_counter()
+        try:
+            SK.plan(d["pos"], d["phi"], d["V"], d["a"], d["b"], d["bridge"])
+            why = None
+        except SK.Infeasible as e:
+            why = str(e)
+        rows.append({"cue": list(d["pos"]["cue"]), "phi": d["phi"], "bridge": d["bridge"], "V": d["V"],
+                     "plan_s": round(time.perf_counter() - t, 3), "refused": why})
+        if why:
+            log(f"  false yes: {d['bridge']} {d['pos']['cue']} phi {d['phi']:.1f}: {why}")
+    bad = [r for r in rows if r["refused"]]
+    return {"n": n, "seed": seed, "false_yes": len(bad), "pct": round(100.0 * len(bad) / n, 1),
+            "plan_s": stats([r["plan_s"] for r in rows]), "rows": rows}
+
+
+def digest_y(r):
+    keep = {k: r.get(k) for k in ("V0", "dphi_deg", "da", "db", "theta")}
+    return hashlib.sha256(json.dumps(keep, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def one_y(i):
+    """The determinism check's shot: draw i of the measurement (seed 2)."""
+    return shoot(draws(i + 1, 2, CAPS_Y)[i], log=lambda m: None)
+
+
+def break_y(log=print):
+    """The opponent's break: the hand bridge, the cue ball at (W/2, 0.15), phi 90 deg, at the hand's cap."""
+    d = {"pos": {"cue": (ST.W / 2, 0.15)}, "phi": 90.0, "V": SK.speed_cap("hand"), "a": 0.0, "b": 0.0,
+         "bridge": "hand", "posture": "hand"}
+    return {"feasible": SK.feasible(d["pos"], 90.0, "hand"), **shoot(d, log)}
+
+
+def round_y(log=lambda m: print(m, flush=True)):
+    OUT_Y.mkdir(parents=True, exist_ok=True)
+    res = {"strict": STRICT, "caps": CAPS_Y}
+    log("(0) calibration (seed 5)")
+    res["calibration"] = calibrate_y(log=log)
+    log("(1) landing: 60 match-like shots (seed 2)")
+    rows = [shoot(d, log) for d in draws(60, 2, CAPS_Y)]
+    res["landing"], res["shots"] = posture_stats(rows), rows
+    log("(2) at the caps: 10 shots per posture at V = the shot's cap (seed 3)")
+    at = [dict(d, V=d["cap"]) for d in draws(20, 3, CAPS_Y, quota=10)]
+    res["at_cap"] = posture_stats([shoot(d, log) for d in at])
+    log("(3) feasible() vs plan(): 200 draws (seed 4)")
+    res["false_yes"] = false_yes(log=log)
+    log("(4) the break")
+    res["break"] = break_y(log)
+    log("(5) determinism")
+    d0 = [digest_y(rows[i]) for i in range(3)]
+    d1 = [digest_y(one_y(i)) for i in range(3)]
+    d2 = [subprocess.run([sys.executable, __file__, "--oneY", str(i)], capture_output=True, text=True).stdout.strip()
+          for i in range(3)]
+    res["determinism"] = {"same_process": d0 == d1, "fresh_process": d0 == d2, "digests": d0}
+    plans = [r["plan_s"] for r in rows] + [r["plan_s"] for r in res["false_yes"]["rows"]]
+    res["timing"] = {"plan_s": stats(plans), "run_s": stats([r["run_s"] for r in rows if "run_s" in r])}
+    (OUT_Y / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
+    (OUT_Y / "summary.md").write_text(summary_y(res))
+    log(json.dumps({k: {q: v[q] for q in ("n", "planned", "contact", "lands", "lands_pct")}
+                    for k, v in res["landing"].items()}))
+
+
+def seeds_y(seeds=(6, 7), log=lambda m: print(m, flush=True)):
+    """The landing on more draws (round Y's protocol, other seeds; the calibration as it stands): seeds.json."""
+    out = {}
+    for sd in seeds:
+        log(f"seed {sd}")
+        out[sd] = posture_stats([shoot(d, log) for d in draws(60, sd, CAPS_Y)])
+    (OUT_Y / "seeds.json").write_text(json.dumps(out, indent=1, default=float) + "\n")
+    log(json.dumps({sd: v["all"]["lands_pct"] for sd, v in out.items()}))
+
+
+def summary_y(res):
+    L, A, F, T = res["landing"], res["at_cap"], res["false_yes"], res["timing"]
+    row = lambda k, S: (f"| {k} | {S[k]['n']} | {S[k]['planned']} | {S[k]['contact']} | {S[k]['lands']} "
+                        f"({S[k]['lands_pct']} %) | {S[k]['touched']} | {S[k]['fell']} | "
+                        f"{S[k]['dphi_deg_mean_sd']} | {S[k]['da_mean_sd']} | {S[k]['db_mean_sd']} | "
+                        f"{S[k]['dV_rel_mean_sd']} |")
+    head = ("| posture | shots | planned | contact | lands | touched | fell | dphi ° mean, sd | da mean, sd | "
+            "db mean, sd | dV/V mean, sd |\n|---|---|---|---|---|---|---|---|---|---|---|")
+    cal = res["calibration"]["cal"]
+    s = ["# billiards_g1 round Y: the closed-loop stroke\n",
+         f"Strict landing (contact, no touch, no fall, |dphi| <= {STRICT['dphi_deg']} deg, |dV|/V <= "
+         f"{STRICT['dV_rel']}, |da|, |db| <= {STRICT['ab']}): **{L['all']['lands']}/{L['all']['n']} "
+         f"({L['all']['lands_pct']} %)** on 60 match-like shots (phase 1's protocol: seed 2, feasible() yes, the rest "
+         f"first, 15-ball scatter, spins +-0.4, V up to the shot's cap: the posture's {CAPS_Y}, lower where "
+         f"skill.max_speed is).\n",
+         "## Landing (60 shots, the rest first)\n", head, *(row(k, L) for k in L), "",
+         "## At the caps (V = the shot's cap)\n", head, *(row(k, A) for k in A), "",
+         f"## feasible() vs plan()\n\n{F['false_yes']} of {F['n']} draws feasible() accepts are refused by plan() "
+         f"({F['pct']} %).\n",
+         f"## Timing\n\nplan {T['plan_s']}; run {T['run_s']} (s).\n",
+         f"## Break\n\nfeasible {res['break']['feasible']}, lands {res['break']['lands']}, V {res['break']['V']:.2f}, "
+         f"V0 {fmt(res['break'].get('V0'), 3)}.\n",
+         f"## Determinism\n\n{res['determinism']}\n",
+         "## Calibration (seed 5)\n",
+         "| posture | b_bias c0, c1 | phi_bias c0, c1 (deg) | measured at commanded |", "|---|---|---|---|",
+         *(f"| {k} | {v['b_bias']} | {v['phi_bias']} | {dict(zip(v['commanded'], v['measured']))} |"
+           for k, v in cal.items())]
+    seeds = OUT_Y / "seeds.json"
+    if seeds.exists():
+        more = json.loads(seeds.read_text())
+        s += ["\n## More draws (the same protocol, other seeds)\n", head,
+              *(row(k, v).replace(f"| {k} |", f"| seed {sd} {k} |", 1) for sd, v in more.items() for k in v)]
+    table = SK.reach_table()
+    if table:
+        s += ["\n## skill.reach_table()\n", f"Agreement with feasible() over {table['n_check']} random shots (%): "
+              f"{table['agreement_pct']}.\n", table["ball_rule"]]
+    return "\n".join(s) + "\n"
+
+
 def main():
+    if "--reachtable" in sys.argv:                   # build skill's reach table (reach_table.npz)
+        t = time.perf_counter()
+        pct = SK.build_reach_table(log=lambda m: print(m, flush=True))
+        print("agreement %", pct, f"({time.perf_counter() - t:.0f} s)")
+        return
+    if "--summaryY" in sys.argv:                     # round Y's summary again (with seeds.json, the reach table)
+        (OUT_Y / "summary.md").write_text(summary_y(json.loads((OUT_Y / "results.json").read_text())))
+        return
+    if "--seedsY" in sys.argv:
+        seeds_y()
+        return
+    if "--roundY" in sys.argv:
+        round_y()
+        return
+    if "--oneY" in sys.argv:                          # round Y's determinism check, a fresh process
+        print(digest_y(one_y(int(sys.argv[sys.argv.index("--oneY") + 1]))))
+        return
     if "--phase1" in sys.argv:
         phase1_main()
         return
