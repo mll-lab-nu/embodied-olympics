@@ -1,0 +1,144 @@
+{
+ "artifacts": {
+  "host_runtime": {
+   "digest": "sha256:ef212a74b359ef69a435c338262fd9e3da86ea77ea7588503a67278818c8faaf",
+   "in": "official_runtime",
+   "ref": "eo-host@0.4.3"
+  },
+  "judge": {
+   "digest": "sha256:90610a5a982d697e2d83b51022677823aa8cf75dd085e65ab1b6e713d2ee7892",
+   "ref": "soccer_ssl-judge@soccer_ssl-2"
+  },
+  "official_runtime": {
+   "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+   "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
+  },
+  "practice": {
+   "digest": "sha256:cbed060b1be9d00f7dd5c873d037d58eccb82cac35811aa459d3bf59b4867860",
+   "in": "seat_runtime",
+   "ref": "soccer_ssl-practice@soccer_ssl-2"
+  },
+  "renderer": {
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
+   "in": "official_runtime",
+   "ref": "renderers@0.4.3"
+  },
+  "robot_assets": {
+   "digest": "sha256:cf261337fa2e684938c02174ea1499e9f68ee99f5264e8f8f95728cf88f2feb4",
+   "in": "official_runtime",
+   "ref": "ssl_robot"
+  },
+  "rules": {
+   "digest": "sha256:3af956130cb37699f5ff0f1472c5b4ad42313e1bd6850af6b3d8112b52a55cbd",
+   "in": "seat_runtime",
+   "ref": "soccer-ssl-duel-athlete-persistent-rules"
+  },
+  "seat_runtime": {
+   "digest": "sha256:764a9ebfc30aed8bff480613195c522d184f2e4423d406d5264a04da02506359",
+   "ref": "build:environment/seat"
+  },
+  "world_decl": {
+   "digest": "sha256:4d27ed61f7a9049fba476cff458ab8032144c17908f33161052fdfbd1cd51160",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world-decl@soccer_ssl-2"
+  },
+  "world_plugin": {
+   "digest": "sha256:d430d80491e5327a5165774c6e548f7a0fafa2429a34a40eb9eae40cb0d241cd",
+   "in": "official_runtime",
+   "ref": "soccer_ssl-world@soccer_ssl-2"
+  }
+ },
+ "compat": {
+  "seat_protocol": "eo-seat/1",
+  "snapshot_format": "eo-snapshot/1",
+  "world_interface": "eo-world/1"
+ },
+ "instruction": {
+  "digest": "sha256:5c014194c9dd63e44bfae4ceb737512ff6e35f99604e268243f7fbfff4158212",
+  "path": "instruction.md"
+ },
+ "private": {
+  "seed_pool": {
+   "commitment": {
+    "cell": "duel",
+    "count": 20,
+    "published": "sha256:6af379a2662adecee54a6785efa8d09c4065198f484ecf1b36f749e873425dae",
+    "scheme": "sha256(ro-hidden-seeds/1|sport|seed|salt)"
+   },
+   "digest": "sha256:0199230bdf2c189da8cb02edcf92f463735f9b17d837ee7e12a828d2bf38bd5e",
+   "ref": "private://soccer_ssl/hidden-seeds"
+  }
+ },
+ "provenance": {
+  "core": "0.4.3",
+  "gaps": [
+   {
+    "path": "slots.first.meaning",
+    "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "action.layer_delay_steps",
+    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
+   },
+   {
+    "path": "action.safe_action",
+    "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
+   },
+   {
+    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
+   },
+   {
+    "path": "sensors.cameras[ssl_cam0].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[ssl_cam1].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[ssl_cam2].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "sensors.cameras[ssl_cam3].latency_steps",
+    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+   },
+   {
+    "path": "integrity.tolerance",
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
+   },
+   {
+    "path": "seat_resources.disk",
+    "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"
+   },
+   {
+    "path": "seat_resources",
+    "why": "no seat pool ([pool]): the player container's own limits"
+   }
+  ],
+  "generator": "gen-2",
+  "images": {
+   "official_runtime": {
+    "repo_digests": [
+     "ghcr.io/mll-lab-nu/eai-olympiad@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7",
+     "ghcr.io/mll-lab-nu/efe@sha256:99255569bf68bcf27f4e4867b58bad55c1d54fe73281920882e97c310836b6c7"
+    ],
+    "tag": "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
+   }
+  },
+  "legacy_task_id": "soccer_ssl-duel-wallclock-program-persistent-standard",
+  "plugin_facts": {
+   "source": "sha256:c5e93e2ea3646dc12b0e1ede959766352c5d9eb9c436321169fb46295cb8ac69",
+   "stale": null
+  },
+  "resolver": "framework.task.lock",
+  "sport_revision": "soccer_ssl-2"
+ },
+ "schema": "eo-task-lock/1",
+ "task_key": "soccer-ssl-duel-athlete-persistent",
+ "taskspec": {
+  "digest": "sha256:536795ddf9dcdccacd986c0977a598fd7f6625529f95ad29a8cc6367cfdb5b16",
+  "path": "taskspec.json"
+ }
+}
