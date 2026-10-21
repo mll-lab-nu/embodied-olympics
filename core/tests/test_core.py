@@ -1244,7 +1244,7 @@ def test_continuous_score_rules():
 
 # ------------------------------------------------------------------ core 0.2.15: a layer's tick
 def test_layer_tick_is_applied_logged_and_replayed():
-    """An action layer's tick(seat, match) (the skill in the loop's step(), skilleval/inloop.py) runs every control
+    """An action layer's tick(seat, match) (the skill in the loop's step(), framework/skilleval/inloop.py) runs every control
     step before the actions: its command is applied, logged as a command row and the episode replays without the
     layer (core/local.py and core/realtime.py share the rule)."""
     from core import local

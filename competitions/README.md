@@ -34,3 +34,11 @@ with the spec's checker. Without the `eo` launcher: `python3 -m framework.compet
 
 An official competition binds hidden seeds by reference only (`hidden-pool/<cell>/<index>`); no seed value or salt is
 ever written here. A competition with `official: false` makes ad-hoc fixtures on the Task's public dev seeds.
+
+## Seasons
+
+A season groups competitions frozen at one set of versions (protocol, core, each sport's revision, each Entry's
+configuration); results are ranked only against results of the same versions. Before a season opens, work through the
+pre-season checklist [PREP_zh.md](PREP_zh.md) (seed plan, formats, time limits, version freeze). This directory
+replaces the former `seasons/` (its TOML season format was a proposal that `eo-season/1` and `eo-competition/1`
+superseded).

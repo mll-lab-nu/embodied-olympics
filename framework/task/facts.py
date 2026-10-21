@@ -9,7 +9,7 @@ Sport.build, core.local.seat_spec = what `game spec` tells the seat) and records
     the match has reply views, a team channel; the plugin's revision
 
 into framework/task/plugin_facts/<sport>.json (schema eo-plugin-facts/1), with `source`: the digest of the sport's
-directory the facts come from, so that ci_checks/check-task-lock.sh reports stale facts. The sport
+directory the facts come from, so that tools/ci/check-task-lock.sh reports stale facts. The sport
 migration replaces each fact by a declaration in sport.toml; then the facts file goes.
 
     python3 -m framework.task.facts probe SPORT [SPORT ...]   probe every task of the sports (docker, the pinned image)

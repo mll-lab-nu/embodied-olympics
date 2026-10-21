@@ -3,7 +3,7 @@ GPU optional). The scene is the default renderer's scene with visual changes onl
 before the first frame (the renderer refuses to draw otherwise).
 
 Look (Scene.look): None or {} = the generic showcase look below (shadow-casting key light, soft fill, satin materials
-that keep every geom's colour, MSAA); {"preset": <name>} = a sport's look from scripts/olympiad/showcase/looks.py
+that keep every geom's colour, MSAA); {"preset": <name>} = a sport's look from tools/olympiad/showcase/looks.py
 (SHOWCASE[name], e.g. "tabletennis"), available when this checkout's showcase tools are present.
 Options: ssaa (supersampling factor, default 1; 2 for re-renders), stamp (tag every frame with `label`, default False:
 the tag is for re-rendered outputs, not for player images).
@@ -23,7 +23,7 @@ from ..mujoco import MujocoRenderer, compile_spec, load_spec
 from ..scene_check import DEFAULT_RGBA, VISUAL_PREFIX, same_scene
 
 SHOWCASE_TOOLS = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
-                              "scripts", "olympiad", "showcase")
+                              "tools", "olympiad", "showcase")
 
 
 def _material(spec, name, **kw):
@@ -63,7 +63,7 @@ def generic_look(spec, size):
 
 def preset_look(name):
     if not os.path.isdir(SHOWCASE_TOOLS):
-        raise RendererUnavailable("mujoco-showcase", f"look preset {name!r} needs scripts/olympiad/showcase/looks.py")
+        raise RendererUnavailable("mujoco-showcase", f"look preset {name!r} needs tools/olympiad/showcase/looks.py")
     if SHOWCASE_TOOLS not in sys.path:
         sys.path.insert(0, SHOWCASE_TOOLS)
     import looks

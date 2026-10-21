@@ -1,4 +1,4 @@
-"""soccer_ssl's skill API (docs/framework_zh.md §6.3; docs/construction_zh.md step 3, P1-P6; skilleval/contract.py):
+"""soccer_ssl's skill API (docs/framework_zh.md §6.3; docs/construction_zh.md step 3, P1-P6; framework/skilleval/contract.py):
 the high level's three skills `move`, `kick` and `dribble` as SkillContracts, the robot handler's `substitute`
 command and the `batch` envelope. Proposal: review-notes/screening/soccer_ssl_proposal_zh.md §5.
 
