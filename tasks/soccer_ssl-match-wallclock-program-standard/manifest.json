@@ -53,6 +53,7 @@
   "allow": [
    "core/",
    "renderers/",
+   "sports/soccer_ssl/lowlevel_api.py",
    "sports/soccer_ssl/plugin.py",
    "sports/soccer_ssl/sim/__init__.py",
    "sports/soccer_ssl/sim/ball.py",

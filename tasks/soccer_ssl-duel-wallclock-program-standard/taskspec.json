@@ -8,7 +8,7 @@
   "safe_action": {
    "on_exit": "stop",
    "on_silence": "hold_last",
-   "text": "If you send nothing, your robot keeps its last command."
+   "text": "Engineer (low level): a vel or wheels command holds for its hold_s (default 0.1 s, the robot firmware's command timeout; at most 1 s); if your program sends no new base command by then, the robot brakes to rest at its limits (3 m/s^2; event base_timeout) and stands there; the dribbler keeps its last speed and an armed kick stays armed for its armed_for. Athlete (skill level): each robot keeps its last move target (it arrives and stands there), its dribbler speed and its armed kick. Either level: the match goes on; the referee's rules (the 1.5 m/s stop speed, keeping the distance at the other team's restarts, ball placement within 30 s) apply to robots you leave alone too."
   }
  },
  "action_layer": "skill",
