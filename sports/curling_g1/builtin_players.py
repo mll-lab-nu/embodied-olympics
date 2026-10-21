@@ -18,11 +18,11 @@ plan() (2026-10-21, search()): the reference keeps its own copy of the public la
 rules), and tries every candidate shot on it (shots(): draws, guards, freezes, come-arounds, hits from a tap to a firm
 takeout, a throw-away; both spins), valued by the match's win chance (wp(): score, end, hammer; mid-end a mix of the
 end's prior and the score if it ended now, value()). The best few are tried again under its execution scatter (and
-the ice's uncertainty), each outcome answered by the other team's best reply under its scatter (reply()). Until the
-ice has two fits a throw that touches nothing earns a small bonus (its reply image teaches the ice); a point is worth
-a little beside the win chance, so a decided match is still played for the points. The rule-based plan of curling-3/4
-(tactics()) was replaced: against level 2 / 3 it won about 45% / 41% (ideal release, true stones, seeds 1-400), the
-search about 74% / 68%.
+the ice's uncertainty), each outcome answered by the other team's best reply under its scatter (reply(); the scripted
+level's documented execution error, in a duel mine). Until the ice has two fits a throw that touches nothing earns a
+small bonus (its reply image teaches the ice); a point is worth a little beside the win chance, so a decided match is
+still played for the points. The rule-based plan of curling-3/4 (tactics()) was replaced: against level 2 / 3 it won
+about 45% / 41% (ideal release, true stones, seeds 1-400), the search about 77% / 70%.
 The model (flight(), Seg, run()): a stone's free flight is the integrated path of the law on the ice,
 mirrored for the spin, turned to its heading and moved to its position, straight once its spin has decayed (a stone
 moved by a collision may lose it); contacts are found on that path every COARSE steps and then step by step, and
@@ -641,8 +641,8 @@ def centre_guard(x, y):
 
 # ------------------------------------------------------------------------------------------------- the search
 NOISE_ME = (0.004, 0.03)             # my execution scatter, 1 sigma (release speed m/s, angle deg; [spec] the player's)
-NOISE_OPP = (0.008, 0.04)            # the other team's as I model it (README: scripted level 2 0.010 / 0.05, level 3
-                                     # 0.006 / 0.035)
+NOISE_OPP = (0.008, 0.04)            # the other team's as I model it when I do not know it (ctx "opp_noise")
+OPP_NOISE = {1: (0.020, 0.08), 2: (0.010, 0.05), 3: (0.006, 0.035)}   # the scripted levels' (README); a duel: mine
 ICE_V = 0.87                         # a draw's release speed error [m/s] per unit error of kd (same rest distance)
 ICE_FITS, ICE_INFO = 2, 0.03         # until the ice has ICE_FITS fits, a throw that touches nothing is worth ICE_INFO
                                      # more (the chance to win it buys: the reply image teaches the ice)
@@ -766,7 +766,7 @@ def reply(st, c, n, fgz, last, kd):
         return value(st, c, n), None
     bv, _, best = min(outs)
     return sum(w * (bv if sn is best else value(model_throw(st, 1, sn, fgz, kd), c, n + 1))
-               for w, sn in scatter(best, NOISE_OPP)), best
+               for w, sn in scatter(best, c.get("opp_noise", NOISE_OPP))), best
 
 
 def search(stones, fgz, kd, c):
@@ -815,8 +815,8 @@ def plan(stones, mine: str, fgz: bool = False, kd: float = 1.0, ctx: dict | None
     kd: the ice's deceleration scale it believes (IceFit); ctx (the match's state, search()): {"hammer": I throw the
     end's last stone, "k": the throw's index in the end (0-based), "left_me", "left_opp": stones left to throw (this one
     included), "d": my lead, "end": the end (0-based), "ends": regulation ends, "tie": my chance in a tie after the last
-    extra end, optional "kd_sd", "kd_fits": the uncertainty of kd and its number of fits}. Without ctx: the Season-1
-    plan (basic)."""
+    extra end, optional "kd_sd", "kd_fits": the uncertainty of kd and its number of fits, "opp_noise": the other
+    team's execution scatter}. Without ctx: the Season-1 plan (basic)."""
     if ctx is not None:
         return search([(x, y, 0 if t == mine else 1) for x, y, t in stones], fgz, kd, ctx)
     return basic(stones, mine, fgz, kd)
@@ -912,6 +912,8 @@ class Reference:
         self.cam = next(c for c in spec["cameras"] if c["name"] == "house")
         self.mine = (spec.get("match") or {}).get("your_colour", "yellow")
         self.tie = 0.0 if spec.get("format", (spec.get("match") or {}).get("format")) == "match" else 0.5
+        level = (spec.get("match") or {}).get("opponent_level")
+        self.opp_noise = OPP_NOISE.get(level, NOISE_OPP) if self.tie == 0.0 else NOISE_ME
         self.last = ""
         self.ice = IceFit()
         self.pending = None
@@ -934,7 +936,7 @@ class Reference:
                 self.ice.observe(*p["cmd"], rest)
         ctx = context(st, self.tie)
         if ctx is not None:
-            ctx.update(kd_sd=self.ice.sd, kd_fits=len(self.ice.fits))
+            ctx.update(kd_sd=self.ice.sd, kd_fits=len(self.ice.fits), opp_noise=self.opp_noise)
         v, a, spin, self.last = plan(stones, self.mine, fgz=(st.get("throw_in_end") or 99) <= 5, kd=self.ice.kd,
                                      ctx=ctx)
         cmd = (round(v, 6), round(a, 6), spin)
