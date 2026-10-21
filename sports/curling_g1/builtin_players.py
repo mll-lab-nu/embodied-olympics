@@ -417,11 +417,11 @@ def _hit(stones, i, kd, v_ats=(2.2, 1.6), guards=()):
     x, y, _ = stones[i]
     for v_at in v_ats:
         for spin in ("ccw", "cw"):
-            a = _path(spin, kd).aim(x, y, v_at, v_max=PATH_V)     # clipped to V_MAX below, as the original
-            if a is None or abs(a[1]) > 5.0:
+            a = _path(spin, kd).aim(x, y, v_at)     # None above V_MAX (curling clipped at the machine's 4.0, never
+            if a is None or abs(a[1]) > 5.0:          # reached; clipping at 3.2 without re-aiming misses the stone)
                 continue
             if _hit_clear(_path(spin, kd), a, v_at, x, y, stones, i, guards):
-                return min(a[0], V_MAX), a[1], spin
+                return a[0], a[1], spin
     return None
 
 
@@ -483,7 +483,7 @@ def tactics(stones, mine, fgz, kd, ctx):
                 return (*a, "keep it clean: takeout")
         if not fgz:
             for i in their_cg:
-                a = _hit(stones, i, kd, (2.6,))
+                a = _hit(stones, i, kd, (2.4,))        # firm 2.4 m/s (curling: 2.6, above V_MAX from the release)
                 if a is not None:
                     return (*a, "keep it clean: peel their guard")
         if their_cg and not mine_h:                    # their centre guard (the free guard zone keeps it): use it as
