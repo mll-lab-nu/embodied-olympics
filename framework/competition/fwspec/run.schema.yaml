@@ -222,6 +222,23 @@ properties:
         out_bytes: {type: integer, minimum: 0, description: 带出快照的大小（字节）。}
         excluded: {type: array, items: {type: string}, description: "实际排除的凭据路径。"}
         taken_at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "拍带出快照的时刻（座位全部进程停止之后）。"}
+  safeguards:
+    type: object
+    additionalProperties: false
+    required: [seats_reclaimed, no_arrival_end, containers_removed]
+    description: "三条兜底的执行记录：比赛结束后宽限期满回收全部座位；准备期满没有座位到场就结束 Run；Run 结束时清掉它起的全部容器。"
+    properties:
+      seats_reclaimed: {oneOf: [{$ref: "common.schema.yaml#/definitions/Timestamp"}, {type: "null"}], description: "比赛结束、宽限期满后回收全部座位的时刻；没开赛写 null。"}
+      no_arrival_end: {type: boolean, description: "是否因为准备期满没有座位到场而结束了 Run。"}
+      containers_removed:
+        type: object
+        additionalProperties: false
+        required: [at, count, leftover]
+        description: "Run 结束时的清理。"
+        properties:
+          at: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+          count: {type: integer, minimum: 0, description: "清掉的容器数。"}
+          leftover: {type: integer, minimum: 0, description: "残留的容器数（应为 0）。"}
   evidence:
     type: object
     additionalProperties: false

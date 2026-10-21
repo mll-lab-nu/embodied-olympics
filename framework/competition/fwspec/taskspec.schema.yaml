@@ -179,7 +179,14 @@ definitions:
           t0_wait_s: {type: number, minimum: 0, description: "第一个座位到达后最多等这么久就开 t0（墙钟秒）。"}
           lead_s: {type: number, minimum: 0, description: "全员 ready 之后到世界开跑的间隔（墙钟秒）。"}
       prepare_s: {type: number, minimum: 0, description: "准备窗口（墙钟秒，从 t0 算）；截止前座位没发 ready，它所在的方按缺席处理。"}
-      wall_cap_s: {type: number, exclusiveMinimum: 0, description: "平台安全截止（墙钟秒，从 t0 算）；撞上算平台故障、作废重赛，不按当时比分结算。"}
+      wall_cap_s: {type: number, exclusiveMinimum: 0, description: "平台安全截止（墙钟秒，从 t0 算）= ⌈1.05 × termination.wall_bound_s⌉（最坏时长加 5%）；撞上算平台故障、作废重赛，不按当时比分结算。运动没声明上界时取 agent 时限（缺口，不许冻结）。"}
+      heartbeat:
+        type: object
+        additionalProperties: false
+        required: [max_stall_s]
+        description: "世界推进心跳：比赛进行中世界超过 max_stall_s 墙钟秒没有推进一步就是平台卡死，Runner 按平台故障结束比赛；复盘冻结期间世界按规则不推进，改看 Host 的心跳。"
+        properties:
+          max_stall_s: {type: number, exclusiveMinimum: 0, description: "允许的最长停滞（墙钟秒）。"}
       grace_s: {type: number, minimum: 0, description: "比赛结束后座位容器的回收宽限期（墙钟秒）；harness 退出不算退赛。"}
       clock_s: {type: [number, "null"], description: "回合制每个座位的棋钟（墙钟秒），只在自己的回合走；实时写 null。"}
   Termination:
@@ -197,10 +204,11 @@ definitions:
           ref: {type: string, description: "插件声明的终止规则标识，随 world_plugin 锁定。"}
           params: {type: object, description: "规则参数。"}
           text: {type: string, description: "写进说明书的一句话。"}
-      max_units: {type: integer, minimum: 1, description: "计分单元（每分、每站）个数的上界，也是复盘次数的上界。"}
-      max_unit_sim_s: {type: number, exclusiveMinimum: 0, description: "单个计分单元的模拟时长上界（秒）。"}
-      max_sim_s: {type: number, exclusiveMinimum: 0, description: "整场模拟时长上界，不超过 max_units × max_unit_sim_s。"}
-      wall_bound_s: {type: number, exclusiveMinimum: 0, description: "最坏墙钟时长 = prepare_s + lead_s + max_units × review.window_s + max_sim_s × slowdown（回合制另计棋钟）；必须不超过 wall_cap_s。"}
+      max_units: {type: [integer, "null"], minimum: 1, description: "计分单元（每分、每站）个数的上界，也是复盘次数的上界；null = 运动还没声明。"}
+      max_unit_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "单个计分单元的模拟时长上界（秒）。"}
+      max_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "整场模拟时长上界，不超过 max_units × max_unit_sim_s。"}
+      max_platform_s: {type: number, minimum: 0, description: "回合制：平台方自己回合最多占用的墙钟秒数（有平台方时要声明）。"}
+      wall_bound_s: {type: [number, "null"], exclusiveMinimum: 0, description: "最坏墙钟时长 = prepare_s + lead_s + max_units × review.window_s + max_sim_s × slowdown（回合制：prepare_s + lead_s + 各参赛座位的棋钟 + max_platform_s）；wall_cap_s 由它加 5% 得出；null 的 Task 不许冻结。"}
   Action:
     type: object
     additionalProperties: false

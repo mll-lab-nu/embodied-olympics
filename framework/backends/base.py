@@ -157,6 +157,13 @@ class Backend(abc.ABC):
             for name, want, have in lock_images(task):
                 row(f"image.{name}", want, have or f"absent on this host (load the pinned image by its ID: ssh <a host "
                     f"that has it> docker save {want} | docker load)", bool(have) and digest_matches(want, have))
+        if task is not None and isinstance(getattr(task, "taskspec", None), dict) and \
+                task.taskspec.get("schema") == "eo-taskspec/1":
+            from framework.task.release import bounds_problem  # noqa: PLC0415
+            why = bounds_problem(task.taskspec)       # decided 10-21: an official Run needs the worst-case bound;
+            row("termination_bounds", "finite (wall_cap_s = ceil(1.05 x wall_bound_s))",   # a dev Run only warns
+                "yes" if why is None else (why if mode == "official" else f"warning (dev): {why}"[:240]),
+                why is None or mode != "official")
         row("seats", request["seats"], c["max_seats"], request["seats"] <= c["max_seats"])
         if request.get("whole_cores"):
             row("whole_cores_capability", True, c["cpu"]["whole_cores"], c["cpu"]["whole_cores"])
@@ -268,6 +275,14 @@ class Backend(abc.ABC):
         backend cannot read them yet. The Runner's monitor (framework/run/monitor.py) compares them with the Task's
         tolerance."""
         return {}
+
+    def force_end(self, h, why: str = "") -> dict:
+        """Stop the official world when the Host could not end the match itself (hung or frozen: the heartbeat):
+        the backend's wait then sees the world gone. A stopped world after the Runner's integrity_breach event is the
+        platform ending its own match (the Judge's R-INTEGRITY fault says why)."""
+        raise NotImplementedError(f"{self.kind}: no force end")
+
+    SAFEGUARDS = {"reclaim_seats_after_grace": True, "end_run_if_no_arrival": True, "remove_containers_at_end": True}
 
     def record_event(self, h, ev: str, **kw) -> dict | None:
         """A platform event of the Run decided outside the backend (the Runner's monitor: integrity_breach)."""
@@ -497,6 +512,28 @@ class GatewayTail:
 def model_seats(plan) -> list:
     """The seats whose entries call a model (every entry but the built-in players)."""
     return [s for s, ev in (plan.entries or {}).items() if not getattr(ev, "builtin", False)]
+
+
+def heartbeat_of(final) -> dict | None:
+    """The Host's beat in a final.json (core 0.4.0's reporter rewrites it every second): elapsed_s (the Host's own
+    clock), steps, phase, t0 (epoch; None before the start barrier opened) and how many seats arrived; None without
+    a final.json."""
+    if not isinstance(final, dict) or not final:
+        return None
+    t0 = final.get("t0") if isinstance(final.get("t0"), dict) else {}
+    return {"elapsed_s": final.get("elapsed_s"), "steps": final.get("steps"), "phase": final.get("phase"),
+            "t0": t0.get("epoch"), "arrivals": len(t0.get("arrivals") or {})}
+
+
+def stop_world(cid: str | None, events, why: str) -> dict:
+    """Backend.force_end for a docker world: unpause it (a frozen container cannot be killed) and kill it."""
+    import subprocess  # noqa: PLC0415
+    if not cid:
+        return {"stopped": None}
+    subprocess.run(["docker", "unpause", cid], capture_output=True, timeout=60)
+    subprocess.run(["docker", "kill", cid], capture_output=True, timeout=120)
+    events.add("world_stopped", service="sim", by="runner", why=why)
+    return {"stopped": cid[:12]}
 
 
 def integrity_of(final) -> dict:

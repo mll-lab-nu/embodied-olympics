@@ -124,7 +124,8 @@ class ComposeBackend(Backend):
                     "events": ["container_start", "container_exit", "oom_kill", "harness_install", "egress_cut",
                                "harness_start", "harness_exit", "harness_reclaimed", "carry_in_loaded", "match_start",
                                "match_end", "seat_reclaimed", "fault_injected", "cleanup"],
-                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+                    "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
+                    "service_guarantees": []}}
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and str(entry.player.get("agent_import_path") or
@@ -510,11 +511,14 @@ class ComposeBackend(Backend):
     def live_metrics(self, h: ComposeHandle) -> dict:
         """The Host's integrity block of the world's final.json (base.integrity_of) and each model seat's time lost
         to model-service failures, from its live gateway log (base.GatewayTail)."""
-        from .base import GatewayTail, integrity_of, model_seats  # noqa: PLC0415
+        from .base import GatewayTail, heartbeat_of, integrity_of, model_seats  # noqa: PLC0415
         final = self._final(h)
         out = integrity_of(final)
         if (final or {}).get("phase") == "over":
             return {**out, "over": True}             # nothing left to end: the monitor stops
+        hb = heartbeat_of(final)
+        if hb:
+            out["heartbeat"] = hb
         if h.tail is None:
             h.tail = GatewayTail(model_seats(h.plan), lambda s, off: h.p.exec(
                 "sim", f"tail -c +{int(off) + 1} /data/think_calls_{s}.jsonl 2>/dev/null", timeout=60).stdout)
@@ -602,6 +606,10 @@ class ComposeBackend(Backend):
         r = h.p.exec("sim", cmd, timeout=120, user=user)
         h.events.add("management", cmd=cmd[:120], code=r.returncode)
         return r
+
+    def force_end(self, h: ComposeHandle, why: str = "") -> dict:
+        from .base import stop_world  # noqa: PLC0415
+        return stop_world(h.p.cid("sim"), h.events, why)
 
     def inject(self, h: ComposeHandle, fault: str) -> dict:
         """kill_world: stop the official world; stall_world:<s>: freeze it for s seconds (docker pause), then let it
@@ -696,7 +704,8 @@ class ComposeBackend(Backend):
         for s in h.plan.entries:
             if not h.events.of("seat_reclaimed") or s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
                 h.events.add("seat_reclaimed", seat=s)
-        left = h.p.down()
+        mine = len(dk.project_containers(h.p.project))     # safeguard (c): every container this Run started, by
+        left = h.p.down()                                  # its compose project (never by a name pattern)
         if h.watch is not None:
             h.watch.terminate()
         key = (h.plan.reservation or {}).get("key")
@@ -705,6 +714,8 @@ class ComposeBackend(Backend):
         h.events.add("cleanup", leftovers=left, reservation_released=bool(key))
         delivered["released_at"] = ids.utc_now()
         delivered["leftovers"] = left
+        delivered["removed"] = {"at": delivered["released_at"], "count": mine,
+                                "leftover": len(dk.project_containers(h.p.project))}
         canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
         return delivered
 

@@ -518,6 +518,98 @@ class IntegrityMonitor(Base):
         self.assertEqual(len(runs), 1)
 
 
+class HeartbeatAndSafeguards(Base):
+    """The world-progress heartbeat and the three safeguards (decided 10-21, FWSPEC-1 option A)."""
+
+    def setUp(self):
+        super().setUp()
+        self._poll, self._force = monitor.POLL_S, monitor.FORCE_END_S
+        monitor.POLL_S, monitor.FORCE_END_S = 0.01, 0.2
+
+    def tearDown(self):
+        monitor.POLL_S, monitor.FORCE_END_S = self._poll, self._force
+        super().tearDown()
+
+    def runner(self, backend):
+        return runner.Runner(backend, runs_dir=self.tmp / "runs", refused_wait_s=0, log=lambda *a: None)
+
+    def test_heartbeat_unit(self):
+        clock = [0.0]
+        hb = monitor.Heartbeat(30, clock=lambda: clock[0])
+        run = {"elapsed_s": 1.0, "steps": 10, "phase": "running", "t0": 1.0, "arrivals": 1}
+        self.assertIsNone(hb.see(run))
+        for t in range(1, 30):                    # the Host beats, the world steps: no stall
+            clock[0] = float(t)
+            self.assertIsNone(hb.see({**run, "elapsed_s": 1.0 + t, "steps": 10 + t}))
+        clock[0] = 60.0                           # a review freeze: no steps, the Host still beats
+        self.assertIsNone(hb.see({**run, "elapsed_s": 61.0, "steps": 39, "phase": "review"}))
+        clock[0] = 85.0
+        self.assertIsNone(hb.see({**run, "elapsed_s": 86.0, "steps": 39, "phase": "review"}))
+        clock[0] = 95.0                           # running again but the world does not step for 31 s
+        self.assertIsNone(hb.see({**run, "elapsed_s": 96.0, "steps": 39}))
+        clock[0] = 126.5
+        got = hb.see({**run, "elapsed_s": 127.0, "steps": 39})
+        self.assertEqual((got["where"], got["stalled"], got["value"]), ("world_stall", "world", 31.5))
+        hb = monitor.Heartbeat(30, clock=lambda: clock[0])
+        clock[0] = 0.0
+        hb.see(run)
+        clock[0] = 31.0                           # no reading at all (a frozen container): the Host's stall
+        self.assertEqual(hb.see(None)["stalled"], "host")
+        self.assertIsNone(monitor.max_stall_s({"protocol": "turn"}))
+        self.assertEqual(monitor.max_stall_s({"protocol": "realtime", "timing": {"heartbeat": {"max_stall_s": 45}}}),
+                         45.0)
+
+    def test_a_hung_host_is_stopped_and_the_run_is_void(self):
+        """The world stops stepping and the Host stops beating (a hang): after max_stall_s the monitor ends the match
+        through the management channel; the hung Host does nothing, so the world is stopped (force_end). Void,
+        termination integrity_abort, platform world_stall; rerun."""
+        tv, f = self.fixture()
+        beat = {"elapsed_s": 5.0, "steps": 100, "phase": "running", "t0": 1.0, "arrivals": 2}
+        be = FakeBackend(live={1: [{"heartbeat": beat}]})
+        be.hung = True
+        clock = [0.0]
+        real = monitor.Heartbeat.__init__
+
+        def fast(self_, limit, clock_=None):
+            real(self_, 0.05)
+        with mock.patch.object(monitor.Heartbeat, "__init__", fast):
+            runs = self.runner(be).run(f)
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        ev = [json.loads(x)["ev"] for x in (d / "platform" / "events.jsonl").read_text().splitlines()]
+        self.assertIn("integrity_breach", ev)
+        self.assertIn("world_stopped", ev)
+        v = canon.read_json(d / "verdict.json")
+        self.assertEqual((v["termination"], v["valid"]), ("integrity_abort", False))
+        self.assertEqual([(x["class"], x["code"]) for x in v["faults"]], [("platform", "world_stall")])
+        self.assertTrue(runs[-1]["outcome"]["valid"])
+        del clock
+
+    def test_no_seat_arrived_ends_the_run(self):
+        """Safeguard (b): no seat opened its session by the barrier's wait + the preparation window (the Host's own
+        clock): the Run ends at once (void, platform no_session for every seat), it does not wait for the cap."""
+        tv, f = self.fixture()
+        late = monitor.arrival_deadline_s(tv.taskspec) + 1
+        be = FakeBackend(live={1: [{"heartbeat": {"elapsed_s": late, "steps": 0, "phase": "prepare", "t0": None,
+                                                  "arrivals": 0}}]})
+        runs = self.runner(be).run(f)
+        r = runs[0]
+        self.assertTrue(r["safeguards"]["no_arrival_end"])
+        v = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "verdict.json")
+        self.assertEqual(v["termination"], "not_started")
+        self.assertEqual(sorted((x["class"], x["code"], x["seat"]) for x in v["faults"]),
+                         [("platform", "no_session", s) for s in sorted(tv.seats)])
+
+    def test_safeguards_are_recorded(self):
+        tv, f = self.fixture()
+        r = self.runner(FakeBackend()).run(f)[0]
+        self.assertEqual(record.validate(r), [])
+        sg = r["safeguards"]
+        self.assertFalse(sg["no_arrival_end"])
+        self.assertEqual((sg["containers_removed"]["count"], sg["containers_removed"]["leftover"]),
+                         (len(tv.seats) + 1, 0))
+        self.assertTrue(FakeBackend().capabilities()["capabilities"]["safeguards"]["end_run_if_no_arrival"])
+
+
 def tv_seed(task, i):
     return tasks.view(task).dev_seeds[i]
 

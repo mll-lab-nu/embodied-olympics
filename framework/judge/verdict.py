@@ -464,6 +464,8 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
         F.add("platform", "wall_cap", "R-WALLCAP", evidence=["platform_events"],
               note="the wall-clock cap ran out and the world never wrote its end; the match is void")
         return "wall_cap"
+    if reason is None and breaches(ev) and f.started:
+        return "integrity_abort"                 # the Runner ended the match, the world never wrote its end (hung)
     if reason is None:
         if ev.world is None or any(x["rule"] == "R-PLATFORM-EVENT" for x in F.items):
             return "platform_fault" if f.started else "not_started"      # the backend's own fault says why
@@ -486,6 +488,12 @@ def end_faults(ev, f: Facts, F: Faults) -> str:
             f.world_status[side], f.world_exit[side] = "retired", "resigned"
         return "resigned"
     if reason == "aborted":                      # core 0.4.0: the platform ended the match (SIGUSR2)
+        if any(x.get("code") == "no_arrival" for x in d.get("faults") or []) and not f.started:
+            for s in f.seats:                    # safeguard (b): no seat arrived by the barrier's wait + preparation:
+                F.add("platform", "no_session", "R-NOSESSION", scope="seat", side=f.side_of.get(s), seat=s,
+                      evidence=["world_report#faults"],     # the harness or its container never came up
+                      note=f"seat {s} never opened its session; the Runner ended the Run (no seat arrived)")
+            return "not_started"
         host_breach = [x for x in d.get("faults") or [] if x.get("code") == "integrity_abort"]
         if host_breach or breaches(ev):          # the Runner's abort at an integrity breach (integrity.abort)
             if not breaches(ev):                 # the Host's own record names where; the Runner's event, the metric
@@ -564,6 +572,8 @@ def _absence(ev, f: Facts, F: Faults, deadline: bool) -> str:
 
 def _end_v1(ev, f: Facts, F: Faults) -> str:
     reason, where = f.end_reason, f.end_where or ""
+    if reason is None and breaches(ev) and f.started:
+        return "integrity_abort"                 # the Runner ended the match, the world never wrote its end (hung)
     if reason in (None, "not_started"):
         # arrivals are known only from a world report, and a match that started had every seat at the barrier
         missing = [s for s in f.seats if ev.world and not f.started and _barrier(f) and not _arrived(f, s)]
@@ -679,8 +689,8 @@ def error_faults(ev, f: Facts, F: Faults) -> None:
     host = (ev.world or {}).get("faults") if f.legacy else None
     if isinstance(host, list):                   # core 0.4.0: the faults the Host observed (final.json `faults`)
         for x in host:
-            if x.get("code") == "integrity_abort":
-                continue                         # an abort at an integrity breach: end_faults gives its class
+            if x.get("code") in ("integrity_abort", "no_arrival"):
+                continue                         # the Runner's abort at a breach / no arrival: end_faults reads it
             cls = x.get("class") if x.get("class") in FAULT_CLASSES else "undetermined"
             code = str(x.get("code") or x.get("where") or "fault")[:60]
             rule = "R-WALLCAP" if code == "wall_cap" else {"plugin": "R-PLUGIN", "external": "R-API-OUTAGE",
@@ -814,6 +824,10 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
                   seat=s, evidence=["platform_events"], note=f"seat {s}: {x.get('message', '')[:160]}")
     rows = p.get("events") or []                          # eo-run/1: platform/events.jsonl ({at, t, ev, ...})
     over = _match_over_t(f, rows)
+    ended_by_runner = [_num(e.get("t")) for e in rows if (e.get("ev") or e.get("kind")) in
+                       ("integrity_breach", "no_arrival") and _num(e.get("t")) is not None]
+    cut = min(ended_by_runner) if ended_by_runner else None   # from then on the platform ends its own match (the
+    #                                                              abort, a world it stopped): no fault of its own
     for e in rows:
         kind, seat = e.get("kind") or e.get("ev") or e.get("event"), e.get("seat")
         if kind == "harness_exit":
@@ -822,6 +836,8 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
         if e.get("during_match") is False or (e.get("during_match") is None and over is not None and t is not None
                                               and t > over):
             continue                                       # after the match: the backend tearing it down
+        if cut is not None and t is not None and t > cut and kind in CONTAINER_EVENTS + ("world_stopped",):
+            continue
         code, cls, rule = FATAL_EVENTS.get(kind), "platform", "R-PLATFORM-EVENT"
         service = str(e.get("service") or "")
         if kind in CONTAINER_EVENTS:
@@ -842,6 +858,8 @@ def platform_faults(ev, f: Facts, F: Faults) -> dict:
         elif kind == "integrity_breach":                   # the Runner ended the match at a breach (at_breach)
             cls, code, seat = breach_fault(e.get("where"))
             rule = "R-INTEGRITY"
+            e = {**e, "note": f"the Runner ended the match: {e.get('metric')} {e.get('value')} > {e.get('limit')} "
+                              f"at {e.get('where')}"}
         if code:
             F.add(cls, code, rule, scope="seat" if seat else "match",
                   side=f.side_of.get(seat) if seat else None, seat=seat, evidence=["platform_events"],
