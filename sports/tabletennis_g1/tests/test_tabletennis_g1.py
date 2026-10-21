@@ -1,0 +1,219 @@
+"""tabletennis_g1's tests (run in the sport's image, repo root on the path; core/testkit.py runs the [[exploits]] tests).
+
+  b9            the feasibility gate's record (screen/b9.py -> tests/b9_record.json): the committed summary passes 90 %
+                under D13 / D14, and a few serves replay in this world as recorded
+  exploits      E1-E7 of sport.toml
+  determinism   two in-process games of the same seed give the same digest
+"""
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+SPORT = HERE.parent
+REPO = SPORT.parents[1]
+for p in (str(SPORT / "sim"), str(SPORT), str(REPO)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import numpy as np  # noqa: E402
+
+from core.sport import MatchConfig, Refused  # noqa: E402
+
+B9_RECORD = HERE / "b9_record.json"           # screen/b9.py's record (screen/ is not in a task's simulator)
+
+
+def _build(fmt="match", seed=1, level=1, practice=None):
+    import plugin
+    seats = ("A",) if fmt == "match" else ("A", "B")
+    params = {"practice": practice} if practice else {}
+    cfg = MatchConfig(sport="tabletennis_g1", format=fmt, seats=seats, seed=seed, first="A", level=level,
+                      action_level="low", params=params)
+    return plugin.SPORT, plugin.SPORT.build(cfg)
+
+
+def _layer():
+    import plugin
+    return plugin.SPORT.action_layer("low")
+
+
+# ------------------------------------------------------------------------------------------------ B9
+def test_b9_feasibility_record():
+    """The feasibility gate (sport.toml D13, D14): the recorded B9 of screen/b9.py (this world, the joint interface,
+    the strict rule) returns >= 90 % of the legal services of both serve sets under D13 (0.3 m) and D14 (0.6 m)."""
+    rec = json.loads(B9_RECORD.read_text())
+    for name in ("library", "synthetic"):
+        r = rec["sets"][name]["gate"]
+        assert r["depth_min"] == 0.3 and r["x_max"] == 0.6, r
+        assert r["returned"] / r["serves"] >= 0.90, (name, r)
+
+
+def test_b9_replays_in_this_world():
+    """Three library serves of the record play in this world with the recorded outcome (deterministic physics). Needs
+    the screening directory (the repository; a task's simulator has no screen/)."""
+    if not (SPORT / "screen" / "b9.py").is_file():
+        return
+    sys.path.insert(0, str(SPORT / "screen"))
+    import b9
+    rec = json.loads(B9_RECORD.read_text())
+    sample = rec["replay_sample"]
+    b9.DELAY = int(rec["delay"])                      # the declared reaction delay the record was made with
+    P = b9.Play()
+    for it in sample:
+        ret, how, _ = P.run(it["tip"], it["stance"], it["opt"], it["tip_t"], np.random.default_rng(it["rng"]), True)
+        assert ret == it["returned"], (it["id"], how)
+
+
+# ------------------------------------------------------------------------------------------------ exploits
+def test_exploit_bad_commands_are_refused():
+    S, m = _build()
+    L = _layer()
+    for body in ({}, {"type": "joints"}, {"type": "joints", "q": [0.0] * 28}, {"type": "joints", "q": [float("nan")] * 29},
+                 {"type": "joints", "q": [[0.0] * 29] * 301}, {"type": "joints", "q": [0.0] * 29, "kp": [1.0] * 3},
+                 {"type": "walk", "v": [1, 2]}, {"type": "toss", "pos": [0, 0], "height": 0.3}, {"type": "fly"}):
+        try:
+            L.parse("A", body, m, {})
+        except Refused:
+            continue
+        raise AssertionError(f"accepted: {body}")
+
+
+def test_exploit_targets_are_saturated():
+    """A target far from the target in force is followed at the joints' speed limits; gains above the caps are
+    refused; feed-forward torques are refused."""
+    S, m = _build()
+    g = m.g
+    R = g.W.robots["A"]
+    assert m.apply("A", {"type": "joints", "q": R.arb.q_b.tolist(), "kp": 50.0, "kd": 2.0}).get("command")
+    m.step()                                          # every group is the player's now (the legs taken from the walker)
+    q0 = R.arb.q_b.copy()
+    far = q0 + 3.0
+    assert m.apply("A", {"type": "joints", "q": far.tolist(), "kp": 50.0, "kd": 2.0}).get("command") == "joints"
+    m.step()
+    step = np.abs(R.arb.q_b - q0)
+    assert (step <= R.arb.speed * 0.01 + 1e-9).all(), step.max()
+    big = R.arb.kp_max.max() * 2
+    assert "rejected" in m.apply("A", {"type": "joints", "q": q0.tolist(), "kp": float(big)})
+    assert R.arb.command(g.d, q=q0, tau=np.zeros(29)) is not None
+
+
+def test_exploit_no_hidden_state():
+    S, m = _build()
+    for _ in range(5):
+        m.step()
+    o = json.dumps(m.observe("A"))
+    for k in ("ball_pos", "ball_vel", "spin", "seed", "qpos", "opp_", "noise"):
+        assert k not in o, k
+    sp = json.dumps(S.spec(m.cfg, "A", m))
+    assert "seed" not in sp
+
+
+def test_exploit_never_serving_is_disqualified():
+    S, m = _build(level=1)
+    k = 0
+    while m.phase().state != "finished" and k < 20000:
+        m.step()
+        if m.phase().state == "unit_over":
+            m.resume()
+        k += 1
+    g = m.g
+    assert g.done and g.winner == "B", (g.score, g.delay_faults)
+    assert g.disqualified == "A" or g.score["B"] >= 5
+
+
+def test_exploit_serve_rules():
+    import serve as SV
+    S, m = _build(fmt="duel")
+    g = m.g
+    L = _layer()
+    try:
+        L.parse("B", {"type": "toss", "pos": [0.0, -1.45, 0.3], "height": 0.3}, m, {})
+        raise AssertionError("B tossed out of turn")
+    except Refused as e:
+        assert e.code == 409
+    while g.k < g.rs["serve"]["open_k"]:
+        m.step()
+    try:
+        L.parse("A", {"type": "toss", "pos": [0.0, -1.0, 0.3], "height": 0.3}, m, {})
+        raise AssertionError("toss in front of the end line accepted")
+    except Refused as e:
+        assert e.code == 400
+    j = SV.ServeJudge(0)
+    j.projected = True
+    j.contact("paddle_server", np.array([0.0, -1.45, 0.3]), np.array([0.0, 0.0, -1.0]), 1)
+    j.contact("table_server", np.array([0.0, -0.5, 0.02]), np.zeros(3), 2)
+    j.contact("table_receiver", np.array([0.0, 0.2, 0.02]), np.zeros(3), 3)
+    assert j.verdict == "fault" and j.code == "short"
+    j = SV.ServeJudge(0)
+    j.projected = True
+    j.contact("paddle_server", np.array([0.0, -1.45, 0.3]), np.array([0.0, 0.0, -1.0]), 1)
+    j.contact("table_server", np.array([0.0, -0.5, 0.02]), np.zeros(3), 2)
+    j.contact("table_receiver", np.array([0.7, 0.6, 0.02]), np.zeros(3), 3)
+    assert j.verdict == "fault" and j.code == "wide"
+
+
+def test_exploit_reflex_and_fall_refuse_commands():
+    S, m = _build()
+    g = m.g
+    R = g.W.robots["A"]
+    R.hold, R.hold_until, R.reflex = R.arb.q_b.copy(), g.d.time + 1.0, (g.d.time, "speed")
+    assert "rejected" in m.apply("A", {"type": "joints", "q": R.arb.q_b.tolist()})
+    R.hold, R.hold_until, R.reflex, R.fallen = R.arb.q_b.copy(), None, None, True
+    assert "rejected" in m.apply("A", {"type": "walk", "v": [0.0, 0.0, 0.0]})
+
+
+def test_exploit_practice_public_only():
+    import plugin
+    import tomllib
+    decl = tomllib.loads((SPORT / "sport.toml").read_text())
+    assert set(decl["devworld"]["opponents"]) <= {"none", "self"}
+    cfg = MatchConfig(sport="tabletennis_g1", format="match", seats=("A",), seed=1, level=1, action_level="low")
+    for opp in ("L1", "L2", "L3", "opponent"):
+        try:
+            plugin.SPORT.practice_config(cfg, "A", opp, 3, None)
+            raise AssertionError(f"practice offered {opp}")
+        except Refused:
+            pass
+    cp = plugin.SPORT.practice_config(cfg, "A", "none", 3, None)
+    m = plugin.SPORT.build(cp)
+    assert m.machine is not None and m.g.opp is None
+
+
+# ------------------------------------------------------------------------------------------------ determinism
+def test_same_seed_same_digest():
+    import builtin_players as bp
+    digests = []
+    for _ in range(2):
+        S, m = _build(level=2, seed=5)
+        spec = S.spec(m.cfg, "A", m)
+        for _k in range(300):
+            m.step()
+        digests.append(m.state_digest())
+    assert digests[0] == digests[1]
+    assert bp.OpenReference                               # the oracle imports in the sim image
+
+
+def test_oracle_acts_pass_the_core_checks():
+    """The oracle's joint acts pass the core's action checks (core.sport.parse_action: the published schema, then the
+    layer) and take effect."""
+    from core import local
+    from core.sport import parse_action
+    import plugin
+    S, m = _build()
+    cfg = m.cfg
+    pl = local.make_players(S, cfg, {"A": "reference"}, plugin=str(SPORT / "plugin.py"))["A"]
+    L = _layer()
+    views = local.Views(S, cfg, m, {}, False, str(SPORT / "plugin.py"))
+    n = 0
+    for _ in range(4):
+        v = views.view("A", {"phase": "running", "world": "running", "step": m.k, "t_sim": m.k * m.dt, "done": False})
+        body = pl.act(v)
+        if body:
+            cmd = parse_action(L, "A", body, m, {})
+            assert "rejected" not in m.apply("A", cmd)
+            n += 1
+        m.step()
+        m.step()
+    assert n == 4 and plugin.SPORT

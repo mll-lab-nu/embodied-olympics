@@ -1,0 +1,494 @@
+"""tabletennis_g1's built-in players (core/client.py plays them over HTTP, core/local.py in-process; the same action
+interface as a model's program): camera images, the replies and /spec only; no simulator import, no ball state.
+
+  OpenReference  the Engineer track's oracle (sport.toml [modes.low] oracle_class): our reference program. It perceives
+                 the ball from the camera images (the table-tennis family's camera-only reference: detection,
+                 triangulation, flight fit; the G1 preview's contact choice, HITTER's blade velocity, the G1 serve
+                 repertoire) and drives every joint of its G1 itself with our learned whole-body striker
+                 (solution/skill/striker.py + g1tt_striker.npz, the task's reference library = lowlevel/reference):
+                 the striker maps the robot's own state (joints, pelvis IMU, the pelvis's pose) and a racket command
+                 to 29 joint targets at 50 Hz. Live (a wall clock) it runs its control loop in a thread of its own
+                 (wait / act calls, one joints act every 20 ms of game time); in-process (core/local.py: no wall
+                 clock) every call of act() is one control cycle.
+  Stand          stands still: hands its legs to the walker once, never serves (three undue-delay faults lose it the
+                 match)
+  Idle           never acts
+numpy + Pillow only (+ the reference library): this file is also the task's oracle (solution/)."""
+from __future__ import annotations
+
+import base64
+import importlib.util
+import io
+import math
+import os
+import time
+
+import numpy as np
+from PIL import Image
+
+# ------------------------------------------------------------------------------------------------ the reference library
+def _libdir() -> str:
+    """Our reference library: a task's solution/skill/, or lowlevel/reference/ in the sport (the simulator, the repo)."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
+        if os.path.isfile(os.path.join(d, "ttplan.py")):
+            return d
+    raise FileNotFoundError("ttplan.py: neither solution/skill nor lowlevel/reference")
+
+
+LIB = _libdir()
+
+
+def _load(name):
+    """A module of the reference library, loaded from its file (a fresh module)."""
+    spec = importlib.util.spec_from_file_location(f"g1tt_ref_{name}", os.path.join(LIB, f"{name}.py"))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+TP = _load("ttplan")
+SK = _load("striker")
+CL = _load("control_loop")
+BALL_R, E_PADDLE, G, KD, OFFSET, SERVE_LATE = TP.BALL_R, TP.E_PADDLE, TP.G, TP.KD, TP.OFFSET, TP.SERVE_LATE
+fit_flight, paddle_for, predict_contact, rollout, solve_out = (TP.fit_flight, TP.paddle_for, TP.predict_contact,
+                                                               TP.rollout, TP.solve_out)
+TILE_W, TILE_H = 480, 360
+
+TABLE_X, TABLE_Y = 0.7625, 1.37
+NET_Z = 0.1525
+
+
+# ------------------------------------------------------------------------------------------------ cameras
+class Cam:
+    def __init__(self, c: dict):
+        self.pos = np.array(c["position"], float)
+        self.fw = np.array(c["forward"], float); self.fw /= np.linalg.norm(self.fw)
+        self.up = np.array(c["up"], float); self.up /= np.linalg.norm(self.up)
+        self.rt = np.cross(self.fw, self.up)
+        self.f = float(c.get("focal_px", 434.6))
+        pp = c.get("principal_point_px", [240, 180])
+        self.cx, self.cy = float(pp[0]), float(pp[1])
+
+    def project(self, X):
+        d = np.asarray(X, float) - self.pos
+        z = d @ self.fw
+        return self.cx + self.f * (d @ self.rt) / z, self.cy - self.f * (d @ self.up) / z
+
+    def ray(self, u, v):
+        d = self.fw + ((u - self.cx) / self.f) * self.rt - ((v - self.cy) / self.f) * self.up
+        return self.pos, d / np.linalg.norm(d)
+
+
+def triangulate(rays):
+    """Least-squares point closest to all rays; (point, rms distance to the rays)."""
+    A = np.zeros((3, 3)); b = np.zeros(3)
+    for o, d in rays:
+        P = np.eye(3) - np.outer(d, d)
+        A += P; b += P @ o
+    X = np.linalg.solve(A, b)
+    res = [np.linalg.norm((np.eye(3) - np.outer(d, d)) @ (X - o)) for o, d in rays]
+    return X, float(np.sqrt(np.mean(np.square(res))))
+
+
+# ------------------------------------------------------------------------------------------------ detection
+def decode(png: bytes) -> np.ndarray:
+    return np.asarray(Image.open(io.BytesIO(png)).convert("RGB"))
+
+
+def ball_mask(t: np.ndarray) -> np.ndarray:
+    r = t[..., 0].astype(np.int16); g = t[..., 1].astype(np.int16); b = t[..., 2].astype(np.int16)
+    return (r > 70) & (b * 8 < r) & (g * 100 > 58 * r) & (g * 100 < 82 * r)
+
+
+def detect_tile(t: np.ndarray):
+    """(u, v) of the ball's centroid in a tile, or None."""
+    m = ball_mask(t)
+    m[:16, :70] = False                      # the time stamp
+    ys, xs = np.nonzero(m)
+    if len(xs) == 0:
+        return None
+    if len(xs) > 400:                        # far too many: not a ball
+        return None
+    mx, my = np.median(xs), np.median(ys)
+    sel = (np.abs(xs - mx) <= 8) & (np.abs(ys - my) <= 8)
+    if sel.sum() == 0:
+        return None
+    w = t[ys[sel], xs[sel], 0].astype(float)
+    # +0.5: pixel i covers [i, i + 1) in the pinhole model
+    return float(np.average(xs[sel], weights=w)) + 0.5, float(np.average(ys[sel], weights=w)) + 0.5
+
+
+def detect_views(img: np.ndarray, cams: list[Cam], times: list[float], max_res: float = 0.03):
+    """Per frame time: the triangulated ball centre (or nothing). img: 2 rows (cameras) x 4 columns (frames)."""
+    out = []
+    for j, tt in enumerate(times):
+        rays = []
+        for i, c in enumerate(cams):
+            tile = img[i * TILE_H:(i + 1) * TILE_H, j * TILE_W:(j + 1) * TILE_W]
+            uv = detect_tile(tile)
+            if uv is not None:
+                rays.append(c.ray(*uv))
+        if len(rays) == 2:
+            X, res = triangulate(rays)
+            if res < max_res and -0.2 < X[2] < 2.0 and abs(X[1]) < 3.0:
+                out.append((float(tt), X))
+    return out
+
+
+# ------------------------------------------------------------------------------------------------ the player
+DT = 0.01
+
+
+class Player:
+    """Keeps the frames of the current incoming ball, predicts the contact, decides when to (re-)act.
+
+    update(obs, img, k_req): one observation (its `view_times`, `heard`, `t_since_played`, `step`, `point`, `ball`).
+    decide(k_now): an act dict {"t", "pos", "normal", "vel"} (T from the step k_now) or None.
+    """
+
+    def __init__(self, cams, aim_y=0.85, aim_x=0.45, vys=(5.0, 4.6, 4.2, 3.8, 3.4, 3.0), vp_max=1.4, tangential=True,
+                 verbose=False):
+        self.cams = cams
+        self.aim_y, self.aim_x, self.vys, self.vp_max, self.tangential = aim_y, aim_x, tuple(vys), vp_max, tangential
+        self.verbose = verbose
+        self.leg = None
+        self.log = []
+
+    def _new_leg(self, key, obs):
+        self.leg = {"key": key, "frames": {}, "heard": [], "acts": [], "launch": key[2], "kind": obs.get("ball"),
+                    "opp_x": None, "done": False, "pred": None}
+
+    def update(self, obs: dict, img, k_req: int):
+        launch = int(round(k_req - float(obs["t_since_played"]) / DT))
+        key = (obs.get("point"), obs.get("ball"), launch)
+        if self.leg is None or self.leg["key"] != key:
+            self._new_leg(key, obs)
+        L = self.leg
+        L["heard"] = obs.get("heard") or []
+        if any(h["event"] in ("paddle", "robot") for h in L["heard"]):
+            L["done"] = True
+        if obs.get("ball_state") != "coming to you":
+            L["done"] = True
+        if img is not None and not L["done"]:
+            # frame times on this ball's clock from the absolute frame steps (a tile's own stamp is relative to the
+            # ball that was current when the frame was taken: right after the opponent's hit, older tiles show our
+            # outgoing ball with that ball's clock)
+            if obs.get("view_steps") is not None:
+                times = [round((k - L["launch"]) * DT, 3) for k in obs["view_steps"]]
+            else:
+                times = obs["view_times"]
+            for t, X in detect_views(img, self.cams, times):
+                if t > 0.005:
+                    L["frames"][round(t, 3)] = X
+        return L
+
+    def _bounce_t(self, which):
+        ev = {"opp": "bounce on the opponent's half", "own": "bounce on your half"}[which]
+        ts = [h["t"] for h in self.leg["heard"] if h["event"] == ev]
+        return ts[0] if ts else None
+
+    def predict(self):
+        L = self.leg
+        F = sorted(L["frames"].items())
+        t_own = self._bounce_t("own")
+        if L["kind"] == "serve":
+            t_opp = self._bounce_t("opp")
+            if t_opp is None:                    # anticipation: the service's flight before its first bounce, rolled
+                A = [(t, X) for t, X in F if t > 0.005]        # out over both bounces (a rough contact estimate)
+                fa = fit_flight(A) if len(A) >= 3 else None
+                if fa is None:
+                    return None
+                pc = predict_contact(fa[0], fa[1], fa[2], fa[3], need_bounce=True, late=SERVE_LATE)
+                return None if pc is None else pc + ("early", len(A))
+            start = t_opp + 0.005
+        else:
+            start = 0.0
+        A = [(t, X) for t, X in F if start < t and (t_own is None or t < t_own - 0.003)]
+        fa = fit_flight(A, fit_accel=True) if len(A) >= 3 else None
+        if t_own is not None:
+            B = [(t, X) for t, X in F if t > t_own + 0.003]
+            if len(B) >= 3:
+                fb = fit_flight(B, a_fixed=None if fa is None else fa[3])
+                pc = predict_contact(fb[0], fb[1], fb[2], fb[3], need_bounce=False, late=L["kind"] == "serve" and SERVE_LATE)
+                if pc is not None:
+                    return pc + ("post", len(B))
+        if fa is None:
+            return None
+        pc = predict_contact(fa[0], fa[1], fa[2], fa[3], need_bounce=t_own is None, late=L["kind"] == "serve" and SERVE_LATE)
+        if pc is None:
+            return None
+        return pc + ("pre", len(A))
+
+    def opp_x(self):
+        """Where the opponent is: for a return, where it hit the ball (the first frames of this ball); at a serve it
+        stands at the centre."""
+        L = self.leg
+        if L["kind"] == "serve" or not L["frames"]:
+            return 0.0
+        t, X = min(L["frames"].items())
+        return float(X[0]) if t < 0.2 else 0.0
+
+    def stroke(self, p_hit, v_in, vp_max=None):
+        """Aim away from the opponent; among outgoing speeds (vy = 5.0 ... 3.8 m/s) take the fastest whose paddle
+        speed the arm can deliver (about VP_MAX m/s at the usual contact poses, from the `act` replies)."""
+        ox = self.opp_x()
+        side = -1.0 if ox > 0.05 else (1.0 if ox < -0.05 else (-1.0 if p_hit[0] > 0 else 1.0))
+        aim = np.array([side * self.aim_x, self.aim_y])
+        best = None
+        cap = self.vp_max if vp_max is None else vp_max
+        L = self.leg
+        last = L["acts"][-1] if (L and L["acts"]) else None
+        vys = self.vys
+        if last is not None and last.get("vy") is not None and last.get("side") == side:
+            vys = (last["vy"],) + tuple(v for v in self.vys if v != last["vy"])   # keep this ball's stroke (no flips)
+            cap = cap * 1.1
+        for vy in vys:
+            v_out, ok = solve_out(p_hit, aim, vy)
+            if not ok:
+                continue
+            p_c, n, v_p = paddle_for(p_hit, v_in, v_out, self.tangential)
+            sp = float(np.linalg.norm(v_p))
+            if sp <= cap:
+                self._chosen = (vy, side)
+                return p_c, n, v_p, aim
+            if best is None or sp < best[0]:
+                best = (sp, p_c, n, v_p)
+        if best is None:
+            v_out, _ = solve_out(p_hit, aim, self.vys[-1])
+            p_c, n, v_p = paddle_for(p_hit, v_in, v_out, self.tangential)
+            return p_c, n, v_p, aim
+        return best[1], best[2], best[3], aim
+
+    def decide(self, k_now_fn):
+        """k_now_fn(): the current game time in (fractional) control steps, as well as the client can tell; called
+        again after the stroke is computed, so T counts from when the act will reach the service."""
+        L = self.leg
+        if L is None or L["done"]:
+            return None
+        pr = self.predict()
+        if pr is None:
+            return None
+        tc, p, v, phase, nfr = pr
+        L["pred"] = pr
+        t_now = (k_now_fn() - L["launch"]) * DT
+        lead = tc - t_now
+        if lead < 0.04:
+            return None
+        last = L["acts"][-1] if L["acts"] else None
+        cap_changed = last is not None and last.get("vp_cap") != L.get("vp_cap")
+        if last is not None and not cap_changed:
+            dp = float(np.linalg.norm(p - last["p_hit"]))
+            dtc = abs(tc - last["tc"])
+            new_phase = (phase == "post" and last["phase"] == "pre") or (phase != "early" and last["phase"] == "early")
+            if not new_phase and dp < 0.012 and dtc < 0.006:
+                return None
+            if lead < 0.07 and dp < 0.03 and not new_phase:
+                return None
+        self._chosen = (None, None)
+        p_c, n, v_p, aim = self.stroke(p, v, L.get("vp_cap", self.vp_max))
+        k_eff = math.floor(k_now_fn())           # the act applies at the start of the step after the current state
+        T = tc - (k_eff - L["launch"]) * DT
+        if T <= 0.02:
+            return None
+        act = {"t": round(float(T), 4), "pos": [round(float(x), 4) for x in p_c],
+               "normal": [round(float(x), 4) for x in n], "vel": [round(float(x), 3) for x in v_p]}
+        L["acts"].append({"tc": tc, "p_hit": p.copy(), "phase": phase, "k_eff": k_eff, "act": act, "nfr": nfr,
+                          "aim": aim.tolist(), "vp": float(np.linalg.norm(v_p)), "vp_cap": L.get("vp_cap"),
+                          "vy": self._chosen[0], "side": self._chosen[1]})
+        return act
+
+    def on_act_reply(self, stroke: dict | None):
+        """The service says how much of the paddle speed the arm can deliver (speed_scale): cap the next strokes of this
+        ball below that, and re-plan."""
+        L = self.leg
+        if not stroke or L is None or not L["acts"]:
+            return
+        sc = stroke.get("speed_scale") or 1.0
+        if sc > 1.02:
+            cap = 0.95 * L["acts"][-1]["vp"] / sc
+            L["vp_cap"] = round(min(cap, L.get("vp_cap", self.vp_max)), 3)
+
+
+
+
+# ================================================================================================ the oracle
+VP_MAX = 1.4                       # the blade speed the reference asks for at most (returns)
+SETTLE_S = 1.8                     # serve: s at the serve stance before the toss
+POLICY_EVERY = 2                   # the striker at 50 Hz (control steps)
+STRIKER = os.path.join(LIB, "g1tt_striker.npz")
+
+
+def _own_state(st: dict) -> dict:
+    """The striker's input from the observation (the seat's own frame)."""
+    imu, pel = st["imu"], st["pelvis"]
+    return {"q": st["q"], "qd": st["qd"], "quat": imu["quat"], "gyro": imu["gyro"], "gravity": imu["gravity"],
+            "pelvis": pel["pos"]}
+
+
+class OpenReference:
+    """The oracle (module docstring). Its decisions are the camera-only reference's (a racket command: contact time,
+    blade centre, face normal, blade velocity; the stance; the service's toss) and its control is the striker's."""
+    every_s = 0.02
+
+    def __init__(self, spec: dict, seat: str, seed: int = 0):
+        self.spec, self.seat = spec, seat
+        self.period = (spec.get("timing") or {}).get("period_s")      # None in-process (core/local.py)
+        self.P = Player([Cam(c) for c in spec["cameras"]], vp_max=VP_MAX, tangential=False)
+        self.S = SK.Striker(STRIKER)
+        self.home = np.array(spec.get("home", [-0.30, -1.52]), float)
+        self.base_rest = self.home.copy()
+        self.cmd = None                    # the racket command in force (striker form, game-time t_strike)
+        self.strike_k = None
+        self.srv = None
+        self.n_serves = 0
+        self._point = None
+        self._move_k = None
+        self.loop = None                   # the live control loop (lowlevel/reference/control_loop.py)
+        self.now = None
+        self.sent = {"joints": 0, "toss": 0, "refused": 0}
+
+    # ---------------------------------------------------------------- the racket command
+    def _rest(self, k):
+        return self.S.rest_command(self.base_rest, k * DT)
+
+    def _command(self, k):
+        c = self.cmd
+        if c is None or (self.strike_k is not None and k > self.strike_k + 2):
+            self.cmd, self.strike_k = None, None
+            c = self._rest(k)
+        return c
+
+    def _joints(self, st) -> dict | None:
+        """One control cycle: the striker's 29 targets for the robot's state `st` (an observation)."""
+        rob = st.get("robot") or {}
+        if rob.get("fallen") or rob.get("reflex"):
+            return None
+        k = int(st["step"])
+        cmd = self._command(k)
+        out = self.S(_own_state(st), cmd, k * DT)
+        return {"type": "joints", "q": [round(float(x), 5) for x in out["q"]],
+                "kp": [round(float(x), 4) for x in out["kp"]], "kd": [round(float(x), 4) for x in out["kd"]]}
+
+    # ---------------------------------------------------------------- decisions (camera-only)
+    def _clock(self, st, ob):
+        step, t0 = float(st["step"]), time.monotonic()
+        if self.period is None:
+            return lambda: step
+        lag = float(ob.get("render_wall_s") or 0.0) + 0.03
+        return lambda: step + (lag + time.monotonic() - t0) / self.period
+
+    def _strike(self, a, k_now):
+        """A racket command {t (from the next step), pos, normal, vel} -> the striker's strike command."""
+        k_hit = int(math.floor(k_now)) + 1 + int(round(float(a["t"]) / DT))
+        p = np.asarray(a["pos"], float)
+        pel = np.asarray((self.now or {}).get("pelvis", {}).get("pos", list(self.base_rest) + [0.0])[:2], float)
+        self.cmd = {"base": self.S.base_for(p, pel), "p": p, "v": np.asarray(a["vel"], float),
+                    "n": np.asarray(a["normal"], float), "t_strike": k_hit * DT, "rest": 0}
+        self.strike_k = k_hit
+        self.base_rest = np.array([float(np.clip(self.cmd["base"][0], -0.6, 0.6)), self.home[1]])
+
+    def _serve(self, st, k_now):
+        sv = st.get("serve") or {}
+        pt = st.get("point")
+        if self.srv is None or self.srv["point"] != pt:
+            name = TP.SERVE_ORDER[self.n_serves % len(TP.SERVE_ORDER)]
+            self.srv = {"point": pt, "name": name, "plan": TP.serve_plan(TP.G1_SERVES[name]), "tossed": False,
+                        "acted": False}
+        S = self.srv
+        if S["plan"] is None:
+            return None
+        toss, a = S["plan"]
+        phase = sv.get("phase")
+        if phase in ("waiting", "open") and not S["tossed"]:
+            if np.max(np.abs(self.base_rest - a["stance"])) > 1e-6:
+                self.base_rest = np.asarray(a["stance"], float).copy()
+                self._move_k = int(st["step"])
+                return None
+            pel = np.asarray(st["pelvis"]["pos"][:2], float)
+            waited = self._move_k is None or int(st["step"]) - self._move_k >= int(round(SETTLE_S / DT))
+            late = sv.get("deadline_in_s") is not None and float(sv["deadline_in_s"]) < 1.5
+            if phase == "open" and ((np.max(np.abs(pel - a["stance"])) < 0.06 and waited) or late):
+                S["tossed"] = True
+                self.n_serves += 1
+                return {"type": "toss", **toss}
+            return None
+        if sv.get("toss") and not S["acted"]:
+            S["acted"] = True
+            k_hit = int(sv["toss"]["projected_at_step"]) + int(round(a["t_from_projection"] / DT))
+            self.cmd = {"base": np.asarray(a["stance"], float), "p": np.asarray(a["pos"], float),
+                        "v": np.asarray(a["vel"], float), "n": np.asarray(a["normal"], float),
+                        "t_strike": k_hit * DT, "rest": 0}
+            self.strike_k = k_hit
+            self.base_rest = self.home.copy()
+        return None
+
+    def _decide(self, view):
+        """The camera-only decisions of one observation: perhaps a toss to send (the rest is the command in force)."""
+        st, ob = view["state"], view.get("observation") or {}
+        k_now = self._clock(st, ob)
+        if st.get("point") != self._point:                   # each point: home, a fresh striker memory
+            self._point = st.get("point")
+            self.base_rest, self.cmd, self.strike_k = self.home.copy(), None, None
+            self.S.reset()
+        incoming = st.get("ball_state") == "coming to you" and bool(st.get("ball_in_play"))
+        if st.get("you_serve") and (st.get("serve") or {}).get("server") == "you" and not incoming:
+            return self._serve(st, k_now)
+        img = None
+        if incoming and ob.get("image_png_b64"):
+            img = decode(base64.b64decode(ob["image_png_b64"]))
+        obs = dict(st, view_steps=ob.get("view_steps"), view_times=ob.get("view_times"))
+        self.P.update(obs, img, int(st["step"]))
+        if incoming:
+            a = self.P.decide(k_now)
+            if a:
+                self._strike(a, k_now())
+        return None
+
+    def act(self, view):
+        st = view.get("state") or {}
+        if st.get("world") not in (None, "running") or st.get("step") is None:
+            return None
+        if self.period is not None:                          # live: the control loop runs in its own thread
+            if self.loop is None:
+                self.loop = CL.ControlLoop(self, POLICY_EVERY)
+                self.now = st
+                self.loop.start()
+            toss = self._decide(view)
+            if toss is not None:
+                self.loop.send(toss)
+            return None
+        self.now = st                                        # in-process: one control cycle per call
+        toss = self._decide(view)
+        if toss is not None:
+            return toss
+        return self._joints(st)
+
+    def review(self, reply):
+        return "reference player: scripted", "reference player: same policy"
+
+
+class Stand:
+    """Stands: the legs to the walker once (then nothing), never serves."""
+    def __init__(self, spec: dict, seat: str, seed: int = 0):
+        self.done = False
+
+    def act(self, view):
+        if self.done:
+            return None
+        self.done = True
+        return {"type": "walk", "v": [0.0, 0.0, 0.0]}
+
+    def review(self, reply):
+        return "stand: never strikes", "stand"
+
+
+class Idle:
+    def __init__(self, spec: dict, seat: str, seed: int = 0):
+        pass
+
+    def act(self, view):
+        return None
+
+    def review(self, reply):
+        return "idle: never acts", "idle"
