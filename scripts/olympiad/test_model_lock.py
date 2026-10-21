@@ -88,6 +88,19 @@ def scratch_repo(tmp: Path) -> Path:
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
     (tmp / "codex.env").write_text("CODEX_ACCESS_TOKEN=placeholder-token\nCODEX_ACCOUNT_ID=placeholder-account\n")
+    # a service guarantee is never waived, dev mode too (decided 10-21): this scratch host declares a passing full-load
+    # result for every sport, slowdown and seat count of the tasks (framework/backends/base.py
+    # declared_service_guarantees), so the Runner reaches the fake Harbor
+    rows = []
+    sys.path.insert(0, str(ROOT))
+    from framework.run import tasks as run_tasks  # noqa: PLC0415
+    for t in sorted(ROOT.glob("tasks/*/task.toml")):
+        try:
+            sg = run_tasks.view(t.parent).requirements(False)["service_guarantee"]
+        except Exception:  # noqa: BLE001  (a task the Runner cannot read is not run here)
+            continue
+        rows.append({"backend": "*", **sg, "result": "pass", "report": "test_model_lock scratch host"})
+    (tmp / "service_guarantees.json").write_text(json.dumps(rows))
     return repo
 
 
@@ -96,6 +109,7 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
     out.unlink(missing_ok=True)
     env = {k: v for k, v in os.environ.items()
            if not k.startswith(("THINK_", "PLAYER_MODE_", "RCB_", "OPUS_ACCOUNT", "FABLE_ACCOUNT"))}
+    env.update(EO_SERVICE_GUARANTEES=str(tmp / "service_guarantees.json"))
     env.update(HARBOR=str(tmp / "fake_harbor"), FAKE_HARBOR_OUT=str(out), SOL_ENV_FILE=str(tmp / "sol.env"),
                CODEX_ENV_FILE=str(tmp / "codex.env"))
     # the Runner under a fake Harbor: one Run (no rerun of the empty trial), no core reservation, no load admission,
