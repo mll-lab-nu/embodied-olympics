@@ -132,6 +132,16 @@ class PreStartCheck(unittest.TestCase):
         self.assertTrue(all(c.get("waived") for c in dev["checks"] if not c["ok"]))
         self.assertEqual(dev["mode"], "dev")
 
+    def test_too_few_networks_refuse_in_dev_mode_too(self):
+        tv = tt_view()
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        b = self.be()
+        b.free_networks = lambda: 0
+        dev = b.check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
+        self.assertEqual(dev["result"], "refuse")
+        net = [c for c in dev["checks"] if c["name"] == "networks"][0]
+        self.assertEqual((net["ok"], net.get("waived")), (False, None))
+
     def test_model_entry_on_compose_needs_its_credentials(self):
         """ComposeBackend launches a model entry through its seat adapter (model_seats.py); without a credentials
         file for the seat the pre-start check refuses it, in dev mode too (test_compose_model.py has the rest)."""

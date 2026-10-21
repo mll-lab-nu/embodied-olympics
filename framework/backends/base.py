@@ -124,7 +124,10 @@ class Backend(abc.ABC):
 
     # checks a dev-mode run may waive (results then carry the blocker waived_requirements); any other unmet check
     # refuses in both modes (the match could not be held as declared at all)
-    WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory", "networks",
+    # docker networks are live capacity: too few and the backend cannot even create the stack, so a dev run refuses
+    # (no Run used) instead of failing at provisioning as a void Run that spends the rerun budget (FWTEST2 10-21:
+    # both row 2 duels on host-3, "all predefined address pools have been fully subnetted")
+    WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory",
                 "release_frozen", "snapshot_quota")
 
     def check(self, run_id: str, request: dict, entries: dict, reserve: bool = True, task=None,
