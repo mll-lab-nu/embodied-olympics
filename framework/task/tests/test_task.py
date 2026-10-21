@@ -194,6 +194,35 @@ class Release(unittest.TestCase):
                 release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-21T00:00:00Z")
             self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
 
+    def test_safety_cap_is_the_worst_case_plus_5_percent(self):
+        """FWSPEC-1 option A (the lead 10-21): sport.toml [termination] bounds give the worst-case legal duration
+        (preparation + lead + every unit's review window + the simulated time at the slowdown) and the safety cap
+        ceil(1.05 x it); without bounds the cap stays the agent time limit, a gap, and the Task cannot freeze."""
+        from framework.task import spec
+        tm = {"prepare_s": 1800.0, "review_s": 300.0, "clock_s": None, "agent_timeout_s": 7200.0}
+        b = {"max_units": 40, "max_unit_sim_s": 25, "max_sim_s": 1000}
+        bound = spec.wall_bound(b, tm, 0.2, 10, True, 1, True)
+        self.assertEqual((bound, spec.safety_cap(bound)), (23800.2, 24991.0))      # the spec draft's table tennis
+        self.assertIsNone(spec.wall_bound({"max_units": None, "max_sim_s": None}, tm, 0.2, 10, True, 1, True))
+        turn = {"prepare_s": 600.0, "review_s": None, "clock_s": 3600.0}
+        self.assertEqual(spec.wall_bound({"max_platform_s": 900}, turn, 0.2, None, False, 2, True), 8700.2)
+        self.assertIsNone(spec.wall_bound({}, turn, 0.2, None, False, 1, True))   # the platform's turns unbounded
+        self.assertEqual(spec.termination_bounds({"termination": {"max_units": 40, "max_sim_s": 1000,
+                                                                  "duel": {"max_units": 60}}}, "duel"),
+                         {"max_units": 60, "max_unit_sim_s": None, "max_sim_s": 1000})
+        ts = {"termination": {"wall_bound_s": 23800.2}, "timing": {"wall_cap_s": 24991}}
+        self.assertIsNone(release.bounds_problem(ts))
+        self.assertIn("ceil(1.05", release.bounds_problem({**ts, "timing": {"wall_cap_s": 24000}}))
+        self.assertIn("cannot freeze", release.bounds_problem({"termination": {"wall_bound_s": None}}))
+        d, t = tt()                                  # no sport declares bounds yet: the agent limit, a gap
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertIsNone(ts["termination"]["wall_bound_s"])
+            self.assertEqual(ts["timing"]["heartbeat"], {"max_stall_s": 30})
+            with self.assertRaisesRegex(release.ReleaseError, "termination bounds"):
+                release.freeze(out, registry=Path(tmp) / "registry")
+
     def test_instruction_changes_the_release(self):
         d, t = tt()
         with tempfile.TemporaryDirectory() as tmp:

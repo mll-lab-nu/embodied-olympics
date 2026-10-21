@@ -102,15 +102,15 @@ class Completed(unittest.TestCase):
 
     def test_completion_is_not_validity(self):
         """R-COMPLETE: a match the world finished (4:3) is still void when the service failed under it."""
-        calls = {"A": [fx.ok_call(1, fx.T0 + 1)] + [fx.bad_call(i, fx.T0 + 10 + i) for i in range(2, 60)] +
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1)] + [fx.bad_call(i, fx.T0 + 200 + 5 * i) for i in range(2, 42)] +
                  [fx.ok_call(70, fx.T0 + 1500)], "B": [fx.ok_call(1, fx.T0 + 1)]}
         v = judge_trial(fx.duel_final(scores={"A": 4, "B": 3}), calls=calls)
         self.assertFalse(v["valid"])
         self.assertEqual(v["termination"], "completed")
-        self.assertEqual(codes(v), [("external", "api_transient_cap", "void_match")])
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
         self.assertEqual(v["sides"]["A"]["score"], None)           # void: no score in the verdict
         self.assertEqual(v["diagnostics"]["world_end"]["scores"], {"A": 4, "B": 3})
-        self.assertEqual(v["rerun"], {"recommended": True, "reason": "external/api_transient_cap"})
+        self.assertEqual(v["rerun"], {"recommended": True, "reason": "external/model_access_lost"})
 
 
 class ModelCalls(unittest.TestCase):
@@ -120,22 +120,36 @@ class ModelCalls(unittest.TestCase):
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {"agent/bad_request": 1})
 
-    def test_unrecovered_stream_error_is_external(self):
+    def test_error_counts_never_void_only_time_lost_does(self):
+        """Model access (10-21): one unrecovered stream error costs its own call (2 s): valid. A provider outage of
+        300 s in a 1900 s match after 100 s of preparation (threshold max(120 s, 5 % of the 2000 s session = 100 s)
+        = 120 s) voids it, external."""
         calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
-        self.assertEqual(codes(v), [("external", "api_unrecovered", "void_match")])
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["external_rule"], gateway.MODEL_ACCESS_RULE)
+        self.assertEqual(v["diagnostics"]["model_access"]["A"],
+                         {"lost_s": 2.0, "gateway_s": 0.0, "provider_s": 2.0, "unknown_s": 0.0, "threshold_s": 120.0,
+                          "session_s": 2000.0, "match_s": 1900.0})
+        out = [fx.bad_call(i, fx.T0 + 500 + 10 * i) for i in range(20)]           # 500 .. 690, next call at 800
+        calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 800)], "B": [fx.ok_call(1, fx.T0)]}
+        v = judge_trial(fx.duel_final(), calls=calls)
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
         self.assertEqual(v["faults"][0]["seat"], "A")
         self.assertEqual(v["diagnostics"]["fault_rules"], ["R-API-OUTAGE"])
-        self.assertTrue(v["faults"][0]["note"].startswith("R-API-OUTAGE: "))
-        self.assertEqual(v["diagnostics"]["external_rule"], gateway.INTERIM_RULE)
+        self.assertIn("lost 300.0 s of model access", v["faults"][0]["note"])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["provider_s"], 300.0)
 
     def test_platform_account_429_and_auth_are_the_platforms(self):
         for status, code in ((429, "account_rate_limit"), (401, "auth"), (403, "auth")):
-            calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900, status=status)],
+            out = [fx.bad_call(i, fx.T0 + 500 + 10 * i, status=status) for i in range(20)]
+            calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 800)],
                      "B": [fx.ok_call(1, fx.T0)]}
             v = judge_trial(fx.duel_final(), calls=calls)
-            self.assertEqual(codes(v), [("platform", "api_unrecovered", "void_match")], status)
-            self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {f"platform/{code}": 1})
+            self.assertEqual(codes(v), [("platform", "model_access_lost", "void_match")], status)
+            self.assertEqual(v["diagnostics"]["model_api"]["A"]["errors_by_cause"], {f"platform/{code}": 20})
+            self.assertEqual(v["diagnostics"]["model_access"]["A"]["gateway_s"], 300.0)
+            self.assertEqual(v["checks"]["platform_services"], "fail")
 
     def test_failover_rate_limit_is_the_platforms(self):
         rec = fx.bad_call(2, fx.T0 + 1900, azure_failovers=[{"from": "d1", "reason": "error (rate_limit_exceeded)"}])
@@ -166,10 +180,14 @@ class ModelCalls(unittest.TestCase):
                          {"agent/client_disconnect": 1, "external/stream_error": 1})
 
     def test_mixed_causes_are_undetermined(self):
-        a = [fx.ok_call(1, fx.T0)] + [fx.bad_call(i, fx.T0 + 5 * i, status=200 if i % 2 else 429)
-                                      for i in range(2, 62)] + [fx.ok_call(98, fx.T0 + 310), fx.ok_call(99, fx.T0 + 1500)]
+        """100 s of provider failures, then 100 s of the platform account's 429s: neither cause alone is over the
+        120 s threshold, together they are: undetermined (mixed causes)."""
+        a = [fx.ok_call(1, fx.T0)] + [fx.bad_call(i, fx.T0 + 300 + 10 * i) for i in range(10)] + \
+            [fx.bad_call(20 + i, fx.T0 + 400 + 10 * i, status=429) for i in range(10)] + [fx.ok_call(99, fx.T0 + 500)]
         v = judge_trial(fx.duel_final(), calls={"A": a, "B": [fx.ok_call(1, fx.T0)]})
-        self.assertEqual(codes(v), [("undetermined", "api_mixed_transient_cap", "void_match")])
+        self.assertEqual(codes(v), [("undetermined", "model_access_lost", "void_match")])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["provider_s"], acc["gateway_s"], acc["lost_s"]), (100.0, 100.0, 200.0))
 
     def test_unlogged_failures_and_missing_log_are_undetermined(self):
         v = judge_trial(fx.duel_final(), usage={"A": {"failed_model_calls": 2, "rate_limit_retries": 0}})
@@ -184,9 +202,9 @@ class ModelCalls(unittest.TestCase):
                               scores={"A": 0, "B": 0})
         rows = fx.duel_rows("no_show")[:4] + [{"ev": "start_timeout", "k": 0},
                                                {"ev": "end", "k": 0, "reason": "no_show", "ts": fx.END}]
-        calls = {"A": [fx.ok_call(1, fx.T0)], "B": [fx.bad_call(1, fx.T0 + 5, status=429)]}
+        calls = {"A": [fx.ok_call(1, fx.T0)], "B": [fx.bad_call(i, fx.T0 + 5 + 10 * i, status=429) for i in range(20)]}
         v = judge_trial(final, rows=rows, calls=calls)
-        self.assertEqual(codes(v), [("platform", "api_unrecovered", "void_match")])
+        self.assertEqual(codes(v), [("platform", "model_access_lost", "void_match")])   # 192 s > 120 s
         self.assertIn("not counted as its own", v["faults"][0]["note"])
 
     def test_interim_rule_agrees_with_api_errors(self):
@@ -378,6 +396,27 @@ class Ends(unittest.TestCase):
         self.assertEqual(codes(v), [("plugin", "plugin_exception", "void_match")])
         self.assertEqual(v["diagnostics"]["fault_rules"], ["R-PLUGIN"])
 
+    def test_an_integrity_abort_is_classed_by_where_it_happened(self):
+        """The Runner ended the match at a breach (integrity.abort = at_breach): the Host records reason aborted and its
+        fault {code: integrity_abort, where}; the termination is integrity_abort and the fault's class is where's:
+        a seat's provider external, its gateway platform, the world's lag spike platform."""
+        for where, want in (("provider.A", ("external", "model_access_lost")),
+                            ("gateway.B", ("platform", "model_access_lost")),
+                            ("model.A", ("undetermined", "model_access_lost")),
+                            ("world", ("platform", "world_lag_max"))):
+            final = fx.duel_final(reason="aborted", match_winner=None,
+                                  faults=[{"class": "platform", "code": "integrity_abort", "where": where,
+                                           "at_step": 150}])
+            v = judge_trial(final, rows=fx.duel_rows("aborted"))
+            check_schema(v)
+            self.assertEqual((v["termination"], v["valid"]), ("integrity_abort", False), where)
+            self.assertEqual([(c[0], c[1]) for c in codes(v)], [want], where)
+            self.assertEqual(v["diagnostics"]["fault_rules"], ["R-INTEGRITY"])
+        final = fx.duel_final(reason="aborted", match_winner=None,       # a plain platform stop stays platform_fault
+                              faults=[{"class": "platform", "code": "tool_stop", "where": "platform", "at_step": 150}])
+        v = judge_trial(final, rows=fx.duel_rows("aborted"))
+        self.assertEqual((v["termination"], codes(v)), ("platform_fault", [("platform", "tool_stop", "void_match")]))
+
     def test_setup_timeout_never_started_is_the_platforms(self):
         t = fx.write_trial(fx.tmpdir(), None, result={"exception_info": {
             "exception_type": "AgentSetupTimeoutError", "exception_message": "Seat A: agent setup timed out"},
@@ -432,14 +471,14 @@ class Scope(unittest.TestCase):
         """A side fault voids one side only when the Task declares unit = side, separable results and the test."""
         sides = ("A", "B", "C")
         world = fx.v1_world(sides=sides, scores={"A": 9, "B": 7, "C": 5}, ranks={"A": 1, "B": 2, "C": 3})
-        bad = {"A": [fx.ok_call(1, fx.END - 900)], "B": [fx.ok_call(1, fx.END - 900), fx.bad_call(2, fx.END - 50)],
-               "C": [fx.ok_call(1, fx.END - 900)]}
+        bad = {"A": [fx.ok_call(1, fx.END - 900)], "C": [fx.ok_call(1, fx.END - 900)],
+               "B": [fx.ok_call(1, fx.END - 900)] + [fx.bad_call(2 + i, fx.END - 600 + 10 * i) for i in range(30)]}
         for unit, sep, ref, expect in (("match", False, None, "void_match"), ("side", True, None, "void_match"),
                                        ("side", True, "tests/separable@1", "void_side")):
             run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(unit, sep, ref, sides=sides), world, calls=bad)
             v = V.judge(evidence.load(run))
             check_schema(v)
-            self.assertEqual(codes(v), [("external", "api_unrecovered", expect)], unit)
+            self.assertEqual(codes(v), [("external", "model_access_lost", expect)], unit)
             if expect == "void_side":
                 self.assertTrue(v["valid"])
                 self.assertEqual(v["sides"]["B"]["status"], "void")
@@ -533,7 +572,9 @@ class RunDirectory(unittest.TestCase):
         world["integrity"]["world_lag_max_s"] = 3.7
         run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)
         v = V.judge(evidence.load(run))
-        self.assertIn(("platform", "integrity", "void_match"), codes(v))
+        self.assertIn(("platform", "world_lag_max", "void_match"), codes(v))
+        self.assertEqual(v["diagnostics"]["fault_rules"][codes(v).index(("platform", "world_lag_max", "void_match"))],
+                         "R-INTEGRITY")
 
     def test_ro_final_integrity_block_is_checked(self):
         """core 0.4.0 writes an ro-final/1 world report with the eo integrity block (FWTEST2 10-20): every reading in
@@ -547,7 +588,7 @@ class RunDirectory(unittest.TestCase):
         run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)
         v = V.judge(evidence.load(run))
         self.assertEqual(v["checks"]["integrity"], "fail")
-        self.assertIn(("platform", "integrity", "void_match"), codes(v))
+        self.assertIn(("platform", "render_deadline_miss", "void_match"), codes(v))   # no counts: the fraction alone
         world["integrity"]["render_miss_fraction"] = 0.0
         v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
         self.assertEqual(v["checks"]["integrity"], "pass")
@@ -562,13 +603,34 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
         v = judged(world_lag_p99_s=0.7, world_lag_max_s=1.0)
         self.assertEqual((v["checks"]["integrity"], v["valid"]), ("fail", False))
-        self.assertIn(("platform", "integrity", "void_match"), codes(v))
+        self.assertEqual(codes(v), [("platform", "world_lag_p99", "void_match")])
         self.assertIn("world_lag_p99_s 0.7 > 0.5", v["faults"][0]["note"])
         v = judged(world_lag_p99_s=0.1, world_lag_max_s=2.4)        # one spike over the bound
+        self.assertEqual(codes(v), [("platform", "world_lag_max", "void_match")])
         self.assertIn("world_lag_max_s 2.4 > 2.0", v["faults"][0]["note"])
         v = judged(render_miss_fraction=0.03, plan_miss_fraction=0.02)
-        self.assertIn("plan_miss_fraction 0.02 > 0.01; render_miss_fraction 0.03 > 0.01", v["faults"][0]["note"])
+        self.assertEqual(sorted(codes(v)), [("platform", "plan_deadline_miss", "void_match"),
+                                            ("platform", "render_deadline_miss", "void_match")])
         self.assertFalse(v["valid"])
+
+    def test_a_miss_fraction_needs_more_late_items_than_its_floor(self):
+        """MAINPORT 10-21 (decided by the lead 10-21): a duel with 1 late act of 65 (1.5 % > 1 %) was
+        void. A miss fraction breaches only when late > max(fraction x total, floor), floor 2 by default: 1 or 2 of 65
+        stand, 3 of 65 void; a TaskSpec may declare its own floor."""
+        def judged(late, total=65, floor=None):
+            world = fx.v1_world()
+            world["integrity"].update(plan_miss_fraction=round(late / total, 6), acts=total, late_acts=late)
+            ts = fx.v1_taskspec()
+            if floor is not None:
+                ts["integrity"]["tolerance"]["plan_miss_floor"] = floor
+            return V.judge(evidence.load(fx.write_run(fx.tmpdir(), ts, world)))
+        for late, valid in ((1, True), (2, True), (3, False)):
+            v = judged(late)
+            self.assertEqual(v["valid"], valid, late)
+            self.assertEqual(v["checks"]["integrity"], "pass" if valid else "fail")
+        self.assertIn("3 late of 65, more than the floor 2", judged(3)["faults"][0]["note"])
+        self.assertEqual(codes(judged(3)), [("platform", "plan_deadline_miss", "void_match")])
+        self.assertFalse(judged(1, floor=0)["valid"])               # a Task may declare no floor
 
     def test_core_040_integrity_block_is_judged_against_every_tolerance(self):
         """A generated Task's verifier (ro-final from core 0.4.0, the eo-taskspec in tests/task): the final.json
@@ -595,12 +657,16 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
         self.assertEqual(v["diagnostics"]["integrity"]["world_lag_p99_s"], 0.2)
         self.assertNotIn("integrity_unmeasured", v["diagnostics"])
-        for key, value in (("world_lag_p99_s", 0.8), ("world_lag_max_s", 2.5), ("render_miss_fraction", 0.05),
-                           ("plan_miss_fraction", 0.02), ("late_step_p99_s", 0.2)):
-            v = judged({**clean, key: value})
+        from framework.judge.checks import INTEGRITY_CODES
+        for key, value, counts in (("world_lag_p99_s", 0.8, {}), ("world_lag_max_s", 2.5, {}),
+                                   ("render_miss_fraction", 0.1, {"late_observations": 4}),
+                                   ("plan_miss_fraction", 0.075, {"late_acts": 3}), ("late_step_p99_s", 0.2, {})):
+            v = judged({**clean, key: value, **counts})
             self.assertEqual(v["checks"]["integrity"], "fail", key)
-            self.assertIn(("platform", "integrity", "void_match"), codes(v))
+            self.assertEqual(codes(v), [("platform", INTEGRITY_CODES[key], "void_match")])
             self.assertIn(f"{key} {value} >", v["faults"][0]["note"])
+        v = judged({**clean, "render_miss_fraction": 0.05, "late_observations": 2})    # 2 of 40: not over the floor
+        self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
         v = judged({**clean, "render_miss_fraction": None})        # the task declares no camera latency
         self.assertEqual((v["checks"]["integrity"], v["valid"]), ("pass", True))
         self.assertEqual(v["diagnostics"]["integrity_unmeasured"], ["render_miss_fraction"])
@@ -643,15 +709,67 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), world)))
         self.assertEqual(codes(v), [("plugin", "plugin_fault", "void_match")])
 
-    def test_probe_outage_rule_when_the_run_records_gateway_availability(self):
-        delivered = {"seats": {x: {"cpuset": "0-5", "whole_cores": 6, "memory": "16GiB", "gpu": None, "network": "i"}
-                               for x in "AB"},
-                     "gateway": {"A": {"outage_s": 0, "provider_outage_s": 900}, "B": {"outage_s": 90,
-                                                                                       "provider_outage_s": 0}}}
-        v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=delivered)))
-        self.assertEqual(v["diagnostics"]["external_rule"], "integrity/gateway_provider_outage@1")
-        self.assertEqual(sorted(codes(v)), [("external", "provider_outage", "void_match"),
-                                            ("platform", "gateway_outage", "void_match")])
+    def test_model_access_lost_by_time_in_a_20_minute_match(self):
+        """The decided rule (10-21): void when a seat lost more than max(120 s, 5 % of the match's actual duration)
+        to model-service failures. A 20-minute match (threshold max(120, 60) = 120 s): a 3-minute provider outage
+        voids it (external), a 30 s one does not; a 3-minute gateway outage (the platform account's 429s) is the
+        platform's. The old separate gateway / provider thresholds (delivered.gateway) are gone."""
+        start = fx.END - 1200
+
+        def judged(seconds, status=503):
+            n = int(seconds // 10)
+            out = [fx.bad_call(10 + i, start + 100 + 10 * i, status=status) for i in range(n)]
+            calls = {"A": [fx.ok_call(1, start + 10)] + out + [fx.ok_call(99, start + 100 + 10 * n)],
+                     "B": [fx.ok_call(1, start + 10), fx.ok_call(2, fx.END - 10)]}
+            rows = [{"ev": "match_start", "k": 0, "ts": start}, {"ev": "end", "k": 200, "ts": fx.END,
+                                                                  "reason": "completed"}]
+            v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), calls=calls,
+                                                   rows=rows)))
+            check_schema(v)
+            return v
+        v = judged(180)
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"],
+                         {"lost_s": 180.0, "gateway_s": 0.0, "provider_s": 180.0, "unknown_s": 0.0,
+                          "threshold_s": 120.0, "session_s": 1200.0, "match_s": 1200.0})
+        v = judged(30)
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 30.0)
+        self.assertEqual(codes(judged(180, status=429)), [("platform", "model_access_lost", "void_match")])
+        ts = fx.v1_taskspec()                                     # a declared tolerance wins over the default
+        ts["integrity"]["tolerance"]["model_access_lost"] = {"min_s": 240, "match_fraction": 0.05}
+        self.assertEqual(gateway.access_threshold(ts["integrity"]["tolerance"]["model_access_lost"], 1200), 240.0)
+        self.assertEqual(gateway.access_threshold(None, 7200), 360.0)
+
+    def test_model_access_counts_the_whole_session(self):
+        """Chi 10-21: the lost time and the threshold both count the whole session, preparation and match: void when
+        lost > max(120 s, 5 % x (preparation + match)). FWTEST2 row 6: preparation 6808 s, match ~2400 s, 279 s lost
+        (mostly while preparing): threshold ~461 s, valid (by the match alone, max(120, 120) = 120 s, it was void)."""
+        t0 = fx.END - 6808 - 2400
+        start = t0 + 6808
+
+        def judged(seconds, at):
+            n = int(seconds // 9)
+            out = [fx.bad_call(10 + i, at + 9 * i, status=503) for i in range(n)]
+            calls = {"A": [fx.ok_call(1, t0 + 5)] + out + [fx.ok_call(99, at + 9 * n)],
+                     "B": [fx.ok_call(1, t0 + 5), fx.ok_call(2, fx.END - 10)]}
+            rows = [{"ev": "t0", "epoch": t0, "source": "barrier", "k": 0}, {"ev": "match_start", "k": 0, "ts": start},
+                    {"ev": "end", "k": 200, "ts": fx.END, "reason": "completed"}]
+            v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), calls=calls,
+                                                   rows=rows)))
+            check_schema(v)
+            return v
+        v = judged(279, t0 + 1000)                               # lost while preparing: it counts
+        self.assertTrue(v["valid"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["session_s"], acc["match_s"], acc["threshold_s"]),
+                         (279.0, 9208.0, 2400.0, 460.4))
+        v = judged(279, start + 100)                             # the same loss during the match: the same verdict
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 279.0)
+        v = judged(468, t0 + 1000)                               # over the session's threshold: void
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 468.0)
 
     def test_platform_events(self):
         events = [{"kind": "harness_exit", "seat": "A", "at": "2026-11-01T10:30:00Z", "code": 0},
@@ -747,6 +865,41 @@ class RunDirectory(unittest.TestCase):
         (run / "evidence.json").write_text(json.dumps(man))
         v = V.judge(evidence.load(run))
         self.assertEqual(codes(v)[0], ("platform", "aborted_provision_failed", "void_match"))
+
+    def test_a_run_that_never_started_reports_its_platform_failure_only(self):
+        """B6 (FWTEST2 10-21): Harbor could not create the networks (address pool), the Runner aborted the Run before
+        anything ran. The Run records no official image (null) and seats with nothing delivered, and none of the
+        match's files. Its verdict names the one failure: no image_mismatch, no under_resourced, no evidence or
+        gateway log missing; images and resources are n/a. Once play began the same gaps are faults again."""
+        empty = {"seats": {x: {"cpuset": "", "whole_cores": 0, "memory": "0.0MiB", "gpu": None, "pids": 0,
+                               "network": "networks: "} for x in ("A", "B")}}
+
+        def never_started(started: bool):
+            rows = [{"ev": "match_start", "k": 0}] if started else []
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=empty, rows=rows)
+            (run / "platform" / "abort.json").write_text(json.dumps(
+                {"reason": "network_address_pool", "detail": "BackendError: Harbor could not start the environment: "
+                 "all predefined address pools have been fully subnetted", "state": "provisioning"}))
+            reseal(run, drop=[f"world/{n}" for n in ("world_report.json", "replay_check.json", "think_calls_A.jsonl",
+                                                      "think_calls_B.jsonl")] + ([] if started else
+                                                                                 ["world/episode.jsonl"]),
+                   add=[("backend:abort.json", "platform/abort.json")])
+            rec = json.loads((run / "run.json").read_text())
+            rec["state"] = "judged"
+            rec["execution_fingerprint"]["images"]["official_runtime"] = None
+            (run / "run.json").write_text(json.dumps(rec))
+            return V.judge(evidence.load(run))
+
+        v = never_started(False)
+        check_schema(v)
+        self.assertEqual((v["valid"], v["termination"]), (False, "not_started"))
+        self.assertEqual(codes(v), [("platform", "aborted_network_address_pool", "void_match")])
+        self.assertEqual(v["rerun"], {"recommended": True, "reason": "platform/aborted_network_address_pool"})
+        self.assertEqual((v["checks"]["images_match_lock"], v["checks"]["delivered_resources"],
+                          v["checks"]["evidence_complete"]), ("pass", "n/a", "pass"))   # the seat image it built
+        v = never_started(True)                     # play began: the same gaps are faults again
+        got = {c[1] for c in codes(v)}
+        self.assertTrue({"image_unrecorded", "under_resourced", "evidence_missing"} <= got, got)
 
     def test_eo_judge_reproduces_the_stored_verdict(self):
         """`eo judge RUN_DIR` re-judges and compares with the Run's own verdict.json byte for byte (meta aside)."""
@@ -855,11 +1008,12 @@ class Projections(unittest.TestCase):
         self.assertEqual((lv["status"], lv["failure"]["class"]), ("decided", "none"))
         rows = leaderboard_rows(v)
         self.assertEqual([(x["side"], x["won"], x["counts"]) for x in rows], [("A", True, True), ("B", False, True)])
-        calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
+        out = [fx.bad_call(i, fx.T0 + 500 + 10 * i) for i in range(20)]
+        calls = {"A": [fx.ok_call(1, fx.T0 + 1)] + out + [fx.bad_call(50, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(final, calls=calls)
         r = reward(v, final, None, final["sides"])
         self.assertEqual((r["valid_trial"], r["failure_external"], r["void"], r["A_unrecovered_api_errors"],
-                          r["proxy_error"]), (0, 1, 1, 1, 1))
+                          r["proxy_error"], r["A_api_wait_s"]), (0, 1, 1, 21, 1, 1402.0))
         self.assertEqual(legacy_verdict(v)["failure"]["class"], "external_provider")
 
     def test_canonical_json(self):

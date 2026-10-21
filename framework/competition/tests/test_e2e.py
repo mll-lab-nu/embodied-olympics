@@ -60,8 +60,8 @@ class DryRun(unittest.TestCase):
         self.assertEqual(chk["warnings"], [])
         head = chk["output"].splitlines()[0]
         self.assertIn("eo-competition-ledger/1 6", head)
-        self.assertIn("eo-fixture/1 77", head)
-        self.assertIn("eo-verdict/1 84", head)
+        self.assertIn("eo-fixture/1 73", head)          # the demo draws depend on its TaskSpec's digest
+        self.assertIn("eo-verdict/1 80", head)
 
     def test_state_is_replayable_and_standings_written(self):
         st = Path(self.tmp.name) / "state" / "demo-duel-rr"
