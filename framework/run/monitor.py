@@ -5,10 +5,11 @@ Host's integrity block of final.json, each model seat's time lost to model-servi
 log) and compares the maximum and cumulative ones with the Task's tolerance:
 
   world_lag_max_s     the world's single lag spike over integrity.tolerance.world_lag_max_s (2.0 s): where "world"
-  model access lost   a seat's lost time over max(min_s, match_fraction x the Task's WORST-CASE match duration): a
-                      certain breach, since the verdict's threshold uses the actual duration, which is never longer
-                      (termination.wall_bound_s - prepare_s - lead_s; without declared bounds the safety cap
-                      wall_cap_s, which no legal match outlasts). where "gateway.<seat>" (the gateway: platform),
+  model access lost   a seat's lost time over max(min_s, match_fraction x the Task's WORST-CASE session duration,
+                      preparation + match; Chi 10-21): a certain breach, since the verdict's threshold uses the
+                      actual duration (t0 to the match end), which is never longer (termination.wall_bound_s; without
+                      declared bounds the safety cap wall_cap_s, both counted from t0, which no legal session
+                      outlasts). where "gateway.<seat>" (the gateway: platform),
                       "provider.<seat>" (external), "model.<seat>" (undetermined or mixed)
 
 Ratios (the lag p99, late-step p99, render and plan miss fractions) can still come back under their tolerance and are
@@ -34,14 +35,14 @@ def enabled(task, fixture: dict, options: dict) -> bool:
     return switch != "off" or fixture.get("kind") == "official"      # an official match is always guarded
 
 
-def worst_match_s(taskspec: dict) -> float | None:
-    """The Task's worst-case match duration (wall seconds from the start of play to its end): termination.wall_bound_s
-    less the preparation and the barrier's lead when the sport declares its bounds, else the safety cap wall_cap_s."""
+def worst_session_s(taskspec: dict) -> float | None:
+    """The Task's worst-case session duration, preparation and match (Chi 10-21: the model access rule counts the
+    whole session; wall seconds from t0 to the match end): termination.wall_bound_s when the sport declares its
+    bounds, else the safety cap wall_cap_s (both counted from t0)."""
     timing = taskspec.get("timing") or {}
     bound = (taskspec.get("termination") or {}).get("wall_bound_s")
     if isinstance(bound, (int, float)) and bound > 0:
-        lead = ((timing.get("start_barrier") or {}).get("lead_s")) or 0.0
-        return max(0.0, float(bound) - float(timing.get("prepare_s") or 0.0) - float(lead))
+        return float(bound)
     cap = timing.get("wall_cap_s")
     return float(cap) if isinstance(cap, (int, float)) and cap > 0 else None
 
@@ -62,7 +63,7 @@ def breach(readings: dict, taskspec: dict) -> dict | None:
         return {"metric": "world_lag_max_s", "value": lag, "limit": lim, "where": "world"}
     access = readings.get("model_access") or {}
     if access:
-        limit = gateway.access_threshold(model_access_limit(taskspec), worst_match_s(taskspec))
+        limit = gateway.access_threshold(model_access_limit(taskspec), worst_session_s(taskspec))
         for seat, acc in sorted(access.items()):
             classes = gateway.access_faults(acc, limit)
             if not classes:

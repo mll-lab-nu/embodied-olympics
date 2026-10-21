@@ -360,12 +360,12 @@ definitions:
             type: object
             additionalProperties: false
             required: [min_s, match_fraction]
-            description: "模型服务出错只看损失的时间：一个座位累计拿不到模型回答的时间超过 max(min_s, match_fraction × 比赛时长) 才作废；快速恢复的错误不计。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
+            description: "模型服务出错只看损失的时间：一个座位整场会话（准备 + 比赛）累计拿不到模型回答的时间超过 max(min_s, match_fraction × 整场会话时长（准备 + 比赛）) 才作废（Chi 10-21）；快速恢复的错误不计。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
             properties:
               min_s: {type: number, minimum: 0, description: "下限（秒）。"}
-              match_fraction: {type: number, minimum: 0, maximum: 1, description: "占比赛时长的比例。"}
+              match_fraction: {type: number, minimum: 0, maximum: 1, description: "占整场会话时长（准备 + 比赛）的比例（名字沿用）。"}
       on_exceed: {const: platform_fault, description: "超出容忍度算平台故障（服务商一项算外部故障），作废重赛，绝不当成给 agent 的额外时间。"}
-      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（单次落后、心跳停滞、模型服务损失时间）一越界，Runner 就经 Host 的管理通道结束比赛（termination integrity_abort）；比例类指标（p99、失约比例）赛后算；累计类按 Task 最坏比赛时长算出的门槛判定“已经必然越界”。at_end：全部赛后算。"}
+      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（单次落后、心跳停滞、模型服务损失时间）一越界，Runner 就经 Host 的管理通道结束比赛（termination integrity_abort）；比例类指标（p99、失约比例）赛后算；累计类按 Task 最坏时长算出的门槛判定“已经必然越界”（模型服务损失时间用最坏的准备 + 比赛时长）。at_end：全部赛后算。"}
   Validity:
     type: object
     additionalProperties: false

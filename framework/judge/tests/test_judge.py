@@ -122,14 +122,15 @@ class ModelCalls(unittest.TestCase):
 
     def test_error_counts_never_void_only_time_lost_does(self):
         """Model access (10-21): one unrecovered stream error costs its own call (2 s): valid. A provider outage of
-        300 s in a 1900 s match (threshold max(120 s, 5 % = 95 s) = 120 s) voids it, external."""
+        300 s in a 1900 s match after 100 s of preparation (threshold max(120 s, 5 % of the 2000 s session = 100 s)
+        = 120 s) voids it, external."""
         calls = {"A": [fx.ok_call(1, fx.T0 + 1), fx.bad_call(2, fx.T0 + 1900)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["external_rule"], gateway.MODEL_ACCESS_RULE)
         self.assertEqual(v["diagnostics"]["model_access"]["A"],
                          {"lost_s": 2.0, "gateway_s": 0.0, "provider_s": 2.0, "unknown_s": 0.0, "threshold_s": 120.0,
-                          "match_s": 1900.0})
+                          "session_s": 2000.0, "match_s": 1900.0})
         out = [fx.bad_call(i, fx.T0 + 500 + 10 * i) for i in range(20)]           # 500 .. 690, next call at 800
         calls = {"A": [fx.ok_call(100, fx.T0 + 1)] + out + [fx.ok_call(101, fx.T0 + 800)], "B": [fx.ok_call(1, fx.T0)]}
         v = judge_trial(fx.duel_final(), calls=calls)
@@ -730,7 +731,7 @@ class RunDirectory(unittest.TestCase):
         self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
         self.assertEqual(v["diagnostics"]["model_access"]["A"],
                          {"lost_s": 180.0, "gateway_s": 0.0, "provider_s": 180.0, "unknown_s": 0.0,
-                          "threshold_s": 120.0, "match_s": 1200.0})
+                          "threshold_s": 120.0, "session_s": 1200.0, "match_s": 1200.0})
         v = judged(30)
         self.assertTrue(v["valid"])
         self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 30.0)
@@ -739,6 +740,36 @@ class RunDirectory(unittest.TestCase):
         ts["integrity"]["tolerance"]["model_access_lost"] = {"min_s": 240, "match_fraction": 0.05}
         self.assertEqual(gateway.access_threshold(ts["integrity"]["tolerance"]["model_access_lost"], 1200), 240.0)
         self.assertEqual(gateway.access_threshold(None, 7200), 360.0)
+
+    def test_model_access_counts_the_whole_session(self):
+        """Chi 10-21: the lost time and the threshold both count the whole session, preparation and match: void when
+        lost > max(120 s, 5 % x (preparation + match)). FWTEST2 row 6: preparation 6808 s, match ~2400 s, 279 s lost
+        (mostly while preparing): threshold ~461 s, valid (by the match alone, max(120, 120) = 120 s, it was void)."""
+        t0 = fx.END - 6808 - 2400
+        start = t0 + 6808
+
+        def judged(seconds, at):
+            n = int(seconds // 9)
+            out = [fx.bad_call(10 + i, at + 9 * i, status=503) for i in range(n)]
+            calls = {"A": [fx.ok_call(1, t0 + 5)] + out + [fx.ok_call(99, at + 9 * n)],
+                     "B": [fx.ok_call(1, t0 + 5), fx.ok_call(2, fx.END - 10)]}
+            rows = [{"ev": "t0", "epoch": t0, "source": "barrier", "k": 0}, {"ev": "match_start", "k": 0, "ts": start},
+                    {"ev": "end", "k": 200, "ts": fx.END, "reason": "completed"}]
+            v = V.judge(evidence.load(fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), calls=calls,
+                                                   rows=rows)))
+            check_schema(v)
+            return v
+        v = judged(279, t0 + 1000)                               # lost while preparing: it counts
+        self.assertTrue(v["valid"])
+        acc = v["diagnostics"]["model_access"]["A"]
+        self.assertEqual((acc["lost_s"], acc["session_s"], acc["match_s"], acc["threshold_s"]),
+                         (279.0, 9208.0, 2400.0, 460.4))
+        v = judged(279, start + 100)                             # the same loss during the match: the same verdict
+        self.assertTrue(v["valid"])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 279.0)
+        v = judged(468, t0 + 1000)                               # over the session's threshold: void
+        self.assertEqual(codes(v), [("external", "model_access_lost", "void_match")])
+        self.assertEqual(v["diagnostics"]["model_access"]["A"]["lost_s"], 468.0)
 
     def test_platform_events(self):
         events = [{"kind": "harness_exit", "seat": "A", "at": "2026-11-01T10:30:00Z", "code": 0},

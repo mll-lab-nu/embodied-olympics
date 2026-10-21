@@ -49,6 +49,7 @@ class Facts:
     end_step: int | None = None
     end_ts: float | None = None
     start_ts: float | None = None                          # when play began (the first match_start / run row)
+    prep_ts: float | None = None                           # when the preparation began (t0: the barrier opened)
     started: bool = False                                  # play began (a match_start / run row, or a later end)
     failed_before_start: bool = False                      # the platform could not start the match (B6)
     t0: dict = field(default_factory=dict)
@@ -78,6 +79,16 @@ class Facts:
         if self.start_ts is None or self.end_ts is None or self.end_ts < self.start_ts:
             return None
         return round(self.end_ts - self.start_ts, 1)
+
+    @property
+    def session_s(self) -> float | None:
+        """The session's actual duration, preparation and match (Chi 10-21, the model access rule): from t0 (the
+        preparation's start) to the match end; the match alone when t0 is unknown (a legacy layout), None when the
+        end is."""
+        if self.prep_ts is None or self.end_ts is None or self.end_ts < self.prep_ts or (
+                self.start_ts is not None and self.prep_ts > self.start_ts):
+            return self.match_s
+        return round(self.end_ts - self.prep_ts, 1)
 
 
 # ---------------------------------------------------------------------------------------------- facts
@@ -216,6 +227,7 @@ def _facts_legacy(ev, d: dict) -> Facts:
         not ev.episode_read and f.end_reason == "match_over")
     f.start_ts = _start_ts(rows)
     f.t0 = d.get("t0") or {}
+    f.prep_ts = _prep_ts(rows) or _num(f.t0.get("epoch"))
     cont = ((d.get("continuous") or {}).get("by_side")) or {}
     if cont:
         f.continuous = "continuous"                        # the legacy name stays in diagnostics.legacy
@@ -280,6 +292,13 @@ def _facts_legacy(ev, d: dict) -> Facts:
     return f
 
 
+def _prep_ts(rows: list) -> float | None:
+    """When the preparation began: the t0 row's epoch (core/phases.py: the barrier opened; the preparation deadline
+    counts from it)."""
+    r = next((x for x in rows if x.get("ev") == "t0"), None)
+    return _num((r or {}).get("epoch"))
+
+
 def _start_ts(rows: list) -> float | None:
     """When play began: the first match_start or run row's time (its started_epoch, else its ts)."""
     r = next((x for x in rows if x.get("ev") in ("match_start", "run")), None)
@@ -339,6 +358,8 @@ def _facts_v1(ev, w: dict) -> Facts:
                                                                                          "wall_cap")
     t0 = w.get("t0") or {}
     f.t0 = {"source": t0.get("source"), "arrivals": {s: _epoch(a) for s, a in (t0.get("arrivals") or {}).items()}}
+    f.prep_ts = _prep_ts(ev.episode) or _epoch(t0.get("epoch")) or \
+        _epoch(((ev.run or {}).get("timeline") or {}).get("t0"))
     for x in f.sides:
         r = res.get(x) or {}
         f.scores[x] = _num(r.get("score"))
@@ -727,7 +748,8 @@ def replay_faults(f: Facts, F: Faults) -> None:
 
 def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
     """The model access rule per model seat (gateway.MODEL_ACCESS_RULE, decided 10-21): a seat that lost more time to
-    model-service failures than max(min_s, match_fraction x the match's actual duration) voids the match, the fault's
+    model-service failures than max(min_s, match_fraction x the session's actual duration, preparation + match: Chi
+    10-21) voids the match, the fault's
     class by cause (the gateway: platform, the provider: external, else undetermined); error counts alone never void.
     Returns the per-seat reports and the rule."""
     ts = ev.task.get("taskspec") or {}
@@ -735,7 +757,7 @@ def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
     rule = gateway.MODEL_ACCESS_RULE
     limit = tol.get("model_access_lost") if isinstance(tol.get("model_access_lost"), dict) else \
         gateway.MODEL_ACCESS_DEFAULT
-    threshold = gateway.access_threshold(limit, f.match_s)
+    threshold = gateway.access_threshold(limit, f.session_s)
     reports = {}
     for s in sorted(set(f.model_seats) | set(ev.gateway)):
         if s not in ev.gateway:
@@ -744,7 +766,7 @@ def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
                       seat=s, evidence=[f"gateway.{s}"], note=f"no gateway log for model seat {s}")
             continue
         rep = gateway.seat_report(ev.gateway[s], ev.usage.get(s), f.end_ts)
-        rep["access"].update(threshold_s=threshold, match_s=f.match_s)
+        rep["access"].update(threshold_s=threshold, session_s=f.session_s, match_s=f.match_s)
         reports[s] = rep
         acc = rep["access"]
         for cls in gateway.access_faults(acc, threshold):
@@ -752,8 +774,10 @@ def gateway_faults(ev, f: Facts, F: Faults) -> tuple[dict, str]:
                   evidence=[f"gateway.{s}"],
                   note=f"{rule}: seat {s} lost {acc['lost_s']} s of model access (gateway {acc['gateway_s']} s, "
                        f"provider {acc['provider_s']} s, undetermined {acc['unknown_s']} s; calls before the match "
-                       f"end) > {threshold} s = max({limit.get('min_s')} s, {limit.get('match_fraction')} x "
-                       + (f"the {f.match_s} s match)" if f.match_s is not None else "a match that never ran)"))
+                       f"end, the preparation's included) > {threshold} s = max({limit.get('min_s')} s, "
+                       f"{limit.get('match_fraction')} x "
+                       + (f"the {f.session_s} s session: preparation + match)" if f.session_s is not None
+                          else "a match that never ran)"))
         if rep["unlogged_failures"] and f.end_reason is not None:
             F.add("undetermined", "gateway_log_incomplete", "R-GATEWAY-LOG", scope="seat",
                   side=f.side_of.get(s), seat=s, evidence=[f"gateway.{s}", f"gateway_usage.{s}"],

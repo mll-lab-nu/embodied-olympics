@@ -5,9 +5,12 @@ Model access rule (integrity/model_access_lost@1, decided 10-21): a model-servic
 seat lost to it, never by how many errors there were. A seat's lost time is the union of the spans of its failed model
 calls (each from its start to the start of the seat's next call; the gateway's own 429 waits too: model_access) over
 the service-side causes, split by cause: the gateway's (platform: gateway_s), the provider's (external: provider_s),
-undetermined (unknown_s). The match is void when a seat lost more than max(min_s, match_fraction x the match's
-duration) (the TaskSpec's integrity.tolerance.model_access_lost; default max(120 s, 5 %); the duration: the actual one
-from the match start to its end for the verdict, the Task's worst case for the Runner's abort at a certain breach).
+undetermined (unknown_s). Both the lost time and the threshold count the whole session, preparation and match (Chi
+10-21): the match is void when a seat lost more than max(min_s, match_fraction x the session's duration) (the TaskSpec's
+integrity.tolerance.model_access_lost; default max(120 s, 5 %); the duration: the actual one from the start of the
+preparation (t0) to the match end for the verdict, the Task's worst case (preparation + match: termination.wall_bound_s,
+else the safety cap wall_cap_s) for the Runner's abort at a certain breach). E.g. FWTEST2 r6: preparation 6808 s,
+match ~2400 s, lost 279 s: threshold ~461 s, valid.
 The fault is of the class whose own lost time is over the threshold (gateway: platform, provider: external, else
 undetermined); when only the causes together are over it, undetermined (mixed causes). An error that recovers at once
 costs only its own call; errors counted without time lost never void. The old separate gateway (30 s) and provider
@@ -29,8 +32,9 @@ The lost-time arithmetic is the one of core/metering/api_errors.py (2026-10-17; 
 recovered when a later model call of the seat completed; the time lost is the union of each failed call from its start
 to the next call's start and the gateway's own 429 waits: outage_summary), applied by the judge to the sealed gateway
 log, not to the match service's snapshot of it, and by the Runner to the live log (framework/run/monitor.py). Only
-service-side errors (platform, external, undetermined) count, and only those of calls that started before the match
-ended: a call that starts after the end cannot change the result (reported in the diagnostics). The interim
+service-side errors (platform, external, undetermined) count, those of the preparation included, and only those of
+calls that started before the match ended: a call that starts after the end cannot change the result (reported in the
+diagnostics). The interim
 error-count rule of 2026-10-17 (an unrecovered error, more than 50 recovered errors, or more than 20 % of the session)
 stays readable here (INTERIM_RULE, outage_summary's `reason`) for comparisons with old verdicts only.
 
@@ -221,14 +225,15 @@ def model_access(records: list, end: float | None = None) -> dict:
     return out
 
 
-def access_threshold(tolerance: dict | None, match_s: float | None) -> float:
-    """max(min_s, match_fraction x match_s): the most model-access time a seat may lose (TaskSpec
-    integrity.tolerance.model_access_lost, else MODEL_ACCESS_DEFAULT). match_s: the match's duration (the actual one
-    for the verdict, the worst case for an abort at a certain breach); None or 0: min_s alone."""
+def access_threshold(tolerance: dict | None, session_s: float | None) -> float:
+    """max(min_s, match_fraction x session_s): the most model-access time a seat may lose (TaskSpec
+    integrity.tolerance.model_access_lost, else MODEL_ACCESS_DEFAULT). session_s: the session's duration, preparation
+    and match (Chi 10-21; the actual one for the verdict, the Task's worst case for an abort at a certain breach);
+    None or 0: min_s alone. The key keeps its name match_fraction (TaskSpec schema)."""
     t = tolerance if isinstance(tolerance, dict) else MODEL_ACCESS_DEFAULT
     min_s = float(t.get("min_s", MODEL_ACCESS_DEFAULT["min_s"]))
     frac = float(t.get("match_fraction", MODEL_ACCESS_DEFAULT["match_fraction"]))
-    return round(max(min_s, frac * max(0.0, float(match_s or 0.0))), 1)
+    return round(max(min_s, frac * max(0.0, float(session_s or 0.0))), 1)
 
 
 def access_faults(access: dict, threshold: float) -> list:
