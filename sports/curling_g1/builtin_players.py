@@ -1,8 +1,8 @@
 """curling's built-in players (the same action interface as a model's program; core/client.py plays them over HTTP).
 
-  Reference  the legacy scripted camera-only player (Season 1's oracle): stones from the top-down house camera image
-             (the house tile of the observation PNG), its documented pose and intrinsics (/spec cameras), and the ice
-             model and sheet geometry of the rules. No simulator, no hidden state. It is also the task's oracle.
+  Reference  the scripted camera-only player: stones from the top-down house camera image (the house tile of the
+             observation PNG), its documented pose and intrinsics (/spec cameras), and its own model of the ice, the
+             collisions and the rules to search its shots. No simulator, no hidden state. It is also the task's oracle.
   SkillReference  the low level's in-loop oracle (the skill in the loop): the Reference's throws sent as throw calls.
   Random     uniform random valid throws (the generic tests: no draw, whitelist, determinism).
 At the high level both send throws (the platform's skill delivers them). At the low level (curling_g1) they send the
@@ -13,17 +13,21 @@ one; the low level's reference skill is lowlevel/reference).
 
 perceive(): every stone has a grey granite body around its coloured top, so the grey pixels (filled) give one disc per
 stone; its centre is back-projected to the body's top face, and the colour at the centre says whose stone it is.
-plan(): a few candidate shots (takeouts of the opponent's stones in or near the house, draws to free spots around the
-button, with both spins), each checked for a clear path along its curling trajectory; it takes out the opponent's
-shot stone when it can, else draws for the button. During the first five stones of an end (the free guard zone rule)
-it never plays through guards (curling-4: a takeout's path is checked against the protected guards all the way to
-its target; the Season-1 check stopped 3-5 m short of it, so firm hits went through guards in front of the house). Since curling-3 it plays the hammer and the guards first (tactics(), from the
-observation's score, end, hammer and stones left): last stone: draw for one more or throw it away to keep its points,
-blank an empty house when the hammer is worth more than a point (wp(), the match's win chance), hit and stay on
-their shot stone; with the hammer: keep the end clean (their stones in the house hit, their centre guards peeled once
-the free guard zone allows; curling-4: while it holds and none of mine is in the house, come around their centre
-guard into the house; corner guards while it holds and the house is empty); without it and trailing: centre guards
-in the free guard zone, draws behind them.
+plan() (2026-10-21, search()): the reference keeps its own copy of the public laws, the model of the sheet
+(model_throw: the FCV1 ice times the kd it learnt, the documented collision law, the hog line and free guard zone
+rules), and tries every candidate shot on it (shots(): draws, guards, freezes, come-arounds, hits from a tap to a firm
+takeout, a throw-away; both spins), valued by the match's win chance (wp(): score, end, hammer; mid-end a mix of the
+end's prior and the score if it ended now, value()). The best few are tried again under its execution scatter (and
+the ice's uncertainty), each outcome answered by the other team's best reply under its scatter (reply()). Until the
+ice has two fits a throw that touches nothing earns a small bonus (its reply image teaches the ice); a point is worth
+a little beside the win chance, so a decided match is still played for the points. The rule-based plan of curling-3/4
+(tactics()) was replaced: against level 2 / 3 it won about 45% / 41% (ideal release, true stones, seeds 1-400), the
+search about 74% / 68%.
+The model (flight(), Seg, run()): a stone's free flight is the integrated path of the law on the ice,
+mirrored for the spin, turned to its heading and moved to its position, straight once its spin has decayed (a stone
+moved by a collision may lose it); contacts are found on that path every COARSE steps and then step by step, and
+resolved by the impulse law of curling.Sheet; within a few mm of the simulator's 1 ms stepping, about 1 ms a throw.
+Without ctx (the screening's "no tactics" impairment) plan() is the Season-1 plan (basic()).
 aim(): the documented FCV1 single-stone law (deceleration, curl, spin decay) integrated once from 4 m/s; a slower
 release follows the tail of that path, rotated to its heading and moved to its release point (curling_g1: the stone
 leaves the robot's hand where the delivery line, the ray at the angle from the hack, crosses the release line, [spec]
@@ -35,7 +39,8 @@ deceleration by kd scales the distance travelled between two speeds and the head
 IceFit learns kd online from the player's own throws: a throw that touched nothing rests where the ice put it, so kd is
 the scale under which that release stops at the distance seen in the house camera (the reply image of the throw, taken
 before the next stone; without it, the next observation if no later stone touched anything); the estimate is the mean
-of these fits with the documented ice (kd = 1) as one prior observation.
+of these fits with the documented ice (kd = 1) as ICE_PRIOR of a fit (2026-10-21: 0.1, one fit's error against the
+range's spread; it was one fit, which halved the first fits' correction), kept within the documented range.
 No simulator import: this file runs in the player's container as the task's oracle (numpy and pillow only).
 """
 import base64
@@ -83,20 +88,20 @@ class Path:
     on_ice(kd) gives the path on the ice of deceleration scale kd (named so: the robot-limits check reads any
     scaled() as a limit scaling, and this sport has a robot)."""
 
-    def __init__(self, spin: str):
+    def __init__(self, spin: str, kd: float = 1.0):
         self.spin = spin
         if spin is None:                               # an empty shell for on_ice()
             return
         w = math.pi / 2 if spin == "ccw" else -math.pi / 2
         x = y = 0.0
         vx, vy = 0.0, PATH_V
-        S, X, Y, H = [], [], [], []
+        S, X, Y, H, dW = [], [], [], [], []
         while True:
             v = math.hypot(vx, vy)
             S.append(v); X.append(x); Y.append(y); H.append(math.atan2(vx, vy))
             if v <= 0.0:
                 break
-            nv = v - _accel(v) * DT
+            nv = v - _accel(v) * kd * DT
             if nv <= 0.0:
                 vx = vy = 0.0
             else:
@@ -105,10 +110,16 @@ class Path:
                 lon, tr = nv * math.cos(yaw), nv * math.sin(yaw)
                 vx, vy = lon * ex - tr * ey, lon * ey + tr * ex
             dw = 0.025 / max(v, 0.001) * DT
+            dW.append(dw)
             w = w - dw * (1.0 if w > 0 else -1.0) if abs(w) > dw else w
             x += vx * DT; y += vy * DT
-        # ascending speed: index 0 = at rest
+        # ascending speed: index 0 = at rest, index i = i steps (DT) before it; the spin never dies on this path (from
+        # PATH_V |w| keeps 0.12 rad/s at rest), so it curls all the way. A: the arc length to rest, D: the spin's decay
+        # to rest (the free flight of a stone of any spin in the model, Seg)
         self.S, self.X, self.Y, self.H = (np.array(a[::-1]) for a in (S, X, Y, H))
+        X, Y = self.X, self.Y
+        self.A = np.concatenate([[0.0], np.cumsum(np.hypot(np.diff(X), np.diff(Y)))])
+        self.D = np.concatenate([[0.0], np.cumsum(np.array(dW[::-1]))])
 
     def on_ice(self, kd: float) -> "Path":
         """The path on the ice of deceleration scale kd: between two speeds the stone travels 1/kd as far and its
@@ -120,7 +131,7 @@ class Path:
         ds = np.hypot(dx, dy) / kd
         ph = np.arctan2(dx, dy) / kd                                           # each step's direction, turned 1/kd
         p = Path(None)
-        p.spin = self.spin
+        p.spin = self.spin                             # (no A, D: aiming only; the model's ice: flight())
         Xs = np.concatenate([[0.0], np.cumsum(ds * np.sin(ph))])
         Ys = np.concatenate([[0.0], np.cumsum(ds * np.cos(ph))])
         p.S, p.X, p.Y, p.H = S[::-1].copy(), Xs[::-1].copy(), Ys[::-1].copy(), (H / kd)[::-1].copy()
@@ -190,6 +201,9 @@ class Path:
 
 _PATHS = {}
 KD_RANGE = (0.97, 1.03)              # the documented range of the ice's deceleration scale ([spec] ice)
+ICE_FIT_SD = 0.005                   # one fit's error (the execution scatter of a draw: about 15 cm in 30 m)
+ICE_PRIOR = 0.1                      # the documented kd = 1 counts as this many fits (about (ICE_FIT_SD / the range's
+                                     # spread 0.017) ** 2)
 
 
 def path(spin, kd=1.0):
@@ -211,12 +225,17 @@ _path = path
 class IceFit:
     """The ice's deceleration scale kd, learnt from the player's own uncontacted throws: each one gives the kd under
     which its release stops at the distance (from the hack) where it was seen at rest; kd = the mean of those fits
-    and of one prior fit at the documented kd = 1."""
+    and of the documented kd = 1 as a prior worth `prior_weight` fits (ICE_PRIOR: a fit's error, about ICE_FIT_SD from
+    the execution scatter, against the documented range's spread), kept within KD_RANGE; sd: its uncertainty."""
 
-    def __init__(self, prior_weight=1.0):
+    def __init__(self, prior_weight=None):
         self.fits = []
-        self.n0 = prior_weight
+        self.n0 = ICE_PRIOR if prior_weight is None else prior_weight
         self.kd = 1.0
+
+    @property
+    def sd(self):
+        return ICE_FIT_SD / math.sqrt(self.n0 + len(self.fits))
 
     @staticmethod
     def fit(v0, angle_deg, spin, rest):
@@ -244,8 +263,243 @@ class IceFit:
         if k is None:
             return None
         self.fits.append(k)
-        self.kd = round((self.n0 * 1.0 + sum(self.fits)) / (self.n0 + len(self.fits)), 5)
+        kd = (self.n0 * 1.0 + sum(self.fits)) / (self.n0 + len(self.fits))
+        self.kd = round(min(max(kd, KD_RANGE[0]), KD_RANGE[1]), 5)
         return k
+
+
+# ------------------------------------------------------------------------------- the reference's model of the sheet
+MASS = 19.96                         # the documented collision law: equal discs, restitution 1, Coulomb friction 0.2
+INERTIA = 0.5 * MASS * R * R
+FRICTION = 0.2
+SPIN_W = math.pi / 2                 # |omega| at the release
+COARSE = 16                          # steps between the samples of the contact search
+_FLIGHTS = {}
+
+
+def flight(kd):
+    """The ccw path integrated on the ice of deceleration scale kd (Path(spin, kd): every step, with its arc A and spin
+    decay D), the free-flight table of the model (Seg, run()); a few ices cached."""
+    key = round(float(kd), 4)
+    if key not in _FLIGHTS:
+        if len(_FLIGHTS) >= 4:
+            _FLIGHTS.pop(next(iter(_FLIGHTS)))
+        _FLIGHTS[key] = Path("ccw", key)
+    return _FLIGHTS[key]
+
+
+class Seg:
+    """A stone's free flight from step t0 on: the table's path from its speed index k, mirrored for a cw spin, turned
+    to its heading and moved to its position; the curl stops where the spin has decayed (index j), then it runs
+    straight (FCV1: the curl rate depends on the speed and the spin's sign only)."""
+
+    def __init__(self, F, s, t0):
+        x, y, vx, vy, w = s[0], s[1], s[2], s[3], s[4]
+        v = math.hypot(vx, vy)
+        self.F, self.t0 = F, t0
+        self.k = k = max(1, min(int(np.searchsorted(F.S, v)), len(F.S) - 1))
+        self.sg = sg = 1.0 if w > 1e-12 else -1.0 if w < -1e-12 else 0.0
+        self.w = abs(w)
+        if sg == 0.0:
+            j = k
+        else:
+            tgt = F.D[k] - abs(w)
+            j = 0 if tgt <= 0.0 else min(int(np.searchsorted(F.D, tgt)), k)
+        self.j = j
+        self.h0 = h0 = math.atan2(vx, vy)
+        self.x0, self.y0 = x, y
+        self.ck, self.sk = math.cos(F.H[k]), math.sin(F.H[k])
+        self.ch, self.sh = math.cos(h0), math.sin(h0)
+        xj, yj = self._curl(np.array([j]))
+        self.xj, self.yj = float(xj[0]), float(yj[0])
+        self.hj = h0 + sg * (F.H[j] - F.H[k])
+        self.rest = t0 + k                                  # the step it comes to rest
+
+    def _curl(self, i):
+        F = self.F
+        dx, dy = F.X[i] - F.X[self.k], F.Y[i] - F.Y[self.k]
+        lx = (dx * self.ck - dy * self.sk) * self.sg       # (no spin: j = k, never called past k)
+        ly = dx * self.sk + dy * self.ck
+        return self.x0 + lx * self.ch + ly * self.sh, self.y0 - lx * self.sh + ly * self.ch
+
+    def pos(self, n):
+        """Positions at the steps n (array)."""
+        i = np.maximum(self.k - (n - self.t0), 0)
+        if self.j == 0:
+            return self._curl(i)
+        x, y = self._curl(np.maximum(i, self.j))
+        d = self.F.A[self.j] - self.F.A[np.minimum(i, self.j)]
+        return x + d * math.sin(self.hj), y + d * math.cos(self.hj)
+
+    def state(self, n):
+        """[x, y, vx, vy, w] at step n."""
+        i = max(self.k - (n - self.t0), 0)
+        x, y = self.pos(np.array([n]))
+        h = self.h0 + self.sg * (self.F.H[i] - self.F.H[self.k]) if i >= self.j else self.hj
+        v = float(self.F.S[i])
+        w = self.sg * (self.w - (self.F.D[self.k] - self.F.D[i])) if i > self.j else 0.0
+        return [float(x[0]), float(y[0]), v * math.sin(h), v * math.cos(h), w]
+
+
+def _collide(st, moving, alive, touched):
+    """Sheet._collide on the model's stones (lists [x, y, vx, vy, w, team]): impulses of the overlapping pairs that
+    approach (restitution 1, friction 0.2 on the contact slip, spin transferred), then the overlap removed; twice."""
+    for _ in range(2):
+        hit = False
+        done = set()
+        for a in list(moving):
+            done.add(a)
+            A = st[a]
+            for b in alive:
+                if b in done:
+                    continue
+                B = st[b]
+                dx, dy = B[0] - A[0], B[1] - A[1]
+                if abs(dx) >= 2 * R or abs(dy) >= 2 * R:
+                    continue
+                d2 = dx * dx + dy * dy
+                if d2 >= 4 * R * R or d2 == 0.0:
+                    continue
+                d = math.sqrt(d2)
+                nx, ny = dx / d, dy / d
+                tx, ty = -ny, nx
+                rvx = B[2] + B[4] * R * ny - (A[2] - A[4] * R * ny)
+                rvy = B[3] - B[4] * R * nx - (A[3] + A[4] * R * nx)
+                vn = rvx * nx + rvy * ny
+                if vn < 0.0:
+                    jn = -2.0 * vn / (2.0 / MASS)
+                    jt = -(rvx * tx + rvy * ty) / (2.0 / MASS + 2.0 * R * R / INERTIA)
+                    jt = max(-FRICTION * jn, min(FRICTION * jn, jt))
+                    jx, jy = jn * nx + jt * tx, jn * ny + jt * ty
+                    A[2] -= jx / MASS; A[3] -= jy / MASS
+                    B[2] += jx / MASS; B[3] += jy / MASS
+                    tq = -(R * nx * jy - R * ny * jx) / INERTIA
+                    A[4] += tq; B[4] += tq
+                    touched.add((min(a, b), max(a, b)))
+                    hit = True
+                    if b not in moving:
+                        moving.append(b)
+                pen = 2 * R - d
+                if pen > 1e-9:
+                    c = 0.5 * pen
+                    A[0] -= c * nx; A[1] -= c * ny
+                    B[0] += c * nx; B[1] += c * ny
+        if not hit:
+            break
+
+
+def _out(x, y):
+    return abs(x) + R >= HALF_W or y - R > BACK_Y
+
+
+def _first_event(segs, st, alive, t):
+    """The first step after t at which a moving stone overlaps another or leaves the sheet (None: all come to rest
+    first). Coarse samples every COARSE steps flag the intervals where a pair comes within 1 cm of contact (or a stone
+    leaves; a contact between two samples, at most 10 cm apart, dips at most 4 mm below them); those are searched step
+    by step."""
+    ids = list(segs)
+    end = max(segs[i].rest for i in ids)
+    still = [b for b in alive if b not in segs]
+    sx = np.array([st[b][0] for b in still])[None, :]
+    sy = np.array([st[b][1] for b in still])[None, :]
+    y0 = sy.min() - 2 * R - 0.05 if still else 0.0
+
+    def hits(n, lim):
+        P = {i: segs[i].pos(n) for i in ids}
+        mv = {i: n <= segs[i].rest for i in ids}
+        f = np.zeros(len(n), bool)
+        for a in ids:
+            x, y = P[a]
+            near = (np.abs(x) + R >= HALF_W) | (y - R > BACK_Y)
+            if still:                                   # only where it is level with or beyond the nearest one
+                q = np.flatnonzero(y > y0)
+                near[q] |= (((x[q, None] - sx) ** 2 + (y[q, None] - sy) ** 2) < lim).any(axis=1)
+            f |= mv[a] & near
+            for b in ids:
+                if b > a:
+                    f |= (mv[a] | mv[b]) & ((x - P[b][0]) ** 2 + (y - P[b][1]) ** 2 < lim)
+        return f
+
+    n = np.arange(t + COARSE, end + COARSE, COARSE)
+    n[-1] = min(n[-1], end)
+    g = np.flatnonzero(hits(n, (2 * R + 0.01) ** 2))
+    for b in range(0, len(g), 32):                  # the flagged intervals step by step, 32 at a time, in order
+        gg = g[b:b + 32]
+        lo = np.where(gg == 0, t, n[np.maximum(gg - 1, 0)])
+        m = np.minimum(lo[:, None] + np.arange(1, COARSE + 1)[None, :], n[gg][:, None]).ravel()
+        h = np.flatnonzero(hits(m, 4 * R * R))
+        if h.size:
+            return int(m[h[0]])
+    return None
+
+
+def run(st, kd, limit=64):
+    """Every stone of st ([x, y, vx, vy, w, team], changed in place) on the ice of scale kd until all rest: the free
+    flights of the table between contacts (Seg), each contact by Sheet's impulse law at the first step of overlap,
+    a stone that leaves the sheet removed. Returns (the indices still in play, the touched pairs)."""
+    F = flight(kd)
+    alive = [i for i in range(len(st))]
+    segs = {i: Seg(F, st[i], 0) for i in alive if st[i][2] or st[i][3]}
+    touched, t = set(), 0
+    while segs and limit > 0:
+        limit -= 1
+        te = _first_event(segs, st, alive, t)
+        if te is None:
+            break
+        moving = []
+        for i, g in list(segs.items()):
+            st[i][:5] = g.state(te)
+            if te >= g.rest:
+                del segs[i]
+            else:
+                moving.append(i)
+        before = {i: tuple(st[i][:5]) for i in alive}
+        _collide(st, moving, alive, touched)
+        for i in list(moving):
+            if _out(st[i][0], st[i][1]):
+                alive.remove(i)
+                segs.pop(i, None)
+                moving.remove(i)
+        for i in moving:
+            if i not in segs or tuple(st[i][:5]) != before[i]:
+                if st[i][2] or st[i][3]:
+                    segs[i] = Seg(F, st[i], te)
+                else:
+                    segs.pop(i, None)
+        t = te
+    for i, g in segs.items():                     # the rest of the flights: to rest
+        st[i][:5] = g.state(g.rest)
+        st[i][2] = st[i][3] = st[i][4] = 0.0
+    return alive, touched
+
+
+def release(v, angle_deg, spin):
+    """The stone's state [x, y, vx, vy, w] at the release (the release point of the angle, the spin's SPIN_W)."""
+    x, y = release_point(v, angle_deg, spin)
+    a = math.radians(angle_deg)
+    return [x, y, v * math.sin(a), v * math.cos(a), SPIN_W if spin == "ccw" else -SPIN_W]
+
+
+def in_house(x, y):
+    return dist_tee(x, y) < HOUSE_R + R
+
+
+def model_throw(stones, team, shot, fgz, kd):
+    """The documented rules on the model: stones [(x, y, team)] (team 0 = mine, 1 = theirs), the shot (speed, angle,
+    spin) thrown by `team`. A delivered stone that struck nothing and rests short of the far hog line is removed; in
+    the free guard zone (fgz) a throw that moves an opposition guard out of play is removed and everything put back
+    (WCF R6(b)). Returns the stones after it, [(x, y, team)]."""
+    st = [[x, y, 0.0, 0.0, 0.0, tm] for x, y, tm in stones]
+    st.append(release(*shot) + [team])
+    me = len(st) - 1
+    alive, touched = run(st, kd)
+    if me in alive and st[me][1] < HOG_Y + R and not any(me in p for p in touched):
+        alive.remove(me)
+    if fgz:
+        guards = [i for i, (x, y, tm) in enumerate(stones) if tm != team and y < TEE_Y and not in_house(x, y)]
+        if any(i not in alive for i in guards):
+            return list(stones)
+    return [(st[i][0], st[i][1], st[i][5]) for i in alive]
 
 
 def house_image(obs: dict) -> np.ndarray:
@@ -385,141 +639,187 @@ def centre_guard(x, y):
     return HOG_Y + 0.5 < y < TEE_Y - HOUSE_R - R and abs(x) < 0.75
 
 
+# ------------------------------------------------------------------------------------------------- the search
+NOISE_ME = (0.004, 0.03)             # my execution scatter, 1 sigma (release speed m/s, angle deg; [spec] the player's)
+NOISE_OPP = (0.008, 0.04)            # the other team's as I model it (README: scripted level 2 0.010 / 0.05, level 3
+                                     # 0.006 / 0.035)
+ICE_V = 0.87                         # a draw's release speed error [m/s] per unit error of kd (same rest distance)
+ICE_FITS, ICE_INFO = 2, 0.03         # until the ice has ICE_FITS fits, a throw that touches nothing is worth ICE_INFO
+                                     # more (the chance to win it buys: the reply image teaches the ice)
+TOP = 6                              # my best shots (by their own outcome) looked at one reply deeper, and the best
+                                     # of each kind
+LAM0 = 0.3                           # mid-end: the weight of "the score if the end ended now" at the end's first stone
+W_CLOSE, W_GUARD, W_HOUSE = 0.2, 0.3, 0.1
+POINT_W = 0.002                      # a point's worth beside the win chance (the tie-break of a decided match)
+THROW_AWAY = (1.0, 0.0, "ccw")       # stops ~7 m past the release line (y ~ 15), short of the hog line: removed,
+                                     # touches nothing
+HOUSE_SPOTS = [(0.0, 0.0), (0.0, 0.35), (0.0, -0.35), (-0.35, 0.0), (0.35, 0.0), (-0.45, 0.35), (0.45, 0.35),
+               (-0.45, -0.4), (0.45, -0.4), (0.0, 0.8), (0.0, -0.8), (-0.9, 0.0), (0.9, 0.0), (-0.7, -0.9), (0.7, -0.9)]
+GUARD_SPOTS = [(0.0, -HOUSE_R - 1.0), (0.0, -HOUSE_R - 2.2), (-0.6, -HOUSE_R - 0.6), (0.6, -HOUSE_R - 0.6)]
+
+
+def count(stones):
+    """The end's score if it ended now: + my points (team 0), - theirs."""
+    h = sorted((dist_tee(x, y), t) for x, y, t in stones if in_house(x, y))
+    if not h:
+        return 0
+    first = h[0][1]
+    lim = next((d for d, t in h if t != first), 1e9)
+    n = sum(1 for d, t in h if t == first and d < lim)
+    return n if first == 0 else -n
+
+
+def end_wp(j, c):
+    """My chance to win after an end in which I scored j (c: the decision's ctx; the team that scores gives the
+    hammer away, a blank end keeps it)."""
+    h = 1 if j < 0 else 0 if j > 0 else int(c["hammer"])
+    return wp(c["d"] + j, c["end"] + 1, h, c["ends"], tie=c["tie"])
+
+
+def value(stones, c, n):
+    """My chance to win with `stones` after n stones of the end. The end over (n = 10): exact (end_wp). Mid-end: the
+    end's prior for the hammer team (HAMMER_END) mixed with the score if it ended now, the latter's weight rising from
+    LAM0 to 1 over the end, plus the position (my closest stone against theirs; with the hammer their centre guards
+    and stones in the house count against me, without it mine count for me), in points times the win chance of one.
+    Plus POINT_W a point: once the match is decided (the win chance flat) it still plays for the points (the stone
+    share) instead of throwing its stones away."""
+    j = count(stones)
+    if n >= 10:
+        return end_wp(j, c) + POINT_W * j
+    lam = LAM0 + (1.0 - LAM0) * n / 10.0
+    hm = bool(c["hammer"])
+    prior = sum(p * end_wp(q if hm else -q, c) for q, p in HAMMER_END.items())
+    mine = [dist_tee(x, y) for x, y, t in stones if t == 0 and in_house(x, y)]
+    theirs = [dist_tee(x, y) for x, y, t in stones if t == 1 and in_house(x, y)]
+    pos = W_CLOSE * (((1.0 - min(mine) / (HOUSE_R + R)) if mine else 0.0) -
+                     ((1.0 - min(theirs) / (HOUSE_R + R)) if theirs else 0.0))
+    if hm:
+        pos -= W_GUARD * sum(1 for x, y, t in stones if t == 1 and centre_guard(x, y)) + W_HOUSE * len(theirs)
+    else:
+        pos += W_GUARD * min(2, sum(1 for x, y, t in stones if t == 0 and centre_guard(x, y))) + W_HOUSE * len(mine)
+    one = 0.5 * (end_wp(1, c) - end_wp(-1, c))
+    return (1.0 - lam) * prior + lam * (end_wp(j, c) + pos * one) + POINT_W * (j + pos)
+
+
+_AIMS = {}
+
+
+def _aim(tx, ty, v_at, spin, kd):
+    """path(spin, kd).aim as a shot (speed, angle, spin), None outside the throw's ranges; remembered (the same spots
+    and stones come back in every reply of a search)."""
+    key = (tx, ty, v_at, spin, kd)
+    if key not in _AIMS:
+        if len(_AIMS) > 20000:
+            _AIMS.clear()
+        a = path(spin, kd).aim(tx, ty, v_at)
+        _AIMS[key] = None if a is None or abs(a[1]) > 5.0 or a[0] < 0.5 else (a[0], a[1], spin)
+    return _AIMS[key]
+
+
+def shots(stones, team, fgz, last, kd, level="mine"):
+    """Candidate shots [(kind, (speed, angle, spin))] of `team` (0 = me, 1 = them), both spins, and a throw-away.
+    level "mine": draws around the button, guards (not with the end's last stone), and at each stone in play hits
+    (off-centre for rolls and doubles, from a tap to a firm takeout), a freeze in front of it and draws behind it.
+    "reply" (the other team's reply as I model it): fewer draws, the guards, hits of the other team's three stones
+    nearest the tee and of its centre guards."""
+    spots = HOUSE_SPOTS if level == "mine" else HOUSE_SPOTS[:9]
+    tg = [("draw", (x, TEE_Y + y), 0.0) for x, y in spots]
+    if not last:
+        tg += [("guard", (x, TEE_Y + y), 0.0) for x, y in GUARD_SPOTS]
+    if level == "mine":
+        for x, y, t in stones:
+            tg += [("freeze", (x, y - 2 * R - 0.02), 0.0), ("tap", (x, y), 0.3)]
+            if y < TEE_Y - HOUSE_R:
+                tg += [("around", (x, y + 1.0), 0.0), ("around", (x, TEE_Y), 0.0)]
+            tg += [("hit", (x + off, y), va) for off in (-0.1, 0.0, 0.1) for va in (0.8, 1.6, 2.6)]
+    else:
+        other = sorted((dist_tee(x, y), x, y) for x, y, t in stones if t != team)
+        for d, x, y in other:
+            if d < HOUSE_R + R + 0.6 and d <= other[min(3, len(other)) - 1][0] or centre_guard(x, y):
+                tg += [("hit", (x + off, y), va) for off in (-0.08, 0.0, 0.08) for va in (1.6, 2.4)]
+    out = [("throw away", THROW_AWAY)]
+    for kind, (x, y), va in tg:
+        for sp in ("ccw", "cw"):
+            a = _aim(x, y, va, sp, kd)
+            if a is not None:
+                out.append((kind, a))
+    return out
+
+
+def scatter(shot, sig, axes=1):
+    """[(weight, shot)]: three points along the speed (weights 1/6, 2/3, 1/6 at -+ sqrt(3) sigma), with axes = 2 also
+    two along the angle (1/3 at the centre, 1/6 each)."""
+    v, a, sp = shot
+    dv, da = math.sqrt(3.0) * sig[0], math.sqrt(3.0) * sig[1]
+    if axes == 1:
+        return [(2 / 3, shot), (1 / 6, (v - dv, a, sp)), (1 / 6, (min(v + dv, V_MAX + 0.05), a, sp))]
+    return [(1 / 3, shot), (1 / 6, (v - dv, a, sp)), (1 / 6, (min(v + dv, V_MAX + 0.05), a, sp)),
+            (1 / 6, (v, a - da, sp)), (1 / 6, (v, a + da, sp))]
+
+
+def reply(st, c, n, fgz, last, kd):
+    """The other team's reply to `st` (after n stones of the end) as I model it: the shot worst for me among its
+    candidates thrown without error, then its execution scatter; returns (my expected chance, the shot)."""
+    outs = [(value(model_throw(st, 1, s, fgz, kd), c, n + 1), i, s)
+            for i, (kind, s) in enumerate(shots(st, 1, fgz, last, kd, "reply"))]
+    if not outs:
+        return value(st, c, n), None
+    bv, _, best = min(outs)
+    return sum(w * (bv if sn is best else value(model_throw(st, 1, sn, fgz, kd), c, n + 1))
+               for w, sn in scatter(best, NOISE_OPP)), best
+
+
+def search(stones, fgz, kd, c):
+    """(speed, angle, spin, description): my shot with the best expected chance to win. Every candidate thrown on my
+    model without error and valued by its outcome; the best TOP (and the best of each kind) again under my execution
+    scatter, each outcome answered by the other team's reply (reply()) unless no stone of theirs is left."""
+    k = int(c["k"])
+    left_opp = int(c["left_opp"])
+    last = int(c["left_me"]) == 1 and left_opp == 0
+    sig = (math.hypot(NOISE_ME[0], ICE_V * float(c.get("kd_sd", 0.0))), NOISE_ME[1])
+    info = ICE_INFO if int(c.get("kd_fits", ICE_FITS)) < ICE_FITS else 0.0
+
+    def bonus(st1):                                  # my stone in play and nothing else moved: the ice learns from it
+        return info if len(st1) == len(stones) + 1 and st1[:-1] == stones else 0.0
+
+    cand = shots(stones, 0, fgz, last, kd)
+    one = []
+    for kind, s in cand:
+        st1 = model_throw(stones, 0, s, fgz, kd)
+        one.append((value(st1, c, k + 1) + bonus(st1), kind, s))
+    order = sorted(range(len(one)), key=lambda i: -one[i][0])
+    pick, kinds = [], set()
+    for i in order:
+        if len(pick) < TOP or one[i][1] not in kinds:
+            pick.append(i)
+            kinds.add(one[i][1])
+    rfgz = k + 1 < FGZ_STONES
+    rlast = left_opp == 1 and int(c["left_me"]) == 1
+    best, bv = None, -1.0
+    for i in pick:
+        _, kind, s = one[i]
+        tot = 0.0
+        for w, sn in scatter(s, sig, 2 if left_opp == 0 else 1):
+            st1 = model_throw(stones, 0, sn, fgz, kd)
+            tot += w * ((value(st1, c, k + 1) if left_opp == 0 else reply(st1, c, k + 1, rfgz, rlast, kd)[0])
+                        + bonus(st1))
+        if tot > bv + 1e-9:
+            best, bv = (kind, s), tot
+    kind, s = best
+    return s[0], s[1], s[2], f"{kind}, value {bv:.3f}"
+
+
 def plan(stones, mine: str, fgz: bool = False, kd: float = 1.0, ctx: dict | None = None):
     """(speed, angle, spin, description) for the next throw. stones: [(x, y, team)]; mine: my team colour; fgz: the
     free guard zone rule is in force (one of the first five stones of the end), so no blind takeouts through guards;
-    kd: the ice's deceleration scale it believes (IceFit); ctx (curling-3, the hammer and guard tactics, tactics()):
-    {"hammer": I throw the end's last stone, "k": the throw's index in the end (0-based), "left_me", "left_opp": stones
-    left to throw (this one included), "d": my lead, "end": the end (0-based), "ends": regulation ends, "tie": my
-    chance in a tie after the last extra end}. Without ctx: the Season-1 plan (basic)."""
+    kd: the ice's deceleration scale it believes (IceFit); ctx (the match's state, search()): {"hammer": I throw the
+    end's last stone, "k": the throw's index in the end (0-based), "left_me", "left_opp": stones left to throw (this one
+    included), "d": my lead, "end": the end (0-based), "ends": regulation ends, "tie": my chance in a tie after the last
+    extra end, optional "kd_sd", "kd_fits": the uncertainty of kd and its number of fits}. Without ctx: the Season-1
+    plan (basic)."""
     if ctx is not None:
-        out = tactics(stones, mine, fgz, kd, ctx)
-        if out is not None:
-            return out
+        return search([(x, y, 0 if t == mine else 1) for x, y, t in stones], fgz, kd, ctx)
     return basic(stones, mine, fgz, kd)
-
-
-def _draw(stones, spot, kd, gap=0.04):
-    """A draw to `spot` (free, along a clear curling path, either spin) or None."""
-    sx, sy = spot
-    if any(math.hypot(sx - x, sy - y) < 2 * R + gap for x, y, _ in stones) or abs(sx) + R > HALF_W - 0.2:
-        return None
-    for spin in ("ccw", "cw"):
-        a = _path(spin, kd).aim(sx, sy, 0.0)
-        if a is None or abs(a[1]) > 5.0:
-            continue
-        if _clear(_path(spin, kd).points(a[0], a[1]), stones):
-            return a[0], a[1], spin
-    return None
-
-
-def _hit(stones, i, kd, v_ats=(2.2, 1.6), guards=()):
-    """A takeout of stone i along a clear path (no other stone touched on the way) or None."""
-    x, y, _ = stones[i]
-    for v_at in v_ats:
-        for spin in ("ccw", "cw"):
-            a = _path(spin, kd).aim(x, y, v_at)     # None above V_MAX (curling clipped at the machine's 4.0, never
-            if a is None or abs(a[1]) > 5.0:          # reached; clipping at 3.2 without re-aiming misses the stone)
-                continue
-            if _hit_clear(_path(spin, kd), a, v_at, x, y, stones, i, guards):
-                return a[0], a[1], spin
-    return None
-
-
-GUARD_LEAD = -1                                     # centre guards without the hammer when my lead <= this
-THROW_AWAY = (1.0, 0.0, "ccw")                      # stops ~7 m past the release line (y ~ 15), short of the hog
-                                                    # line: removed, touches nothing
-
-
-def tactics(stones, mine, fgz, kd, ctx):
-    """The hammer and the guards. Last stone (the hammer): keep the points I have (throw it away); with the house
-    empty blank the end (throw away) when keeping the hammer is worth more than one point (wp), else draw; when they
-    sit shot, draw closer if a spot is open, else hit and stay. With the hammer before that: keep the end clean (hit
-    their stones in the house, peel their centre guards once the free guard zone allows, corner guards while it
-    holds and the house is empty). Without it: centre guards in the free guard zone, then draws around them (the
-    basic plan's clear-path draws), their shot stone hit when the path is clear. None: the basic plan."""
-    hammer, k, d, end = bool(ctx["hammer"]), int(ctx["k"]), int(ctx["d"]), int(ctx["end"])
-    ends, tie = int(ctx.get("ends", 4)), float(ctx.get("tie", 0.0))
-    house = sorted((dist_tee(x, y), i) for i, (x, y, t) in enumerate(stones) if dist_tee(x, y) < HOUSE_R + R)
-    guards = _protected(stones, mine, fgz)
-    mine_h = [i for _, i in house if stones[i][2] == mine]
-    theirs_h = [i for _, i in house if stones[i][2] != mine]
-    count = 0
-    if house:
-        first = stones[house[0][1]][2]
-        other = [dd for dd, i in house if stones[i][2] != first]
-        lim = other[0] if other else 1e9
-        n = sum(1 for dd, i in house if stones[i][2] == first and dd < lim)
-        count = n if first == mine else -n
-    my_cg = [i for i, (x, y, t) in enumerate(stones) if t == mine and centre_guard(x, y)]
-    their_cg = [i for i, (x, y, t) in enumerate(stones) if t != mine and centre_guard(x, y)]
-    last = ctx["left_me"] == 1 and ctx["left_opp"] == 0
-    if last:
-        if count > 0:                                  # one more: a draw inside their best stone along a clear path
-            lim = min((dd for dd, i in house if stones[i][2] != mine), default=HOUSE_R + R) - 0.05
-            for spot in SPOTS:
-                if dist_tee(*spot) < lim:
-                    a = _draw(stones, spot, kd)
-                    if a is not None:
-                        return (*a, f"draw for one more to ({spot[0]:.2f}, {spot[1]:.2f})")
-            return (*THROW_AWAY, f"throw away: keep the {count} point(s)")
-        if count == 0:
-            if wp(d, end + 1, 1, ends, tie=tie) >= wp(d + 1, end + 1, 0, ends, tie=tie):
-                return (*THROW_AWAY, "throw away: blank the end, keep the hammer")
-            return None                                       # draw for one (basic)
-        a = _hit(stones, house[0][1], kd, (1.6, 2.2), guards)
-        if a is not None:
-            return (*a, "hit and stay on their shot stone")
-        best = house[0][0]
-        for spot in SPOTS:
-            if dist_tee(*spot) < best - 0.05:
-                a = _draw(stones, spot, kd)
-                if a is not None:
-                    return (*a, f"draw inside their shot stone to ({spot[0]:.2f}, {spot[1]:.2f})")
-        return None
-    if hammer:
-        for i in theirs_h:
-            a = _hit(stones, i, kd, guards=guards)
-            if a is not None:
-                return (*a, "keep it clean: takeout")
-        if not fgz:
-            for i in their_cg:
-                a = _hit(stones, i, kd, (2.4,))        # firm 2.4 m/s (curling: 2.6, above V_MAX from the release)
-                if a is not None:
-                    return (*a, "keep it clean: peel their guard")
-        if their_cg and not mine_h:                    # their centre guard (the free guard zone keeps it): use it as
-            for i in their_cg:                         # cover, come around it into the house (curling-4)
-                gx = stones[i][0]
-                for spot in ((gx, TEE_Y - 0.2), (gx + 0.3, TEE_Y), (gx - 0.3, TEE_Y), (gx, TEE_Y + 0.4)):
-                    a = _draw(stones, spot, kd)
-                    if a is not None:
-                        return (*a, f"come around their guard to ({spot[0]:.2f}, {spot[1]:.2f})")
-        if fgz and not house and not their_cg:
-            for gx in (0.9, -0.9):
-                if not any(t != mine and abs(x - gx) < 0.5 for x, y, t in stones):
-                    a = _draw(stones, (gx, TEE_Y - HOUSE_R - 0.6), kd)
-                    if a is not None:
-                        return (*a, "corner guard")
-        return None
-    if theirs_h and theirs_h[0] == house[0][1]:
-        a = _hit(stones, theirs_h[0], kd, guards=guards)
-        if a is not None:
-            return (*a, "takeout of their shot stone")
-    want = 0 if d > GUARD_LEAD else (2 if k < 2 else 1)  # guards only when trailing (GUARD_LEAD = -1)
-    if k < FGZ_STONES and len(my_cg) < want:
-        for gx, gy in ((0.0, TEE_Y - HOUSE_R - 1.2), (0.25, TEE_Y - HOUSE_R - 0.7), (-0.25, TEE_Y - HOUSE_R - 0.7),
-                       (0.0, TEE_Y - HOUSE_R - 2.0)):
-            a = _draw(stones, (gx, gy), kd)
-            if a is not None:
-                return (*a, f"centre guard at ({gx:.2f}, {gy:.2f})")
-    if my_cg:
-        for i in my_cg:
-            gx = stones[i][0]
-            for spot in ((gx, TEE_Y - 0.2), (gx + 0.3, TEE_Y), (gx - 0.3, TEE_Y), (gx, TEE_Y + 0.4)):
-                a = _draw(stones, spot, kd)
-                if a is not None:
-                    return (*a, f"draw behind my guard to ({spot[0]:.2f}, {spot[1]:.2f})")
-    return None
 
 
 SPOTS = [(0.0, TEE_Y), (0.0, TEE_Y + 0.35), (-0.35, TEE_Y), (0.35, TEE_Y), (0.0, TEE_Y - 0.4), (-0.45, TEE_Y + 0.3),
@@ -632,8 +932,11 @@ class Reference:
             rest = own_rest(st.get("throws_since_your_last"), p["end"], p["before"], stones, self.mine)
             if rest is not None:
                 self.ice.observe(*p["cmd"], rest)
+        ctx = context(st, self.tie)
+        if ctx is not None:
+            ctx.update(kd_sd=self.ice.sd, kd_fits=len(self.ice.fits))
         v, a, spin, self.last = plan(stones, self.mine, fgz=(st.get("throw_in_end") or 99) <= 5, kd=self.ice.kd,
-                                     ctx=context(st, self.tie))
+                                     ctx=ctx)
         cmd = (round(v, 6), round(a, 6), spin)
         self.pending = {"cmd": cmd, "end": st.get("end"), "before": stones}
         if self.low:
