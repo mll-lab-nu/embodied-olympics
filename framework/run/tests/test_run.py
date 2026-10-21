@@ -21,6 +21,7 @@ REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
 
 from framework.backends.fake import FakeBackend  # noqa: E402
+from framework.run import monitor  # noqa: E402
 from framework.run import (canon, carry, entries, evidence, fixture as fx, ids, judging, record, runner,  # noqa: E402
                            tasks)
 
@@ -435,6 +436,88 @@ class RunnerOnFake(Base):
                                    for s in tv.seats})
         with self.assertRaises(runner.RunnerError):
             self.runner(FakeBackend()).run(second)
+
+
+class IntegrityMonitor(Base):
+    """integrity.abort = at_breach, on by default (the lead's decision 10-21): the Runner's monitor ends a match at the
+    first breach of a maximum or cumulative reading through the Host's management channel; the Judge gives
+    termination integrity_abort, the Runner reruns the same fixture."""
+
+    def setUp(self):
+        super().setUp()
+        self._poll = monitor.POLL_S
+        monitor.POLL_S = 0.01
+
+    def tearDown(self):
+        monitor.POLL_S = self._poll
+        super().tearDown()
+
+    def runner(self, backend, **opts):
+        return runner.Runner(backend, runs_dir=self.tmp / "runs", refused_wait_s=0, log=lambda *a: None,
+                             options=opts)
+
+    def test_a_world_lag_spike_ends_the_match_at_once_and_the_fixture_is_rerun(self):
+        tv, f = self.fixture()
+        self.assertEqual(tv.taskspec["integrity"]["abort"], "at_breach")
+        be = FakeBackend(live={1: [{"world_lag_max_s": 0.3}, {"world_lag_max_s": 2.6, "world_lag_p99_s": 0.01}]})
+        runs = self.runner(be).run(f)
+        self.assertEqual([r["outcome"]["valid"] for r in runs], [False, True])
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        ev = [json.loads(x) for x in (d / "platform" / "events.jsonl").read_text().splitlines()]
+        br = [e for e in ev if e["ev"] == "integrity_breach"]
+        self.assertEqual([(e["metric"], e["value"], e["limit"], e["where"]) for e in br],
+                         [("world_lag_max_s", 2.6, 2.0, "world")])
+        v = canon.read_json(d / "verdict.json")
+        self.assertEqual((v["termination"], v["valid"]), ("integrity_abort", False))
+        self.assertEqual([(x["class"], x["code"]) for x in v["faults"]], [("platform", "world_lag_max")])
+        self.assertEqual(runs[1]["rerun_reason"], "platform/world_lag_max")
+
+    def test_model_access_lost_aborts_only_at_a_certain_breach(self):
+        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (Chi 10-21;
+        no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
+        threshold too."""
+        tv, f = self.fixture()
+        cap = tv.taskspec["timing"]["wall_cap_s"]
+        limit = max(120.0, 0.05 * cap)
+        self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
+        lost = {"lost_s": limit + 1, "gateway_s": 0.0, "provider_s": limit + 1, "unknown_s": 0.0}
+        under = dict(lost, lost_s=limit - 1, provider_s=limit - 1)
+        be = FakeBackend(live={1: [{"model_access": {"A": under}}] * 3 + [{"model_access": {"A": lost}}]})
+        runs = self.runner(be).run(f)
+        d = self.tmp / "runs" / f["fixture_id"] / "run-1"
+        v = canon.read_json(d / "verdict.json")
+        self.assertEqual(v["termination"], "integrity_abort")
+        self.assertEqual([(x["class"], x["code"], x.get("seat")) for x in v["faults"]],
+                         [("external", "model_access_lost", "A")])
+        self.assertTrue(runs[-1]["outcome"]["valid"])
+        be = FakeBackend(live={1: [{"model_access": {"A": under}}]})     # under the certain threshold: plays on
+        tv, f = self.fixture(seed=tv_seed(TT, 2))
+        runs = self.runner(be).run(f)
+        self.assertEqual(len(runs), 1)
+        self.assertTrue(runs[0]["outcome"]["valid"])
+
+    def test_bounds_give_the_worst_case_session_duration(self):
+        """Chi 10-21: the worst case counts the preparation too (termination.wall_bound_s, from t0)."""
+        ts = {"timing": {"prepare_s": 1800, "start_barrier": {"lead_s": 0.2}, "wall_cap_s": 24991},
+              "termination": {"wall_bound_s": 23800.2}}
+        self.assertEqual(monitor.worst_session_s(ts), 23800.2)
+        found = monitor.breach({"model_access": {"E": {"lost_s": 1191, "gateway_s": 1191, "provider_s": 0,
+                                                       "unknown_s": 0}}}, ts)
+        self.assertEqual((found["where"], found["limit"]), ("gateway.E", 1190.0))
+        self.assertIsNone(monitor.breach({"model_access": {"E": {"lost_s": 1190, "gateway_s": 1190,
+                                                                 "provider_s": 0, "unknown_s": 0}}}, ts))
+        self.assertIsNone(monitor.breach({"world_lag_p99_s": 9.0}, ts))           # a ratio: judged after the match
+
+    def test_default_on_off_only_for_a_non_official_fixture(self):
+        tv, f = self.fixture()
+        self.assertTrue(monitor.enabled(tv, f, {}))
+        self.assertFalse(monitor.enabled(tv, f, {"integrity_abort": "off"}))
+        self.assertTrue(monitor.enabled(tv, dict(f, kind="official"), {"integrity_abort": "off"}))
+        be = FakeBackend(live={1: [{"world_lag_max_s": 2.6}]})
+        runs = self.runner(be, integrity_abort="off").run(f)
+        v = canon.read_json(self.tmp / "runs" / f["fixture_id"] / "run-1" / "verdict.json")
+        self.assertNotEqual(v["termination"], "integrity_abort")
+        self.assertEqual(len(runs), 1)
 
 
 def tv_seed(task, i):

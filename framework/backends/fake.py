@@ -5,6 +5,9 @@
 
 script values: "valid" (the world ends the match, A wins), "agent_fault" (a seat no-show: decided against it),
 "platform_fault" (the world dies before finalising), "refuse" (the pre-start check refuses), "provision_error".
+live={attempt: [readings, ...]}: what live_metrics() returns while the match runs, one reading a call (the last one
+repeats); such a match runs until the Runner's monitor aborts it (abort(): the Host ends it, reason aborted, with the
+Host's fault {code: integrity_abort, where}) or LIVE_WAIT_S passes (then it completes as "valid").
 """
 from __future__ import annotations
 
@@ -19,20 +22,25 @@ from framework.run import canon, carry, entries as entmod, ids
 from framework.run.tasks import size_text
 from .base import Backend, EventLog, Plan, BackendError
 
+LIVE_WAIT_S = 10.0
+
 
 class FakeHandle:
     def __init__(self, plan: Plan, root: Path, mode: str, events: EventLog):
         self.plan, self.root, self.mode, self.events = plan, root, mode, events
         self.killed = False
+        self.live: list = []
+        self.aborted: dict | None = None
 
 
 class FakeBackend(Backend):
     kind = "compose"          # behaves as a certified-less compose backend in the records
     version = "fake-0.1"
 
-    def __init__(self, script=None, seat_files=None, root: Path | None = None, home: str = "/root"):
+    def __init__(self, script=None, seat_files=None, root: Path | None = None, home: str = "/root", live=None):
         super().__init__(backend_id="fake")
         self.script = dict(script or {})
+        self.live = dict(live or {})
         self.seat_files = dict(seat_files or {})
         self.root = Path(root) if root else None
         self.home = home
@@ -81,6 +89,7 @@ class FakeBackend(Backend):
             shutil.rmtree(root)
         events = EventLog(plan.run_dir / "platform" / "events.jsonl")
         h = FakeHandle(plan, root, mode, events)
+        h.live = list(self.live.get(self.attempt) or [])
         for s in plan.entries:
             for sub in ("app/output", self.home.lstrip("/")):
                 (root / s / sub).mkdir(parents=True, exist_ok=True)
@@ -128,8 +137,21 @@ class FakeBackend(Backend):
         h.events.add("fault_injected", fault=fault)
         return {"fault": fault}
 
+    def live_metrics(self, h) -> dict:
+        if not h.live:
+            return {}
+        return dict(h.live.pop(0) if len(h.live) > 1 else h.live[0])
+
+    def abort(self, h, reason: str = "platform_fault", where: str = "") -> dict:
+        h.aborted = {"reason": reason, "where": where or "platform"}
+        h.events.add("management", cmd=f"abort {reason} {where}", code=0)
+        return {"abort": reason, "where": where}
+
     def wait(self, h, deadline):
         time.sleep(0.05)
+        t = time.time()
+        while h.live and h.aborted is None and time.time() - t < LIVE_WAIT_S:
+            time.sleep(0.01)
         w = h.plan.run_dir / "world"
         w.mkdir(parents=True, exist_ok=True)
         seats = list(h.plan.entries)
@@ -139,6 +161,8 @@ class FakeBackend(Backend):
             h.events.add("container_exit", service="sim", code=137)
             return {"ended": "world_exited"}
         reason = "no_show" if h.mode == "agent_fault" else "match_over"
+        if h.aborted:                              # the Host ended the match at the platform's request (SIGUSR2)
+            reason = "aborted"
         final = {"reason": reason, "finalized": True, "graded_ready": True, "deterministic": True,
                  "valid_trial": True, "winner": "A", "scores": {sides[s]: (5 if sides[s] == "A" else 2) for s in seats},
                  "t0": {"epoch": time.time(), "source": "barrier", "arrivals": {s: time.time() for s in seats}},
@@ -155,6 +179,9 @@ class FakeBackend(Backend):
                       "taskspec": {"options": {"timing.t0": "barrier"}, "overrides": {}}})
         if reason == "no_show":
             final["forfeiting"] = next((s for s in seats if sides[s] != "A"), None)
+        if h.aborted:
+            final.update(match_winner=None, faults=[{"class": "platform", "code": h.aborted["reason"],
+                                                     "where": h.aborted["where"], "at_step": 5}])
         (w / "final.json").write_text(json.dumps(final))
         rows = [{"ev": "header", "k": 0}] + [{"ev": "session", "seat": s} for s in seats] + \
             ([{"ev": "start_timeout", "k": 0}] if reason == "no_show" else [{"ev": "match_start", "k": 0}]) + \
