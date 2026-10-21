@@ -103,6 +103,109 @@ class EventLog:
             return [r for r in self.rows if r["ev"] == ev]
 
 
+# ------------------------------------------------------------------ the pre-start check's categories (decision 7)
+# Every row of the pre-start check carries a category (fwspec preflight.schema.yaml). Dev mode (development,
+# screening) may waive an unmet row only of these three (decided 10-21, fwspec decision 7: the resource shape, the
+# backend's certification, the GPU model); the Run then goes ahead with the row recorded `waived` and the verdict's
+# blocker waived_requirements (an unofficial result). The service guarantee (the sport's legal full-load result on
+# this host) is part of the backend's certification (Chi 10-21): a dev Run may waive it, an official Run requires it.
+WAIVABLE_CATEGORIES = ("resource_shape", "certification", "gpu_model")
+# Never waived, in dev mode as in official mode: the five the decision names ...
+NEVER_WAIVED = ("isolation", "no_internet", "observation_whitelist", "evidence_sealing", "network_capacity")
+# ... and the categories it does not list (fwspec section 8: topology, harness, snapshot, timing; the coordinator's
+# reading of 10-21, decided for the lead, who may overrule it)
+NEVER_WAIVED_UNLISTED = ("topology", "harness", "snapshot", "timing")
+CATEGORIES = WAIVABLE_CATEGORIES + NEVER_WAIVED + NEVER_WAIVED_UNLISTED
+# Live capacity that is not there right now is never waived whatever its category: there is nothing to run on (the
+# cores the reservation could not get, the free docker networks); the Runner tries again later.
+LIVE_CAPACITY = ("whole_cores", "networks")
+CHECK_CATEGORY = {
+    "backend_certified": "certification",
+    "release_frozen": "certification",        # an official Run plays frozen releases only; a dev Run plays candidates
+    "task_package": "topology",               # the package the world runs matches the Task's lock (another package
+    "seats": "topology",                      # is another Task: never waived)
+    "isolation": "isolation",
+    "no_internet": "no_internet",
+    "observation_whitelist": "observation_whitelist",
+    "collect": "evidence_sealing",            # every evidence file collected, then sealed by the Runner
+    "whole_cores_capability": "resource_shape",
+    "seat_cpuset": "resource_shape",
+    "gpus": "resource_shape",
+    "gpu_model": "gpu_model",
+    "memory": "resource_shape",
+    "whole_cores": "resource_shape",
+    "networks": "network_capacity",
+    "snapshot_support": "snapshot",
+    "snapshot_quota": "snapshot",
+    "carry_in_present": "snapshot",
+    "service_guarantee": "certification",     # part of the backend's certification (Chi 10-21): dev may waive it
+    "long_running_harness": "harness",
+    "seat_adapters": "harness",
+    "harbor_pinned_fork": "harness",
+    "termination_bounds": "timing",           # spec1021/deadline (#280): an official Run needs the Task's worst-case
+}                                             # bound; a dev Run only warns (the row stays ok), never a waiver
+PREFIX_CATEGORY = (("image.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
+                   ("credentials.", "harness"), ("carry.", "snapshot"))
+assert not set(WAIVABLE_CATEGORIES) & set(NEVER_WAIVED + NEVER_WAIVED_UNLISTED)
+assert set(CHECK_CATEGORY.values()) | {c for _, c in PREFIX_CATEGORY} <= set(CATEGORIES)
+
+
+def category_of(name: str) -> str:
+    """The category of a pre-start check row (KeyError: an uncategorised check, which no backend may add)."""
+    if name in CHECK_CATEGORY:
+        return CHECK_CATEGORY[name]
+    for prefix, cat in PREFIX_CATEGORY:
+        if name.startswith(prefix):
+            return cat
+    raise KeyError(f"pre-start check {name!r} has no category (framework/backends/base.py CHECK_CATEGORY)")
+
+
+def waivable(r: dict, mode: str) -> bool:
+    """Whether an unmet row may be waived: dev mode, a waivable category, not live capacity."""
+    return (mode == "dev" and not r.get("ok") and r.get("category") in WAIVABLE_CATEGORIES
+            and r.get("name") not in LIVE_CAPACITY)
+
+
+def finish_row(r: dict, mode: str) -> dict:
+    """A row with its category and the waiver the rule allows (and no other: a `waived` set elsewhere is dropped)."""
+    r["category"] = category_of(r["name"])
+    r.pop("waived", None)
+    if waivable(r, mode):
+        r["waived"] = True
+    return r
+
+
+def verdict_of(rows: list, mode: str) -> str:
+    """accept when every row is met or waived by the rule (every row re-finished: a backend cannot waive more)."""
+    for r in rows:
+        finish_row(r, mode)
+    return "accept" if all(r["ok"] or r.get("waived") for r in rows) else "refuse"
+
+
+def declared_service_guarantees(kind: str) -> list[dict]:
+    """The legal full-load test results declared for this host (backend-capability service_guarantees): the JSON list
+    in $EO_SERVICE_GUARANTEES, else ~/.config/eo/service_guarantees.json, rows {backend: compose | harbor | "*", sport,
+    slowdown, seats, result: pass | fail, report, task?}; [] without one. Kept outside the repository like the official
+    host roster (framework/run/admission.py). The service guarantee is part of the backend's certification (Chi 10-21:
+    category certification), so a host without a passing row for a Task's sport, slowdown and seats runs no official
+    match of it; a dev Run waives the row (recorded, the result unofficial)."""
+    f = Path(os.environ.get("EO_SERVICE_GUARANTEES") or Path.home() / ".config" / "eo" / "service_guarantees.json")
+    try:
+        rows = json.loads(f.read_text()) if f.is_file() else []
+    except (OSError, ValueError):
+        return []
+    keep = ("sport", "slowdown", "seats", "result", "report", "task")
+    return [{k: r[k] for k in keep if k in r} for r in rows if isinstance(r, dict)
+            and r.get("backend", "*") in ("*", kind) and {"sport", "seats", "result", "report"} <= set(r)]
+
+
+def gpu_class_matches(want: str, name: str) -> bool:
+    """A GPU model name (nvidia-smi: "NVIDIA GeForce RTX 4090") is of the TaskSpec's gpu_class ("rtx4090")."""
+    import re  # noqa: PLC0415
+    norm = lambda x: re.sub(r"[^a-z0-9]", "", str(x).lower())  # noqa: E731
+    return bool(norm(want)) and norm(want) in norm(name)
+
+
 class Backend(abc.ABC):
     kind = "abstract"
     version = "0.0.0"
@@ -122,29 +225,19 @@ class Backend(abc.ABC):
         """None when this backend can launch the entry, else why not."""
         return None
 
-    # checks a dev-mode run may waive (results then carry the blocker waived_requirements); any other unmet check
-    # refuses in both modes (the match could not be held as declared at all)
-    # docker networks are live capacity: too few and the backend cannot even create the stack, so a dev run refuses
-    # (no Run used) instead of failing at provisioning as a void Run that spends the rerun budget (FWTEST2 10-21:
-    # both row 2 duels on host-3, "all predefined address pools have been fully subnetted")
-    WAIVABLE = ("backend_certified", "service_guarantee", "whole_cores_capability", "memory",
-                "release_frozen", "snapshot_quota")
-
     def check(self, run_id: str, request: dict, entries: dict, reserve: bool = True, task=None,
               mode: str = "official", carry_in: dict | None = None) -> dict:
-        """The eo-preflight/1 record. Compares the request with the capabilities and the live capacity. official
-        mode: any unmet check refuses (never a degraded match); dev mode: the WAIVABLE ones are waived (recorded,
-        the result unofficial). On accept the whole cores (and GPUs) are reserved in the shared pool ledger under the
-        Run's slug until release()."""
+        """The eo-preflight/1 record. Compares the request with the capabilities and the live capacity; every row
+        carries its category (CHECK_CATEGORY). official mode: any unmet check refuses (never a degraded match); dev
+        mode: an unmet row of a WAIVABLE_CATEGORIES category is waived (recorded, the result unofficial), any other
+        refuses (decided 10-21, fwspec decision 7). On accept the whole cores (and GPUs) are reserved in the shared
+        pool ledger under the Run's slug until release()."""
         cap = self.capabilities()
         c = cap["capabilities"]
         rows = []
 
         def row(name, need, offer, ok):
-            r = {"name": name, "need": need, "offer": offer, "ok": bool(ok)}
-            if not r["ok"] and mode == "dev" and name in self.WAIVABLE:
-                r["waived"] = True
-            rows.append(r)
+            rows.append(finish_row({"name": name, "need": need, "offer": offer, "ok": bool(ok)}, mode))
         cert = cap["certification"].get("id")
         row("backend_certified", True, bool(cert), bool(cert))
         if task is not None:                          # official runs take frozen releases only (fw 3.8)
@@ -157,12 +250,37 @@ class Backend(abc.ABC):
             for name, want, have in lock_images(task):
                 row(f"image.{name}", want, have or f"absent on this host (load the pinned image by its ID: ssh <a host "
                     f"that has it> docker save {want} | docker load)", bool(have) and digest_matches(want, have))
+        if task is not None and isinstance(getattr(task, "taskspec", None), dict) and \
+                task.taskspec.get("schema") == "eo-taskspec/1":
+            from framework.task.release import bounds_problem  # noqa: PLC0415
+            why = bounds_problem(task.taskspec)       # decided 10-21: an official Run needs the worst-case bound;
+            row("termination_bounds", "finite (wall_cap_s = ceil(1.05 x wall_bound_s))",   # a dev Run only warns
+                "yes" if why is None else (why if mode == "official" else f"warning (dev): {why}"[:240]),
+                why is None or mode != "official")
         row("seats", request["seats"], c["max_seats"], request["seats"] <= c["max_seats"])
+        # the never-waived capabilities (decision 7): isolation, no internet, the observation whitelist (the seat
+        # reaches the world only through the Host's seat API, which applies it), evidence sealing (collect)
+        iso = c.get("isolation") or {}
+        row("isolation", "isolated seat network, no route between seats",
+            f"{iso.get('seat_network')}, cross_seat {iso.get('cross_seat')}",
+            iso.get("seat_network") == "isolated" and iso.get("cross_seat") == "deny")
+        row("no_internet", "no internet after the install (play: world and gateway only)",
+            f"egress after install: {iso.get('egress_after_install')}", iso.get("egress_after_install") == "cut")
+        topo = c.get("topology") or {}
+        row("observation_whitelist", "the seat reads the world only through the Host's seat API (its whitelist)",
+            f"world {topo.get('world')}, seat_auth {c.get('seat_auth')}",
+            topo.get("world") == 1 and c.get("seat_auth") in ("address", "token"))
         if request.get("whole_cores"):
             row("whole_cores_capability", True, c["cpu"]["whole_cores"], c["cpu"]["whole_cores"])
         if request["per_seat"]["gpus"]:
             row("gpus", request["per_seat"]["gpus"] * request["seats"], c["gpu"]["max_per_match"],
                 request["per_seat"]["gpus"] * request["seats"] <= c["gpu"]["max_per_match"])
+            want = ((getattr(task, "taskspec", None) or {}).get("seat_resources") or {}).get("gpu_class") \
+                if task is not None else None
+            if want:
+                names = self.gpu_models()
+                row("gpu_model", want, ", ".join(names) or "unknown",
+                    bool(names) and all(gpu_class_matches(want, n) for n in names))
         need_mem = (size_bytes(request["per_seat"]["memory"]) or 0) * request["seats"] + \
             (size_bytes(request["world"]["memory"]) or 0)
         free_mem = _mem_available()
@@ -187,7 +305,9 @@ class Backend(abc.ABC):
                 and g.get("seats", 0) >= sg.get("seats", 0) and g.get("result") == "pass"
                 and (sg.get("slowdown") is None or g.get("slowdown") == sg.get("slowdown"))]
         row("service_guarantee", f"{sg.get('sport')} x{sg.get('slowdown')}, {sg.get('seats')} seats",
-            f"pass ({have[0]['report']})" if have else "no full-load certificate", bool(have))
+            f"pass ({have[0]['report']})" if have else "no full-load certificate registered on this host "
+            "($EO_SERVICE_GUARANTEES or ~/.config/eo/service_guarantees.json; part of the backend's certification: "
+            "an official Run requires it, a dev Run waives it)", bool(have))
         row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
         row("collect", True, c["collect"], c["collect"])
         for seat, ev in entries.items():
@@ -215,7 +335,7 @@ class Backend(abc.ABC):
                 row("whole_cores", need_cores, need_cores, True)
             except alloc.NoRoom as e:
                 row("whole_cores", need_cores, str(e)[:120], False)
-        result = "accept" if all(r["ok"] or r.get("waived") for r in rows) else "refuse"
+        result = verdict_of(rows, mode)
         if result == "refuse" and reservation:
             alloc.release(reservation["key"])
             reservation = None
@@ -223,6 +343,11 @@ class Backend(abc.ABC):
                 "request": {k: request[k] for k in ("seats", "per_seat", "world", "networks", "snapshot",
                                                      "wall_cap_s", "service_guarantee")},
                 "checks": rows, "result": result, "reservation": reservation}
+
+    def gpu_models(self) -> list[str]:
+        """The model names of this host's GPUs (nvidia-smi; [] without GPUs)."""
+        from framework.run import admission  # noqa: PLC0415
+        return [str(g.get("name")) for g in admission.gpu_table() if g.get("name")]
 
     @abc.abstractmethod
     def provision(self, plan: Plan): ...
@@ -263,9 +388,24 @@ class Backend(abc.ABC):
         return {"abort": reason, "where": where}
 
     def live_metrics(self, h) -> dict:
-        """Integrity readings while the match runs (world_lag_max_s, gateway_outage_s per seat, ...): {} when the
-        backend cannot read them yet. The Runner's breach monitor compares them with the TaskSpec tolerances."""
+        """Integrity readings while the match runs: the Host's integrity block (world_lag_max_s, ...) and
+        `model_access` {seat: {lost_s, gateway_s, provider_s, unknown_s}} from the live gateway logs; {} when the
+        backend cannot read them yet. The Runner's monitor (framework/run/monitor.py) compares them with the Task's
+        tolerance."""
         return {}
+
+    def force_end(self, h, why: str = "") -> dict:
+        """Stop the official world when the Host could not end the match itself (hung or frozen: the heartbeat):
+        the backend's wait then sees the world gone. A stopped world after the Runner's integrity_breach event is the
+        platform ending its own match (the Judge's R-INTEGRITY fault says why)."""
+        raise NotImplementedError(f"{self.kind}: no force end")
+
+    SAFEGUARDS = {"reclaim_seats_after_grace": True, "end_run_if_no_arrival": True, "remove_containers_at_end": True}
+
+    def record_event(self, h, ev: str, **kw) -> dict | None:
+        """A platform event of the Run decided outside the backend (the Runner's monitor: integrity_breach)."""
+        events = getattr(h, "events", None)
+        return events.add(ev, **kw) if events is not None else None
 
     def free_networks(self) -> int | None:
         return None
@@ -407,9 +547,8 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
     rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "reinstallable", "over_cap", "cap")}
     rec.update(include=include, exclude=exclude, skip=list(skip or []), home=home, taken_at=ids.utc_now())
-    if man["digest"]:
-        plan.snapshot_store.put(tmp, man, plan.run_id, seat)
-    else:
+    plan.snapshot_store.put(tmp, man, plan.run_id, seat)        # taken over the cap too (kept, never carried)
+    if man["over_cap"]:
         events.add("snapshot_over_cap", seat=seat, bytes=man["bytes"], cap=man["cap"])
     canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.json", rec)
     canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.manifest.json",
@@ -453,6 +592,65 @@ def _mem_available() -> int | None:
 
 def write_delivered(run_dir: Path, delivered: dict) -> None:
     canon.write_json(Path(run_dir) / "platform" / "delivered.json", delivered)
+
+
+class GatewayTail:
+    """The model seats' gateway logs (think_calls_<seat>.jsonl in the world's /data) read while the match runs, a
+    chunk at a time: read(seat, offset) -> the file's text from that byte on ("" when there is none). Only whole
+    lines are taken (the proxy writes ASCII JSON, one record a line). access() is each seat's time lost so far
+    (framework/judge/gateway.py model_access, the Judge's own arithmetic)."""
+
+    def __init__(self, seats, read):
+        self.seats, self.read = list(seats), read
+        self.offset = {s: 0 for s in self.seats}
+        self.records: dict = {s: [] for s in self.seats}
+
+    def poll(self) -> None:
+        for s in self.seats:
+            text = self.read(s, self.offset[s]) or ""
+            whole = text[:text.rfind("\n") + 1]
+            if not whole:
+                continue
+            self.offset[s] += len(whole.encode())
+            for line in whole.splitlines():
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(rec, dict):
+                    self.records[s].append(rec)
+
+    def access(self) -> dict:
+        from framework.judge import gateway  # noqa: PLC0415
+        self.poll()
+        return {s: gateway.model_access(r) for s, r in self.records.items() if r}
+
+
+def model_seats(plan) -> list:
+    """The seats whose entries call a model (every entry but the built-in players)."""
+    return [s for s, ev in (plan.entries or {}).items() if not getattr(ev, "builtin", False)]
+
+
+def heartbeat_of(final) -> dict | None:
+    """The Host's beat in a final.json (core 0.4.0's reporter rewrites it every second): elapsed_s (the Host's own
+    clock), steps, phase, t0 (epoch; None before the start barrier opened) and how many seats arrived; None without
+    a final.json."""
+    if not isinstance(final, dict) or not final:
+        return None
+    t0 = final.get("t0") if isinstance(final.get("t0"), dict) else {}
+    return {"elapsed_s": final.get("elapsed_s"), "steps": final.get("steps"), "phase": final.get("phase"),
+            "t0": t0.get("epoch"), "arrivals": len(t0.get("arrivals") or {})}
+
+
+def stop_world(cid: str | None, events, why: str) -> dict:
+    """Backend.force_end for a docker world: unpause it (a frozen container cannot be killed) and kill it."""
+    import subprocess  # noqa: PLC0415
+    if not cid:
+        return {"stopped": None}
+    subprocess.run(["docker", "unpause", cid], capture_output=True, timeout=60)
+    subprocess.run(["docker", "kill", cid], capture_output=True, timeout=120)
+    events.add("world_stopped", service="sim", by="runner", why=why)
+    return {"stopped": cid[:12]}
 
 
 def integrity_of(final) -> dict:

@@ -737,8 +737,12 @@ def fixture(seats=(), environ=None) -> dict:
         cdoc = None
     if isinstance(cdoc, dict) and cdoc.get("mode"):
         out["continuity"] = {"mode": cdoc["mode"],
-                             "carry_in": {str(s): {k: c.get(k) for k in ("position", "of", "carried")}
+                             "carry_in": {str(s): {**{k: c.get(k) for k in ("position", "of", "carried")},
+                                                   **({"paths": c["paths"]} if c.get("paths") else {})}
                                           for s, c in (cdoc.get("seats") or {}).items() if isinstance(c, dict)}}
+        if isinstance(cdoc.get("disk"), dict):      # core 0.4.3: the persistent disk's soft cap (decided 10-21)
+            out["continuity"]["disk"] = {"cap_bytes": int(cdoc["disk"]["cap_bytes"]),
+                                         "warn_at": float(cdoc["disk"].get("warn_at") or 0.8)}
     path = setting("RO_FIXTURE", environ=e)
     if path:
         doc = json.loads(Path(path).read_text())
@@ -747,10 +751,14 @@ def fixture(seats=(), environ=None) -> dict:
         out["fixture_id"] = doc.get("fixture_id")
         out["codes"] = {str(k): str(v) for k, v in (doc.get("codes") or {}).items()} or out["codes"]
         if doc.get("continuity"):
+            prev = out["continuity"] or {}            # the Runner's RO_CONTINUITY (of, carried, paths, disk) is kept
             out["continuity"] = {"mode": doc["continuity"],
-                                 "carry_in": {s: (c if isinstance(c, str) else {k: c.get(k) for k in
-                                                                               ("line", "position", "snapshot")})
+                                 "carry_in": {s: (c if isinstance(c, str) else
+                                                  {**((prev.get("carry_in") or {}).get(s) or {}),
+                                                   **{k: c.get(k) for k in ("line", "position", "snapshot")}})
                                               for s, c in (doc.get("carry_in") or {}).items()}}
+            if prev.get("disk"):
+                out["continuity"]["disk"] = prev["disk"]
         if out["first"] is None and doc.get("first"):
             out["first"] = doc["first"]
     return out

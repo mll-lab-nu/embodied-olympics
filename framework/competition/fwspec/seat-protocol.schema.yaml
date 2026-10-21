@@ -35,6 +35,8 @@ properties:
           then: {properties: {reply: {$ref: "#/definitions/ActReply"}}}
         - if: {properties: {endpoint: {const: observe}, status: {const: 200}}}
           then: {properties: {reply: {$ref: "#/definitions/ObserveReply"}}}
+        - if: {properties: {endpoint: {const: status}, status: {const: 200}}}
+          then: {properties: {reply: {$ref: "#/definitions/StatusReply"}}}
         - if: {properties: {endpoint: {const: spec}, status: {const: 200}}}
           then: {properties: {reply: {$ref: "#/definitions/SpecReply"}}}
         - if: {properties: {endpoint: {const: ready}, status: {const: 200}}}
@@ -141,11 +143,27 @@ definitions:
           position: {type: integer, minimum: 1, description: "这一场是系列赛的第几场（来自场次的 carry_in）。"}
           of: {type: integer, minimum: 1, description: "系列赛一共几场（来自赛事）。"}
           carried: {type: array, items: {enum: [workspace, home, harness_state]}, description: "带入的内容（工作区、home、harness 自己的状态目录：会话历史和记忆；harness_state 是 10-21 加的）。"}
-          quota: {$ref: "common.schema.yaml#/definitions/Size", description: "快照容量上限。"}
+          disk_cap: {$ref: "common.schema.yaml#/definitions/Size", description: "持久盘上限（软上限：比赛中照常写，赛后超了这一场不带出）；game status 显示已用量。"}
+          warn_at: {type: number, minimum: 0, maximum: 1, description: "用到上限的这个比例时提醒。"}
       safe_action: {type: object, description: 安全动作（来自 TaskSpec）。}
       actions: {type: object, description: "插件声明的动作字段（本赛道的动作层）。"}
       cameras: {type: array, description: "插件声明的相机几何。"}
       rules: {type: object, description: "插件声明的规则常量和规则文本。"}
+  StatusReply:
+    type: object
+    required: [now]
+    description: "GET status：当前时刻、剩余时间、白名单状态；persistent 场次另给持久盘用量。"
+    properties:
+      now: {$ref: "#/definitions/Now"}
+      state: {type: object, description: "白名单里的状态字段。"}
+      disk:
+        type: object
+        required: [used_bytes, cap_bytes, warn]
+        description: "persistent 持久盘（工作区加 harness 状态）的用量；用到上限的 80% 时 warn 为 true，赛后超过上限这一场不带出。"
+        properties:
+          used_bytes: {type: integer, minimum: 0, description: "已用。"}
+          cap_bytes: {type: integer, minimum: 0, description: "上限。"}
+          warn: {type: boolean, description: "是否到了提醒线。"}
   ObserveReply:
     type: object
     required: [call, now, observation]

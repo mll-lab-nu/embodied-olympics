@@ -80,6 +80,23 @@ class Advance(unittest.TestCase):
         self.assertTrue(snaps & set(good.values()))
         self.assertFalse(snaps & set(bad.values()))
 
+    def test_over_the_soft_cap_is_taken_not_carried(self):
+        """Decided 10-21: a valid Run's snapshot over the persistent disk's cap is taken (out_candidate, carried
+        false) but not carried: that line continues from its last commit, the other line advances."""
+        f1 = self.d.fixture("DRRP-F01")
+        out = {"A": S + "a2" * 32, "B": S + "b2" * 32}
+        att = H.attempt(f1, self.task, 1, winner="A", out=out)
+        att.carry["A"].update(carried=False, disk_bytes=(20 << 30) + 1)
+        att.carry["B"].update(carried=True, disk_bytes=3 << 20)
+        line_of = {s: c["line"] for s, c in f1["carry_in"].items()}
+        evs = persistent.commits_for(self.d.comp, self.d.state, self.d.state.rows["DRRP-F01"], f1, att)
+        a = next(e for e in evs if e["line"] == line_of["A"])
+        self.assertEqual((a["committed"], a["carry_out"]), (True, "empty"))
+        self.assertIn("over the persistent disk's cap", a.get("note", ""))
+        self.d.record(H.report("DRRP-F01", att))
+        self.assertEqual(self.d.state.lines[line_of["A"]].snapshot, "empty")   # its last commit
+        self.assertEqual(self.d.state.lines[line_of["B"]].snapshot, out["B"])
+
     def test_carry_in_mismatch_is_refused(self):
         f1 = self.d.fixture("DRRP-F01")
         att = H.attempt(f1, self.task, 1, winner="A")

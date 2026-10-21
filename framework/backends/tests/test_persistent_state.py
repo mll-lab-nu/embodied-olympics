@@ -189,7 +189,10 @@ class HostView(unittest.TestCase):
         fx = {"continuity": "persistent", "carry_in": {"A": {"position": 2, "of": 3, "snapshot": "sha256:" + "0" * 64}}}
         paths = {"A": {"include": ["/app/output", "$HOME", "/logs/agent/sessions"]}}
         c = runner.continuity_for_host(fx, paths, 20 << 30)
-        self.assertEqual(c["seats"]["A"], {"position": 2, "of": 3, "carried": ["workspace", "home", "harness_state"]})
+        self.assertEqual(c["seats"]["A"], {"position": 2, "of": 3, "carried": ["workspace", "home", "harness_state"],
+                                           "paths": {"include": ["/app/output", "$HOME", "/logs/agent/sessions"],
+                                                     "exclude": [], "skip": []}})   # what game status counts (10-21)
+        self.assertEqual(c["disk"], {"cap_bytes": 20 << 30, "warn_at": 0.8})
         c = runner.continuity_for_host(fx, {"A": {"include": ["/app/output", "$HOME"]}}, 20 << 30)
         self.assertEqual(c["seats"]["A"]["carried"], ["workspace", "home"])
 

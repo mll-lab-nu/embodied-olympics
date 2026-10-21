@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:248953dd2655f4bf351aba6dd6d18602eb8e3f89d90fbea2d838cb3da38f8f37",
+   "digest": "sha256:5a19bdcf0c99d56a76008160253a0f11fcb16d3af1bc298d98130c318d070ca4",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.2"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:be359ce34d9fb1794efbfafd1aaf4c81c9b04f1ea7cefc51d2daa759b4fe4fb4",
+   "digest": "sha256:e0947d5bf9ff4e9f6e7fcf5ea7a40ed50e6ff4c3bf552448e782bfb73294d607",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:7e6c3b30d51697cc29e50058e60d54e89961213f176937fb62532937660d08bb",
+   "digest": "sha256:33def25c7b8c65e333d21d06cd456372ac5b11dc6de06eaf9a1cee56cfcb2c4d",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.2"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:3c12f94b5b6a5bc5302eb61700663eab0706fb630b119618f8b33470017c24b7",
+   "digest": "sha256:e72a287a77c4594455869526ace1215ad118f92cf82a7c58e84b3304bb48f789",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.2",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "track",
@@ -95,7 +95,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[head1].latency_steps",
@@ -111,7 +111,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -143,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:cf92e02994aafe77b787f0ca08abbd6c42f3eb00ecdbe1e7cb00a054cfa6355c",
+  "digest": "sha256:8ee47a0b01ba120e11e085745c4455ad850137b6a6f2ade3ea728e6342009c22",
   "path": "taskspec.json"
  }
 }

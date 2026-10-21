@@ -164,16 +164,18 @@ properties:
             memory_layout: {enum: [parent_cgroup, per_container], description: "内存是整个座位统一限额，还是逐容器切分。"}
             network: {type: string, description: "网络隔离情况。"}
             egress_cut: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "断外网的时刻。"}
-      gateway:
+      model_access:
         type: object
-        description: "每个座位网关的可用性：网关自身不可用的累计秒数、上游服务商失败的累计秒数。"
+        description: "每个座位因模型服务出错损失的时间（拿不到模型回答的累计秒数），按原因分开；快速恢复的错误不计。"
         additionalProperties:
           type: object
           additionalProperties: false
-          required: [outage_s, provider_outage_s]
+          required: [lost_s, gateway_s, provider_s, unknown_s]
           properties:
-            outage_s: {type: number, minimum: 0, description: 网关自身累计不可用的秒数。}
-            provider_outage_s: {type: number, minimum: 0, description: 网关正常、上游服务商失败的累计秒数。}
+            lost_s: {type: number, minimum: 0, description: "累计损失的秒数。"}
+            gateway_s: {type: number, minimum: 0, description: "其中网关自身出错的秒数（平台）。"}
+            provider_s: {type: number, minimum: 0, description: "其中网关正常、上游服务商出错的秒数（外部）。"}
+            unknown_s: {type: number, minimum: 0, description: "其中原因分不清的秒数。"}
       timing:
         type: object
         additionalProperties: false
@@ -220,6 +222,25 @@ properties:
         out_bytes: {type: integer, minimum: 0, description: 带出快照的大小（字节）。}
         excluded: {type: array, items: {type: string}, description: "实际排除的凭据路径。"}
         taken_at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "拍带出快照的时刻（座位全部进程停止之后）。"}
+        disk_bytes: {type: integer, minimum: 0, description: "赛后持久盘的用量（字节）。"}
+        carried: {type: boolean, description: "软上限：用量不超过上限才带出；超了这一场不带出。"}
+  safeguards:
+    type: object
+    additionalProperties: false
+    required: [seats_reclaimed, no_arrival_end, containers_removed]
+    description: "三条兜底的执行记录：比赛结束后宽限期满回收全部座位；准备期满没有座位到场就结束 Run；Run 结束时清掉它起的全部容器。"
+    properties:
+      seats_reclaimed: {oneOf: [{$ref: "common.schema.yaml#/definitions/Timestamp"}, {type: "null"}], description: "比赛结束、宽限期满后回收全部座位的时刻；没开赛写 null。"}
+      no_arrival_end: {type: boolean, description: "是否因为准备期满没有座位到场而结束了 Run。"}
+      containers_removed:
+        type: object
+        additionalProperties: false
+        required: [at, count, leftover]
+        description: "Run 结束时的清理。"
+        properties:
+          at: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+          count: {type: integer, minimum: 0, description: "清掉的容器数。"}
+          leftover: {type: integer, minimum: 0, description: "残留的容器数（应为 0）。"}
   evidence:
     type: object
     additionalProperties: false

@@ -1,17 +1,17 @@
 {
  "equivalence": {
   "certified_against": [],
-  "class": "racing-full-passing-athlete/0d05f1fb524b",
+  "class": "racing-full-passing-athlete/e3d1353a8281",
   "conformance": null,
   "golden": null
  },
  "frozen_at": null,
  "preimage": {
   "instruction": "sha256:571910191a23607c1bf79b5a7c334082c3732f9940c099a71cb13f88a34d3ed8",
-  "lock": "sha256:6dc912befbdc20e070faf0fd19f5573560ac61645345636f7a59e7bcbfef1e41",
-  "taskspec": "sha256:c14d1e109594b7c4297b97f45280a9bd321f90b89ed690e595a0712875c52671"
+  "lock": "sha256:cf9b03566b6c5dd70960ce1064642349c7820bca8f7a06cffaa1c3e0367e39a9",
+  "taskspec": "sha256:98fff582560ae5df356e8f83b8f9b94174d3c00451be912a8ec900e21321e5c3"
  },
- "release": "sha256:0d05f1fb524b5f43df2f0cd045be44ee4f584ad0d278fd5d79423a51e9e78d03",
+ "release": "sha256:e3d1353a8281b9aa475fc8e001d1ccf35c8d2996e5a8da050f46309b77b6d70f",
  "schema": "eo-task-release/1",
  "status": "candidate",
  "supersedes": null,

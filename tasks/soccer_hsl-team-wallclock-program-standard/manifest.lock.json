@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8fa3d6c71a1f58a8ec7fb511adeb9e7d19bc51ab9545fd2fb9647edca3c1c84c",
+   "digest": "sha256:7e585fd36be8d3d1227c271983fd7ab525675f4a9107a7483f58ac80be87c13d",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.2"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:8b08b06eb5a2c51a5c0e2d92928c0934f4c6b398f8c42dae416b4293f3078902",
+   "digest": "sha256:0098edba03530606dd9c5a6dbeb0b46d3f9c7a1be9c14e5b982948ff80810db0",
    "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.2"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9a5f817897641d116b11e0fd0b5a5d59642dd708dd77aaed015b34a18c03ab93",
+   "digest": "sha256:25b5f66ba626e6e8983d8351a58553aaa27714f76f73a0751533b28119ed3665",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.2",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "track",
@@ -90,7 +90,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[robot1].latency_steps",
@@ -98,7 +98,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -133,7 +133,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-athlete",
  "taskspec": {
-  "digest": "sha256:50161e3c23f7bd604d74e886330f666957557bb28ff1a3c7bf694b0749c2ee54",
+  "digest": "sha256:3dfa000cf02f963c321f5d9fb11a4b5d28b89e7abafacf08b7e3d2fc92fb605a",
   "path": "taskspec.json"
  }
 }

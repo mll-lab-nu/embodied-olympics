@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b1cbff9a7b943347b51ba5d1388408e60b7641eca95fce6d77b2833108c41516",
+   "digest": "sha256:ea53aef688aa21e955970d28b1cef7905eef560af68329d88f3e83b43c721a2f",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.2"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:e85736a1d1322efe6f3851c97fe6d3ff9d705356bb399043951fd7eda47e609c",
+   "digest": "sha256:7518ab8c085178aa72be7a99d1f84d239d76935c5990a378783c6f80d0c0aa88",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.2"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "drone-race-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e969841e2d97004d2b7f18934ee28b0de3fd39c94aff6c5f67d0dcdd6384470a",
+   "digest": "sha256:0495f6cfaba089b67194b32441b87d7414c9c4929b799d6b453ed8cdc481d16d",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.2",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "track",
@@ -91,7 +91,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "scoring.points",
@@ -103,7 +103,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -135,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-engineer",
  "taskspec": {
-  "digest": "sha256:bb489427a73994a2411696d9b3529ae5c093e64968fd858f0a28b2953a722813",
+  "digest": "sha256:c0d5e485a65306c2a7ffbf64357482549913ee9498ea8404abbee0b71bb5a669",
   "path": "taskspec.json"
  }
 }

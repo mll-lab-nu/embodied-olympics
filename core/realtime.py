@@ -244,7 +244,11 @@ class RealtimeService(Service):
     def status(self, seat, body=None):
         since = self.team_since(body)
         with self.cond:
-            return 200, self.state(seat, since=since)
+            out = self.state(seat, since=since)
+        disk = self.disk_view(seat)                  # persistent: the soft cap (`game status` adds the use)
+        if disk:
+            out = {**out, "disk": disk}
+        return 200, out
 
     def ready(self, seat, body):
         st = self.seats[seat]

@@ -21,10 +21,14 @@
   "abort": "at_breach",
   "on_exceed": "platform_fault",
   "tolerance": {
-   "gateway_outage_max_s": 30,
    "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
    "plan_miss_fraction": 0.01,
-   "provider_outage_max_s": 120,
+   "render_miss_floor": 2,
    "render_miss_fraction": 0.01,
    "world_lag_max_s": 2.0,
    "world_lag_p99_s": 0.5
@@ -213,6 +217,9 @@
   "clock_s": null,
   "control_dt_s": 0.01,
   "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
   "period_s": 0.2,
   "prepare_s": 1800.0,
   "slowdown": 20.0,

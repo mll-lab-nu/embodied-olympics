@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c4283428c53b6e420db042040a85995c6def86b3eb1c6f6618f26425e2360c63",
+   "digest": "sha256:f7819263aa07622323d8b353c8df168ea71ca5ca4c256196b11c8095c8206b19",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.2"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:b8cab63ecf639234fb498b15402e5f4b659bf42feb454401d432b04c7017ea4e",
+   "digest": "sha256:ac3c079783557fdbf3d48afb2dcee0206d5551af49389c794b446f8c768dda7e",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.2"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:692648a49186227bf41a6a07da4a0f201bc439456281a3c2ed20204055e69427",
+   "digest": "sha256:fa0c564a257db99fdc76c7d811690cef47e778dcedb7ddf6415b16df7a07db30",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -74,7 +74,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.2",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "track",
@@ -98,7 +98,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[front].latency_steps",
@@ -106,7 +106,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-athlete",
  "taskspec": {
-  "digest": "sha256:c14d1e109594b7c4297b97f45280a9bd321f90b89ed690e595a0712875c52671",
+  "digest": "sha256:98fff582560ae5df356e8f83b8f9b94174d3c00451be912a8ec900e21321e5c3",
   "path": "taskspec.json"
  }
 }

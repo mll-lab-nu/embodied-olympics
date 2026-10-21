@@ -248,13 +248,13 @@ request:
   wall_cap_s: 25200
   service_guarantee: {sport: tabletennis, slowdown: 10, seats: 1}
 checks:
-  - {name: certification, need: "certified (official only)", offer: "none", ok: true}
-  - {name: seats, need: 1, offer: 4, ok: true}
-  - {name: whole_cores, need: 8, offer: 14, ok: true}
-  - {name: memory_pool, need: shared_per_seat, offer: per_container, ok: false, waived: true}
-  - {name: networks, need: 3, offer: 9, ok: true}
-  - {name: isolation, need: "isolated seat, egress cut after install", offer: "isolated, cut", ok: true}
-  - {name: service_guarantee, need: "tabletennis x10, 1 seat", offer: "tabletennis x10, 2 seats: pass", ok: true}
+  - {name: certification, category: certification, need: "certified (official only)", offer: "none", ok: true}
+  - {name: seats, category: topology, need: 1, offer: 4, ok: true}
+  - {name: whole_cores, category: resource_shape, need: 8, offer: 14, ok: true}
+  - {name: memory_pool, category: resource_shape, need: shared_per_seat, offer: per_container, ok: false, waived: true}
+  - {name: networks, category: network_capacity, need: 3, offer: 9, ok: true}
+  - {name: isolation, category: isolation, need: "isolated seat, egress cut after install", offer: "isolated, cut", ok: true}
+  - {name: service_guarantee, category: certification, need: "tabletennis x10, 1 seat", offer: "tabletennis x10, 2 seats: pass", ok: true}
 result: accept
 reservation: {host: host-2, cpusets: {world: "0-1", A: "2-7"}, until: "2026-11-01T22:00:00Z"}
 ---
@@ -401,16 +401,16 @@ request:
   wall_cap_s: 25200
   service_guarantee: {sport: tabletennis, slowdown: 10, seats: 1}
 checks:
-  - {name: certification, need: certified, offer: cert-compose-4090-2026-10-24, ok: true}
-  - {name: seats, need: 1, offer: 6, ok: true}
-  - {name: whole_cores, need: 8, offer: 14, ok: true}
-  - {name: memory_pool, need: shared_per_seat, offer: parent_cgroup, ok: true}
-  - {name: memory, need: "16GiB + 8GiB", offer: "96GiB free", ok: true}
-  - {name: networks, need: 3, offer: 28, ok: true}
-  - {name: isolation, need: "isolated seat, egress cut after install", offer: "isolated, cut", ok: true}
+  - {name: certification, category: certification, need: certified, offer: cert-compose-4090-2026-10-24, ok: true}
+  - {name: seats, category: topology, need: 1, offer: 6, ok: true}
+  - {name: whole_cores, category: resource_shape, need: 8, offer: 14, ok: true}
+  - {name: memory_pool, category: resource_shape, need: shared_per_seat, offer: parent_cgroup, ok: true}
+  - {name: memory, category: resource_shape, need: "16GiB + 8GiB", offer: "96GiB free", ok: true}
+  - {name: networks, category: network_capacity, need: 3, offer: 28, ok: true}
+  - {name: isolation, category: isolation, need: "isolated seat, egress cut after install", offer: "isolated, cut", ok: true}
   # 服务保证按“运动 × 慢放 × 座位数”登记；固定对手和 skill 规划都在世界一侧跑，2 座对打的保证未必覆盖它
-  - {name: service_guarantee, need: "tabletennis x10, 1 seat + platform opponent + skill planning", offer: "tabletennis x10, 2 seats: pass", ok: true}
-  - {name: wall_cap, need: 25200, offer: "no backend limit", ok: true}
+  - {name: service_guarantee, category: certification, need: "tabletennis x10, 1 seat + platform opponent + skill planning", offer: "tabletennis x10, 2 seats: pass", ok: true}
+  - {name: wall_cap, category: timing, need: 25200, offer: "no backend limit", ok: true}
 result: accept
 reservation: {host: host-1, cpusets: {world: "0-1", A: "2-7"}, networks: [10.213.41.0/24, 10.213.42.0/24, 10.213.43.0/24], until: "2026-11-02T16:00:00Z"}
 ---

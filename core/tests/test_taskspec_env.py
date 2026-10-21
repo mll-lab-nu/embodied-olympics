@@ -244,9 +244,9 @@ def test_fixture_binding():
     assert fx["fixture_id"] == "F-0007" and fx["seed_index"] == 3
     assert fx["continuity"]["carry_in"]["A"]["position"] == 3
     cont = {"mode": "persistent", "seats": {"A": {"position": 2, "of": 3, "carried": ["workspace", "home"]}},
-            "quota": "20GiB"}                          # the Runner's RO_CONTINUITY (no fixture file in the world)
+            "disk": {"cap_bytes": 20 << 30, "warn_at": 0.8}}   # the Runner's RO_CONTINUITY (no fixture file in the world)
     fx = taskspec.fixture(("A", "B"), {"RO_CONTINUITY": json.dumps(cont)})
-    assert fx["continuity"] == {"mode": "persistent",
+    assert fx["continuity"] == {"mode": "persistent", "disk": {"cap_bytes": 20 << 30, "warn_at": 0.8},
                                 "carry_in": {"A": {"position": 2, "of": 3, "carried": ["workspace", "home"]}}}
     fx = taskspec.fixture(("A",), {"RO_SEAT_CODES": "A=Opponent-1,B=Opponent-2", "RO_FIRST": "A"})
     assert fx["codes"] == {"A": "Opponent-1", "B": "Opponent-2"} and fx["first"] == "A" and fx["seed"] == 1
