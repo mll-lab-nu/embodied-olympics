@@ -25,10 +25,12 @@ from harbor.agents.installed.base import BaseInstalledAgent, with_prompt_templat
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
-    from .seat_session import open_seat_session, run_seat
+    from .persistence import MINISH_SESSION, MINISH_SESSION_FILE, MINISH_STATE, open_session, pop_policy
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
-    from seat_session import open_seat_session, run_seat
+    from persistence import MINISH_SESSION, MINISH_SESSION_FILE, MINISH_STATE, open_session, pop_policy
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 
 INSTALL_DIR = "/installed-agent/minish"
 AGENT_FILE = Path(__file__).with_name("minish_agent.py")
@@ -57,18 +59,23 @@ def wire_model(model_name: str | None) -> str:
 def agent_env(url: str, model_name: str | None, effort: str | None) -> dict:
     """The agent's environment: where to reach the model and how; never a credential."""
     return {"MINISH_URL": url, "MINISH_MODEL": wire_model(model_name), "MINISH_KEY": PLACEHOLDER_KEY,
-            "MINISH_EFFORT": "" if effort is None else str(effort), "MINISH_LOG": TRANSCRIPT}
+            "MINISH_EFFORT": "" if effort is None else str(effort), "MINISH_LOG": TRANSCRIPT,
+            "MINISH_SESSION": MINISH_SESSION_FILE}
 
 
-def run_command() -> str:
-    return (f"mkdir -p /logs/agent && {INSTALL_DIR}/bin/minish {INSTALL_DIR}/minish_agent.py "
-            f"--instruction-file {INSTALL_DIR}/instruction.md 2>&1 | tee -a /logs/agent/minish.log")
+def run_command(resume: bool = False) -> str:
+    """The harness command; `resume`: continue the session file's conversation (the resume policy `last`)."""
+    return (f"mkdir -p /logs/agent {MINISH_STATE} && {INSTALL_DIR}/bin/minish {INSTALL_DIR}/minish_agent.py "
+            f"--instruction-file {INSTALL_DIR}/instruction.md{' --resume' if resume else ''} 2>&1 | "
+            "tee -a /logs/agent/minish.log")
 
 
 class Minish(GuardedModelRequests, BaseInstalledAgent):
     """A model and one `bash` tool in a loop; see minish_agent.py."""
 
     def __init__(self, *args, think_proxy_url: str | None = None, reasoning_effort: str | None = "medium", **kwargs):
+        self._carry = carry_kwargs(kwargs)             # the persistent format's kwargs (HarborBackend)
+        self._policy = pop_policy(kwargs)              # persistent: the Entry's resume policy (none | last)
         self._think_proxy_url = think_proxy_url        # this seat's metering proxy (task.toml [[seats]] agent_kwargs)
         self._effort = reasoning_effort
         super().__init__(*args, **kwargs)
@@ -113,8 +120,12 @@ class Minish(GuardedModelRequests, BaseInstalledAgent):
                 context.n_output_tokens = rec.get("output_tokens")
                 return
 
-    async def _harness(self, environment, env: dict) -> None:
-        await self.exec_as_agent(environment, command=run_command(), env=env)
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install (HarborBackend)
+        await super().setup(environment)
+
+    async def _harness(self, environment, env: dict, resume: bool = False) -> None:
+        await self.exec_as_agent(environment, command=run_command(resume), env=env)
 
     @with_prompt_template
     async def run(self, instruction, environment, context) -> None:
@@ -126,5 +137,6 @@ class Minish(GuardedModelRequests, BaseInstalledAgent):
         await self.exec_as_root(environment, command=f"chmod 644 {shlex.quote(INSTALL_DIR + '/instruction.md')}")
         await self.start_model_guard(environment, url)
         env = agent_env(self.guarded(url), self.model_name, self._effort)
+        opened = await open_session(self, environment, self._policy, MINISH_SESSION)   # persistent: resume or not
         await open_seat_session(self, environment)           # the start barrier, before the harness
-        await run_seat(self, environment, self._harness(environment, env))   # harness exit = an event
+        await run_seat(self, environment, self._harness(environment, env, bool(opened["resumed"])))   # exit: event
