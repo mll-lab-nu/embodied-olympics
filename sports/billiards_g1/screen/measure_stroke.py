@@ -356,7 +356,312 @@ def summary2(res):
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- round 3: either bridge, extender, look-and-correct
+OUT3 = OUT / "round3"
+POSTURES = ("rest", "rest+extender", "hand rail")
+LANDS = {"dphi_deg": 1.0, "ab": 0.6}             # a stroke lands: contact, no fall, |dphi| <= 1 deg, |a|, |b| <= 0.6
+V_SWEEP = (1.0, 1.5, 2.0, 2.5, 2.7, 3.0)
+STROKE_V = (0.8, 1.2, 1.6)
+IMAGE = "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
+
+
+def posture(bridge, t):
+    return "hand rail" if bridge == "hand" else "rest+extender" if t["ext"] > 0 else "rest"
+
+
+def playable(pos, phi):
+    """The postures whose reach model has a template for this shot (template_ok, the speed bound kept)."""
+    out = set()
+    for br in ("rest", "hand"):
+        for t in SK.reach(br):
+            if t["v_bound"] >= SK.V_BOUND_MIN and posture(br, t) not in out and SK.template_ok(t, pos, phi) is None:
+                out.add(posture(br, t))
+    return out
+
+
+def coverage3(n=400, seed=7):
+    """Round 2's protocol (the same shots and 15-ball scatters): the share each posture can play, and either."""
+    rng = np.random.default_rng(seed)
+    shots = [((float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R))),
+              float(rng.uniform(0.0, 360.0))) for _ in range(n)]
+    rows = []
+    for cue, phi in shots:
+        balls = scatter(rng, 15, cue)
+        rows.append({"cue": list(cue), "phi": phi, "D": back_distance(*cue, phi),
+                     "empty": sorted(playable({"cue": cue}, phi)),
+                     "balls": sorted(playable(dict(balls, cue=cue), phi))})
+    pct = lambda xs: round(100.0 * float(np.mean(xs)), 1) if len(xs) else None
+    out = {"n": n, "seed": seed}
+    for label in ("empty", "balls"):
+        out[label] = {k: pct([k in r[label] for r in rows]) for k in POSTURES}
+        out[label]["either"] = pct([bool(r[label]) for r in rows])
+    bands = ((0.0, 0.1), (0.1, 0.2), (0.2, 0.3), (0.3, 0.6), (0.6, 0.9), (0.9, 1.1), (1.1, 1.3), (1.3, 3.0))
+    out["by_D"] = []
+    for lo, hi in bands:
+        sel = [r for r in rows if lo <= r["D"] < hi]
+        out["by_D"].append({"band": [lo, hi], "n": len(sel),
+                            **{k: pct([k in r["empty"] for r in sel]) for k in POSTURES},
+                            "either": pct([bool(r["empty"]) for r in sel])})
+    return out, rows
+
+
+def stroke3(pos, phi, V, bridge, a=0.0, b=0.0, replan=True):
+    """plan (V as commanded) + stage.run with the look-and-correct; the outcome against the request."""
+    t0 = time.perf_counter()
+    try:
+        p = SK.plan(pos, phi, V, a, b, bridge)
+    except SK.Infeasible as e:
+        return {"infeasible": str(e), "plan_s": round(time.perf_counter() - t0, 2), "V_req": V, "lands": False}
+    t1 = time.perf_counter()
+    o = ST.run(pos, bridge, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+               grip_m=p["grip_m"], ext_m=p["ext_m"], cap_s=p["t_contact_s"] + 0.5,
+               replan=p["replan"] if replan else None)
+    r = {"posture": posture(bridge, p["template"]), "template": p["template"], "V_req": V,
+         "plan_s": round(t1 - t0, 2), "run_s": round(time.perf_counter() - t1, 2), "replan": dict(p["replan_log"]),
+         **{k: o[k] for k in ("contact", "V0", "theta", "a", "b", "v_lateral", "fell", "refused")},
+         "touched": [f"{e['by']}:{e['ball']}" for e in o["touched"]], "theta_cmd": round(p["theta"], 2)}
+    if o["contact"]:
+        r.update(dV_rel=(o["V0"] - V) / V, dphi_deg=wrap(o["phi"] - phi), da=o["a"] - a, db=o["b"] - b)
+    r["lands"] = bool(o["contact"] and not o["fell"] and abs(r["dphi_deg"]) <= LANDS["dphi_deg"]
+                      and abs(r["da"]) <= LANDS["ab"] and abs(r["db"]) <= LANDS["ab"]) if o["contact"] else False
+    return r
+
+
+def strokes3(n_per=10, seed=7, log=print):
+    """Uniform table shots (the rest first, else the hand) until n_per per posture, at speeds cycling STROKE_V."""
+    rng = np.random.default_rng([seed, 3])
+    count, out, i = dict.fromkeys(POSTURES, 0), [], 0
+    while min(count.values()) < n_per and i < 60 * n_per:
+        i += 1
+        cue = (float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R)))
+        phi = float(rng.uniform(0.0, 360.0))
+        pos = {"cue": cue}
+        for br in ("rest", "hand"):
+            c = SK.candidates(pos, phi, br, first=True)
+            if c:
+                break
+        if not c or count[posture(br, c[0])] >= n_per:
+            continue
+        V = STROKE_V[sum(count.values()) % len(STROKE_V)]
+        r = stroke3(pos, phi, V, br)
+        r.update(cue=list(cue), phi=phi, bridge=br, D=back_distance(*cue, phi))
+        r.setdefault("posture", posture(br, c[0]))
+        count[r["posture"]] += 1
+        out.append(r)
+        log(f"  {r['posture']:13s} D {r['D']:.2f} V {V}: lands {r['lands']} dV {fmt(r.get('dV_rel'))} dphi "
+            f"{fmt(r.get('dphi_deg'), 2)} a {fmt(r.get('da'), 2)} b {fmt(r.get('db'), 2)} {r.get('infeasible', '')}"
+            f"{' fell' if r.get('fell') else ''}")
+    return out
+
+
+def stroke_stats(rows):
+    out = {}
+    for k in POSTURES + ("all",):
+        sel = [r for r in rows if k in ("all", r.get("posture"))]
+        hit = [r for r in sel if r.get("contact")]
+        out[k] = {"n": len(sel), "infeasible": sum("infeasible" in r for r in sel), "contact": len(hit),
+                  "lands": sum(bool(r.get("lands")) for r in sel), "falls": sum(bool(r.get("fell")) for r in sel),
+                  "dV_rel": stats([r["dV_rel"] for r in hit]), "dphi_deg": stats([r["dphi_deg"] for r in hit]),
+                  "da": stats([r["da"] for r in hit]), "db": stats([r["db"] for r in hit]),
+                  "theta_err_deg": stats([r["theta"] - r["theta_cmd"] for r in hit]),
+                  "plan_s": stats([r["plan_s"] for r in sel]),
+                  "run_s": stats([r["run_s"] for r in sel if "run_s" in r])}
+    return out
+
+
+REF3 = {"rest": ({"cue": (0.6, 1.0)}, 0.0, "rest"), "rest+extender": ({"cue": (0.36, 1.17)}, 84.7, "rest"),
+        "hand rail": ({"cue": (0.5, 0.15)}, 90.0, "hand")}
+
+
+def vmax3(log=print):
+    """Per posture: a reference shot at rising commanded speeds; V_max = the fastest V0 of a stroke that lands."""
+    out = {}
+    for k, (pos, phi, br) in REF3.items():
+        rows = []
+        for V in V_SWEEP:
+            r = stroke3(pos, phi, V, br)
+            r["V_cmd"] = V
+            rows.append(r)
+            log(f"  {k} V {V}: V0 {fmt(r.get('V0'), 2)} lands {r['lands'] if 'lands' in r else None} dphi "
+                f"{fmt(r.get('dphi_deg'), 2)} a {fmt(r.get('da'), 2)} {r.get('infeasible', '')}")
+        best = max((r for r in rows if r.get("lands")), key=lambda r: r["V0"], default=None)
+        out[k] = {"rows": rows, "v_max": best and best["V0"], "v_cmd": best and best["V_cmd"]}
+    return out
+
+
+def break3(vmax, log=print):
+    """The robot breaks from the kitchen at its top speed: the cue ball where a posture reaches (the hand on the rail
+    close to the head cushion, the rest further up), aimed at the foot spot, each posture at the commanded speed of
+    its V_max; the fastest stroke that lands, then 40 racks in the sport's image (eightball.simulate): legal breaks
+    and breaks that pot."""
+    apex = (ST.W / 2, 3 * ST.L / 4)
+    tried = []
+    for bridge, k, ys in (("hand", "hand rail", (0.15, 0.2, 0.25)), ("rest", "rest", (0.40, 0.35, 0.45))):
+        V = vmax[k]["v_cmd"]
+        if V is None:
+            continue
+        for y in ys:
+            cue = (ST.W / 2, y)
+            phi = math.degrees(math.atan2(apex[1] - y, apex[0] - cue[0]))
+            r = stroke3({"cue": cue}, phi, V, bridge)
+            r.update(cue=list(cue), phi=phi, bridge=bridge)
+            log(f"  break, {k} from {cue} at {V}: lands {r.get('lands')} V0 {fmt(r.get('V0'), 2)} "
+                f"{r.get('infeasible', '')}")
+            tried.append(r)
+            if r.get("lands"):
+                break
+    landed = [r for r in tried if r.get("lands")]
+    if not landed:
+        return {"stroke": tried[-1] if tried else {}, "tried": len(tried)}
+    r = max(landed, key=lambda r: r["V0"])
+    cue = r["cue"]
+    shot = {"V0": r["V0"], "dphi": r["dphi_deg"], "theta": r["theta"], "a": r["a"], "b": r["b"], "cue_y": cue[1]}
+    return {"stroke": r, "shot": shot, "racks": racks(shot)}
+
+
+def racks(shot, n=40):
+    """The break shot (measured V0, aim error, theta, a, b; the cue ball at (W/2, cue_y) aimed at the foot spot) on n
+    racks (eightball.rack(seed)) in the sport's image: how many are legal (a ball potted or four to a cushion, the cue
+    ball not pocketed) and how many pot a ball."""
+    script = (
+        "import json, math, sys; sys.path.insert(0, '/w/sports/billiards_g1'); import eightball as E\n"
+        f"s = {json.dumps(shot)}\n"
+        "legal = pot = 0\n"
+        f"for seed in range({n}):\n"
+        "    pos = E.rack(seed); pos['cue'] = (E.W / 2, s['cue_y'])\n"
+        "    ax, ay = E.FOOT_SPOT\n"
+        "    phi = math.degrees(math.atan2(ay - pos['cue'][1], ax - pos['cue'][0])) + s['dphi']\n"
+        "    sy, out, _ = E.simulate_guarded(pos, phi, s['V0'], s['a'], s['b'], s['theta'])\n"
+        "    if sy is None: continue\n"
+        "    potted = [b for b in out['pocketed'] if b != 'cue']\n"
+        "    pot += bool(potted)\n"
+        "    legal += ('cue' not in out['pocketed']) and (bool(potted) or len(out['object_balls_to_cushion']) >= 4)\n"
+        f"print(json.dumps({{'racks': {n}, 'legal': legal, 'pot': pot}}))\n")
+    cmd = f"docker run --rm -i --network none -v {ROOT}:/w:ro {IMAGE} python3 -"
+    t = time.perf_counter()
+    res = subprocess.run(["sg", "docker", "-c", cmd], input=script, capture_output=True, text=True)
+    sim = json.loads(res.stdout.strip().splitlines()[-1]) if res.returncode == 0 else {"error": res.stderr[-400:]}
+    sim["docker_s"] = round(time.perf_counter() - t, 1)
+    return sim
+
+
+def round3():
+    OUT3.mkdir(parents=True, exist_ok=True)
+    log = lambda m: print(m, flush=True)
+    SK.calibration = lambda bridge: None              # the speeds as commanded (the calibration is written at the end)
+    res = {"lands": LANDS}
+    t = time.perf_counter()
+    cov, rows = coverage3()
+    res["coverage"], res["coverage_s_per_pair"] = cov, round((time.perf_counter() - t) / cov["n"] / 2, 4)
+    log(f"(a) coverage empty {cov['empty']} balls {cov['balls']}")
+    res["templates"] = {br: len(SK.reach(br)) for br in ("rest", "hand")}
+    log("(b) strokes")
+    res["strokes"] = strokes3(log=log)
+    res["stroke_stats"] = stroke_stats(res["strokes"])
+    log("(c) V_max per posture")
+    res["vmax"] = vmax3(log=log)
+    log("(d) the break")
+    res["break"] = break3(res["vmax"], log=log)
+    cal = {}
+    for br, k in (("rest", "rest"), ("hand", "hand rail")):
+        ok = [r for r in res["vmax"][k]["rows"] if r.get("contact")]
+        cal[br] = {"commanded": [r["V_cmd"] for r in ok], "measured": [round(r["V0"], 4) for r in ok],
+                   "v_max": res["vmax"][k]["v_max"]}
+    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
+    res["calibration"] = cal
+    (OUT3 / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
+    fig3(OUT3, res, rows)
+    (OUT3 / "summary.md").write_text(summary3(res))
+    log(f"wrote {OUT3}")
+
+
+def fig3(out, res, rows):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    cov = res["coverage"]
+    fig, ax = plt.subplots(figsize=(8, 4))
+    b = cov["by_D"]
+    x = np.arange(len(b))
+    ax.bar(x, [r["n"] / cov["n"] * 100 for r in b], color="#d1d1d1", label="all shots in the band")
+    ax.bar(x, [r["n"] / cov["n"] * (r["either"] or 0) for r in b], color="#2166ac", label="either bridge plays")
+    ax.set_xticks(x, [f"{lo:g}-{hi:g}" if hi < 3 else f">{lo:g}" for lo, hi in (r["band"] for r in b)])
+    ax.set(xlabel="cue ball back to the cushion along the shot, D (m)", ylabel="% of all shots",
+           title=f"either bridge: {cov['empty']['either']} % (empty table), {cov['balls']['either']} % (15 balls)")
+    ax.legend(fontsize=8)
+    fig.tight_layout()
+    fig.savefig(out / "coverage.png", dpi=110)
+    plt.close(fig)
+    fig, axs = plt.subplots(1, 3, figsize=(11, 3.6))
+    colors = {"rest": "#2166ac", "rest+extender": "#b2182b", "hand rail": "#1b7837"}
+    for k in POSTURES:
+        hit = [r for r in res["strokes"] if r.get("posture") == k and r.get("contact")]
+        axs[0].scatter([r["V_req"] for r in hit], [r["dphi_deg"] for r in hit], c=colors[k], s=16, label=k)
+        axs[1].scatter([r["da"] for r in hit], [r["db"] for r in hit], c=colors[k], s=16)
+        sw = [r for r in res["vmax"][k]["rows"] if r.get("contact")]
+        axs[2].plot([r["V_cmd"] for r in sw], [r["V0"] for r in sw], "o-", c=colors[k])
+    axs[0].set(xlabel="V requested (m/s)", ylabel="dphi (deg)", title="aim error")
+    axs[0].axhspan(-LANDS["dphi_deg"], LANDS["dphi_deg"], color="#eeeeee", zorder=0)
+    axs[0].legend(fontsize=7)
+    axs[1].set(xlabel="da", ylabel="db", title="tip offset error (ball radii)")
+    axs[1].add_patch(matplotlib.patches.Rectangle((-0.6, -0.6), 1.2, 1.2, color="#eeeeee", zorder=0))
+    axs[2].plot([0, 3], [0, 3], ":", c="#999999")
+    axs[2].set(xlabel="V commanded (m/s)", ylabel="V0 measured (m/s)", title="speed sweep (reference shots)")
+    fig.tight_layout()
+    fig.savefig(out / "strokes.png", dpi=110)
+    plt.close(fig)
+
+
+def summary3(res):
+    cov, st, vm, br = res["coverage"], res["stroke_stats"], res["vmax"], res["break"]
+    s = lambda d, k: "–" if not d.get(k) else f"{d[k]['median']} / {d[k]['p95']}"
+    lines = ["# billiards_g1 step 0, round 3: either bridge, the cue extender, look-and-correct\n",
+             f"Coverage (either bridge): **{cov['empty']['either']} %** on the empty table, "
+             f"**{cov['balls']['either']} %** "
+             f"with 15 scattered balls ({cov['n']} shots, seed {cov['seed']}; bar 80 %).\n",
+             "| table | rest | rest+extender | hand rail | either |\n|---|---|---|---|---|",
+             *[f"| {k} | " + " | ".join(f"{cov[k][p]} %" for p in POSTURES) + f" | {cov[k]['either']} % |"
+               for k in ("empty", "balls")],
+             "\n| D (m) | shots | rest | rest+ext | hand rail | either |\n|---|---|---|---|---|---|",
+             *[f"| {r['band'][0]}–{r['band'][1]} | {r['n']} | " + " | ".join(f"{r[p]}" for p in POSTURES)
+               + f" | {r['either']} |" for r in cov["by_D"]],
+             f"\n## Strokes (plan + stage.run with the look-and-correct; lands = contact, no fall, |dphi| <= "
+             f"{LANDS['dphi_deg']} deg, |da|, |db| <= {LANDS['ab']})\n",
+             "| posture | shots | planned | contact | lands | falls | abs dV/V med/p95 | abs dphi ° | abs da | "
+             "abs db | "
+             "abs dtheta ° |\n|---|---|---|---|---|---|---|---|---|---|---|",
+             *[f"| {k} | {v['n']} | {v['n'] - v['infeasible']} | {v['contact']} | {v['lands']} | {v['falls']} | "
+               f"{s(v, 'dV_rel')} | {s(v, 'dphi_deg')} | {s(v, 'da')} | {s(v, 'db')} | {s(v, 'theta_err_deg')} |"
+               for k, v in st.items()],
+             "\n## V_max per posture (reference shot, rising commanded speed)\n",
+             f"| posture | V_max (m/s) | V0 at {' / '.join(f'{v:g}' for v in V_SWEEP)} m/s commanded (✗: does not "
+             "land) |\n|---|---|---|",
+             *[f"| {k} | {fmt(v['v_max'], 2)} | " + " / ".join(
+                 f"{fmt(r.get('V0'), 2)}{'' if r.get('lands') else '✗'}" for r in v["rows"]) + " |"
+               for k, v in vm.items()],
+             "\n## The break (from the kitchen at the top speed; 40 racks in the sport image)\n",
+             "stroke: " + json.dumps({k: (round(v, 3) if isinstance(v, float) else v) for k, v in br["stroke"].items()
+                                     if k in ("bridge", "cue", "V_req", "V0", "dphi_deg", "theta", "a", "b", "lands",
+                                              "infeasible")}),
+             f"\nracks: {json.dumps(br.get('racks'))}\n",
+             f"\nTable shots that are playable and whose stroke lands: about {cov['empty']['either']} % x "
+             f"{st['all']['lands']}/{st['all']['n']} = "
+             f"{cov['empty']['either'] * st['all']['lands'] / st['all']['n']:.0f} % "
+             "(empty table).\n",
+             f"\nCost: plan {s(st['all'], 'plan_s')} s, stroke run {s(st['all'], 'run_s')} s (median / p95); "
+             f"coverage check {res['coverage_s_per_pair'] * 1000:.1f} ms per (shot, table).\n",
+             "![coverage](coverage.png)\n", "![strokes](strokes.png)\n"]
+    return "\n".join(lines) + "\n"
+
+
 def main():
+    if "--round3" in sys.argv:
+        round3()
+        return
+    if "--summary3" in sys.argv:                     # the summary again from round 3's results.json
+        res = json.loads((OUT3 / "results.json").read_text())
+        (OUT3 / "summary.md").write_text(summary3(res))
+        return
     if "--round2" in sys.argv:
         round2()
         return

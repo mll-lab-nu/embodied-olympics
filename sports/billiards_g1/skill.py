@@ -2,8 +2,10 @@
 bridge to the joint rows that stage.run executes, by inverse kinematics and inverse dynamics on the robot alone.
 
     import skill as SK
-    p = SK.plan(pos, phi, V, a, b, "hand")      # {"stance", "rows", "qd", "tau", "kp", "kd", "theta", ...}
-    out = stage.run(pos, "hand", p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"])
+    p = SK.plan(pos, phi, V, a, b, "hand")      # {"stance", "rows", "qd", "tau", "kp", "kd", "theta", "grip_m",
+                                                #  "ext_m", "replan", ...}
+    out = stage.run(pos, "hand", p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                    grip_m=p["grip_m"], ext_m=p["ext_m"], replan=p["replan"])
     SK.feasible(pos, phi, "hand")               # a fast geometric check (no physics) for a shot planner
     SK.reachable(cue_xy, phi, balls)            # feasible with either bridge (eightball.REACH)
     SK.Infeasible                               # raised by plan(): unreachable, the body or the bridge on a ball or
@@ -39,6 +41,14 @@ table and the balls (template_ok, ~2 ms); plan() refits the first template that 
 empty table, docs/screening/billiards_g1/step0/round2); the rest's stroke does not yet land (the body's pose after the
 open-loop transition is off by 0.5-2 deg and creeps ~0.5 deg/s on the feet's soft friction).
 
+Round 3 (either bridge): the hand's V on the rail top for the cue ball near a cushion and the cue extender (stage.
+EXTENDERS) for the far end, as templates fitted at a design shot on the real table (REACH's design: the table placed
+around the template, Kin.place_table, so the legs stay out of it); the tools' pairs with the body in the IK; the way
+to the address checked against the body, the table and the balls (a joint blend, else _approach's raised waypoints);
+and the look-and-correct (look_and_correct, stage.run's replan hook): once the address has settled the robot reads its
+pose from its encoders and IMU (measured()), puts the dome and the groove back on the cue line with the arms, and
+strokes from there, the turn its gyro predicts until the contact taken out in advance.
+
 Deterministic: fixed iteration counts, no randomness; the same shot gives the same rows.
 """
 from __future__ import annotations
@@ -53,6 +63,7 @@ import mujoco
 import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.optimize import least_squares
+from scipy.spatial.transform import Rotation, Slerp
 
 import stage as ST
 from kit import grip
@@ -96,41 +107,42 @@ GAINS = (np.r_[[800.0] * 12, [400.0] * 3, [300.0] * 7, [300.0] * 7],
          np.r_[[20.0] * 12, [12.0] * 3, [8.0] * 7, [8.0] * 7])
 STROKE_GAINS = (np.r_[GAINS[0][:22], [100.0, 100.0, 100.0, 100.0, 60.0, 30.0, 30.0]],
                 np.r_[GAINS[1][:22], [6.0, 6.0, 6.0, 6.0, 3.0, 1.5, 1.5]])
-PHASES = {"pre": 2.5, "pre_hold": 0.5, "address": 0.8, "address_hold": 0.5, "backswing": 0.5, "pause": 0.3,
-          "after": 0.3}                          # s
+PHASES = {"pre": 2.5, "pre_hold": 0.5, "address": 0.8, "address_hold": 1.5, "correct": 0.3, "settle": 0.3,
+          "backswing": 0.5, "pause": 0.3, "after": 0.3}   # s
 DT = 0.005                                       # the trajectory's sampling (two per 10 ms row: the row is its middle)
 IK_MARGIN = 0.04                                 # m: pairs closer than this are seen by the IK's collision terms
 CLEAR = 0.006                                    # m: the IK keeps every pair of the robot and its tools this far apart
-CLEAR_WORLD = 0.015                              # m: ... and the robot, the cue and the bridge this far from the table
+CLEAR_WORLD = 0.015                              # m: ... and the robot this far from the table and the balls
                                                  # and the balls (the motion's tracking errors are a few millimetres)
 
 
 # ---------------------------------------------------------------- the kinematic model
-@functools.lru_cache(maxsize=16)
-def kin_model(bridge: str, grip_m: float | None = None):
+@functools.lru_cache(maxsize=32)
+def kin_model(bridge: str, grip_m: float | None = None, ext_m: float = 0.0):
     """The robot alone (floating base, the library's robot_only_xml with its self-collision pairs) holding the cue and
     the bridge rigidly at the welds' poses (their mass, inertia and geoms; stage.cue_xml, stage.bridge_xml), the held
     tools' pairs with the body (stage.held_pairs), every pair seen IK_MARGIN ahead; the sites the IK aims: cue_dome
     (the cue's frame: the dome centre, x along the cue) and groove (the bridge's frame)."""
     root = ET.fromstring(BODY.robot_only_xml(hand=None, fixed_base=False))
     bodies = {b.get("name"): b for b in root.iter("body")}
-    asset, inner = ST.cue_xml()
+    asset, inner = ST.cue_xml(ext_m)
     for el in ET.fromstring(f'<a>{asset}<material name="bridge" rgba="0.75 0.75 0.78 1"/></a>'):
         root.find("asset").append(el)
     for name, hand, (p, q), xml, site in (("cue", "right_wrist_yaw_link", ST.cue_hold(bridge, grip_m), inner,
                                            "cue_dome"),
                                           ("bridge", "left_wrist_yaw_link", ST.bridge_hold(bridge),
                                            ST.bridge_xml(bridge), "groove")):
-        body = ET.fromstring(f'<body name="{name}" pos="{ST._fmt(p)}" quat="{ST._fmt(q)}">{xml}'
-                             f'<site name="{site}" size="0.01"/></body>')
-        for g in body.iter("geom"):
-            g.set("contype", "0")
-            g.set("conaffinity", "0")
-        bodies[hand].append(body)
+        bodies[hand].append(ET.fromstring(f'<body name="{name}" pos="{ST._fmt(p)}" quat="{ST._fmt(q)}">{xml}'
+                                          f'<site name="{site}" size="0.01"/></body>'))
     if root.find("contact") is None:
         ET.SubElement(root, "contact")
-    ST.held_pairs(root, "cue", "right_wrist_yaw_link")
+    ST.held_pairs(root, "cue", "right_wrist_yaw_link")             # (it takes the tools' colliding geoms)
     ST.held_pairs(root, "bridge", "left_wrist_yaw_link")
+    for b in root.iter("body"):
+        if b.get("name") in ("cue", "bridge"):
+            for g in b.iter("geom"):
+                g.set("contype", "0")
+                g.set("conaffinity", "0")
     # the table (where it stands) and the balls (mocap, PARK until placed): the IK keeps clear of them
     wb = root.find("worldbody")
     for el in ET.fromstring(f"<a>{ST.table_xml()}{ST.balls_xml()}</a>"):
@@ -145,13 +157,14 @@ def kin_model(bridge: str, grip_m: float | None = None):
     robot = [g.get("name") for g in root.iter("geom") if g.get("name", "") and "_sc" in g.get("name")]
     tool_bodies = [b for b in root.iter("body") if b.get("name") in ("cue", "bridge")]
     tools = [g.get("name") for b in tool_bodies for g in b.iter("geom") if g.get("name") != "cue_dome"]
-    head = {"bridge_foot_l", "bridge_foot_r", "bridge_head", "bridge_vl", "bridge_vr"} if bridge == "rest" else set()
+    head = {"bridge_foot_l", "bridge_foot_r", "bridge_head", "bridge_vl", "bridge_vr"} if bridge == "rest" else \
+        {"bridge_base", "bridge_vl", "bridge_vr"}            # the parts that stand on the table by design
     table = ["table_bed", "rail_l", "rail_r", "rail_b", "rail_t"]
     con = root.find("contact")
     pairs = [(a, b) for a in table for b in robot + tools if b not in head]       # the rest's head stands there
     pairs += [(f"ball_{k}", b) for k in ST.BALLS for b in robot + tools]
     for i, (a, b) in enumerate(pairs):
-        con.append(ET.Element("pair", name=f"world_{i}", geom1=a, geom2=b))
+        con.append(ET.Element("pair", name=f"world_{'tool_' if b in tools else ''}{i}", geom1=a, geom2=b))
     for pr in con.iter("pair"):
         pr.set("margin", str(IK_MARGIN))
     return mujoco.MjModel.from_xml_string(ET.tostring(root, encoding="unicode"))
@@ -163,8 +176,9 @@ class Kin:
     rot_axes of its frame aligned with R's; the centre of mass's floor point; {joint index: target}; every pair at
     least pos apart."""
 
-    def __init__(self, bridge: str, grip_m: float | None = None):
-        self.m = m = kin_model(bridge, grip_m)
+    def __init__(self, bridge: str, grip_m: float | None = None, ext_m: float = 0.0):
+        self.bridge, self.grip, self.ext = bridge, grip_m, float(ext_m)
+        self.m = m = kin_model(bridge, grip_m, float(ext_m))
         self.d = mujoco.MjData(m)
         self.mocap = {k: int(m.body_mocapid[m.body(f"ball_{k}").id]) for k in ST.BALLS}
         self.place_balls({})
@@ -179,8 +193,22 @@ class Kin:
             g1, g2 = int(m.pair_geom1[i]), int(m.pair_geom2[i])
             pair_of[(g1, g2)] = pair_of[(g2, g1)] = i
         self.pair_of = pair_of
-        self.world_pair = np.array([(mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_PAIR, i) or "").startswith("world_")
-                                    for i in range(m.npair)])
+        names = [mujoco.mj_id2name(m, mujoco.mjtObj.mjOBJ_PAIR, i) or "" for i in range(m.npair)]
+        self.world_pair = np.array([n.startswith("world_") for n in names])
+        self.tool_pair = np.array([n.startswith("world_tool_") for n in names])      # the cue and the bridge: CLEAR
+        self.table = {g: (m.geom_pos[g].copy(), m.geom_quat[g].copy()) for g in range(m.ngeom)
+                      if m.geom(g).name.startswith(("table_", "rail_"))}
+        m.geom_sameframe[list(self.table)] = 0            # their frames computed in full (place_table turns them)
+
+    def place_table(self, at=None, phi: float = 90.0) -> None:
+        """The table moved so that its point at (x, y) is at REF_BALL and its direction phi (deg) along +x (a template
+        fitted at a real place on the table); at None: the table where it stands."""
+        a = 0.0 if at is None else -math.radians(phi)
+        Rz = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
+        qz = np.array([math.cos(a / 2), 0.0, 0.0, math.sin(a / 2)])
+        for g, (p0, q0) in self.table.items():
+            self.m.geom_pos[g] = p0 if at is None else np.r_[np.array(REF_BALL) + Rz @ (p0[:2] - at), p0[2]]
+            mujoco.mju_mulQuat(self.m.geom_quat[g], qz, q0)
 
     def place_balls(self, pos: dict) -> None:
         """The balls at pos (x, y); the others parked."""
@@ -310,6 +338,7 @@ class Kin:
         free0 = np.ones(nv, bool)
         for j in frozen:
             free0[list(range(6)) if j == "base" else [self.vadr[j]]] = False
+        movable = free0[self.vadr]
         for _ in range(iters):
             self.set(qpos)
             q = qpos[self.qadr]
@@ -324,7 +353,7 @@ class Kin:
             if n > step:
                 dv *= step / n
             mujoco.mj_integratePos(m, qpos, dv, 1.0)
-            qpos[self.qadr] = np.clip(qpos[self.qadr], lo, hi)
+            qpos[self.qadr[movable]] = np.clip(qpos[self.qadr], lo, hi)[movable]   # (a frozen joint stays as given)
         self.set(qpos)
         return qpos, [float(np.linalg.norm(self._rows(t)[1])) for t in levels]
 
@@ -376,7 +405,7 @@ class Kin:
             for i in range(d.ncon):
                 c = d.contact[i]
                 k = self.pair_of.get((int(c.geom[0]), int(c.geom[1])))
-                cl = None if k is None else (CLEAR_WORLD if self.world_pair[k] else clear)
+                cl = None if k is None else (CLEAR_WORLD if self.world_pair[k] and not self.tool_pair[k] else clear)
                 if k is None or c.dist >= cl or cl - c.dist <= ec[k] / w_clear:
                     continue
                 mujoco.mj_jac(m, d, j1, None, c.pos, int(m.geom_bodyid[c.geom[0]]))
@@ -397,9 +426,9 @@ class Kin:
                    "clear_world": self.min_clearance(world=True)[0]}
 
 
-@functools.lru_cache(maxsize=16)
-def kin(bridge: str, grip_m: float | None = None) -> Kin:
-    return Kin(bridge, None if grip_m is None else round(float(grip_m), 6))
+@functools.lru_cache(maxsize=32)
+def kin(bridge: str, grip_m: float | None = None, ext_m: float = 0.0) -> Kin:
+    return Kin(bridge, None if grip_m is None else round(float(grip_m), 6), round(float(ext_m), 6))
 
 
 # ---------------------------------------------------------------- the shot's geometry
@@ -429,28 +458,30 @@ def stance_of(bridge: str, c, phi_deg) -> tuple:
 
 def ready_kin(K: Kin, bridge: str, stance, grip_m: float | None = None) -> np.ndarray:
     """The kin model's qpos of the robot standing ready at stance (the stage's settled CARRY, moved there)."""
-    W = ST.world(bridge)
-    W.place(stance, {}, grip_m)
+    W = ST.world(bridge, K.ext)
+    W.place(stance, {}, K.grip if grip_m is None else grip_m)
     q = np.zeros(K.m.nq)
     q[0:7] = W.d.qpos[W.root:W.root + 7]
     q[K.qadr] = W.d.qpos[W.arb.qadr]
     return q
 
 
-@functools.lru_cache(maxsize=16)
-def carry_feet(bridge: str, grip_m: float | None = None):
+@functools.lru_cache(maxsize=32)
+def carry_feet(bridge: str, grip_m: float | None = None, ext_m: float = 0.0):
     """CARRY's feet: (the right foot's (x, y, yaw) at stance (0, 0, 0), the left foot's offset and rotation in the
     right foot's frame, the feet's height)."""
-    K = kin(bridge, grip_m)
-    K.set(ready_kin(K, bridge, (0.0, 0.0, 0.0), grip_m))
+    K = kin(bridge, grip_m, ext_m)
+    sx, sy = ST.SETTLE_AT                             # away from the table (placed inside it, the robot is pushed)
+    K.set(ready_kin(K, bridge, (sx, sy, 0.0), grip_m))
     (pl, Rl), (pr, Rr) = K.pose("left_foot"), K.pose("right_foot")
-    return (float(pr[0]), float(pr[1]), math.atan2(Rr[1, 0], Rr[0, 0])), Rr.T @ (pl - pr), Rr.T @ Rl, float(pr[2])
+    return (float(pr[0] - sx), float(pr[1] - sy), math.atan2(Rr[1, 0], Rr[0, 0])), Rr.T @ (pl - pr), Rr.T @ Rl, \
+        float(pr[2])
 
 
-def stance_from(bridge: str, grip_m, q) -> tuple:
+def stance_from(bridge: str, grip_m, q, ext_m: float = 0.0) -> tuple:
     """The stance (x, y, yaw) whose CARRY has its feet where the posture q has them."""
-    K = kin(bridge, grip_m)
-    (x0, y0, yaw0), _, _, _ = carry_feet(bridge, grip_m)
+    K = kin(bridge, grip_m, ext_m)
+    (x0, y0, yaw0), _, _, _ = carry_feet(bridge, grip_m, ext_m)
     K.set(q)
     pr, Rr = K.pose("right_foot")
     yaw = math.atan2(Rr[1, 0], Rr[0, 0]) - yaw0
@@ -458,15 +489,17 @@ def stance_from(bridge: str, grip_m, q) -> tuple:
     return float(pr[0] - (c * x0 - s * y0)), float(pr[1] - (s * x0 + c * y0)), float(yaw)
 
 
-def elevation(xi_g: float, support_z: float, preload: float = 0.005) -> float:
-    """The cue's elevation (deg) that puts the rest's notch xi_g behind the contact point with its feet on a support
-    at height support_z (the cloth or the rail top; pressed preload into it), for a centre-ball stroke."""
+def elevation(xi_g: float, support_z: float, preload: float = 0.001, bridge: str = "rest") -> float:
+    """The cue's elevation (deg) that puts the groove xi_g behind the contact point with the bridge standing on a
+    support at height support_z (the cloth or the rail top; pressed preload into it), for a centre-ball stroke: the
+    rest on its feet (HEAD_H below the notch, 4 mm behind it), the hand's V block on its base (its front edge)."""
     rr = ST.R + ST.TIP_R
+    drop = (lambda t: ST.HEAD_H * math.cos(t) - 0.004 * math.sin(t)) if bridge == "rest" else \
+        (lambda t: (ST.V_APEX + 0.018) * math.cos(t) + 0.012 * math.sin(t))
 
     def gap(th):
         t = math.radians(th)
-        return (ST.BALL_Z + (rr + xi_g) * math.sin(t)) - (support_z - preload + ST.HEAD_H * math.cos(t)
-                                                         - 0.004 * math.sin(t))
+        return (ST.BALL_Z + (rr + xi_g) * math.sin(t)) - (support_z - preload + drop(t))
     lo, hi = -10.0, 60.0
     for _ in range(60):
         mid = 0.5 * (lo + hi)
@@ -474,13 +507,14 @@ def elevation(xi_g: float, support_z: float, preload: float = 0.005) -> float:
     return 0.5 * (lo + hi)
 
 
-def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_nom: float = 0.003, iters: int = 200):
+def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_nom: float = 0.003, iters: int = 200,
+                ext_m: float = 0.0):
     """The address posture for the cue line (c, u) with the stance free: the right foot flat on the floor, the left
     foot where CARRY has it relative to the right, the centre of mass 4.5 cm ahead of their midpoint, the dome xi_a
     and the groove xi_g behind c on the line (the groove's V opening upwards), every pair CLEAR apart; from q_seed.
     Returns (q, info: task residual, closest pair, the worst target error (m), the stance)."""
-    K = kin(bridge, grip_m)
-    _, o_lr, R_lr, z0 = carry_feet(bridge, grip_m)
+    K = kin(bridge, grip_m, ext_m)
+    _, o_lr, R_lr, z0 = carry_feet(bridge, grip_m, ext_m)
     Ru = ST._rot_from_x(u)
     lo, hi = K.lo.copy(), K.hi.copy()
     for j, (a, b) in WAIST_RANGE.items():
@@ -492,8 +526,18 @@ def fit_address(bridge: str, grip_m, c, u, xi_a: float, xi_g: float, q_seed, w_n
     K.set(q)
     info["error"] = max(float(np.linalg.norm(K.pose("cue_dome")[0] - (c - xi_a * u))),
                         float(np.linalg.norm(K.pose("groove")[0] - (c - xi_g * u))))
-    info["stance"] = stance_from(bridge, grip_m, q)
+    info["feet"] = feet_error(K, o_lr, R_lr, z0)
+    info["stance"] = stance_from(bridge, grip_m, q, ext_m)
     return q, info
+
+
+def feet_error(K: Kin, o_lr, R_lr, z0) -> float:
+    """How far the posture's feet are from CARRY's placement (m; a radian of turn or tilt counts as 0.1 m): the right
+    foot flat at height z0, the left at o_lr, R_lr in its frame."""
+    (pl, Rl), (pr, Rr) = K.pose("left_foot"), K.pose("right_foot")
+    turn = np.linalg.norm(np.cross(Rl[:, 0], Rr @ R_lr[:, 0])) + np.linalg.norm(np.cross(Rl[:, 2], Rr @ R_lr[:, 2]))
+    return float(max(np.linalg.norm(pl - pr - Rr @ np.asarray(o_lr)), abs(pr[2] - z0),
+                     0.1 * np.linalg.norm(np.cross(Rr[:, 2], (0.0, 0.0, 1.0))), 0.1 * turn))
 
 
 def address(bridge: str, c, u, stance):
@@ -595,10 +639,11 @@ FOOT_WRENCH_W = np.array([10.0, 10.0, 1.0, 3.0, 3.0, 30.0])   # the feet's share
                                                                 # under such an internal couple: the robot turns)
 
 
-def feedforward(K: Kin, qpos_base, Q, QD, QDD):
+def feedforward(K: Kin, qpos_base, Q, QD, QDD, rests=None):
     """Joint torques (rows x 29) that make the joints follow Q, QD, QDD with the base still and the feet carrying
     the base's wrench (split between the two feet by weighted least norm, FOOT_WRENCH_W): MuJoCo's inverse dynamics
-    on the kin model."""
+    on the kin model. rests (per row): the cue lies in the bridge's groove, which carries its share of the cue's
+    weight (v_support)."""
     m, d = K.m, K.d
     nv = m.nv
     fs = [K.site["left_foot"], K.site["right_foot"]]
@@ -615,6 +660,8 @@ def feedforward(K: Kin, qpos_base, Q, QD, QDD):
         d.qacc[K.vadr] = QDD[i]
         mujoco.mj_inverse(m, d)
         tau = d.qfrc_inverse.copy()
+        if rests is not None and rests[i]:
+            tau -= v_support(K)
         Js = []
         for s in fs:
             mujoco.mj_jacSite(m, d, jp, jr, s)
@@ -627,84 +674,286 @@ def feedforward(K: Kin, qpos_base, Q, QD, QDD):
     return out
 
 
+def v_support(K: Kin) -> np.ndarray:
+    """The generalised force of the groove holding the cue up at the current state: the share of the cue's weight a
+    beam on two supports puts there (the hand at the grip, the groove; the cue's centre of mass between them or
+    ahead of the hand), as an upward force on the cue at the groove."""
+    m, d = K.m, K.d
+    b = m.body("cue").id
+    (pd, Rd), (pg, _) = K.pose("cue_dome"), K.pose("groove")
+    s_g = float((pd - pg) @ Rd[:, 0])                 # m behind the dome: the groove, the centre of mass, the hand
+    s_c = -float(m.body_ipos[b][0])
+    s_h = float(K.grip if K.grip is not None else ST.GRIP[K.bridge])
+    share = float(np.clip((s_h - s_c) / max(s_h - s_g, 1e-3), 0.0, 1.0))
+    jp = np.zeros((3, m.nv))
+    mujoco.mj_jac(m, d, jp, None, pg, b)
+    return jp.T @ np.array([0.0, 0.0, share * float(m.body_mass[b]) * 9.81])
+
+
 def _segment(K, qa, qb, T, feet):
     """Joint-space minimum-jerk from qa to qb (base interpolated) every DT; the legs re-solved for the feet."""
     n = int(round(T / DT))
-    out = []
-    for i in range(1, n + 1):
-        s = float(minjerk(i / n))
-        q = qa.copy()
-        q[:3] = qa[:3] + s * (qb[:3] - qa[:3])
-        q[3:7] = (1 - s) * qa[3:7] + s * qb[3:7]
-        q[3:7] /= np.linalg.norm(q[3:7])
-        q[K.qadr] = qa[K.qadr] + s * (qb[K.qadr] - qa[K.qadr])
-        out.append(legs_for(K, q, feet))
+    return _legs_along(K, [_blend(K, qa, qb, float(minjerk(i / n))) for i in range(1, n + 1)], qa, feet)
+
+
+def _blend(K, qa, qb, s):
+    """qa + s (qb - qa): the base's position and the joints linearly, its quaternion normalised (on qa's side: q and
+    -q are one orientation, and a blend across them would turn the base through 180 deg)."""
+    qb = np.array(qb, float)
+    if qa[3:7] @ qb[3:7] < 0.0:
+        qb[3:7] *= -1.0
+    q = qa + s * (qb - qa)
+    q[3:7] /= np.linalg.norm(q[3:7])
+    return q
+
+
+def _legs_along(K, path, q0, feet):
+    """The legs of each posture of a path re-solved for the feet, each from the last one's legs (continuation: a
+    blend's legs can be far from a solution, and a solve from there can cross the knees)."""
+    legs, out = q0[K.qadr[:12]], []
+    for q in path:
+        q = q.copy()
+        q[K.qadr[:12]] = legs
+        q = legs_for(K, q, feet)
+        legs = q[K.qadr[:12]]
+        out.append(q)
     return out
 
 
-def motion(bridge: str, grip_m, c, u, q_addr, stance, xi, V_cmd: float, theta: float) -> dict:
+def motion(bridge: str, grip_m, c, u, q_addr, stance, xi, V_cmd: float, theta: float, ext_m: float = 0.0) -> dict:
     """The whole plan from CARRY at stance to a stroke from the address posture q_addr along the cue line (c, u) at
     commanded speed V_cmd: xi = (address, groove, backswing, follow-through end) distances behind the contact point.
-    Phases: pre-address (the cue raised 0.1 m and pulled back 0.1 m, the bridge raised 3 cm), address, backswing,
-    pause, the forward stroke (stroke_profile), hold. Raises Infeasible if the right arm cannot follow the line."""
-    K = kin(bridge, grip_m)
-    xi_a, xi_g, xi_b, xi_f = xi
+    Phases: pre-address (the cue raised 0.1 m and pulled back 0.1 m, the bridge raised 3 cm; reached by a joint blend or
+    _approach, whichever is clear), address, hold, the
+    look-and-correct window (correct + settle: a hold here; "replan" redoes the rest from the robot's sensors),
+    backswing, pause, the forward stroke (stroke_profile), hold. Raises Infeasible if the right arm cannot follow the
+    line. "replan" = (row, fn) for stage.run(replan=...)."""
+    K = kin(bridge, grip_m, ext_m)
     q_ready = ready_kin(K, bridge, stance, grip_m)
     K.set(q_ready)
     feet = [K.pose("left_foot"), K.pose("right_foot")]
     q_addr = legs_for(K, np.asarray(q_addr, float), feet)    # the legs for the feet the stance really has
+    xi_a, xi_g = xi[0], xi[1]
     Ru = ST._rot_from_x(u)
     lift = np.array([0.0, 0.0, 1.0])
-    q_pre, _ = K.solve(q_addr, [[("cue_dome", c - (xi_a + 0.10) * u + 0.10 * lift, Ru, (0,), 1.0),
-                                 ("groove", c - xi_g * u + 0.03 * lift, Ru, (0, 2), 1.0)]],
-                       q_addr[K.qadr], iters=80, k_nom=0.02, frozen=["base"] + list(range(15)))
+    aims = [("cue_dome", c - (xi_a + 0.10) * u + 0.10 * lift, Ru, (0,), 1.0),
+            ("groove", c - xi_g * u + 0.03 * lift, Ru, (0, 2), 1.0)]
+    P = PHASES
+    why = None
+    for levels in ([aims], [[("clear", 0.02, None, (), 1.0)], aims]):        # the pre-address: plain, then clear
+        q_pre, _ = K.solve(q_addr, levels, q_addr[K.qadr], iters=80, k_nom=0.02, frozen=["base"] + list(range(15)))
+        for way in (_segment, _approach):            # CARRY to it: a joint blend, then raised waypoints
+            traj = [q_ready.copy()]
+            traj += way(K, q_ready, q_pre, P["pre"], feet)
+            traj += [traj[-1]] * int(round(P["pre_hold"] / DT))
+            traj += _segment(K, q_pre, q_addr, P["address"], feet)
+            k_hold = len(traj)                       # from here the cue lies in the groove
+            traj += [q_addr.copy()] * int(round(P["address_hold"] / DT))
+            why = _collides(K, traj)
+            if why is None:
+                break
+        if why is None:
+            break
+    if why is not None:
+        raise Infeasible(f"the way to the address: {why}")
+    k_re = len(traj)
+    traj += [q_addr.copy()] * int(round((P["correct"] + P["settle"]) / DT))
+    tail, k_stroke, t_hit = _stroke_traj(K, q_addr, c, u, xi, V_cmd)
+    k_stroke += len(traj)
+    traj += tail
+    rows, qd, tau, kp, kd = _rows(K, bridge, ext_m, traj, ST.carry(bridge), k_stroke, ramp=10, rest_from=k_hold)
+    p = {"stance": stance, "grip_m": grip_m, "ext_m": ext_m, "rows": rows, "qd": qd, "tau": tau, "kp": kp, "kd": kd,
+         "t_contact_s": k_stroke * DT + t_hit, "theta": theta, "q_address": q_addr}
+    ctx = {"bridge": bridge, "grip_m": grip_m, "ext_m": ext_m, "c": c, "u": u, "xi": xi, "V_cmd": V_cmd,
+           "feet": feet, "rows": rows, "tau": tau, "qd": qd, "k": (k_re - 1) // 2, "log": {}}
+    ctx["T"] = p["t_contact_s"] - ctx["k"] * ST.BODY.dt         # s from the look to the contact
+    p["replan"] = (ctx["k"], functools.partial(look_and_correct, ctx))
+    p["replan_log"] = ctx["log"]
+    return p
+
+
+def _collides(K, traj, every=10, tol=0.002):
+    """Why a trajectory (kin qpos every DT) is not clear (a pair of the body, the tools, the table, the balls more than
+    tol into each other at a sample every `every`), or None."""
+    for i in range(0, len(traj), every):
+        K.set(traj[i])
+        for world in (False, True):
+            d, pair = K.min_clearance(world)
+            if d < -tol:
+                return f"{pair[0]} meets {pair[1]} ({d * 1000:.0f} mm, {i * DT:.2f} s)"
+    return None
+
+
+def _approach(K, q_ready, q_pre, T, feet, n=10, bump=0.15):
+    """CARRY to the pre-address in T s: the dome and the groove along straight lines raised by a bump (bump sin(pi s)),
+    the cue and the bridge turning evenly (slerp), every pair (the body, the tools, the table, the balls) kept 4 cm
+    apart first (the IK's first level), the arms only (the legs and the waist blend as before), at n waypoints; one
+    min-jerk sweep along a joint-space spline through them (the legs re-solved for the feet)."""
+    ends = []
+    for q in (q_ready, q_pre):
+        K.set(q)
+        ends.append({s: K.pose(s) for s in ("cue_dome", "groove")})
+    turn = {s: Slerp([0.0, 1.0], Rotation.from_matrix([ends[0][s][1], ends[1][s][1]])) for s in ends[0]}
+    ways, q = [q_ready], np.array(q_ready, float)
+    for i in range(1, n):
+        f = i / n
+        up = np.array([0.0, 0.0, bump * math.sin(math.pi * f)])
+        nom = q_ready[K.qadr] + f * (q_pre[K.qadr] - q_ready[K.qadr])
+        aims = [(s, ends[0][s][0] + f * (ends[1][s][0] - ends[0][s][0]) + up, turn[s](f).as_matrix(), (0, 1, 2), 1.0)
+                for s in turn]
+        q[K.qadr[:15]] = nom[:15]                     # the legs and the waist as in a plain blend (the balance's)
+        q, _ = K.solve(q, [[("clear", 0.04, None, (), 1.0)], aims], nom, iters=40, k_nom=0.02,
+                       frozen=["base"] + list(range(15)))
+        ways.append(q.copy())
+    ways.append(q_pre)
+    W = np.array(ways)
+    spl = CubicSpline(np.linspace(0.0, 1.0, n + 1), W[:, K.qadr], axis=0, bc_type="clamped")
+    m = int(round(T / DT))
+    path = []
+    for i in range(1, m + 1):                         # one min-jerk sweep along the spline through the waypoints
+        f = float(minjerk(i / m))
+        q = _blend(K, W[0], W[-1], f)
+        q[K.qadr] = spl(f)
+        path.append(q)
+    return _legs_along(K, path, q_ready, feet)
+
+
+def _stroke_traj(K, q_addr, c, u, xi, V_cmd):
+    """From the address posture q_addr (kin qpos) every DT: the backswing, the pause, the forward stroke
+    (stroke_profile) and a hold; (the trajectory, the forward stroke's first index in it, its contact time)."""
+    xi_a, xi_g, xi_b, xi_f = xi
     up = np.arange(xi_a, xi_b + 0.0101, 0.004)
     dn = np.arange(xi_a, xi_f - 0.0101, -0.004)
     P1, r1 = arm_path(K, q_addr, c, u, up, iters=30)
     P2, r2 = arm_path(K, q_addr, c, u, dn, iters=30)
+    r2 = r2[dn >= -0.08]                              # on the line until 3 cm after the speed's hold (the ball gone)
     if max(r1.max(), r2.max()) > 0.002:
         raise Infeasible(f"the right arm cannot follow the cue line ({max(r1.max(), r2.max()) * 1000:.1f} mm off)")
     xis = np.r_[dn[::-1], up[1:]]
     spl = CubicSpline(xis, np.vstack([P2[::-1], P1[1:]])[:, R_ARM], axis=0)
 
     def at(x):
-        q = q_addr.copy()
+        q = np.array(q_addr, float)
         q[K.qadr[R_ARM]] = spl(x)
         return q
 
     P = PHASES
-    traj = [q_ready.copy()]
-    traj += _segment(K, q_ready, q_pre, P["pre"], feet)
-    traj += [traj[-1]] * int(round(P["pre_hold"] / DT))
-    traj += _segment(K, q_pre, q_addr, P["address"], feet)
-    traj += [q_addr.copy()] * int(round(P["address_hold"] / DT))
     n = int(round(P["backswing"] / DT))
-    traj += [at(xi_a + float(minjerk(i / n)) * (xi_b - xi_a)) for i in range(1, n + 1)]
+    traj = [at(xi_a + float(minjerk(i / n)) * (xi_b - xi_a)) for i in range(1, n + 1)]
     traj += [at(xi_b)] * int(round(P["pause"] / DT))
     k_stroke = len(traj)
     _, xs, _, _, t_hit = stroke_profile(xi_b, V_cmd, xi_f=xi_f, dt=DT)
     traj += [at(x) for x in xs[1:]]
     traj += [traj[-1]] * int(round(P["after"] / DT))
+    return traj, k_stroke, t_hit
+
+
+def _rows(K, bridge, ext_m, traj, prev, k_stroke, load=None, ramp=0, rest_from=0):
+    """The arbiter's rows of a trajectory (kin qpos every DT; a row is the middle of each 10 ms): the targets,
+    rate-limited from prev (the target before the first row), the joints' speeds, the feed-forward torques
+    (feedforward() plus `load`, a static load the model misses; ramped in over `ramp` rows; the cue in the groove from
+    traj index rest_from on), the gains (STROKE_GAINS
+    from 20 ms before the forward stroke at traj index k_stroke). Returns (rows, qd, tau, kp, kd)."""
     traj = np.array(traj)
     Q = traj[:, K.qadr]
     QD = np.gradient(Q, DT, axis=0)
     QDD = np.gradient(QD, DT, axis=0)
-    mid = np.arange(1, len(Q) - 1, 2)                 # the middle of each 10 ms row
-    arb = ST.world(bridge).arb
-    tau = feedforward(K, traj[mid], Q[mid], QD[mid], QDD[mid])
+    mid = np.arange(1, len(Q) - 1, 2)
+    arb = ST.world(bridge, ext_m).arb
+    tau = feedforward(K, traj[mid], Q[mid], QD[mid], QDD[mid], rests=mid >= rest_from) + (0.0 if load is None else load)
     tau = np.clip(tau, -0.98 * arb.tau_max, 0.98 * arb.tau_max)
-    tau[:10] *= np.linspace(0.0, 1.0, 10)[:, None]    # from CARRY's hold (no feed-forward) in 0.1 s
+    if ramp:
+        tau[:ramp] *= np.linspace(0.0, 1.0, ramp)[:, None]
     rows = np.clip(Q[mid], K.lo, K.hi)
-    rows[0] = ST.carry(bridge)                        # the first row continues CARRY's target
+    if ramp:
+        rows[0] = prev                                # the first row continues the last target
     step = 0.98 * arb.speed * ST.BODY.dt              # the joints' speed limits, row to row (the arbiter's check)
-    for i in range(1, len(rows)):
-        rows[i] = rows[i - 1] + np.clip(rows[i] - rows[i - 1], -step, step)
+    last = np.asarray(prev, float)
+    for i in range(len(rows)):
+        rows[i] = last = last + np.clip(rows[i] - last, -step, step)
     qd = np.clip(QD[mid], -0.98 * arb.speed, 0.98 * arb.speed)
     kp, kd = np.tile(GAINS[0], (len(rows), 1)), np.tile(GAINS[1], (len(rows), 1))
-    k0 = (k_stroke - 1) // 2 - 2                      # the soft right arm from 20 ms before the forward stroke
+    k0 = max(0, (k_stroke - 1) // 2 - 2)              # the soft right arm from 20 ms before the forward stroke
     kp[k0:], kd[k0:] = STROKE_GAINS
-    return {"stance": stance, "grip_m": grip_m, "rows": rows, "qd": qd, "tau": tau, "kp": kp, "kd": kd,
-            "t_contact_s": k_stroke * DT + t_hit, "theta": theta, "q_address": q_addr}
+    return rows, qd, tau, kp, kd
+
+
+def measured(K: Kin, sensors: dict, feet) -> np.ndarray:
+    """The kin qpos the robot infers from its own sensors: the joints (encoders), the pelvis's orientation (IMU),
+    its position from the foot that has not turned (the one whose yaw, by the legs' forward kinematics, is closest to
+    where the stance put it: the other may have twisted on the floor) being where the stance put it."""
+    q = np.zeros(K.m.nq)
+    q[3:7] = sensors["imu_quat"]
+    q[K.qadr] = sensors["q"]
+    K.set(q)
+    yaw = lambda R: math.atan2(R[1, 0], R[0, 0])
+    turn = [abs((yaw(K.pose(s)[1]) - yaw(R) + math.pi) % (2 * math.pi) - math.pi)
+            for s, (_, R) in zip(("left_foot", "right_foot"), feet)]
+    i = int(np.argmin(turn))
+    q[0:3] = np.asarray(feet[i][0]) - K.pose(("left_foot", "right_foot")[i])[0]
+    K.set(q)
+    return q
+
+
+DRIFT = 0.9                                        # the share of the gyro's yaw rate at the look lasting to the contact
+LIFT = 0.02                                        # m: the cue lifted over the groove's walls while the arms correct
+
+
+def look_and_correct(ctx: dict, sensors: dict) -> dict:
+    """The second phase of a plan (motion(); stage.run's replan hook, called once the address has settled): the
+    robot reads its posture from its sensors (measured()), sees where its cue's dome and its bridge's groove are
+    against the cue line, moves both arms to put them back on it (the cue lifted LIFT over the groove's walls on the
+    way, so it drops into the groove even if it lay on the bridge's head), settles, and strokes from there
+    (_stroke_traj on the measured posture). The stance still turns slowly on its feet (the soft contacts creep): the
+    turn its IMU's gyro predicts until the contact (DRIFT x rate x time) is taken out in advance (the line turned back
+    about the feet's midpoint). The legs and the waist keep the first plan (new targets there would release the
+    stance's internal load and move the base); the arms' static load the model misses (what their PD carries at the
+    hold: kp x (target - encoder) beyond the feed-forward) is fed forward from here on, so they reach their targets.
+    The backswing is shortened if the right arm cannot follow the line from the corrected posture; None (the first
+    plan kept) if it still cannot."""
+    K = kin(ctx["bridge"], ctx["grip_m"], ctx["ext_m"])
+    xi, k = ctx["xi"], ctx["k"]
+    q = measured(K, sensors, ctx["feet"])
+    turn = -DRIFT * float(sensors["imu_gyro"][2]) * ctx["T"]     # the turn still to come, taken out in advance
+    pivot = 0.5 * (ctx["feet"][0][0] + ctx["feet"][1][0])
+    Rz = np.array([[math.cos(turn), -math.sin(turn), 0.0], [math.sin(turn), math.cos(turn), 0.0], [0.0, 0.0, 1.0]])
+    c, u = pivot + Rz @ (ctx["c"] - pivot), Rz @ ctx["u"]
+    ctx["log"]["turn_deg"] = round(math.degrees(turn), 3)
+    goal = {"cue_dome": c - xi[0] * u, "groove": c - xi[1] * u}
+    err = lambda: {s: round(float(np.linalg.norm(K.pose(s)[0] - g)) * 1000, 2) for s, g in goal.items()}
+    ctx["log"]["before_mm"] = err()
+    Ru = ST._rot_from_x(u)
+
+    def on_line(q0, up):
+        return K.solve(q0, [[("cue_dome", goal["cue_dome"] + up, Ru, (0,), 1.0),
+                             ("groove", goal["groove"], Ru, (0, 2), 1.0)]], q[K.qadr], iters=60, k_nom=0.02,
+                       frozen=["base"] + list(range(15)))[0]
+    q_corr = on_line(q, 0.0)
+    ctx["log"]["after_mm"] = err()
+    q_up = on_line(q_corr, np.array([0.0, 0.0, LIFT]))
+    load = GAINS[0] * (ctx["rows"][k - 1] - sensors["q"])
+    load[:15] = 0.0
+    n = int(round(PHASES["correct"] / DT / 2))
+    traj = [q + float(minjerk(i / n)) * (q_up - q) for i in range(1, n + 1)]
+    traj += [q_up + float(minjerk(i / n)) * (q_corr - q_up) for i in range(1, n + 1)]
+    traj += [q_corr.copy()] * int(round(PHASES["settle"] / DT))
+    for short in (1.0, 0.6, 0.35):                    # the backswing shortened if the arm cannot follow the line
+        xs = (xi[0], xi[1], xi[0] + short * (xi[2] - xi[0]), xi[3])
+        try:
+            tail, k_stroke, _ = _stroke_traj(K, q_corr, c, u, xs, ctx["V_cmd"])
+            break
+        except Infeasible as e:
+            why = str(e)
+    else:                                             # out of reach from the corrected posture: the first plan
+        ctx["log"]["kept"] = why
+        return None
+    ctx["log"]["backswing"] = short
+    k_stroke += len(traj)
+    rows, qd, tau, kp, kd = _rows(K, ctx["bridge"], ctx["ext_m"], [q] + traj + tail, ctx["rows"][k - 1], k_stroke + 1,
+                                  load=load)
+    first = np.arange(k, k + len(rows)).clip(max=len(ctx["rows"]) - 1)    # the legs and the waist: the first plan
+    rows[:, :15], tau[:, :15], qd[:, :15] = ctx["rows"][first, :15], ctx["tau"][first, :15], ctx["qd"][first, :15]
+    return {"rows": rows, "qd": qd, "tau": tau, "kp": kp, "kd": kd}
 
 
 def stroke(bridge: str, ball, phi_deg, V_cmd, a=0.0, b=0.0) -> dict:
@@ -759,7 +1008,7 @@ def plan(pos: dict, phi: float, V: float, a: float, b: float, bridge: str) -> di
         if V > cal["v_max"]:
             raise Infeasible(f"speed {V:.2f} m/s above the {bridge} bridge's cap {cal['v_max']:.2f} m/s")
         p = stroke(bridge, pos["cue"], phi, commanded(bridge, V), a, b)
-    why = ST.legal_stance(p["stance"], bridge, p.get("grip_m"))
+    why = ST.legal_stance(p["stance"], bridge, p.get("grip_m"), p.get("ext_m", 0.0))
     if why:
         raise Infeasible(f"stance: {why}")
     why = clear_at_address(bridge, p, pos)
@@ -772,19 +1021,20 @@ def clear_at_address(bridge: str, p: dict, pos: dict, gap: float = 0.005) -> str
     """None if at address (the plan's posture) the cue and the bridge are `gap` clear of the table (the rest's head
     excepted: it stands on it), the robot does not cut into it (it may lean on it), and all are `gap` clear of every
     ball; else why not."""
-    W = ST.world(bridge)
+    W = ST.world(bridge, p.get("ext_m", 0.0))
     W.set_grip(p.get("grip_m"))
     m, d = W.m, mujoco.MjData(W.m)
     q = p["q_address"]
     d.qpos[W.root:W.root + 7] = q[:7]
-    d.qpos[W.arb.qadr] = q[kin(bridge, p.get("grip_m")).qadr]
+    d.qpos[W.arb.qadr] = q[kin(bridge, p.get("grip_m"), p.get("ext_m", 0.0)).qadr]
     for e in W.eqs:
         grip.place(m, d, e)
     for bid, mc in W.mocap.items():
         xy = pos.get(bid)
         d.mocap_pos[mc] = ST.PARK if xy is None else (xy[0], xy[1], ST.BALL_Z)
     mujoco.mj_kinematics(m, d)
-    head = {"bridge_foot_l", "bridge_foot_r", "bridge_head", "bridge_vl", "bridge_vr"} if bridge == "rest" else set()
+    head = {"bridge_foot_l", "bridge_foot_r", "bridge_head", "bridge_vl", "bridge_vr"} if bridge == "rest" else \
+        {"bridge_base", "bridge_vl", "bridge_vr"}
     balls = [(W.ball_geom[k], f"ball {k}") for k in pos if k in W.ball_geom]
     for i, g in enumerate(W.gid):
         name_g = m.geom(int(g)).name
@@ -896,11 +1146,11 @@ FULL_TORQUE_SPEED = np.array([30.86, 30.86, 30.86, 30.86, 30.86, 15.3, 15.3])   
                                                                                 # (body.toml [motors]: X1)
 
 
-def path_quality(bridge: str, grip_m, c, u, q_addr, xi) -> dict:
+def path_quality(bridge: str, grip_m, c, u, q_addr, xi, ext_m: float = 0.0) -> dict:
     """How well the right arm can stroke along the cue line from q_addr: the speed bound (each joint's full-torque
     speed over its rate along the line, rad per metre of stroke), the rates, the closest self pair along the path,
     the IK residual. xi = (address, groove, backswing, follow-through end)."""
-    K = kin(bridge, grip_m)
+    K = kin(bridge, grip_m, ext_m)
     xi_a, _, xi_b, xi_f = xi
     up = np.arange(xi_a, xi_b + 0.0101, 0.004)
     dn = np.arange(xi_a, max(xi_f, -0.06) - 0.0101, -0.004)
@@ -925,12 +1175,21 @@ def path_quality(bridge: str, grip_m, c, u, q_addr, xi) -> dict:
 # cue's elevation, elevation()); its cloud (points of the robot, the cue and the bridge in CARRY, at address and at the
 # end of the backswing) moves with the shot. feasible() tests the clouds against the table and the balls; plan() refits
 # the first template that passes with the real table and balls in the IK.
-REACH = {"rest": {"grip": (0.85, 1.0, 1.15, 1.3, 1.42), "xi_g": (0.15, 0.2, 0.25, 0.3, 0.35),
-                  "support": ("cloth", "rail")}}
+XIS = (0.15, 0.2, 0.25, 0.3, 0.35)
+REACH = {   # families: (extender m, grip m, support, groove distances in fitting order (continuation), the design shot:
+            # None: no table; (D, a): the table there, the cue ball D from the head cushion along the shot,
+            # the shot a degrees off the cushion's normal; ("rail", a): the same with the bridge on the rail top
+            # RAIL_V_Y from the cushion's nose)
+    "rest": [(0.0, g, "cloth", XIS, None) for g in (0.85, 1.0, 1.15, 1.3, 1.42)]
+            + [(e, g, "cloth", XIS, (D, a)) for e, g, D in ((0.0, 1.42, 1.05), (0.3, 1.57, 1.15), (0.3, 1.64, 1.22))
+               for a in (-30, 0, 30)],   # (longer grips put the cue's weight >= 4 N m on the 5 N m wrists in the air:
+                                         # the cue sags off the line, step 0 round 3)
+    "hand": [(0.0, g, "rail", (0.3, 0.25, 0.2, 0.16, 0.13, 0.1, 0.08), ("rail", a)) for g in (0.6, 0.75)
+             for a in (0, 25, 50)],
+}
+RAIL_V_Y = -0.025                                  # m: the hand's V on the rail top, from the cushion's nose (design)
 REACH_FILE = HERE / "reach_{}.npz"
 REF_BALL = (3.0, 3.0)
-REST_SEED = (0.0, 0.0, 0.256, 2.128, 0.59, 0.094, -0.481, 1.717, -0.114, 0.196,   # waist, both arms of a good rest
-             1.152, -0.501, 0.239, -0.597, 1.767, -0.395, -0.777)                # address (the IK's seed)
 XI_A, XI_F = 0.04, -0.15
 SUPPORT_Z = {"cloth": ST.CLOTH_Z, "rail": ST.RAIL_TOP}
 ROBOT, CUE, BRIDGE, FEET, CARRY = range(5)        # cloud point kinds
@@ -965,14 +1224,15 @@ def _cloud_of(K: Kin, q, kinds_robot: int, c, xi_b: float):
                 n = max(2, int(half[1] / 0.01))
                 p = xg + np.linspace(-1.0, 1.0, n)[:, None] * half[1] * Rg[:, 2]
                 r = np.full(n, float(half[0]))
-            kd = kinds_robot if kinds_robot == CARRY else (FEET if name.startswith("bridge_foot") else BRIDGE)
+            kd = kinds_robot if kinds_robot == CARRY else \
+                (FEET if name.startswith("bridge_foot") or name == "bridge_base" else BRIDGE)
         else:
             continue
         pts.append(p)
         rad.append(r)
         kind.append(np.full(len(p), kd))
         front.append(np.zeros(len(p), bool))
-    x = np.arange(ST.BUTT_X, ST.CAP_X, 0.01)
+    x = np.arange(ST.butt_x(K.ext), ST.CAP_X, 0.01)
     Rc, xc = K.pose("cue_dome")[1], K.pose("cue_dome")[0]
     pts.append(xc + x[:, None] * Rc[:, 0])
     rad.append(ST.cue_radius(ST.TIP_R - x))
@@ -981,80 +1241,119 @@ def _cloud_of(K: Kin, q, kinds_robot: int, c, xi_b: float):
     return np.vstack(pts), np.concatenate(rad), np.concatenate(kind), np.concatenate(front)
 
 
-def _template(bridge, grip_m, xi_g, support, seeds):
-    """Fit one template from the seeds (kin qpos); the best by the stroke's speed bound among the clean ones."""
-    th = elevation(xi_g, SUPPORT_Z[support])
+def design_shot(xi_g: float, theta: float, design):
+    """The design shot's (cue ball (x, y), phi) on the table, away from the head cushion (REACH; None: no table)."""
+    if design is None:
+        return None
+    D, a = design
+    phi = 90.0 + a
+    if D == "rail":
+        c, u, _, _ = shot_frame((0.0, 0.0), phi, theta)
+        return (ST.W / 2, RAIL_V_Y - float((c - xi_g * u)[1])), phi
+    return (ST.W / 2, D * math.cos(math.radians(a))), phi
+
+
+def _template(bridge, grip_m, xi_g, support, seeds, ext_m=0.0, design=None):
+    """Fit one template from the seeds (kin qpos), at the design shot (REACH); the best by the stroke's speed bound
+    among the clean ones that pass template_ok there."""
+    th = elevation(xi_g, SUPPORT_Z[support], bridge=bridge)
     c, u, _, _ = shot_frame(REF_BALL, 0.0, th)
-    xi = (XI_A, xi_g, xi_g - 0.05, XI_F)
-    K = kin(bridge, grip_m)
+    xi = (XI_A, xi_g, min(max(xi_g - 0.05, XI_A + 0.05), xi_g - 0.02), XI_F)    # the tip 2 cm ahead of the groove
+    K = kin(bridge, grip_m, ext_m)
     K.place_balls({})
+    shot = design_shot(xi_g, th, design)
     best = None
-    for q0 in seeds:
-        q, info = fit_address(bridge, grip_m, c, u, XI_A, xi_g, q0, iters=400)
-        if info["error"] > 0.002 or info["clear"] < 0.004:
-            continue
-        pq = path_quality(bridge, grip_m, c, u, q, xi)
-        if pq["residual"] > 0.002 or pq["clear"] < 0.003:
-            continue
-        if best is None or pq["v_bound"] > best[2]["v_bound"]:
-            best = (q, info, pq)
+    try:
+        K.place_table(*(shot or (None,)))
+        for q0 in seeds:
+            q, info = fit_address(bridge, grip_m, c, u, XI_A, xi_g, q0, iters=400, ext_m=ext_m)
+            if info["error"] > 0.002 or info["clear"] < 0.004 or info["clear_world"] < 0.004:
+                continue
+            pq = path_quality(bridge, grip_m, c, u, q, xi, ext_m=ext_m)
+            if pq["residual"] > 0.002 or pq["clear"] < 0.003:
+                continue
+            if best is None or pq["v_bound"] > best[2]["v_bound"]:
+                best = (q, info, pq)
+    finally:
+        K.place_table(None)
     if best is None:
         return None
     q, info, pq = best
     st = info["stance"]
     clouds = []
-    q_ready = ready_kin(K, bridge, st, grip_m)
+    q_ready = ready_kin(K, bridge, st)
     P, _ = arm_path(K, q, c, u, np.linspace(XI_A, xi[2], 5), iters=25)
     q_back = q.copy()
     q_back[K.qadr] = P[-1]
     for qq, kd in ((q_ready, CARRY), (q, ROBOT), (q_back, ROBOT)):
         clouds.append(_cloud_of(K, qq, kd, c, xi[2]))
     pts, rad, kind, front = (np.concatenate(z) for z in zip(*clouds))
-    return {"grip": grip_m, "xi_g": xi_g, "support": support, "theta": th, "v_bound": pq["v_bound"],
-            "rates": pq["rates"], "q": q - np.r_[c, np.zeros(K.m.nq - 3)], "stance": np.array(st) - np.r_[c[:2], 0.0],
-            "pts": pts - c, "rad": rad, "kind": kind, "front": front}
+    t = {"grip": grip_m, "ext": ext_m, "xi_g": xi_g, "xi_b": xi[2], "support": support, "theta": th,
+         "v_bound": pq["v_bound"], "rates": pq["rates"], "q": q - np.r_[c, np.zeros(K.m.nq - 3)],
+         "stance": np.array(st) - np.r_[c[:2], 0.0], "pts": pts - c, "rad": rad, "kind": kind, "front": front}
+    why = None if shot is None else template_ok(t, {"cue": shot[0]}, shot[1])
+    return t if why is None else why
+
+
+SEED = {"rest": (0.0, 0.0, 0.256, 2.128, 0.59, 0.094, -0.481, 1.717, -0.114, 0.196,   # waist, both arms of a good
+                 1.152, -0.501, 0.239, -0.597, 1.767, -0.395, -0.777),                # address (the IK's seed)
+        "hand": (-0.218, -0.03, 0.094, -0.582, -0.051, -0.275, 0.915, -0.231, -0.382, -0.491, 0.929, -0.549,
+                 -0.439, -0.428, 1.196, 0.555, -0.535)}                                # (rail bridge)
+
+
+def _seeds(bridge, K, c, g, shot=None):
+    """Seed postures for a family of grip g: the robot ready at a few stances around the cue line (at a design shot,
+    0.3 m behind the head rail at least) with a good address's arms."""
+    def table_y(back, left):                         # the stance's distance into the table (design shot)
+        a = math.radians(shot[1])
+        return shot[0][1] + math.sin(a) * (c[0] - back - REF_BALL[0]) + math.cos(a) * (c[1] + left - REF_BALL[1])
+    out = []
+    for back, left, yaw, rsp, wy, wp in ((g - 0.1, 0.32, -0.8, 1.0, 0.0, 0.0), (g + 0.05, 0.15, -0.8, 0.4, 0.0, 0.0),
+                                         (g - 0.1, 0.15, -0.4, 0.4, 0.4, 0.0), (g, 0.35, -0.4, 0.7, 0.4, 0.0),
+                                         (g, 0.2, -0.4, 1.3, 0.4, 0.0), (g - 0.25, 0.25, -0.8, 1.3, 0.0, 0.45),
+                                         (g - 0.25, 0.4, -1.1, 1.3, 0.4, 0.45), (g, 0.25, 0.0, 0.7, 0.0, 0.0)):
+        while shot is not None and table_y(back, left) > -ST.RAIL_W - 0.3:
+            back += 0.05
+        q0 = ready_kin(K, bridge, (c[0] - back, c[1] + left, yaw))
+        q0[K.qadr[12:]] = SEED[bridge]
+        q0[K.qadr[12]], q0[K.qadr[14]] = wy, wp
+        q0[K.qadr[JOINTS.index("right_shoulder_pitch_joint")]] += rsp - 0.7
+        out.append(q0)
+    return out
 
 
 def build_reach(bridge: str, log=print) -> list:
-    """Fit every template of REACH[bridge] (a seed search at each grip's first, continuation after) and store them in
-    REACH_FILE (the cached reach model)."""
-    R = REACH[bridge]
+    """Fit every template of REACH[bridge] (a seed search at each family's first groove distance and on a support
+    change, continuation after) and store them in REACH_FILE (the cached reach model)."""
     out = []
-    for g in R["grip"]:
-        K = kin(bridge, g)
-        c, _, _, _ = shot_frame(REF_BALL, 0.0, 5.0)
-        seeds = []
-        for back, left, yaw, rsp, wy, wp in ((g - 0.1, 0.32, -0.8, 1.0, 0.0, 0.0),
-                                             (g + 0.05, 0.15, -0.8, 0.4, 0.0, 0.0),
-                                             (g - 0.1, 0.15, -0.4, 0.4, 0.4, 0.0), (g, 0.35, -0.4, 0.7, 0.4, 0.0),
-                                             (g, 0.2, -0.4, 1.3, 0.4, 0.0), (g - 0.25, 0.25, -0.8, 1.3, 0.0, 0.45),
-                                             (g - 0.25, 0.4, -1.1, 1.3, 0.4, 0.45), (g, 0.25, 0.0, 0.7, 0.0, 0.0)):
-            q0 = ready_kin(K, bridge, (c[0] - back, c[1] + left, yaw), g)
-            q0[K.qadr[12:]] = REST_SEED
-            q0[K.qadr[12]], q0[K.qadr[14]] = wy, wp
-            q0[K.qadr[JOINTS.index("right_shoulder_pitch_joint")]] += rsp - 0.7
-            seeds.append(q0)
+    for ext, g, support, xis, design in REACH[bridge]:
+        K = kin(bridge, g, ext)
         last = None
-        for support in R["support"]:
-            for xg in (R["xi_g"] if support == "cloth" else R["xi_g"][::-1]):   # the rail: from shallow to steep
-                th = elevation(xg, SUPPORT_Z[support])
-                c, _, _, _ = shot_frame(REF_BALL, 0.0, th)
-                cont = [] if last is None else [last["q"] + np.r_[c, np.zeros(K.m.nq - 3)]]
-                t = _template(bridge, g, xg, support, cont + seeds if last is None or support == "rail"
-                              else cont + seeds[:3])
-                log(f"  {bridge} grip {g} xi_g {xg} {support}: " +
-                    ("none" if t is None else f"theta {t['theta']:.1f} v_bound {t['v_bound']:.2f}"))
-                if t is not None:
-                    out.append(t)
-                    last = t
-    keys = ("grip", "xi_g", "theta", "v_bound")
+        for xg in xis:
+            th = elevation(xg, SUPPORT_Z[support], bridge=bridge)
+            c, _, _, _ = shot_frame(REF_BALL, 0.0, th)
+            seeds = _seeds(bridge, K, c, g, design_shot(xg, th, design))
+            cont = [] if last is None else [last["q"] + np.r_[c, np.zeros(K.m.nq - 3)]]
+            t = _template(bridge, g, xg, support, cont + (seeds if last is None or support == "rail" else seeds[:3]),
+                          ext, design)
+            log(f"  {bridge} ext {ext} grip {g} xi_g {xg} {support} design {design}: " +
+                (f"theta {t['theta']:.1f} v_bound {t['v_bound']:.2f}" if isinstance(t, dict) else str(t)))
+            if isinstance(t, dict):
+                out.append(t)
+                last = t
+    save_reach(bridge, out)
+    return out
+
+
+def save_reach(bridge: str, out: list) -> None:
+    """Store templates as the reach model of a bridge (REACH_FILE)."""
+    keys = ("grip", "xi_g", "theta", "v_bound", "ext", "xi_b")
     np.savez_compressed(str(REACH_FILE).format(bridge), meta=np.array([[t[k] for k in keys] for t in out]),
                         support=np.array([t["support"] for t in out]),
                         **{f"{k}_{i}": (t[k].astype(np.float32) if k in ("pts", "rad") else
                                         t[k].astype(np.int8) if k == "kind" else t[k])
                            for i, t in enumerate(out) for k in ("q", "stance", "pts", "rad", "kind", "front")})
     reach.cache_clear()
-    return out
 
 
 @functools.lru_cache(maxsize=2)
@@ -1066,7 +1365,7 @@ def reach(bridge: str) -> list:
         return []
     out = []
     for i, (row, sup) in enumerate(zip(z["meta"], z["support"])):
-        t = dict(zip(("grip", "xi_g", "theta", "v_bound"), (float(v) for v in row)), support=str(sup))
+        t = dict(zip(("grip", "xi_g", "theta", "v_bound", "ext", "xi_b"), (float(v) for v in row)), support=str(sup))
         t.update({k: z[f"{k}_{i}"] for k in ("q", "stance", "pts", "rad", "kind", "front")})
         out.append(t)
     return out
@@ -1075,7 +1374,8 @@ def reach(bridge: str) -> list:
 def template_ok(t: dict, pos: dict, phi: float) -> str | None:
     """None if template t can play the cue ball at pos along phi (its cloud against the table and the balls), else
     why not: the robot below the rail top over the table (at address it may touch it: lean on it), the cue and the
-    bridge 5 mm clear of the table, the rest's feet on their support, everything 1 cm clear of the balls (the cue's
+    bridge 5 and 2 mm clear of the table, the rest's feet on their support, everything 1 cm clear of the balls (the
+    cue's
     front excepted for the cue ball)."""
     c, _, _, _ = shot_frame(pos["cue"], phi, t["theta"])
     ph = math.radians(phi)
@@ -1083,7 +1383,7 @@ def template_ok(t: dict, pos: dict, phi: float) -> str | None:
     w = t["pts"] @ Rz.T + c
     kind, r = t["kind"], t["rad"]
     x0, x1, y0, y1 = ST.OUTLINE
-    margin = np.select([kind == ROBOT, kind == CARRY, kind == FEET], [0.0, 0.01, 0.0], 0.005)
+    margin = np.select([kind == ROBOT, kind == CARRY, kind == FEET, kind == BRIDGE], [0.0, 0.005, 0.0, 0.002], 0.005)
     rr = r + margin
     inside = (w[:, 0] > x0 - rr) & (w[:, 0] < x1 + rr) & (w[:, 1] > y0 - rr) & (w[:, 1] < y1 + rr)
     over_play = (w[:, 0] > rr) & (w[:, 0] < ST.W - rr) & (w[:, 1] > rr) & (w[:, 1] < ST.L - rr)
@@ -1133,24 +1433,25 @@ def placed(t: dict, c, phi: float, nq: int) -> np.ndarray:
     return out
 
 
-def plan_reach(pos: dict, phi: float, V_cmd: float, a: float, b: float, bridge: str, tries: int = 3) -> dict:
+def plan_reach(pos: dict, phi: float, V_cmd: float, a: float, b: float, bridge: str, tries: int = 5) -> dict:
     """The plan from the reach model: the first candidate template (up to `tries`) whose posture, refitted on the
     real table among the real balls (a, b move the cue line), keeps every clearance; its motion() at V_cmd."""
     why = "no template reaches this shot"
     for t in candidates(pos, phi, bridge)[:tries]:
-        g, xg = t["grip"], t["xi_g"]
+        g, xg, ext = t["grip"], t["xi_g"], t["ext"]
         c, u, _, _ = shot_frame(pos["cue"], phi, t["theta"], a, b)
-        K = kin(bridge, g)
+        K = kin(bridge, g, ext)
         K.place_balls(pos)
-        q, info = fit_address(bridge, g, c, u, XI_A, xg, placed(t, c, phi, K.m.nq))
-        if info["error"] > 0.002 or info["clear"] < 0.004 or info["clear_world"] < 0.005:
-            why = f"refit: error {info['error'] * 1000:.1f} mm, clearance {info['clear_world'] * 1000:.1f} mm"
+        q, info = fit_address(bridge, g, c, u, XI_A, xg, placed(t, c, phi, K.m.nq), ext_m=ext)
+        if info["error"] > 0.002 or info["feet"] > 0.003 or info["clear"] < 0.004 or info["clear_world"] < 0.005:
+            why = (f"refit: error {info['error'] * 1000:.1f} mm, feet {info['feet'] * 1000:.1f} mm, clearance "
+                   f"{info['clear_world'] * 1000:.1f} mm")
             continue
         try:
-            p = motion(bridge, g, c, u, q, info["stance"], (XI_A, xg, xg - 0.05, XI_F), V_cmd, t["theta"])
+            p = motion(bridge, g, c, u, q, info["stance"], (XI_A, xg, t["xi_b"], XI_F), V_cmd, t["theta"], ext)
         except Infeasible as e:
             why = str(e)
             continue
-        p.update(address=info, template={k: t[k] for k in ("grip", "xi_g", "support", "theta", "v_bound")})
+        p.update(address=info, template={k: t[k] for k in ("grip", "ext", "xi_g", "support", "theta", "v_bound")})
         return p
     raise Infeasible(why)

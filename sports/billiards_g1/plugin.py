@@ -243,7 +243,8 @@ class BilliardsMatch(MatchBase):
             if plan is None:
                 return {"contact": False, "bridge": bridge, "infeasible": why}
         st = stage.run(pos, bridge, plan["stance"], plan["rows"], qd=plan.get("qd"), kp=plan.get("kp"),
-                       kd=plan.get("kd"), tau=plan.get("tau"), grip_m=plan.get("grip_m"))
+                       kd=plan.get("kd"), tau=plan.get("tau"), grip_m=plan.get("grip_m"),
+                       ext_m=plan.get("ext_m", 0.0), replan=plan.get("replan"))
         return dict(st, bridge=bridge, stance=plan["stance"])
 
     def apply(self, seat, cmd):
