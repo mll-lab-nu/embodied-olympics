@@ -20,7 +20,8 @@ Levels (review-notes/screening/soccer_ssl_players_zh.md has the B calibration):
                  a second one closes the ball's line to the goal at 0.35 m (HABIT: always two on the ball, so one
                  attacker is always free), the others mark the most advanced attackers loosely (0.6 m, ball side),
                  one stays forward as the outlet. With the ball: the reference's decisions (no chips), including its
-                 shooting rule; in A its supports in possession are the reference's (as L3's). Shot defence
+                 shooting rule; in A the seven robots without a job in possession hold the team's zones (with the
+                 reference's supports, as L3, it drew level with L3: 9-5-10 in 24 matches). Shot defence
                  (10-13): the keeper keeps the angle (on the bisector of the angle the goal mouth subtends from the
                  ball, stepping out up to 0.5 m x SG) and reads the shooter (an opponent with the ball shoots along
                  its heading: when that line enters the mouth, the keeper stands on it); when the ball is within 5 m
@@ -178,7 +179,7 @@ class Scripted(BP.Reference):
             rest = [k for k in ids if k != g]
             if sc == "counter":
                 spots = self.counter_spots(len(rest), attacking=True)
-            elif self.level >= 3 or len(rest) > 4:  # (Division A: L2 supports as the reference does too)
+            elif self.level >= 3:
                 spots = self.attack_spots(len(rest), g)
             else:
                 b = v.ball
@@ -186,6 +187,8 @@ class Scripted(BP.Reference):
                          BP.clamp_play((b[0] - 1.5, -b[1] * 0.5))]
                 if self.in_shot_zone():  # in possession near the own goal: the safety stays on the shot's line
                     spots[2] = self.screen_spot(max(1.2, float(self.P.get("screen_d", 0.9))))
+                if len(rest) > len(spots):  # Division A: the others hold the team's zones
+                    spots += BP.zone_spots(b)[: len(rest) - len(spots)]
             for k, p in BP.assign(rest, spots[: max(len(rest), 1)], v).items():
                 self.move(k, p, math.atan2(v.ball[1] - p[1], v.ball[0] - p[0]))
                 self.dribble(k, 3000)
