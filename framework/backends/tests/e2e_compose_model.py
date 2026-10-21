@@ -12,6 +12,8 @@ before the start, the harness as the task's agent user, the backend holding the 
           harness exit is an event before the match end, no seat container stops before it, the Run is valid
   linger  linger_s=3600: the harness outlives the match; at match end + grace it is reclaimed (harness_reclaimed, no
           fault) and the Run ends about the grace period after the match, valid
+  setup   an adapter class that does not exist: the harness install fails, the Run is aborted (seat_setup), judged
+          void as a platform fault, and leaves no container, no network and no reservation
 
     HARBOR=<the pinned fork> python3 framework/backends/tests/e2e_compose_model.py --task TASK [--grace 20]
         [--runs DIR] [--only normal,early,linger]
@@ -40,14 +42,14 @@ def one(ev: list, name: str, **kw) -> list:
     return [e for e in ev if e.get("ev") == name and all(e.get(k) == v for k, v in kw.items())]
 
 
-def oracle_seat_entry(runs: Path):
-    """The reference player as a seat adapter: the oracle Entry with OracleSeat as its harness adapter."""
+def oracle_seat_entry(runs: Path, ref: str = ms.ORACLE_SEAT, name: str = "oracle-seat"):
+    """The reference player as a seat adapter: the oracle Entry with OracleSeat (or `ref`) as its harness adapter."""
     rec = dict(entries.resolve("oracle").record)
     rec.pop("entry_digest")
-    rec.update(entry_id="oracle-seat@v1", entrant="oracle-seat", display_name="oracle-seat")
-    rec["harness"] = dict(rec["harness"], adapter={"ref": ms.ORACLE_SEAT, "digest": canon.file_digest(
+    rec.update(entry_id=f"{name}@v1", entrant=name, display_name=name)
+    rec["harness"] = dict(rec["harness"], adapter={"ref": ref, "digest": canon.file_digest(
         REPO / "players" / "harnesses" / "oracle_seat.py")})
-    p = runs / "_entry_src" / "oracle-seat.json"
+    p = runs / "_entry_src" / f"{name}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(json.dumps(rec, indent=1))
     ev = entries.resolve(str(p))
@@ -134,6 +136,24 @@ def case_linger(r, tv, ev, grace: float) -> str:
             f"(grace {grace:g} s)  {rd}")
 
 
+def case_setup(r, tv, runs: Path) -> str:
+    bad = oracle_seat_entry(runs, "players.harnesses.oracle_seat:NoSuchSeat", "no-such-seat")
+    f = fx.make(tv, {s: bad for s in tv.seats}, created_by="e2e_compose_model",
+                rerun={"max_runs": 1, "on_faults": ["platform"]})
+    rec = [x for x in r.run(f) if x["state"] != "refused"][-1]
+    rd = r.runs_dir / f["fixture_id"] / f"run-{rec['attempt']}"
+    ab = canon.read_json(rd / "platform" / "abort.json") or {}
+    v = canon.read_json(rd / "verdict.json") or {}
+    assert rec["state"] == "judged" and not rec["outcome"]["valid"], (rec["state"], rec["outcome"], rd)
+    assert ab.get("reason") == "seat_setup" and "harness install failed" in str(ab.get("detail")), (ab, rd)
+    assert any(x["class"] == "platform" for x in v.get("faults") or []), (v.get("faults"), rd)
+    clean = one(events(rd), "cleanup")
+    assert clean and not clean[-1].get("leftovers") and clean[-1].get("reservation_released"), (clean, rd)
+    st = canon.read_json(rd / "platform" / "seats" / tv.seats[0] / "setup.json") or {}
+    assert st.get("ok") is False and (st.get("error") or {}).get("type") == "AttributeError", (st, rd)
+    return f"void (platform, seat_setup) as it should; nothing left  {rd}"
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--task", required=True)
@@ -150,7 +170,8 @@ def main(argv=None) -> int:
     for name in [x for x in a.only.split(",") if x]:
         try:
             msg = {"normal": lambda: case_normal(r, tv, ev), "early": lambda: case_early(r, tv, ev),
-                   "linger": lambda: case_linger(r, tv, ev, a.grace)}[name]()
+                   "linger": lambda: case_linger(r, tv, ev, a.grace),
+                   "setup": lambda: case_setup(r, tv, runs)}[name]()
             print(f"ok   {name:7} {msg}", flush=True)
         except AssertionError as e:
             bad += 1
