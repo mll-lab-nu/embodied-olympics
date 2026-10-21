@@ -251,11 +251,11 @@ def test_engineer_oracle_drives_to_a_pose():
     import builtin_players as BP
 
     m, low = build_low()
-    rid = ("blue", 5)
+    rid = ("blue", 3)
     alone(m, rid, (-4.0, -2.0, 0.0))
     drv = BP.BaseDriver()
     goal = (1.0, 1.5, 2.5)                               # team frame (blue attacks +x in half 1: the world frame)
-    drv.set(5, dict(x=goal[0], y=goal[1], theta=goal[2]))
+    drv.set(3, dict(x=goal[0], y=goal[1], theta=goal[2]))
     pending, over = None, 0.0
     d0 = math.hypot(goal[0] + 4.0, goal[1] + 2.0)
     for k in range(400):
@@ -263,9 +263,9 @@ def test_engineer_oracle_drives_to_a_pose():
             T.act(m, low, "A", pending[1])
             pending = None
         if k % 8 == 0:
-            st = m.observe("A")["robots"]["5"]
+            st = m.observe("A")["robots"]["3"]
             bot = BP.Bot(tuple(st["pose"][:2]), st["pose"][2], tuple(st["vel"][:2]), st["vel"][2])
-            pending = (k + 2, {"type": "vel", "entity": "5", **drv.command(5, bot)})
+            pending = (k + 2, {"type": "vel", "entity": "3", **drv.command(3, bot)})
         m.step()
         p, _ = m.w.robot_pose(rid)
         along = ((p[0] + 4.0) * (goal[0] + 4.0) + (p[1] + 2.0) * (goal[1] + 2.0)) / d0
