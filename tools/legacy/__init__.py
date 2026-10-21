@@ -7,6 +7,6 @@ use, kept so that they can still be generated and screened. The new generation p
   stage6_skill.py  tools/check stage 6 for those tasks: the post-match skill evaluation (tools/skill_eval.py) on our
                    implementation, the reference skill and the boundary baseline, and the isolation probe
 
-ci_checks/check-legacy-isolation.sh keeps the new tasks free of them (every task outside tasks/STALE without
+tools/ci/check-legacy-isolation.sh keeps the new tasks free of them (every task outside tasks/STALE without
 legacy = true).
 """

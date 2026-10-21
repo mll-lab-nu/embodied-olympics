@@ -388,7 +388,7 @@ def test_v5_pilot_taskspec():
     """The joint-level pilot's make_v5_tasks.py: a tier task's TaskSpec = the generated base's, with the task's id, the
     tier's GPU and the timing of the compose it wrote; tests/ holds the same file; task.toml records its sha256."""
     import hashlib
-    sys.path.insert(0, str(next(ROOT.glob("pilots/*/make_v5_tasks.py")).parent))
+    sys.path.insert(0, str(next(ROOT.glob("tools/pilots/*/make_v5_tasks.py")).parent))
     import make_v5_tasks as v5
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "x-joint-v5-match-cpu"

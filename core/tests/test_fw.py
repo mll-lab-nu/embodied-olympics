@@ -895,7 +895,7 @@ def test_race_one_car_drops_out_the_others_finish_with_their_own_class():
     started, then stopped answering (missed a review): dnf ready_timeout, decided / agent for that car only. The
     reward gets <seat>_failure_* and <seat>_side_void, and a void side has place 0."""
     from core import grading
-    sys.path.insert(0, str(ROOT / "scripts" / "olympiad"))
+    sys.path.insert(0, str(ROOT / "tools" / "olympiad"))
     import matchrun
     out = {"valid_trial": 1, "deterministic": 1}
     with barrier(T0_WAIT_S=1.0):                                # (1) C never arrives

@@ -1,4 +1,4 @@
-"""The skill API of basketball3x3 (skilleval/contract.py): one skill, throw, the core motor skill of basketball for a
+"""The skill API of basketball3x3 (framework/skilleval/contract.py): one skill, throw, the core motor skill of basketball for a
 humanoid robot (a shot and a pass are both throws; where to throw is the player's decision, how to throw is the skill).
 The low level's players implement it (/app/output/skill/throw.py) from the toolkit; it is evaluated after the match
 (API test on hidden requests, competition test: our fixed reference strategy with the player's throw).

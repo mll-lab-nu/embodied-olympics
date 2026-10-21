@@ -35,7 +35,7 @@ from . import docker as dk
 from .base import BackendError
 
 REPO = Path(__file__).resolve().parents[2]
-ADAPTER_MODULES = ("players.harnesses.", "harbor_agents.")
+ADAPTER_MODULES = ("players.harnesses.",)
 ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
 # the platform's own settings of the adapters an operator may set (none is a credential): the model guard's limits,
 # the request-repair proxy, the driver's log level. Nothing harness-specific comes from the operator's shell: what

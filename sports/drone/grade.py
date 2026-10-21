@@ -7,7 +7,7 @@ through and core/grading.py makes official_config 1 only for a seed registered i
 Revision 7: the shared formats duel, race (A-D: F9U points, place, retired) and match (A against the scripted
 pilot: heat wins of both sides) share one branch; every seat's warnings and at-fault collisions. The duel and the race
 fly their own fixed level (FIXED_LEVEL): their official_config does not check a level (seeds registered 2026-10-18;
-scripts/olympiad/test_run_plan.py checks the verifier with a minimal final.json that records no level for them)."""
+tools/olympiad/test_run_plan.py checks the verifier with a minimal final.json that records no level for them)."""
 
 OFFICIAL_SEEDS = [1, 2, 3]
 OFFICIAL_LEVELS = [1, 2, 3]

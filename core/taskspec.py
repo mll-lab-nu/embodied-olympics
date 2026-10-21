@@ -1,5 +1,5 @@
 """TaskSpec and the environment: the ONE place the core reads a task's configuration and its process environment from
-(core 0.4.0; ci_checks/check-core-env.sh: no other core module touches os.environ).
+(core 0.4.0; tools/ci/check-core-env.py: no other core module touches os.environ).
 
 The generator (tools/generate.py) writes the task's TaskSpec to tasks/<id>/environment/sim/taskspec.json (the same file
 as tests/taskspec.json; task.toml [metadata.taskspec] records its id, sha256 and options). The sim service's /srv is

@@ -151,7 +151,7 @@ B9 study `review-notes/b9_dynamic_sports_zh.md` §4 and the real-limits audit §
 branch `b9-dynamic`, `prototypes/b9_soccer/` and `prototypes/soccer_t1_check/`).
 
 **Limits** (`bodies/booster_t1/body.toml`, enforced through the robot library's `bodies/servo.py` `Actuators` and
-`WalkCommand`, checked by `ci_checks/check-robot-limits.py`; `/spec` `robot.leg_limits`):
+`WalkCommand`, checked by `tools/ci/check-robot-limits.py`; `/spec` `robot.leg_limits`):
 
 | | soccer-2v2-3 | soccer-2v2-4 | source |
 |---|---|---|---|
@@ -237,7 +237,7 @@ stuck 10 -> 15 s (a kick now takes about 5 s). Kick tolerances of the coach: lev
 - **Actions**: `{"type": "walk", "v": [...], "entity": "2"}` (`"robot": 2` still accepted); the core validates the
   schema (numbers rounded to 4 digits as before); one act per robot in flight.
 - **Parameters**: the seed and first kick-off are `RCB_SEED` (match, default 1; legacy 101) / `DUEL_SEED` and
-  `FIRST_PLAYER` (duel/team; legacy `FIRST_KICKOFF`: `scripts/olympiad/run_duel.sh` exports both, `run_team.sh` only
+  `FIRST_PLAYER` (duel/team; legacy `FIRST_KICKOFF`: `tools/olympiad/run_duel.sh` exports both, `run_team.sh` only
   `FIRST_KICKOFF` and needs a one-line fix in a legacy-part PR);
   the slowdown is `RCB_SLOWDOWN` with the legacy default x10 (`[timing] slowdown`); `TEAM_CHANNEL=off` (the control condition) is gone.
 - **Records**: no `trajectory.json` / `.npz` (the episode holds every command); the replay video is the core's
@@ -435,7 +435,7 @@ and motor model; no walking policy, no kick skills).
 - **Low level, trained by us**: an omnidirectional walking policy (`rl/joint/v1/gait.npz`, 0.8 MB; 47 inputs:
   projected gravity, body angular velocity, the velocity command, joint positions and velocities, the last action, a
   gait clock; 12 outputs, row = Booster's stance + 0.6 a) trained with rsl_rl PPO on the joint level's GPU world
-  (`pilots/soccer_joint/train_mjlab/hum_mjlab.py`: the row limiter, PD, real T1 motors, soccer-2v2-11 contact, the v4
+  (`tools/pilots/soccer_joint/train_mjlab/hum_mjlab.py`: the row limiter, PD, real T1 motors, soccer-2v2-11 contact, the v4
   hidden dynamics and latency, pushes) for 5000 iterations x 8192 environments x 24 steps (about 1 billion steps, about
   12 times what an agent's 2 h GPU session used); command ranges vx -0.8..1.6 m/s, vy +-0.7 m/s, wz +-1.6 rad/s. On the
   CPU match world it walks 0.97 m/s at a 1.0 command and 1.31 at 1.4 without a fall.
