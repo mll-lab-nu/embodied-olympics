@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:87d431a3e26b80a16417f28c603a2335116e6361466e87a4c7dd658576e2c49c",
+   "digest": "sha256:1822be2b9afb67f488599c6eb9fa2b7a9bf2d1660bac5957fc953c24716eacbb",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }
@@ -134,7 +134,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:25af25d18fcd24a204d0b5b0596666b9feeea74b3a39e958355a1f3d6c2fade3",
+   "source": "sha256:8ece697aeaa5b4cdaaf18cdbd30c094627b7ff482d9a44dd9ba22aa190d472b8",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -12,7 +12,7 @@ import numpy as np
 from core.episode import load_plugin
 from core.spec import load
 from core.rng import stream
-from core.sport import PLAYING, MatchConfig, Refused
+from core.sport import PLAYING, UNIT_OVER, MatchConfig, Refused
 from kit import aero, wind as windmod
 from bodies import load_body
 from bodies.control.arbiter import Arbiter
@@ -459,6 +459,24 @@ def test_exploit_skill_in_the_loop():
             else:
                 os.environ[k] = v
         tmp.cleanup()
+
+
+def test_scripted_athletes_throw_during_the_review():
+    """Core 0.4 times the world's steps: the step that ends a player's trial records only that trial; the scripted
+    athletes after it throw in a thread while the world is frozen for the review (kit.throwing.sport.Throws.later),
+    and resume() records them in the final's order before the player's next trial starts."""
+    m = SPORT.build(SINGLE)
+    seat_ = on_turn(m)
+    m.apply(seat_, LOW.parse(seat_, STANCE, m, {}))
+    assert "rejected" not in m.apply(seat_, LOW.parse(seat_, PLAN, m, {}))
+    n = len(m.trials)
+    while m.phase().state == PLAYING:
+        m.step()
+    assert len(m.trials) == n + 1 and m.pending is not None and m.phase().state == UNIT_OVER
+    m.resume()
+    field = m.trials[n + 1:]
+    assert m.pending is None and all(t["bib"] != m.bib["A"] for t in field)
+    assert m.current == m.series.next() and m.who[m.current[1]] == "A" and m.on_turn("A")
 
 
 def test_spec_has_the_skill_contract():
