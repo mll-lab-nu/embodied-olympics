@@ -65,7 +65,7 @@
   "plan_max_chars": 2000,
   "submitter": "agent",
   "why_max_chars": 2000,
-  "window_s": 600.0
+  "window_s": 300.0
  },
  "schema": "eo-taskspec/1",
  "scoring": {
@@ -323,14 +323,14 @@
  "sport": "soccer_ssl",
  "task_key": "soccer-ssl-duel-athlete",
  "termination": {
-  "max_sim_s": null,
-  "max_unit_sim_s": null,
-  "max_units": null,
+  "max_sim_s": 2400,
+  "max_unit_sim_s": 2400,
+  "max_units": 10,
   "rule": {
    "ref": "soccer_ssl/duel@soccer_ssl-2",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
-  "wall_bound_s": null
+  "wall_bound_s": 16800.2
  },
  "timing": {
   "clock_s": null,
@@ -339,14 +339,14 @@
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": 0.05,
   "prepare_s": 1800.0,
-  "slowdown": 10.0,
+  "slowdown": 5.0,
   "start_barrier": {
    "lead_s": 0.2,
    "t0_wait_s": 600
   },
-  "wall_cap_s": 14400.0
+  "wall_cap_s": 17641.0
  },
  "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Athlete",
  "tools": {

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cf7af7d01204d8dc5a70499a05f0f2377de0a8a02879ae840efaae9f4aadbb91",
+   "digest": "sha256:37f3f04f67317d75ba9f9d1a7cf506e661fdcb0fdf991ff750f7c167bd5f4983",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:322201487b888545c664d23d9fdff1cda60423a9d6c9011cdcbf633ef16f6fe1",
+   "digest": "sha256:399a5e49c0e74c91bd363d9e608f26f6d941bbddc7be9edc8d1a8470301f51e4",
    "ref": "soccer_ssl-judge@soccer_ssl-2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:e98afcf16da9d27cbd20236804049a55171e3de7230b49a1eb1744bb558d48e4",
+   "digest": "sha256:4ebe80a4e82cc76828230b314eacca50d94a7728175ade32b5c58e5bbb93ed0e",
    "in": "seat_runtime",
    "ref": "soccer_ssl-practice@soccer_ssl-2"
   },
@@ -29,21 +29,21 @@
    "ref": "ssl_robot"
   },
   "rules": {
-   "digest": "sha256:b256a59f6f811abe162fe82f03b85719eba71840868cd78dca7748e528a1f40b",
+   "digest": "sha256:a570cdc81d4dbf664f8e52a34de902d5887d794afb84763120b2794d8b342fa9",
    "in": "seat_runtime",
    "ref": "soccer-ssl-duel-engineer-persistent-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d6f77d3604d67f196693c225cac38f5dc48c33e95d3b886972a6db9206d66268",
+   "digest": "sha256:9cfcf251e5ffcc27995d219c6ec0d47d8440a33a13030a236f7df00213b348ac",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:1b9f95c82363e8786cf14ed88790d6dffe4f93feb3ed7ca95cc30de98d18d75f",
+   "digest": "sha256:d390f674a5a932055a8bf453cb958d661ed4a13efdfe2e11e5cbde9fcf0a291f",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-2"
   },
   "world_plugin": {
-   "digest": "sha256:80c5b4532a36d8583805fea362ef02f7081316a9661c1c68ff86deb9d5254080",
+   "digest": "sha256:c93ffed6e26bbbed7e53dfc0964fc740642313a3209b1ec448be2c83565a6473",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:569ac9795124864c22a62c38646e4a82dfde4ff5940a1705a489b89ea38e8018",
+  "digest": "sha256:fe708fae7ac3fd2a4ce06ea15047e8e39d9314cd9867c7e2b5c22ac2645a85bb",
   "path": "instruction.md"
  },
  "private": {
@@ -79,10 +79,6 @@
    {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
-   },
-   {
-    "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[ssl_cam0].latency_steps",
@@ -125,7 +121,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-lowlevel-persistent-standard",
   "plugin_facts": {
-   "source": "sha256:71b6c4e6947620286ff49cf9cdf5d51421049b816736c29c71bff89d1c6aca9f",
+   "source": "sha256:6c2c1d7b0cf45ef66182ca407299bc3d435ad57fce3b59e5514c0c00c66681c7",
    "stale": null
   },
   "resolver": "framework.task.lock",
@@ -134,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-duel-engineer-persistent",
  "taskspec": {
-  "digest": "sha256:325d1972345de6edd8773a3b91d92cfe9b784dd7301ec940af9b0c73896b9760",
+  "digest": "sha256:8a51d150feac1c8f66f8b2635616e23b22f4d429ec5ea5612131af8b77b53ebc",
   "path": "taskspec.json"
  }
 }

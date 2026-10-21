@@ -7,8 +7,8 @@ This match is part of a series; your seat carries over between matches (see Seri
 
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
-- Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect a fixed two control steps (20 ms) after the step at which it arrives.
-- Reviews: after every goal, the world freezes for up to 600 s. Think about why the goal went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
+- Play: the world runs on its own clock at 1/5 of real speed and never waits for you; an action takes effect a fixed two control steps (20 ms) after the step at which it arrives.
+- Reviews: after every of, the world freezes for up to 300 s. Think about why the of went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when you have sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
 - Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
 
@@ -27,12 +27,11 @@ Your robot, a RoboCup SSL robot (after TIGERs Mannheim v2020), is held to the re
 - Your opponent is a scripted team built into the world (one of the levels L1-L3, set for each match; `game spec` names it). You may study how it plays and adapt your strategy to it.
 
 ## Rules
-- Two halves of 300 s of playing time; the clock stops whenever no team may play the ball (stop, kick-off and penalty preparation); level after two halves: a shoot-out of 5 penalty kicks each, then sudden death (after 10 rounds a seeded coin toss); a team with 10 goals and a lead of more than one wins at once.
 - Winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed.
-- The world runs at 1/10 of real speed (game time is real SSL time; the players' wall clock is 10 x slower) and freezes after every goal, at half time, before the shoot-out and after every shoot-out kick for the players' reviews (at most 600 s each)
 - Each robot's own state (pose and velocity in your frame, dribbler speed, capacitor, armed kick, break beam, its target) comes from its own sensors without delay and exactly (real robots fuse onboard sensors with the delayed vision: millimetres of error); the ball and the other robots only through the camera images.
 - Division A: 11 v 11, the rulebook's number (its group-phase option of 8 robots is not used); Division B formats (previews): 5 v 5 (Division B allows up to 6 per team); a team's allowed robots are counted from 5 there, so every yellow or red card takes a robot off (with 6 allowed, the first card of a 5-robot team would take nothing off)
 - Match and duel formats: one program (a coach) commands the whole team, as in real SSL; the team_b format (Division B, preview: one player per robot; teammates talk only through the team channel: at most 512 bytes per message, one message per robot every 0.2 game seconds, 3000 per robot and match, as in the humanoid soccer) is an experimental condition SSL does not have.
+- The world runs at 1/5 of real speed (game time is real SSL time; the players' wall clock is 5 x slower; soccer_ssl-1: 1/10) and freezes after each of the first 8 goals, at half time and before the shoot-out for the players' reviews (at most 300 s each; soccer_ssl-1 also reviewed every goal and every shoot-out kick for up to 600 s): the cost of an 11 v 11 match (report: review-notes/handoff/ssl_a_1021.md)
 - No overtime: level after two halves goes straight to the shoot-out (5 penalty kicks each, then sudden death); each team shoots at the goal it attacked in the second half and the team that kicked off first shoots first (the rulebook does not say); robot 1 kicks and robot 0 keeps; after 10 rounds without a winner a coin toss drawn from the seed decides (the rulebook's note gives the human referee time instead)
 - Full rules and every deviation from the Rules of the RoboCup Small Size League (Division A; the *_b and onboard formats: Division B): `game rules`.
 

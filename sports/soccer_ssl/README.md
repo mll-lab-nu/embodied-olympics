@@ -1,7 +1,7 @@
 # soccer_ssl: wheeled robot soccer 11 v 11 (RoboCup SSL Division A)
 
 Twenty-two SSL robots after TIGERs Mannheim's v2020 (`bodies/ssl_robot`) and an orange golf ball on the 12 x 9 m
-Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S18 of `sport.toml`. Two halves of 300 s
+Division A field, under the SSL rulebook of 2026-09-19 with the deviations S1-S19 of `sport.toml`. Two halves of 300 s
 of playing time, a shoot-out when level, an automatic referee, and the robots' own ball placement after every stoppage
 (Division A, §5.2). Since soccer_ssl-2 (10-21) Division A is the main configuration; Division B 5 v 5 (soccer_ssl-1)
 stays playable as preview formats (`*_b`, `*_onboard`). `sim/division.py` holds every difference the rulebook lists
@@ -48,7 +48,7 @@ official and never offered. Package 1 (open): the import boundary holds (`[packa
 - **Observation.** Four 800 x 600 overhead tiles (2 x 2, the quadrants as they lie), 40 ms late
   (`vision.t_capture`); your robots' own state (pose, velocity, dribbler, capacitor, armed kick, break beam, target,
   eta); the game controller's information; the unit's events. No ball or opponent coordinates.
-- **The Engineer track** (action level `low`, `lowlevel_api.py`, deviation S18): no `move`. `vel` sets a robot's
+- **The Engineer track** (action level `low`, `lowlevel_api.py`, deviation S19): no `move`. `vel` sets a robot's
   body velocity in its own frame (vx forward, vy left, omega), `wheels` its four wheel speeds; the base follows at the
   real limits (3 m/s, 3 m/s^2 also braking, jerk 150 m/s^3; 20 rad/s, 50 rad/s^2) and a command holds for `hold_s`
   (default 0.1 s, the firmware's command timeout): not renewed, the robot brakes to rest (`base_timeout`). `kick`,

@@ -68,7 +68,10 @@ OPP = "opponent"  # the scripted team's side in the match format
 VISION_DELAY_STEPS = int(round(float(SPEC["vision"]["latency_s"]) / W.CONTROL_DT))
 DEFAULT_LEVEL = int(DECL["formats"]["match"].get("default_level", 2))
 LEVELS = tuple(DECL["formats"]["match"]["levels"])
-UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time", "SHOOTOUT_KICK": "shootout_kick"}
+UNIT_ENDS = {"GOAL": "goal", "HALF_TIME": "half_time", "FULL_TIME": "full_time"}   # the reviews (soccer_ssl-2:
+# no review after each shoot-out kick; at most GOAL_REVIEWS goals are reviewed: the finite bound, sport.toml
+# [termination])
+GOAL_REVIEWS = int((DECL.get("termination") or {}).get("goal_reviews", 8))
 POS_KEYS = ("location", "kick_location", "start", "end")
 ROBOT_KEYS = ("robot", "victim", "kicked_by", "kicker")
 
@@ -311,6 +314,8 @@ class SSLMatch(MatchBase):
         self.n_ev = len(w.events)
         for e in new:
             kind = UNIT_ENDS.get(e.get("type"))
+            if kind == "goal" and sum(1 for x in self.stops if x["kind"] == "goal") >= GOAL_REVIEWS:
+                kind = None  # later goals are not reviewed (the bound on reviews)
             if kind and self.stopped is None and w.referee.stage != "POST_GAME":
                 self.stopped = dict(kind=kind, k=w.k, score=dict(w.referee.score), team=e.get("team"))
                 self.stops.append(self.stopped)
@@ -435,12 +440,19 @@ class SSLMatch(MatchBase):
         return out
 
     def events_for(self, team):
+        """the last 40 events of the current unit `team` sees (newest last). Walks back from the newest: a unit
+        without a goal holds tens of thousands of command events in 11 v 11, and a forward pass made every
+        observation cost O(unit length)."""
         out = []
-        for e in self.w.events[self.unit_ev0 :]:
-            x = self.team_event(e, team)
+        ev = self.w.events
+        for i in range(len(ev) - 1, self.unit_ev0 - 1, -1):
+            x = self.team_event(ev[i], team)
             if x is not None:
                 out.append(x)
-        return out[-40:]
+                if len(out) == 40:
+                    break
+        out.reverse()
+        return out
 
     def observe(self, seat, query=None):
         w, team = self.w, self.team_of_seat(seat)
