@@ -1,0 +1,64 @@
+# framework/task/defaults.toml: every value the Task framework assumes for an item that is not decided yet (the
+# decision list review-notes/handoff/fwspec_decisions_1020.md, reader ?doc=fwspecdec) or that no sport declares
+# yet, in one place (framework/task/defaults.py reads it). A TaskSpec built on one of these names it in the lock's
+# provenance (`gaps`: the freeze tool refuses a lock with gaps); changing a value here changes the TaskSpecs and with
+# them the releases.
+
+[safety_cap]                       # decision 1: the platform safety cap (wall clock from t0; hitting it voids the match)
+rule = "agent_timeout"             # = the task's Harbor agent time limit ([[tasks]] agent_timeout_s, default 7200 s);
+                                   # the worst legal duration is not computed (no sport declares termination bounds)
+
+[track]                            # decision 5: the track of a task that declares none ([[tasks]] track)
+undeclared = "derive"              # derive: engineer for the low action level of a sport with both levels, athlete
+                                   # otherwise (a single-level sport is athlete); always recorded as a gap
+
+[continuity]                       # decision 6: fresh and persistent are two releases
+persistent_key_suffix = "persistent"
+
+[action]                           # decision 3 and fw_pattern §7 decision 4
+layer_delay = "action_layer"       # L = the action layer's delay_steps (plugin facts; 0 for every sport today)
+in_flight = "D+L+1"                # actions in flight per robot (the decided default, to be verified)
+
+[integrity]                        # decision 4: the draft's values, abort at the first breach
+abort = "at_breach"
+world_lag_p99_s = 0.5              # the criterion: the world's lag behind its schedule, p99 (s)
+world_lag_max_s = 2.0              # a spike bound for shared hosts. Both chosen for the lead (FWINT2 10-20): the lead
+                                   # decides the final numbers, certified by the legal full-load test (decision 4)
+late_step_p99_s = 0.05
+render_miss_fraction = 0.01
+plan_miss_fraction = 0.01
+gateway_outage_max_s = 30
+provider_outage_max_s = 120
+
+[practice]                         # decision 2 and design review D5
+sidecar_mount = "public"           # what a practice sidecar mounts. "public" (IMPL-TASK brief, D5): only the public list
+                                   # (the practice tree), so it offers only the opponents those files build (below); a
+                                   # scripted level (L1 ...) is the official opponent and stays in the official world.
+                                   # "black_box" (the package-1 design of 10-19, the spec draft's example): also the
+                                   # official opponents' files, to play them as black boxes; never the reference
+                                   # players, reference skills, graders or hidden data. The hash scan follows the switch.
+sidecar_opponents = ["none", "self"]   # the opponents a "public" sidecar offers
+no_world_package = "api"           # the practice package of a task whose sport has no practice world yet
+
+[series]                           # decision 9: the persistent snapshot cap (the Series section of the instruction)
+snapshot_cap_gb = 20
+
+[timing]
+grace_s = 300                      # a seat container lives this long after the match (harness exit is no withdrawal)
+t0_wait_s = 600                    # the start barrier (core/taskspec.py TIMING_DEFAULTS)
+lead_s = 0.2
+
+[seat]
+user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges
+uid = 1000
+disk = "40GiB"                     # the draft's seat disk; no quota is enforced today (always a gap)
+gpu_class = "rtx4090"              # the platform's one GPU tier
+
+[safe_action]                      # fw_pattern 3.9 item 4: no sport declares its safe action yet (always a gap)
+realtime_on_silence = "hold_last"  # the core applies nothing new; the plugin keeps the last command in force
+turn_on_silence = "stop"           # nothing moves while nobody acts
+on_exit = "stop"
+
+[review]                           # decided (fw_pattern §7 decision 3); the numbers are the core's
+text_max_chars = 2000
+diagnostics = ["missing", "empty", "template"]

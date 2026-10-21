@@ -101,14 +101,15 @@ def test_seats_sides_entities_and_team_channel():
         t.start()
     while svc.phase != "running":
         time.sleep(0.01)
-    lock = svc.seats["A1"].act_lock("e0")
-    lock.acquire()                                         # an act of A1's entity e0 is in flight
+    with svc.cond:
+        svc.flight["A1"]["e0"] = [10 ** 9]                 # an act of A1's entity e0 is in flight (K = 1)
     try:
         assert post["act"]("A1", {"type": "move", "v": 0.5, "entity": "e0"})[0] == 429
         code, out = post["act"]("A1", {"type": "move", "v": 0.5, "entity": "e1"})   # another entity: accepted
         assert code == 200, out
     finally:
-        lock.release()
+        with svc.cond:
+            svc.flight["A1"]["e0"] = []
     try:
         post["act"]("A1", {"type": "move", "v": 0.5, "entity": "e9"})
         raise AssertionError("unknown entity accepted")
@@ -151,17 +152,28 @@ def test_seats_sides_entities_and_team_channel():
 
 
 def test_n_sides_ranking_and_retirement():
+    """Three sides (core 0.4.0, one exit rule): C resigns in the second unit: it retires, A and B play on, the retired
+    side is ranked last although it led on score; a missed review never retires anyone."""
     svc, post = service(["A", "B", "C"], fmt="multi")
+    gone = []
 
     def mover(v):
         return lambda seat, p: p["act"](seat, {"type": "move", "v": v, "entity": "e0"})
+
+    def c_act(seat, p):
+        if svc.m.unit() >= 1 and not gone:
+            gone.append(p["resign"](seat, {"confirm": True}))
+        elif not gone:
+            p["act"](seat, {"type": "move", "v": 0.9, "entity": "e0"})
     fin = run_all(svc, post, ["A", "B", "C"], A={"act": mover(0.2)}, B={"act": mover(0.1)},
-                  C={"act": mover(0.9), "review": False})      # C never reviews: it retires, A and B play on
+                  C={"act": c_act})
+    assert gone[0][0] == 200 and gone[0][1]["effect"] == "side_retires" and gone[0][1]["side"] == "C", gone
     assert fin["retired"] == ["C"] and fin["reason"] == "match_over", fin
     assert fin["ranking"] == ["A", "B", "C"] and fin["match_winner"] == "A"
     assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert [(x["side"], x["kind"]) for x in fin["exits"]] == [("C", "resigned")], fin["exits"]
     rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
-    assert any(r["ev"] == "retire" and r["side"] == "C" for r in rows)
+    assert any(r["ev"] == "retire" and r["side"] == "C" and r["why"] == "resigned" for r in rows)
     r = {"cfg": fin["cfg"], **fin}
     out = grade(r, json.loads((svc.data / "replay_check.json").read_text()), {}, lambda d: {})
     assert out["A_place"] == 1 and out["C_place"] == 3 and out["A_won"] == 1 and out["success"] == 1
@@ -304,7 +316,11 @@ def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
     for s in ("A", "B"):
         os.environ[f"PLAYER_MODE_{s}"] = "oracle"
     cfg = MatchConfig(sport="fixture", format="duel", seats=("A", "B"), seed=1, slowdown=slowdown)
-    svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    os.environ["READY_TIMEOUT_S"] = "5"                  # a loaded host: the slow seat still reviews in time
+    try:                                                 # core 0.3.0: a service reads its timing once (TaskSpec)
+        svc = RealtimeService(load_plugin(plugin), plugin, cfg, Path(tempfile.mkdtemp(prefix="core-test-")))
+    finally:
+        os.environ["READY_TIMEOUT_S"] = "1.5"
     threading.Thread(target=svc.loop, daemon=True).start()
     post = svc.routes(True)
     got = {"A": [], "B": []}
@@ -321,11 +337,7 @@ def reaction_match(plugin, slow_s=0.35, slowdown=5.0, n=8):
             if code == 200:
                 got[seat].append((ob["now"]["step"], out["took_effect"]))
         return act
-    os.environ["READY_TIMEOUT_S"] = "5"                  # a loaded host: the slow seat still reviews in time
-    try:
-        fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
-    finally:
-        os.environ["READY_TIMEOUT_S"] = "1.5"
+    fin = run_all(svc, post, ["A", "B"], A={"act": player(0.0)}, B={"act": player(slow_s)})
     assert fin["valid_trial"], {k: fin.get(k) for k in ("reason", "phase", "finalized", "deterministic", "errors")}
     rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
     return fin, json.loads((svc.data / "replay_check.json").read_text()), rows, got
@@ -339,13 +351,15 @@ def check_reaction_report(fin, rep, rows, D):
     assert r["policy"] == "report_only" and r["reaction_delay_steps"] == D and r["replayed"] is True, r
     assert rep["reaction"]["by_seat"] == r["by_seat"], (rep["reaction"], r)
     head = next(x for x in rows if x["ev"] == "header")
-    assert head["timing"] == {"reaction_delay_steps": D, "effect_delay_steps": 0}, head
+    assert head["timing"] == {"reaction_delay_steps": D, "effect_delay_steps": 0, "layer_delay_steps": 0}, head
     assert reaction_report(rows, ("A", "B"), D)["by_seat"] == r["by_seat"]
     for seat in ("A", "B"):
-        lags = sorted(x["k"] - x["seen"] for x in rows if x["ev"] == "cmd" and x["seat"] == seat
-                      and x.get("seen") is not None)
+        acts = [x for x in rows if x["ev"] == "cmd" and x["seat"] == seat and "received_step" in x]
+        lags = sorted(x["k"] - x["seen"] for x in acts if x.get("seen") is not None)
         b = r["by_seat"][seat]
-        assert b["acts"] == len(lags) > 0 and b["within_d"] == sum(d <= D for d in lags), (seat, b, lags)
+        # core 0.4.0: D counts from the receive step: an act is on time when it took effect at received + D
+        assert b["acts"] == len(acts) > 0 and b["within_d"] == sum(x["k"] - x["received_step"] <= D for x in acts), \
+            (seat, b)
         assert b["share"] == round(b["within_d"] / b["acts"], 6) and b["delay_steps"]["max"] == lags[-1], b
     out = grade({"cfg": fin["cfg"], **fin}, rep, {}, lambda d: {})
     assert not any("reaction" in k or "within" in k for k in out), sorted(out)
@@ -353,25 +367,28 @@ def check_reaction_report(fin, rep, rows, D):
 
 
 def test_reaction_report_declared_delay():
-    """core 0.2.23 (report only): with D declared, a fast player's acts all take effect within D (exactly D), a slow
-    player's (0.35 s of thinking = 7 steps at 50 ms) none; final.json gives the counts, the share and the delay's
+    """core 0.2.23 (report only), core 0.4.0 semantics (fw_pattern §7 decision 4): D is an information delay counted
+    from the server's receipt, so every act of either player takes effect exactly D steps after it was received (on
+    time); what differs is the reaction from the state each answered: the fast player's is D, the slow player's
+    (0.35 s of thinking = 7 steps at 50 ms) D + its thinking. final.json gives the counts, the share and that delay's
     median / p90 / max per seat, the fresh-process replay recomputes the same numbers, grading ignores them."""
     D = 2
     fin, rep, rows, got = reaction_match(fixture_with_reaction_delay(D))
     by = check_reaction_report(fin, rep, rows, D)
     a, b = by["A"], by["B"]
-    assert a["within_d"] >= a["acts"] - 1 and a["delay_steps"]["median"] == D, a       # D exactly when fast
-    assert b["within_d"] == 0 and b["share"] == 0 and b["delay_steps"]["median"] >= D + 3, b
+    assert a["within_d"] == a["acts"] and a["delay_steps"]["median"] <= D + 1, a       # fast: about D
+    assert b["within_d"] == b["acts"] and b["late"] == 0 and b["delay_steps"]["median"] >= D + 3, b
     for seen, eff in got["B"]:                                       # the replies agree with the report
         assert eff["seen_step"] == seen and eff["step"] - seen > D, (seen, eff)
 
 
 def test_reaction_report_without_declared_delay():
-    """D = 0 (not declared): within D means the next control-step boundary after the seen state; the slow player is
-    never within it; the act replies are unchanged (no seen_step), the report is in final.json and the replay."""
+    """D = 0 (not declared): an act takes effect at the boundary of the step it was received at (on time); the slow
+    player's reaction from the state it answered is its thinking; the act replies carry no seen_step; the report is
+    in final.json and the replay."""
     fin, rep, rows, got = reaction_match(PLUGIN)
     by = check_reaction_report(fin, rep, rows, 0)
-    assert by["B"]["within_d"] == 0 and by["B"]["delay_steps"]["median"] >= 4, by["B"]
+    assert by["B"]["within_d"] == by["B"]["acts"] and by["B"]["delay_steps"]["median"] >= 4, by["B"]
     assert by["A"]["delay_steps"]["median"] <= 1, by["A"]
     assert all("seen_step" not in eff for _, eff in got["A"] + got["B"])
 
@@ -385,10 +402,18 @@ def test_reaction_report_rule_and_old_episodes():
                                                                           "seen": None}]
     r = reaction_report(rows, ("A", "B"), 2, 1)["by_seat"]
     assert r["A"] == {"acts": 2, "within_d": 1, "share": 0.5, "delay_steps": {"median": 4.5, "p90": 6, "max": 6},
-                      "unseen": 0}, r
-    assert r["B"] == {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "unseen": 1}, r
+                      "late": 0, "late_steps_max": 0, "unseen": 0}, r
+    assert r["B"] == {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "late": 0, "late_steps_max": 0,
+                      "unseen": 1}, r
     old = reaction_report([{"ev": "cmd", "k": 3, "seat": "A", "cmd": {}}], ("A",), 0)["by_seat"]
-    assert old == {"A": {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "unseen": 0}}, old
+    assert old == {"A": {"acts": 0, "within_d": 0, "share": None, "delay_steps": None, "late": 0,
+                         "late_steps_max": 0, "unseen": 0}}, old
+    # core 0.4.0 rows (received_step): on time at received + D + L + the layer's delay, late by the difference
+    new = [{"ev": "cmd", "k": 13, "seat": "A", "cmd": {}, "seen": 5, "received_step": 10},
+           {"ev": "cmd", "k": 16, "seat": "A", "cmd": {}, "seen": None, "received_step": 11}]
+    r = reaction_report(new, ("A",), 2, 1)["by_seat"]["A"]
+    assert r["acts"] == 2 and r["within_d"] == 1 and r["late"] == 1 and r["late_steps_max"] == 2, r
+    assert r["unseen"] == 1 and r["delay_steps"] == {"median": 8.0, "p90": 8, "max": 8}, r
 
 
 def test_local_play_team_channel_of_builtin_players():
@@ -521,14 +546,19 @@ def test_no_show_turn_duel_late_start_refused():
 
 
 def test_no_show_nobody_started_is_invalid():
-    for make, reason in ((lambda: service(["A", "B"], fmt="duel"), "collected"),
-                         (lambda: turn_service(["A", "B"]), "incomplete")):
-        svc, post = make()
-        time.sleep(0.6)
+    """Nobody starts; the sessions end (the collect): core 0.4.0 records that only (harness_exit); when the start
+    window closes the match does not count (incomplete)."""
+    for make in (lambda: service(["A", "B"], fmt="duel"), lambda: turn_service(["A", "B"])):
+        with start_window(1):
+            svc, post = make()
+        time.sleep(0.3)
         svc.collect()                                                              # the session ends, nobody started
+        time.sleep(0.2)
+        assert svc.phase == "prepare"                                              # an event, not an end
         fin = finish(svc)
-        assert fin["reason"] == reason and fin["winner"] is None and fin["match_winner"] is None, fin
-        assert not fin["valid_trial"] and fin["forfeiting"] is None
+        assert fin["reason"] == "incomplete" and fin["winner"] is None and fin["match_winner"] is None, fin
+        assert not fin["valid_trial"] and fin["forfeiting"] is None and fin["termination"] == "not_started"
+        assert fin["harness_exits"] == {"A": [0], "B": [0]}, fin["harness_exits"]
         out = graded(svc, fin)
         assert out["valid_trial"] == 0 and out["success"] == 0 and out["no_show"] == 0
 
@@ -585,37 +615,41 @@ def collect_rows(svc):
             if json.loads(x)["ev"] == "collect_before_start"]
 
 
-def test_prestart_single_collected_before_the_window_is_no_show():
-    """The single side's session ends inside the start window (5 s here) without a start: no_show at once, a valid
-    loss (cores 0.2.2-0.2.6: an unfinished, invalid match, "collected" / "incomplete")."""
+def test_prestart_single_collect_is_an_event_then_no_show():
+    """The single side's session ends inside the start window without a start: core 0.4.0 (fw_pattern §7 decision
+    3) records it only; the side is a no_show when the window closes (a valid loss), not at the collect (cores
+    0.2.7-0.3.0 decided it at once)."""
     for make in (lambda: service(["A"], fmt="single"), lambda: turn_service(["A"], fmt="single")):
-        svc, post = make()
+        with start_window(1.5):
+            svc, post = make()
         time.sleep(0.3)
-        t = time.time()
         svc.collect()
+        time.sleep(0.3)
+        assert svc.phase == "prepare", svc.phase
         fin = finish(svc)
         check_single_no_show(svc, fin)
-        assert time.time() - t < 4, "decided at the collect, not when the window closes"
-        assert collect_rows(svc) and collect_rows(svc)[0]["absent"] == ["A"]
+        assert not collect_rows(svc) and fin["harness_exits"] == {"A": [0]}, fin["harness_exits"]
 
 
 def test_prestart_duel_collected_before_the_window_absent_side_loses():
     """Two sides, one started, the other never; the sessions end inside the window: the absent side loses (no_show,
     valid), the present side wins, as when the window closes (core rule 5)."""
-    svc, post = service(["A", "B"], fmt="duel")
+    with start_window(1.5):
+        svc, post = service(["A", "B"], fmt="duel")
     threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # B never starts
     t = time.time()
     while not svc.seats["A"].joined and time.time() - t < 5:
         time.sleep(0.01)
-    svc.collect()
+    svc.collect()                                     # core 0.4.0: an event; the window closes and B loses
     fin = finish(svc)
     check_no_show(svc, fin)
-    svc, post = turn_service(["A", "B"])
+    with start_window(1.5):
+        svc, post = turn_service(["A", "B"])
     assert post["start"]("B", {})[0] == 200                                        # A never starts
     svc.collect()
     fin = finish(svc)
     check_no_show(svc, fin, absent="A", winner="B")
-    assert collect_rows(svc)[0]["absent"] == ["A"]
+    assert not collect_rows(svc) and sorted(fin["harness_exits"]) == ["A", "B"]
 
 
 def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
@@ -646,9 +680,10 @@ def test_prestart_no_show_check_accepts_a_forfeit_hook_that_ends_the_world():
         assert all(json.loads(r["detail"])["finished"] is finished for r in rows), rows
 
 
-def test_prestart_team_side_with_a_missing_seat_loses_at_the_collect():
+def test_prestart_team_side_with_a_missing_seat_loses_at_the_window():
     sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
-    svc, post = turn_service(list(sides), sides, fmt="team")
+    with start_window(1.5):
+        svc, post = turn_service(list(sides), sides, fmt="team")
     for s in ("A1", "B1", "B2"):                                                   # A2 never starts
         post["start"](s, {})
     svc.collect()
@@ -660,11 +695,13 @@ def test_prestart_team_side_with_a_missing_seat_loses_at_the_collect():
 
 
 def test_prestart_no_side_present_at_the_collect_does_not_count():
-    """No side complete (one home seat started): the collect leaves the match unfinished, as before core 0.2.7."""
+    """No side complete (one home seat started): the collect is an event (core 0.4.0); when the window closes the
+    match does not count (incomplete)."""
     sides = {"A1": "home", "A2": "home", "B1": "away", "B2": "away"}
-    for make, reason in ((lambda: service(list(sides), sides), "collected"),
+    for make, reason in ((lambda: service(list(sides), sides), "incomplete"),
                          (lambda: turn_service(list(sides), sides, fmt="team"), "incomplete")):
-        svc, post = make()
+        with start_window(1.5):
+            svc, post = make()
         threading.Thread(target=post["start"], args=("A1", {}), daemon=True).start()
         t = time.time()
         while not svc.seats["A1"].joined and time.time() - t < 5:
@@ -676,15 +713,26 @@ def test_prestart_no_side_present_at_the_collect_does_not_count():
 
 
 def test_prestart_n_sides_collect():
-    """Three sides: one absent at the collect retires (the sport allows it) and the match, never begun, ends
-    unfinished; two absent: the first retires, the second forfeits and the present side wins (as at the window)."""
-    svc, post = turn_service(["A", "B", "C"], fmt="multi")
+    """Three sides, the sessions end before the window closes (an event): at the window one absent side retires and
+    the two others play on (the one exit rule); two absent: the first retires, the second forfeits and the present
+    side wins."""
+    with start_window(1.5):
+        svc, post = turn_service(["A", "B", "C"], fmt="multi")
     for s in ("B", "C"):
         post["start"](s, {})
     svc.collect()
+    until_retired = time.time()
+    while "A" not in svc.retired and time.time() - until_retired < 10:
+        time.sleep(0.05)
+    assert svc.retired == ["A"] and svc.phase == "play", (svc.retired, svc.phase)
+    th = [threading.Thread(target=play_turn, args=(svc, post, x), daemon=True) for x in ("B", "C")]
+    for t in th:
+        t.start()
     fin = finish(svc)
-    assert fin["retired"] == ["A"] and fin["reason"] == "incomplete" and not fin["valid_trial"], fin
-    svc, post = turn_service(["A", "B", "C"], fmt="multi")
+    assert fin["retired"] == ["A"] and fin["reason"] == "match_over" and fin["valid_trial"], fin
+    assert fin["ranking"][-1] == "A" and [(x["side"], x["kind"]) for x in fin["exits"]] == [("A", "no_show")]
+    with start_window(1.5):
+        svc, post = turn_service(["A", "B", "C"], fmt="multi")
     post["start"]("C", {})
     svc.collect()
     fin = finish(svc)
@@ -1282,19 +1330,10 @@ def test_team_channel_switch_off():
 
 
 # ------------------------------------------------------------ a session that ends mid-match (core 0.2.6, core rule 6)
-def check_abandoned(svc, fin):
-    """A single side whose session ended after the start: a valid loss by forfeit (abandoned), replayed; success 0."""
-    assert fin["reason"] == "abandoned" and fin["forfeiting"] == "A" and fin["winner"] is None, fin
-    assert fin["decided_by"] == "forfeit:abandoned" and fin["match_winner"] is None, fin
-    assert fin["valid_trial"] and fin["deterministic"] and not fin["technical_failure"], fin["errors"]
-    rows = [json.loads(x) for x in (svc.data / "episode.jsonl").read_text().splitlines()]
-    assert any(r["ev"] == "forfeit" and r["seat"] == "A" and r["why"] == "abandoned" for r in rows)
-    out = graded(svc, fin)
-    assert out["valid_trial"] == 1 and out["technical_failure"] == 0 and out["success"] == 0, out
-    assert out["abandoned"] == 1 and out["no_show"] == 0 and out["A_won"] == 0 and out["A_no_show"] == 0, out
-
-
-def test_solo_quit_realtime_single_mid_match_is_a_valid_loss():
+def test_solo_quit_realtime_single_mid_match_plays_on():
+    """Core 0.4.0 (fw_pattern §7 decision 3): a single side's session ending mid-match is only an event: the seat
+    stays in the match, the world runs on (its reviews time out and play resumes) to the end by the rules; a valid
+    match, never "abandoned"."""
     for when in ("running", "review"):
         svc, post = service(["A"], fmt="single")
         threading.Thread(target=post["start"], args=("A", {}), daemon=True).start()   # never reviews
@@ -1304,29 +1343,34 @@ def test_solo_quit_realtime_single_mid_match_is_a_valid_loss():
         assert svc.phase == when, svc.phase
         svc.collect()                                                              # the session ends mid-match
         fin = finish(svc)
-        check_abandoned(svc, fin)
-        assert fin["steps"] < 90 and (when == "running" or fin["steps"] == 30), fin["steps"]
+        assert fin["reason"] == "match_over" and fin["forfeiting"] is None and fin["valid_trial"], fin
+        assert fin["steps"] == 90 and fin["harness_exits"]["A"] and fin["review_missing"], fin
+        assert graded(svc, fin)["abandoned"] == 0
 
 
-def test_solo_quit_turn_single_on_and_off_turn_is_a_valid_loss():
-    for case in ("on_turn", "awaiting_review", "off_turn"):
-        svc, post = turn_service(["A"], fmt="single")
+def test_solo_quit_turn_single_on_and_off_turn_plays_on():
+    """Turn-based: the session end is only an event; a seat that stops playing loses on its own chess clock."""
+    for case in ("on_turn", "awaiting_review"):
+        old = os.environ.get("CLOCK_S")
+        os.environ["CLOCK_S"] = "1"
+        try:
+            svc, post = turn_service(["A"], fmt="single")
+        finally:
+            os.environ["CLOCK_S"] = old if old is not None else "3600"
         post["start"]("A", {})
         if case != "on_turn":
             assert post["act"]("A", {"v": 0.5})[0] == 200                         # one move, review pending
-        if case == "off_turn":
-            post["ready"]("A", {"why": "w", "plan": "p"})
-            with svc.cond:              # a sport whose to_move() names nobody for a while (e.g. a pending action)
-                svc.set_turn(None)
         svc.collect()
+        time.sleep(0.2)
+        assert svc.phase == "play"
         fin = finish(svc)
-        check_abandoned(svc, fin)
-        assert fin["steps"] == (0 if case == "on_turn" else 1), fin["steps"]
+        assert fin["reason"] == "clock" and fin["forfeiting"] == "A" and fin["valid_trial"], fin
+        assert fin["harness_exits"]["A"] == [0 if case == "on_turn" else 1], fin["harness_exits"]
 
 
-def test_solo_quit_realtime_duel_unchanged():
-    """Two sides: the collect before the end still leaves the match unfinished ("collected", invalid). A side that
-    stops playing while the other plays on loses at the next review it owes (ready_timeout, valid)."""
+def test_solo_quit_realtime_duel_plays_on():
+    """Two sides: the sessions' end before the end of the match is only an event: the match runs to its end. A side
+    that stops reviewing never loses for it (core 0.4.0): its reviews are recorded missing."""
     svc, post = service(["A", "B"], fmt="duel")
     for s in ("A", "B"):
         threading.Thread(target=post["start"], args=(s, {}), daemon=True).start()
@@ -1335,14 +1379,14 @@ def test_solo_quit_realtime_duel_unchanged():
         time.sleep(0.005)
     svc.collect()
     fin = finish(svc)
-    assert fin["reason"] == "collected" and fin["forfeiting"] is None and fin["winner"] is None, fin
-    assert not fin["valid_trial"] and graded(svc, fin)["abandoned"] == 0
+    assert fin["reason"] == "match_over" and fin["forfeiting"] is None and fin["valid_trial"], fin
+    assert graded(svc, fin)["abandoned"] == 0 and sorted(fin["harness_exits"]) == ["A", "B"]
     svc, post = service(["A", "B"], fmt="duel")
     threading.Thread(target=play, args=(svc, post, "A"), daemon=True).start()
     threading.Thread(target=post["start"], args=("B", {}), daemon=True).start()   # B starts, then never reviews
     fin = finish(svc)
-    assert fin["reason"] == "ready_timeout" and fin["forfeiting"] == "B" and fin["winner"] == "A", fin
-    assert fin["valid_trial"] and fin["deterministic"], fin["errors"]
+    assert fin["reason"] == "match_over" and fin["forfeiting"] is None and fin["valid_trial"], fin
+    assert {x["seat"] for x in fin["review_missing"]} == {"B"} and fin["deterministic"], fin["errors"]
 
 
 PLUGIN_IMG = str(Path(__file__).resolve().parent / "fixture_images" / "plugin.py")
@@ -1532,8 +1576,10 @@ def test_turn_malformed_actions_are_refusals_over_http():
 
 
 def test_parse_exceptions_are_refusals_and_world_errors_stay_failures():
-    """Any exception of the action layer's parse is a refusal (no exception text to the player); an exception of
-    the world after the action was accepted is still a technical failure, and the 500 reply carries no detail."""
+    """An exception of the action layer's parse never shows its text to the player and never ends the match: a
+    bad-input error is the player's refusal (400), any other exception a fault of the plugin (core 0.4.0, eo-world/1:
+    500, recorded in final.json `faults`, class plugin); an exception of the world after the action was accepted is
+    still a technical failure, and the 500 reply carries no detail."""
     from core.sport import parse_action
     svc, post = turn_service(["A", "B"])
     inner = svc.layer
@@ -1557,14 +1603,15 @@ def test_parse_exceptions_are_refusals_and_world_errors_stay_failures():
         parse_action(svc.layer, "A", {"type": "add", "v": 0.25}, svc.m, {})
         raise AssertionError("not refused")
     except Refused as exc:
-        assert "secret" not in str(exc) and "ZeroDivisionError" in exc.cause
+        assert "secret" not in str(exc) and "ZeroDivisionError" in exc.cause and exc.code == 500
     srv, port = _http(svc, ("A", "B"))
     try:
         for s in ("A", "B"):
             post["start"](s, {})
         code, out = _post(port, "/A/act", b'{"type": "add", "v": 0.25}')
-        assert code == 400 and "secret" not in json.dumps(out), (code, out)
+        assert code == 500 and "secret" not in json.dumps(out) and "fault of the task" in out["error"], (code, out)
         assert svc.phase == "play" and not svc.errors
+        assert [f["code"] for f in svc.faults] == ["plugin_exception"] and svc.faults[0]["class"] == "plugin"
         world_apply = svc.m.apply
 
         def boom(seat, cmd):
@@ -2197,14 +2244,15 @@ def test_client_realtime_loop_uses_the_players_declared_cadence():
 def test_client_retries_a_connection_dropped_before_the_reply():
     """core 0.2.35: a connection the service closes before its reply (http.client.RemoteDisconnected, raised while
     urllib reads the reply, so not wrapped in URLError) is retried like a reset connection (a realtime oracle seat
-    ended on it in a four-seat match); act and say are never sent twice: they return http_status -1."""
+    ended on it in a four-seat match); core 0.3.0: an act is sent again with the same request_id; say is never sent
+    twice (http_status -1)."""
     import socket
     from core import client
     srv = socket.socket()
     srv.bind(("127.0.0.1", 0))
     srv.listen(16)
     port = srv.getsockname()[1]
-    seen = []
+    seen, bodies = [], []
 
     def serve():
         while True:
@@ -2220,8 +2268,17 @@ def test_client_retries_a_connection_dropped_before_the_reply():
                     if not chunk:
                         break
                     data += chunk
+                head, _, rest = data.partition(b"\r\n\r\n")
+                n = next((int(x.split(b":")[1]) for x in head.split(b"\r\n") if x.lower().startswith(b"content-length:")),
+                         0)
+                while len(rest) < n:
+                    chunk = conn.recv(4096)
+                    if not chunk:
+                        break
+                    rest += chunk
                 path = data.split(b" ")[1].decode() if data.count(b" ") >= 2 else ""
                 seen.append(path)
+                bodies.append((path, rest))
                 if len([p for p in seen if p == path]) <= 2:
                     continue                       # read the request, close without a reply
                 body = b'{"ok": true}'
@@ -2234,9 +2291,13 @@ def test_client_retries_a_connection_dropped_before_the_reply():
         seat.MIN_GAP_S = 0.0
         assert seat.call("wait", {"dt": 0.05}) == {"ok": True}
         assert seen.count("/A/wait") == 3, seen         # two dropped, the third answered
-        out = seat.call("act", {"type": "noop"})
+        # core 0.3.0: an act carries a request_id and is sent again with the same id (the service applies it once)
+        assert seat.call("act", {"type": "noop"}) == {"ok": True}
+        sent = [json.loads(b) for p, b in bodies if p == "/A/act"]
+        assert len(sent) == 3 and len({b["request_id"] for b in sent}) == 1 and sent[0]["type"] == "noop", sent
+        out = seat.call("say", {"text": "hi"})          # say may have reached the match: never sent twice
         assert out["http_status"] == -1 and "dropped" in out["error"], out
-        assert seen.count("/A/act") == 1, seen           # never sent twice
+        assert seen.count("/A/say") == 1, seen
         try:
             client.Seat(f"http://127.0.0.1:{port}", "A", timeout=5).call("observe", None, tries=2)
         except http.client.RemoteDisconnected:

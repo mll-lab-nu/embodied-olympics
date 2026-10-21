@@ -1,0 +1,117 @@
+# eo-verdict/1：Judge 对一次 Run 的正式判定（统一格式；reward、积分、榜单都只是它的投影）。
+# Judge 的输入只有三样：封存的证据、冻结的规则（Task release 里的 judge）、判定执行配置；判定时不联网，不读当前机器的状态。
+# “重算判定字节一致”只针对去掉 meta 之后、JCS 规范化的内容；meta 是外围元数据。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/verdict.schema.yaml"
+title: "eo-verdict/1"
+description: "判定：有效性、是否正式、终局方式、逐方结果、故障、核对项、诊断、重赛建议、输入摘要和判定器摘要。"
+type: object
+additionalProperties: false
+required: [schema, fixture_id, run_id, task_release, valid, official, termination, sides, winner, ranking, faults, checks, diagnostics, rerun, evidence_digest, judge, meta]
+properties:
+  schema:
+    const: "eo-verdict/1"
+    description: "记录类型和版本。"
+  fixture_id:
+    $ref: "common.schema.yaml#/definitions/FixtureId"
+  run_id:
+    $ref: "common.schema.yaml#/definitions/RunId"
+  task_release:
+    $ref: "common.schema.yaml#/definitions/Digest"
+  valid:
+    type: boolean
+    description: "这次 Run 的结果是否有效（完成和有效是两件事）。"
+  official:
+    type: object
+    additionalProperties: false
+    required: [eligible, blockers]
+    description: "能否进正式成绩：release 已冻结、正式场次、隐藏种子、认证后端、没有运行时覆盖。"
+    properties:
+      eligible: {type: boolean, description: 能否进正式成绩。}
+      blockers:
+        type: array
+        items: {enum: [adhoc_fixture, dev_seed, candidate_release, uncertified_backend, waived_requirements, runtime_override, invalid]}
+        description: "不能进正式成绩的原因。"
+  termination:
+    enum: [completed, resigned, no_show, wall_cap, platform_fault, not_started]
+    description: "比赛怎么结束（和世界报告 end.reason 同一套词）：运动规则结束、认输、缺席、撞平台安全截止、平台故障中止、没开赛。"
+  sides:
+    type: object
+    minProperties: 1
+    description: "逐方结果（运动插件的 result() 加上 Host 的退出事实和有效性），键是 Task 的全部方，平台方也在内。"
+    propertyNames: {$ref: "common.schema.yaml#/definitions/SideId"}
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [kind, status, exit, score, rank, metrics, valid]
+      properties:
+        kind: {enum: [entrant, platform], description: 参赛方还是平台方。}
+        entries:
+          type: object
+          description: "参赛方：座位 → Entry 标识。"
+          additionalProperties: {$ref: "common.schema.yaml#/definitions/EntryId"}
+        status:
+          enum: [finished, retired, dnf, disqualified, void]
+          description: "完赛、退赛（认输或缺席）、未完赛（按运动规则出局）、取消资格、作废。"
+        exit: {enum: [null, resigned, no_show], description: "Host 层面的退出原因；没有写 null。"}
+        score: {type: [number, "null"], description: "运动给的分数（比分、积分）；作废写 null（世界报告里照实保留世界的比分）。"}
+        rank: {type: [integer, "null"], minimum: 1, description: "名次；作废写 null。"}
+        metrics: {type: object, description: "运动给的连续分等指标，键在 TaskSpec scoring 里声明。"}
+        valid: {type: boolean, description: "这一方的结果是否有效；只有 Task 声明 validity.unit = side 时才可能和整场不同。"}
+  winner:
+    oneOf: [$ref: "common.schema.yaml#/definitions/SideId", type: "null"]
+    description: "唯一的第一名；作废、没有胜负概念（score 类）或并列时写 null。"
+  ranking:
+    type: array
+    items: {$ref: "common.schema.yaml#/definitions/SideId"}
+    description: "名次从好到差；作废时为空。"
+  faults:
+    type: array
+    description: "故障；有效且无事故时为空。"
+    items:
+      type: object
+      additionalProperties: false
+      required: [class, code, scope, effect, evidence]
+      properties:
+        class: {$ref: "common.schema.yaml#/definitions/FaultClass"}
+        code: {type: string, description: "具体代码，例如 gateway_down、world_lag、replay_mismatch、upstream_bad_request。"}
+        scope: {enum: [match, side, seat], description: "故障发生在哪一级。"}
+        side: {$ref: "common.schema.yaml#/definitions/SideId"}
+        seat: {$ref: "common.schema.yaml#/definitions/SeatId"}
+        at_step: {type: [integer, "null"], description: "发生的模拟步。"}
+        effect: {enum: [void_match, void_side, recorded], description: "按 TaskSpec validity 的处理结果。"}
+        evidence: {type: array, items: {type: string}, description: "支持这一判断的证据条目名。"}
+        note: {type: string, description: 备注。}
+  checks:
+    type: object
+    description: "Judge 的核对项：每项 pass、fail 或 n/a。"
+    additionalProperties: {enum: [pass, fail, n/a]}
+    required: [fixture_matches, release_matches, images_match_lock, fingerprint_meets_requirements, evidence_complete, delivered_resources, integrity, replay, routes_match_entries, carry_matches, platform_services]
+  diagnostics:
+    type: object
+    description: "不影响结果的诊断：复盘提交情况（缺失、空、模板，允许无法判断）、反应延迟统计、被拒请求计数。"
+  rerun:
+    type: object
+    description: 重赛建议。
+    additionalProperties: false
+    required: [recommended, reason]
+    properties:
+      recommended: {type: boolean, description: "无效且故障类别在重赛条件里时为 true；是否真的重赛由 Runner 按场次的上限决定。"}
+      reason: {type: [string, "null"], description: 建议重赛的原因（故障类别 / 代码）。}
+  evidence_digest:
+    $ref: "common.schema.yaml#/definitions/Digest"
+    description: "输入证据的摘要。"
+  judge:
+    type: object
+    additionalProperties: false
+    required: [name, version, rules, digest, offline]
+    description: "判定执行配置。"
+    properties:
+      name: {type: string, description: 判定器名字。}
+      version: {type: string, description: 判定器版本。}
+      rules: {$ref: "common.schema.yaml#/definitions/Digest", description: "Task release 里 judge 条目的摘要。"}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest", description: "判定器代码 + 规则的摘要。"}
+      offline: {const: true, description: "判定时不联网。"}
+  meta:
+    type: object
+    description: "外围元数据（判定时间、耗时），不进规范化内容。"

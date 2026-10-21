@@ -1,0 +1,409 @@
+{
+ "drill": "trial",
+ "generator_seed": 20261018,
+ "seed_space": [
+  2000000000,
+  2099999999
+ ],
+ "rounds": 2,
+ "verify": "feasible = the truth open reference (sports/drone/screen/hooks_low.py variant reference_truth, the low level's oracle with the true course; tools/screen/batch.py) finishes rounds 1 and 2 of format racing at the circuit seed: the same circuit and shutters as the drill's two rounds (the wind differs: the drill's comes from the scatter seed)",
+ "matches": [
+  0,
+  1,
+  2,
+  3,
+  4
+ ],
+ "levels": {
+  "1": [
+   {
+    "case": 0,
+    "seed": 2003148893,
+    "gates": 6,
+    "lap_m": 85.8,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 44.77750573554132
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 43.29199262790816
+     }
+    ]
+   },
+   {
+    "case": 1,
+    "seed": 2075919301,
+    "gates": 6,
+    "lap_m": 88.1,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 40.38886089021309
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 37.75730809421995
+     }
+    ]
+   },
+   {
+    "case": 2,
+    "seed": 2073822998,
+    "gates": 6,
+    "lap_m": 90.4,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 38.45870868464722
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 40.879241062767264
+     }
+    ]
+   },
+   {
+    "case": 3,
+    "seed": 2052915613,
+    "gates": 6,
+    "lap_m": 89.5,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 39.578479353009726
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 39.81881931650706
+     }
+    ]
+   },
+   {
+    "case": 4,
+    "seed": 2053273791,
+    "gates": 6,
+    "lap_m": 94.2,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 39.97848176721817
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 46.640296202444155
+     }
+    ]
+   }
+  ],
+  "2": [
+   {
+    "case": 0,
+    "seed": 2054547332,
+    "gates": 8,
+    "lap_m": 89.0,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 43.519654073299094
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 40.18608976402562
+     }
+    ]
+   },
+   {
+    "case": 1,
+    "seed": 2084427571,
+    "gates": 8,
+    "lap_m": 91.5,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 42.51123538365352
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 39.9234312963238
+     }
+    ]
+   },
+   {
+    "case": 2,
+    "seed": 2031719073,
+    "gates": 8,
+    "lap_m": 88.9,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 41.61321330742554
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 40.53313639151531
+     }
+    ]
+   },
+   {
+    "case": 3,
+    "seed": 2044489346,
+    "gates": 8,
+    "lap_m": 88.2,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 42.88290116660032
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 44.66629861209737
+     }
+    ]
+   },
+   {
+    "case": 4,
+    "seed": 2049953499,
+    "gates": 8,
+    "lap_m": 91.8,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 44.84456474611394
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 43.745652003629154
+     }
+    ]
+   }
+  ],
+  "3": [
+   {
+    "case": 0,
+    "seed": 2018452218,
+    "gates": 10,
+    "lap_m": 88.8,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 59.03456940102607
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 61.609835591101536
+     }
+    ]
+   },
+   {
+    "case": 1,
+    "seed": 2059697323,
+    "gates": 10,
+    "lap_m": 88.5,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 67.91819026928269
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 62.29978118429799
+     }
+    ]
+   },
+   {
+    "case": 2,
+    "seed": 2075209323,
+    "gates": 10,
+    "lap_m": 90.4,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 57.336204824136175
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 57.19973007800195
+     }
+    ]
+   },
+   {
+    "case": 3,
+    "seed": 2050777044,
+    "gates": 10,
+    "lap_m": 95.3,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 61.21757775372728
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 61.06050190520101
+     }
+    ]
+   },
+   {
+    "case": 4,
+    "seed": 2098066581,
+    "gates": 10,
+    "lap_m": 92.3,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 67.67019024507069
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 65.28159288446913
+     }
+    ]
+   }
+  ]
+ },
+ "rejected": {
+  "1": [],
+  "2": [],
+  "3": [
+   {
+    "seed": 2071262319,
+    "gates": 10,
+    "lap_m": 100.7,
+    "verified": [
+     {
+      "round": 1,
+      "finished": false,
+      "time_s": null
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 74.66255016600724
+     }
+    ],
+    "why": "the truth reference did not finish both rounds"
+   },
+   {
+    "seed": 2031030939,
+    "gates": 10,
+    "lap_m": 90.3,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 62.002235270924125
+     },
+     {
+      "round": 2,
+      "finished": false,
+      "time_s": null
+     }
+    ],
+    "why": "the truth reference did not finish both rounds"
+   },
+   {
+    "seed": 2057295155,
+    "gates": 10,
+    "lap_m": 93.3,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 66.06031645188058
+     },
+     {
+      "round": 2,
+      "finished": false,
+      "time_s": null
+     }
+    ],
+    "why": "the truth reference did not finish both rounds"
+   },
+   {
+    "seed": 2012996807,
+    "gates": 10,
+    "lap_m": 96.1,
+    "verified": [
+     {
+      "round": 1,
+      "finished": false,
+      "time_s": null
+     },
+     {
+      "round": 2,
+      "finished": false,
+      "time_s": null
+     }
+    ],
+    "why": "the truth reference did not finish both rounds"
+   },
+   {
+    "seed": 2026966652,
+    "gates": 10,
+    "lap_m": 96.1,
+    "verified": [
+     {
+      "round": 1,
+      "finished": false,
+      "time_s": null
+     },
+     {
+      "round": 2,
+      "finished": true,
+      "time_s": 69.3546745304251
+     }
+    ],
+    "why": "the truth reference did not finish both rounds"
+   },
+   {
+    "seed": 2012768382,
+    "gates": 10,
+    "lap_m": 98.3,
+    "verified": [
+     {
+      "round": 1,
+      "finished": true,
+      "time_s": 58.440140064235884
+     },
+     {
+      "round": 2,
+      "finished": false,
+      "time_s": null
+     }
+    ],
+    "why": "the truth reference did not finish both rounds"
+   }
+  ]
+ }
+}

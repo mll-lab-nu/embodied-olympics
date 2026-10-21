@@ -1,0 +1,87 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "images/olympiad-soccer/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client"
+   ]
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "opponent": {
+   "kind": "opponent",
+   "ref": "private://soccer_hsl/opponent"
+  },
+  "seed_pool": {
+   "cell": "match",
+   "kind": "seed_pool",
+   "ref": "private://soccer_hsl/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "core/",
+   "renderers/"
+  ],
+  "deny": [
+   "sports/soccer_hsl/builtin_players.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/booster_t1/body.toml",
+    "name": "booster_t1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/soccer_hsl/sport.toml",
+   "name": "soccer_hsl"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "soccer-hsl-match-athlete"
+}

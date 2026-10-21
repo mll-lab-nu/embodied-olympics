@@ -51,11 +51,16 @@ def test_player_row_matches_the_runners():
     assert 'reasoning_effort = "medium"' in sub and 'route = "chatgpt"' in sub
     seat = "players.harnesses.codex_chatgpt_think:CodexChatGPTThink@"
     single = (REPO / "scripts" / "olympiad" / "run_single.sh").read_text()
-    assert seat + "$1" in single and "astra-sub) codex_sub openai/gpt-6-astra ;;" in single
-    assert seat + "openai/gpt-6-astra" in (REPO / "scripts" / "olympiad" / "run_duel.sh").read_text()
+    duel = (REPO / "scripts" / "olympiad" / "run_duel.sh").read_text()
+    # IMPL-RUN: the runners are wrappers of the framework Runner, whose seat arguments are players.toml's (players.py
+    # seat_args through framework/run/entries.py); the scripts keep the ChatGPT subscription's credentials
+    assert '--seat "A=$agent"' in single and 'seat_codex A "$agent"' in single
+    assert '--seat "A=$a" --seat "B=$b"' in duel and 'seat_codex A "$a"; seat_codex B "$b"' in duel
+
     def cli(*a):
         return subprocess.run([sys.executable, str(REPO / "players" / "players.py"), *a], capture_output=True,
                               text=True).stdout.strip()
+    assert cli("seat-args", "astra-sub", "A").split()[1] == f"A={seat}openai/gpt-6-astra"
     assert cli("think-model", "astra-sub") == "gpt-6-astra" and cli("chatgpt-model", "astra-sub") == ""
     assert cli("think-model", "sol-sub") == "gpt-6-sol,gpt-6.1-sol" and cli("chatgpt-model", "sol-sub") == "gpt-6.1-sol"
     assert cli("think-model", "luna-sub") == "gpt-6-luna" and cli("chatgpt-model", "luna-sub") == ""
@@ -64,9 +69,14 @@ def test_player_row_matches_the_runners():
         assert f'model = "{model}"' in b and 'account_scope = "seat"' in b and 'route = "chatgpt"' in b, pid
         for key in ("harness_version", "agent_import_path", "agent_kwargs", "disabled_tools", "account_env"):
             assert re.search(key + r" = .*", b).group(0) == re.search(key + r" = .*", sub).group(0), (pid, key)
-        assert f"{seat}{model}" in (REPO / "scripts" / "olympiad" / "run_duel.sh").read_text(), pid
-        assert f"{pid}) " in single and f"codex_sub {model} ;;" in single, pid
+        assert cli("seat-args", pid, "B").split()[1] == f"B={seat}{model}", pid
+        assert "B:reasoning_effort=medium" in cli("seat-args", pid, "B").split(), pid
     assert 'deployment = "gpt-6.1-sol"' in blocks["sol-sub"]
+    import importlib  # noqa: PLC0415
+    sys.path.insert(0, str(REPO))
+    ents = importlib.import_module("framework.run.entries")
+    for pid in ("astra-sub", "sol-sub", "luna-sub"):           # the Runner's seat arguments are players.py's
+        assert ents.harbor_seat_args(ents.resolve(pid), "A") == cli("seat-args", pid, "A").split(), pid
 
 
 def test_generated_compose_passes_codex_per_seat_only():

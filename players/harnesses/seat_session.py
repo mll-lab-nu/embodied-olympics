@@ -1,0 +1,265 @@
+"""The seat's lifecycle around a harness (core 0.3.0 start barrier; fw_pattern_1020.md §7 decision 3).
+
+open_seat_session(): every harness adapter calls it right before it starts its harness: `python3 -m ro_client
+--session` in the seat container returns once every seat of the match has arrived (or the barrier's wait ran out), so
+that every seat's preparation starts at the same moment t0. A failure (an older task without the endpoint, a seat image
+without ro_client, a service that never answers) is only logged: the harness starts all the same.
+
+run_seat(): the complete system stays in the match (decided rule 3, both ways). The harness is the agent's interface,
+not the entrant: when it exits, that is an event (logged, and written to /logs/agent/harness_exit.json in the seat),
+and the seat lives on until the world reports the match over (the agent's own programs may still be playing), then
+for the grace period. A harness still running at match end + grace is reclaimed: its processes in the seat are stopped
+(the seat user's processes: TERM, then KILL), /logs/agent/harness_reclaimed.json records it (an event, neither the
+agent's fault nor the platform's), and the adapter returns, so a lingering session no longer keeps the trial (its
+cores, its model seat) until the agent timeout. The world is read with `game status` from inside the seat every
+RO_SEAT_POLL_S seconds (default 15): only the match state's own phase / done count (the reply's observation may hold
+sport fields of the same names); RO_SEAT_GRACE_S (default 60) is the grace period; a world that stays unreachable for
+RO_SEAT_LOST_S (default 300) counts as over, and so does a match past RO_SEAT_HOLD_MAX_S (the backend's outer bound).
+
+carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
+harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
+then the state is read back (a tar of the include paths without the declared credential paths) to the run's carry
+directory, where the Runner checks its digest against the snapshot's. The carry-out snapshot is taken by the backend
+from the stopped seat container after the trial (Harbor keeps the containers: keep_containers). The kwargs come from
+the backend: carry_in (the snapshot tar), carry_dir, carry_seat, carry_include, carry_exclude ($HOME as is).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shlex
+import time
+from pathlib import Path
+
+SESSION_COMMAND = "python3 -m ro_client --session"
+SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
+STATUS_COMMAND = "game status 2>/dev/null"          # the whole reply: its top-level phase / done come first
+OVER_PHASES = ("over", "finished")
+RECLAIM_COMMAND = "kill -TERM -1 2>/dev/null; sleep 5; kill -KILL -1 2>/dev/null; true"   # the seat user's processes
+RECLAIM_WAIT_S = 30.0            # after the reclaim, how long the adapter waits for its cancelled harness to return
+
+
+def _f(name: str, default: float) -> float:
+    try:
+        return float(os.environ.get(name, default))
+    except ValueError:
+        return default
+
+
+async def open_seat_session(agent, environment) -> bool:
+    """Run SESSION_COMMAND as the agent user; True when the match has opened. Never raises."""
+    log = getattr(agent, "logger", None)
+    try:
+        result = await agent.exec_as_agent(environment, command=f"{SESSION_COMMAND} 2>&1 | tail -c 2000",
+                                           timeout_sec=SESSION_TIMEOUT_S)
+    except Exception as exc:  # noqa: BLE001
+        if log:
+            log.warning("seat session not opened (the harness starts anyway): %r", exc)
+        return False
+    out = str(getattr(result, "stdout", "") or "")
+    ok = '"session": true' in out
+    if log:
+        (log.info if ok else log.warning)("seat session: %s", out.strip()[-500:])
+    return ok
+
+
+def match_state(text: str) -> tuple[bool, bool]:
+    """(the world answered, the match is over) from `game status`'s output: the match state's own `phase` / `done`,
+    where the reply keeps it: at the top (a realtime reply is the state), under `now` (earlier cores) or under `state`
+    (a turn-based reply: {"state", "deadlines"}). Deeper fields of the same names (a sport's observation, the seat's
+    finished requests) never count, and a reply that does not parse is no answer."""
+    t = text or ""
+    i = t.find("{")
+    if i < 0:
+        return False, False
+    try:
+        d, _ = json.JSONDecoder().raw_decode(t[i:])
+    except ValueError:
+        return False, False
+    if not isinstance(d, dict):
+        return False, False
+    n = d if ("phase" in d or "done" in d) else next((d[k] for k in ("now", "state") if isinstance(d.get(k), dict)),
+                                                      None)
+    if not isinstance(n, dict):
+        return True, False
+    return True, n.get("done") is True or str(n.get("phase") or "") in OVER_PHASES
+
+
+def match_over(text: str) -> bool:
+    return match_state(text)[1]
+
+
+async def wait_match_over(agent, environment) -> str:
+    """Until the world reports the match over ("over"), stays unreachable for RO_SEAT_LOST_S ("lost"), or the match
+    has outlived its outer bound RO_SEAT_HOLD_MAX_S from the seat's start ("bound": preparation + start barrier + wall
+    cap + margin, set by the backend; a reply this module cannot read never holds the seat past it)."""
+    poll, lost_s, hold_max = _f("RO_SEAT_POLL_S", 15), _f("RO_SEAT_LOST_S", 300), _f("RO_SEAT_HOLD_MAX_S", 0)
+    last_ok = start = time.monotonic()
+    while True:
+        if hold_max > 0 and time.monotonic() - start > hold_max:
+            return "bound"
+        try:
+            r = await agent.exec_as_agent(environment, command=STATUS_COMMAND, timeout_sec=60)
+            out = str(getattr(r, "stdout", "") or "")
+        except Exception:  # noqa: BLE001
+            out = ""
+        answered, over = match_state(out)
+        if over:
+            return "over"
+        if answered:
+            last_ok = time.monotonic()
+        elif time.monotonic() - last_ok > lost_s:
+            return "lost"
+        await asyncio.sleep(poll)
+
+
+async def _note_exit(agent, environment, status: str) -> None:
+    rec = {"at": time.time(), "status": status}
+    log = getattr(agent, "logger", None)
+    if log:
+        log.info("harness exited (%s): the seat stays in the match until it is over", status)
+    try:
+        await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
+                                  + json.dumps(json.dumps(rec)) + " > /logs/agent/harness_exit.json", timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+async def _reclaim(agent, environment, task, why: str, grace: float) -> None:
+    """Match end + grace with the harness still running: stop its processes in the seat, record the event, give up
+    on the cancelled harness after RECLAIM_WAIT_S (an exec that ignores the cancellation must not hold the trial)."""
+    log = getattr(agent, "logger", None)
+    if log:
+        log.info("match %s; the harness still ran after the %s s grace period: reclaimed (an event)", why, grace)
+    rec = {"at": time.time(), "why": f"match {why} + grace {grace:g} s", "harness_running": True}
+    try:
+        await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
+                                  + shlex.quote(json.dumps(rec)) + " > /logs/agent/harness_reclaimed.json",
+                                  timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        pass
+    task.cancel()
+    try:
+        await asyncio.wait_for(agent.exec_as_agent(environment, command=RECLAIM_COMMAND, timeout_sec=60), 90)
+    except Exception:  # noqa: BLE001  (the processes may take the exec down with them)
+        pass
+    try:
+        await asyncio.wait_for(asyncio.shield(task), RECLAIM_WAIT_S)
+    except (asyncio.CancelledError, asyncio.TimeoutError, Exception):  # noqa: BLE001
+        pass
+
+
+async def run_seat(agent, environment, harness) -> None:
+    """Run `harness` (the adapter's own harness coroutine) under the seat lifecycle above."""
+    if getattr(environment, "holds_seat", False):     # ComposeBackend holds the seat and reclaims it itself
+        return await harness_only(agent, environment, harness)
+    grace = _f("RO_SEAT_GRACE_S", 60)
+    task = asyncio.ensure_future(harness)
+    watch = asyncio.ensure_future(wait_match_over(agent, environment))
+    try:
+        done, _ = await asyncio.wait({task, watch}, return_when=asyncio.FIRST_COMPLETED)
+        if task in done:
+            exc = task.exception()
+            await _note_exit(agent, environment, "ok" if exc is None else type(exc).__name__)
+            await watch                                  # the seat stays until the match is over
+            await asyncio.sleep(grace)
+        else:
+            why = watch.result()
+            try:                                         # the match is over and the harness still runs: grace,
+                await asyncio.wait_for(asyncio.shield(task), grace)
+            except asyncio.TimeoutError:                 # then the seat is reclaimed
+                await _reclaim(agent, environment, task, why, grace)
+                return
+        if task.done() and not task.cancelled() and task.exception() is not None:
+            raise task.exception()
+    finally:
+        watch.cancel()
+        if not task.done():
+            task.cancel()
+
+
+CARRY_KWARGS = ("carry_in", "carry_dir", "carry_seat", "carry_include", "carry_exclude", "carry_skip")
+NEVER_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc", "/sys",
+               "/dev", "/boot", "/tmp", "/app", "/home"}
+
+
+def carry_kwargs(kwargs: dict) -> dict:
+    """Pop the persistent-format kwargs (HarborBackend passes them as seat kwargs) from an adapter's kwargs."""
+    return {k: kwargs.pop(k, None) for k in CARRY_KWARGS}
+
+
+async def _run(agent, environment, command: str, root: bool = False, timeout_sec: int = 600):
+    if root:
+        return await environment.exec(command=command, user="root", timeout_sec=timeout_sec)
+    if hasattr(agent, "exec_as_agent"):
+        return await agent.exec_as_agent(environment, command=command, timeout_sec=timeout_sec)
+    return await environment.exec(command=command, timeout_sec=timeout_sec)
+
+
+def _roots_present(tar: str, roots: list) -> list:
+    """The declared roots the snapshot holds (the root itself or something under it); all of them when the tar
+    cannot be read here."""
+    import tarfile  # noqa: PLC0415
+    try:
+        with tarfile.open(tar, "r|*") as tf:
+            names = {"/" + m.name.strip("/") for m in tf}
+    except (OSError, tarfile.TarError):
+        return list(roots)
+    return [r for r in roots if r in names or any(n.startswith(r + "/") for n in names)]
+
+
+async def carry_in(agent, environment, spec: dict) -> bool:
+    """Load the carry-in snapshot into the seat (see the module text); False when there is none to load."""
+    tar, d, seat = spec.get("carry_in"), spec.get("carry_dir"), spec.get("carry_seat")
+    if not tar or not d or not seat:
+        return False
+    log = getattr(agent, "logger", None)
+    r = await _run(agent, environment, 'printf "%s %s:%s" "$HOME" "$(id -u)" "$(id -g)"')
+    home, _, owner = str(getattr(r, "stdout", "") or "/root 0:0").strip().partition(" ")
+    home = home or "/root"
+    include = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_include") or "").split(",") if p]
+    exclude = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_exclude") or "").split(",") if p]
+    skip = [p.replace("$HOME", home).rstrip("/") for p in str(spec.get("carry_skip") or "").split(",") if p]
+    for p in include:
+        if p in NEVER_CLEAR or not p.startswith("/") or p.count("/") < 1:
+            raise RuntimeError(f"carry-in: refusing to clear {p!r}")
+    # the seat starts from exactly the snapshot's state: every declared root the snapshot holds is emptied and loaded;
+    # a root it does not hold (the seat had none then, e.g. /tmp/codex-home/sessions after a session that ended on
+    # its own) is not made now, so the read-back can equal the snapshot
+    roots = _roots_present(tar, include)
+    for p in roots:
+        # missing parents made by the agent user (a harness state dir such as /tmp/codex-home/sessions: the harness
+        # writes next to it), then the root emptied as root
+        await _run(agent, environment, f"mkdir -p {shlex.quote(os.path.dirname(p))} 2>/dev/null; true")
+        await _run(agent, environment, f"mkdir -p {shlex.quote(p)} && find {shlex.quote(p)} -mindepth 1 -maxdepth 1 "
+                                       "-exec rm -rf {} +", root=True)
+    await environment.upload_file(tar, "/tmp/eo_carry_in.tar")
+    r = await _run(agent, environment, "tar -xpf /tmp/eo_carry_in.tar -C / && rm -f /tmp/eo_carry_in.tar", root=True)
+    if getattr(r, "return_code", 0) != 0:
+        raise RuntimeError(f"carry-in: unpacking failed: {str(getattr(r, 'stderr', ''))[-300:]}")
+    if owner and owner != "0:0" and roots:           # the agent user owns its workspace and home again
+        await _run(agent, environment, "chown -R " + owner + " " + " ".join(shlex.quote(p) for p in roots), root=True)
+    excl = " ".join("--exclude=" + shlex.quote(e.lstrip("/")) for e in exclude + skip)
+    rel = " ".join(shlex.quote(p.lstrip("/")) for p in roots) or "-T /dev/null"
+    await _run(agent, environment, f"tar -cf /tmp/eo_carry_state.tar {excl} -C / {rel}", root=True)
+    Path(d).mkdir(parents=True, exist_ok=True)
+    await environment.download_file("/tmp/eo_carry_state.tar", Path(d) / f"{seat}.in.state.tar")
+    await _run(agent, environment, "rm -f /tmp/eo_carry_state.tar", root=True)
+    if log:
+        log.info("carry-in loaded into seat %s (%s)", seat, ", ".join(include))
+    return True
+
+
+async def harness_only(agent, environment, harness) -> None:
+    """run_seat on a backend that holds the seat itself (its environment says `holds_seat`: ComposeBackend's
+    SeatEnvironment). The harness runs; its exit is noted as an event (/logs/agent/harness_exit.json, as above) and
+    the adapter returns. The backend keeps the seat container until match end + grace and reclaims a harness still
+    running then, so the adapter neither polls the world nor stops anything (decided rule 3, both ways, kept in one
+    place: the backend, which reads the match end from the world's own report)."""
+    try:
+        await harness
+    except Exception as exc:  # noqa: BLE001
+        await _note_exit(agent, environment, type(exc).__name__)
+        raise
+    await _note_exit(agent, environment, "ok")

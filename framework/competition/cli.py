@@ -1,0 +1,395 @@
+"""`eo comp`: the Competition layer's command line.
+
+    eo comp check DEF                       validate a competition definition (schema, rules, strategy) and stop
+    eo comp plan DEF [--state DIR]          freeze it into a state directory, open the ledger, draw the codes, plan
+                                            the fixtures and seal the playable ones
+    eo comp status STATE [--public]         fixture states, runs, lines, codes (hidden with --public until revealed)
+    eo comp run STATE [--runner framework|dryrun] [--backend compose|harbor] [--max N]
+                                            hand playable fixtures to the Runner, record, advance, until none is left
+    eo comp advance STATE [--runs DIR]      record results the Runner already wrote, make the next fixtures
+    eo comp aggregate STATE [--public]      standings (pairwise matrix, Bradley-Terry, win rates, points) per Task
+    eo comp admit STATE --entry ENTRY       admit an entrant to an open board (an Entry id or an eo-entry/1 file)
+    eo comp rotate STATE GROUP              open board: switch to the next committed seed group
+    eo comp close STATE                     no more fixtures; codes may be revealed (aliasing.reveal)
+    eo comp control STATE --role R --id ID --task KEY@RELEASE   a control competition's definition (persistent)
+    eo comp export STATE... --out DIR [--check]   every record, for the spec checker
+    eo comp dryrun OUT [--check]            the demo scenario with stand-in reference players (no model, no simulator)
+
+DEF is a JSON or YAML file holding one eo-competition/1 record (other records in the file, such as Task releases and
+Entries, join the catalog). Task releases and Entries come from --records files or directories and from this
+repository (tasks/<key>/ files, players/players.toml through the Runner package when present). The state directory
+defaults to $EO_COMPETITIONS_DIR/<competition_id> (else competitions/<competition_id> in the repository).
+
+Registered as `eo comp` (alias `eo competition`) by framework/cli.py; also `python3 -m framework.competition`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+from pathlib import Path
+
+from . import canon, model, persistent as persistent_mod, records as records_mod
+from .driver import Driver, export
+
+REPO = Path(__file__).resolve().parents[2]
+
+
+def state_root() -> Path:
+    return Path(os.environ.get("EO_COMPETITIONS_DIR") or REPO / "competitions")
+
+
+def _catalog(a, extra: list | None = None) -> model.Catalog:
+    rs = records_mod.RecordSet(extra or [])
+    for _, rec in records_mod.load_paths(getattr(a, "records", None) or []):
+        rs.add(rec)
+    cats = [model.RecordCatalog(rs, source="--records")]
+    if not getattr(a, "no_repo", False):
+        cats.append(model.RepoCatalog(REPO))
+    return model.ChainCatalog(*cats)
+
+
+def _out(a, data, text: str) -> None:
+    if getattr(a, "json", False):
+        print(json.dumps(data, indent=1, sort_keys=True, ensure_ascii=False, default=str))
+    else:
+        print(text)
+
+
+def _driver(a) -> Driver:
+    p = Path(a.state)
+    if not (p / "competition.json").is_file() and (state_root() / a.state / "competition.json").is_file():
+        p = state_root() / a.state
+    return Driver(p, catalog=_catalog(a))
+
+
+def _runner(a, d: Driver):
+    if a.runner == "dryrun":
+        from .dryrun import SimulatedRunner  # noqa: PLC0415
+        faults = {}
+        for f in a.fault or []:
+            fid, _, rest = f.partition("@")
+            n, _, cc = rest.partition("=")
+            cls, _, code = cc.partition(":")
+            faults.setdefault(fid, {})[int(n)] = (cls, code or "injected")
+        return SimulatedRunner(Path(a.runs or d.dir / "runs-dryrun"), d.catalog, faults=faults,
+                               void_all=set(a.void_all or []))
+    from .runner_port import FrameworkRunner  # noqa: PLC0415
+    quota = (d.comp.persistent or {}).get("snapshot_quota")
+    return FrameworkRunner(a.backend, runs_dir=a.runs, snapshot_quota=quota)
+
+
+# ------------------------------------------------------------------ commands
+def cmd_check(a) -> int:
+    comp, extra = model.load_competition(a.definition)
+    cat = _catalog(a, extra)
+    from . import validate  # noqa: PLC0415
+    tasks = {r["key"]: cat.task(r) for r in comp.task_refs}
+    entries = {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants}
+    rep = validate.check(comp, tasks, entries)
+    lines = [f"{comp.id}: {'ok' if rep.ok else 'NOT OK'} ({comp.strategy}, {comp.mode}, "
+             f"{'official' if comp.official else 'unofficial'})"]
+    lines += [f"  error: {e}" for e in rep.errors] + [f"  warning: {w}" for w in rep.warnings]
+    _out(a, {"competition_id": comp.id, **rep.as_dict(), "policies": comp.policies.as_dict()}, "\n".join(lines))
+    return 0 if rep.ok else 1
+
+
+def cmd_plan(a) -> int:
+    comp, extra = model.load_competition(a.definition)
+    cat = _catalog(a, extra)
+    state = Path(a.state) if a.state else state_root() / comp.id
+    codes = dict(x.split("=", 1) for x in a.code or [])
+    from . import validate  # noqa: PLC0415
+    rep = validate.check(comp, {r["key"]: cat.task(r) for r in comp.task_refs},
+                         {e["entrant"]: cat.entry(e["entry"]) for e in comp.entrants})
+    if not rep.ok:                          # refused before the state directory is touched
+        raise model.CompetitionError(f"{comp.id}: " + "; ".join(rep.errors))
+    d = Driver.create(comp, state, cat)
+    out = d.plan(codes=codes or None)
+    st = d.state
+    text = [f"{comp.id}: planned {len(out['planned'])} fixture(s), made {len(out['made'])} ({state})",
+            f"  counts {st.counts()}", f"  codes {[f'{e}={st.code(e)}' for e in st.entrants()]}"]
+    text += [f"  warning: {w}" for w in out["warnings"]]
+    _out(a, {"state": str(state), **out, "counts": st.counts()}, "\n".join(text))
+    return 0
+
+
+def cmd_status(a) -> int:
+    d = _driver(a)
+    s = d.status(public=a.public)
+    lines = [f"{s['competition_id']} ({s['strategy']}, {s['mode']}, {'official' if s['official'] else 'unofficial'}"
+             f"{', closed' if s['closed'] else ''}): {s['counts']}"]
+    for f in s["fixtures"]:
+        lines.append(f"  {f['fixture_id']:<16} {f['status']:<9} {f['seed']:<26} "
+                     f"{' '.join(f'{k}={v}' for k, v in f['seats'].items())}  "
+                     f"{' '.join(f['runs'])}  {f['summary'] or ''}".rstrip())
+    for ln in s["lines"]:
+        lines.append(f"  line {ln['line']}: next position {ln['position']}, carry {ln['snapshot']}, "
+                     f"{ln['commits']} commit(s)")
+    _out(a, s, "\n".join(lines))
+    return 0
+
+
+def cmd_run(a) -> int:
+    d = _driver(a)
+    try:                                           # an operator stop (SIGTERM / SIGINT) reaches every running Runner:
+        from framework.run.runner import stop_on_signals  # noqa: PLC0415   each tears down its stack and frees its
+        stop_on_signals(cooperative=True)                 # pool-ledger booking, the Run is sealed and judged void
+    except ImportError:
+        pass
+    if d.state.competition_id is None:
+        d.plan()
+    out = d.run(_runner(a, d), max_fixtures=a.max, log=lambda m: print(f"[comp] {m}", file=sys.stderr, flush=True))
+    rep = d.aggregate()
+    _out(a, {**out, "standings": rep["standings"]},
+         f"{d.comp.id}: ran {len(out['ran'])}, failed {len(out['failed'])}: {out['counts']}" +
+         "".join(f"\n  failed {k}: {v}" for k, v in out["failed"].items()))
+    return 1 if out["failed"] else 0
+
+
+def cmd_advance(a) -> int:
+    d = _driver(a)
+    from .runner_port import DirRunner, FrameworkRunner  # noqa: PLC0415
+    runner = DirRunner(a.runs) if a.runs else FrameworkRunner()
+    out = d.advance(runner)
+    d.aggregate()
+    _out(a, out, f"{d.comp.id}: recorded {len(out['recorded'])}, planned {len(out['planned'])}, "
+                 f"made {len(out['made'])}: {d.state.counts()}")
+    return 0
+
+
+def _table_text(rep: dict) -> str:
+    lines = [f"{rep['competition_id']}: {rep['rule']} as of {rep['as_of']}"]
+    for t in ([rep["ladder"]] if rep.get("ladder") else []) + rep["tables"]:
+        head = f"  [{t.get('group')}{' / ' + t['seed_group'] if t.get('seed_group') else ''}] {t['rule']}"
+        if t.get("fixtures"):
+            head += f"  fixtures {t['fixtures']}"
+        lines.append(head)
+        for r in t["rows"]:
+            bits = [f"{r['rank']:>2}. {r['entrant']:<20} played {r.get('played', '-')}"]
+            if r.get("won") is not None:
+                bits.append(f"won {r['won']}")
+            if r.get("points") is not None:
+                ci = r.get("points_ci95")
+                bits.append(f"points {r['points']}" + (f" [{ci[0]}, {ci[1]}]" if ci else ""))
+            if r.get("rating") is not None:
+                bits.append(f"rating {r['rating']} ± {r.get('rating_se')}")
+            if r.get("note"):
+                bits.append(f"({r['note']})")
+            lines.append("    " + "  ".join(bits))
+        for x, row in (t.get("matrix") or {}).items():
+            lines.append(f"    {x:<20} " + "  ".join(f"{y} {v}" for y, v in row.items()))
+        for n in t.get("notes") or []:
+            lines.append(f"    note: {n}")
+    return "\n".join(lines)
+
+
+def cmd_aggregate(a) -> int:
+    d = _driver(a)
+    rep = d.aggregate(write=not a.no_write)
+    if a.public:
+        rep = {**rep, "ledger": d.ledger_record(rep, public=True)}
+    _out(a, rep, _table_text(rep))
+    return 0
+
+
+def cmd_admit(a) -> int:
+    d = _driver(a)
+    p = Path(a.entry)
+    if p.is_file():
+        rec = records_mod.load_file(p)[0]
+        ref = {"entry": rec["entry_id"], "entry_digest": rec["entry_digest"]}
+        d.catalog = model.ChainCatalog(model.RecordCatalog(records_mod.RecordSet([rec])), d.catalog)
+    else:
+        info = d.catalog.entry({"entry": a.entry})
+        if info is None:
+            raise SystemExit(f"eo comp admit: Entry {a.entry} is not in the catalog (give its eo-entry/1 file)")
+        ref = info.ref
+    entrant = a.entrant or model.entrant_of(ref["entry"])
+    out = d.admit(entrant, ref, at=a.at)
+    _out(a, out, f"{d.comp.id}: admitted {ref['entry']} as {entrant} ({d.state.code(entrant)}); planned "
+                 f"{len(out['planned'])}, made {len(out['made'])}")
+    return 0
+
+
+def cmd_rotate(a) -> int:
+    d = _driver(a)
+    d.rotate_seed_group(a.group)
+    print(f"{d.comp.id}: seed group {a.group}")
+    return 0
+
+
+def cmd_close(a) -> int:
+    d = _driver(a)
+    d.close()
+    d.aggregate()
+    print(f"{d.comp.id}: closed")
+    return 0
+
+
+def cmd_control(a) -> int:
+    d = _driver(a)
+    if d.comp.mode != "persistent":
+        raise SystemExit("eo comp control: controls belong to a persistent competition")
+    key, _, rel = a.task.partition("@")
+    task = d.tasks[d.comp.task_refs[0]["key"]]
+    req = persistent_mod.control_requirements(d.comp, d.state, task)
+    ref = {"key": key, "release": rel}
+    rec = persistent_mod.control_definition(d.comp, d.state, task, role=a.role, competition_id=a.id, task_ref=ref,
+                                            equivalence_class=a.equivalence, control_task=d.catalog.task(ref))
+    if a.out:
+        canon.write_json(a.out, rec)
+    _out(a, {"requirements": req, "definition": rec},
+         json.dumps(rec, indent=1, ensure_ascii=False) + f"\n# the {a.role} role needs: {req[a.role]}")
+    return 0
+
+
+def cmd_export(a) -> int:
+    drivers = [Driver(Path(s), catalog=_catalog(a)) for s in a.states]
+    runs = list(a.runs or [])
+    runners = [_DirRecords(runs[i]) if i < len(runs) else None for i in range(len(drivers))]
+    extra = [r for f in a.extra or [] for r in records_mod.load_file(f)]
+    files = export(a.out, drivers, runners=runners, extra=extra)
+    out = {"files": [str(f) for f in files]}
+    if a.check:
+        from . import checker  # noqa: PLC0415
+        res = checker.run(a.out)
+        out["check"] = {"errors": res["errors"], "warnings": res["warnings"]}
+        print(res["output"], file=sys.stderr)
+    _out(a, out, "\n".join(out["files"]))
+    return 1 if out.get("check", {}).get("errors") else 0
+
+
+class _DirRecords:
+    """Run records the Runner wrote (<runs>/<fixture>/run-<n>/{run,evidence,verdict}.json) for an export."""
+
+    def __init__(self, runs_dir):
+        self.dir = Path(runs_dir)
+
+    def records(self, fixture_id: str) -> list:
+        out = []
+        fdir = self.dir / fixture_id
+        for p in sorted(fdir.glob("run-*"), key=lambda p: int(p.name.split("-")[1])) if fdir.is_dir() else []:
+            for name in ("run.json", "evidence.json", "world_report.json", "verdict.json"):
+                r = canon.read_json(p / name)
+                if isinstance(r, dict) and r.get("schema"):
+                    out.append(r)
+        return out
+
+
+def cmd_dryrun(a) -> int:
+    from .dryrun import scenario  # noqa: PLC0415
+    res = scenario(a.out_dir, check=a.check, log=lambda m: print(m, file=sys.stderr))
+    summary = {cid: {"counts": s["counts"], "runs": s["runs"]} for cid, s in res["summary"].items()}
+    _out(a, {"summary": summary, "check": {k: v for k, v in (res.get("check") or {}).items() if k != "output"}},
+         "\n".join(f"{cid}: {s['counts']} runs={s['runs']}" for cid, s in summary.items()))
+    return 1 if (res.get("check") or {}).get("errors") else 0
+
+
+# ------------------------------------------------------------------ parser
+def add_commands(p: argparse.ArgumentParser) -> None:
+    sub = p.add_subparsers(dest="comp_cmd", required=True)
+
+    def common(q, state=True):
+        if state:
+            q.add_argument("state", help="state directory (or a competition id under $EO_COMPETITIONS_DIR)")
+        q.add_argument("--records", action="append", default=None, help="record files or directories (repeatable)")
+        q.add_argument("--no-repo", action="store_true", help="do not look tasks and entries up in this repository")
+        q.add_argument("--json", action="store_true")
+
+    q = sub.add_parser("check", help="validate a competition definition")
+    q.add_argument("definition")
+    common(q, state=False)
+    q.set_defaults(comp_f=cmd_check)
+    q = sub.add_parser("plan", help="freeze, open the ledger, plan and seal the playable fixtures")
+    q.add_argument("definition")
+    q.add_argument("--state", default=None)
+    q.add_argument("--code", action="append", default=None, help="ENTRANT=Opponent-N (reproduce a published draw)")
+    common(q, state=False)
+    q.set_defaults(comp_f=cmd_plan)
+    q = sub.add_parser("status", help="fixtures, runs, lines")
+    q.add_argument("--public", action="store_true", help="hide the code table until it may be revealed")
+    common(q)
+    q.set_defaults(comp_f=cmd_status)
+    q = sub.add_parser("run", help="hand playable fixtures to the Runner until none is left")
+    q.add_argument("--runner", choices=("framework", "dryrun"), default="framework")
+    q.add_argument("--backend", choices=("compose", "harbor"), default="compose")
+    q.add_argument("--runs", default=None, help="the Runner's runs directory")
+    q.add_argument("--max", type=int, default=None, help="at most this many fixtures")
+    q.add_argument("--fault", action="append", default=None, help="dryrun: FIXTURE@ATTEMPT=CLASS:CODE (void it)")
+    q.add_argument("--void-all", action="append", default=None, help="dryrun: FIXTURE void on every attempt")
+    common(q)
+    q.set_defaults(comp_f=cmd_run)
+    q = sub.add_parser("advance", help="record results already written by the Runner; make the next fixtures")
+    q.add_argument("--runs", default=None)
+    common(q)
+    q.set_defaults(comp_f=cmd_advance)
+    q = sub.add_parser("aggregate", help="standings per Task")
+    q.add_argument("--public", action="store_true")
+    q.add_argument("--no-write", action="store_true")
+    common(q)
+    q.set_defaults(comp_f=cmd_aggregate)
+    q = sub.add_parser("admit", help="admit an entrant to an open board")
+    q.add_argument("--entry", required=True, help="Entry id (entrant@vN) or an eo-entry/1 file")
+    q.add_argument("--entrant", default=None)
+    q.add_argument("--at", default=None, help="join time (UTC); default now")
+    common(q)
+    q.set_defaults(comp_f=cmd_admit)
+    q = sub.add_parser("rotate", help="open board: the next committed seed group")
+    q.add_argument("group")
+    common(q)
+    q.set_defaults(comp_f=cmd_rotate)
+    q = sub.add_parser("close", help="no more fixtures")
+    common(q)
+    q.set_defaults(comp_f=cmd_close)
+    q = sub.add_parser("control", help="a control competition of a persistent competition")
+    q.add_argument("--role", required=True, choices=model.CONTROL_ROLES)
+    q.add_argument("--id", required=True, help="the control competition's id")
+    q.add_argument("--task", required=True, help="KEY@sha256:... of the control's Task release")
+    q.add_argument("--equivalence", default=None)
+    q.add_argument("--out", default=None)
+    common(q)
+    q.set_defaults(comp_f=cmd_control)
+    q = sub.add_parser("export", help="every record of some competitions, for the spec checker")
+    q.add_argument("states", nargs="+")
+    q.add_argument("--out", required=True)
+    q.add_argument("--runs", action="append", default=None, help="the Runner's runs directory per state, in order")
+    q.add_argument("--extra", action="append", default=None, help="more record files (a Season)")
+    q.add_argument("--check", action="store_true")
+    q.add_argument("--records", action="append", default=None)
+    q.add_argument("--no-repo", action="store_true")
+    q.add_argument("--json", action="store_true")
+    q.set_defaults(comp_f=cmd_export)
+    q = sub.add_parser("dryrun", help="the demo scenario with stand-in reference players")
+    q.add_argument("out_dir")
+    q.add_argument("--check", action="store_true")
+    q.add_argument("--json", action="store_true")
+    q.set_defaults(comp_f=cmd_dryrun)
+
+
+def _dispatch(a) -> int:
+    try:
+        return a.comp_f(a)
+    except (model.CompetitionError, records_mod.RecordError, FileNotFoundError) as e:
+        print(f"eo comp: {e}", file=sys.stderr)
+        return 2
+
+
+def register(subparsers) -> None:
+    """Hook for framework/cli.py: adds `comp` (alias `competition`)."""
+    p = subparsers.add_parser("comp", aliases=["competition"], help="Competition: plan, run, advance, aggregate",
+                              description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_commands(p)
+    p.set_defaults(f=_dispatch)
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="eo comp", description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    add_commands(ap)
+    return _dispatch(ap.parse_args(argv))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

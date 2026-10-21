@@ -1,0 +1,150 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "images/olympiad/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client"
+   ]
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {
+  "seed_pool": {
+   "cell": "team",
+   "kind": "seed_pool",
+   "ref": "private://beachvolleyball/hidden-seeds"
+  }
+ },
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/assembly.py",
+   "bodies/control/__init__.py",
+   "bodies/control/arbiter.py",
+   "bodies/control/kinematics.py",
+   "bodies/control/opencontrol.py",
+   "bodies/hands",
+   "bodies/limits.py",
+   "bodies/selfcollision.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/unitree_g1/LICENSE",
+   "bodies/unitree_g1/__init__.py",
+   "bodies/unitree_g1/agile.py",
+   "bodies/unitree_g1/body.py",
+   "bodies/unitree_g1/body.toml",
+   "bodies/unitree_g1/falcon.py",
+   "bodies/unitree_g1/meshes",
+   "bodies/unitree_g1/meshes_25k",
+   "bodies/unitree_g1/model.xml",
+   "bodies/unitree_g1/policy/LICENSE.agile",
+   "bodies/unitree_g1/policy/LICENSE.falcon",
+   "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym",
+   "bodies/unitree_g1/policy/agile_g1_velocity_height.npz",
+   "bodies/unitree_g1/policy/falcon_g1_29dof.npz",
+   "bodies/unitree_g1/policy/g1_deploy_mujoco.yaml",
+   "bodies/unitree_g1/policy/motion.npz",
+   "core/",
+   "renderers/",
+   "sports/beachvolleyball/aero.py",
+   "sports/beachvolleyball/b9.py",
+   "sports/beachvolleyball/court.py",
+   "sports/beachvolleyball/impact.py",
+   "sports/beachvolleyball/lowlevel/cases/public.jsonl",
+   "sports/beachvolleyball/navigate.py",
+   "sports/beachvolleyball/plan.py",
+   "sports/beachvolleyball/plugin.py",
+   "sports/beachvolleyball/referee.py",
+   "sports/beachvolleyball/robot.py",
+   "sports/beachvolleyball/scene/ads.png",
+   "sports/beachvolleyball/scene/banner.png",
+   "sports/beachvolleyball/scene/sand.png",
+   "sports/beachvolleyball/scene/sea.png",
+   "sports/beachvolleyball/scenery.py",
+   "sports/beachvolleyball/seat/g1_robot_only.xml",
+   "sports/beachvolleyball/seat/lib/practice.py",
+   "sports/beachvolleyball/seat/lib/robot_sim.py",
+   "sports/beachvolleyball/seat/toolkit.toml",
+   "sports/beachvolleyball/skill_api.py",
+   "sports/beachvolleyball/sport.toml",
+   "sports/beachvolleyball/tactics.py",
+   "sports/beachvolleyball/waiting.py",
+   "sports/beachvolleyball/wind.py",
+   "sports/beachvolleyball/world.py"
+  ],
+  "deny": [
+   "sports/beachvolleyball/audit.py",
+   "sports/beachvolleyball/baselines.py",
+   "sports/beachvolleyball/builtin_players.py",
+   "sports/beachvolleyball/drill.py",
+   "sports/beachvolleyball/drill_feeds.json",
+   "sports/beachvolleyball/fast.py",
+   "sports/beachvolleyball/grade.py",
+   "sports/beachvolleyball/levels.py",
+   "sports/beachvolleyball/lowlevel/boundary/hit.py",
+   "sports/beachvolleyball/lowlevel/cases/hidden.jsonl",
+   "sports/beachvolleyball/lowlevel/evaluator.py",
+   "sports/beachvolleyball/lowlevel/practice_world.py",
+   "sports/beachvolleyball/lowlevel/reference/hit.py",
+   "sports/beachvolleyball/reference_check.py",
+   "sports/beachvolleyball/scripted.py",
+   "sports/beachvolleyball/sensitivity.py"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/beachvolleyball/sport.toml",
+   "name": "beachvolleyball"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "beachvolleyball-team-athlete"
+}

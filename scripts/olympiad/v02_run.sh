@@ -1,5 +1,12 @@
 # Sourced by run_single.sh, run_duel.sh, run_team.sh, run_race.sh: what a v0.2 task (tools/generate.py; the sim runs
-# core/launch.py) needs beyond a legacy one.
+# core/launch.py) needs beyond a legacy one. Since IMPL-RUN (10-20) the four scripts are thin wrappers of the framework
+# Runner (framework/run/legacy.py, via eo_legacy below): the Runner makes the Fixture and the Run record, reserves the
+# whole cores (scripts/pool_alloc.py), runs Harbor through HarborBackend and reruns void matches itself. The scripts keep
+# what touches credential files (seat_codex, the SOL resource, the Claude accounts) and the guard; seat_model,
+# seat_args, agent_shells, pool_alloc_job and matchrun_at_exit below are no longer called by them (kept for other
+# callers; the Runner derives the same values from players/players.toml).
+#   eo_python              a python >= 3.11 (tomllib) for the framework: $EO_PYTHON, python3.12, python3.11, uv's, python3
+#   eo_legacy ARGS...      exec the Runner's legacy entry (framework/run/legacy.py) with ARGS
 #   task_dir NAME|PATH     tasks/NAME, or a task directory given as a path (e.g. build/tasks/<id> of an unpublished sport)
 #   task_seats DIR         the task's seats (task.toml [[seats]] names, generated from the format's seats), space-separated
 #   seat_account SEAT N    the Claude subscription of a seat: CLAUDE_ACCOUNT_<seat>=N for the legacy launchers, and for
@@ -37,11 +44,41 @@
 #                          diagnostics): the seats' program files whenever one changes and at every ready, and their
 #                          processes (command line + cwd), into jobs/JOB/<trial>/snapshots/<seat>/; it only reads the
 #                          containers and stops with the trial. RO_SNAPSHOTS=0: off
+#   seat_args SEAT PLAYER  Harbor's --seat / --seat-kwarg arguments of PLAYER on SEAT from players/players.toml
+#                          (players.py seat-args: the agent class, the model and agent_kwargs, disallowed_tools
+#                          included; fw-v1): the one source of every run script's seats, so every Claude Code seat
+#                          disables WebSearch / WebFetch / ScheduleWakeup / Cron* / RemoteTrigger (players.py check)
+#   agent_shells SEAT PLAYER   RO_AGENT_SHELLS_<seat> = the shell markers of the player's harness adapter
+#                          (players/adapters.toml, `players.py adapter --shells`; empty for a built-in player): the
+#                          compose file gives it to the seat as RO_AGENT_SHELLS, which core/client.py reads to tag the
+#                          seat's requests (agent / program); the core names no harness
+#   pool_alloc_job JOB TASK_DIR   the per-seat resource pools (D4) of a task whose compose has them: disjoint cpusets
+#                          for this trial on this host (scripts/pool_alloc.py), exported as RCB_SIM_CPUS /
+#                          RCB_POOL_CPUS_<seat> / RCB_POOL_GPU_<seat> and kept in jobs/JOB.pool; released when the
+#                          script exits; exit 3 when the host has no room
+#   matchrun_at_exit JOB TASK_DIR SEAT=PLAYER ...   when the script exits (also after a failed Harbor run): the MatchRun
+#                          record of every trial of the job, jobs/JOB/<trial>/matchrun.json (scripts/olympiad/
+#                          matchrun.py; its log jobs/JOB.matchrun.log; never on stdout, whose last line is the result).
+#                          RO_RERUN_OF / RO_RERUN_REASON (run_round.py) name the match this one replays
 task_dir() { case $1 in */*) echo "${1%/}";; *) echo "tasks/$1";; esac; }
 task_seats() { sed -n '/^\[\[seats\]\]/,/^name/s/^name = "\(.*\)"$/\1/p' "$1/task.toml" | tr '\n' ' '; }
 seat_account() {
   export "CLAUDE_ACCOUNT_$1=$2"
   if [ "$2" = 2 ]; then export "RO_SEAT_SELECT_$1=CLAUDE_CODE_OAUTH_TOKEN=CLAUDE_CODE_OAUTH_TOKEN_2"; else export "RO_SEAT_SELECT_$1="; fi
+}
+# seat_opus_token SEAT: the seat's own Claude account (FWTEST c0ab60a4, FWTEST2 cfb8b615): the token is the variable
+# named by OPUS_TOKEN_VAR_<SEAT> (seat A also OPUS_TOKEN_VAR) in the file OPUS_TOKEN_FILE, exported as
+# CLAUDE_CODE_OAUTH_TOKEN_<SEAT>, which the compose hands to that seat's metering proxy only
+# (RO_SEAT_ENV_CLAUDE_CODE_OAUTH_TOKEN_<SEAT>). Nothing set: nothing changes. The token is never printed.
+seat_opus_token() {
+  local s=$1 var f v
+  var=OPUS_TOKEN_VAR_$s; var=${!var:-}
+  if [ -z "$var" ] && [ "$s" = A ]; then var=${OPUS_TOKEN_VAR:-}; fi
+  [ -n "$var" ] || return 0
+  f=${OPUS_TOKEN_FILE:-}; [ -r "$f" ] || { echo "seat $s: OPUS_TOKEN_VAR needs a readable OPUS_TOKEN_FILE" >&2; exit 2; }
+  v=$(set -a; . "$f"; printenv "$var" || true)
+  [ -n "$v" ] || { echo "seat $s: $f has no $var" >&2; exit 2; }
+  export "CLAUDE_CODE_OAUTH_TOKEN_$s=$v"
 }
 _v02_root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)
 RO_HARBOR_PIN=3fc74678123a2eb1845938b099e9d7856f2c6f6d     # docs/benchmarks/olympiad.md, README.md "Requirements"
@@ -114,4 +151,46 @@ seat_codex() {
 snapshot_watch() {
   [ "${RO_SNAPSHOTS:-1}" = 0 ] && return 0
   python3 "$_v02_root/tools/snapshot_watch.py" --job-dir "jobs/$1" --runner-pid $$ > "jobs/$1.snapshots.log" 2>&1 &
+}
+seat_args() {
+  python3 "$_v02_root/players/players.py" seat-args "$2" "$1" || { echo "seat $1: no player $2 (players/players.toml)" >&2; exit 2; }
+}
+agent_shells() {
+  local m
+  m=$(python3 "$_v02_root/players/players.py" adapter "$2" --shells) || { echo "seat $1: no adapter for player $2 (players/adapters.toml)" >&2; exit 2; }
+  export "RO_AGENT_SHELLS_$1=$m"
+}
+_ro_exit=()
+_ro_run_exit() { local c; for c in "${_ro_exit[@]}"; do eval "$c" || true; done; }
+ro_at_exit() { _ro_exit+=("$1"); trap _ro_run_exit EXIT; }
+pool_alloc_job() {
+  local compose="$2/environment/docker-compose.yaml" pa
+  grep -q 'RCB_POOL_CPUS_' "$compose" 2>/dev/null || return 0
+  pa=$(python3 "$_v02_root/scripts/pool_alloc.py" alloc --trial "$1" --compose "$compose") || { echo "pool_alloc: no room on this host" >&2; exit 3; }
+  eval "$pa"
+  ro_at_exit "python3 '$_v02_root/scripts/pool_alloc.py' release --trial '$1' >/dev/null 2>&1"
+  env | grep -E '^RCB_(SIM_CPUS|POOL_)' > "jobs/$1.pool" || true
+}
+matchrun_at_exit() {
+  local job=$1 tdir=$2 a cmd
+  shift 2
+  cmd="python3 '$_v02_root/scripts/olympiad/matchrun.py' --job-dir 'jobs/$job' --task '$tdir' --seed-tag '${seed_tag:-}' --harbor-pin '$RO_HARBOR_PIN'"
+  for a in "$@"; do cmd="$cmd --seat '$a'"; done
+  ro_at_exit "$cmd >> 'jobs/$job.matchrun.log' 2>&1"
+}
+eo_python() {
+  local c
+  if [ -n "${EO_PYTHON:-}" ]; then echo "$EO_PYTHON"; return 0; fi
+  for c in python3.12 python3.11 "$HOME/.local/share/uv/python/cpython-3.12-linux-x86_64-gnu/bin/python3.12" python3; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    if "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' 2>/dev/null || "$c" -c 'import tomli' 2>/dev/null; then
+      echo "$c"; return 0
+    fi
+  done
+  echo "the framework needs python >= 3.11 (or tomli); set EO_PYTHON" >&2; return 1
+}
+eo_legacy() {
+  local py
+  py=$(eo_python) || exit 2
+  PYTHONPATH="$_v02_root${PYTHONPATH:+:$PYTHONPATH}" exec "$py" -m framework.run.legacy "$@"
 }

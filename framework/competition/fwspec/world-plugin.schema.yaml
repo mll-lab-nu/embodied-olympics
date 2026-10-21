@@ -1,0 +1,155 @@
+# eo-world/1 插件和 Host 之间交换的数据（v1 同进程、Python 接口；值都是 JSON 能表达的类型，不出现 MuJoCo 的类型，
+# 以后可以包一层 RPC）。接口签名见主文档第 10 节；这里定义插件的声明（eo-world-decl/1）和几种返回值的形状。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/world-plugin.schema.yaml"
+title: "eo-world-decl/1"
+description: "运动插件的声明（Sport.declare() 的返回值）：参数、支持的槽位结构、赛道和动作层、终止规则、安全动作、观测、相机、结果。"
+type: object
+additionalProperties: false
+required: [schema, sport, interface, protocol, tracks, params, slots, termination, safe_action, observation, cameras, result, review]
+properties:
+  schema: {const: "eo-world-decl/1", description: "记录类型和版本。"}
+  sport: {type: string, description: "Sport 名。"}
+  interface: {const: "eo-world/1", description: "插件接口版本。"}
+  protocol: {enum: [realtime, turn], description: 时间协议：实时或回合制。}
+  tracks:
+    type: object
+    description: "支持的赛道和对应的动作层；动作层的规划预算由 Host 的动作队列执行。"
+    additionalProperties: false
+    properties:
+      athlete:
+        type: object
+        description: Athlete 赛道：skill 动作层和它的规划预算。
+        additionalProperties: false
+        required: [action_layer, layer_delay_steps]
+        properties:
+          action_layer: {const: skill, description: Athlete 赛道用 skill 动作层。}
+          layer_delay_steps: {type: integer, minimum: 0, description: "skill 规划的预算步数。"}
+      engineer:
+        type: object
+        description: Engineer 赛道：joint 动作层。
+        additionalProperties: false
+        required: [action_layer, layer_delay_steps]
+        properties:
+          action_layer: {const: joint, description: Engineer 赛道用 joint 动作层。}
+          layer_delay_steps: {type: integer, minimum: 0, description: 动作层固定延迟（步）。}
+  params: {type: object, description: "world.params 的 JSON Schema。"}
+  slots:
+    type: object
+    additionalProperties: false
+    required: [sides, seats_per_side, robots_per_side, platform_controllers]
+    description: "插件支持的槽位结构范围；Task 的 slots 必须落在里面。"
+    properties:
+      sides: {type: array, items: {type: integer}, minItems: 2, maxItems: 2, description: "方数的范围 [最少, 最多]。"}
+      seats_per_side: {type: array, items: {type: integer}, minItems: 2, maxItems: 2, description: '每方座位数的范围 [最少, 最多]。'}
+      robots_per_side: {type: array, items: {type: integer}, minItems: 2, maxItems: 2, description: '每方机器人数的范围 [最少, 最多]。'}
+      platform_controllers: {type: array, items: {type: string}, description: "插件能跑的平台对手种类（私有内容由 Runner 注入）。"}
+  termination:
+    type: object
+    additionalProperties: false
+    required: [ref, text, max_units, max_unit_sim_s]
+    description: "有限终止规则（每项运动必须声明）。"
+    properties:
+      ref: {type: string, description: 终止规则的标识。}
+      text: {type: string, description: 写进说明书的一句话。}
+      max_units: {type: integer, minimum: 1, description: 计分单元个数的上界。}
+      max_unit_sim_s: {type: number, description: 单个计分单元模拟时长的上界（秒）。}
+  safe_action:
+    type: object
+    description: "每个赛道的安全动作：座位不发指令时、这一方退出后，机器人执行什么。"
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [on_silence, on_exit, text]
+      properties:
+        on_silence: {enum: [hold_last, finish_then_ready, brake_hold, stop], description: 座位不发指令时机器人怎么办。}
+        on_exit: {enum: [park, hold, stop], description: 这一方退出后机器人怎么办。}
+        text: {type: string, description: 写进说明书的一句话。}
+  observation:
+    type: object
+    description: 观测白名单。
+    additionalProperties: false
+    required: [profiles]
+    properties:
+      profiles: {type: object, description: "白名单：条目名 → 字段列表；Host 只发白名单里的字段。", additionalProperties: {type: array, items: {type: string}}}
+  cameras:
+    type: array
+    description: "相机定义：安装位置和视场（几何）；帧率、分辨率、延迟由 TaskSpec 冻结。"
+    items: {$ref: "#/definitions/CameraDef"}
+  result:
+    type: object
+    additionalProperties: false
+    required: [kind, metrics]
+    description: "result() 的口径。"
+    properties:
+      kind: {enum: [winner, ranking, score], description: result() 的口径：winner、ranking 或 score。}
+      metrics: {type: array, items: {type: string}, description: "每方 metrics 里的指标名。"}
+      points: {type: [array, "null"], items: {type: number}, description: 名次积分表（ranking 用）。}
+  review:
+    type: object
+    description: 复盘时机。
+    additionalProperties: false
+    required: [after]
+    properties:
+      after: {enum: [unit, action, none], description: 每个计分单元后、每手后，或不复盘。}
+definitions:
+  CameraDef:
+    type: object
+    additionalProperties: false
+    required: [id, mount, fovy_deg]
+    properties:
+      id: {type: string, description: 相机名。}
+      mount: {type: string, description: "装在哪（机器人上的连杆名或场地坐标）。"}
+      pos: {type: array, items: {type: number}, minItems: 3, maxItems: 3, description: 位置（米）。}
+      lookat: {type: array, items: {type: number}, minItems: 3, maxItems: 3, description: 朝向的点（米）。}
+      fovy_deg: {type: number, description: 垂直视场（度）。}
+  Result:
+    type: object
+    additionalProperties: false
+    required: [final, decided_by, sides]
+    description: "Match.result()：每方的分数、名次、状态；不强制必须有胜者。"
+    properties:
+      final: {type: boolean, description: "比赛是否已按运动规则结束。"}
+      decided_by: {type: string, description: "怎么定的（比分、积分、回溯、抽签）。"}
+      sides:
+        type: object
+        description: 每方的状态、分数、名次、指标。
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [status, score, rank]
+          properties:
+            status: {enum: [playing, finished, retired, dnf, disqualified], description: "进行中、完赛、退赛、未完赛、取消资格。"}
+            score: {type: [number, "null"], description: 分数；还没有写 null。}
+            rank: {type: [integer, "null"], minimum: 1, description: 名次；比赛没结束写 null。}
+            metrics: {type: object, description: 指标（连续分等）。}
+      detail: {type: object, description: "运动自己的细节（原 final_fields），Host 和通用 Judge 不解读。"}
+  Event:
+    type: object
+    additionalProperties: false
+    required: [kind]
+    description: "Match.step() 返回的裁判事件：Host 只认 unit_over、match_over、side_retired 三种，其余写 info，原样记录。"
+    properties:
+      kind: {enum: [unit_over, match_over, side_retired, info], description: 事件种类：Host 只认前三种，其余写 info。}
+      unit: {type: integer, description: 计分单元序号。}
+      side: {type: string, description: 相关的方（side_retired）。}
+      review: {type: array, items: {type: string}, description: "unit_over：要复盘的座位；不写就是全部在场的参赛座位。"}
+      why: {type: string, description: 原因。}
+      extra: {type: object, description: "运动自己的细节，Host 不解读。"}
+  ViewSpec:
+    type: object
+    additionalProperties: false
+    required: [frames]
+    description: "Match.reply_views() 的返回：动作结果画面，走同一条观测管线。"
+    properties:
+      frames:
+        type: array
+        description: 要画的帧。
+        items:
+          type: object
+          additionalProperties: false
+          required: [cameras]
+          properties:
+            cameras: {type: array, items: {type: string}, description: 这一帧用哪些相机。}
+            label: {type: string, description: 帧的标签。}
+      note: {type: string, description: 给座位的一句说明。}

@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""The definition and its catalogs: Task releases from records and from a repository tree (the release registry
+first, then the candidate record next to the Task, refusing a Task directory that moved on), Entries, the derived
+fixture-id code, policies (defaults, overrides, unknown names and values), loading a definition file.
+
+    python3 framework/competition/tests/test_model.py      (python >= 3.10; standard library only)
+"""
+from __future__ import annotations
+
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from framework.competition import canon, model, policies  # noqa: E402
+from framework.competition.tests import helpers as H  # noqa: E402
+
+
+class Catalogs(unittest.TestCase):
+    def setUp(self):
+        self.tasks, self.entries, self.cat, self.comps = H.demo()
+
+    def test_record_catalog(self):
+        ts, lock, rel = self.tasks["field-demo-engineer"]
+        t = self.cat.task({"key": "field-demo-engineer", "release": rel["release"]})
+        self.assertEqual(t.status, "frozen")
+        self.assertEqual(t.seats, list("ABCDEF"))
+        self.assertEqual([s.id for s in t.platform_sides], ["S1", "S2"])
+        self.assertEqual(t.platform_sides[1].level, "L2")
+        self.assertEqual(t.pool_size, 20)
+        self.assertEqual(t.equivalence_class, "field-demo-engineer/eq1")
+        self.assertIsNone(self.cat.task({"key": "field-demo-engineer", "release": "sha256:" + "0" * 64}))
+        with self.assertRaises(model.CatalogError):
+            self.cat.task({"key": "duel-demo-engineer", "release": rel["release"]})
+        e = self.cat.entry({"entry": "alpha@v1"})
+        self.assertEqual((e.entrant, e.kind, e.digest), ("alpha", "agent", self.entries["alpha"]["entry_digest"]))
+
+    def test_repo_catalog_registry_then_candidate(self):
+        ts, lock, rel = self.tasks["duel-demo-engineer"]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            d = root / "tasks" / "duel-demo-engineer"
+            d.mkdir(parents=True)
+            (d / "taskspec.json").write_text(json.dumps(ts))
+            (d / "manifest.lock.json").write_text(json.dumps(lock))
+            cand = dict(rel, status="candidate", frozen_at=None)
+            (d / "release.json").write_text(json.dumps(cand))
+            cat = model.RepoCatalog(root)
+            t = cat.task({"key": "duel-demo-engineer", "release": rel["release"]})
+            self.assertEqual(t.status, "candidate")                     # only the generator's candidate record
+            reg = root / "releases" / "duel-demo-engineer"
+            reg.mkdir(parents=True)
+            (reg / (rel["release"].split(":")[1] + ".json")).write_text(json.dumps(rel))
+            t = cat.task({"key": "duel-demo-engineer", "release": rel["release"]})
+            self.assertEqual(t.status, "frozen")                        # the registry's frozen record wins
+            self.assertEqual(t.pool_size, 20)
+            moved = dict(ts, title="changed since the freeze")
+            (d / "taskspec.json").write_text(json.dumps(moved))
+            self.assertIsNone(cat.task({"key": "duel-demo-engineer", "release": rel["release"]}))
+            self.assertIsNone(cat.task({"key": "no-such-task", "release": rel["release"]}))
+
+    def test_chain(self):
+        empty = model.RecordCatalog(H.records.RecordSet([]))
+        chain = model.ChainCatalog(empty, self.cat)
+        self.assertIsNotNone(chain.entry({"entry": "beta@v1"}))
+        self.assertIsNone(empty.entry({"entry": "beta@v1"}))
+
+
+class Definition(unittest.TestCase):
+    def setUp(self):
+        self.tasks, self.entries, self.cat, self.comps = H.demo()
+
+    def test_derived_code_and_properties(self):
+        self.assertEqual(model.derived_code("tt-duel-eng-rr-s1"), "TDERS")
+        self.assertEqual(model.derived_code("x"), "XX")
+        c = H.comp(self.comps["demo-duel-rr"], code=None)
+        self.assertEqual(c.code, "DDR")
+        p = H.comp(self.comps["demo-duel-rrp"], schedule__concurrency=4)
+        self.assertEqual(p.concurrency, 4)
+        p = H.comp(p.rec, schedule__params__policy={"persistent_concurrency": "one"})
+        self.assertEqual(p.concurrency, 1)
+        self.assertEqual(p.persistent["snapshot_quota"], "20GiB")
+        self.assertEqual(c.digest, canon.digest(c.rec))
+
+    def test_policies(self):
+        pol, probs = policies.resolve(self.comps["demo-duel-rr"])
+        self.assertEqual(pol, policies.DEFAULTS)
+        self.assertEqual(probs, [])
+        rec = H.comp(self.comps["demo-solo-open"], admission__new_version="replace").rec
+        self.assertEqual(policies.resolve(rec)[0].open_board_new_version, "replace")
+        rec = H.comp(self.comps["demo-duel-rr"], schedule__params__policy={"made_up": 1,
+                                                                         "persistent_of": "sideways"}).rec
+        pol, probs = policies.resolve(rec)
+        self.assertEqual(len(probs), 2)
+        self.assertEqual(pol.persistent_of, "shrink")                     # a bad value falls back to the default
+        p = policies.DEFAULTS
+        self.assertIsNone(p.seat_sharing_problem(True, "x", ["A"]))
+        self.assertIsNotNone(p.seat_sharing_problem(True, "x", ["A", "A"]))
+        self.assertIsNone(p.seat_sharing_problem(False, "x", ["A", "B"]))   # ad-hoc fixtures may (self-play)
+
+    def test_budget_cap(self):
+        from framework.competition import validate  # noqa: PLC0415
+        c = H.comp(self.comps["demo-duel-rr"], entry_policy={"budget_cap_usd": 60})
+        tasks = {r["key"]: self.cat.task(r) for r in c.task_refs}
+        ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in c.entrants}
+        rep = validate.check(c, tasks, ents, schema=False)
+        self.assertTrue(any("budget" in e for e in rep.errors), rep.errors)   # stand-ins declare no cap
+        for info in ents.values():
+            info.record = dict(info.record, budget={"enforcement": "record_only", "max_usd": 60,
+                                                    "max_output_tokens": None})
+        self.assertTrue(validate.check(c, tasks, ents, schema=False).ok)
+
+    def test_snapshot_quota_is_the_tasks(self):
+        """FWINT2 10-20: the persistent snapshot cap is the Task's (seat_resources.disk, the Runner applies it); a
+        competition naming another quota is warned, and over_quota is disk_limit, the one rule."""
+        from framework.competition import validate  # noqa: PLC0415
+        name = next(k for k, c in self.comps.items() if (c.get("continuity") or {}).get("mode") == "persistent")
+        c = H.comp(self.comps[name])
+        tasks = {r["key"]: self.cat.task(r) for r in c.task_refs}
+        ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in c.entrants}
+        disks = {(info.taskspec or {}).get("seat_resources", {}).get("disk") for info in tasks.values()}
+        self.assertEqual(disks, {c.persistent["snapshot_quota"]})
+        self.assertFalse([w for w in validate.check(c, tasks, ents, schema=False).warnings if "snapshot_quota" in w])
+        other = H.comp(self.comps[name], continuity__persistent__snapshot_quota="30GiB")
+        self.assertTrue([w for w in validate.check(other, tasks, ents, schema=False).warnings if "snapshot_quota" in w])
+        nothing = H.comp(self.comps[name], continuity__persistent__over_quota="carry_nothing")
+        self.assertTrue([e for e in validate.check(nothing, tasks, ents, schema=False).errors if "over_quota" in e])
+
+    def test_load_competition(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            f = Path(tmp) / "c.json"
+            f.write_text(json.dumps([self.comps["demo-duel-rr"], self.entries["alpha"]]))
+            comp, extra = model.load_competition(f)
+            self.assertEqual(comp.id, "demo-duel-rr")
+            self.assertEqual(extra[0]["entry_id"], "alpha@v1")
+            f.write_text(json.dumps([self.comps["demo-duel-rr"], self.comps["demo-field-gp"]]))
+            with self.assertRaises(model.CompetitionError):
+                model.load_competition(f)
+            with self.assertRaises(model.CompetitionError):
+                model.Competition({"schema": "eo-season/1"})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

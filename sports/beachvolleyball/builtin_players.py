@@ -1402,6 +1402,41 @@ class SkillReference(Reference):
         super().__init__(spec, seat, seed, skill=InLoopCalls())
 
 
+class LocalSkill:
+    """Our reference skill (the toolkit-only hit: lowlevel/reference/hit.py; in a task solution/skill/hit.py) called in
+    the player's own process: a library of the open reference's program, not a skill of the platform's."""
+
+    def __init__(self, spec, tag="ref"):
+        import os
+        import sys
+        here = os.path.dirname(os.path.abspath(__file__))
+        for d in (os.path.join(here, "skill"), os.path.join(here, "lowlevel", "reference")):
+            f = os.path.join(d, "hit.py")
+            if os.path.isfile(f):
+                break
+        else:
+            raise FileNotFoundError("hit.py: neither solution/skill nor lowlevel/reference")
+        self.mod = type(sys)(f"bv_open_hit_{tag}")          # a fresh module per player (its memory is its own)
+        self.mod.__file__ = f
+        with open(f) as fh:
+            exec(compile(fh.read(), f, "exec"), self.mod.__dict__)
+        self.spec = spec
+
+    def call(self, fn, *args, state):
+        f = getattr(self.mod, fn, None)
+        return None if f is None else f(*args, state=state, spec=self.spec)
+
+
+class OpenReference(Reference):
+    """The low level's oracle under open robot control (sport.toml [modes.low] oracle_class): the Reference's
+    decisions as raw commands from its own program: walking by walk_plan goals (the walker, an optional service: the
+    world's navigation walks it), the hits made in its own process by our reference skill (LocalSkill: arm plans at
+    the platform's gains, the swing's torques as target offsets) and sent as plan commands, the toss."""
+
+    def __init__(self, spec, seat, seed=0):
+        super().__init__(spec, seat, seed, skill=LocalSkill(spec, f"{seat}_{id(self)}"))
+
+
 class Random:
     """Plausible random intents: wander about its half, toss and swing when serving."""
 

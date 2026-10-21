@@ -1,0 +1,4 @@
+# fw-v1 (2026-10-19): committed tasks not regenerated with generator gen-1 / core 0.3.0. They keep their own core copy and
+# run as they are (no TaskSpec, no start barrier). tools/generate.py check reports them; ci_checks/check-legacy-isolation.sh
+# skips them. Regenerate and screen a sport's tasks, then remove its lines.
+# fw-v1-int2 (2026-10-20): every committed task regenerated with gen-1 / core 0.3.0 (the merged generator); none listed.

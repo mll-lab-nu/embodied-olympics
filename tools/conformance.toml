@@ -1,0 +1,69 @@
+# The framework conformance cases (tools/conformance.py; fw-v1, review-notes/handoff/fw_code_design_zh.md "测试计划"):
+# the six pilot tasks (five in tasks/, the soccer joint-level v5 task built into build/pilot_tasks/ by
+# pilots/soccer_joint/make_v5_tasks.py). Practice package: open for table tennis, curling, beach volleyball and the
+# drone (sport.toml [options]); soccer v5 api until its code is split.
+#
+# Per case:
+#   task         a task id (generated into build/conformance/ with tools/generate.py) or a directory (relative to the
+#                repository; with several task directories in it, give --task)
+#   sport        the sport (sports/<sport>/)
+#   checks       the checks of this round (本轮) on this case; --checks overrides
+#   drill, drill_task, drill_timeout, review_timeout, prog, prog_v2, set, opponent, acts: as tools/conformance.py
+#                --help says (the pilot_check settings, unchanged)
+#   rate         the rate check's synthetic program: act (a legal low-level act that changes nothing, e.g. noop or
+#                hold), entities (the seat's robots; [] = one robot, no entity field), modes ("separate": one act per
+#                robot per control step; "batch": one batch per step with every robot), seconds (per mode)
+#   idempotency  the idempotency check's act (sent twice with one request_id, then twice at once with another)
+#   barrier_gap  the barrier check: seconds between the seats' sessions (default 20)
+
+[case.P0]                     # table tennis, high level, one seat against the in-world opponent
+task = "tabletennis-match-wallclock-program-standard"
+sport = "tabletennis"
+checks = ["ready", "obs", "deploy", "manifest", "numeric", "golden"]
+drill = "machine"
+set = { balls = 10, preset = "medium" }
+
+[case.P1]                     # table tennis, low level, the duel: lifecycle, barrier, pool, deploy, obs
+task = "tabletennis-duel-wallclock-program-lowlevel-standard"
+sport = "tabletennis"
+checks = ["ready", "barrier", "obs", "deploy", "pool", "manifest", "golden"]
+drill = "machine"
+drill_task = "tabletennis-match-wallclock-program-lowlevel-standard"   # the drill is a format-match world
+set = { balls = 10, preset = "medium" }
+barrier_gap = 20
+
+[case.P2]                     # soccer joint level v5 (two robots per seat): the derived rate, separate and batched
+task = "build/pilot_tasks"
+sport = "soccer"
+checks = ["rate", "manifest", "golden"]
+prog = "joint_oracle.py --no-practice"
+prog_v2 = "joint_oracle.py --no-practice --resume"
+set = { ball = { xy = [1.0, 0.5] } }
+rate = { act = { type = "hold" }, entities = ["1", "2"], modes = ["separate", "batch"], seconds = 60 }
+
+[case.P3]                     # beach volleyball, low level, single (two robots of one seat)
+task = "beachvolleyball-single-program-lowlevel-standard"
+sport = "beachvolleyball"
+checks = ["ready", "obs", "manifest", "numeric", "golden"]
+drill = "receive"
+drill_timeout = 7200
+opponent = "none"                                          # gen-2: the sidecar offers what its public files build
+set = { serve = { depth = [1.5, 2.8], apex = [4.0, 4.6], seed = 3 } }
+
+[case.P4]                     # drone racing, low level: the rate at x10, request idempotency, the pool (host-3)
+task = "drone-racing-wallclock-program-lowlevel-standard"
+sport = "drone"
+checks = ["rate", "idempotency", "pool", "manifest", "numeric", "golden"]
+drill = "trial"
+review_timeout = 2400                                      # a round: up to 180 s x10
+set = { gate = 3, lap = 1, back_m = 2.0 }
+rate = { act = { type = "noop" }, entities = [], modes = ["separate"], seconds = 60 }
+idempotency = { act = { type = "noop" } }
+
+[case.P5]                     # curling (turn-based)
+task = "curling-match-program-standard"
+sport = "curling"
+checks = ["ready", "obs", "manifest", "numeric", "golden"]
+drill = "draw"
+set = { stones = [{ team = "opponent", x = 0.1234, y = 38.3011 }, { team = "opponent", x = -0.6123, y = 36.0417 }], hammer = "you" }
+acts = [{ type = "throw", speed = 2.4, angle = 2.0, spin = "ccw" }]

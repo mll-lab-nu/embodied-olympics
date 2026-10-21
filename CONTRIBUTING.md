@@ -109,7 +109,10 @@ matrix (JSON) the site uses.
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
-   `sports/<sport>/` and its generated tasks.
+   `sports/<sport>/` and its generated tasks. Git holds only each task's own files (`taskspec.json`,
+   `instruction.md`, `manifest.json`, `manifest.lock.json`, `release.json`); the Harbor package next to them is
+   a build product (`.gitignore`): after a checkout `python3 tools/generate.py` writes every package, and
+   `python3 tools/generate.py ensure <task>` writes and checks one before a match.
 
 ### Declare the reaction delay (real-time sports, core 0.2.18)
 
@@ -209,9 +212,19 @@ evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skil
 --record`. The skill in the loop (item 12): `[modes.low.inloop]` + `layer_from_env(...)` in the plugin's low level make
 the generated low tasks play the match through the player's own skill, run in a skill container per seat.*
 
+*2026-10-18 (the user's engineer-mode principles, docs/construction_zh.md "两种模式" P1-P4): the engineer mode is now
+OPEN ROBOT CONTROL. A new low level gives the robot model, the legal joint / actuator interface, proprioception,
+physics and generic engineering tools, never a task motor skill, and does not prescribe which skills the player
+implements; a walking policy is a resource the task declares (optional, its use recorded, the same in the CPU and GPU
+tiers); tiers restrict resources, never methods; the score is the match result. The skill contract, the deliverable
+and the skill in the loop below are kept as an OPTIONAL diagnostic entry point (items 4-12); the checklist's
+"boundary baseline about 0" becomes "a tools-only program loses its matches" (the API-test number is a diagnostic).*
+
 两档的定义在 [docs/framework_zh.md §6.3](docs/framework_zh.md) 和第 9 节"机器人与模式规则"；共同的部分在共享库
 [`skilleval/`](skilleval/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
-一次出手，底层由选手用发射器的飞行模型自己实现）。按下面的清单做，每一项都有自动检查：
+一次出手，底层由选手用发射器的飞行模型自己实现）。
+
+**2026-10-18 起**，工程师模式是开放的机器人控制（docs/construction_zh.md「两种模式」P1–P4）：不给任务运动技能，不规定要实现哪些技能，行走策略是任务声明的可选资源，资源档不限方法，正式成绩只看比赛结果。下面第 4–12 项的技能合同、交付和技能在环保留为**可选的诊断入口**；“边界基线约等于 0”改为“只用工具的程序在比赛中输掉多数”（API 测试的数字只作诊断）。按下面的清单做，每一项都有自动检查：
 
 1. **选机器人**：从 `bodies/` 选一个（`sport.toml [body]`，固定基座的机械臂用 `[arm] body`），装配配置（机器人 + 手或工具 +
    控制器）由 `bodies/assembly.py` 给出版本 hash；没有机器人的项目在 `[modes.low] machine` 里声明自己的机器（出手装置、赛车、
