@@ -43,7 +43,8 @@ SPORT = "soccer_ssl"
 REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
-COMMANDS = SKILLS + ("substitute",)
+FIRMWARE = ("vel", "wheels")  # the low level's base commands (the Engineer track, lowlevel_api.py): the robot's own frame
+COMMANDS = SKILLS + FIRMWARE + ("substitute",)
 VISION_DELAY_STEPS = 4  # 40 ms of game time: the camera images show the world 4 control steps ago (SSL vision about
 # 45 ms: ER-Force RC2021 preset 35 + 10 ms, MCT 2017 53 +- 16 ms, ZJUNlict 2020 40-60 ms; proposal §3.1, §5.3)
 # own robot events a player may see (bodies/ssl_robot Rig events) and the fields of each (the rest is truth: the
@@ -54,6 +55,7 @@ OWN_EVENT_FIELDS = {
     "kicker_not_ready": ("t", "wait_s", "charge"),
     "kick_clipped": ("t", "mode", "speed"),
     "base_resync": ("t", "err_m"),
+    "base_timeout": ("t",),  # a velocity command lapsed (not renewed within its hold): the robot brakes to rest
 }
 PARK_Y = -(F.WALL_Y + F.WALL_T + 0.17)  # removed robots wait outside the walls (the walking area, §2.1.2)
 SUB_Y = -(F.HALF_W + F.MARGIN / 2)  # a robot put in enters in the field margin (§9.1.2)
@@ -400,7 +402,7 @@ class World:
             return dict(status="refused", reason="no_such_robot")
         if not self.on_field[rid]:
             return dict(status="refused", reason="robot_off_field")
-        if skill not in SKILLS:
+        if skill not in SKILLS + FIRMWARE:
             return dict(status="refused", reason="unknown_skill")
         args = dict(args or {})
         for k, v in args.items():
@@ -484,6 +486,12 @@ class World:
             else:
                 tx, ty, tyaw = to_team(s, cx, cy, wrap(yaw))
                 res["target"] = [round(tx, 4), round(ty, 4), round(tyaw, 4)]
+        elif skill == "vel":  # the robot's own frame: no team / world frame change, no odometry frame
+            r = rig.set_base_velocity(float(a["vx"]), float(a["vy"]), float(a["omega"]), a.get("hold_s"))
+            res["status"], res["until"] = r["status"], r["until"]
+        elif skill == "wheels":
+            r = rig.set_wheel_speeds([float(x) for x in a["rad_s"]], a.get("hold_s"))
+            res.update({k: r[k] for k in ("status", "until", "vel_body", "slip_rad_s")})
         elif skill == "kick":
             res["status"] = rig.kick(float(a.get("speed", 0.0)), a.get("mode", "flat"), float(a.get("armed_for", 0.0)))
             if res["status"] == "kicker_not_ready":
@@ -745,6 +753,10 @@ class World:
             )
         if st.get("eta") is not None:
             out["eta"] = st["eta"]
+        if st.get("base_cmd") is not None:  # the velocity command in force (the low level)
+            bc = st["base_cmd"]
+            out["base_cmd"] = dict(vel_body=[round(float(x), 4) for x in bc["vel_body"]], until=bc["until"],
+                                   lapsed=bc["lapsed"])
         return out
 
     def own_event(self, e: dict, team: str):

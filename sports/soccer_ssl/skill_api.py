@@ -362,6 +362,9 @@ def _build():
 
 
 _build()
+# the skills by name as a literal (framework/skilleval/declare.py reads CONTRACTS statically; _build() rebinds it to
+# the same three contracts for a division)
+CONTRACTS = {"move": MOVE, "kick": KICK, "dribble": DRIBBLE}
 
 
 def describe() -> dict:
