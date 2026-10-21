@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2de26e24af783860196d8a645766c144e4208adb1f6a2bc23df0449abe9ce65c",
+   "digest": "sha256:8f54f2e58b7e1de74a53c0b9d9aa888103bef71d8fef98ac2d36c23b02ac8a71",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -146,7 +146,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-athlete",
  "taskspec": {
-  "digest": "sha256:adcb16bdb18496ca1d58ad25b902453a3bb386c387d16f143fed57cf2540fc75",
+  "digest": "sha256:f7f8013426d56b21820658333a0b2f56d342f669f4d372df3b1777c277665679",
   "path": "taskspec.json"
  }
 }

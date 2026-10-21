@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:ee9594eeab5ad10b119fb49ee19089606eb20e566a967d80d881ac12345e1155",
+   "digest": "sha256:c00ee1a49bcd0f0b0a037767637bb64b094e4aa37c3355093b450ec53021746b",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-athlete",
  "taskspec": {
-  "digest": "sha256:ee2317904ebed0e34268a85a1e1cbbcb0613bfdd2b22690480089b130c31efbe",
+  "digest": "sha256:5d1d6cdb2a5ef25b043589bd69d86e22ae811b89660937ffef0616a222b24d51",
   "path": "taskspec.json"
  }
 }

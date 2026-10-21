@@ -124,8 +124,9 @@ def bounds_problem(ts: dict) -> str | None:
 
 def freeze(task: Path, equivalence: dict | None = None, registry: Path = None, allow_gaps: bool = False,
            now: str | None = None) -> dict:
-    """Register the Task's release as frozen. Refuses a lock with gaps (unless allow_gaps, for rehearsals) or an image
-    that is not pinned by digest, and a certificate that is not for this release."""
+    """Register the Task's release as frozen. Refuses a lock with gaps (unless allow_gaps, for rehearsals), an image
+    that is not pinned by digest, a practice that exposes an official opponent (framework/task/practice.py; decided
+    10-21: practice shows public content only) and a certificate that is not for this release."""
     ts, inst, lock = read_task(task)
     rel, pre = release_digest(ts, inst, lock)
     unbounded = bounds_problem(ts)
@@ -137,6 +138,13 @@ def freeze(task: Path, equivalence: dict | None = None, registry: Path = None, a
                            f"{gaps[0]['why']} (a frozen release needs every evaluation dependency declared)")
     if not canon.is_digest(lock["artifacts"]["official_runtime"]["digest"]):
         raise ReleaseError("the official image is not pinned by digest")
+    from . import practice  # noqa: PLC0415     (decided 10-21: practice shows public content only)
+    pv = practice.violations(Path(task))      # an exposed official opponent always refuses; a declared one is the
+    if allow_gaps and practice.marked(Path(task)):    # gap practice.sidecar.opponents (rehearsals may waive gaps)
+        pv = [v for v in pv if v["kind"] == "exposed"]
+    if pv:
+        raise ReleaseError(f"{ts['task_key']}: its practice exposes an official opponent ({pv[0]['kind']}: "
+                           f"{pv[0]['where']}: {pv[0]['what']}); decided 10-21: practice shows public content only")
     prev = [r for r in registered(ts["task_key"], registry) if r["status"] == "frozen" and r["release"] != rel]
     rec = candidate(ts, inst, lock)
     rec.update(status="frozen",

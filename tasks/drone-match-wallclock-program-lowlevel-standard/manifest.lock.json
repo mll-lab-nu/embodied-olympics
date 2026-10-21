@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:225d91bebca387d2ec347c11c19b51b25a902cfd1d63c2c8012a9a16b873e08a",
+   "digest": "sha256:a88e588c51b42b8be8452ff7ba6e197a476165f8611b7c73749cc0adcaca1cf9",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:47f040e212184abd8fc0560303728168dc9224db772a7c2c7dddaae64168fbcd",
+  "digest": "sha256:9008ed79bd842fdbc8426c21adb4246fc945272c6eeaf069fa7849c2c211af3f",
   "path": "taskspec.json"
  }
 }

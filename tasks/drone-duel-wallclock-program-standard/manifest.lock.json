@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:f7a2163c45aeda25e46d321008f37623ab753094cfdd6400f4bda5f2d41a535c",
+   "digest": "sha256:f8438c12c40c02c01f60890dc85d8414661577d23ffe85c8988024e72d6c4260",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-athlete",
  "taskspec": {
-  "digest": "sha256:3c4fdb3529d8896f6f4cf0bb1426a388db9dd97e75a10d45f719b635ce711f45",
+  "digest": "sha256:0abf39afef0058c72065383d99f73113cc4341f2d0cd525369c0c5c6a7a469d8",
   "path": "taskspec.json"
  }
 }

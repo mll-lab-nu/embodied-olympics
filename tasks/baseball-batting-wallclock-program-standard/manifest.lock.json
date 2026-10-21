@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a3ffa1454ef6a71351c1fd660db0a77ce7bb5f92478acb48127840e884428f07",
+   "digest": "sha256:2839ee2d2b359c71b58f2024fff9747033a6289ea02ff21d278ad8c47e471fab",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:ffdc8139d1c5f06f2b83eef262b9a278f7f50f85b622065d4578abfa4830aa95",
+  "digest": "sha256:bc365ae0207bb94c33f606fd98e3bbe61ed6607015795728530ce4d6071f637a",
   "path": "taskspec.json"
  }
 }

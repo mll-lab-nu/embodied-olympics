@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:5a83d4061ae510515e113abb326e41196715937a469346223b5d34a699de82e7",
+   "digest": "sha256:ea53aef688aa21e955970d28b1cef7905eef560af68329d88f3e83b43c721a2f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -135,7 +135,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-race-engineer",
  "taskspec": {
-  "digest": "sha256:f4a4d07034c6a851ae3406621ab6ee541fcb527a7787218ef1a3fda9153728d0",
+  "digest": "sha256:c0d5e485a65306c2a7ffbf64357482549913ee9498ea8404abbee0b71bb5a669",
   "path": "taskspec.json"
  }
 }

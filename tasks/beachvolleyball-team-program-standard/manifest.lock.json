@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:aa31b8974e65dcdcca43672f8dd1111053c8d91e4665df8d06ee388cca02615d",
+   "digest": "sha256:755542dc5bfe020f6988c8975ef5ef7eb332a3df2f7973ac09464f3686f96b3e",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-team-athlete",
  "taskspec": {
-  "digest": "sha256:6ecbb6f5d3e2047e9b5195032e28888ce2cfcaf152b4028a0f5bab3efeeb0eb2",
+  "digest": "sha256:cbe59d6541e6e1b2f1656c5125e4136b49462a4a6c4d87cfc4d1dc3442bfa854",
   "path": "taskspec.json"
  }
 }

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:01fd86eaa88753ad5024f25ada7bb3624c141934ca84f956fd62476a0243e37a",
+   "digest": "sha256:50417e78536659abe7a982f4168392dc835cbb2ff26b08748977c9610e70e2ec",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:b126c941c238a794133784414fb9ff7b8dbc36d577c26bab36d8da07a48500fc",
+  "digest": "sha256:6e60b0cea962fabfb9a062a5f63e4924f7c99fd530da30177b2949f8754baa0a",
   "path": "taskspec.json"
  }
 }

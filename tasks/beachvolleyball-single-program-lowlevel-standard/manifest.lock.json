@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:39ac3d00de3a4202e84b2bcdc05b9e5b8e2b4def3253f701cc812b2b344a4c66",
+   "digest": "sha256:860421f503d254b58d49856c83d56bda916faa6cffbad8a08fd09c4cbf7ec99d",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:a7cfe26be5c32ca14220bdb1798435ca1a73fddd427ca4ae91aaf6dfa9ffad85",
+   "digest": "sha256:63435e4d852fa9c6cc518cccdfd2e7654f27c449c94ac4c7f2ee2fcac19ac6f9",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7837cda640f539abfa6a487db4169e0b308a65addeb8f7edeea09e6874fdf8cb",
+   "digest": "sha256:4f3dd77aedf0dd4bed368b1a4c6bb550e80c2be4306e47d02aa7114e8baf5085",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -94,6 +94,10 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
+    "path": "practice.sidecar.opponents",
+    "why": "the sport's practice world declares the official opponent L1 ([devworld]); decided 10-21: practice shows public content only (public practice opponents and self-play), so this Task needs a public practice opponent before it can be frozen"
+   },
+   {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
@@ -147,7 +151,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:8715d525d6b422e345b6f32f5027356d78d450c57c78fc3d1482c140c7c0da75",
+  "digest": "sha256:30fca43d7beebd2dc5793ee7fa828a983b4ef8615f06a7a01f4e3a49ff1b86e3",
   "path": "taskspec.json"
  }
 }

@@ -9,6 +9,8 @@ VERSION = "0.4.3"   # 0.4.3 (spec1021b, decided 10-21): the persistent disk's so
 # status` counts the carried state's use (client.disk_use: the snapshot's include / exclude / skip paths) and shows
 # used_bytes, cap_bytes, warn (80 %), over and a note (the home from the passwd entry, as the backend finds it);
 # taskspec.fixture keeps RO_CONTINUITY's disk and paths
+# 0.4.2 (spec1021b): practice shows public content only (decided 10-21): the practice help and
+# the sandbox's refusal no longer offer the official opponents as black boxes of the practice service
 # 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
 # layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
 # action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform

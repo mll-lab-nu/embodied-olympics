@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7dee04643a0dc493efb9256274d979f83e3b5ea741497d291610ee0d92774e74",
+   "digest": "sha256:5a19bdcf0c99d56a76008160253a0f11fcb16d3af1bc298d98130c318d070ca4",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b2c1dc858eba2ed41d9d3f17fdf8070a1b75e496ba7975add0ff9cb1bbab1d55",
+   "digest": "sha256:33def25c7b8c65e333d21d06cd456372ac5b11dc6de06eaf9a1cee56cfcb2c4d",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:33eb36261413f6e3ab5ec2dacb0889e249a6ea66c39ba4ee7e5f1b0d888d903d",
+   "digest": "sha256:e72a287a77c4594455869526ace1215ad118f92cf82a7c58e84b3304bb48f789",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -84,6 +84,10 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "practice.sidecar.opponents",
+    "why": "the sport's practice world declares the official opponent L1 ([devworld]); decided 10-21: practice shows public content only (public practice opponents and self-play), so this Task needs a public practice opponent before it can be frozen"
    },
    {
     "path": "action.safe_action",
@@ -139,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:0817616446ca14320a17cbd7626b9e19796e4f4ada94d6c87d6b74452d49b7d5",
+  "digest": "sha256:8ee47a0b01ba120e11e085745c4455ad850137b6a6f2ade3ea728e6342009c22",
   "path": "taskspec.json"
  }
 }

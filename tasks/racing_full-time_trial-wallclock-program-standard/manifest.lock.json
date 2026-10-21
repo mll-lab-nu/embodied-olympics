@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c7cb9d75db94e58b119acb3eeb50a7af08b42aabfb9b27ad1b8ab8c72686b028",
+   "digest": "sha256:dafebfe498f4310e8843cb8dd5a779af1f9984916c20d0bdbb28891daa92c532",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-athlete",
  "taskspec": {
-  "digest": "sha256:e3335ed13fe544164bf3b1788a689e8e8cd60a6a855d5d8d3cd0a4258ea39dd9",
+  "digest": "sha256:2602f9bbadd4f922cbb4611a9209099725a4942c55cac179306cf004659898b0",
   "path": "taskspec.json"
  }
 }

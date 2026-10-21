@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:50db8c208e88e226ea72573fa8469b0dc9d92f9b1187afc56b3d1bfac6c9faaa",
+   "digest": "sha256:4e7082440a336d4aac195d2e067baf89141975b698c91b892230efcf47401b21",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -141,7 +141,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-match-athlete",
  "taskspec": {
-  "digest": "sha256:e70788277e43e8a160bdd7a09b79b139704f957d223cc4fe547243b186e3a2f3",
+  "digest": "sha256:4d5a4fae5fd440eca411e7c53938917011f51851589977a499c478b82535bb10",
   "path": "taskspec.json"
  }
 }

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4639391ca0bb1ee7b57d719c39869935a389c8d7c185179aeea6f1cd31d0f75b",
+   "digest": "sha256:0c29ffd98045c324af276c0df8c537eb2dd636d3d1abeed542b85ce3a7b01091",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -138,7 +138,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:3b423579776b6f1bd3e5bad700b4e454a993799247018858351cc5dc542eb16b",
+  "digest": "sha256:c29335f290639cf70c1414ccbfeaac36b3940cdb3bc89b7c2800270397f667ae",
   "path": "taskspec.json"
  }
 }

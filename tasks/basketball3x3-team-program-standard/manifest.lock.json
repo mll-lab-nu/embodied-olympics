@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:6313c76edbcc43b51ce4368e70580d0553cb939572bbbddc3500515502c8f91c",
+   "digest": "sha256:6fcb56c801dd65097a9e93062e06db27fc0ea1390be06d9173e3a3dcd0b6c67f",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-athlete",
  "taskspec": {
-  "digest": "sha256:5dd1162c7d94f0881bafe56f6513e1275f9590848dc4462dc53feeaa32d3bf50",
+  "digest": "sha256:c8a70429581d1fda68095f2bfaf50dee243c151a6f71c5b94626d2132839d51f",
   "path": "taskspec.json"
  }
 }

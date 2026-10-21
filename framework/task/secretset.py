@@ -10,8 +10,8 @@ The secret set of a sport: the files no seat and no practice sidecar may hold, b
                         reference_results; private_data: the hidden requests ([modes.low.cases] hidden)
   - grader              the sport's grade hook ([sport] grade), for a sport with a public list
 (the first category that names a file wins, in the order reference_player, reference_skill, private_data, grader,
-private_official). With defaults.toml [practice] sidecar_mount = "black_box" a sidecar may hold private_official
-files (the official opponents, played as black boxes), never the other categories.
+private_official). No sidecar holds any of them (decided 10-21: practice shows public content only, not even the
+official opponents as black boxes).
 Files of fewer than MIN_BYTES bytes (an empty __init__.py) never count: their content says nothing.
 
 What a seat holds: the files its Dockerfile copies into the image (the build context's COPY sources). What a sidecar
@@ -88,9 +88,10 @@ def secret_files(sport: str, d: dict) -> dict:
 
 
 def sidecar_allowed(mode: str) -> tuple:
-    """The secret categories a practice sidecar may hold: none ("public"), or the official opponents' files
-    ("black_box": every private_official file that is no reference player, reference skill, grader or hidden data)."""
-    return ("private_official",) if mode == "black_box" else ()
+    """The secret categories a practice sidecar may hold: none. Decided 10-21 (SIDECAR rule 1): practice shows public
+    content only, so the official opponents' files are never in a sidecar, not even to play them as black boxes
+    (the "black_box" mount of 10-19/10-20 is gone; framework/task/practice.py checks the release)."""
+    return ()
 
 
 def public_files(sport: str, d: dict) -> list[str]:

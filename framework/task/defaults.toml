@@ -34,12 +34,11 @@ model_access_match_fraction = 0.05 # session's duration: preparation + match, Ch
                                    # (gateway and provider alike; the lost time counts the whole session too)
 
 [practice]                         # decision 2 and design review D5
-sidecar_mount = "public"           # what a practice sidecar mounts. "public" (IMPL-TASK brief, D5): only the public list
-                                   # (the practice tree), so it offers only the opponents those files build (below); a
-                                   # scripted level (L1 ...) is the official opponent and stays in the official world.
-                                   # "black_box" (the package-1 design of 10-19, the spec draft's example): also the
-                                   # official opponents' files, to play them as black boxes; never the reference
-                                   # players, reference skills, graders or hidden data. The hash scan follows the switch.
+sidecar_mount = "public"           # what a practice sidecar mounts: only the public list (the practice tree), so it
+                                   # offers only the opponents those files build (below). The only value: decided 10-21
+                                   # (SIDECAR rule 1), practice shows public content only; a Task's official opponents
+                                   # (any of its levels) are never reachable in practice, not even as black boxes
+                                   # (framework/task/practice.py is the release check).
 sidecar_opponents = ["none", "self"]   # the opponents a "public" sidecar offers
 no_world_package = "api"           # the practice package of a task whose sport has no practice world yet
 

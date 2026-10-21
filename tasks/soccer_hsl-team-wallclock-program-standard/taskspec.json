@@ -43,6 +43,7 @@
    "truth": false
   },
   "sidecar": {
+   "exposes": "public_only",
    "max_worlds": 0,
    "opponents": [],
    "realtime_rehearsal": false

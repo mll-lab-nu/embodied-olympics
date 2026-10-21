@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:4f9edd8313b1a9f39624ce4215e1c8833e2c36d0f9ccced9c29cd623c1548341",
+   "digest": "sha256:0c7e859c72e86e198a733ce40e3d3b4419cc3ddb9abc2a0a2529cc5e298de399",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -154,7 +154,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:10264a192028f33f0e0fd8e503bfd0b1ce3716a3fb9fa5e10e90ae314eb6310f",
+  "digest": "sha256:072e10f7a19d4bd13f2a0e36f1d2e1d3651afc6d5ce054e78a085b2139873b17",
   "path": "taskspec.json"
  }
 }

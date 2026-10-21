@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:eddd3eade9baf3782fba264668cc97ab75a844e65e3fce9ba7f0837c2d990f9b",
+   "digest": "sha256:5009d5a4dbce3294c9adabe4e8e65ed0aba04d4abaefecc9d14214ef01d90005",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-engineer",
  "taskspec": {
-  "digest": "sha256:55aa75f24a6cb1ac3f6380f89bfc5ec923c5a045079ae363fcf2639ea18eba8a",
+  "digest": "sha256:67e1a9fd413c1efaf6717ed0454dffda5c064ff2c931e28cfd5de8a5876f582e",
   "path": "taskspec.json"
  }
 }

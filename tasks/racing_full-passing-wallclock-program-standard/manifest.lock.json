@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:8e1a2b7928e18d9c3d653ffdea128138069b12de9ab4535971596773d349460e",
+   "digest": "sha256:f7819263aa07622323d8b353c8df168ea71ca5ca4c256196b11c8095c8206b19",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-athlete",
  "taskspec": {
-  "digest": "sha256:f67e462e4133cad508e9eba6c35c8c04ede7e30adfe70df1c183b2cc3950f1ed",
+  "digest": "sha256:98fff582560ae5df356e8f83b8f9b94174d3c00451be912a8ec900e21321e5c3",
   "path": "taskspec.json"
  }
 }
