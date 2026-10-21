@@ -326,6 +326,21 @@ class DevWaivers(unittest.TestCase):
         self.assertEqual(base.verdict_of(rows, "dev"), "accept")
         self.assertTrue(rows[0].get("waived"))
 
+    def test_termination_bounds_is_timing_never_waived(self):
+        """#280 (spec1021/deadline) adds the row termination_bounds: category timing, never waived. An official Run
+        without the Task's worst-case bound is refused; a dev Run only warns (#280 writes the row ok with a warning
+        in its offer), so no waiver is ever needed."""
+        self.assertEqual(base.category_of("termination_bounds"), "timing")
+        self.assertNotIn(base.category_of("termination_bounds"), base.WAIVABLE_CATEGORIES)
+        for mode in ("official", "dev"):
+            rows = [{"name": "termination_bounds", "need": "finite", "offer": "no wall_bound_s", "ok": False}]
+            self.assertEqual(base.verdict_of(rows, mode), "refuse")
+            self.assertIsNone(rows[0].get("waived"))
+            self.assertEqual(rows[0]["category"], "timing")
+        rows = [{"name": "termination_bounds", "need": "finite", "offer": "warning (dev): no wall_bound_s", "ok": True}]
+        self.assertEqual(base.verdict_of(rows, "dev"), "accept")      # the dev warning
+        self.assertIsNone(rows[0].get("waived"))
+
     def test_a_backend_cannot_waive_more(self):
         rows = [{"name": "isolation", "need": "x", "offer": "y", "ok": False, "waived": True},
                 {"name": "seat_cpuset", "need": "x", "offer": "y", "ok": False}]

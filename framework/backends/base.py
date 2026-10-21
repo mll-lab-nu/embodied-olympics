@@ -142,7 +142,8 @@ CHECK_CATEGORY = {
     "long_running_harness": "harness",
     "seat_adapters": "harness",
     "harbor_pinned_fork": "harness",
-}
+    "termination_bounds": "timing",           # spec1021/deadline (#280): an official Run needs the Task's worst-case
+}                                             # bound; a dev Run only warns (the row stays ok), never a waiver
 PREFIX_CATEGORY = (("image.", "topology"), ("launch.", "harness"), ("seat_spec.", "topology"),
                    ("credentials.", "harness"), ("carry.", "snapshot"))
 assert not set(WAIVABLE_CATEGORIES) & set(NEVER_WAIVED + NEVER_WAIVED_UNLISTED)
