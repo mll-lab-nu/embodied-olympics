@@ -115,14 +115,14 @@ max_bytes = 120
 min_interval_s = 1.0
 max_messages = 300
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: move / hit / toss (the platform's: plan.py); low: the arbiter's commands
 plays = ["program"]
 b9_test = "test_b9_receives_legal_services"   # robot and mode rule 2 (tests/test_beachvolleyball.py, b9.py)
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["hit"]                      # the high level's act hit (move and toss are the platform's at both levels)
-contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerance, success (skilleval/contract.py)
+contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerance, success (framework/skilleval/contract.py)
 implementation = "plugin.py:HighLayer"   # our implementation (plan.py hit, the swing previewed): the API test's platform row
 
 [modes.low]                           # Agent as Robotics Engineer: open robot control (the user's decision of 2026-10-18)
@@ -138,12 +138,12 @@ oracle_class = "builtin_players:OpenReference"   # the low tasks' oracle: the ca
                                       # (solution/skill/hit.py: the swing's torques as target offsets at the fixed gains)
 open_note = "Timing: a command takes effect at the first 10 ms control step after it arrives and the world does not wait while your program computes; joints rows start at the next step (rows of a plan or walk_plan with k0 for steps already passed are skipped). Gains: the PD gains are the platform's (game spec open_control pd: the legs at Unitree's walking gains, the waist and arms at the body's servo gains) and there is no gravity compensation on the joints you command, so a target off the posture you want is how you ask for torque. The walker (FALCON, legs only) is optional: walk / walk_plan / joints with walk give it the legs at once, 29 targets take them back; observation robots[E].walker.targets are its latest leg targets even while you have the legs (to copy or blend). Practice: the practice service (/opt/ro/lib/practice.py) gives you practice worlds with a ball launcher or the public L1 pair; /opt/ro/lib/robot_sim.py is your robot alone (robot-only physics)."
 implements = ["hit"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["joint_interface", "robot_model", "ik_library", "practice_client", "robot_sim", "sim_navigate", "sim_waiting", "sim_robot", "bodies_package", "bodies_limits", "bodies_selfcollision", "bodies_servo", "bodies_sources", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "opencontrol", "g1_package", "g1_body", "g1_declaration", "falcon_policy", "falcon_weights", "falcon_license", "agile_policy", "agile_weights", "agile_license", "unitree_policy", "unitree_policy_config", "unitree_policy_license", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license"]
 forbidden = ["hit"]                   # no task skill at this level (no hit; no kick: the library's kick is not shipped and
                                       # OpenArbiter refuses it)
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our hit from the toolkit only (rule 4)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skill: the palm placed, no stroke (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
@@ -155,7 +155,7 @@ optional = ["step(*, state, spec) -> a low-level command or None (every 20 ms af
 allowed = "numpy, mujoco, the toolkit under /opt/ro and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry plus t, the game time); spec = the game spec; no network, no other files, no other processes"
 memory = "per_case"                   # a fresh process per request (API test); one process per robot and match (competition test)
 time_limits_s = { load = 30, hit = 2, step = 2 }
-[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
+[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; tools/generate.py: one skill container per seat)
 skills = ["hit"]                      # the match's strokes, serves included, are the player's own hit.py
 step_every = 2                        # step() every 20 ms (the deliverable's corrections)
 free = ["walk", "toss"]               # walking by velocity and the server's toss at any time
@@ -164,7 +164,7 @@ cpus = 1                              # the seat's skill container
 memory = "2g"
 reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the reference's hits sent as hit calls
 raw_rule = "any time (open robot control: [modes.low] official = \"open\"; this rule was the skill-in-the-loop form: arm commands during a rally only through your hit)"
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/ro/practice.jsonl"

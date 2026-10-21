@@ -1,4 +1,4 @@
-"""The wind of a unit of play (a round of trials, a rally) and the windsocks that show it (kit/wind.py's copy).
+"""The wind of a unit of play (a round of trials, a rally) and the windsocks that show it (sports/_kit/wind.py's copy).
 
 The wind is horizontal and uniform, drawn by name from the core's random streams (core.rng), so a replay draws the same
 wind. Players never get its numbers: they read it off the windsocks in the camera images. A windsock points downwind

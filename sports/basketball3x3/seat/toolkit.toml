@@ -1,6 +1,6 @@
 # Toolkit manifest: basketball3x3 x the robot library's Unitree G1 (bodies/unitree_g1, no attachment; the hands are
 # the sport's Dex3-1 stand-in, sport.toml D18), LOW level ("Agent as Robotics Engineer", docs/framework_zh.md §6.3,
-# §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the low-level seat gets is listed here,
+# §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here,
 # the same for every player; the platform's throw is not given (there is none in the seat: the core skill). The seat
 # has this file as /opt/ro/toolkit.toml. Changing it changes the task: bump [toolkit] version and the sport's revision,
 # refresh the sha256 (python3 -m skilleval.toolkit check sports/basketball3x3/seat/toolkit.toml --fix) and re-run the

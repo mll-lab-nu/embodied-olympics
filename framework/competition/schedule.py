@@ -135,7 +135,7 @@ class Strategy:
 class RoundRobin(Strategy):
     """Every pair of entrants (or the pairs named), on every seed; seat_orders both: each seed twice with the seats
     swapped, so each entrant sits on each side once per seed and, with `first` fixed to one side, also moves first
-    once per seed (seasons/PREP_zh.md S1). Fixture numbering: pairs in entrant order, then seeds, then seat orders."""
+    once per seed (competitions/PREP_zh.md S1). Fixture numbering: pairs in entrant order, then seeds, then seat orders."""
     name = "round_robin"
 
     def _pairs(self, ctx: Context) -> list[tuple]:

@@ -1,5 +1,5 @@
 """Image pins: every image a Task uses is referenced by digest, never by tag (fw_pattern_1020.md 3.8: "基础镜像目前按标签
-引用，要改成按摘要"). images/digests.json maps the tags the sports declare (sport.toml [sport] image) to the image they
+引用，要改成按摘要"). tools/images/digests.json maps the tags the sports declare (sport.toml [sport] image) to the image they
 were resolved to once; the generator writes the digest into the task's compose file and lock, and the Runner checks at
 the start of a match that this host has exactly that image (verify_local).
 
@@ -9,10 +9,10 @@ whether pulled or loaded with `docker load` (a loaded image has no registry dige
 every base image any more: see provenance). The registry manifest digests seen on the pinning host are kept as
 provenance (`repo_digests`); they do not enter a release.
 
-images/digests.json (schema eo-image-pins/1):
+tools/images/digests.json (schema eo-image-pins/1):
     {"schema": "eo-image-pins/1",
      "images": {TAG: {"ref": REPOSITORY, "digest": "sha256:<image id>", "repo_digests": [...], "pinned_on": HOST,
-                      "pinned_at": UTC, "recipe": "images/<dir>" | null, "created": ...}}}
+                      "pinned_at": UTC, "recipe": "tools/images/<dir>" | null, "created": ...}}}
 
     python3 -m framework.task.images pin TAG [TAG ...]   record the local image of each tag (never pulls or pushes;
                                                          an existing pin is kept unless --force)
@@ -33,7 +33,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-PINS = REPO / "images" / "digests.json"
+PINS = REPO / "tools" / "images" / "digests.json"
 SCHEMA = "eo-image-pins/1"
 
 
@@ -95,7 +95,7 @@ def pin(tags: list[str], force: bool = False, path: Path = PINS) -> list[str]:
         if info is None:
             raise PinError(f"{tag}: no such image on this host (pin it where it was built or pulled)")
         recipe = None
-        for d in sorted((REPO / "images").glob("*/VERSION")):
+        for d in sorted((REPO / "tools" / "images").glob("*/VERSION")):
             name = "eai-" + d.parent.name
             if repository(tag).endswith("/" + name) and tag.endswith(":" + d.read_text().strip()):
                 recipe = d.parent.relative_to(REPO).as_posix()

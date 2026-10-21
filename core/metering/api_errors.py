@@ -19,8 +19,8 @@ The time lost (`api_wait_s`) is the union of the failed calls (start to the next
 the harness's back-off before its retry) and the proxy's own 429 waits. Azure deployment switches (azure_failovers) are
 not errors: the request completed on another replica.
 
-The same file is copied into every Olympiad task's sim (scripts/olympiad/generate.py) and used by
-scripts/olympiad/regrade_transient.py. Standard library only.
+The same file is copied into every Olympiad task's sim (tools/olympiad/generate.py) and used by
+tools/olympiad/regrade_transient.py. Standard library only.
 """
 from __future__ import annotations
 

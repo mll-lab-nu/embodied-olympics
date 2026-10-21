@@ -138,7 +138,7 @@ forward and closed. No passes.
   check ball usually gets the next one too; paired matches (both first orders) cancel it. Accepted by the owner
   (2026-10-14).
 * **Hidden Dex3-1 mass**: the 0.71 kg hand is not in the model (the library has no Dex3-1 attachment yet).
-* **The practice simulator writes its own robot model's actuators** (`ci_checks/check-robot-limits.py` warns): it is
+* **The practice simulator writes its own robot model's actuators** (`tools/ci/check-robot-limits.py` warns): it is
   the seat's offline tool, not the match's robot, and executes the same documented law with the same numbers.
 * **tools/live.py** runs every local seat from one address: `core/http.py` gives them the first seat's 4 request slots
   (six seats share them).

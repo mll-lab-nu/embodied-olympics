@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:349432ec240079f5ffb811b8c622a82418fc6ff7133541992a6000d16a035c6f",
+   "digest": "sha256:3ce3315f5180393364d0a07c37925244344976a1cb466942fb36b365e9b1ee14",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:09013d0a4672c311e117d96b3a35035b6c9ec627cc4589633ffcbff491127817",
+   "digest": "sha256:ed9bc64f022022ef57db486e2e3e299a0bcdc5e1b47efbc0a88f3bc9a16e074e",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -19,7 +19,7 @@
    "ref": "none"
   },
   "renderer": {
-   "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
+   "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
    "ref": "renderers@0.4.1"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-time-trial-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:9d20e861dafe006647eaf671f1ec5b96af425ea953d55100bf48eb7da95f7575",
+   "digest": "sha256:9abc7415eca4e50d0ca28cf47029dc24cd476747f333c3d9fc46ea1de9e83281",
    "ref": "build:environment"
   },
   "world_decl": {

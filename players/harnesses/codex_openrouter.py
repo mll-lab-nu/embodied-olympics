@@ -45,7 +45,7 @@ class _OpenRouterModelName(str):
 # Providers whose Responses endpoint rejects a conversation that ends with a model turn
 # (Google: 400 "Requests ending with a model turn are not supported."). Codex produces exactly
 # that when it retries after a dropped stream, so for these we route through a local proxy
-# (harbor_agents/or_proxy.py) that appends a user turn to such requests. Override with
+# (players/harnesses/or_proxy.py) that appends a user turn to such requests. Override with
 # RCB_OR_PROXY=1 / RCB_OR_PROXY=0.
 MODEL_TURN_SENSITIVE_PROVIDERS = {"google"}
 PROXY_PORT = 18080
