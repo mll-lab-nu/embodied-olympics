@@ -124,6 +124,39 @@ def test_carry_in_clears_unpacks_and_reads_back_without_credentials():
     assert asyncio.run(ss.carry_in(a, env, {})) is False                         # fresh: nothing to load
 
 
+def test_carry_in_makes_and_reads_back_only_the_roots_the_snapshot_holds():
+    """A declared root the seat did not have at the snapshot (Codex's /tmp/codex-home/sessions after a session that
+    ended on its own) is neither made nor read back, so the loaded state can equal the snapshot (host-3, 10-21: the
+    second match of a Codex line was refused, the empty dir made at the carry-in changed the read-back digest)."""
+    import io  # noqa: PLC0415
+    import tarfile  # noqa: PLC0415
+    import tempfile  # noqa: PLC0415
+    env = FakeEnv(home="/home/agent", owner="1000:1000")
+    a = FakeAgent(over_at=None)
+    a.exec_as_agent = lambda environment, command, timeout_sec=None: env.exec(command)
+    with tempfile.TemporaryDirectory() as d:
+        snap = Path(d) / "snap.tar"
+        with tarfile.open(snap, "w") as tf:
+            for name in ("app/output", "home/agent", "logs/agent/sessions", "logs/agent/sessions/2026"):
+                ti = tarfile.TarInfo(name)
+                ti.type = tarfile.DIRTYPE
+                tf.addfile(ti)
+            ti = tarfile.TarInfo("logs/agent/sessions/2026/rollout-1.jsonl")
+            ti.size = 2
+            tf.addfile(ti, io.BytesIO(b"{}"))
+        spec = {"carry_in": str(snap), "carry_dir": d, "carry_seat": "A",
+                "carry_include": "/app/output,$HOME,/logs/agent/sessions,/tmp/codex-home/sessions",
+                "carry_exclude": "$HOME/.codex/auth.json", "carry_skip": "$HOME/.nvm"}
+        assert asyncio.run(ss.carry_in(a, env, spec)) is True
+        text = "\n".join(c for _, c in env.cmds)
+        assert "codex-home" not in text, text                                       # not made, not read back
+        assert "find /logs/agent/sessions -mindepth 1" in text, text
+        assert "mkdir -p /logs/agent 2>/dev/null" in text, text                       # the parent, as the agent
+        assert "chown -R 1000:1000 /app/output /home/agent /logs/agent/sessions" in text, text
+        assert "-C / app/output home/agent logs/agent/sessions" in text, text
+        assert "--exclude=home/agent/.nvm" in text, text
+
+
 def test_carry_in_refuses_to_clear_system_paths():
     env = FakeEnv(home="/")
     a = FakeAgent(over_at=None)

@@ -126,6 +126,22 @@ def build(streams, exclude, out_tar: Path, cap: int | None = None, skip=()) -> d
     return man
 
 
+def roots_present(tar_path, roots) -> list:
+    """The declared roots a snapshot holds (the root itself or something under it), in the order given. A root the
+    seat did not have when the snapshot was taken (a harness state dir its harness removes when its session ends on
+    its own) is neither created nor read back at the carry-in, so the loaded state can equal the snapshot."""
+    names = set()
+    with tarfile.open(tar_path, "r|*") as tf:
+        for m in tf:
+            names.add("/" + m.name.strip("/"))
+    out = []
+    for r in roots:
+        r = "/" + r.strip("/")
+        if r in names or any(n.startswith(r + "/") for n in names):
+            out.append(r)
+    return out
+
+
 def state_digest(streams, exclude=(), skip=()) -> tuple[str, list]:
     """The digest of a seat's current state (the same rule as a snapshot), for checking a carry-in after loading."""
     import tempfile  # noqa: PLC0415

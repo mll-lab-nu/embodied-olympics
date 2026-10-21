@@ -367,13 +367,17 @@ class ComposeBackend(Backend):
     def _load_carry(self, h: ComposeHandle, seat: str, c: dict) -> None:
         include, exclude, skip = self._paths(h, seat)
         svc = h.seat_svc[seat]
-        for path in include:                          # the seat starts from exactly the snapshot's state
+        for path in include:
             p = path.rstrip("/")
             if p in FORBIDDEN_CLEAR or p.count("/") < 1 or not p.startswith("/"):
                 raise BackendError(f"refusing to clear {path!r} in seat {seat} (not a workspace or home path)")
+        # the seat starts from exactly the snapshot's state: every declared root the snapshot holds is emptied and
+        # loaded; a root it does not hold (the seat had none then) is not made now
+        roots = carry.roots_present(c["tar"], include)
+        for p in roots:
             # missing parents made by the seat's user (a harness state dir under /tmp: its harness writes next to
-            # it), then emptied as root
-            h.p.exec(svc, f"mkdir -p {_q(p)} 2>/dev/null; true", timeout=120)
+            # it), then the root emptied as root
+            h.p.exec(svc, f"mkdir -p {_q(os.path.dirname(p))} 2>/dev/null; true", timeout=120)
             h.p.exec(svc, f"mkdir -p {_q(p)} && find {_q(p)} -mindepth 1 -maxdepth 1 -exec rm -rf {{}} +",
                      timeout=600, user="root")
         cid = h.p.cid(svc)
@@ -382,11 +386,11 @@ class ComposeBackend(Backend):
                                env=dk.minimal_env())
         if r.returncode != 0:
             raise BackendError(f"carry-in to seat {seat}: {r.stderr.decode(errors='replace')[-300:]}")
-        self._own(h, seat, [p.rstrip("/") for p in include])   # the snapshot is stored with uid/gid 0
-        got, _ = carry.state_digest(self._streams(h, seat, include), exclude, skip)
+        self._own(h, seat, roots)                     # the snapshot is stored with uid/gid 0
+        got, _ = carry.state_digest(self._streams(h, seat, roots), exclude, skip)
         canon.write_json(h.plan.run_dir / "carry" / f"{seat}.in.json",
-                         {"expected": c["digest"], "loaded": got, "include": include, "exclude": exclude,
-                          "skip": skip})
+                         {"expected": c["digest"], "loaded": got, "include": include, "roots": roots,
+                          "exclude": exclude, "skip": skip})
         h.events.add("carry_in_loaded", seat=seat, digest=got, expected=c["digest"])
         if got != c["digest"]:
             raise BackendError(f"seat {seat}: the loaded state {got} is not the carry-in snapshot {c['digest']}")

@@ -10,7 +10,9 @@
            becomes advanceable.
   match 2  carry_in = match 1's snapshots (from_run = match 1's Run). Before the entries start, the backend loads the
            snapshot and re-reads the seat: the loaded state's digest must equal the carry-in digest, the files must be
-           there and the credentials absent. The Run records carry.in = the digest; the Judge's carry check passes.
+           there and the credentials absent; a declared state dir the seat never had (as Codex's /tmp/codex-home/
+           sessions after a session that ended on its own) is not made. The Run records carry.in = the digest; the
+           Judge's carry check passes.
 
     python3 framework/run/tests/e2e_carry.py --task TASK [--backend compose] [--runs DIR] [--adapter]
 --adapter: the reference player through its seat adapter (OracleSeat) on ComposeBackend too, i.e. the model-seat path
@@ -33,6 +35,8 @@ from framework.run import canon, carry, entries, fixture as fx, runner, tasks  #
 CRED_PATHS = ["$HOME/.agentcfg/credentials.json", "$HOME/.agentcfg.json",   # a harness's login files
               "/logs/agent/sessions/.credentials.json"]
 STATE_DIR = "/logs/agent/sessions"                                           # a harness state dir outside the home
+ABSENT_DIR = "/tmp/eo-carry-absent/state"     # a declared state dir the seat never has (Codex's /tmp/codex-home/sessions
+                                              # after a session that ended on its own): not made at the carry-in
 SKIP_PATHS = ["$HOME/.npm"]                                                  # a reinstallable package cache
 
 
@@ -42,7 +46,8 @@ def carry_entry(runs: Path, backend: str, adapter: bool = False) -> entries.Entr
     rec = dict(entries.resolve("oracle").record)
     rec.pop("entry_digest")
     rec["entry_id"], rec["entrant"], rec["display_name"] = "oracle-carry@v1", "oracle-carry", "oracle (carry test)"
-    rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME", STATE_DIR], "snapshot_exclude": CRED_PATHS,
+    rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME", STATE_DIR, ABSENT_DIR],
+                          "snapshot_exclude": CRED_PATHS,
                           "snapshot_skip": SKIP_PATHS}
     if backend == "harbor" or adapter:
         from framework.backends.harbor import ORACLE_SEAT  # noqa: PLC0415
@@ -109,7 +114,8 @@ def seat_files(backend, h, out: dict):
                    f'ls "$HOME/.agentcfg/credentials.json" "$HOME/.agentcfg.json" {STATE_DIR}/.credentials.json '
                    '"$HOME/.npm/cache.bin" 2>&1 | sed "s/^/LS /"; '
                    f'touch /app/output/HANDOFF.md "$HOME/notes/memory.md" {STATE_DIR}/projects/-app/s1.jsonl '
-                   '&& echo WRITABLE'], timeout=60)
+                   f'&& echo WRITABLE; test -e {ABSENT_DIR} && echo ABSENT-MADE || echo ABSENT-NOT-MADE'],
+                   timeout=60)
         out[s] = r.stdout
 
 
@@ -173,6 +179,8 @@ def main(argv=None) -> int:
         assert f"match one ({s})" in seen[s], ("the session file did not come back", seen[s])
         assert seen[s].count("No such file") == 4 and "FAKE-SECRET" not in seen[s], seen[s]
         assert "WRITABLE" in seen[s], seen[s]                    # the loaded state belongs to the seat's user
+        assert "ABSENT-NOT-MADE" in seen[s], seen[s]             # a declared root the snapshot does not hold
+        assert loaded.get("roots") and ABSENT_DIR not in loaded["roots"], loaded   # loaded and read back: the rest
     v2 = canon.read_json(rd2 / "verdict.json")
     assert v2["checks"]["carry_matches"] == "pass", v2["checks"]
     report.update(fixture_2=f2["fixture_id"], run_2=r2["run_id"], carry_2=r2["carry"], valid_2=r2["outcome"]["valid"],

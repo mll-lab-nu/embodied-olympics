@@ -506,8 +506,11 @@ class HarborBackend(Backend):
             st = cdir / f"{s}.in.state.tar"
             if s in h.plan.carry_in:
                 got = carry.state_digest([("/", st.read_bytes())], exclude, skip)[0] if st.is_file() else None
+                tar = h.plan.carry_in[s].get("tar")
+                roots = carry.roots_present(tar, include) if tar and Path(tar).is_file() else None
                 canon.write_json(cdir / f"{s}.in.json", {"expected": h.plan.carry_in[s]["digest"], "loaded": got,
-                                                         "include": include, "exclude": exclude, "skip": skip})
+                                                         "include": include, "roots": roots, "exclude": exclude,
+                                                         "skip": skip})
                 h.events.add("carry_in_loaded", seat=s, digest=got, expected=h.plan.carry_in[s]["digest"])
             st.unlink(missing_ok=True)
             if not c:

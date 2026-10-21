@@ -141,6 +141,49 @@ class Snapshot(unittest.TestCase):
             self.assertEqual(ev.of("carry_out")[0]["reinstallable_bytes"], 8000)
 
 
+class CarryIn(unittest.TestCase):
+    """A declared root the seat did not have at the snapshot (Codex's /tmp/codex-home/sessions after a session that
+    ended on its own) is neither made nor read back at the carry-in (host-3, 10-21: the second match of a Codex line
+    was refused because the empty dir made at the carry-in changed the read-back digest)."""
+
+    def test_roots_present(self):
+        with tempfile.TemporaryDirectory() as d:
+            man = carry.build(Snapshot().files(), [], Path(d) / "s.tar")
+            self.assertTrue(man["digest"])
+            self.assertEqual(carry.roots_present(Path(d) / "s.tar", [f"{SEAT_HOME}/", "/logs/agent/sessions",
+                                                                     "/tmp/codex-home/sessions", "/app/output"]),
+                             [SEAT_HOME, "/logs/agent/sessions"])
+
+    def test_compose_loads_and_reads_back_only_those_roots(self):
+        from framework.backends import compose  # noqa: PLC0415
+        streams = Snapshot().files()
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            man = carry.build(streams, ["/logs/agent/sessions/.credentials.json"], d / "s.tar")
+            include = ["/app/output", "$HOME", "/logs/agent/sessions", "/tmp/codex-home/sessions"]
+            plan = types.SimpleNamespace(run_dir=d, snapshot_paths={"A": {
+                "include": include, "exclude": ["/logs/agent/sessions/.credentials.json"], "skip": []}})
+            cmds, asked = [], []
+            h = types.SimpleNamespace(plan=plan, seat_svc={"A": "player"}, homes={"A": SEAT_HOME},
+                                      owners={"A": "1000:1000"}, events=base.EventLog(d / "ev.jsonl"),
+                                      p=types.SimpleNamespace(exec=lambda svc, cmd, **kw: cmds.append(cmd),
+                                                              cid=lambda svc: "cid"))
+            have = dict(streams)
+
+            def container_streams(cid, roots):
+                asked.append(list(roots))
+                return [(r, have[r]) for r in roots if r in have]
+            with mock.patch.object(base, "container_streams", container_streams), \
+                    mock.patch.object(compose.subprocess, "run", lambda *a, **kw: types.SimpleNamespace(returncode=0)):
+                compose.ComposeBackend(log=lambda *a: None)._load_carry(h, "A", {"tar": str(d / "s.tar"),
+                                                                                "digest": man["digest"]})
+            self.assertFalse([c for c in cmds if "codex-home" in c or "/app/output" in c], cmds)
+            self.assertEqual(asked, [[SEAT_HOME, "/logs/agent/sessions"]])
+            rec = json.loads((d / "carry" / "A.in.json").read_text())
+            self.assertEqual(rec["roots"], [SEAT_HOME, "/logs/agent/sessions"])
+            self.assertEqual(rec["loaded"], rec["expected"])
+
+
 class HostView(unittest.TestCase):
     def test_carried_names_the_harness_state(self):
         fx = {"continuity": "persistent", "carry_in": {"A": {"position": 2, "of": 3, "snapshot": "sha256:" + "0" * 64}}}
