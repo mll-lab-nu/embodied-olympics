@@ -763,8 +763,15 @@ class TeamBase:
                     vmax = min(vmax, self.NEAR_V)
                     break
         last = self.sent_move.get(n)
+        if FAST and last is not None and self.v.t - last[4] < 0.15 and dist(r.p, self.v.ball) > 1.0 and \
+                dist(last[5] if len(last) > 5 else last[:2], p) < 0.3 and abs(wrap(last[2] - theta)) < 0.3:
+            # 11 v 11: a robot away from the ball gets a new move at most every 0.15 s (each move costs the robot
+            # a trajectory plan, ~1 ms of the world's step)
+            return
         if vmax < V_MAX - 1e-6:
             L = max(0.08, 0.9 * vmax * vmax / (2 * A_MAX))
+            if FAST:
+                L = max(L, 0.25 * vmax)  # carrots far enough for the 0.15 s re-send
             if d > L:
                 # the same destination and the robot still well short of the last carrot: nothing new to send
                 if last is not None and len(last) > 5 and dist(last[5], p) < 0.05 and abs(wrap(last[2] - theta)) < 0.05 \
@@ -775,15 +782,18 @@ class TeamBase:
                 if da and opp_da_dist(r.p) >= 0.2:
                     p = push_out_of_opp_da(p, margin=0.05)
                 self.sent_move[n] = (p[0], p[1], theta, None, self.v.t, dest)
+                self.stats["moves_capped"] = self.stats.get("moves_capped", 0) + 1
                 self.cmds.append((n, "move", dict(x=round(p[0], 4), y=round(p[1], 4), theta=round(wrap(theta), 4))))
                 return
         tt = t
         key = (p[0], p[1], theta, tt, self.v.t)
-        if last is not None and abs(last[0] - p[0]) < 0.015 and abs(last[1] - p[1]) < 0.015 \
+        tol, refresh = (0.015 + 0.03 * d, 1.0) if FAST else (0.015, 0.5)  # 11 v 11: fewer re-plans
+        if last is not None and abs(last[0] - p[0]) < tol and abs(last[1] - p[1]) < tol \
                 and abs(wrap(last[2] - theta)) < 0.02 and ((tt is None) == (last[3] is None)) \
-                and (tt is None or abs(tt - last[3]) < 0.1) and self.v.t - last[4] < 0.5:
+                and (tt is None or abs(tt - last[3]) < 0.1) and self.v.t - last[4] < refresh:
             return
         self.sent_move[n] = key
+        self.stats["moves"] = self.stats.get("moves", 0) + 1
         a = dict(x=round(p[0], 4), y=round(p[1], 4), theta=round(wrap(theta), 4))
         if tt is not None:
             a["t"] = round(tt, 3)
@@ -1415,12 +1425,12 @@ class TeamBase:
             if sp["phase"] == "go":
                 # the physical kicker pushes the ball through contact (it leaves 16-20 ms after the discharge): a
                 # robot driving on fast stays in contact > 0.05 m, a double touch (§8.2). Creep onto the ball at
-                # 0.25 m/s with the kick armed (it fires at the break beam; ~5 mm of contact)
+                # ~0.3 m/s with the kick armed (it fires at the break beam; ~5 mm of contact)
                 if dist(b, sp["ball0"]) > 0.03 or math.hypot(*self.v.ball_v) > 0.3:
                     sp["phase"] = "done"  # kicked: keep off the ball (§8.2 double touch)
                 else:
                     tgt = (b[0] - ux * (KICK_REACH - 0.03), b[1] - uy * (KICK_REACH - 0.03))
-                    self.move(n, tgt, th, avoid=False, da=False, t=self.v.t + max(0.1, dist(r.p, tgt) / 0.25))
+                    self.move(n, tgt, th, vmax=0.3, avoid=False, da=False)  # (a timed move costs the planner ~10 ms)
             if sp["phase"] == "done":
                 self.move(n, (r.p[0] - ux * 0.3, r.p[1] - uy * 0.3), th, avoid=False, da=False)
         if self.v.ref.state == "KICKOFF":  # the others stay where they stood for the kick-off (own half)
