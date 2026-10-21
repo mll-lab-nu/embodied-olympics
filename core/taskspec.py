@@ -25,10 +25,11 @@ Options (OPTIONS below; the generator applies --variant > the task entry's optio
                                                        (core/phases.py, POST /<seat>/session); service_start: from
                                                        the service start (tools that start no Harbor trial)
     timing.match_cap   void                            the wall-clock cap is a platform safety cut-off: hitting it voids
-    review.source      seat | shell                    seat (core 0.4.0 default; fw_pattern §7 decision 3 (ii)): any
-                                                       process of the seat may submit a review, its source and process
-                                                       path recorded; shell: a research variant, only the agent's own
-                                                       shell (core/sources.py)
+    review.source      shell | seat                   shell (the default; the lead's decision 10-21, rule 3: a review
+                                                       is written by the model itself): a model seat's review only
+                                                       from the agent's own tool call, and new (core/reviews.py);
+                                                       seat: a research variant, any process of the seat (core 0.4.0's
+                                                       default before 10-21; core/sources.py)
     final_program      optional | required             required: the instructions ask for /app/output/final/run.sh
     act.limits         derived | {"rate_per_s", "open_requests"}    the HTTP limits per seat (core/acts.py)
     api.outage_rule    unrecovered_or_cap              the verifier's rule for model-API failures
@@ -47,8 +48,8 @@ setting(name) is its only reader (an undeclared name is a KeyError, so a new nam
     practice   the practice service and the seat's sandbox (core/practice.py, core/sandbox.py)
 
 Without a file (unit tests, in-process tools, older tasks) there is nothing to differ from: `id` and `sha256` are None,
-`overrides` is {}, every value is the environment's or the default, and two defaults keep the earlier behaviour:
-timing.t0 = service_start (no start barrier) and review.source from RO_READY_FROM_SHELL (unset: seat).
+`overrides` is {}, every value is the environment's or the default, and one default keeps the earlier behaviour:
+timing.t0 = service_start (no start barrier); review.source is the rule's (shell) unless RO_READY_FROM_SHELL=0.
 
 A service calls load() once when it starts and keeps the result. The file is parsed once per process (cached by path).
 This module needs the standard library only: the generator copies it into every seat as ro_taskspec.py.
@@ -76,7 +77,7 @@ DEFAULTS: dict = {
     "timing.slowdown": None,                 # None: the sport's [timing] slowdown (the generator fills it in)
     "timing.t0": "barrier",
     "timing.match_cap": "void",
-    "review.source": "seat",                 # core 0.4.0: any process of the seat (fw_pattern §7 decision 3 (ii))
+    "review.source": "shell",                # the lead 10-21 (rule 3): only the agent's own tool call (core/reviews.py)
     "final_program": "optional",
     "act.limits": "derived",
     "api.outage_rule": "unrecovered_or_cap",
@@ -166,6 +167,8 @@ UNDECIDED: dict = {
     "wall_cap_from": {"eo-taskspec/1": "t0", "ro-taskspec/1": "match_start"},   # #1: where the safety cut-off counts from
     "turn_review_window_s": 300.0,     # a turn task's per-move review window when it declares none (gen-2 writes
                                        # review.window_s = 0: "on the chess clock"); eo-seat/1 9.7: it never forfeits
+    "review_min_chars": 20,            # the lead 10-21: WHY and PLAN each at least this many letters or digits
+    "review_similarity": 0.9,          # the lead 10-21: a review this similar to an earlier one of the seat is refused
 }
 
 
@@ -465,7 +468,6 @@ def load(environ=None) -> TaskSpec:
     options = dict(DEFAULTS)
     if not have:                                     # no file: the behaviour before core 0.3.0 (module text)
         options["timing.t0"] = "service_start"
-        options["review.source"] = "seat"
     for k, v in (file["options"] or {}).items():
         if k not in DEFAULTS:
             raise ValueError(f"unknown TaskSpec option {k!r}; the options are {list(OPTIONS)}")
@@ -565,7 +567,9 @@ def read_eo(data: dict) -> dict:
     rv = data.get("review") or {}
     act = data.get("action") or {}
     options = {"timing.t0": "barrier", "timing.match_cap": "void",
-               "review.source": "seat" if rv.get("submitter", "any_seat_process") == "any_seat_process" else "shell"}
+               # the lead 10-21: the review from the agent itself (submitter agent, the default); a Task that
+               # declares any_seat_process keeps that research variant
+               "review.source": "seat" if rv.get("submitter") == "any_seat_process" else "shell"}
     if t.get("slowdown") is not None:
         options["timing.slowdown"] = t["slowdown"]
     for k in ("access", "package"):

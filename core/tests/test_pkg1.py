@@ -43,6 +43,10 @@ def program():
         {"pid": 9, "start": 1, "argv": ["python3", "bot.py"], "via": "game", "interactive": False})})
 
 
+# a review that passes the content checks (the lead 10-21, core/reviews.py: long enough, new)
+WHY, PLAN = "the ball came faster than my stroke could follow", "start the swing earlier and stay closer to the table"
+
+
 # ---------------------------------------------------------------------------------------------- the review from the shell
 def test_ready_from_program_refused_from_shell_accepted_realtime():
     """review.source = shell: a program's review (or one without identity headers) is refused (403) and the review
@@ -57,12 +61,12 @@ def test_ready_from_program_refused_from_shell_accepted_realtime():
         dl = svc.ready_deadline
         for who in (program(), None):
             deploys.bind(who)
-            code, out = post["ready"]("A", {"why": "w", "plan": "p"})
-            assert code == 403 and "from your own shell" in out["error"], (code, out)
+            code, out = post["ready"]("A", {"why": WHY, "plan": PLAN})
+            assert code == 403 and "not by your programs" in out["error"], (code, out)
         assert svc.phase == "review" and svc.ready_deadline == dl and not svc.seats["A"].ready
         deploys.bind(shell())
-        assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200
-        assert post["ready"]("B", {"why": "w", "plan": "p"})[0] == 200
+        assert post["ready"]("A", {"why": WHY, "plan": PLAN})[0] == 200
+        assert post["ready"]("B", {"why": WHY, "plan": PLAN})[0] == 200
         until(lambda: svc.phase != "review", 2)
         assert svc.seats["A"].stats.get("refused_ready_program") == 2
         svc.end("collected")
@@ -80,32 +84,35 @@ def test_ready_from_program_refused_from_shell_accepted_turn():
         assert svc.on_turn == "A"
         assert post["act"]("A", {"v": 0.5})[0] == 200
         deploys.bind(program())
-        code, out = post["ready"]("A", {"why": "w", "plan": "p"})
-        assert code == 403 and "from your own shell" in out["error"], (code, out)
+        code, out = post["ready"]("A", {"why": WHY, "plan": PLAN})
+        assert code == 403 and "not by your programs" in out["error"], (code, out)
         assert svc.review_due == "A"
         deploys.bind(shell())
-        assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200 and svc.on_turn == "B"
+        assert post["ready"]("A", {"why": WHY, "plan": PLAN})[0] == 200 and svc.on_turn == "B"
         svc.end("collected")
         tc.finish(svc)
     deploys.bind(None)
 
 
 def test_ready_policy_seat_and_builtin_players():
-    """review.source = seat (also: no taskspec.json and RO_READY_FROM_SHELL unset): a program's ready is accepted and
-    its source recorded; shell: built-in players (oracle) are never refused."""
-    for name, mode in (("seat", "model"), (None, "model"), ("shell", "oracle")):
+    """review.source = seat (a research variant): a program's ready is accepted and its source recorded; no
+    taskspec.json and RO_READY_FROM_SHELL unset: shell, the rule since the lead's decision 10-21 (refused); shell:
+    built-in players (oracle) are never refused, whatever the text."""
+    for name, mode, code, text in (("seat", "model", 200, (WHY, PLAN)), (None, "model", 403, (WHY, PLAN)),
+                                   ("shell", "oracle", 200, ("w", "p"))):
         with (policy(name) if name else env(RO_READY_FROM_SHELL=None)):
             svc, post = tc.service(["A", "B"], fmt="duel")
-            assert svc.ts.options["review.source"] == (name or "seat")
+            assert svc.ts.options["review.source"] == (name or "shell")
             for s in "AB":
                 svc.seats[s].mode = mode
             post["start"]("A", {})
             post["start"]("B", {})
             until(lambda: svc.phase == "review")
             deploys.bind(program())
-            assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200
+            assert post["ready"]("A", {"why": text[0], "plan": text[1]})[0] == code
             deploys.bind(None)
-            assert svc.reviews[-1]["source"] == "program", svc.reviews
+            if code == 200:
+                assert svc.reviews[-1]["source"] == "program", svc.reviews
             svc.end("collected")
             tc.finish(svc)
 

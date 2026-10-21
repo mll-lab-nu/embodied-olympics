@@ -104,30 +104,17 @@ def test_review_window_resumes_and_records_missing_and_empty_reviews():
     assert "never loses" in spec["ready"]["review_rule"] and "resign" in spec, spec["ready"]
 
 
-def test_review_from_any_process_of_the_seat_records_the_process():
-    """review.source = seat (core 0.4.0 default): a program's review is accepted, its source and process recorded;
-    the research variant shell still refuses it."""
+def test_review_source_policies_record_the_process():
+    """The lead's decision 10-21 (rule 3; core/test_review_rules.py has the rest): review.source = shell, the default:
+    a model seat's program review is refused (403), the agent's accepted; the research variant seat
+    (RO_READY_FROM_SHELL=0) accepts the program's, its source and process recorded."""
     proc = {"pid": 77, "start": 1, "argv": ["python3", "/app/output/bot.py"], "via": "game", "interactive": False}
     prog = deploys.from_headers({"X-RO-Program-Sha": "abcd", "X-RO-Proc": json.dumps(proc)})
-    svc, post = tc.service(["A", "B"], fmt="duel")
-    assert svc.ts.options["review.source"] == "seat"
-    for s in "AB":
-        post["start"](s, {})
-    until(lambda: svc.phase == "review")
-    deploys.bind(prog)
-    try:
-        assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200
-    finally:
-        deploys.bind(None)
-    post["ready"]("B", {"why": "w", "plan": "p"})
-    r = [x for x in rows(svc) if x["ev"] == "ready" and x["seat"] == "A" and x["unit"] == 0 and x["why"] == "w"]
-    assert r and r[0]["source"] == "program" and r[0]["proc"]["argv"][-1] == "/app/output/bot.py", r
-    svc.end("collected")
-    tc.finish(svc)
-    with env(RO_READY_FROM_SHELL="1"):                              # the research variant
-        svc, post = tc.service(["A", "B"], fmt="duel")
-    os.environ["PLAYER_MODE_A"] = "model"
-    try:
+    good = ("the return went long because I hit the ball too late", "move the contact point earlier next time")
+    for policy, code in (("shell", 403), ("seat", 200)):
+        with env(RO_READY_FROM_SHELL="1" if policy == "shell" else "0"):
+            svc, post = tc.service(["A", "B"], fmt="duel")
+        assert svc.ts.options["review.source"] == policy
         svc.seats["A"].mode = "model"
         for s in "AB":
             svc.seats[s].meter.mode = "oracle"
@@ -135,13 +122,14 @@ def test_review_from_any_process_of_the_seat_records_the_process():
         until(lambda: svc.phase == "review")
         deploys.bind(prog)
         try:
-            assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 403
+            assert post["ready"]("A", {"why": good[0], "plan": good[1]})[0] == code
         finally:
             deploys.bind(None)
-    finally:
-        os.environ["PLAYER_MODE_A"] = "oracle"
-    svc.end("collected")
-    tc.finish(svc)
+        if policy == "seat":
+            r = [x for x in rows(svc) if x["ev"] == "ready" and x["seat"] == "A" and x["why"] == good[0]]
+            assert r and r[0]["source"] == "program" and r[0]["proc"]["argv"][-1] == "/app/output/bot.py", r
+        svc.end("collected")
+        tc.finish(svc)
 
 
 def test_turn_review_window_passes_the_turn_without_a_forfeit():

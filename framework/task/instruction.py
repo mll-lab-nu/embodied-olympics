@@ -137,14 +137,17 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
                 f"takes effect {when}." if S else "- Play: the world runs on its own clock and never waits for you.")
         every = "both seats have" if len(ctx.get("seats") or []) == 2 else (
             "you have" if len(ctx.get("seats") or []) == 1 else "every seat has")
-        review = (f"- Reviews: after every {unit}, the world freezes for up to {ts['review']['window_s']:g} s. Send "
-                  f"`game ready \"WHY\" \"PLAN\"` (why the {unit} went as it did, what you will change). The world "
-                  f"resumes when {every} sent it, or at the deadline.")
+        review = (f"- Reviews: after every {unit}, the world freezes for up to {ts['review']['window_s']:g} s. "
+                  f"Think about why the {unit} went as it did and write the review yourself with "
+                  f"`game ready \"WHY\" \"PLAN\"` (PLAN: what you will change); reviews sent by your programs are "
+                  f"refused, and each review must be new. The world resumes when {every} sent it, or at the deadline.")
     else:
         play = (f"- Play: you move on your turn; your chess clock ({minutes(tm['clock_s'])}) runs only on your turn. "
                 "Nothing moves while you think.")
-        review = ("- Reviews: after each of your actions, send `game ready \"WHY\" \"PLAN\"` (why it went as it did, "
-                  "what you will change); play goes on when it is recorded, and your clock runs until then.")
+        review = ("- Reviews: after each of your actions, think about why it went as it did and write the review "
+                  "yourself with `game ready \"WHY\" \"PLAN\"` (PLAN: what you will change); reviews sent by your "
+                  "programs are refused, and each review must be new. Play goes on when it is recorded, and your clock "
+                  "runs until then.")
     end = (f"- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may "
            "resign with `game resign` (your side loses).")
     stay = ("- Your seat stays in the match until it ends, whether or not your own session is still running: programs "

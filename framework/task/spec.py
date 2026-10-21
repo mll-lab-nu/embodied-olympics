@@ -27,7 +27,9 @@ SEAT_PROTOCOL = "eo-seat/1"
 TRACK_LAYER = {"athlete": "skill", "engineer": "joint"}
 KEY_RX = re.compile(r"^[a-z0-9][a-z0-9-]{2,95}$")
 # decided rules (fw_pattern_1020.md §7 decisions 3 and 5): not defaults
-REVIEW_POLICY = {"on_timeout": "auto_resume", "early_resume": "all_due_ready", "submitter": "any_seat_process"}
+# submitter: the lead's decision 10-21 (rule 3): the review is written by the model itself, from the agent's own tool
+# call (was any_seat_process); the Host refuses a program's review and a short or repeated one (core/reviews.py)
+REVIEW_POLICY = {"on_timeout": "auto_resume", "early_resume": "all_due_ready", "submitter": "agent"}
 VALIDITY = {"unit": "match", "separable_results": False, "separable_test_ref": None,
             "faults": {"agent": "decide", "plugin": "void", "platform": "void", "external": "void",
                        "undetermined": "void"}}

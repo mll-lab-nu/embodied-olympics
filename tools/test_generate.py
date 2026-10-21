@@ -67,10 +67,10 @@ class Options(unittest.TestCase):
         d, t = tt()
         o = g.task_options(d, t)
         self.assertEqual(set(o), set(g.core_taskspec().DEFAULTS))
-        # gen-2: review.source = seat (the framework's decided default over the core's: any process of the seat may
-        # submit the review, the path is recorded; fw_pattern_1020.md §7 decision 3)
+        # the lead's decision 10-21 (rule 3): review.source = shell, the review written by the model itself (it was
+        # seat, any process of the seat, from fw_pattern_1020.md §7 decision 3 until then)
         self.assertEqual((o["timing.t0"], o["review.source"], o["final_program"], o["act.limits"]),
-                         ("barrier", "seat", "optional", "derived"))      # core 0.4.0: reviews from any seat process
+                         ("barrier", "shell", "optional", "derived"))
         self.assertEqual(o["timing.slowdown"], 10.0)                    # [timing] slowdown
         cd = sportlib.decl("curling")                                    # turn-based: no slowdown
         ct = dict(g.tasks_of("curling"))["curling-match-program-standard"]
@@ -120,7 +120,7 @@ class TaskSpecFiles(unittest.TestCase):
             compose = (out / "environment" / "docker-compose.yaml").read_text()
             self.assertIn('RO_T0: "${RO_T0:-barrier}"', compose)
             self.assertIn('RO_AGENT_SHELLS: "${RO_AGENT_SHELLS_A:-}"', compose)
-            self.assertIn('RO_READY_FROM_SHELL: "0"', compose)     # core 0.4.0: review.source = seat by default
+            self.assertIn('RO_READY_FROM_SHELL: "1"', compose)     # the lead 10-21: review.source = shell
             solve = (out / "solution" / "solve.sh").read_text().splitlines()
             first = next(x for x in solve if x.strip() and not x.startswith("#") and x != "set -e")
             self.assertTrue(first.startswith("python3 -m ro_client --session ||"), first)
@@ -144,9 +144,9 @@ class TaskSpecFiles(unittest.TestCase):
 
     def test_review_source(self):
         d, t = tt()
-        self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "0")       # gen-2 default: seat
-        t["options"] = {"review_source": "shell"}                           # a task may still ask for the shell
-        self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "1")
+        self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "1")       # the lead 10-21: shell (rule 3)
+        t["options"] = {"review_source": "seat"}                            # the research variant, by option
+        self.assertEqual(g.sim_env(d, t)["RO_READY_FROM_SHELL"], "0")
 
     def test_open_package_states_the_access_window(self):
         """FWTEST 10-19: a package-1 (open) task with practice.access != throughout says when the practice service

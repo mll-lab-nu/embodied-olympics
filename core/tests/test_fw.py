@@ -674,6 +674,10 @@ def test_client_start_sends_the_identity():
 
 # ---------------------------------------------------------------------------------------------- sources
 def test_review_policy_shell_seat_and_unidentified():
+    """shell (the default since the lead's decision 10-21): a program's review refused; seat (a research variant): a
+    program's or an unidentified request's review accepted, the source recorded. Texts that pass the content checks
+    (core/reviews.py)."""
+    why, plan = "the ball bounced higher than my plan assumed", "aim the paddle lower and wait for the bounce"
     with env(RO_READY_FROM_SHELL="1"):
         svc, post = realtime(["A", "B"], fmt="duel")
     for s in "AB":
@@ -683,10 +687,10 @@ def test_review_policy_shell_seat_and_unidentified():
     until(lambda: svc.phase == "review", 10)
     dl = svc.ready_deadline
     deploys.bind(program())
-    code, out = post["ready"]("A", {"why": "w", "plan": "p"})
+    code, out = post["ready"]("A", {"why": why, "plan": plan})
     assert code == 403 and svc.ready_deadline == dl and not svc.seats["A"].ready, (code, out)
     deploys.bind(shell())
-    assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200
+    assert post["ready"]("A", {"why": why, "plan": plan})[0] == 200
     deploys.bind(None)
     svc.end("collected")
     tc.finish(svc)
@@ -698,10 +702,10 @@ def test_review_policy_shell_seat_and_unidentified():
     post["start"]("B", {})
     until(lambda: svc.phase == "review", 10)
     deploys.bind(program())
-    assert post["ready"]("A", {"why": "w", "plan": "p"})[0] == 200
+    assert post["ready"]("A", {"why": why, "plan": plan})[0] == 200
     deploys.bind(None)
-    assert post["ready"]("B", {"why": "w", "plan": "p"})[0] == 200
-    r = [x for x in rows(svc) if x["ev"] == "ready" and x.get("why") == "w"]
+    assert post["ready"]("B", {"why": why, "plan": plan})[0] == 200
+    r = [x for x in rows(svc) if x["ev"] == "ready" and x.get("why") == why]
     assert [(x["seat"], x["source"]) for x in r] == [("A", "program"), ("B", "program_raw")], r
     svc.end("collected")
     tc.finish(svc)

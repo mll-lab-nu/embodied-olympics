@@ -9,12 +9,13 @@ Tags (core/deploys.py writes them on every deploy row; final.json control_source
     "program_raw"  no identity headers: a program speaking HTTP itself (`game` and ro_client always send them)
 
 Review policy (TaskSpec option review.source; core/taskspec.py):
-    "seat"    (core 0.4.0 default, fw_pattern §7 decision 3 (ii): the seat is authorised) any process of the seat may
-              send it; its tag and process path are recorded (the Judge's "template?" diagnostic, never an authorship
-              claim)
-    "shell"   a research variant: a model seat's review (realtime ready WHY PLAN in a review, turn-based ready) is
-              accepted only with the tag "agent"; any other is refused (403, READY_SHELL_MSG) and the review deadline
-              keeps running
+    "shell"   (the default; the lead's decision 10-21, rule 3: a review is written by the model itself) a model seat's
+              review (realtime ready WHY PLAN in a review, turn-based ready) is accepted only with the tag "agent";
+              any other is refused (403, core/reviews.program_message), recorded (a ready_refused row, the seat's
+              reviews_refused_program), and the seat may send it again itself within the window; core/reviews.py
+              adds the content checks
+    "seat"    a research variant (core 0.4.0's default before 10-21): any process of the seat may send it; its tag and
+              process path are recorded
 Built-in players (PLAYER_MODE oracle / builtin) are never refused. The tag is a declared value (the seat's side
 computes it): the "shell" policy is a heuristic over the process chain, recorded as such (trust "declared").
 """
@@ -22,8 +23,8 @@ from __future__ import annotations
 
 POLICIES = ("shell", "seat")
 TAGS = ("agent", "program", "program_raw")
-READY_SHELL_MSG = ("the review must be written by you, from your own shell, not by your program: send "
-                   "`game ready \"WHY\" \"PLAN\"` from your shell yourself (the review deadline keeps running)")
+READY_SHELL_MSG = ("Reviews must be written by you, not by your programs: think about the scoring unit and send "
+                   "`game ready` yourself.")        # the Host names the unit (core/reviews.program_message)
 
 
 def tag(ident: dict | None) -> str:

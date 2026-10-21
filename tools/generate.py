@@ -140,9 +140,9 @@ PER_SEAT = ("THINK_OPENAI_ROUTE", "THINK_MODEL",       # THINK_MODEL_<seat>: the
             "THINK_CHATGPT_MODEL")                    # the ChatGPT-backend model a subscription seat is pinned to
 GENERATOR = "gen-2"           # TaskSpec `generator`: bump when the form of a generated task changes (gen-2: Task files)
 STALE = REPO / "tasks" / "STALE"      # committed tasks not regenerated with this generator (generate.py check reports)
-# The framework's decided defaults over core/taskspec.py DEFAULTS (fw_pattern_1020.md §7 decision 3, sub-question 1 (ii)):
-# the entry system submits its review within the window from any process of the seat; the path and text are recorded
-FRAMEWORK_OPTIONS = {"review.source": "seat"}
+# The framework's decided defaults over core/taskspec.py DEFAULTS. The lead's decision 10-21 (rule 3) reverts fw_pattern
+# §7 decision 3 (ii): the review is written by the model itself (review.source = shell, the core's default too)
+FRAMEWORK_OPTIONS = {"review.source": "shell"}
 SEAT_USER, SEAT_UID = task_defaults.get("seat.user"), task_defaults.get("seat.uid")   # design review D5: the seat's
                                       # non-root user; Harbor runs the agent as it
 CONTINUITIES = ("fresh", "persistent")

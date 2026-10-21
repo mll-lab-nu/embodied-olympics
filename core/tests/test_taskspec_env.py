@@ -76,7 +76,7 @@ EO = {"schema": "eo-taskspec/1", "task_key": "fixture-team-engineer", "sport": "
                   "reply_views": {"enabled": False}},
       "practice": {"access": "throughout", "package": "open"},
       "review": {"after": "unit", "window_s": 45, "on_timeout": "auto_resume", "early_resume": "all_due_ready",
-                 "submitter": "any_seat_process", "why_max_chars": 2000, "plan_max_chars": 2000,
+                 "submitter": "agent", "why_max_chars": 2000, "plan_max_chars": 2000,
                  "diagnostics": ["missing", "empty", "template"]}}
 
 
@@ -152,7 +152,7 @@ def test_allowed_overrides_are_each_recorded():
     with env(RO_TASKSPEC=str(path.parent / "none.json"), RO_SLOWDOWN="20", RO_FORMAT="match"):
         ts = taskspec.load()
         assert ts.overrides == {} and ts.options["timing.slowdown"] == 20.0 and ts.match["format"] == "match"
-        assert ts.options["timing.t0"] == "service_start" and ts.options["review.source"] == "seat"
+        assert ts.options["timing.t0"] == "service_start" and ts.options["review.source"] == "shell"   # lead 10-21
 
 
 def test_the_slowdown_has_one_path():
@@ -184,7 +184,10 @@ def test_eo_taskspec_reads_onto_the_same_taskspec():
         ts = taskspec.load()
     assert ts.id == "fixture-team-engineer" and ts.protocol == "realtime" and ts.track == "engineer"
     assert ts.options["timing.slowdown"] == 5.0 and ts.options["practice.package"] == "open"
-    assert ts.options["review.source"] == "seat" and ts.options["timing.t0"] == "barrier"
+    assert ts.options["review.source"] == "shell" and ts.options["timing.t0"] == "barrier"   # submitter agent
+    any_proc = dict(EO, review={**EO["review"], "submitter": "any_seat_process"})              # (lead 10-21)
+    with env(RO_TASKSPEC=str(write_spec(any_proc))):
+        assert taskspec.load().options["review.source"] == "seat"     # a Task's declared research variant
     assert ts.timing["review_s"] == 45.0 and ts.timing["barrier_lead_s"] == 0.5 and ts.timing["t0_wait_s"] == 300.0
     assert ts.timing["wall_cap_s"] == 9000.0 and ts.timing["grace_s"] == 120.0 and ts.timing["prepare_s"] == 600.0
     assert ts.match["seats"] == ("A1", "A2", "B1") and ts.match["sides"] == {"A1": "A", "A2": "A", "B1": "B"}

@@ -5,7 +5,8 @@ action that does not end the match its actor reviews (ready WHY PLAN) before pla
 Phases: prepare (until every seat sent start; the start window from t0: a side that has not started by then loses,
 "no_show"; if none started, incomplete) -> play -> over. Core 0.4.0 (fw_pattern §7 decision 3): the review after an
 action has a window (TaskSpec timing.review_s) on the actor's clock; when it runs out the turn passes on, the missing
-review recorded, never a loss; any process of the seat may send it. POST /<seat>/resign: the side leaves. The
+review recorded, never a loss; the review is written by the agent itself and new (the lead 10-21, core/reviews.py).
+POST /<seat>/resign: the side leaves. The
 sessions' end (the collect) is only an event; a seat that stops playing on its turn loses on its clock. The
 wall-clock cap is a platform safety cut-off (reason wall_cap, void). On its own turn a seat's clock runs whatever it
 does, also while it uses the development world (N16). Deployment record (D3, core/deploys.py): every act's program
@@ -178,10 +179,9 @@ class TurnService(Service):
                           "start_window_s": self.prep_window()},
                 "start": self.start_rule(),
                 "review": {"timeout_s": self.review_window(),
-                           "rule": "after each of your actions you review it (ready WHY PLAN) on your own clock; any "
-                                   "process of your seat may send it, its source and text are recorded; when the "
-                                   "window runs out play goes on: a missing review never loses the match, it is "
-                                   "recorded (review_missing)"},
+                           "rule": "after each of your actions you review it (ready WHY PLAN) on your own clock; " +
+                                   self.review_authorship() + "; when the window runs out play goes on: a missing "
+                                   "review never loses the match, it is recorded (review_missing)"},
                 "resign": {"endpoint": "POST /<seat>/resign {\"confirm\": true}",
                            "rule": "your side leaves the match: with two sides it loses and the match ends; with more "
                                    "it retires and the others play on"},
@@ -377,12 +377,9 @@ class TurnService(Service):
         if len(why) > REVIEW_MAX_CHARS or len(plan) > REVIEW_MAX_CHARS:
             return 400, {"error": f"WHY and PLAN are limited to {REVIEW_MAX_CHARS} characters each",
                          "code": "bad_request"}
-        refusal = sources.review_refusal(st, self.ts.options["review.source"])   # TaskSpec review.source
-        if refusal:                                  # only the research variant "shell" refuses (core 0.4.0)
-            st.count("refused_ready_program")
-            self.diag("ready_refused", seat=seat, after_action=self.m.k,
-                         proc=(deploys_mod.current() or {}).get("proc"))
-            return 403, {"error": refusal, "state": self.state(seat)}
+        refused = self.review_gate(seat, why, plan, {"after_action": int(self.m.k)})   # the lead 10-21 (rule 3)
+        if refused:
+            return refused[0], {**refused[1], "state": self.state(seat)}
         ident = deploys_mod.current()
         empty = not why.strip() or not plan.strip()   # core 0.4.0: accepted, recorded for the diagnostics
         rv = {"seat": seat, "after_action": self.m.k, "why": why.strip(), "plan": plan.strip(),
@@ -391,6 +388,7 @@ class TurnService(Service):
         self.reviews.append(rv)
         st.count("n_reviews")
         st.count("reviews_submitted")
+        st.count("reviews_written")
         if empty:
             st.count("reviews_empty")
         self.ep.write("review", **rv)
