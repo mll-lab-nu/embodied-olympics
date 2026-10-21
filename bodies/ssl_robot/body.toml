@@ -9,7 +9,7 @@
 [body]
 name = "ssl_robot"
 title = "RoboCup SSL robot (after TIGERs Mannheim v2020)"
-revision = "ssl-1"                     # bump on any change that alters play
+revision = "ssl-2"                     # bump on any change that alters play
 kind = "planar"                        # a planar base (x, y, yaw: bodies/servo.py PlanarBase), a kicker, a dribbler
 model = "model.xml"                    # tools/make_model.py (one robot alone; mount() builds the same into a scene)
 license = "MIT (the repository's LICENSE; bodies/ssl_robot/LICENSE): model and code are our own, written from the published dimensions (S1-S7); no team's CAD"
@@ -53,7 +53,7 @@ yaw_jerk_rad_s3 = "ESTIMATE: 50 x the yaw acceleration (the library's rule)"
 drive_force_n = "DERIVED: 2.62 kg (S1) x 6 m/s^2, the braking deceleration the wheels' grip reaches (S4)"
 drive_torque_nm = "DERIVED: drive_force_n at 0.08 m, the wheels' distance from the centre (ESTIMATE from the 0.089 m radius and the 62 mm wheels, S1)"
 
-[limits.kicker]                        # body.py Kicker: an impulse model (README "Kicker")
+[limits.kicker]                        # kicker.py: the capacitor, the speed and its scatter (README "Kicker")
 flat_speed_max_m_s = 8.5
 chip_speed_max_m_s = 5.5
 chip_angle_deg = 45.0
@@ -93,7 +93,6 @@ bar_axis_height = 0.036                # S8 (KIKS: the shaft about 36 mm above t
 pivot_above_bar = 0.040                # ESTIMATE: the hinged dribbler's pivot (S2) above the bar's axis
 pivot_behind_bar = 0.010               # ESTIMATE
 shovel_coverage = 0.198                # S1 Table 1 ('Max. ball coverage 19.8 %'): the chip shovel stops the ball there
-shovel_height = 0.026                  # ESTIMATE
 beam_height = 0.0213                   # ESTIMATE: the break beam (S1 2.3) at the ball's centre height
 beam_x = 0.070                         # ESTIMATE: just inside the front chord
 pattern_center_diameter = 0.050        # S7 figure 5
@@ -124,7 +123,6 @@ bar_friction = [1.0, 0.005, 0.0001]    # TPU 60A on the ball's cover (priority 3
 bar_solref = [0.004, 1.0]
 bar_solimp = [0.9, 0.95, 0.001, 0.5, 2.0]
 bar_condim = 6
-shovel_solref = [0.004, 1.0]           # the kicker face / chip shovel, damped (priority 2)
 [dribbler_model.source]
 hinge_range_rad = "S3 2.1 (the dribbler swings from +5 deg to -3 deg: 8 deg = 0.14 rad)"
 hinge_stiffness = "ESTIMATE: holds the carrier on its forward stop until the ball pushes (S3 2.1 'forward dribbler position is the default')"
@@ -137,7 +135,61 @@ bar_friction = "ESTIMATE: soft TPU (shore 60A, S3) on an ionomer golf-ball cover
 bar_solref = "ESTIMATE: a soft bar, critically damped"
 bar_solimp = "ESTIMATE: MuJoCo's default"
 bar_condim = "ESTIMATE: torsional and rolling friction at the bar"
-shovel_solref = "ESTIMATE (S1 2.2: the plunger has printed dampers): damped, no restitution"
+
+[kicker_model]                         # body.py mount(), kicker.py: the solenoid-driven plunger and chip shovel (README "Kicker")
+plunger_mass_kg = 0.06
+plunger_stroke_m = 0.030
+plunger_face_z = [0.010, 0.040]
+plunger_depth_m = 0.010
+chip_mass_kg = 0.04
+chip_stroke_m = 0.030
+chip_face_z = [0.0015, 0.013]
+chip_clearance_m = 0.0005
+return_stiffness_n_m = 100.0
+return_damping_n_s_m = 1.0
+stop_solref = [0.002, 1.0]
+face_solref = [0.004, 1.0]
+face_solimp = [0.9, 0.95, 0.001, 0.5, 2.0]
+face_friction = [0.3, 0.005, 0.0001]
+soft_start_n = 10.0
+soft_travel_m = 0.0085
+soft_max_s = 0.040
+rise_s = 0.001
+pulse_s = 0.003
+force_max_n = 1000.0
+measure_timeout_s = 0.05
+play_sigma_deg = 3.4
+calib_flat_v = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5, 7, 7.5, 8, 8.5, 9, 9.5]
+calib_flat_f = [3.367, 5.593, 8.116, 23.33, 41.72, 60.02, 78.32, 96.63, 114.9, 133.2, 151.5, 169.8, 188.2, 206.5, 224.8, 243.1, 261.4, 279.7, 298, 316.3]
+calib_chip_v = [0.5, 0.75, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6, 6.5]
+calib_chip_f = [3.406, 5.479, 8.284, 21.73, 35.29, 49.46, 63.96, 78.48, 93.34, 108.2, 122.9, 137.8, 152.6, 167.4]
+[kicker_model.source]
+plunger_mass_kg = "ESTIMATE: a solenoid's steel core with its kick plate (no SSL team publishes it)"
+plunger_stroke_m = "ESTIMATE: the plunger's travel from its rest (the coverage stop) to its front end stop: 6.9 mm to a ball held at the bar, then the push; the face reaches 19 mm beyond the front chord (S1 2.2 describes the kicker, not its stroke)"
+plunger_face_z = "ESTIMATE: the face spans the ball's centre height (0.0215 m) and reaches up behind the dribbling bar (the two parts do not touch), so it pushes a ball horizontally even while it bounces at the bar (measured: with the face's top at 0.027 m its edge launched incoming balls 0.1-0.3 m high)"
+plunger_depth_m = "ESTIMATE: the plate's thickness (where its mass sits)"
+chip_mass_kg = "ESTIMATE: the chip shovel, a wedge on its own coil (S1 2.2: a flat and a chip kicker)"
+chip_stroke_m = "ESTIMATE: as the plunger's"
+chip_face_z = "ESTIMATE: the wedge's face under the ball's lower back (a ball on the carpet touches a 45 deg face 6.3 mm above the carpet) from 1.5 mm above the carpet, so the face still spans that point after its 5.4 mm travel to a held ball"
+chip_clearance_m = "ESTIMATE: a ball pressed into the robot meets the plunger's face (the coverage stop) first"
+return_stiffness_n_m = "ESTIMATE: a weak return spring (0.06 kg at 3 m/s^2 moves 1.8 mm on it)"
+return_damping_n_s_m = "ESTIMATE: guide friction"
+stop_solref = "ESTIMATE (S1 2.2: printed dampers): critically damped end stops, time constant 2 physics steps"
+face_solref = "ESTIMATE: critically damped (no restitution: S1 2.2 printed dampers), time constant 4 physics steps (MuJoCo's stability needs >= 2), as the fixed kicker face before (ssl-1): the same ball reception (README 'Dribbler'); the ball sinks <= 1 mm into it at 8.5 m/s (test)"
+face_solimp = "ESTIMATE: MuJoCo's default"
+face_friction = "ESTIMATE: metal on the ball's cover, as the chassis"
+soft_start_n = "ESTIMATE: a solenoid pulls weakly while its plunger is outside the coil. At most this force until the part has travelled soft_travel_m, so its face meets the ball at about 1.5 m/s: MuJoCo's soft contact turns a fast impact on a ball resting on the carpet into a hop (measured: 3-40 cm at 2.5-9 m/s with the full force from the start; README 'Kicker'; 10 N chosen by measurement: 5-30 N give hops of 1-9 mm)"
+soft_travel_m = "ESTIMATE: the face's 6.9 mm to a ball held at the bar plus 1.6 mm (the chip's 5.4 mm plus 3.1 mm)"
+soft_max_s = "ESTIMATE: the soft range's longest time (a blocked part)"
+rise_s = "ESTIMATE: the coil current's rise (quadratic) at the start of the strong range"
+pulse_s = "ESTIMATE: the strong part of the discharge delivers the impulse F x pulse_s (S1 3.2: 'The kick strength is directly proportional to the current'); F is the calibrated input"
+force_max_n = "DERIVED: the coil actuator's ctrlrange, above the calibration's largest force"
+measure_timeout_s = "ESTIMATE: the longest wait for the ball to leave the face before the kicked event (bookkeeping)"
+play_sigma_deg = "DERIVED: the per-shot yaw of the part's line of motion and face (play in its guide); the ball's direction follows 0.30 of it (measured; the bar and the carpet hold the ball), so 3.4 deg gives the declared direction_sigma_deg (tools/kick_calib.py --scatter)"
+calib_flat_v = "DERIVED: tools/kick_calib.py (the table's exit speeds)"
+calib_flat_f = "DERIVED: tools/kick_calib.py (the coil force giving calib_flat_v: a robot at rest, the ball resting at its bar, dribbler off)"
+calib_chip_v = "DERIVED: tools/kick_calib.py (the table's exit speeds)"
+calib_chip_f = "DERIVED: tools/kick_calib.py (as calib_flat_f, the chip shovel)"
 
 [dribbler_assist]                      # assist.py: the capped grip the rigid contact misses (README "Dribbler")
 enabled = true
