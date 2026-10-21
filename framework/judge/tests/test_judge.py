@@ -748,6 +748,41 @@ class RunDirectory(unittest.TestCase):
         v = V.judge(evidence.load(run))
         self.assertEqual(codes(v)[0], ("platform", "aborted_provision_failed", "void_match"))
 
+    def test_a_run_that_never_started_reports_its_platform_failure_only(self):
+        """B6 (FWTEST2 10-21): Harbor could not create the networks (address pool), the Runner aborted the Run before
+        anything ran. The Run records no official image (null) and seats with nothing delivered, and none of the
+        match's files. Its verdict names the one failure: no image_mismatch, no under_resourced, no evidence or
+        gateway log missing; images and resources are n/a. Once play began the same gaps are faults again."""
+        empty = {"seats": {x: {"cpuset": "", "whole_cores": 0, "memory": "0.0MiB", "gpu": None, "pids": 0,
+                               "network": "networks: "} for x in ("A", "B")}}
+
+        def never_started(started: bool):
+            rows = [{"ev": "match_start", "k": 0}] if started else []
+            run = fx.write_run(fx.tmpdir(), fx.v1_taskspec(), fx.v1_world(), delivered=empty, rows=rows)
+            (run / "platform" / "abort.json").write_text(json.dumps(
+                {"reason": "network_address_pool", "detail": "BackendError: Harbor could not start the environment: "
+                 "all predefined address pools have been fully subnetted", "state": "provisioning"}))
+            reseal(run, drop=[f"world/{n}" for n in ("world_report.json", "replay_check.json", "think_calls_A.jsonl",
+                                                      "think_calls_B.jsonl")] + ([] if started else
+                                                                                 ["world/episode.jsonl"]),
+                   add=[("backend:abort.json", "platform/abort.json")])
+            rec = json.loads((run / "run.json").read_text())
+            rec["state"] = "judged"
+            rec["execution_fingerprint"]["images"]["official_runtime"] = None
+            (run / "run.json").write_text(json.dumps(rec))
+            return V.judge(evidence.load(run))
+
+        v = never_started(False)
+        check_schema(v)
+        self.assertEqual((v["valid"], v["termination"]), (False, "not_started"))
+        self.assertEqual(codes(v), [("platform", "aborted_network_address_pool", "void_match")])
+        self.assertEqual(v["rerun"], {"recommended": True, "reason": "platform/aborted_network_address_pool"})
+        self.assertEqual((v["checks"]["images_match_lock"], v["checks"]["delivered_resources"],
+                          v["checks"]["evidence_complete"]), ("pass", "n/a", "pass"))   # the seat image it built
+        v = never_started(True)                     # play began: the same gaps are faults again
+        got = {c[1] for c in codes(v)}
+        self.assertTrue({"image_unrecorded", "under_resourced", "evidence_missing"} <= got, got)
+
     def test_eo_judge_reproduces_the_stored_verdict(self):
         """`eo judge RUN_DIR` re-judges and compares with the Run's own verdict.json byte for byte (meta aside)."""
         import contextlib

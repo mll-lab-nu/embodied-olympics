@@ -260,6 +260,32 @@ class LiveMetrics(unittest.TestCase):
         self.assertEqual(base.integrity_of(None), {})
 
 
+class NopSeat(unittest.TestCase):
+    def test_the_built_in_nop_opens_its_session_and_never_plays(self):
+        """ComposeBackend: the built-in nop opens its seat's session (it is at the start barrier, so being absent at
+        the preparation deadline is its own no-show) and deploys nothing; before, it never opened one and every Run
+        with it was void (platform/no_session)."""
+        from types import SimpleNamespace  # noqa: PLC0415
+        tv = tt_view()
+        calls, events = [], []
+        h = SimpleNamespace(plan=SimpleNamespace(task=tv, entries={s: entries.resolve("nop") for s in tv.seats}),
+                            seat_svc=dict(tv.services), drivers={}, harness_done={}, owners={},
+                            p=SimpleNamespace(exec=lambda svc, cmd, **kw: calls.append((svc, cmd, kw)),
+                                              cp_in=lambda *a, **kw: calls.append(("cp_in",) + a)),
+                            events=SimpleNamespace(add=lambda ev, **kw: events.append((ev, kw))))
+        compose.ComposeBackend().start(h)
+        for s in tv.seats:
+            mine = [c for c in calls if c[0] == tv.services[s]]
+            sess = [c for c in mine if "ro_client --session" in c[1]]
+            self.assertEqual(len(sess), 1, mine)
+            self.assertTrue(sess[0][2].get("detach"))            # it waits for t0 in the background
+            self.assertNotIn("user", sess[0][2])                 # as the seat's own user
+            self.assertFalse([c for c in mine if "solve.sh" in c[1]])
+            self.assertTrue(h.harness_done[s])
+        self.assertFalse([c for c in calls if c[0] == "cp_in"])  # no solution is deployed
+        self.assertEqual(sorted(kw["seat"] for ev, kw in events if ev == "harness_start"), sorted(tv.seats))
+
+
 class SessionChannel(unittest.TestCase):
     def test_harness_exit_reaches_a_040_host_only(self):
         """ComposeBackend tells a core >= 0.4.0 Host about a harness exit (session_events.jsonl + SIGUSR1); an older

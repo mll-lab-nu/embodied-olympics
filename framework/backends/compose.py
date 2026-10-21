@@ -40,6 +40,9 @@ from .base import Backend, BackendError, EventLog, Plan
 FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
                    "/sys", "/dev", "/boot", "/tmp", "/app", "/home"}
 POLL_S = 3.0
+# the built-in nop's whole harness: open the seat's session (players/harnesses/seat_session.py SESSION_COMMAND), then
+# nothing. Before, it never opened one, so every Run with a nop was void (platform/no_session, R-NOSESSION)
+NOP_SESSION = "python3 -m ro_client --session > /logs/agent/nop_session.txt 2>&1"
 
 
 def project_name(run_id: str) -> str:
@@ -425,7 +428,10 @@ class ComposeBackend(Backend):
                 h.events.add("harness_start", seat=s, harness=ms.import_path(ev))
                 continue
             kind = str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
-            if kind == "nop":
+            if kind == "nop":           # the built-in nop opens its session (it is present at the start barrier, like
+                h.p.exec(svc, "mkdir -p /logs/agent", timeout=120, user="root")      # any harness) and never plays:
+                self._own(h, s, ["/logs/agent"])             # absent at the preparation deadline, its side loses
+                h.p.exec(svc, NOP_SESSION, detach=True, timeout=60)     # (no_show), the agent's own doing (R-NOSHOW)
                 h.events.add("harness_start", seat=s, harness="none")
                 h.harness_done[s] = True
                 continue
