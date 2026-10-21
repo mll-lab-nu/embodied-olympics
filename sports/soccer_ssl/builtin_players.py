@@ -1407,7 +1407,7 @@ class TeamBase:
 
     def penalty_kicker(self, n, corner):
         """§5.3.5 (the kicker may touch the ball again; it may only move towards the goal): from 6 m (B) / 8 m (A) a
-        keeper saves any shot, so knock the ball towards the goal (1.8 m/s pushes, a 2.5 m/s first one in A, never
+        keeper saves any shot, so knock the ball towards the goal (1.8 m/s pushes; in A one knock to ~2 m out, never
         letting it roll back), follow it, and shoot into the corner away from the keeper from within 2.3 m."""
         v = self.v
         r = v.own[n]
@@ -1436,9 +1436,12 @@ class TeamBase:
         pre = (b[0] - ux * 0.22, b[1] - uy * 0.22)
         self.move(n, pre, th, avoid=False, da=False, vmax=1.5)
         if dist(r.p, pre) < 0.05 and abs(wrap(r.yaw - th)) < 0.04 and math.hypot(*r.v) < 0.2:
-            # the robot still creeps forward at the kick: stay under 6.5 m/s. Division A shoots from 8 m: a longer
-            # first knock (2.5 m/s rolls ~4 m) so the shot comes within the 10 s
-            speed = 5.6 if shoot else (2.5 if DIVISION == "A" and dg > 5.0 else 1.8)
+            # the robot still creeps forward at the kick: stay under 6.5 m/s. Division A shoots from 8 m: one long
+            # knock to ~2 m from the goal so the shot comes within the 10 s
+            speed = 5.6 if shoot else 1.8
+            if DIVISION == "A" and not shoot and dg > 3.0:
+                # the ball model rolls a v0 knock ~0.64 v0^2 metres: stop it ~2 m from the goal in one knock
+                speed = max(1.8, min(3.3, math.sqrt(max(0.0, dg - 2.0) / 0.64)))
             if self.kick_ready(n, speed):
                 sp["pen"], sp["ball0"] = "go", b
                 self.kick(n, speed, "flat", armed_for=2.0)
