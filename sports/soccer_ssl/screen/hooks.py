@@ -36,6 +36,7 @@ VARIANTS = {
     # the Engineer track (the low level, lowlevel_api.py): the reference's decisions, its moves lowered to velocity
     # commands by builtin_players.BaseDriver (the Engineer oracle)
     "reference_low": dict(team="reference_low"),
+    "reference_low_lead03": dict(team="reference_low", opts=dict(lead=0.03)),   # the first driver (10-21: 4/0/1 vs L1)
     # replicas: move targets nudged by 0.1-0.2 mm (survives the 4-decimal rounding of commands) (nothing a decision sees; the match diverges chaotically).
     # (Until 10-12 the replicas added 0.1 mm ball noise, which also switched the velocity to 0.1 s differences of
     # positions: a real impairment on L2, -2.1 goals/match; replaced.)

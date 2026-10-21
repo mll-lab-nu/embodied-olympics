@@ -2517,7 +2517,9 @@ class BaseDriver:
     min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the 3 m/s^2 so that the robot's own
     jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
     min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
-    the command is computed for where the robot will be when it takes effect (LEAD) and rotated into the robot's
+    the command is computed for where the robot will be in the middle of the time it is in force (LEAD 0.06 s: the
+    20 ms reaction delay plus half the ~80 ms decision period; 0.03 s overshot: vs L1 over 5 seeds of 2 x 120 s,
+    4 wins / 1 loss, goals 10:2, 7 crash fouls; 0.06 s: 4 wins / 1 draw, goals 15:1) and rotated into the robot's
     frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
     velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
     already detour (TeamBase.move). Each command holds HOLD seconds (longer than the decision period, so the robot
@@ -2525,7 +2527,7 @@ class BaseDriver:
 
     OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw", "hold")
 
-    def __init__(self, lead=0.03, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
+    def __init__(self, lead=0.06, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
         self.lead, self.kp, self.kw, self.hold = float(lead), float(kp), float(kw), float(hold)
         self.a_brake = float(a_brake) * A_MAX
         self.w_brake = float(w_brake) * YAW_ACCEL_MAX
