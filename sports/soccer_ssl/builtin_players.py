@@ -78,6 +78,8 @@ def configure_field(geom=None, robots=None):
     g["SX"], g["SY"], g["SG"] = HALF_L / 4.5, HALF_W / 3.0, GOAL_HALF_W / 0.5
     g["N_TEAM"] = int(robots if robots is not None else geom.get("robots", base["robots"]))
     g["ROBOT_PLACEMENT"] = div == "A"  # §5.2: the robots place the ball in Division A (B: the referee, S3)
+    # the vectorised models for big teams; 5 v 5 keeps the scalar ones (bit for bit the B team of before)
+    g["FAST"] = N_TEAM > 5
     return div
 
 
@@ -238,7 +240,9 @@ _PASS_SPEED = {}
 
 
 def pass_speed_cached(distance, arrive=2.6, vmin=1.6, vmax=KICK_SAFE, roll_dec=ROLL_DEC, model_slide=True):
-    """pass_speed for the distance rounded to 5 mm (memoised: the bisection costs ~0.1 ms)."""
+    """pass_speed for the distance rounded to 5 mm (memoised: the bisection costs ~0.1 ms); exact for 5 v 5."""
+    if not FAST:
+        return pass_speed(distance, arrive, vmin, vmax, roll_dec, model_slide)
     key = (round(distance / 0.005), arrive, vmin, vmax, roll_dec, model_slide)
     v = _PASS_SPEED.get(key)
     if v is None:
@@ -381,6 +385,9 @@ _T_GRID = np.add.accumulate(np.r_[0.0, np.full(100, 0.04)])  # 0, 0.04, ... 4.0 
 
 def intercepts(P, V, path: "BallPath", react=0.0, vmax=V_MAX, horizon=4.0, slack=0.08, field_only=True):
     """intercept() for many robots at once (dt = 0.04): a list of (t, point) or None per robot."""
+    if not FAST:
+        return [intercept(p, v, path, react=react, vmax=vmax, horizon=horizon, slack=slack, field_only=field_only)
+                for p, v in zip(P, V)]
     P = np.asarray(P, float).reshape(-1, 2)
     n = len(P)
     if n == 0:
@@ -425,6 +432,10 @@ def lane_margins(paths, lengths, robots, react=0.0, vmax=V_MAX, start=0.25, step
                  radius=ROBOT_R + BALL_R + 0.02):
     """lane_margin() of several ball paths at once against the same robots [(p, v)] -> array of margins (inf when
     no robot; -1 for a path that stops short)."""
+    if not FAST:
+        rs = react if np.ndim(react) else [react] * len(paths)
+        return np.array([lane_margin(p, L, robots, react=float(r), vmax=vmax, start=start, step=step, tail=tail,
+                                     radius=radius) for p, L, r in zip(paths, lengths, rs)], float)
     out = np.full(len(paths), math.inf)
     if not paths:
         return out
@@ -2130,6 +2141,8 @@ class Reference(TeamBase):
     def spot_values(self, Q, use_opp=None):
         """spot_value over many points at once -> array."""
         use_opp = bool(self.read_opp) if use_opp is None else use_opp
+        if not FAST:
+            return np.array([self.spot_value((float(q[0]), float(q[1])), use_opp=use_opp) for q in Q], float)
         Q = np.asarray(Q, float).reshape(-1, 2)
         gx = HALF_L
         qx, qy = Q[:, 0], Q[:, 1]
@@ -2161,6 +2174,8 @@ class Reference(TeamBase):
         n_recv = min(5, n - 4) + 1 if big else n  # receivers + the safety
         if v.t - self.spots_t >= 0.25 or len(self.support_spots) != n_recv:
             self.spots_t = v.t
+            if not FAST:
+                return self._attack_spots_b(n)
             xs = np.arange(-1.2 * SX, HALF_L - 0.6, 0.4)
             ys = np.arange(-HALF_W + 0.4, HALF_W - 0.39, 0.4)
             Q = np.stack(np.meshgrid(xs, ys, indexing="ij"), -1).reshape(-1, 2)
@@ -2203,6 +2218,48 @@ class Reference(TeamBase):
         if big:
             spots += self.rest_defence(n - len(spots))
         return spots
+
+    def _attack_spots_b(self, n):
+        """attack_spots of 5 v 5 (scalar, as before Division A)."""
+        v = self.v
+        b = v.ball
+        cand = []
+        for x in np.arange(-1.2, 3.9, 0.4):
+            for y in np.arange(-2.6, 2.61, 0.4):
+                q = (float(x), float(y))
+                if opp_da_dist(q) < 0.35:
+                    continue
+                D = dist(q, b)
+                if D < 1.3 or D > 4.2:
+                    continue
+                rs = self.read_opp is True  # b2_weak ("passes"): the spots ignore the opponents
+                s = self.spot_value(q, use_opp=rs)
+                if rs:
+                    lane = min((point_to_segment(o.p, b, q)[0] for o in v.opp.values() if o.on), default=2.0)
+                    s += 0.8 * min(lane, 0.7)
+                s -= 0.12 * abs(D - 2.4)
+                cand.append((s, q))
+        cand.sort(key=lambda e: -e[0])
+        chosen = []
+        safety_x = max(-3.0, min(b[0] - 2.0, 0.5))
+        nn = n - 1 if n >= 3 else n
+        for s, q in cand:
+            if all(dist(q, c) > 1.6 for c in chosen):
+                chosen.append(q)
+            if len(chosen) >= nn:
+                break
+        if n >= 3:
+            chosen.append((safety_x, b[1] * 0.3))
+        while len(chosen) < n:
+            chosen.append((safety_x, -b[1] * 0.3))
+        if len(self.support_spots) == n:
+            keep = []
+            for q in chosen:
+                near = min(self.support_spots, key=lambda c: dist(c, q))
+                keep.append(near if dist(near, q) < 0.5 else q)
+            chosen = keep
+        self.support_spots = chosen
+        return list(chosen)
 
     def rest_defence(self, k):
         """Division A, the ball ours: k robots stay goal-side of the opponents most dangerous on a counter-attack

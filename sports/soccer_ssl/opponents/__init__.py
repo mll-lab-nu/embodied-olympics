@@ -278,7 +278,7 @@ class Scripted(BP.Reference):
                 spots.append(BP.push_out_of_own_da((r.p[0] + mx * md, r.p[1] + my * md)))
             if len(rest) > len(spots):
                 spots.append(self.outlet())
-            if len(rest) > len(spots) + 1:  # Division A: more robots than jobs: the team's zones
+            if len(rest) > 4 and len(rest) > len(spots) + 1:  # Division A: more robots than jobs: the team's zones
                 spots += BP.zone_spots(b)[: len(rest) - len(spots)]
             while len(spots) < len(rest):
                 spots.append((max(-BP.HALF_L + BP.DA_DEPTH + 0.2, b[0] - 2.0), 0.0))
