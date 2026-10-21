@@ -223,7 +223,7 @@ class Baseball(MatchBase):
 
     def broadcast_frame(self):
         """The legacy broadcast frame (broadcast_log.pitch_frame): the newest snapshot's ball, swing and time since
-        release, and the pitch index (scripts/olympiad/broadcast/adapters.py draws it with bb.Renderer.set)."""
+        release, and the pitch index (tools/olympiad/broadcast/adapters.py draws it with bb.Renderer.set)."""
         sn = self.g.snapshots()[-1]
         return {"q": [], "ball": [round(float(x), 4) for x in sn["ball"]],
                 "sw": None if sn["swing"] is None else [round(float(x), 5) for x in sn["swing"]],

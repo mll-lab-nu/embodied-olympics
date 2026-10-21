@@ -41,8 +41,10 @@ def _recv(f, deadline=None):
 
 
 def affinity(name: str):
-    """Pin this process to the CPUs in environment variable `name` (e.g. "4-7,9"), if set."""
-    v = os.environ.get(name, "")
+    """Pin this process to the CPUs in environment variable `name` (e.g. "4-7,9"), if set (core/taskspec.py
+    ENV_PATTERNS RO_<KIND>_<SEAT>_CPUS)."""
+    from . import taskspec
+    v = taskspec.setting(name) or ""
     if v:
         cpus = set()
         for part in v.split(","):
@@ -86,10 +88,20 @@ class ProcessWorker:
                 self.proc.kill()
 
 
+# Core 0.4.0 (the world thread first, fwspec integrity): a worker runs at a lower CPU priority than the world's
+# process, so that drawing and planning never take the CPU the world's clock needs; a drawing or a plan that comes
+# late is counted (render_miss, plan_miss), a world that falls behind would void the match
+WORKER_NICE = {"render": 5, "camera": 5, "plan": 2}
+
+
 def main(plugin, kind, seat, cfg_json):
     from .episode import load_plugin
     from .sport import MatchConfig
     affinity(f"RO_{kind.upper()}_{seat}_CPUS")
+    try:
+        os.nice(WORKER_NICE.get(kind, 0))
+    except OSError:
+        pass
     sport = load_plugin(plugin)
     cfg = MatchConfig.from_json(json.loads(cfg_json))
     if kind == "camera":

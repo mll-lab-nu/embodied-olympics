@@ -14,7 +14,7 @@ cams[0].project(world_point)                                       # the pixel e
 | name | module | real time (player images) | GPU | what it is |
 |---|---|---|---|---|
 | `mujoco` (default) | `renderers/mujoco` | yes | no (osmesa) / optional (egl) | MuJoCo's rasterizer; the competition picture |
-| `mujoco-showcase` | `renderers/mujoco_showcase` | yes (slower: shadows, MSAA, `ssaa`) | no | same scene, better lights and materials; `Scene.look = {"preset": "tabletennis"}` uses a sport look of `scripts/olympiad/showcase/looks.py` |
+| `mujoco-showcase` | `renderers/mujoco_showcase` | yes (slower: shadows, MSAA, `ssaa`) | no | same scene, better lights and materials; `Scene.look = {"preset": "tabletennis"}` uses a sport look of `tools/olympiad/showcase/looks.py` |
 | `cycles` | `renderers/cycles` | no (re-render only) | yes (`device="CPU"`: no, slow) | Blender 4.2 Cycles in `rcb-showcase-blender` (Docker) |
 | `isaac` | `renderers/isaac` | no (re-render only) | yes (RTX) | Isaac Sim 4.5 RTX in `nvcr.io/nvidia/isaac-sim:4.5.0` (Docker) |
 
@@ -89,6 +89,6 @@ the package `renderers` from its parent directory.
    `docker run --rm -v $PWD:/w -w /w -e MUJOCO_GL=osmesa ghcr.io/mll-lab-nu/eai-olympiad:0.1.0 python3 renderers/test_renderers.py`
 
 The path tracers export the scene with `renderers/export.py` (the format of
-`scripts/olympiad/showcase/blender/export_scene.py`) and run the existing showcase scripts in their images; they need
+`tools/olympiad/showcase/blender/export_scene.py`) and run the existing showcase scripts in their images; they need
 Docker, the image and (except Cycles on CPU) an NVIDIA GPU on the calling host, and mujoco in the calling process.
-`scripts/olympiad/showcase/rerender.py` (whole-match re-renders of legacy tasks) is unchanged.
+`tools/olympiad/showcase/rerender.py` (whole-match re-renders of legacy tasks) is unchanged.

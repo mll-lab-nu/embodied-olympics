@@ -25,16 +25,19 @@ The task parameter RO_TEAM_CHANNEL=off switches a declared channel off (the no-c
 multi-agent taxonomy: same teams, same rules, the teammates cannot talk); the default is on."""
 from __future__ import annotations
 
-import os
-
 from .sport import Refused
 
 
 class TeamChannel:
-    def __init__(self, cfg, conf: dict | None):
+    def __init__(self, cfg, conf: dict | None, switched_off: bool | None = None):
+        """`switched_off`: the task's team channel is off (TaskSpec team_channel, an allowed override recorded by
+        core/taskspec.py); None: read it there."""
         self.cfg, self.conf = cfg, dict(conf or {})
         self.declared = bool(conf) and any(len(cfg.seats_of(s)) > 1 for s in cfg.side_list())
-        self.switched_off = os.environ.get("RO_TEAM_CHANNEL", "on").strip().lower() == "off"
+        if switched_off is None:
+            from . import taskspec
+            switched_off = (taskspec.setting(taskspec.TEAM_CHANNEL_ENV) or "on").strip().lower() == "off"
+        self.switched_off = bool(switched_off)
         self.enabled = self.declared and not self.switched_off
         self.max_bytes = int(self.conf.get("max_bytes", 120))
         self.min_interval_s = float(self.conf.get("min_interval_s", 1.0))

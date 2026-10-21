@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""D1 conformance check of a generated task with a development world (sport.toml [devworld]): in the task's sim image
+(one container, no network, limited), a headless match service of the task and its practice service answer the same
+seat; the practice `now` and `/observe` must have the match's shape (core/practice.compare_shapes: the same keys of
+`now` and `observation`, nothing outside the whitelist, the same image and tile sizes).
+
+    python3.12 tools/practice_check.py TASK_DIR [OPPONENT [SEED]] [--seat S]
+exit 0 = the same shape. Prints the report (JSON) of `python3 -m core.practice --check`.
+
+The numeric consistency tests of the fully open practice (framework_arch_zh.md "练习环境"; fw-v1):
+
+    python3.12 tools/practice_check.py TASK_DIR --numeric [--seat S] [--seat-image IMAGE | --build-seat | --no-seat]
+
+One practice world (sport.toml [devworld.numeric]: its seed, opponent none, the calls), run by core/practice.py
+numeric_run in containers of its own (no network, limited):
+  full     the official world's image (the sim image) on the task's full simulator directory (environment/sim)
+  sandbox  the sim image on the practice sandbox tree (the task's environment[/seat]/practice_sandbox; a task without
+           one: tools/gen_package.build_sandbox of its sim directory, in a temporary directory)
+  seat     the seat's image with its sandbox at /opt/practice, as the agent imports it (--build-seat: built from the
+           task's player directory; --seat-image: a built one; --no-seat: skipped)
+(a) seat vs sandbox: the same code in the two images; every number of the world's ground truth after every call (the
+    ball, the joints, k, the scores) within 1e-9 (seat vs full is reported too);
+(b) sandbox vs full: the same image, the public-only tree against the full code; the state hash (Match.state_digest,
+    the golden replays' hash) after every call identical. A transitional cut ([package] transitional_cut) may make them
+    differ: the report names the first call that differs; such a gap is recorded for the file's split, never fixed in
+    the physics.
+exit 0 = (a) and (b) hold. Prints one JSON report.
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import tomllib
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import docker_limits  # noqa: E402
+
+
+def practice_env(compose: str, seat: str | None) -> tuple[str, dict]:
+    """(image, environment) of the task's practice service of `seat` (default: the first), ${X:-d} -> d."""
+    blocks = re.split(r"\n  (?=[a-z_]+:\n)", compose)
+    for b in blocks:
+        name = b.split(":", 1)[0].strip()
+        if not (name == "practice" or name.startswith("practice_")):
+            continue
+        env, image, inside = {}, None, False
+        for line in b.splitlines():
+            if line.startswith("    image: "):
+                image = line.split(": ", 1)[1].strip()
+            if line.startswith("    environment:"):
+                inside = True
+                continue
+            if inside:
+                m = re.match(r"^      ([A-Z_0-9]+): (.*)$", line)
+                if not m:
+                    inside = False
+                    continue
+                v = m.group(2).strip().strip('"')
+                v = re.sub(r"\$\{[A-Z_0-9]+:-([^}]*)\}", r"\1", v)
+                env[m.group(1)] = v
+        if seat is None or env.get("PRACTICE_SEAT") == seat:
+            return image, env
+    raise SystemExit("no practice service in this task (sport.toml [devworld])")
+
+
+def player_dir(task: Path) -> Path:
+    """The directory of the task's player image: environment/seat (several seats) or environment."""
+    seat = task / "environment" / "seat"
+    return seat if (seat / "Dockerfile").is_file() else task / "environment"
+
+
+def in_container(image: str, sport: str, name: str, workdir: str, env: dict, args: list, mounts=()) -> dict:
+    """`python3 -m core.practice ARGS` in a container of `image` (no network, limited) -> its last JSON line."""
+    cmd = ["docker", "run", "--rm", "--name", f"numeric-{name}-{os.getpid()}", "--network", "none", "--cpus", "2",
+           *docker_limits.args(sport, pids=512, memory="8g"), "--user", f"{os.getuid()}:{os.getgid()}",
+           "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1", "-w", workdir]
+    for src, dst in mounts:
+        cmd += ["-v", f"{src}:{dst}:ro"]
+    for k, v in env.items():
+        cmd += ["-e", f"{k}={v}"]
+    r = subprocess.run(cmd + [image, "python3", "-m", "core.practice", *args], capture_output=True, text=True,
+                       timeout=3600)
+    lines = [x for x in r.stdout.splitlines() if x.startswith("{")]
+    if r.returncode != 0 or not lines:
+        return {"error": (r.stderr or r.stdout)[-1500:], "rc": r.returncode}
+    return json.loads(lines[-1])
+
+
+def build_seat_image(task: Path) -> tuple[str | None, str | None]:
+    """docker build of the task's player directory -> (tag, error)."""
+    name = re.sub(r"[^a-z0-9_.-]+", "-", task.name.lower())[:40].strip("-.")
+    tag = f"ro-numeric-{name}:{hashlib.sha256(str(task).encode()).hexdigest()[:10]}"
+    b = subprocess.run(["docker", "build", "-q", "-t", tag, str(player_dir(task))], capture_output=True, text=True,
+                       timeout=3600)
+    return (tag, None) if b.returncode == 0 else (None, (b.stderr or b.stdout)[-1500:])
+
+
+def numeric(task: Path, seat: str | None, seat_image: str | None, build_seat: bool, no_seat: bool) -> int:
+    image, env = practice_env((task / "environment" / "docker-compose.yaml").read_text(), seat)
+    sim = task / "environment" / "sim"
+    sport = env.get("RO_SPORT")
+    decl = tomllib.loads((sim / "sport" / "sport.toml").read_text())
+    probe = (decl.get("devworld") or {}).get("numeric")
+    if not probe:
+        raise SystemExit(f"{sport}: no sport.toml [devworld.numeric] probe")
+    env = {k: v for k, v in env.items() if k not in ("PRACTICE_PORT", "PRACTICE_WORLDS")}
+    env.update(OMP_NUM_THREADS="1", OPENBLAS_NUM_THREADS="1", MKL_NUM_THREADS="1")
+    full_env = {**env, "RO_PLUGIN": "/srv/sport/plugin.py"}
+    report = {"task": task.name, "sport": sport, "probe": probe, "tol": 1e-9}
+    sandbox = player_dir(task) / "practice_sandbox"
+    runs = {}
+    with tempfile.TemporaryDirectory(prefix="numeric-") as tmp:
+        tmp = Path(tmp)
+        os.chmod(tmp, 0o755)
+        if (sandbox / "MANIFEST.json").is_file():
+            report["sandbox"] = str(sandbox.relative_to(task))
+        else:                                    # an api task: the sandbox an open variant would get
+            import gen_package
+            sandbox = tmp / "sandbox"
+            gen_package.build_sandbox(sim, decl, sandbox)
+            report["sandbox"] = "built by gen_package.build_sandbox (the task has none)"
+        man = json.loads((sandbox / "MANIFEST.json").read_text())
+        report["transitional_cut"] = man.get("transitional_cut", [])
+        arg = ["--numeric", json.dumps(probe)]
+
+        def save(name, r):
+            (tmp / f"{name}.json").write_text(json.dumps({k: v for k, v in r.items() if k != "against"}))
+            os.chmod(tmp / f"{name}.json", 0o644)
+            return tmp / f"{name}.json"
+
+        runs["full"] = in_container(image, sport, "full", "/srv", full_env, arg, [(sim, "/srv")])
+        if "error" not in runs["full"]:
+            ref = save("full", runs["full"])
+            runs["sandbox"] = in_container(image, sport, "sandbox", "/srv", full_env, arg + ["--against", "/ref/a.json"],
+                                           [(sandbox, "/srv"), (ref, "/ref/a.json")])
+        if not no_seat and "error" not in runs.get("sandbox", {"error": 1}):
+            if seat_image is None and build_seat:
+                seat_image, err = build_seat_image(task)
+                if err:
+                    report["seat_build_error"] = err
+            if seat_image:
+                ref = save("sandbox", runs["sandbox"])
+                seat_env = {**env, "RO_PLUGIN": "/opt/practice/sport/plugin.py", "SEAT": env.get("PRACTICE_SEAT", "A")}
+                seat_env.pop("PRACTICE_SEAT", None)
+                runs["seat"] = in_container(seat_image, sport, "seat", "/opt/practice", seat_env,
+                                            arg + ["--against", "/ref/a.json"], [(ref, "/ref/a.json")])
+                if "error" not in runs["seat"]:     # the agent's world against the official code (reported)
+                    runs["seat_vs_full"] = in_container(
+                        image, sport, "compare", "/srv", {}, ["--compare", "/ref/a.json", "/ref/b.json"],
+                        [(sim, "/srv"), (tmp / "full.json", "/ref/a.json"), (save("seat", runs["seat"]), "/ref/b.json")])
+    for k, r in runs.items():
+        report[k] = r if "error" in r or k == "seat_vs_full" else {
+            "k": r["k"], "calls": len(r["digests"]), "wall_s": r["wall_s"], "versions": r["versions"],
+            "last_digest": r["digests"][-1][:16] if r["digests"] else None,
+            **({"against": r["against"]} if "against" in r else {})}
+    b = (runs.get("sandbox") or {}).get("against") or {}
+    report["b_tree"] = {"ok": bool(b.get("digests_equal")) and bool(b.get("same_shape")),
+                        "first_digest_diff": b.get("first_digest_diff"), "max_abs_diff": b.get("max_abs_diff")}
+    a = (runs.get("seat") or {}).get("against")
+    report["a_image"] = (None if a is None else
+                         {"ok": bool(a.get("within_tol")), "max_abs_diff": a.get("max_abs_diff"),
+                          "same_shape": a.get("same_shape"), "digests_equal": a.get("digests_equal"),
+                          "seat_vs_full": runs.get("seat_vs_full")})
+    wanted = not no_seat and (build_seat or seat_image is not None)
+    report["ok"] = (report["b_tree"]["ok"] and (a is not None or not wanted) and (a is None or report["a_image"]["ok"])
+                    and not any("error" in r for r in runs.values()) and "seat_build_error" not in report)
+    print(json.dumps(report, indent=1))
+    return 0 if report["ok"] else 1
+
+
+def main(argv):
+    seat = None
+    if "--seat" in argv:
+        i = argv.index("--seat")
+        seat, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+    if "--numeric" in argv:
+        seat_image = None
+        if "--seat-image" in argv:
+            i = argv.index("--seat-image")
+            seat_image, argv = argv[i + 1], argv[:i] + argv[i + 2:]
+        task = Path([x for x in argv if not x.startswith("--")][0]).resolve()
+        return numeric(task, seat, seat_image, "--build-seat" in argv, "--no-seat" in argv)
+    task = Path(argv[0]).resolve()
+    image, env = practice_env((task / "environment" / "docker-compose.yaml").read_text(), seat)
+    sport = env.get("RO_SPORT")
+    cmd = ["docker", "run", "--rm", "--name", f"practice-check-{os.getpid()}", "--network", "none", "--cpus", "4",
+           *docker_limits.args(sport, pids=512, memory="8g"), "-v", f"{task / 'environment' / 'sim'}:/srv:ro",
+           "-w", "/srv", "--user", f"{os.getuid()}:{os.getgid()}", "-e", "HOME=/tmp", "-e", "PYTHONDONTWRITEBYTECODE=1"]
+    for k, v in env.items():
+        cmd += ["-e", f"{k}={v}"]
+    cmd += [image, "python3", "-m", "core.practice", "--check", *argv[1:]]
+    return subprocess.run(cmd).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

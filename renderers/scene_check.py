@@ -1,7 +1,7 @@
 """Same scene (renderer rule 2): a non-default renderer draws the default renderer's scene. The geometry, kinematics,
 cameras and the colour a viewer sees of every untextured geom must be identical; a re-textured surface keeps its mean
 colour within TEXTURE_TOL. Only lights, materials (specular, shininess, reflectance, textures with the same mean
-colour) and image quality may differ. The same rule as scripts/olympiad/showcase/looks.same_scene, without the
+colour) and image quality may differ. The same rule as tools/olympiad/showcase/looks.same_scene, without the
 sport-specific decor exception (decor is presentation-only and never part of a renderer's player picture).
 
 Same kinematics (renderer rule 6): a presentation scene (renderers/presentation.py, spectators only) may differ from

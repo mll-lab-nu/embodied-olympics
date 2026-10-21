@@ -169,8 +169,30 @@ def _plan(state, spec, left, arm, p, n, speed, seed=None):
                 cap = FF_SHARE * np.array([j["torque_nm"] for j in J])[ARM]
                 _S["seed"] = qc[ARM]
                 plan["tau"] = np.round(np.clip(_tau(K, bp, bq, q, plan), -cap, cap), 3).tolist()
-                return plan
+                return _platform(plan, spec, state, lo, hi, vmax)
     return None
+
+
+def _platform(plan, spec, state, lo, hi, vmax):
+    """Under open robot control (spec open_control) the PD gains may be the platform's and feed-forward torques not
+    accepted: then no kp / kd, and the torque the swing needs is sent the only way left, as an offset of the targets
+    (tau / kp: the PD gives that torque while the arm tracks its rows), the rows kept within the joints' ranges and
+    speed limits from where the arms are sent now."""
+    pd = (spec.get("open_control") or {}).get("pd")
+    if not pd:
+        return plan
+    if pd.get("gains") == "fixed":
+        plan.pop("kp", None)
+        plan.pop("kd", None)
+    if not pd.get("feedforward"):
+        tau = np.asarray(plan.pop("tau"), float)
+        kp = np.asarray(pd["kp"], float)[ARM] if pd.get("gains") == "fixed" else np.full(14, KP)
+        q = np.clip(np.asarray(plan["q"], float) + tau / kp, lo[ARM] + 1e-6, hi[ARM] - 1e-6)
+        step, prev = 0.98 * vmax[ARM] * DT, np.asarray(state["arm_targets"], float)
+        for k in range(len(q)):
+            q[k] = prev = np.clip(q[k], prev - step, prev + step)
+        plan["q"] = np.round(q, 6).tolist()
+    return plan
 
 
 def _tau(K, bp, bq, q, plan) -> np.ndarray:

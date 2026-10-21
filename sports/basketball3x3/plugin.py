@@ -433,7 +433,7 @@ class RobotLayer(SchemaLayer):
 class ThrowLayer(SchemaLayer):
     """The throw skill's request schema (skill_api.py THROW): the high level of this sport is not published (sport.toml
     [modes] action_levels = ["low"]: the skill is the low-level player's deliverable); the layer exists so that the
-    post-match evaluator can check that the contract is one schema (skilleval/evaluate.py --checks)."""
+    post-match evaluator can check that the contract is one schema (framework/skilleval/evaluate.py --checks)."""
 
     level = "high"
 

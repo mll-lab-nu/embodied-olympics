@@ -1,6 +1,6 @@
 # javelin: the javelin throw final by robots
 
-A new sport on the v0.2 framework, built from the shared throwing kit (`kit/throwing`): this directory holds the
+A new sport on the v0.2 framework, built from the shared throwing kit (`sports/_kit/throwing`): this directory holds the
 rules and constants; the world, the actions, the referee and the observation are the kit's.
 
 **Rules** (World Athletics C2.1, TR 25, 32, 38, with the deviations D1-D7 of `sport.toml`). A Unitree G1 humanoid
@@ -16,7 +16,7 @@ best marks. Single: you and 7 scripted robots (level 1-3; from round 4 one that 
 **Actions.** Real time (1/10 speed), on your trial. Low level: `game stance` (where the robot stands ready: x, y on the runway,
 facing), then plans of joint targets for all 29 joints (one row per 10 ms, as often as you like; your program reads
 the joint encoders and the pelvis IMU between them) with the release time. High level: `game throw SPEED ANGLE HEADING` (from standing, the nearest of the robot's throws in /spec `throws`,
-`kit/throwing/library.py`). `/spec` gives the robot's joint table and
+`sports/_kit/throwing/library.py`). `/spec` gives the robot's joint table and
 its MJCF; the player's container has MuJoCo for it.
 
 | File | Part of contract ② | What it is |
@@ -24,7 +24,7 @@ its MJCF; the player's container has MuJoCo for it.
 | `sport.toml` | declarations | rule book and deviations, formats, modes, observation whitelist, the physics constants and their documentation, tiebreaks, exploit list, players, fairness, tasks |
 | `plugin.py` | (all four, from the kit) | builds the event from `[spec]`: `kit.aero.Slender`, the runway and arc venue, `kit.throwing.robot.thrower("javelin")`, the over-the-shoulder rule `kit.throwing.style.OverShoulder`, the scripted techniques |
 | `techniques.json` | scripted athletes | standing throws found by `python3 -m kit.throwing.optimize sports/javelin/plugin.py`: `level1`-`level3` (the first on the way to reach 60, 75, 90 % of the best found), each level's `_bold` technique (`--bold`: the farthest on the way short of the next level, valid in at least 50 % of a match's rounds) and `standing` (`--select`: the farthest of them that gives a valid mark in a 6-round final at least 95 % of the time, each as valid as in 30 rounds of a match's wind and gripper timing error); B9 asks that the safest of them be valid in at least 90 % of those rounds |
-| `throws.json` | high level | the robot's throws: each technique with its release time shifted, and how often the technique is valid in a match's conditions, `valid_share` (`kit/throwing/library.py`, written with `techniques.json`; `--library` alone) |
+| `throws.json` | high level | the robot's throws: each technique with its release time shifted, and how often the technique is valid in a match's conditions, `valid_share` (`sports/_kit/throwing/library.py`, written with `techniques.json`; `--library` alone) |
 | `builtin_players.py` | built-in players | `Reference` (throws `standing`, turning its stance by its measured release heading), `Random` |
 | `grade.py` | reward fields | best mark, valid trials and rank per seat |
 | `seat/robot_only.xml` | the low seat | the robot's own model for the player's container (`python3 -m kit.throwing.seat sports/javelin/plugin.py`) |

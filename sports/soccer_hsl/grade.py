@@ -1,6 +1,6 @@
 """soccer's part of reward.json (the common part is core/grading.py): numbers only, from final.json and the declared
 artifacts episode.jsonl (team messages) and think_usage_<seat>.json (metering). The keys are the legacy tasks' keys
-(scripts/olympiad/soccer/*/tests/grade.py) where the v0.2 record holds the value; README "Reward keys" lists the
+(tools/olympiad/soccer/*/tests/grade.py) where the v0.2 record holds the value; README "Reward keys" lists the
 differences. official_config replaces the core's value with the legacy per-format rule (match: the level's own seeds and
 the slowdowns; duel / team: seeds 1-3 at x10); with a hidden official seed (core 0.2.14, the sport's registered set) the
 core's value stands and only the slowdown rule can lower it (hidden_rule)."""

@@ -7,12 +7,13 @@ and write the per-match and pooled results. Use held-out seeds (never the hidden
     python3 tools/offline_eval.py --task TASK_DIR --snapshot SNAP --seeds 121,131 [--level L] --out DIR
         [--cmd "python3 play.py 0.42"] [--cwd /app/output] [--slowdown S] [--repeat N]
         [--opponent builtin|SNAP2 [--opponent-cmd ...]] [--relaunch review|never] [--player-image IMG]
-        [--timeout-s T] [--diagnose]
+        [--timeout-s T] [--diagnose] [--drill NAME [--drill-n N] [--drill-cases C1,C2,...]]
 
 SNAP: a snapshot of tools/snapshot_watch.py (snap_NNN.tar.gz, or its seat directory + --n NNN; the files relative to /:
 app/..., tmp/...) or a plain directory that becomes /app/output. Without --cmd the program's command line and working
-directory are taken from the seat's procs.jsonl (the last process set recorded at or before the snapshot): the newest
-process whose working directory is under /app or /tmp and that runs a python / shell script (not a model harness).
+directory are taken from the seat's procs.jsonl (the last process set recorded at or before the snapshot, or, when no
+program runs then, the newest earlier set that has one): the newest process whose working directory is under /app or
+/tmp and that runs a python / shell script (not a model harness, not the harness's model_guard).
 
 Per match: a private internal network, the task's sim (environment/sim read-only, the compose environment with every
 seat in `oracle` mode: no model meter, the program acts by itself; video off) and one player container per seat (the
@@ -26,6 +27,25 @@ DIR/s<seed>[_r<i>]/run.json    command, seed, containers, driver log tail, timin
 DIR/metrics.json               per match: valid, reason, scores, won, score share, the core's act linkage and C1
                                description (core/diagnose.py), with --diagnose the sport's metrics; pooled: matches,
                                valid, wins, win rate, mean score share (own / (own + opponent))
+--drill NAME runs the final program in a training-ground drill of the sport instead of the match (the user's decision
+of 2026-10-18: a capability diagnostic, reported apart from the match result): the sim gets RCB_DRILL=NAME (and
+RCB_DRILL_N), the sport's plugin swaps the opponent for the drill's scenario (e.g. sports/tabletennis/sim/drill.py: a
+ball machine), the program and the driver are unchanged; final.json `drill` (per ball / attempt rows and a summary)
+goes into metrics.json (per match `drill`, pooled `drill` = the first valid match's summary per seed). A drill of
+several scenario matches (its scenario file drill_<name>.json in the task's simulator lists `matches`, e.g. drone
+`trial`: one event per fixed circuit; or --drill-cases) runs one match per (seed, case) with RCB_DRILL_CASE=<case>
+(DIR/s<seed>_c<case>/); pooled `drill` then holds per seed every case's summary and the rows of all its cases pooled
+(pool_rows: the rate of each boolean field, the mean of each numeric one), and `all` over every seed.
+Two controller snapshots (core 0.2.38, the evaluation unit): tools/snapshot_watch.py freezes every seat's files at the
+match start (all required seats ready) and at the match end (OUT/<seat>/frozen.json, with the deploys[] history).
+    --at match_start | match_end      SNAP = that seat directory: run the frozen version of that moment (its tar, and
+                                      its program command from procs.jsonl at that moment)
+    --at both                         both, on the SAME seeds and settings, into DIR/match_start/ and DIR/match_end/,
+                                      and DIR/compare.json: each pooled result, the change (end - start), the frozen
+                                      rows and the deploys between the two
+Use held-out seeds: never the hidden official ones, never a practice world's (the practice service plays 1000000 + S
+for S < 1000000: those seeds are refused with --at). The results stay on this host: they are never shown to the agent
+(its trial is over) and never change its match result.
 Needs docker and python >= 3.11 (tomllib).
 """
 from __future__ import annotations
@@ -48,9 +68,24 @@ import docker_limits  # noqa: E402
 import generate  # noqa: E402
 import sportlib  # noqa: E402
 
+
+def sim_image(sport: str, d: dict) -> str:
+    """The sport's simulator image by its pinned digest (sportlib.image: tools/images/digests.json, IMPL-TASK); the tag of
+    sport.toml when this tree has no pins."""
+    return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
+
+
 REPO = Path(__file__).resolve().parents[1]
-HARNESS = re.compile(r"(claude|codex|node|npm|/usr/local/bin/game|think_proxy|core\.serve|core/launch|sleep |tail |"
-                     r"inner\.sh)")
+if str(REPO) not in sys.path:
+    sys.path.append(str(REPO))
+from framework.backends import docker as dk  # noqa: E402  (the container layer shared with ComposeBackend; IMPL-RUN)
+sys.path.insert(0, str(REPO / "players"))
+import players as player_list  # noqa: E402  (players/adapters.toml: the harnesses' process names; fw-v1)
+
+# not a program of the player's: a harness process (players/adapters.toml shell_markers, the union) or the platform's
+HARNESS = re.compile("(" + "|".join([*map(re.escape, player_list.shell_markers()), "npm", "/usr/local/bin/game",
+                                     "think_proxy", "model_guard", r"core\.serve", "core/launch", "sleep ", "tail ",
+                                     r"inner\.sh"]) + ")")
 PROGRAM = re.compile(r"^(\S*/)?(python3?(\.\d+)?|bash|sh)\s+(-u\s+)?\S+\.(py|sh)\b")
 
 DRIVER = r'''
@@ -106,17 +141,20 @@ while time.time() - t0 < TIMEOUT:
     if code != 200:
         time.sleep(1); continue
     phase = st.get("phase")
+    # the turn protocol (core/turn.py) has no "review"/"running" phases: phase "play" with awaiting_review / your_turn
+    review_due = phase == "review" or st.get("awaiting_review") is True
+    running = phase == "running" or (phase == "play" and st.get("your_turn") is True and not review_due)
     if st.get("done") or phase == "over":
         rc = prog.stop(); ru = resource.getrusage(resource.RUSAGE_CHILDREN)
         log("over", rc=rc, reason=st.get("reason"), program_cpu_s=round(ru.ru_utime + ru.ru_stime, 1)); sys.exit(0)
-    if phase == "review" and not (st.get("ready") or {}).get(os.environ["SEAT"]):
+    if review_due and not (st.get("ready") or {}).get(os.environ["SEAT"]):
         if RELAUNCH == "review":
             rc = prog.stop(); log("review", step=st.get("step"), prev_rc=rc)
             log("launch", pid=prog.start(), why="review"); time.sleep(1.0)
         code, r = call("ready", {"why": "offline replay of a frozen program version",
                                  "plan": "same program, relaunched by the offline driver"}, timeout=600)
         log("ready", code=code, err=(r or {}).get("error")); checked = False; continue
-    if phase == "running" and not checked:
+    if running and not checked:
         time.sleep(1.0); checked = True
         if not prog.alive():
             log("launch", pid=prog.start(), why="exited_before_unit", prev_rc=prog.p.returncode if prog.p else None)
@@ -127,14 +165,15 @@ log("timeout", rc=prog.stop()); sys.exit(3)
 
 
 def sh(args, check=False, timeout=None):
-    return subprocess.run(args, capture_output=True, text=True, check=check, timeout=timeout)
+    return subprocess.run(args, capture_output=True, text=True, check=check, timeout=timeout)    # (the tool's own calls)
 
 
 def task_info(task: Path):
     meta = tomllib.loads((task / "task.toml").read_text())["metadata"]
     sport = meta["family"].rsplit("_", 1)[0]
-    for tid, t in generate.tasks_of(sport):
-        if tid == task.name:
+    base = task.name.split(generate.VARIANT_SEP, 1)[0]     # an experiment arm TID__<key>-<value>: its base task
+    for tid, t in generate.tasks_of(sport):               # (FWDUELX 10-20; the arm's options are in the task dir)
+        if tid == base:
             return sport, sportlib.decl(sport), t
     raise SystemExit(f"{task.name} is not a task of sports/{sport}/sport.toml")
 
@@ -143,21 +182,24 @@ def player_image(task: Path, given: str | None) -> str:
     if given:
         return given
     ctx = task / "environment"
+    if (ctx / "seat" / "Dockerfile").is_file():     # a multi-seat task: the players run in the seat image (`main` only
+        ctx = ctx / "seat"                          # idles: bare Python, no client, no robot files; FWDUELX 10-20)
     h = hashlib.sha256()
     for p in sorted(x for x in ctx.iterdir() if x.is_file()):
         h.update(p.name.encode() + p.read_bytes())
-    tag = f"ro-offline-{task.name}:{h.hexdigest()[:12]}"
-    if sh(["docker", "image", "inspect", tag]).returncode != 0:
-        r = sh(["docker", "build", "-q", "-t", tag, "-f", str(ctx / "Dockerfile"), str(ctx)], timeout=3600)
-        if r.returncode != 0:
-            raise SystemExit(f"building the player image failed:\n{r.stderr[-2000:]}")
+    tag = f"ro-offline-{task.name.lower()}:{h.hexdigest()[:12]}"     # docker repository names are lowercase
+    try:
+        dk.build_image(ctx, tag, log=lambda *a: None)
+    except RuntimeError as e:
+        raise SystemExit(f"building the player image failed:\n{str(e)[-2000:]}") from e
     return tag
 
 
-def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
-    """Unpack a snapshot into dest/ (dest/app, dest/tmp); {"tar", "ts", "procs"} of its record when known."""
+def snapshot_files(snap: str, n: int | None, dest: Path, ts: float | None = None) -> dict:
+    """Unpack a snapshot into dest/ (dest/app, dest/tmp); {"tar", "ts", "procs"} of its record when known. ts: the
+    moment whose processes give the program command (a frozen point: its own time, not the tar's)."""
     p = Path(snap)
-    info: dict = {"tar": None, "ts": None, "procs": None}
+    info: dict = {"tar": None, "ts": ts, "procs": None, "procs_hist": []}
     if p.is_dir() and (p / "snapshots.jsonl").exists():
         rows = [json.loads(x) for x in (p / "snapshots.jsonl").read_text().splitlines() if x.strip()]
         saved = [r for r in rows if r.get("tar")]
@@ -179,6 +221,7 @@ def snapshot_files(snap: str, n: int | None, dest: Path) -> dict:
             recs = [json.loads(x) for x in procs_file.read_text().splitlines() if x.strip()]
             before = [r for r in recs if info["ts"] is None or r["ts"] <= info["ts"] + 1]
             info["procs"] = (before or recs or [None])[-1]
+            info["procs_hist"] = before or recs          # older records: the program may have stopped by the end
     else:                                        # a plain directory: /app/output
         shutil.copytree(p, dest / "app" / "output", ignore=shutil.ignore_patterns("__pycache__", "*.pid"))
     for x in dest.rglob("*.pid"):
@@ -205,10 +248,17 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
         if f.is_file():
             f.unlink()
     over = {"RCB_SEED": str(seed), "DUEL_SEED": str(seed), "RCB_RENDER_VIDEO": "0", "RCB_BROADCAST": "0",
+            "RO_T0": "service_start",              # no Harbor, no seat session: no start barrier (core/taskspec.py)
             **({"RCB_LEVEL": str(a.level)} if a.level is not None else {}),
             **({"RCB_SLOWDOWN": str(a.slowdown)} if a.slowdown else {}),
             **({"FIRST_PLAYER": a.first} if a.first else {})}
     env = {k: _resolve(v, over) for k, v in generate.sim_env(d, t).items()}
+    if getattr(a, "drill", None):                       # a training-ground drill (the sport's plugin reads it)
+        env["RCB_DRILL"] = a.drill
+        if getattr(a, "drill_n", None):
+            env["RCB_DRILL_N"] = str(a.drill_n)
+        if getattr(a, "drill_case", None) is not None:          # a drill of several scenario matches (drill_cases)
+            env["RCB_DRILL_CASE"] = str(a.drill_case)
     seats = d["formats"][t["format"]]["seats"]
     env.update({f"PLAYER_MODE_{s}": "oracle" for s in seats})
     env["HOME"] = "/tmp"
@@ -221,13 +271,13 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
            "containers": [sim], "t_start": time.time()}
     players = {}
     try:
-        sh(["docker", "network", "create", "--internal", net], check=True)
-        cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6",
+        dk.network_create(net, internal=True)
+        cmd = ["docker", "run", "-d", "--name", sim, "--network", net, "--network-alias", "sim", "--cpus", "6", *(["--cpuset-cpus", os.environ["RO_OFFLINE_SIM_CPUS"]] if os.environ.get("RO_OFFLINE_SIM_CPUS") else []),
                "--memory", "8g", "--pids-limit", "256", "--cap-drop", "NET_RAW", "--user", uid,
                "-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/data", "-w", "/srv"]
         for k, v in env.items():
             cmd += ["-e", f"{k}={v}"]
-        sh(cmd + [d["sport"]["image"], "python3", "/srv/core/launch.py"], check=True)
+        sh(cmd + [sim_image(sport, d), "python3", "/srv/core/launch.py"], check=True)
         for _ in range(180):
             if (out / "data" / "server.pid").exists():
                 break
@@ -248,6 +298,7 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
                 vols += ["-v", f"{root / 'app'}:/app", "-v", f"{root / 'tmp'}:/tmp"]
             sh(["docker", "run", "-d", "--name", name, "--hostname", hosts.get(s, "player"), "--network", net,
                 "--network-alias", hosts.get(s, "player"), "--cpus", "2", "--memory", "4g", "--pids-limit", "128",
+                *(["--cpuset-cpus", os.environ["RO_OFFLINE_PLAYER_CPUS"]] if os.environ.get("RO_OFFLINE_PLAYER_CPUS") else []),
                 "--cap-drop", "NET_RAW", "--user", uid, "-e", f"SEAT={s}", "-e", "HOME=/tmp",
                 "-e", "SIM_URL=http://sim:8000", "-e", f"DRIVER_LOG=/offline/out/driver_{s}.jsonl", *vols,
                 "-w", "/app", image, "python3", "/offline/driver.py", p["cmd"], p["cwd"], a.relaunch,
@@ -261,7 +312,17 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
             r = sh(["docker", "logs", "--tail", "30", n])
             run.setdefault("driver_out", {})[s] = (r.stdout + r.stderr)[-1500:]
             run.setdefault("driver_rc", {})[s] = sh(["docker", "inspect", "-f", "{{.State.ExitCode}}", n]).stdout.strip()
-        sh(["docker", "exec", sim, "sh", "-c", "kill -USR1 $(cat /data/server.pid)"])
+        dk.sh(["docker", "exec", sim, "sh", "-c", "kill -USR1 $(cat /data/server.pid)"], timeout=120)
+        for _ in range(30):                      # core 0.4.0: USR1 is only an event: a match still running is
+            try:                                 # stopped (SIGUSR2, a platform stop) after 30 s
+                if json.loads((out / "data" / "final.json").read_text()).get("reason"):
+                    break
+            except (OSError, json.JSONDecodeError):
+                pass
+            time.sleep(1)
+        else:
+            dk.sh(["docker", "exec", sim, "sh", "-c", "echo '{\"reason\": \"offline_eval_end\"}' > /data/abort.json "
+                "&& kill -USR2 $(cat /data/server.pid)"], timeout=120)
         for _ in range(int(env.get("RO_REPLAY_TIMEOUT_S", "600")) + 60):
             try:
                 if json.loads((out / "data" / "final.json").read_text()).get("graded_ready"):
@@ -274,21 +335,16 @@ def run_match(task, sport, d, t, a, seed, out: Path, image, seats_prog: dict) ->
         run["cpu_s"] = {}
         for c in run["containers"]:
             cid = sh(["docker", "inspect", "-f", "{{.Id}}", c]).stdout.strip()
-            try:
-                st = Path(f"/sys/fs/cgroup/system.slice/docker-{cid}.scope/cpu.stat").read_text()
-                run["cpu_s"][c] = round(int(st.split()[1]) / 1e6, 1)
-            except (OSError, IndexError, ValueError):
-                run["cpu_s"][c] = None
-            sh(["docker", "rm", "-f", c])
-        sh(["docker", "network", "rm", net])
+            run["cpu_s"][c] = dk.cgroup_cpu_seconds(cid) if cid else None
+            dk.rm_force(c)
+        dk.network_rm(net)
     run["wall_s"] = round(time.time() - run["t_start"], 1)
     (out / "run.json").write_text(json.dumps(run, indent=1))
     return run
 
 
 def _running(name):
-    r = sh(["docker", "inspect", "-f", "{{.State.Running}}", name])
-    return r.returncode == 0 and r.stdout.strip() == "true"
+    return dk.running(name)
 
 
 def _resolve(v: str, over: dict) -> str:
@@ -313,6 +369,8 @@ def match_metrics(task, sport, d, out: Path, seat: str, image_sim: str, diag: bo
          "won": fin.get("winner") == side if fin.get("winner") is not None else None,
          "share": own / (own + opp) if isinstance(own, (int, float)) and (own + opp) > 0 else None,
          "steps": fin.get("steps"), "reaction": (fin.get("reaction") or {}).get("by_seat", {}).get(seat)}
+    if fin.get("drill") is not None:
+        m["drill"] = fin["drill"]
     args = ["python3", "-m", "core.diagnose", "/srv/sport/plugin.py", "/d"]
     vols = ["-v", f"{task / 'environment' / 'sim'}:/srv:ro", "-v", f"{out / 'data'}:/d"]
     if diag and (REPO / "sports" / sport / "diagnose.py").exists():
@@ -335,6 +393,43 @@ def match_metrics(task, sport, d, out: Path, seat: str, image_sim: str, diag: bo
     return m
 
 
+def drill_cases(task: Path, name: str, given: str | None) -> list:
+    """The scenario matches of a drill: --drill-cases, else the `matches` list of the sport's scenario file
+    drill_<name>.json in the task's simulator (e.g. drone trial: one match per fixed circuit), else [None] (one match
+    per seed holds the whole drill, e.g. tabletennis machine)."""
+    if given:
+        return [x for x in given.split(",") if x]
+    for p in sorted((task / "environment" / "sim" / "sport").rglob(f"drill_{name}.json")):
+        try:
+            m = json.loads(p.read_text()).get("matches")
+        except (OSError, json.JSONDecodeError, AttributeError):
+            m = None
+        if m:
+            return [str(x) for x in m]
+    return [None]
+
+
+ROW_IDS = {"ball", "case", "circuit", "circuit_seed", "end", "round", "seed", "spot", "throw_in_end", "unit"}   # labels
+
+
+def pool_rows(rows: list) -> dict:
+    """Pooled drill rows (a drill summary's `rows`, any sport): n, the rate of every boolean field and the mean of
+    every numeric field (over the rows where it is a number)."""
+    out: dict = {"n": len(rows)}
+    keys = sorted({k for r in rows for k in r} - ROW_IDS)
+    for k in keys:
+        vals = [r.get(k) for r in rows]
+        if all(isinstance(v, bool) for v in vals if v is not None) and any(isinstance(v, bool) for v in vals):
+            b = [v for v in vals if v is not None]
+            out[f"{k}_rate"] = round(sum(b) / len(b), 4)
+        else:
+            num = [v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]
+            if num and len(num) >= len([v for v in vals if v is not None]):
+                out[f"{k}_mean"] = round(sum(num) / len(num), 4)
+                out[f"{k}_n"] = len(num)
+    return out
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--task", required=True)
@@ -355,30 +450,55 @@ def main(argv=None):
     ap.add_argument("--player-image")
     ap.add_argument("--timeout-s", type=float, default=7200)
     ap.add_argument("--diagnose", action="store_true", help="also the sport's diagnose.py metrics per match")
+    ap.add_argument("--drill", default=None, help="a training-ground drill of the sport (e.g. tabletennis: machine)")
+    ap.add_argument("--drill-n", type=int, default=None, help="with --drill: the number of balls / attempts")
+    ap.add_argument("--drill-cases", default=None, help="with --drill: the scenario matches to run (default: the "
+                    "drill's drill_<name>.json `matches`, else one match per seed)")
+    ap.add_argument("--at", choices=("match_start", "match_end", "both"), default=None,
+                    help="SNAP is a seat directory of tools/snapshot_watch.py: run its frozen controller of that "
+                         "moment (frozen.json); both: the two on the same seeds, and compare.json")
     ap.add_argument("--out", required=True)
     a = ap.parse_args(argv)
     task, out = Path(a.task).resolve(), Path(a.out).resolve()
     out.mkdir(parents=True, exist_ok=True)
+    frozen_at = None
+    if a.at:
+        bad = [x for x in a.seeds.split(",") if x and 1_000_000 <= int(x) < 2_000_000]
+        if bad:
+            raise SystemExit(f"--at: seeds {bad} are practice-world seeds (1000000 + S): use held-out seeds")
+        fz = frozen_points(Path(a.snapshot))
+        if a.at == "both":
+            return compare_both(argv, a, out, fz)
+        frozen_at = fz.get(a.at)
+        if not frozen_at or not frozen_at.get("tar"):
+            raise SystemExit(f"{a.snapshot}: no {a.at} snapshot in frozen.json")
+        a.snapshot, a.n = str(Path(a.snapshot) / frozen_at["tar"]), None
     sport, d, t = task_info(task)
     seats = d["formats"][t["format"]]["seats"]
     if a.seat not in seats:
         raise SystemExit(f"seat {a.seat} is not a seat of format {t['format']} ({seats})")
     image = player_image(task, a.player_image)
 
-    def prog(snap, n, cmd, cwd, label):
+    def prog(snap, n, cmd, cwd, label, ts=None):
         root = out / f"snap_{label}"
         if root.exists():
             shutil.rmtree(root)
         root.mkdir(parents=True)
-        info = snapshot_files(snap, n, root)
+        info = snapshot_files(snap, n, root, ts)
         picked = pick_program(info["procs"])
+        for rec in reversed(info.get("procs_hist") or []):    # not running at the snapshot: the newest one before it
+            if picked is not None:
+                break
+            picked = pick_program(rec)
         if cmd is None and picked is None:
             raise SystemExit(f"{label}: no program command in the snapshot's procs.jsonl: give --cmd / --cwd")
         return {"root": str(root), "snapshot": info["tar"] or str(snap), "cmd": cmd or picked[0],
                 "cwd": cwd or (picked[1] if picked and cmd is None else "/app/output"),
                 "cmd_source": "given" if cmd else "procs.jsonl"}
 
-    seats_prog = {a.seat: prog(a.snapshot, a.n, a.cmd, a.cwd, a.seat)}
+    seats_prog = {a.seat: prog(a.snapshot, a.n, a.cmd, a.cwd, a.seat, (frozen_at or {}).get("ts"))}
+    if frozen_at:
+        seats_prog[a.seat]["frozen"] = {"at": a.at, **frozen_at}
     for s in seats:
         if s == a.seat:
             continue
@@ -389,11 +509,13 @@ def main(argv=None):
             seats_prog[s] = prog(a.opponent, None, a.opponent_cmd, a.opponent_cwd, s)
     (out / "plan.json").write_text(json.dumps({"task": task.name, "sport": sport, "seats": {
         s: {k: v for k, v in p.items() if k != "root"} for s, p in seats_prog.items()}, "seeds": a.seeds,
-        "level": a.level, "repeat": a.repeat, "image": image}, indent=1))
+        "level": a.level, "repeat": a.repeat, "image": image, "drill": a.drill}, indent=1))
     rows = []
-    for seed in [int(x) for x in a.seeds.split(",") if x]:
+    cases = drill_cases(task, a.drill, a.drill_cases) if a.drill else [None]
+    for seed, case in [(int(x), c) for x in a.seeds.split(",") if x for c in cases]:
+        a.drill_case = case
         for i in range(a.repeat):
-            mdir = out / (f"s{seed}" + (f"_r{i}" if a.repeat > 1 else ""))
+            mdir = out / (f"s{seed}" + (f"_c{case}" if case is not None else "") + (f"_r{i}" if a.repeat > 1 else ""))
             for s, p in seats_prog.items():           # a fresh copy of the snapshot per match
                 if p.get("root"):
                     fresh = mdir / f"root_{s}"
@@ -403,22 +525,99 @@ def main(argv=None):
             run_match(task, sport, d, t, a, seed, mdir, image,
                       {s: ({**p, "root": str(mdir / f"root_{s}")} if p.get("root") else p)
                        for s, p in seats_prog.items()})
-            row = match_metrics(task, sport, d, mdir, a.seat, d["sport"]["image"], a.diagnose)
-            row.update(seed=seed, repeat=i)
+            row = match_metrics(task, sport, d, mdir, a.seat, sim_image(sport, d), a.diagnose)
+            row.update(seed=seed, repeat=i, **({"case": case} if case is not None else {}))
             rows.append(row)
-            print(json.dumps({k: row.get(k) for k in ("seed", "repeat", "valid", "scores", "won", "share")}),
-                  flush=True)
+            print(json.dumps({k: row.get(k) for k in ("seed", "case", "repeat", "valid", "scores", "won", "share")
+                              if k in row}), flush=True)
     valid = [r for r in rows if r.get("valid")]
     shares = [r["share"] for r in valid if r.get("share") is not None]
     pooled = {"matches": len(rows), "valid": len(valid), "wins": sum(1 for r in valid if r.get("won")),
               "win_rate": (sum(1 for r in valid if r.get("won")) / len(valid)) if valid else None,
               "mean_share": sum(shares) / len(shares) if shares else None}
+    if a.drill:
+        if cases == [None]:
+            pooled["drill"] = {str(r["seed"]): (r.get("drill") or {}).get("summary") for r in valid}
+        else:                                          # scenario matches: every match's rows pooled per seed, and all
+            pooled["drill"] = {}
+            for sd in sorted({r["seed"] for r in rows}):
+                mine = [r for r in rows if r["seed"] == sd]
+                pooled["drill"][str(sd)] = {
+                    "matches": len(mine), "valid": sum(1 for r in mine if r.get("valid")),
+                    "rows": pool_rows([x for r in mine if r.get("valid") for x in (r.get("drill") or {}).get("rows", [])]),
+                    "cases": {str(r["case"]): (r.get("drill") or {}).get("summary") for r in mine}}
+            pooled["drill"]["all"] = pool_rows([x for r in valid for x in (r.get("drill") or {}).get("rows", [])])
     (out / "metrics.json").write_text(json.dumps({"task": task.name, "sport": sport, "seat": a.seat,
                                                    "program": {k: v for k, v in seats_prog[a.seat].items()
                                                                if k != "root"},
-                                                   "level": a.level, "pooled": pooled, "matches": rows}, indent=1))
+                                                   "level": a.level, "drill": a.drill, "pooled": pooled,
+                                                   "matches": rows}, indent=1))
     print(json.dumps(pooled))
     return 0
+
+
+def frozen_points(seat_dir: Path) -> dict:
+    """frozen.json of a seat directory (tools/snapshot_watch.py)."""
+    f = seat_dir / "frozen.json"
+    if not f.exists():
+        raise SystemExit(f"{seat_dir}: no frozen.json (a seat directory of tools/snapshot_watch.py, core 0.2.38)")
+    return json.loads(f.read_text())
+
+
+def strip_arg(argv, name) -> list:
+    out, skip = [], False
+    for i, x in enumerate(argv):
+        if skip:
+            skip = False
+            continue
+        if x == name:
+            skip = True
+            continue
+        if x.startswith(name + "="):
+            continue
+        out.append(x)
+    return out
+
+
+def compare_both(argv, a, out: Path, fz: dict) -> int:
+    """--at both: the match-start and the match-end controllers on the same seeds and settings; compare.json."""
+    base = strip_arg(strip_arg(argv if argv is not None else sys.argv[1:], "--at"), "--out")
+    res = {}
+    for point in ("match_start", "match_end"):
+        if not (fz.get(point) or {}).get("tar"):
+            raise SystemExit(f"{a.snapshot}: no {point} snapshot in frozen.json")
+        rc = main(base + ["--at", point, "--out", str(out / point)])
+        if rc:
+            return rc
+        res[point] = json.loads((out / point / "metrics.json").read_text())
+    comp = compare_pooled(res["match_start"]["pooled"], res["match_end"]["pooled"])
+    k0, k1 = (fz["match_start"] or {}).get("k"), (fz["match_end"] or {}).get("k")
+    deploys = [d for d in fz.get("deploys") or [] if k0 is None or (d.get("first_k") or 0) >= k0]
+    (out / "compare.json").write_text(json.dumps({
+        "task": res["match_end"]["task"], "seat": a.seat, "seeds": a.seeds, "level": a.level, "drill": a.drill,
+        "frozen": {p: fz.get(p) for p in ("match_start", "match_end")},
+        "same_files": (fz["match_start"] or {}).get("program_sha") == (fz["match_end"] or {}).get("program_sha"),
+        "pooled": {p: res[p]["pooled"] for p in res}, "change": comp,
+        "deploys_in_match": deploys, "k_range": [k0, k1],
+        "note": "a change between the two snapshots is the system's change during the match (in-match feedback, "
+                "the development world, or both); it does not by itself attribute the change to the match feedback"},
+        indent=1))
+    print(json.dumps({"change": comp}))
+    return 0
+
+
+def compare_pooled(p0: dict, p1: dict) -> dict:
+    """end - start of every number both pooled results have (win_rate, mean_share, drill rates and means)."""
+    out = {}
+    for k in sorted(set(p0) & set(p1)):
+        x, y = p0[k], p1[k]
+        if isinstance(x, (int, float)) and isinstance(y, (int, float)) and not isinstance(x, bool):
+            out[k] = round(y - x, 4)
+        elif isinstance(x, dict) and isinstance(y, dict):
+            sub = compare_pooled(x, y)
+            if sub:
+                out[k] = sub
+    return out
 
 
 if __name__ == "__main__":
