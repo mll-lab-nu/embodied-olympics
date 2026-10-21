@@ -5,13 +5,16 @@ open_seat_session(): every harness adapter calls it right before it starts its h
 that every seat's preparation starts at the same moment t0. A failure (an older task without the endpoint, a seat image
 without ro_client, a service that never answers) is only logged: the harness starts all the same.
 
-run_seat(): the complete system stays in the match. The harness is the agent's interface, not the entrant: when it
-exits, that is an event (logged, and written to /logs/agent/harness_exit.json in the seat), and the seat container
-lives on until the world reports the match over (the agent's own programs may still be playing), then for the grace
-period. A harness still running when the match is over is stopped after the grace period (the seat is reclaimed), so a
-hung session no longer keeps the trial open until the agent timeout. The world is read with `game status` from inside
-the seat every RO_SEAT_POLL_S seconds (default 15); RO_SEAT_GRACE_S (default 60) is the grace period; a world that
-stays unreachable for RO_SEAT_LOST_S (default 300) counts as over.
+run_seat(): the complete system stays in the match (decided rule 3, both ways). The harness is the agent's interface,
+not the entrant: when it exits, that is an event (logged, and written to /logs/agent/harness_exit.json in the seat),
+and the seat lives on until the world reports the match over (the agent's own programs may still be playing), then
+for the grace period. A harness still running at match end + grace is reclaimed: its processes in the seat are stopped
+(the seat user's processes: TERM, then KILL), /logs/agent/harness_reclaimed.json records it (an event, neither the
+agent's fault nor the platform's), and the adapter returns, so a lingering session no longer keeps the trial (its
+cores, its model seat) until the agent timeout. The world is read with `game status` from inside the seat every
+RO_SEAT_POLL_S seconds (default 15): only the reply's own top-level phase / done count (the reply's observation may
+hold sport fields of the same names); RO_SEAT_GRACE_S (default 60) is the grace period; a world that stays unreachable
+for RO_SEAT_LOST_S (default 300) counts as over.
 
 carry_in(): the persistent format on HarborBackend (fw_pattern_1020.md §3.7; framework/backends/harbor.py): before the
 harness is installed, the seat's include paths are emptied and the carry-in snapshot is unpacked into them (as root),
@@ -25,15 +28,16 @@ from __future__ import annotations
 import asyncio
 import json
 import os
-import re
 import shlex
 import time
 from pathlib import Path
 
 SESSION_COMMAND = "python3 -m ro_client --session"
 SESSION_TIMEOUT_S = 960          # > T0_WAIT_S (600 s) + the client's connect wait; RO_SESSION_WAIT_S bounds the client
-STATUS_COMMAND = "game status 2>/dev/null | tail -c 8000"
-DONE = re.compile(r'"done"\s*:\s*true|"phase"\s*:\s*"(over|finished)"')
+STATUS_COMMAND = "game status 2>/dev/null"          # the whole reply: its top-level phase / done come first
+OVER_PHASES = ("over", "finished")
+RECLAIM_COMMAND = "kill -TERM -1 2>/dev/null; sleep 5; kill -KILL -1 2>/dev/null; true"   # the seat user's processes
+RECLAIM_WAIT_S = 30.0            # after the reclaim, how long the adapter waits for its cancelled harness to return
 
 
 def _f(name: str, default: float) -> float:
@@ -60,8 +64,28 @@ async def open_seat_session(agent, environment) -> bool:
     return ok
 
 
+def match_state(text: str) -> tuple[bool, bool]:
+    """(the world answered, the match is over) from `game status`'s output: the reply's own top-level `phase` /
+    `done` (core 0.4.0: the reply is the state; earlier cores: under `now`). Nested fields of the same names (a sport's
+    observation, the seat's finished requests) never count, and a reply that does not parse is no answer."""
+    t = text or ""
+    i = t.find("{")
+    if i < 0:
+        return False, False
+    try:
+        d, _ = json.JSONDecoder().raw_decode(t[i:])
+    except ValueError:
+        return False, False
+    if not isinstance(d, dict):
+        return False, False
+    n = d if ("phase" in d or "done" in d) else d.get("now")
+    if not isinstance(n, dict):
+        return True, False
+    return True, n.get("done") is True or str(n.get("phase") or "") in OVER_PHASES
+
+
 def match_over(text: str) -> bool:
-    return bool(DONE.search(text or ""))
+    return match_state(text)[1]
 
 
 async def wait_match_over(agent, environment) -> str:
@@ -74,9 +98,10 @@ async def wait_match_over(agent, environment) -> str:
             out = str(getattr(r, "stdout", "") or "")
         except Exception:  # noqa: BLE001
             out = ""
-        if match_over(out):
+        answered, over = match_state(out)
+        if over:
             return "over"
-        if out.strip().startswith("{"):
+        if answered:
             last_ok = time.monotonic()
         elif time.monotonic() - last_ok > lost_s:
             return "lost"
@@ -95,6 +120,30 @@ async def _note_exit(agent, environment, status: str) -> None:
         pass
 
 
+async def _reclaim(agent, environment, task, why: str, grace: float) -> None:
+    """Match end + grace with the harness still running: stop its processes in the seat, record the event, give up
+    on the cancelled harness after RECLAIM_WAIT_S (an exec that ignores the cancellation must not hold the trial)."""
+    log = getattr(agent, "logger", None)
+    if log:
+        log.info("match %s; the harness still ran after the %s s grace period: reclaimed (an event)", why, grace)
+    rec = {"at": time.time(), "why": f"match {why} + grace {grace:g} s", "harness_running": True}
+    try:
+        await agent.exec_as_agent(environment, command="mkdir -p /logs/agent && printf %s "
+                                  + shlex.quote(json.dumps(rec)) + " > /logs/agent/harness_reclaimed.json",
+                                  timeout_sec=60)
+    except Exception:  # noqa: BLE001
+        pass
+    task.cancel()
+    try:
+        await asyncio.wait_for(agent.exec_as_agent(environment, command=RECLAIM_COMMAND, timeout_sec=60), 90)
+    except Exception:  # noqa: BLE001  (the processes may take the exec down with them)
+        pass
+    try:
+        await asyncio.wait_for(asyncio.shield(task), RECLAIM_WAIT_S)
+    except (asyncio.CancelledError, asyncio.TimeoutError, Exception):  # noqa: BLE001
+        pass
+
+
 async def run_seat(agent, environment, harness) -> None:
     """Run `harness` (the adapter's own harness coroutine) under the seat lifecycle above."""
     grace = _f("RO_SEAT_GRACE_S", 60)
@@ -108,17 +157,11 @@ async def run_seat(agent, environment, harness) -> None:
             await watch                                  # the seat stays until the match is over
             await asyncio.sleep(grace)
         else:
+            why = watch.result()
             try:                                         # the match is over and the harness still runs: grace,
                 await asyncio.wait_for(asyncio.shield(task), grace)
             except asyncio.TimeoutError:                 # then the seat is reclaimed
-                task.cancel()
-                log = getattr(agent, "logger", None)
-                if log:
-                    log.info("match over; the harness still ran after the %s s grace period: reclaimed", grace)
-                try:
-                    await task
-                except (asyncio.CancelledError, Exception):  # noqa: BLE001
-                    pass
+                await _reclaim(agent, environment, task, why, grace)
                 return
         if task.done() and not task.cancelled() and task.exception() is not None:
             raise task.exception()

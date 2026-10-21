@@ -164,7 +164,7 @@ class HarborBackend(Backend):
         if request.get("snapshot"):                   # persistent: every seat's adapter must load the carry-in
             for seat, ev in entries.items():
                 ip = str(ev.player.get("agent_import_path") or "")
-                ok_c = ip.startswith(CARRY_ADAPTERS)
+                ok_c = ip.startswith(CARRY_ADAPTERS) or (ev.builtin and ip == "oracle")   # oracle: OracleSeat
                 pre["checks"].append({"name": f"carry.{seat}", "need": "an adapter that loads the carry-in",
                                       "offer": ip if ok_c else f"{ip}: Harbor's own agent cannot ({ORACLE_SEAT} "
                                       "plays the reference player and can)", "ok": ok_c})
@@ -209,9 +209,16 @@ class HarborBackend(Backend):
                 env["RO_T0"] = "service_start"       # a nop seat never opens its session (tools/live.py --harbor)
         args = []
         for s, ev in plan.entries.items():
-            args += entmod.harbor_seat_args(ev, s)
-            if str(ev.player.get("agent_import_path") or "") == ORACLE_SEAT:
+            ip = str(ev.player.get("agent_import_path") or "")
+            if ev.builtin and ip == "oracle":         # the reference player through our seat adapter: its exit is an
+                args += ["--seat", f"{s}={ORACLE_SEAT}"]   # event, the seat lives until match end + grace (rule 3)
+                ip = ORACLE_SEAT
+            else:
+                args += entmod.harbor_seat_args(ev, s)
+            if ip == ORACLE_SEAT:
                 args += ["--seat-kwarg", f"{s}:solution_dir={task.path / 'solution'}"]
+            for k, v in ((plan.options.get("seat_kwargs") or {}).get(s) or {}).items():   # tests: adapter modes
+                args += ["--seat-kwarg", f"{s}:{k}={v}"]
             if plan.carry_out:                         # persistent: the adapter loads the carry-in before its install
                 sp = plan.snapshot_paths.get(s) or {}
                 kw = {"carry_dir": plan.run_dir / "carry", "carry_seat": s,
@@ -465,10 +472,22 @@ class HarborBackend(Backend):
             if st.get("started_at"):
                 h.events.add("harness_install", at=ids.epoch_of(st.get("finished_at")), seat=s,
                              started=st.get("started_at"), finished=st.get("finished_at"))
-            if ex.get("finished_at"):                      # Harbor's own record of when the seat's agent returned
+            early = canon.read_json(ag / "harness_exit.json") if (ag / "harness_exit.json").is_file() else None
+            reclaimed = canon.read_json(ag / "harness_reclaimed.json") \
+                if (ag / "harness_reclaimed.json").is_file() else None
+            if reclaimed:                                  # match end + grace with the harness still running: an
+                h.events.add("harness_reclaimed", at=float(reclaimed.get("at") or time.time()), seat=s,   # event
+                             why=reclaimed.get("why"), during_match=False, by="backend")
+            if early and early.get("at"):                  # the harness's own exit, before the seat was released
+                h.events.add("harness_exit", at=float(early["at"]), seat=s,
+                             code=0 if early.get("status") == "ok" else None, status=early.get("status"))
+            elif ex.get("finished_at"):                    # Harbor's own record of when the seat's agent returned
                 exc = (sr.get("exception_info") or {}).get("exception_type")
                 h.events.add("harness_exit", at=ids.epoch_of(ex.get("finished_at")), seat=s,
-                             code=None if exc else 0, exception=exc)
+                             code=None if exc or reclaimed else 0, exception=exc,
+                             **({"reclaimed": True} if reclaimed else {}))
+            if ex.get("finished_at"):                      # when the seat's adapter returned (Harbor's record)
+                h.events.add("seat_released", at=ids.epoch_of(ex.get("finished_at")), seat=s)
         carry_out = self._carry(h, run_dir) if h.plan.carry_out else {}
         exc = (result.get("exception_info") or {}).get("exception_type")
         if exc:

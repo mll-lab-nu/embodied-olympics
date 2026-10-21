@@ -24,7 +24,8 @@ for t in scripts/olympiad/test_sol_route.py scripts/olympiad/test_codex_sub.py s
          tools/test_check.py tools/test_docker_limits.py scripts/olympiad/test_live_queue_resume.py \
          players/metering/test_think_proxy.py players/harnesses/test_model_guard.py bodies/tests/test_limits.py \
          bodies/tests/test_opencontrol.py skilleval/tests/test_skilleval.py tools/test_generate.py \
-         tools/test_conformance.py tools/test_pool.py scripts/olympiad/test_matchrun.py; do
+         tools/test_conformance.py tools/test_pool.py scripts/olympiad/test_matchrun.py tools/test_collect.py \
+         players/harnesses/test_seat_session.py; do
   run python3 "$t"
 done
 for t in airhockey audience billiards delivery program quality racing soccer; do

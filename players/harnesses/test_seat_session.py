@@ -6,6 +6,7 @@
 No Harbor, no container: a fake agent whose exec_as_agent answers `game status`. Standard library only:
     python3 players/harnesses/test_seat_session.py"""
 import asyncio
+import json
 import importlib.util
 import os
 import time
@@ -78,6 +79,43 @@ def test_unreachable_world_counts_as_over():
     t = time.monotonic()
     asyncio.run(ss.run_seat(a, None, harness(0.01)))
     assert 0.5 <= time.monotonic() - t < 3.0
+
+
+def test_only_the_replys_own_phase_and_done_count():
+    obs = {"robots": [{"id": "r1", "kick": {"done": True}, "set_piece": {"phase": "over"}} for _ in range(300)]}
+    running = json.dumps({"phase": "running", "done": False, "step": 9000, **obs}, indent=1)
+    assert len(running) > 8000                                      # the old `tail -c 8000` cut the top off
+    assert ss.match_state(running) == (True, False)                 # nested done/phase never end the match
+    over = json.dumps({"phase": "over", "done": True, "reason": "match_over", **obs}, indent=1)
+    assert ss.match_state(over) == (True, True)
+    assert ss.match_state('{"now": {"phase": "over", "done": true}}') == (True, True)     # earlier cores: under now
+    assert ss.match_state('{"now": {"phase": "running", "done": false}}') == (True, False)
+    assert ss.match_state("connection refused") == (False, False)  # no answer
+    assert ss.match_state('{"phase": "runn') == (False, False)     # a cut reply is no answer either
+    assert ss.match_state('saved obs.png\n{"phase": "finished"}') == (True, True)
+
+
+def test_a_harness_that_ignores_its_cancellation_is_reclaimed_all_the_same():
+    a = FakeAgent(over_at=0.2)
+    ss.RECLAIM_WAIT_S = 0.3
+
+    async def stubborn():
+        """An exec that does not return when cancelled; it ends 1.5 s after its processes are killed."""
+        while not any(c == ss.RECLAIM_COMMAND for c in a.cmds):
+            try:
+                await asyncio.sleep(0.05)
+            except asyncio.CancelledError:
+                continue
+        await asyncio.sleep(1.5)
+
+    async def main():
+        t = time.monotonic()
+        await ss.run_seat(a, None, stubborn())
+        return time.monotonic() - t
+    took = asyncio.run(main())
+    assert took < 0.2 + 0.2 + 0.3 + 1.0, took                     # match end + grace + the bounded wait, not 1.5 s
+    assert any(c == ss.RECLAIM_COMMAND for c in a.cmds), a.cmds     # the seat user's processes were stopped
+    assert any("harness_reclaimed.json" in c for c in a.cmds), a.cmds   # recorded as an event
 
 
 class FakeEnv:

@@ -142,12 +142,16 @@ class PreStartCheck(unittest.TestCase):
     def test_persistent_needs_carry_capable_adapters(self):
         tv = tt_view()
         hb = harbor.HarborBackend(log=lambda *a: None)
-        ents = {s: entries.resolve("oracle") for s in tv.seats}          # Harbor's own oracle cannot load a snapshot
+        ents = {s: entries.resolve("nop") for s in tv.seats}             # Harbor's own nop agent loads nothing
         with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
             pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), ents, task=tv, mode="dev")
         self.assertEqual(pre["result"], "refuse")
         self.assertEqual(sorted(c["name"] for c in pre["checks"] if not c["ok"] and not c.get("waived")),
                          ["carry.A", "carry.B"])
+        ents = {s: entries.resolve("oracle") for s in tv.seats}          # the reference player runs as OracleSeat
+        with mock.patch.object(harbor, "guard", lambda h=None: (True, "")):
+            pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), ents, task=tv, mode="dev")
+        self.assertFalse([c for c in pre["checks"] if c["name"].startswith("carry.") and not c["ok"]], pre["checks"])
         rec = dict(entries.resolve("oracle").record)
         rec.pop("entry_digest")
         rec["harness"] = dict(rec["harness"], adapter={"ref": harbor.ORACLE_SEAT, "digest": "sha256:" + "0" * 64})
@@ -159,6 +163,24 @@ class PreStartCheck(unittest.TestCase):
             pre = hb.check("ADHOC-x/run-1", tv.requirements(persistent=True), {s: seat for s in tv.seats}, task=tv,
                            mode="dev")
         self.assertEqual(pre["result"], "accept", [c for c in pre["checks"] if not c["ok"]])
+
+
+class HarborSeats(unittest.TestCase):
+    def test_the_reference_player_runs_as_our_seat_adapter(self):
+        """Rule 3 on Harbor: the built-in reference player runs through OracleSeat (run_seat), so its exit is an
+        event and its seat lives until match end + grace; test modes reach the adapter as seat kwargs."""
+        tv = tt_view()
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        with tempfile.TemporaryDirectory() as d:
+            plan = base.Plan(run_id="ADHOC-x/run-1", run_dir=Path(d), task=tv, fixture={}, entries=ents,
+                             options={"seat_kwargs": {tv.seats[0]: {"detach": "1"}}})
+            h = harbor.HarborBackend(log=lambda *a: None).provision(plan)
+        argv = " ".join(h.cmd) + " "
+        for s in tv.seats:
+            self.assertIn(f"--seat {s}={harbor.ORACLE_SEAT} ", argv)
+            self.assertIn(f"--seat-kwarg {s}:solution_dir=", argv)
+            self.assertNotIn(f"--seat {s}=oracle ", argv)
+        self.assertIn(f"--seat-kwarg {tv.seats[0]}:detach=1 ", argv)
 
 
 class LockCheck(unittest.TestCase):
