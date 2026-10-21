@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:fb8aafe4e27a407e204c40e9c3afa5eaf93b91fe5f1c0f83d8b3979dd358d6cc",
+   "digest": "sha256:6761cfcbd6b3664765899fd3aaeb9aa2188376a8b846194ec1bf0d8016fdb710",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d1761fb6a23632437c36687b8a1dff680e44e58d93680dd3cbe42b36e7321819",
+   "digest": "sha256:fed375f8496341153a506b846dc94a6786272ee1329d4535a5c2bef26960bbcb",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -76,10 +76,6 @@
  "provenance": {
   "core": "0.4.1",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
@@ -129,7 +125,7 @@
   },
   "legacy_task_id": "drone-match-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:8eb156112e502513606e77e8673cc96c84c6fdb4ad2dcaeee51bfa1cf82fd7b6",
+   "source": "sha256:51b30e86ab2fea4fd299e151cd1c74867c06c3516d9c874983d2667706de264e",
    "stale": null
   },
   "resolver": "framework.task.lock",

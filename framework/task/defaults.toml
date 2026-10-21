@@ -8,10 +8,6 @@
 rule = "agent_timeout"             # = the task's Harbor agent time limit ([[tasks]] agent_timeout_s, default 7200 s);
                                    # the worst legal duration is not computed (no sport declares termination bounds)
 
-[track]                            # decision 5: the track of a task that declares none ([[tasks]] track)
-undeclared = "derive"              # derive: engineer for the low action level of a sport with both levels, athlete
-                                   # otherwise (a single-level sport is athlete); always recorded as a gap
-
 [continuity]                       # decision 6: fresh and persistent are two releases
 persistent_key_suffix = "persistent"
 

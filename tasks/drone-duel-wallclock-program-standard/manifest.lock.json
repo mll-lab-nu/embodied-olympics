@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:edd7451ca952b4147718dca5cd403b205c09543f21aa916238b5e638158c09fd",
+   "digest": "sha256:4e745e801fb1dd06fb14bda6f8708b3759f52f2d164c656e1a9823b6536bf510",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d1761fb6a23632437c36687b8a1dff680e44e58d93680dd3cbe42b36e7321819",
+   "digest": "sha256:fed375f8496341153a506b846dc94a6786272ee1329d4535a5c2bef26960bbcb",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -72,10 +72,6 @@
  "provenance": {
   "core": "0.4.1",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
@@ -121,7 +117,7 @@
   },
   "legacy_task_id": "drone-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:8eb156112e502513606e77e8673cc96c84c6fdb4ad2dcaeee51bfa1cf82fd7b6",
+   "source": "sha256:51b30e86ab2fea4fd299e151cd1c74867c06c3516d9c874983d2667706de264e",
    "stale": null
   },
   "resolver": "framework.task.lock",

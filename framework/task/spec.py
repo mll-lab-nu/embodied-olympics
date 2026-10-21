@@ -182,17 +182,16 @@ def cameras_of(facts: dict, seat: str, dt, realtime: bool, gaps: list, latency=N
 
 
 def build(ctx: dict) -> tuple[dict, list]:
-    """The TaskSpec of one task and its gaps. ctx (tools/generate.py task_context): decl, task, key, track,
-    track_declared, protocol, options, timing {prepare_s, review_s, match_s, clock_s, agent_timeout_s}, resource,
-    pool, devworld, sidecar_opponents, pkg_open, facts, continuity, seed_cell, official."""
+    """The TaskSpec of one task and its gaps. ctx (tools/generate.py task_context): decl, task, key, track (the task's
+    declaration: decided 10-21, never derived), protocol, options, timing {prepare_s, review_s, match_s, clock_s,
+    agent_timeout_s}, resource, pool, devworld, sidecar_opponents, pkg_open, facts, continuity, seed_cell, official."""
     d, t = ctx["decl"], ctx["task"]
     fmt, proto, track = t["format"], ctx["protocol"], ctx["track"]
     realtime = proto == "realtime"
     facts, opts, tm = ctx.get("facts") or {}, ctx["options"], ctx["timing"]
     gaps: list = []
-    if not ctx.get("track_declared"):
-        gaps.append({"path": "track", "why": f"not declared ([[tasks]] track): {track} by the compat rule "
-                                             f"(defaults.toml [track], decision 5)"})
+    if track not in TRACK_LAYER:
+        raise ValueError(f"track {track!r}: every Task declares athlete or engineer (decided 10-21)")
     slots = slots_of(d, fmt, facts, gaps)
     dt = facts.get("control_dt") if realtime else None
     if realtime and not dt:

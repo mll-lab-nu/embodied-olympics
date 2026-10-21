@@ -252,23 +252,43 @@ def inloop(d, t) -> dict | None:
 
 
 def track(d, t) -> str:
-    """TaskSpec `track` (athlete | engineer): the task's declaration ([[tasks]] track), else the compat rule of
-    framework/task/defaults.toml [track] (decision 5, undecided): "engineer" for the low level of a sport with both
-    levels (its id ends in -lowlevel-standard), else "athlete" (the high level, or the one action level of a
-    single-level sport). An undeclared track is a gap of the Task (track_declared)."""
-    if t.get("track") is not None:
-        if t["track"] not in task_spec.TRACK_LAYER:
-            raise ValueError(f"[[tasks]] track must be athlete or engineer, not {t['track']!r}")
-        return t["track"]
-    rule = task_defaults.get("track.undeclared")
-    if rule != "derive":
-        raise ValueError(f"defaults.toml [track] undeclared = {rule!r}: only derive is implemented")
-    low = t.get("action_level", "high") == "low" and "high" in (d.get("modes") or {}).get("action_levels", ["high"])
-    return "engineer" if low else "athlete"
+    """TaskSpec `track` (athlete | engineer): the task's own declaration ([[tasks]] track), never derived (decided
+    10-21, fwspec decision 5: every Task declares its track). The one mapping between a track and the plugin's action
+    level is the sport's [tracks] table (eo-world-decl `tracks`: track -> the action level that serves it; a
+    single-action-layer sport is assigned by the definition, Athlete = the platform's skills, Engineer = the joint /
+    actuator interface); the task's action_level must be the level its track maps to. Anything else fails the
+    generation."""
+    tid = t.get("id") or t.get("format")
+    tr = t.get("track")
+    if tr is None:
+        raise ValueError(f"[[tasks]] {tid} of {d['sport']['name']}: declare its track (track = \"athlete\" or "
+                         "\"engineer\"; decided 10-21: every Task declares its track)")
+    if tr not in task_spec.TRACK_LAYER:
+        raise ValueError(f"[[tasks]] {tid}: track must be athlete or engineer, not {tr!r}")
+    level = track_level(d, tr)
+    if t.get("action_level", "high") != level:
+        raise ValueError(f"[[tasks]] {tid} of {d['sport']['name']}: track {tr} is served by the action level "
+                         f"{level!r} ([tracks] {tr} = \"{level}\"), not {t.get('action_level', 'high')!r}")
+    return tr
 
 
-def track_declared(t) -> bool:
-    return t.get("track") is not None
+def track_level(d, tr: str) -> str:
+    """The plugin's action level (high | low) that serves track `tr`: the sport's [tracks] table, the one mapping."""
+    m = d.get("tracks")
+    if not isinstance(m, dict) or not m:
+        raise ValueError(f"{d['sport']['name']}: sport.toml declares no [tracks] (the plugin's action level of each "
+                         "track it offers, e.g. athlete = \"high\", engineer = \"low\"; decided 10-21, fwspec "
+                         "decision 5)")
+    bad = {k: v for k, v in m.items() if k not in task_spec.TRACK_LAYER or
+           v not in ((d.get("modes") or {}).get("action_levels") or ["high"])}
+    if bad:
+        raise ValueError(f"{d['sport']['name']}: [tracks] {bad}: a track (athlete | engineer) -> one of the sport's "
+                         f"action levels {(d.get('modes') or {}).get('action_levels') or ['high']}")
+    if len(set(m.values())) != len(m):
+        raise ValueError(f"{d['sport']['name']}: [tracks] {m}: one action level serves one track")
+    if tr not in m:
+        raise ValueError(f"{d['sport']['name']} offers no {tr} track ([tracks] {m})")
+    return m[tr]
 
 
 def robot_name(d) -> str:
@@ -356,15 +376,15 @@ def open_section(d, lo, fn) -> str:
     the robot through /act (no on-board controller); the skill file is only an optional diagnostic."""
     dl, cs = lo["deliverable"], lo["cases"]
     given = ", ".join(f"`{s}`" for s in (lo.get("forbidden") or lo.get("implements") or []))
-    high = " and the high level's controller" if isinstance((d.get("modes") or {}).get("high"), dict) else ""
+    high = " and the Athlete track's controller" if isinstance((d.get("modes") or {}).get("high"), dict) else ""
     extra = f"\n- {lo['open_note']}" if lo.get("open_note") else ""
     sdir, mod = str(Path(dl["path"]).parent), Path(dl["path"]).name
     out = f"""
 
-## Your engineering task (low level): open robot control
-At this level you are the robotics engineer: the platform gives you no skill ({given}{high} are not
+## Your engineering task (Engineer track): open robot control
+On the Engineer track you are the robotics engineer: the platform gives you no skill ({given}{high} are not
 available) and does not prescribe how you split the task into skills. **Your program drives the robot itself** through
-the low level's actions (`game spec`; the robot's real limits apply), at any time during the match: seeing, deciding
+the joint-level actions (`game spec`; the robot's real limits apply), at any time during the match: seeing, deciding
 and controlling are all yours.
 
 - Toolkit: `{lo['toolkit_path']}` lists everything you are given ({', '.join(lo['tools'])}); every tool but the
@@ -403,7 +423,7 @@ def inloop_note(d, t) -> str:
     """The README's note on the low task's form: open robot control, or the legacy skill contract."""
     if open_control(d, t):
         return ("\n\nOpen robot control (`[modes.low] official = \"open\"`): the player's program drives the robot "
-                "through the low level's actions at any time (every action through `/act`, no on-board controller); `"
+                "through the joint-level actions at any time (every action through `/act`, no on-board controller); `"
                 + d['modes']['low']['deliverable']['path'] + "` is optional; the post-match skill test is an optional "
                 "diagnostic, not scored.")
     return skill_gen.readme_note(d, t) if legacy(d, t) else ""
@@ -898,8 +918,7 @@ def task_context(d, t, tid) -> dict:
         if p.is_file():
             secret_rows[f] = hashlib.sha256(p.read_bytes()).hexdigest()
     return {
-        "decl": d, "task": t, "tid": tid, "key": task_key_of(d, t), "track": track(d, t),
-        "track_declared": track_declared(t), "protocol": proto,
+        "decl": d, "task": t, "tid": tid, "key": task_key_of(d, t), "track": track(d, t), "protocol": proto,
         "continuity": continuity(t), "options": opts,
         "timing": {"prepare_s": float(te.get("PREPARE_TIMEOUT_S") or tm.get("start_timeout_s", 1800)),
                    "review_s": float(tm.get("ready_timeout_s", 300)),

@@ -124,6 +124,11 @@ max_bytes = 512                       # HSL Law 3: 512 bytes per message
 min_interval_s = 0.2                  # one message per robot every 0.2 game seconds (legacy: 5 per game second)
 max_messages = 4000                   # per robot and match: 3 x 4000 = HSL Law 3.9's 12000 per team and game (soccer-rc-1)
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]
 action_levels = ["high", "low"]       # high (Agent as Athlete): the walking controller's velocity command, stand, the kick skill: every soccer_hsl task; low (the joint-level code path copied from sports/soccer): declared because the framework requires the level, no low-level task here (the joint-level pilot is sports/soccer's, soccer-2v2-11)
 plays = ["program"]
@@ -309,21 +314,25 @@ range = [-10, 10]
 episodes = "golden"                   # recorded on host-1 (a recording on another CPU family does not replay here)
 
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"
 agent_timeout_s = 18000                # 5 h (user 2026-10-19): 2 x 10 min at x10 = 12000 s of play plus the ready / set phases (~1000 s), the start and the reviews; the step-5 matches took 3.9 h of the former 4 h
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_hsl-team-match-wallclock-program-standard"
 format = "team_match"
 action_level = "high"

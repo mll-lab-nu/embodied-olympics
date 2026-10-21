@@ -1,4 +1,4 @@
-# Robot basketball 3x3 (low level) · Team (3 v 3) · Athlete · Single match
+# Robot basketball 3x3 · Team (3 v 3) · Engineer · Single match
 
 ## Goal
 You control one robot, a legged humanoid (Unitree G1, 29 DOF), from your seat (`$SEAT`), with two teammates on your side, each controlling its own robot. Your opponent is a team of three agent systems, with the same robot as yours.
@@ -13,7 +13,7 @@ The winner: more points after 4 minutes (or 11 points in regulation) wins; if le
 
 ## Your robot and interface
 Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
-- You are the athlete: you command your robot through the platform's skills; the platform executes each one within the robot's limits.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands. Provided toolkit: the joint interface, your robot's model, its meshes, licenses, robot spec, falcon policy, falcon weights, an inverse-kinematics library and practice simulator; nothing else.
 - Control: control step 20 ms; one action in flight per robot. Exact command formats: `game spec`.
 - What you see: one camera (`head`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
@@ -45,14 +45,14 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 `game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team` · your robot's model: `/opt/ro/g1_robot_only.xml`
 
 ## The skill contract (legacy task)
-## Your engineering task (low level)
-At this level you are the robotics engineer: the platform does not give you the skill `throw` (the high
-level's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
+## Your engineering task (Engineer track)
+On the Engineer track you are the robotics engineer: the platform does not give you the skill `throw` (the
+Athlete track's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
 and your own commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
 - Deliverable: `/app/output/skill/throw.py` (plus any files it needs in `/app/output/skill/`) with
-  `throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one low-level command (walk | plan | release | grip, the act body) or None`; optional: `step(*, state, spec) -> a low-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)`. It may use numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, throw 2 s, step 3 s.
+  `throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one joint-level command (walk | plan | release | grip, the act body) or None`; optional: `step(*, state, spec) -> a joint-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)`. It may use numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes. It must be deterministic; time limits per call: load 30 s, throw 2 s, step 3 s.
 - Toolkit: `/opt/ro/toolkit.toml` lists everything you are given (joint_interface, robot_model, robot_meshes, licenses, robot_spec, falcon_policy, falcon_weights, ik_library, practice_simulator); not given: throw.
 - Practice requests: `/opt/ro/practice.jsonl` (public; the evaluation uses hidden requests of the same kind).
 - After the match the platform takes your FINAL `/app/output/skill/` and evaluates it in a separate isolated

@@ -1,4 +1,4 @@
-# Full-size autonomous racing · Fixed opponent · Athlete · Single match
+# Full-size autonomous racing · Fixed opponent · Engineer · Single match
 
 ## Goal
 You control one robot from seat `A`. Your opponent is a scripted player built into the world (one of the levels L1-L4, set for each match; `game spec` names it).
@@ -13,7 +13,7 @@ The winner: time_trial: no opponent (success by the score). passing: the attacke
 
 ## Your robot and interface
 Your robot is held to the real robot's limits; `game spec` lists them.
-- You are the athlete: you command your robot through the platform's skills (`drive`); the platform executes each one within the robot's limits.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`drive`, `none`). Provided toolkit: the joint interface and your robot's model; nothing else.
 - Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
 - What you see: one camera (`front`), 480×270; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 

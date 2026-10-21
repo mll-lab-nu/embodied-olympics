@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a8182fb3ced37ceb27f7379312927af1ad1ea1f7523ecaeecfdca98830e1102e",
+   "digest": "sha256:726da8460778ca098bf24bda08658abce6624f48662ef87397ccb08170662c73",
    "in": "official_runtime",
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:05100848ec1ffa50a305a4151d3e763d1ecb690c2e75570ae04c355bf95edfa8",
+   "digest": "sha256:5926297a4756d48ec71c2fedc910ad92afff629556e69ae64d8dd11348fa7571",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -29,21 +29,21 @@
    "ref": "racing_full-robot"
   },
   "rules": {
-   "digest": "sha256:957f355c97a6141a2a67208c62f72cee2b4c799458c81e00cb6b162c3e2970bd",
+   "digest": "sha256:faeae48ea591e153910810cbdeb833db2c9fb957b238e2a45f0fa4b649cf0282",
    "in": "seat_runtime",
-   "ref": "racing-full-passing-athlete-rules"
+   "ref": "racing-full-passing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:bc6a34b627e0177aa298570d9178fa7ccbb8ad0c3c76e7c172fe5e85d3c5f760",
+   "digest": "sha256:960aacf3a7d8f364c852aed5f13ca202d82b9dab1c8061f5e6b6e6147afb39ef",
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:bc79a22ccf739fddc40c4d711005b2ff53b89480edf397a40abef2b8a9d8595a",
+   "digest": "sha256:9511feac8dfe5ae814cb3ef22fe8ae37eacc168a52ab0cd154d4d2aa50e7bdbe",
    "in": "official_runtime",
    "ref": "racing_full-world-decl@racing-full-1+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:53ee85425e6d444123ff1c8d03ea2eaf48337a9b9f451ecc3b6d47bd29f3342e",
+   "digest": "sha256:31ac1a11d1890c25f1beefb2d3b0efaf010abe98da3e24916d6e0ce4c63e5ce0",
    "in": "official_runtime",
    "ref": "racing_full-world@racing-full-1+core-0.2"
   }
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:571910191a23607c1bf79b5a7c334082c3732f9940c099a71cb13f88a34d3ed8",
+  "digest": "sha256:efd55ad3b1ce96f83683ced0c2ffd7d438833bb5d563a9b111626c89ac00fcab",
   "path": "instruction.md"
  },
  "private": {
@@ -77,20 +77,12 @@
   "core": "0.4.1",
   "gaps": [
    {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
-   {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3, 4] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
    },
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
-   },
-   {
-    "path": "action.layer_delay_steps",
-    "why": "L = 0, the action layer's delay, not calibrated (decision 3; sport.toml [timing] layer_delay_steps)"
    },
    {
     "path": "action.safe_action",
@@ -133,16 +125,16 @@
   },
   "legacy_task_id": "racing_full-passing-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:fd6b87d48335bd68617ac031743210816a403d62bb1b0dc42ce3f70edce0cc0e",
+   "source": "sha256:5656b08ef19c61dee840b4d67f87ef903267afc434ac17dc7ecbed7745cd3d5e",
    "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "racing-full-1+core-0.2"
  },
  "schema": "eo-task-lock/1",
- "task_key": "racing-full-passing-athlete",
+ "task_key": "racing-full-passing-engineer",
  "taskspec": {
-  "digest": "sha256:9304e8a9a0be024893b081a33418c1f813b9bc71c8caa27c31ec9c4ee29aa00a",
+  "digest": "sha256:d83309a5e5d98264905db3dd12f029407a75954797360e00bba2f9b4e8c0a9d3",
   "path": "taskspec.json"
  }
 }

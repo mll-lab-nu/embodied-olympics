@@ -165,7 +165,7 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         given = [TOOL_TEXT.get(x, x.replace("_", " ")) for x in tools if x != "joint_interface"]
         acts = ctx.get("actions") or []
         track = ("- You are the engineer: the platform gives you no skill. You drive the robot with joint-level "
-                 "commands" + (f" ({', '.join(f'`{a}`' for a in acts)})" if acts else "") + ". Provided toolkit: "
+                 "(actuator) commands" + (f" ({', '.join(f'`{a}`' for a in acts)})" if acts else "") + ". Provided toolkit: "
                  + ("the joint interface" + (", " + listing(given) if given else "") + "; nothing else."
                     if ts["tools"]["tier"] == "toolkit" else "the joint interface and your robot's model; nothing else."))
     if realtime:

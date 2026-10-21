@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:b235e64fa7ae1d228c00b0eabd9e0b4da7a8dbc28e0df053e0c0a2397e6f4c76",
+ "source": "sha256:aaad225ea744c98a0cfbbcd083ee075049e3c9d568b6f9b97ea199e8b0f7d7d3",
  "sport": "hello",
  "tasks": {
   "hello-duel-program-lowlevel-standard": {

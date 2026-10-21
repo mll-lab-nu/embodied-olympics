@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:4095592e57da5226c7eabce37c9191788eb980285042063fec2b9301d811d2ec",
+   "digest": "sha256:832577385d47ffdaffbdd9fcfdfb05e58288ac41fc5ccd170f6555899ee28537",
    "in": "official_runtime",
    "ref": "soccer_ssl-world-decl@soccer_ssl-1"
   },
   "world_plugin": {
-   "digest": "sha256:7872d9eaf16cc946b61eb636b830a2d755cb77cdba507199ab4ec310ff27680c",
+   "digest": "sha256:7c059869eb1319d29c572b9b8da40ea96a2dc8f897d7002abfa9d6af7f5a07da",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-1"
   }
@@ -72,10 +72,6 @@
  "provenance": {
   "core": "0.4.1",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
@@ -137,7 +133,7 @@
   },
   "legacy_task_id": "soccer_ssl-duel-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:3d9162fdbc5ebafaaa41d243a1b1870d4ab8ef04281ff29931a4fc826fc0f30d",
+   "source": "sha256:c061901ebc6623091223a0ac9f6ed17ebd74b26678bfa2fd27bfce0268daf905",
    "stale": null
   },
   "resolver": "framework.task.lock",

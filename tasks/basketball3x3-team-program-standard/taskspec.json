@@ -11,7 +11,7 @@
    "text": "If you send nothing, your robot keeps its last command."
   }
  },
- "action_layer": "skill",
+ "action_layer": "joint",
  "continuity": "fresh",
  "deliverables": {
   "final_program": "optional"
@@ -213,7 +213,7 @@
   ]
  },
  "sport": "basketball3x3",
- "task_key": "basketball3x3-team-athlete",
+ "task_key": "basketball3x3-team-engineer",
  "termination": {
   "max_sim_s": null,
   "max_unit_sim_s": null,
@@ -237,11 +237,12 @@
   },
   "wall_cap_s": 7200.0
  },
- "title": "Robot basketball 3x3 (low level) · Team (3 v 3) · Athlete",
+ "title": "Robot basketball 3x3 · Team (3 v 3) · Engineer",
  "tools": {
-  "tier": "baseline"
+  "list_ref": "toolkit",
+  "tier": "toolkit"
  },
- "track": "athlete",
+ "track": "engineer",
  "validity": {
   "faults": {
    "agent": "decide",

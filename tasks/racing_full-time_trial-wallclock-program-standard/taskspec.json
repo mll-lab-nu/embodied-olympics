@@ -11,7 +11,7 @@
    "text": "If you send nothing, your robot keeps its last command."
   }
  },
- "action_layer": "skill",
+ "action_layer": "joint",
  "continuity": "fresh",
  "deliverables": {
   "final_program": "optional"
@@ -148,7 +148,7 @@
   ]
  },
  "sport": "racing_full",
- "task_key": "racing-full-time-trial-athlete",
+ "task_key": "racing-full-time-trial-engineer",
  "termination": {
   "max_sim_s": null,
   "max_unit_sim_s": null,
@@ -172,11 +172,11 @@
   },
   "wall_cap_s": 7200.0
  },
- "title": "Full-size autonomous racing · Solo · Athlete",
+ "title": "Full-size autonomous racing · Solo · Engineer",
  "tools": {
   "tier": "baseline"
  },
- "track": "athlete",
+ "track": "engineer",
  "validity": {
   "faults": {
    "agent": "decide",

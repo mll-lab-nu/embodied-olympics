@@ -78,7 +78,7 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
         self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "self"])     # no official L1 (D5)
         self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
-        self.assertIn("track", [x["path"] for x in gaps])                              # undeclared: a gap
+        self.assertNotIn("track", [x["path"] for x in gaps])           # declared (decided 10-21): never a gap
 
     def test_slots_platform_and_teams(self):
         _, _, _, ts, _ = built(TT_HIGH)
@@ -96,11 +96,28 @@ class TaskSpec(unittest.TestCase):
         self.assertEqual(spec.validate(ts, gaps)[0], [])
 
     def test_track_declared(self):
-        _, _, _, ts, gaps = built(TT_HIGH, track="engineer")
-        self.assertEqual((ts["track"], ts["action_layer"]), ("engineer", "joint"))
+        """Decided 10-21 (fwspec decision 5): every Task declares its track; the sport's [tracks] table is the one
+        mapping from a track to the plugin's action level; a single-action-layer sport is assigned by definition."""
+        _, _, _, ts, gaps = built(TT_HIGH)
+        self.assertEqual((ts["track"], ts["action_layer"]), ("athlete", "skill"))
         self.assertNotIn("track", [x["path"] for x in gaps])
-        with self.assertRaises(ValueError):
-            built(TT_HIGH, track="coach")
+        _, _, _, ts, _ = built(TT_HIGH, track="engineer", action_level="low")
+        self.assertEqual((ts["track"], ts["action_layer"]), ("engineer", "joint"))
+        for bad in ({"track": "coach"}, {"track": None}, {"track": "engineer"}):      # unknown, undeclared, and a
+            with self.assertRaises(ValueError):                                       # level its track does not map to
+                built(TT_HIGH, **bad)
+        decided = {"basketball3x3": "engineer", "foosball": "engineer", "racing": "engineer",
+                   "racing_full": "engineer", "billiards": "athlete", "curling": "athlete", "darts": "athlete"}
+        for sport, want in decided.items():
+            d = sportlib.decl(sport)
+            self.assertEqual(d["tracks"], {want: d["modes"]["action_levels"][0]}, sport)
+            for tid, t in g.tasks_of(sport):
+                self.assertEqual((t.get("track"), g.track(d, t)), (want, want), tid)
+        for sport in sportlib.names():                # every task of every sport declares its track
+            d = sportlib.decl(sport)
+            for tid, t in g.tasks_of(sport):
+                self.assertIn(t.get("track"), ("athlete", "engineer"), tid)
+                self.assertEqual(t.get("action_level", "high"), d["tracks"][t["track"]], tid)
 
     def test_validate_catches(self):
         _, _, _, ts, gaps = built()

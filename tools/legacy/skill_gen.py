@@ -70,9 +70,9 @@ def section(d, t, fn, tl, opt) -> str:
         return inloop_section(d, lo, il, fn, tl, opt)
     return f"""
 
-## Your engineering task (low level)
-At this level you are the robotics engineer: the platform does not give you the skill {', '.join(f'`{s}`' for s in lo['implements'])} (the high
-level's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
+## Your engineering task (Engineer track)
+On the Engineer track you are the robotics engineer: the platform does not give you the skill {', '.join(f'`{s}`' for s in lo['implements'])} (the
+Athlete track's action); you implement it yourself from your toolkit, and you play the match as usual with your own strategy
 and your own commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
@@ -97,12 +97,12 @@ def inloop_section(d, lo, il, fn, tl, opt) -> str:
     step = next((x.split(")")[0] + ")" for x in dl.get("optional") or [] if str(x).startswith("step(")),
                 "step(*, state, spec)")
     state = il.get("state") or "your observation\n  without images"
-    given = (" (the high level's\naction);" if isinstance((d.get("modes") or {}).get("high"), dict) else
-             " (no action level\ngives it):")
+    given = (" (the Athlete\ntrack's action);" if isinstance((d.get("modes") or {}).get("high"), dict) else
+             " (no track\ngives it):")
     return f"""
 
-## Your engineering task (low level): your skill plays the match
-At this level you are the robotics engineer: the platform does not give you the skill {names}{given} you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
+## Your engineering task (Engineer track): your skill plays the match
+On the Engineer track you are the robotics engineer: the platform does not give you the skill {names}{given} you implement it yourself from your toolkit, and **the match is played with your implementation in the loop**:
 your program decides when and where, your skill turns each decision into the robot's commands.
 
 - Skill API: the contract (request ranges, what is measured, the tolerances, success) is `skill_contract` in `game spec`.
@@ -115,14 +115,14 @@ your program decides when and where, your skill turns each decision into the rob
 - To play {names}, send it as an action: `game act '{{"type": "{sk[0]}", ...}}'` with the fields of `skill_contract`. The
   simulator calls your `{mod}` in a sandbox of its own (a separate container: no network, no simulator files, a
   private copy of `{sdir}/`, the toolkit at the same paths as in your container) with `state` = {state} (`state["step"]` = the control step your call arrived) and `spec` (`skill_contract`, the toolkit, the
-  robot's kinematics and limits, and `timing`), and applies the low-level command your function returns.
+  robot's kinematics and limits, and `timing`), and applies the joint-level command your function returns.
 - **Your skill's computation counts.** The world runs on while it computes (1 wall second = 1/S game seconds, S =
   `timing.slowdown`); its command takes effect at the first control step after it returns (the reply's
   `took_effect.step`; `t` counts from `state["step"]`). If it raises, times out, returns nothing or an invalid command,
   nothing happens: the reply's `skill.error` says why, `skill.status` shows the loaded version and any load error.
 - If your module defines `{step}`, it is called every {int(il.get('step_every', 2))} control steps during
   the match (in the background, its compute counts the same way); a command it returns is applied when it returns.
-- Low-level commands that bypass the skill are refused (HTTP 409) {il.get('raw_rule', 'while the sport says the core skill is in play (see `game spec`)')}{(';' + ' ' + ', '.join(f'`{x}`' for x in free) + ' at any time') if free else ''}.
+- Joint-level commands that bypass the skill are refused (HTTP 409) {il.get('raw_rule', 'while the sport says the core skill is in play (see `game spec`)')}{(';' + ' ' + ', '.join(f'`{x}`' for x in free) + ' at any time') if free else ''}.
 - The simulator loads your skill when the match starts and, at the start of every unit (a point), reloads it if its
   files changed: improve it between units (write each file completely, e.g. write and rename). Every call is logged
   with the sha256 of the files it ran (artifact `inloop_<seat>.jsonl`). Have `{dl['path']}` in place before you send

@@ -43,12 +43,12 @@
    "ref": "javelin-toolkit@javelin-12"
   },
   "world_decl": {
-   "digest": "sha256:5268bc54a586fd88b29d9dd2958df1512e9d53c28b887134652923dfdac486b1",
+   "digest": "sha256:435c9857547ac20d1dab284788b31a62f4893f85d4cbf3d02bddf5d2e3e291d8",
    "in": "official_runtime",
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:b51a8906c7638bc68ce57cd2bd16993b94b5c9bff549729539ec67b5e02b7547",
+   "digest": "sha256:5bcbf6e8da1fe5ceae61cec385fa15404d8ed4066abb9e5b1593aae90c48a1af",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1d59c3116b1f8f4b719020b1c78a20f3c608e7bb41aadcdfeed308dd01901933",
+  "digest": "sha256:e156707599251631b0ff3f9d4a85fcfdddeff9059cf651773b2aab8880137bcd",
   "path": "instruction.md"
  },
  "private": {
@@ -81,10 +81,6 @@
  "provenance": {
   "core": "0.4.1",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): engineer by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
@@ -138,7 +134,7 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:242ecb287a4ca52e2212a9f36d8de076af89e8444d8e9b4c3d330fb5c01f8e06",
+   "source": "sha256:8be442a4c6b7353fddcf9441f0f37c14553920bebf2d426035f0d9d2a287591f",
    "stale": null
   },
   "resolver": "framework.task.lock",
