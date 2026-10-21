@@ -1,6 +1,7 @@
-"""Model entries on ComposeBackend: each model seat's harness adapter (players/harnesses: Claude Code, Codex, minish;
-OracleSeat for the reference player as an adapter) runs in a seat driver, a child process of the Runner under the
-pinned Harbor fork's interpreter (seat_driver.py), against the seat's container through SeatEnvironment (seat_env.py).
+"""Model entries on ComposeBackend: each model seat's harness adapter (players/harnesses, listed in
+players/adapters.toml; OracleSeat for the reference player as an adapter) runs in a seat driver, a child process of
+the Runner under the pinned Harbor fork's interpreter (seat_driver.py), against the seat's container through
+SeatEnvironment (seat_env.py).
 The seat contract is HarborBackend's, implemented by this backend itself:
 
   non-root seat     the harness runs as the task's [agent] user (gen-2: `player`), installs ask for root
@@ -36,9 +37,10 @@ from .base import BackendError
 REPO = Path(__file__).resolve().parents[2]
 ADAPTER_MODULES = ("players.harnesses.", "harbor_agents.")
 ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
-# settings of the adapters an operator may set (none is a credential); recorded in each seat's setup record
-DRIVER_PASS = ("RCB_MODEL_GUARD_FIRST_BYTE_S", "RCB_MODEL_GUARD_RETRIES", "RCB_OR_PROXY", "CLAUDE_CODE_MAX_OUTPUT_TOKENS",
-               "CLAUDE_CODE_DISABLE_ADAPTIVE_THINKING", "EO_SEAT_LOG_LEVEL")
+# the platform's own settings of the adapters an operator may set (none is a credential): the model guard's limits,
+# the request-repair proxy, the driver's log level. Nothing harness-specific comes from the operator's shell: what
+# configures a harness is the Entry's (players.toml agent_kwargs), frozen with it
+DRIVER_PASS = ("RCB_MODEL_GUARD_FIRST_BYTE_S", "RCB_MODEL_GUARD_RETRIES", "RCB_OR_PROXY", "EO_SEAT_LOG_LEVEL")
 
 
 def setup_timeout_s() -> float:

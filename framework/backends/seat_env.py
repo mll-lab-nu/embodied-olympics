@@ -172,7 +172,8 @@ class SeatEnvironment:
     async def _check(self, argv: list[str], stdin: bytes | None = None) -> None:
         out, rc = await self._run(argv, stdin=stdin, timeout_sec=1800)
         if rc != 0:
-            raise RuntimeError(f"{' '.join(argv[:3])} ... failed ({rc}): {(out or b'').decode(errors='replace')[-400:]}")
+            tail = (out or b"").decode(errors="replace")[-400:]
+            raise RuntimeError(f"{' '.join(argv[:3])} ... failed ({rc}): {tail}")
 
     async def _run(self, argv: list[str], stdin: bytes | None = None,
                    timeout_sec: int | float | None = None) -> tuple[bytes, int]:

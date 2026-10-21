@@ -6,7 +6,7 @@ disabled, the seat images built from their context and tagged by content, every 
 reserved cpuset (the per-seat pool; the world to its own), the seats' anonymous codes passed to the Host
 (RO_SEAT_CODES). The compose variables (the seed among them) are passed in the process environment, never written to a
 file. Entries: the built-in reference player (solution/solve.sh, as Harbor's oracle agent does) or nothing (nop), and
-every entry with one of our seat adapters (players/harnesses: Claude Code, Codex, minish; OracleSeat), each run by a
+every entry with one of our seat adapters (players/harnesses, listed in players/adapters.toml), each run by a
 seat driver under the pinned Harbor fork's interpreter with HarborBackend's seat contract (model_seats.py: non-root
 harness, install-time egress cut before the match, per-seat credentials by file, the metering proxy the only way out).
 

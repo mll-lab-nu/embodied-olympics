@@ -45,7 +45,8 @@ def view(name):
 class SeatEnv(unittest.TestCase):
     def test_exec_is_harbors_docker_exec(self):
         env = SeatEnvironment("cid123", "seat_a", default_user="player")
-        self.assertEqual(env.exec_argv("echo hi"), ["docker", "exec", "-u", "player", "cid123", "bash", "-c", "echo hi"])
+        self.assertEqual(env.exec_argv("echo hi"),
+                         ["docker", "exec", "-u", "player", "cid123", "bash", "-c", "echo hi"])
         self.assertEqual(env.exec_argv("x", cwd="/app", env={"A": "1"}, user="root"),
                          ["docker", "exec", "-w", "/app", "-e", "A=1", "-u", "root", "cid123", "bash", "-c", "x"])
         self.assertEqual(SeatEnvironment("c").exec_argv("x"), ["docker", "exec", "c", "bash", "-c", "x"])  # image USER
@@ -255,7 +256,8 @@ class Adapters(unittest.TestCase):
             self.assertIsNone(be.launchable(entries.resolve(pid)), pid)
         rec = dict(entries.resolve("oracle").record)
         rec.pop("entry_digest")
-        rec["harness"] = dict(rec["harness"], adapter={"ref": "elsewhere.agents:Foreign", "digest": "sha256:" + "0" * 64})
+        rec["harness"] = dict(rec["harness"], adapter={"ref": "elsewhere.agents:Foreign",
+                                                        "digest": "sha256:" + "0" * 64})
         with tempfile.TemporaryDirectory() as d:
             p = Path(d) / "e.json"
             p.write_text(json.dumps(rec))

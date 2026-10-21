@@ -130,8 +130,8 @@ def case_linger(r, tv, ev, grace: float) -> str:
         assert rc and rc[0]["t"] >= end and rc[0].get("during_match") is False, (s, rc, rd)
         assert not one(evs, "harness_exit", seat=s), (s, "a reclaimed harness has no exit of its own", rd)
     assert clean - end < grace + 300, (clean - end, grace, rd)            # not the linger's hour
-    return f"valid; reclaimed at match end + grace, cleaned up {clean - end:.0f} s after the match (grace {grace:g} s)" \
-           f"  {rd}"
+    return (f"valid; reclaimed at match end + grace, cleaned up {clean - end:.0f} s after the match "
+            f"(grace {grace:g} s)  {rd}")
 
 
 def main(argv=None) -> int:
