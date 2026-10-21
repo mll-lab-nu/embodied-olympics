@@ -1,0 +1,244 @@
+# Toolkit manifest: billiards_g1 x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
+# docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the low-level
+# seat is given for its robot is listed here, the same for every player; anything else (the high level's stroke skill,
+# its reach models and calibration, the simulator's match code) is not available. The seat has this file as
+# /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
+# [toolkit] version and sport.toml [sport] revision, refresh the sha256 (python3 -m skilleval.toolkit check
+# sports/billiards_g1/seat/toolkit.toml --fix) and re-run the evaluations (tools/check billiards_g1 --stages 6). The
+# robot's files come from the robot library itself (sources ../../bodies/...); no walking: of the walking policies only
+# the default one's weights, which the library's rig loads (the stroke never walks).
+
+[toolkit]
+id = "billiards-g1-low"
+version = "1.0.0"
+sport = "billiards_g1"
+level = "low"
+configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the cue welded in the right hand, the bridge (the hand's V-guide or the rest) in the left"
+definition = "RoboOlympics two-mode definition, adopted 2026-10-08 (docs/framework_zh.md §6.3); the low level's toolkit of the G1 sports: the robot library's G1 as the simulator has it (model, servo, arbiter, the IK library) and the sport's own models (user, 2026-10-09; billiards_g1: the stroke stage, 2026-10-21)"
+optional = true                              # every tool but the joint interface is optional
+
+[[tools]]
+name = "joint_interface"
+kind = "interface"
+api = ["act stroke {stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m]} (game spec actions): where the robot stands (teleported there in its carry posture, /spec robot.carry) and its joint targets from there, one row of 29 per 10 ms control step, through the robot library's joint arbiter (bodies/control/arbiter.py); with the skill in the loop your stroke.py returns it and its step() returns plan updates {rows[, qd, tau, kp, kd]} every 30 ms (game spec skill_contract)",
+       "observe in the stroke (step()'s state): the robot's own sensors only: joint encoders q, joint speeds qd, motor torques tau, the pelvis IMU (imu_quat, imu_gyro), the control step and its time"]
+rate = "100 Hz: one row per 10 ms control step; a plan update every 30 ms at most (step()); the stroke at most 10 s (1000 rows)"
+checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 10 ms, the first row from the carry posture's target",
+          "qd within the speed limits, tau within the peak torques, kp and kd within the caps (body.toml [lowlevel])", "the stance: the carry posture there 1 cm clear of the table"]
+servo = "every 1 ms a joint's motor torque is kp (q_row - q) + kd (qd_row - qd) + tau_row, within its motor's torque-speed curve and peak torque (bodies/servo.py: Unitree's actuator model); no gravity compensation; /spec robot.control"
+
+[[tools]]
+name = "stroke_stage"
+kind = "library"
+file = "/opt/robot/stage.py"
+source = "stage.py"
+sha256 = "2eb10ee13c51e3bf9a6c26c00341459526f6846959776facbb1b7623deaa1482"
+version = "billiards_g1-1"
+module = "stage"
+api = ["the match's stroke stage (MuJoCo, 1 ms steps): world_xml(bridge) the stroke scene's MJCF (the 7-ft table, the 16 balls as mocap bodies, the cue welded in the right hand, the bridge in the left, the G1); the cue's, the bridges' and the table's geometry and holds (cue_xml, bridge_xml, cue_hold(bridge, grip_m), bridge_hold, GRIP, CARRY_ARMS, carry(bridge))",
+       "world(bridge).place(stance, pos, grip_m): the robot standing ready in CARRY at a stance (x, y, yaw rad), the balls at pos; legal_stance(stance, bridge, grip_m), check_plan(...): the low level's checks",
+       "run(pos, bridge, stance, rows, qd, kp, kd, cap_s, record, tau, grip_m, ext_m, controller): a stroke as the match runs it (the rows to the arbiter as plans, the hand's finger closing over the seated cue, controller.step(sensors) every controller.period steps) and its measurement at the tip-ball contact (V0, phi, theta, a, b, touched, fell): the same commands give the same stroke, bit for bit"]
+license = "the repository's"
+
+[[tools]]
+name = "grip"
+kind = "library"
+file = "/opt/robot/kit/grip.py"
+source = "../../kit/grip.py"
+sha256 = "22fdc6706a64190544e8917b3f25b8217da512284b1abfd8779517113e049cef"
+version = "kit-0.2.0"
+api = ["weld_xml, place(model, data, eq): the cue and the bridge held by a weld in the hands (the stroke stage uses it)"]
+
+[[tools]]
+name = "kit_package"
+kind = "library"
+file = "/opt/robot/kit/__init__.py"
+source = "../../kit/__init__.py"
+sha256 = "dc0329f1773040df359ba7842cb4126609897132116a4afbb0500f6c93ead37b"
+version = "kit-0.2.0"
+api = ["the package of grip.py"]
+
+[[tools]]
+name = "g1_model"
+kind = "library"
+file = "/opt/robot/bodies/unitree_g1/model.xml"
+source = "../../bodies/unitree_g1/model.xml"
+sha256 = "00aa6a6949c5e694c153985a9e7298064058864021f7ce9cd490caad0894e33c"
+version = "g1-4"
+api = ["the G1's MJCF template (B.mount builds the robot from it)"]
+
+[[tools]]
+name = "g1_body"
+kind = "library"
+file = "/opt/robot/bodies/unitree_g1/body.py"
+source = "../../bodies/unitree_g1/body.py"
+sha256 = "8b78d0635a096f33b8251a1112cb83d68061d1c312bc1e3e500c1bf142a0cb0d"
+version = "g1-4"
+api = ["load_body('unitree_g1'): mount, robot_only_xml (the robot alone: the IK library's model), rig"]
+
+[[tools]]
+name = "g1_declaration"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/body.toml"
+source = "../../bodies/unitree_g1/body.toml"
+sha256 = "2325acc68a7ac0a1e622726eb5d1a7769a7d316fb284ac3f38247d6517ea5789"
+api = ["the G1's declaration: limits with sources, motor curves, gain caps"]
+
+[[tools]]
+name = "g1_package"
+kind = "library"
+file = "/opt/robot/bodies/unitree_g1/__init__.py"
+source = "../../bodies/unitree_g1/__init__.py"
+sha256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+version = "g1-4"
+api = ["the package"]
+
+[[tools]]
+name = "g1_license"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/LICENSE"
+source = "../../bodies/unitree_g1/LICENSE"
+sha256 = "98335465f43a20b5850e4651db6e74c4aa1e9fc8e8813d38f345178045c0da50"
+api = ["MuJoCo Menagerie unitree_g1, BSD-3-Clause"]
+
+[[tools]]
+name = "g1_meshes"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/meshes"
+source = "../../bodies/unitree_g1/meshes"
+sha256 = "70bb8e3a8c8c1ca5fb34db9fdb4edf3431fc24187ba887346d551fd908069124"
+api = ["the meshes of the standard level (the match's)"]
+
+[[tools]]
+name = "g1_policy_motion_npz"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/policy/motion.npz"
+source = "../../bodies/unitree_g1/policy/motion.npz"
+sha256 = "d7d7ca64bdc0ca23de845b3cbfa660ad18012b82c674f23aa4e20a2fa803e89d"
+api = ["the default walking policy's weights: the library's rig loads them (the stroke never walks)"]
+
+[[tools]]
+name = "g1_policy_license_unitree_rl_gym"
+kind = "data"
+file = "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
+source = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym"
+sha256 = "aef6394ba1597725a68308167324e675f562e6606027404deb1b9da254c2b9c1"
+api = ["the default walking policy's licence"]
+
+[[tools]]
+name = "robot_library_init"
+kind = "library"
+file = "/opt/robot/bodies/__init__.py"
+source = "../../bodies/__init__.py"
+sha256 = "a3d655331d1b2e3ba1c1d551ad09d16d72649134b7a61c66221d9241f92a2dcf"
+version = "g1-4"
+api = ["load_body(name), assemble(...): the robot library's entry"]
+
+[[tools]]
+name = "servo"
+kind = "controller"
+file = "/opt/robot/bodies/servo.py"
+source = "../../bodies/servo.py"
+sha256 = "8fda6665e86e2d214e712013547b0e9235e7f585b6372f0a544eb23902e4613e"
+version = "g1-4"
+api = ["the one servo path of the robot library: the motors' torque-speed curves and peak torques (Actuators); every motor torque of the match goes through it"]
+
+[[tools]]
+name = "selfcollision"
+kind = "library"
+file = "/opt/robot/bodies/selfcollision.py"
+source = "../../bodies/selfcollision.py"
+sha256 = "92634c19d3e7cb005f79b7ffe5af9a119bda1538a4ceab1cd32927029277c7c2"
+version = "g1-4"
+api = ["the robot's self-collision (body.py imports it): its contact pairs from body.toml [self_collision] and the record of the contacts (Monitor)"]
+
+[[tools]]
+name = "limits"
+kind = "library"
+file = "/opt/robot/bodies/limits.py"
+source = "../../bodies/limits.py"
+sha256 = "3c1c255c17edcd97e2a9f817632073c72b5e2255b5c9cea92af51c2418ff4fe2"
+version = "g1-4"
+api = ["the robot library's limit tables (the servo reads them)"]
+
+[[tools]]
+name = "sources"
+kind = "library"
+file = "/opt/robot/bodies/sources.py"
+source = "../../bodies/sources.py"
+sha256 = "1e9f1c022629da0652e35145ea221f8cf081d5a4854b59f00ec93137c91b54a5"
+version = "g1-4"
+api = ["the robot library's source registry of every limit"]
+
+[[tools]]
+name = "assembly"
+kind = "library"
+file = "/opt/robot/bodies/assembly.py"
+source = "../../bodies/assembly.py"
+sha256 = "2b72a2866a282aead0dc2e77024d52d4a576871110114715d5b56a73f53f4f07"
+version = "g1-4"
+api = ["the assembled configuration's version hash (robot + hand + controllers)"]
+
+[[tools]]
+name = "hands"
+kind = "data"
+file = "/opt/robot/bodies/hands"
+source = "../../bodies/hands"
+sha256 = "1d8cec685ed33ac1d159e34c9466b3e691ddaec28e57b15887aa20734feccfe9"
+api = ["the robot library's hands and tools (none is mounted: load_body reads hands.toml)"]
+
+[[tools]]
+name = "control_init"
+kind = "library"
+file = "/opt/robot/bodies/control/__init__.py"
+source = "../../bodies/control/__init__.py"
+sha256 = "f3258ccb9d5239a1794787012b271f050136cbfa73c08dc244f1daf5bbbe43d3"
+version = "g1-4"
+api = ["the robot library's control package"]
+
+[[tools]]
+name = "arbiter"
+kind = "controller"
+file = "/opt/robot/bodies/control/arbiter.py"
+source = "../../bodies/control/arbiter.py"
+sha256 = "03983e81177b28f11d0263a3f9a5f9a44bafb39ede75934c0ce72d9a12bacfe4"
+version = "g1-4"
+api = ["Arbiter(rig): the joint arbiter of the match: plan(d, groups, Q, QD, TAU, kp, kd), begin_step(d) then apply(d, j) for j = 1..10 and mj_step every 10 ms control step (stage.run drives it so)"]
+
+[[tools]]
+name = "ik_library"
+kind = "library"
+file = "/opt/robot/bodies/control/kinematics.py"
+source = "../../bodies/control/kinematics.py"
+sha256 = "22ec714424c36c391a3b5658fa33c7f5bd8a0125308d33d2b881e5695a9974a9"
+version = "g1-4"
+module = "kinematics"
+class = "Kinematics"
+needs = ["numpy", "mujoco==3.3.7"]
+api = ["Kinematics(robot-only MJCF: load_body('unitree_g1').robot_only_xml(hand=None, fixed_base=False), written to a file)",
+       "set_state(base_pos, base_quat, q, base_linvel, base_angvel, dq)",
+       "site_pose(site) -> (pos, R); site_jacobian(site); com(); com_velocity(); bias() (gravity + Coriolis torques)",
+       "solve([{site, pos, R?}], base_pos, base_quat, q0, joints=...) -> (q, err): damped least squares, the base held"]
+deterministic = "no randomness, no threads, a fixed number of iterations"
+license = "the repository's"
+
+[limits]                                     # /spec robot; the same checks for the platform's strokes and the player's
+source = "bodies/unitree_g1/body.toml [limits], [motors], [lowlevel] (Unitree SDK and URDF g1_29dof_rev_1_0, the actuator model of unitree_rl_lab)"
+enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and the peak torque) and bodies/control/arbiter.py (plans: ranges, speed limits, continuity, gain caps), through the stroke stage (stage.check_plan, stage.run); a command they refuse is refused with the reason"
+
+[forbidden]                                  # the sport's core skill: the player develops it
+skills = ["shoot: our stroke skill, the high level's act {aim_deg, speed, spin_x, spin_y, bridge} (skill.py: plan, the reach models, the closed loop) - the player implements shoot itself"]
+modules = ["skill.py", "reach_hand.npz", "reach_rest.npz", "stroke_calibration.json", "lowlevel/evaluator.py"]   # not in the seat
+develop = "shoot(aim_deg, speed, spin_x, spin_y, bridge, ...): seeing the balls in the camera tiles, where the G1 stands, the posture that lays the cue on the bridge along the aim, the stroke that meets the cue ball at the requested speed and tip offset, and its closed loop (step(): the robot's own sensors every 30 ms), touching no other ball"
+privileged = "no simulator handle and no coordinates: shoot sees the table only in the cameras' tiles (the cue ball at cue_x, cue_y when the request places it), step gets only the robot's own sensors; the true poses only in your own rehearsals"
+
+[boundary]
+# A check on the toolkit itself (rule 5), not a limit on your skill: the boundary baseline (the tools used
+# without developing the skill) may score at most this much on the API test. Your own skill should succeed as often
+# as it can.
+baseline = "lowlevel/boundary"               # stand behind the cue ball and swing the right arm alone, open loop
+threshold = 0.05                             # the baseline's API-test success rate stays at or below this
+
+[versions]
+mujoco = "3.3.7"
+image = "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"

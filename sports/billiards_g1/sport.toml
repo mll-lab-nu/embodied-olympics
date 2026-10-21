@@ -83,7 +83,7 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "section 1 (the player shoots with the cue)"
-text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue welded in its right hand. The bridge, the player's choice on every shot: rest, a mechanical bridge held in the left hand (WPA 1.4(c)), optionally with a 0.30 m add-on extender on the cue (WPA 1.4(a)); or hand, the left hand's V-guide on the rail (the library's G1 has no fingers, so a small guide on its wrist is the bridge). Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
+text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue welded in its right hand. The bridge, the player's choice on every shot: rest, a mechanical bridge (WPA 1.4(c); 1.2 m, 0.25 kg as real ones, its head's friction on the cloth 0.35) held in the left hand; or hand, the left hand on the rail with a V-guide that closes over the cue like the finger of a closed bridge (the library's G1 has no fingers, so a small guide on its wrist is the bridge). Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
 affects_result = true
 [[deviations]]
 id = "D12"
@@ -113,7 +113,7 @@ affects_result = true
 [[deviations]]
 id = "D17"
 rule = "none (the robot)"
-text = "the cue speed is 0.3 to 2.75 m/s, not billiards' 0.3 to 7: the G1's fastest straight stroke (the hand on the rail 2.75 m/s; the rest 2.33, with the extender 2.48); faster, the stroke's reaction turns the robot on its feet. The break is played at 2.75 m/s: 35 of 40 racks break legally and 1 of 40 pots a ball (billiards at 6 m/s: 40 legal, 26 pot), so the breaker rarely keeps the table"
+text = "the cue speed is 0.3 to 2.0 m/s, not billiards' 0.3 to 7: the fastest strokes the G1 lands (the hand on the rail 2.0 m/s, the rest 1.3), lower when the cue ball is near the cushion behind the shot (a short backswing); faster, the rest swings sideways and the stroke turns the robot on its feet. The break is played at 2.0 m/s with the hand from (W/2, 0.25): 28 of 40 racks break legally and 2 of 40 pot a ball (billiards at 6 m/s: 40 legal, 26 pot), so the breaker rarely keeps the table"
 affects_result = true
 [[deviations]]
 id = "D18"
@@ -128,10 +128,62 @@ opponent = true                       # the scripted opponent of eightball.py (R
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
 
-[modes]
+[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: the shot and the bridge (ShootLayer: the platform's stroke skill);
-                                      # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets)
+                                      # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets;
+                                      # with the skill in the loop SkillLayer: the shot, made by the seat's stroke.py)
 plays = ["program"]
+b9_test = "test_b9_every_hidden_request_feasible"   # robot and mode rule 2 (tests/test_lowlevel.py)
+
+[modes.high]                          # Agent as Athlete: the platform provides the skill API
+skills = ["shoot"]                    # the high level's act {type: shoot, aim_deg, speed, spin_x, spin_y, bridge, ...}
+contract = "skill_api.py"             # CONTRACTS: the shot's fields, the measurement, the tolerances (skilleval/contract.py)
+implementation = "plugin.py:ShootLayer"   # our implementation (skill.py): the reference row of the API test
+
+[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+implements = ["shoot"]
+toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit_path = "/opt/robot/toolkit.toml"
+tools = ["joint_interface", "stroke_stage", "grip", "kit_package", "g1_model", "g1_body", "g1_declaration",
+         "g1_package", "g1_license", "g1_meshes", "g1_policy_motion_npz", "g1_policy_license_unitree_rl_gym",
+         "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
+         "arbiter", "ik_library"]
+forbidden = ["shoot"]                 # the core skill: never given at the low level
+evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+reference = "lowlevel/reference"      # the platform's stroke skill run on the toolkit alone (rule 4)
+boundary = "lowlevel/boundary"        # the right arm alone swung open loop (rule 5)
+reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
+thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
+[modes.low.deliverable]               # robot and mode rule 10
+path = "/app/output/skill/stroke.py"
+functions = ["shoot"]                 # the skill's function in stroke.py (the act's type)
+signature = "shoot(aim_deg, speed, spin_x, spin_y, bridge, cue_x, cue_y, call, *, state, spec) -> one low-level stroke command {type: stroke, stance: [x, y, facing_deg], bridge, rows[, qd, tau, kp, kd, grip_m, ext_m]} or None"
+optional = ["step(*, state, spec) -> None or a plan update {rows[, qd, tau, kp, kd]} (called every 30 ms during the stroke with the robot's own sensors: the closed loop)"]
+allowed = "numpy, scipy, mujoco, the toolkit under /opt/robot (the stroke stage, the robot library, the IK library) and files inside /app/output/skill; module-level memory between the calls of one shot; state = for shoot what you see at the shot (your observation state and the cameras' tiles of the table, never its coordinates), for step the robot's own sensors only; spec = game spec at the low level; no network, no other files, no other processes"
+memory = "per_case"                   # a fresh process per request (the API test); one per match (the competition test,
+                                      # 4 seeds: lowlevel/evaluator.py COMPETITION_SEEDS; a rack takes ~2.5 min)
+time_limits_s = { load = 60, shoot = 120, step = 10 }
+[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases` (the image)
+hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
+public = "lowlevel/cases/public.jsonl"     # the practice subset (the request, the skill's state with the tiles, the true table)
+practice_path = "/opt/robot/shoot_cases_public.jsonl"
+
+[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; plugin.SkillLayer; tools/generate.py)
+skills = ["shoot"]                    # each shot is made by the player's own stroke.py (shoot, then step every 30 ms)
+step_every = 3                        # step() every 30 ms, in the stroke
+noop = { type = "noop" }              # a failed call changes nothing: the shot is still to play (plugin.BilliardsMatch.apply)
+cpus = 1                              # the seat's skill container
+memory = "2g"
+reference_class = "builtin_players:Reference"   # the in-loop oracle: the reference's shots, made by lowlevel/reference
+raw_rule = "at any time: every stroke is made by your stroke.py (send shoot)"
+state = "for shoot your observation state plus `observation` (the top and sight tiles as /observe draws them, image_png_b64 with tiles and cameras, of the table as the stroke finds it: the cue ball placed first with ball in hand; the sight along aim_deg), never the table's coordinates; for step the robot's own sensors only (step, t, q, qd, tau, imu_quat, imu_gyro)"
+
+[seat.low]                            # the low level's toolkit (seat/toolkit.toml): the stroke stage, the robot library, the IK library
+files = { "/opt/robot/stage.py" = "stage.py", "/opt/robot/kit/grip.py" = "../../kit/grip.py", "/opt/robot/kit/__init__.py" = "../../kit/__init__.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/shoot_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
+pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
+       "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
+run = ["python -c \"import sys; sys.path.insert(0, '/opt/robot'); import stage; assert stage.legal_stance((-0.8, 1.0, 0.0), 'rest') is None\""]
+note = "Your toolkit is /opt/robot/toolkit.toml: the stroke stage itself (/opt/robot/stage.py: the stroke scene's MJCF, the cue and the bridges, the stance and plan checks, and a stroke run exactly as the match runs it, with its measurement), MuJoCo at the simulator's version, and the robot library as the simulator has it (/opt/robot/bodies: the G1, its servo and joint arbiter, the IK library bodies/control/kinematics.py). There is no stroke skill at this level: you develop shoot yourself (game spec skill_contract), and the match is graded as before"
 
 [timing]
 clock_s = 3600                        # each player's chess clock, running only on its own turn
@@ -150,7 +202,7 @@ columns = 2
 world = "metres; the playing surface (inside the cushion noses) is 0 <= x <= W = 0.9906, 0 <= y <= L = 1.9812 with the cloth at z = 0; z up; balls have radius R = 0.028575, all the same mass"
 pockets = "six pockets (centres and radii in `game spec` table.pockets): lb (0, 0), rb (W, 0), lc (0, L/2), rc (W, L/2), lt (0, L), rt (W, L) (l/r: x = 0 / W; b/c/t: y = 0 (head end) / L/2 / L (foot end); the letters are not image directions); the openings are about 11.7 cm wide at the corners and 13.5 cm at the sides; side pockets accept only balls that come in fairly straight (within about 45 degrees of the cushion normal)"
 spots = "head spot (W/2, L/4), foot spot (W/2, 3L/4); the head string is the line y = L/4 and `above the head string` means y < L/4 (the line itself excluded); diamonds on the rails every L/8 along the long rails and every W/4 along the short rails"
-shot = "game act '{\"type\": \"shoot\", \"aim_deg\": 87.5, \"speed\": 2.0, \"spin_x\": 0.0, \"spin_y\": -0.2, \"call\": \"3:rc\"}' (HTTP POST /act with that body): high level: the cue's state you want at impact; the robot strokes it (its own error and the scatter on top). aim_deg: the direction the stick points and strikes, degrees counter-clockwise from +x (0 = +x, 90 = +y; taken modulo 360); with a centre hit the cue ball leaves in exactly this direction. speed: 0.3-2.75 m/s (the rest 0.3-2.33 without the extender and 2.48 with it, the hand 0.3-2.75; a stroke the robot cannot play is refused with the reason, HTTP 400); a centre hit sends the cue ball off at about 1.54 x speed; on an empty table a centre-hit cue ball travels (cushions included) about 0.6 m at 0.3, 1.6 m at 0.5, 3.3 m at 1.0 and 5.6 m at 2.0. spin_x, spin_y (default 0): where the tip hits, in ball radii from the centre: spin_x > 0 right english, spin_y > 0 follow, spin_y < 0 draw; sqrt(spin_x^2 + spin_y^2) <= 0.5; sidespin turns the start direction a little (squirt: about 1.2 degrees clockwise seen from above for spin_x = 0.3). bridge (default hand): rest or hand (/spec robot.bridges: where each reaches)"
+shot = "game act '{\"type\": \"shoot\", \"aim_deg\": 87.5, \"speed\": 2.0, \"spin_x\": 0.0, \"spin_y\": -0.2, \"call\": \"3:rc\"}' (HTTP POST /act with that body): high level: the cue's state you want at impact; the robot strokes it (its own error and the scatter on top). aim_deg: the direction the stick points and strikes, degrees counter-clockwise from +x (0 = +x, 90 = +y; taken modulo 360); with a centre hit the cue ball leaves in exactly this direction. speed: 0.3-2.0 m/s (the rest up to 1.3, the hand up to 2.0, lower when the cue ball is near the cushion behind the shot; a stroke the robot cannot play is refused with the reason, HTTP 400); a centre hit sends the cue ball off at about 1.54 x speed; on an empty table a centre-hit cue ball travels (cushions included) about 0.6 m at 0.3, 1.6 m at 0.5, 3.3 m at 1.0 and 5.6 m at 2.0. spin_x, spin_y (default 0): where the tip hits, in ball radii from the centre: spin_x > 0 right english, spin_y > 0 follow, spin_y < 0 draw; sqrt(spin_x^2 + spin_y^2) <= 0.5; sidespin turns the start direction a little (squirt: about 1.2 degrees clockwise seen from above for spin_x = 0.3). bridge (default hand): rest or hand (/spec robot.bridges: where each reaches)"
 stroke = "low level: game act '{\"type\": \"stroke\", \"stance\": [X, Y, FACING_DEG], \"bridge\": \"rest\", \"rows\": [[29 joint targets], ...], \"call\": \"3:rc\"}': the robot is teleported to the stance in its carry posture (/spec robot.carry), then the joint arbiter holds the rows, one per 10 ms (optional qd, tau, kp, kd: /spec robot); where the cue tip meets the cue ball its state goes to pooltool; the reply has your robot's measurement of it (your_stroke)"
 ball_in_hand = "cue_x, cue_y (both or neither, only with ball in hand): place the cue ball first. It must lie on the table (R <= x <= W - R, R <= y <= L - R), not touch a ball, not lie in a pocket opening, and with the ball in hand above the head string lie at y < L/4. Without them the cue ball stays where it is; a potted cue ball goes on the head spot (or the nearest free point on the long centre line), or, in hand above the head string, on (W/2, L/4 - 0.05) (or the nearest free point there)"
 call = "required on every shot except the break, refused on the break: BALL:POCKET with a ball you may hit first (e.g. 3:rc, 8:lt), or safety. A refused action (HTTP 400) changes nothing"
@@ -204,6 +256,19 @@ test = "test_exploit_engine_failure_is_deterministic"
 id = "E8"
 text = "luring the scripted opponent into losing by itself does not pay: it judges every stroke by the rules before playing it (eightball.verdict, the referee's rules on the simulated outcome, also at its own execution scatter), snookered it plays a legal kick found by a sweep of every direction, not a blind firm hit, and on the 8 it calls a pocket rather than safety; against a program that only plays snookers (research/rerun/billiards_v3/fix, docs/screening/billiards.md section 6) it loses 6-7 % of the racks by itself (against the reference 0-2 %), so that program wins 6-7 % of its racks, far below the reference and the greedy player (billiards-3: the step-5 trials found its fallback safety fouling 5 times out of 5 and an attack that potted the 8 with the called ball)"
 test = "test_exploit_opponent_plays_legal"
+
+[[exploits]]
+id = "E9"
+text = "a ball the robot, its cue or its bridge touches before the tip meets the cue ball is a foul (WPA 3.6, D15) and moves nothing: a stroke cannot nudge balls into place"
+test = "test_exploit_touched_ball_is_a_foul"
+[[exploits]]
+id = "E10"
+text = "a stroke that never reaches the cue ball (the robot holds still, or falls) is a shot-clock foul (WPA 3.14, D16): stalling at the table does not pay"
+test = "test_exploit_shot_clock"
+[[exploits]]
+id = "E11"
+text = "a high-level stroke the robot cannot play (no legal stance reaches it, the bridge does not reach, a speed the backswing does not allow) is refused with the reason (HTTP 400) and changes nothing: the platform's skill cannot be asked for the impossible"
+test = "test_exploit_unplayable_stroke_refused"
 
 [players]
 reference = "reference"
