@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:0cae605efa831fb0d2a8ff5106fc7a0d944a412a585dd38eebfaea10ab2c6725",
+   "digest": "sha256:54fd062d51b46f0269a0a27d8709b652c7c5c5a666135029455df58ac3f82bbc",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {

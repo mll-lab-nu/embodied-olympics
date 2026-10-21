@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:09013d0a4672c311e117d96b3a35035b6c9ec627cc4589633ffcbff491127817",
+   "digest": "sha256:1a8e47a72b956f30095e89cc18e7db96e8ef1c7b2c25d542528050de4804529b",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {

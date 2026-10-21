@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:3a3b5de9b3fe8adfb23b8c52ac07823067e7f8524dd7fe6ca556222b2f2d97b5",
+   "digest": "sha256:623f45e9e824ea02ba6c17e115df6e62ce90685e3d7b52a877edf5d6af68bd7e",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
