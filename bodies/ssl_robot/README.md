@@ -20,6 +20,9 @@ h = SSL.mount(spec, "blue_1", "blue", 1, pose=(-1.0, 0.5, 0.0))   # into a mujoc
 model = spec.compile(); data = mujoco.MjData(model)
 rig = SSL.rig(model, data, h, limits=None)        # None = body.toml; a dict may only TIGHTEN (ValueError otherwise)
 rig.set_base_target(x, y, yaw, t=None, v_end=(0, 0))   # world frame -> {"status": ok|late|clipped, "eta"}
+rig.set_base_velocity(vx, vy, w, hold_s=None)          # the velocity mode (the firmware's interface): body frame
+                                                       # (x forward, y left), no position goal -> {"status", "until"}
+rig.set_wheel_speeds([w_fr, w_fl, w_bl, w_br], hold_s=None)   # the same through body.toml [drive] (least squares)
 rig.kick(speed, mode="flat" | "chip", armed_for=0.0)   # -> "ok" | "clipped" | "kicker_not_ready" | "disarmed"
 rig.dribble(rpm)                                       # -> "ok" | "clipped"
 SSL.step_world(model, data, rigs)    # ONE 10 ms control step of all robots (the fast path, use this): every rig's
@@ -27,9 +30,19 @@ SSL.step_world(model, data, rigs)    # ONE 10 ms control step of all robots (the
 rig.state()                          # own state only: pose, vel, vel_body, dribbler rpm / deflection / engaged,
                                      # kicker charge / armed, ball_in_beam (the break beam), target, eta
 rig.take_events()                    # [{"event": "kicked" | "kick_expired" | "kicker_not_ready" | "kick_clipped" |
-                                     #   "base_resync", "t": ..., ...}]
+                                     #   "base_resync" | "base_timeout", "t": ..., ...}]
 ```
 
+* The velocity mode (sports/soccer_ssl's Engineer track): `set_base_velocity` drives the base's setpoint generator
+  by velocity (`RatePlanarBase.step_vel`: the library's PlanarBase step with the reference moving at the commanded
+  velocity, placed where the cascade's position term vanishes, so the same speed, acceleration = braking, jerk and
+  yaw limits and the same velocity -> acceleration -> jerk laws as the position mode, no position goal). The
+  command holds for `hold_s` (default body.toml [drive] `command_timeout_s`, 0.1 s); not renewed by then the
+  setpoint brakes to rest at the limits (event `base_timeout`) and the robot holds that pose (the position loop).
+  `set_base_target` ends the velocity mode and a velocity command ends a pose target. The model has no wheels:
+  `set_wheel_speeds` maps four wheel speeds onto the body velocity that fits them best (body.toml [drive],
+  ESTIMATES after TIGERs' drive train) and reports the misfit as slip. `state()["base_cmd"]` is the velocity
+  command in force.
 * The per-robot path `rig.step(m, d)` once per control step and `rig.substep(m, d)` before every `mj_step` gives
   bit-identical results (test) but is slower.
 * `qpos` of the joints `<name>_x`, `<name>_y`, `<name>_yaw` is the robot's world pose; `qpos0` is the mount pose.

@@ -211,6 +211,23 @@ side_speed_m_s = "DERIVED from S6 (2.6 m/s sideways, v2023; v2019 3.9): released
 turn_rate_rad_s = "DERIVED from S6 (9.3 rad/s, v2023; v2019 12.9; KIKS S8 loses it at 3.5 rad/s): released at 9.1 so that the test loses the ball at 9.32 rad/s"
 zone_m = "ESTIMATE: the grip reaches 3 cm in front of the held point (the bar's damped travel and the ball's bounce)"
 
+[drive]                                # body.py Rig.set_wheel_speeds: the four omni wheels' geometry. The model has no
+                                       # wheels (README "Limits"): four wheel speeds are mapped onto the base's body
+                                       # velocity (least squares, the velocity mode); used only by the wheel interface
+wheel_order = ["front_right", "front_left", "back_left", "back_right"]
+wheel_angles_deg = [-60.0, 60.0, 135.0, -135.0]   # each wheel's position angle around the centre (from the robot's x
+                                       # axis, counter-clockwise); a wheel rolls along the tangent there
+wheel_distance_m = 0.08                # wheel contact point from the centre
+wheel_radius_m = 0.031
+command_timeout_s = 0.1                # the firmware's command timeout: a velocity command not renewed within this
+                                       # (the default hold) stops the robot at its braking limit
+[drive.source]
+wheel_order = "ESTIMATE: TIGERs' numbering in Sumatra (front right first, counter-clockwise); a convention of this interface"
+wheel_angles_deg = "ESTIMATE: TIGERs' drive train (front wheels 30 deg, back wheels 45 deg from the robot's lateral axis, as described for their robots since 2016); not measured on the v2020 CAD"
+wheel_distance_m = "ESTIMATE: as limits.base drive_torque_nm (the 0.089 m radius less the wheels' inset)"
+wheel_radius_m = "ESTIMATE: S1's 62 mm omni wheels (as limits.base drive_torque_nm)"
+command_timeout_s = "ESTIMATE: SSL firmwares stop a robot whose radio commands stop arriving (TIGERs, ER-Force); no team publishes the timeout; 0.1 s = 10 missed commands at the 100 Hz command rate"
+
 [controller]                           # body.py Rig: bodies/servo.py Servo every physics step
 kp_base = [10300.0, 10300.0, 41.0]     # x, y: 2.62 kg at 10 Hz; yaw: 0.0104 kg m^2 at 10 Hz (ESTIMATE, tuning)
 kd_base = [330.0, 330.0, 1.3]          # critically damped

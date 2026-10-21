@@ -148,6 +148,66 @@ def test_base_reaches_goals_within_limits():
     assert worst["sa_turning"] < 2.0, worst
 
 
+def test_velocity_mode_within_limits_and_command_timeout():
+    """set_base_velocity (the firmware's velocity interface, RatePlanarBase.step_vel): the knots stay within the declared
+    speed / acceleration / jerk and yaw limits under reversals; the robot reaches the commanded body velocity; a
+    command not renewed within its hold brakes the robot to rest (event base_timeout), which then holds its pose; a
+    pose target ends the velocity mode; set_wheel_speeds maps through body.toml [drive]"""
+    lab = Lab([("b", "blue", 0, (0, 0, 0))], ball=None)
+    r = lab.rigs[0]
+    L = DECL["limits"]["base"]
+    worst = dict(v=0.0, a=0.0, w=0.0, wd=0.0, j=0.0)
+    prev_a = None
+
+    def run(n):
+        nonlocal prev_a
+        for _ in range(n):
+            n_ev = len(r.events)
+            r.step(lab.m, lab.d)
+            if any(e["event"] == "base_resync" for e in r.events[n_ev:]):
+                prev_a = None              # spinning at full speed the robot lags (S13): the setpoint restarts
+            b = r.pb
+            worst["v"] = max(worst["v"], float(np.linalg.norm(b.v)) / L["speed_m_s"])
+            worst["a"] = max(worst["a"], float(np.linalg.norm(b.a)) / L["accel_m_s2"])
+            worst["w"] = max(worst["w"], abs(b.w) / L["yaw_rate_rad_s"])
+            worst["wd"] = max(worst["wd"], abs(b.wd) / L["yaw_accel_rad_s2"])
+            if prev_a is not None:
+                worst["j"] = max(worst["j"], float(np.linalg.norm(b.a - prev_a)) / r.sp_dt / L["jerk_m_s3"])
+            prev_a = b.a.copy()
+            for _ in range(r.substeps):
+                r.substep(lab.m, lab.d)
+                lab.mj.mj_step(lab.m, lab.d)
+
+    assert r.set_base_velocity(2.0, 0.0, 0.0, hold_s=1.0)["status"] == "ok"
+    run(90)
+    assert abs(float(r.vel(lab.d)[0]) - 2.0) < 0.02                      # at yaw 0: body x = world x
+    for k in range(6):                                                    # full reversals and spins
+        st = r.set_base_velocity(-3.0 if k % 2 == 0 else 3.0, 1.0, 20.0 * (-1) ** k, hold_s=0.3)["status"]
+        assert st == "clipped"                                            # |(3, 1)| > 3: held at the limit
+        run(15)
+    r.take_events()
+    r.set_base_velocity(1.0, 0.0, 0.0, hold_s=0.2)
+    run(150)
+    assert any(e["event"] == "base_timeout" for e in r.take_events())
+    assert r.vel_cmd is None and np.all(np.abs(r.vel(lab.d)) < 1e-3)      # at rest, the velocity mode over
+    q0 = r.pose(lab.d)
+    run(50)
+    assert np.allclose(r.pose(lab.d), q0, atol=1e-4)
+    for k in ("v", "a", "w", "wd", "j"):
+        assert worst[k] <= 1 + 1e-6, worst
+    r.set_base_velocity(1.0, 0.0, 0.0, hold_s=1.0)
+    r.set_base_target(0.0, 0.0, 0.0)
+    assert r.vel_cmd is None and r.target is not None
+    D = DECL["drive"]
+    vb = (0.4, -0.2, 3.0)
+    w = r.wheel_speeds(vb)
+    a = np.radians(D["wheel_angles_deg"][0])
+    want = (-math.sin(a) * vb[0] + math.cos(a) * vb[1] + D["wheel_distance_m"] * vb[2]) / D["wheel_radius_m"]
+    assert abs(w[0] - want) < 1e-9
+    res = r.set_wheel_speeds(list(w), hold_s=0.5)
+    assert np.allclose(res["vel_body"], vb, atol=1e-4) and max(map(abs, res["slip_rad_s"])) < 1e-3
+
+
 def test_group_path_equals_rig_path():
     """step_world (Group: vectorised) and the per-rig step / substep give the same motion"""
     import mujoco as mj
