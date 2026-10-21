@@ -17,10 +17,16 @@ import sys
 import time
 from pathlib import Path
 
+try:                                             # python3 /srv/core/launch.py: core/ is not a package here
+    from core import taskspec
+except ImportError:                              # (the sim directory is the working directory and sys.path[0] is core/)
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+    from core import taskspec
+
 ROOT = Path(__file__).resolve().parent
-SEATS = os.environ.get("RO_SEATS", "A,B").split(",")
-DATA = os.environ.get("RCB_DATA", "/data")
-PROXY = ROOT.parent / os.environ.get("RO_METER_PROXY", "metering/think_proxy.py")
+SEATS = (taskspec.setting("RO_SEATS") or "A,B").split(",")     # the one reader of the environment (core 0.4.0)
+DATA = taskspec.setting("RCB_DATA")
+PROXY = ROOT.parent / taskspec.setting("RO_METER_PROXY")
 
 
 def seat_env(seat: str, env: dict, seats=None) -> dict:
@@ -57,7 +63,7 @@ def seat_env(seat: str, env: dict, seats=None) -> dict:
 def main():
     if len(sys.argv) > 1:                       # one seat's proxy
         seat = sys.argv[1]
-        env = seat_env(seat, dict(os.environ))
+        env = seat_env(seat, taskspec.process_environ())    # the proxy's own credentials come from it
         os.execve(sys.executable, [sys.executable, str(PROXY), str(18090 + SEATS.index(seat))], env)
     Path(DATA).mkdir(exist_ok=True)
     for s in SEATS:

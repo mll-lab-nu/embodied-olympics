@@ -23,8 +23,12 @@ from harbor.agents.model_connection import ModelConnectionSpec, ResolvedModelCon
 
 try:                                       # the guard against hung model requests (model_guard.py)
     from .model_guard import GuardedModelRequests
+    from .persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
+    from .seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 except ImportError:                        # loaded outside the package
     from model_guard import GuardedModelRequests
+    from persistence import CODEX_MERGE, CODEX_SESSION, open_session, pop_policy
+    from seat_session import carry_in, carry_kwargs, open_seat_session, run_seat
 
 
 class _OpenRouterModelName(str):
@@ -41,7 +45,7 @@ class _OpenRouterModelName(str):
 # Providers whose Responses endpoint rejects a conversation that ends with a model turn
 # (Google: 400 "Requests ending with a model turn are not supported."). Codex produces exactly
 # that when it retries after a dropped stream, so for these we route through a local proxy
-# (harbor_agents/or_proxy.py) that appends a user turn to such requests. Override with
+# (players/harnesses/or_proxy.py) that appends a user turn to such requests. Override with
 # RCB_OR_PROXY=1 / RCB_OR_PROXY=0.
 MODEL_TURN_SENSITIVE_PROVIDERS = {"google"}
 PROXY_PORT = 18080
@@ -65,6 +69,8 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
     MODEL_CONNECTION = ModelConnectionSpec(default_provider="openrouter")
 
     def __init__(self, *args, think_proxy_url: str | None = None, **kwargs):
+        self._carry = carry_kwargs(kwargs)        # the persistent format's kwargs (HarborBackend)
+        self._policy = pop_policy(kwargs)         # persistent: the Entry's resume policy (none | last); None: fresh
         # think_proxy_url: this agent's metering proxy (a multi-seat task gives every seat its own);
         # default: RCB_THINK_PROXY_URL. (direct_native, the no-code configuration of direct play, is on branch
         # archive/direct-play.)
@@ -144,6 +150,10 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
             ),
         )
 
+    async def setup(self, environment) -> None:
+        await carry_in(self, environment, self._carry)   # the carry-in snapshot, before the install
+        await super().setup(environment)
+
     async def run(self, instruction, environment, context) -> None:
         prefix, separator, nested_model_id = str(self.model_name or "").partition("/")
         nested_provider, nested_separator, nested_model = nested_model_id.partition("/")
@@ -166,6 +176,10 @@ class CodexOpenRouter(GuardedModelRequests, Codex):
                 await self._start_proxy(environment)
             await self.start_model_guard(environment, self._think() or (
                 f"http://127.0.0.1:{PROXY_PORT}/v1" if self._use_proxy() else "https://openrouter.ai/api/v1"))
-            await super().run(instruction, environment, context)
+            opened = await open_session(self, environment, self._policy, CODEX_SESSION, prepare=CODEX_MERGE)
+            self._resume = bool(opened["resumed"])          # Harbor's Codex runs `exec resume --last`
+            await open_seat_session(self, environment)      # core 0.3.0: the start barrier, before the harness
+            await run_seat(self, environment, super().run(instruction, environment, context))   # harness exit = event
         finally:
             self.model_name = original_model_name
+            self._resume = False

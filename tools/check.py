@@ -6,7 +6,7 @@
   1 contract   sport.toml: schema, rule-book references and deviations, formats, modes, observation whitelist,
                tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
                (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player);
-               the two modes when declared ([modes.high] / [modes.low], skilleval/declare.py: skill API and contract,
+               the two modes when declared ([modes.high] / [modes.low], framework/skilleval/declare.py: skill API and contract,
                toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases);
                core 0.2.14: [score] (the continuous score; WARN when missing, FAIL when missing in a sport with hidden
                official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json
@@ -33,7 +33,10 @@
                evaluator (tools/skill_eval.py, isolated container) on our implementation (every hidden request
                feasible, the contract's request schema = the high level's act schema), on the reference skill (API
                test >= reference_min, deterministic) and on the boundary baseline (API test <= boundary_max), and
-               the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network)
+               the isolation probe (the skill reads nothing of the simulator, writes nothing, has no network).
+               Under open robot control ([modes.low] official = "open", 2026-10-18) the skill contract is an optional
+               diagnostic: the B9 test, the probe and the evaluator runs still gate, the success-rate thresholds are
+               reported only
 
 Needs python >= 3.11 and docker. Exit 0 iff every stage run passed. Every container gets --pids-limit and --memory
 (tools/docker_limits.py: 1024 / 16g, sport.toml [check] pids_limit / memory for a heavy sport, $RO_DOCKER_PIDS_LIMIT /
@@ -64,10 +67,11 @@ import live  # noqa: E402
 import seeds as seedtool  # noqa: E402  (tools/seeds.py: hidden official seeds; puts the repository on sys.path)
 import skill_eval  # noqa: E402
 import sportlib  # noqa: E402
+from legacy import stage6_skill  # noqa: E402  (the skill evaluation of stage 6: tools/legacy/stage6_skill.py)
 from core import score as score_mod  # noqa: E402  (core/score.py: standard library only)
 
-sys.path.insert(0, str(sportlib.REPO / "skilleval"))
-import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
+sys.path.insert(0, str(sportlib.REPO / "framework" / "skilleval"))
+import declare as skilleval_declare  # noqa: E402  (framework/skilleval/declare.py: standard library only)
 
 FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies", "kit",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
@@ -233,8 +237,14 @@ def contract(sport: str, R: Report):
         tree = ast.parse(mod_file.read_text())
         imps = {(n.module or "").split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
         imps |= {a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
-        bad = sorted(imps - CAMERA_ONLY_IMPORTS)
-        R.add(S, "reference player imports no simulator or framework (camera-only)", not bad, bad or sorted(imps))
+        lo = (d.get("modes") or {}).get("low")
+        tk_mods = set()                 # open control (2026-10-18): the low oracle may use the seat's toolkit libraries
+        if isinstance(lo, dict) and lo.get("official") == "open" and lo.get("toolkit") and (src / lo["toolkit"]).exists():
+            tk_mods = {t["module"] for t in tomllib.loads((src / lo["toolkit"]).read_text()).get("tools", [])
+                       if t.get("module")} | {"importlib"}      # (a library without `module` names none)
+        bad = sorted(imps - CAMERA_ONLY_IMPORTS - tk_mods)
+        R.add(S, "reference player imports no simulator or framework (camera-only)" +
+              (" (open control: + the toolkit's libraries)" if tk_mods else ""), not bad, bad or sorted(imps))
     fa = d.get("fairness", {})
     if multi or fa:
         R.add(S, "[fairness] policy, matches, max <= 5 pp, mirror",
@@ -245,6 +255,32 @@ def contract(sport: str, R: Report):
     if (src / "presentation").is_dir():
         R.add(S, "presentation/ declared (spectators only unless `players`), data only, models in the manifest",
               *presentation_problems(src / "presentation"))
+    for name, ok, det in limit_rows(d):           # the robot's real limits ([arm] / [legs] / [body]); stage 6 too
+        R.add(S, name, ok, det)
+    for name, ok, det in skilleval_declare.check(sport, d, src):
+        R.add(S, name, ok, det)
+    lo = (d.get("modes") or {}).get("low")
+    if isinstance(lo, dict):                    # the official engineer task (tools/generate.py open_control)
+        off = lo.get("official", "skill")
+        R.add(S, '[modes.low] official is "skill" or "open" (the official engineer task, 2026-10-18)',
+              off in ("skill", "open"), off)
+        if off == "open" and lo.get("oracle_class"):
+            f, _, obj = str(lo["oracle_class"]).partition(":")
+            f = f if f.endswith(".py") else f + ".py"
+            ok = (src / f).is_file() and bool(obj) and f"class {obj}" in (src / f).read_text()
+            R.add(S, "[modes.low] oracle_class (module:Name): the open-control task's oracle exists", ok,
+                  lo["oracle_class"])
+    tk = d.get("tasks", [])
+    R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
+        t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
+        [generate.task_id(d, t) for t in tk])
+    return R.ok()
+
+
+def limit_rows(d: dict) -> list[tuple]:
+    """The robot's real limits (stage 1, and stage 6's real-limits check): [arm] (bodies/<body>/body.toml [limits.arm]),
+    [legs] (a limits-only legged robot) and [body] (a robot of the library), each (name, ok, detail)."""
+    rows = []
     arm = d.get("arm")
     if arm is not None:
         bt = sportlib.REPO / "bodies" / str(arm.get("body")) / "body.toml"
@@ -255,8 +291,8 @@ def contract(sport: str, R: Report):
             ok = ok and all((sportlib.REPO / "bodies" / str(f)).is_file() for f in arm.get("files", []))
         except Exception as e:  # noqa: BLE001
             ok, lim = False, e
-        R.add(S, "[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
-              f"{arm.get('body')}: {arm.get('joints')}")
+        rows.append(("[arm] body has bodies/<body>/body.toml [limits.arm]; joints pattern with group j", ok,
+                     f"{arm.get('body')}: {arm.get('joints')}"))
     legs = d.get("legs")
     if legs is not None:                # a limits-only legged robot (bodies/__init__.py LEGS)
         name = str(legs.get("body"))
@@ -271,18 +307,12 @@ def contract(sport: str, R: Report):
                     "hip_pitch", "hip_roll", "hip_yaw", "knee", "ankle_pitch", "ankle_roll"}
         except Exception as e:  # noqa: BLE001
             ok, lim = False, e
-        R.add(S, "[legs] body in bodies LEGS with body.toml [limits.leg], [limits.walk] and [motors]", ok, name)
+        rows.append(("[legs] body in bodies LEGS with body.toml [limits.leg], [limits.walk] and [motors]", ok, name))
     bd = d.get("body")
     if bd is not None:                  # a robot of the robot library (bodies/README.md)
-        R.add(S, "[body] a library robot, its attachments and control libraries exist; a test-use robot is not "
-                 "published", *body_problems(bd, d))
-    for name, ok, det in skilleval_declare.check(sport, d, src):
-        R.add(S, name, ok, det)
-    tk = d.get("tasks", [])
-    R.add(S, "[[tasks]] declared and consistent", bool(tk) and all(
-        t.get("format") in fm and t.get("action_level", "high") in lv and t.get("play", "program") in pl for t in tk),
-        [generate.task_id(d, t) for t in tk])
-    return R.ok()
+        rows.append(("[body] a library robot, its attachments and control libraries exist; a test-use robot is not "
+                     "published", *body_problems(bd, d)))
+    return rows
 
 
 def body_registry(init_py: Path, names=("BODIES", "PLANAR")) -> tuple:
@@ -448,7 +478,7 @@ def opponent_levels(d: dict, fmt: str) -> list:
     """The format's official opponent levels ([formats.<f>] levels, else [official] levels; only those in [official]
     levels when the sport declares them), lowest first; [None] = the sport's default opponent only. A format level
     outside [official] levels is a warm-up level (soccer L1): listed and playable, but outside every official check
-    (not calibrated, no camera evidence required; as scripts/olympiad/plan.py levels_of)."""
+    (not calibrated, no camera evidence required; as tools/olympiad/plan.py levels_of)."""
     off = (d.get("official") or {}).get("levels")
     lv = d["formats"][fmt].get("levels") or off or [None]
     if off and None not in lv:
@@ -626,7 +656,8 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False, jobs=1):
             seats = d["formats"][t["format"]]["seats"]
             opp = scripted(d, t["format"])
             for who, want in (("oracle", 1), ("nop", 0)):
-                over = {"START_TIMEOUT_S": "20"} if who == "nop" else {}
+                # core 0.4.0: the sessions' end is only an event; a nop seat is a no_show when its window closes
+                over = {"START_TIMEOUT_S": "20", "PREPARE_TIMEOUT_S": "20"} if who == "nop" else {}
                 run = live.run_harbor if harbor else live.run_offline
                 t0 = time.time()
                 rw = run(task, Path(tmp) / f"{tid}-{who}", [who] * len(seats), over)
@@ -642,37 +673,172 @@ def stage_live(sport, R: Report, all_tasks=False, harbor=False, jobs=1):
                       f"{detail} ({time.time() - t0:.0f} s)")
 
 
-def stage_modes(sport, R: Report):
-    """Stage 6: the post-match evaluator on our implementation, the reference skill, the boundary baseline and the
-    isolation probe, each in its own isolated container (tools/skill_eval.py)."""
+def stage_modes(sport, R: Report, harbor=False):
+    """Stage 6, the engineer track (fw-v1): open robot control ([modes.low] official = "open") gets the five checks of
+    the new framework (stage_open_control); a skill-contract sport (the legacy framework) the post-match skill
+    evaluation (tools/legacy/stage6_skill.py: the evaluator on our implementation, the reference skill, the boundary
+    baseline and the isolation probe, each in its own isolated container, tools/skill_eval.py)."""
     S = "6 modes"
-    lo = (sportlib.decl(sport).get("modes") or {}).get("low")
+    d = sportlib.decl(sport)
+    lo = (d.get("modes") or {}).get("low")
     if not isinstance(lo, dict):
-        return R.add(S, "no [modes.low]: no skill to evaluate", True)
-    th = lo.get("thresholds") or {}
-    rmin, bmax = th.get("reference_min", 1.0), th.get("boundary_max", 0.0)
-    b9 = (sportlib.decl(sport).get("modes") or {}).get("b9_test")
-    r = in_image(sport, ["/srv/sport/plugin.py", str(b9), "--json", "/out/res.json"], module="skilleval.runtest")
-    R.add(S, f"B9 feasibility test {b9} (robot and mode rule 2)", bool(r.rows) and all(x["ok"] for x in r.rows),
-          (r.rows[0]["detail"] if r.rows else (r.stderr or r.stdout)[-600:]))
-    t = sportlib.stage_timeout(sport)                   # each evaluation container, like every in-image stage
-    pr = skill_eval.run(sport, "probe", timeout=t)
-    R.add(S, "isolation probe: the skill reads no simulator file or hidden request, writes nothing, has no network",
-          bool(pr.get("valid")), skill_eval.summary(pr))
-    for who in ("platform", "reference", "boundary"):
-        r = skill_eval.run(sport, who, checks=who == "platform", timeout=t)
-        rate = (r.get("api_test") or {}).get("success_rate", 0.0)
-        R.add(S, f"{who}: the evaluator ran (API test + competition test)", bool(r.get("valid")), skill_eval.summary(r))
-        if who == "platform":
-            R.add(S, f"platform: every hidden request feasible (API test >= reference_min {rmin})", rate >= rmin, rate)
-            for c in r.get("checks", []):
-                R.add(S, f"platform: {c['name']}", c["ok"], "" if c["ok"] else c["detail"])
-        elif who == "reference":
-            R.add(S, f"reference skill (toolkit only): API test >= {rmin} (rule 4)", rate >= rmin, rate)
-            R.add(S, "reference skill: deterministic (rule 10)",
-                  (r.get("determinism") or {}).get("deterministic") is True, r.get("determinism"))
-        else:
-            R.add(S, f"boundary baseline: API test <= {bmax} (core-skill boundary, rule 5)", rate <= bmax, rate)
+        return R.add(S, "no [modes.low]: no engineer task", True)
+    if lo.get("official", "skill") == "open":
+        return stage_open_control(sport, R, d, lo, harbor)
+    R.add(S, "skill contract ([modes.low] official = \"skill\"): the legacy framework's skill evaluation "
+          "(tools/legacy/stage6_skill.py; the task says legacy = true)", True)
+    stage6_skill.run(sport, R, lo, in_image, skill_eval, sportlib)
+
+
+SPEC_PROBE = r"""
+import json, sys, tomllib
+sys.path.insert(0, "/srv")
+from core.episode import load_plugin
+from core.service import public_spec
+from core.sport import MatchConfig
+sport = load_plugin("/srv/sport/plugin.py")
+decl = tomllib.loads(open("/srv/sport/sport.toml").read())
+rows = []
+for fmt in sys.argv[1].split(","):
+    f = decl["formats"][fmt]
+    cfg = MatchConfig(sport=sport.name, format=fmt, seats=tuple(f["seats"]), seed=1, first=(f.get("first") or [None])[0],
+                      action_level="low", sides=f.get("sides"), level=(f.get("levels") or [None])[0])
+    try:
+        m = sport.build(cfg)
+        layer = sport.action_layer("low")
+        for seat in cfg.seats:
+            acts = public_spec(sport, cfg, seat, m, layer, decl).get("actions") or {}
+            rows.append({"name": f"{fmt} seat {seat}: /spec actions at the low level", "ok": bool(acts),
+                         "detail": ", ".join(sorted(acts)) if isinstance(acts, dict) else str(acts)[:200]})
+    except Exception as e:
+        rows.append({"name": f"{fmt}: the low level's match builds", "ok": False, "detail": repr(e)[:400]})
+json.dump(rows, open("/out/res.json", "w"))
+"""
+ONBOARD_TEXT = ("on-board controller next to the simulator", "The skill in the loop", "skill plays the match")
+
+
+def stage_open_control(sport, R: Report, d: dict, lo: dict, harbor=False):
+    """Stage 6 under open robot control, the five checks of the new framework (framework_arch_zh.md "旧技能合同的迁移";
+    fw-v1): (1) the physical interface: the low level's /spec actions for every seat of every low format (in the
+    sport's image) and the toolkit manifest's sha256 (framework/skilleval/toolkit.py); (2) legal control: every generated low
+    task has no skill container, no RCB_SKILL_INLOOP_* and no on-board controller section, and is not legacy; (3) the
+    real limits: stage 1's limit rows and the toolkit's [limits]; (4) solvable: the low task's oracle ([modes.low]
+    oracle_class, only the platform's tools) plays a valid match to its end (as stage 5, tools/live.py); (5) isolation:
+    tools/ci/check-seat-isolation.sh on every generated low task, and the seat's compose environment and image context
+    hold no seed, salt, credential or private_official file (the live leak check, tools/pkg1_leakcheck.py, is
+    tools/conformance.py's obs check)."""
+    S = "6 engineer"
+    src = sportlib.SPORTS / sport
+    low = [(tid, t) for tid, t in generate.tasks_of(sport) if t.get("action_level", "high") == "low"]
+    if not low:
+        return R.add(S, "no low task declared", False)
+    fmts = sorted({t["format"] for _, t in low})
+    r = in_image(sport, [",".join(fmts)], script=SPEC_PROBE)
+    if not r.rows:
+        R.add(S, "physical interface: the low level's /spec ran", False, (r.stderr or r.stdout)[-600:])
+    for x in r.rows:
+        R.add(S, "physical interface: " + x["name"], x["ok"], x["detail"])
+    tk = src / lo["toolkit"] if lo.get("toolkit") else None
+    if tk is not None and tk.is_file():
+        sys.path.insert(0, str(sportlib.REPO))
+        from framework.skilleval import toolkit as tkmod  # noqa: PLC0415
+        bad = tkmod.problems(tk, sport, "low")
+        R.add(S, "physical interface: the toolkit manifest (schema, every file's sha256)", not bad, "; ".join(bad)[:600])
+        lim = (tkmod.load(tk).get("limits") or {})
+        R.add(S, "real limits: the toolkit's [limits] source and enforced_by", bool(lim.get("source")) and
+              bool(lim.get("enforced_by")), lim or "missing")
+    else:
+        R.add(S, "physical interface: [modes.low] toolkit manifest", False, f"no toolkit file {lo.get('toolkit')!r}")
+    rows = limit_rows(d)
+    for name, ok, det in rows:
+        R.add(S, "real limits: " + name, ok, det)
+    if not rows:
+        R.add(S, "real limits: no [arm] / [legs] / [body]: the sport's command schema bounds the actions", True,
+              "the toolkit's [limits] above")
+    with tempfile.TemporaryDirectory(prefix=f"stage6-{sport}-") as tmp:
+        root = Path(tmp) / "tasks"
+        picked, seen = [], set()
+        for tid, t in low:
+            task = generate.write_task(sport, tid, t, root)
+            compose = (task / "environment" / "docker-compose.yaml").read_text()
+            instr = (task / "instruction.md").read_text()
+            meta = tomllib.loads((task / "task.toml").read_text()).get("metadata", {})
+            skill_svc = re.findall(r"^  (skill_\w+|skill):", compose, re.M)
+            hits = [x for x in ONBOARD_TEXT if x in instr]
+            R.add(S, f"legal control: {tid}: every action through /act (no skill container, no RCB_SKILL_INLOOP_*, no "
+                     "on-board controller section, not legacy)",
+                  not skill_svc and "RCB_SKILL_INLOOP" not in compose and not hits and not meta.get("legacy")
+                  and not (task / "environment" / "skill").exists(),
+                  {"skill services": skill_svc, "onboard text": hits, "legacy": meta.get("legacy")})
+            iso = subprocess.run(["bash", str(sportlib.REPO / "tools" / "ci" / "check-seat-isolation.sh"), str(task)],
+                                 capture_output=True, text=True)
+            R.add(S, f"isolation: {tid}: tools/ci/check-seat-isolation.sh", iso.returncode == 0,
+                  (iso.stdout + iso.stderr).strip()[-600:])
+            leaks = static_leaks(d, task)
+            R.add(S, f"isolation: {tid}: the seat's environment and image hold no seed, salt, credential or "
+                     "private_official file", not leaks, "; ".join(leaks)[:600])
+            if t["format"] not in seen:
+                seen.add(t["format"])
+                picked.append((tid, t, task))
+        for tid, t, task in picked:                # solvable: the oracle plays a valid match (one task per format)
+            seats = d["formats"][t["format"]]["seats"]
+            t0 = time.time()
+            run = live.run_harbor if harbor else live.run_offline
+            rw = run(task, Path(tmp) / f"{tid}-oracle", ["oracle"] * len(seats), {})
+            detail = {k: rw.get(k) for k in ("success", "valid_trial", "deterministic", "match_over") if k in rw}
+            R.add(S, f"solvable: {tid}: the oracle ({lo.get('oracle_class') or 'reference_class'}; the platform's tools "
+                     "only) plays a valid match to its end", rw.get("valid_trial") == 1 and rw.get("match_over") == 1,
+                  f"{detail or rw} ({time.time() - t0:.0f} s)")
+
+
+SECRET_ENV = re.compile(r"(SEED|SALT|TOKEN|API_KEY|SECRET|PASSWORD|ACCOUNT_ID)", re.I)
+
+
+def static_leaks(d: dict, task: Path) -> list[str]:
+    """What a seat could read that it must not (the static half of the isolation check): seed / salt / credential
+    names in a seat container's compose environment; anything of the simulator directory in the seat image (its
+    Dockerfile's COPY sources); and, with sport.toml [package] (tools/gen_package.py), any private_official file of
+    the sport among the files the seat image copies (by content; files under 64 bytes are not compared)."""
+    import hashlib
+    out = []
+    compose = (task / "environment" / "docker-compose.yaml").read_text()
+    block, name = {}, None
+    for line in compose.splitlines():
+        m = re.match(r"^  (\S[^:]*):\s*$", line)
+        if m:
+            name = m.group(1)
+            block[name] = []
+        elif name and line.startswith("    "):
+            block[name].append(line)
+        elif line and not line.startswith(" "):
+            name = None
+    for svc, lines in block.items():
+        if svc == "player" or svc.startswith("seat_"):
+            env = [ln.strip().split(":", 1)[0] for ln in lines if re.match(r"^      [A-Z][A-Z0-9_]*:", ln)]
+            out += [f"{svc}: environment {k}" for k in env if SECRET_ENV.search(k)]
+    seats = tomllib.loads((task / "task.toml").read_text()).get("seats") or [{}]
+    ctx = task / "environment" if len(seats) == 1 else task / "environment" / "seat"
+    copied = []
+    for line in (ctx / "Dockerfile").read_text().splitlines():
+        if line.startswith("COPY "):
+            for src in [x for x in line.split()[1:-1] if not x.startswith("--")]:
+                if src.split("/")[0] == "sim":
+                    out.append(f"seat image copies the simulator directory: {src}")
+                f = ctx / src
+                copied += [f] if f.is_file() else [x for x in f.rglob("*") if x.is_file()]
+    sha = lambda f: hashlib.sha256(f.read_bytes()).hexdigest()     # noqa: E731
+    have = {sha(f): f for f in copied if f.stat().st_size >= 64}
+    if d.get("package"):
+        try:
+            import gen_package  # noqa: PLC0415  (tools/gen_package.py)
+            sdir = sportlib.SPORTS / d["sport"]["name"]
+            man = gen_package.load_manifest(sdir, d)
+            for f, g in sorted(man["groups"].items()):
+                if g == "private_official" and (sdir / f).stat().st_size >= 64 and sha(sdir / f) in have:
+                    out.append(f"private_official {f} in the seat image ({have[sha(sdir / f)].relative_to(ctx)})")
+        except Exception as e:  # noqa: BLE001
+            out.append(f"[package]: {type(e).__name__}: {e}")
+    return out
 
 
 def main(argv):
@@ -704,7 +870,7 @@ def main(argv):
         elif st == 5:
             stage_live(a.sport, R, a.all_tasks, a.harbor, a.jobs)
         elif st == 6:
-            stage_modes(a.sport, R)
+            stage_modes(a.sport, R, a.harbor)
     bad = [r for r in R.rows if not r[2]]
     print(f"tools/check {a.sport}: {len(R.rows) - len(bad)}/{len(R.rows)} passed in {time.time() - t0:.0f} s"
           + ("" if not bad else f"; FAILED: {', '.join(r[1] for r in bad[:8])}")

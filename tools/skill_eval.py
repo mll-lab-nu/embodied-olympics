@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Post-match evaluation of a low-level skill in an isolated container (docs/framework_zh.md §6.3.7, §9 robot and mode
-rule 10; skilleval/README.md). Host side, standard library only (python >= 3.11) + docker; the evaluation itself is
-skilleval/evaluate.py inside the sport's image.
+rule 10; framework/skilleval/README.md). Host side, standard library only (python >= 3.11) + docker; the evaluation itself is
+framework/skilleval/evaluate.py inside the sport's image. The legacy framework's tool (fw-v1): the skill evaluation of the
+skill-contract low tasks (task.toml legacy = true; tools/legacy/stage6_skill.py runs it in tools/check stage 6); under
+open robot control only the optional post-match diagnostic of a task's skill file uses it.
 
     python3 tools/skill_eval.py SPORT SKILL [--out DIR] [--set hidden|public|all] [--no-competition] [--checks]
                                 [--label NAME] [--cpus 2] [--memory 4g] [--timeout 1800] [--inloop-log FILE]
@@ -10,7 +12,7 @@ SKILL: a skill directory (a trial's artifact .../app/output/skill holding the de
   platform   our implementation of the skill API (the high level's), in process: the reference row
   reference  sport.toml [modes.low] reference: our skill from the toolkit only (rule 4)
   boundary   sport.toml [modes.low] boundary: the toolkit without skill development (rule 5)
-  probe      skilleval/probe/: tries to read the simulator and the hidden requests, to write, to reach the network
+  probe      framework/skilleval/probe/: tries to read the simulator and the hidden requests, to write, to reach the network
 
 The container: the sport's image (or [modes.low] eval_image), no network, a read-only root file system with a small
 /tmp, CPU / memory / process limits, all capabilities dropped but the three the evaluator needs to read the simulator
@@ -20,7 +22,7 @@ assemble_sim), the skill at /app/output/skill (regular files only, copied first:
 toolkit at the seat's paths ([seat.low] files). Nothing is mounted writable: the report comes back on stdout and is
 written to OUT/report.json. A time-out kills the container by its exact name.
 
---inloop-log: the match's skill-in-the-loop log (the trial's artifact inloop_<seat>.jsonl, skilleval/inloop.py): the
+--inloop-log: the match's skill-in-the-loop log (the trial's artifact inloop_<seat>.jsonl, framework/skilleval/inloop.py): the
 report's `inloop` says which versions of the skill played the match (sha256, calls) and whether the evaluated skill
 (skill_sha256, the same hash) is the one that played its last call.
 """
@@ -106,7 +108,7 @@ def run(
     named = {
         "reference": src / lo["reference"],
         "boundary": src / lo["boundary"],
-        "probe": sportlib.REPO / "skilleval" / "probe",
+        "probe": sportlib.REPO / "framework" / "skilleval" / "probe",
     }
     impl = "platform" if skill == "platform" else "skill"
     label = label or (skill if skill in (*named, "platform") else "player")
@@ -210,7 +212,7 @@ def run(
 
 
 def inloop_check(report: dict, log_path) -> dict:
-    """The versions of the skill that played the match (skilleval/inloop.py log) against the evaluated one."""
+    """The versions of the skill that played the match (framework/skilleval/inloop.py log) against the evaluated one."""
     rows = [json.loads(x) for x in Path(log_path).read_text().splitlines() if x.strip()]
     calls = [r for r in rows if r.get("op") == "call"]
     versions: dict = {}
@@ -284,7 +286,7 @@ def main(argv):
 
 
 def record(sport: str, label: str, r: dict) -> Path:
-    """The reference rows the report of every evaluation carries (skilleval/evaluate.py reference_results)."""
+    """The reference rows the report of every evaluation carries (framework/skilleval/evaluate.py reference_results)."""
     lo = sportlib.decl(sport)["modes"]["low"]
     p = sportlib.SPORTS / sport / lo["reference_results"]
     rows = json.loads(p.read_text()) if p.is_file() else {}

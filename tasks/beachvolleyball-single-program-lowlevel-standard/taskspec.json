@@ -1,0 +1,257 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "reaction_delay_steps": 0,
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "hold_last",
+   "text": "If your program stops sending commands, each robot keeps its last command: a walk velocity stays in force, a finished joint plan holds its last row, a walk_plan or goal ends standing; robots are reset before each rally, and a server that does not serve within 5 s commits a service fault."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "optional"
+ },
+ "format": "single",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "open",
+  "sandbox": {
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
+  },
+  "sidecar": {
+   "exposes": "public_only",
+   "max_worlds": 4,
+   "opponents": [
+    "none"
+   ],
+   "realtime_rehearsal": true
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "point_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 6,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpus": 0,
+  "memory": "16GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 512,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "single",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 270,
+    "history": 1,
+    "id": "head1",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 360
+   },
+   {
+    "height": 270,
+    "history": 1,
+    "id": "head2",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 360
+   },
+   {
+    "height": 270,
+    "history": 1,
+    "id": "sideline",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 480
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r3"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r4"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1",
+     "r2"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1",
+       "r2"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "params": {
+      "levels": [
+       "L1",
+       "L2",
+       "L3"
+      ]
+     },
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r3",
+     "r4"
+    ]
+   }
+  ]
+ },
+ "sport": "beachvolleyball",
+ "task_key": "beachvolleyball-single-engineer",
+ "termination": {
+  "max_sim_s": null,
+  "max_unit_sim_s": null,
+  "max_units": null,
+  "rule": {
+   "ref": "beachvolleyball/single@beachvolleyball-6",
+   "text": "The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner; there are no draws."
+  },
+  "wall_bound_s": null
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.2,
+  "prepare_s": 1800.0,
+  "slowdown": 20.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 7200.0
+ },
+ "title": "Beach volleyball 2 v 2 · Fixed opponent · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "single"
+  }
+ }
+}

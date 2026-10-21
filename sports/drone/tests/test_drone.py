@@ -120,6 +120,9 @@ def test_exploit_review_stalling_forfeits():
                 t.start()
             for t in th:
                 t.join(30)
+            t0 = time.time()                     # start returns at once (D2): the world runs after the barrier
+            while svc.phase != "running" and time.time() - t0 < 30:
+                time.sleep(0.01)
             for s in "AB":
                 assert post["act"](s, DOWN)[0] == 200
             t0 = time.time()
@@ -498,33 +501,55 @@ def test_exploit_hidden_cases_stay_in_the_simulator():
     assert not any("start" in c or "seed" in json.dumps(c.get("state", {})) for c in public)
 
 
-def test_exploit_inloop_raw_acro_refused():
-    """With the skill in the loop a raw acro command is refused (409) while the drone flies; fly calls are taken."""
+def test_exploit_open_control_acro_at_any_time():
+    """E12, open robot control (sport.toml [modes.low] official = "open"): acro commands are accepted while the drone
+    flies, without and with the on-board controller in the loop; an out-of-range one is refused (400); with a fly.py a
+    fly action is lowered by it; without one the match plays on and a fly action changes nothing."""
     import plugin as P
     from skilleval.inloop import layer_from_env
-    with tempfile.TemporaryDirectory() as tmp:
-        os.chmod(tmp, 0o755)                             # the skill host may run the skill as nobody (as root)
-        (Path(tmp) / "fly.py").write_text((HERE / "lowlevel" / "reference" / "fly.py").read_text()
-                                          .replace('"/opt/drone/lib"', repr(str(HERE / "seat" / "lib"))))
-        os.chmod(Path(tmp) / "fly.py", 0o644)
-        env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
-        layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
-                               seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
+    assert _toml()["modes"]["low"].get("official") == "open"
+    acro = {"type": "acro", "throttle": 0.5, "rates": [0.1, 0.0, 0.0], "duration": 0.5}
+    bad = {"type": "acro", "throttle": 1.5, "rates": [0, 0, 0], "duration": 0.5}
+    fly = {"type": "fly", "vx": 2.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0, "duration": 0.5}
+    cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=1)
+
+    def refused(layer, body, m, code):
         try:
-            cfg = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low",
-                              level=1)
-            m = SPORT.build(cfg)
+            layer.parse("A", body, m, {})
+        except Refused as e:
+            assert e.code == code, (e.code, body)
+            return
+        raise AssertionError(f"accepted: {body}")
+
+    m = SPORT.build(cfg)
+    assert m.flying("A")
+    layer = SPORT.action_layer("low")                    # no skill container: the plain acro layer
+    assert layer.parse("A", acro, m, {})["type"] == "acro"
+    refused(layer, bad, m, 400)
+    for with_file in (True, False):
+        with tempfile.TemporaryDirectory() as tmp:
+            os.chmod(tmp, 0o755)                         # the skill host may run the skill as nobody (as root)
+            if with_file:
+                (Path(tmp) / "fly.py").write_text((HERE / "lowlevel" / "reference" / "fly.py").read_text()
+                                                  .replace('"/opt/drone/lib"', repr(str(HERE / "seat" / "lib"))))
+                os.chmod(Path(tmp) / "fly.py", 0o644)
+            env = {"RCB_SKILL_INLOOP_A": tmp, "RCB_SKILL_INLOOP_TIMING": "free"}
+            layer = layer_from_env(P.AcroLayer(), P.CONTRACTS, P._decl(), spec=P.inloop_skill_spec, control_dt=DT,
+                                   seats=("A",), raw_allowed=lambda seat, m, cmd: not m.flying(seat), environ=env)
             try:
-                layer.parse("A", {"type": "acro", "throttle": 0.5, "rates": [0, 0, 0], "duration": 0.5}, m, {})
-                raise AssertionError("raw acro accepted in flight")
-            except Refused as e:
-                assert e.code == 409
-            cmd = layer.parse("A", {"type": "fly", "vx": 2.0, "vy": 0.0, "vz": 0.0, "yaw_rate": 0.0,
-                                    "duration": 0.5}, m, {})
-            low, info = layer.lower("A", cmd, None, m)
-            assert low["type"] == "acro" and info["ok"], info
-        finally:
-            layer.close()
+                m = SPORT.build(cfg)
+                cmd = layer.parse("A", acro, m, {})      # in flight: accepted (the skill-contract rule would refuse)
+                low, _ = layer.lower("A", cmd, None, m)
+                assert low["type"] == "acro" and low["throttle"] == 0.5
+                refused(layer, bad, m, 400)
+                cmd = layer.parse("A", fly, m, {})
+                low, info = layer.lower("A", cmd, None, m)
+                if with_file:
+                    assert low["type"] == "acro" and info["ok"], info
+                else:
+                    assert low["type"] == "noop", (low, info)
+            finally:
+                layer.close()
 
 
 def test_b9_every_fly_request_is_feasible():
@@ -555,3 +580,47 @@ def test_spectator_state_fits_the_spectator_scene_in_every_format():
         assert len(st["mocap_pos"]) == 3 * model.nmocap, (fmt, len(st["mocap_pos"]), model.nmocap)
         if "mocap_quat" in st:
             assert len(st["mocap_quat"]) == 4 * model.nmocap, fmt
+
+
+def test_practice_hooks():
+    """D1 development world (pilot 2026-10-18): practice_config maps any task to a solo racing world on the public
+    generator with seed 1 000 000 + S (never a six-digit hidden seed); /set places the drone and replies {"ok": True}
+    only; the practice world's observation keys are the match's."""
+    import plugin as P
+    match = MatchConfig(sport="drone", format="racing", seats=("A",), seed=1, first="A", action_level="low", level=2)
+    c = SPORT.practice_config(match, "A", "none", 7, None)
+    assert (c.format, c.seats, c.seed, c.level) == ("racing", ("A",), 1_000_007, 2)
+    assert SPORT.practice_config(match, "A", "none", 7, {"level": 3}).level == 3
+    duel = MatchConfig(sport="drone", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+    assert SPORT.practice_config(duel, "B", "none", 0, None).level == 2 and SPORT.practice_seats(c, "B") == ("A",)
+    for bad in (("L1", 1, None), ("none", -1, None), ("none", 10 ** 6, None), ("none", 1, {"level": 4}),
+                ("none", 1, {"wind": 0})):
+        try:
+            SPORT.practice_config(match, "A", *bad)
+            raise AssertionError(bad)
+        except Refused:
+            pass
+    m, mm = SPORT.build(c), SPORT.build(match)
+    assert set(m.observe("A")) == set(mm.observe("A"))
+    r = m.ev.heat.races["A"]
+    assert SPORT.practice_set(m, "A", {"id": "w1", "gate": 3, "back_m": 4.0, "speed": 6.0}) == {"ok": True}
+    g = r.gates[2]
+    assert np.allclose(r.pos(), g.center - 4.0 * g.normal) and r.passed == 2 and m.observe("A")["next_gate"] == 3
+    assert r.views[0]["tick"] == r.tick                   # the camera history restarts at the new pose
+    for _ in range(100):
+        m.step()
+        if r.passed >= 3 or r.done:
+            break
+    assert r.passed == 3 and not r.done                   # flown through gate 3 at 6 m/s
+    n = r.n
+    assert SPORT.practice_set(m, "A", {"pos": [20.0, 0.0, 3.0], "yaw": 1.0, "crossing": 2 * n + 1,
+                                       "battery": "full"}) == {"ok": True}
+    assert m.observe("A")["lap"] == 2 and r.passed == 2 * n
+    for bad in ({"gate": 0}, {"gate": n + 1}, {"gate": 1, "pos": [1, 1, 1]}, {"pos": [50, 0, 2]}, {"foo": 1}, {},
+                {"gate": 1, "lap": 4}, {"gate": 2, "speed": 20}, {"pos": [20, 0, 3], "crossing": 999}):
+        try:
+            SPORT.practice_set(m, "A", bad)
+            raise AssertionError(bad)
+        except Refused:
+            pass
+    assert P.PRACTICE_SEED0 > 999999                      # above core/seeds.py SEED_RANGE

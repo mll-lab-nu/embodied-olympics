@@ -1,5 +1,5 @@
-"""javelin's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low]
-evaluator): the throwing events' evaluation (kit/throwing/lowlevel.py) for this sport.
+"""javelin's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
+evaluator): the throwing events' evaluation (sports/_kit/throwing/lowlevel.py) for this sport.
 
   python3 sports/javelin/lowlevel/evaluator.py make-reference  (after a new search) rewrite lowlevel/reference/data.json
   python3 sports/javelin/lowlevel/evaluator.py make-cases      (sport image, repo root) rebuild lowlevel/cases/
@@ -19,7 +19,7 @@ from kit.throwing.lowlevel import COMPETITION_SEEDS, Evaluation  # noqa: E402, F
 
 E = Evaluation(HERE.parent)
 CONTRACTS = E.contracts
-skill_spec = E.skill_spec                 # the hooks of skilleval/evaluate.py
+skill_spec = E.skill_spec                 # the hooks of framework/skilleval/evaluate.py
 platform = E.platform
 api_case = E.api_case
 competition_match = E.competition_match

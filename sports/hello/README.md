@@ -16,7 +16,7 @@ alternating (the first side throws yellow, the other blue); the higher total win
 | `plugin.py` (about 215 lines) | world, actions, referee, observation | `Hello` (MatchBase): `state_digest`, `schema`/`apply`, `phase`/`scores`/`tiebreaks`/`to_move`, `observe`/`cameras`/`render_state`, the optional `reply_views` (the reply to a throw shows the ball at rest); `AimLayer` (the high level: `lower` an aim point to a throw); `HelloSport.scene()` for the renderers |
 | `builtin_players.py` | built-in players | `Reference` (camera-only: finds the target disc and its own balls in the overhead image, corrects by its last errors), `Random` (check policy) |
 | `grade.py` | reward fields | `evaluate(final)` -> numbers (the common fields come from core/grading.py) |
-| `skill_api.py` | the two modes | the skill API `aim(x, y)`: its contract (skilleval/contract.py); the high level's act schema is built from it |
+| `skill_api.py` | the two modes | the skill API `aim(x, y)`: its contract (framework/skilleval/contract.py); the high level's act schema is built from it |
 | `seat/toolkit.toml`, `seat/lib/flight.py` | the two modes | the low level's toolkit manifest and its one library (the launcher's flight model, forward only) |
 | `lowlevel/` | the two modes | `evaluator.py` (the post-match evaluator's hooks; `make-cases`), `reference/aim.py` and `boundary/aim.py` (rules 4, 5), `cases/` (hidden + public requests), `reference_results.json` |
 | `tests/test_hello.py` | exploit list | one test per `[[exploits]]` entry |

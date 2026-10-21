@@ -1,5 +1,5 @@
 """soccer's exploit tests (sport.toml [[exploits]], one test each; core/testkit.py runs them in tools/check stage 2),
-ported from the legacy suite scripts/olympiad/soccer/test_soccer.py and test_identity.py. World-level tests drive
+ported from the legacy suite tools/olympiad/soccer/test_soccer.py and test_identity.py. World-level tests drive
 soccer.World directly (as the legacy ones did); the others go through the plugin and the core's own pieces (the
 action layer, the outcome rule, the team channel). Run alone in the sim image: python3 tests/test_soccer.py."""
 from __future__ import annotations

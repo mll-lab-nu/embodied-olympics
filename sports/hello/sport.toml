@@ -32,24 +32,29 @@ success = { score_at_least = 30 }
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low is required; high = the sport's high-level plugin (AimLayer)
 plays = ["program"]
 b9_test = "test_b9_feasible_under_the_launcher_ranges"   # robot and mode rule 2 (tests/test_hello.py)
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["aim"]                      # the high level's act {type: aim, x, y}
-contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerance, success (skilleval/contract.py)
+contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerance, success (framework/skilleval/contract.py)
 implementation = "plugin.py:AimLayer" # our implementation: the reference row of the low level's API test
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
 implements = ["aim"]
 machine = "ball launcher: one throw = yaw, pitch, speed set-points (ranges = the throw schema), no joints"
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["throw_interface", "flight_model"]
 forbidden = ["aim"]                   # the core skill: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our aim from the toolkit only (rule 4)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skill (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
@@ -61,7 +66,7 @@ optional = []
 allowed = "the Python standard library, numpy, the toolkit under /opt/ro (lib/flight.py) and files inside /app/output/skill; module-level memory between calls of one run; no network, no other files, no other processes"
 memory = "per_run"                    # one process for all requests of a run (per_case: a fresh process per request)
 time_limits_s = { load = 30, aim = 2 }
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/ro/practice.jsonl"
@@ -155,15 +160,19 @@ range = [0, 10]
 episodes = "golden"                   # sports/hello/golden/<case>/episode.jsonl + expected.json
 
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "high"
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "high"
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
 

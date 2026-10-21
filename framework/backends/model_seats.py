@@ -1,0 +1,377 @@
+"""Model entries on ComposeBackend: each model seat's harness adapter (players/harnesses, listed in
+players/adapters.toml; OracleSeat for the reference player as an adapter) runs in a seat driver, a child process of
+the Runner under the pinned Harbor fork's interpreter (seat_driver.py), against the seat's container through
+SeatEnvironment (seat_env.py).
+The seat contract is HarborBackend's, implemented by this backend itself:
+
+  non-root seat     the harness runs as the task's [agent] user (gen-2: `player`), installs ask for root
+  install egress    the seat starts on its setup networks (task.toml [[seats]] setup_networks: internet for the
+                    installer); once every seat is installed they are disconnected (event egress_cut) and every
+                    container of every seat group is checked to be on internal networks only: during the match the
+                    world's metering proxy (the model gateway) is the only way out
+  credentials       per seat, by pointing at files: each credential variable the Entry declares (players.toml
+                    account_env) is exported to `docker compose up` as <VAR>_<seat> from the file (docker.CRED_LOADER),
+                    so it reaches that seat's metering proxy only (core/launch.py RO_SEAT_ENV_*); this process never
+                    holds a value; the Run records names and file paths only (platform/credentials.json)
+  gateway URL       the adapter's think_proxy_url from task.toml [[seats]] agent_kwargs, as Harbor passes it
+  lifetime          the driver returns when the harness exits (an event); the backend keeps the seat until match end
+                    + grace and reclaims it then, the harness still running or not (decided rule 3, both ways)
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import os
+import re
+import shutil
+import signal
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from framework.run import canon
+from . import docker as dk
+from .base import BackendError
+
+REPO = Path(__file__).resolve().parents[2]
+ADAPTER_MODULES = ("players.harnesses.",)
+ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"
+# the platform's own settings of the adapters an operator may set (none is a credential): the model guard's limits,
+# the request-repair proxy, the driver's log level. Nothing harness-specific comes from the operator's shell: what
+# configures a harness is the Entry's (players.toml agent_kwargs), frozen with it
+DRIVER_PASS = ("RCB_MODEL_GUARD_FIRST_BYTE_S", "RCB_MODEL_GUARD_RETRIES", "RCB_OR_PROXY", "EO_SEAT_LOG_LEVEL")
+
+
+def setup_timeout_s() -> float:
+    """Harbor's agent setup timeout (trial.py _AGENT_SETUP_TIMEOUT_SEC = 360); $EO_SEAT_SETUP_TIMEOUT_S."""
+    return float(os.environ.get("EO_SEAT_SETUP_TIMEOUT_S") or 360)
+
+
+def import_path(ev) -> str:
+    return str(ev.player.get("agent_import_path") or ((ev.record.get("harness") or {}).get("adapter") or {}).get("ref")
+               or "")
+
+
+def is_adapter(ev) -> bool:
+    """The entry runs through one of our seat adapters (a seat driver): every model entry, and OracleSeat."""
+    ip = import_path(ev)
+    return ":" in ip and ip.split(":", 1)[0].startswith(ADAPTER_MODULES)
+
+
+# ------------------------------------------------------------------ the task's seat declarations (task.toml)
+def _toml(path: Path) -> dict:
+    try:
+        import tomllib  # noqa: PLC0415
+    except ImportError:  # python 3.10
+        import tomli as tomllib  # type: ignore  # noqa: PLC0415
+    try:
+        return tomllib.loads(Path(path).read_text())
+    except (OSError, ValueError):
+        return {}
+
+
+def task_seats(task_dir: Path) -> dict:
+    """task.toml [[seats]] by name: {"service", "agent_kwargs", "setup_networks", "instruction"} (Harbor's SeatSpec)."""
+    out = {}
+    for s in _toml(Path(task_dir) / "task.toml").get("seats") or []:
+        if isinstance(s, dict) and s.get("name"):
+            out[str(s["name"])] = {"service": s.get("service"), "agent_kwargs": dict(s.get("agent_kwargs") or {}),
+                                   "setup_networks": list(s.get("setup_networks") or []),
+                                   "instruction": s.get("instruction")}
+    return out
+
+
+def agent_user(task_dir: Path):
+    """task.toml [agent] user: the user the harness runs as (gen-2: "player"); None = the image's USER."""
+    return (_toml(Path(task_dir) / "task.toml").get("agent") or {}).get("user") or None
+
+
+_CANARY = re.compile(r"^(<!--.*canary.*-->|#.*canary.*)$", re.IGNORECASE)
+
+
+def strip_canary(text: str) -> str:
+    """Harbor's Task.instruction: leading canary marker lines and the blank lines after them dropped."""
+    lines = text.split("\n")
+    i = 0
+    while i < len(lines) and _CANARY.match(lines[i].strip()):
+        i += 1
+    while i < len(lines) and lines[i].strip() == "":
+        i += 1
+    return "\n".join(lines[i:])
+
+
+def instruction(task_dir: Path, seat_spec: dict) -> str:
+    """The seat's instruction as Harbor's multi-seat trial gives it: the seat's own file, else instruction.md."""
+    if seat_spec.get("instruction"):
+        return (Path(task_dir) / seat_spec["instruction"]).read_text()
+    return strip_canary((Path(task_dir) / "instruction.md").read_text())
+
+
+def adapter_kwargs(ev, seat_spec: dict, task_dir: Path, extra: dict | None = None) -> dict:
+    """The adapter's constructor kwargs as Harbor's multi-seat trial builds them: the task's seat agent_kwargs (the
+    metering proxy URL), overridden by the entry's (players.toml agent_kwargs, Harbor's --seat-kwarg), then test
+    kwargs; the reference player as an adapter gets the task's solution directory (as HarborBackend passes it)."""
+    kw = dict(seat_spec.get("agent_kwargs") or {})
+    kw.update(dict(ev.player.get("agent_kwargs") or {}))
+    if import_path(ev) == ORACLE_SEAT:
+        kw.setdefault("solution_dir", str(Path(task_dir) / "solution"))
+    kw.update(dict(extra or {}))
+    return kw
+
+
+# ------------------------------------------------------------------ the adapters' interpreter
+def adapter_python() -> str | None:
+    """The interpreter of the pinned Harbor fork, whose classes the seat adapters are: $EO_ADAPTER_PYTHON, else the
+    #! line of $HARBOR (or `harbor` on PATH), the binary harbor_guard checks."""
+    if os.environ.get("EO_ADAPTER_PYTHON"):
+        return os.environ["EO_ADAPTER_PYTHON"]
+    from .harbor import harbor_bin  # noqa: PLC0415
+    exe = shutil.which(harbor_bin())
+    if not exe:
+        return None
+    try:
+        line = Path(exe).read_text(errors="replace").splitlines()[0]
+    except (OSError, IndexError):
+        return None
+    if not line.startswith("#!"):
+        return None
+    words = line[2:].split()
+    if words and Path(words[0]).name == "env":
+        words = words[1:]
+    return words[0] if words else None
+
+
+def runtime_row() -> dict:
+    """The pre-start check's row for the adapters' runtime: the pinned Harbor fork (harbor_guard) and its python."""
+    from .harbor import guard, pin  # noqa: PLC0415
+    ok, msg = guard()
+    py = adapter_python()
+    p = pin() or "unpinned"
+    return {"name": "seat_adapters", "need": f"the pinned Harbor fork CHIGUI0/harbor@{p[:8]} (the seat adapters)",
+            "offer": (py or "no interpreter") if ok else msg[-200:], "ok": bool(ok and py)}
+
+
+# ------------------------------------------------------------------ credentials by pointing at files
+def credential_sources(seat: str, ev, env_file: str | None, explicit: list | None) -> list[dict]:
+    """Where each credential variable of the seat's Entry comes from: [{"var", "to" (<VAR>_<seat>), "file", "from"}].
+    `explicit`: [{"seat", "var", "file", "from"}] (eo run --credential SEAT:VAR=FILE[:FROM]); else every declared
+    variable from `env_file` under its own name. Explicit rows for undeclared variables are kept (e.g. a pool)."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    mine = {c["var"]: c for c in explicit or [] if c.get("seat") == seat}
+    out = []
+    for var in refs + [v for v in mine if v not in refs]:
+        c = mine.get(var)
+        f, src = (c["file"], c.get("from") or var) if c else (env_file, var)
+        if f:
+            out.append({"var": var, "to": f"{var}_{seat}", "file": str(f), "from": src})
+    return out
+
+
+def secrets_of(sources: dict) -> list:
+    """[(file, variable, exported name)] for docker.CRED_LOADER, every seat's."""
+    return [(c["file"], c["from"], c["to"]) for rows in sources.values() for c in rows]
+
+
+def credential_row(seat: str, ev, compose_text: str, rows: list) -> dict:
+    """The pre-start check's row for one model seat's credentials (names and files only)."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    name = f"credentials.{seat}"
+    need = f"seat-scoped: {', '.join(refs) or 'none'}"
+    if not refs:
+        return {"name": name, "need": need, "offer": "none declared", "ok": True}
+    if not rows:
+        return {"name": name, "need": need, "offer": "no credentials file for this seat (eo run --env-file FILE, or "
+                "--credential SEAT:VAR=FILE[:VARIABLE])", "ok": False}
+    bad = sorted({c["file"] for c in rows if not os.access(c["file"], os.R_OK)})
+    if bad:
+        return {"name": name, "need": need, "offer": f"not readable: {', '.join(bad)}", "ok": False}
+    slots = [c["var"] for c in rows if "${" + c["to"] not in compose_text]
+    if slots:
+        return {"name": name, "need": need, "offer": f"the task's compose has no per-seat slot for {', '.join(slots)}",
+                "ok": False}
+    found = dk.probe_secrets([(c["file"], c["from"], c["to"]) for c in rows])
+    have = [c["var"] for c in rows if found.get(c["to"])]
+    offer = "; ".join(f"{c['var']} from {c['file']}{'' if c['from'] == c['var'] else ' (' + c['from'] + ')'}: "
+                      f"{'found' if found.get(c['to']) else 'absent'}" for c in rows)
+    return {"name": name, "need": need, "offer": offer[:400], "ok": bool(have)}
+
+
+def credentials_record(sources: dict, found: dict) -> dict:
+    """platform/credentials.json: each seat's credential variables, their files and whether they were found."""
+    return {"scope": "seat", "values": "never recorded",
+            "seats": {s: [{**c, "found": bool(found.get(c["to"]))} for c in rows] for s, rows in sources.items()}}
+
+
+# ------------------------------------------------------------------ the seat drivers
+@dataclass
+class Driver:
+    seat: str
+    service: str
+    import_path: str
+    dir: Path
+    proc: subprocess.Popen
+    log: object
+    spawned: float = field(default_factory=time.time)
+    setup: dict | None = None
+    told: float | None = None
+
+
+def driver_env() -> dict:
+    env = dk.minimal_env({"PYTHONPATH": str(REPO), "PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1"})
+    env.update({k: os.environ[k] for k in DRIVER_PASS if k in os.environ})
+    return env
+
+
+def spawn(python: str, spec: dict, status_dir: Path) -> Driver:
+    """Start one seat driver: its spec in <status_dir>/spec.json, its output in driver.log, its own process group (the
+    backend stops the group: the driver and the docker clients it runs)."""
+    status_dir.mkdir(parents=True, exist_ok=True)
+    canon.write_json(status_dir / "spec.json", spec)
+    log = open(status_dir / "driver.log", "ab")
+    proc = subprocess.Popen([python, "-m", "framework.backends.seat_driver", str(status_dir / "spec.json")],
+                            stdin=subprocess.PIPE, stdout=log, stderr=subprocess.STDOUT, cwd=str(REPO),
+                            env=driver_env(), start_new_session=True)
+    return Driver(seat=spec["seat"], service=spec.get("service") or "", import_path=spec["import_path"],
+                  dir=status_dir, proc=proc, log=log)
+
+
+def await_setup(drivers: dict, timeout_s: float, check=None, poll_s: float = 1.0) -> dict:
+    """Until every driver has written its setup record; {seat: setup record}. BackendError when one fails or does not
+    report within timeout_s (a harness install failure: the Run's provisioning failed)."""
+    t_end = time.time() + timeout_s
+    pending = set(drivers)
+    failed = []
+    while pending:
+        if check is not None:
+            check()                                 # an operator stop
+        for s in sorted(pending):
+            d = drivers[s]
+            st = canon.read_json(d.dir / "setup.json")
+            if isinstance(st, dict) and "ok" in st:
+                d.setup = st
+                pending.discard(s)
+                if not st["ok"]:
+                    err = st.get("error") or {}
+                    failed.append(f"seat {s}: {err.get('type')}: {str(err.get('message'))[-300:]}")
+            elif d.proc.poll() is not None:
+                pending.discard(s)
+                failed.append(f"seat {s}: the seat driver exited with {d.proc.returncode} before its setup record "
+                              f"({tail(d.dir / 'driver.log')})")
+        if failed:
+            break
+        if pending and time.time() > t_end:
+            failed.append(f"seat(s) {', '.join(sorted(pending))}: no setup record after {timeout_s:g} s")
+            break
+        if pending:
+            time.sleep(poll_s)
+    if failed:
+        raise BackendError("harness install failed: " + "; ".join(failed))
+    return {s: d.setup for s, d in drivers.items()}
+
+
+def tell_run(d: Driver) -> None:
+    """The backend's word: every seat installed, the install-time egress cut: run the harness."""
+    try:
+        d.proc.stdin.write(b"run\n")
+        d.proc.stdin.flush()
+        d.proc.stdin.close()
+    except (BrokenPipeError, OSError, ValueError) as e:
+        raise BackendError(f"seat {d.seat}: the seat driver is gone ({e})") from e
+    d.told = time.time()
+
+
+def stop(d: Driver, wait_s: float = 10.0) -> int | None:
+    """Stop a seat driver and the docker clients it runs (its process group: SIGTERM, then SIGKILL); its exit code."""
+    if d.proc.poll() is None:
+        for sig in (signal.SIGTERM, signal.SIGKILL):
+            try:
+                os.killpg(d.proc.pid, sig)
+            except (ProcessLookupError, PermissionError):
+                break
+            try:
+                d.proc.wait(timeout=wait_s)
+                break
+            except subprocess.TimeoutExpired:
+                continue
+    try:
+        if d.proc.stdin and not d.proc.stdin.closed:
+            d.proc.stdin.close()
+    except OSError:
+        pass
+    try:
+        d.log.close()
+    except Exception:  # noqa: BLE001
+        pass
+    return d.proc.poll()
+
+
+def exit_record(d: Driver) -> dict:
+    return canon.read_json(d.dir / "exit.json", {}) or {}
+
+
+def tail(path: Path, n: int = 300) -> str:
+    try:
+        return Path(path).read_text(errors="replace")[-n:].replace("\n", " | ")
+    except OSError:
+        return ""
+
+
+# ------------------------------------------------------------------ networks: install egress, then internal only
+def cut_setup_networks(project: str, seats: dict, groups: dict, setup_nets: dict, events) -> dict:
+    """Disconnect every seat's container from its setup networks (Harbor: after all seats are set up, before any
+    runs), then check every container of every seat group is on internal networks only. seats: {seat: container id};
+    groups: {seat: [container ids of its group]}; setup_nets: {seat: [compose network names]}. {seat: [cut]}; a
+    container still on a network with a way out is a BackendError (never a match with internet in a seat)."""
+    out = {}
+    for s, cid in seats.items():
+        c = (dk.inspect([cid]) or [{}])[0]
+        nets = list(((c.get("NetworkSettings") or {}).get("Networks") or {}).keys())
+        out[s] = []
+        for net in setup_nets.get(s) or []:
+            full = f"{project}_{net}"
+            if full not in nets:
+                continue
+            r = dk.sh(["docker", "network", "disconnect", "-f", full, cid], timeout=120)
+            if r.returncode != 0:
+                raise BackendError(f"seat {s}: could not cut its install network {net}: {r.stderr.strip()[-200:]}")
+            events.add("egress_cut", seat=s, network=net, container=cid[:12])
+            out[s].append(net)
+    internal: dict = {}
+    for s, cids in groups.items():
+        for c in dk.inspect(cids):
+            for n in ((c.get("NetworkSettings") or {}).get("Networks") or {}):
+                if n not in internal:
+                    r = dk.sh(["docker", "network", "inspect", "-f", "{{.Internal}}", n], timeout=60)
+                    internal[n] = r.stdout.strip() == "true"
+                if not internal[n]:
+                    raise BackendError(f"seat {s}: container {str(c.get('Name', '')).lstrip('/')} is still on {n}, "
+                                       "a network with a way out (the match never starts with internet in a seat)")
+    return out
+
+
+def seat_runtime(ev, d: Driver | None, cut: list, creds: list, installed: dict | None) -> dict:
+    """fingerprint.json seat_runtime.<seat>: what ran the seat (adapter and its digest, the harness version the
+    adapter installed, the adapters' runtime), the install times, the egress cut, the credential names (no value)."""
+    from .harbor import pin  # noqa: PLC0415
+    h = ev.record.get("harness") or {}
+    out = {"adapter": import_path(ev), "adapter_digest": (h.get("adapter") or {}).get("digest"),
+           "harness": h.get("name"), "harness_version_declared": h.get("version"),
+           "runner": "seat_driver" if d is not None else "builtin"}
+    if d is not None:
+        st = d.setup or canon.read_json(d.dir / "setup.json", {}) or {}
+        agent = st.get("agent") or {}
+        out.update(harness_version_installed=agent.get("version"), agent_name=agent.get("name"),
+                   adapters_runtime={"harbor": f"CHIGUI0/harbor@{(pin() or 'unpinned')[:12]}",
+                                     "python": st.get("python")},
+                   install={"started": st.get("started_at"), "finished": st.get("finished_at")})
+        ex = exit_record(d)
+        out["harness_run"] = {k: ex.get(k) for k in ("started_at", "finished_at", "ok") if k in ex}
+        if ex.get("exception"):
+            out["harness_run"]["exception"] = (ex.get("exception") or {}).get("type")
+    out["egress_cut"] = list(cut or [])
+    out["credentials"] = [{"var": c["var"], "file": c["file"], "from": c["from"], "found": c.get("found")}
+                          for c in creds or []]
+    if installed:
+        out["install_event"] = installed
+    return out

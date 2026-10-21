@@ -1,4 +1,4 @@
-"""The air loads of a flying implement (kit/aero.py's copy), applied each physics step through MjData.xfrc_applied.
+"""The air loads of a flying implement (sports/_kit/aero.py's copy), applied each physics step through MjData.xfrc_applied.
 
 A model maps the implement's velocity relative to the air and its orientation to a force and a torque about its centre
 of mass (world frame). The coefficients are data (a sport's sport.toml [spec]); nothing here knows a sport.

@@ -1,5 +1,5 @@
 """The robot library's declaration rules (bodies/README.md "准入"), stdlib only: what bodies/servo.py, the
-conformance test (bodies/conformance.py) and the CI check (ci_checks/check-robot-limits.py) agree on.
+conformance test (bodies/conformance.py) and the CI check (tools/ci/check-robot-limits.py) agree on.
 
 Every limit a robot declares in body.toml [limits.<group>] has a source in [limits.<group>.source]: a reference to
 [sources] ("S2", "S2 x 1.5 (S5)"), or "ESTIMATE: <method>" (an unpublished value we chose, labelled), "DERIVED:

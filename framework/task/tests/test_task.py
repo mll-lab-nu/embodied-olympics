@@ -1,0 +1,429 @@
+#!/usr/bin/env python3
+"""Unit tests of framework/task (no docker): canonical digests, the TaskSpec v1 builder and its checks, the release
+digest and the registry, the instruction (9 sections; fresh and persistent differ in three places), the rules, the
+secret-set scan, the package check against the lock, the image pins and the generator's determinism.
+
+    python3.11+ framework/task/tests/test_task.py
+"""
+from __future__ import annotations
+
+import copy
+import json
+import shutil
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(REPO))
+sys.path.insert(0, str(REPO / "tools"))
+import generate as g  # noqa: E402
+import sportlib  # noqa: E402
+from framework.task import canon, defaults, images, instruction, release, rules, secretset, spec, verify  # noqa: E402
+
+TT = "tabletennis"
+TT_LOW = "tabletennis-duel-wallclock-program-lowlevel-standard"
+TT_HIGH = "tabletennis-match-wallclock-program-standard"
+
+
+def tt(tid=TT_LOW):
+    return sportlib.decl(TT), dict(dict(g.tasks_of(TT))[tid])
+
+
+def built(tid=TT_LOW, sport=TT, **over):
+    d = sportlib.decl(sport)
+    t = dict(dict(g.tasks_of(sport))[tid], **over)
+    ctx = g.task_context(d, t, tid)
+    ts, gaps = spec.build(ctx)
+    return d, t, ctx, ts, gaps
+
+
+class Canon(unittest.TestCase):
+    def test_canonical(self):
+        self.assertEqual(canon.canonical({"b": 1.0, "a": [2, {"y": 0.5, "x": "é"}]}),
+                         '{"a":[2,{"x":"é","y":0.5}],"b":1}'.encode())
+        self.assertEqual(canon.digest_json({"a": 1}), canon.digest_json({"a": 1.0}))
+        with self.assertRaises(ValueError):
+            canon.canonical({"a": float("nan")})
+        self.assertTrue(canon.is_digest(canon.digest_bytes(b"x")))
+        self.assertEqual(canon.digest_text("a\r\nb\rc\n"), canon.digest_bytes(b"a\nb\nc\n"))
+
+    def test_tree(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            r = Path(tmp)
+            (r / "x").mkdir()
+            (r / "x" / "a.py").write_text("1")
+            (r / "__pycache__").mkdir()
+            (r / "__pycache__" / "a.pyc").write_bytes(b"0")
+            rows = canon.tree_files(r)
+            self.assertEqual(list(rows), ["x/a.py"])
+            d1 = canon.digest_tree(r)
+            (r / "x" / "a.py").write_text("2")
+            self.assertNotEqual(d1, canon.digest_tree(r))
+
+
+class TaskSpec(unittest.TestCase):
+    def test_tt_engineer_duel(self):
+        d, t, ctx, ts, gaps = built()
+        errs, _ = spec.validate(ts, gaps)
+        self.assertEqual(errs, [])
+        self.assertEqual((ts["task_key"], ts["track"], ts["action_layer"], ts["format"], ts["protocol"]),
+                         ("tabletennis-duel-engineer", "engineer", "joint", "duel", "realtime"))
+        self.assertEqual([s["kind"] for s in ts["slots"]["sides"]], ["entrant", "entrant"])
+        self.assertEqual(ts["timing"]["control_dt_s"], 0.01)
+        self.assertEqual(ts["timing"]["period_s"], 0.1)
+        self.assertEqual([(c["id"], c["width"], c["height"], c["history"], c["rate_hz"])
+                          for c in ts["sensors"]["cameras"]], [("behind", 480, 360, 4, 25.0), ("side", 480, 360, 4, 25.0)])
+        self.assertEqual(ts["action"]["in_flight_per_robot"], 1)
+        self.assertEqual(ts["practice"]["sidecar"]["opponents"], ["none", "npc", "self"])  # no official L1 (D5);
+        self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_npc")       # the practice NPC (10-21)
+        self.assertEqual(ts["review"]["submitter"], "agent")          # the lead 10-21 (rule 3)
+        self.assertNotIn("track", [x["path"] for x in gaps])           # declared (decided 10-21): never a gap
+
+    def test_slots_platform_and_teams(self):
+        _, _, _, ts, _ = built(TT_HIGH)
+        sides = ts["slots"]["sides"]
+        self.assertEqual([(s["id"], s["kind"]) for s in sides], [("A", "entrant"), ("B", "platform")])
+        self.assertEqual(sides[1]["controller"]["params"]["levels"], ["L1", "L2", "L3", "L4"])
+        self.assertEqual((ts["format"], ts["scoring"]["result"]), ("single", "winner"))
+        _, _, _, ts, _ = built("beachvolleyball-team-program-standard", "beachvolleyball")
+        self.assertEqual(ts["format"], "team")
+        self.assertEqual([len(s["robots"]) for s in ts["slots"]["sides"]], [2, 2])
+        _, _, _, ts, _ = built("beachvolleyball-duel-program-standard", "beachvolleyball")
+        self.assertEqual([[len(x["robots"]) for x in s["seats"]] for s in ts["slots"]["sides"]], [[2], [2]])
+        _, _, _, ts, gaps = built("racing-race-wallclock-program-standard", "racing")
+        self.assertEqual((ts["format"], ts["scoring"]["result"], len(ts["slots"]["sides"])), ("multi", "ranking", 4))
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+
+    def test_track_declared(self):
+        """Decided 10-21 (fwspec decision 5): every Task declares its track; the sport's [tracks] table is the one
+        mapping from a track to the plugin's action level; a single-action-layer sport is assigned by definition."""
+        _, _, _, ts, gaps = built(TT_HIGH)
+        self.assertEqual((ts["track"], ts["action_layer"]), ("athlete", "skill"))
+        self.assertNotIn("track", [x["path"] for x in gaps])
+        _, _, _, ts, _ = built(TT_HIGH, track="engineer", action_level="low")
+        self.assertEqual((ts["track"], ts["action_layer"]), ("engineer", "joint"))
+        for bad in ({"track": "coach"}, {"track": None}, {"track": "engineer"}):      # unknown, undeclared, and a
+            with self.assertRaises(ValueError):                                       # level its track does not map to
+                built(TT_HIGH, **bad)
+        decided = {"basketball3x3": "engineer", "foosball": "engineer", "racing": "engineer",
+                   "racing_full": "engineer", "billiards": "athlete", "curling": "athlete", "darts": "athlete"}
+        for sport, want in decided.items():
+            d = sportlib.decl(sport)
+            self.assertEqual(d["tracks"], {want: d["modes"]["action_levels"][0]}, sport)
+            for tid, t in g.tasks_of(sport):
+                self.assertEqual((t.get("track"), g.track(d, t)), (want, want), tid)
+        for sport in sportlib.names():                # every task of every sport declares its track
+            d = sportlib.decl(sport)
+            for tid, t in g.tasks_of(sport):
+                self.assertIn(t.get("track"), ("athlete", "engineer"), tid)
+                self.assertEqual(t.get("action_level", "high"), d["tracks"][t["track"]], tid)
+
+    def test_validate_catches(self):
+        _, _, _, ts, gaps = built()
+        bad = copy.deepcopy(ts)
+        bad["format"] = "team"
+        bad["action_layer"] = "skill"
+        bad["timing"]["period_s"] = 0.2
+        errs, _ = spec.validate(bad, gaps)
+        self.assertEqual(len(errs), 3, errs)
+        bad = copy.deepcopy(ts)
+        bad["slots"]["sides"][0]["seats"][0]["robots"] = ["r2"]
+        self.assertTrue(spec.validate(bad, gaps)[0])
+
+    def test_task_key(self):
+        self.assertEqual(spec.task_key("racing_full", "time_trial", "athlete"), "racing-full-time-trial-athlete")
+        self.assertEqual(spec.task_key("tabletennis", "duel", "engineer", "persistent"),
+                         "tabletennis-duel-engineer-persistent")
+
+    def test_turn_based(self):
+        _, _, _, ts, gaps = built("curling-duel-program-standard", "curling")
+        self.assertEqual((ts["timing"]["control_dt_s"], ts["timing"]["clock_s"], ts["action"]["batch"]),
+                         (None, 3600.0, False))
+        self.assertEqual(spec.validate(ts, gaps)[0], [])
+
+
+class Instruction(unittest.TestCase):
+    def test_nine_sections_and_numbers(self):
+        d, t, ctx, ts, _ = built()
+        text = instruction.render(ts, d, t, {**ctx, "rule_bullets": rules.rule_bullets(d, t, ts)})
+        heads = [x for x in text.splitlines() if x.startswith("## ")]
+        self.assertEqual(heads, ["## Goal", "## How the match runs", "## Your robot and interface",
+                                 "## Practice and resources", "## What you may do", "## Rules", "## Not allowed",
+                                 "## Reference"])
+        for s in ("1/10 of real speed", "next 10 ms control step", "up to 300 s", "after every point",
+                  "two cameras (`behind`, `side`), four frames 40 ms apart each, 480×360", "6 CPU cores and 16 GB",
+                  "`/opt/practice`", "You may study how it plays", "`game rules`", "`game resign`", "/app/output/"):
+            self.assertIn(s, text)
+        for s in ("low-level", "high-level", "Claude", "Codex", "/tests/"):
+            self.assertNotIn(s, text)
+        self.assertLess(len(text), 7000)
+
+    def test_fresh_and_persistent_differ_in_three_places(self):
+        d, t, ctx, ts, _ = built()
+        fresh = instruction.render(ts, d, t, {**ctx, "rule_bullets": []}).splitlines()
+        ps = dict(ts, continuity="persistent")
+        pers = instruction.render(ps, d, t, {**ctx, "rule_bullets": []}).splitlines()
+        import difflib
+        hunks = [x for x in difflib.unified_diff(fresh, pers, n=0) if x.startswith("@@")]
+        self.assertEqual(len(hunks), 3, hunks)
+        self.assertTrue(fresh[0].endswith("Single match") and pers[0].endswith("Series"))
+        self.assertIn("## Series", pers)
+
+    def test_opponent_categories(self):
+        _, _, _, ts, _ = built(TT_HIGH)
+        self.assertTrue(instruction.opponent_kind(ts).startswith("a scripted player built into the world"))
+        _, _, _, ts, _ = built("archery-program-standard", "archery")
+        self.assertIsNone(instruction.opponent_kind(ts))
+        _, _, _, ts, _ = built("soccer_ssl-team-wallclock-program-standard", "soccer_ssl")
+        self.assertEqual(instruction.opponent_kind(ts), "a team of five agent systems")
+
+
+class Rules(unittest.TestCase):
+    def test_tt(self):
+        d, t, _, ts, _ = built()
+        b = rules.rule_bullets(d, t, ts)
+        self.assertTrue(4 <= len(b) <= rules.MAX_BULLETS, b)
+        md = rules.rules_md(d, t, ts)
+        for dv in d["deviations"]:
+            self.assertIn(f"| {dv['id']} |", md)
+        self.assertIn("ITTF Laws", md)
+        self.assertEqual(rules.unit_noun(d), "point")
+
+
+class Release(unittest.TestCase):
+    def test_digest_and_registry(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp) / "a")
+            rec = json.loads((out / "release.json").read_text())
+            self.assertEqual(release.task_release(out)["release"], rec["release"])
+            again = g.write_task(TT, TT_LOW, t, Path(tmp) / "b")          # the same sources: the same release
+            self.assertEqual(json.loads((again / "release.json").read_text()), rec)
+            self.assertEqual(g.same_tree(out, again), [])
+            reg = Path(tmp) / "registry"
+            with self.assertRaises(release.ReleaseError):               # gaps: no freeze
+                release.freeze(out, registry=reg)
+            fr = release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-20T00:00:00Z")
+            self.assertEqual((fr["status"], fr["release"]), ("frozen", rec["release"]))
+            self.assertEqual(release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-20T00:00:00Z"), fr)
+            with self.assertRaises(release.ReleaseError):               # never overwritten
+                release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-21T00:00:00Z")
+            self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
+
+    def test_safety_cap_is_the_worst_case_plus_5_percent(self):
+        """FWSPEC-1 option A (the lead 10-21): sport.toml [termination] bounds give the worst-case legal duration
+        (preparation + lead + every unit's review window + the simulated time at the slowdown) and the safety cap
+        ceil(1.05 x it); without bounds the cap stays the agent time limit, a gap, and the Task cannot freeze."""
+        from framework.task import spec
+        tm = {"prepare_s": 1800.0, "review_s": 300.0, "clock_s": None, "agent_timeout_s": 7200.0}
+        b = {"max_units": 40, "max_unit_sim_s": 25, "max_sim_s": 1000}
+        bound = spec.wall_bound(b, tm, 0.2, 10, True, 1, True)
+        self.assertEqual((bound, spec.safety_cap(bound)), (23800.2, 24991.0))      # the spec draft's table tennis
+        self.assertIsNone(spec.wall_bound({"max_units": None, "max_sim_s": None}, tm, 0.2, 10, True, 1, True))
+        turn = {"prepare_s": 600.0, "review_s": None, "clock_s": 3600.0}
+        self.assertEqual(spec.wall_bound({"max_platform_s": 900}, turn, 0.2, None, False, 2, True), 8700.2)
+        self.assertIsNone(spec.wall_bound({}, turn, 0.2, None, False, 1, True))   # the platform's turns unbounded
+        self.assertEqual(spec.termination_bounds({"termination": {"max_units": 40, "max_sim_s": 1000,
+                                                                  "duel": {"max_units": 60}}}, "duel"),
+                         {"max_units": 60, "max_unit_sim_s": None, "max_sim_s": 1000})
+        ts = {"termination": {"wall_bound_s": 23800.2}, "timing": {"wall_cap_s": 24991}}
+        self.assertIsNone(release.bounds_problem(ts))
+        self.assertIn("ceil(1.05", release.bounds_problem({**ts, "timing": {"wall_cap_s": 24000}}))
+        self.assertIn("cannot freeze", release.bounds_problem({"termination": {"wall_bound_s": None}}))
+        d, t = tt()                                  # no sport declares bounds yet: the agent limit, a gap
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertIsNone(ts["termination"]["wall_bound_s"])
+            self.assertEqual(ts["timing"]["heartbeat"], {"max_stall_s": 30})
+            with self.assertRaisesRegex(release.ReleaseError, "termination bounds"):
+                release.freeze(out, registry=Path(tmp) / "registry")
+
+    def test_instruction_changes_the_release(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            r1 = release.task_release(out)["release"]
+            (out / "instruction.md").write_text((out / "instruction.md").read_text() + " ")
+            self.assertNotEqual(r1, release.task_release(out)["release"])
+
+
+class RuntimeTaskSpec(unittest.TestCase):
+    def test_the_sim_can_read_the_v1_taskspec(self):
+        """generate.RUNTIME_TASKSPEC = eo-taskspec/1 (once the core reads it): the simulator's taskspec.json is the
+        Task's TaskSpec v1, byte for byte, and the package still matches its lock."""
+        d, t = tt()
+        old = g.RUNTIME_TASKSPEC
+        g.RUNTIME_TASKSPEC = "eo-taskspec/1"
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                out = g.write_task(TT, TT_LOW, t, Path(tmp))
+                self.assertEqual((out / "environment" / "sim" / "taskspec.json").read_bytes(),
+                                 (out / "taskspec.json").read_bytes())
+                self.assertTrue(verify.verify_package(out)["ok"])
+        finally:
+            g.RUNTIME_TASKSPEC = old
+
+
+class Verify(unittest.TestCase):
+    def test_package_matches_and_tampering_shows(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            rep = verify.verify_package(out)
+            self.assertTrue(rep["ok"], rep["problems"])
+            tool = out / "environment" / "sim" / "core" / "diagnose.py"     # a tool: no new release (3.8)
+            tool.write_text(tool.read_text() + "\n# a tool changed\n")
+            self.assertTrue(verify.verify_package(out)["ok"])
+            core = out / "environment" / "sim" / "core" / "acts.py"
+            core.write_text(core.read_text() + "\n# changed\n")
+            rep = verify.verify_package(out)
+            self.assertFalse(rep["ok"])
+            self.assertTrue(any(p.startswith("host_runtime") for p in rep["problems"]), rep["problems"])
+            ident = verify.task_identity(out / "tests" / "task")
+            self.assertEqual(ident["release"], json.loads((out / "release.json").read_text())["release"])
+
+    def test_images_on_a_host(self):
+        lock = {"artifacts": {"official_runtime": {"ref": "ghcr.io/x/y", "digest": "sha256:" + "a" * 64}}}
+        self.assertEqual(images.verify_local(lock, inspect=lambda ref: {"Id": ref}), [])
+        self.assertTrue(images.verify_local(lock, inspect=lambda ref: None))
+
+
+class Secrets(unittest.TestCase):
+    def test_clean_and_leak(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            self.assertEqual(secretset.scan(out), [])
+            # the sidecar mounts the practice tree, never the simulator directory
+            mounts = [m.relative_to(out.resolve()).as_posix() for m in secretset.sidecar_mounts(out)]
+            self.assertEqual(mounts, ["environment/seat/practice_sandbox", "environment/practice_npc"])
+            leak = out / "environment" / "seat" / "seat_files" / "leak.py"
+            shutil.copy2(sportlib.SPORTS / TT / "builtin_players.py", leak)
+            df = out / "environment" / "seat" / "Dockerfile"
+            df.write_text(df.read_text() + "COPY seat_files/leak.py /opt/leak.py\n")
+            hits = secretset.scan(out)
+            self.assertEqual(len(hits), 1, hits)
+            self.assertIn("builtin_players.py", hits[0])
+
+    def test_seat_runs_unprivileged(self):
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            df = (out / "environment" / "seat" / "Dockerfile").read_text()
+            self.assertIn(f"USER {defaults.get('seat.user')}\n", df)
+            self.assertLess(df.index("USER "), df.index("import ro_practice"))   # the smoke test as the seat's user
+            compose = (out / "environment" / "docker-compose.yaml").read_text()
+            pin = images.resolve(d["sport"]["image"])["digest"]
+            self.assertIn(f"image: {pin}", compose)
+            self.assertNotIn("eai-olympiad:0.1.0\n", compose)
+            seat = compose[compose.index("  seat_a:"):compose.index("  seat_b:")]
+            self.assertIn('security_opt: ["no-new-privileges:true"]', seat)
+            self.assertIn('PRACTICE_OPPONENTS: "none,npc,self"', compose)
+            # the practice NPC: its own container on a network shared only with its seat's practice service
+            npc = compose[compose.index("  practice_npc_a:"):compose.index("  practice_b:")]
+            self.assertIn("aliases: [npc]", npc)
+            self.assertIn("      npc_a:", npc)
+            self.assertNotIn("npc_a", compose[compose.index("  seat_a:"):compose.index("  seat_b:")])
+            self.assertIn(f'user = "{defaults.get("seat.user")}"', (out / "task.toml").read_text())
+
+
+class PracticePublicOnly(unittest.TestCase):
+    """Decided 10-21 (SIDECAR rule 1, amended: public content plus declared non-official black-box NPCs); the release
+    check (framework/task/practice.py) fails a Task whose practice exposes an official opponent, by name or by the
+    content of its files, or whose practice NPC is not a non-official black box."""
+
+    def test_marked_task_and_what_exposes(self):
+        from framework.task import practice
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_and_npc")
+            self.assertNotIn("L1", ts["practice"]["sidecar"]["opponents"])
+            self.assertIn("npc", ts["practice"]["sidecar"]["opponents"])
+            # table tennis practises against its practice NPC, not the official L1: the Task passes, unmarked
+            self.assertEqual(practice.violations(out), [])
+            self.assertFalse(practice.marked(out))
+            # an NPC sidecar that does not say so
+            ts2 = copy.deepcopy(ts)
+            ts2["practice"]["sidecar"]["exposes"] = "public_only"
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            self.assertIn("taskspec practice.sidecar.exposes",
+                          [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            # by name: an official level in the TaskSpec's sidecar opponents or in the compose's practice opponents
+            ts2 = copy.deepcopy(ts)
+            ts2["practice"]["sidecar"]["opponents"].append("L1")
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertEqual([v["where"] for v in hits], ["taskspec practice.sidecar.opponents"])
+            with self.assertRaises(release.ReleaseError) as e:          # exposed: refused even with gaps allowed
+                release.freeze(out, registry=Path(tmp) / "registry", allow_gaps=True)
+            self.assertIn("practice", str(e.exception))
+            ts2["practice"]["sidecar"]["exposes"] = "black_box"
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            self.assertIn("taskspec practice.sidecar.exposes",
+                          [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            cf = out / "environment" / "docker-compose.yaml"
+            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,npc,self"',
+                                                 'PRACTICE_OPPONENTS: "none,self,L2"'))
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertTrue(hits and all(v["where"].startswith("compose ") for v in hits), hits)
+            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,npc,self"'))
+            self.assertEqual(practice.violations(out), [])
+            # by digest: an official opponent's file (committed in the lock as private.opponent) in the sidecar's mount
+            mount = secretset.sidecar_mounts(out)[0]
+            shutil.copy2(sportlib.SPORTS / TT / "sim" / "opp_serves.json", mount / "renamed.json")
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertIn("practice sidecar practice_sandbox/renamed.json", [v["where"] for v in hits])
+            self.assertTrue(all("opp_serves.json" in v["what"] for v in hits), hits)
+
+    def test_npc_rule(self):
+        """The practice NPC must be declared non-official, hold no official / reference file and import no official
+        module, and never be in the seat image or the practice tree."""
+        from framework.task import practice
+        d = sportlib.decl(TT)
+        self.assertEqual(practice.npc_problems(TT, d), [])
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["official"] = True
+        self.assertTrue(any("official = false" in x for x in practice.npc_problems(TT, bad)))
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["name"] = "L1"
+        self.assertTrue(any("official opponent's name" in x for x in practice.npc_problems(TT, bad)))
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["dir"] = "lowlevel/reference"          # the platform's reference skill: a secret
+        self.assertTrue(any("reference_skill" in x for x in practice.npc_problems(TT, bad)), practice.npc_problems(TT, bad))
+        bad = copy.deepcopy(d)
+        bad["devworld"]["npc"]["dir"] = "sim"                         # imports the official opponent's module
+        self.assertTrue(any("imports opponent" in x for x in practice.npc_problems(TT, bad)))
+        # its files never in the seat image or the practice tree
+        t = dict(dict(g.tasks_of(TT))[TT_HIGH])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_HIGH, t, Path(tmp))
+            self.assertEqual(practice.violations(out), [])
+            shutil.copy2(sportlib.SPORTS / TT / "npc" / "partner.py",
+                         out / "environment" / "practice_sandbox" / "sport" / "p.py")
+            hits = [v for v in practice.violations(out) if v["kind"] == "npc"]
+            self.assertTrue(hits and "practice NPC" in hits[0]["what"], hits)
+
+    def test_public_task_passes(self):
+        from framework.task import practice
+        tid = "drone-racing-wallclock-program-standard"                # a practice service with public opponents only
+        t = dict(dict(g.tasks_of("drone"))[tid])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task("drone", tid, t, Path(tmp))
+            self.assertGreater(json.loads((out / "taskspec.json").read_text())["practice"]["sidecar"]["max_worlds"], 0)
+            self.assertEqual(practice.violations(out), [])
+            self.assertFalse(practice.marked(out))
+
+    def test_black_box_mount_is_gone(self):
+        self.assertEqual(secretset.sidecar_allowed("black_box"), ())
+        self.assertEqual(defaults.get("practice.sidecar_mount"), "public")
+
+
+if __name__ == "__main__":
+    unittest.main()

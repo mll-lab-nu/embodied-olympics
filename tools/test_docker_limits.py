@@ -19,8 +19,8 @@ import docker_limits  # noqa: E402
 
 # every file of ours that starts containers on a host (not the Harbor task compose files, not the sim's renderers)
 LAUNCHERS = ["tools/golden.py", "tools/check.py", "tools/live.py", "tools/arm_limits.py", "tools/offline_eval.py",
-             "tools/skill_eval.py", "tools/screen/batch.py", "scripts/olympiad/broadcast.py",
-             "scripts/olympiad/program_harness.py", "scripts/olympiad/showcase/rerender.py"]
+             "tools/skill_eval.py", "tools/screen/batch.py", "tools/olympiad/broadcast.py",
+             "tools/olympiad/program_harness.py", "tools/olympiad/showcase/rerender.py"]
 
 
 def flag(argv, name):

@@ -1,5 +1,5 @@
 # baseball: robot baseball in real time (docs/framework_zh.md §4.2, §8). Migrated from the legacy tree in stage 4
-# (scripts/olympiad/baseball, scripts/olympiad/shared/baseball): the simulator (bb.py: ball flight, swing rig,
+# (tools/olympiad/baseball, tools/olympiad/shared/baseball): the simulator (bb.py: ball flight, swing rig,
 # bat-ball impact, fielders, the scripted pitcher; bbrt.py: the 100 Hz pitch clock; bbduel.py: pitcher against batter)
 # is unchanged, so the legacy recordings replay bit-exactly (golden/convert.py). [[tasks]] ids keep the legacy task
 # names (baseball-batting-wallclock-program-standard, baseball-duel-wallclock-program-standard).
@@ -75,6 +75,10 @@ levels = [1, 2, 3, 4]                 # the pitcher level (RCB_LEVEL; default 1)
 [formats.duel]                        # two seats (bbduel.Duel): plate appearances alternate, one bats, the other pitches
 seats = ["A", "B"]
 first = ["A", "B"]                    # the first batter (FIRST_PLAYER); the runner plays both orders
+
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; one action level (low), assigned by the definition (Athlete = the platform's skills, Engineer = the joint / actuator interface)
+athlete = "low"
 
 [modes]
 action_levels = ["low"]               # one level: the swing rig's (and the pitcher's) own command
@@ -171,10 +175,12 @@ camera = { name = "behind", pos = [1.6, -5.0, 3.3], lookat = [-0.2, 4.0, 0.6], f
 episodes = "golden"                   # + the legacy records of the golden-data store, converted by golden/convert.py
 
 [[tasks]]
+track = "athlete"                 # one action layer: the platform's swing skill (swing parameters) -> Athlete (fwspec decision 5's definition)
 id = "baseball-batting-wallclock-program-standard"
 format = "batting"
 action_level = "low"
 [[tasks]]
+track = "athlete"                 # one action layer: the platform's swing skill (swing parameters) -> Athlete (fwspec decision 5's definition)
 id = "baseball-duel-wallclock-program-standard"
 format = "duel"
 action_level = "low"

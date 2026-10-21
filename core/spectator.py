@@ -60,17 +60,18 @@ def frame_of(m) -> dict | None:
 
 
 class Broadcast:
-    def __init__(self, sport, cfg, m, decl, **header):
+    def __init__(self, sport, cfg, m, decl, environ=None, **header):
+        from . import taskspec                   # the one reader of the environment (core 0.4.0)
         self.m, self.log = m, None
         self.clean = lambda x: x                 # the service's scrub of a hidden seed (core/seeds.py)
-        if os.environ.get("RCB_BROADCAST", "1") != "1" or not WRITER.exists():
+        if taskspec.setting("RCB_BROADCAST", environ=environ) != "1" or not WRITER.exists():
             return
         try:
             spec = importlib.util.spec_from_file_location("ro_broadcast_log", WRITER)
             mod = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(mod)
             every = int((decl.get("broadcast") or {}).get("every", 2 if sport.protocol == "realtime" else 1))
-            self.log = mod.BroadcastLog(every=every, path=os.path.join(os.environ.get("RCB_DATA", "/data"),
+            self.log = mod.BroadcastLog(every=every, path=os.path.join(taskspec.setting("RCB_DATA", environ=environ),
                                                                         "broadcast.jsonl"),
                                         sport=sport.name, mode=cfg.format, protocol=sport.protocol, dt=m.dt,
                                         seats=list(cfg.seats), sides={s: cfg.side_of(s) for s in cfg.seats}, **header)
@@ -105,13 +106,15 @@ def video_camera(sport, cfg, m, decl) -> dict | None:
 def spectator_scene(sport, plugin: str, cfg):
     """(scene, what): the scene spectators see, what = "match" | "presentation" | "match (presentation unavailable:
     ...)". Spectator output only: a failure here falls back to the match scene."""
-    if hasattr(sport, "spectator_scene") and os.environ.get("RO_VIDEO_SCENE", "presentation") != "match":
+    from . import taskspec
+    what = taskspec.setting("RO_VIDEO_SCENE")
+    if hasattr(sport, "spectator_scene") and what != "match":
         try:
             return sport.spectator_scene(cfg), "spectator"
         except Exception as exc:  # noqa: BLE001  (spectator output only: the match scene)
             return sport.scene(cfg), f"match (spectator scene unavailable: {exc})"
     base = sport.scene(cfg)
-    if os.environ.get("RO_VIDEO_SCENE", "presentation") == "match":
+    if what == "match":
         return base, "match"
     if not (Path(plugin).resolve().parent / "presentation" / "presentation.toml").is_file():
         return base, "match"                       # no presentation (in a task: unless declared for the players)
@@ -139,7 +142,8 @@ def render_video(plugin: str, data: Path, fps: int | None = None, hold_s: float 
     import imageio.v2 as imageio
     import renderers
     from renderers.base import CameraDef
-    name = os.environ.get("RO_VIDEO_RENDERER") or cfg.renderer or (decl.get("observation") or {}).get("renderer") \
+    from . import taskspec
+    name = taskspec.setting("RO_VIDEO_RENDERER") or cfg.renderer or (decl.get("observation") or {}).get("renderer") \
         or renderers.DEFAULT
     scene, scene_what = spectator_scene(sport, plugin, cfg)
     R = renderers.load(name)(scene)
