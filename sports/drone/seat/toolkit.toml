@@ -1,6 +1,6 @@
 # Toolkit manifest: drone x the 5-inch racing quad with its Betaflight-like acro flight controller (a declared machine,
 # no library robot), LOW level ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, robot and mode rules 3-5, 10;
-# schema: skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player; the
+# schema: framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player; the
 # platform's fly (flyskill.py, plugin.FlyLayer) is not. The seat has this file as /opt/drone/toolkit.toml. Changing it
 # changes the task: bump [toolkit] version and the sport's revision, refresh the sha256 (python3 -m skilleval.toolkit
 # check sports/drone/seat/toolkit.toml --fix) and re-run the evaluations (tools/check drone --stages 6).

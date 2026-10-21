@@ -96,8 +96,8 @@ Run everything: `PYTHON=python3.12 RO_GOLDEN_DATA=<store> tools/check baseball`.
 
 PR #56 changes `bb.py` (runners in the scene, seven pitch types), `bbrt.py` (render_snaps draws the runners),
 `bbduel.py` (innings, outs, runners, runs, the run limit, pitcher-chosen spin) and the legacy duel service. To port it:
-1. apply its diffs of `scripts/olympiad/shared/baseball/sim/bb.py`, `bbrt.py` and
-   `scripts/olympiad/baseball/duel/environment/sim/bbduel.py` to `sports/baseball/bb.py`, `bbrt.py`, `bbduel.py`
+1. apply its diffs of `tools/olympiad/shared/baseball/sim/bb.py`, `bbrt.py` and
+   `tools/olympiad/baseball/duel/environment/sim/bbduel.py` to `sports/baseball/bb.py`, `bbrt.py`, `bbduel.py`
    (`bb.py` and `bbrt.py` are unchanged since the migration, so their patches apply as they are, with the paths
    changed; `bbduel.py` has the per-batter scatter streams of revision duel-2: keep `slot()` and the
    `(seed, kind, slot, j)` keys of `windup_s`, `swing_scatter` and `make_pitch` when applying the PR's diff, and give a

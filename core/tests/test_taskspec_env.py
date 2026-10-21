@@ -1,7 +1,7 @@
 """Tests of core 0.4.0's configuration path (IMPL-CORE item 1): core/taskspec.py is the one reader of a task's
 configuration and of the process environment; the allowed environment overrides are recorded; the match configuration
 (and with it the slowdown) has one path; eo-taskspec/1 files read onto the same TaskSpec; the fixture's binding; the
-lint (ci_checks/check-core-env.py). Standard library only (no simulator):
+lint (tools/ci/check-core-env.py). Standard library only (no simulator):
     python3 core/tests/test_taskspec_env.py
 """
 from __future__ import annotations
@@ -44,7 +44,7 @@ def env(**kw):
 
 
 def lint():
-    spec = importlib.util.spec_from_file_location("check_core_env", ROOT / "ci_checks" / "check-core-env.py")
+    spec = importlib.util.spec_from_file_location("check_core_env", ROOT / "tools" / "ci" / "check-core-env.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

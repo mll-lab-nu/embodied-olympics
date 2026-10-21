@@ -8,7 +8,7 @@ to this backend: the job is named after our Run, its directory is <run>/platform
 module reads a Harbor name. The Runner gets the same contract as from ComposeBackend: the world's files under
 <run>/world, each seat's workspace under <run>/seats/<seat>/output, the platform events, the delivered resources.
 
-The harbor binary must be the pinned fork (harbor_guard of scripts/olympiad/v02_run.sh, the one implementation of the
+The harbor binary must be the pinned fork (harbor_guard of tools/olympiad/v02_run.sh, the one implementation of the
 guard); check() refuses otherwise. Snapshots (the persistent format) are not supported by this backend in v1: check()
 refuses a persistent fixture (ComposeBackend takes it). Credentials: the caller's environment (what the legacy run
 scripts export per seat) and --env-file are passed to Harbor as they are; nothing here reads them.
@@ -33,7 +33,7 @@ from .base import Backend, BackendError, EventLog, Plan
 from .compose import _container_resources, _net_internal, _seat_group, _svc_of
 
 REPO = Path(__file__).resolve().parents[2]
-V02 = REPO / "scripts" / "olympiad" / "v02_run.sh"
+V02 = REPO / "tools" / "olympiad" / "v02_run.sh"
 POLL_S = 5.0
 
 
