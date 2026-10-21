@@ -72,7 +72,6 @@
    "bodies/unitree_g1/body.py",
    "bodies/unitree_g1/body.toml",
    "bodies/unitree_g1/falcon.py",
-   "bodies/unitree_g1/kick.py",
    "bodies/unitree_g1/meshes",
    "bodies/unitree_g1/meshes_25k",
    "bodies/unitree_g1/model.xml",

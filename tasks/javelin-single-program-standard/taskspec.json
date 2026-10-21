@@ -101,24 +101,7 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [
-   {
-    "height": 360,
-    "history": 1,
-    "id": "behind",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 640
-   },
-   {
-    "height": 360,
-    "history": 1,
-    "id": "side",
-    "latency_steps": 0,
-    "rate_hz": 100.0,
-    "width": 640
-   }
-  ],
+  "cameras": [],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false
@@ -189,19 +172,19 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "javelin/single@javelin-12",
+   "ref": "javelin/single@javelin-13",
    "text": "The winner: the better best mark wins; if equal, the second best mark, then the third best and so on (TR 25.22); if every mark is equal, a drawing of lots from the match seed decides (last resort, not from the rulebook). In the single format you are compared with the best of the scripted robots in the same way; there are no draws."
   },
   "wall_bound_s": null
  },
  "timing": {
   "clock_s": null,
-  "control_dt_s": 0.01,
+  "control_dt_s": null,
   "grace_s": 300,
   "heartbeat": {
    "max_stall_s": 30
   },
-  "period_s": 0.1,
+  "period_s": null,
   "prepare_s": 1800.0,
   "slowdown": 10.0,
   "start_barrier": {

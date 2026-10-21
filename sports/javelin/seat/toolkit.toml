@@ -1,7 +1,9 @@
 # Toolkit manifest: javelin x Unitree G1 (the robot library's, no hand), LOW level ("Agent as Robotics Engineer",
 # docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level
 # seat is given for its robot is listed here, the same for every player; anything else (the high level's throw skill,
-# the event's library of throws, the technique search, the simulator) is not available. The seat has this file as
+# the event's library of throws, the technique search, the simulator, the library's kick) is not available. Open robot
+# control (2.0.0, 2026-10-22): the match is played with the joint interface; the walking policy is optional and its use
+# recorded. The seat has this file as
 # /opt/robot/toolkit.toml; /spec (toolkit) and the task's instructions name it. Changing it changes the task: bump
 # [toolkit] version and sport.toml [sport] revision, refresh the sha256 (python3 -m skilleval.toolkit check
 # sports/javelin/seat/toolkit.toml --fix) and re-run the evaluations (tools/check javelin --stages 6). The robot's files
@@ -10,7 +12,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "1.0.0"
+version = "2.0.0"
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -22,7 +24,7 @@ name = "joint_interface"
 kind = "interface"
 api = ["act stance {x, y, facing}: where the robot stands ready, before it moves (it stands in /spec robot.stand, held)",
        "act plan {groups, rows[, qd, tau, kp, kd, k0], release_s}: the robot library's joint arbiter (bodies/control/arbiter.py): rows of the groups' joint targets, one per control step from k0, held over the step; optional joint speeds, feed-forward torques and gains; the hand lets go release_s after the start of step k0",
-       "act walk {vx, vy, wz}: the walking policy that /spec robot.walk names takes the legs (planned legs are handed back first)",
+       "act walk {vx, vy, wz}: optional, the walking policy that /spec robot.walk names (FALCON) takes the legs (planned legs are handed back first); whether you use it is recorded (final.json walker_usage), not scored",
        "act handback {group}: the legs to the walking policy, the waist or the arms to the robot's hold",
        "observe: body (joints, joint_speeds, pelvis_quat, pelvis_gyro, fallen, holding, control, last_release), trial (t_s, moving, released), the series (+ two camera tiles while the robot stands ready, on request once it moves)"]
 rate = "100 Hz: one row per 10 ms control step; at most one plan per 20 ms, at most 300 rows (with the rows still to come before k0)"
@@ -92,15 +94,6 @@ source = "../../bodies/unitree_g1/agile.py"
 sha256 = "34f2ba002a957f4a833479c8aeb0f161f3b00b019d0361ca58c5ffa7c42275a8"
 version = "g1-4"
 api = ["AGILE in numpy (NVIDIA WBC-AGILE, the legs only): one of the walking policies (/spec robot.walk names the walk command's)"]
-
-[[tools]]
-name = "g1_kick"
-kind = "library"
-file = "/opt/robot/bodies/unitree_g1/kick.py"
-source = "../../bodies/unitree_g1/kick.py"
-sha256 = "c664f7b536ac81667426decde49f937f1068d775c5fb7605a812cc0e95d5e110"
-version = "g1-4"
-api = ["the kick (a high-level skill of other sports; body.py imports it on demand)"]
 
 [[tools]]
 name = "g1_package"
@@ -293,7 +286,8 @@ enforced_by = "bodies/servo.py (every motor torque: the torque-speed curve and t
 
 [forbidden]                                  # the event's core skill: the player develops it
 skills = ["throw: our implementation, the high level's act {speed, angle, heading} (kit.throwing.sport.HighLayer) - the player implements throw itself",
-          "the event's library of throws and the techniques behind it (/spec throws at the high level; techniques.json, throws.json) and the technique search (sports/_kit/throwing/optimize.py)"]
+          "the event's library of throws and the techniques behind it (/spec throws at the high level only; techniques.json, throws.json) and the technique search (sports/_kit/throwing/optimize.py)",
+          "kick: the robot library's kick skill of other sports (bodies/unitree_g1/kick.py; not in the seat)"]
 modules = ["techniques.json", "throws.json", "lowlevel/evaluator.py"]   # not in the seat image
 develop = "throw(speed, angle, heading): a whole-body motion of the G1 that keeps its feet in the circle and itself standing, and lets go of the javelin at the requested speed, angle and heading; where it stands, a turn or a run-up are its own"
 privileged = "no simulator handle, no wind and no landing coordinates: those only from the cameras"

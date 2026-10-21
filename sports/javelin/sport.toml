@@ -6,8 +6,9 @@ name = "javelin"
 title = "Javelin throw"
 summary = "a Unitree G1 humanoid throws a 500 g javelin in a six-round final (World Athletics rules); it must stay behind the arc and stay standing; the nose turns down in flight and the tip must land first, and the wind changes every round and is read from windsocks in the camera images"
 protocol = "realtime"
-revision = "javelin-12"               # bump on any change that alters play (12: skill_contract in the spec, the indoor
-                                      # hall the players see, the deadlines in the instruction)
+revision = "javelin-13"               # bump on any change that alters play (13: the Engineer track is open robot control:
+                                      # no skill in the loop, the walking policy on the legs only and its use recorded;
+                                      # 12: skill_contract in the spec, the indoor hall the players see, the deadlines in the instruction)
 physics = "MuJoCo 3.3.7 (1 ms steps): the robot library's 29-joint Unitree G1 (bodies/unitree_g1: Unitree's motor curves and limits, every torque through the library's servo) stands on the ground and follows the player's plans through the library's joint arbiter; the held javelin (weld grip) is let go at a set time and flies as a rigid body with a crossflow model (kit.aero.Slender) in the round's wind until it first lands; the robot collides with itself (the library's self-collision: arms with the body and the legs, arm with arm, leg with leg; bodies/selfcollision.py) and the held javelin with the robot (but the hand holding it and the link above): contacts block, hard hits are recorded in the match record (self_collision), not penalized"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -57,7 +58,7 @@ affects_result = true
 
 [body]                                # the robot library (bodies/README.md): the G1, no hand mounted (the javelin is
 name = "unitree_g1"                   # welded to the palm by the sport, let go at the release), its joint arbiter and
-controllers = ["arbiter", "kinematics"]   # kinematics library
+controllers = ["arbiter", "opencontrol", "kinematics"]   # kinematics library; opencontrol: walker_usage (the match record)
 
 [formats.single]
 seats = ["A"]
@@ -70,7 +71,7 @@ athlete = "high"
 engineer = "low"
 
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
-action_levels = ["high", "low"]       # low: the joint arbiter's plans, walk, handback (PlanLayer); high: throw (HighLayer)
+action_levels = ["high", "low"]       # low: stance and the joint arbiter's plans, the optional walk and handback (PlanLayer); high: throw (HighLayer)
 plays = ["program"]
 b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin.py)
 
@@ -79,12 +80,20 @@ skills = ["throw"]                    # the high level's act {type: throw, speed
 contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (framework/skilleval/contract.py)
 implementation = "plugin.py:HighLayer"   # our implementation (kit.throwing.sport): the reference row of the API test
 
-[modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
+[modes.low]                           # Agent as Robotics Engineer: open robot control (CONTRIBUTING.md 2026-10-18, docs/construction_zh.md P1-P4):
+                                      # the joint interface, the robot's models, proprioception, the cameras and the toolkit; no throwing skill.
+                                      # FALCON an optional walking policy (walk, handback of the legs), its use recorded (final.json
+                                      # walker_usage, not scored); the throw contract below (deliverable, cases, evaluator, thresholds) is an
+                                      # optional diagnostic (tools/skill_eval.py)
+official = "open"
+walker = "falcon_legs"                # the walk command's policy: FALCON on the legs only ("falcon" adds its wrist residual while it walks,
+                                      # so the arms would not be wholly the player's)
+oracle_class = "builtin_players:Reference"   # the low task's oracle: stances and plans of its own standing technique (no image, no truth)
 implements = ["throw"]
 toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["joint_interface", "robot_model", "thrower_model", "g1_model", "g1_body", "g1_declaration", "g1_falcon",
-         "g1_agile", "g1_kick", "g1_package", "g1_license", "g1_meshes", "g1_meshes_25k", "g1_policy_license_falcon",
+         "g1_agile", "g1_package", "g1_license", "g1_meshes", "g1_meshes_25k", "g1_policy_license_falcon",
          "g1_policy_license_agile", "g1_policy_agile_g1_velocity_height_npz", "g1_policy_license_unitree_rl_gym",
          "g1_policy_falcon_g1_29dof_npz", "g1_policy_g1_deploy_mujoco_yaml", "g1_policy_motion_npz",
          "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
@@ -107,18 +116,8 @@ hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the s
 public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests)
 practice_path = "/opt/robot/throw_cases_public.jsonl"
 
-[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; tools/generate.py: one skill container per seat)
-skills = ["throw"]                    # the trial's throw is the player's own throw.py (and its step())
-step_every = 2                        # step() every 20 ms
-free = ["stance"]                     # where the robot stands ready (not a motion) at any time
-noop = { type = "noop" }              # a failed call changes nothing (kit.throwing.sport.Throws.apply)
-cpus = 1                              # the seat's skill container
-memory = "2g"
-reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the reference's decisions sent as throw calls
-raw_rule = "in your trial every plan, walk and handback goes through your throw.py (throw, then step every 20 ms); send them directly and they are refused (409); a stance you may send yourself before the robot moves"
-
 [seat.low]                            # the low level's toolkit (seat/toolkit.toml): the robot's models and meshes, MuJoCo, the IK library, the walking policies
-files = { "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/thrower.xml" = "seat/thrower.xml", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/falcon.py" = "../../bodies/unitree_g1/falcon.py", "/opt/robot/bodies/unitree_g1/kick.py" = "../../bodies/unitree_g1/kick.py", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/robot/bodies/unitree_g1/policy/LICENSE.falcon" = "../../bodies/unitree_g1/policy/LICENSE.falcon", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/unitree_g1/policy/falcon_g1_29dof.npz" = "../../bodies/unitree_g1/policy/falcon_g1_29dof.npz", "/opt/robot/bodies/unitree_g1/policy/g1_deploy_mujoco.yaml" = "../../bodies/unitree_g1/policy/g1_deploy_mujoco.yaml", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/unitree_g1/policy/agile_g1_velocity_height.npz" = "../../bodies/unitree_g1/policy/agile_g1_velocity_height.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.agile" = "../../bodies/unitree_g1/policy/LICENSE.agile", "/opt/robot/bodies/unitree_g1/agile.py" = "../../bodies/unitree_g1/agile.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
+files = { "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/thrower.xml" = "seat/thrower.xml", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/falcon.py" = "../../bodies/unitree_g1/falcon.py", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/meshes_25k" = "../../bodies/unitree_g1/meshes_25k", "/opt/robot/bodies/unitree_g1/policy/LICENSE.falcon" = "../../bodies/unitree_g1/policy/LICENSE.falcon", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/unitree_g1/policy/falcon_g1_29dof.npz" = "../../bodies/unitree_g1/policy/falcon_g1_29dof.npz", "/opt/robot/bodies/unitree_g1/policy/g1_deploy_mujoco.yaml" = "../../bodies/unitree_g1/policy/g1_deploy_mujoco.yaml", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/unitree_g1/policy/agile_g1_velocity_height.npz" = "../../bodies/unitree_g1/policy/agile_g1_velocity_height.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.agile" = "../../bodies/unitree_g1/policy/LICENSE.agile", "/opt/robot/bodies/unitree_g1/agile.py" = "../../bodies/unitree_g1/agile.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/arbiter.py" = "../../bodies/control/arbiter.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure
 run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/robot_only.xml'); assert (m.njnt, m.nu) == (30, 29)\"",
@@ -222,11 +221,6 @@ test = "test_exploit_over_the_shoulder"
 id = "E11"
 text = "an arm or the held implement driven into the robot's own body is stopped by contact (the robot library's self-collision, bodies/selfcollision.py; the implement's pairs: kit.throwing.world.held_pairs) and the hit is in the trial's and the match's record (self_collision): recorded, not penalized"
 test = "test_exploit_self_collision_blocks_and_is_recorded"
-
-[[exploits]]
-id = "E12"
-text = "skill in the loop (RCB_SKILL_INLOOP, framework/skilleval/inloop.py): in the athlete's trial a plan, walk or handback sent directly is refused (409); a throw call is lowered by the seat's own throw.py; a call that fails lowers to noop, which changes nothing"
-test = "test_exploit_skill_in_the_loop"
 
 [players]
 reference = "reference"

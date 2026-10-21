@@ -4,7 +4,9 @@ The four groups of contract ② are kit.throwing.sport (world, actions, referee,
 the event from sport.toml [spec]: a 500 g javelin with the crossflow model of kit.aero.Slender (the centre of
 pressure behind the centre of mass turns the nose down), the runway with its 8 m arc and 28.96 deg sector, the
 Unitree G1 (bodies/unitree_g1) holding the javelin at its grip across its right palm, the rule that it is thrown over the
-shoulder (kit.throwing.style), and the scripted athletes' techniques (techniques.json).
+shoulder (kit.throwing.style), and the scripted athletes' techniques (techniques.json). The Engineer track is open
+robot control (sport.toml [modes.low]): the low level's /spec has no library of throws, the walking policy is FALCON on
+the legs only, and each seat's use of it is recorded (final.json walker_usage, not scored).
 """
 from __future__ import annotations
 
@@ -12,21 +14,28 @@ import os
 
 from core.spec import load
 from bodies import load_body
+from bodies.control.opencontrol import walker_usage
 from kit import aero, throwing
 from kit.throwing import library, robot, style, technique
 from skill_api import THROW
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-S = load(HERE)["spec"]
+DECL = load(HERE)
+S = DECL["spec"]
 IMP = S["implement"]
 
 G1 = load_body("unitree_g1")          # sport.toml [body]: the robot library's G1
+WALKER = DECL["modes"]["low"]["walker"]   # the walk command's policy: FALCON on the legs only
+WALK_POLICY = ("FALCON on the legs only (MIT; trained on the 29-joint G1 with arm motions and forces on the hands; "
+               "bodies/unitree_g1 falcon.py, body.toml [walk.falcon]): the waist and the arms stay yours while it walks; "
+               "optional: whether you use it is recorded (final.json walker_usage), not scored; a walk command hands "
+               "planned legs back to it first (0.3 s blend, then it holds still until the robot is stable)")
 
 
 def rig(model):
-    """The library's rig of the G1 in a compiled match model (no hand mounted; the walking policy of the walk
+    """The library's rig of the G1 in a compiled match model (no hand mounted; the optional walking policy of the walk
     command): its servo and limits drive every torque, its self-collision record is kept (sports/_kit/throwing/world.py)."""
-    return G1.rig(model, "", hand=None, walker=throwing.world.WALKER)
+    return G1.rig(model, "", hand=None, walker=WALKER)
 
 
 EVENT = throwing.ThrowEvent(
@@ -49,12 +58,40 @@ EVENT = throwing.ThrowEvent(
 
 
 class Final(throwing.sport.Throws):
+    def __init__(self, ev, cfg):
+        self.walked = {}                  # seat -> its trials' walker_usage (the match record, not the state digest)
+        super().__init__(ev, cfg)
+
+    def record(self, nx, r, bold: bool = False) -> dict:
+        seat = self.who[nx[1]]
+        if seat in self.bib:              # a player's trial (the scripted athletes throw in their own world)
+            self.walked.setdefault(seat, []).append(walker_usage(self.W.arb))
+        return super().record(nx, r, bold)
+
+    def final_fields(self):
+        """The kit's fields and, per seat, whether its robot used the walking policy (bodies/control/opencontrol.py
+        walker_usage per trial; docs/construction_zh.md P2: recorded, not scored)."""
+        return {**super().final_fields(), "walker_usage": {s: {"used": any(u["used"] for u in t), "trials": t}
+                                                           for s, t in self.walked.items()}}
+
     def continuous_score(self):
         """sport.toml [score]: each side's best valid mark / the reference's mark in still air, 0 without one."""
         return self.mark_vs_reference()
 
 
-SPORT = throwing.make_sport(HERE, EVENT, Final)
+class Javelin(throwing.sport.ThrowSport):
+    def spec(self, cfg, seat, match):
+        """The kit's /spec with the walking policy this event uses; at the low level (open robot control) without the
+        high level's library of throws (the platform's skill: toolkit.toml [forbidden])."""
+        out = super().spec(cfg, seat, match)
+        out["robot"]["walk"].update(walker=WALKER, policy=WALK_POLICY)
+        if cfg.action_level == "low":
+            out.pop("throws")
+        return out
+
+
+SPORT = Javelin(HERE, EVENT, DECL)
+SPORT.match = Final
 HighLayer = throwing.sport.HighLayer   # the high level's implementation of the skill throw (sport.toml [modes.high])
 
 

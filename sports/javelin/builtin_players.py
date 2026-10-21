@@ -151,18 +151,6 @@ class Reference(Thrower):
         return "reference: trial recorded", "turn the stance by the measured release heading and throw again"
 
 
-class SkillReference:
-    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class; the skill in the loop): the
-    Reference's high-level decisions (its standing throw, turned by the heading it measured last) sent as throw calls,
-    which the simulator lowers with the seat's own throw.py (solution/skill = lowlevel/reference)."""
-
-    def __init__(self, spec, seat, seed=0):
-        self.ref = Reference(dict(spec, action_level="high"), seat, seed)
-
-    def act(self, view):
-        return self.ref.act(view)
-
-
 class Random(Thrower):
     def __init__(self, spec, seat, seed=0):
         super().__init__(spec, seat, seed)

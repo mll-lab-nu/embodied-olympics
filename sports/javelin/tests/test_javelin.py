@@ -417,48 +417,25 @@ def test_reference_mark_is_the_score_unit():
     assert abs(throwing_sport.judge(SPORT.ev, r)[0] - S["reference_m"]) < 0.01 and SPORT.ev.reference_m == S["reference_m"]
 
 
-def test_exploit_skill_in_the_loop():
-    """E12: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, framework/skilleval/inloop.py) a plan sent directly in the
-    athlete's trial is refused (409) and a stance passes; a throw call is lowered by the seat's throw.py (the reference
-    skill: its stance first), and a skill that fails lowers to noop, which changes nothing."""
-    import os
-    import tempfile
-    tmp = tempfile.TemporaryDirectory()
-    broken = Path(tmp.name) / "broken"
-    broken.mkdir()
-    (broken / "throw.py").write_text("def throw(speed, angle, heading, *, state, spec):\n    raise RuntimeError('no')\n")
-    saved = {k: os.environ.get(k) for k in ("RCB_SKILL_INLOOP_TIMING", "RCB_SKILL_INLOOP_A")}
-    os.environ["RCB_SKILL_INLOOP_TIMING"] = "free"
-    e = next(t for t in SPORT.ev.throws if t["technique"] == "standing")
-    try:
-        for skill, works in ((HERE / "lowlevel" / "reference", True), (broken, False)):
-            os.environ["RCB_SKILL_INLOOP_A"] = str(skill)
-            sport = throwing_sport.make_sport(str(HERE), SPORT.ev, SPORT.match)     # the layer is built once per sport
-            low = sport.action_layer("low")
-            m = sport.build(SINGLE)
-            seat = on_turn(m)
-            try:
-                low.parse(seat, PLAN, m, {})
-                raise AssertionError("a plan sent directly passed")
-            except Refused as r:
-                assert r.code == 409
-            assert low.parse(seat, {"type": "stance", **{k: STANCE[k] for k in ("x", "y", "facing")}}, m, {})["type"] == "stance"
-            cmd = low.parse(seat, {"type": "throw", "speed": e["speed"], "angle": e["angle"], "heading": 0.0}, m, {})
-            out, info = low.lower(seat, cmd, None, m)
-            d0 = m.state_digest()
-            if works:
-                assert info["ok"] and out["type"] == "stance"
-            else:
-                assert info["skill_failed"] and out == {"type": "noop"} and m.apply(seat, out) == {"noop": True}
-                assert m.state_digest() == d0
-            low.close()
-    finally:
-        for k, v in saved.items():
-            if v is None:
-                os.environ.pop(k, None)
-            else:
-                os.environ[k] = v
-        tmp.cleanup()
+def test_open_control_low_level():
+    """The Engineer track (sport.toml [modes.low] official = "open"): the low level's /spec has no library of throws
+    (the high level's has), the walking policy is FALCON on the legs only, and whether a seat's robot walked is in
+    final.json walker_usage (the reference's never does; a walk is recorded)."""
+    from core.local import seat_spec
+    high = MatchConfig(**{**SINGLE.__dict__, "action_level": "high"})
+    low = seat_spec(SPORT, SINGLE, "A", plugin=PLUGIN)
+    assert "throws" not in low and seat_spec(SPORT, high, "A", plugin=PLUGIN)["throws"]
+    assert low["robot"]["walk"]["walker"] == "falcon_legs" and "recorded" in low["robot"]["walk"]["policy"]
+    m = SPORT.build(SINGLE)
+    throw(m, STANCE, PLAN)
+    assert m.final_fields()["walker_usage"]["A"]["used"] is False
+    m = SPORT.build(SINGLE)
+    seat_ = on_turn(m)
+    m.apply(seat_, LOW.parse(seat_, {"type": "walk", "vx": 0.6, "vy": 0.0, "wz": 0.0}, m, {}))
+    while m.phase().state == PLAYING:                # it walks over the arc (a failure) or the trial's minute runs out
+        m.step()
+    used = m.final_fields()["walker_usage"]["A"]
+    assert used["used"] is True and used["trials"][0]["walker_steps"] > 0
 
 
 def test_spec_has_the_skill_contract():

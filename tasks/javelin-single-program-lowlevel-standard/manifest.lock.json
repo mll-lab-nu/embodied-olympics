@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:88c5e4b6f4b06fbe865345f81f8cdde1d94125c015c764ee8eb3a467fbf2bc51",
+   "digest": "sha256:4e3c53ab9a75aded0a7e572ebb4dfe8b3928e1e73f78ad215ca5719d0f0317eb",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:c251303821518b8511b579c9c356859000fe9c31e76d1189115dcf7f604e655e",
-   "ref": "javelin-judge@javelin-12"
+   "digest": "sha256:1df350d2534840c2b36dfcbcbef138a5796adf747ee01a7d4901e8702206d5f7",
+   "ref": "javelin-judge@javelin-13"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -24,33 +24,33 @@
    "ref": "renderers@0.4.3"
   },
   "robot_assets": {
-   "digest": "sha256:2534a62733e78acab87d44735c6d0cac4919fadde668ec407dd78ab9fe4c0b6b",
+   "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
    "in": "official_runtime",
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:0c594a0f960668302d23b01d04135f2e39b1216400bd57b086ef9c6f0c7bb5f0",
+   "digest": "sha256:7dd2881e25a504f2a70e6da392611c1d39f32f81a8db31c9602cf940689fa1fb",
    "in": "seat_runtime",
    "ref": "javelin-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7f5c52a55272453314c32bc65fb593b8771df2ba5e4b1c34e7e44ff15167dee0",
+   "digest": "sha256:a3c21d787be0057f72f91569491a1001cc1453d04e27d00ad8e4bef9668d4997",
    "ref": "build:environment"
   },
   "toolkit": {
-   "digest": "sha256:42e316249443871f721283a3cb4ececd28e89c13ad1c4f9e0f3166ddbb598eb9",
+   "digest": "sha256:89721c6e5f39dca1532196c6016df581eed0b43c522eede952b5f497986005da",
    "in": "seat_runtime",
-   "ref": "javelin-toolkit@javelin-12"
+   "ref": "javelin-toolkit@javelin-13"
   },
   "world_decl": {
-   "digest": "sha256:953fbf438d3128cdc2088cc292cc7b596ca357179514ba73e3218d2311d030fa",
+   "digest": "sha256:fb600e69c1e6d9c515b8bc94529bc852705f06e614d4cb16b220ba443ab1334c",
    "in": "official_runtime",
-   "ref": "javelin-world-decl@javelin-12"
+   "ref": "javelin-world-decl@javelin-13"
   },
   "world_plugin": {
-   "digest": "sha256:c699099857b87e36968420dd4776867ecd0837805135ec40623fa85ceeb6b67f",
+   "digest": "sha256:88303d8230f84dc97684c6a2f8dca72aa8282c2959aea660030d334943b46331",
    "in": "official_runtime",
-   "ref": "javelin-world@javelin-12"
+   "ref": "javelin-world@javelin-13"
   }
  },
  "compat": {
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e156707599251631b0ff3f9d4a85fcfdddeff9059cf651773b2aab8880137bcd",
+  "digest": "sha256:9c0d93bcefd6e9b3fc0b910bec12724e5eceba637d0d5cd7abe6854d1027dc99",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:a955014bce8e443fd9da0d83cf54fb1c452201b0f09dada0dfb1e1f419012258",
+   "digest": "sha256:ce24bcfde95febd0a4758d5b81961a759ea2c07f0683127c2ca05824df6a5adc",
    "ref": "private://javelin/opponent"
   },
   "seed_pool": {
@@ -90,6 +90,10 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
+    "path": "timing.control_dt_s",
+    "why": "no plugin facts (framework/task/facts.py probe)"
+   },
+   {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
    },
@@ -98,12 +102,8 @@
     "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
-    "path": "sensors.cameras[behind].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[side].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
+    "path": "sensors.cameras",
+    "why": "the probe found no camera of the seat"
    },
    {
     "path": "integrity.tolerance",
@@ -134,16 +134,16 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:25af25d18fcd24a204d0b5b0596666b9feeea74b3a39e958355a1f3d6c2fade3",
-   "stale": null
+   "source": "sha256:8fee28c910a344adf013f43709dc802dc97b6690cc7bfcaefdb1e4d80b4755b4",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "javelin-12"
+  "sport_revision": "javelin-13"
  },
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:6e60b0cea962fabfb9a062a5f63e4924f7c99fd530da30177b2949f8754baa0a",
+  "digest": "sha256:a079df0746afb0365d41516f7b7f9645aea424cbd323149116a0f0a49959cb4c",
   "path": "taskspec.json"
  }
 }
