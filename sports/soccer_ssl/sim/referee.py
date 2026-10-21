@@ -760,6 +760,10 @@ class Referee:
             return True
         if abs(bx) > F.HALF_L and abs(by) < F.GOAL_W / 2 + F.GOAL_T + F.BALL_R:  # in the goal or behind it
             return True
+        if abs(bx) > F.WALL_X - 2 * F.ROBOT_R and abs(by) < F.GOAL_W / 2 + F.GOAL_T + 2 * F.ROBOT_R:
+            # a goal corner: against the wall behind the goal line and beside the goal's side wall, where no robot
+            # fits next to the ball (both walls within a robot's diameter)
+            return True
         return abs(bx) > F.HALF_L and abs(by) > F.HALF_W  # a field corner (outside both lines)
 
     def _placing_team(self):
