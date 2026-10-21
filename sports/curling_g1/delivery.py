@@ -636,7 +636,7 @@ def check_plan(rows, k0, pose_row, lo, hi, speed) -> str | None:
         return f"k0 must be an integer 0..{MAX_K0}"
     try:
         Q = np.asarray(rows, dtype=float)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):                 # OverflowError: an integer too large for a float
         return "rows must be a list of rows of 17 numbers"
     if Q.ndim != 2 or Q.shape[1] != 17:
         return f"rows must be a list of rows of 17 numbers ({', '.join(ROW_JOINTS)})"

@@ -452,6 +452,52 @@ def test_delivery_fault_removes_only_the_thrown_stone():
     assert m.observe(seat)["your_last_delivery"]["fault"] == DV.FAULT_FALL
 
 
+def test_fall_after_the_release_keeps_the_stone():
+    """A fall after the release is only recorded (stress test, 2026-10-20): a plan that lifts the left palm so the robot
+    falls about 0.1 s after the release, away from the stone, leaves the stone in play; the reply says nothing of the
+    fall (fell False, no fault), its sensors end before the release and no reply or observation field holds the
+    release or fall time (E7, E14). A fall that swings the body into the moving stone is a touch: only that stone
+    leaves play."""
+    import json
+    import numpy as np
+    dl = DV.shared()
+    names = DV.ROW_JOINTS
+
+    def rows(goal, frac):
+        prev, out, step = dl.pose_row.copy(), [], dl.robot.speed * DV.ROW_DT * frac
+        for _ in range(25):
+            prev = prev + np.clip(goal - prev, -step, step)
+            out.append([round(float(v), 6) for v in prev])
+        return out
+
+    palm, swing = dl.pose_row.copy(), dl.pose_row.copy()
+    palm[names.index("left_shoulder_pitch_joint")] += 1.27              # the palm off the ice: falls ~0.31 s later
+    palm[names.index("left_shoulder_roll_joint")] -= 0.52
+    for j in ("waist_yaw_joint", "waist_roll_joint"):                   # the body turned into the stone: ~0.07 s
+        swing[names.index(j)] = dl.A.hi[names.index(j)]
+    t_rel = dl.planned_release_s(2.45, 0.0)
+    m = SPORT.build(LOW)
+    throw(m, "A", SK.command(DRAW["speed"], 2.5, "ccw"))
+    for goal, frac, delay, want in ((palm, 0.5, 0.31, None), (swing, 0.98, 0.07, DV.FAULT_TOUCH)):
+        seat = m.to_move()
+        before = [dict(s) for s in m.g.sheet.stones]
+        body = {"type": "deliver", "push_off": 2.45, "angle": 0.0,
+                "plan": {"k0": round((t_rel + 0.1 - delay) / DV.ROW_DT), "rows": rows(goal, frac)}}
+        info = throw(m, seat, body)
+        rec, rel = info["rec"], info["rec"]["release"]
+        assert rel["fell"] and rel["t_release"] < rel["fell_t"] < rel["t_release"] + 0.2 and rel["fault"] == want, rel
+        rep = SPORT.action_layer("low").reply(seat, body, info, m)
+        yd = rep["your_delivery"]
+        assert yd["fell"] is False and yd["fault"] == want
+        assert yd["sensors"][-1]["t"] <= yd["sensors_until_s"] < rel["t_release"]
+        text = json.dumps(rep, default=float) + json.dumps(m.observe(seat), default=float)
+        assert not any(k in text for k in ("t_release", "fell_t", "touched_t")), text[:200]
+        if want is None:
+            assert not any(r[0] == rec["sid"] for r in rec["removed"]), rec["removed"]
+        else:
+            assert rec["removed"] == [[rec["sid"], want]] and m.g.sheet.stones == before
+
+
 def test_release_speed_above_the_human_top_is_refused():
     """The release speed is at most 3.2 m/s (the top of measured human releases): above it the act is refused with HTTP
     400 through the schema (the turn service's act raises Refused, which core/http.py answers with its code) and
@@ -494,7 +540,8 @@ def test_exploit_bad_plans_are_refused():
              {"k0": 0, "rows": [pose, fast]}, {"k0": -1, "rows": [pose]}, {"k0": 1.5, "rows": [pose]},
              {"k0": True, "rows": [pose]}, {"k0": DV.MAX_K0 + 1, "rows": [pose]}, {"k0": "1", "rows": [pose]},
              {"k0": 0, "rows": [pose], "k1": 0}, {"k0": 0}, "x", [1, 2], {"k0": 0, "rows": "x"},
-             {"k0": 0, "rows": [[1, 2]]}, {"k0": 0, "rows": [[True] * 17]}]
+             {"k0": 0, "rows": [[1, 2]]}, {"k0": 0, "rows": [[True] * 17]},
+             {"k0": 0, "rows": [[10 ** 400] + pose[1:]]}]                  # too large for a float (stress test)
     for plan in plans:
         for parse in (lambda b: layer.parse("A", b, m, {"clock_left_s": {}}),
                       lambda b: parse_action(layer, "A", b, m, {"clock_left_s": {}})):

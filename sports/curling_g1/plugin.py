@@ -179,6 +179,14 @@ def parse_deliver(body) -> dict:
     return cmd
 
 
+def _finite(x) -> bool:
+    """A finite number (not a bool; an integer too large for a float is not finite: math.isfinite raises on it)."""
+    try:
+        return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)
+    except OverflowError:
+        return False
+
+
 def parse_plan(plan) -> dict:
     """The plan of a deliver act: {"k0": step (optional, 0), "rows": [[17 targets], ...]} (raises Refused)."""
     if not isinstance(plan, dict) or "rows" not in plan or set(plan) - {"k0", "rows"}:
@@ -186,8 +194,7 @@ def parse_plan(plan) -> dict:
     k0, rows = plan.get("k0", 0), plan["rows"]
     if isinstance(k0, float) and k0.is_integer():                  # 5.0 from a JSON client is step 5
         k0 = int(k0)
-    if not isinstance(rows, list) or not all(isinstance(r, list) and all(
-            not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x) for x in r) for r in rows):
+    if not isinstance(rows, list) or not all(isinstance(r, list) and all(_finite(x) for x in r) for r in rows):
         raise Refused("plan rows must be a list of rows of finite numbers")
     rows = [[round(float(x), 6) for x in r] for r in rows]
     why = DV.shared().check_plan(rows, k0)

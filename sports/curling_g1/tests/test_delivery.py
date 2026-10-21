@@ -140,7 +140,8 @@ def test_bad_requests_are_refused():
     out[1] = dl().A.hi[1] + 0.01                              # waist roll beyond its range
     bad = [([], 0), ([list(p)] * (D.MAX_ROWS + 1), 0), ([list(p[:16])], 0), ([[*p[:16], float("nan")]], 0),
            ([list(out)], 0), ([list(fast)], 0), ([list(p), list(fast)], 0), ("rows", 0), ([[1, 2]], 0),
-           (ok, -1), (ok, 1.5), (ok, True), (ok, D.MAX_K0 + 1)]
+           (ok, -1), (ok, 1.5), (ok, True), (ok, D.MAX_K0 + 1),
+           ([[10 ** 400, *p[1:]]], 0)]                            # an integer too large for a float (stress test)
     for rows, k0 in bad:
         why = dl().check_plan(rows, k0)
         assert why, (rows if len(str(rows)) < 80 else "...", k0)
