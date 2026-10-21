@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:eaa1541b7d390f0d280b0c7e65b3fd2381b2630bf511681549acb3275a403f8e",
+   "digest": "sha256:6d0fd2a32584b453b981dbee077a9b2c7aaa426d1d508f403accaf00da332e91",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -90,7 +90,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[head1].latency_steps",
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-team-athlete",
  "taskspec": {
-  "digest": "sha256:70d9e784e1aa537db1d698b77d342aa81c52c4dbe075cbf9c755734e7f676a69",
+  "digest": "sha256:6ecbb6f5d3e2047e9b5195032e28888ce2cfcaf152b4028a0f5bab3efeeb0eb2",
   "path": "taskspec.json"
  }
 }

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:4997a1acbde241a4ab8e9e3542650ada69dfbf797762d717cf678d6171fd0521",
+   "digest": "sha256:c3f538179a055d89b8db81eea32539194dcdba94ed829e556a3cfb94477557da",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -98,7 +98,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[front].latency_steps",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-athlete",
  "taskspec": {
-  "digest": "sha256:6558d34d49ae45f318634ff942ec4c6b530f63199a8a835bde0263e5df4d1287",
+  "digest": "sha256:f67e462e4133cad508e9eba6c35c8c04ede7e30adfe70df1c183b2cc3950f1ed",
   "path": "taskspec.json"
  }
 }

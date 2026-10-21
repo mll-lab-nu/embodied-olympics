@@ -169,6 +169,9 @@
   "clock_s": null,
   "control_dt_s": 0.01,
   "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
   "period_s": 0.1,
   "prepare_s": 1800.0,
   "slowdown": 10.0,

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:3f04afeb6dc68a2d348429b0ea4f157299c3e5e940bdc8b24db94c4ba7a6f10d",
+   "digest": "sha256:be3118cd383c94e88500875846a612cb210a66f59ba771ee8e7350513b1ffbd0",
    "ref": "soccer_ssl-judge@soccer_ssl-1"
   },
   "official_runtime": {
@@ -98,7 +98,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[ssl_cam0].latency_steps",
@@ -154,7 +154,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:38c3bf3c9e1e0e6205b99f7c6b63a3c39bf7e57d687c0239100dae41e2052228",
+  "digest": "sha256:10264a192028f33f0e0fd8e503bfd0b1ce3716a3fb9fa5e10e90ae314eb6310f",
   "path": "taskspec.json"
  }
 }

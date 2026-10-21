@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:5d55b456e75aa312c35a60fe4cbbbe930b49c92c29fd563b5217fc7f7d2ed381",
+   "digest": "sha256:c263e09fdaafc157531504f55425ab02b36fbe619a9c409f62be9241dbe57a73",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -91,7 +91,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[fpv].latency_steps",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-engineer",
  "taskspec": {
-  "digest": "sha256:bdf577a9eb994d62333b7e4b35d9806c9a702722eccb65f428b78cf551849073",
+  "digest": "sha256:55aa75f24a6cb1ac3f6380f89bfc5ec923c5a045079ae363fcf2639ea18eba8a",
   "path": "taskspec.json"
  }
 }

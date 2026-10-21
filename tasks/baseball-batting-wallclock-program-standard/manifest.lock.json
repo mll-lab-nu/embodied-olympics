@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:d5b2f44bb7035247a438e7cd3864e1d3435e2c50391443498e47ac8ebd30baca",
+   "digest": "sha256:1fa1f35ab79d9ca9497148cd2c01e36aae19a3bd1285359f23d5f411d55acec4",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -79,7 +79,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[catcher].latency_steps",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:cc9e2a19f54b3af3f4815ff273200361fa1a54af4bb7d699a015bb4b3a1de2f7",
+  "digest": "sha256:ffdc8139d1c5f06f2b83eef262b9a278f7f50f85b622065d4578abfa4830aa95",
   "path": "taskspec.json"
  }
 }

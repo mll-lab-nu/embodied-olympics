@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:fbcc13c311d5b5fea2cb02f888414f7ebab9a0423d017aace3d2e2f28f131fe7",
+   "digest": "sha256:92696a9db4d9119a9907c8990ded09a641db7cf5f56ef47c67e05ede7c9c0f01",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -99,7 +99,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[behind].latency_steps",
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:9a0905bd03ad76d5f779673934a35a0e18d2f0dde3c8d4be07a0c4a83f50cef6",
+  "digest": "sha256:b126c941c238a794133784414fb9ff7b8dbc36d577c26bab36d8da07a48500fc",
   "path": "taskspec.json"
  }
 }
