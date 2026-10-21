@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:9c7d30cfb7fac9262e3effd9a596abb0b9300d011d8514d693754760ee870d3b",
+   "digest": "sha256:39c6e262c3e435c71e24486a8b673de65016117a528db4fe732c569fbbb67462",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
@@ -34,7 +34,7 @@
    "ref": "racing-full-passing-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:de96a3d005c801382d8dd509a6d07a75a1313dbb1027de2d8402d08a843fad51",
+   "digest": "sha256:95673b2fbf7453ecdec30cace9ec89814b5f4090a23158c4b06fd5bbb1dcbb80",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e37ec8d53e2bef2e2da2216dc72a3c59e578562a07b02550615c2251b08411f6",
+  "digest": "sha256:571910191a23607c1bf79b5a7c334082c3732f9940c099a71cb13f88a34d3ed8",
   "path": "instruction.md"
  },
  "private": {

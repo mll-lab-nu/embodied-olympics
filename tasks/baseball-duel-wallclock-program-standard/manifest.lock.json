@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:a2220c25dd20be95cb343c8fd66d0bb6d8218506f59e3d479b9f83cf1581d35c",
+   "digest": "sha256:97b1dfb57c7c3192d6e544faf4348085e940361f0ed2d41ef7ec40501b8bce30",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
@@ -34,7 +34,7 @@
    "ref": "baseball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f21f7ee33ebfc48bfe1a64377b14ffd254c2113b17edb9d6f7e0458bfa09cf28",
+   "digest": "sha256:49f88e1134a4152a9594cc665998e8dfc57721aa61cc897a6463eb6c3882d2de",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:2516a36114bd0152ec3073595c6ae6c9ff4dcf3414d42e180b9d3c8d1c2f2cd6",
+  "digest": "sha256:af6321fb64b3d333a9e829be9ca1c192b741f957ae89982cae89496071593a5b",
   "path": "instruction.md"
  },
  "private": {},

@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:7827886cdae1ee6d408852425440ee249e2f36047d99ce012dac2666805c6cfd",
+   "digest": "sha256:6d0d8d3bcd8fcefab4aef4b54681765656f1ca29e263efb3028f912514ae5a33",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7ff5545e64eb91b405db9826d01718ccbbc3851302679867b60d67cb294af8c3",
+   "digest": "sha256:0d5cd803e431d6bcaa9a0c6e698f3e3305f6ca2e3824acf30d2a880d97624b82",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:16ad8db8c8ebfc9bfe8a156e2b1790a16e24736b8cc75a7c54f81ceb53d3f151",
+  "digest": "sha256:cea30e795121a4550bf1e8826e682028b6060cf41ae854a3aee2c0ba6ff8539e",
   "path": "instruction.md"
  },
  "private": {

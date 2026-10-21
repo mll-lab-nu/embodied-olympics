@@ -1,7 +1,7 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0809ee37cc464c9731a4fb46cdfa51ebdac36f4dbee1db9bf8ffbddf7ea61e47",
+   "digest": "sha256:de41f39fba36c7536b8fc624050042236ea2d35519f633384b06d283492d82e6",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
@@ -34,7 +34,7 @@
    "ref": "soccer-ssl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:f1b53a6a436e4e27fe3c10ec0999da72ca2aaf53014124fbdb09f535dae00086",
+   "digest": "sha256:8f23e626959a4307b365639d4cc12ea98ae328856e238afe7c2b1e5a3ee6b3f7",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:1c020ebb9dab175f6b721ed4a1b50c5cf5d70af6e3518acf0ed4678e084ef6cb",
+  "digest": "sha256:0a0ec8f43ed30949bc3a67f89143558ddbce2af7ca9402d2d0e2f903ff7dc45d",
   "path": "instruction.md"
  },
  "private": {
