@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:cb2ee85581f3819a0bd1b54ba6bd1306cb2b549ddf19cf95b9143d0af5b91b81",
+   "digest": "sha256:a68dd15da82e83e931155fceae3615d5c94b268f45b7223f72e117d574d89d75",
    "in": "seat_runtime",
    "ref": "drone-practice@drone-race-8+core-0.2"
   },
@@ -34,7 +34,7 @@
    "ref": "drone-racing-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:02498af9b56e2cb468086766d38fb354cca62be1225960767f627ffebdcc8380",
+   "digest": "sha256:76e127f0486f3b19c753b941dddb06bea10e556110a463468596847795835031",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "drone-toolkit@drone-race-8+core-0.2"
   },
   "world_decl": {
-   "digest": "sha256:c57f5006986b550cc13d8fe1472168a9aea6fa3a96b1e436e13080b99c0c5b25",
+   "digest": "sha256:a4d6235454cfab9faaf6c0b9bc86acd749ae5a6566512ff764997e97c847affe",
    "in": "official_runtime",
    "ref": "drone-world-decl@drone-race-8+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:d7142aadad81ad386bd4e37a615cef6c3dd09c97d9289d55d2e13fd6b3cb7eda",
+   "digest": "sha256:cc9c6d0656230b8f015d205fb645081d16204de10144ab067c873296434e4db7",
    "in": "official_runtime",
    "ref": "drone-world@drone-race-8+core-0.2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ede230e1c293fb7285d19e2dc336fd96aad44c1045a9bb61d54acf7a4f753ecc",
+  "digest": "sha256:16aebfb36b82c3291012bb8aadbe6cdd1329e0f0a4bb2827b4aee96a02d8adc6",
   "path": "instruction.md"
  },
  "private": {
@@ -77,10 +77,6 @@
  "provenance": {
   "core": "0.4.3",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): engineer by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
@@ -122,7 +118,7 @@
   },
   "legacy_task_id": "drone-racing-wallclock-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:a6415f82b9c53343c48e8649f1d92d5dbb0e8e2d650354afbe96fae1659aa54e",
+   "source": "sha256:096f4bb00390a45dc523f736ddb6da9a35f3ec6726f5828db9487e236e5cbdc2",
    "stale": null
   },
   "resolver": "framework.task.lock",

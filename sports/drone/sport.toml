@@ -101,6 +101,11 @@ seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the circuit and the scripted pilot's pace (RCB_LEVEL; default 1)
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]                               # the two modes (docs/construction_zh.md step 3; framework/skilleval/README.md)
 action_levels = ["high", "low"]       # high: the skill fly (the platform's velocity controller); low: acro commands
 plays = ["program"]
@@ -342,38 +347,46 @@ counts = { "duel" = 20, "match/L1" = 20, "match/L2" = 20, "match/L3" = 20, "race
 episodes = "golden"
 
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-racing-wallclock-program-standard"
 format = "racing"
 action_level = "high"
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-racing-wallclock-program-lowlevel-standard"
 format = "racing"
 action_level = "low"
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 slowdown = 20                         # the legacy duel default ([timing] slowdown = 10 is the racing default)
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-duel-wallclock-program-lowlevel-standard"
 format = "duel"
 action_level = "low"
 slowdown = 20
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-race-wallclock-program-standard"
 format = "race"
 action_level = "high"
 slowdown = 20
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-race-wallclock-program-lowlevel-standard"
 format = "race"
 action_level = "low"
 slowdown = 20
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "drone-match-wallclock-program-lowlevel-standard"
 format = "match"
 action_level = "low"

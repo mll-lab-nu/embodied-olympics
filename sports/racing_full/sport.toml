@@ -76,6 +76,10 @@ seats = ["A"]
 opponent = true                       # the scripted defender (side "opponent"); success = a complete pass
 levels = [1, 2, 3, 4]
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; one action level (low), assigned by the definition (Athlete = the platform's skills, Engineer = the joint / actuator interface)
+engineer = "low"
+
 [modes]
 action_levels = ["low"]               # one level: drive-by-wire (the real A2RL / IAC autonomy interface)
 plays = ["program"]
@@ -171,10 +175,12 @@ counts = { "passing/L1" = 20, "passing/L2" = 20, "passing/L3" = 20, "passing/L4"
 episodes = "golden"
 
 [[tasks]]
+track = "engineer"                # one action layer: throttle, brake, steering, gear (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
 id = "racing_full-time_trial-wallclock-program-standard"
 format = "time_trial"
 action_level = "low"
 [[tasks]]
+track = "engineer"                # one action layer: throttle, brake, steering, gear (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
 id = "racing_full-passing-wallclock-program-standard"
 format = "passing"
 action_level = "low"

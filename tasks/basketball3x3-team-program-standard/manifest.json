@@ -30,8 +30,13 @@
    "includes": [
     "practice",
     "rules",
-    "seat_client"
+    "seat_client",
+    "toolkit"
    ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
   },
   "world_plugin": {
    "entry": "plugin.py",
@@ -96,5 +101,5 @@
   "instruction": "instruction.md",
   "spec": "taskspec.json"
  },
- "task_key": "basketball3x3-team-athlete"
+ "task_key": "basketball3x3-team-engineer"
 }

@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:954bbeaaef0d68fdd95e7314b25a46db28c7121d78126f60c5ab1679951dd668",
+   "digest": "sha256:dfaf87ac5e7612f0bcc7392612214dea1c8b033ed5fe3d609bb9c88c5b2d4135",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:f1521fd2de42f08086625c54d0c813aa1436be2e2503812b9fc2bd1d0a6ea68b",
+   "digest": "sha256:1ad66376790c80c0d0cc9219874ea0393cc25636d2bfab60d69169d3e8d01aec",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -72,10 +72,6 @@
  "provenance": {
   "core": "0.4.3",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
@@ -125,7 +121,7 @@
   },
   "legacy_task_id": "beachvolleyball-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:02c0cb350fecb9779777b3bf8805b92df3685e1da00a0d3a86c038c782fe1f7c",
+   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
    "stale": null
   },
   "resolver": "framework.task.lock",

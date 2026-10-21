@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:1b0751f86c73e407b82ad71ab0c4b08cbf6b17568ec69557c8da9bddd3a12c3b",
+   "digest": "sha256:11add6934b9adb2e5af5874b88bb0adfc41b707404853c66f16fced37c0f9a25",
    "in": "official_runtime",
    "ref": "baseball-world-decl@baseball-wallclock-3+duel-2+core-0.2"
   },
   "world_plugin": {
-   "digest": "sha256:cfbb18a47d0376b85f461047a714d27c67e0bf3b1cef1adf229dc92d7071650d",
+   "digest": "sha256:ff01d6c9b00679cdeb32515b78142c78055fd8da8168a42dd3f173a58c8e757f",
    "in": "official_runtime",
    "ref": "baseball-world@baseball-wallclock-3+duel-2+core-0.2"
   }
@@ -61,10 +61,6 @@
  "provenance": {
   "core": "0.4.3",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
@@ -122,7 +118,7 @@
   },
   "legacy_task_id": "baseball-batting-wallclock-program-standard",
   "plugin_facts": {
-   "source": "sha256:62d0b752dedfbb7e7d7a8f08d27a8e08269d94eec012523af590d85b392de050",
+   "source": "sha256:739ace1e5cc5b6d3a9aa9f963b263c95b8e65a6785f511b86b811b2d391bdc54",
    "stale": null
   },
   "resolver": "framework.task.lock",

@@ -442,7 +442,7 @@ class OpenControl(unittest.TestCase):
             d = self.decl(official, inloop=False)      # the skill contract without the loop: legacy too
             self.assertTrue(generate.legacy(d, t))
             self.assertIsNone(generate.inloop(d, t))
-            self.assertIn("Your engineering task (low level)", generate.modes_section(d, t))
+            self.assertIn("Your engineering task (Engineer track)", generate.modes_section(d, t))
 
     def test_generated_open_task_has_no_skill_container(self):
         """A real open-control sport's low task as generated: the stage-6 legal-control and static isolation rows."""

@@ -11,289 +11,289 @@ keywords = [ "robotics", "sports", "program-play", "vision", "physics", "harbor"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-standard"
-digest = "sha256:8ab7f216417b64203f1ab747e92dea1d925cf11b313e37f1139b9ca2f5dcd45c"
+digest = "sha256:f635ce6e34832ea4093082f0d1847047bf61953ff4559a4bc9c393c7977ed101"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-standard"
-digest = "sha256:16750644cffab7c252e362c5d6fa7baf11885d93d1ecc62ebbd8bb63c2db6904"
+digest = "sha256:06d2b4abae9d068ae564498d069f08399b08dfacdc9c067430314cb0318ee3c4"
 
 [[tasks]]
 name = "robot-coding-bench/archery-program-standard"
-digest = "sha256:c0e24c3331f3c890777c684cfdfea80fcf7bcabd3112766b2d0ce95ea81b33fe"
+digest = "sha256:4e20501fea0dfe0c6e8fdece734940cd063ddedb4d9bc4930bf868ddb65cad49"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-batting-wallclock-program-standard"
-digest = "sha256:89ad52cd4bf0567eefe5c781554e6abda9e754f1ac15bf6f2edf30e65be1b3f8"
+digest = "sha256:1c1f9d40f992a73fefe8b6d4cd8a4bb7f639bbcfd82012428f5763aa9895499c"
 
 [[tasks]]
 name = "robot-coding-bench/baseball-duel-wallclock-program-standard"
-digest = "sha256:d03e91adeb13da66fa51e4d8caa0d9606407a790aafb661a0f276655d0e575d2"
+digest = "sha256:cbb2da8039388b8d663ac1216d77c344e5f85572dcc2365c8867d3b7db3ec076"
 
 [[tasks]]
 name = "robot-coding-bench/basketball-shootout-program-standard"
-digest = "sha256:65e5a1b471e029218545f7735164979c70b1142714c6d82807da45b567a19a9d"
+digest = "sha256:86a761f5eb9484c850d2293cb5710d68a8ea1ae0c8d1b5652c7fdf98fd3cf562"
 
 [[tasks]]
 name = "robot-coding-bench/billiards-duel-program-standard"
-digest = "sha256:78dcb60a19533ed06100865ff825efc82cc93585aa80f52b9314abe5b7a98a32"
+digest = "sha256:9bf6074c83ec0f72b3df93e3198e5075c50d55c2362cdc6ecb7aabba2d73f8ec"
 
 [[tasks]]
 name = "robot-coding-bench/billiards-eightball-program-standard"
-digest = "sha256:71ddfd949bd393ff2a69a329ee07eeb850efd9691d4716e41f14da051d179293"
+digest = "sha256:010f32df5c1ed57001f936f164f101f9b265f23e7bb4d4385b73c6bc2502a255"
 
 [[tasks]]
 name = "robot-coding-bench/curling-duel-program-standard"
-digest = "sha256:98b0a73a11c11697bf65dd03d5d70d70a95dfcc9b470bc19ab0e7a57e4e60fbe"
+digest = "sha256:7e87021381ca462132c6b655f7ff4634477615812af82792e287715045df6714"
 
 [[tasks]]
 name = "robot-coding-bench/curling-match-program-standard"
-digest = "sha256:658b72a09bcf5b267c83dabd00f91b529e5a389902766528a1465611769306e3"
+digest = "sha256:e65ac20d4f3e8ee7c815613c485ffb2a1f8c1bab729f1ce48d766127b6642189"
 
 [[tasks]]
 name = "robot-coding-bench/darts-501-program-standard"
-digest = "sha256:1670136f834da1477b8a697d0461bf0395c0dd5f52b9b72a15528ec06043fe0c"
+digest = "sha256:da6eda596b0fe1488a2364cb7c1fd8e3168a96efbe3a3e8f7baf78e069b478c7"
 
 [[tasks]]
 name = "robot-coding-bench/darts-duel-program-standard"
-digest = "sha256:6366a8c8e87b0fe3d176634b7860428bc4c36f60cbc9c657bb38081a02b9ea50"
+digest = "sha256:f4e1af77f1c3ccf2fcbbe4ca4b50d226e7207679bae536fe98624dbecf8fb812"
 
 [[tasks]]
 name = "robot-coding-bench/golf-putting-program-standard"
-digest = "sha256:8bff06d51e3bda5131236fc63121ae9548a646337073024025dae7d9133d5843"
+digest = "sha256:7ea849a11cbf3655773f0c55e7f4a0ad98593375b0609a259e2e09717d1a58fb"
 
 [[tasks]]
 name = "robot-coding-bench/tennis-duel-wallclock-program-standard"
-digest = "sha256:7ac4c5df679b80fff1d03570af301a37e26a1da866fc63d4a3a8b1e3022cb604"
+digest = "sha256:6fa97e192aeb8e6f8c14d49358791ff5a22f0bd51cbbb008720971c5ab6e7fa3"
 
 [[tasks]]
 name = "robot-coding-bench/tennis-match-wallclock-program-standard"
-digest = "sha256:b1ebc995e41dde01ea8cc6d6c1d54b33c848e8fecee31cca88611f6fe0aac483"
+digest = "sha256:c2f787018916431ec5ae30e48493ceda5362e68ef7e0015e2a69cbceecf91072"
 
 [[tasks]]
 name = "robot-coding-bench/badminton-duel-wallclock-program-standard"
-digest = "sha256:69af83bf922175c9e59aef7b646d9d2808db5c6884e8dc27babc381c2ab33dc2"
+digest = "sha256:20a1f3c7ef70d619094867f2e6e255cc5cefc03ba722f4eb4964b224300095f7"
 
 [[tasks]]
 name = "robot-coding-bench/badminton-match-wallclock-program-standard"
-digest = "sha256:28cea1459cb248d5f671b0d7679be06143254ec1ef65fb875b9a9575c36d831d"
+digest = "sha256:0aeadf6ac68baba1a2a2c5471ce731e3a8e128f0aa98b42db68182441a1f65e0"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-standard"
-digest = "sha256:00aee64cc0744078ef7b803a9b54b1a89b993578f4237119cd50ab535e0e9719"
+digest = "sha256:5b8b5b186fc8a8f92418895a0a6f6b60a535c7c5d358a56ac44e8ee6e9fb6fc3"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-match-wallclock-program-standard"
-digest = "sha256:d0dc623bfed33058a28be3a0ac38992eeeada1fe65fefab567a4887912da311e"
+digest = "sha256:3659f7ca73019e34a2cf50258b7431639cc995fafbeacc5feab47d029499cdb7"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-team-wallclock-program-standard"
-digest = "sha256:c048342eba8c0f705cc31d52db8a5e0bb7defa1646a422c009a2ff2961b96375"
+digest = "sha256:0bab8310078c30de4c305083961bfb9583d22b2784d3bcda2dabfa03917ec531"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-standard"
-digest = "sha256:5c3306b354c7d401da480728956150670ec04e7250cc1ea45e681808320042cd"
+digest = "sha256:c4c836f7c96420009b2bcc9cbec95783818321f708f96645fe384cd644d5c556"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-match-wallclock-program-standard"
-digest = "sha256:b21641d8de6f6e58a699c9f1695680583e5f333ef8e9f221e842fc4040b8df6e"
+digest = "sha256:af8862db42d744b4a5bc6e6ad6ba05e43f6aa670eb7354f1948882f9593e8b25"
 
 [[tasks]]
 name = "robot-coding-bench/racing-duel-wallclock-program-standard"
-digest = "sha256:85237dc3bdfd28e10225b1051f3e82c7b203868250ee1ed48e34297301f4b209"
+digest = "sha256:17018025379d91b3f055446ffe88bce447cef4b70a69648115c4eb1c9cce0e7b"
 
 [[tasks]]
 name = "robot-coding-bench/racing-match-wallclock-program-standard"
-digest = "sha256:9e42f63b91a0591eb17cd8a39685d71bef9588d1337a168ac2fc172829258493"
+digest = "sha256:7e9912174642c7021f6ee4d5b6c7c3af0633361a51db35ae3a6f28ab45cdcdb9"
 
 [[tasks]]
 name = "robot-coding-bench/racing-race-wallclock-program-standard"
-digest = "sha256:51af97a8361454237cfd685fab920e3047d9e64427894df5503690c95e815c74"
+digest = "sha256:40f030a713eddaca58f138e2fff6d7a7f9995fd0bd1c43d1f5553adb718dcfcc"
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-standard"
-digest = "sha256:f8c9ce9300c3d48b7757dc292c4666fb6c6068d5aa5de5677caed765cac33dff"
+digest = "sha256:dd6b549760a5dc4fd9266b7a5fab6b4f7e749df77df16d82670be6ee5dda51bb"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-wallclock-program-standard"
-digest = "sha256:345621c0af1ed60bf312ee28676cbe6cdb19b32f3c7a8e68dfd7b745a6942b44"
+digest = "sha256:a3d4edc0cebc6939a07b2662105c828494fa91f662068350393c8ee2b0cafa23"
 
 [[tasks]]
 name = "robot-coding-bench/discgolf-course-program-standard"
-digest = "sha256:a94920b4ce6e2a69b3785a93ad8cdf8a280b900788ff0d4f08346fa5fd368fc7"
+digest = "sha256:63da8be3087de8e9a823b7543136aebec0ee0ad57adad200ba1c3ac1f2d09071"
 
 [[tasks]]
 name = "robot-coding-bench/foosball-duel-wallclock-program-standard"
-digest = "sha256:f5b244434055b6b68f9c291305c34c51feb14a6c08d21759f5fba88e1090acdd"
+digest = "sha256:ac1332971270a8ef5e391e034ee95187c9f0670a61c4ce92bfecb143e46177f2"
 
 [[tasks]]
 name = "robot-coding-bench/foosball-match-wallclock-program-standard"
-digest = "sha256:9ee5500e93f50fe1b4c3790a85d981a7d22a4291dcf04db0d2f04c591514bde4"
+digest = "sha256:a1024088a0650637b9ec04755b662d5826e2a7ec7a952ec8bf1db3ebd67284dc"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-lowlevel-standard"
-digest = "sha256:fcbde8cc8dae689926d4af41ce743e1ea1b4a7b53eee3800eea8fec7d12a7b1a"
+digest = "sha256:ff4c2da97b5b4cac880ae8dd36ec5fa607b4118a8e7c8f16059126578dad8529"
 
 [[tasks]]
 name = "robot-coding-bench/fencing-bout-wallclock-program-standard"
-digest = "sha256:f721b472c29a789db9d705423a3818c7cac512ffee9b74d609d34844cff0ef24"
+digest = "sha256:3c7db37498ad877839a06c3714c2f3f82586e1b4f08e902e219661356efca4de"
 
 [[tasks]]
 name = "robot-coding-bench/fencing-duel-wallclock-program-standard"
-digest = "sha256:b126663e2dff8649cb5eb6a772346c5cd773780d1fff3924ba4c2bf267e5f33a"
+digest = "sha256:0390239db01e632cab7f967e70b7085cbade47beaae4b7f70301e6bbded85488"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:fe631787565801bf0fc557fecd077bfe5918a85dcd652889ee3cf26f59a83bb4"
+digest = "sha256:0398c97fc9d44d130e847fd53eeb5bde65103e463b3f0a9d1f7db41256ecb716"
 
 [[tasks]]
 name = "robot-coding-bench/bowling-program-standard"
-digest = "sha256:c9a4b830f7b114739f7bfadc9815f0bd0a6bcd9fc9d7c5ede8dfef6d6ded8035"
+digest = "sha256:0f6ae8249173065430ff34eeedff67648da8d3d7497d89f54f1d37f89b6ca35e"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-duel-wallclock-program-standard"
-digest = "sha256:ca2ac6d03272ae267dec26fc4b05a7a0e91a8df0b3cd6e035e209020f3e0bae3"
+digest = "sha256:59117cced41cba964bd6a11bf95ba19396a7d3492ca3a7fdf7225ca39303511c"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-match-wallclock-program-standard"
-digest = "sha256:2f0d89146ffecd8888706dbb0d704f580b2a72e4c96af94aa0ec2ea1ab8e39c3"
+digest = "sha256:bb724727f61c4682229935e062b406fe140781956e90dae9dae2491c9172dfde"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_ssl-team-wallclock-program-standard"
-digest = "sha256:2eaf12e81fdd12d020418aa55928b5bcf623e2d37d46a3db01745be42ec42ac6"
+digest = "sha256:407953027ed3f82d24cc84af723d1d094accc8383005fc8a8e22788b6fd3db4e"
 
 [[tasks]]
 name = "robot-coding-bench/badminton-match-wallclock-program-lowlevel-standard"
-digest = "sha256:300eee1d90f6d4d0362d7a13624fd9a69137e7c9377b0ffb7f1309004ae9a1b5"
+digest = "sha256:73b5d4477207ace64a42457f5c4125d20441be4a77eaa01835c1c72dbb94ad48"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-team-match-wallclock-program-standard"
-digest = "sha256:c4d82e980d4ccd73aa535d8ca936a490acf31304618de9692c0910403cc9c3e5"
+digest = "sha256:859ec82512d2df773d94b7a5afcb7e262a395c6c95a1205a9d5f417f4fce77b7"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-overhead-wallclock-program-standard"
-digest = "sha256:fdbd6e89babcc9b6fd5ef65af6b0b857f740ff08b92cb997c16c306647fbeeec"
+digest = "sha256:3bdafb786899939c0e228e6fd8a99f2eff2d646fd12e1a9d1763b25c0c38035e"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-match-overhead-wallclock-program-standard"
-digest = "sha256:e0c536fc834e5c2fcaba3ee7cda4276eb389e0a6a3a9ff7d71b4110400e9eeb4"
+digest = "sha256:c4cefdccdcbd94734c8b28e44ea8f43526b3bc69b0098c9b998129dc0d98d367"
 
 [[tasks]]
 name = "robot-coding-bench/drone-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:8c623ebe941b153b42c1851e736dcaba265afca37e30eb81df5437feb1877e85"
+digest = "sha256:284d206cfe47ea15cabaebb452cc53ab54ffb1affe8f7420f6ddd1ba81dcb71c"
 
 [[tasks]]
 name = "robot-coding-bench/drone-racing-wallclock-program-lowlevel-standard"
-digest = "sha256:289453f75803b0bfe0011328a1c8fb6bf2c43819e3e6e6314ef2a5b931eb67fa"
+digest = "sha256:db22712a53c7c7bd4455818522316e93395a43d7e3f6a8f2e8430e82203b2041"
 
 [[tasks]]
 name = "robot-coding-bench/basketball3x3-team-program-standard"
-digest = "sha256:2b87b5da4e52a5e684da2d1698fdf17498c1a042296e8e5da796b3bec4ac9786"
+digest = "sha256:2002c1efd82e3382878189b992cb7cb5f7b5bc680ba512112e73fb9f4e777ee7"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-duel-wallclock-program-standard"
-digest = "sha256:545a64d1653178bbf10672e6a00441a8e2146b63ad4d2432f95ec451148a99e6"
+digest = "sha256:1d5f7615b9b35682a4b467316397aee458b2aa3c8177c87a1d2b8fef910084ca"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-match-wallclock-program-standard"
-digest = "sha256:9ea3803ad52174e7ea349d1aab6d8e47fdb18cf0829817983a29aedaf8835259"
+digest = "sha256:258dde5c5e47df112167d5f0e14e9e0b568ca2728c79408a85db9cc8ecfef035"
 
 [[tasks]]
 name = "robot-coding-bench/racing-alpine-race-wallclock-program-standard"
-digest = "sha256:1b4f10188f2ee713e4e6de2f778c7627f9710e5726ac6ae2a35a466214bf0b7d"
+digest = "sha256:48bc786dd9aea71d48d5c92cb2bac63326a6f3f7f7a8d6d9501c059366ceaeea"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-passing-wallclock-program-standard"
-digest = "sha256:cfd25abacd8a793c15a5a03625fd3f688f02990227e701daf96c552ce7fc3e7a"
+digest = "sha256:d127a13ef7db767c5037be33dcec4e311d8e28967a5391a4fd2e9c61464ff0d1"
 
 [[tasks]]
 name = "robot-coding-bench/racing_full-time_trial-wallclock-program-standard"
-digest = "sha256:cc86a9f9ba70df8106ee5db1a966b709fb7b012d98ff4761203134894339f8af"
+digest = "sha256:743b95a61b2d0f98d5c0b54be1aa7f43d01e01b8b1226a1968dda9842f60f339"
 
 [[tasks]]
 name = "robot-coding-bench/discus-single-program-lowlevel-standard"
-digest = "sha256:610783ffaeb00922b572af33760a00d02af9edfb934ec577cd44efc7a3c42048"
+digest = "sha256:185436471eb4a5edc8e1897ef925e6b82008cb2bb98eafcc4daf1fa6a8f982f3"
 
 [[tasks]]
 name = "robot-coding-bench/discus-single-program-standard"
-digest = "sha256:834d1f0d0d05548236126637f4bd44d92f9cd314fd27a37137530e9ec06d99c7"
+digest = "sha256:3016dcc0043bab5d0afd0f8eaae75ec182c4bfbc172b8118ec214ef84389975b"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-lowlevel-standard"
-digest = "sha256:3b6a602eeb5b670bc5eb98f8a93b111d97d97602ba016cc040f8eb86888ed83f"
+digest = "sha256:91e7b5225e3b2c189cca02d006b80272e750d8ef386d956c0117ceed55210a95"
 
 [[tasks]]
 name = "robot-coding-bench/javelin-single-program-standard"
-digest = "sha256:6a72dd35ec31fd2dbb864a75deb59456bce4e3079ae691ae8a7a1134c42cda3a"
+digest = "sha256:6c573cc2709a81a57e45859df7c7bc9cdab7ff0a20d3e23552ccca009bdbafdd"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:fada54105518bddc7f79d658dc2cc74c8764469264c07728a4ddac053381450d"
+digest = "sha256:cdd70e3a56c336cb351d22c70e4ab802dd3b5c5704912d3c4d079d35525af027"
 
 [[tasks]]
 name = "robot-coding-bench/soccer-match-wallclock-program-lowlevel-standard"
-digest = "sha256:9d85bbf8c8bf622e4a1f086ac8cf5a5a6d948e3950cb5a0f591b19ad5215a398"
+digest = "sha256:4fd1d140b359bf4363dad4063753b8097766105fd5e9ff4086b18a6e21eaa4c3"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-duel-program-lowlevel-standard"
-digest = "sha256:d9adc591a3c33c071ae862bf538fae1e1abdc09df54252ffe24b0702908d6fd3"
+digest = "sha256:6b226ca6a5c5d39ed1b4d11a1513d8df334b67fd697b6b8ce76be249d9545a30"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-duel-program-standard"
-digest = "sha256:3e8f257ff8e19952c2bcd45b2090b3840b28636ff472e288da2cef2dea9415e4"
+digest = "sha256:823945730e1b18748ba7573a5756ca7fa972a683ce5de94439f410a6ab93be57"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-single-program-lowlevel-standard"
-digest = "sha256:77ad24ab6fa6f21d4dddba66b982f15919da7a75631f18aea263fb2a1ca77472"
+digest = "sha256:0bd3bfa4c573a895d8038f37372e901757f577229f4cd375591d81d946041787"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-single-program-standard"
-digest = "sha256:b36c78dfe2677a3320bbc0e81437b708f6ad57608436c782d4431557624ed0c8"
+digest = "sha256:5e5ced0fef8fdf6e20ae8080bd2b883e31c4b1e583ab4356d63d94e2ad11f9d7"
 
 [[tasks]]
 name = "robot-coding-bench/beachvolleyball-team-program-standard"
-digest = "sha256:8a7035fcbfc4963db4884803d9f138023443968c7d9453e3ad91c9beace16bb6"
+digest = "sha256:8a1c236d1a5ecad62f640cc3f19fcdd858937f4a881c62c7c333ed96fa6b72d6"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:e2f921116e5225046295c89ad25883f6e21d463f37bcb46ad954636a51ae27d2"
+digest = "sha256:e03bf68c6829d08333e3e707aaa9902901eec6a1db1abc17cc2ec7054d8b5923"
 
 [[tasks]]
 name = "robot-coding-bench/airhockey-match-wallclock-program-lowlevel-standard"
-digest = "sha256:6fba3087dfc600a3a2e28a5d2d055095e57d393bacf8af53c71369a965aa2534"
+digest = "sha256:b5a421d5c3e30302af6c4c947ec50b785e0de6f4fb85e6bfc74237cb789d3b2a"
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-wallclock-program-lowlevel-standard"
-digest = "sha256:e26eee5acc43a569057ea4fded5f456c17ddbd9fd9d7b95762cf339e17c03732"
+digest = "sha256:f47225a2fa2968e834fdeadbbac2d40511618d9b00e548112e26ebc1d92543b0"
 
 [[tasks]]
 name = "robot-coding-bench/drone-match-wallclock-program-standard"
-digest = "sha256:8f26ad6e4e68e7304ffbc76ac3941dcaf624879f338b02bfaa4cb2849d4d44d1"
+digest = "sha256:00d399bbd7d3d61c9cfa16770b259d3fd8588ecbe1e4150f8b468aff726af59f"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-wallclock-program-lowlevel-standard"
-digest = "sha256:5264c5b6af3b7822b9486514aa6b83f0ea0efb595c33e695fecb2c94258a221b"
+digest = "sha256:2f6a2e15fc43ca8af1ecc1ab001e8809a32cd4712cc0bc69ac47df9355410c30"
 
 [[tasks]]
 name = "robot-coding-bench/drone-race-wallclock-program-standard"
-digest = "sha256:09c92b34c8abcf44619640f06a23bf2abf11a6efe72b9c3d8f11c5d22506d238"
+digest = "sha256:1a7fd21d80f24af751c734f640e9a8f86e1c41f7f9e9632d3a7ebd32477d3e14"
 
 [[tasks]]
 name = "robot-coding-bench/tabletennis-match-wallclock-program-persistent-standard"
-digest = "sha256:2ee965ceb36016ac2f0afab00776fe441ab7f202b1e0c8dafb05e37079ccec86"
+digest = "sha256:cffa604807016c6376d31ddf38ae4e2b3d20291b530ebb7a1db1d1dd4a70d405"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-standard"
-digest = "sha256:3edf2806ecaed960889da8299c297460ddc07182af8e165f578d88a67d00b1b1"
+digest = "sha256:a0f03cde89fc71ca04ebec605e5682cecf2dcd08978ccdd2cc5ae11492a1cb5b"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-match-wallclock-program-standard"
-digest = "sha256:ca558c59ac1c27bba73a1402b78b61ae186051a9bf348ba2469d2a0627aa9ede"
+digest = "sha256:8b7565ca99705cc334d432024a4fb57f9789ef13109cafc943a3ce44a5cdbaf7"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-team-match-wallclock-program-standard"
-digest = "sha256:c70fc20af9b5cebcbf37ef19e636b993dcdaacf5cca543aff616af0b05f3a0d9"
+digest = "sha256:085b5b1fed683315fc91da311d1ba65a0b692270e5fbb8dfca33c75da0e17bbf"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-team-wallclock-program-standard"
-digest = "sha256:414a1e88605a58e8472c3214d8f1ae3aa61c5efe9087d91ed4aab25edba3471c"
+digest = "sha256:f73dc717550c8fb702d5e269854bd387cd2c6c94a54d9853ec93191e179aa89a"
 

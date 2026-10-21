@@ -64,6 +64,11 @@ seats = ["A"]
 opponent = true                       # success = winning the final against the 7 scripted robots (core/grading.py)
 levels = [1, 2, 3]                    # the scripted robots' level (RCB_LEVEL; default 1)
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low: the joint arbiter's plans, walk, handback (PlanLayer); high: throw (HighLayer)
 plays = ["program"]
@@ -92,9 +97,9 @@ reference_results = "lowlevel/reference_results.json"   # platform / reference /
 thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
 [modes.low.deliverable]               # robot and mode rule 10
 path = "/app/output/skill/throw.py"
-signature = "throw(speed, angle, heading, *, state, spec) -> one low-level command (stance | plan | walk | handback) or None"
+signature = "throw(speed, angle, heading, *, state, spec) -> one joint-level command (stance | plan | walk | handback) or None"
 optional = ["step(*, state, spec) -> a command or None (called every 20 ms after throw until the trial ends: the next part of a plan, corrections, a run-up)"]
-allowed = "numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec at the low level; no network, no other files, no other processes"
+allowed = "numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec of the Engineer track; no network, no other files, no other processes"
 memory = "per_case"                   # a fresh process per request (the API test); one per match (the competition test)
 time_limits_s = { load = 30, throw = 5, step = 1 }
 [modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
@@ -256,9 +261,11 @@ range = [0, 4]
 episodes = "golden"
 
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "high"
 

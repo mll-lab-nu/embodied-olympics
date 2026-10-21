@@ -9,10 +9,6 @@ rule = "worst_case"                # hitting it voids the match) = ceil(1.05 x t
                                    # sport's sport.toml [termination] bounds; a sport without them: the task's Harbor
                                    # agent time limit ([[tasks]] agent_timeout_s, default 7200 s), a gap: no freeze
 
-[track]                            # decision 5: the track of a task that declares none ([[tasks]] track)
-undeclared = "derive"              # derive: engineer for the low action level of a sport with both levels, athlete
-                                   # otherwise (a single-level sport is athlete); always recorded as a gap
-
 [continuity]                       # decision 6: fresh and persistent are two releases
 persistent_key_suffix = "persistent"
 

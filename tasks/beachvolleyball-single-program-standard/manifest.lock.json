@@ -38,12 +38,12 @@
    "ref": "build:environment"
   },
   "world_decl": {
-   "digest": "sha256:e5253ceb358650db6c2378ac819f6f5bf5ab1d2f7c0773442491b4c3243b05b7",
+   "digest": "sha256:ce66949800b2d379363f4883e86db144ecfb5a9f68fe7e95937015556c31effc",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:f1521fd2de42f08086625c54d0c813aa1436be2e2503812b9fc2bd1d0a6ea68b",
+   "digest": "sha256:1ad66376790c80c0d0cc9219874ea0393cc25636d2bfab60d69169d3e8d01aec",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -76,10 +76,6 @@
  "provenance": {
   "core": "0.4.3",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): athlete by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
@@ -137,7 +133,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-standard",
   "plugin_facts": {
-   "source": "sha256:02c0cb350fecb9779777b3bf8805b92df3685e1da00a0d3a86c038c782fe1f7c",
+   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
    "stale": null
   },
   "resolver": "framework.task.lock",

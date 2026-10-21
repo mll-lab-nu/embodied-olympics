@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:63435e4d852fa9c6cc518cccdfd2e7654f27c449c94ac4c7f2ee2fcac19ac6f9",
+   "digest": "sha256:acb1ac17c82a6ab561f725be8650b7072d14c16f689ab4078974515662e6de4f",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4f3dd77aedf0dd4bed368b1a4c6bb550e80c2be4306e47d02aa7114e8baf5085",
+   "digest": "sha256:46f136dbce77187b1e2f73dc3f140022b70efb639ddd05cb0a3f7d954101080d",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -43,12 +43,12 @@
    "ref": "beachvolleyball-toolkit@beachvolleyball-6"
   },
   "world_decl": {
-   "digest": "sha256:fcaac983dc37c4673b689f31313bf9596fe5907d8ce428eea779cfbadc99c2f4",
+   "digest": "sha256:42bf5d4c8dc89d793d1a61c3f2d0ce23b06e3fc6e85885fb585d644c517eea31",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-6"
   },
   "world_plugin": {
-   "digest": "sha256:f1521fd2de42f08086625c54d0c813aa1436be2e2503812b9fc2bd1d0a6ea68b",
+   "digest": "sha256:1ad66376790c80c0d0cc9219874ea0393cc25636d2bfab60d69169d3e8d01aec",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-6"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d3a3c4c6e7dc575f7a28c2681fb3a38685d7465f6de8e2d2c3b6e1c6cf8eecef",
+  "digest": "sha256:6298323377de307352a5d696b355a333109c38ef7b902ce34081c450c15ec66e",
   "path": "instruction.md"
  },
  "private": {
@@ -81,10 +81,6 @@
  "provenance": {
   "core": "0.4.3",
   "gaps": [
-   {
-    "path": "track",
-    "why": "not declared ([[tasks]] track): engineer by the compat rule (defaults.toml [track], decision 5)"
-   },
    {
     "path": "slots.sides[B].controller.level",
     "why": "one task holds levels [1, 2, 3] (chosen per match today, RCB_LEVEL); the design makes each level its own Task"
@@ -142,7 +138,7 @@
   },
   "legacy_task_id": "beachvolleyball-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:02c0cb350fecb9779777b3bf8805b92df3685e1da00a0d3a86c038c782fe1f7c",
+   "source": "sha256:0a7e9aa1b6331315e9d03f772f068a3dc4ad8667e166ed1f95f3999fd339bdd3",
    "stale": null
   },
   "resolver": "framework.task.lock",

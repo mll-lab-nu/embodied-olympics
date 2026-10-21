@@ -32,6 +32,11 @@ success = { score_at_least = 30 }
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low is required; high = the sport's high-level plugin (AimLayer)
 plays = ["program"]
@@ -155,15 +160,19 @@ range = [0, 10]
 episodes = "golden"                   # sports/hello/golden/<case>/episode.jsonl + expected.json
 
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "high"
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "high"
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
 [[tasks]]
+track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
 

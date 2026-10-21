@@ -143,6 +143,11 @@ max_bytes = 512
 min_interval_s = 0.2
 max_messages = 3000
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]
 action_levels = ["high", "low"]       # high: the skill API (the tasks); low: the robot's servo interface only (move without
                                       # t / v_end), declared because every sport has a low level; no low tasks and no
@@ -298,17 +303,20 @@ live_player_timeout_s = 21600
 episodes = "golden"
 
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_ssl-match-wallclock-program-standard"
 format = "match"
 action_level = "high"
 agent_timeout_s = 14400               # the 4 h cap (tools/ci/check-task-fields.sh); a whole match measured 1035 s of game time
                                       # (two halves + a 10-round shoot-out) = 2.9 h at x10 + the reviews: TIGHT (report §3)
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_ssl-duel-wallclock-program-standard"
 format = "duel"
 action_level = "high"
 agent_timeout_s = 14400
 [[tasks]]
+track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 id = "soccer_ssl-team-wallclock-program-standard"
 format = "team"
 action_level = "high"

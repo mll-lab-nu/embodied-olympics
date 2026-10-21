@@ -13,7 +13,7 @@ You play alone; success is a valid, complete match with a score of at least 1.
 
 ## Your robot and interface
 Your robot is held to the real robot's limits; `game spec` lists them.
-- You are the engineer: the platform gives you no skill. You drive the robot with joint-level commands (`acro`, `noop`). Provided toolkit: the joint interface, acro interface and vehicle model; nothing else.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`acro`, `noop`). Provided toolkit: the joint interface, acro interface and vehicle model; nothing else.
 - Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
 - What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
