@@ -1,5 +1,5 @@
 # Toolkit manifest: stuntcar x the cold-gas stunt car (a declared machine, no library robot), LOW level ("Agent as
-# Robotics Engineer", docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: skilleval/toolkit.py).
+# Robotics Engineer", docs/framework_zh.md §6.3.5, §9 robot and mode rules 3-5, 10; schema: framework/skilleval/toolkit.py).
 # Everything the low-level seat gets is listed here, the same for every player; the platform's skills (skills.py
 # Platform, run by plugin.SkillLayer) are not. The seat has this file as /opt/ro/toolkit.toml. Changing it changes the
 # task: bump [toolkit] version and the sport's revision, refresh the sha256

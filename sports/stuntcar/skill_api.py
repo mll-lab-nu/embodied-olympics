@@ -1,4 +1,4 @@
-"""stuntcar's skill API (docs/framework_zh.md §6.3; skilleval/README.md): the platform's eight car skills, the same in
+"""stuntcar's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): the platform's eight car skills, the same in
 both modes.
 
   high  Agent as Athlete: the acts drive / boost / attitude / roll / land / line / main / cut ARE the skills; the
@@ -9,7 +9,7 @@ both modes.
         step(*, state, spec) returns the thrust command every 3 control steps (the reaction delay D)
 
 This file is the contract's single source: the request fields (plugin.HIGH_SCHEMA is built from them), what is
-measured, the tolerances and what counts as success (skilleval/contract.py). Standard library only.
+measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only.
 
 The API test (lowlevel/evaluator.py): one case = one run of our reference player's own matches, replayed from rest with
 its skill calls at the same control steps, every call and step() answered by the implementation under test. A case

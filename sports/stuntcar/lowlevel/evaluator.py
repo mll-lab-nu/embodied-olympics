@@ -1,4 +1,4 @@
-"""stuntcar's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low]
+"""stuntcar's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
 evaluator). The skill under test is one controller module (/app/output/skill/land.py: the eight car skills + step).
 
 skill_spec()                  the `spec` keyword of a call when the case gives none: the low-level seat's game spec
