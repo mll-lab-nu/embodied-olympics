@@ -40,7 +40,7 @@
    "wrong_spin_total": 82
   },
   "competition_test": {
-   "mean_points_against": 16.75,
+   "mean_points_against": 19.75,
    "mean_points_for": 0.0,
    "mean_skill_errors": 0.0,
    "mean_skill_failures": 0.0,
@@ -104,15 +104,15 @@
    "wrong_spin_total": 0
   },
   "competition_test": {
-   "mean_points_against": 1.75,
-   "mean_points_for": 2.0,
+   "mean_points_against": 2.0,
+   "mean_points_for": 4.5,
    "mean_skill_errors": 0.0,
    "mean_skill_failures": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_stone_share": 0.4375,
+   "mean_stone_share": 0.6964,
    "n": 4,
-   "success": 2,
-   "success_rate": 0.5
+   "success": 4,
+   "success_rate": 1.0
   },
   "date": "2026-10-21",
   "determinism": {
@@ -167,12 +167,12 @@
    "wrong_spin_total": 0
   },
   "competition_test": {
-   "mean_points_against": 2.0,
-   "mean_points_for": 3.0,
+   "mean_points_against": 3.0,
+   "mean_points_for": 4.0,
    "mean_skill_errors": 0.0,
    "mean_skill_failures": 0.0,
    "mean_skill_timeouts": 0.0,
-   "mean_stone_share": 0.5625,
+   "mean_stone_share": 0.5968,
    "n": 4,
    "success": 2,
    "success_rate": 0.5
