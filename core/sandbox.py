@@ -14,10 +14,10 @@ full control. In the seat: `import ro_practice` (a thin module that puts this tr
                                             # read or change anything in YOUR practice world
 
 It is PracticeWorld of core/practice.py run in this process (the same code as the practice service at
-http://practice:8100/, which also has the black-box opponents), so a practice world here is the match's world: the
-same build, action layer, observation path and referee. What it does not contain: the official opponents' code and
-parameters (the practice service plays them as black boxes), the hidden official seeds, the training ground's fixed
-scenes. The official match is a separate world in another container: your deployed program sees only the match's
+http://practice:8100/), so a practice world here is the match's world: the same build, action layer, observation path
+and referee. What it does not contain: the official opponents (their code and parameters; practice shows public
+content only, so no practice world plays them, not even as a black box), the hidden official seeds, the training
+ground's fixed scenes. The official match is a separate world in another container: your deployed program sees only the match's
 observation and acts through /act.
 
 The tree holds the platform's core, renderers and robot files and the sport's public modules (its sport.toml
@@ -63,7 +63,7 @@ def _cfg():
 
 def opponents() -> list[str]:
     """The opponents this sandbox can build ("none", and "self" in a duel task); the official opponents (L1, ...) are
-    played as black boxes by the practice service (http://practice:8100/, `game practice new SEED L1`)."""
+    not available in practice (decided 10-21: practice shows public content only)."""
     return [x for x in (taskspec.setting("RO_SANDBOX_OPPONENTS") or "none").split(",") if x]
 
 
@@ -85,7 +85,7 @@ class World:
         from core.sport import Refused
         if opponent not in opponents():
             raise Refused(f"opponent {opponent!r} is not in your sandbox (here: {opponents()}); the official "
-                          "opponents are black boxes of the practice service: game practice new SEED L1")
+                          "opponents are not available in practice (public practice opponents and self-play only)")
         plugin, cfg = _cfg()
         seat = taskspec.setting("SEAT", None) or cfg.seats[0]
         if seat not in cfg.seats:

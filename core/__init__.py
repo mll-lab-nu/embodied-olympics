@@ -4,7 +4,9 @@ Flow (clock, slowdown, freeze and review, seats and turns), rules (formats, mode
 metering) and judgement (outcome, validity). It names no sport and no harness (ci_checks/check-core-purity.sh), computes
 no physics, and changes only in its own commits with a version bump (VERSION) and every sport's golden replay passing.
 """
-VERSION = "0.4.1"   # 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
+VERSION = "0.4.2"   # 0.4.2 (spec1021b): practice shows public content only (decided 10-21): the practice help and
+# the sandbox's refusal no longer offer the official opponents as black boxes of the practice service
+# 0.4.1 (impl/sports-rt): planning never on the world thread: sport.toml [timing]
 # layer_delay_steps (the planning budget L when the TaskSpec declares none; the practice worlds keep it too), the
 # action layer's lead_steps (D + L, set by the queue: plan for the effect step), Match.platform_commands (a platform
 # side's commands from its own planner, recorded and replayed; waited for only without a wall clock; late ones count
