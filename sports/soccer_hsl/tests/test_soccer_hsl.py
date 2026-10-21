@@ -1006,6 +1006,78 @@ def test_termination_bounds_follow_the_rules():
     assert P.DECL["timing"]["ready_timeout_s"] == 120
 
 
+# ------------------------------------------------------------------------------------------------ practice (M2)
+def test_exploit_world_builds_without_the_official_coach():
+    """E26: the world (soccer.py, shared physics) builds and plays without the official scripted coach (coach.py,
+    private_official, split 2026-10-21): the practice sandbox and the practice service build their worlds from the
+    public files only; only a scripted team imports the coach."""
+    saved = sys.modules.get("coach")
+    sys.modules["coach"] = None                       # `import coach` now fails, as in the practice sandbox
+    try:
+        w = S.World(seed=3, joint=("A",))
+        for _ in range(20):
+            w.advance()
+        assert w.coaches == {}
+        try:
+            S.World(seed=3, scripted={"B": 1})
+            raise AssertionError("a scripted team must need coach.py")
+        except ImportError:
+            pass
+    finally:
+        if saved is None:
+            sys.modules.pop("coach", None)
+        else:
+            sys.modules["coach"] = saved
+    import tomllib
+    pkg = tomllib.loads(open(os.path.join(HERE, "sport.toml"), "rb").read().decode())["package"]
+    assert "coach.py" in pkg["private_official"] and "soccer.py" in pkg["shared_physics"]
+
+
+def test_exploit_practice_offers_no_official_opponent():
+    """E27: the practice worlds offer none (team B standing, no coach), npc (the black-box practice NPC on team B at
+    the high level, a mixed-level world: your team at the joint level) and self; an official level (L1-L3) is
+    refused; /set places robots and the ball; ground truth only through practice_truth."""
+    from core import practice as practice_mod
+    from core import taskspec
+    npc_dir = os.path.join(HERE, "npc")
+    if npc_dir not in sys.path:
+        sys.path.insert(0, npc_dir)
+    plugin_path = os.path.join(HERE, "plugin.py")
+    mcfg = MatchConfig(sport="soccer_hsl", format="match", seats=("A",), seed=1, first="A", level=1,
+                       action_level="low")
+    for opp in ("L1", "L2", "L3", "reference"):
+        try:
+            P.SPORT.practice_config(mcfg, "A", opp, 0, None)
+            raise AssertionError(f"practice opponent {opp} must be refused")
+        except Refused:
+            pass
+    c_none = P.SPORT.practice_config(mcfg, "A", "none", 5, None)
+    m = P.SPORT.build(c_none)
+    assert m.w.coaches == {} and m.no_opponent and set(m.w.joint) == set(S.TEAM_ROBOTS["A"])
+    out = P.SPORT.practice_set(m, "A", {"robots": {"3": {"xy": [-1.0, 1.0], "yaw": 0.5}},
+                                        "ball": {"xy": [0.5, -0.5], "v": [0.0, 0.0]}})
+    assert out["ok"] and abs(m.w.ball_xy()[0] - 0.5) < 1e-6 and abs(m.w.rob["A3"].xy(m.w.d)[0] + 1.0) < 1e-6
+    tr = P.SPORT.practice_truth(m, "A")["truth"]
+    assert abs(tr["ball"][0] - 0.5) < 1e-3
+    assert "truth" not in m.observe("A")
+    c_npc = P.SPORT.practice_config(mcfg, "A", "npc", 5, None)
+    mn = P.SPORT.build(c_npc)
+    assert mn.is_joint("A") and not mn.is_joint("B") and mn.w.coaches == {}
+    assert set(mn.w.joint) == set(S.TEAM_ROBOTS["A"])
+    os.environ["PRACTICE_NPC_LOCAL"] = "team:Practice"
+    taskspec.reset()
+    try:
+        w = practice_mod.PracticeWorld(plugin_path, mcfg, "A", "npc", 0)
+        assert w.mine == ("A",) and w.npc_seats == ("B",)
+        r = w.step({"acts": [{"type": "hold", "entity": "1"}], "n": 30})
+        assert r["npc"]["acts"] >= 1 and r["npc"]["faults"] == 0 and r["npc"]["refused"] == 0, r["npc"]
+        assert w.npc_view("B")["state"]["seat"] == "B"
+        w.close()
+    finally:
+        os.environ.pop("PRACTICE_NPC_LOCAL", None)
+        taskspec.reset()
+
+
 def test_exploit_decentralized_observation_has_no_pose():
     """E28 (Chi 2026-10-22, HSL Law 3.8): in the one-seat-per-robot formats (team, team_match; both tracks)
     a seat sees its own robot only, without the simulator's pose: no pose, velocity, heading, trunk velocity or truth,

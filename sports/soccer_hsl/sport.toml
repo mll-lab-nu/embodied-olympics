@@ -152,6 +152,44 @@ replay_timeout_s = 3600               # the fresh-process replay of a whole matc
                                       # ~165 000 joint acts): the 600 s default timed out in the Engineer smoke of 2026-10-21
                                       # (host-3 at load 25-50), voiding the match
 
+[devworld]                            # the practice service (core/practice.py, D1; plugin.py practice_config): full copies of the match world (decided 10-21: public content + a declared non-official NPC)
+opponents = ["none", "npc", "self"]   # none: format match's world, team B standing on the walking policy (no coach); npc: the black-box practice NPC team ([devworld.npc]) plays team B at the high level; self: the duel with both teams yours. The official scripted levels L1-L3 are never a practice opponent (decided 10-21)
+set = "place your robots, the opponents and the ball (team A's frame: you attack +x): {\"robots\": {\"1\": {\"xy\": [x, y], \"yaw\": a}}, \"opponents\": {...}, \"ball\": {\"xy\": [x, y], \"v\": [vx, vy]}}; robots 1-3; a placed robot stands upright (the joint level: Booster's default stance, held 1 s); reply {ok, placed}, nothing derived"
+max_worlds = 2                        # each world: a 0.7 GB world process + a render worker (three 480 x 360 tiles); the practice share of the seat's pool is 4 GB
+formats = ["match", "duel"]
+levels = ["low"]                      # the Engineer tasks (the Athlete tasks keep their resources and have no practice service yet)
+note = "A practice world is the match's world (the same scene, robots, limits, walking policy for the high level, referee, cameras) with the world seed 1 000 000 + your seed; you are always team A in team A's frame (attacking +x), whatever your match seat. Opponent none: format match's world with team B standing still on the walking policy (no scripted coach): drills, set pieces, walking and kicking. Opponent npc: the duel's world with the practice NPC on team B (a camera-only practice team, a program of its own in its own container, not the official opponent at any of its levels; about as strong as level 1, see [devworld.npc] strength), playing from team B's own observation at the high level (walk / stand / kick); scene {first: you | opponent}. Opponent self: the duel itself with both teams yours (acts {A: [...], B: [...]}, team B in its own frame; scene {first: A | B}). A stoppage (goal, half time, ...) is resumed at once (no reviews). Practice runs as fast as your resources allow and never counts; with the open package (/opt/practice, ro_practice) the same worlds also run in your own container and give the ground truth (practice only)."
+
+[devworld.sandbox]                    # the in-seat sandbox (package 1, core/sandbox.py): the worlds it builds itself (the NPC only in the practice service)
+opponents = ["none", "self"]
+
+[devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
+seed = 3
+calls = [{ op = "set", body = { robots = { "2" = { xy = [-2.0, 0.5], yaw = 0.0 } }, ball = { xy = [-1.0, 0.5], v = [-1.0, 0.2] } } },
+         { op = "step", body = { n = 50, acts = [{ type = "hold", entity = "2" }] } },
+         { op = "step", body = { n = 50 }, repeat = 5 }]   # a placed robot on fixed targets (it falls: a T1 cannot stand on fixed rows), a rolling ball: about 300 control steps
+
+[devworld.npc]                        # the black-box practice NPC (decided 10-21): a player program of its own in its own container (core/npc.py), declared non-official
+name = "npc"                          # its practice opponent name (/new {opponent: npc})
+official = false                      # none of the scripted levels L1-L3 (coach.py) and not the reference player (builtin_players.py); framework/task/practice.py refuses an NPC that is official, holds an official file or imports an official module
+dir = "npc"                           # sports/soccer_hsl/npc/: never in the sim, the seat image or the practice sandbox (tools/sportlib.py NOT_IN_SIM); the NPC container mounts only it (+ core/npc_server.py)
+player = "team:Practice"              # module:class with core/local.py's player interface (Practice(spec, seat, seed).act(view))
+level = "high"                        # its action level: team B on the walking policy and the kicks (walk / stand / kick), whatever the task's level (a mixed-level world)
+every = 5                             # it observes every 5 control steps (100 ms of game time) when it has no act in flight; one act per call (round robin over its robots)
+resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>]); perception ~0.05 s per observation
+strength = "PENDING"
+
+[options]                             # this sport's TaskSpec option defaults (fw-v1, core/taskspec.py); the keys not named here follow the global defaults
+practice_package = "open"             # package 1, the fully open practice (the world/coach split of 2026-10-21: soccer.py builds the world without coach.py, the import boundary holds): the in-seat sandbox (/opt/practice, ro_practice) runs the match's world with ground truth for practice; only for the tasks with a practice world ([devworld] levels)
+
+[package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
+shared_physics = ["plugin.py", "sport.toml", "soccer.py", "soccer_scene.py", "step_kick.py", "swing_kick.py", "overhead.py",
+                  "models"]           # the world, the scene, the T1's kicks (the Athlete level and the NPC's), the overhead cameras, the released walking policy (a platform resource)
+public_practice = ["seat"]            # the Engineer toolkit (seat/toolkit.toml)
+private_official = ["coach.py", "builtin_players.py", "grade.py", "reference_check.py"]   # coach.py: the official scripted levels L1-L3 and the truth reference (split from soccer.py 2026-10-21); builtin_players: the reference players
+lazy_private = ["soccer.py:coach", "plugin.py:builtin_players"]   # the world imports the coach only for a scripted team; Sport.players() the built-in players
+transitional_cut = []
+
 [seat.low]                            # the low action level's toolkit (seat/toolkit.toml): the robot-only model, the robot-only simulator and its motor model, the released walking policy
 files = { "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/t1_robot_only.xml" = "seat/t1_robot_only.xml", "/opt/robot/lib/t1_sim.py" = "seat/lib/t1_sim.py", "/opt/robot/lib/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/lib/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/lib/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/lib/bodies/booster_t1/body.toml" = "../../bodies/booster_t1/body.toml", "/opt/robot/lib/t1_walk.py" = "seat/lib/t1_walk.py", "/opt/robot/lib/t1_walk_policy.npz" = "seat/lib/t1_walk_policy.npz" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
@@ -320,6 +358,16 @@ test = "test_exploit_toolkit_is_the_manifest"
 id = "E28"
 text = "the one-seat-per-robot formats (team, team_match, both tracks; Chi 2026-10-22) give no exact pose: its own robot's head camera, body and joint state, the attitude without a heading, a leg-odometry estimate (seeded scale error and gyro drift, blind to the referee's placements), the referee and the team channel; the coach formats keep exact self-localization (D14)"
 test = "test_exploit_decentralized_observation_has_no_pose"
+
+[[exploits]]
+id = "E26"
+text = "the world builds and plays without the official scripted coach (coach.py, private_official since the world/coach split of 2026-10-21): the practice sandbox and the practice service build their worlds from the public files only"
+test = "test_exploit_world_builds_without_the_official_coach"
+
+[[exploits]]
+id = "E27"
+text = "practice never offers an official opponent: none (team B standing, no coach), npc (the declared non-official black-box practice team, team B at the high level) and self only; L1-L3 are refused; ground truth only in practice"
+test = "test_exploit_practice_offers_no_official_opponent"
 
 [players]
 reference = "reference"               # Sport.players() names: camera-only (swing kicks); on the soccer-2v2-8 physics it won 0 of 10 against the swing-kick level 2 (docs/screening/soccer.md section 13)
