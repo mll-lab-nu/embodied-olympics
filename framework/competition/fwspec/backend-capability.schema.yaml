@@ -116,6 +116,15 @@ properties:
       events: {type: array, items: {type: string}, description: "能报告的平台事件（容器起停、OOM、harness 退出、断网、重启）。"}
       collect: {type: boolean, description: "能收集座位和世界的文件。"}
       long_running_harness: {type: boolean, description: "harness 会话能持续到比赛结束，比赛结束后按宽限期回收。"}
+      safeguards:
+        type: object
+        additionalProperties: false
+        required: [reclaim_seats_after_grace, end_run_if_no_arrival, remove_containers_at_end]
+        description: "三条兜底：截止只做安全网、不预留资源，资源开赛分配、赛完释放，这三条保证一定释放。"
+        properties:
+          reclaim_seats_after_grace: {type: boolean, description: "比赛结束后，宽限期满回收全部座位（不等 harness 自己退出）。"}
+          end_run_if_no_arrival: {type: boolean, description: "准备期满没有座位到场，就结束 Run。"}
+          remove_containers_at_end: {type: boolean, description: "Run 结束时清掉它起的全部容器。"}
       service_guarantees:
         type: array
         description: "合法满载测试的结论：在这个后端上，某项运动、某个慢放、某个座位数下 Host 和座位都满足声明的服务保证。"

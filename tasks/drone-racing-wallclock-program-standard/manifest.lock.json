@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:fd73d42a4ce83332524109d9ba27f20182aca2f6abea2f1569cbd1deeca9f89c",
+   "digest": "sha256:382a1a139b78d8a25263120c0ab1ba0357a62918db2d2d014e295a88ad1a61f2",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -90,7 +90,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[fpv].latency_steps",
@@ -98,7 +98,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-athlete",
  "taskspec": {
-  "digest": "sha256:40110aeb1365017cb010aac35b11595fd8edf9db3cf1a3a4743c362465f05feb",
+  "digest": "sha256:a0ce514e71222730ccd0c3b4b42f14797d7b2cf26031c4b81816e8685a9fa1a1",
   "path": "taskspec.json"
  }
 }

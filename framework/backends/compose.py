@@ -35,11 +35,15 @@ from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import docker as dk
 from . import model_seats as ms
+from . import base
 from .base import Backend, BackendError, EventLog, Plan
 
 FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
                    "/sys", "/dev", "/boot", "/tmp", "/app", "/home"}
 POLL_S = 3.0
+# the built-in nop's whole harness: open the seat's session (players/harnesses/seat_session.py SESSION_COMMAND), then
+# nothing. Before, it never opened one, so every Run with a nop was void (platform/no_session, R-NOSESSION)
+NOP_SESSION = "python3 -m ro_client --session > /logs/agent/nop_session.txt 2>&1"
 
 
 def project_name(run_id: str) -> str:
@@ -71,6 +75,7 @@ class ComposeHandle:
         self.cred_found: dict = {}                # exported name -> found
         self.cut: dict = {}                       # seat -> [install networks cut]
         self.reclaimed = False
+        self.tail = None                          # base.GatewayTail: the live gateway logs (the integrity monitor)
 
 
 class ComposeBackend(Backend):
@@ -120,7 +125,8 @@ class ComposeBackend(Backend):
                     "events": ["container_start", "container_exit", "oom_kill", "harness_install", "egress_cut",
                                "harness_start", "harness_exit", "harness_reclaimed", "carry_in_loaded", "match_start",
                                "match_end", "seat_reclaimed", "fault_injected", "cleanup"],
-                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+                    "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
+                    "service_guarantees": base.declared_service_guarantees("compose")}}
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and str(entry.player.get("agent_import_path") or
@@ -151,12 +157,8 @@ class ComposeBackend(Backend):
         ok = all(r["ok"] for r in rows)
         pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task, mode=mode,
                             carry_in=carry_in)
-        if adapters:                   # every network of the compose is needed (no lean variant with model seats);
-            for r in pre["checks"]:    # network capacity is never waived (decided 10-21): refuse, the Runner retries
-                if r["name"] == "networks" and not r["ok"] and r.pop("waived", False):
-                    r["offer"] = f"{r['offer']} (not waived: a match with adapter seats needs all its networks)"
-        pre["checks"] += rows
-        if not all(r["ok"] or r.get("waived") for r in pre["checks"]):
+        pre["checks"] += rows          # network capacity is never waived (decided 10-21): refuse, the Runner retries
+        if base.verdict_of(pre["checks"], mode) == "refuse":      # the one waiver rule (base.WAIVABLE_CATEGORIES)
             if pre.get("reservation"):
                 alloc.release(pre["reservation"]["key"])
             pre["result"], pre["reservation"] = "refuse", None
@@ -425,7 +427,10 @@ class ComposeBackend(Backend):
                 h.events.add("harness_start", seat=s, harness=ms.import_path(ev))
                 continue
             kind = str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
-            if kind == "nop":
+            if kind == "nop":           # the built-in nop opens its session (it is present at the start barrier, like
+                h.p.exec(svc, "mkdir -p /logs/agent", timeout=120, user="root")      # any harness) and never plays:
+                self._own(h, s, ["/logs/agent"])             # absent at the preparation deadline, its side loses
+                h.p.exec(svc, NOP_SESSION, detach=True, timeout=60)     # (no_show), the agent's own doing (R-NOSHOW)
                 h.events.add("harness_start", seat=s, harness="none")
                 h.harness_done[s] = True
                 continue
@@ -501,9 +506,23 @@ class ComposeBackend(Backend):
             pass
 
     def live_metrics(self, h: ComposeHandle) -> dict:
-        """The Host's integrity block of the world's final.json (base.integrity_of)."""
-        from .base import integrity_of  # noqa: PLC0415
-        return integrity_of(self._final(h))
+        """The Host's integrity block of the world's final.json (base.integrity_of) and each model seat's time lost
+        to model-service failures, from its live gateway log (base.GatewayTail)."""
+        from .base import GatewayTail, heartbeat_of, integrity_of, model_seats  # noqa: PLC0415
+        final = self._final(h)
+        out = integrity_of(final)
+        if (final or {}).get("phase") == "over":
+            return {**out, "over": True}             # nothing left to end: the monitor stops
+        hb = heartbeat_of(final)
+        if hb:
+            out["heartbeat"] = hb
+        if h.tail is None:
+            h.tail = GatewayTail(model_seats(h.plan), lambda s, off: h.p.exec(
+                "sim", f"tail -c +{int(off) + 1} /data/think_calls_{s}.jsonl 2>/dev/null", timeout=60).stdout)
+        access = h.tail.access()
+        if access:
+            out["model_access"] = access
+        return out
 
     def _final(self, h: ComposeHandle) -> dict | None:
         txt = h.p.read("sim", "/data/final.json")
@@ -585,7 +604,15 @@ class ComposeBackend(Backend):
         h.events.add("management", cmd=cmd[:120], code=r.returncode)
         return r
 
+    def force_end(self, h: ComposeHandle, why: str = "") -> dict:
+        from .base import stop_world  # noqa: PLC0415
+        return stop_world(h.p.cid("sim"), h.events, why)
+
     def inject(self, h: ComposeHandle, fault: str) -> dict:
+        """kill_world: stop the official world; stall_world:<s>: freeze it for s seconds (docker pause), then let it
+        go on (its lag spikes by s: the integrity monitor's test)."""
+        if fault.startswith("stall_world"):
+            return stall_world(h.p.cid("sim"), fault, h.events)
         if fault != "kill_world":
             raise NotImplementedError(fault)
         cid = h.p.cid("sim")
@@ -674,7 +701,8 @@ class ComposeBackend(Backend):
         for s in h.plan.entries:
             if not h.events.of("seat_reclaimed") or s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
                 h.events.add("seat_reclaimed", seat=s)
-        left = h.p.down()
+        mine = len(dk.project_containers(h.p.project))     # safeguard (c): every container this Run started, by
+        left = h.p.down()                                  # its compose project (never by a name pattern)
         if h.watch is not None:
             h.watch.terminate()
         key = (h.plan.reservation or {}).get("key")
@@ -683,6 +711,8 @@ class ComposeBackend(Backend):
         h.events.add("cleanup", leftovers=left, reservation_released=bool(key))
         delivered["released_at"] = ids.utc_now()
         delivered["leftovers"] = left
+        delivered["removed"] = {"at": delivered["released_at"], "count": mine,
+                                "leftover": len(dk.project_containers(h.p.project))}
         canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
         return delivered
 
@@ -706,6 +736,18 @@ class ComposeBackend(Backend):
                                "containers": {(c.get("Config") or {}).get("Labels", {}).get(
                                    "com.docker.compose.service"): r for c, r in zip(group, res)}}
         return out
+
+
+def stall_world(cid: str | None, fault: str, events: EventLog) -> dict:
+    """The stall_world:<seconds> test fault: docker pause the world's container, wait, docker unpause."""
+    if not cid:
+        raise BackendError("no running world container")
+    secs = float(fault.partition(":")[2] or 5)
+    dk.sh(["docker", "pause", cid], timeout=60)
+    events.add("fault_injected", fault=fault, service="sim", paused_s=secs)
+    time.sleep(secs)
+    dk.sh(["docker", "unpause", cid], timeout=60)
+    return {"paused": cid[:12], "seconds": secs}
 
 
 SECRET_MARKS = ("KEY", "TOKEN", "SECRET", "ACCOUNT", "ENDPOINT", "PASSWORD")

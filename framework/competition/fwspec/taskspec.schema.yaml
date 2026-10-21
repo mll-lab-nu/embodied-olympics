@@ -179,7 +179,14 @@ definitions:
           t0_wait_s: {type: number, minimum: 0, description: "第一个座位到达后最多等这么久就开 t0（墙钟秒）。"}
           lead_s: {type: number, minimum: 0, description: "全员 ready 之后到世界开跑的间隔（墙钟秒）。"}
       prepare_s: {type: number, minimum: 0, description: "准备窗口（墙钟秒，从 t0 算）；截止前座位没发 ready，它所在的方按缺席处理。"}
-      wall_cap_s: {type: number, exclusiveMinimum: 0, description: "平台安全截止（墙钟秒，从 t0 算）；撞上算平台故障、作废重赛，不按当时比分结算。"}
+      wall_cap_s: {type: number, exclusiveMinimum: 0, description: "平台安全截止（墙钟秒，从 t0 算）= ⌈1.05 × termination.wall_bound_s⌉（最坏时长加 5%）；撞上算平台故障、作废重赛，不按当时比分结算。运动没声明上界时取 agent 时限（缺口，不许冻结）。"}
+      heartbeat:
+        type: object
+        additionalProperties: false
+        required: [max_stall_s]
+        description: "世界推进心跳：比赛进行中世界超过 max_stall_s 墙钟秒没有推进一步就是平台卡死，Runner 按平台故障结束比赛；复盘冻结期间世界按规则不推进，改看 Host 的心跳。"
+        properties:
+          max_stall_s: {type: number, exclusiveMinimum: 0, description: "允许的最长停滞（墙钟秒）。"}
       grace_s: {type: number, minimum: 0, description: "比赛结束后座位容器的回收宽限期（墙钟秒）；harness 退出不算退赛。"}
       clock_s: {type: [number, "null"], description: "回合制每个座位的棋钟（墙钟秒），只在自己的回合走；实时写 null。"}
   Termination:
@@ -197,10 +204,11 @@ definitions:
           ref: {type: string, description: "插件声明的终止规则标识，随 world_plugin 锁定。"}
           params: {type: object, description: "规则参数。"}
           text: {type: string, description: "写进说明书的一句话。"}
-      max_units: {type: integer, minimum: 1, description: "计分单元（每分、每站）个数的上界，也是复盘次数的上界。"}
-      max_unit_sim_s: {type: number, exclusiveMinimum: 0, description: "单个计分单元的模拟时长上界（秒）。"}
-      max_sim_s: {type: number, exclusiveMinimum: 0, description: "整场模拟时长上界，不超过 max_units × max_unit_sim_s。"}
-      wall_bound_s: {type: number, exclusiveMinimum: 0, description: "最坏墙钟时长 = prepare_s + lead_s + max_units × review.window_s + max_sim_s × slowdown（回合制另计棋钟）；必须不超过 wall_cap_s。"}
+      max_units: {type: [integer, "null"], minimum: 1, description: "计分单元（每分、每站）个数的上界，也是复盘次数的上界；null = 运动还没声明。"}
+      max_unit_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "单个计分单元的模拟时长上界（秒）。"}
+      max_sim_s: {type: [number, "null"], exclusiveMinimum: 0, description: "整场模拟时长上界，不超过 max_units × max_unit_sim_s。"}
+      max_platform_s: {type: number, minimum: 0, description: "回合制：平台方自己回合最多占用的墙钟秒数（有平台方时要声明）。"}
+      wall_bound_s: {type: [number, "null"], exclusiveMinimum: 0, description: "最坏墙钟时长 = prepare_s + lead_s + max_units × review.window_s + max_sim_s × slowdown（回合制：prepare_s + lead_s + 各参赛座位的棋钟 + max_platform_s）；wall_cap_s 由它加 5% 得出；null 的 Task 不许冻结。"}
   Action:
     type: object
     additionalProperties: false
@@ -339,17 +347,25 @@ definitions:
         type: object
         description: 各项指标的容忍度。
         additionalProperties: false
-        required: [world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, gateway_outage_max_s, provider_outage_max_s]
+        required: [world_lag_p99_s, world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, model_access_lost]
         properties:
-          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒），判定的主指标（FWINT2 10-20 加入，草案尚无）。"}
-          world_lag_max_s: {type: number, minimum: 0, description: "世界落后墙钟的最大值（秒）。"}
+          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒）；赛后算。"}
+          world_lag_max_s: {type: number, minimum: 0, description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
           late_step_p99_s: {type: number, minimum: 0, description: "控制步迟到的 p99（秒）。"}
           render_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "没按声明延迟交付的相机帧占比上限。"}
+          render_miss_floor: {type: integer, minimum: 0, description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（Chi 10-21 定）。"}
           plan_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
-          gateway_outage_max_s: {type: number, minimum: 0, description: "每个座位的网关累计不可用时长上限（秒）；超出算平台故障。"}
-          provider_outage_max_s: {type: number, minimum: 0, description: "每个座位的模型服务商累计不可用时长上限（秒，网关正常、上游失败）；超出算外部故障。"}
+          plan_miss_floor: {type: integer, minimum: 0, description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（Chi 10-21 定）。"}
+          model_access_lost:
+            type: object
+            additionalProperties: false
+            required: [min_s, match_fraction]
+            description: "模型服务出错只看损失的时间：一个座位整场会话（准备 + 比赛）累计拿不到模型回答的时间超过 max(min_s, match_fraction × 整场会话时长（准备 + 比赛）) 才作废（Chi 10-21）；快速恢复的错误不计。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
+            properties:
+              min_s: {type: number, minimum: 0, description: "下限（秒）。"}
+              match_fraction: {type: number, minimum: 0, maximum: 1, description: "占整场会话时长（准备 + 比赛）的比例（名字沿用）。"}
       on_exceed: {const: platform_fault, description: "超出容忍度算平台故障（服务商一项算外部故障），作废重赛，绝不当成给 agent 的额外时间。"}
-      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（世界落后、网关或服务商不可用）一越界，Runner 就经 Host 的管理通道结束比赛；比例类指标赛后算。at_end：全部赛后算。"}
+      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（单次落后、心跳停滞、模型服务损失时间）一越界，Runner 就经 Host 的管理通道结束比赛（termination integrity_abort）；比例类指标（p99、失约比例）赛后算；累计类按 Task 最坏时长算出的门槛判定“已经必然越界”（模型服务损失时间用最坏的准备 + 比赛时长）。at_end：全部赛后算。"}
   Validity:
     type: object
     additionalProperties: false

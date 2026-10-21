@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:864dd8dd8f3343e1a40a732eb17e96896c485461a3f9ef582c74e8775da5b6c8",
+   "digest": "sha256:ac3c079783557fdbf3d48afb2dcee0206d5551af49389c794b446f8c768dda7e",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -98,7 +98,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[front].latency_steps",
@@ -106,7 +106,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -142,7 +142,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-passing-athlete",
  "taskspec": {
-  "digest": "sha256:9304e8a9a0be024893b081a33418c1f813b9bc71c8caa27c31ec9c4ee29aa00a",
+  "digest": "sha256:f67e462e4133cad508e9eba6c35c8c04ede7e30adfe70df1c183b2cc3950f1ed",
   "path": "taskspec.json"
  }
 }

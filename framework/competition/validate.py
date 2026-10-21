@@ -8,7 +8,8 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
     seats agent Entries only (a built-in player is for ad-hoc fixtures) and asks for certified backends;
   - every Task release is known (official: an unknown release is an error), not withdrawn, and in the equivalence
     class the competition names; results merge only within one class, so several classes need ladder@1;
-  - continuity: persistent rules exactly when the mode is persistent, the schema's constants, and (policy
+  - continuity: persistent rules exactly when the mode is persistent, the schema's constants, every Task with one
+    seat per side (decided 10-21: persistent v1 only for such formats, coach matches included), and (policy
     persistent_release) a persistent Task release for a persistent competition, a fresh one for a fresh competition;
     the persistent disk rule `disk` (decided 10-21, replaces snapshot_quota / over_quota): a soft cap the same for
     every entrant, {cap, mode: soft, warn_at: 0.8, over_cap: not_carried, usage_in_status: true} (game status shows
@@ -40,7 +41,7 @@ def _bytes(v) -> int | None:
 
 
 PERSISTENT_CONSTS = {"start_empty": True, "advance_on": "valid_verdict", "between_fixtures": "no_compute",
-                     "seeds_unique_per_line": True, "one_seat_per_line": True, "lines": "per_entrant",
+                     "seeds_unique_per_line": True, "one_seat_per_side": True, "lines": "per_entrant",
                      "snapshot_at": "after_seat_stopped", "no_result": "keep_last_commit_retire_seed"}
 
 
@@ -165,6 +166,9 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
     if (mode == "persistent") != ("persistent" in comp.continuity):
         rep.error("continuity.persistent is given exactly when the mode is persistent")
     if comp.persistent:
+        if "one_seat_per_line" in comp.persistent:   # renamed 10-21 (fwspec section 15.10)
+            rep.error("continuity.persistent.one_seat_per_line is renamed one_seat_per_side (persistent v1 only for "
+                      "formats with one seat per side; decided 10-21)")
         for k, want in PERSISTENT_CONSTS.items():
             if comp.persistent.get(k) != want:
                 rep.error(f"continuity.persistent.{k} must be {want!r} (persistent invariant)")
@@ -190,6 +194,13 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
                 rep.error(f"continuity.persistent.disk.warn_at {wa!r}: a fraction of the cap in (0, 1] (0.8)")
             if not _bytes(disk.get("cap")):
                 rep.error(f"continuity.persistent.disk.cap {disk.get('cap')!r}: a size (20GiB)")
+        for t in comp.tasks:                          # decided 10-21: persistent v1 only for one seat per side
+            info = tasks.get((t.get("ref") or {}).get("key"))
+            multi = [s.id for s in (info.entrant_sides if info is not None else []) if len(s.seats) > 1]
+            if multi:
+                rep.error(f"task {info.key}: side(s) {multi} have several seats; persistent v1 is only for formats "
+                          "with one seat per side (a coach match, one seat commanding all of its side's robots, "
+                          "is one seat; decided 10-21, fwspec decision 13)")
         cap = disk.get("cap")
         for t in comp.tasks:
             info = tasks.get((t.get("ref") or {}).get("key"))

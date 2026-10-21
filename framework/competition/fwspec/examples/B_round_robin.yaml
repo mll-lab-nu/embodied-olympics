@@ -549,14 +549,14 @@ request:
   wall_cap_s: 25200
   service_guarantee: {sport: tabletennis, slowdown: 10, seats: 2}
 checks:
-  - {name: physical_cores, need: 14, offer: 14, ok: true}
-  - {name: cores_actually_idle, need: "0-15 without foreign cgroups", offer: "0-15 idle (cgroup scan)", ok: true}
-  - {name: memory, need: 40GiB, offer: 118GiB, ok: true}
-  - {name: gpus, need: 0, offer: 1, ok: true}
-  - {name: networks, need: 5, offer: 28, ok: true}
-  - {name: certification, need: certified, offer: cert-compose-4090-2026-10-24, ok: true}
-  - {name: service_guarantee, need: "tabletennis x10, 2 seats", offer: pass, ok: true}
-  - {name: long_running_harness, need: true, offer: true, ok: true}
+  - {name: physical_cores, category: resource_shape, need: 14, offer: 14, ok: true}
+  - {name: cores_actually_idle, category: resource_shape, need: "0-15 without foreign cgroups", offer: "0-15 idle (cgroup scan)", ok: true}
+  - {name: memory, category: resource_shape, need: 40GiB, offer: 118GiB, ok: true}
+  - {name: gpus, category: resource_shape, need: 0, offer: 1, ok: true}
+  - {name: networks, category: network_capacity, need: 5, offer: 28, ok: true}
+  - {name: certification, category: certification, need: certified, offer: cert-compose-4090-2026-10-24, ok: true}
+  - {name: service_guarantee, category: certification, need: "tabletennis x10, 2 seats", offer: pass, ok: true}
+  - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
 result: accept
 reservation:
   host: host-3

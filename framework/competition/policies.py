@@ -4,7 +4,7 @@ and for the draft's defaults. A competition may override a policy in its frozen 
 
 | policy                   | default                    | values                                     | source |
 |--------------------------|----------------------------|--------------------------------------------|--------|
-| same_entry_multi_seat    | forbid_official            | forbid_official, forbid, allow_within_side, allow | decision 13 (b), recommendation A: an official fixture never seats one Entry twice; ad-hoc may |
+| same_entry_multi_seat    | one_side                   | one_side, allow                            | decided 10-21 (fwspec decision 13): one Entry may fill one side (every seat of it: one entrant, one pseudonym); opposing sides are never the same Entry and a side never mixes Entries in an official fixture, whatever the policy; allow (self-play, mixed sides) is for unofficial competitions only |
 | unofficial_fixtures      | adhoc                      | adhoc                                      | a competition with official: false makes ad-hoc fixtures (public dev seeds, competition null, ADHOC- ids, labels.competition); the draft has no fixture kind for it |
 | persistent_release       | require_persistent         | require_persistent, any                    | decision 6 (A): a persistent competition plays a persistent Task release, a fresh one a fresh release |
 | persistent_seeds         | unique_per_line            | unique_per_line, distinct                  | decision 10 (A): no hidden seed twice in a line (so no seat swap on one seed); distinct: every fixture a new seed |
@@ -22,7 +22,7 @@ from __future__ import annotations
 from dataclasses import dataclass, fields
 
 CHOICES = {
-    "same_entry_multi_seat": ("forbid_official", "forbid", "allow_within_side", "allow"),
+    "same_entry_multi_seat": ("one_side", "allow"),
     "unofficial_fixtures": ("adhoc",),
     "persistent_release": ("require_persistent", "any"),
     "persistent_seeds": ("unique_per_line", "distinct"),
@@ -34,7 +34,7 @@ CHOICES = {
 
 @dataclass(frozen=True)
 class Policies:
-    same_entry_multi_seat: str = "forbid_official"
+    same_entry_multi_seat: str = "one_side"
     unofficial_fixtures: str = "adhoc"
     persistent_release: str = "require_persistent"
     persistent_seeds: str = "unique_per_line"
@@ -47,17 +47,26 @@ class Policies:
 
     def seat_sharing_problem(self, official: bool, entrant: str, sides: list) -> str | None:
         """Why one entrant may not take these seats of a fixture (None: allowed). `sides` is the side of each seat the
-        entrant takes."""
-        if len(sides) < 2:
+        entrant takes. Decided 10-21: one Entry may fill one side; it never sits on two sides of an official fixture
+        (self-play is unofficial only: policy allow, in a competition with official false)."""
+        if len(set(sides)) < 2:
             return None
-        p = self.same_entry_multi_seat
-        if p == "allow" or (p == "forbid_official" and not official):
+        if self.same_entry_multi_seat == "allow" and not official:
             return None
-        if p == "allow_within_side" and len(set(sides)) == 1:
+        return (f"{entrant} would sit on {len(set(sides))} sides of one fixture ({sorted(set(sides))}); decided 10-21 "
+                "(fwspec decision 13): opposing sides are never the same Entry in an official fixture (self-play is "
+                "unofficial only: same_entry_multi_seat=allow in a competition with official false)")
+
+    def mixed_side_problem(self, official: bool, side: str, entrants: list) -> str | None:
+        """Why a side may not seat these entrants (None: allowed): a side is one Entry (one entrant, one pseudonym,
+        any seat resigns for it); a side that mixes Entries is not in the official formats (decided 10-21)."""
+        if len(set(entrants)) < 2:
             return None
-        return (f"{entrant} would take {len(sides)} seats of one fixture (sides {sorted(set(sides))}); policy "
-                f"same_entry_multi_seat={p} refuses it (decision 13 (b): an official fixture never seats one Entry "
-                "twice)")
+        if self.same_entry_multi_seat == "allow" and not official:
+            return None
+        return (f"side {side} would mix entrants {sorted(set(entrants))}; decided 10-21 (fwspec decision 13): a side "
+                "is filled by one Entry, mixed sides are not in the official formats (unofficial only: "
+                "same_entry_multi_seat=allow in a competition with official false)")
 
 
 DEFAULTS = Policies()
@@ -81,6 +90,16 @@ def resolve(competition: dict) -> tuple[Policies, list[str]]:
         vals[k] = v
     for k, v in vals.items():
         if v not in CHOICES[k]:
-            problems.append(f"policy {k}={v!r} is not one of {CHOICES[k]}")
+            if k == "same_entry_multi_seat" and v in ("forbid_official", "forbid", "allow_within_side"):
+                problems.append(f"policy {k}={v!r} is replaced by the rule decided 10-21 (one Entry fills one side; "
+                                "never two sides, never a mixed side in an official fixture): one_side (default), or "
+                                "allow for an unofficial competition")
+            else:
+                problems.append(f"policy {k}={v!r} is not one of {CHOICES[k]}")
             vals[k] = getattr(DEFAULTS, k)
+    if vals["same_entry_multi_seat"] == "allow" and competition.get("official"):
+        problems.append("policy same_entry_multi_seat=allow is for unofficial competitions only (decided 10-21: "
+                        "opposing sides are never the same Entry, and a side never mixes Entries, in an official "
+                        "fixture)")
+        vals["same_entry_multi_seat"] = DEFAULTS.same_entry_multi_seat
     return Policies(**vals), problems

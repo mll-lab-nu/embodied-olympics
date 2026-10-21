@@ -26,7 +26,7 @@ properties:
     required: [reason, step]
     description: "比赛怎么结束、结束在哪一步。"
     properties:
-      reason: {enum: [completed, resigned, no_show, wall_cap, platform_fault, not_started], description: "Host 记的结束原因（和 Verdict 的 termination 同一套词）。"}
+      reason: {enum: [completed, resigned, no_show, wall_cap, platform_fault, integrity_abort, not_started], description: "Host 记的结束原因（和 Verdict 的 termination 同一套词）；integrity_abort 是 Runner 按 Task 的 abort 规则经管理通道结束比赛。"}
       step: {type: integer, minimum: 0, description: 结束时世界所在的步。}
       where: {type: string, description: "platform_fault 时出事的位置（world、render、gateway.<座位> ……）。"}
   result:

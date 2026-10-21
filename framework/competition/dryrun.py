@@ -100,9 +100,10 @@ def demo_taskspec(key: str, *, sides: list, first: list, cell: str, continuity: 
         "review": {"after": "unit", "window_s": window, "on_timeout": "auto_resume", "early_resume": "all_due_ready",
                    "submitter": "any_seat_process", "why_max_chars": 2000, "plan_max_chars": 2000,
                    "diagnostics": ["missing", "empty", "template"]},
-        "integrity": {"tolerance": {"world_lag_max_s": 0.5, "late_step_p99_s": 0.05, "render_miss_fraction": 0.01,
-                                    "plan_miss_fraction": 0.01, "gateway_outage_max_s": 30,
-                                    "provider_outage_max_s": 120},
+        "integrity": {"tolerance": {"world_lag_p99_s": 0.5, "world_lag_max_s": 2.0, "late_step_p99_s": 0.05,
+                                    "render_miss_fraction": 0.01, "render_miss_floor": 2,
+                                    "plan_miss_fraction": 0.01, "plan_miss_floor": 2,
+                                    "model_access_lost": {"min_s": 120, "match_fraction": 0.05}},
                       "on_exceed": "platform_fault", "abort": "at_breach"},
         "validity": {"unit": "match", "separable_results": False, "separable_test_ref": None,
                      "faults": {"agent": "decide", "plugin": "void", "platform": "void", "external": "void",
@@ -210,7 +211,7 @@ def demo_competitions(tasks: dict, entries: dict) -> dict:
     persistent_rules = {"lines": "per_entrant", "carry": ["workspace", "home"], "disk": {"cap": "20GiB", "mode": "soft", "warn_at": 0.8, "over_cap": "not_carried",
                                  "usage_in_status": True}, "snapshot_at": "after_seat_stopped", "start_empty": True,
                         "advance_on": "valid_verdict", "no_result": "keep_last_commit_retire_seed",
-                        "between_fixtures": "no_compute", "seeds_unique_per_line": True, "one_seat_per_line": True}
+                        "between_fixtures": "no_compute", "seeds_unique_per_line": True, "one_seat_per_side": True}
     out = {}
     out["demo-duel-rr"] = {**common, "competition_id": "demo-duel-rr", "code": "DRR", "title": "Demo duel round robin",
                            "season": "demo-season-1", "tasks": [_tref(tasks, "duel-demo-engineer")],
