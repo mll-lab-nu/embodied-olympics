@@ -277,10 +277,13 @@ def build(ctx: dict) -> tuple[dict, list]:
                    "why_max_chars": defaults.get("review.text_max_chars"),
                    "plan_max_chars": defaults.get("review.text_max_chars"),
                    "diagnostics": list(defaults.get("review.diagnostics"))},
-        "integrity": {"tolerance": {k: defaults.get(f"integrity.{k}") for k in
-                                    ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
-                                     "render_miss_fraction", "plan_miss_fraction", "gateway_outage_max_s",
-                                     "provider_outage_max_s")},
+        "integrity": {"tolerance": {**{k: defaults.get(f"integrity.{k}") for k in
+                                       ("world_lag_p99_s", "world_lag_max_s", "late_step_p99_s",
+                                        "render_miss_fraction", "render_miss_floor", "plan_miss_fraction",
+                                        "plan_miss_floor")},
+                                    "model_access_lost": {
+                                        "min_s": defaults.get("integrity.model_access_min_s"),
+                                        "match_fraction": defaults.get("integrity.model_access_match_fraction")}},
                       "on_exceed": "platform_fault", "abort": defaults.get("integrity.abort")},
         "validity": {**VALIDITY, "faults": dict(VALIDITY["faults"])},
         "scoring": {"result": result, "hook": "judge", "points": None,
@@ -290,9 +293,9 @@ def build(ctx: dict) -> tuple[dict, list]:
                   "dev": [int(x) for x in ((ctx.get("official") or {}).get("seeds") or [1, 2, 3])][:3] or [1]},
         "deliverables": {"final_program": opts.get("final_program", "optional")},
     }
-    gaps.append({"path": "integrity.tolerance", "why": "the draft's values, not calibrated (decision 4); world lag "
-                 "is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike "
-                 "bound, both chosen for the lead until the legal full-load test"})
+    gaps.append({"path": "integrity.tolerance", "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s "
+                 "and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost "
+                 "max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"})
     if ctx.get("continuity") == "persistent":
         gaps.append({"path": "seat_resources.disk", "why": "the persistent snapshot cap (defaults.toml [series], decision 9): the Runner measures the carried paths at the carry-out and carries nothing over it; no disk quota is enforced while the match runs (no storage quotas on the hosts without root)"})
     else:

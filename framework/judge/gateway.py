@@ -1,5 +1,17 @@
-"""Model-call errors of one seat, attributed by cause, and the interim outage rule (fw_pattern_1020.md principle 6,
-D2; the brief of IMPL-JUDGE 10-20).
+"""Model-call errors of one seat, attributed by cause, and the time they cost it (fw_pattern_1020.md principle 6, D2;
+the brief of IMPL-JUDGE 10-20; the lead's decision 10-21, FWSPEC-4 ③).
+
+Model access rule (integrity/model_access_lost@1, decided 10-21): a model-service failure is judged only by the time a
+seat lost to it, never by how many errors there were. A seat's lost time is the union of the spans of its failed model
+calls (each from its start to the start of the seat's next call; the gateway's own 429 waits too: model_access) over
+the service-side causes, split by cause: the gateway's (platform: gateway_s), the provider's (external: provider_s),
+undetermined (unknown_s). The match is void when a seat lost more than max(min_s, match_fraction x the match's
+duration) (the TaskSpec's integrity.tolerance.model_access_lost; default max(120 s, 5 %); the duration: the actual one
+from the match start to its end for the verdict, the Task's worst case for the Runner's abort at a certain breach).
+The fault is of the class whose own lost time is over the threshold (gateway: platform, provider: external, else
+undetermined); when only the causes together are over it, undetermined (mixed causes). An error that recovers at once
+costs only its own call; errors counted without time lost never void. The old separate gateway (30 s) and provider
+(120 s) thresholds and the interim error-count rule below are gone as verdict rules.
 
 Cause of a failed model call (one record of the gateway log, think_calls_<seat>.jsonl):
 
@@ -13,20 +25,17 @@ Cause of a failed model call (one record of the gateway log, think_calls_<seat>.
   external  the model service failed: 5xx, a stream that ended without completing, an upstream connection error
   undetermined  anything the record cannot place (e.g. a connection reset mid-stream: either side)
 
-Outage rule (interim, until the gateway runs as its own service with platform probes): the rule of
-core/metering/api_errors.py (unrecovered_or_cap, 2026-10-17; same thresholds, same definitions: an error is
+The lost-time arithmetic is the one of core/metering/api_errors.py (2026-10-17; same definitions: an error is
 recovered when a later model call of the seat completed; the time lost is the union of each failed call from its start
-to the next call's start and the gateway's own 429 waits) applied by the judge to the sealed gateway log, not to the
-match service's snapshot of it. A seat's service failed if it has an unrecovered error, more than 50 recovered errors,
-or lost more than 20 % of its model session (at least 60 s). Only service-side errors (platform, external,
-undetermined) count, and only those of calls that started before the match ended: a call that starts after the end
-cannot change the result (reported in the diagnostics); the session is the seat's calls up to the end; a later
-successful call anywhere in the log recovers an error. The rule is evaluated per cause class: a class whose own errors
-trip it gives a fault of that class; when only the classes together trip it, the fault is undetermined (mixed causes).
+to the next call's start and the gateway's own 429 waits: outage_summary), applied by the judge to the sealed gateway
+log, not to the match service's snapshot of it, and by the Runner to the live log (framework/run/monitor.py). Only
+service-side errors (platform, external, undetermined) count, and only those of calls that started before the match
+ended: a call that starts after the end cannot change the result (reported in the diagnostics). The interim
+error-count rule of 2026-10-17 (an unrecovered error, more than 50 recovered errors, or more than 20 % of the session)
+stays readable here (INTERIM_RULE, outage_summary's `reason`) for comparisons with old verdicts only.
 
-The judge keeps its own copy of the rule (a judge rule is frozen with the Task, it must not change when the metering
-proxy's file does); framework/judge/tests/test_gateway.py checks that both agree on the same calls.
-A future rule (probe-based outages, D2) gets its own id in OUTAGE_RULES; the verdict names the rule it used.
+The judge keeps its own copy of the arithmetic (a judge rule is frozen with the Task, it must not change when the
+metering proxy's file does); framework/judge/tests/test_judge.py checks that both agree on the same calls.
 """
 from __future__ import annotations
 
@@ -47,6 +56,10 @@ MAX_TRANSIENT_API_ERRORS = 50
 MAX_API_WAIT_FRACTION = 0.20
 MIN_API_WAIT_S = 60.0
 INTERIM_RULE = "api_errors/unrecovered_or_cap@2026-10-17"
+
+MODEL_ACCESS_RULE = "integrity/model_access_lost@1"           # decided 10-21 (FWSPEC-4 ③)
+MODEL_ACCESS_DEFAULT = {"min_s": 120.0, "match_fraction": 0.05}   # a TaskSpec without the tolerance gets these
+CAUSE_KEYS = {"platform": "gateway_s", "external": "provider_s", "undetermined": "unknown_s"}
 
 
 def cause(rec: dict) -> tuple[str, str] | None:
@@ -161,8 +174,7 @@ def outage_summary(records: list, keep: set, end: float | None = None) -> dict:
 
 def seat_report(records: list, usage: dict | None, match_end: float | None) -> dict:
     """Everything the judge needs about one seat's model calls: counts by cause, the errors after the match end, the
-    outage rule's reading per class and for the classes together, and the failures the gateway counted but never
-    logged."""
+    time lost to failures (model_access: in all and by cause), the failures the gateway counted but never logged."""
     calls = [r for r in records if isinstance(r, dict) and r.get("model_call")]
     ok = sum(1 for r in calls if cause(r) is None)
     by_cause: dict = {}
@@ -190,25 +202,40 @@ def seat_report(records: list, usage: dict | None, match_end: float | None) -> d
     if isinstance(usage, dict):
         unlogged = (max(0, int(usage.get("failed_model_calls", 0) or 0) - failed_logged)
                     + max(0, int(usage.get("rate_limit_retries", 0) or 0) - retries_logged))
+    union = outage_summary(records, set(SERVICE_CLASSES), match_end)
     return {"calls": len(calls), "completed": ok, "errors_by_cause": dict(sorted(by_cause.items())),
             "after_match_end": dict(sorted(after_end.items())), "unlogged_failures": unlogged,
-            "rule": INTERIM_RULE,
-            "per_class": {c: outage_summary(records, {c}, match_end) for c in SERVICE_CLASSES},
-            "union": outage_summary(records, set(SERVICE_CLASSES), match_end),
+            "rule": MODEL_ACCESS_RULE, "access": model_access(records, match_end),
+            "errors": {k: union[k] for k in ("errors", "transient", "unrecovered")},
             "routes": sorted({str(r.get("route")) for r in calls if r.get("route")}),
             "deployments": sorted({str(r.get("azure_deployment")) for r in calls if r.get("azure_deployment")})}
 
 
-def interim_outage(report: dict) -> list:
-    """[(class, code, summary)]: the seat's service outage by the interim rule (see the module text)."""
-    out = []
-    for c in SERVICE_CLASSES:
-        s = report["per_class"][c]
-        if s["failure"]:
-            out.append((c, f"api_{s['reason']}", s))
-    if not out and report["union"]["failure"]:
-        out.append(("undetermined", f"api_mixed_{report['union']['reason']}", report["union"]))
+def model_access(records: list, end: float | None = None) -> dict:
+    """The time one seat lost to model-service failures (run.schema delivered.model_access): {lost_s: the union over
+    every service-side cause, gateway_s: the gateway's own (platform), provider_s: the provider's (external),
+    unknown_s: undetermined}, of the calls that started at or before `end` (None: every call so far)."""
+    out = {"lost_s": outage_summary(records, set(SERVICE_CLASSES), end)["wait_s"]}
+    for cls, key in CAUSE_KEYS.items():
+        out[key] = outage_summary(records, {cls}, end)["wait_s"]
     return out
 
 
-OUTAGE_RULES = {INTERIM_RULE: interim_outage}
+def access_threshold(tolerance: dict | None, match_s: float | None) -> float:
+    """max(min_s, match_fraction x match_s): the most model-access time a seat may lose (TaskSpec
+    integrity.tolerance.model_access_lost, else MODEL_ACCESS_DEFAULT). match_s: the match's duration (the actual one
+    for the verdict, the worst case for an abort at a certain breach); None or 0: min_s alone."""
+    t = tolerance if isinstance(tolerance, dict) else MODEL_ACCESS_DEFAULT
+    min_s = float(t.get("min_s", MODEL_ACCESS_DEFAULT["min_s"]))
+    frac = float(t.get("match_fraction", MODEL_ACCESS_DEFAULT["match_fraction"]))
+    return round(max(min_s, frac * max(0.0, float(match_s or 0.0))), 1)
+
+
+def access_faults(access: dict, threshold: float) -> list:
+    """[class]: the fault classes of a seat's lost model access over `threshold`: each cause whose own lost time is
+    over it (the gateway: platform, the provider: external, undetermined), else, when only the causes together are,
+    undetermined (mixed causes); [] when the seat lost no more than the threshold."""
+    if not access or access.get("lost_s", 0) <= threshold:
+        return []
+    own = [cls for cls, key in CAUSE_KEYS.items() if access.get(key, 0) > threshold]
+    return own or ["undetermined"]

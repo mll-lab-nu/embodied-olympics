@@ -119,12 +119,12 @@ def reward(verdict: dict, world: dict | None = None, success_line: dict | None =
             out[seat + "_place"] = int(x.get("rank") or 0) if x.get("valid") else 0
         if side in cont:
             out[seat + "_continuous_score"] = float(cont[side])
-        u = (api.get(seat) or {}).get("union") or {}
+        u = (api.get(seat) or {}).get("errors") or {}         # counts only (the model access rule: time lost)
         out[seat + "_transient_api_errors"] = int(u.get("transient") or 0)
         out[seat + "_unrecovered_api_errors"] = int(u.get("unrecovered") or 0)
         out[seat + "_api_retries"] = int(((api.get(seat) or {}).get("errors_by_cause") or {}).get(
             "platform/account_rate_limit_retry", 0))
-        out[seat + "_api_wait_s"] = float(u.get("wait_s") or 0.0)
+        out[seat + "_api_wait_s"] = float(((diag.get("model_access") or {}).get(seat) or {}).get("lost_s") or 0.0)
     if single and seats and (seats[0] + "_continuous_score") in out:
         out["continuous_score"] = out[seats[0] + "_continuous_score"]
     for k, v in (diag.get("sport_fields") or {}).items():
@@ -133,7 +133,7 @@ def reward(verdict: dict, world: dict | None = None, success_line: dict | None =
         elif isinstance(v, bool) and k not in out:
             out[k] = int(v)
     # validity numbers a sport hook copies from the world report are the judge's to give (the world's are snapshots)
-    unions = [((api.get(s) or {}).get("union") or {}) for s in seats]
+    unions = [((api.get(s) or {}).get("errors") or {}) for s in seats]
     rules = diag.get("fault_rules") or []
     out.update(proxy_error=int(any(r == "R-API-OUTAGE" and f["effect"] != "recorded"
                                    for f, r in zip(verdict["faults"], rules))),

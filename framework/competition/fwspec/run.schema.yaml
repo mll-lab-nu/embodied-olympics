@@ -164,16 +164,18 @@ properties:
             memory_layout: {enum: [parent_cgroup, per_container], description: "内存是整个座位统一限额，还是逐容器切分。"}
             network: {type: string, description: "网络隔离情况。"}
             egress_cut: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "断外网的时刻。"}
-      gateway:
+      model_access:
         type: object
-        description: "每个座位网关的可用性：网关自身不可用的累计秒数、上游服务商失败的累计秒数。"
+        description: "每个座位因模型服务出错损失的时间（拿不到模型回答的累计秒数），按原因分开；快速恢复的错误不计。"
         additionalProperties:
           type: object
           additionalProperties: false
-          required: [outage_s, provider_outage_s]
+          required: [lost_s, gateway_s, provider_s, unknown_s]
           properties:
-            outage_s: {type: number, minimum: 0, description: 网关自身累计不可用的秒数。}
-            provider_outage_s: {type: number, minimum: 0, description: 网关正常、上游服务商失败的累计秒数。}
+            lost_s: {type: number, minimum: 0, description: "累计损失的秒数。"}
+            gateway_s: {type: number, minimum: 0, description: "其中网关自身出错的秒数（平台）。"}
+            provider_s: {type: number, minimum: 0, description: "其中网关正常、上游服务商出错的秒数（外部）。"}
+            unknown_s: {type: number, minimum: 0, description: "其中原因分不清的秒数。"}
       timing:
         type: object
         additionalProperties: false

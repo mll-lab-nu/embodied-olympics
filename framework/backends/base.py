@@ -263,9 +263,16 @@ class Backend(abc.ABC):
         return {"abort": reason, "where": where}
 
     def live_metrics(self, h) -> dict:
-        """Integrity readings while the match runs (world_lag_max_s, gateway_outage_s per seat, ...): {} when the
-        backend cannot read them yet. The Runner's breach monitor compares them with the TaskSpec tolerances."""
+        """Integrity readings while the match runs: the Host's integrity block (world_lag_max_s, ...) and
+        `model_access` {seat: {lost_s, gateway_s, provider_s, unknown_s}} from the live gateway logs; {} when the
+        backend cannot read them yet. The Runner's monitor (framework/run/monitor.py) compares them with the Task's
+        tolerance."""
         return {}
+
+    def record_event(self, h, ev: str, **kw) -> dict | None:
+        """A platform event of the Run decided outside the backend (the Runner's monitor: integrity_breach)."""
+        events = getattr(h, "events", None)
+        return events.add(ev, **kw) if events is not None else None
 
     def free_networks(self) -> int | None:
         return None
@@ -453,6 +460,43 @@ def _mem_available() -> int | None:
 
 def write_delivered(run_dir: Path, delivered: dict) -> None:
     canon.write_json(Path(run_dir) / "platform" / "delivered.json", delivered)
+
+
+class GatewayTail:
+    """The model seats' gateway logs (think_calls_<seat>.jsonl in the world's /data) read while the match runs, a
+    chunk at a time: read(seat, offset) -> the file's text from that byte on ("" when there is none). Only whole
+    lines are taken (the proxy writes ASCII JSON, one record a line). access() is each seat's time lost so far
+    (framework/judge/gateway.py model_access, the Judge's own arithmetic)."""
+
+    def __init__(self, seats, read):
+        self.seats, self.read = list(seats), read
+        self.offset = {s: 0 for s in self.seats}
+        self.records: dict = {s: [] for s in self.seats}
+
+    def poll(self) -> None:
+        for s in self.seats:
+            text = self.read(s, self.offset[s]) or ""
+            whole = text[:text.rfind("\n") + 1]
+            if not whole:
+                continue
+            self.offset[s] += len(whole.encode())
+            for line in whole.splitlines():
+                try:
+                    rec = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(rec, dict):
+                    self.records[s].append(rec)
+
+    def access(self) -> dict:
+        from framework.judge import gateway  # noqa: PLC0415
+        self.poll()
+        return {s: gateway.model_access(r) for s, r in self.records.items() if r}
+
+
+def model_seats(plan) -> list:
+    """The seats whose entries call a model (every entry but the built-in players)."""
+    return [s for s, ev in (plan.entries or {}).items() if not getattr(ev, "builtin", False)]
 
 
 def integrity_of(final) -> dict:

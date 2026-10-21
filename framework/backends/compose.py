@@ -74,6 +74,7 @@ class ComposeHandle:
         self.cred_found: dict = {}                # exported name -> found
         self.cut: dict = {}                       # seat -> [install networks cut]
         self.reclaimed = False
+        self.tail = None                          # base.GatewayTail: the live gateway logs (the integrity monitor)
 
 
 class ComposeBackend(Backend):
@@ -507,9 +508,20 @@ class ComposeBackend(Backend):
             pass
 
     def live_metrics(self, h: ComposeHandle) -> dict:
-        """The Host's integrity block of the world's final.json (base.integrity_of)."""
-        from .base import integrity_of  # noqa: PLC0415
-        return integrity_of(self._final(h))
+        """The Host's integrity block of the world's final.json (base.integrity_of) and each model seat's time lost
+        to model-service failures, from its live gateway log (base.GatewayTail)."""
+        from .base import GatewayTail, integrity_of, model_seats  # noqa: PLC0415
+        final = self._final(h)
+        out = integrity_of(final)
+        if (final or {}).get("phase") == "over":
+            return {**out, "over": True}             # nothing left to end: the monitor stops
+        if h.tail is None:
+            h.tail = GatewayTail(model_seats(h.plan), lambda s, off: h.p.exec(
+                "sim", f"tail -c +{int(off) + 1} /data/think_calls_{s}.jsonl 2>/dev/null", timeout=60).stdout)
+        access = h.tail.access()
+        if access:
+            out["model_access"] = access
+        return out
 
     def _final(self, h: ComposeHandle) -> dict | None:
         txt = h.p.read("sim", "/data/final.json")
@@ -592,6 +604,10 @@ class ComposeBackend(Backend):
         return r
 
     def inject(self, h: ComposeHandle, fault: str) -> dict:
+        """kill_world: stop the official world; stall_world:<s>: freeze it for s seconds (docker pause), then let it
+        go on (its lag spikes by s: the integrity monitor's test)."""
+        if fault.startswith("stall_world"):
+            return stall_world(h.p.cid("sim"), fault, h.events)
         if fault != "kill_world":
             raise NotImplementedError(fault)
         cid = h.p.cid("sim")
@@ -712,6 +728,18 @@ class ComposeBackend(Backend):
                                "containers": {(c.get("Config") or {}).get("Labels", {}).get(
                                    "com.docker.compose.service"): r for c, r in zip(group, res)}}
         return out
+
+
+def stall_world(cid: str | None, fault: str, events: EventLog) -> dict:
+    """The stall_world:<seconds> test fault: docker pause the world's container, wait, docker unpause."""
+    if not cid:
+        raise BackendError("no running world container")
+    secs = float(fault.partition(":")[2] or 5)
+    dk.sh(["docker", "pause", cid], timeout=60)
+    events.add("fault_injected", fault=fault, service="sim", paused_s=secs)
+    time.sleep(secs)
+    dk.sh(["docker", "unpause", cid], timeout=60)
+    return {"paused": cid[:12], "seconds": secs}
 
 
 SECRET_MARKS = ("KEY", "TOKEN", "SECRET", "ACCOUNT", "ENDPOINT", "PASSWORD")

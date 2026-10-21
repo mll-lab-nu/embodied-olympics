@@ -260,6 +260,24 @@ class LiveMetrics(unittest.TestCase):
         self.assertEqual(base.integrity_of(None), {})
 
 
+class GatewayTailRead(unittest.TestCase):
+    def test_live_model_access_from_the_growing_gateway_log(self):
+        """The integrity monitor's model access reading: the seat's live gateway log read a chunk at a time (whole
+        lines only), its lost time by the Judge's own arithmetic."""
+        def call(seq, t0, ok=True, status=200):
+            return json.dumps({"model_call": True, "seq": seq, "t0": t0, "t1": t0 + 2, "status": status,
+                               "completed": ok, **({} if ok else {"stream_error": True})}) + "\n"
+        log = {"A": call(1, 0.0)}
+        tail = base.GatewayTail(["A"], lambda s, off: log[s].encode()[off:].decode())
+        self.assertEqual(tail.access()["A"]["lost_s"], 0.0)
+        log["A"] += "".join(call(2 + i, 10.0 + 10 * i, ok=False) for i in range(20)) + call(30, 210.0)[:-9]
+        self.assertEqual(tail.access()["A"]["provider_s"], 192.0)       # the torn last line waits for its end
+        log["A"] = log["A"][:-len(call(30, 210.0)[:-9])] + call(30, 210.0)
+        acc = tail.access()["A"]
+        self.assertEqual((acc["lost_s"], acc["provider_s"], acc["gateway_s"]), (200.0, 200.0, 0.0))
+        self.assertEqual(len(tail.records["A"]), 22)
+
+
 class NopSeat(unittest.TestCase):
     def test_the_built_in_nop_opens_its_session_and_never_plays(self):
         """ComposeBackend: the built-in nop opens its seat's session (it is at the start barrier, so being absent at

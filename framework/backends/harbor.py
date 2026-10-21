@@ -102,6 +102,7 @@ class HarborHandle:
         self.log_file = None
         self.net_internal: dict = {}
         self.numeric: dict = {}
+        self.tail = None                          # base.GatewayTail: the live gateway logs (the integrity monitor)
 
 
 class HarborBackend(Backend):
@@ -406,14 +407,26 @@ class HarborBackend(Backend):
         """The Host's integrity block of the world's final.json (base.integrity_of); read without a management
         event (it is only a read)."""
         from .base import integrity_of  # noqa: PLC0415
+        from .base import GatewayTail, model_seats  # noqa: PLC0415
         cid = self._world_cid(h)
         if not cid:
             return {}
         r = dk.sh(["docker", "exec", cid, "cat", "/data/final.json"], timeout=60)
         try:
-            return integrity_of(json.loads(r.stdout or ""))
+            final = json.loads(r.stdout or "")
         except ValueError:
-            return {}
+            final = {}
+        out = integrity_of(final)
+        if isinstance(final, dict) and final.get("phase") == "over":
+            return {**out, "over": True}             # nothing left to end: the monitor stops
+        if getattr(h, "tail", None) is None:
+            h.tail = GatewayTail(model_seats(h.plan), lambda s, off: dk.sh(
+                ["docker", "exec", self._world_cid(h) or cid, "sh", "-c",
+                 f"tail -c +{int(off) + 1} /data/think_calls_{s}.jsonl 2>/dev/null"], timeout=60).stdout)
+        access = h.tail.access()
+        if access:
+            out["model_access"] = access
+        return out
 
     def world_exec(self, h: HarborHandle, cmd: str, user: str = "root"):
         cid = self._world_cid(h)
@@ -424,6 +437,9 @@ class HarborBackend(Backend):
         return r
 
     def inject(self, h: HarborHandle, fault: str) -> dict:
+        if fault.startswith("stall_world"):
+            from .compose import stall_world  # noqa: PLC0415
+            return stall_world(self._world_cid(h), fault, h.events)
         if fault != "kill_world":
             raise NotImplementedError(fault)
         t = time.time()

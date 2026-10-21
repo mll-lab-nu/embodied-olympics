@@ -46,9 +46,18 @@ RULES = {
                    "and its own client going away are the agent's (recorded, never void); 401 / 403 / 402 / 404, "
                    "the platform account's 429 and failover errors are the platform's; 5xx, broken streams and "
                    "upstream connection errors are the external service's; the rest is undetermined (D2).",
-    "R-API-OUTAGE": "Interim external-service rule (until the gateway runs probes): api_errors.py unrecovered_or_cap "
-                    "(2026-10-17) over the sealed gateway log, service-side errors of calls started before the "
-                    "match end, per cause class (gateway.py).",
+    "R-API-OUTAGE": "Model access (decided 10-21, integrity/model_access_lost@1): a model-service failure is judged "
+                    "only by the time a seat lost to it, never by error counts. A seat that lost more than "
+                    "max(min_s, match_fraction x the match's actual duration) (TaskSpec integrity.tolerance."
+                    "model_access_lost, default max(120 s, 5 %)) voids the match, over the sealed gateway log's "
+                    "calls started before the match end; the class is the cause's: the gateway platform, the "
+                    "provider external, mixed or unplaced undetermined (gateway.py).",
+    "R-INTEGRITY": "Real-time integrity (decided 10-21): a world reading over its tolerance (world lag p99 and its "
+                   "single spike, late steps, render and plan misses, a miss fraction only with more late items than "
+                   "its floor) is the platform's: void, rerun. A maximum or cumulative breach (the world lag spike, "
+                   "a stalled world, a seat's lost model access past the Task's worst case) ends the match at once: "
+                   "the Runner aborts it through the Host's management channel (integrity.abort = at_breach; "
+                   "termination integrity_abort), the fault's class by where it happened.",
     "R-GATEWAY-LOG": "A model seat whose gateway log is missing, or whose gateway counted failures it never logged, "
                      "lacks the evidence for the outage rule: undetermined.",
     "R-PLATFORM-EVENT": "The backend could not deliver the match (environment start, seat setup, network, a backend "

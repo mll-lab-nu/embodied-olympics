@@ -339,17 +339,25 @@ definitions:
         type: object
         description: 各项指标的容忍度。
         additionalProperties: false
-        required: [world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, gateway_outage_max_s, provider_outage_max_s]
+        required: [world_lag_p99_s, world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction, model_access_lost]
         properties:
-          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒），判定的主指标（FWINT2 10-20 加入，草案尚无）。"}
-          world_lag_max_s: {type: number, minimum: 0, description: "世界落后墙钟的最大值（秒）。"}
+          world_lag_p99_s: {type: number, minimum: 0, description: "世界落后墙钟的 p99（秒）；赛后算。"}
+          world_lag_max_s: {type: number, minimum: 0, description: "单次落后（尖峰）的上限（秒）；一越界就中止。"}
           late_step_p99_s: {type: number, minimum: 0, description: "控制步迟到的 p99（秒）。"}
           render_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "没按声明延迟交付的相机帧占比上限。"}
+          render_miss_floor: {type: integer, minimum: 0, description: "画面失约的件数下限：失约帧数还要超过它才算越界（失约 > max(比例 × 总帧数, 下限)）；默认 2（协调人 10-21 代定，待确认）。"}
           plan_miss_fraction: {type: number, minimum: 0, maximum: 1, description: "skill 规划没在 layer_delay_steps 内备好的占比上限。"}
-          gateway_outage_max_s: {type: number, minimum: 0, description: "每个座位的网关累计不可用时长上限（秒）；超出算平台故障。"}
-          provider_outage_max_s: {type: number, minimum: 0, description: "每个座位的模型服务商累计不可用时长上限（秒，网关正常、上游失败）；超出算外部故障。"}
+          plan_miss_floor: {type: integer, minimum: 0, description: "规划失约的件数下限：迟到的动作数还要超过它才算越界（迟到 > max(比例 × 总数, 下限)）；默认 2（协调人 10-21 代定，待确认）。"}
+          model_access_lost:
+            type: object
+            additionalProperties: false
+            required: [min_s, match_fraction]
+            description: "模型服务出错只看损失的时间：一个座位累计拿不到模型回答的时间超过 max(min_s, match_fraction × 比赛时长) 才作废；快速恢复的错误不计。原因在网关算平台故障，在服务商算外部故障，分不清算原因未定。"
+            properties:
+              min_s: {type: number, minimum: 0, description: "下限（秒）。"}
+              match_fraction: {type: number, minimum: 0, maximum: 1, description: "占比赛时长的比例。"}
       on_exceed: {const: platform_fault, description: "超出容忍度算平台故障（服务商一项算外部故障），作废重赛，绝不当成给 agent 的额外时间。"}
-      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（世界落后、网关或服务商不可用）一越界，Runner 就经 Host 的管理通道结束比赛；比例类指标赛后算。at_end：全部赛后算。"}
+      abort: {enum: [at_breach, at_end], description: "at_breach：最大值和累计类指标（单次落后、心跳停滞、模型服务损失时间）一越界，Runner 就经 Host 的管理通道结束比赛（termination integrity_abort）；比例类指标（p99、失约比例）赛后算；累计类按 Task 最坏比赛时长算出的门槛判定“已经必然越界”。at_end：全部赛后算。"}
   Validity:
     type: object
     additionalProperties: false
