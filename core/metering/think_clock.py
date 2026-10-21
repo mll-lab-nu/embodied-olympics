@@ -1,11 +1,14 @@
-"""Wallclock model-turn gate. Oracle exemption must be explicitly enabled by the runner."""
+"""Wallclock model-turn gate. Oracle exemption must be explicitly enabled by the runner.
+
+Core 0.4.0: no environment reads here (core/taskspec.py is the core's one reader): the seat's player mode, the act rule
+(per_response | program) and the per-response wait come as arguments (core/seats.py passes the TaskSpec's)."""
 from __future__ import annotations
 import json
-import os
 import threading
 import time
 
-USAGE_FILE = os.environ.get("THINK_USAGE_FILE", "/data/think_usage.json")
+USAGE_FILE = "/data/think_usage.json"
+RULE_WAIT_S = 1.0               # per_response: how long an act waits for its model response to complete
 
 
 class MeterError(RuntimeError):
@@ -22,13 +25,15 @@ def read_usage(path=USAGE_FILE):
 
 
 class ThinkClock:
-    def __init__(self, seconds_per_ktok=0.0, usage_file=USAGE_FILE, **kwargs):
+    def __init__(self, seconds_per_ktok=0.0, usage_file=USAGE_FILE, mode=None, act_rule=None,
+                 rule_wait_s=RULE_WAIT_S, **kwargs):
         self.usage_file = usage_file
-        self.mode = kwargs.get("mode") or os.environ.get("RCB_PLAYER_MODE", "model")
+        self.mode = mode or "model"
         self.min_started_at = 0.0
+        self.rule_wait_s = float(rule_wait_s)
         if self.mode not in ("model", "oracle"):
             raise ValueError("RCB_PLAYER_MODE must be model or oracle")
-        act_rule = os.environ.get("RCB_ACT_RULE", "per_response")
+        act_rule = act_rule or "per_response"
         if act_rule not in ("per_response", "program"):
             raise ValueError("RCB_ACT_RULE must be per_response or program")
         self.rule = "explicit_oracle" if self.mode == "oracle" else (
@@ -90,7 +95,7 @@ class ThinkClock:
                 self._last = {"program": True, "act_calls_completed": u["act_calls_completed"],
                               "model_calls_completed": u["model_calls_completed"], "epoch": u["epoch"]}
                 return True
-            deadline = time.monotonic() + float(os.environ.get("WALLCLOCK_RULE_WAIT_S", "1"))
+            deadline = time.monotonic() + self.rule_wait_s
             while True:
                 u = self.check_ready()
                 done = u["act_calls_completed"]

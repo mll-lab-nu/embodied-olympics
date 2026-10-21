@@ -8,7 +8,7 @@
 
 [sport]
 name = "basketball3x3"
-title = "Robot basketball 3x3 (low level)"
+title = "Robot basketball 3x3"
 summary = "FIBA 3x3 basketball with six simulated Unitree G1 humanoids of the robot library (real joint, speed and motor limits) on a court scaled to the robot (ring 1.83 m, a 2.53 m arc, a 134 g ball), one coding agent per robot: you get your robot's joint interface (plans of joint targets at 100 Hz), FALCON's walking and balance policy, an IK library and a practice simulator, and develop throwing, catching and moving with the ball yourself; you see the game only through your robot's head camera; 4 minutes or 11 points; your throw skill is also evaluated after the match"
 protocol = "realtime"
 revision = "basketball3x3-low-8+core-0.2"   # = plugin.REVISION; bump on any change that alters play (low-3: the robots touch each other, self-collision; low-4: FIBA's live ball with a net, walking with the ball is dribbling, the hand's opening latency and jitter, dead balls on the floor, catches up to 4 m/s; low-5: a check ball is live 0.5 s after the placement, the falls of one step judged together, the reference's settled stance at a check ball; low-6: the check ball's defender 1.1 m from the holder, a stolen ball cannot be stolen back for 1 s, the reference presses and starts its check-ball throw early; low-7: the feet's boxes touch the other robots and the ball; low-8: no rule change, the texts that disagreed with the world corrected: the game spec's check-ball defender 1.1 m, the toolkit's opening jitter 2 ms (toolkit 1.0.4))
@@ -108,30 +108,34 @@ max_bytes = 512
 min_interval_s = 0.2
 max_messages = 3000
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; one action level (low), assigned by the definition (Athlete = the platform's skills, Engineer = the joint / actuator interface)
+engineer = "low"
+
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["low"]               # only the low level is published (the throw's high level is not offered)
 plays = ["program"]
 b9_test = "test_b9_shots_feasible_under_the_real_limits"   # robot and mode rule 2 (tests/test_basketball3x3.py)
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements the skill API
 implements = ["throw"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["joint_interface", "robot_model", "robot_meshes", "licenses", "robot_spec", "falcon_policy", "falcon_weights", "ik_library", "practice_simulator"]
 forbidden = ["throw"]                 # the core skill: never given at this level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our throw from the toolkit only: calibrated in the practice simulator (rule 4)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skill: the IK carries the ball, no swing (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
 thresholds = { reference_min = 0.9, boundary_max = 0.05 }   # API-test success rates
 [modes.low.deliverable]               # robot and mode rule 10
 path = "/app/output/skill/throw.py"
-signature = "throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one low-level command (walk | plan | release | grip, the act body) or None"
-optional = ["step(*, state, spec) -> a low-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
+signature = "throw(speed, elevation_deg, azimuth_deg, *, state, spec) -> one joint-level command (walk | plan | release | grip, the act body) or None"
+optional = ["step(*, state, spec) -> a joint-level command or None (after throw(), until 0.5 s after the hand opens, or 2.5 s without a release: every 20 ms in the API test, every 0.1 s in the competition test; time it from state['t'], the world's clock, never by counting calls)"]
 allowed = "numpy, mujoco, the toolkit under /opt/ro (g1_robot_only.xml, lib/: falcon_policy.py, kinematics.py, g1_practice.py, g1_spec.json) and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robot object plus t, the game time); spec = the game spec; no network, no other files, no other processes"
 memory = "per_case"                   # API test: a fresh process per request; competition test: one process per robot and match (lowlevel/evaluator.py competition_match)
 time_limits_s = { load = 30, throw = 2, step = 3 }   # step: the rehearsals in the practice simulator (a compute budget; the evaluation waits)
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/ro/practice.jsonl"
@@ -291,6 +295,7 @@ live_player_timeout_s = 6000
 episodes = "golden"
 
 [[tasks]]
+track = "engineer"                # one action layer: the G1's 100 Hz joint targets (the actuator interface) -> Engineer (decided 10-21, fwspec decision 5)
 format = "team"
 action_level = "low"
 

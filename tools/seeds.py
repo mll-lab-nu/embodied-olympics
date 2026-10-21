@@ -15,12 +15,12 @@ levels, else "<format>"), each with its own seeds.
     python3 tools/seeds.py resolve SPORT INDEX --cell CELL
         "SEED SALT" of entry INDEX of the match's cell (a generated task: its format from tests/contract.json, the level
         from --level), after checking that the private set is the registered one. The run scripts use it for
-        --seed hidden:INDEX (scripts/olympiad/v02_run.sh run_seed); an offline replay of a hidden-seed episode takes
+        --seed hidden:INDEX (tools/olympiad/v02_run.sh run_seed); an offline replay of a hidden-seed episode takes
         the pair as RO_SEED / RO_SEED_SALT
     python3 tools/seeds.py show SPORT
         the public registration (no seeds)
 
-The private set never enters git (.gitignore *.hidden_seeds.json; ci_checks/check-hidden-seeds.sh fails on any file of
+The private set never enters git (.gitignore *.hidden_seeds.json; tools/ci/check-hidden-seeds.sh fails on any file of
 the private schema in the repository). Python >= 3.10 (tomllib, else tomli), standard library otherwise.
 """
 from __future__ import annotations
@@ -63,7 +63,7 @@ def decl(sport: str) -> dict:
 def cells(d: dict) -> list[str]:
     """The cells of a sport: per format (a preview format has none), "<format>/L<level>" for each level of a one-side format with levels (its
     own `levels`, else [official] levels when it has a scripted opponent; only those in [official] levels: a warm-up
-    level has no official seeds), else "<format>" (as scripts/olympiad/plan.py levels_of)."""
+    level has no official seeds), else "<format>" (as tools/olympiad/plan.py levels_of)."""
     out = []
     off = (d.get("official") or {}).get("levels")
     for name, f in (d.get("formats") or {}).items():

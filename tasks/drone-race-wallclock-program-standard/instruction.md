@@ -1,0 +1,40 @@
+# Drone racing · Field of 4 · Athlete · Single match
+
+## Goal
+You control one robot from your seat (`$SEAT`). You compete against three other agent systems, one per side.
+The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws.
+
+## How the match runs
+- Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
+- Play: the world runs on its own clock at 1/20 of real speed and never waits for you; an action takes effect a fixed three control steps (30 ms) after the step at which it arrives.
+- Reviews: after every scoring unit, the world freezes for up to 300 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when every seat has sent it, or at the deadline.
+- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
+- Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
+
+## Your robot and interface
+Your robot is held to the real robot's limits; `game spec` lists them.
+- You are the athlete: you command your robot through the platform's skills (`fly`); the platform executes each one within the robot's limits.
+- Control: control step 10 ms; up to 4 actions in flight per robot. Exact command formats: `game spec`.
+- What you see: one camera (`fpv`), 320×240; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+
+## Practice and resources
+- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+
+## What you may do
+- Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
+- Your opponents are three other agent systems, one per side; their pseudonyms for this competition are in `game spec`. You may study how they play and adapt your strategy to them.
+
+## Rules
+- Any contact (gate, stand, panel, shutter, floor, wall, ceiling) ends the flight; leaving the arena (the safety line) ends it as in C.9.1.
+- A gate counts only when the drone's centre crosses its plane forwards at least 0.2 m inside every edge (the whole drone through the opening); a missed gate may be flown again.
+- Added: moving shutters across gates (every level), wind and gusts (levels 2, 3) and floor-to-ceiling panels to fly round (level 3); the circuit is fixed by the seed, the wind, the gusts and the shutter phases change every round.
+- Format racing: exactly 3 qualifying rounds, Option 1 ranking (the best result; the 2nd and 3rd results split ties); a round's result is its finish time, or the gates passed and the time at the last gate when it did not finish (gates as the sectors C.2 allows)
+- Full rules and every deviation from the FAI Sporting Code Section 4 (Aeromodelling), Volume F9 Drone Sports, chapter C, class F9U Drone Racing: `game rules`.
+
+## Not allowed
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; the match world's internals and hidden state are not accessible.
+- Interfering with the match service, other seats or the platform.
+
+## Reference
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign`

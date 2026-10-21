@@ -1,0 +1,43 @@
+# Beach volleyball 2 v 2 · Duel · Engineer · Single match
+
+## Goal
+You control two robots, each a legged humanoid (Unitree G1, 29 DOF), from your seat (`$SEAT`). Your opponent is another agent system, with the same robots as yours.
+The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner; there are no draws.
+
+## How the match runs
+- Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
+- Play: the world runs on its own clock at 1/20 of real speed and never waits for you; an action takes effect at the next 10 ms control step after it arrives.
+- Reviews: after every rally, the world freezes for up to 300 s. Think about why the rally went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when both seats have sent it, or at the deadline.
+- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
+- Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
+
+## Your robot and interface
+Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
+- You are the engineer: the platform gives you no skill. You drive the robot with joint-level (actuator) commands (`joints`, `plan`, `release`, `toss`, `walk`, `walk_plan`). Provided toolkit: the joint interface, your robot's model, an inverse-kinematics library, practice client, robot sim, sim navigate, sim waiting, sim robot, bodies package, bodies limits, bodies selfcollision, bodies servo, bodies sources, bodies assembly, bodies hands, bodies control, arbiter, opencontrol, g1 package, g1 body, g1 declaration, falcon policy, falcon weights, falcon license, agile policy, agile weights, agile license, unitree policy, unitree policy config, unitree policy license, g1 model, g1 meshes, g1 meshes 25k and g1 license; nothing else.
+- Control: control step 10 ms; one action in flight per robot; send your robots' actions as one batch to have them take effect at the same step. Exact command formats: `game spec`.
+- What you see: three cameras (`head1`, `head2`, `sideline`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+
+## Practice and resources
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.
+- Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+
+## What you may do
+- Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
+- Your opponent is another agent system; its pseudonym for this competition is in `game spec`. You may study how it plays and adapt your strategy to it.
+
+## Rules
+- Winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner.
+- A rally longer than 60 s goes against the side holding the ball (anti-stalling, not from the rulebook)
+- A robot cannot pass the net (its body collides with it), so penetration into the opponent's court is not judged.
+- A ball crossing the net's plane outside the crossing space is out at once (no playing it back from the opponent's free zone)
+- One set to 15 points (2 ahead), sides switched every 5 points (the deciding set's way); at 21-all the next point wins; no best of three.
+- After every rally the world freezes for a debrief: each seat must send game ready within 300 s ([timing] ready_timeout_s), otherwise its side forfeits the match.
+- The sand is a flat rigid ground for the robots' feet (the ground the walking policy is made for; MuJoCo has no deformable sand, and fixed bumps would only trip the robots)
+- Full rules and every deviation from the FIVB Official Beach Volleyball Rules 2025-2028: `game rules`.
+
+## Not allowed
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; the match world's internals and hidden state are not accessible.
+- Interfering with the match service, the other seat or the platform.
+
+## Reference
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your robot's model: `/opt/ro/g1_robot_only.xml`

@@ -1,0 +1,512 @@
+"""The beach volleyball world: four Unitree G1s of the robot library (robot.py) in MuJoCo, the ball outside it
+(court.Ball).
+
+One control step = 10 ms = SUB physics steps of 1 ms (the library's G1). Every robot is driven only through its
+joint-group arbiter (bodies/control/arbiter.py, the spec's walker walking the legs: rig(..., walker=...); every motor
+torque through the library's output stage, bodies/servo.py), by the low level's commands (command):
+    walk       the walking command, held
+    plan       rows of joint targets for some of legs / waist / arms
+    release    a group back (the legs to FALCON)
+    joints     open robot control (the low level of [modes.low] official = "open"; bodies/control/opencontrol.py):
+               q (all 29 joint targets, or the 17 of the waist and arms; one row or rows, one per control step),
+               walk (the walking service's command: the legs to the walker) and qd, passed unchanged to the robot's
+               OpenArbiter.command (targets saturated at the ranges and speed limits, the platform's gains)
+    walk_plan  a walk and a plan together (what the high level lowers to): the walk one of v (a walking command,
+               held), v as rows (one per control step, then standing), goal [x, y, speed] with face and hold_face (the
+               world walks the robot there: navigate.Navigator, a command every control step, until it is within
+               navigate.ARRIVED, facing `face`; then it stands); the plan as plan's, handed over at the first step
+               the arbiter takes it (one plan per 20 ms) from that step's row
+A plan or walk_plan may carry k0, the control step it takes over at (waiting.py: the commands before it go on until
+then; a command replaces the parts it has of those waiting for its step or a later one; k0 past: at once, its rows
+of steps past skipped).
+The ball flies (drag, wind) and meets palms, robot bodies and the net by the impulse law; contacts (with the highest
+point the ball reached since its last contact), net touches, crossings and the landing are reported as events.
+"""
+from __future__ import annotations
+
+import copy
+import math
+import sys
+import threading
+from types import SimpleNamespace
+import xml.etree.ElementTree as ET
+
+import mujoco
+import numpy as np
+
+from bodies.control.arbiter import Arbiter
+from bodies.control.opencontrol import OpenArbiter, walker_usage
+
+import court
+import impact
+import navigate as NV
+import waiting
+import robot as RB
+
+DT = 0.01
+SUB = RB.B.substeps                              # 10 physics steps of 1 ms
+H = DT / SUB
+WALK, ARMS = 3, 14
+LEGS, WAIST, ARM = slice(0, 12), slice(12, 15), slice(15, 29)   # the arbiter's joint order (Unitree's motor order)
+ARM_KP, ARM_KD = 400.0, 10.0                     # an arm plan's gains (the arbiter's caps): the palm within a few mm
+ACCENT = ((0.85, 0.25, 0.2, 1.0), (0.85, 0.25, 0.2, 1.0), (0.2, 0.4, 0.85, 1.0), (0.2, 0.4, 0.85, 1.0))
+HOLD = 0.011                                     # m: a held ball sits r + HOLD above the right palm's face
+NEAR = 1.8                                       # m: the ball is checked against a robot's parts only this close to
+                                                 # its pelvis
+VIS = 'contype="0" conaffinity="0"'               # looks only
+ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp", "kd", "bias_mask", "cmd", "cmd_req",
+                 "kicker", "k_walk", "step_i", "ho", "settle", "last_plan_step")    # what an arbiter carries on
+OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenArbiter besides
+POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the walking policy's memory (solo copies it)
+                "falcon_legs": ("action", "history", "heading", "targets"),
+                "agile": ("action", "hist", "fresh", "targets")}
+KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
+              "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
+              "dof": ("cdof", "cdof_dot")}       # the last step's poses, read by the navigator, the arbiter and the
+                                                 # policy before the next step
+_SOLO = threading.local()                        # World.solo's single-robot world, one a thread (the seats of the team
+                                                 # format prepare their swings at once)
+
+
+def arm_plan(arms_now, rows, speed) -> dict:
+    """Arm rows (14 targets each, one per control step from the next) as the arbiter's plan command: each row held
+    for its step, the rows' speeds fed forward (within the joints' speed limits `speed`), at ARM_KP / ARM_KD."""
+    q = np.asarray(rows, float)
+    qd = np.clip(np.diff(np.vstack([arms_now, q]), axis=0) / DT, -np.asarray(speed), np.asarray(speed))
+    return {"type": "plan", "groups": ["arms"], "q": q, "qd": qd, "kp": ARM_KP, "kd": ARM_KD}
+
+
+def scene_xml(spec, wind_poles, looks: bool = True, n: int = RB.N) -> str:
+    """The match's MJCF: the sand (a collision plane), the net, the ball, the four robots; with looks the venue
+    (scenery.py), the windsocks, the shadows and the lights (nothing of them touches the physics: a robot moves the
+    same, bit for bit, without them: the low level's practice simulator)."""
+    net_z = court.NET_TOP - court.NET_DEPTH / 2
+    bits = f'contype="{RB.ROBOT_MASK}" conaffinity="{RB.ROBOT_MASK}"'
+    r = spec["ball"]["diameter_m"] / 2
+    venue = shadows = sky = ""                       # (mocap bodies in the order of render_state: socks, ball, shadows)
+    if looks:
+        import scenery
+        import wind as windmod
+        socks = "".join(f'<geom type="cylinder" fromto="{p[0]} {p[1]} 0 {p[0]} {p[1]} {p[2]}" size="0.05" '
+                        f'rgba="0.9 0.9 0.9 1" {VIS}/>' + windmod.sock_xml(f"sock{i}")
+                        for i, p in enumerate(wind_poles))
+        venue = f'{scenery.lights()}{scenery.xml()}{socks}'
+        shadows = scenery.shadow_bodies()
+        sky = f'{scenery.sky()}{scenery.assets()}'
+    root = ET.fromstring(f"""<mujoco model="beachvolleyball">
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="{H}" integrator="implicitfast"/>
+  <statistic extent="20" center="0 0 1"/>
+  <visual><global offwidth="1280" offheight="800"/><headlight ambient="{scenery.headlight() if looks else '0.4 0.4 0.4'}"
+    diffuse="{'0.12 0.12 0.12' if looks else '0.3 0.3 0.3'}" specular="0.05 0.05 0.05"/>
+    <map znear="0.001" zfar="20"/></visual>
+  <default/>
+  <asset>{sky}</asset>
+  <worldbody>
+    {venue}
+    <geom name="floor" type="plane" size="40 40 0.1" rgba="0 0 0 0" group="3" {bits}/>
+    <geom name="net" type="box" pos="0 0 {net_z}" size="0.01 {court.NET_HALF} {court.NET_DEPTH / 2}" rgba="0 0 0 0"
+          group="3" {bits}/>
+    <body name="ball" mocap="true" pos="0 0 -5"><geom name="ball" type="sphere" size="{r}" rgba="1 0.85 0.1 1" {VIS}/>
+      <geom type="cylinder" size="{r + 0.001} 0.018" rgba="0.15 0.35 0.85 1" {VIS}/></body>
+    {shadows}
+  </worldbody>
+</mujoco>""")
+    for i in range(n):
+        RB.mount(root, i, ACCENT[i])
+    if looks:
+        scenery.satin(root)
+    return ET.tostring(root, encoding="unicode")
+
+
+class World:
+    def __init__(self, spec, wind, wind_poles, looks: bool = True, n: int = RB.N, open_robots=()):
+        """open_robots: the robots under open robot control (the low level's players when sport.toml [modes.low]
+        official = "open"): an OpenArbiter at the platform's fixed gains, no feed-forward, the walker
+        spec["open_walker"] (FALCON on the legs only: no wrist residual, the arms wholly the player's); the others
+        (the high level's, the scripted pair) the arbiter with spec["walker"], as before."""
+        self.spec, self.wind, self.n = spec, np.asarray(wind, float), n
+        self.open = frozenset(int(i) for i in open_robots)
+        self.model = m = mujoco.MjModel.from_xml_string(scene_xml(spec, wind_poles, looks, n))
+        RB.contact_bits(m, n)
+        self.data = mujoco.MjData(m)
+        self.walkers = [spec.get("open_walker", "falcon_legs") if i in self.open else spec["walker"] for i in range(n)]
+        self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
+        self.arbs = [OpenArbiter(r, gains="fixed", feedforward=False) if i in self.open else Arbiter(r)
+                     for i, r in enumerate(self.rigs)]
+        self.arm_rest = self.arbs[0].rest[ARM].copy()
+        self.pelvis = [r.base_body for r in self.rigs]
+        self.torso = [m.body(f"{RB.prefix(i)}torso_link").id for i in range(n)]
+        self.palms = [[m.geom(f"{RB.prefix(i)}{s}_palm").id for s in ("left", "right")] for i in range(n)]
+        hands = {m.body(f"{RB.prefix(i)}{s}_wrist_yaw_link").id for i in range(n) for s in ("left", "right")}
+        self.owner = {g: i for i in range(n) for g in range(m.ngeom) if m.geom_contype[g] == 1 << i}
+        self.parts = [[g for g, i2 in self.owner.items() if i2 == i and g not in self.palms[i]
+                       and m.geom_bodyid[g] not in hands] for i in range(n)]       # the palms cover the hands
+        self.netg, self.ballg = m.geom("net").id, m.geom("ball").id
+        self.ball_mocap = m.body_mocapid[m.body("ball").id]
+        self.ball = court.Ball(spec)
+        self.rows = [None] * n                            # (k0, walk rows) per robot
+        self.goals = [None] * n                           # the navigator of a robot walking to a goal
+        self.pending = [None] * n                         # (k0, arm rows) not yet taken by the arbiter
+        self.waiting = [waiting.Waiting() for _ in range(n)]    # the commands waiting for their step (k0)
+        self.refused = [None] * n                         # why the arbiter refused a robot's last arm plan
+        self.placed = [0] * n                             # times each robot has been placed (a planner's cue)
+        self.owner_logs = [[] for _ in range(n)]          # open robots: the arbiter's owner log before each placement
+                                                          # (its reset starts a new one): the match's, for walker_usage
+        self.k = 0
+
+    # ------------------------------------------------------------------ robots
+    def place(self, i, x, y, yaw, arms=None):
+        """Put robot i standing at (x, y) facing yaw, its legs in the walking stance, arms at rest (or `arms`), FALCON
+        fresh, no plan (between rallies, frozen)."""
+        rig, arb, d = self.rigs[i], self.arbs[i], self.data
+        if i in self.open:
+            self.owner_logs[i] += arb.owner_log
+        rig.place(d, rig.rest, pos=(x, y, RB.STAND_Z), yaw=yaw)
+        d.qpos[arb.qadr[ARM]] = self.arm_rest if arms is None else arms
+        arb.reset(d)
+        self.rows[i] = self.goals[i] = self.pending[i] = self.refused[i] = None
+        self.waiting[i] = waiting.Waiting()
+        self.placed[i] += 1
+        mujoco.mj_kinematics(self.model, d)                  # its pose now (for the referee and the observation)
+
+    def robot_state(self, i) -> dict:
+        """Robot i's body as it knows it: where it stands and faces (x, y, yaw: its pelvis, the base the walking
+        policy and the IMU ride on), its trunk's height and lean (z, roll, pitch: torso_link; the trunk's own heading
+        is yaw plus the waist's yaw joint), the pelvis's velocity in the world (vx, vy, wz); its own sensors (the 29
+        joints' angles and speeds in the arbiter's order, the pelvis's IMU); where its arm servos are being sent now,
+        the walking command under way; whether it is down (the pelvis below FALL_Z)."""
+        d, arb = self.data, self.arbs[i]
+        P, T = d.xmat[self.pelvis[i]].reshape(3, 3), d.xmat[self.torso[i]].reshape(3, 3)
+        p, z = d.xpos[self.pelvis[i]], d.xpos[self.torso[i]][2]
+        r = self.rigs[i]
+        v = d.qvel[r.fvadr:r.fvadr + 6]
+        pos, rate = lambda x: round(float(x), 4), lambda x: round(float(x), 3)      # m, rad: 0.1 mm; speeds: 1 mm/s
+        return {"x": pos(p[0]), "y": pos(p[1]), "z": pos(z), "yaw": pos(math.atan2(P[1, 0], P[0, 0])),
+                "pitch": pos(-math.asin(max(-1.0, min(1.0, T[2, 0])))), "roll": pos(math.atan2(T[2, 1], T[2, 2])),
+                "vx": rate(v[0]), "vy": rate(v[1]), "wz": rate(P[:, 2] @ v[3:6]),
+                "joints": [pos(x) for x in d.qpos[arb.qadr]], "joint_speeds": [rate(x) for x in d.qvel[arb.vadr]],
+                "pelvis_quat": [round(float(x), 5) for x in d.qpos[r.fqadr + 3:r.fqadr + 7]],
+                "pelvis_gyro": [pos(x) for x in v[3:6]],
+                "arm_targets": [pos(x) for x in arb.target()[ARM]],
+                "arm_target_rates": [rate(x) for x in arb.qd_des[ARM]],
+                "walk": [rate(x) for x in arb.cmd], "fallen": self.fallen(i), **self.open_state(i)}
+
+    def walker_usage(self, i) -> dict:
+        """Robot i's use of the walker over the whole match (opencontrol.walker_usage on its owner log since the
+        start: the arbiter's own restarts at each placement)."""
+        log = SimpleNamespace(owner_log=self.owner_logs[i] + self.arbs[i].owner_log)
+        log.switches = lambda: Arbiter.switches(log)
+        return walker_usage(log)
+
+    def open_state(self, i) -> dict:
+        """Open control's own sensors and control state (OpenArbiter.observe; nothing for the other robots): the 29
+        targets in force, who has each joint group, the walker (whether it has the legs, its latest 12 leg targets,
+        computed in the shadow while you have them) and the joints whose targets were saturated this step."""
+        if i not in self.open:
+            return {}
+        a = self.arbs[i]
+        pos = lambda v: [round(float(x), 4) for x in v]
+        return {"targets": pos(a.q_b), "owners": dict(a.owner),
+                "walker": {"name": self.walkers[i], "active": a.owner["legs"] == "walk", "targets": pos(a.walker_q)},
+                "saturated": sorted({j for j, _ in a.saturated})}
+
+    def fallen(self, i) -> bool:
+        return bool(self.data.xpos[self.pelvis[i]][2] < RB.FALL_Z)
+
+    def upright(self, i) -> bool:
+        """Standing or walking again (RoboCup's 'standing or walking posture'): the pelvis high, the trunk upright."""
+        R = self.data.xmat[self.torso[i]].reshape(3, 3)
+        return bool(self.data.xpos[self.pelvis[i]][2] > RB.UPRIGHT[0] and R[2, 2] > math.cos(RB.UPRIGHT[1]))
+
+    def ground_xy(self, i) -> np.ndarray:
+        """Where robot i is on the ground: its pelvis's (x, y)."""
+        return self.data.xpos[self.pelvis[i]][:2].copy()
+
+    def command(self, i, cmd) -> str | None:
+        """A low-level command for robot i's arbiter from the next control step (the module's docstring): None, or why
+        it was refused (then it changes nothing)."""
+        return None if self.waiting[i].send(cmd, self.k) else self.take(i, cmd)
+
+    def take(self, i, cmd) -> str | None:
+        """Robot i's command taking over now (command)."""
+        arb, d = self.arbs[i], self.data
+        if cmd["type"] == "joints":                          # open control: the robot's OpenArbiter, unchanged
+            if i not in self.open:
+                return "joints is the open robot control's command (the low level's players)"
+            why = arb.command(d, **{k: cmd.get(k) for k in ("q", "walk", "qd", "tau", "kp", "kd")})
+            if why is None:
+                if "walk" in cmd or np.shape(cmd["q"])[-1] == arb.n:     # the legs: the walker's or yours now
+                    self.rows[i] = self.goals[i] = None
+                if "q" in cmd:
+                    self.pending[i] = None                   # (a plan waiting for its 20 ms is replaced)
+            return why
+        if cmd["type"] == "walk":
+            self.rows[i] = self.goals[i] = None
+            return arb.walk(d, cmd["v"])
+        if cmd["type"] == "release":
+            return arb.release(d, cmd["group"])
+        if cmd["type"] == "plan" and "k0" not in cmd:
+            return arb.plan(d, cmd["groups"], cmd["q"], cmd.get("qd"), cmd.get("tau"), cmd.get("kp"), cmd.get("kd"))
+        if "q" in cmd:                                       # its plan first (refused: nothing changes)
+            self.pending[i] = (cmd.get("k0", self.k), cmd)
+            if why := self.send_plan(i):
+                return why
+        if "goal" in cmd:
+            x, y, speed = cmd["goal"]
+            self.rows[i] = None
+            self.goals[i] = NV.Navigator(self.spec["walking"], x, y, speed, cmd.get("face"), cmd.get("hold_face", False))
+        elif "v" in cmd:
+            v = np.asarray(cmd["v"], float)
+            self.goals[i] = None
+            self.rows[i] = (cmd.get("k0", self.k), v) if v.ndim == 2 else None
+            if v.ndim == 1:
+                arb.walk(d, v)
+        return None
+
+    def copy(self) -> "World":
+        """A copy of the world (its model shared): it moves on the same, bit for bit."""
+        memo = {id(m): m for m in list(sys.modules.values()) if m is not None}
+        memo[id(self.model)] = self.model
+        return copy.deepcopy(self, memo)
+
+    def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0) -> dict:
+        """Robot i `steps` control steps after it is sent cmd, `lead` steps from now, if nothing else changes, on a
+        world of this robot alone (its state carried over: solo; the same physics but for the other robots and the
+        ball, which a swing rarely meets): {trunk: (position, rotation, horizontal velocity) of its torso_link then,
+        palms: (centre, normal: the y axis, velocity) of its left and right palm then, self_force: the strongest
+        self-collision from cmd to `after` steps later (bodies/selfcollision.py Monitor: its 10 ms mean normal force,
+        N), over_speed: the fastest joint then, each control step}."""
+        w = self.solo(i)
+        for _ in range(lead):
+            w.step()
+        w.command(0, cmd)
+        w.arbs[0].rig.selfcol.reset()
+        fast = 0.0
+        for k in range(steps + after):
+            w.step()
+            fast = max(fast, w.over_speed(0))
+            if k == steps - 1:
+                t, d = w.torso[0], w.data
+                v = np.zeros(6)
+                mujoco.mj_objectVelocity(w.model, d, mujoco.mjtObj.mjOBJ_BODY, t, v, 0)
+                trunk = (d.xpos[t].copy(), d.xmat[t].reshape(3, 3).copy(), v[3:5].copy())
+                palms = []
+                for g in w.palms[0]:
+                    mujoco.mj_objectVelocity(w.model, d, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
+                    palms.append((d.geom_xpos[g].copy(), d.geom_xmat[g].reshape(3, 3)[:, 1].copy(), v[3:].copy()))
+        return {"trunk": trunk, "palms": palms, "self_force": w.arbs[0].rig.selfcol.peak_force_10ms, "over_speed": fast}
+
+    def over_speed(self, i) -> float:
+        """Robot i's fastest joint now, as a share of its speed limit (the robot library's servo does not brake a
+        joint past it: a plan must keep within, plan.OVER_SPEED)."""
+        a = self.arbs[i]
+        return float(np.max(np.abs(self.data.qvel[a.vadr]) / a.speed))
+
+    def ahead(self, i, steps: int) -> dict:
+        """Robot i's state (robot_state) `steps` control steps from now if nothing changes (on its solo world)."""
+        w = self.solo(i)
+        for _ in range(steps):
+            w.step()
+        return w.robot_state(0)
+
+    def solo(self, i) -> "World":
+        """A world of robot i alone (cached per thread: the practice simulator's kind), its state set to robot i's:
+        the joints, the velocities, the solver's warm start and the bias forces, the last step's poses (KINEMATICS),
+        the arbiter's state and FALCON's memory, the walk and the plan under way or waiting."""
+        is_open = i in self.open                         # (an open robot's solo world is open too)
+        if not hasattr(_SOLO, "w"):
+            _SOLO.w = {}
+        if is_open not in _SOLO.w:
+            _SOLO.w[is_open] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1,
+                                     open_robots=(0,) if is_open else ())
+        w, d = _SOLO.w[is_open], self.data
+        sd = w.data
+        r, a, sr, sa = self.rigs[i], self.arbs[i], w.rigs[0], w.arbs[0]
+        for src, dst in ((np.r_[r.fqadr:r.fqadr + 7], np.r_[sr.fqadr:sr.fqadr + 7]), (a.qadr, sa.qadr)):
+            sd.qpos[dst] = d.qpos[src]
+        for src, dst in ((np.r_[r.fvadr:r.fvadr + 6], np.r_[sr.fvadr:sr.fvadr + 6]), (a.vadr, sa.vadr)):
+            sd.qvel[dst], sd.qacc_warmstart[dst] = d.qvel[src], d.qacc_warmstart[src]
+            sd.qfrc_bias[dst] = d.qfrc_bias[src]               # (read by the servo before the step computes it)
+        src, dst = self.own(i), w.own(0)
+        for kind, names in KINEMATICS.items():
+            for name in names:
+                getattr(sd, name)[dst[kind]] = getattr(d, name)[src[kind]]
+        sd.time, w.k, w.wind = d.time, self.k, self.wind
+        for k in ARBITER_STATE + (OPEN_STATE if is_open else ()):
+            setattr(sa, k, copy.deepcopy(getattr(a, k)))
+        sa.act.tau = a.act.tau.copy()
+        for k in POLICY_STATE[self.walkers[i]]:
+            setattr(sa.rig.policy, k, copy.deepcopy(getattr(a.rig.policy, k)))
+        w.rows[0], w.goals[0], w.pending[0], w.waiting[0] = (copy.deepcopy(x[i]) for x in (self.rows, self.goals,
+                                                                                            self.pending, self.waiting))
+        w.ball.held, w.ball.p, w.ball.v = None, np.array([0.0, 0.0, -5.0]), np.zeros(3)
+        return w
+
+    def own(self, i) -> dict:
+        """Robot i's bodies, geoms, sites and degrees of freedom (model order)."""
+        m, r, a = self.model, self.rigs[i], self.arbs[i]
+
+        def of(ids):
+            return [k for k, b in enumerate(ids) if b in a.robot_bodies]
+        return {"body": sorted(a.robot_bodies), "geom": of(m.geom_bodyid), "site": of(m.site_bodyid),
+                "dof": np.r_[r.fvadr:r.fvadr + 6, a.vadr]}
+
+    def walk_ahead(self, i) -> list | None:
+        """Robot i's walking commands from now on (a walk_plan's rows, or its navigator's prediction), or None."""
+        if self.goals[i] is not None:
+            return NV.rows(self.goals[i], self.robot_state(i), 300)
+        if self.rows[i] is None:
+            return None
+        k0, w = self.rows[i]
+        return [list(r) for r in w[self.k - k0:]] or None
+
+    def send_plan(self, i) -> str | None:
+        """Robot i's pending plan (a plan with k0, the plan part of a walk_plan), from the row of this step, if the
+        arbiter takes it now; it stays pending while the arbiter's one-plan-per-20 ms rule holds it back."""
+        k0, c = self.pending[i]
+        j = self.k - k0
+        if j >= len(c["q"]):
+            self.pending[i] = None
+            return None
+        cut = {k: c[k][j:] for k in ("q", "qd", "tau") if c.get(k) is not None}
+        why = self.arbs[i].plan(self.data, c["groups"], cut["q"], cut.get("qd"), cut.get("tau"), c.get("kp"),
+                                c.get("kd"))
+        if why is not None and why.startswith("one plan per"):
+            return None
+        self.pending[i], self.refused[i] = None, why
+        return why
+
+    # ------------------------------------------------------------------ one control step
+    def step(self) -> list[dict]:
+        """Advance one control step; the events of the ball and the net."""
+        d, events = self.data, []
+        for i, arb in enumerate(self.arbs):
+            for c in self.waiting[i].due(self.k):             # the commands whose step has come
+                self.refused[i] = self.take(i, c)
+            if self.pending[i] is not None:
+                self.send_plan(i)
+            if self.goals[i] is not None:                    # a goal: its navigator's command this step
+                others = [(d.xpos[self.pelvis[j]][0], d.xpos[self.pelvis[j]][1]) for j in range(self.n) if j != i]
+                arb.walk(d, self.goals[i].step(self.robot_state(i), others))     # (around the other robots)
+            if self.rows[i] is not None:                     # a plan's walking command, then standing
+                k0, w = self.rows[i]
+                j = self.k - k0
+                arb.walk(d, w[j] if j < len(w) else np.zeros(WALK))
+                if j >= len(w):
+                    self.rows[i] = None
+            arb.begin_step(d)
+        for sub in range(1, SUB + 1):
+            for arb in self.arbs:
+                arb.apply(d, sub)
+            mujoco.mj_step(self.model, d)
+            for arb in self.arbs:                            # the self-collision record (bodies/selfcollision.py;
+                arb.rig.selfcol.update(d)                    # the arbiter's apply does not feed it)
+            events += self.net_touches()
+            events += self.ball_step()
+        self.k += 1
+        d.mocap_pos[self.ball_mocap] = self.ball.p
+        return events
+
+    def net_touches(self) -> list[dict]:
+        out, d = [], self.data
+        for k in range(d.ncon):
+            c = d.contact[k]
+            if self.netg in (c.geom1, c.geom2):
+                i = self.owner.get(c.geom2 if c.geom1 == self.netg else c.geom1)
+                if i is not None:
+                    out.append({"kind": "net", "robot": i, "t": round(d.time, 4)})
+        return out
+
+    # ------------------------------------------------------------------ the ball
+    def held_pose(self, i):
+        """(where a ball held on robot i's right palm is, the palm's upward face)."""
+        d, g = self.data, self.palms[i][1]
+        n = d.geom_xmat[g].reshape(3, 3)[:, 1]
+        n = n if n[2] >= 0 else -n
+        return d.geom_xpos[g] + n * (self.ball.r + HOLD + self.model.geom_size[g][1]), n
+
+    def hold(self, i) -> None:
+        """The ball rests on robot i's right palm (a server before the toss)."""
+        self.ball.held = i
+
+    def toss(self, i, height: float) -> None:
+        """The server lets the ball go straight up from its right palm, at the speed that lifts it `height` m (without
+        drag), whatever the palm is doing."""
+        self.ball.held = None
+        self.ball.v = np.array([0.0, 0.0, math.sqrt(2 * 9.81 * max(0.0, height))])
+
+    def ball_step(self) -> list[dict]:
+        d, b, out = self.data, self.ball, []
+        t = round(d.time, 4)
+        if b.held is not None:
+            g = self.palms[b.held][1]
+            b.p = self.held_pose(b.held)[0]
+            b.top = float(b.p[2])
+            v = np.zeros(6)
+            mujoco.mj_objectVelocity(self.model, d, mujoco.mjtObj.mjOBJ_GEOM, g, v, 0)
+            b.v = v[3:].copy()
+            return out
+        p0 = b.p.copy()
+        b.fly(H, self.wind)
+        for i in range(self.n):
+            if np.linalg.norm(b.p - d.xpos[self.pelvis[i]]) > NEAR:
+                continue
+            for g in self.palms[i]:
+                hit = impact.sphere_box(b.p, b.r, d.geom_xpos[g], d.geom_xmat[g].reshape(3, 3),
+                                        self.model.geom_size[g])
+                if hit and self.contact(g, hit, b.e_hand):
+                    out.append(self.touch(i, t, "palm", d.geom_xpos[g]))
+            for g in self.parts[i]:
+                hit = self.body_hit(g)
+                if hit and self.contact(g, hit, b.e_body):
+                    out.append(self.touch(i, t, "body", d.geom_xpos[g]))
+        hit = court.net_contact(b)
+        if hit:
+            b.hit(hit[1], np.zeros(3), b.e_net)
+            b.p = hit[2] + hit[1] * b.r
+        c = court.crossing(p0, b.p)
+        if c is not None:
+            if c[2] + b.r < court.NET_TOP - court.NET_DEPTH:
+                out.append({"kind": "under", "t": t})
+            else:
+                out.append({"kind": "cross", "t": t, "point": [float(x) for x in c],
+                            "inside": court.in_crossing_space(c, b.r)})
+        if court.antenna_touch(b):
+            out.append({"kind": "antenna", "t": t})
+        if court.landed(b):
+            out.append({"kind": "land", "t": t, "point": [float(b.p[0]), float(b.p[1])], "top": round(b.top, 4)})
+        return out
+
+    def touch(self, i, t, part, where) -> dict:
+        x, y = self.ground_xy(i)                                  # where the robot stands (its pelvis)
+        return {"kind": "touch", "robot": i, "t": t, "part": part, "palm_x": float(where[0]),
+                "palm_z": float(where[2]), "robot_x": float(x), "robot_y": float(y), "vx": float(self.ball.v[0]),
+                "top": round(self.ball.top_before, 4)}
+
+    def body_hit(self, g):
+        """The ball against robot geom g (a mesh: its convex hull; MuJoCo's mj_geomDistance from the ball's geom at
+        the ball's position): (depth, normal from the geom to the ball, the geom's surface point) or None."""
+        d, m, b = self.data, self.model, self.ball
+        if np.linalg.norm(b.p - d.geom_xpos[g]) > m.geom_rbound[g] + b.r:
+            return None
+        d.geom_xpos[self.ballg] = b.p                         # the mocap ball's geom where the ball is now
+        ft = np.zeros(6)
+        dist = mujoco.mj_geomDistance(m, d, self.ballg, g, 0.0, ft)
+        if dist >= 0.0:
+            return None
+        n = b.p - ft[3:]
+        nn = float(np.linalg.norm(n))
+        if nn < 1e-9:
+            return None
+        return -dist, n / nn, ft[3:].copy()
+
+    def contact(self, g, hit, e) -> bool:
+        """Apply the impulse of a ball contact with geom g (its point's velocity); True if they were approaching."""
+        depth, n, point = hit
+        b = self.ball
+        moved = b.hit(n, impact.point_velocity(self.model, self.data, g, point), e)
+        b.p = b.p + n * depth                                # no overlap left
+        if moved:                                            # a contact: the ball's top counts from here
+            b.top_before, b.top = b.top, float(b.p[2])
+        return moved

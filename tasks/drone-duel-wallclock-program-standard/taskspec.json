@@ -1,0 +1,226 @@
+{
+ "action": {
+  "batch": true,
+  "in_flight_per_robot": 4,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "reaction_delay_steps": 3,
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "hold_last",
+   "text": "If your program stops sending commands, your last acro command runs to the end of its duration (at most 1 s); then the body rates are 0 and the throttle stays, so the drone keeps its tilt and throttle and drifts until it crashes, leaves the arena or reaches the 180 s limit."
+  }
+ },
+ "action_layer": "skill",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "optional"
+ },
+ "format": "duel",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "api",
+  "sandbox": {
+   "in_seat": false,
+   "resettable_host": false,
+   "truth": false
+  },
+  "sidecar": {
+   "exposes": "public_only",
+   "max_worlds": 0,
+   "opponents": [],
+   "realtime_rehearsal": false
+  }
+ },
+ "protocol": "realtime",
+ "review": {
+  "after": "unit",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "why_max_chars": 2000,
+  "window_s": 300.0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "course_progress",
+   "range": [
+    0.0,
+    2.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 6,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpus": 0,
+  "memory": "16GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 512,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "duel",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [
+   {
+    "height": 240,
+    "history": 1,
+    "id": "fpv",
+    "latency_steps": 0,
+    "rate_hz": 100.0,
+    "width": 320
+   }
+  ],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A",
+    "B"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "drone-robot",
+    "id": "r1"
+   },
+   {
+    "body": "drone-robot",
+    "id": "r2"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "id": "B",
+    "kind": "entrant",
+    "robots": [
+     "r2"
+    ],
+    "seats": [
+     {
+      "id": "B",
+      "robots": [
+       "r2"
+      ]
+     }
+    ],
+    "team_channel": false
+   }
+  ]
+ },
+ "sport": "drone",
+ "task_key": "drone-duel-athlete",
+ "termination": {
+  "max_sim_s": null,
+  "max_unit_sim_s": null,
+  "max_units": null,
+  "rule": {
+   "ref": "drone/duel@drone-race-8+core-0.2",
+   "text": "The winner: duel and match: a seat disqualified by its third warning loses; else the first to win two heats wins (a tied heat counts for nobody); after five heats, more heat wins; then the better best heat result, the better second best, ...; then the winner of the last heat that had one; last resort (not from the rulebook): a lot drawn from the seed before the race. Race: the only seat still running when the others retired wins; else the classification by points (fewer first), then the placing in the last heat, then, as the last resort not from the rulebook, a lot drawn from the seed; there are no draws."
+  },
+  "wall_bound_s": null
+ },
+ "timing": {
+  "clock_s": null,
+  "control_dt_s": 0.01,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": 0.2,
+  "prepare_s": 1800.0,
+  "slowdown": 20.0,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 7200.0
+ },
+ "title": "Drone racing · Duel · Athlete",
+ "tools": {
+  "tier": "baseline"
+ },
+ "track": "athlete",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "duel"
+  }
+ }
+}

@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "144aa7c65cf160db9920fa3a80ef3055e594abf0b88d14be6f814098e9687bda",
+  "scores": {
+   "A": 3,
+   "B": 2
+  },
+  "winner": "A",
+  "k": 64850
+ },
+ "source": "core/local.py, players {'A': 'reference', 'B': 'reference'}, cfg {'sport': 'soccer_hsl', 'format': 'duel', 'seats': ['A', 'B'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None} (soccer_hsl, revision soccer-rc-1, recorded with docker on host-1, pids/memory-limited)"
+}

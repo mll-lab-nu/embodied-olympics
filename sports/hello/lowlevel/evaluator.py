@@ -1,4 +1,4 @@
-"""hello's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low] evaluator).
+"""hello's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low] evaluator).
 
 skill_spec()                  what every call of the skill receives as `spec`: the low-level seat's game spec
 platform()                    our implementation of aim (the high level's AimLayer), in process: the reference row
@@ -6,7 +6,7 @@ api_case(case, skill)         one hidden request: the skill's throw, checked aga
                               the simulator without execution scatter, measured at the first ground contact
 competition_match(skill, s)   our fixed reference strategy (builtin_players.Reference at the high level, unchanged;
                               its aims clipped to the request ranges) with its aims lowered by the skill
-                              (skilleval/layer.py), single format, seed s
+                              (framework/skilleval/layer.py), single format, seed s
 fallback(seat, match)         what a failed skill call throws in the competition test (the weakest throw: 0 points)
 
   python3 sports/hello/lowlevel/evaluator.py make-cases     (sport image, repo root) rebuild lowlevel/cases/

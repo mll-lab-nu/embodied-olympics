@@ -1,0 +1,269 @@
+# eo-run/1：一个场次的一次实际执行（Runner 写，状态推进到 judged 后不再改）。
+# 记的是实际交付：执行指纹（后端、镜像摘要、硬件、数值库、模型路由）、每座位实际分到的资源、时序和完整性、
+# 带入 / 带出快照的哈希、重赛关系。计划值只在 Fixture 和 TaskSpec 里，这里不照抄。
+# 带出快照只是候选：Judge 判有效之后，由 persistent 赛事在台账里提交（competition-ledger.schema.yaml）。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/run.schema.yaml"
+title: "eo-run/1"
+description: "Run 记录：一次执行的身份、生命周期、执行指纹、实际交付、快照哈希、证据和判定的引用。"
+type: object
+additionalProperties: false
+required: [schema, run_id, fixture, attempt, rerun_of, rerun_reason, task_release, runner, backend, state, timeline, admission, preflight, execution_fingerprint, delivered, sessions, carry, evidence, verdict, outcome]
+properties:
+  schema:
+    const: "eo-run/1"
+    description: "记录类型和版本。"
+  run_id:
+    $ref: "common.schema.yaml#/definitions/RunId"
+    description: "场次标识 /run- 第几次；由 Runner 分配，不从后端的名字派生。"
+  fixture:
+    type: object
+    additionalProperties: false
+    required: [id, digest]
+    description: "执行的场次。"
+    properties:
+      id: {$ref: "common.schema.yaml#/definitions/FixtureId"}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest", description: "场次摘要；Runner 和 Judge 核对场次没被改过。"}
+  attempt:
+    type: integer
+    minimum: 1
+    description: "这一场的第几次执行。"
+  rerun_of:
+    oneOf: [$ref: "common.schema.yaml#/definitions/RunId", type: "null"]
+    description: "被作废的上一次执行；第一次写 null。"
+  rerun_reason:
+    type: [string, "null"]
+    description: "重赛原因（上一次判定的故障类别和代码）。"
+  task_release:
+    $ref: "common.schema.yaml#/definitions/Digest"
+    description: "执行的 Task release；必须等于场次引用的那一个。"
+  runner:
+    type: object
+    description: 执行它的 Runner。
+    additionalProperties: false
+    required: [name, version]
+    properties:
+      name: {type: string, description: Runner 名字。}
+      version: {type: string, description: 版本。}
+  backend:
+    type: object
+    additionalProperties: false
+    required: [id, kind, version, certification]
+    description: "执行后端。"
+    properties:
+      id: {type: string, description: "后端实例名。"}
+      kind: {enum: [harbor, compose, slurm], description: "后端类型。"}
+      version: {type: string, description: "后端适配器版本。"}
+      certification: {type: [string, "null"], description: "后端认证记录的标识；未认证写 null，成绩非正式。"}
+  state:
+    enum: [created, refused, provisioning, running, sealing, sealed, judged, aborted]
+    description: "生命周期状态：refused 是开赛前检查没过，aborted 是供给中途失败（也要判定和清理）。"
+  timeline:
+    type: object
+    additionalProperties: false
+    required: [created]
+    description: "关键时刻（UTC）。"
+    properties:
+      created: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+      provisioned: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+      t0: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "开局屏障打开。"}
+      match_start: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "世界第一次开跑。"}
+      match_end: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+      sealed: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "证据封存。"}
+      judged: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+      released: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "资源回收完成。"}
+  admission:
+    type: object
+    additionalProperties: false
+    required: [host, decision]
+    description: "主机准入：负载、GPU 有没有被占。"
+    properties:
+      host: {type: string, description: 准入的主机。}
+      load_1m: {type: number, description: 准入时主机的 1 分钟负载。}
+      gpu_busy: {type: boolean, description: GPU 是否被别的任务占着。}
+      decision: {enum: [admit, defer, refuse], description: 准入决定：放行、推迟、拒绝。}
+  preflight:
+    type: object
+    additionalProperties: false
+    required: [ref, result]
+    description: "开赛前检查（preflight.schema.yaml）的引用和结果。"
+    properties:
+      ref: {type: string, description: 开赛前检查记录的位置。}
+      result: {enum: [accept, refuse], description: 检查结论。}
+  execution_fingerprint:
+    type: object
+    additionalProperties: false
+    required: [backend, host, images, host_runtime, numeric, model_routes]
+    description: "执行指纹：这一次实际用的后端、镜像、硬件、数值库设置、模型路由；Judge 核对它满足 release 的要求。"
+    properties:
+      backend: {type: string, description: "后端实现和版本。"}
+      host:
+        type: object
+        description: 实际运行的主机。
+        additionalProperties: false
+        required: [name, cpu_model, kernel]
+        properties:
+          name: {type: string, description: 主机名。}
+          cpu_model: {type: string, description: "CPU 型号（重放逐位一致只承诺在认证过的配置上）。"}
+          kernel: {type: string, description: 内核版本。}
+          container_runtime: {type: string, description: 容器运行时和版本。}
+      images:
+        type: object
+        additionalProperties: false
+        required: [official_runtime, seat_runtime]
+        description: "实际拉起的镜像摘要；必须等于锁定文件里的值。"
+        properties:
+          official_runtime: {$ref: "common.schema.yaml#/definitions/Digest"}
+          seat_runtime: {$ref: "common.schema.yaml#/definitions/Digest"}
+      host_runtime: {type: string, description: "Host 版本和摘要。"}
+      numeric:
+        type: object
+        description: "数值库和线程设置（物理引擎版本、BLAS、OMP 线程数）。"
+      model_routes:
+        type: object
+        description: "每个座位实际走的模型路由（从网关日志读出，不照抄 Entry）：路由、见到的部署、调用次数。"
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [route, deployments_seen, calls]
+          properties:
+            route: {type: string, description: 实际走的网关路由。}
+            deployments_seen: {type: array, items: {type: string}, description: 网关日志里见到的部署名。}
+            calls: {type: integer, minimum: 0, description: 模型调用次数。}
+            failovers: {type: integer, minimum: 0, description: 故障转移次数。}
+  delivered:
+    type: object
+    additionalProperties: false
+    required: [world, seats, timing]
+    description: "实际交付的资源和时序。"
+    properties:
+      world:
+        type: object
+        additionalProperties: false
+        required: [cpuset, whole_cores, memory]
+        description: "官方世界容器实际分到的资源。"
+        properties:
+          host: {type: string, description: 世界容器所在的主机。}
+          cpuset: {type: string, description: 实际钉的 CPU。}
+          whole_cores: {type: integer, description: 实际的整核数。}
+          memory: {$ref: "common.schema.yaml#/definitions/Size"}
+          contention: {type: string, description: "平台事件里记到的资源争用（例如别的容器占了世界的核）。"}
+      seats:
+        type: object
+        description: "每个座位实际分到的资源。"
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [cpuset, whole_cores, memory, gpu, network]
+          properties:
+            cpuset: {type: string, description: "实际钉的 CPU。"}
+            whole_cores: {type: integer, description: "实际的整核数。"}
+            memory: {$ref: "common.schema.yaml#/definitions/Size"}
+            gpu: {type: [string, "null"], description: "GPU 的 UUID 或型号。"}
+            pids: {type: integer, description: 进程数上限。}
+            memory_layout: {enum: [parent_cgroup, per_container], description: "内存是整个座位统一限额，还是逐容器切分。"}
+            network: {type: string, description: "网络隔离情况。"}
+            egress_cut: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "断外网的时刻。"}
+      model_access:
+        type: object
+        description: "每个座位因模型服务出错损失的时间（拿不到模型回答的累计秒数），按原因分开；快速恢复的错误不计。"
+        additionalProperties:
+          type: object
+          additionalProperties: false
+          required: [lost_s, gateway_s, provider_s, unknown_s]
+          properties:
+            lost_s: {type: number, minimum: 0, description: "累计损失的秒数。"}
+            gateway_s: {type: number, minimum: 0, description: "其中网关自身出错的秒数（平台）。"}
+            provider_s: {type: number, minimum: 0, description: "其中网关正常、上游服务商出错的秒数（外部）。"}
+            unknown_s: {type: number, minimum: 0, description: "其中原因分不清的秒数。"}
+      timing:
+        type: object
+        additionalProperties: false
+        required: [t0_source, slowdown_measured, world_lag_max_s, late_step_p99_s, render_miss_fraction, plan_miss_fraction]
+        description: "实际时序和实时完整性（Host 测得）。"
+        properties:
+          t0_source: {enum: [barrier, barrier_timeout], description: "t0 怎么开的。"}
+          slowdown_measured: {type: number, description: "实测慢放倍数。"}
+          world_lag_p99_s: {type: [number, "null"], description: "世界落后墙钟的 p99（秒；FWINT2 10-20 加入，草案尚无）。"}
+          world_lag_max_s: {type: number, description: "世界落后墙钟的最大值。"}
+          late_step_p99_s: {type: number, description: 控制步迟到的 p99（秒）。}
+          render_miss_fraction: {type: number, description: 没按声明延迟交付的相机帧占比。}
+          plan_miss_fraction: {type: number, description: skill 规划没按时备好的占比。}
+  sessions:
+    type: object
+    description: "每个座位的会话事件：harness 退出只是事件，不算退赛。"
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [arrived, harness_exits]
+      properties:
+        arrived: {oneOf: [$ref: "common.schema.yaml#/definitions/Timestamp", type: "null"], description: "座位第一次请求（到达）的时刻；从没到达写 null。"}
+        harness_exits:
+          type: array
+          description: harness 退出事件；只是事件，不算退赛。
+          items:
+            type: object
+            additionalProperties: false
+            required: [at, code]
+            properties:
+              at: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+              code: {type: [integer, "null"], description: 退出码。}
+        reclaimed: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "比赛结束、宽限期后回收座位容器的时刻。"}
+  carry:
+    type: object
+    description: "每个参赛座位的快照哈希：带入的（等于场次的 carry_in）和带出的候选。"
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [in, out_candidate]
+      properties:
+        in: {description: "带入快照的摘要；fresh 写 none，作品线第一场写 empty。", oneOf: [$ref: "common.schema.yaml#/definitions/Digest", enum: [none, empty]]}
+        out_candidate: {description: "赛后拍的快照；fresh 写 null。", oneOf: [$ref: "common.schema.yaml#/definitions/Digest", type: "null"]}
+        out_bytes: {type: integer, minimum: 0, description: 带出快照的大小（字节）。}
+        excluded: {type: array, items: {type: string}, description: "实际排除的凭据路径。"}
+        taken_at: {$ref: "common.schema.yaml#/definitions/Timestamp", description: "拍带出快照的时刻（座位全部进程停止之后）。"}
+        disk_bytes: {type: integer, minimum: 0, description: "赛后持久盘的用量（字节）。"}
+        carried: {type: boolean, description: "软上限：用量不超过上限才带出；超了这一场不带出。"}
+  safeguards:
+    type: object
+    additionalProperties: false
+    required: [seats_reclaimed, no_arrival_end, containers_removed]
+    description: "三条兜底的执行记录：比赛结束后宽限期满回收全部座位；准备期满没有座位到场就结束 Run；Run 结束时清掉它起的全部容器。"
+    properties:
+      seats_reclaimed: {oneOf: [{$ref: "common.schema.yaml#/definitions/Timestamp"}, {type: "null"}], description: "比赛结束、宽限期满后回收全部座位的时刻；没开赛写 null。"}
+      no_arrival_end: {type: boolean, description: "是否因为准备期满没有座位到场而结束了 Run。"}
+      containers_removed:
+        type: object
+        additionalProperties: false
+        required: [at, count, leftover]
+        description: "Run 结束时的清理。"
+        properties:
+          at: {$ref: "common.schema.yaml#/definitions/Timestamp"}
+          count: {type: integer, minimum: 0, description: "清掉的容器数。"}
+          leftover: {type: integer, minimum: 0, description: "残留的容器数（应为 0）。"}
+  evidence:
+    type: object
+    additionalProperties: false
+    required: [ref, digest]
+    description: "封存的证据清单（evidence.schema.yaml）。"
+    properties:
+      ref: {type: string, description: 证据清单的位置。}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest"}
+  verdict:
+    type: [object, "null"]
+    additionalProperties: false
+    required: [ref, digest, valid]
+    description: "Judge 的判定（verdict.schema.yaml）；判定之前为 null。"
+    properties:
+      ref: {type: string, description: 判定文件的位置。}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest"}
+      valid: {type: boolean, description: 判定是否有效。}
+  outcome:
+    type: object
+    additionalProperties: false
+    required: [valid, rerun]
+    description: "Runner 读判定后的处理。"
+    properties:
+      valid: {type: boolean, description: 这次执行是否给出有效结果。}
+      rerun: {enum: [none, scheduled, exhausted], description: "不重赛、已排重赛、重赛次数用完（这一场无成绩）。"}
+      next_run: {oneOf: [$ref: "common.schema.yaml#/definitions/RunId", type: "null"], description: 排上的下一次执行；没有写 null。}

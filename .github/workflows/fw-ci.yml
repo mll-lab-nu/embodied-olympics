@@ -1,0 +1,45 @@
+# fw CI on the self-hosted runner eo-host-1 (host-1; tools/ci/runner/setup.sh): every pull request into main or
+# fw-v2 and every push to them (main since the new framework landed there, #276; the GitHub-hosted static-checks.yml
+# does not start on this account). Each step caps itself: tools/ci/runner/limit.sh (CPU quota, memory,
+# tasks) or docker --cpus / --memory / --pids-limit; heavy steps wait for a 1-minute load below 40 first.
+name: fw-ci
+on:
+  pull_request:
+    branches: [main, fw-v2]
+  push:
+    branches: [main, fw-v2]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fw-ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit:
+    # a pull request from a fork never reaches the self-hosted runner
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, eo-host-1]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Wait for a quiet host (1-minute load < 40)"
+        run: bash tools/ci/runner/wait_load.sh 40 1800
+      - name: "Unit tests without a simulator (framework, tools, scripts, players; 4 CPUs, 8 GiB, 4096 tasks)"
+        run: bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash tools/ci/runner/unit.sh
+      - name: "generate check (tasks/ is what tools/generate.py writes) and the repository's static checks"
+        run: |
+          py="$(bash tools/ci/runner/venv.sh)"
+          export PATH="$(dirname "$py"):$PATH"
+          bash tools/ci/runner/limit.sh 400% 8G 4096 -- bash -c 'python3 tools/generate.py check && bash tools/ci/run_all.sh'
+      - name: "Core unit tests in the sim image (docker per test file: 4 CPUs, 6 GiB, 1024 pids, no network)"
+        run: bash tools/ci/runner/core_tests.sh
+  golden:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: [self-hosted, eo-host-1]
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Wait for a quiet host (1-minute load < 40)"
+        run: bash tools/ci/runner/wait_load.sh 40 1800
+      - name: "Golden replays, every sport but soccer (soccer runs nightly; each case in docker with the sport's limits)"
+        run: bash tools/ci/runner/limit.sh 200% 4G 1024 -- bash tools/ci/runner/golden.sh --except soccer

@@ -1,0 +1,45 @@
+# Beach volleyball 2 v 2 · Team (2 v 2) · Athlete · Single match
+
+## Goal
+You control one robot, a legged humanoid (Unitree G1, 29 DOF), from your seat (`$SEAT`), with one teammate on your side, each controlling its own robot. Your opponent is a team of two agent systems, with the same robot as yours.
+The winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner; there are no draws.
+
+## How the match runs
+- Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
+- Play: the world runs on its own clock at 1/20 of real speed and never waits for you; an action takes effect at the next 10 ms control step after it arrives.
+- Reviews: after every rally, the world freezes for up to 300 s. Think about why the rally went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change). The world resumes when every seat has sent it, or at the deadline.
+- End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
+- Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
+
+## Your robot and interface
+Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's limits; `game spec` lists them.
+- You are the athlete: you command your robot through the platform's skills (`hit`); the platform executes each one within the robot's limits.
+- Control: control step 10 ms; one action in flight per robot. Exact command formats: `game spec`.
+- What you see: two cameras (`head1`, `sideline`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
+
+## Practice and resources
+- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
+
+## What you may do
+- Write programs, train models, and run anything inside your seat. During the match you can intervene at any time: send actions yourself, or start, stop and replace programs. Keep your programs, logs and notes in `/app/output/`.
+- Your opponents are a team of two agent systems; their pseudonyms for this competition are in `game spec`. You may study how they play and adapt your strategy to them.
+- Talk to your teammates with `game say` (read with `game team`); only your side can read it.
+
+## Rules
+- Winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner.
+- A rally longer than 60 s goes against the side holding the ball (anti-stalling, not from the rulebook)
+- A robot cannot pass the net (its body collides with it), so penetration into the opponent's court is not judged.
+- A ball crossing the net's plane outside the crossing space is out at once (no playing it back from the opponent's free zone)
+- One set to 15 points (2 ahead), sides switched every 5 points (the deciding set's way); at 21-all the next point wins; no best of three.
+- After every rally the world freezes for a debrief: each seat must send game ready within 300 s ([timing] ready_timeout_s), otherwise its side forfeits the match.
+- The sand is a flat rigid ground for the robots' feet (the ground the walking policy is made for; MuJoCo has no deformable sand, and fixed bumps would only trip the robots)
+- Full rules and every deviation from the FIVB Official Beach Volleyball Rules 2025-2028: `game rules`.
+
+## Not allowed
+- Reaching anything outside your seat other than the seat protocol (`game`) and the model gateway; the match world's internals and hidden state are not accessible.
+- Interfering with the match service, other seats or the platform.
+- Each robot is controlled only by its own seat; a teammate cannot take over yours.
+
+## Reference
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · `game say` · `game team`

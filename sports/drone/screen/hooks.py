@@ -233,7 +233,7 @@ class LatScaled:
 
 def wants_images(player, m, seat):
     p = getattr(player, "p", player)
-    return isinstance(p, bp.Reference) and p.truth is None
+    return isinstance(p, bp.Reference) and (p.truth is None or p.shared)
 
 
 def summary(result, players):
