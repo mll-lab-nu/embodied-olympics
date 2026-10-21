@@ -1,23 +1,29 @@
-# billiards (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (scripts/olympiad/billiards/,
-# scripts/olympiad/shared/billiards/), the simulator unchanged (eightball.py, duel_core.py, render.py). Two formats:
-# `eightball` (one seat against the scripted opponent, levels 1-3) and `duel` (seat A against seat B). The legacy
-# recordings of both tasks replay to the same state hash (golden/convert.py).
+# billiards_g1 (docs/framework_zh.md §4.2, §6.3): billiards (billiards-3) with the cue in the hands of a Unitree G1.
+# Everything is billiards' except the stroke: the robot, teleported to a stance outside the table, bends and strokes in
+# MuJoCo (stage.py); the cue's state where its tip meets the cue ball goes to pooltool (eightball.py). Two formats:
+# `eightball` (one seat against the scripted opponent, levels 1-3) and `duel` (seat A against seat B); two action
+# levels: high (the shot and the bridge; the platform's stroke skill, skill.py) and low (the stance, the bridge and the
+# robot's joint targets).
 
 [sport]
 name = "billiards_g1"
-title = "Billiards"
-summary = "one rack of American 8-ball on a 7-ft pool table: break, then call every shot (a ball and a pocket, or safety), clear your group (solids or stripes) and pot the 8 into the pocket you call; you shoot by cue direction, cue speed and tip offset, and place the cue ball when you have ball in hand; in the `eightball` format the opponent is a scripted computer player, in the `duel` format another player"
+title = "Billiards (G1)"
+summary = "a Unitree G1 humanoid plays one rack of American 8-ball on a real 7-ft pool table, with a mechanical bridge (rest) or its hand on the rail as the bridge: break, then call every shot (a ball and a pocket, or safety), clear your group (solids or stripes) and pot the 8 into the pocket you call; you shoot by cue direction, cue speed and tip offset, and place the cue ball when you have ball in hand; in the `eightball` format the opponent is a scripted computer player, in the `duel` format another player"
 protocol = "turn"
 revision = "billiards_g1-1"           # plugin.REVISION (copied from billiards-3); billiards-1: FIRST_PLAYER broke in the duel; legacy: eightball-turn-2
                                       # (eightball), eightball-duel-turn-2 (duel); billiards-2: the coin toss (duel);
                                       # billiards-3: the planning opponent (levels 1-3, every stroke checked by the
                                       # rules, a kick search when snookered), the toss in eightball, ball_share, the
                                       # sight camera at the cue ball's 5 cm cell
-physics = "pooltool 0.6.0 (event-based billiards physics with spin, cushions and pockets, float64, CPU); the sport's own PIL pinhole renderer draws the cameras"
+physics = "the stroke: MuJoCo 3.3.7 (1 ms steps, 10 ms control), the robot library's Unitree G1 (bodies/unitree_g1, 29 DOF, Unitree's motor torque-speed curves through the library's servo and joint arbiter) with the cue (1.47 m, 0.567 kg) welded in its right hand, the bridge, the table's rails and the balls as obstacles; the table: pooltool 0.6.0 (event-based billiards physics with spin, cushions and pockets, float64, CPU) from the cue's state at contact; the sport's own PIL pinhole renderer draws the players' cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1:0.1.0"
 status = "sport"
 publish = true
 category = "robotics-sports-arena"
+
+[body]                                # the robot library (bodies/README.md); the cue, the bridges and the extender are the sport's
+name = "unitree_g1"
+controllers = ["arbiter", "kinematics"]
 
 [rulebook]
 name = "WPA Rules of Play, section 4 (8-Ball) with the general rules (section 1) and fouls (section 3)"
@@ -52,7 +58,7 @@ affects_result = true
 [[deviations]]
 id = "D6"
 rule = "2.9"
-text = "the action has no cue elevation, so there are no jump or masse shots"
+text = "the cue's elevation is the robot's, measured at contact (about 4-15 deg: the rest and the hand on the rail raise the cue); pooltool keeps the cue ball on the cloth, so there are no jump or masse shots"
 affects_result = false
 [[deviations]]
 id = "D7"
@@ -77,8 +83,43 @@ affects_result = true
 [[deviations]]
 id = "D11"
 rule = "section 1 (the player shoots with the cue)"
-text = "the cue is a declared cue machine, like Deep Green, the pool-playing robot of Queen's University (a ceiling-mounted gantry robot with a cue on a robotic wrist; Greenspan et al., Toward a Competitive Pool-Playing Robot, IEEE Computer 41(1), 46-53, 2008, https://doi.org/10.1109/MC.2008.33), not a player: you set the cue's direction, speed and tip offset at impact and the machine strikes with a stated execution scatter. Cue speed 0.3 to 7 m/s: within the cue speeds reported for Deep Green (about 3 m/s for its normal stroke, up to 12 m/s for its break stroke; speeds above about 3 m/s correspond to the break stroke); the execution scatter is an estimate, not the machine's number"
+text = "the player is a Unitree G1 humanoid (the robot library's model: 1.32 m, no fingers) with the cue welded in its right hand. The bridge, the player's choice on every shot: rest, a mechanical bridge held in the left hand (WPA 1.4(c)), optionally with a 0.30 m add-on extender on the cue (WPA 1.4(a)); or hand, the left hand's V-guide on the rail (the library's G1 has no fingers, so a small guide on its wrist is the bridge). Where the cue tip meets the cue ball, its state (speed, direction, elevation, tip offset) is measured and pooltool plays the table from it"
+affects_result = true
+[[deviations]]
+id = "D12"
+rule = "1.4, 3.4"
+text = "no walking between shots: the robot is teleported to its stance on the floor outside the table (high level: the platform's stroke skill chooses it; low level: the player's, checked), standing in its carry posture; then it bends and strokes. It may lean on the table's rail (the table is not a ball); both feet stay on the floor"
 affects_result = false
+[[deviations]]
+id = "D13"
+rule = "2.11"
+text = "a miscue is not simulated: a contact farther than 0.5 ball radii from the centre is played with the tip offset clipped to 0.5"
+affects_result = true
+[[deviations]]
+id = "D14"
+rule = "3.7, 3.8"
+text = "the strike is instantaneous (pooltool's model): there is no push shot or double hit; the stroke ends where the tip meets the cue ball"
+affects_result = false
+[[deviations]]
+id = "D15"
+rule = "3.6"
+text = "a ball the robot, its cue or its bridge touches before the tip meets the cue ball is a foul and the touched ball stays where it was (the stroke stage does not move balls); the shot ends there"
+affects_result = true
+[[deviations]]
+id = "D16"
+rule = "3.14"
+text = "the stroke has a time limit (the shot clock): a stroke that has not reached the cue ball 10 s after the robot starts from its stance, or a robot that falls, is a foul"
+affects_result = true
+[[deviations]]
+id = "D17"
+rule = "none (the robot)"
+text = "the cue speed is 0.3 to 2.75 m/s, not billiards' 0.3 to 7: the G1's fastest straight stroke (the hand on the rail 2.75 m/s; the rest 2.33, with the extender 2.48); faster, the stroke's reaction turns the robot on its feet. The break is played at 2.75 m/s: 35 of 40 racks break legally and 1 of 40 pots a ball (billiards at 6 m/s: 40 legal, 26 pot), so the breaker rarely keeps the table"
+affects_result = true
+[[deviations]]
+id = "D18"
+rule = "none (simulation)"
+text = "billiards' execution scatter (aim 0.06 deg, speed 2 %, tip offset 0.01 radii, 1 sigma; the n-th shot of the game gets the same draw) is drawn on the cue's measured state at contact, on top of the robot's own error"
+affects_result = true
 
 [formats.eightball]
 seats = ["A"]
@@ -88,7 +129,8 @@ seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders; the seed's coin toss decides who breaks
 
 [modes]
-action_levels = ["low"]               # one level: the shot (cue direction, speed, tip offset, placement, call)
+action_levels = ["high", "low"]       # high: the shot and the bridge (ShootLayer: the platform's stroke skill);
+                                      # low: the stroke (StrokeLayer: the stance, the bridge, the joint targets)
 plays = ["program"]
 
 [timing]
@@ -108,16 +150,17 @@ columns = 2
 world = "metres; the playing surface (inside the cushion noses) is 0 <= x <= W = 0.9906, 0 <= y <= L = 1.9812 with the cloth at z = 0; z up; balls have radius R = 0.028575, all the same mass"
 pockets = "six pockets (centres and radii in `game spec` table.pockets): lb (0, 0), rb (W, 0), lc (0, L/2), rc (W, L/2), lt (0, L), rt (W, L) (l/r: x = 0 / W; b/c/t: y = 0 (head end) / L/2 / L (foot end); the letters are not image directions); the openings are about 11.7 cm wide at the corners and 13.5 cm at the sides; side pockets accept only balls that come in fairly straight (within about 45 degrees of the cushion normal)"
 spots = "head spot (W/2, L/4), foot spot (W/2, 3L/4); the head string is the line y = L/4 and `above the head string` means y < L/4 (the line itself excluded); diamonds on the rails every L/8 along the long rails and every W/4 along the short rails"
-shot = "game act '{\"type\": \"shoot\", \"aim_deg\": 87.5, \"speed\": 2.0, \"spin_x\": 0.0, \"spin_y\": -0.2, \"call\": \"3:rc\"}' (HTTP POST /act with that body): the cue stick's state at impact, not a target. aim_deg: the direction the stick points and strikes, degrees counter-clockwise from +x (0 = +x, 90 = +y; taken modulo 360); with a centre hit the cue ball leaves in exactly this direction. speed: 0.3-7 m/s; a centre hit sends the cue ball off at about 1.54 x speed; on an empty table a centre-hit cue ball travels (cushions included) about 0.6 m at 0.3, 1.6 m at 0.5, 3.3 m at 1.0 and 5.6 m at 2.0. spin_x, spin_y (default 0): where the tip hits, in ball radii from the centre: spin_x > 0 right english, spin_y > 0 follow, spin_y < 0 draw; sqrt(spin_x^2 + spin_y^2) <= 0.5; sidespin turns the start direction a little (squirt: about 1.2 degrees clockwise seen from above for spin_x = 0.3)"
+shot = "game act '{\"type\": \"shoot\", \"aim_deg\": 87.5, \"speed\": 2.0, \"spin_x\": 0.0, \"spin_y\": -0.2, \"call\": \"3:rc\"}' (HTTP POST /act with that body): high level: the cue's state you want at impact; the robot strokes it (its own error and the scatter on top). aim_deg: the direction the stick points and strikes, degrees counter-clockwise from +x (0 = +x, 90 = +y; taken modulo 360); with a centre hit the cue ball leaves in exactly this direction. speed: 0.3-2.75 m/s (the rest 0.3-2.33 without the extender and 2.48 with it, the hand 0.3-2.75; a stroke the robot cannot play is refused with the reason, HTTP 400); a centre hit sends the cue ball off at about 1.54 x speed; on an empty table a centre-hit cue ball travels (cushions included) about 0.6 m at 0.3, 1.6 m at 0.5, 3.3 m at 1.0 and 5.6 m at 2.0. spin_x, spin_y (default 0): where the tip hits, in ball radii from the centre: spin_x > 0 right english, spin_y > 0 follow, spin_y < 0 draw; sqrt(spin_x^2 + spin_y^2) <= 0.5; sidespin turns the start direction a little (squirt: about 1.2 degrees clockwise seen from above for spin_x = 0.3). bridge (default hand): rest or hand (/spec robot.bridges: where each reaches)"
+stroke = "low level: game act '{\"type\": \"stroke\", \"stance\": [X, Y, FACING_DEG], \"bridge\": \"rest\", \"rows\": [[29 joint targets], ...], \"call\": \"3:rc\"}': the robot is teleported to the stance in its carry posture (/spec robot.carry), then the joint arbiter holds the rows, one per 10 ms (optional qd, tau, kp, kd: /spec robot); where the cue tip meets the cue ball its state goes to pooltool; the reply has your robot's measurement of it (your_stroke)"
 ball_in_hand = "cue_x, cue_y (both or neither, only with ball in hand): place the cue ball first. It must lie on the table (R <= x <= W - R, R <= y <= L - R), not touch a ball, not lie in a pocket opening, and with the ball in hand above the head string lie at y < L/4. Without them the cue ball stays where it is; a potted cue ball goes on the head spot (or the nearest free point on the long centre line), or, in hand above the head string, on (W/2, L/4 - 0.05) (or the nearest free point there)"
 call = "required on every shot except the break, refused on the break: BALL:POCKET with a ball you may hit first (e.g. 3:rc, 8:lt), or safety. A refused action (HTTP 400) changes nothing"
-execution_noise_1sigma = { aim_deg = 0.06, speed_rel = 0.02, spin = 0.01, note = "every shot of both players; the n-th shot of the game gets the same random draw whoever shoots it" }
+execution_noise_1sigma = { aim_deg = 0.06, speed_rel = 0.02, spin = 0.01, note = "every shot of both players, drawn on the cue's measured state at contact (D18); the n-th shot of the game gets the same random draw whoever shoots it" }
 physics_model = "sliding friction 0.2, rolling resistance 0.01, ball-ball restitution 0.95, cushion restitution 0.85; a ball struck without spin slides first and then rolls; after a full-ball hit a stun cue ball stops, a follow ball keeps rolling forward and a draw ball comes back; in a cut shot the object ball leaves along the line of centres at contact (ghost-ball aim: send the cue ball to the point 2R behind the object ball on the line from the pocket through the object ball), slightly thrown by friction"
 rack = "the 15 object balls in a triangle with the front ball on the foot spot, the 8 in the middle of the third row, one solid and one stripe in the back corners; the order of the others and a small jitter depend on the seed"
 break_rule = "the breaker has ball in hand above the head string; the break is not called; it is legal if a ball is potted or at least four object balls reach a cushion. After a legal break that pots a ball (the 8 included: it is spotted again) the breaker shoots again; the table is open after the break. After an illegal break the balls are racked again in the same order and the other player breaks. A scratch, or an object ball driven off the table, on an otherwise legal break is a foul: the other player has ball in hand above the head string. A spotted ball goes on the long centre line as close as possible to the foot spot, towards the foot rail; if that is blocked, as close as possible above the foot spot"
 called_shots = "you stay at the table only if the called ball is pocketed in the called pocket on a legal shot; other balls pocketed on a legal shot stay down and count for whoever's group they belong to; a safety ends your turn"
 groups = "on an open table you may hit any object ball except the 8 first, unless a group has been completely pocketed: then you may claim that group and shoot (and call) the 8. The groups are decided when a player legally pockets its called ball: that ball's group (solids 1-7 or stripes 9-15) becomes the shooter's, the other group the opponent's"
-fouls = "after the break: the cue ball is potted; an object ball is driven off the table; no ball is hit; the first ball hit is not one you may hit first; after the first contact no ball is potted and no ball reaches a cushion; with ball in hand above the head string, the first ball contacted lies above the head string and the cue ball had not crossed the head string before that contact. Balls potted on a foul stay down; after a foul the other player has ball in hand anywhere"
+fouls = "after the break: the cue ball is potted; an object ball is driven off the table; no ball is hit; the first ball hit is not one you may hit first; after the first contact no ball is potted and no ball reaches a cushion; the robot, its cue or its bridge touches a ball before the stroke (WPA 3.6); no stroke reaches the cue ball within 10 s (WPA 3.14); with ball in hand above the head string, the first ball contacted lies above the head string and the cue ball had not crossed the head string before that contact. Balls potted on a foul stay down; after a foul the other player has ball in hand anywhere"
 eight_ball = "once your group is cleared you are on the 8 and call it into a pocket: you win by pocketing it in the called pocket on a legal shot; you lose if you pocket it before your group is cleared, in a pocket you did not call (or on a safety), on a foul, or drive it off the table"
 shot_limit = "60 shots each; a player who has used all 60 passes (ball in hand stays); when both have, the player with fewer balls left in its group wins (an open table counts as 7), then the player with more chess-clock time left"
 eightball_format = "one player (seat A) against a scripted computer opponent of level RCB_LEVEL 1-3 (`game spec` match.opponent_level). At every level it looks ahead with the physics: it plays real safeties (the legal hit that leaves you the hardest best pot), places the cue ball for a run when it has ball in hand, and when you are on the 8 it pots only near-certain balls and otherwise plays safe. Every stroke it plays is judged by the rules first, also with its own aiming error and the execution scatter (it avoids strokes that risk potting the 8 illegally, a scratch or another foul), and when it has neither a pot nor a safety on a clear path it searches every direction for a legal kick (with none safe enough, the least risky stroke). On the 8 it never calls safety: it calls the pocket the 8 is likeliest to reach. The levels differ: level 1 (aiming error 0.15 degrees) plays no position (it takes the plain stroke of its best pot, never minding where the cue ball stops); level 2 (0.2 degrees) plays position (the pot and stroke whose cue ball leaves the easiest next pot); level 3 (0.1 degrees) plays position and searches its safeties more widely (more cuts and speeds, each kept only if it also works with the aim 0.3 degrees off). A coin toss drawn from the seed decides who breaks (`game spec` match.breaker), at every level; the opponent's chess clock never runs, so a tie at the shot limit goes to it. Success = winning the rack; the continuous score is ball_share (your share of the rack's progress: your group's balls down, plus 1 for the winner, over the same for both players)"
@@ -209,7 +252,13 @@ episodes = "golden"
 
 [[tasks]]
 format = "eightball"
+action_level = "high"
+[[tasks]]
+format = "eightball"
 action_level = "low"
+[[tasks]]
+format = "duel"
+action_level = "high"
 [[tasks]]
 format = "duel"
 action_level = "low"

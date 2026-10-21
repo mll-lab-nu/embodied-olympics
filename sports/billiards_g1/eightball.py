@@ -52,7 +52,9 @@ for _k in POCKETS:
         POCKET_AIM[_k] = _c + 0.02 * np.array([1.0 if _k[0] == "l" else -1.0, 1.0 if _k[1] == "b" else -1.0]) / math.sqrt(2)
 
 EXEC_SIGMA = {"phi_deg": 0.06, "speed_rel": 0.02, "spin": 0.01}     # every shot, both players
-V_RANGE = (0.3, 7.0)
+V_RANGE = (0.3, 7.0)                 # billiards_g1: plugin.py lowers the top to the robot's fastest stroke (skill.speed_cap)
+BREAK_CUE_Y = 0.15                   # billiards_g1: the scripted opponent breaks from (W/2, 0.15), the hand bridge on the
+                                     # head rail (the robot's fastest stroke; step 0 round 3)
 SPIN_MAX = 0.5
 MAX_SHOTS = 60                       # per player; then the game is decided on the balls left (see _check_cap)
 RACK_JITTER = 0.002                  # rack: each ball displaced by N(0, RACK_JITTER R), gaps of 1e-3 R
@@ -1081,10 +1083,10 @@ def opponent_decision(g: Game, p: int, level: int, rng: np.random.Generator) -> 
     cue = g.pos.get("cue")
     if not g.break_done:
         apex = min(balls.items(), key=lambda kv: kv[1][1])[1]
-        cue = (W / 2 + float(rng.normal(0.0, 0.01)), KITCHEN_SPOT[1])
+        cue = (W / 2 + float(rng.normal(0.0, 0.01)), BREAK_CUE_Y)
         d = np.asarray(apex) - np.asarray(cue)
         dec.update(cue_xy=cue, aim_deg=math.degrees(math.atan2(d[1], d[0])) % 360.0 + float(rng.normal(0, lv["aim_sigma_deg"])),
-                   speed=6.0)
+                   speed=V_RANGE[1])
         return dec
     if lv["select"] == "plan":
         return plan_decision(g, p, lv, rng)

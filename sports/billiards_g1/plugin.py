@@ -71,6 +71,8 @@ from core.rng import stream  # noqa: E402
 from core.sport import FINISHED, PLAYING, MatchBase, Phase, Refused, SchemaLayer  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+E8.REACH = skill.reachable                          # the scripted opponent plans only strokes the robot can play
+E8.V_RANGE = (E8.V_RANGE[0], max(skill.speed_cap(b) for b in skill.BRIDGES))   # the robot's fastest stroke
 REVISION = "billiards_g1-1"             # copied from billiards-3. v0.2 sport revision; billiards-1: FIRST_PLAYER broke in the duel (legacy:
                                         # eightball-turn-2, eightball-duel-turn-2); billiards-2: a seeded coin toss decides
                                         # (duel); billiards-3: the planning opponent (levels 1-3; its strokes checked
@@ -235,8 +237,9 @@ class BilliardsMatch(MatchBase):
             bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
             plan, bridge, why = None, bridges[0], None
             for b in bridges:
-                try:
-                    plan, bridge = self.planned(pos, dec, b), b
+                d = dec if dec.get("bridge") else dict(dec, speed=min(dec["speed"], skill.speed_cap(b)))
+                try:                                         # (the opponent's speed within the bridge's reach)
+                    plan, bridge = self.planned(pos, d, b), b
                     break
                 except skill.Infeasible as exc:
                     why = why or str(exc)
@@ -551,6 +554,32 @@ def _floats(name, v, shape, max_rows=None):
     return [_floats(f"{name}[{i}]", x, shape[1:]) for i, x in enumerate(v)]
 
 
+def robot_spec() -> dict:
+    """/spec robot: what a player needs to know of the robot, its tools and its limits (both levels)."""
+    return {
+        "body": "Unitree G1 (the robot library's bodies/unitree_g1: 29 DOF, 1.32 m, no fingers), the cue welded in "
+                "its right hand",
+        "frame": f"the table's: x, y as the playing surface (0..W, 0..L), the floor at z = 0, the cloth at "
+                 f"z = {stage.CLOTH_Z} m, the rail top at {round(stage.RAIL_TOP, 3)} m; the table's body (rails and "
+                 f"apron) fills x in [{-stage.RAIL_W}, W + {stage.RAIL_W}], y in [{-stage.RAIL_W}, L + {stage.RAIL_W}]"
+                 " down to the floor",
+        "cue": {"length_m": stage.CUE_LEN, "mass_kg": stage.CUE_M, "tip_dome_radius_m": stage.TIP_R,
+                "extenders_m": list(stage.EXTENDERS)},
+        "bridges": {"rest": "a mechanical bridge (WPA 1.4(c), 1.2 m) held in the left hand, its head on the cloth "
+                            "behind the cue ball; the cue may carry a 0.30 m add-on extender (WPA 1.4(a))",
+                    "hand": "the left hand's V-guide on the rail top (a rail bridge): for a cue ball near the "
+                            "cushion behind the shot",
+                    "speed_cap_m_s": {b: skill.speed_cap(b) for b in skill.BRIDGES},
+                    "reach": skill.reach_table()},
+        "stance": "on the floor outside the table's body, both feet down; teleported there in the carry posture "
+                  "before the stroke (high level: the platform's skill chooses it)",
+        "joints": list(stage.JOINTS),
+        "carry": {b: [round(float(q), 6) for q in stage.carry(b)] for b in skill.BRIDGES},
+        "control": {"rate_hz": 100, "max_rows": stage.MAX_ROWS, "arbiter": "bodies/control/arbiter.py (ranges, "
+                    "speed limits, continuity from the target in force, gain caps)", "stroke_time_limit_s": 10},
+    }
+
+
 class Billiards:
     name, protocol, revision, source_dirs, workers = "billiards_g1", "turn", REVISION, [HERE], ()
 
@@ -602,7 +631,9 @@ class Billiards:
                          first_player_rule="a coin toss drawn from the seed decides who breaks (it replaces the lag of "
                                            "WPA 1.2): FIRST_PLAYER if it falls 0, else the other player")
         return {
-            "simulator": "pooltool 0.6.0 (event-based billiards physics)",
+            "simulator": "the stroke: MuJoCo 3.3.7 (the robot library's Unitree G1); the table: pooltool 0.6.0 "
+                         "(event-based billiards physics) from the cue's measured state at contact",
+            "robot": robot_spec(),
             "rules": "WPA Rules of Play, effective 2025-09-15, 8-Ball (with the deviations listed in the instructions)",
             "match": match,
             "action": {"shoot": {"aim_deg": "cue direction in the table plane, degrees counter-clockwise from +x",
@@ -612,7 +643,8 @@ class Billiards:
                                  "call": ("every shot after the break (not the break): BALL:POCKET with a ball you may "
                                           f"hit first and a pocket of {list(E8.POCKET_IDS)}, e.g. 3:rc or 8:lt; or "
                                           "safety")},
-                       "execution_scatter_sigma": E8.EXEC_SIGMA},
+                       "execution_scatter_sigma": E8.EXEC_SIGMA,
+                       "execution_scatter_on": "the cue's measured state where its tip meets the cue ball (D18)"},
             "table": {"playing_surface": {"x": [0.0, round(E8.W, 4)], "y": [0.0, round(E8.L, 4)]},
                       "ball_radius": E8.R, "cloth_z": 0.0, "ball_centre_z": E8.R,
                       "pockets": {k: {"centre_xy": [round(float(c[0]), 4), round(float(c[1]), 4)],
