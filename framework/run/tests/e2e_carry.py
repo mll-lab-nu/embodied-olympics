@@ -106,6 +106,7 @@ def main(argv=None) -> int:
     ap.add_argument("--runs", default=None)
     ap.add_argument("--grace", type=float, default=10)
     a = ap.parse_args(argv)
+    runner.stop_on_signals()                   # SIGTERM / SIGINT: the Run in flight is cleaned up and sealed
     runs = Path(a.runs).resolve() if a.runs else runner.runs_root()
     tv = tasks.resolve(a.task)
     if "persistent" not in tv.continuity:          # a Task may fix `fresh` (gen-2 TaskSpec): the mechanism is tested

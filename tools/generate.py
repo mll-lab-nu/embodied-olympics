@@ -174,6 +174,31 @@ def agent_timeout(t) -> int:
     return int(t.get("agent_timeout_s", 7200))
 
 
+COLLECT_MARGIN_S = 300          # the verifier's wait for the match end: t0 + the wall cap + this + the replay
+
+
+def verifier_collect(d, t) -> tuple[str, int]:
+    """The [[verifier.collect]] hook in the official world's container (TOML-escaped) and its timeout: Harbor's
+    verifier runs it after every seat adapter has returned (the seats live until match end + grace,
+    players/harnesses/seat_session.py)."""
+    replay, video = sportlib.post_match_timeouts(d)  # the collect waits for the sim (90 x 2 s), the replay, the video
+    # SIGUSR1 tells the Host that every harness session has ended (core 0.4.0: an event, the match goes on); the
+    # collect then waits until the match is over and graded, bounded by t0 + the wall cap + COLLECT_MARGIN_S + the
+    # replay; past the bound the platform ends the match (SIGUSR2 with /data/abort.json: a platform fault) and waits
+    # for its grading.
+    bound = agent_timeout(t) + COLLECT_MARGIN_S + replay
+    graded = "grep -q '\\\"graded_ready\\\": true' /data/final.json 2>/dev/null"
+    collect = ("for i in $(seq 1 90); do [ -f /data/server.pid ] && break; sleep 2; done; kill -USR1 $(cat "
+               "/data/server.pid); t0=$(grep -o '\\\"t0\\\": {\\\"epoch\\\": [0-9]*' /data/final.json "
+               f"2>/dev/null | grep -o '[0-9]*$'); end=$(( ${{t0:-$(date +%s)}} + {bound} )); while [ $(date +%s) "
+               f"-lt $end ]; do {graded} && break; sleep 2; done; {graded} || {{ printf '%s' "
+               "'{\\\"reason\\\": \\\"wall_cap_exceeded\\\", \\\"where\\\": \\\"verifier\\\"}' > "
+               f"/data/abort.json; kill -USR2 $(cat /data/server.pid); for i in $(seq 1 {replay}); do {graded} && "
+               f"break; sleep 1; done; }}; [ x$RCB_RENDER_VIDEO = x1 ] && for i in $(seq 1 {video}); do "
+               "[ -f /data/video.json ] && break; sleep 1; done; cat /data/final.json | head -c 2000")
+    return collect, 180 + bound + replay + video
+
+
 def seat_extras(d, t) -> dict:
     """[seat] (every task) + [seat.<action level>] (that level's tasks): pip pins, files, build commands, a note."""
     top = d.get("seat") or {}
@@ -1379,12 +1404,7 @@ def task_toml(d, t, tid, taskspec_lines: str = "") -> str:
         f'\n[[seats]]\nname = "{s}"\nservice = "{"player" if single else "seat_" + s.lower()}"\n'
         f'agent_kwargs = {{ think_proxy_url = "http://sim:{port + i}/v1" }}\n'
         f'setup_networks = ["{"egress" if single else "egress_" + s.lower()}"]\n' for i, s in enumerate(seats))
-    replay, video = sportlib.post_match_timeouts(d)  # the collect waits for the sim (90 x 2 s), the replay, the video
-    collect = ("for i in $(seq 1 90); do [ -f /data/server.pid ] && break; sleep 2; done; kill -USR1 $(cat "
-               f"/data/server.pid); for i in $(seq 1 {replay}); do grep -q '\\\"graded_ready\\\": true' "
-               "/data/final.json 2>/dev/null && break; sleep 1; done; [ x$RCB_RENDER_VIDEO = x1 ] && for i in "
-               f"$(seq 1 {video}); do [ -f /data/video.json ] && break; sleep 1; done; cat /data/final.json "
-               "| head -c 2000")
+    collect, collect_timeout = verifier_collect(d, t)
     desc = (f"{d['sport']['title']}, PROGRAM PLAY, {t['format']}, action level {t.get('action_level', 'high')} "
             f"({PROTOCOLS[d['sport']['protocol']]}): {d['sport']['summary']}. Generated from sports/"
             f"{d['sport']['name']}/sport.toml by tools/generate.py on the v0.2 core.")
@@ -1424,7 +1444,7 @@ network_mode = "no-network"
 [[verifier.collect]]
 service = "sim"
 command = "{collect}"
-timeout_sec = {180 + replay + video}
+timeout_sec = {collect_timeout}
 
 [agent]
 timeout_sec = {agent_timeout(t)}.0

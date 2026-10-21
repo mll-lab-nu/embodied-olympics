@@ -256,6 +256,7 @@ def main(argv=None) -> int:
         print("SKIP: no docker")
         return 0
     kinds = [k for k in os.environ["EO_CONTRACT_BACKENDS"].split(",") if k]
+    runner.stop_on_signals()                   # SIGTERM / SIGINT: the Run in flight is cleaned up and sealed
     bad = n = 0
     for kind in kinds:
         runs = Path(tempfile.mkdtemp(prefix=f"eo-contract-{kind}-"))

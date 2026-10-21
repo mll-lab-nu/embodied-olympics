@@ -113,6 +113,9 @@ def run(tmp: Path, repo: Path, script: str, *args: str, extra_env: dict | None =
     return p.returncode, calls
 
 
+ORACLE_SEAT = "players.harnesses.oracle_seat:OracleSeat"   # framework/backends/harbor.py
+
+
 def seats_of(argv: list[str]) -> dict[str, str]:
     """{seat: agent spec} from the harbor arguments (`--seat A=module:Class@model` or `--seat A=oracle`)."""
     return {v.split("=", 1)[0]: v.split("=", 1)[1] for k, v in zip(argv, argv[1:]) if k == "--seat"}
@@ -129,7 +132,11 @@ def check_call(call: dict, players_by_seat: dict[str, str], toml: dict[str, dict
         mine = [x for k, x in zip(argv, argv[1:]) if k in ("--seat", "--seat-kwarg") and x.startswith(f"{seat}=")
                 or k == "--seat-kwarg" and x.startswith(f"{seat}:")]
         want = PLAYERS.seat_args(toml[who], seat)
-        assert mine == want[1::2], (seat, who, mine, want)
+        if want[1::2] == [f"{seat}=oracle"]:            # the Runner plays the reference player through its seat
+            assert mine[:1] == [f"{seat}={ORACLE_SEAT}"] and len(mine) == 2 and \
+                mine[1].startswith(f"{seat}:solution_dir=") and mine[1].endswith("/solution"), (seat, mine)
+        else:                                           # adapter (rule 3: the seat lives until match end + grace)
+            assert mine == want[1::2], (seat, who, mine, want)
         if toml[who].get("harness") == "claude-code":
             banned = next(x for x in mine if x.startswith(f"{seat}:disallowed_tools=")).split("=", 1)[1].split(",")
             assert set(PLAYERS.REQUIRED_DISABLED["claude-code"]) <= set(banned), (seat, who, banned)
@@ -146,7 +153,7 @@ def check_call(call: dict, players_by_seat: dict[str, str], toml: dict[str, dict
             for o in others:                              # and refuses every other player's model
                 assert not lock_admits(lock, toml[o]["model"]), (seat, lock, toml[o]["model"])
         else:                                             # a built-in seat: no model, no lock
-            assert spec in ("oracle", "nop") and lock == "", (seat, spec, lock)
+            assert spec in ("oracle", "nop", ORACLE_SEAT) and lock == "", (seat, spec, lock)
         # the ChatGPT subscription (account_scope = "seat") reaches the *-sub seats only, never unsuffixed, with the
         # seat's pinned backend model (sol-sub: gpt-6.1-sol)
         token = call["env"].get(f"CODEX_ACCESS_TOKEN_{seat}")

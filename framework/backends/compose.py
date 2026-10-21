@@ -411,8 +411,20 @@ class ComposeBackend(Backend):
         return {"killed": cid[:12] if cid else None}
 
     # ------------------------------------------------------------------ collect and release
+    def _note_reclaims(self, h: ComposeHandle) -> None:
+        """Match end + grace: a harness still running is reclaimed with its seat (an event, neither the agent's
+        fault nor the platform's; decided rule 3, the other way)."""
+        self._poll_harness(h)
+        started = {e.get("seat") for e in h.events.of("harness_start")}
+        for s in h.plan.entries:
+            if s in started and not h.harness_done.get(s) and \
+                    not any(e.get("seat") == s for e in h.events.of("harness_reclaimed")):
+                h.events.add("harness_reclaimed", seat=s, why=f"match over + grace {h.plan.grace_s:g} s",
+                             during_match=False, by="backend")
+
     def collect(self, h: ComposeHandle, run_dir: Path) -> dict:
         run_dir = Path(run_dir)
+        self._note_reclaims(h)
         missing = []
         world = run_dir / "world"
         world.mkdir(parents=True, exist_ok=True)
