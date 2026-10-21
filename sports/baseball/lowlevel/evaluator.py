@@ -1,4 +1,4 @@
-"""baseball's hooks for the post-match evaluator of the low level (skilleval/evaluate.py; sport.toml [modes.low]
+"""baseball's hooks for the post-match evaluator of the low level (framework/skilleval/evaluate.py; sport.toml [modes.low]
 evaluator). The low level implements pitch and swing (skill_api.py), both in the deliverable /app/output/skill/pitch.py;
 a case's `skill` says which.
 
@@ -234,7 +234,7 @@ HIDDEN, PUBLIC = {"pitch": 40, "swing": 20}, {"pitch": 15, "swing": 8}   # cases
 
 
 def make_cases(kept: list[dict], share: float = 0.3) -> tuple[int, int]:
-    """lowlevel/cases/{hidden,public}.jsonl: the kept cases split by id (skilleval/cases.py), at most HIDDEN and
+    """lowlevel/cases/{hidden,public}.jsonl: the kept cases split by id (framework/skilleval/cases.py), at most HIDDEN and
     PUBLIC of each skill (the first by the split's own hash: the API test's time)."""
     from skilleval import cases as C
     public, hidden = C.split(kept, share)

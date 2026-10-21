@@ -1,4 +1,4 @@
-"""baseball's skill API (docs/framework_zh.md §6.3; skilleval/README.md): the high level's acts, one contract each.
+"""baseball's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): the high level's acts, one contract each.
 The high level's acts ARE these skills (the platform implements them: skills.py; plugin.HighLayer); their act schema
 is built from this file (skills.schema). The low level's players implement pitch and swing themselves
 (/app/output/skill/pitch.py, swing.py) from the toolkit (seat/toolkit.toml); the others are the low level's own
@@ -9,7 +9,7 @@ test on hidden requests: lowlevel/evaluator.py).
     swing(t, height, y, *, state, spec) -> a list of low-level commands
 
 This file is the contracts' single source: the request ranges, what is measured, the tolerances and what counts as
-success (skilleval/contract.py). Standard library only."""
+success (framework/skilleval/contract.py). Standard library only."""
 from __future__ import annotations
 
 from skilleval.contract import SkillContract, Tolerance

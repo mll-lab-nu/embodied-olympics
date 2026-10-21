@@ -1,0 +1,94 @@
+# eo-task-lock/1：解析后的锁定文件（manifest.lock.json，解析器生成，不手改）。
+# 把影响评测的全部依赖递归锁到不可变的内容摘要（依赖闭包）。镜像摘要已经整体锁住的内容（MuJoCo、插件、数值库）
+# 按镜像摘要锁定即可，组件条目记录它在哪个镜像里、自己的摘要，作来源核对。provenance 不进发布摘要。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/task-lock.schema.yaml"
+title: "eo-task-lock/1"
+description: "Task 的锁定文件：说明书和评测配置的摘要、全部制品的内容摘要、私有资源的承诺摘要、兼容声明。"
+type: object
+additionalProperties: false
+required: [schema, task_key, taskspec, instruction, artifacts, private, compat, provenance]
+properties:
+  schema:
+    const: "eo-task-lock/1"
+    description: "记录类型和版本。"
+  task_key:
+    $ref: "common.schema.yaml#/definitions/TaskKey"
+  taskspec:
+    $ref: "#/definitions/FileLock"
+    description: "taskspec.json 的摘要（JCS 规范化后取 sha256）。"
+  instruction:
+    $ref: "#/definitions/FileLock"
+    description: "instruction.md 的摘要（UTF-8、LF 换行的字节）。"
+  artifacts:
+    type: object
+    additionalProperties: false
+    required: [official_runtime, seat_runtime, host_runtime, world_plugin, world_decl, robot_assets, judge, practice, renderer, rules]
+    description: "影响评测的全部制品。"
+    properties:
+      official_runtime: {$ref: "#/definitions/Image", description: "官方世界镜像（按摘要引用，不按标签）。"}
+      seat_runtime: {$ref: "#/definitions/Image", description: "座位镜像。"}
+      host_runtime: {$ref: "#/definitions/Component", description: "Host 的动作协议和时序语义（动作队列、屏障、限速）。"}
+      world_plugin: {$ref: "#/definitions/Component", description: "运动插件：物理、规则、动作层、观测、终止规则、安全动作。"}
+      world_decl: {$ref: "#/definitions/Component", description: "插件声明（eo-world-decl/1）的摘要；生成器和校验器据此核对 TaskSpec 里的终止规则、安全动作、规划预算、相机几何。"}
+      robot_assets: {$ref: "#/definitions/Component", description: "身体模型和限位。"}
+      judge: {$ref: "#/definitions/Component", description: "计分和有效性规则。"}
+      practice: {$ref: "#/definitions/Component", description: "练习沙盒。"}
+      renderer: {$ref: "#/definitions/Component", description: "给选手画图的渲染器。"}
+      rules: {$ref: "#/definitions/Component", description: "座位里的 RULES.md（完整规则加全部规则偏离，Task 的公开部分）；经 d_lock 计入发布摘要。"}
+      toolkit: {$ref: "#/definitions/Component", description: "toolkit 档工具清单。"}
+  private:
+    type: object
+    description: "私有资源：私有引用 + 摘要；公开的只有承诺。"
+    additionalProperties:
+      type: object
+      additionalProperties: false
+      required: [ref, digest]
+      properties:
+        ref: {$ref: "common.schema.yaml#/definitions/PrivateRef"}
+        digest: {$ref: "common.schema.yaml#/definitions/Digest", description: "私有内容的摘要（平台保存）。"}
+        commitment:
+          type: object
+          additionalProperties: false
+          required: [scheme, cell, count, published]
+          description: "种子池的承诺：每个种子的承诺值公开发布，种子本身和盐不公开。"
+          properties:
+            scheme: {type: string, description: "承诺方式，例如 sha256(sport|seed|salt)。"}
+            cell: {type: string, description: "格子名。"}
+            count: {type: integer, minimum: 1, description: "格子里的种子数。"}
+            published: {$ref: "common.schema.yaml#/definitions/Digest", description: "公开承诺列表文件的摘要。"}
+  compat:
+    type: object
+    additionalProperties: false
+    required: [world_interface, seat_protocol, snapshot_format]
+    description: "兼容声明：只写版本范围证明不了能互换，要和一致性测试一起看。"
+    properties:
+      world_interface: {const: "eo-world/1", description: "World 插件接口版本。"}
+      seat_protocol: {const: "eo-seat/1", description: "座位协议版本。"}
+      snapshot_format: {const: "eo-snapshot/1", description: "persistent 快照格式版本。"}
+  provenance:
+    type: object
+    description: "来源记录（源码提交、运动 revision 字符串、构建任务、解析时间）；不进发布摘要，改它不改 release。"
+definitions:
+  FileLock:
+    type: object
+    additionalProperties: false
+    required: [path, digest]
+    properties:
+      path: {type: string, description: 文件在 Task 目录里的路径。}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest"}
+  Image:
+    type: object
+    additionalProperties: false
+    required: [ref, digest]
+    properties:
+      ref: {type: string, description: "镜像仓库名（不带标签）。"}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest", description: "镜像内容摘要；Runner 开赛时核对。"}
+  Component:
+    type: object
+    additionalProperties: false
+    required: [ref, digest]
+    properties:
+      ref: {type: string, description: "组件名和版本。"}
+      digest: {$ref: "common.schema.yaml#/definitions/Digest", description: "组件内容摘要。"}
+      in: {enum: [official_runtime, seat_runtime], description: "装在哪个镜像里；镜像摘要已覆盖它。"}

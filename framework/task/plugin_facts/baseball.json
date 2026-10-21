@@ -1,0 +1,445 @@
+{
+ "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
+ "schema": "eo-plugin-facts/1",
+ "source": "sha256:96fcb7e287da99b419194091e217bf9535bcc377e36091111e968b30a34c45e5",
+ "sport": "baseball",
+ "tasks": {
+  "baseball-duel-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "baseball-g1-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "align",
+      "batch",
+      "drop_bat",
+      "plan",
+      "reach",
+      "release",
+      "walk",
+      "walk_plan"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "batter",
+       "width": 320
+      },
+      {
+       "focal_px": 467.6537180435969,
+       "fovy_deg": 60,
+       "height": 540,
+       "name": "broadcast",
+       "width": 960
+      },
+      {
+       "focal_px": 846.8334197061217,
+       "fovy_deg": 24.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
+      }
+     ],
+     "entities": [
+      "batter"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "cameras",
+      "field",
+      "format",
+      "match",
+      "observation",
+      "play",
+      "protocol",
+      "revision",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "zone"
+     ]
+    },
+    "B": {
+     "actions": [
+      "align",
+      "batch",
+      "drop_bat",
+      "plan",
+      "reach",
+      "release",
+      "walk",
+      "walk_plan"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "pitcher",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "fielder1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "fielder2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "fielder3",
+       "width": 320
+      },
+      {
+       "focal_px": 467.6537180435969,
+       "fovy_deg": 60,
+       "height": 540,
+       "name": "broadcast",
+       "width": 960
+      },
+      {
+       "focal_px": 846.8334197061217,
+       "fovy_deg": 24.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
+      }
+     ],
+     "entities": [
+      "pitcher",
+      "fielder1",
+      "fielder2",
+      "fielder3"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "cameras",
+      "field",
+      "format",
+      "match",
+      "observation",
+      "play",
+      "protocol",
+      "revision",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "zone"
+     ]
+    }
+   }
+  },
+  "baseball-duel-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "baseball-g1-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "align",
+      "crouch",
+      "glove",
+      "move",
+      "pitch",
+      "scoop",
+      "stand",
+      "swing",
+      "throw"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "batter",
+       "width": 320
+      },
+      {
+       "focal_px": 467.6537180435969,
+       "fovy_deg": 60,
+       "height": 540,
+       "name": "broadcast",
+       "width": 960
+      },
+      {
+       "focal_px": 846.8334197061217,
+       "fovy_deg": 24.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
+      }
+     ],
+     "entities": [
+      "batter"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "cameras",
+      "field",
+      "format",
+      "match",
+      "observation",
+      "play",
+      "protocol",
+      "revision",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "zone"
+     ]
+    },
+    "B": {
+     "actions": [
+      "align",
+      "crouch",
+      "glove",
+      "move",
+      "pitch",
+      "scoop",
+      "stand",
+      "swing",
+      "throw"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "pitcher",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "fielder1",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "fielder2",
+       "width": 320
+      },
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "fielder3",
+       "width": 320
+      },
+      {
+       "focal_px": 467.6537180435969,
+       "fovy_deg": 60,
+       "height": 540,
+       "name": "broadcast",
+       "width": 960
+      },
+      {
+       "focal_px": 846.8334197061217,
+       "fovy_deg": 24.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
+      }
+     ],
+     "entities": [
+      "pitcher",
+      "fielder1",
+      "fielder2",
+      "fielder3"
+     ],
+     "side": "B",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "cameras",
+      "field",
+      "format",
+      "match",
+      "observation",
+      "play",
+      "protocol",
+      "revision",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "zone"
+     ]
+    }
+   }
+  },
+  "baseball-single-program-lowlevel-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "low",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "baseball-g1-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "align",
+      "batch",
+      "drop_bat",
+      "plan",
+      "reach",
+      "release",
+      "walk",
+      "walk_plan"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "batter",
+       "width": 320
+      },
+      {
+       "focal_px": 467.6537180435969,
+       "fovy_deg": 60,
+       "height": 540,
+       "name": "broadcast",
+       "width": 960
+      },
+      {
+       "focal_px": 846.8334197061217,
+       "fovy_deg": 24.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
+      }
+     ],
+     "entities": [
+      "batter"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "cameras",
+      "field",
+      "format",
+      "match",
+      "observation",
+      "play",
+      "protocol",
+      "revision",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "zone"
+     ]
+    }
+   }
+  },
+  "baseball-single-program-standard": {
+   "camera_job": false,
+   "control_dt": 0.01,
+   "layer_delay_steps": 0,
+   "layer_level": "high",
+   "protocol": "realtime",
+   "reply_views": false,
+   "revision": "baseball-g1-1+core-0.2",
+   "seats": {
+    "A": {
+     "actions": [
+      "align",
+      "crouch",
+      "glove",
+      "move",
+      "pitch",
+      "scoop",
+      "stand",
+      "swing",
+      "throw"
+     ],
+     "cameras": [
+      {
+       "focal_px": 143.01043111130522,
+       "fovy_deg": 80.0,
+       "height": 240,
+       "name": "batter",
+       "width": 320
+      },
+      {
+       "focal_px": 467.6537180435969,
+       "fovy_deg": 60,
+       "height": 540,
+       "name": "broadcast",
+       "width": 960
+      },
+      {
+       "focal_px": 846.8334197061217,
+       "fovy_deg": 24.0,
+       "height": 360,
+       "name": "centrefield",
+       "width": 640
+      }
+     ],
+     "entities": [
+      "batter"
+     ],
+     "side": "A",
+     "spec_keys": [
+      "action_level",
+      "actions",
+      "cameras",
+      "field",
+      "format",
+      "match",
+      "observation",
+      "play",
+      "protocol",
+      "revision",
+      "robots",
+      "seat",
+      "side",
+      "skill_contract",
+      "tiebreaks",
+      "zone"
+     ]
+    }
+   }
+  }
+ }
+}

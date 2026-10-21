@@ -89,6 +89,11 @@ levels = [1, 2, 3]
 seats = ["A", "B"]
 first = ["A", "B"]                    # FIRST_PLAYER bats first (the visitors: the top of the inning)
 
+[tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
+                                      # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
+athlete = "high"
+engineer = "low"
+
 [modes]
 action_levels = ["high", "low"]
 plays = ["program"]
@@ -101,11 +106,11 @@ implementation = "plugin.py:HighLayer"
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements pitch and swing itself
 implements = ["pitch", "swing"]       # the other acts are the low level's own commands there (walk_plan, reach, plans)
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/ro/toolkit.toml" # where the seat has it
 tools = ["joint_interface", "ik_library", "practice_simulator", "sim_world", "sim_g1team", "sim_walkplan", "sim_waiting", "sim_navigate", "sim_avoid", "sim_hands", "sim_ball", "sim_field", "sim_fielding", "sim_robots", "sim_scene", "sim_scenery", "sim_lowcmd", "bodies_package", "bodies_limits", "bodies_servo", "bodies_selfcollision", "bodies_sources", "bodies_assembly", "bodies_hands", "bodies_control", "arbiter", "g1_package", "g1_body", "g1_declaration", "falcon_policy", "falcon_weights", "falcon_license", "agile_policy", "agile_weights", "agile_license", "unitree_policy", "unitree_policy_config", "unitree_policy_license", "g1_kick", "g1_model", "g1_meshes", "g1_meshes_25k", "g1_license"]
 forbidden = ["pitch", "swing", "throw"]   # the core skills and the fielder's throw: never given at this level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test)
 reference = "lowlevel/reference"      # our pitch and swing from the toolkit only (rule 4)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skills (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py)
@@ -117,11 +122,11 @@ optional = []
 allowed = "numpy, mujoco, the toolkit under /opt/ro and /opt/robot and files inside /app/output/skill; module-level memory between calls of one run; state = your robot's observed state (the observation's robots entry) with t (s) and k (the control step a plan's k0 counts in); spec = the rule constants of /spec, skill_contract and toolkit (plugin.skill_spec; in the match also timing)"
 memory = "per_case"                   # API test: a fresh process per request; the match: one process (reloaded when the files change)
 time_limits_s = { load = 60, pitch = 60, swing = 60 }
-[modes.low.cases]                     # skilleval/cases.py
+[modes.low.cases]                     # framework/skilleval/cases.py
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (request + our implementation's error)
 practice_path = "/opt/ro/practice.jsonl"
-[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
+[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; tools/generate.py: one skill container per seat)
 skills = ["pitch", "swing"]           # the match's pitches and swings are the player's own pitch.py
 noop = { type = "noop" }              # a failed call changes nothing (match.do)
 cpus = 1                              # the seat's skill container
@@ -177,7 +182,7 @@ text = "never pitching gains nothing: the pitch timer calls a ball"
 test = "test_exploit_no_pitch_is_a_ball"
 [[exploits]]
 id = "E3"
-text = "skill in the loop ([modes.low.inloop], skilleval/inloop.py; a generated low task runs each seat's skill in its own skill container: no network, read-only, no simulator files): pitch and swing cannot be bypassed: while a pitch is on the low level refuses the pitcher's and the batter's commands (409), the other robots' pass; a call's state is its robot's own, as in the API test; a call that gives nothing changes nothing"
+text = "skill in the loop ([modes.low.inloop], framework/skilleval/inloop.py; a generated low task runs each seat's skill in its own skill container: no network, read-only, no simulator files): pitch and swing cannot be bypassed: while a pitch is on the low level refuses the pitcher's and the batter's commands (409), the other robots' pass; a call's state is its robot's own, as in the API test; a call that gives nothing changes nothing"
 test = "test_exploit_skill_in_the_loop"
 
 [players]
@@ -223,15 +228,19 @@ live_player_timeout_s = 7200
 episodes = "golden"
 
 [[tasks]]
+track = "athlete"          # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "high"
 [[tasks]]
+track = "athlete"          # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "high"
 [[tasks]]
+track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"
 action_level = "low"
 [[tasks]]
+track = "engineer"         # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "duel"
 action_level = "low"
 

@@ -1,0 +1,170 @@
+"""The rules of a Task for the seat (instruction_design_1020.md §7 item 4): RULES.md, the complete rules and every
+deviation from the rulebook, generated from sport.toml and placed in the seat (`game rules` prints it; it is the
+lock's `rules` artifact and so counts in the release digest), and the 5-10 rule bullets of the instruction's Rules
+section, extracted automatically from the same text (rule_bullets; the sports whose extraction is poor are listed by
+quality() for the sport migration to rewrite by hand).
+
+    rules_md(d, t, ts) -> str        RULES.md
+    rule_bullets(d, t, ts) -> list   the instruction's bullets (without the closing `game rules` line)
+    unit_noun(d) -> str | None       the scoring unit the sport names in its own text ("after each point the world
+                                     freezes"), None when it names none
+    quality(bullets) -> list         why an extraction needs a hand-written replacement ([] = fine)
+"""
+from __future__ import annotations
+
+import re
+
+MAX_BULLETS = 7                      # + the closing `game rules` line: at most 8 of the template's 5-10
+MAX_BULLET_CHARS = 420
+RULE_KEYS = ("rules", "game_format", "format", "scoring", "serve", "service", "faults", "fouls", "end", "ends",
+             "game", "match", "heat", "race", "points")    # [spec] keys whose text states rules, in this order
+_SENT = re.compile(r"(?<=[.!?])\s+(?=[A-Z(\"'])")
+
+
+def sentences(text: str) -> list[str]:
+    """Sentences of a declaration text (split after . ! ? before a capital; decimals and units stay whole)."""
+    text = " ".join(str(text).split())
+    return [s.strip() for s in _SENT.split(text) if s.strip()]
+
+
+def cap(s: str) -> str:
+    s = s.strip()
+    return s[:1].upper() + s[1:] if s else s
+
+
+def unit_noun(d: dict) -> str | None:
+    pat = re.compile(r"(?:after (?:each|every) ([a-z][a-z -]{1,24}?) the world freezes|"
+                     r"freezes after (?:each|every) ([a-z][a-z-]{1,24}))")
+    sections = [d.get("spec") or {}, *[v for k, v in d.items() if k not in ("spec", "deviations", "exploits")],
+                d.get("deviations") or []]
+    for sec in sections:                          # the rule texts, the rest of the declaration, the deviations
+        for v in _texts(sec):
+            m = pat.search(v)
+            if m:
+                return (m.group(1) or m.group(2)).strip()
+    return None
+
+
+def _texts(x):
+    if isinstance(x, str):
+        yield x
+    elif isinstance(x, dict):
+        for v in x.values():
+            yield from _texts(v)
+    elif isinstance(x, list):
+        for v in x:
+            yield from _texts(v)
+
+
+def _spec_rule_texts(d: dict) -> list[tuple[str, str]]:
+    sp = d.get("spec") or {}
+    out = []
+    for k in RULE_KEYS:
+        v = sp.get(k)
+        if isinstance(v, str) and v.strip():
+            out.append((k, v))
+        elif isinstance(v, dict):
+            for kk in ("format", "rules", "text"):
+                if isinstance(v.get(kk), str):
+                    out.append((f"{k}.{kk}", v[kk]))
+    return out
+
+
+def rule_bullets(d: dict, t: dict, ts: dict) -> list[str]:
+    """Up to MAX_BULLETS short rule statements: the format's own line (game_format / tiebreaks / success), the
+    sentences of the sport's [spec] rule texts, then the deviations that change the result, shortest first."""
+    out: list[str] = []
+    seen: set = {cap(ts["termination"]["rule"]["text"]).lower()[:60]}     # the Goal states it already
+
+    def add(s: str):
+        s = cap(" ".join(s.split()).rstrip(";,"))
+        if not s:
+            return
+        if not s.endswith((".", "!", "?", ")")):
+            s += "."
+        key = s.lower()[:60]
+        if key in seen or len(s) > MAX_BULLET_CHARS:
+            return
+        seen.add(key)
+        out.append(s)
+
+    f = d["formats"][t["format"]]
+    solo = len(f["seats"]) == 1 and not f.get("opponent")
+    for k, text in _spec_rule_texts(d):
+        for s in sentences(text)[:4]:
+            if len(out) >= MAX_BULLETS:
+                break
+            add(s)
+    tb = (d.get("tiebreaks") or {}).get("text")
+    if tb and not solo and len(out) < MAX_BULLETS:
+        add(f"Winner: {tb}")
+    devs = sorted((x for x in d.get("deviations") or [] if x.get("affects_result", True)),
+                  key=lambda x: len(x.get("text", "")))
+    for dv in devs:
+        if len(out) >= MAX_BULLETS:
+            break
+        add(dv.get("text", ""))
+    return out[:MAX_BULLETS]
+
+
+def quality(bullets: list[str]) -> list[str]:
+    """Why an automatic extraction should be rewritten by hand ([] = usable as it is)."""
+    why = []
+    if len(bullets) < 4:
+        why.append(f"only {len(bullets)} rule statements found")
+    long = [b for b in bullets if len(b) > 300]
+    if long:
+        why.append(f"{len(long)} statement(s) over 300 characters")
+    if any(re.search(r"\b(game spec|/spec|state\.|RCB_|RO_|sport\.toml)\b", b) for b in bullets):
+        why.append("implementation names in a statement (game spec fields, environment variables)")
+    return why
+
+
+def rules_md(d: dict, t: dict, ts: dict) -> str:
+    """RULES.md: everything sport.toml says about the rules of this task, nothing added: the summary, the rulebook,
+    the format, the rule texts and constants ([spec]), how the winner is decided, the continuous score and every
+    deviation from the rulebook."""
+    sp, rb = d.get("spec") or {}, d.get("rulebook") or {}
+    f = d["formats"][t["format"]]
+    lines = [f"# {d['sport']['title']}: rules", "",
+             f"Task `{ts['task_key']}` ({ts['title']}). Generated from the sport's declaration "
+             f"(`sports/{d['sport']['name']}/sport.toml`, revision `{d['sport']['revision']}`); this file is part of "
+             "the Task's frozen release.", "",
+             "## The match", "", cap(d["sport"]["summary"]).rstrip(".") + ".", ""]
+    if rb:
+        lines += [f"Rulebook: {rb.get('name', '-')}, version {rb.get('version', '-')}"
+                  + (f" ({rb['url']})" if rb.get("url") else "") + ". The match follows it except for the deviations "
+                  "below.", ""]
+    lines += [f"- Format `{t['format']}`: seats {', '.join(f['seats'])}"
+              + (f"; against {f.get('opponent_name', 'a built-in opponent')}" if f.get("opponent") else "")
+              + (f"; levels {', '.join(str(x) for x in f['levels'])}" if f.get("levels") else "") + "."]
+    lines.append(f"- End of the match: {ts['termination']['rule']['text']}")
+    tb = d.get("tiebreaks") or {}
+    if tb.get("text"):
+        lines.append(f"- Winner: {tb['text'].rstrip('.')}. There are no draws.")
+    sc = d.get("score") or {}
+    if sc:
+        lines.append(f"- Continuous score `{sc.get('name')}` (larger is better): {str(sc.get('text', '')).rstrip('.')}"
+                     + (f"; a side that forfeits gets {sc['forfeit']}" if "forfeit" in sc else "") + ".")
+    if sp:
+        lines += ["", "## Rule texts and constants", ""]
+        for k, v in sp.items():
+            if isinstance(v, str):
+                lines.append(f"- `{k}`: {v}")
+            else:
+                import json
+                lines.append(f"- `{k}`: `{json.dumps(v, sort_keys=True)}`")
+    devs = d.get("deviations") or []
+    lines += ["", "## Deviations from the rulebook", ""]
+    if devs:
+        lines += ["| id | rulebook | deviation | changes the result |", "|---|---|---|---|"]
+        for dv in devs:
+            text = str(dv.get("text", "")).replace("|", "\\|").replace("\n", " ")
+            lines.append(f"| {dv.get('id', '-')} | {str(dv.get('rule', '-')).replace('|', '/')} | {text} | "
+                         f"{'yes' if dv.get('affects_result', True) else 'no'} |")
+    else:
+        lines.append("None declared.")
+    return "\n".join(lines) + "\n"
+
+
+__all__ = ["rules_md", "rule_bullets", "unit_noun", "quality", "sentences"]

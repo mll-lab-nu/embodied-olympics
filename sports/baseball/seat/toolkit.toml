@@ -1,7 +1,7 @@
 # Toolkit manifest: baseball x the robot library's Unitree G1 (bodies/unitree_g1, no hand attachment: the batter's
 # bat in both hands, the fielders' glove on the left hand and the Dex3-1-sized throwing hand on the right), LOW level
 # ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, §9 robot and mode rules 3-5, 10; schema:
-# skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player: the robot
+# framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for every player: the robot
 # library's code as the simulator runs it under /opt/robot (the model's meshes beside it), the walking policies, the
 # match's world (the practice simulator runs it: the same motion bit for bit) under /opt/ro. The platform's pitch, swing
 # and throw (throwing.py, batting.py, their calibrations) and its strategy are not given. The seat has this file as
@@ -204,7 +204,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/robot/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "8fda6665e86e2d214e712013547b0e9235e7f585b6372f0a544eb23902e4613e"
+sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 
@@ -222,7 +222,7 @@ name = "bodies_sources"
 kind = "library"
 file = "/opt/robot/bodies/sources.py"
 source = "../../bodies/sources.py"
-sha256 = "1e9f1c022629da0652e35145ea221f8cf081d5a4854b59f00ec93137c91b54a5"
+sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
 

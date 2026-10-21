@@ -1,4 +1,6 @@
-# Contributing to RoboOlympics
+# Contributing to Embodied Olympics
+
+Setup and the everyday commands: [docs/QUICKSTART.md](docs/QUICKSTART.md); what each directory holds: [README.md](README.md).
 
 The design is [docs/framework_zh.md](docs/framework_zh.md) (v0.2): four parts (`players/`, `sports/`, `core/`,
 `tools/`), the engines underneath (one physics engine per sport, pluggable `renderers/`), and three contracts between
@@ -10,13 +12,13 @@ every boundary has a machine check:
 | add a sport | `sports/<sport>/` | core, players, tools | `tools/check <sport>` |
 | add a model or a harness | `players/` (adapter + one row of `players/players.toml`) | sports, core | smoke match + no-code red-team test |
 | add a renderer | `renderers/<name>/` + one registry line | sports, core | `renderers/test_renderers.py` |
-| open a season | `seasons/<name>.toml` | all code | version freeze |
+| open a competition | `competitions/<id>.yaml` | all code | `./eo comp check`; version freeze ([competitions/PREP_zh.md](competitions/PREP_zh.md)) |
 | add a viewer or a report | `tools/` | anything that affects a match | runs on existing records |
 | change match rules (protocol, formats, validity) | `core/` in its own PR, with a version bump | the sports | every sport's golden replay |
-| add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python -m bodies.conformance <robot>`, `ci_checks/check-robot-limits.py` |
-| give a sport the two modes (high / low) | `sports/<sport>/` (uses the shared `skilleval/` library) | core, `skilleval/` | `tools/check <sport>` (stages 1 and 6), `ci_checks/check-skilleval.py` |
+| add or change a robot (model, limits, attachment, control library) | `bodies/` (the robot library) | core; the sports that use it change in their own PRs | `python -m bodies.conformance <robot>`, `tools/ci/check-robot-limits.py` |
+| give a sport the two modes (high / low) | `sports/<sport>/` (uses the shared `framework/skilleval/` library) | core, `framework/skilleval/` | `tools/check <sport>` (stages 1 and 6), `tools/ci/check-skilleval.py` |
 
-A pull request touches **one** part (`ci_checks/check-pr-scope.sh`, run with `RO_PR_BASE=<target>`); documentation
+A pull request touches **one** part (`tools/ci/check-pr-scope.sh`, run with `RO_PR_BASE=<target>`); documentation
 may come with it. Python >= 3.11 on the host (the tools use `tomllib`) and Docker (the simulators run in their images).
 
 ## Add a sport
@@ -109,7 +111,10 @@ matrix (JSON) the site uses.
    boundary baseline, the B9 test and the isolation probe (next section).
 6. **Generate and open the PR**: `python3 tools/generate.py <sport>` writes `tasks/<sport>-*` (tasks are never
    edited by hand); refresh `tasks/dataset.toml` (`cd tasks && harbor add --scan .`); the PR changes only
-   `sports/<sport>/` and its generated tasks.
+   `sports/<sport>/` and its generated tasks. Git holds only each task's own files (`taskspec.json`,
+   `instruction.md`, `manifest.json`, `manifest.lock.json`, `release.json`); the Harbor package next to them is
+   a build product (`.gitignore`): after a checkout `python3 tools/generate.py` writes every package, and
+   `python3 tools/generate.py ensure <task>` writes and checks one before a match.
 
 ### Declare the reaction delay (real-time sports, core 0.2.18)
 
@@ -178,13 +183,13 @@ owner does three things, in the sport's own PR (docs/framework_zh.md §6.4 expla
      `python3 tools/seeds.py check <sport>` checks the three agree.
    - **Collaborators develop with the public seeds** (`[official] seeds`): they never need the private set. Official
      matches are run on host-1 with `--seed hidden:I` (the run scripts resolve it in the match's cell:
-     `tools/seeds.py resolve`); `scripts/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell.
+     `tools/seeds.py resolve`); `tools/olympiad/plan.py show <sport>` lists `hidden:0..N-1` per cell.
    - **Nothing shows a hidden seed**: the sim gets it through its environment only; the episode, `final.json`,
      `replay_check.json`, the broadcast log, `reward.json` (`seed = -1`) and the players' replies carry the commitment
      and the index (`hidden_seed_index`), never the seed or its salt. An offline replay of such an episode works only
      on the host with the private set (`RO_SEED`, `RO_SEED_SALT` from `tools/seeds.py resolve`).
 3. **Regenerate and check**: `python3 tools/generate.py <sport>` (the verifier's `contract.json` gets the commitments),
-   `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash ci_checks/check-hidden-seeds.sh`. From now on only the
+   `PYTHON=python3.11 tools/check <sport> --stages 1`, `bash tools/ci/check-hidden-seeds.sh`. From now on only the
    hidden seeds of the right cell are official (`official_config = 1` needs `hidden_seed = 1`).
 
 **Frozen = registered hidden seeds.** A sport is frozen (official) exactly when its `sport.toml` has
@@ -201,31 +206,41 @@ the frozen ones); a registration that does not verify is reported as not frozen 
 the same API from the robot model, the joint interface with the real limits and a disclosed toolkit, delivers it at a
 fixed path under `/app/output/skill/`, plays the match as usual, and after the match the final implementation is
 evaluated in an isolated container (API test on hidden requests + competition test with our fixed reference
-strategy). A sport declares both in `sport.toml [modes.high]` / `[modes.low]` and builds on the shared `skilleval/`
-library ([skilleval/README.md](skilleval/README.md)); `sports/hello` is the minimal complete example (skill `aim(x, y)`).
+strategy). A sport declares both in `sport.toml [modes.high]` / `[modes.low]` and builds on the shared `framework/skilleval/`
+library ([framework/skilleval/README.md](framework/skilleval/README.md)); `sports/hello` is the minimal complete example (skill `aim(x, y)`).
 Checklist: robot from `bodies/` (or a declared machine), real limits through the shared servo, a B9 test, the skill
 contract, the toolkit manifest, reference solutions for both modes, a boundary baseline that scores about 0, the
 evaluator hooks; then `tools/check <sport>` (stages 1-6) and `python3 tools/skill_eval.py <sport> reference|boundary|platform
 --record`. The skill in the loop (item 12): `[modes.low.inloop]` + `layer_from_env(...)` in the plugin's low level make
 the generated low tasks play the match through the player's own skill, run in a skill container per seat.*
 
+*2026-10-18 (the user's engineer-mode principles, docs/construction_zh.md "两种模式" P1-P4): the engineer mode is now
+OPEN ROBOT CONTROL. A new low level gives the robot model, the legal joint / actuator interface, proprioception,
+physics and generic engineering tools, never a task motor skill, and does not prescribe which skills the player
+implements; a walking policy is a resource the task declares (optional, its use recorded, the same in the CPU and GPU
+tiers); tiers restrict resources, never methods; the score is the match result. The skill contract, the deliverable
+and the skill in the loop below are kept as an OPTIONAL diagnostic entry point (items 4-12); the checklist's
+"boundary baseline about 0" becomes "a tools-only program loses its matches" (the API-test number is a diagnostic).*
+
 两档的定义在 [docs/framework_zh.md §6.3](docs/framework_zh.md) 和第 9 节"机器人与模式规则"；共同的部分在共享库
-[`skilleval/`](skilleval/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
-一次出手，底层由选手用发射器的飞行模型自己实现）。按下面的清单做，每一项都有自动检查：
+[`framework/skilleval/`](framework/skilleval/README.md)，运动只写自己特有的东西。最小的完整例子是 `sports/hello`（技能 `aim(x, y)`：高层由平台把落点降成
+一次出手，底层由选手用发射器的飞行模型自己实现）。
+
+**2026-10-18 起**，工程师模式是开放的机器人控制（docs/construction_zh.md「两种模式」P1–P4）：不给任务运动技能，不规定要实现哪些技能，行走策略是任务声明的可选资源，资源档不限方法，正式成绩只看比赛结果。下面第 4–12 项的技能合同、交付和技能在环保留为**可选的诊断入口**；“边界基线约等于 0”改为“只用工具的程序在比赛中输掉多数”（API 测试的数字只作诊断）。按下面的清单做，每一项都有自动检查：
 
 1. **选机器人**：从 `bodies/` 选一个（`sport.toml [body]`，固定基座的机械臂用 `[arm] body`），装配配置（机器人 + 手或工具 +
    控制器）由 `bodies/assembly.py` 给出版本 hash；没有机器人的项目在 `[modes.low] machine` 里声明自己的机器（出手装置、赛车、
    桌上足球杆）。`declare.py` 要求二者有且只有一个。
 2. **真实限位（B0）**：机器人的每条命令都经过共享的限位和伺服模块（`bodies/servo.py`、`bodies/limits.py`），平台的高层技能
-   和选手的底层命令过同一道检查；`ci_checks/check-robot-limits.py` 检查不绕开、不放宽。工具包清单的 `[limits]` 写明来源和
+   和选手的底层命令过同一道检查；`tools/ci/check-robot-limits.py` 检查不绕开、不放宽。工具包清单的 `[limits]` 写明来源和
    执行者（用资源库机器人时必须是 `bodies/`）；声明的机器以它的命令 schema 为限位。
 3. **B9 可行性测试**：`[modes] b9_test` 指向 `tests/` 里的一个测试：在真实限位下，上界选手（知道真实状态）完成这项运动的
    基本动作（球拍类：合法发球上界可回 ≥ 90%）；至少要证明 API 测试的每个请求都可行。`tools/check` 第 6 步在运动镜像里运行它。
 4. **技能 API 合同**：一个合同模块（hello：`skill_api.py`）导出 `CONTRACTS = {"<技能>": SkillContract(...)}`
-   （`skilleval/contract.py`）：请求字段和范围、返回什么、怎么测、容差、成功条件、为什么每个请求都可行。高层动作的 schema
+   （`framework/skilleval/contract.py`）：请求字段和范围、返回什么、怎么测、容差、成功条件、为什么每个请求都可行。高层动作的 schema
    **由合同生成**（单一来源），`[modes.high]` 写 `skills`、`contract`、`implementation`（我们的实现，`文件.py:名字`）。
    运动的 `Sport.spec()` 把 `skill_contract` 放进 `/spec`。
-5. **工具包清单**：`seat/toolkit.toml`（格式见 `skilleval/toolkit.py`）列出底层给的一切：每个工具（模型、库、策略、控制器、
+5. **工具包清单**：`seat/toolkit.toml`（格式见 `framework/skilleval/toolkit.py`）列出底层给的一切：每个工具（模型、库、策略、控制器、
    接口）的座位路径、源文件、sha256、版本、API、许可证；`[limits]`；`[forbidden]`（核心技能，以及不进座位的模块，如平台的
    实现）；`[boundary]`。`[seat.low] files` 把清单里的文件、清单本身（`toolkit_path`）和练习集原样装进座位；
    `python3 -m skilleval.toolkit check sports/<运动>/seat/toolkit.toml --fix` 刷新 sha256。清单是任务版本的一部分：改了就升
@@ -247,21 +262,21 @@ the generated low tasks play the match through the player's own skill, run in a 
     `competition_match(skill, seed)`、`COMPETITION_SEEDS`、`fallback`。回合制项目的比赛测试直接用 `skilleval.layer.SkillLayer`
     （固定参考策略的高层动作由选手的实现降成底层命令）；实时项目在 `competition_match` 里写自己的循环，用同一个
     `skill.call(...)` 接口。
-11. **检查**：`tools/check <运动>`：第 1 步查声明（`skilleval/declare.py`），第 6 步在隔离容器里跑平台实现（每个隐藏请求可行、
+11. **检查**：`tools/check <运动>`：第 1 步查声明（`framework/skilleval/declare.py`），第 6 步在隔离容器里跑平台实现（每个隐藏请求可行、
     合同 = 高层 schema）、参考解、边界基线、B9 测试和隔离探针。`python3 tools/skill_eval.py <运动> platform|reference|boundary
     --record` 把参考行写进 `lowlevel/reference_results.json`（每份报告都附上它）。赛后评某次试次：
     `python3 tools/skill_eval.py <运动> <试次>/artifacts/app/output/skill --out DIR`。
-12. **技能在环**（底层比赛必须经过选手自己的技能，2026-10-10 的决定；`skilleval/inloop.py`）：`sport.toml` 加
+12. **技能在环**（底层比赛必须经过选手自己的技能，2026-10-10 的决定；`framework/skilleval/inloop.py`）：`sport.toml` 加
     `[modes.low.inloop]`（`skills`、`step_every`、`free`：球在场上也随时放行的底层命令类型、`noop`：失败时生效的空命令、
     技能容器的 `cpus` / `memory`、`reference_class`：把参考选手的决策发成技能调用的 oracle、`raw_rule`：提示词里"什么时候
-    拒绝关节命令"的说法；格式见 `skilleval/declare.py`）。`plugin.py` 的 `action_layer("low")` 返回
+    拒绝关节命令"的说法；格式见 `framework/skilleval/declare.py`）。`plugin.py` 的 `action_layer("low")` 返回
     `skilleval.inloop.layer_from_env(<原来的底层>, CONTRACTS, decl, spec=..., control_dt=..., raw_allowed=...) or <原来的底层>`
     （`raw_allowed(seat, match, cmd)` 看得到命令，可以按类型放行，例：走路随时可以、手臂动作必须经过技能；多机器人的座位
     可给 `state_of(seat, match, cmd)`），`apply` 认 `noop`。`tools/generate.py` 据此给底层任务每个座位生成一个技能容器
     （没有网络、只读、看不到模拟器、技能以 nobody 运行，计算时间计入比赛时间）。本地实跑：
     `python3 tools/live.py tasks/<底层任务> OUT oracle`（一个容器）。乒乓是例子（`sports/tabletennis`）。
 
-模式开关不引入新的能力（`[capabilities]` 两档相同）。改 `skilleval/` 本身是另一个 PR（它被所有两档运动共用，改后跑每个两档运动
+模式开关不引入新的能力（`[capabilities]` 两档相同）。改 `framework/skilleval/` 本身是另一个 PR（它被所有两档运动共用，改后跑每个两档运动
 的第 6 步）。
 
 ## Add or change a robot (the robot library, `bodies/`)
@@ -277,7 +292,7 @@ robot and an attachment (`sport.toml [body]`, or `[arm] body` for the limits-onl
    (the SDK / controller value over the URDF's; an unpublished value is `ESTIMATE:` with its method, or `NOT
    PUBLISHED:` with the reason it is not limited). Change a number: bump the robot's `revision`.
 3. One limit / servo path: the robot's servo is built in `bodies/servo.py`; nothing else writes its actuators, and a
-   sport drives it through its rig. `ci_checks/check-robot-limits.py` fails a sport that bypasses or loosens it.
+   sport drives it through its rig. `tools/ci/check-robot-limits.py` fails a sport that bypasses or loosens it.
 4. Conformance: `python -m bodies.conformance <robot>` passes in a sport image (limits declared, servo reaches
    targets, limits enforced, appearance meshes, deterministic replay, the assembled configuration's hash).
 
@@ -301,14 +316,14 @@ frame budget (`renderers/budget.py`) and declares a GPU; re-rendered frames are 
 
 ## Change the core
 
-`core/` names no sport and no harness (`ci_checks/check-core-purity.sh`), computes no physics, and changes in its own
+`core/` names no sport and no harness (`tools/ci/check-core-purity.sh`), computes no physics, and changes in its own
 PR with a version bump (`core/__init__.py`), the core tests (`core/tests/test_core.py`) and every sport's golden replay
 (`tools/golden.py replay <sport>`) passing.
 
 ## Legacy sports
 
 Every sport of Season 1 is migrated to `sports/<sport>/` and `tools/generate.py`. The legacy generator
-(`scripts/olympiad/generate.py`), its rule check (`ci_checks/check-olympiad.py`), the stage-0 `wrapper` status and the
+(`tools/olympiad/generate.py`), its rule check (`ci_checks/check-olympiad.py`), the stage-0 `wrapper` status and the
 legacy metering reference copies were removed on 2026-10-10; they are in the git history before that date.
 
 ## Rules for every contribution
@@ -316,8 +331,8 @@ legacy metering reference copies were removed on 2026-10-10; they are in the git
 - Generated tasks are never edited by hand; change the sources and regenerate.
 - Pin everything (`FROM` digests, pip versions); no network during verification; the verifier runs in a separate
   sandbox and grades only declared artifacts.
-- Shared metering files stay byte-identical (`ci_checks/check-v02-shared.sh`, rule I2).
+- Shared metering files stay byte-identical (`tools/ci/check-v02-shared.sh`, rule I2).
 - No credentials (only variable names), personal absolute paths, large binaries (> 5 MB), job directories, videos or
-  agent transcripts in the repository (`ci_checks/check-no-host-paths.sh` for the v0.2 parts).
+  agent transcripts in the repository (`tools/ci/check-no-host-paths.sh` for the v0.2 parts).
 - New Python code is formatted with `ruff format` (line length 120).
-- Before any PR: `bash ci_checks/run_all.sh` (all checks passed).
+- Before any PR: `bash tools/ci/run_all.sh` (all checks passed).

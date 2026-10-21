@@ -1,0 +1,74 @@
+# eo-task-release/1：Task 发布记录（登记在不可覆盖的发布库里）。
+#
+# 发布摘要的计算规则：
+#   d_spec = sha256( JCS(taskspec.json 解析后的 JSON) )              JCS = RFC 8785 规范化 JSON
+#   d_inst = sha256( instruction.md 的字节，UTF-8，LF 换行 )
+#   d_lock = sha256( JCS(锁定文件去掉 provenance 字段) )
+#   release = sha256( JCS({"schema": "eo-task-release/1", "taskspec": d_spec, "instruction": d_inst, "lock": d_lock}) )
+# 每个摘要写成 "sha256:<64 位十六进制>"。taskspec.json 的空白和键序不影响摘要；锁定文件的 provenance 不影响摘要。
+# 座位里的 RULES.md（game rules 打印的完整规则）是锁定文件 artifacts.rules 的一项，经 d_lock 计入发布摘要。
+# instruction.md 按 instruction_design_1020.md 的 9 节模板由生成器从 TaskSpec 填数生成，生成后作为文件计入 d_inst。
+# 只有全部评测依赖都冻结（锁定文件里没有未锁的条目、镜像按摘要引用），status 才能是 frozen。
+$schema: "http://json-schema.org/draft-07/schema#"
+$id: "https://eo.example/fwspec/task-release.schema.yaml"
+title: "eo-task-release/1"
+description: "一个 Task release：发布摘要、摘要的三个输入、状态、等价认证。"
+type: object
+additionalProperties: false
+required: [schema, task_key, release, preimage, status, frozen_at, supersedes, equivalence]
+properties:
+  schema:
+    const: "eo-task-release/1"
+    description: "记录类型和版本。"
+  task_key:
+    $ref: "common.schema.yaml#/definitions/TaskKey"
+  release:
+    $ref: "common.schema.yaml#/definitions/Digest"
+    description: "Task 发布摘要，Task 的正式身份。"
+  preimage:
+    type: object
+    additionalProperties: false
+    required: [taskspec, instruction, lock]
+    description: "发布摘要的三个输入。"
+    properties:
+      taskspec: {$ref: "common.schema.yaml#/definitions/Digest", description: "d_spec。"}
+      instruction: {$ref: "common.schema.yaml#/definitions/Digest", description: "d_inst。"}
+      lock: {$ref: "common.schema.yaml#/definitions/Digest", description: "d_lock。"}
+  status:
+    enum: [candidate, frozen, withdrawn]
+    description: "candidate：开发和筛查用，成绩非正式；frozen：可以出正式成绩；withdrawn：撤回，不再排新场次。"
+  frozen_at:
+    type: [string, "null"]
+    description: "冻结时间（UTC）；candidate 写 null。"
+  supersedes:
+    oneOf:
+      - {$ref: "common.schema.yaml#/definitions/Digest"}
+      - {type: "null"}
+    description: "同一个 task_key 的上一个 release。"
+  equivalence:
+    type: object
+    additionalProperties: false
+    required: [class, certified_against, golden, conformance]
+    description: "等价认证：金标准回放全部逐位一致、一致性测试全过，成绩就能和 certified_against 里的 release 合并比较。"
+    properties:
+      class: {type: string, description: "等价类名；同一类的 release 成绩可以合并。"}
+      certified_against:
+        type: array
+        items: {$ref: "common.schema.yaml#/definitions/Digest"}
+        description: "认证时对照的旧 release；第一个 release 为空。"
+      golden:
+        type: [object, "null"]
+        description: 金标准回放：用例数和逐位一致数。
+        additionalProperties: false
+        required: [cases, identical]
+        properties:
+          cases: {type: integer, minimum: 0, description: "金标准用例数。"}
+          identical: {type: integer, minimum: 0, description: "逐位一致的用例数；必须等于 cases。"}
+      conformance:
+        type: [object, "null"]
+        description: 一致性测试：套件和结果。
+        additionalProperties: false
+        required: [suite, result]
+        properties:
+          suite: {type: string, description: "一致性测试套件和版本。"}
+          result: {enum: [pass, fail], description: "结果。"}

@@ -14,7 +14,7 @@
                        covers the bag, and the holder (stood up) runs the ball there when it is close, else turns to
                        the coverer and throws it, the coverer's glove waiting on the throw's path
   SkillReference  the low level's in-loop oracle: the Reference's pitches and swings sent as skill calls, lowered by
-             the seat's own pitch.py in the simulator (the skill in the loop, skilleval/inloop.py).
+             the seat's own pitch.py in the simulator (the skill in the loop, framework/skilleval/inloop.py).
   Random     random moves, swings and pitches (a check policy).
 No simulator import: this file runs in the player's container (numpy + Pillow only).
 """

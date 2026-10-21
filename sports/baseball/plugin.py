@@ -123,7 +123,7 @@ _INLOOP: dict = {}
 
 
 def inloop_layer():
-    """The low level with pitch and swing lowered by the player's own /app/output/skill/pitch.py (skilleval/inloop.py,
+    """The low level with pitch and swing lowered by the player's own /app/output/skill/pitch.py (framework/skilleval/inloop.py,
     sport.toml [modes.low.inloop]) when the environment names a seat's skill (RCB_SKILL_INLOOP_<seat>: the seat's
     skill container's socket in a generated task, or a directory; RCB_SKILL_INLOOP_LOG, RCB_SKILL_INLOOP_TIMING), else
     None. One layer per process."""

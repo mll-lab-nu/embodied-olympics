@@ -195,6 +195,10 @@ def main(argv=None):
                     log("cmd", k=m.k, seat=seat, cmd=low)
                     if "rejected" in (m.apply(seat, low) or {}):
                         rejected[seat] += 1
+        plat = getattr(m, "platform_commands", None)   # core 0.4.1: the platform side's commands due now (an in-world
+        for side, low in (plat(m.k, wait=True) or ()) if plat is not None else ():   # opponent's planned strokes),
+            log("cmd", k=m.k, seat=side, cmd=low)      # applied and recorded after the tick, as the Host does
+            m.apply(side, low)                         # (core/acts.py apply_due)
         for seat in seats:
             if seat in pending and pending[seat][0] <= m.k:
                 _, cmd, act_id = pending.pop(seat)

@@ -30,3 +30,24 @@ def reaction_delay(decl: dict) -> int:
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise ValueError(f"[timing] reaction_delay_steps must be an integer >= 0 (control steps), not {v!r}")
     return v
+
+
+LAYER_NAMES = {"high": ("skill", "high"), "low": ("joint", "low")}   # a plugin's action level -> the names it is read by
+
+
+def layer_delay(decl: dict, action_level: str | None) -> int | None:
+    """sport.toml [timing] layer_delay_steps (core 0.4.1): the planning budget L of the sport's action layer in control
+    steps, the same for every seat; a TaskSpec's own action.layer_delay_steps takes precedence (core/taskspec.py). An
+    act received at step r takes effect at r + D + L, its planning done meanwhile off the world thread (the layer's
+    plan worker); the sport declares it from the planning time's p99 at the task's slowdown: ceil(p99 / (control_dt x
+    slowdown)). One number for every layer, or a table by layer: {skill = N, joint = M} (the plugins' level names
+    high / low are read too). None: not declared (the Host's undecided default, 0)."""
+    v = (decl.get("timing") or {}).get("layer_delay_steps")
+    if isinstance(v, dict):
+        names = LAYER_NAMES.get(str(action_level or "high"), (str(action_level),))
+        v = next((v[n] for n in names if n in v), None)
+    if v is None:
+        return None
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise ValueError(f"[timing] layer_delay_steps must be an integer >= 0 (control steps), not {v!r}")
+    return v
