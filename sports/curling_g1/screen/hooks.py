@@ -40,6 +40,9 @@ import builtin_players as B
 FORMAT = "match"
 ACTION_LEVEL = "high"                 # the throw (curling_g1: the platform's skill and the G1 deliver it)
 DELAY = 0
+TRUTH_OF = {"rule": "rule_truth", "hit": "hit_truth", "hit_cal": "hit_cal_truth", "greedy": "greedy_truth"}
+                                      # the baselines that read the stones, and their true-position variants (fixed and
+                                      # throwaway read nothing)
 LEVELS = [2, 3]                       # sport.toml [official] levels (level 1 is the warm-up level)
 REFERENCE = "reference"
 REPLICAS: list = []                   # the matches are deterministic per seed: no replica noise floor is needed
