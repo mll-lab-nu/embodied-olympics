@@ -283,6 +283,24 @@ class Adapters(unittest.TestCase):
         self.assertTrue(ms.is_adapter(entries.resolve("opus")))
         self.assertFalse(ms.is_adapter(entries.resolve("oracle")))
 
+    def test_an_entry_from_the_store_launches_like_players_toml(self):
+        """`eo run` keeps its entries in runs/_entries and the Runner resolves the fixture's EntryRef from there: the
+        launch must still get the adapter's provider-qualified model name (CodexOpenRouter refuses a bare one)."""
+        with tempfile.TemporaryDirectory() as d:
+            for pid in ("luna", "opus", "luna-minish"):
+                ev = entries.resolve(pid)
+                entries.keep(ev, Path(d))
+                back = entries.resolve(ev.ref, Path(d))
+                self.assertEqual((back.player.get("model"), back.digest), (ev.player.get("model"), ev.digest), pid)
+            rec = dict(entries.resolve("luna").record)        # a frozen record players.toml no longer matches
+            rec.pop("entry_digest")
+            rec["version"] = 99
+            rec["entry_id"] = "luna@v99"
+            p = Path(d) / "old.json"
+            p.write_text(json.dumps(rec))
+            old = entries.resolve(str(p))
+            self.assertEqual(old.player.get("model"), "gpt-6-luna")          # its own fields (row_of)
+
     def test_kwargs_like_harbor(self):
         luna = entries.resolve("luna-minish")
         kw = ms.adapter_kwargs(luna, {"agent_kwargs": {"think_proxy_url": "http://sim:18091/v1", "version": "0"}},
