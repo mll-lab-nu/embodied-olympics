@@ -132,6 +132,16 @@ class PreStartCheck(unittest.TestCase):
         self.assertTrue(all(c.get("waived") for c in dev["checks"] if not c["ok"]))
         self.assertEqual(dev["mode"], "dev")
 
+    def test_too_few_networks_refuse_in_dev_mode_too(self):
+        tv = tt_view()
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        b = self.be()
+        b.free_networks = lambda: 0
+        dev = b.check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
+        self.assertEqual(dev["result"], "refuse")
+        net = [c for c in dev["checks"] if c["name"] == "networks"][0]
+        self.assertEqual((net["ok"], net.get("waived")), (False, None))
+
     def test_model_entry_is_refused_by_compose(self):
         tv = tt_view()
         ents = {"A": entries.resolve("opus"), "B": entries.resolve("oracle")}
