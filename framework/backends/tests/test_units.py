@@ -132,12 +132,16 @@ class PreStartCheck(unittest.TestCase):
         self.assertTrue(all(c.get("waived") for c in dev["checks"] if not c["ok"]))
         self.assertEqual(dev["mode"], "dev")
 
-    def test_model_entry_is_refused_by_compose(self):
+    def test_model_entry_on_compose_needs_its_credentials(self):
+        """ComposeBackend launches a model entry through its seat adapter (model_seats.py); without a credentials
+        file for the seat the pre-start check refuses it, in dev mode too (test_compose_model.py has the rest)."""
         tv = tt_view()
         ents = {"A": entries.resolve("opus"), "B": entries.resolve("oracle")}
         pre = self.be().check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev")
         self.assertEqual(pre["result"], "refuse")
-        self.assertIn("launch.A", [c["name"] for c in pre["checks"] if not c["ok"]])
+        bad = [c["name"] for c in pre["checks"] if not c["ok"]]
+        self.assertNotIn("launch.A", bad)
+        self.assertIn("credentials.A", bad)
 
     def test_persistent_needs_carry_capable_adapters(self):
         tv = tt_view()
