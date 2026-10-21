@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:fb85bdcdfb393361161e7d755561729a0e8bf625048b0b689d2ceaf025018c4a",
+ "source": "sha256:62d0b752dedfbb7e7d7a8f08d27a8e08269d94eec012523af590d85b392de050",
  "sport": "baseball",
  "tasks": {
   "baseball-batting-wallclock-program-standard": {
