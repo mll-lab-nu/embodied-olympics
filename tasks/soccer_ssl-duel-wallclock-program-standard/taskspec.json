@@ -36,17 +36,20 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "api",
+  "package": "open",
   "sandbox": {
-   "in_seat": false,
-   "resettable_host": false,
-   "truth": false
+   "in_seat": true,
+   "resettable_host": true,
+   "truth": true
   },
   "sidecar": {
    "exposes": "public_only",
-   "max_worlds": 0,
-   "opponents": [],
-   "realtime_rehearsal": false
+   "max_worlds": 2,
+   "opponents": [
+    "none",
+    "self"
+   ],
+   "realtime_rehearsal": true
   }
  },
  "protocol": "realtime",
@@ -192,6 +195,54 @@
    {
     "body": "ssl_robot",
     "id": "r10"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r11"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r12"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r13"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r14"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r15"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r16"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r17"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r18"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r19"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r20"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r21"
+   },
+   {
+    "body": "ssl_robot",
+    "id": "r22"
    }
   ],
   "sides": [
@@ -203,7 +254,13 @@
      "r2",
      "r3",
      "r4",
-     "r5"
+     "r5",
+     "r6",
+     "r7",
+     "r8",
+     "r9",
+     "r10",
+     "r11"
     ],
     "seats": [
      {
@@ -213,7 +270,13 @@
        "r2",
        "r3",
        "r4",
-       "r5"
+       "r5",
+       "r6",
+       "r7",
+       "r8",
+       "r9",
+       "r10",
+       "r11"
       ]
      }
     ],
@@ -223,21 +286,33 @@
     "id": "B",
     "kind": "entrant",
     "robots": [
-     "r6",
-     "r7",
-     "r8",
-     "r9",
-     "r10"
+     "r12",
+     "r13",
+     "r14",
+     "r15",
+     "r16",
+     "r17",
+     "r18",
+     "r19",
+     "r20",
+     "r21",
+     "r22"
     ],
     "seats": [
      {
       "id": "B",
       "robots": [
-       "r6",
-       "r7",
-       "r8",
-       "r9",
-       "r10"
+       "r12",
+       "r13",
+       "r14",
+       "r15",
+       "r16",
+       "r17",
+       "r18",
+       "r19",
+       "r20",
+       "r21",
+       "r22"
       ]
      }
     ],
@@ -252,7 +327,7 @@
   "max_unit_sim_s": null,
   "max_units": null,
   "rule": {
-   "ref": "soccer_ssl/duel@soccer_ssl-1",
+   "ref": "soccer_ssl/duel@soccer_ssl-2",
    "text": "The winner: more goals after two halves wins (or 10 goals with a lead of more than one, at once); if level, a shoot-out of 5 penalty kicks each (the team that kicked off first shoots first), then sudden death; after 10 rounds still level, (last resort, not from the rulebook) a coin toss drawn from the seed; there are no draws."
   },
   "wall_bound_s": null
@@ -273,7 +348,7 @@
   },
   "wall_cap_s": 14400.0
  },
- "title": "Wheeled robot soccer 5 v 5 (RoboCup SSL Division B) · Duel · Athlete",
+ "title": "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A) · Duel · Athlete",
  "tools": {
   "tier": "baseline"
  },

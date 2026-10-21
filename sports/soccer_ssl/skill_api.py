@@ -129,6 +129,8 @@ def _build():
         "armed_for > 0 and no ball arrives in time": "disarmed; event kick_expired",
         "speed = 0": "cancels an armed kick; status 'disarmed'",
         "the kick sends the ball faster than 6.5 m/s (3-D)": "executed: the referee calls the foul (rulebook §8.4.2)",
+    "the ball rolls in or the robot moves at the kick": "the contact decides: the ball's speed is the plunger's push "
+    "plus the robot's own velocity (a rolling ball bounces at the bar first: about +2-10 %)",
     }
 
     MOVE = SkillContract(
@@ -237,9 +239,10 @@ def _build():
                 "moment the ball blocks the break beam within this many seconds",
             },
         },
-        returns="the kicker's command (Rig.kick(speed, mode, armed_for)): an impulse on the ball when the break beam is "
-        "blocked, along the robot's heading",
-        measured="the ball's velocity right after the discharge relative to the robot",
+        returns="the kicker's command (Rig.kick(speed, mode, armed_for)): when the break beam is blocked the coil drives "
+        "the plunger (flat) or the 45 deg chip shovel (chip) along the robot's heading and it pushes the ball through "
+        "contact (the ball leaves 16-20 ms after the discharge; a ball rolling in or a moving robot changes the result)",
+        measured="the ball's velocity when it leaves the kicker face, relative to the robot, for a ball resting at the bar",
         tolerances=(
             Tolerance(
                 "speed_err_rel",

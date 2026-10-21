@@ -1,13 +1,17 @@
-"""soccer_ssl: wheeled robot soccer 5 v 5 after the RoboCup Small Size League, Division B (docs/framework_zh.md §4.2).
+"""soccer_ssl: wheeled robot soccer after the RoboCup Small Size League (docs/framework_zh.md §4.2): Division A 11 v 11
+(the main configuration since soccer_ssl-2), Division B 5 v 5 (previews; sim/division.py; the format's `division` in
+sport.toml picks it: use_division()).
 
-Ten SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip kicker, dribbler)
-and an orange golf ball on the 9 x 6 m field, two halves of 300 s of playing time, the automatic referee of
-sim/referee.py. Three formats on one world (sim/world.py World):
-  match   one seat (A) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2 and L3
-          official); the scripted team uses the same skills through the same checks (skill_api.py)
-  duel    seat A commands blue, seat B yellow (one program per team, as in real SSL)
-  team    one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B); teammates talk only through the core's team
-          channel (sport.toml [team_channel]); an experimental condition SSL does not have (deviation S6)
+Twenty-two (ten) SSL robots after TIGERs Mannheim's v2020 (bodies/ssl_robot: omnidirectional base, kicker, chip
+kicker, dribbler) and an orange golf ball on the 12 x 9 m (9 x 6 m) field, two halves of 300 s of playing time, the
+automatic referee of sim/referee.py (Division A: the robots place the ball). The formats on one world (sim/world.py):
+  match    one seat (A, a coach) commands the blue team against the scripted yellow team (levels 1-3: L1 warm-up, L2
+           and L3 official); the scripted team uses the same skills through the same checks (skill_api.py)
+  duel     seat A commands blue, seat B yellow (one program per team, as in real SSL)
+  *_b      the same in Division B (previews); team_b: one seat per robot (A0..A4 blue, B0..B4 yellow; sides A and B);
+           teammates talk only through the core's team channel (sport.toml [team_channel]); an experimental condition
+           SSL does not have (deviation S6)
+  *_onboard  Division B with each robot's own front camera (S17; previews)
 
 The four groups of contract ②:
   world        SSLMatch.step(): the scripted team's commands (match format), then World.step() (one 10 ms control
@@ -106,7 +110,8 @@ _schemas()
 
 
 def robots_of(seat: str) -> tuple[int, ...]:
-    """The robots a seat commands: a team seat (A, B) all five, a robot seat (A0 ... B4) its own."""
+    """The robots a seat commands: a team seat (A, B) all of its team (11 in Division A, 5 in B), a robot seat
+    (A0 ... B4) its own."""
     return (int(seat[1:]),) if len(seat) > 1 else tuple(range(N))
 
 
@@ -169,7 +174,8 @@ class Placeholder:
     opponent goal with an armed flat kick; the others hold their spots. Reads the truth with a reaction delay (0.4 s
     at level 1, 0.3 at 2, 0.2 at 3), decides every 0.1 s. Commands through the same skills and checks."""
 
-    SPOTS = {1: (-1.5, 1.2), 2: (-1.5, -1.2), 3: (-2.6, 0.6), 4: (-2.6, -0.6)}
+    SPOTS = {1: (-1.5, 1.2), 2: (-1.5, -1.2), 3: (-2.6, 0.6), 4: (-2.6, -0.6), 5: (-1.5, 2.6), 6: (-1.5, -2.6),
+             7: (-3.6, 1.2), 8: (-3.6, -1.2), 9: (-3.0, 2.6), 10: (-3.0, -2.6)}   # scaled to the field in act()
 
     def __init__(self, level, team, rng):
         self.level, self.team, self.rng = level, team, rng
@@ -200,14 +206,14 @@ class Placeholder:
         for n, r in us.items():
             x, y = r["pose"][:2]
             if n == 0:
-                gx, gy, th = -4.35, float(np.clip(by, -0.45, 0.45)), 0.0
+                gx, gy, th = -(F.HALF_L - 0.15), float(np.clip(by, -F.GOAL_W * 0.45, F.GOAL_W * 0.45)), 0.0
             elif n == chaser:
-                th = math.atan2(-by, 4.5 - bx)
+                th = math.atan2(-by, F.HALF_L - bx)
                 gx, gy = bx - 0.1 * math.cos(th), by - 0.1 * math.sin(th)
                 cmds.append({"type": "kick", "entity": str(n), "speed": 4.0, "armed_for": 0.5})
             else:
-                gx, gy = self.SPOTS.get(n, (-2.0, 0.0))
-                th = 0.0
+                sx, sy = self.SPOTS.get(n, (-2.0, 0.0))
+                gx, gy, th = sx * F.HALF_L / 4.5, sy * F.HALF_W / 3.0, 0.0
             if not play and math.hypot(gx - bx, gy - by) < 0.7:  # keep away from the ball in a stop
                 gy += 0.8 if gy >= by else -0.8
             d = math.hypot(gx - x, gy - y)
@@ -233,8 +239,11 @@ class SSLMatch(MatchBase):
         self.division = use_division(cfg.format)
         sides = cfg.side_list()
         self.single = len(sides) == 1
-        self.level = int(cfg.level or DEFAULT_LEVEL) if self.single else 0
-        if self.single and self.level not in LEVELS:
+        # a practice world's public opponent "none" (core/practice.py; SSLSport.practice_config): the other team
+        # stands where it is (no scripted team, no official level)
+        self.practice_none = (cfg.params or {}).get("practice_opponent") == "none"
+        self.level = 0 if self.practice_none else (int(cfg.level or DEFAULT_LEVEL) if self.single else 0)
+        if self.single and not self.practice_none and self.level not in LEVELS:
             raise ValueError(f"opponent level must be one of {list(LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first_team = TEAM_OF.get(first, "blue")
@@ -248,7 +257,11 @@ class SSLMatch(MatchBase):
             onboard=self.onboard,
         )
         self.dt = W.CONTROL_DT
-        self.opp = scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow")) if self.single else None
+        self.opp = (
+            scripted_team(self.level, "yellow", stream(cfg, "opponent:yellow"))
+            if self.single and not self.practice_none
+            else None
+        )
         if self.opp is not None:  # the scripted team commands true poses (it reads the truth), never odometry ones
             self.w.truth_frame_teams.add("yellow")
         self.opp_refused = 0
@@ -406,8 +419,9 @@ class SSLMatch(MatchBase):
                 out["kind"] = v
             elif k in ("team", "winner"):
                 out[k] = None if v is None else ("us" if v == team else "them")
-            elif k in ROBOT_KEYS and isinstance(v, str) and v[:-1] in TEAMS:
-                out[k] = ("us" if v.startswith(team) else "them") + v[-1]
+            elif k in ROBOT_KEYS and isinstance(v, str) and v.rstrip("0123456789") in TEAMS and v[-1:].isdigit():
+                tm = v.rstrip("0123456789")  # "blue10" -> blue, 10 (Division A has two-digit numbers)
+                out[k] = ("us" if tm == team else "them") + v[len(tm) :]
             elif k in POS_KEYS and isinstance(v, (list, tuple)) and len(v) == 2:
                 out[k] = [round(c, 3) for c in to_team(s, float(v[0]), float(v[1]))]
             elif isinstance(v, dict) and set(v) == set(TEAMS):
@@ -508,6 +522,14 @@ class SSLMatch(MatchBase):
                 for e in self.w.events
                 if e.get("type") == "GOAL"
             ],
+            "division": self.division,
+            "placements": {  # Division A (§5.2): the robots' ball placements per team
+                t: {
+                    k: sum(1 for e in ref.events if e.get("type") == ev and e.get("team") == t)
+                    for k, ev in (("succeeded", "PLACEMENT_SUCCEEDED"), ("failed", "PLACEMENT_FAILED"))
+                }
+                for t in TEAMS
+            },
             "world_revision": W.REVISION,
             "stops": len(self.stops),
             "forfeit": None if not self.forfeited else {"seat": self.forfeited[0], "why": self.forfeited[1]},
@@ -661,8 +683,8 @@ class Random:
         return {
             "type": "move",
             "entity": e,
-            "x": float(self.rng.uniform(-4.0, 4.0)),
-            "y": float(self.rng.uniform(-2.8, 2.8)),
+            "x": float(self.rng.uniform(-(F.HALF_L - 0.5), F.HALF_L - 0.5)),
+            "y": float(self.rng.uniform(-(F.HALF_W - 0.2), F.HALF_W - 0.2)),
             "theta": float(self.rng.uniform(-3.1, 3.1)),
         }
 
@@ -732,7 +754,10 @@ class SSLSport:
 
     def spec(self, cfg, seat, m):
         team = m.team_of_seat(seat)
+        # the Division B formats (previews) replace the Division A rule texts of sport.toml [spec]
+        div_b = dict(DECL.get("spec_division_b") or {}) if m.division == "B" else {}
         return {
+            **div_b,
             "team": team,
             "team_color": team,
             "your_robots": list(robots_of(seat)),
@@ -776,6 +801,85 @@ class SSLSport:
                 else {}
             ),
         }
+
+    # ---------------------------------------------------------------------------------- the practice world (core/practice.py)
+    def practice_config(self, cfg, seat, opponent, seed, scene, first=None):
+        """Public practice opponents only (decided 10-21): "none" (the other team's robots stand still where they are;
+        place them with /set) and, in the duel formats, "self" (you drive both teams). The scripted levels L1-L3 are
+        official opponents and never offered."""
+        import dataclasses
+
+        if opponent == "none":
+            params = {**(cfg.params or {}), "practice_opponent": "none"}
+            single = (seat,) if seat in cfg.seats else cfg.seats[:1]
+            sides = {single[0]: cfg.side_of(single[0])} if cfg.sides else None
+            return dataclasses.replace(cfg, seats=single, sides=sides, level=None, params=params, format=cfg.format)
+        if opponent == "self":
+            if len(cfg.side_list()) < 2:
+                raise Refused("opponent self: only in the duel formats (you drive both teams); here: none")
+            return dataclasses.replace(cfg, level=None)
+        raise Refused(f"unknown practice opponent {opponent!r}: none (the other team stands still) or, in a duel, self "
+                      "(the scripted levels are official opponents: never in practice)")
+
+    def practice_seats(self, cfg_p, seat):
+        if (cfg_p.params or {}).get("practice_opponent") == "none":
+            return (cfg_p.seats[0],)
+        return tuple(cfg_p.seats)
+
+    def practice_set(self, m, seat, body):
+        """/set: place robots and the ball in your team's frame and let play run (the referee's state becomes
+        RUNNING): {"robots": {"N": [x, y, theta]}, "opponents": {"N": [x, y, theta]}, "ball": {"xy": [x, y],
+        "v": [vx, vy]}}. Placed robots stand at rest at their spot until you command them (the other team: still)."""
+        from sim.frames import to_world, vec_to_team
+
+        if not isinstance(body, dict):
+            raise Refused("set takes a JSON object")
+        team = m.team_of_seat(seat)
+        s = m.w.sign(team)
+        lx, ly = F.WALL_X - F.ROBOT_R, F.WALL_Y - F.ROBOT_R
+
+        def pose(v, what):
+            if not (isinstance(v, (list, tuple)) and len(v) in (2, 3)
+                    and all(isinstance(c, (int, float)) and math.isfinite(c) for c in v)):
+                raise Refused(f"{what}: [x, y] or [x, y, theta] in your frame")
+            x, y = float(v[0]), float(v[1])
+            if abs(x) > lx or abs(y) > ly:
+                raise Refused(f"{what}: inside the walls (|x| <= {lx:g}, |y| <= {ly:g})")
+            return to_world(s, x, y, float(v[2]) if len(v) == 3 else 0.0)
+
+        moved = False
+        for key, tm in (("robots", team), ("opponents", "blue" if team == "yellow" else "yellow")):
+            for n, v in (body.get(key) or {}).items():
+                rid = (tm, int(n)) if str(n).isdigit() else None
+                if rid not in m.w.rigs or not m.w.on_field[rid]:
+                    raise Refused(f"{key}: no robot {n!r} on the field")
+                m.w._reset_robot(rid, pose(v, f"{key}.{n}"))
+                moved = True
+        b = body.get("ball")
+        if b is not None:
+            if not isinstance(b, dict):
+                raise Refused('ball: {"xy": [x, y], "v": [vx, vy]}')
+            x, y, _ = pose(b.get("xy"), "ball.xy")
+            v = b.get("v") or [0.0, 0.0]
+            vx, vy = vec_to_team(s, float(v[0]), float(v[1]))  # the frame change is its own inverse
+            if math.hypot(vx, vy) > 8.5:
+                raise Refused("ball.v: at most 8.5 m/s")
+            m.w.ball.place(x, y, vel=(vx, vy, 0.0))
+            moved = True
+        if moved:
+            ref = m.w.referee
+            if ref.stage in ("FIRST_HALF", "SECOND_HALF"):
+                ref.force("RUNNING", ball=m.w.ball.pos)
+            m.w.mj.mj_forward(m.w.model, m.w.data)
+        return {"ok": True}
+
+    def practice_scene(self, m, seat, scene):
+        if scene:
+            self.practice_set(m, seat, scene)
+
+    def practice_truth(self, m, seat):
+        """package 1: the practice world's ground truth in your team's frame (ball, both teams, the referee)."""
+        return {"truth": m.w.truth_view(m.team_of_seat(seat))}
 
     def players(self):
         out = {"stand": Stand, "random": Random, "kickoff": KickOff, "reference": KickOff}

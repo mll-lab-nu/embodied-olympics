@@ -40,7 +40,7 @@ for _d in (os.path.dirname(os.path.dirname(os.path.dirname(_here))), os.path.dir
 from core import rng as RNG  # noqa: E402
 
 SPORT = "soccer_ssl"
-REVISION = "soccer_ssl-world-1"  # world-1: World.execute (feedback at once), substitute, vision delay, truth views
+REVISION = "soccer_ssl-world-2"  # world-2: divisions (A main: robot ball placement, goal substitution area); world-1: World.execute, substitute, vision delay, truth views
 CONTROL_DT, SUBSTEPS = 0.01, 10
 SKILLS = ("move", "kick", "dribble")
 COMMANDS = SKILLS + ("substitute",)
@@ -822,6 +822,9 @@ class World:
                 "them": sum(1 for r in self.ids if r[0] != team and self.on_field[r]),
             },
             placement=[round(px, 4), round(py, 4)],
+            placement_time_left=st["placement_time_left"],  # BALL_PLACEMENT (Division A): seconds left to place
+            placement_failures={"us": st["placement_failures"][team], "them": st["placement_failures"][other(team)]},
+            robot_placement=st["robot_placement"],  # Division A: the robots place the ball (B: the referee)
             keeper=st["keeper"],
             attack_sign=s,
             winner=who.get(st["winner"]),
