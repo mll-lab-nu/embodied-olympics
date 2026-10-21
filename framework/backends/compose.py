@@ -165,6 +165,25 @@ class ComposeBackend(Backend):
     def free_networks(self) -> int | None:
         return dk.free_networks()
 
+    def networks_needed(self, request: dict, entries: dict, task=None) -> int:
+        """Built-in entries only: the network-lean stack (docker.ComposeProject.lean drops `default` and the install
+        egress networks), so the check asks for the seat networks it really creates; with an adapter seat (or lean
+        off) every network of the Task's compose, 2n+1. Never waived either way (#272, #273)."""
+        if not self.lean_net or any(ms.is_adapter(ev) for ev in entries.values()):
+            return int(request["networks"])
+        try:                     # the compose's top-level `networks:` keys (standard library only, as the Runner)
+            text = (task.path / "environment" / "docker-compose.yaml").read_text()
+        except (AttributeError, OSError):         # no task at hand, no package yet: one network per seat
+            return int(request["seats"])
+        names, inside = [], False
+        for line in text.splitlines():
+            if line and not line[0].isspace() and not line.lstrip().startswith("#"):
+                inside = line.rstrip().startswith("networks:")
+            elif inside and re.match(r"^  [A-Za-z0-9_.-]+:", line):
+                names.append(line.strip().split(":", 1)[0])
+        lean = [n for n in names if n != "default" and not n.startswith("egress")]
+        return len(lean) if names else int(request["seats"])
+
     # ------------------------------------------------------------------ provision
     def provision(self, plan: Plan) -> ComposeHandle:
         task = plan.task

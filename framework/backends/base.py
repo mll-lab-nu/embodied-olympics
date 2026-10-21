@@ -168,8 +168,8 @@ class Backend(abc.ABC):
         free_mem = _mem_available()
         row("memory", size_text(need_mem), size_text(free_mem) or "unknown", free_mem is None or need_mem <= free_mem)
         nets = self.free_networks()
-        row("networks", request["networks"], nets if nets is not None else "unknown",
-            nets is None or nets >= request["networks"])
+        need_nets = self.networks_needed(request, entries, task)
+        row("networks", need_nets, nets if nets is not None else "unknown", nets is None or nets >= need_nets)
         if request.get("snapshot"):
             row("snapshot_support", True, c["snapshot"]["supported"], c["snapshot"]["supported"])
             quota = int(request.get("snapshot_quota") or 0)
@@ -269,6 +269,11 @@ class Backend(abc.ABC):
 
     def free_networks(self) -> int | None:
         return None
+
+    def networks_needed(self, request: dict, entries: dict, task=None) -> int:
+        """The docker networks this backend creates for the match, which the pre-start check compares with the free
+        ones (never waived): the Task's request (2n+1) unless the backend builds a smaller stack."""
+        return int(request["networks"])
 
     def release_reservation(self, preflight: dict) -> None:
         res = (preflight or {}).get("reservation") or {}

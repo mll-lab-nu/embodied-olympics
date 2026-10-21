@@ -142,6 +142,24 @@ class PreStartCheck(unittest.TestCase):
         net = [c for c in dev["checks"] if c["name"] == "networks"][0]
         self.assertEqual((net["ok"], net.get("waived")), (False, None))
 
+    def test_built_in_entries_need_only_the_lean_networks(self):
+        """ComposeBackend plays built-in entries on the network-lean stack (one network per seat: no install egress,
+        no `default`), so its check asks for those; one fewer refuses, in dev mode too (#272 with #273)."""
+        tv = tt_view()
+        ents = {s: entries.resolve("oracle") for s in tv.seats}
+        b = self.be()
+        need = b.networks_needed(tv.requirements(), ents, task=tv)
+        self.assertEqual(need, len(tv.seats))
+        self.assertLess(need, tv.requirements()["networks"])
+        b.free_networks = lambda: need
+        self.assertEqual(b.check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev",
+                                 reserve=False)["result"], "accept")
+        b.free_networks = lambda: need - 1
+        dev = b.check("ADHOC-x/run-1", tv.requirements(), ents, task=tv, mode="dev", reserve=False)
+        self.assertEqual(dev["result"], "refuse")
+        net = [c for c in dev["checks"] if c["name"] == "networks"][0]
+        self.assertEqual((net["need"], net["ok"], net.get("waived")), (need, False, None))
+
     def test_model_entry_on_compose_needs_its_credentials(self):
         """ComposeBackend launches a model entry through its seat adapter (model_seats.py); without a credentials
         file for the seat the pre-start check refuses it, in dev mode too (test_compose_model.py has the rest)."""
