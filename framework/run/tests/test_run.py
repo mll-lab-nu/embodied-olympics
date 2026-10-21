@@ -473,12 +473,13 @@ class IntegrityMonitor(Base):
         self.assertEqual(runs[1]["rerun_reason"], "platform/world_lag_max")
 
     def test_model_access_lost_aborts_only_at_a_certain_breach(self):
-        """The certain-breach threshold uses the Task's worst-case match duration (no declared bounds: its safety cap
-        wall_cap_s), so a match the Runner aborts is void by the verdict's threshold too."""
+        """The certain-breach threshold uses the Task's worst-case session duration, preparation + match (Chi 10-21;
+        no declared bounds: its safety cap wall_cap_s), so a match the Runner aborts is void by the verdict's
+        threshold too."""
         tv, f = self.fixture()
         cap = tv.taskspec["timing"]["wall_cap_s"]
         limit = max(120.0, 0.05 * cap)
-        self.assertEqual(monitor.worst_match_s(tv.taskspec), cap)
+        self.assertEqual(monitor.worst_session_s(tv.taskspec), cap)
         lost = {"lost_s": limit + 1, "gateway_s": 0.0, "provider_s": limit + 1, "unknown_s": 0.0}
         under = dict(lost, lost_s=limit - 1, provider_s=limit - 1)
         be = FakeBackend(live={1: [{"model_access": {"A": under}}] * 3 + [{"model_access": {"A": lost}}]})
@@ -495,14 +496,15 @@ class IntegrityMonitor(Base):
         self.assertEqual(len(runs), 1)
         self.assertTrue(runs[0]["outcome"]["valid"])
 
-    def test_bounds_give_the_worst_case_match_duration(self):
+    def test_bounds_give_the_worst_case_session_duration(self):
+        """Chi 10-21: the worst case counts the preparation too (termination.wall_bound_s, from t0)."""
         ts = {"timing": {"prepare_s": 1800, "start_barrier": {"lead_s": 0.2}, "wall_cap_s": 24991},
               "termination": {"wall_bound_s": 23800.2}}
-        self.assertEqual(monitor.worst_match_s(ts), 22000.0)
-        found = monitor.breach({"model_access": {"E": {"lost_s": 1101, "gateway_s": 1101, "provider_s": 0,
+        self.assertEqual(monitor.worst_session_s(ts), 23800.2)
+        found = monitor.breach({"model_access": {"E": {"lost_s": 1191, "gateway_s": 1191, "provider_s": 0,
                                                        "unknown_s": 0}}}, ts)
-        self.assertEqual((found["where"], found["limit"]), ("gateway.E", 1100.0))
-        self.assertIsNone(monitor.breach({"model_access": {"E": {"lost_s": 1100, "gateway_s": 1100,
+        self.assertEqual((found["where"], found["limit"]), ("gateway.E", 1190.0))
+        self.assertIsNone(monitor.breach({"model_access": {"E": {"lost_s": 1190, "gateway_s": 1190,
                                                                  "provider_s": 0, "unknown_s": 0}}}, ts))
         self.assertIsNone(monitor.breach({"world_lag_p99_s": 9.0}, ts))           # a ratio: judged after the match
 

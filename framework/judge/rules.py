@@ -48,9 +48,10 @@ RULES = {
                    "upstream connection errors are the external service's; the rest is undetermined (D2).",
     "R-API-OUTAGE": "Model access (decided 10-21, integrity/model_access_lost@1): a model-service failure is judged "
                     "only by the time a seat lost to it, never by error counts. A seat that lost more than "
-                    "max(min_s, match_fraction x the match's actual duration) (TaskSpec integrity.tolerance."
-                    "model_access_lost, default max(120 s, 5 %)) voids the match, over the sealed gateway log's "
-                    "calls started before the match end; the class is the cause's: the gateway platform, the "
+                    "max(min_s, match_fraction x the session's actual duration, preparation + match) (Chi 10-21; "
+                    "TaskSpec integrity.tolerance.model_access_lost, default max(120 s, 5 %)) voids the match, over "
+                    "the sealed gateway log's calls started before the match end, the preparation's included; the "
+                    "class is the cause's: the gateway platform, the "
                     "provider external, mixed or unplaced undetermined (gateway.py).",
     "R-INTEGRITY": "Real-time integrity (decided 10-21): a world reading over its tolerance (world lag p99 and its "
                    "single spike, late steps, render and plan misses, a miss fraction only with more late items than "

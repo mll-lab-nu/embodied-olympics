@@ -29,7 +29,8 @@ render_miss_floor = 2              # a miss fraction breaches only above this ma
 plan_miss_fraction = 0.01          # decided by the lead 10-21; 1 late act of 65 had voided a duel): late >
 plan_miss_floor = 2                # max(fraction x total, floor), i.e. at least 3 late and over 1 %
 model_access_min_s = 120           # model access lost (10-21): a seat may lose up to max(min_s, match_fraction x the
-model_access_match_fraction = 0.05 # match's duration) to model-service failures (gateway and provider alike)
+model_access_match_fraction = 0.05 # session's duration: preparation + match, Chi 10-21) to model-service failures
+                                   # (gateway and provider alike; the lost time counts the whole session too)
 
 [practice]                         # decision 2 and design review D5
 sidecar_mount = "public"           # what a practice sidecar mounts. "public" (IMPL-TASK brief, D5): only the public list
