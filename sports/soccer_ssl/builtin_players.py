@@ -968,6 +968,17 @@ class TeamBase:
         # the kick fires when the command takes effect (the observation's age plus the command's delay, ~0.05-0.1 s
         # later): the heading then, not now, must be right, and a robot still turning fast is not ready
         err_then = wrap(ang - (r.yaw + r.w * self.kick_lead))
+        blocker = self.kick_blocker(n)
+        if blocker is not None:
+            # an opponent against the ball in front of the kicker: the plunger would push the ball into it (the
+            # physical kicker; nothing leaves). Pull the ball back out of the squeeze (dribbler on; the grip holds
+            # backwards up to ~2 m/s), turning on towards the target
+            hx, hy = math.cos(r.yaw), math.sin(r.yaw)
+            step = max(-0.6, min(0.6, err))
+            self.move(n, (r.p[0] - hx * 0.3, r.p[1] - hy * 0.3), r.yaw + step, vmax=1.0, avoid=False, da=False)
+            self.dribble(n, 3000)
+            self.stats["blocked"] = self.stats.get("blocked", 0) + 1
+            return False
         if abs(err) < tol and abs(err_then) < tol and abs(r.w) < 1.5 and self.kick_ready(n, speed) \
                 and (r.beam or r.engaged) and self.v.t - self.last_kick.get(n, -9.0) > 0.3:
             if mode == "flat":  # the kick adds the robot's own velocity: stay under 6.5 m/s (§8.4.2.2)
@@ -980,6 +991,21 @@ class TeamBase:
         self.move(n, r.p, r.yaw + step, avoid=False, da=False)
         self.dribble(n, 3000)
         return False
+
+    def kick_blocker(self, n):
+        """the opponent touching (or about to touch) the ball on robot n's kicking side: a kick would push the ball
+        into it (the physical kicker moves the ball through contact), else None."""
+        r = self.v.own[n]
+        b = self.v.ball
+        hx, hy = math.cos(r.yaw), math.sin(r.yaw)
+        for o in self.v.opp.values():
+            if not o.on:
+                continue
+            dx, dy = o.p[0] - b[0], o.p[1] - b[1]
+            d = math.hypot(dx, dy)
+            if d < ROBOT_R + BALL_R + 0.05 and (dx * hx + dy * hy) > 0.3 * d:
+                return o
+        return None
 
     def track_hold(self, n):
         """metres the ball has moved since robot n got it (the 1 m dribbling limit, §8.4.1.8)."""
