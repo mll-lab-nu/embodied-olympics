@@ -117,7 +117,8 @@ def main(argv=None):
            "falls": {t: sum(int(v.get("falls", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "penalties": {t: sum(int(v.get("penalties", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
            "kicks": {t: sum(int(v.get("kicks", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
-           "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"}}
+           "touches": {t: sum(int(v.get("touches", 0)) for r, v in st.items() if r[0] == t) for t in "AB"},
+           "npc_stats": next((p.stats for p in players.values() if isinstance(p, npc_team.Practice)), None)}
     print(json.dumps(out), flush=True)
     if a.json:
         with open(a.json, "w") as f:

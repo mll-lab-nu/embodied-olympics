@@ -188,6 +188,7 @@ class Practice:
         self.unit = None
         self.rr = 0
         self.last = {}
+        self.stats = {"views": 0, "ball_seen": 0, "acts": 0, "kicks": 0, "push": 0, "step": 0}
 
     # ------------------------------------------------------------------ perception
     def perceive(self, obs, now):
@@ -210,7 +211,9 @@ class Practice:
                 if p is not None and abs(p[0]) < self.L + 0.8 and abs(p[1]) < self.Wd + 0.8:
                     seen.append(p)
             opps += find_opponents(tile, self.opp_colour, cam)
+        self.stats["views"] += 1
         if seen:
+            self.stats["ball_seen"] += 1
             self.ball = (np.mean(seen, axis=0), t)
         self.opps = opps
 
@@ -329,6 +332,10 @@ class Practice:
         r = next(x for x in order if x in todo)
         self.rr = (self.robots.index(r) + 1) % len(self.robots)
         self.last[r] = want[r]
+        self.stats["acts"] += 1
+        if want[r]["type"] == "kick":
+            self.stats["kicks"] += 1
+            self.stats[want[r].get("style", "swing")] = self.stats.get(want[r].get("style", "swing"), 0) + 1
         return {**want[r], "entity": r}
 
     def review(self, reply):
