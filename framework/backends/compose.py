@@ -151,6 +151,10 @@ class ComposeBackend(Backend):
         ok = all(r["ok"] for r in rows)
         pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task, mode=mode,
                             carry_in=carry_in)
+        if adapters:                   # every network of the compose is needed (no lean variant with model seats);
+            for r in pre["checks"]:    # network capacity is never waived (decided 10-21): refuse, the Runner retries
+                if r["name"] == "networks" and not r["ok"] and r.pop("waived", False):
+                    r["offer"] = f"{r['offer']} (not waived: a match with adapter seats needs all its networks)"
         pre["checks"] += rows
         if not all(r["ok"] or r.get("waived") for r in pre["checks"]):
             if pre.get("reservation"):

@@ -336,6 +336,17 @@ class PreStart(unittest.TestCase):
         self.assertEqual(pre["result"], "refuse")
         self.assertIsNone(pre["reservation"])
 
+    def test_network_capacity_is_not_waived_for_adapter_seats(self):
+        ents = {"A": entries.resolve("luna-minish"), "B": entries.resolve("oracle")}
+        be = self.be(env_file=str(self.f))
+        be.free_networks = lambda: 2                    # the duel needs 2n+1 = 5
+        pre = self.check(be, ents)
+        self.assertEqual(pre["result"], "refuse")
+        row = next(c for c in pre["checks"] if c["name"] == "networks")
+        self.assertFalse(row["ok"] or row.get("waived"))
+        ents = {s: entries.resolve("oracle") for s in ents}
+        self.assertEqual(self.check(be, ents)["result"], "accept")   # built-in entries: as before (lean compose)
+
     def test_built_in_entries_need_neither(self):
         tv = view(shapes.duel())
         ents = {s: entries.resolve("oracle") for s in tv.seats}
