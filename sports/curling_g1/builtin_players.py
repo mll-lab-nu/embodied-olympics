@@ -3,6 +3,7 @@
   Reference  the legacy scripted camera-only player (Season 1's oracle): stones from the top-down house camera image
              (the house tile of the observation PNG), its documented pose and intrinsics (/spec cameras), and the ice
              model and sheet geometry of the rules. No simulator, no hidden state. It is also the task's oracle.
+  SkillReference  the low level's in-loop oracle (the skill in the loop): the Reference's throws sent as throw calls.
   Random     uniform random valid throws (the generic tests: no draw, whitelist, determinism).
 At the high level both send throws (the platform's skill delivers them). At the low level (curling_g1) they send the
 deliver command of the same throw without a plan (deliver_for): the push-off that reaches the release line at the
@@ -651,6 +652,21 @@ class Reference:
                     self.ice.observe(*p["cmd"], rest)
         return ("reference player: " + (self.last or "throw recorded"),
                 f"reference player: same policy, ice kd = {self.ice.kd:.4f} from {len(self.ice.fits)} throw(s)")
+
+
+class SkillReference:
+    """The low level's in-loop oracle (sport.toml [modes.low.inloop] reference_class; the skill in the loop): the
+    Reference's high-level decisions sent as throw calls, which the simulator lowers with the seat's own throw.py
+    (solution/skill = lowlevel/reference); it learns the ice from the throw's reply as the Reference does."""
+
+    def __init__(self, spec, seat, seed=0):
+        self.ref = Reference(dict(spec, action_level="high"), seat, seed)
+
+    def act(self, view):
+        return self.ref.act(view)
+
+    def review(self, reply):
+        return self.ref.review(reply)
 
 
 class Random:

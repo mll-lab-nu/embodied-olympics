@@ -2,7 +2,8 @@
 # curling-4). curling_g1-2 (2026-10-20): the G1's slide delivery in MuJoCo (delivery.py), the throw at a fixed release
 # line (y = 8.5 m), two action levels: high = the throw lowered by the platform's skill (skill.py), low = the robot's
 # push-off and upper-body plan. curling_g1-3 (2026-10-21): the held stone is solid to the robot (all but the gripping
-# hand), the sensor log without `fallen`, toolkit 1.1.0. Design: progress/reports/14-curling-g1-impl/design.md.
+# hand), the sensor log without `fallen`, toolkit 1.1.0. curling_g1-4 (2026-10-21): the low tasks play with the skill
+# in the loop ([modes.low.inloop]). Design: progress/reports/14-curling-g1-impl/design.md.
 # curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (scripts/olympiad/curling/). Two
 # formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
 # curling-3 (2026-10-11): the ice's deceleration scale kd is hidden and drawn per seed, scripted level 3; the golden
@@ -15,7 +16,7 @@ name = "curling_g1"
 title = "Curling (G1)"
 summary = "two teams slide granite stones down a sheet of ice towards the house, 4 ends of 5 stones per team; you skip one team and a Unitree G1 robot delivers every one of its stones, sliding from the hack and letting go at the release line: at the high level you choose each release (speed, direction, spin) and the platform's skill makes the robot deliver it, at the low level you program the robot's delivery (push-off and upper-body joint targets); in the `match` format the other team is a scripted computer team, in the `duel` format another player"
 protocol = "turn"
-revision = "curling_g1-3"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
+revision = "curling_g1-4"             # plugin.REVISION; legacy: turn-2 (match), duel-turn-2 (duel)
 physics = "the Unitree G1's slide delivery in MuJoCo (1 ms steps; the ice's Coulomb friction applied by the sport) up to the release line, then the curling ice model (DigitalCurling FCV1, pure Python, 1 ms steps) with impulse collisions; MuJoCo renders the cameras"
 image = "ghcr.io/mll-lab-nu/eai-olympiad:0.1.0"
 status = "sport"
@@ -128,7 +129,18 @@ hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the s
 public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests and our implementation's errors)
 practice_path = "/opt/robot/throw_cases_public.jsonl"
 
-[seat.low]                            # the low level's toolkit (seat/toolkit.toml): the delivery model and its rehearsal, the robot model, MuJoCo, the robot library, the IK library
+[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat;
+                                      # plugin.SkillInLoop: the turn protocol calls the skill inside the act, timing "free")
+skills = ["throw"]                    # every stone of the seat is delivered through the player's own throw.py
+noop = { type = "deliver", push_off = 0.0, angle = 0.0, start_x = 0.0 }   # a failed call: no push-off, the stone never
+                                      # reaches the release line and leaves play (the competition test's fallback; the
+                                      # turn is spent, so a skill that stays dead cannot stall the match)
+cpus = 1                              # the seat's skill container (a call rehearses a delivery or two, about 1 s each)
+memory = "2g"
+reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the reference's throws sent as throw calls
+raw_rule = "always: every stone goes through your throw.py (send throw calls, the high level's request {type: throw, speed, angle, spin}). In this turn-based match the match waits while your throw.py computes, and the act's time counts on your chess clock; a call that raises, times out (10 s) or returns no valid deliver command delivers nothing: no push-off, so the stone never reaches the release line and leaves play (the turn is spent); a skill stopped by a time-out is restarted at the next end; your files are reloaded, if they changed, at the start of every end"
+
+[seat.low]                           # the low level's toolkit (seat/toolkit.toml): the delivery model and its rehearsal, the robot model, MuJoCo, the robot library, the IK library
 files = { "/opt/robot/delivery.xml" = "seat/delivery.xml", "/opt/robot/robot_only.xml" = "seat/robot_only.xml", "/opt/robot/slide.json" = "seat/slide.json", "/opt/robot/lib/slide.py" = "seat/lib/slide.py", "/opt/robot/bodies/unitree_g1/model.xml" = "../../bodies/unitree_g1/model.xml", "/opt/robot/bodies/unitree_g1/body.py" = "../../bodies/unitree_g1/body.py", "/opt/robot/bodies/unitree_g1/body.toml" = "../../bodies/unitree_g1/body.toml", "/opt/robot/bodies/unitree_g1/__init__.py" = "../../bodies/unitree_g1/__init__.py", "/opt/robot/bodies/unitree_g1/LICENSE" = "../../bodies/unitree_g1/LICENSE", "/opt/robot/bodies/unitree_g1/meshes" = "../../bodies/unitree_g1/meshes", "/opt/robot/bodies/unitree_g1/policy/motion.npz" = "../../bodies/unitree_g1/policy/motion.npz", "/opt/robot/bodies/unitree_g1/policy/LICENSE.unitree_rl_gym" = "../../bodies/unitree_g1/policy/LICENSE.unitree_rl_gym", "/opt/robot/bodies/__init__.py" = "../../bodies/__init__.py", "/opt/robot/bodies/servo.py" = "../../bodies/servo.py", "/opt/robot/bodies/selfcollision.py" = "../../bodies/selfcollision.py", "/opt/robot/bodies/limits.py" = "../../bodies/limits.py", "/opt/robot/bodies/sources.py" = "../../bodies/sources.py", "/opt/robot/bodies/assembly.py" = "../../bodies/assembly.py", "/opt/robot/bodies/hands" = "../../bodies/hands", "/opt/robot/bodies/control/__init__.py" = "../../bodies/control/__init__.py", "/opt/robot/bodies/control/kinematics.py" = "../../bodies/control/kinematics.py", "/opt/robot/toolkit.toml" = "seat/toolkit.toml", "/opt/robot/throw_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }
 pip = ["mujoco==3.3.7", "absl-py==2.5.0", "etils==1.14.0", "fsspec==2026.9.0", "glfw==2.10.2", "PyOpenGL==3.1.10",
        "typing_extensions==4.16.0", "zipp==4.1.0"]   # = the sim image's MuJoCo and its closure (as discus)
@@ -255,6 +267,10 @@ test = "test_exploit_hidden_cases_stay_in_the_simulator"
 id = "E20"
 text = "in the competition test the player's throw gets only the seat's whitelisted observation (no stone coordinates, no ice scale, no release); its answer passes the low level's own parse; a failed call delivers nothing (no push-off: the stone leaves play) and is counted"
 test = "test_exploit_skill_sees_only_the_observation"
+[[exploits]]
+id = "E21"
+text = "skill in the loop (RCB_SKILL_INLOOP_<seat>, skilleval/inloop.py, plugin.SkillInLoop): in a low task with the skill in the loop a deliver sent directly is refused (409) and a throw call is lowered by the seat's own throw.py, its answer checked by the low level's parse (plugin.parse_deliver), every call logged with the sha256 of the files it ran; a call that fails (an error or an invalid command) delivers nothing: no push-off, the stone leaves play; the chess clocks at the throw stay in the lowered command (E5)"
+test = "test_exploit_skill_in_the_loop"
 
 [players]
 reference = "reference"

@@ -85,7 +85,7 @@ def cfg(seed: int, level: str, fmt: str = "match", opp: int = COMPETITION_LEVEL)
 
 
 def skill_spec() -> dict:
-    return local.seat_spec(P.SPORT, cfg(1, "low"), SEAT, plugin=PLUGIN)
+    return P.SPORT.skill_spec()                     # the same spec as the skill in the loop gets (plugin.Curling)
 
 
 def _match():

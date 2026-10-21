@@ -22,8 +22,10 @@ The four groups of contract ②:
                line, lowered by the platform's skill (skill.command) to a deliver command: the episode log keeps the
                deliver command (framework rule 3). Both copy the chess clocks at the throw into the command
                (clock_left_s), because a tie after the last extra end goes to the player with more clock left and the
-               replay must see the same clocks
-  referee      phase / scores / tiebreaks / to_move; in `match` the scripted team throws inside apply(), right after
+               replay must see the same clocks. A low task with the skill in the loop (sport.toml [modes.low.inloop],
+               RCB_SKILL_INLOOP_<seat>: SkillInLoop) takes throw calls instead and lowers each with the seat's own
+               throw.py
+  referee     phase / scores / tiebreaks / to_move; in `match` the scripted team throws inside apply(), right after
                the player's throw, until it is the player's turn again (the legacy service did that after the review)
   observation  observe (score board, end, hammer, stones left, the throws since your last one: what a player on the
                ice hears, no coordinates; a summary of your last delivery) + cameras (house: top-down over the far
@@ -53,9 +55,11 @@ from core.rng import stream
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, Phase, Refused, check_command
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REVISION = "curling_g1-3"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
-                                        # levels; 3: the held stone solid to the robot, toolkit 1.1.0; curling: 2 noise streams, 3 hidden ice kd and scripted level 3, 4
-                                        # level 2 = level 3's planner, noisier)
+PLUGIN = os.path.join(HERE, "plugin.py")
+REVISION = "curling_g1-4"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+                                        # levels; 3: the held stone solid to the robot, toolkit 1.1.0; 4: the low tasks
+                                        # with the skill in the loop; curling: 2 noise streams, 3 hidden ice kd and
+                                        # scripted level 3, 4 level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
                                         # under the original's name on purpose, so a seed has the same kd and hammer as in
                                         # sports/curling (the official seeds keep their hammer balance; the machine and the G1
@@ -506,8 +510,52 @@ class DeliverLayer(LowLayer):
         return match.throw_reply(seat, info, {"accepted": C.command_record(cmd)})
 
 
+class SkillInLoop:
+    """The low level with the skill in the loop (sport.toml [modes.low.inloop]): skilleval.inloop.InLoopLayer around
+    DeliverLayer. A throw call (the high level's request, checked as ThrowLayer checks it) is lowered by the seat's own
+    throw.py; its answer goes through the low level's parse (parse_deliver: the plan's rows, which core's
+    check_command cannot read); a deliver sent directly is refused (409); a call that fails (an error, a time-out, no
+    or an invalid command) lowers to [modes.low.inloop] noop, no push-off: the stone never reaches the release line and
+    leaves play (as the competition test's fallback; the turn is spent, so a dead skill cannot stall the match). The
+    turn protocol calls the skill synchronously inside the act (the match waits; the act's time counts on the chess
+    clock). What curling adds to InLoopLayer: the chess clocks at the throw ride into the lowered command (the tie
+    rule, E5), and the reply is the throw's (your_throw, your_delivery, opponent_throws) plus the call's record."""
+    level = "low"
+
+    def __init__(self, inner):
+        self.inner = inner
+
+    def __getattr__(self, name):
+        return getattr(self.inner, name)
+
+    def parse(self, seat, body, match, ctx):
+        if isinstance(body, dict) and body.get("type") == skill_api.THROW.name:
+            body = check_command(SCHEMA, body)
+        cmd = self.inner.parse(seat, body, match, ctx)
+        cmd["clock_left_s"] = ctx.get("clock_left_s")
+        return cmd
+
+    def lower(self, seat, cmd, prepared, match):
+        call = {k: v for k, v in cmd.items() if k != "clock_left_s"}
+        low, info = self.inner.lower(seat, call, prepared, match)
+        return {**low, "clock_left_s": cmd.get("clock_left_s")}, info
+
+    def reply(self, seat, cmd, info, match):
+        head = {"accepted": {k: cmd[k] for k in skill_api.THROW.args}}
+        return {**match.throw_reply(seat, info, head), **self.inner.reply(seat, cmd, info, match)}
+
+
 class Curling:
     name, protocol, revision, source_dirs, workers = "curling_g1", "turn", REVISION, [HERE], ()
+
+    def __init__(self):
+        self._cache: dict = {}                     # sport.toml ("decl") and the skill in the loop ("inloop")
+
+    def decl(self) -> dict:
+        if "decl" not in self._cache:
+            from core.spec import load
+            self._cache["decl"] = load(PLUGIN)
+        return self._cache["decl"]
 
     def build(self, cfg):
         return CurlingMatch(cfg)
@@ -516,8 +564,29 @@ class Curling:
         if level == "high":
             return ThrowLayer()
         if level == "low":
-            return DeliverLayer()
+            return self.inloop_layer() or DeliverLayer()
         raise ValueError("curling_g1 has two action levels: high (the throw) and low (the deliver command)")
+
+    def inloop_layer(self):
+        """The skill in the loop (SkillInLoop) when the task names a seat's skill (RCB_SKILL_INLOOP_<seat>), else None;
+        built once per sport object. Timing "free" always: the turn protocol has no snapshot / prepare, so the call
+        runs in the act (skilleval/inloop.py; with "wall" the first call would race the skill's background load)."""
+        if "inloop" not in self._cache:
+            from skilleval.inloop import layer_from_env
+            self._cache["inloop"] = None           # while it is built, the spec it takes sees the plain low level
+            inner = layer_from_env(DeliverLayer(), skill_api.CONTRACTS, self.decl(), spec=self.skill_spec,
+                                   control_dt=DV.ROW_DT, raw_allowed=lambda seat, match, cmd: False,
+                                   environ={**os.environ, "RCB_SKILL_INLOOP_TIMING": "free"})
+            self._cache["inloop"] = SkillInLoop(inner) if inner is not None else None
+        return self._cache["inloop"]
+
+    def skill_spec(self) -> dict:
+        """What a skill call gets as `spec`, in the match (the skill in the loop) and in the API test
+        (lowlevel/evaluator.skill_spec): the low level's game spec, match format, seed 1."""
+        from core import local
+        from core.sport import MatchConfig
+        cfg = MatchConfig(sport=self.name, format="match", seats=("A",), seed=1, first="A", action_level="low", level=3)
+        return local.seat_spec(self, cfg, "A", plugin=PLUGIN)
 
     def scene(self, cfg):
         from renderers.base import Scene
@@ -546,7 +615,17 @@ class Curling:
                           "tee": [0.0, C.TEE_Y], "far_hog_line_y": C.HOG_Y, "back_line_y": C.BACK_Y,
                           "house_radius": C.HOUSE_R, "sheet_half_width": C.HALF_W, "stone_radius": C.R,
                           "stone_top_z": 0.112, "handle_top_z": 0.146},
-                "delivery": DV.shared().spec()}                # the robot's plan interface, sensors, declared slide
+                "delivery": DV.shared().spec(),               # the robot's plan interface, sensors, declared slide
+                "skill_contract": self.skill_contract(cfg.action_level == "low")}
+
+    def skill_contract(self, low: bool) -> dict:
+        """/spec skill_contract (the generated prompts point at it): the skill API `throw` (skill_api.THROW), at the
+        low level with the deliverable and the practice requests."""
+        lo = self.decl()["modes"]["low"]
+        out = skill_api.THROW.describe(lo["deliverable"] if low else None)
+        if low:
+            out["practice_requests"] = lo["cases"]["practice_path"]
+        return out
 
     def players(self):
         import builtin_players as bp

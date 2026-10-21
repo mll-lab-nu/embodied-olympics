@@ -172,3 +172,80 @@ def test_exploit_skill_sees_only_the_observation():
     bad = ev.CompetitionLayer(InProcessSkill(Bad()))
     low, info = bad.lower(seat, parse_action(bad, seat, body, m, {}), None, m)
     assert low["push_off"] == 0.0 and info == {"skill_failed": True} and len(bad.failures) == 1
+
+
+# ------------------------------------------------------------------ the skill in the loop
+def test_exploit_skill_in_the_loop():
+    """E21: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, skilleval/inloop.py, plugin.SkillInLoop) a deliver
+    sent directly is refused (409) and a malformed throw call too (400); a throw call is lowered by the seat's own
+    throw.py (the reference skill: exactly its command, through the low level's parse), logged with the sha256 of its
+    files, with the chess clocks of the act, and its reply is the throw's (your_throw, your_delivery) plus the call's
+    record; the skill gets the API test's spec; a skill that raises or answers an invalid command delivers nothing (the
+    noop = the competition test's fallback: no push-off, the stone leaves play, the turn passes). Without the
+    environment the low level is the plain DeliverLayer."""
+    import json
+    import os
+    import tempfile
+    from core.sport import Refused, parse_action
+    from skilleval.inloop import files_sha
+    ev = _evaluator()
+    P = sys.modules["plugin"]
+    ref = _module("curling_g1_reference_throw", "lowlevel/reference/throw.py")
+    keys = ("RCB_SKILL_INLOOP_A", "RCB_SKILL_INLOOP_B", "RCB_SKILL_INLOOP", "RCB_SKILL_INLOOP_LOG",
+            "RCB_SKILL_INLOOP_TIMING")
+    saved = {k: os.environ.pop(k, None) for k in keys}
+    tmp = tempfile.TemporaryDirectory()
+    root = Path(tmp.name)
+    for name, body in (("broken", "    raise RuntimeError('no')\n"),
+                       ("bad", "    return {'type': 'deliver', 'push_off': 9.0, 'angle': 0.0}\n")):
+        (root / name).mkdir()
+        (root / name / "throw.py").write_text(f"def throw(speed, angle, spin, *, state, spec):\n{body}")
+    cfg = ev.cfg(1, "low", fmt="duel")                   # seed 1: A throws first
+    req = {"type": "throw", "speed": 2.2, "angle": 0.5, "spin": "ccw"}
+    ctx = {"clock_left_s": {"A": 3000.5, "B": 3100.0}}
+    try:
+        assert type(P.Curling().action_layer("low")) is P.DeliverLayer
+        api_spec = ev.skill_spec()                       # the API test's (no skill in the loop there)
+        os.environ["RCB_SKILL_INLOOP_LOG"] = str(root)
+        os.environ["RCB_SKILL_INLOOP_TIMING"] = "wall"   # the generated tasks' default: the sport runs it "free"
+        for skill in (HERE / "lowlevel" / "reference", root / "broken", root / "bad"):
+            os.environ["RCB_SKILL_INLOOP_A"] = str(skill)
+            sport = P.Curling()                          # the layer is built once per sport object
+            low = sport.action_layer("low")
+            assert isinstance(low, P.SkillInLoop) and type(sport.action_layer("high")) is P.ThrowLayer
+            m = sport.build(cfg)
+            for body, code in (({"type": "deliver", "push_off": 2.0, "angle": 0.0}, 409), ({**req, "x": 1}, 400),
+                               ({**req, "speed": 3.3}, 400)):
+                try:
+                    parse_action(low, "A", body, m, ctx)
+                    raise AssertionError(f"{body} passed")
+                except Refused as r:
+                    assert r.code == code, (body, r.code, str(r))
+            cmd = parse_action(low, "A", req, m, ctx)
+            got, info = low.lower("A", cmd, None, m)
+            assert got["clock_left_s"] == ctx["clock_left_s"]
+            if skill.name == "reference":
+                assert {k: v for k, v in low.loops["A"].host.spec.items() if k != "timing"} == api_spec
+                assert info["ok"] and info["sha256"] == files_sha(skill)
+                assert got == {**P.parse_deliver(ref.throw(2.2, 0.5, "ccw")), "clock_left_s": ctx["clock_left_s"]}
+                rep = low.reply("A", cmd, {**m.apply("A", got), **info}, m)
+                assert rep["accepted"] == {k: req[k] for k in ("speed", "angle", "spin")}
+                assert rep["your_throw"]["your_command"]["push_off"] == got["push_off"] and rep["your_delivery"]
+                assert rep["skill"]["ok"] and rep["skill"]["sha256"] == info["sha256"]
+                calls = [json.loads(x) for x in (root / "inloop_A.jsonl").read_text().splitlines()]
+                assert [c["sha256"] for c in calls if c["op"] == "call"] == [info["sha256"]]
+            else:
+                assert info["skill_failed"] and got == {**P.parse_deliver(ev.NO_THROW), "clock_left_s": ctx["clock_left_s"]}
+                before = [(s["id"], s["x"], s["y"]) for s in m.g.sheet.stones]
+                m.apply("A", got)
+                r = m.g.log[-1]
+                assert r["removed"] == [[r["sid"], P.DV.FAULT_NO_RELEASE]], r["removed"]
+                assert [(s["id"], s["x"], s["y"]) for s in m.g.sheet.stones] == before and m.to_move() == "B"
+            low.close()
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        tmp.cleanup()

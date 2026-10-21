@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-3; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-4; design:
 `progress/reports/14-curling-g1-impl/design.md`). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no hidden seeds yet.
@@ -18,12 +18,14 @@ standard turn as 20 ms rows; noiseless within 0.001 m/s, 0.01 deg, 2 mm). Low (A
 `{"type": "deliver", push_off, angle, start_x, plan: {k0, rows}}`, 17 upper-body joint targets per 20 ms. The episode
 keeps the deliver command; the execution noise acts on the push-off and the angle. Each reply carries the robot's
 sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks: `curling_g1-{match,duel}-program-standard`
-(high) and `curling_g1-{match,duel}-program-lowlevel-standard` (low). The low level's skill evaluation (`skill_api.py`,
-`lowlevel/`, `seat/`, `[modes.low]`) is a separate piece of work.
+(high) and `curling_g1-{match,duel}-program-lowlevel-standard` (low). The low level's skill evaluation: `skill_api.py`,
+`lowlevel/`, `seat/`, `[modes.low]`. The low tasks play with the skill in the loop (`[modes.low.inloop]`,
+`plugin.SkillInLoop`, E21): the seat sends throw calls, its own `throw.py` lowers each (a deliver sent directly is
+refused, 409); a call that fails delivers nothing (no push-off: the stone leaves play).
 
 | File | What it is |
 |---|---|
-| `sport.toml` | declarations: deviations D1-D10, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors), exploits E1-E16, tasks |
+| `sport.toml` | declarations: deviations D1-D10, `[body]`, `[modes]` (high, low), rule constants (`[spec]` robot, throw, deliver, sensors), exploits E1-E21, tasks |
 | `plugin.py` | `CurlingMatch` around `curling.Match` / `duel_core.Duel`; `make_deliver` (every real throw is the G1's, one model per process); `ThrowLayer` (high, the skill) and `DeliverLayer` (low, `parse_deliver`); `robot_record` (the sensors cut before the release) |
 | `delivery.py` | the G1's delivery: model, settle (`python3 delivery.py pose` writes `slide_pose.json`'s settled block), `Delivery.run` / `deliver`, `check_plan`, the declared slide (`planned_release_s`, `cut_s`) |
 | `skill.py`, `calibration.json` | the platform's skill: `command(speed, angle, spin)` -> deliver command; `python3 skill.py calibrate` (side gains, tables, off-grid check) |
@@ -35,7 +37,7 @@ sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks: `cur
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop |
 | `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
-| `tests/test_curling_g1.py`, `tests/test_delivery.py` | one test per exploit; the delivery and the skill (b9 test) |
+| `tests/test_curling_g1.py`, `tests/test_delivery.py`, `tests/test_lowlevel.py` | one test per exploit; the delivery and the skill (b9 test); the low level (toolkit, cases, the skill in the loop) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
 (about 50 matches of real deliveries: tens of minutes). A match of 41 deliveries takes about 36 s of wall time.
