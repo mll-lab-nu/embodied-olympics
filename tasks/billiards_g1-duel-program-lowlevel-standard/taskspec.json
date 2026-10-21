@@ -101,7 +101,32 @@
   "official_pool": "seed_pool"
  },
  "sensors": {
-  "cameras": [],
+  "cameras": [
+   {
+    "height": null,
+    "history": 1,
+    "id": "top",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": null
+   },
+   {
+    "height": null,
+    "history": 1,
+    "id": "sight",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": null
+   },
+   {
+    "height": null,
+    "history": 1,
+    "id": "image",
+    "latency_steps": 0,
+    "rate_hz": null,
+    "width": null
+   }
+  ],
   "renderer": "mujoco",
   "reply_views": {
    "enabled": false

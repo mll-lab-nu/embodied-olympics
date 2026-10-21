@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-1"
   },
   "world_decl": {
-   "digest": "sha256:d31325da7f1e8d64356ab74610ea35164829f1a72bcdf6ffd4956022ce225b68",
+   "digest": "sha256:bb570ed0991442ce77769101ccf13130b2a3780d37dab90930fe9a0bee824fa2",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-1"
   },
   "world_plugin": {
-   "digest": "sha256:2af71e599115834e94ea7b1fb100c35aee9e3fe329c65eafa13b8e5a840d26b1",
+   "digest": "sha256:045907b1eb8544c59b0acde8ff44ab85afc09fa5d131966a728bcf0c069a6f0d",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-1"
   }
@@ -59,12 +59,12 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:c6ebbee1c93b11319e6a320855944ff8c2a181440cbdbb026843452c9b3937c9",
+  "digest": "sha256:5d95bee012526729c818a1803a0a117894843ab554a45ae50e41f37efa62fb92",
   "path": "instruction.md"
  },
  "private": {
   "opponent": {
-   "digest": "sha256:b481cca08f4b8adfac9e5bbd9fb0b5e8fd11d43da616e9296824ca042df79d4b",
+   "digest": "sha256:b9a376c8afd61cd00a16e40c4d4ae0f489e6ffab1e53e682b1dfe18cee37c909",
    "ref": "private://billiards_g1/opponent"
   }
  },
@@ -84,8 +84,40 @@
     "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
+    "path": "sensors.cameras[top].width",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[top].height",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[top].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   },
+   {
+    "path": "sensors.cameras[sight].width",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[sight].height",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[sight].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   },
+   {
+    "path": "sensors.cameras[image].width",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[image].height",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[image].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
    },
    {
     "path": "integrity.tolerance",
@@ -117,8 +149,8 @@
   },
   "legacy_task_id": "billiards_g1-eightball-program-lowlevel-standard",
   "plugin_facts": {
-   "source": null,
-   "stale": "no facts (python3 -m framework.task.facts probe billiards_g1)"
+   "source": "sha256:8d8336005d4a944353ebc9ba86560dc2eae43c2608c1196abccf7796b0585161",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-1"
@@ -126,7 +158,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-eightball-engineer",
  "taskspec": {
-  "digest": "sha256:93fd5cd4a0803c04862fcc30e516a28cb566b28f4b6682c9a82e2944277c67c2",
+  "digest": "sha256:42f6835a8f56153216d8a380ae8acd6ac61bd95e8a99371c5159ced94a06d02d",
   "path": "taskspec.json"
  }
 }

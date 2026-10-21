@@ -36,7 +36,7 @@
   "skill_sha256": "fdc1e7faeba3a22a1b99b688e2cc8ec0001c49b930a6a09658de79d75e6b013e",
   "toolkit": {
    "id": "billiards-g1-low",
-   "version": "1.0.0"
+   "version": "1.0.1"
   }
  },
  "platform": {
@@ -86,15 +86,15 @@
    }
   },
   "competition_test": {
-   "mean_ball_share": 0.5223,
-   "mean_fouls": 11.75,
-   "mean_pots": 6.75,
-   "mean_shots": 23.75,
+   "mean_ball_share": 0.3754,
+   "mean_fouls": 13.75,
+   "mean_pots": 4.75,
+   "mean_shots": 22.5,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
    "n": 4,
-   "success": 2,
-   "success_rate": 0.5
+   "success": 1,
+   "success_rate": 0.25
   },
   "date": "2026-10-21",
   "determinism": {
@@ -105,7 +105,7 @@
   "skill_sha256": null,
   "toolkit": {
    "id": "billiards-g1-low",
-   "version": "1.0.0"
+   "version": "1.0.1"
   }
  },
  "reference": {
@@ -155,15 +155,15 @@
    }
   },
   "competition_test": {
-   "mean_ball_share": 0.4711,
-   "mean_fouls": 13.0,
-   "mean_pots": 5.3333,
-   "mean_shots": 24.0,
+   "mean_ball_share": 0.3464,
+   "mean_fouls": 13.75,
+   "mean_pots": 3.5,
+   "mean_shots": 23.5,
    "mean_skill_errors": 0.0,
    "mean_skill_timeouts": 0.0,
    "n": 4,
-   "success": 0,
-   "success_rate": 0.0
+   "success": 1,
+   "success_rate": 0.25
   },
   "date": "2026-10-21",
   "determinism": {
@@ -175,7 +175,7 @@
   "skill_sha256": "400a6ae6f8e7ae0d72e985fdaed2d522d37fbd5bafe161766d64ef335ca41975",
   "toolkit": {
    "id": "billiards-g1-low",
-   "version": "1.0.0"
+   "version": "1.0.1"
   }
  }
 }

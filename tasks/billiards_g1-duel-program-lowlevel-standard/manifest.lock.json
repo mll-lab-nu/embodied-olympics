@@ -43,12 +43,12 @@
    "ref": "billiards_g1-toolkit@billiards_g1-1"
   },
   "world_decl": {
-   "digest": "sha256:d31325da7f1e8d64356ab74610ea35164829f1a72bcdf6ffd4956022ce225b68",
+   "digest": "sha256:dfbe12d9b18958e1c397916ea46c6101f57d3b18ffac6c24bedfdd2a782d1ab4",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-1"
   },
   "world_plugin": {
-   "digest": "sha256:2af71e599115834e94ea7b1fb100c35aee9e3fe329c65eafa13b8e5a840d26b1",
+   "digest": "sha256:045907b1eb8544c59b0acde8ff44ab85afc09fa5d131966a728bcf0c069a6f0d",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-1"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:f70cd28c37b31749364b6a3fb8b2dfe4aa2e195f864855cc54769657337d75fc",
+  "digest": "sha256:de53266f203f563d2697d4a75acfa95a5cd36b762e9799fcd943cd956f78670e",
   "path": "instruction.md"
  },
  "private": {},
@@ -75,8 +75,40 @@
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]"
    },
    {
-    "path": "sensors.cameras",
-    "why": "the probe found no camera of the seat"
+    "path": "sensors.cameras[top].width",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[top].height",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[top].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   },
+   {
+    "path": "sensors.cameras[sight].width",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[sight].height",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[sight].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
+   },
+   {
+    "path": "sensors.cameras[image].width",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[image].height",
+    "why": "not declared, not visible to the probe"
+   },
+   {
+    "path": "sensors.cameras[image].rate_hz",
+    "why": "turn-based: an image on request, no frame rate"
    },
    {
     "path": "integrity.tolerance",
@@ -108,8 +140,8 @@
   },
   "legacy_task_id": "billiards_g1-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": null,
-   "stale": "no facts (python3 -m framework.task.facts probe billiards_g1)"
+   "source": "sha256:8d8336005d4a944353ebc9ba86560dc2eae43c2608c1196abccf7796b0585161",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
   "sport_revision": "billiards_g1-1"
@@ -117,7 +149,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:9062ea306e67c6e34c175546e0e6250445a7ce9c09303653f714618d40d4a902",
+  "digest": "sha256:b518325500d6cec60b8e7d588912d55b0f5d8acdfc05c735101ec39ae1f1d344",
   "path": "taskspec.json"
  }
 }
