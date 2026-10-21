@@ -135,15 +135,15 @@ def make_deliver(cfg):
     return deliver
 
 
-def deliver(team: int, cmd: dict, noise) -> dict:
+def deliver(team: int, cmd: dict, noise, key=None) -> dict:
     """curling.Match.deliver: (team, command, (dv, da)) -> the release dict. A throw command (the scripted team's) is
     first lowered by the platform's skill (skill.command, the high level's lowering); the deliver command runs after
     the execution scatter (push_off + dv, angle + da: delivery.Delivery.deliver). Returns the stone's state at the
     release line (x, y, vx, vy; w by the spin rule), spin, fault (a delivery fault removes the stone), the fall,
     touch and release times and the actual release (the match log only, never a player), the lowered command's
-    scalars for a throw, and "robot": robot_record."""
+    scalars for a throw, and "robot": robot_record. key: the throw's sensor-noise stream (Match.sensor_key)."""
     low = SK.command(cmd["speed"], cmd["angle"], cmd["spin"]) if cmd["type"] == "throw" else cmd
-    r = DV.shared().deliver(low, noise)
+    r = DV.shared().deliver(low, noise, sensor_key=key)
     out = {k: r[k] for k in ("x", "y", "vx", "vy", "w", "spin", "fault", "fell", "fell_t", "touched_stone",
                              "t_release", "speed", "direction_deg", "omega")}
     if cmd["type"] == "throw":

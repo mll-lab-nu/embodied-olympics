@@ -112,7 +112,7 @@ def release_state(v: float, angle_deg: float, spin: str) -> dict:
             "w": SPIN_W if spin == "ccw" else -SPIN_W}
 
 
-def ideal_deliver(team: int, cmd: dict, noise: tuple[float, float]) -> dict:
+def ideal_deliver(team: int, cmd: dict, noise: tuple[float, float], key=None) -> dict:
     """The default Match.deliver, the ideal stub (curling.py on its own, fast tests): no robot; a throw command
     {"type": "throw", speed, angle, spin} with the execution scatter (speed + dv, kept within 0.1..V_MAX + 0.05;
     angle + da) is the release state of the release model, and nothing goes wrong (fault None). A deliver command
@@ -819,12 +819,20 @@ class Match:
         nz = PLAYER_NOISE if team == 0 else self.L
         return float(z[0] * nz["speed"]), float(z[1] * nz["angle_deg"])
 
+    def sensor_key(self, team: int):
+        """The key of the throw's sensor-noise stream (the robot's sensors in the reply, plugin.deliver): the same
+        (seed, end, stream, n) as _noise's, drawn under another tag, so it never tells the execution scatter; None
+        for planning copies."""
+        if getattr(self, "noiseless", False):
+            return None
+        return [self.L["seed"], self.end, self.noise_stream(team), N_STONES - self.stones_left(team)]
+
     def _throw(self, team: int, cmd: dict, meta: dict) -> dict:
         """One stone of `team` by `cmd` (a deliver or a throw command, see deliver above) with the team's noise."""
         noise = self._noise(team)
         fe = 1.0 if self.frames_cb is not None else None
         sid = self.stone_id(team)
-        rel = self.deliver(team, cmd, noise)
+        rel = self.deliver(team, cmd, noise, self.sensor_key(team))
         self.delivery_record[team] = rel.get("robot")
         if rel.get("fault"):                        # the stone never reached play: removed, nothing else moves
             ev = {"collisions": 0, "removed": [(sid, rel["fault"])], "t": 0.0, "frames": [] if fe is None else

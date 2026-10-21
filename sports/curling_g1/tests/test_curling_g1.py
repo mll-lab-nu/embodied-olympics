@@ -512,8 +512,10 @@ def test_exploit_sensors_never_give_the_release():
     """E7 for the robot: the sensors end at sensors_until_s (the commanded push-off and angle), before the actual
     release whatever the scatter (draws up to 5 sigma, also at the slowest releases); the same command under different
     draws gives the same sample times and values within 1e-4 (their resolution) at in-play speeds; the samples hold
-    no velocity of the stone or the robot. Through the plugin: the same throw in two matches whose scatter differs
-    replies with the same sensors_until_s and samples within 1e-4."""
+    no velocity of the stone or the robot. In a match the samples carry the sensors' noise (SENSOR_NOISE, its own
+    stream per throw): under one noise key the scatter still moves them by 1e-4 at most, while the noise is ~5e-4.
+    Through the plugin: the same throw in two matches whose scatter differs replies with the same sensors_until_s and
+    sample times, the samples differing by the sensors' noise only."""
     dl = DV.shared()
     keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro", "fallen"}
     draws = ((0.0, 0.0), (0.008, 0.06), (-0.008, -0.06), (0.02, -0.1), (-0.02, 0.1))
@@ -536,6 +538,14 @@ def test_exploit_sensors_never_give_the_release():
     for sc in ((0.02, 0.1), (-0.02, -0.1)):
         r = dl.deliver(slow, sc)
         assert r["log"][-1]["t"] <= until < r["t_release"] - 0.3, (sc, until, r["t_release"])
+    cmd, key = SK.command(2.13, 3.1, "cw"), [7, 1, 1, 2]
+    clean, a, b = dl.deliver(cmd), dl.deliver(cmd, draws[1], sensor_key=key), dl.deliver(cmd, draws[2], sensor_key=key)
+    for x, y, z in zip(a["log"], b["log"], clean["log"]):
+        for k in keys - {"t", "fallen"}:
+            assert max(abs(u - v) for u, v in zip(x[k], y[k])) <= 1e-4 + 1e-9, (k, x["t"])
+            assert max(abs(u - v) for u, v in zip(x[k], z[k])) <= 6 * DV.SENSOR_NOISE[k] + 1e-4, (k, x["t"])
+    other = dl.deliver(cmd, draws[1], sensor_key=[7, 1, 1, 3])
+    assert other["log"][3]["joints"] != a["log"][3]["joints"]
     seen = []
     for seed in (1, 2):
         cfg = MatchConfig(sport="curling_g1", format="duel", seats=("A", "B"), seed=seed, first="A",
@@ -547,7 +557,9 @@ def test_exploit_sensors_never_give_the_release():
     (n1, a), (n2, b) = seen
     assert n1 != n2 and a["sensors_until_s"] == b["sensors_until_s"] and len(a["sensors"]) == len(b["sensors"])
     for x, y in zip(a["sensors"], b["sensors"]):
-        assert all(abs(u - v) <= 1e-4 + 1e-9 for k in keys - {"t", "fallen"} for u, v in zip(x[k], y[k]))
+        assert x["t"] == y["t"]
+        assert all(abs(u - v) <= 12 * DV.SENSOR_NOISE[k] + 1e-4 for k in keys - {"t", "fallen"}
+                   for u, v in zip(x[k], y[k]))
 
 
 def test_exploit_self_collision_recorded_not_penalised():

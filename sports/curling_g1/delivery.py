@@ -118,6 +118,11 @@ SENSOR_DIGITS = 4                        # the sensors' resolution: 1e-4 rad, ra
                                          # encoder resolves about 4e-4 rad); with the same command the push-off scatter
                                          # changes the sensors by less than this at in-play speeds (E7: 1e-6..8e-6 for
                                          # 5 sigma draws at releases of 2.1-3.1 m/s, 1.3e-4 at 0.6 m/s)
+SENSOR_NOISE = {"joints": 5e-4, "joint_speeds": 0.02, "pelvis_quat": 5e-4, "pelvis_gyro": 0.004}
+                                         # 1 sigma of the sensors' noise in a match (rad, rad/s, quaternion units; about one
+                                         # encoder step, a differentiated encoder, a MEMS gyro at 50 Hz), drawn from its own
+                                         # stream per throw (sensor_key): it buries the push-off scatter's 1e-6..1e-4 trace
+                                         # in the samples (E7); rehearsals and tests (no key) are noiseless
 FAULT_FALL = "delivery fault: the robot fell before the release"      # run()'s fault reasons (the stone leaves play)
 FAULT_TOUCH = "delivery fault: the robot touched the stone after the release"
 FAULT_NO_RELEASE = "delivery fault: the stone did not reach the release line"
@@ -744,19 +749,19 @@ class Delivery:
         return check_plan(rows, k0, self.pose_row, self.A.lo, self.A.hi, self.robot.speed)
 
     # -------------------------------------------------------------- the delivery
-    def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S) -> dict:
+    def deliver(self, cmd: dict, scatter=(0.0, 0.0), *, after_s: float = AFTER_S, sensor_key=None) -> dict:
         """The low level's deliver command {push_off, angle, start_x (optional, 0), plan (optional): {k0, rows}} after
         the execution scatter (dv, da): run() at push_off + dv (at least 0) and angle + da, the sensor log ending at
-        cut_s of the COMMANDED push-off and angle."""
+        cut_s of the COMMANDED push-off and angle; with sensor_key (a match's throw) the sensors get SENSOR_NOISE."""
         dv, da = scatter
         plan = cmd.get("plan")
         return self.run(max(float(cmd["push_off"]) + dv, 0.0), float(cmd["angle"]) + da,
                         rows=plan["rows"] if plan else None, k0=plan["k0"] if plan else 0,
                         start_x=cmd.get("start_x", 0.0), log_s=self.cut_s(cmd["push_off"], cmd["angle"]),
-                        after_s=after_s)
+                        after_s=after_s, sensor_key=sensor_key)
 
     def run(self, push_off: float, angle: float, rows=None, k0: int = 0, start_x: float = 0.0, *,
-            log_s: float = math.inf, after_s: float = AFTER_S) -> dict:
+            log_s: float = math.inf, after_s: float = AFTER_S, sensor_key=None) -> dict:
         """One delivery: push_off (m/s) along the delivery angle (deg from +y, + = right), robot and stone turned
         about the hack point by the angle and then moved start_x (m, + = right, |start_x| <= START_X_MAX) along the
         hack. rows=None: the pose's targets held (no handle turn: no spin). rows given: the upper-body targets
@@ -793,13 +798,13 @@ class Delivery:
             k0 = int(k0)
         m, d, A = self.m, self.d, self.A
         try:
-            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x, log_s, after_s)
+            return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key)
         finally:
             for g, c in self.hull_aff.items():            # the model as built (the release changes these)
                 m.geom_conaffinity[g] = c
             m.body_conaffinity[A.stone] = self.stone_body_aff
 
-    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, log_s, after_s):
+    def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key=None):
         # the start: the settled state turned about the origin by the delivery angle, moved start_x along the hack,
         # at rest; the push-off
         mujoco.mj_resetData(m, d)
@@ -924,6 +929,14 @@ class Delivery:
         sp = math.hypot(rel["vx"], rel["vy"])
         om = rel["omega"]
         spun = released and abs(om) >= SPIN_OMEGA
+        if sensor_key is not None and nlog:        # a match's throw: the sensors' noise, its own stream (E7)
+            rng = np.random.default_rng([*map(int, sensor_key), 0x5E45])
+            lq, lqd, lgyro = (np.asarray(a, dtype=float)[:nlog] for a in (lq, lqd, lgyro))
+            lq = lq + rng.normal(0.0, SENSOR_NOISE["joints"], lq.shape)
+            lqd = lqd + rng.normal(0.0, SENSOR_NOISE["joint_speeds"], lqd.shape)
+            lgyro = lgyro + rng.normal(0.0, SENSOR_NOISE["pelvis_gyro"], lgyro.shape)
+            lquat = np.asarray(lquat, dtype=float)[:nlog] + rng.normal(0.0, SENSOR_NOISE["pelvis_quat"], (nlog, 4))
+            lquat /= np.linalg.norm(lquat, axis=1, keepdims=True)
         r4 = lambda row: [round(float(x), SENSOR_DIGITS) for x in row]                       # noqa: E731
         log = [{"t": round(float(lt[i]), 3), "joints": r4(lq[i]), "joint_speeds": r4(lqd[i]),
                 "pelvis_quat": r4(lquat[i]), "pelvis_gyro": r4(lgyro[i]), "fallen": bool(lfall[i])}
