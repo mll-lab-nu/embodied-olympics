@@ -613,7 +613,7 @@ class RunDirectory(unittest.TestCase):
         self.assertFalse(v["valid"])
 
     def test_a_miss_fraction_needs_more_late_items_than_its_floor(self):
-        """MAINPORT 10-21 (the coordinator's call, pending the lead): a duel with 1 late act of 65 (1.5 % > 1 %) was
+        """MAINPORT 10-21 (decided by the lead 10-21): a duel with 1 late act of 65 (1.5 % > 1 %) was
         void. A miss fraction breaches only when late > max(fraction x total, floor), floor 2 by default: 1 or 2 of 65
         stand, 3 of 65 void; a TaskSpec may declare its own floor."""
         def judged(late, total=65, floor=None):
