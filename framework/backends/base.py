@@ -389,15 +389,16 @@ def container_home(c: dict, user: str | None = None) -> str:
 
 
 def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: list, exclude: list, home: str,
-                  run_dir: Path) -> dict:
+                  run_dir: Path, skip: list | None = None) -> dict:
     """The carry-out snapshot of one stopped seat (fw_pattern_1020.md §3.7): its include paths without the declared
-    credential paths, size-capped, into the content-addressed store; carry/<seat>.out.json and the manifest as
-    evidence. Shared by ComposeBackend and HarborBackend."""
+    credential paths and without what the harness reinstalls (skip: its program, package caches), size-capped, into
+    the content-addressed store; carry/<seat>.out.json and the manifest as evidence. Shared by ComposeBackend and
+    HarborBackend."""
     from framework.run import carry  # noqa: PLC0415
     tmp = Path(run_dir) / "carry" / f"{seat}.out.tar"
-    man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap)
-    rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "over_cap", "cap")}
-    rec.update(include=include, exclude=exclude, home=home, taken_at=ids.utc_now())
+    man = carry.build(container_streams(cid, include), exclude, tmp, cap=plan.snapshot_cap, skip=skip or ())
+    rec = {k: man[k] for k in ("digest", "bytes", "files", "excluded", "reinstallable", "over_cap", "cap")}
+    rec.update(include=include, exclude=exclude, skip=list(skip or []), home=home, taken_at=ids.utc_now())
     if man["digest"]:
         plan.snapshot_store.put(tmp, man, plan.run_id, seat)
     else:
@@ -405,7 +406,8 @@ def snapshot_seat(plan: Plan, events: EventLog, seat: str, cid: str, include: li
     canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.json", rec)
     canon.write_json(Path(run_dir) / "carry" / f"{seat}.out.manifest.json",
                      {"format": man["format"], "digest": man["digest"], "entries": man["entries"]})
-    events.add("carry_out", seat=seat, digest=man["digest"], bytes=man["bytes"], excluded=man["excluded"])
+    events.add("carry_out", seat=seat, digest=man["digest"], bytes=man["bytes"], excluded=man["excluded"],
+               reinstallable_bytes=man["reinstallable"]["bytes"])
     return rec
 
 
