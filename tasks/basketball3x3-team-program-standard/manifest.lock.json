@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:3f8752d01d277899027d44386e48c9e32eafb6a4b1be85e8cd1ce2e55c3557fa",
+   "digest": "sha256:fe6501d3df7f3418d2389ff5a83cedb8f29d3dde3e6f0d6f37c4e09ff9f6409f",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -95,7 +95,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[head].latency_steps",
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-athlete",
  "taskspec": {
-  "digest": "sha256:92d0b3099ec1ba32990b5b55b1fa1c2975d2352e04427e3e3e4dd1ce99b6c7bb",
+  "digest": "sha256:5dd1162c7d94f0881bafe56f6513e1275f9590848dc4462dc53feeaa32d3bf50",
   "path": "taskspec.json"
  }
 }

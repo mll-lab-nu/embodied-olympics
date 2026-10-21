@@ -143,7 +143,8 @@ class HarborBackend(Backend):
                     "seat_auth": "address",
                     "events": ["container_start", "container_exit", "harness_start", "harness_exit", "egress_cut",
                                "match_start", "match_end", "fault_injected", "cleanup"],
-                    "collect": True, "long_running_harness": True, "service_guarantees": []}}
+                    "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
+                    "service_guarantees": []}}
 
     def launchable(self, entry) -> str | None:
         ip = str(entry.player.get("agent_import_path") or "")
@@ -419,6 +420,10 @@ class HarborBackend(Backend):
         out = integrity_of(final)
         if isinstance(final, dict) and final.get("phase") == "over":
             return {**out, "over": True}             # nothing left to end: the monitor stops
+        from .base import heartbeat_of  # noqa: PLC0415
+        hb = heartbeat_of(final)
+        if hb:
+            out["heartbeat"] = hb
         if getattr(h, "tail", None) is None:
             h.tail = GatewayTail(model_seats(h.plan), lambda s, off: dk.sh(
                 ["docker", "exec", self._world_cid(h) or cid, "sh", "-c",
@@ -435,6 +440,10 @@ class HarborBackend(Backend):
         r = dk.sh(["docker", "exec", "-u", user, cid, "sh", "-c", cmd], timeout=120)
         h.events.add("management", cmd=cmd[:120], code=r.returncode)
         return r
+
+    def force_end(self, h: HarborHandle, why: str = "") -> dict:
+        from .base import stop_world  # noqa: PLC0415
+        return stop_world(self._world_cid(h), h.events, why)
 
     def inject(self, h: HarborHandle, fault: str) -> dict:
         if fault.startswith("stall_world"):
@@ -572,14 +581,15 @@ class HarborBackend(Backend):
             delivered = self._delivered(h)
         except Exception as e:  # noqa: BLE001
             delivered["error"] = str(e)[:300]
-        left = []
+        left, mine = [], 0
         if h.project:
             # the trial's environment and, when Harbor kept the containers (persistent: keep_containers), its
             # verifier's separate environment (<trial>__verifier__trial) too
             projects = [h.project]
             if h.project.endswith("__env"):
                 projects.append(h.project[:-len("__env")] + "__verifier__trial")
-            for proj in projects:
+            for proj in projects:                      # safeguard (c): by the trial's compose projects, never a pattern
+                mine += len(dk.project_containers(proj))
                 dk.sh(["docker", "compose", "-p", proj, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
                 for cid in dk.project_containers(proj):
                     dk.sh(["docker", "rm", "-f", cid], timeout=120)
@@ -598,6 +608,8 @@ class HarborBackend(Backend):
         h.events.add("cleanup", leftovers=left, reservation_released=bool(key))
         delivered["released_at"] = ids.utc_now()
         delivered["leftovers"] = left
+        delivered["removed"] = {"at": delivered["released_at"], "count": mine,
+                                "leftover": sum(len(dk.project_containers(p)) for p in projects) if h.project else 0}
         canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
         return delivered
 

@@ -216,12 +216,21 @@ def build(ctx: dict) -> tuple[dict, list]:
     gaps.append({"path": "action.safe_action", "why": "the sport declares no safe action yet: defaults.toml "
                                                       "[safe_action]" + ("; the text is its [timing] failure_rule"
                                                                          if fr else "")})
+    bounds = termination_bounds(d, fmt)
     termination = {"rule": {"ref": f"{d['sport']['name']}/{fmt}@{d['sport']['revision']}",
-                            "text": termination_text(d, fmt, slots)},
-                   "max_units": None, "max_unit_sim_s": None, "max_sim_s": None, "wall_bound_s": None}
-    gaps.append({"path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-                 "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent "
-                        "time limit, not checked against a worst case"})
+                            "text": termination_text(d, fmt, slots)}, **bounds, "wall_bound_s": None}
+    lead = defaults.get("timing.lead_s")
+    n_seats = sum(len(s["seats"]) for s in slots["sides"] if s["kind"] == "entrant")
+    bound = wall_bound(bounds, tm, lead, slow, realtime, n_seats, bool([s for s in slots["sides"]
+                                                                       if s["kind"] == "platform"]))
+    wall_cap = tm["agent_timeout_s"]
+    if bound is None:
+        gaps.append({"path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
+                     "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 "
+                            "A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"})
+    else:
+        termination["wall_bound_s"] = bound
+        wall_cap = safety_cap(bound)
     res, pool = ctx["resource"], ctx.get("pool")
     gpus = int(res["gpus"])
     dw = ctx.get("devworld")
@@ -246,7 +255,8 @@ def build(ctx: dict) -> tuple[dict, list]:
         "timing": {"control_dt_s": dt, "slowdown": slow, "period_s": period,
                    "start_barrier": {"t0_wait_s": defaults.get("timing.t0_wait_s"),
                                      "lead_s": defaults.get("timing.lead_s")},
-                   "prepare_s": tm["prepare_s"], "wall_cap_s": tm["agent_timeout_s"],
+                   "prepare_s": tm["prepare_s"], "wall_cap_s": wall_cap,
+                   "heartbeat": {"max_stall_s": defaults.get("timing.heartbeat_max_stall_s")},
                    "grace_s": defaults.get("timing.grace_s"), "clock_s": tm["clock_s"] if not realtime else None},
         "termination": termination,
         "action": {"reaction_delay_steps": D, "layer_delay_steps": L,
@@ -311,6 +321,44 @@ def build(ctx: dict) -> tuple[dict, list]:
         gaps.append({"path": "practice.package", "why": "api (no sandbox in the seat): the sport's code is not split "
                                                          "into public and private files yet"})
     return ts, gaps
+
+
+def termination_bounds(d: dict, fmt: str) -> dict:
+    """The sport's finite termination bounds for a format (sport.toml [termination], a [termination.<format>] table
+    overriding it): max_units (scoring units, so reviews), max_unit_sim_s, max_sim_s (simulated seconds), and for a
+    turn-based sport max_platform_s (the wall seconds the platform's own turns may take); None where undeclared."""
+    t = dict(d.get("termination") or {})
+    own = t.pop(fmt, None) if isinstance(t.get(fmt), dict) else None
+    t = {k: v for k, v in t.items() if not isinstance(v, dict)}
+    t.update(own or {})
+    out = {k: t.get(k) for k in ("max_units", "max_unit_sim_s", "max_sim_s")}
+    if t.get("max_platform_s") is not None:
+        out["max_platform_s"] = t["max_platform_s"]
+    return out
+
+
+def wall_bound(bounds: dict, tm: dict, lead_s, slowdown, realtime: bool, entrant_seats: int,
+               platform_side: bool) -> float | None:
+    """The worst-case legal wall duration from t0 (FWSPEC-1 option A, the lead 10-21): preparation + the barrier's
+    lead + every scoring unit's review window used in full + the simulated time at the slowdown (realtime); a
+    turn-based match: preparation + lead + every entrant seat's chess clock (reviews are on it) + the platform's own
+    turns (max_platform_s, needed when the Task has a platform side). None while a bound it needs is undeclared."""
+    prep, lead = float(tm.get("prepare_s") or 0.0), float(lead_s or 0.0)
+    if realtime:
+        need = (bounds.get("max_units"), bounds.get("max_sim_s"), slowdown)
+        if None in need:
+            return None
+        return round(prep + lead + int(bounds["max_units"]) * float(tm.get("review_s") or 0.0)
+                     + float(bounds["max_sim_s"]) * float(slowdown), 1)
+    if tm.get("clock_s") is None or (platform_side and bounds.get("max_platform_s") is None):
+        return None
+    return round(prep + lead + entrant_seats * float(tm["clock_s"]) + float(bounds.get("max_platform_s") or 0.0), 1)
+
+
+def safety_cap(bound: float) -> float:
+    """The platform safety cap: the worst-case legal duration + 5 %, rounded up to a second (decided 10-21)."""
+    import math  # noqa: PLC0415
+    return float(math.ceil(1.05 * float(bound) - 1e-9))
 
 
 def layer_delay_of(d: dict, layer: str):

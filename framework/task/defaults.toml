@@ -4,9 +4,10 @@
 # provenance (`gaps`: the freeze tool refuses a lock with gaps); changing a value here changes the TaskSpecs and with
 # them the releases.
 
-[safety_cap]                       # decision 1: the platform safety cap (wall clock from t0; hitting it voids the match)
-rule = "agent_timeout"             # = the task's Harbor agent time limit ([[tasks]] agent_timeout_s, default 7200 s);
-                                   # the worst legal duration is not computed (no sport declares termination bounds)
+[safety_cap]                       # decision 1 (option A, the lead 10-21): the platform safety cap (wall clock from t0;
+rule = "worst_case"                # hitting it voids the match) = ceil(1.05 x the worst-case legal duration) from the
+                                   # sport's sport.toml [termination] bounds; a sport without them: the task's Harbor
+                                   # agent time limit ([[tasks]] agent_timeout_s, default 7200 s), a gap: no freeze
 
 [track]                            # decision 5: the track of a task that declares none ([[tasks]] track)
 undeclared = "derive"              # derive: engineer for the low action level of a sport with both levels, athlete
@@ -49,6 +50,7 @@ snapshot_cap_gb = 20
 grace_s = 300                      # a seat container lives this long after the match (harness exit is no withdrawal)
 t0_wait_s = 600                    # the start barrier (core/taskspec.py TIMING_DEFAULTS)
 lead_s = 0.2
+heartbeat_max_stall_s = 30         # the world-progress heartbeat (10-21): the spec draft's value, not calibrated yet
 
 [seat]
 user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges

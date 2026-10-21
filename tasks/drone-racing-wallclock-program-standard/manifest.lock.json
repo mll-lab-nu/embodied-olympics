@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:f38e7b3604e5fdcc574da3f457f04bfa0412365ae7cc9556cfae56aacc2421ea",
+   "digest": "sha256:752a4716a2ff951cd689d30552dfc710c4842d5bda76680c90782f5416ac67ca",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -90,7 +90,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[fpv].latency_steps",
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-racing-athlete",
  "taskspec": {
-  "digest": "sha256:e28ffaa28b4d91d8b7a472241c0e69abaf3d2b19283f4f36fcd4f6d0b3762a39",
+  "digest": "sha256:a0ce514e71222730ccd0c3b4b42f14797d7b2cf26031c4b81816e8685a9fa1a1",
   "path": "taskspec.json"
  }
 }

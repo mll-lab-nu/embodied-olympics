@@ -303,13 +303,16 @@ class Runner:
             raise RunnerInterrupted(f"{rec.run_id}: stopped by the operator (the Run is sealed and judged void)")
 
     def _arm_breach_monitor(self, h, task, fixture):
-        """integrity.abort = at_breach (decided 10-21, on by default): framework/run/monitor.py ends the match through
-        the Host's management channel once the world's lag spike or a seat's lost model access is past the Task's
-        tolerance, so a void match stops holding its seats. Off only for a Task without at_breach, or a non-official
-        fixture with the Runner option integrity_abort="off" (EO_INTEGRITY_ABORT=off)."""
-        if not monmod.enabled(task, fixture, self.options):
+        """framework/run/monitor.py, on every Run with an eo-taskspec Task. integrity.abort = at_breach (decided 10-21,
+        on by default): it ends the match through the Host's management channel once the world's lag spike, a seat's
+        lost model access or the world-progress heartbeat is past the Task's tolerance, so a void match stops holding
+        its seats; off only for a Task without at_breach, or a non-official fixture with the Runner option
+        integrity_abort="off" (EO_INTEGRITY_ABORT=off). Safeguard (b) always: no seat arrived by the barrier's wait
+        plus the preparation window, the Run ends."""
+        if not isinstance(getattr(task, "taskspec", None), dict) or not task.taskspec:
             return None
-        return monmod.Monitor(self.backend, h, task.taskspec or {}, self.log).start()
+        guard = monmod.enabled(task, fixture, self.options)
+        return monmod.Monitor(self.backend, h, task.taskspec, self.log, guard=guard).start()
 
     def _arm_fault(self, h, f: dict):
         def fire():
@@ -385,6 +388,7 @@ class Runner:
                 rec.data["timeline"][k_tl] = e[-1]["at"]
         if delivered.get("released_at"):
             rec.data["timeline"]["released"] = delivered["released_at"]
+        rec.data["safeguards"] = safeguards_of(evs, delivered, bool(rec.data["timeline"].get("match_start")))
         cout = collected.get("carry_out") or {}
         for s, c in rec.data["carry"].items():
             o = cout.get(s) or {}
@@ -397,6 +401,20 @@ class Runner:
             if o.get("taken_at"):
                 c["taken_at"] = o["taken_at"]
         rec.save()
+
+
+def safeguards_of(events: list, delivered: dict, started: bool) -> dict:
+    """run.schema `safeguards` (decided 10-21, the three that make "allocated at the start, released at the end" hold):
+    when the seats were reclaimed after the match (its end + grace; null: never started), whether the Run ended
+    because no seat arrived, what the release removed (the Run's own containers, by its compose project)."""
+    ended = [e["t"] for e in events if e.get("ev") == "match_end" and isinstance(e.get("t"), (int, float))]
+    after = [e["at"] for e in events if e.get("ev") == "seat_reclaimed" and
+             (not ended or (e.get("t") or 0) >= min(ended))]
+    rm = delivered.get("removed") or {}
+    return {"seats_reclaimed": after[0] if (started and after) else None,
+            "no_arrival_end": any(e.get("ev") == "no_arrival" for e in events),
+            "containers_removed": {"at": rm.get("at") or delivered.get("released_at") or ids.utc_now(),
+                                   "count": int(rm.get("count") or 0), "leftover": int(rm.get("leftover") or 0)}}
 
 
 def evs_end(events: list) -> float | None:

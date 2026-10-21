@@ -63,7 +63,8 @@ class FakeBackend(Backend):
                                  "network": {"networks_per_match": "2n+1", "address_pool_free": 100},
                                  "snapshot": {"supported": True, "method": "fake", "max_size": "4GiB"},
                                  "seat_auth": "address", "events": ["harness_exit"], "collect": True,
-                                 "long_running_harness": True, "service_guarantees": []}}
+                                 "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
+                                 "service_guarantees": []}}
 
     def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
         self.attempt += 1
@@ -142,7 +143,15 @@ class FakeBackend(Backend):
             return {}
         return dict(h.live.pop(0) if len(h.live) > 1 else h.live[0])
 
+    def force_end(self, h, why: str = "") -> dict:
+        h.killed = True
+        h.events.add("world_stopped", service="sim", by="runner", why=why)
+        return {"stopped": "fake"}
+
     def abort(self, h, reason: str = "platform_fault", where: str = "") -> dict:
+        if getattr(self, "hung", False):           # a hung Host carries out nothing
+            h.events.add("management", cmd=f"abort {reason} {where}", code=1)
+            return {"abort": reason, "where": where}
         h.aborted = {"reason": reason, "where": where or "platform"}
         h.events.add("management", cmd=f"abort {reason} {where}", code=0)
         return {"abort": reason, "where": where}
@@ -150,7 +159,7 @@ class FakeBackend(Backend):
     def wait(self, h, deadline):
         time.sleep(0.05)
         t = time.time()
-        while h.live and h.aborted is None and time.time() - t < LIVE_WAIT_S:
+        while h.live and h.aborted is None and not h.killed and time.time() - t < LIVE_WAIT_S:
             time.sleep(0.01)
         w = h.plan.run_dir / "world"
         w.mkdir(parents=True, exist_ok=True)
@@ -158,6 +167,8 @@ class FakeBackend(Backend):
         sides = h.plan.task.sides
         if h.mode == "platform_fault" or h.killed:
             (w / "final.json").write_text(json.dumps({"phase": "running", "finalized": False}))
+            (w / "episode.jsonl").write_text(json.dumps({"ev": "header", "k": 0}) + "\n" +
+                                             json.dumps({"ev": "match_start", "k": 0, "ts": time.time()}) + "\n")
             h.events.add("container_exit", service="sim", code=137)
             return {"ended": "world_exited"}
         reason = "no_show" if h.mode == "agent_fault" else "match_over"
@@ -186,6 +197,9 @@ class FakeBackend(Backend):
         rows = [{"ev": "header", "k": 0}] + [{"ev": "session", "seat": s} for s in seats] + \
             ([{"ev": "start_timeout", "k": 0}] if reason == "no_show" else [{"ev": "match_start", "k": 0}]) + \
             [{"ev": "end", "k": 10, "reason": reason, "ts": time.time()}]
+        if (h.aborted or {}).get("reason") == "no_arrival":     # nobody ever arrived: no t0, no play
+            rows = [{"ev": "header", "k": 0}, {"ev": "end", "k": 0, "reason": reason, "ts": time.time()}]
+            final.update(t0={"epoch": None, "source": None, "arrivals": {}}, joined={s: False for s in seats})
         (w / "episode.jsonl").write_text("".join(json.dumps(r) + "\n" for r in rows))
         (w / "replay_check.json").write_text(json.dumps({"state_sha": "s", "scores": final["scores"],
                                                           "winner": final["match_winner"], "commands_sha": "c",
@@ -222,7 +236,9 @@ class FakeBackend(Backend):
         self.calls.append(("release", h.plan.run_id))
         if h.root.exists():
             shutil.rmtree(h.root)
-        return {**self.delivered(h.plan), "released_at": ids.utc_now()}
+        now = ids.utc_now()
+        return {**self.delivered(h.plan), "released_at": now,
+                "removed": {"at": now, "count": len(h.plan.entries) + 1, "leftover": 0}}
 
     @staticmethod
     def delivered(plan) -> dict:

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:07f19c6ad60249c48769bbd9392d330eccdead1285f19a719c075ac375f9266c",
+   "digest": "sha256:4188152a27b57512f98fa513d67bdcc66fe00201389d3261fcea9d02720f0c69",
    "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
   },
   "official_runtime": {
@@ -98,7 +98,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[robot1].latency_steps",
@@ -141,7 +141,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-team-match-athlete",
  "taskspec": {
-  "digest": "sha256:84024d7d47fcb137c3ae0a8c07806d2655c18f7b76e026e49594cb9679e1007a",
+  "digest": "sha256:e70788277e43e8a160bdd7a09b79b139704f957d223cc4fe547243b186e3a2f3",
   "path": "taskspec.json"
  }
 }

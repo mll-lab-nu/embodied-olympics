@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:b792ee1f8d51a91e5a979459030ef0f93a55d37196352620f3841d9c13ac6ee4",
+   "digest": "sha256:6c474dc5c4bad861cd5677648cd8029d6262daebe5d7d1940ea6652c81349723",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -91,7 +91,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[head1].latency_steps",
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:3ad083c0f162e1f7492b9b17ffd748713f8c0b9a0993cbab839bd76bad2885c7",
+  "digest": "sha256:0817616446ca14320a17cbd7626b9e19796e4f4ada94d6c87d6b74452d49b7d5",
   "path": "taskspec.json"
  }
 }
