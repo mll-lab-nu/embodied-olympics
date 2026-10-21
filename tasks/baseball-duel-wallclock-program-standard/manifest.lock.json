@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:3cc15162549e8e0c4c9b6cc4b5979ff92b47237308373f214eea8e0c032fac86",
+   "digest": "sha256:90615fc73b5e7649d63ccfc5495c5ee71b74dbe2a9c6f8926ec228eeef8cf0a1",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -91,7 +91,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:5380939230ae7cc9dc4bc6867fc6bb72d751af37d5b4fd56212abff45e6b7e52",
+  "digest": "sha256:83a62b166f45dfb6cde611bf192994f334ab0e13f2e12167c9a700fa8accfcc2",
   "path": "taskspec.json"
  }
 }

@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:ab838973ad7c5f972784260a727e5e7b4c5bfc801c338cde3761d97bae87e722",
+   "digest": "sha256:7a9d08aee623de18e3901126e3f1b19c76415d396a6cb2bbd24f313c60b245bc",
    "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
   },
   "official_runtime": {
@@ -114,7 +114,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -149,7 +149,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-match-athlete",
  "taskspec": {
-  "digest": "sha256:0a729ab383c97bffc0325af8ede3651510f771aea214426f8cc85c216227b7bf",
+  "digest": "sha256:140387fc9d027781790ef77e94d2f8c6981aa5c5364e134d5777e3bcdb04042e",
   "path": "taskspec.json"
  }
 }

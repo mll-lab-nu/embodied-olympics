@@ -6,7 +6,7 @@
    "ref": "eo-host@0.4.1"
   },
   "judge": {
-   "digest": "sha256:0cd1e9746af7384c8f989f316dfe5c7fe42a1b89ed25458b14e1b8e7fb6d316e",
+   "digest": "sha256:6a9e2a8164b62470017982e350a9d9ecc6209a0921deb6732a0a321bd02aeea4",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -115,7 +115,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:98251a657eff3e8a8ad0aa94205bb8afb0c05ec1f1713cd3c85a75abc354f043",
+  "digest": "sha256:3e4b3d1c148eb5226a51205a6dc3d7291c0a77e6fdfd2e3342c416df9d5baf2d",
   "path": "taskspec.json"
  }
 }
