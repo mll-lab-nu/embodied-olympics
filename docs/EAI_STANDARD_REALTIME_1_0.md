@@ -34,7 +34,7 @@ They differ in the time model and the wire format below. They are named `-standa
 ## Validity: model-API errors
 
 Both protocols (`eai-standard-realtime/1.0` and `eai-standard-turn/1.0`, single player and duel) use one rule for the
-errors of the model API (decided 2026-10-03; code: `scripts/olympiad/api_errors.py`, copied into every task's
+errors of the model API (decided 2026-10-03; code: `tools/olympiad/api_errors.py`, copied into every task's
 `environment/sim/`). The metering proxy logs every model call of a seat (`think_calls.jsonl`, `think_calls_<seat>.jsonl`
 in a duel). A model-API error is a model call that did not complete successfully (an HTTP error such as 429 or 5xx, a
 stream error, a broken connection) or a 429 retried inside the proxy. Each error of a seat is
@@ -55,27 +55,27 @@ plus the proxy's 429 waits). A sanity cap catches pathological sessions (`api_fa
 or at least `MIN_API_WAIT_S = 60` s and more than `MAX_API_WAIT_FRACTION = 20%` of the seat's model session (first call
 start to last call end) lost to errors. Azure deployment switches (`azure_failovers`) are not errors. The service applies the rule when it writes `final.json`; the verifier
 requires `proxy_error` to be false. Trials graded before this rule can be re-graded with
-`scripts/olympiad/regrade_transient.py` (it re-runs the task's own grader on a patched copy of `final.json`).
+`tools/olympiad/regrade_transient.py` (it re-runs the task's own grader on a patched copy of `final.json`).
 
 ## Requested changes to the protocol and CI
 
 1. Add `eai-standard-realtime/1.0` to the accepted standard-mode protocols (`PROTOCOLS` in
-   `ci_checks/check-protocol-v1.py`), and to `docs/PROTOCOL.md` D1 as a separate wire protocol for real-time tasks.
+   `tools/ci/check-protocol-v1.py`), and to `docs/PROTOCOL.md` D1 as a separate wire protocol for real-time tasks.
 2. Allow a standard task without a privileged twin when its protocol is `eai-standard-realtime/*` (§2.2).
-3. Images follow §2.4: the `sim` service runs the benchmark's base image `eai-olympiad` (`images/olympiad/`), with the
+3. Images follow §2.4: the `sim` service runs the benchmark's base image `eai-olympiad` (`tools/images/olympiad/`), with the
    task's code mounted at `/srv`; agent containers and verifiers build from the standard client image and pins
-   (`scripts/eai_standard/`).
+   (`tools/eai_standard/`).
 4. Two-player tasks need Harbor's multi-seat support (`[[seats]]`, `--seat`, per-seat `setup_networks`), which the
    single-player tasks also use for their offline seat. Pinned until upstream Harbor has it: `CHIGUI0/harbor` branch
    `rcb-multiseat` (v0.23.0 + commit `3fc74678`); proposed to Harbor separately.
-5. Model access through the sidecar's metering proxy and the thin agent adapters (`harbor_agents/`: Harbor's own Claude
+5. Model access through the sidecar's metering proxy and the thin agent adapters (`players/harnesses/`: Harbor's own Claude
    Code and Codex, pointed at the proxy, with the credential kept in the sidecar) differ from D11 (native agents, a
    recording-only gateway); to be agreed.
 
 ## Prompt
 
 The agent's instruction follows one structure for every real-time sport, written by `tools/generate.py` with the
-sport's own sections from its `sports/<sport>/sport.toml` (until 2026-10-10: `scripts/olympiad/program_prompt.py`).
+sport's own sections from its `sports/<sport>/sport.toml` (until 2026-10-10: `tools/olympiad/program_prompt.py`).
 The sections are Task, Time, Write a program, Interface, Rules, Geometry and physics.
 
 ## Turn-based sports: `eai-standard-turn/1.0`
@@ -89,4 +89,4 @@ one action in flight, metering proxy, offline seat, run-time configuration, veri
 | Time | Nothing moves between shots. Each player has a chess clock (`clock.total_s` in `/spec`) that runs only on its own turn, reviews included; a player whose clock runs out loses. No slowdown. |
 | Turns | After each of the player's shots the service waits for `ready` (the review) before the game goes on. In a duel the players alternate as the sport's rules say; the service refuses an action out of turn (HTTP 409). |
 | Configuration | Single player: `RCB_LEVEL` (when the sport has opponent levels), `RCB_SEED`. Duel: `DUEL_SEED`, `FIRST_PLAYER`. |
-| Prompt | written by `tools/generate.py` (formerly `scripts/olympiad/turn_prompt.py`): the same six sections as the real-time prompt, with a Time section for the waiting world. |
+| Prompt | written by `tools/generate.py` (formerly `tools/olympiad/turn_prompt.py`): the same six sections as the real-time prompt, with a Time section for the waiting world. |

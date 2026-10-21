@@ -70,7 +70,7 @@ import sportlib  # noqa: E402
 
 
 def sim_image(sport: str, d: dict) -> str:
-    """The sport's simulator image by its pinned digest (sportlib.image: images/digests.json, IMPL-TASK); the tag of
+    """The sport's simulator image by its pinned digest (sportlib.image: tools/images/digests.json, IMPL-TASK); the tag of
     sport.toml when this tree has no pins."""
     return sportlib.image(sport) if hasattr(sportlib, "image") else d["sport"]["image"]
 

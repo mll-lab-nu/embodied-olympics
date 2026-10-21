@@ -101,7 +101,7 @@ seats = ["A"]
 opponent = true
 levels = [1, 2, 3]                    # the circuit and the scripted pilot's pace (RCB_LEVEL; default 1)
 
-[modes]                               # the two modes (docs/construction_zh.md step 3; skilleval/README.md)
+[modes]                               # the two modes (docs/construction_zh.md step 3; framework/skilleval/README.md)
 action_levels = ["high", "low"]       # high: the skill fly (the platform's velocity controller); low: acro commands
 plays = ["program"]
 b9_test = "test_b9_every_fly_request_is_feasible"   # robot and mode rule 2 for the fly skill (tests/test_drone.py)
@@ -118,11 +118,11 @@ oracle_class = "builtin_players:OpenReference"   # the camera reference's decisi
 open_note = "Latency: an acro command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (an acro command every 30-60 ms, the drone's state first rolled forward over the delay with quad_model.py)."
 implements = ["fly"]                  # the optional diagnostic's skill (the fly contract, skill_api.py)
 machine = "a 5-inch racing quadrotor with a Betaflight-like acro flight controller: throttle (0-1) and body rates within 670 / 670 / 400 deg/s (the acro schema); no library robot"
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/drone/toolkit.toml"
 tools = ["acro_interface", "vehicle_model"]
 forbidden = ["fly"]                   # the platform's fly: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our fly from the toolkit only (rule 4; the open oracle's library: solution/skill)
 boundary = "lowlevel/boundary"        # the toolkit used without developing the skill (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
@@ -134,11 +134,11 @@ optional = ["step(*, state, spec) -> an acro command or None (called every 20 ms
 allowed = "numpy, the toolkit under /opt/drone (lib/quad_model.py) and files inside /app/output/skill; module-level memory between calls of one run; state = the low level's observe state (the drone's telemetry, no images, nothing of the course), spec = the vehicle, its flight controller, timing, action and the skill contract; no network, no other files, no other processes"
 memory = "per_case"                   # API test: a fresh process per request; the match: one process per unit
 time_limits_s = { load = 30, fly = 1, step = 0.5 }
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py record DIR` + `make-cases DIR`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py record DIR` + `make-cases DIR`
 hidden = "lowlevel/cases/hidden.jsonl.gz"   # simulator side only (the requests and their start states)
 public = "lowlevel/cases/public.jsonl"      # the practice subset (the request, the drone's state, our implementation's errors)
 practice_path = "/opt/drone/fly_cases_public.jsonl"
-[modes.low.inloop]                    # the optional on-board controller (skilleval/inloop.py; one skill container per seat)
+[modes.low.inloop]                    # the optional on-board controller (framework/skilleval/inloop.py; one skill container per seat)
 skills = ["fly"]                      # a fly action is lowered by the player's own fly.py when it has one
 step_every = 2                        # step() every 20 ms
 free = []
@@ -146,7 +146,7 @@ noop = { type = "noop" }              # a failed call changes nothing (the comma
 cpus = 1
 memory = "1g"
 reference_class = "builtin_players:SkillReference"   # the in-loop oracle: the camera-only reference's decisions sent as fly calls
-raw_rule = "never: under open control acro commands are accepted at any time (skilleval/inloop.py)"
+raw_rule = "never: under open control acro commands are accepted at any time (framework/skilleval/inloop.py)"
 
 [seat.low]                            # the low level's toolkit in the player's image (= the manifest's tools)
 files = { "/opt/drone/toolkit.toml" = "seat/toolkit.toml", "/opt/drone/lib/quad_model.py" = "seat/lib/quad_model.py", "/opt/drone/fly_cases_public.jsonl" = "lowlevel/cases/public.jsonl" }

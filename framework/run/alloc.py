@@ -1,6 +1,6 @@
 """Whole-core CPU and GPU allocation for a Run (principle 5; the per-seat resource pool, D4).
 
-One ledger with the legacy runners: scripts/pool_alloc.py ($RCB_POOL_LEDGER, flock-protected). A Run reserves disjoint
+One ledger with the legacy runners: tools/pool_alloc.py ($RCB_POOL_LEDGER, flock-protected). A Run reserves disjoint
 whole physical cores for the official world and for each seat's pool (every container of the seat shares the seat's
 cpuset), and one free GPU per GPU seat; the reservation is held under the Run's slug and released by the backend.
 """
@@ -13,7 +13,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def _pool_alloc():
-    spec = importlib.util.spec_from_file_location("eo_pool_alloc", REPO / "scripts" / "pool_alloc.py")
+    spec = importlib.util.spec_from_file_location("eo_pool_alloc", REPO / "tools" / "pool_alloc.py")
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod

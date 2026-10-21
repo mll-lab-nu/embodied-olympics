@@ -2,7 +2,7 @@
 ([modes.low] official = "skill", the default of a two-mode sport's low level; task.toml legacy = true):
 
   - the instruction's engineering section: implement the skill API (deliverable, toolkit, practice requests, the
-    post-match evaluation), and with [modes.low.inloop] the skill in the loop (skilleval/inloop.py);
+    post-match evaluation), and with [modes.low.inloop] the skill in the loop (framework/skilleval/inloop.py);
   - task.toml's deliverable lines and the post-match evaluation command (tools/skill_eval.py);
   - the skill in the loop: one skill container per seat (environment/skill/: the sim image without the simulator,
     [modes.low] eval_pip, the toolkit at the seat's paths, skilleval's host; no network, read-only, nobody) that runs
@@ -136,7 +136,7 @@ def readme_note(d, t) -> str:
     """The README's note of a skill-contract low task with the skill in the loop ("" without it)."""
     if inloop(d, t) is None:
         return ""
-    return ("\n\nSkill in the loop (`[modes.low.inloop]`, `skilleval/inloop.py`): the player's own skill "
+    return ("\n\nSkill in the loop (`[modes.low.inloop]`, `framework/skilleval/inloop.py`): the player's own skill "
             f"(`{d['modes']['low']['deliverable']['path']}`) plays the match from a skill container per seat "
             "(`skill_<seat>`, built from `environment/skill/`: no network, read-only, no simulator files); every call "
             "is logged in `inloop_<seat>.jsonl`.")
@@ -173,7 +173,7 @@ def skill_services(d, il, seats, single, t, pool_lines) -> list[str]:
 
 
 def artifacts(seats) -> list[str]:
-    """task.toml artifacts of the skill in the loop: every call of each seat's skill (skilleval/inloop.py)."""
+    """task.toml artifacts of the skill in the loop: every call of each seat's skill (framework/skilleval/inloop.py)."""
     return [f'{{ source = "/data/inloop_{s}.jsonl", service = "sim" }}' for s in seats]
 
 
@@ -185,7 +185,7 @@ def skill_context(d, t, src: Path, out: Path, seat_extras):
     lo = d["modes"]["low"]
     (out / "skilleval").mkdir(parents=True)
     for f in ("host.py", "sandbox.py", "skillhost.py"):
-        shutil.copy2(REPO / "skilleval" / f, out / "skilleval" / f)
+        shutil.copy2(REPO / "framework" / "skilleval" / f, out / "skilleval" / f)
     layers = []
     for dst, rel in sorted(seat_extras(d, t)["files"].items()):
         ctx = Path("files") / dst.lstrip("/")
@@ -194,7 +194,7 @@ def skill_context(d, t, src: Path, out: Path, seat_extras):
         layers.append(f"COPY {ctx.as_posix()} {dst}\n")
     pip = list(lo.get("eval_pip") or [])
     (out / "Dockerfile").write_text(
-        "# The seat's skill container (the skill in the loop: sport.toml [modes.low.inloop], skilleval/inloop.py): the\n"
+        "# The seat's skill container (the skill in the loop: sport.toml [modes.low.inloop], framework/skilleval/inloop.py): the\n"
         "# simulator's image without the simulator, the packages the seat promises a skill ([modes.low] eval_pip), the\n"
         "# low level's toolkit at the seat's paths and skilleval's host, which runs the player's skill as nobody.\n"
         f"FROM {d['sport']['image']}\n" + (f"RUN pip install --no-cache-dir {' '.join(pip)}\n" if pip else "")
