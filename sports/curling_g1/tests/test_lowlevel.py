@@ -109,11 +109,14 @@ def test_exploit_toolkit_rehearses_the_delivery_exactly():
 def test_exploit_toolkit_is_the_manifest():
     """The manifest's schema and sha256 hold, the two-mode declaration's cross-checks pass, and the seat's code
     imports nothing of the simulator: the rehearsal (lib/slide.py) only numpy, mujoco and the robot library, the
-    reference skill (built from the toolkit alone) only the standard library, numpy and mujoco."""
+    reference skill (built from the toolkit alone) only the standard library, numpy and mujoco. The manifest's tool
+    paths are repository paths (../../bodies from sports/curling_g1), so its checks run in the repository only (and in
+    CI: ci_checks/check-skilleval.py); the sport image's /srv/sport has no ../../bodies."""
     from skilleval import declare, toolkit
-    assert toolkit.problems(HERE / "seat" / "toolkit.toml", "curling_g1", "low") == []
-    rows = declare.check("curling_g1", _toml(), HERE)
-    assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
+    if HERE.parent.name == "sports":
+        assert toolkit.problems(HERE / "seat" / "toolkit.toml", "curling_g1", "low") == []
+        rows = declare.check("curling_g1", _toml(), HERE)
+        assert all(ok for _, ok, _ in rows), [r for r in rows if not r[1]]
     assert _imports(HERE / "seat" / "lib" / "slide.py") <= {"__future__", "json", "math", "sys", "pathlib", "types",
                                                             "mujoco", "numpy", "bodies"}
     for f in ("throw.py", "make_data.py"):
