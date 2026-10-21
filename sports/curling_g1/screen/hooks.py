@@ -7,6 +7,7 @@ a model sees (the observation's house tile, builtin_players.perceive).
 
   reference     the built-in reference player (builtin_players.Reference: plan() with the hammer tactics on the ice it
                 learns from the reply image of its own throws, review())
+  replica       the reference with every throw's angle +0.01 deg (the noise floor of the gates: same player, a hair off)
   fixed         always the draw to the button on the documented ice (kd = 1); looks at nothing
   rule          one rule: from the 6th stone of the end, a takeout of their shot stone (at 2.2 m/s at the stone),
                 else the fixed draw
@@ -45,7 +46,7 @@ TRUTH_OF = {"rule": "rule_truth", "hit": "hit_truth", "hit_cal": "hit_cal_truth"
                                       # throwaway read nothing)
 LEVELS = [2, 3]                       # sport.toml [official] levels (level 1 is the warm-up level)
 REFERENCE = "reference"
-REPLICAS: list = []                   # the matches are deterministic per seed: no replica noise floor is needed
+REPLICAS = ["replica"]                # aims 0.01 deg off
 BASELINES = ["fixed", "rule", "hit", "hit_cal", "greedy"]
 NECESSITY = ["throwaway"]
 SENSITIVITY = {"a1": ["a1_w", "a1_s"], "a2": ["a2_w", "a2_s"], "b2": ["b2_w", "b2_s"]}
@@ -225,11 +226,21 @@ class Ref(Program):
         return v, a, spin
 
 
+class Replica(B.Reference):
+    """The built-in reference with every throw aimed 0.01 deg off (its plan and its ice learning are unchanged)."""
+
+    def act(self, view):
+        a = super().act(view)
+        return {**a, "angle": round(a["angle"] + 0.01, 6)}
+
+
 def make_player(variant, spec, seat, seed, delay, opts):
     truth = variant.endswith("_truth")
     name = variant[:-len("_truth")] if truth else variant
     if name == "reference" and not truth:
         return B.Reference(spec, seat, seed)                 # the built-in player itself, unchanged
+    if name == "replica" and not truth:
+        return Replica(spec, seat, seed)                     # the same player, 0.01 deg off
     kw = {"truth": truth}
     ref = {"reference": {}, "a1_w": {"sigma": 0.02}, "a1_s": {"sigma": 0.07}, "a2_w": {"cal": 0.5},
            "a2_s": {"cal": 0.0}, "b2_w": {"no_wp": True}, "b2_s": {"basic": True}}
