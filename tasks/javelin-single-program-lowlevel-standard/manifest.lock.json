@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-12"
   },
   "world_plugin": {
-   "digest": "sha256:c699099857b87e36968420dd4776867ecd0837805135ec40623fa85ceeb6b67f",
+   "digest": "sha256:27b95f5f8107e7f70c28c6ce5d01342ed03f76d1e288e9fce61ff49da100b12d",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-12"
   }

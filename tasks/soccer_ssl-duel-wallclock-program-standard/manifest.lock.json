@@ -43,7 +43,7 @@
    "ref": "soccer_ssl-world-decl@soccer_ssl-1"
   },
   "world_plugin": {
-   "digest": "sha256:18945cf3c74a1bfcb68c52bb16360d42e38f9fa71fda3c97efc4c31222d29944",
+   "digest": "sha256:d9b1206d197b8b55d137bc15183b9ad77818f5a7821e3f4a0c921f645d1b82b9",
    "in": "official_runtime",
    "ref": "soccer_ssl-world@soccer_ssl-1"
   }

@@ -141,10 +141,11 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         return rows
     row("[modes.low] needs action level low", "low" in levels, levels)
     impls = list(lo.get("implements") or [])
+    bare = lo.get("official") == "open" and not lo.get("deliverable")   # open control without a skill diagnostic
     row(
         "[modes.low] implements skills of [modes.high]",
-        bool(impls) and (hi is None or set(impls) <= set(skills)),
-        impls,
+        (bare and not impls) or (bool(impls) and (hi is None or set(impls) <= set(skills))),
+        impls or ("open control without a skill diagnostic" if bare else impls),
     )
     robot = (d.get("body") or {}).get("name") or (d.get("arm") or {}).get("body")
     row(
@@ -195,6 +196,10 @@ def check(sport: str, d: dict, sport_dir: Path) -> list[tuple[str, bool, str]]:
         src for src in seat.values() for b in blocked if b and (src == b or b.startswith(src.rstrip("/") + "/"))
     )
     row("[seat.low] ships no forbidden module, no platform implementation, no hidden case", not leak, leak or "")
+    if bare:                                     # open control without a skill diagnostic: no deliverable to check
+        row("[modes.low] open control without a skill diagnostic: no deliverable, evaluator, references or cases",
+            not any(lo.get(k) for k in ("evaluator", "cases", "thresholds")), "the match is the only evaluation")
+        return rows
     # ---------------------------------------------------------------- deliverable
     dl = lo.get("deliverable") or {}
     path = str(dl.get("path", ""))
