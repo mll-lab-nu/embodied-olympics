@@ -340,9 +340,15 @@ class PreStart(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.f = Path(self.tmp.name) / "creds.env"
         self.f.write_text(f"OPENROUTER_API_KEY={SECRET}\n")
+        tv = view(shapes.duel())      # a host with a passing full-load test for the duel (never waived, 10-21)
+        g = Path(self.tmp.name) / "service_guarantees.json"
+        g.write_text(json.dumps([{"sport": tv.sport, "slowdown": tv.slowdown, "seats": len(tv.seats),
+                                  "result": "pass", "report": "test"}]))
+        os.environ["EO_SERVICE_GUARANTEES"] = str(g)
 
     def tearDown(self):
         os.environ.pop("EO_POOL", None)
+        os.environ.pop("EO_SERVICE_GUARANTEES", None)
         self.tmp.cleanup()
 
     def be(self, **kw):

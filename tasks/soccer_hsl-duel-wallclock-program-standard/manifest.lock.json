@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:37d197734f29991f9e9e102922ab731c171d2fecec14e9a2f63ebfdc7bc30ef1",
+   "digest": "sha256:79a90f836fef3ef186be266e89c279043cc4689c5a65677dbe3ab3b7f6775f4d",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:082ebb116074d73b474eba3b219d1847341075863a5eb07498aeac95de809804",
+   "digest": "sha256:3920449bf90e313b9cc4dcb0728792b74c1fd43078554719a657d3ca08b8f7a6",
    "ref": "soccer_hsl-judge@soccer-rc-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:d07c1f32ba88d8da7ca87f62577d7cc4f14bd6d16f8b01ede37606a56b4c3e7c",
@@ -34,7 +34,7 @@
    "ref": "soccer-hsl-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:76ea5f2f8bdd48e7cc8e91d31f34a127f0f4ef4bf73491df6ea2ccd7879f4ae9",
+   "digest": "sha256:af0f9f39bc2b36d680bd8e91a9ad18ebf2afd1de2936179b32df242c4fdea0a2",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "slots.first.meaning",
@@ -86,7 +86,7 @@
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[robot1].latency_steps",
@@ -102,7 +102,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -137,7 +137,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-hsl-duel-athlete",
  "taskspec": {
-  "digest": "sha256:1b4c41463d41245503d7506816dfdc5b58721cedcff734e25fa30198d347e4a0",
+  "digest": "sha256:1c4118ea8f2c291e44020327453d1b52da9a6487d555362ec25acb6a93a764cd",
   "path": "taskspec.json"
  }
 }

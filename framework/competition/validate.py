@@ -8,12 +8,15 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
     seats agent Entries only (a built-in player is for ad-hoc fixtures) and asks for certified backends;
   - every Task release is known (official: an unknown release is an error), not withdrawn, and in the equivalence
     class the competition names; results merge only within one class, so several classes need ladder@1;
-  - continuity: persistent rules exactly when the mode is persistent, the schema's constants, and (policy
+  - continuity: persistent rules exactly when the mode is persistent, the schema's constants, every Task with one
+    seat per side (decided 10-21: persistent v1 only for such formats, coach matches included), and (policy
     persistent_release) a persistent Task release for a persistent competition, a fresh one for a fresh competition;
-    the snapshot quota should be the Task's (its persistent TaskSpec's seat_resources.disk, which the Runner
-    applies; a mismatch is a warning while the spec draft's example differs) and
-    over_quota is disk_limit (FWINT2 10-20: one rule; the hosts cannot enforce the disk limit yet, so a valid Run
-    over the cap carries nothing out and the line continues from its last commit, recorded on the commit);
+    the persistent disk rule `disk` (decided 10-21, replaces snapshot_quota / over_quota): a soft cap the same for
+    every entrant, {cap, mode: soft, warn_at: 0.8, over_cap: not_carried, usage_in_status: true} (game status shows
+    the use and warns at warn_at; after the match a snapshot over the cap is taken but not carried, the line continues
+    from its last commit, recorded on the commit; mode hard waits for a disk quota on the hosts); the cap should be
+    the Task's (its persistent TaskSpec's seat_resources.disk, which the Runner applies; a mismatch is a warning while
+    the spec draft's example differs);
   - admission over time only for an open board or a ladder in fresh mode;
   - the rerun rule and the aggregation rule are known; controls name roles the draft knows;
   - the Entry digests match the Entry records.
@@ -38,8 +41,11 @@ def _bytes(v) -> int | None:
 
 
 PERSISTENT_CONSTS = {"start_empty": True, "advance_on": "valid_verdict", "between_fixtures": "no_compute",
-                     "seeds_unique_per_line": True, "one_seat_per_line": True, "lines": "per_entrant",
+                     "seeds_unique_per_line": True, "one_seat_per_side": True, "lines": "per_entrant",
                      "snapshot_at": "after_seat_stopped", "no_result": "keep_last_commit_retire_seed"}
+
+
+DISK_CONSTS = {"mode": "soft", "over_cap": "not_carried", "usage_in_status": True}
 
 
 class Report:
@@ -160,22 +166,48 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
     if (mode == "persistent") != ("persistent" in comp.continuity):
         rep.error("continuity.persistent is given exactly when the mode is persistent")
     if comp.persistent:
+        if "one_seat_per_line" in comp.persistent:   # renamed 10-21 (fwspec section 15.10)
+            rep.error("continuity.persistent.one_seat_per_line is renamed one_seat_per_side (persistent v1 only for "
+                      "formats with one seat per side; decided 10-21)")
         for k, want in PERSISTENT_CONSTS.items():
             if comp.persistent.get(k) != want:
                 rep.error(f"continuity.persistent.{k} must be {want!r} (persistent invariant)")
         carry = comp.persistent.get("carry") or []
         if not carry or not set(carry) <= {"workspace", "home"}:
             rep.error("continuity.persistent.carry: workspace and/or home")
-        if comp.persistent.get("over_quota") != "disk_limit":
-            rep.error(f"continuity.persistent.over_quota {comp.persistent.get('over_quota')!r}: disk_limit, the one "
-                      "rule (a valid Run over the cap carries nothing out; the line continues from its last commit)")
-        quota = comp.persistent.get("snapshot_quota")
+        for old in ("snapshot_quota", "over_quota"):  # replaced 10-21 by the soft cap `disk`
+            if old in comp.persistent:
+                rep.error(f"continuity.persistent.{old} is replaced by continuity.persistent.disk (decided 10-21: "
+                          "{cap, mode: soft, warn_at: 0.8, over_cap: not_carried, usage_in_status: true})")
+        disk = comp.persistent.get("disk")
+        if not isinstance(disk, dict):
+            rep.error("continuity.persistent.disk: {cap, mode: soft, warn_at, over_cap: not_carried, "
+                      "usage_in_status: true} (the persistent disk's soft cap, the same for every entrant)")
+            disk = {}
+        else:
+            for k, want in DISK_CONSTS.items():
+                if disk.get(k) != want:
+                    rep.error(f"continuity.persistent.disk.{k} {disk.get(k)!r}: {want!r} (decided 10-21"
+                              + ("; mode hard waits for a disk quota on the hosts)" if k == "mode" else ")"))
+            wa = disk.get("warn_at")
+            if not isinstance(wa, (int, float)) or isinstance(wa, bool) or not 0 < wa <= 1:
+                rep.error(f"continuity.persistent.disk.warn_at {wa!r}: a fraction of the cap in (0, 1] (0.8)")
+            if not _bytes(disk.get("cap")):
+                rep.error(f"continuity.persistent.disk.cap {disk.get('cap')!r}: a size (20GiB)")
+        for t in comp.tasks:                          # decided 10-21: persistent v1 only for one seat per side
+            info = tasks.get((t.get("ref") or {}).get("key"))
+            multi = [s.id for s in (info.entrant_sides if info is not None else []) if len(s.seats) > 1]
+            if multi:
+                rep.error(f"task {info.key}: side(s) {multi} have several seats; persistent v1 is only for formats "
+                          "with one seat per side (a coach match, one seat commanding all of its side's robots, "
+                          "is one seat; decided 10-21, fwspec decision 13)")
+        cap = disk.get("cap")
         for t in comp.tasks:
             info = tasks.get((t.get("ref") or {}).get("key"))
-            disk = (((info.taskspec if info is not None else None) or {}).get("seat_resources") or {}).get("disk")
-            if disk is not None and _bytes(disk) != _bytes(quota):  # a warning: the spec draft's example B still
-                rep.warn(f"continuity.persistent.snapshot_quota {quota!r} is not the Task's cap: task {info.key} "   # has
-                         f"declares seat_resources.disk {disk!r}, which the Runner applies to every seat")    # 40 / 20
+            tdisk = (((info.taskspec if info is not None else None) or {}).get("seat_resources") or {}).get("disk")
+            if cap and tdisk is not None and _bytes(tdisk) != _bytes(cap):  # a warning: the spec draft's example B
+                rep.warn(f"continuity.persistent.disk.cap {cap!r} is not the Task's cap: task {info.key} declares "  # has
+                         f"seat_resources.disk {tdisk!r}, which the Runner applies to every seat")     # 40 / 20
     for c in comp.control:
         if c.get("role") not in model.CONTROL_ROLES:
             rep.error(f"control {c.get('competition')}: role {c.get('role')!r} (one of {model.CONTROL_ROLES})")

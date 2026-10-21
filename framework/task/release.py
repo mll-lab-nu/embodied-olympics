@@ -107,18 +107,44 @@ def register(rec: dict, registry: Path = None) -> Path:
     return p
 
 
+def bounds_problem(ts: dict) -> str | None:
+    """Why a TaskSpec cannot be frozen for its time bounds (the lead 10-21, FWSPEC-1 option A), else None: the sport
+    must declare finite termination bounds (termination.wall_bound_s, the worst-case legal duration) and the safety
+    cap must be at least that + 5 % (timing.wall_cap_s = ceil(1.05 x wall_bound_s))."""
+    import math  # noqa: PLC0415
+    bound = (ts.get("termination") or {}).get("wall_bound_s")
+    if not isinstance(bound, (int, float)) or bound <= 0:
+        return ("no finite termination bounds (sport.toml [termination]: max_units, max_sim_s ...): the worst-case "
+                "legal duration and so the safety cap are unknown; a Task without them cannot freeze")
+    cap = (ts.get("timing") or {}).get("wall_cap_s") or 0
+    if cap < math.ceil(1.05 * bound - 1e-9):
+        return f"wall_cap_s {cap} < ceil(1.05 x wall_bound_s {bound})"
+    return None
+
+
 def freeze(task: Path, equivalence: dict | None = None, registry: Path = None, allow_gaps: bool = False,
            now: str | None = None) -> dict:
-    """Register the Task's release as frozen. Refuses a lock with gaps (unless allow_gaps, for rehearsals) or an image
-    that is not pinned by digest, and a certificate that is not for this release."""
+    """Register the Task's release as frozen. Refuses a lock with gaps (unless allow_gaps, for rehearsals), an image
+    that is not pinned by digest, a practice that exposes an official opponent (framework/task/practice.py; decided
+    10-21: practice shows public content only) and a certificate that is not for this release."""
     ts, inst, lock = read_task(task)
     rel, pre = release_digest(ts, inst, lock)
+    unbounded = bounds_problem(ts)
+    if unbounded and not allow_gaps:  # decided 10-21 (FWSPEC-1 A): never frozen without a finite worst case (a
+        raise ReleaseError(f"{ts['task_key']}: {unbounded}")      # rehearsal registry with --allow-gaps aside)
     gaps = (lock.get("provenance") or {}).get("gaps") or []
     if gaps and not allow_gaps:
         raise ReleaseError(f"{ts['task_key']}: the lock has {len(gaps)} gap(s), e.g. {gaps[0]['path']}: "
                            f"{gaps[0]['why']} (a frozen release needs every evaluation dependency declared)")
     if not canon.is_digest(lock["artifacts"]["official_runtime"]["digest"]):
         raise ReleaseError("the official image is not pinned by digest")
+    from . import practice  # noqa: PLC0415     (decided 10-21: practice shows public content only)
+    pv = practice.violations(Path(task))      # an exposed official opponent always refuses; a declared one is the
+    if allow_gaps and practice.marked(Path(task)):    # gap practice.sidecar.opponents (rehearsals may waive gaps)
+        pv = [v for v in pv if v["kind"] == "exposed"]
+    if pv:
+        raise ReleaseError(f"{ts['task_key']}: its practice exposes an official opponent ({pv[0]['kind']}: "
+                           f"{pv[0]['where']}: {pv[0]['what']}); decided 10-21: practice shows public content only")
     prev = [r for r in registered(ts["task_key"], registry) if r["status"] == "frozen" and r["release"] != rel]
     rec = candidate(ts, inst, lock)
     rec.update(status="frozen",

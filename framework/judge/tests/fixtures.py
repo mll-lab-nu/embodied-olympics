@@ -94,8 +94,8 @@ def tmpdir() -> Path:
 # ---------------------------------------------------------------------------------------------- eo-run/1
 def v1_taskspec(unit="match", separable=False, test_ref=None, sides=("A", "B"), tolerance=None) -> dict:
     tol = tolerance or {"world_lag_p99_s": 0.5, "world_lag_max_s": 2.0, "late_step_p99_s": 0.05,
-                        "render_miss_fraction": 0.01, "plan_miss_fraction": 0.01, "gateway_outage_max_s": 60,
-                        "provider_outage_max_s": 300}
+                        "render_miss_fraction": 0.01, "render_miss_floor": 2, "plan_miss_fraction": 0.01,
+                        "plan_miss_floor": 2, "model_access_lost": {"min_s": 120, "match_fraction": 0.05}}
     return {"schema": "eo-taskspec/1", "task_key": "fixture-duel-engineer", "sport": "fixture",
             "track": "engineer", "action_layer": "joint", "format": "duel" if len(sides) == 2 else "multi",
             "protocol": "realtime", "seat_protocol": "eo-seat/1", "continuity": "fresh",
@@ -109,7 +109,7 @@ def v1_taskspec(unit="match", separable=False, test_ref=None, sides=("A", "B"), 
             "seat_resources": {"cpus": 6, "memory": "16GiB", "gpus": 0, "gpu_class": None, "disk": "40GiB",
                                "pids": 512, "pool": "shared_per_seat",
                                "network": {"install": "egress", "play": "world_and_gateway_only"}},
-            "integrity": {"tolerance": tol, "on_exceed": "platform_fault", "abort": "at_end"},
+            "integrity": {"tolerance": tol, "on_exceed": "platform_fault", "abort": "at_breach"},
             "validity": {"unit": unit, "separable_results": separable, "separable_test_ref": test_ref,
                          "faults": {"agent": "decide", "plugin": "void", "platform": "void", "external": "void",
                                     "undetermined": "void"}},

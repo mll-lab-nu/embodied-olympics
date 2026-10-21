@@ -122,6 +122,7 @@ REPO = sportlib.REPO
 if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 from framework.task import canon as task_canon  # noqa: E402  (framework/task/: the Task library)
+from framework.task import practice as task_practice  # noqa: E402  (practice shows public content only)
 from framework.task import defaults as task_defaults  # noqa: E402  (the one place for undecided items)
 from framework.task import facts as task_facts  # noqa: E402
 from framework.task import images as task_images  # noqa: E402
@@ -772,6 +773,23 @@ def continuity(t) -> str:
     return c
 
 
+def persistent_seating(d, t) -> None:
+    """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side (a coach match, one
+    seat commanding all of its side's robots, is one seat). A persistent task of another format fails the generation."""
+    if continuity(t) != "persistent":
+        return
+    f = d["formats"][t["format"]]
+    side_of = f.get("sides") or {s: s for s in f["seats"]}
+    count: dict = {}
+    for seat in f["seats"]:
+        count[side_of.get(seat, seat)] = count.get(side_of.get(seat, seat), 0) + 1
+    multi = sorted(side for side, n in count.items() if n > 1)
+    if multi:
+        raise ValueError(f"{d['sport']['name']} {t.get('id') or t['format']}: persistent v1 is only for formats with "
+                         f"one seat per side; format {t['format']} seats several on side(s) {multi} (a coach match, "
+                         "one seat commanding all of its side's robots, is one seat; decided 10-21)")
+
+
 def task_key_of(d, t) -> str:
     """The Task's readable key (TaskSpec task_key): <sport>-<format>-<track>[-persistent][-arm-<arm>]; the directory
     keeps its legacy id until the directories are renamed (framework.task.spec.task_key)."""
@@ -795,25 +813,25 @@ def practice_runnable(d) -> bool:
 
 
 def sidecar_mode() -> str:
-    """framework/task/defaults.toml [practice] sidecar_mount: "public" (only the public list) | "black_box" (also the
-    official opponents' files, never reference players, reference skills, graders or hidden data)."""
+    """framework/task/defaults.toml [practice] sidecar_mount: "public" (only the public list), the one value: decided
+    10-21 (SIDECAR rule 1), practice shows public content only; the official opponents of a Task (any of its levels)
+    are never reachable in practice, testing or training, not even as a black box."""
     mode = task_defaults.get("practice.sidecar_mount")
-    if mode not in ("public", "black_box"):
-        raise ValueError(f"defaults.toml [practice] sidecar_mount = {mode!r}: public or black_box")
+    if mode != "public":
+        raise ValueError(f"defaults.toml [practice] sidecar_mount = {mode!r}: only public (decided 10-21: practice "
+                         "shows public content only, no black-box sidecar of the official opponents)")
     return mode
 
 
 def sidecar_opponents(d, t) -> list[str]:
-    """The practice sidecar's opponents. "public" sidecar (the default; design review D5, IMPL-TASK 10-20): those of
-    the task's practice world that need no official file (none, self) - a scripted level (L1 ...) is the official
-    opponent, whose code is in the secret set - and only for a sport whose public files build its world. "black_box":
-    every opponent of the practice world. [] = no practice sidecar."""
+    """The practice sidecar's opponents: those of the task's practice world that need no official file (none, self;
+    a scripted level L1 ... is an official opponent, never offered: decided 10-21, practice shows public content
+    only), and only for a sport whose public files build its world. [] = no practice sidecar."""
     dw = devworld(d, t)
     if dw is None:
         return []
     opponents = list(dw.get("opponents") or ["none"])
-    if sidecar_mode() == "black_box":
-        return opponents
+    sidecar_mode()                                 # the one mount: public
     if not practice_runnable(d):
         return []
     return [x for x in opponents if x in PUBLIC_OPPONENTS]
@@ -824,28 +842,11 @@ def has_sidecar(d, t) -> bool:
 
 
 def sidecar_tree_rel(d, t) -> str | None:
-    """What the practice sidecar mounts (environment-relative): the practice tree ("public"), or the black-box tree
-    practice_service/ ("black_box"); None without a sidecar."""
+    """What the practice sidecar mounts (environment-relative): the practice tree, built from the public list only;
+    None without a sidecar."""
     if not has_sidecar(d, t):
         return None
-    return "practice_service" if sidecar_mode() == "black_box" else practice_tree_rel(d, t)
-
-
-def blackbox_tree(d, sim: Path, out: Path) -> None:
-    """The black-box sidecar's tree: the simulator directory without the platform parts a sidecar never needs and
-    without every secret file the sidecar may not hold (framework/task/secretset.py sidecar_allowed)."""
-    import gen_package
-    sport = d["sport"]["name"]
-    allowed = secretset.sidecar_allowed("black_box")
-    deny = {f"sport/{f}" for f, cat in secretset.secret_files(sport, d).items() if cat not in allowed}
-    if out.exists():
-        shutil.rmtree(out)
-    for p in sorted(sim.rglob("*")):
-        rel = p.relative_to(sim).as_posix()
-        if p.is_dir() or "__pycache__" in p.parts or rel in deny or gen_package._platform_skip(rel):
-            continue
-        (out / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(p, out / rel)
+    return practice_tree_rel(d, t)
 
 
 def practice_tree_rel(d, t) -> str | None:
@@ -855,7 +856,7 @@ def practice_tree_rel(d, t) -> str | None:
     single = len(d["formats"][t["format"]]["seats"]) == 1
     if pkg_open(d, t):
         return "practice_sandbox" if single else "seat/practice_sandbox"
-    if has_sidecar(d, t) and sidecar_mode() == "public":
+    if has_sidecar(d, t):
         return "practice_sandbox"
     return None
 
@@ -901,6 +902,7 @@ def public_closure(d) -> tuple[list[str], list[str]]:
 
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
+    persistent_seating(d, t)
     tm = d.get("timing") or {}
     te = timing_env(d, t)
     opts = task_options(d, t)
@@ -926,6 +928,7 @@ def task_context(d, t, tid) -> dict:
                    "clock_s": float(tm.get("clock_s", 3600)), "agent_timeout_s": float(agent_timeout(t))},
         "resource": resource(d, t), "pool": pool(d, t), "devworld": devworld(d, t) if has_sidecar(d, t) else None,
         "sidecar_opponents": sidecar_opponents(d, t), "pkg_open": pkg_open(d, t),
+        "practice_official": task_practice.declared_official(d, t, has_sidecar(d, t) or pkg_open(d, t)),
         "sandbox_opponents": sandbox_opponents(d, t, devworld(d, t)) if pkg_open(d, t) else [],
         "practice_tree": practice_tree_rel(d, t), "facts": fct,
         "facts_source": (task_facts.load(d["sport"]["name"]) or {}).get("source"),
@@ -1547,8 +1550,6 @@ def write_task(sport: str, tid: str, t: dict, root: Path) -> Path:
     if tree is not None:                           # the practice tree: the seat's sandbox and the sidecar's mount
         sandbox_tree(d, env / "sim", env / tree)
         practice_readme(d, t, env / tree)
-    if sidecar_tree_rel(d, t) == "practice_service":   # a black-box sidecar (defaults.toml [practice] sidecar_mount)
-        blackbox_tree(d, env / "sim", env / "practice_service")
     if pkg_open(d, t):
         (player / "ro_practice.py").write_text(RO_PRACTICE)
     if not single:

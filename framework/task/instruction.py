@@ -23,6 +23,7 @@ TOOL_TEXT = {"joint_interface": "the joint interface", "robot_model": "your robo
              "robot_meshes": "its meshes", "ik_library": "an inverse-kinematics library",
              "servo_model": "a model of your robot's servo", "kinematics": "a kinematics library",
              "practice_cases": "practice cases"}
+WARN_AT = float(defaults.get("series.disk_warn_at"))      # game status warns at this fraction of the cap (10-21)
 SERIES_CAP_GB = defaults.get("series.snapshot_cap_gb")   # the persistent snapshot cap (decision 9), the same for all
 
 
@@ -261,7 +262,12 @@ def render(ts: dict, d: dict, t: dict, ctx: dict) -> str:
         cap = str(ts["seat_resources"]["disk"]).replace("GiB", " GB").replace("MiB", " MB")   # the snapshot cap
         series = ["", "## Series",
                   f"- Your workspace `/app/output` and your home directory (including your tools' memory and session "
-                  f"history) carry over to your next match, up to {cap}. Nothing runs between matches.",
+                  f"history) carry over to your next match. Nothing runs between matches.",
+                  f"- The carried state may use up to {cap}, the same for every entrant (credentials and the tools' "
+                  "reinstalled programs and caches do not count). `game status` shows how much you use and warns at "
+                  f"{int(round(WARN_AT * 100))} %. You may go over it during a match, but if you are still over it when "
+                  "the match ends, that match's state is not carried: your next match starts from your last carried "
+                  "state.",
                   "- Each match uses a new seed" + ("." if platform else "; your opponent may change from match to "
                                                          "match.")]
 
@@ -295,8 +301,9 @@ def _practice_opponents(sandbox: list, sidecar: list) -> str:
             text.append("none")
         elif x == "self":
             text.append("your own program")
-        elif x[:1] == "L" and x[1:].isdigit():
-            text.append(f"a scripted {x} player (a black box, `game practice`)")
+        elif x[:1] == "L" and x[1:].isdigit():   # an official opponent level: never in practice (decided 10-21)
+            raise ValueError(f"practice opponent {x!r} is an official opponent level; practice shows public content "
+                             "only (framework/task/practice.py)")
         else:
             text.append(f"`{x}`")
     if len(text) > 1:

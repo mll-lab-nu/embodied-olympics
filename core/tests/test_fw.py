@@ -981,6 +981,39 @@ def test_taskspec_file_overrides_and_record():
     taskspec.reset()
 
 
+def test_persistent_disk_cap_in_spec_and_status():
+    """core 0.4.3 (decided 10-21): a persistent match's /spec continuity gives the soft cap (disk_cap, warn_at) and
+    what is carried; GET status gives disk {cap_bytes, warn_at, counts}, from which `game status` counts the carried
+    state as the snapshot does (credentials and reinstallables not counted): a warning at warn_at, over past the cap.
+    A fresh match has no disk."""
+    svc, _ = realtime(["A", "B"], fmt="duel", loop=False)
+    assert "disk" not in svc.status("A")[1] and "disk_cap" not in svc.continuity_view("A")
+    with tempfile.TemporaryDirectory() as tmp:
+        work, home = Path(tmp) / "out", Path(tmp) / "home"
+        for p, n in ((work / "a.bin", 500), (home / "m.md", 300), (home / ".secret" / "k", 9000),
+                     (home / ".cache" / "pkg", 9000)):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(b"x" * n)
+        paths = {"include": [str(work), "$HOME"], "exclude": ["$HOME/.secret"], "skip": ["$HOME/.cache"]}
+        cont = {"mode": "persistent", "disk": {"cap_bytes": 1000, "warn_at": 0.8},
+                "seats": {s: {"position": 2, "of": 3, "carried": ["workspace", "home"], "paths": paths} for s in "AB"}}
+        os.environ["RO_CONTINUITY"] = json.dumps(cont)
+        try:
+            svc, _ = realtime(["A", "B"], fmt="duel", loop=False)
+        finally:
+            del os.environ["RO_CONTINUITY"]
+        cv = svc.continuity_view("A")
+        assert cv == {"mode": "persistent", "position": 2, "of": 3, "carried": ["workspace", "home"],
+                      "disk_cap": "1000B", "warn_at": 0.8}, cv
+        code, st = svc.status("A")
+        assert code == 200 and st["disk"] == {"cap_bytes": 1000, "warn_at": 0.8, "counts": paths}, st.get("disk")
+        d = client.disk_status(st["disk"], str(home))
+        assert (d["used_bytes"], d["cap_bytes"], d["warn"], d["over"]) == (800, 1000, True, False), d
+        (home / "more.bin").write_bytes(b"x" * 300)
+        d = client.disk_status(st["disk"], str(home))
+        assert d["over"] and d["used_bytes"] == 1100 and "not carried" in d["note"], d
+
+
 def main():
     tests = [(n, f) for n, f in globals().items() if n.startswith("test_") and callable(f)]
     only = sys.argv[1:]

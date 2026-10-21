@@ -88,7 +88,7 @@ seat_resources:
   memory: 16GiB
   gpus: 0
   gpu_class: null
-  disk: 40GiB                     # 座位磁盘 40 GiB；带出快照的持久卷 20 GiB（赛事 over_quota: disk_limit，写满即报磁盘满）
+  disk: 40GiB                     # 座位磁盘 40 GiB；带出的持久盘软上限 20 GiB（赛事 persistent.disk：game status 显示用量，赛后超了不带出）
   pids: 4096
   pool: shared_per_seat
   network: {install: egress, play: world_and_gateway_only}
@@ -209,13 +209,12 @@ continuity:
   persistent:
     lines: per_entrant
     carry: [workspace, home]
-    snapshot_quota: 20GiB
+    disk: {cap: 20GiB, mode: soft, warn_at: 0.8, over_cap: not_carried, usage_in_status: true}   # 软上限：game status 显示用量、到 80% 提醒；赛后超了这一场不带出
     start_empty: true
     advance_on: valid_verdict
     between_fixtures: no_compute
     seeds_unique_per_line: true
-    one_seat_per_line: true
-    over_quota: disk_limit                 # 持久卷的大小就是 20GiB 上限，座位里写满即报磁盘满
+    one_seat_per_side: true
     snapshot_at: after_seat_stopped        # 座位全部进程停止后再拍快照
     no_result: keep_last_commit_retire_seed
   # 3.7 的两种 fresh 对照：same_prep 是每场同样 1800 s 准备的 tt-duel-eng-rr-s1；cumulative_prep（准备时间等于
@@ -589,16 +588,16 @@ request:
   wall_cap_s: 25200
   service_guarantee: {sport: tabletennis, slowdown: 10, seats: 2}
 checks:
-  - {name: backend_certified, need: true, offer: true, ok: true}
-  - {name: seats, need: 2, offer: 6, ok: true}
-  - {name: whole_cores, need: 14, offer: 14, ok: true}
-  - {name: memory, need: 40GiB, offer: 124GiB, ok: true}
-  - {name: networks, need: 5, offer: 28, ok: true}
-  - {name: snapshot_support, need: true, offer: true, ok: true}
-  - {name: snapshot_quota, need: 20GiB, offer: 50GiB, ok: true}
-  - {name: carry_in_present, need: "A sha256:e0010003, B sha256:e0030002", offer: "both in the snapshot store, hashes verified", ok: true}
-  - {name: service_guarantee, need: "tabletennis x10, 2 seats", offer: "pass (certs/compose-4090/tabletennis-x10-2seat.json)", ok: true}
-  - {name: long_running_harness, need: true, offer: true, ok: true}
+  - {name: backend_certified, category: certification, need: true, offer: true, ok: true}
+  - {name: seats, category: topology, need: 2, offer: 6, ok: true}
+  - {name: whole_cores, category: resource_shape, need: 14, offer: 14, ok: true}
+  - {name: memory, category: resource_shape, need: 40GiB, offer: 124GiB, ok: true}
+  - {name: networks, category: network_capacity, need: 5, offer: 28, ok: true}
+  - {name: snapshot_support, category: snapshot, need: true, offer: true, ok: true}
+  - {name: snapshot_quota, category: snapshot, need: 20GiB, offer: 50GiB, ok: true}
+  - {name: carry_in_present, category: snapshot, need: "A sha256:e0010003, B sha256:e0030002", offer: "both in the snapshot store, hashes verified", ok: true}
+  - {name: service_guarantee, category: certification, need: "tabletennis x10, 2 seats", offer: "pass (certs/compose-4090/tabletennis-x10-2seat.json)", ok: true}
+  - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
 result: accept
 reservation: {host: host-1, cpusets: {world: "0-1,16-17", A: "2-7,18-23", B: "8-13,24-29"}, gpu: null, networks: 5, until: "2026-10-28T23:30:00Z"}
 ---
@@ -863,7 +862,7 @@ messages:
         data: {rate_per_s: 23, open_requests: 4}
         control: {rate_per_s: 5, open_requests: 2}
         in_flight_per_robot: 1
-      continuity: {mode: persistent, position: 3, of: 12, carried: [workspace, home], quota: 20GiB}
+      continuity: {mode: persistent, position: 3, of: 12, carried: [workspace, home], disk_cap: 20GiB, warn_at: 0.8}
       safe_action: {on_silence: hold_last, on_exit: park, text: "If no new command arrives, your robot holds its last joint targets (a trajectory holds its last row); after your side leaves the match the robot is parked behind the end line."}
       actions:
         traj: {rows: "joint position targets [rail_x, rail_y, q1..q7], one row per control step", max_rows: 200}

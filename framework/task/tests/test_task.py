@@ -211,6 +211,35 @@ class Release(unittest.TestCase):
                 release.freeze(out, registry=reg, allow_gaps=True, now="2026-10-21T00:00:00Z")
             self.assertEqual(release.lookup(rec["release"], reg)["frozen_at"], "2026-10-20T00:00:00Z")
 
+    def test_safety_cap_is_the_worst_case_plus_5_percent(self):
+        """FWSPEC-1 option A (the lead 10-21): sport.toml [termination] bounds give the worst-case legal duration
+        (preparation + lead + every unit's review window + the simulated time at the slowdown) and the safety cap
+        ceil(1.05 x it); without bounds the cap stays the agent time limit, a gap, and the Task cannot freeze."""
+        from framework.task import spec
+        tm = {"prepare_s": 1800.0, "review_s": 300.0, "clock_s": None, "agent_timeout_s": 7200.0}
+        b = {"max_units": 40, "max_unit_sim_s": 25, "max_sim_s": 1000}
+        bound = spec.wall_bound(b, tm, 0.2, 10, True, 1, True)
+        self.assertEqual((bound, spec.safety_cap(bound)), (23800.2, 24991.0))      # the spec draft's table tennis
+        self.assertIsNone(spec.wall_bound({"max_units": None, "max_sim_s": None}, tm, 0.2, 10, True, 1, True))
+        turn = {"prepare_s": 600.0, "review_s": None, "clock_s": 3600.0}
+        self.assertEqual(spec.wall_bound({"max_platform_s": 900}, turn, 0.2, None, False, 2, True), 8700.2)
+        self.assertIsNone(spec.wall_bound({}, turn, 0.2, None, False, 1, True))   # the platform's turns unbounded
+        self.assertEqual(spec.termination_bounds({"termination": {"max_units": 40, "max_sim_s": 1000,
+                                                                  "duel": {"max_units": 60}}}, "duel"),
+                         {"max_units": 60, "max_unit_sim_s": None, "max_sim_s": 1000})
+        ts = {"termination": {"wall_bound_s": 23800.2}, "timing": {"wall_cap_s": 24991}}
+        self.assertIsNone(release.bounds_problem(ts))
+        self.assertIn("ceil(1.05", release.bounds_problem({**ts, "timing": {"wall_cap_s": 24000}}))
+        self.assertIn("cannot freeze", release.bounds_problem({"termination": {"wall_bound_s": None}}))
+        d, t = tt()                                  # no sport declares bounds yet: the agent limit, a gap
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertIsNone(ts["termination"]["wall_bound_s"])
+            self.assertEqual(ts["timing"]["heartbeat"], {"max_stall_s": 30})
+            with self.assertRaisesRegex(release.ReleaseError, "termination bounds"):
+                release.freeze(out, registry=Path(tmp) / "registry")
+
     def test_instruction_changes_the_release(self):
         d, t = tt()
         with tempfile.TemporaryDirectory() as tmp:
@@ -293,6 +322,65 @@ class Secrets(unittest.TestCase):
             self.assertIn('security_opt: ["no-new-privileges:true"]', seat)
             self.assertIn('PRACTICE_OPPONENTS: "none,self"', compose)
             self.assertIn(f'user = "{defaults.get("seat.user")}"', (out / "task.toml").read_text())
+
+
+class PracticePublicOnly(unittest.TestCase):
+    """Decided 10-21 (SIDECAR rule 1): practice shows public content only; the release check (framework/task/
+    practice.py) fails a Task whose practice exposes an official opponent, by name or by the content of its files."""
+
+    def test_marked_task_and_what_exposes(self):
+        from framework.task import practice
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_only")
+            self.assertNotIn("L1", ts["practice"]["sidecar"]["opponents"])
+            # table tennis's practice world still declares L1: the generator marks the Task (a gap, not freezable)
+            self.assertEqual([v["kind"] for v in practice.violations(out)], ["declared"])
+            self.assertTrue(practice.marked(out))
+            with self.assertRaises(release.ReleaseError):
+                release.freeze(out, registry=Path(tmp) / "registry")
+            # by name: an official level in the TaskSpec's sidecar opponents or in the compose's practice opponents
+            ts2 = copy.deepcopy(ts)
+            ts2["practice"]["sidecar"]["opponents"].append("L1")
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertEqual([v["where"] for v in hits], ["taskspec practice.sidecar.opponents"])
+            with self.assertRaises(release.ReleaseError) as e:          # exposed: refused even with gaps allowed
+                release.freeze(out, registry=Path(tmp) / "registry", allow_gaps=True)
+            self.assertIn("practice", str(e.exception))
+            ts2["practice"]["sidecar"]["exposes"] = "black_box"
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            self.assertIn("taskspec practice.sidecar.exposes",
+                          [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            cf = out / "environment" / "docker-compose.yaml"
+            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,self"', 'PRACTICE_OPPONENTS: "none,self,L2"'))
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertTrue(hits and all(v["where"].startswith("compose ") for v in hits), hits)
+            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,self"'))
+            self.assertEqual([v["kind"] for v in practice.violations(out)], ["declared"])
+            # by digest: an official opponent's file (committed in the lock as private.opponent) in the sidecar's mount
+            mount = secretset.sidecar_mounts(out)[0]
+            shutil.copy2(sportlib.SPORTS / TT / "sim" / "opp_serves.json", mount / "renamed.json")
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertIn("practice sidecar practice_sandbox/renamed.json", [v["where"] for v in hits])
+            self.assertTrue(all("opp_serves.json" in v["what"] for v in hits), hits)
+
+    def test_public_task_passes(self):
+        from framework.task import practice
+        tid = "drone-racing-wallclock-program-standard"                # a practice service with public opponents only
+        t = dict(dict(g.tasks_of("drone"))[tid])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task("drone", tid, t, Path(tmp))
+            self.assertGreater(json.loads((out / "taskspec.json").read_text())["practice"]["sidecar"]["max_worlds"], 0)
+            self.assertEqual(practice.violations(out), [])
+            self.assertFalse(practice.marked(out))
+
+    def test_black_box_mount_is_gone(self):
+        self.assertEqual(secretset.sidecar_allowed("black_box"), ())
+        self.assertEqual(defaults.get("practice.sidecar_mount"), "public")
 
 
 if __name__ == "__main__":

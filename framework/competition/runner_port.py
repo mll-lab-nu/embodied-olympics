@@ -105,16 +105,17 @@ def report_from_dir(runs_dir: Path, fixture_id: str) -> FixtureReport | None:
 
 
 class FrameworkRunner:
-    """The Runner of framework/run with one of its backends (compose, harbor). The snapshot cap of a persistent
-    competition is the Task's (its persistent TaskSpec's seat_resources.disk, read by the Runner); validate.py makes
-    the competition's snapshot_quota equal it. `snapshot_quota` is kept for the callers and not passed on."""
+    """The Runner of framework/run with one of its backends (compose, harbor). The persistent disk's soft cap of a
+    persistent competition (its `disk` rule, the same for every entrant) is the Task's (its persistent TaskSpec's
+    seat_resources.disk, read by the Runner); validate.py checks the competition's disk.cap against it. `disk` is kept
+    for the callers and not passed on."""
 
     def __init__(self, backend: str = "compose", runs_dir: Path | str | None = None, options: dict | None = None,
-                 backend_options: dict | None = None, snapshot_quota: str | None = None):
+                 backend_options: dict | None = None, disk: dict | None = None):
         self.backend = backend
         self.backend_options = dict(backend_options or {})
         self.options = dict(options or {})
-        self.snapshot_quota = snapshot_quota
+        self.disk = dict(disk or {})
         self._runs_dir = Path(runs_dir) if runs_dir else None
 
     @property

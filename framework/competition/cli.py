@@ -76,8 +76,7 @@ def _runner(a, d: Driver):
         return SimulatedRunner(Path(a.runs or d.dir / "runs-dryrun"), d.catalog, faults=faults,
                                void_all=set(a.void_all or []))
     from .runner_port import FrameworkRunner  # noqa: PLC0415
-    quota = (d.comp.persistent or {}).get("snapshot_quota")
-    return FrameworkRunner(a.backend, runs_dir=a.runs, snapshot_quota=quota)
+    return FrameworkRunner(a.backend, runs_dir=a.runs, disk=(d.comp.persistent or {}).get("disk"))
 
 
 # ------------------------------------------------------------------ commands

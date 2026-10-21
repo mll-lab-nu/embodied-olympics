@@ -16,7 +16,8 @@ The invariants (spec §0):
     and worker processes (core.service.Views, which the match service runs too); no full-state switch;
   - the same world: the plugin's Sport.build(cfg) with the practice cfg (another seed, opponent, scene); the same
     action layer (parse_action, snapshot, prepare in the seat's plan worker, lower, apply);
-  - the opponents are black boxes (scripted levels inside the practice world); nothing is slowed down or metered.
+  - the opponents are public ones only (none, self, a sport's public practice opponents; never an official opponent:
+    decided 10-21, practice shows public content only); nothing is slowed down or metered.
 
 Endpoints (JSON; http://practice:8100/ in the seat; `game practice ...`):
   POST /new      {"seed": S, "opponent"?: "none"|"L1"|..., "scene"?: {...}, "first"?: SIDE | "you" | "opponent"}
@@ -885,7 +886,8 @@ def help_text(decl, worlds, protocol="realtime") -> str:
         "develop and test your program. Nothing here is scored or recorded in the match.",
         "",
         f"When: {when}",
-        f"Opponents: {', '.join(worlds.opponents)} (an opponent is a black box: behaviour only, never code).",
+        f"Opponents: {', '.join(worlds.opponents)} (public practice opponents and self-play only; the official "
+        "opponents are not available in practice).",
         f"Limits: at most {worlds.max} open worlds at a time (close one first, else 429); a world idle for "
         f"{worlds.idle / 60:g} minutes is closed; request bodies at most 64 KiB; seeds S in [0, {SEED_BASE}) "
         f"(the world seed is {SEED_BASE} + S, never a match's).",

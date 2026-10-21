@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:2e00263366cffb11b2f2d9843f4804c5702d71a9a9a5e3d5a550dee48f9fe662",
+   "digest": "sha256:860421f503d254b58d49856c83d56bda916faa6cffbad8a08fd09c4cbf7ec99d",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:2bf6030bc806adb1287ca52fe65eb10d105144f1d0ef859c705ed08083cc544b",
+   "digest": "sha256:994ea445366e2330fc108abdda417c1c5ac899138323bace3bf9196b80f9c2ec",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:812dc0eac132882bf3b6e3f0738c5b7c286f63f432ece8d0da08c118677facd2",
+   "digest": "sha256:acb1ac17c82a6ab561f725be8650b7072d14c16f689ab4078974515662e6de4f",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.3"
   },
   "robot_assets": {
    "digest": "sha256:c7a3a31773ef5ed8ac25e7fb1f9d2008b8872c64b09485be89fc2afcdd4e931b",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-single-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:e5fc94bbaacc610104aa3faee236e0821491d94760bfb7e7454cb849848d1236",
+   "digest": "sha256:46f136dbce77187b1e2f73dc3f140022b70efb639ddd05cb0a3f7d954101080d",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.3",
   "gaps": [
    {
     "path": "slots.sides[B].controller.level",
@@ -90,12 +90,16 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
+    "path": "practice.sidecar.opponents",
+    "why": "the sport's practice world declares the official opponent L1 ([devworld]); decided 10-21: practice shows public content only (public practice opponents and self-play), so this Task needs a public practice opponent before it can be frozen"
+   },
+   {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
-    "why": "the sport declares no finite termination bound yet (decision 1); wall_cap_s is the agent time limit, not checked against a worst case"
+    "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
    },
    {
     "path": "sensors.cameras[head1].latency_steps",
@@ -111,7 +115,7 @@
    },
    {
     "path": "integrity.tolerance",
-    "why": "the draft's values, not calibrated (decision 4); world lag is judged by its p99 (world_lag_p99_s, not in the spec draft yet) with world_lag_max_s as a spike bound, both chosen for the lead until the legal full-load test"
+    "why": "the decided defaults (FWSPEC-4, 10-21: world lag p99 0.5 s and a 2.0 s spike, late p99 0.05 s, misses 1 % with a floor of 2 late items, model access lost max(120 s, 5 %)), not calibrated by the sport's legal full-load test yet"
    },
    {
     "path": "seat_resources.disk",
@@ -143,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-single-engineer",
  "taskspec": {
-  "digest": "sha256:98251a657eff3e8a8ad0aa94205bb8afb0c05ec1f1713cd3c85a75abc354f043",
+  "digest": "sha256:30fca43d7beebd2dc5793ee7fa828a983b4ef8615f06a7a01f4e3a49ff1b86e3",
   "path": "taskspec.json"
  }
 }

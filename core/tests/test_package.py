@@ -279,7 +279,7 @@ def test_sandbox_library_on_the_fixture():
         try:
             sandbox.new(1, opponent="L1")
         except Refused as exc:
-            assert "black boxes of the practice service" in str(exc)
+            assert "not available in practice" in str(exc)   # decided 10-21: practice shows public content only
         else:
             raise AssertionError("L1 built in the sandbox")
         w.close()

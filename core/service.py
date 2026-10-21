@@ -80,6 +80,14 @@ def public_spec(sport, cfg, seat, m, layer, decl) -> dict:
 
 
 
+def size_text(n: int) -> str:
+    """A byte count as the specs write sizes (20GiB, 512MiB, ...)."""
+    for suf, mult in (("TiB", 1 << 40), ("GiB", 1 << 30), ("MiB", 1 << 20), ("KiB", 1 << 10)):
+        if n >= mult and n % mult == 0:
+            return f"{n // mult}{suf}"
+    return f"{n}B"
+
+
 class Later:
     """A final.json value computed after the service's lock is released (Service.write_final; core 0.4.0): the
     function runs on copies taken under the lock (the reaction report over every command row, percentiles, the
@@ -800,7 +808,8 @@ class Service(Views, PhaseRules):
         return out
 
     def continuity_view(self, seat) -> dict:
-        """/spec `continuity`: fresh, or persistent and this seat's place in its line (the fixture's carry_in)."""
+        """/spec `continuity`: fresh, or persistent and this seat's place in its line (the fixture's carry_in), what is
+        carried and the persistent disk's soft cap (disk_cap, warn_at; core 0.4.3, decided 10-21)."""
         c = self.fx.get("continuity") or {}
         out = {"mode": c.get("mode") or self.ts.continuity}
         ci = (c.get("carry_in") or {}).get(seat)
@@ -808,7 +817,26 @@ class Service(Views, PhaseRules):
             out["position"] = int(ci["position"])
             if ci.get("of"):                         # the line's planned length (the Runner's RO_CONTINUITY)
                 out["of"] = int(ci["of"])
+        if isinstance(ci, dict) and ci.get("carried"):
+            out["carried"] = list(ci["carried"])
+        disk = c.get("disk") if out["mode"] == "persistent" else None
+        if disk:
+            out["disk_cap"] = size_text(disk["cap_bytes"])
+            out["warn_at"] = disk["warn_at"]
         return out
+
+    def disk_view(self, seat) -> dict | None:
+        """GET status `disk` of a persistent match (core 0.4.3, decided 10-21): the soft cap, the warning fraction and
+        what the snapshot counts (the Entry's include / exclude / skip paths), from which `game status` in the seat
+        computes the use (used_bytes, warn). None in a fresh match."""
+        c = self.fx.get("continuity") or {}
+        disk = c.get("disk")
+        if c.get("mode") != "persistent" or not disk:
+            return None
+        ci = (c.get("carry_in") or {}).get(seat)
+        paths = (ci or {}).get("paths") if isinstance(ci, dict) else None
+        return {"cap_bytes": int(disk["cap_bytes"]), "warn_at": float(disk["warn_at"]),
+                "counts": {k: list((paths or {}).get(k) or []) for k in ("include", "exclude", "skip")}}
 
     def spec(self, seat, body=None):
         # core 0.4.0 (eo-seat/1 9.2): /spec names no player: `versions` without the seats' player configurations

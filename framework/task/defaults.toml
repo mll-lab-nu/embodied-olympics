@@ -4,9 +4,10 @@
 # provenance (`gaps`: the freeze tool refuses a lock with gaps); changing a value here changes the TaskSpecs and with
 # them the releases.
 
-[safety_cap]                       # decision 1: the platform safety cap (wall clock from t0; hitting it voids the match)
-rule = "agent_timeout"             # = the task's Harbor agent time limit ([[tasks]] agent_timeout_s, default 7200 s);
-                                   # the worst legal duration is not computed (no sport declares termination bounds)
+[safety_cap]                       # decision 1 (option A, the lead 10-21): the platform safety cap (wall clock from t0;
+rule = "worst_case"                # hitting it voids the match) = ceil(1.05 x the worst-case legal duration) from the
+                                   # sport's sport.toml [termination] bounds; a sport without them: the task's Harbor
+                                   # agent time limit ([[tasks]] agent_timeout_s, default 7200 s), a gap: no freeze
 
 [continuity]                       # decision 6: fresh and persistent are two releases
 persistent_key_suffix = "persistent"
@@ -15,34 +16,38 @@ persistent_key_suffix = "persistent"
 layer_delay = "action_layer"       # L = the action layer's delay_steps (plugin facts; 0 for every sport today)
 in_flight = "D+L+1"                # actions in flight per robot (the decided default, to be verified)
 
-[integrity]                        # decision 4: the draft's values, abort at the first breach
-abort = "at_breach"
-world_lag_p99_s = 0.5              # the criterion: the world's lag behind its schedule, p99 (s)
-world_lag_max_s = 2.0              # a spike bound for shared hosts. Both chosen for the lead (FWINT2 10-20): the lead
-                                   # decides the final numbers, certified by the legal full-load test (decision 4)
-late_step_p99_s = 0.05
+[integrity]                        # decision 4 and FWSPEC-4 (the lead, 10-21): abort at the first breach of a maximum
+abort = "at_breach"                # or cumulative reading (world lag spike, model access lost); p99s and fractions after
+world_lag_p99_s = 0.5              # two tiers (10-21): the world's lag behind its schedule, p99 (s), judged after
+world_lag_max_s = 2.0              # and a single spike (s), an abort at once. Until each sport's full-load calibration
+late_step_p99_s = 0.05             # (the legal full-load test) these are the decided defaults
 render_miss_fraction = 0.01
-plan_miss_fraction = 0.01
-gateway_outage_max_s = 30
-provider_outage_max_s = 120
+render_miss_floor = 2              # a miss fraction breaches only above this many late items too (MAINPORT 10-21, the
+plan_miss_fraction = 0.01          # decided by the lead 10-21; 1 late act of 65 had voided a duel): late >
+plan_miss_floor = 2                # max(fraction x total, floor), i.e. at least 3 late and over 1 %
+model_access_min_s = 120           # model access lost (10-21): a seat may lose up to max(min_s, match_fraction x the
+model_access_match_fraction = 0.05 # session's duration: preparation + match, Chi 10-21) to model-service failures
+                                   # (gateway and provider alike; the lost time counts the whole session too)
 
 [practice]                         # decision 2 and design review D5
-sidecar_mount = "public"           # what a practice sidecar mounts. "public" (IMPL-TASK brief, D5): only the public list
-                                   # (the practice tree), so it offers only the opponents those files build (below); a
-                                   # scripted level (L1 ...) is the official opponent and stays in the official world.
-                                   # "black_box" (the package-1 design of 10-19, the spec draft's example): also the
-                                   # official opponents' files, to play them as black boxes; never the reference
-                                   # players, reference skills, graders or hidden data. The hash scan follows the switch.
+sidecar_mount = "public"           # what a practice sidecar mounts: only the public list (the practice tree), so it
+                                   # offers only the opponents those files build (below). The only value: decided 10-21
+                                   # (SIDECAR rule 1), practice shows public content only; a Task's official opponents
+                                   # (any of its levels) are never reachable in practice, not even as black boxes
+                                   # (framework/task/practice.py is the release check).
 sidecar_opponents = ["none", "self"]   # the opponents a "public" sidecar offers
 no_world_package = "api"           # the practice package of a task whose sport has no practice world yet
 
-[series]                           # decision 9: the persistent snapshot cap (the Series section of the instruction)
-snapshot_cap_gb = 20
+[series]                           # decision 9: the persistent disk's soft cap (the Series section of the instruction)
+snapshot_cap_gb = 20               # the same for every entrant (decided 10-21; the harnesses' measured snapshots are
+                                   # 3-151 MB). Soft: over it the snapshot is taken and not carried
+disk_warn_at = 0.8                 # decided 10-21: game status shows the use and warns at 80 % of the cap
 
 [timing]
 grace_s = 300                      # a seat container lives this long after the match (harness exit is no withdrawal)
 t0_wait_s = 600                    # the start barrier (core/taskspec.py TIMING_DEFAULTS)
 lead_s = 0.2
+heartbeat_max_stall_s = 30         # the world-progress heartbeat (10-21): the spec draft's value, not calibrated yet
 
 [seat]
 user = "player"                    # design review D5: the seat runs as this non-root user, no new privileges
