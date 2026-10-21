@@ -21,6 +21,7 @@ from unittest import mock
 
 REPO = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(REPO))
+SEAT_HOME = "/home/player"                 # a gen-2 seat user's home
 
 from framework.backends import base, harbor  # noqa: E402
 from framework.run import carry, entries, runner, tasks  # noqa: E402
@@ -102,16 +103,15 @@ class Snapshot(unittest.TestCase):
                 ".npm/_cacache/blob": "y" * 3000, ".bashrc": "export PATH"}
         state = {"projects/-app/s1.jsonl": '{"type":"user"}', ".credentials.json": '{"token": "FAKE"}',
                  "projects/-app/memory/MEMORY.md": "serve deep"}
-        return [("/home/player", tar_of(home, "/home/player")), ("/logs/agent/sessions", tar_of(state,
-                                                                                                "/logs/agent/sessions"))]
+        return [(SEAT_HOME, tar_of(home, SEAT_HOME)), ("/logs/agent/sessions", tar_of(state, "/logs/agent/sessions"))]
 
     def test_skip_and_exclude_are_left_out_and_reported_apart(self):
         ex = ["/logs/agent/sessions/.credentials.json"]
-        sk = ["/home/player/.nvm", "/home/player/.npm"]
+        sk = [f"{SEAT_HOME}/.nvm", f"{SEAT_HOME}/.npm"]
         with tempfile.TemporaryDirectory() as d:
             man = carry.build(self.files(), ex, Path(d) / "a.tar", skip=sk)
             paths = [e[0] for e in man["entries"]]
-            self.assertIn("/home/player/notes/memory.md", paths)
+            self.assertIn(f"{SEAT_HOME}/notes/memory.md", paths)
             self.assertIn("/logs/agent/sessions/projects/-app/s1.jsonl", paths)
             self.assertIn("/logs/agent/sessions/projects/-app/memory/MEMORY.md", paths)
             self.assertFalse([p for p in paths if "/.nvm" in p or "/.npm" in p or "credentials" in p], paths)
@@ -131,11 +131,11 @@ class Snapshot(unittest.TestCase):
                                          run_id="ADHOC-x/run-1")
             ev = base.EventLog(d / "events.jsonl")
             with mock.patch.object(base, "container_streams", lambda cid, inc: self.files()):
-                rec = base.snapshot_seat(plan, ev, "A", "cid", ["/home/player", "/logs/agent/sessions"],
-                                         ["/logs/agent/sessions/.credentials.json"], "/home/player", d,
-                                         skip=["/home/player/.nvm", "/home/player/.npm"])
+                rec = base.snapshot_seat(plan, ev, "A", "cid", [SEAT_HOME, "/logs/agent/sessions"],
+                                         ["/logs/agent/sessions/.credentials.json"], SEAT_HOME, d,
+                                         skip=[f"{SEAT_HOME}/.nvm", f"{SEAT_HOME}/.npm"])
             self.assertEqual(rec["reinstallable"]["bytes"], 8000)
-            self.assertEqual(rec["skip"], ["/home/player/.nvm", "/home/player/.npm"])
+            self.assertEqual(rec["skip"], [f"{SEAT_HOME}/.nvm", f"{SEAT_HOME}/.npm"])
             out = json.loads((d / "carry" / "A.out.json").read_text())
             self.assertEqual(out["reinstallable"]["files"], 2)
             self.assertEqual(ev.of("carry_out")[0]["reinstallable_bytes"], 8000)
