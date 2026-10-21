@@ -5,7 +5,9 @@
                              phases: `phases` = preparation deadline + match time, what is left; `failure_rule`:
                              what happens when your program crashes, goes silent or answers late)
   game rules                 the task's full rules and every deviation from the rulebook (RULES.md)
-  game status                the current state, no images (`phase`, `world`: frozen / running)
+  game status                the current state, no images (`phase`, `world`: frozen / running); in a series
+                             (persistent) also your carried state's disk use against the cap (`disk`: a warning
+                             at 80 %; over the cap at the end of the match, that match's state is not carried)
   game start                 you are ready (preparation over); returns at once; the match begins when every seat
                              has started (before the preparation deadline: `start` / `phases` in `game spec`)
   game wait [SECONDS]        turn-based: block until it is your turn; real time: let the world run SECONDS (<= 1);
@@ -198,7 +200,10 @@ def main(a):
     if a == ["spec"]:
         show(call("spec"))
     elif a == ["status"]:
-        show(call("status"))
+        st = call("status")
+        if isinstance(st.get("disk"), dict) and "counts" in st["disk"]:   # persistent: the disk's use (core 0.4.3)
+            st["disk"] = ro_client.disk_status(st["disk"], ro_client.user_home())
+        show(st)
     elif a == ["rules"]:                         # gen-2: the task's full rules and deviations (RULES.md in the seat)
         sys.stdout.write(rules_text())           # (impl/task 59dfa6b9's place; read through the loader: RO_RULES)
     elif a == ["start"]:
