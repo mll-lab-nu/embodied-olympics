@@ -14,32 +14,52 @@ from core.sport import MatchConfig, Refused
 
 PLUGIN = str(Path(__file__).resolve().parents[1] / "plugin.py")
 SPORT = load_plugin(PLUGIN)
-DUEL = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="low")
+DUEL = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=1, first="A", action_level="high")
 # (the coin toss of seed 1 falls 0: FIRST_PLAYER, A, breaks; the toss stream is keyed on the sport name)
-SINGLE = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=2, first="A", action_level="low",
+SINGLE = MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=2, first="A", action_level="high",
                      level=1)                                      # seed 2's toss falls 0: the player breaks
-BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 6.0, "cue_x": 0.4953, "cue_y": 0.4453}
+BREAK = {"type": "shoot", "aim_deg": 90.0, "speed": 2.0, "cue_x": 0.4953, "cue_y": 0.25, "bridge": "hand"}
+# (billiards_g1: the robot's break, the hand on the head rail at its cap; sport.toml D17)
 REVIEW = {"why": "w", "plan": "p"}
 
 import eightball as E8  # noqa: E402  (the plugin's directory is on sys.path now)
 import render  # noqa: E402
+import skill  # noqa: E402
+import stage  # noqa: E402
 PLUGIN_GLOBALS = type(SPORT).build.__globals__                    # the loaded plugin module's namespace
 
 
 def shoot(m, seat, body, clocks=None):
-    layer = SPORT.action_layer("low")
+    layer = SPORT.action_layer("high")
     cmd = layer.parse(seat, body, m, {"clock_left_s": clocks or {s: 3600.0 for s in m.cfg.seats}})
     return m.apply(seat, layer.lower(seat, cmd, None, m)[0])
 
 
 def refused(m, seat, body, code=400):
-    layer = SPORT.action_layer("low")
+    layer = SPORT.action_layer("high")
     try:
         layer.parse(seat, body, m, {"clock_left_s": {}})
     except Refused as e:
         assert e.code == code, (body, e.code, str(e))
         return str(e)
     raise AssertionError(f"accepted {body}")
+
+
+def playable(m, seat, aims, speed, **kw):
+    """The first of these strokes the robot can play from where the cue ball lies (the high level refuses the rest):
+    a safety at `speed` with the bridge that reaches."""
+    for aim in aims:
+        for bridge in ("hand", "rest"):
+            body = {"type": "shoot", "aim_deg": float(aim) % 360.0, "speed": speed, "bridge": bridge, **kw}
+            try:
+                SPORT.action_layer("high").parse(seat, body, m, {"clock_left_s": {}})
+                return body
+            except Refused:
+                continue
+    raise AssertionError(f"no playable stroke among {aims}")
+
+
+AIMS = [15.0 + 37.0 * i for i in range(10)]
 
 
 def after_break(cfg=DUEL):
@@ -52,7 +72,8 @@ def test_exploit_bad_shots_are_refused():
     for cfg in (DUEL, SINGLE):
         m = SPORT.build(cfg)
         d0 = m.state_digest()
-        for body in ({**BREAK, "speed": 7.5}, {**BREAK, "speed": 0.1}, {**BREAK, "spin_x": 0.4, "spin_y": 0.4},
+        for body in ({**BREAK, "speed": 7.5}, {**BREAK, "speed": 2.5}, {**BREAK, "speed": 0.1},
+                     {**BREAK, "bridge": "foot"}, {**BREAK, "spin_x": 0.4, "spin_y": 0.4},
                      {**BREAK, "spin_x": 0.6}, {**BREAK, "speed": float("nan")}, {**BREAK, "aim_deg": float("inf")},
                      {**BREAK, "aim_deg": "90"}, {**BREAK, "aim_deg": 400.0}, {**BREAK, "jump": True},
                      {**BREAK, "type": "massé"}, {"type": "shoot", "speed": 2.0},
@@ -62,9 +83,10 @@ def test_exploit_bad_shots_are_refused():
         assert m.state_digest() == d0 and m.k == 0
     m = after_break()                                              # a call is normalized, a bad one refused
     seat = m.to_move()
-    refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 2.0, "call": "16:lb"})
-    cmd = SPORT.action_layer("low").parse(seat, {"aim_deg": -90.0, "speed": 2.0, "call": " Safety "}, m, {})
-    assert cmd["call"] == "safety" and cmd["aim_deg"] == 270.0 and "cue_x" not in cmd
+    refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 1.0, "call": "16:lb"})
+    ok = playable(m, seat, AIMS, 1.0, call="safety")
+    cmd = SPORT.action_layer("high").parse(seat, {**ok, "aim_deg": ok["aim_deg"] - 360.0, "call": " Safety "}, m, {})
+    assert cmd["call"] == "safety" and cmd["aim_deg"] == ok["aim_deg"] and "cue_x" not in cmd
 
 
 def test_exploit_out_of_turn():
@@ -84,10 +106,10 @@ def test_exploit_out_of_turn():
         other = "B" if keeps else "A"
         assert post["act"]("A", BREAK)[0] == 409                      # the review comes first
         assert post["ready"]("A", REVIEW)[0] == 200
-        safety = {"type": "shoot", "aim_deg": 45.0, "speed": 2.0, "call": "safety"}
+        safety = playable(svc.m, nxt, AIMS, 1.0, call="safety") if svc.m.g.break_done else BREAK
         assert post["act"](other, safety)[0] == 409                   # not this seat's turn
         assert svc.m.k == 1
-        assert post["act"](nxt, safety if svc.m.g.break_done else BREAK)[0] == 200 and svc.m.k == 2
+        assert post["act"](nxt, safety)[0] == 200 and svc.m.k == 2
     m = SPORT.build(DUEL)                                           # the world itself refuses too
     try:
         m.apply("B", {**BREAK})
@@ -99,7 +121,7 @@ def test_exploit_out_of_turn():
     toss = {}
     for seed in range(1, 41):
         b = {f: SPORT.build(MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=seed, first=f,
-                                        action_level="low")).to_move() for f in ("A", "B")}
+                                        action_level="high")).to_move() for f in ("A", "B")}
         assert b["A"] != b["B"], (seed, b)
         toss[seed] = 0 if b["A"] == "A" else 1
     assert toss[1] == 0 and toss[2] == 0 and toss[3] == 0 and 10 <= sum(toss.values()) <= 30, toss
@@ -111,22 +133,24 @@ def test_exploit_out_of_turn():
     for seed in range(1, 13):
         for level in (1, 2, 3):
             m = SPORT.build(MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=seed, first="A",
-                                        action_level="low", level=level))
+                                        action_level="high", level=level))
             assert m.g.breaker == toss[seed], (seed, level, m.g.breaker)
             assert (m.to_move() == "A" and m.g.k == 0) == (toss[seed] == 0) or m.g.done, (seed, level)
     # eightball: the scripted opponent plays its whole turn inside the player's act (and its break at the start), so
     # to_move() is the player until the match is over and None only then (tools/screen's turn loop relies on it)
     for seed in (1, 5):
         m = SPORT.build(MatchConfig(sport="billiards_g1", format="eightball", seats=("A",), seed=seed, first="A",
-                                    action_level="low", level=1))
+                                    action_level="high", level=1))
         for i in range(40):
             assert (m.to_move() is None) == m.g.done and (m.to_move() is None) == (m.phase().state == "finished")
             if m.g.done:
                 break
-            body = BREAK if not m.g.break_done else {"type": "shoot", "aim_deg": (17.0 + 53.0 * i) % 360.0,
-                                                     "speed": 2.5, "call": "safety"}
-            if m.g.break_done and m.g.ball_in_hand == "kitchen":
-                body = {**body, "aim_deg": 90.0}
+            if not m.g.break_done:
+                body = BREAK
+            elif m.g.ball_in_hand == "kitchen":
+                body = {**BREAK, "call": "safety", "speed": 1.5}
+            else:
+                body = playable(m, "A", [(17.0 + 53.0 * (i + j)) % 360.0 for j in range(8)], 1.2, call="safety")
             shoot(m, "A", body)
 
 
@@ -148,8 +172,8 @@ def test_exploit_no_positions_in_observation():
             seat = m.to_move()
             if seat is None:
                 break
-            body = BREAK if not m.g.break_done else {"type": "shoot", "aim_deg": 30.0 + 40 * i, "speed": 2.5,
-                                                     "call": "safety"}
+            body = BREAK if not m.g.break_done else playable(m, seat, [30.0 + 40 * (i + j) for j in range(8)], 1.2,
+                                                             call="safety")
             shoot(m, seat, body)
         text = "".join(repr(public(m.observe(s))) for s in cfg.seats)
         for k, (x, y) in m.g.pos.items():
@@ -205,10 +229,10 @@ def test_exploit_rules_refused_before_the_shot():
     assert "head string" in refused(m, "A", {**BREAK, "cue_y": 0.9})                   # in hand above the head string
     m = after_break()
     seat = m.to_move()
-    assert "called" in refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 2.0})   # every later shot
-    assert "8" in refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 2.0, "call": "8:lb"})  # open table
+    assert "called" in refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 1.0})   # every later shot
+    assert "8" in refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 1.0, "call": "8:lb"})  # open table
     if m.g.ball_in_hand is None:
-        assert "ball in hand" in refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 2.0, "call": "safety",
+        assert "ball in hand" in refused(m, seat, {"type": "shoot", "aim_deg": 10.0, "speed": 1.0, "call": "safety",
                                                    "cue_x": 0.3, "cue_y": 0.3})
     assert m.k == 1
 
@@ -224,8 +248,9 @@ def tie_at_the_cap(cfg):
 
 
 def safe_miss(m):
-    """A soft safety that cannot pot anything: towards the head rail from the cue ball."""
-    return {"type": "shoot", "aim_deg": 270.0, "speed": 0.4, "call": "safety"}
+    """A soft safety that cannot pot anything: from the cue ball's rack spot towards the near side rail (the robot
+    reaches it with the rest; towards the head rail it would have to stand beyond the foot rail)."""
+    return {"type": "shoot", "aim_deg": 180.0, "speed": 0.5, "call": "safety", "bridge": "rest"}
 
 
 def test_exploit_tie_rules():
@@ -234,7 +259,7 @@ def test_exploit_tie_rules():
                                     ("A", {"A": 70.0, "B": 70.0}, "B", "did_not_break"),    # seed 1: A breaks
                                     ("B", {"A": 70.0, "B": 70.0}, "A", "did_not_break")):   # seed 1: B breaks
         cfg = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=1, first=first,
-                          action_level="low")
+                          action_level="high")
         m = tie_at_the_cap(cfg)
         shoot(m, m.to_move(), safe_miss(m), clocks)
         assert m.g.done and m.g.result.startswith("shot limit: balls left in own group 7 - 7"), m.g.result
@@ -261,15 +286,14 @@ def test_exploit_same_noise_both_seats():
     res = []
     for first in ("A", "B"):
         cfg = MatchConfig(sport="billiards_g1", format="duel", seats=("A", "B"), seed=5, first=first,
-                          action_level="low")
+                          action_level="high")
         m = SPORT.build(cfg)
         seen = []
         for i in range(8):
             seat = m.to_move()
             if seat is None:
                 break
-            body = BREAK if not m.g.break_done else {"type": "shoot", "aim_deg": 15.0 + 37.0 * i, "speed": 2.2,
-                                                     "call": "safety"}
+            body = BREAK if not m.g.break_done else playable(m, seat, AIMS[i:] + AIMS[:i], 1.2, call="safety")
             role = "breaker" if seat == m.d.first else "other"
             seen.append((role, m.observe(seat)))
             shoot(m, seat, body)
@@ -299,20 +323,21 @@ def test_exploit_engine_failure_is_deterministic():
             m = SPORT.build(DUEL)
             shoot(m, "A", BREAK)
             seat = m.to_move()
-            info = shoot(m, seat, {"type": "shoot", "aim_deg": 60.0, "speed": 2.0, "call": "safety"})
+            body = playable(m, seat, [60.0] + AIMS, 1.0, call="safety")
+            info = shoot(m, seat, body)
         finally:
             E8.simulate = real
         rec = info["rec"]
         assert rec["physics_retry"]["aim_nudge_deg"] == 0.001 and "v_n_0" in rec["physics_retry"]["engine_error"]
         g = m.g
         assert g.k == 2 and sum(g.n_shots.values()) == 2 and len(g.shots) == 2 and len(g.decisions) == 2
-        assert g.decisions[1]["aim_deg"] == 60.0     # logged as requested; the nudge is in rec["physics_retry"]
+        assert g.decisions[1]["aim_deg"] == body["aim_deg"]   # as requested; the nudge is in rec["physics_retry"]
         out.append(m.state_digest())
     assert out[0] == out[1]
     # a shot no nudge resolves (D10): void, replayed. The engine fails on every attempt of the game's second shot
     # (its first simulation and all AIM_NUDGES_DEG), then works again: nothing moved, no foul, no shot counted, the same
     # seat shoots again with a new shot number (a new execution draw); the same commands give the same game
-    tries = 1 + len(PLUGIN_GLOBALS["AIM_NUDGES_DEG"])
+    tries = 1 + len(E8.AIM_NUDGES_DEG)
     digests = []
     for _ in range(2):
         calls = {"n": 0}
@@ -330,7 +355,7 @@ def test_exploit_engine_failure_is_deterministic():
             seat = m.to_move()
             g = m.g
             before = (dict(g.pos), dict(g.n_shots), g.ball_in_hand, g.group[0], g.group[1])
-            body = {"type": "shoot", "aim_deg": 60.0, "speed": 2.0, "call": "safety"}
+            body = playable(m, seat, [60.0] + AIMS, 1.0, call="safety")
             rec = shoot(m, seat, body)["rec"]
             assert rec["void"] and "could not resolve" in rec["void"] and rec["foul"] is None and rec["keeps_turn"]
             assert calls["n"] == 1 + tries and g.k == 2 and m.to_move() == seat and not g.done
@@ -403,3 +428,62 @@ def test_exploit_opponent_plays_legal():
     assert g.on_the_8(1)
     dec = E8.plan_decision(g, 1, lv, np.random.default_rng(0))
     assert dec["call"].startswith("8:"), dec
+
+
+def break_plan(pos, bridge="hand"):
+    """The platform's stroke for the robot's break (BREAK) from this table."""
+    return skill.plan(dict(pos, cue=(BREAK["cue_x"], BREAK["cue_y"])), BREAK["aim_deg"], BREAK["speed"], 0.0, 0.0,
+                      bridge)
+
+
+def run_plan(pos, plan, bridge="hand", rows=None):
+    """stage.run of a plan (or of other rows from the same stance)."""
+    keys = ("qd", "tau", "kp", "kd", "grip_m", "ext_m", "controller")
+    kw = {} if rows is not None else {k: plan[k] for k in keys if plan.get(k) is not None}
+    return stage.run(pos, bridge, plan["stance"], plan["rows"] if rows is None else rows, **kw)
+
+
+def test_exploit_touched_ball_is_a_foul():
+    """WPA 3.6 (D15): a ball the robot, its cue or its bridge touches before the tip meets the cue ball is a foul; the
+    touched ball stays where it was and nothing else moves. A real stroke: the platform's plan for the break, played
+    with one more ball on the cue's line 8 cm behind the cue ball, where the plan did not expect one."""
+    g = E8.Game(1, 0)
+    pos = dict(g.pos, cue=(BREAK["cue_x"], BREAK["cue_y"]))
+    plan = break_plan(g.pos)
+    st = run_plan(dict(pos, **{"15": (BREAK["cue_x"], BREAK["cue_y"] - 0.08)}), plan)   # ball 15 moved there
+    assert not st["contact"] and st["touched"], st
+    g.execute = lambda p, table, dec: st
+    rec = g.shoot(0, {"type": "shoot", "aim_deg": 90.0, "speed": 2.0, "spin_x": 0.0, "spin_y": 0.0, "bridge": "hand",
+                      "cue_xy": (BREAK["cue_x"], BREAK["cue_y"])})
+    assert rec["foul"].startswith("touched ball") and rec["potted"] == [] and rec["first_hit"] is None, rec
+    assert g.pos == pos and g.turn == 1 and g.ball_in_hand == "kitchen" and g.break_done      # D3: a foul on the break
+
+
+def test_exploit_shot_clock():
+    """WPA 3.14 (D16): a stroke that has not reached the cue ball within the stroke's time limit is a foul and moves no
+    ball. A real stroke: the robot keeps its carry posture at a legal stance until the time runs out."""
+    g = E8.Game(1, 0)
+    pos = dict(g.pos, cue=(BREAK["cue_x"], BREAK["cue_y"]))
+    plan = break_plan(g.pos)
+    st = run_plan(pos, plan, rows=[[float(q) for q in stage.carry("hand")]] * 50)
+    assert not st["contact"] and not st["touched"] and not st["fell"], st
+    g.execute = lambda p, table, dec: st
+    rec = g.shoot(0, {"type": "shoot", "aim_deg": 90.0, "speed": 2.0, "spin_x": 0.0, "spin_y": 0.0, "bridge": "hand",
+                      "cue_xy": (BREAK["cue_x"], BREAK["cue_y"])})
+    assert rec["foul"].startswith("shot clock") and g.pos == pos and g.turn == 1, rec
+
+
+def test_exploit_unplayable_stroke_refused():
+    """A stroke the robot cannot play is refused (HTTP 400) with the reason and changes nothing: a direction no stance
+    reaches (towards the head rail from the kitchen: the robot would stand beyond the foot rail), a bridge that does
+    not reach (the rest 0.25 m from the cushion behind), a speed the backswing does not allow (the hand 0.15 m from
+    the cushion behind: at most about 1.7 m/s)."""
+    for cfg in (DUEL, SINGLE):
+        m = SPORT.build(cfg)
+        if m.to_move() is None:
+            continue
+        seat, d0 = m.to_move(), m.state_digest()
+        assert "cannot play" in refused(m, seat, {**BREAK, "cue_y": 0.4453, "aim_deg": 270.0, "bridge": "rest"})
+        assert "cannot play" in refused(m, seat, {**BREAK, "bridge": "rest"})
+        assert "speed" in refused(m, seat, {**BREAK, "cue_y": 0.15})
+        assert m.state_digest() == d0 and m.k == 0
