@@ -3,7 +3,7 @@
 Curling with a Unitree G1 delivering every stone (revision curling_g1-3; design:
 `progress/reports/14-curling-g1-impl/design.md`). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
-is the delivery. Not published (`publish = false`); no `golden/` or hidden seeds yet.
+is the delivery. Not published (`publish = false`); no hidden seeds yet.
 
 **The delivery** (`delivery.py`, MuJoCo, 1 ms steps): the full G1 of `bodies/unitree_g1` in a curler's slide pose (left
 foot sliding, right leg trailing on its toe, left palm on a slider pad, right hand on a floating grip), legs locked at
@@ -34,6 +34,7 @@ sensors up to `sensors_until_s` (before the actual release, E7/E14). Tasks: `cur
 | `builtin_players.py` | `Reference` (camera-only, learns kd), `Random`; at the low level they send the throw's deliver command without a plan (no spin) |
 | `grade.py`, `refcheck.py` | reward fields (with delivery faults); the reference check (high level) |
 | `screen/` | screening hooks (high level) and the C stepping loop |
+| `golden/` | golden replays (stage 3; `tools/golden.py record`, host-2, curling_g1-3): high level `duel-s1-A`, `duel-s5-B`, `duel-random-s3-A`, `match-L1-s1`, `match-L2-s7212`, `match-L3-s7303`; low level (the built-in players' deliver command, no plan) `duel-low-s2-A`, `match-low-L3-s7313` |
 | `tests/test_curling_g1.py`, `tests/test_delivery.py` | one test per exploit; the delivery and the skill (b9 test) |
 
 Run: `PYTHON=python3.12 tools/check curling_g1`; alone: `python3 -m core.testkit tests sports/curling_g1/plugin.py`
