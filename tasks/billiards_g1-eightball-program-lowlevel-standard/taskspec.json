@@ -1,0 +1,212 @@
+{
+ "action": {
+  "batch": false,
+  "in_flight_per_robot": 1,
+  "layer_delay_steps": 0,
+  "limits": "derived",
+  "reaction_delay_steps": 0,
+  "safe_action": {
+   "on_exit": "stop",
+   "on_silence": "stop",
+   "text": "If you do not act, nothing moves; your chess clock runs on your turn."
+  }
+ },
+ "action_layer": "joint",
+ "continuity": "fresh",
+ "deliverables": {
+  "final_program": "optional"
+ },
+ "format": "single",
+ "integrity": {
+  "abort": "at_breach",
+  "on_exceed": "platform_fault",
+  "tolerance": {
+   "late_step_p99_s": 0.05,
+   "model_access_lost": {
+    "match_fraction": 0.05,
+    "min_s": 120
+   },
+   "plan_miss_floor": 2,
+   "plan_miss_fraction": 0.01,
+   "render_miss_floor": 2,
+   "render_miss_fraction": 0.01,
+   "world_lag_max_s": 2.0,
+   "world_lag_p99_s": 0.5
+  }
+ },
+ "practice": {
+  "access": "throughout",
+  "package": "api",
+  "sandbox": {
+   "in_seat": false,
+   "resettable_host": false,
+   "truth": false
+  },
+  "sidecar": {
+   "exposes": "public_only",
+   "max_worlds": 0,
+   "opponents": [],
+   "realtime_rehearsal": false
+  }
+ },
+ "protocol": "turn",
+ "review": {
+  "after": "action",
+  "diagnostics": [
+   "missing",
+   "empty",
+   "template"
+  ],
+  "early_resume": "all_due_ready",
+  "on_timeout": "auto_resume",
+  "plan_max_chars": 2000,
+  "submitter": "agent",
+  "why_max_chars": 2000,
+  "window_s": 0
+ },
+ "schema": "eo-taskspec/1",
+ "scoring": {
+  "continuous": {
+   "name": "ball_share",
+   "range": [
+    0.0,
+    1.0
+   ]
+  },
+  "hook": "judge",
+  "points": null,
+  "result": "winner"
+ },
+ "seat_protocol": "eo-seat/1",
+ "seat_resources": {
+  "cpus": 2,
+  "disk": "40GiB",
+  "gpu_class": null,
+  "gpus": 0,
+  "memory": "4GiB",
+  "network": {
+   "install": "egress",
+   "play": "world_and_gateway_only"
+  },
+  "pids": 128,
+  "pool": "shared_per_seat"
+ },
+ "seeds": {
+  "cell": "eightball",
+  "dev": [
+   1,
+   2,
+   3
+  ],
+  "official_pool": "seed_pool"
+ },
+ "sensors": {
+  "cameras": [],
+  "renderer": "mujoco",
+  "reply_views": {
+   "enabled": false
+  },
+  "state": {
+   "fields_ref": "observation.fields",
+   "latency_steps": 0
+  }
+ },
+ "slots": {
+  "first": {
+   "choices": [
+    "A"
+   ],
+   "meaning": "the side that starts the match (serves, breaks or moves first, as the sport's rules say)"
+  },
+  "robots": [
+   {
+    "body": "unitree_g1",
+    "id": "r1"
+   },
+   {
+    "body": "unitree_g1",
+    "id": "r2"
+   }
+  ],
+  "sides": [
+   {
+    "id": "A",
+    "kind": "entrant",
+    "robots": [
+     "r1"
+    ],
+    "seats": [
+     {
+      "id": "A",
+      "robots": [
+       "r1"
+      ]
+     }
+    ],
+    "team_channel": false
+   },
+   {
+    "controller": {
+     "kind": "scripted",
+     "ref": "opponent"
+    },
+    "id": "B",
+    "kind": "platform",
+    "robots": [
+     "r2"
+    ]
+   }
+  ]
+ },
+ "sport": "billiards_g1",
+ "task_key": "billiards-g1-eightball-engineer",
+ "termination": {
+  "max_sim_s": null,
+  "max_unit_sim_s": null,
+  "max_units": null,
+  "rule": {
+   "ref": "billiards_g1/eightball@billiards_g1-1",
+   "text": "The winner: the rack is won by potting the 8 legally in the called pocket after clearing your group and lost by an illegal 8 (before your group is cleared, in a pocket not called, on a foul, off the table); at the 60-shot limit the player with fewer balls left in its group wins (an open table counts as 7); if level, the player with more chess-clock time left (eightball: the scripted opponent's clock never runs, so a tie goes to it); if the clocks are equal too, (last resort, not from the rulebook) the player who did not break; there are no draws."
+  },
+  "wall_bound_s": null
+ },
+ "timing": {
+  "clock_s": 3600.0,
+  "control_dt_s": null,
+  "grace_s": 300,
+  "heartbeat": {
+   "max_stall_s": 30
+  },
+  "period_s": null,
+  "prepare_s": 1800.0,
+  "slowdown": null,
+  "start_barrier": {
+   "lead_s": 0.2,
+   "t0_wait_s": 600
+  },
+  "wall_cap_s": 7200.0
+ },
+ "title": "Billiards (G1) · Fixed opponent · Engineer",
+ "tools": {
+  "list_ref": "toolkit",
+  "tier": "toolkit"
+ },
+ "track": "engineer",
+ "validity": {
+  "faults": {
+   "agent": "decide",
+   "external": "void",
+   "platform": "void",
+   "plugin": "void",
+   "undetermined": "void"
+  },
+  "separable_results": false,
+  "separable_test_ref": null,
+  "unit": "match"
+ },
+ "world": {
+  "params": {
+   "format": "eightball"
+  }
+ }
+}

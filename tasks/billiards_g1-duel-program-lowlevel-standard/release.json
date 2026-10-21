@@ -1,0 +1,19 @@
+{
+ "equivalence": {
+  "certified_against": [],
+  "class": "billiards-g1-duel-engineer/bd71cc729f0c",
+  "conformance": null,
+  "golden": null
+ },
+ "frozen_at": null,
+ "preimage": {
+  "instruction": "sha256:f70cd28c37b31749364b6a3fb8b2dfe4aa2e195f864855cc54769657337d75fc",
+  "lock": "sha256:7a6801f954cd65d209032d21a5df28de996fd5695c3d78a3d32a71e0ac6ab4d1",
+  "taskspec": "sha256:9062ea306e67c6e34c175546e0e6250445a7ce9c09303653f714618d40d4a902"
+ },
+ "release": "sha256:bd71cc729f0c28d54477b706dc129aa764c0163cd3a5630102655e8a9a72756f",
+ "schema": "eo-task-release/1",
+ "status": "candidate",
+ "supersedes": null,
+ "task_key": "billiards-g1-duel-engineer"
+}

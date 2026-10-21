@@ -1,0 +1,121 @@
+{
+ "artifacts": {
+  "judge": {
+   "entry": "grade.py",
+   "from": "sport"
+  },
+  "official_runtime": {
+   "build": "tools/images/olympiad-billiards-g1/Dockerfile",
+   "includes": [
+    "host_runtime",
+    "world_plugin",
+    "world_decl",
+    "robot_assets",
+    "renderer"
+   ]
+  },
+  "practice": {
+   "entry": "[package] shared_physics + public_practice",
+   "from": "sport"
+  },
+  "robot_assets": {
+   "from": "bodies"
+  },
+  "rules": {
+   "entry": "RULES.md",
+   "from": "sport"
+  },
+  "seat_runtime": {
+   "build": "tools/generate.py (the seat Dockerfile)",
+   "includes": [
+    "practice",
+    "rules",
+    "seat_client",
+    "toolkit"
+   ]
+  },
+  "toolkit": {
+   "entry": "[seat] files",
+   "from": "sport"
+  },
+  "world_plugin": {
+   "entry": "plugin.py",
+   "from": "sport"
+  }
+ },
+ "private": {},
+ "public_closure": {
+  "allow": [
+   "bodies/__init__.py",
+   "bodies/assembly.py",
+   "bodies/control/__init__.py",
+   "bodies/control/arbiter.py",
+   "bodies/control/kinematics.py",
+   "bodies/hands",
+   "bodies/limits.py",
+   "bodies/selfcollision.py",
+   "bodies/servo.py",
+   "bodies/sources.py",
+   "bodies/unitree_g1/LICENSE",
+   "bodies/unitree_g1/__init__.py",
+   "bodies/unitree_g1/body.py",
+   "bodies/unitree_g1/body.toml",
+   "bodies/unitree_g1/meshes",
+   "bodies/unitree_g1/model.xml",
+   "bodies/unitree_g1/policy/LICENSE.unitree_rl_gym",
+   "bodies/unitree_g1/policy/motion.npz",
+   "core/",
+   "renderers/",
+   "sports/_kit/__init__.py",
+   "sports/_kit/grip.py",
+   "sports/billiards_g1/lowlevel/cases/public.jsonl",
+   "sports/billiards_g1/seat/toolkit.toml",
+   "sports/billiards_g1/stage.py"
+  ],
+  "deny": [
+   "sports/billiards_g1/builtin_players.py",
+   "sports/billiards_g1/lowlevel/boundary/stroke.py",
+   "sports/billiards_g1/lowlevel/cases/hidden.jsonl",
+   "sports/billiards_g1/lowlevel/evaluator.py",
+   "sports/billiards_g1/lowlevel/reference/perceive.py",
+   "sports/billiards_g1/lowlevel/reference/reach_hand.npz",
+   "sports/billiards_g1/lowlevel/reference/reach_rest.npz",
+   "sports/billiards_g1/lowlevel/reference/skill.py",
+   "sports/billiards_g1/lowlevel/reference/stroke.py",
+   "sports/billiards_g1/lowlevel/reference/stroke_calibration.json",
+   "sports/billiards_g1/lowlevel/reference_results.json"
+  ]
+ },
+ "schema": "eo-task-manifest/1",
+ "sources": {
+  "bodies": [
+   {
+    "decl": "bodies/unitree_g1/body.toml",
+    "name": "unitree_g1"
+   }
+  ],
+  "host_runtime": {
+   "decl": "core/__init__.py",
+   "name": "eo-host"
+  },
+  "kit": [
+   {
+    "decl": "sports/_kit/",
+    "name": "kit"
+   }
+  ],
+  "renderer": {
+   "decl": "renderers/__init__.py",
+   "name": "renderers"
+  },
+  "sport": {
+   "decl": "sports/billiards_g1/sport.toml",
+   "name": "billiards_g1"
+  }
+ },
+ "task": {
+  "instruction": "instruction.md",
+  "spec": "taskspec.json"
+ },
+ "task_key": "billiards-g1-duel-engineer"
+}
