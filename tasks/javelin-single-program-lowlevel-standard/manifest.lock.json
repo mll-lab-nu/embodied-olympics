@@ -48,7 +48,7 @@
    "ref": "javelin-world-decl@javelin-13"
   },
   "world_plugin": {
-   "digest": "sha256:910f684bcb94c84f12428f6074d034436fcb1f5b0824317a5213330ce804ed9b",
+   "digest": "sha256:2412ee123aa97af61ac09bf97243218f63ea095c10be45f621acd8e87612aa6b",
    "in": "official_runtime",
    "ref": "javelin-world@javelin-13"
   }
@@ -122,8 +122,8 @@
   },
   "legacy_task_id": "javelin-single-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:dd48d70bc4973851ad72e11569617b4fd596cdec0c4d4931cd537a01f7458144",
-   "stale": "the sport or the core changed since the probe"
+   "source": "sha256:1bf7688f747f4122aedb18b65447ecd99e8d31d919647da114de09ba313fb007",
+   "stale": null
   },
   "resolver": "framework.task.lock",
   "sport_revision": "javelin-13"
