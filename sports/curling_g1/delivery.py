@@ -62,6 +62,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import importlib.util
 import json
 import math
 import sys
@@ -79,6 +80,21 @@ if not (_ROOT / "bodies").is_dir():
     _ROOT = _ROOT.parent
 if str(_ROOT) not in sys.path:
     sys.path.insert(0, str(_ROOT))
+
+
+def _checkout_alias(name: str, path: Path) -> None:
+    """A checkout keeps the shared libraries at sports/_kit/ and framework/skilleval/; a task's simulator has them as
+    <sim>/kit and <sim>/skilleval beside the sport (tools/sportlib.py assemble_sim). Import them by those names in a
+    checkout too (lowlevel/seat.py, lowlevel/evaluator.py make-cases)."""
+    if name in sys.modules or (_ROOT / name).is_dir() or not (path / "__init__.py").is_file():
+        return
+    spec = importlib.util.spec_from_file_location(name, path / "__init__.py", submodule_search_locations=[str(path)])
+    sys.modules[name] = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(sys.modules[name])
+
+
+_checkout_alias("kit", _ROOT / "sports" / "_kit")
+_checkout_alias("skilleval", _ROOT / "framework" / "skilleval")
 from bodies import limits as AL, load_body, servo as SV  # noqa: E402
 from bodies.unitree_g1.body import ARM, LEGS, TORSO, short  # noqa: E402
 from kit import grip  # noqa: E402
