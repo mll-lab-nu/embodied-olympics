@@ -15,7 +15,7 @@ from collections import deque
 import numpy as np
 
 from soccer import (BOARDS, CENTER_R, CONTEST_M, CONTROL_DT, FREE_KICK_S, GOALKEEPER, GOAL_W, HALF_L, HALF_W, N,  # noqa: F401
-                    PEN_MARK, PLAY_X, PLAY_Y, PSO_AIM_Y, ROBOTS, ROLL_DECEL, SHOT_AIM_Y, STAGE_M, STEP, STRIKE_ZONE,
+                    PEN_AREA_X, PEN_AREA_Y, PEN_MARK, PLAY_X, PLAY_Y, PSO_AIM_Y, ROBOTS, ROLL_DECEL, SHOT_AIM_Y, STAGE_M, STEP, STRIKE_ZONE,
                     SWING, SWING_ZONE, TEAM_ROBOTS, World, _wrap, in_own_area, swing_zone, to_team)
 
 
