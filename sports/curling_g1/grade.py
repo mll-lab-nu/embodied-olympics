@@ -1,6 +1,6 @@
 """curling_g1's part of reward.json (the common part is core/grading.py: success, valid_trial, <seat>_won, ...): numbers
 only, from final.json (and the seats' metering summaries, think_usage_<seat>.json, both declared artifacts of the
-sim). The keys keep the legacy reward names of both tasks (scripts/olympiad/curling/{match,duel}/tests/grade.py)."""
+sim). The keys keep the legacy reward names of both tasks (tools/olympiad/curling/{match,duel}/tests/grade.py)."""
 import json
 import os
 from pathlib import Path

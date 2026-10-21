@@ -570,7 +570,7 @@ class Curling:
     def inloop_layer(self):
         """The skill in the loop (SkillInLoop) when the task names a seat's skill (RCB_SKILL_INLOOP_<seat>), else None;
         built once per sport object. Timing "free" always: the turn protocol has no snapshot / prepare, so the call
-        runs in the act (skilleval/inloop.py; with "wall" the first call would race the skill's background load)."""
+        runs in the act (framework/skilleval/inloop.py; with "wall" the first call would race the skill's background load)."""
         if "inloop" not in self._cache:
             from skilleval.inloop import layer_from_env
             self._cache["inloop"] = None           # while it is built, the spec it takes sees the plain low level

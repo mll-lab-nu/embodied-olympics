@@ -1,4 +1,4 @@
-"""curling_g1's tests of the low level (Agent as Robotics Engineer; skilleval/README.md, sport.toml [modes.low]): every
+"""curling_g1's tests of the low level (Agent as Robotics Engineer; framework/skilleval/README.md, sport.toml [modes.low]): every
 hidden API-test request feasible (with the B9 test, test_delivery.py), the toolkit (the manifest, the seat's models
 made from the simulator's delivery, the rehearsal that runs a deliver command bit for bit as the match does), the
 hidden API-test requests, the skill's view in the competition test. Run alone (the sport's image):
@@ -111,7 +111,7 @@ def test_exploit_toolkit_is_the_manifest():
     imports nothing of the simulator: the rehearsal (lib/slide.py) only numpy, mujoco and the robot library, the
     reference skill (built from the toolkit alone) only the standard library, numpy and mujoco. The manifest's tool
     paths are repository paths (../../bodies from sports/curling_g1), so its checks run in the repository only (and in
-    CI: ci_checks/check-skilleval.py); the sport image's /srv/sport has no ../../bodies."""
+    CI: tools/ci/check-skilleval.py); the sport image's /srv/sport has no ../../bodies."""
     from skilleval import declare, toolkit
     if HERE.parent.name == "sports":
         assert toolkit.problems(HERE / "seat" / "toolkit.toml", "curling_g1", "low") == []
@@ -179,7 +179,7 @@ def test_exploit_skill_sees_only_the_observation():
 
 # ------------------------------------------------------------------ the skill in the loop
 def test_exploit_skill_in_the_loop():
-    """E21: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, skilleval/inloop.py, plugin.SkillInLoop) a deliver
+    """E21: with the seat's skill in the loop (RCB_SKILL_INLOOP_A, framework/skilleval/inloop.py, plugin.SkillInLoop) a deliver
     sent directly is refused (409) and a malformed throw call too (400); a throw call is lowered by the seat's own
     throw.py (the reference skill: exactly its command, through the low level's parse), logged with the sha256 of its
     files, with the chess clocks of the act, and its reply is the throw's (your_throw, your_delivery) plus the call's

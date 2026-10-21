@@ -1,4 +1,4 @@
-"""curling_g1's skill API (docs/framework_zh.md §6.3; skilleval/README.md): one skill, `throw`, the same in both modes.
+"""curling_g1's skill API (docs/framework_zh.md §6.3; framework/skilleval/README.md): one skill, `throw`, the same in both modes.
 
   high  Agent as Athlete: the act {type: throw, speed, angle, spin} IS the skill: the stone's state at the release line;
         the platform implements it (skill.py: the G1's slide with the calibrated push-off, delivery angle, start
@@ -8,7 +8,7 @@
         angle, start offset, the upper body's plan: the handle turn) that releases the stone so
 
 This file is the contract's single source: the request ranges (the high level's act schema is built from them), what
-is measured, the tolerances and what counts as success (skilleval/contract.py). Standard library only.
+is measured, the tolerances and what counts as success (framework/skilleval/contract.py). Standard library only.
 
 The tolerances, from what the game already adds and what the platform reaches (noiseless, skill.py's check: 0.0002 m/s,
 0.002 deg, 0.01 mm): the declared execution scatter of the player's delivery is 0.004 m/s and 0.03 deg (1 sigma,

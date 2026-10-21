@@ -4,7 +4,7 @@
 # push-off and upper-body plan. curling_g1-3 (2026-10-21): the held stone is solid to the robot (all but the gripping
 # hand), the sensor log without `fallen`, toolkit 1.1.0. curling_g1-4 (2026-10-21): the low tasks play with the skill
 # in the loop ([modes.low.inloop]), toolkit 1.1.1 (every tool's licence). Design: progress/reports/14-curling-g1-impl/design.md.
-# curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (scripts/olympiad/curling/). Two
+# curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (tools/olympiad/curling/). Two
 # formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
 # curling-3 (2026-10-11): the ice's deceleration scale kd is hidden and drawn per seed, scripted level 3; the golden
 # cases were re-recorded (the legacy recordings no longer replay since curling-2). curling-4 (2026-10-12, step-5
@@ -105,14 +105,14 @@ implementation = "plugin.py:ThrowLayer"
 # ------------------------------------------------------------------------------------------------------------------
 [modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
 implements = ["throw"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["deliver_interface", "delivery_model", "robot_model", "delivery_numbers", "rehearsal", "g1_model", "g1_body",
          "g1_declaration", "g1_package", "g1_license", "g1_meshes", "g1_policy_motion_npz",
          "g1_policy_license_unitree_rl_gym", "robot_library_init", "servo", "selfcollision", "limits", "sources",
          "assembly", "hands", "control_init", "ik_library"]
 forbidden = ["throw"]                 # the core skill: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our throw from the toolkit only (rule 4): data.json made by make_data.py with lib/slide.py
 boundary = "lowlevel/boundary"        # push off at the requested speed along the requested angle, the pose held (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
@@ -124,12 +124,12 @@ optional = []
 allowed = "numpy, mujoco, the toolkit under /opt/robot (the delivery model and its rehearsal lib/slide.py, the robot model, the robot library, the IK library) and files inside /app/output/skill; module-level memory between calls of one run; state = the observe state (no images), spec = game spec at the low level; no network, no other files, no other processes"
 memory = "per_run"                    # one process for all requests of a run (the API test); one per match (the competition test)
 time_limits_s = { load = 30, throw = 10 }   # a call may rehearse a delivery or two in lib/slide.py (about 1 s each)
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 sports/curling_g1/lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 sports/curling_g1/lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests and our implementation's errors)
 practice_path = "/opt/robot/throw_cases_public.jsonl"
 
-[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat;
+[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; tools/generate.py: one skill container per seat;
                                       # plugin.SkillInLoop: the turn protocol calls the skill inside the act, timing "free")
 skills = ["throw"]                    # every stone of the seat is delivered through the player's own throw.py
 noop = { type = "deliver", push_off = 0.0, angle = 0.0, start_x = 0.0 }   # a failed call: no push-off, the stone never
@@ -269,7 +269,7 @@ text = "in the competition test the player's throw gets only the seat's whitelis
 test = "test_exploit_skill_sees_only_the_observation"
 [[exploits]]
 id = "E21"
-text = "skill in the loop (RCB_SKILL_INLOOP_<seat>, skilleval/inloop.py, plugin.SkillInLoop): in a low task with the skill in the loop a deliver sent directly is refused (409) and a throw call is lowered by the seat's own throw.py, its answer checked by the low level's parse (plugin.parse_deliver), every call logged with the sha256 of the files it ran; a call that fails (an error or an invalid command) delivers nothing: no push-off, the stone leaves play; the chess clocks at the throw stay in the lowered command (E5)"
+text = "skill in the loop (RCB_SKILL_INLOOP_<seat>, framework/skilleval/inloop.py, plugin.SkillInLoop): in a low task with the skill in the loop a deliver sent directly is refused (409) and a throw call is lowered by the seat's own throw.py, its answer checked by the low level's parse (plugin.parse_deliver), every call logged with the sha256 of the files it ran; a call that fails (an error or an invalid command) delivers nothing: no push-off, the stone leaves play; the chess clocks at the throw stay in the lowered command (E5)"
 test = "test_exploit_skill_in_the_loop"
 
 [players]

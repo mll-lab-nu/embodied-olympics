@@ -279,7 +279,7 @@ def model_xml(pose: dict) -> str:
     for ax, nm in (("1 0 0", "handle_tx"), ("0 1 0", "handle_ty")):
         ET.SubElement(hb, "joint", name=nm, type="hinge", axis=ax, range=f"{-HANDLE_TILT!r} {HANDLE_TILT!r}",
                       damping="0.05", armature="0.001")
-    eq = ET.SubElement(root, "equality")                # the hold (kit/grip.py; its relpose from slide_pose.json)
+    eq = ET.SubElement(root, "equality")                # the hold (sports/_kit/grip.py; its relpose from slide_pose.json)
     ET.SubElement(eq, "weld", name="hold", body1="right_mount", body2="handle", relpose="0 0 0 1 0 0 0",
                   solref="0.002 1")
     ET.indent(root, space="  ")
