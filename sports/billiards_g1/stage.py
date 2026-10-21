@@ -206,7 +206,11 @@ def cue_xml(ext_m: float = 0.0) -> tuple[str, str]:
 V_APEX = R_TIP * math.sqrt(2.0)
 V_WALL = 0.012                                   # half the wall's height along its slope
 V_T = 0.002                                      # half its thickness
-BRIDGE_M = {"hand": 0.05, "rest": 0.30}          # kg (the V block; the rest: aluminium shaft and head)
+BRIDGE_M = {"hand": 0.05, "rest": 0.20}          # kg (the V block; the rest: a ~0.2 kg retractable rest, brass head)
+REST_HEAD_M = 0.05                               # kg of the rest's mass in its head (the rest spread along the shaft)
+REST_HEAD_MU = 0.2                               # the head's sliding friction on the cloth (estimated 0.2-0.5, as a
+                                                 # ball's on cloth; with MuJoCo's default 1.0 the head stuck and
+                                                 # jumped sideways: docs/screening/billiards_g1/diag/rest_params.json)
 REST_LEN = 1.2                                   # m, head to butt (WPA mechanical bridge)
 REST_R = 0.007
 REST_ALPHA, REST_BETA = 20.0, 8.0               # deg: the shaft leaves the head back, 20 deg to the left of the cue
@@ -259,13 +263,21 @@ def bridge_xml(bridge: str) -> str:
         butt = REST_FOOT + REST_LEN * d
         mid = REST_FOOT + 0.5 * REST_LEN * d
         it = m * REST_LEN ** 2 / 12
+        if REST_HEAD_M > 0:                           # a heavy head: the shaft's rest of the mass along its length
+            head = np.array([-0.004, 0.0, -V_APEX - 0.018])
+            ms = m - REST_HEAD_M
+            com = (ms * mid + REST_HEAD_M * head) / m
+            it = ms * (REST_LEN ** 2 / 12 + float((mid - com) @ (mid - com))) + \
+                REST_HEAD_M * float((head - com) @ (head - com))
+            mid = com
+        mu = "" if REST_HEAD_MU is None else f' friction="{REST_HEAD_MU} 0.005 0.0001" priority="1"'   # on the cloth
         geoms = f"""{_v_walls(0.004)}
       <geom name="bridge_head" type="box" pos="-0.004 0 {-V_APEX - 0.018:.6g}" size="0.004 0.03 0.012"
-            material="bridge" contype="1" conaffinity="0" mass="0"/>
+            material="bridge" contype="1" conaffinity="0" mass="0"{mu}/>
       <geom name="bridge_foot_l" type="sphere" pos="-0.004 0.028 {-HEAD_H + 0.006:.6g}" size="0.006" material="bridge"
-            contype="1" conaffinity="0" mass="0"/>
+            contype="1" conaffinity="0" mass="0"{mu}/>
       <geom name="bridge_foot_r" type="sphere" pos="-0.004 -0.028 {-HEAD_H + 0.006:.6g}" size="0.006"
-            material="bridge" contype="1" conaffinity="0" mass="0"/>
+            material="bridge" contype="1" conaffinity="0" mass="0"{mu}/>
       <geom name="bridge_shaft" type="capsule" fromto="{_fmt(REST_FOOT)} {_fmt(butt)}" size="{REST_R}"
             material="bridge" contype="1" conaffinity="0" mass="0"/>"""
         inertial = f'<inertial pos="{_fmt(mid)}" mass="{m}" diaginertia="{it:.6g} {it:.6g} 1e-5"/>'
