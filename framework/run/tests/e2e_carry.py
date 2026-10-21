@@ -10,7 +10,9 @@
            snapshot and re-reads the seat: the loaded state's digest must equal the carry-in digest, the files must be
            there and the credentials absent. The Run records carry.in = the digest; the Judge's carry check passes.
 
-    python3 framework/run/tests/e2e_carry.py --task TASK [--backend compose] [--runs DIR]
+    python3 framework/run/tests/e2e_carry.py --task TASK [--backend compose] [--runs DIR] [--adapter]
+--adapter: the reference player through its seat adapter (OracleSeat) on ComposeBackend too, i.e. the model-seat path
+(seat driver: the carry-in before the install, the carry-out from the seat reclaimed at match end + grace).
 """
 from __future__ import annotations
 
@@ -29,14 +31,14 @@ from framework.run import canon, carry, entries, fixture as fx, runner, tasks  #
 CRED_PATHS = ["$HOME/.agentcfg/credentials.json", "$HOME/.agentcfg.json"]   # a harness's login files
 
 
-def carry_entry(runs: Path, backend: str) -> entries.EntryView:
+def carry_entry(runs: Path, backend: str, adapter: bool = False) -> entries.EntryView:
     """The reference player frozen with credential declarations (so the exclusion is exercised); on
-    HarborBackend through our OracleSeat adapter (Harbor's own oracle cannot load a snapshot)."""
+    HarborBackend (or with `adapter`) through our OracleSeat adapter (Harbor's own oracle cannot load a snapshot)."""
     rec = dict(entries.resolve("oracle").record)
     rec.pop("entry_digest")
     rec["entry_id"], rec["entrant"], rec["display_name"] = "oracle-carry@v1", "oracle-carry", "oracle (carry test)"
     rec["persistence"] = {"snapshot_include": ["/app/output", "$HOME"], "snapshot_exclude": CRED_PATHS}
-    if backend == "harbor":
+    if backend == "harbor" or adapter:
         from framework.backends.harbor import ORACLE_SEAT  # noqa: PLC0415
         rec["entry_id"], rec["entrant"] = "oracle-seat-carry@v1", "oracle-seat-carry"
         rec["harness"] = dict(rec["harness"], adapter={"ref": ORACLE_SEAT, "digest": canon.file_digest(
@@ -105,6 +107,7 @@ def main(argv=None) -> int:
     ap.add_argument("--backend", default="compose")
     ap.add_argument("--runs", default=None)
     ap.add_argument("--grace", type=float, default=10)
+    ap.add_argument("--adapter", action="store_true", help="the reference player through OracleSeat on compose too")
     a = ap.parse_args(argv)
     runs = Path(a.runs).resolve() if a.runs else runner.runs_root()
     tv = tasks.resolve(a.task)
@@ -113,7 +116,7 @@ def main(argv=None) -> int:
         tv.continuity = ("fresh", "persistent")
         real = tasks.resolve
         tasks.resolve = lambda ref: tv if str(ref).split("@", 1)[0] in (tv.key, a.task) else real(ref)
-    ev = carry_entry(runs, a.backend)
+    ev = carry_entry(runs, a.backend, a.adapter)
     be = make(a.backend)
     r = runner.Runner(be, runs_dir=runs, options={"grace_s": a.grace})
     seats = {s: ev for s in tv.seats}
