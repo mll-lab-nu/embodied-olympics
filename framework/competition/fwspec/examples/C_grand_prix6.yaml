@@ -309,7 +309,7 @@ checks:
   - {name: seat_isolation, category: isolation, need: isolated, offer: isolated, ok: true}
   - {name: egress_after_install, category: no_internet, need: cut, offer: cut, ok: true}
   - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
-  - {name: "service_guarantee racing x10, 6 seats", category: service_guarantee, need: pass, offer: pass, ok: true}
+  - {name: "service_guarantee racing x10, 6 seats", category: certification, need: pass, offer: pass, ok: true}
 result: accept
 reservation:
   host: host-2

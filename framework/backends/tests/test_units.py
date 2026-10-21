@@ -213,12 +213,13 @@ class PreStartCheck(unittest.TestCase):
 class DevWaivers(unittest.TestCase):
     """Decided 10-21 (fwspec decision 7): dev mode may waive the resource shape, the backend's certification and the
     GPU model; never isolation, no internet, the observation whitelist, evidence sealing or network capacity; the
-    categories the decision does not list (topology, harness, service guarantee, snapshot, timing) are not waived
-    either. Every pre-start row carries its category (fwspec preflight.schema.yaml)."""
+    categories the decision does not list (topology, harness, snapshot, timing) are not waived either. The service
+    guarantee is part of the backend's certification (Chi 10-21): dev waives it, official requires it. Every
+    pre-start row carries its category (fwspec preflight.schema.yaml)."""
 
     SCHEMA_CATEGORIES = {"resource_shape", "certification", "gpu_model", "isolation", "no_internet",
                          "observation_whitelist", "evidence_sealing", "network_capacity", "topology", "harness",
-                         "service_guarantee", "snapshot", "timing"}
+                         "snapshot", "timing"}
 
     def setUp(self):
         os.environ["EO_POOL"] = "off"
@@ -251,8 +252,7 @@ class DevWaivers(unittest.TestCase):
         self.assertEqual(set(base.WAIVABLE_CATEGORIES), {"resource_shape", "certification", "gpu_model"})
         self.assertEqual(set(base.NEVER_WAIVED), {"isolation", "no_internet", "observation_whitelist",
                                                   "evidence_sealing", "network_capacity"})
-        self.assertEqual(set(base.NEVER_WAIVED_UNLISTED), {"topology", "harness", "service_guarantee", "snapshot",
-                                                           "timing"})
+        self.assertEqual(set(base.NEVER_WAIVED_UNLISTED), {"topology", "harness", "snapshot", "timing"})
         self.assertEqual(set(base.CATEGORIES), self.SCHEMA_CATEGORIES)
         self.assertFalse(set(base.WAIVABLE_CATEGORIES) & (set(base.NEVER_WAIVED) | set(base.NEVER_WAIVED_UNLISTED)))
         with self.assertRaises(KeyError):            # a backend cannot add an uncategorised row
@@ -307,11 +307,24 @@ class DevWaivers(unittest.TestCase):
         net = [r for r in self.check(b, "dev")["checks"] if r["name"] == "networks"][0]
         self.assertEqual((net["category"], net.get("waived")), ("network_capacity", None))
 
-    def test_service_guarantee_is_never_waived(self):
+    def test_service_guarantee_is_certification(self):
+        """Chi 10-21: the service guarantee counts as part of the backend's certification: a dev Run on a host with no
+        full-load result goes ahead with the row waived (unofficial); an official Run is refused on it."""
         os.environ["EO_SERVICE_GUARANTEES"] = str(Path(self.tmp.name) / "none.json")   # no full-load result
         dev = self.check(self.be(), "dev")
         sg = [r for r in dev["checks"] if r["name"] == "service_guarantee"][0]
-        self.assertEqual((dev["result"], sg["category"], sg.get("waived")), ("refuse", "service_guarantee", None))
+        self.assertEqual((dev["result"], sg["category"], sg["ok"], sg.get("waived")),
+                         ("accept", "certification", False, True))
+        self.assertIn("an official Run requires it", sg["offer"])
+        off = self.check(self.be(), "official")
+        sg = [r for r in off["checks"] if r["name"] == "service_guarantee"][0]
+        self.assertEqual((off["result"], sg["category"], sg["ok"], sg.get("waived")),
+                         ("refuse", "certification", False, None))
+        rows = [{"name": "service_guarantee", "need": "tabletennis x10, 2 seats", "offer": "none", "ok": False}]
+        self.assertEqual(base.verdict_of(rows, "official"), "refuse")     # the service guarantee alone
+        self.assertIsNone(rows[0].get("waived"))
+        self.assertEqual(base.verdict_of(rows, "dev"), "accept")
+        self.assertTrue(rows[0].get("waived"))
 
     def test_a_backend_cannot_waive_more(self):
         rows = [{"name": "isolation", "need": "x", "offer": "y", "ok": False, "waived": True},

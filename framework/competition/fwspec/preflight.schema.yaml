@@ -71,8 +71,8 @@ properties:
       properties:
         name: {type: string, description: 检查项。}
         category:
-          enum: [resource_shape, certification, gpu_model, isolation, no_internet, observation_whitelist, evidence_sealing, network_capacity, topology, harness, service_guarantee, snapshot, timing]
-          description: "检查项的类别；dev 模式只能豁免 resource_shape、certification、gpu_model。"
+          enum: [resource_shape, certification, gpu_model, isolation, no_internet, observation_whitelist, evidence_sealing, network_capacity, topology, harness, snapshot, timing]
+          description: "检查项的类别；dev 模式只能豁免 resource_shape、certification、gpu_model。服务保证（这台主机上该项目的合法满载测试结果）归在 certification 里：dev 可以豁免，正式 Run 必须有（Chi 10-21）。"
         need: {type: [string, number, boolean], description: 需求。}
         offer: {type: [string, number, boolean], description: 供给。}
         ok: {type: boolean, description: 是否满足。}

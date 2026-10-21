@@ -88,9 +88,10 @@ def scratch_repo(tmp: Path) -> Path:
     sol_env = tmp / "sol.env"                     # placeholder values: nothing is called
     sol_env.write_text("AZURE_SOL_ENDPOINT=http://127.0.0.1:9\nAZURE_SOL_API_KEY=placeholder\n")
     (tmp / "codex.env").write_text("CODEX_ACCESS_TOKEN=placeholder-token\nCODEX_ACCOUNT_ID=placeholder-account\n")
-    # a service guarantee is never waived, dev mode too (decided 10-21): this scratch host declares a passing full-load
+    # a service guarantee is part of the backend's certification (Chi 10-21: an official Run requires it, a dev Run
+    # waives it; the Run is then unofficial): this scratch host declares a passing full-load
     # result for every sport, slowdown and seat count of the tasks (framework/backends/base.py
-    # declared_service_guarantees), so the Runner reaches the fake Harbor
+    # declared_service_guarantees), so the Runner reaches the fake Harbor without a waiver
     rows = []
     sys.path.insert(0, str(ROOT))
     from framework.run import tasks as run_tasks  # noqa: PLC0415

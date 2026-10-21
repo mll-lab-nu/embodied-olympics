@@ -597,7 +597,7 @@ checks:
   - {name: snapshot_support, category: snapshot, need: true, offer: true, ok: true}
   - {name: snapshot_quota, category: snapshot, need: 20GiB, offer: 50GiB, ok: true}
   - {name: carry_in_present, category: snapshot, need: "A sha256:e0010003, B sha256:e0030002", offer: "both in the snapshot store, hashes verified", ok: true}
-  - {name: service_guarantee, category: service_guarantee, need: "tabletennis x10, 2 seats", offer: "pass (certs/compose-4090/tabletennis-x10-2seat.json)", ok: true}
+  - {name: service_guarantee, category: certification, need: "tabletennis x10, 2 seats", offer: "pass (certs/compose-4090/tabletennis-x10-2seat.json)", ok: true}
   - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
 result: accept
 reservation: {host: host-1, cpusets: {world: "0-1,16-17", A: "2-7,18-23", B: "8-13,24-29"}, gpu: null, networks: 5, until: "2026-10-28T23:30:00Z"}

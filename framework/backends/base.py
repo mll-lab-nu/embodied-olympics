@@ -107,13 +107,14 @@ class EventLog:
 # Every row of the pre-start check carries a category (fwspec preflight.schema.yaml). Dev mode (development,
 # screening) may waive an unmet row only of these three (decided 10-21, fwspec decision 7: the resource shape, the
 # backend's certification, the GPU model); the Run then goes ahead with the row recorded `waived` and the verdict's
-# blocker waived_requirements (an unofficial result).
+# blocker waived_requirements (an unofficial result). The service guarantee (the sport's legal full-load result on
+# this host) is part of the backend's certification (Chi 10-21): a dev Run may waive it, an official Run requires it.
 WAIVABLE_CATEGORIES = ("resource_shape", "certification", "gpu_model")
 # Never waived, in dev mode as in official mode: the five the decision names ...
 NEVER_WAIVED = ("isolation", "no_internet", "observation_whitelist", "evidence_sealing", "network_capacity")
-# ... and the categories it does not list (fwspec section 8: topology, harness, service guarantee, snapshot, timing;
-# the coordinator's reading of 10-21, decided for the lead, who may overrule it)
-NEVER_WAIVED_UNLISTED = ("topology", "harness", "service_guarantee", "snapshot", "timing")
+# ... and the categories it does not list (fwspec section 8: topology, harness, snapshot, timing; the coordinator's
+# reading of 10-21, decided for the lead, who may overrule it)
+NEVER_WAIVED_UNLISTED = ("topology", "harness", "snapshot", "timing")
 CATEGORIES = WAIVABLE_CATEGORIES + NEVER_WAIVED + NEVER_WAIVED_UNLISTED
 # Live capacity that is not there right now is never waived whatever its category: there is nothing to run on (the
 # cores the reservation could not get, the free docker networks); the Runner tries again later.
@@ -137,7 +138,7 @@ CHECK_CATEGORY = {
     "snapshot_support": "snapshot",
     "snapshot_quota": "snapshot",
     "carry_in_present": "snapshot",
-    "service_guarantee": "service_guarantee",
+    "service_guarantee": "certification",     # part of the backend's certification (Chi 10-21): dev may waive it
     "long_running_harness": "harness",
     "seat_adapters": "harness",
     "harbor_pinned_fork": "harness",
@@ -184,8 +185,9 @@ def declared_service_guarantees(kind: str) -> list[dict]:
     """The legal full-load test results declared for this host (backend-capability service_guarantees): the JSON list
     in $EO_SERVICE_GUARANTEES, else ~/.config/eo/service_guarantees.json, rows {backend: compose | harbor | "*", sport,
     slowdown, seats, result: pass | fail, report, task?}; [] without one. Kept outside the repository like the official
-    host roster (framework/run/admission.py). A service guarantee is never waived (category service_guarantee), so a
-    host without a passing row for a Task's sport, slowdown and seats runs no match of it."""
+    host roster (framework/run/admission.py). The service guarantee is part of the backend's certification (Chi 10-21:
+    category certification), so a host without a passing row for a Task's sport, slowdown and seats runs no official
+    match of it; a dev Run waives the row (recorded, the result unofficial)."""
     f = Path(os.environ.get("EO_SERVICE_GUARANTEES") or Path.home() / ".config" / "eo" / "service_guarantees.json")
     try:
         rows = json.loads(f.read_text()) if f.is_file() else []
@@ -296,7 +298,8 @@ class Backend(abc.ABC):
                 and (sg.get("slowdown") is None or g.get("slowdown") == sg.get("slowdown"))]
         row("service_guarantee", f"{sg.get('sport')} x{sg.get('slowdown')}, {sg.get('seats')} seats",
             f"pass ({have[0]['report']})" if have else "no full-load certificate registered on this host "
-            "($EO_SERVICE_GUARANTEES or ~/.config/eo/service_guarantees.json; never waived, dev mode too)", bool(have))
+            "($EO_SERVICE_GUARANTEES or ~/.config/eo/service_guarantees.json; part of the backend's certification: "
+            "an official Run requires it, a dev Run waives it)", bool(have))
         row("long_running_harness", True, c["long_running_harness"], c["long_running_harness"])
         row("collect", True, c["collect"], c["collect"])
         for seat, ev in entries.items():

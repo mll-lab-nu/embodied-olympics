@@ -555,7 +555,7 @@ checks:
   - {name: gpus, category: resource_shape, need: 0, offer: 1, ok: true}
   - {name: networks, category: network_capacity, need: 5, offer: 28, ok: true}
   - {name: certification, category: certification, need: certified, offer: cert-compose-4090-2026-10-24, ok: true}
-  - {name: service_guarantee, category: service_guarantee, need: "tabletennis x10, 2 seats", offer: pass, ok: true}
+  - {name: service_guarantee, category: certification, need: "tabletennis x10, 2 seats", offer: pass, ok: true}
   - {name: long_running_harness, category: harness, need: true, offer: true, ok: true}
 result: accept
 reservation:
