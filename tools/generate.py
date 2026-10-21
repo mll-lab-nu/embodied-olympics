@@ -752,6 +752,23 @@ def continuity(t) -> str:
     return c
 
 
+def persistent_seating(d, t) -> None:
+    """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side (a coach match, one
+    seat commanding all of its side's robots, is one seat). A persistent task of another format fails the generation."""
+    if continuity(t) != "persistent":
+        return
+    f = d["formats"][t["format"]]
+    side_of = f.get("sides") or {s: s for s in f["seats"]}
+    count: dict = {}
+    for seat in f["seats"]:
+        count[side_of.get(seat, seat)] = count.get(side_of.get(seat, seat), 0) + 1
+    multi = sorted(side for side, n in count.items() if n > 1)
+    if multi:
+        raise ValueError(f"{d['sport']['name']} {t.get('id') or t['format']}: persistent v1 is only for formats with "
+                         f"one seat per side; format {t['format']} seats several on side(s) {multi} (a coach match, "
+                         "one seat commanding all of its side's robots, is one seat; decided 10-21)")
+
+
 def task_key_of(d, t) -> str:
     """The Task's readable key (TaskSpec task_key): <sport>-<format>-<track>[-persistent][-arm-<arm>]; the directory
     keeps its legacy id until the directories are renamed (framework.task.spec.task_key)."""
@@ -881,6 +898,7 @@ def public_closure(d) -> tuple[list[str], list[str]]:
 
 def task_context(d, t, tid) -> dict:
     """What framework/task needs to build the Task's records for one task (TaskSpec v1, instruction, lock)."""
+    persistent_seating(d, t)
     tm = d.get("timing") or {}
     te = timing_env(d, t)
     opts = task_options(d, t)

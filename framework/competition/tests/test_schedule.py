@@ -108,17 +108,32 @@ class TeamSeating(unittest.TestCase):
         ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in comp.entrants}
         return validate.check(comp, tasks, ents, schema=False), tasks
 
-    def test_official_copy_team_is_refused_by_default(self):
-        rep, _ = self.check(H.comp(self.rec))
-        self.assertFalse(rep.ok)
-        self.assertTrue(any("decision 13" in e for e in rep.errors), rep.errors)
-
-    def test_allow_within_side(self):
-        comp = H.comp(self.rec, schedule__params__policy={"same_entry_multi_seat": "allow_within_side"})
+    def test_one_entry_fills_a_side_in_an_official_competition(self):
+        """Decided 10-21: a side may be filled by one Entry (one entrant, one pseudonym, any seat resigns for it)."""
+        comp = H.comp(self.rec)
         rep, tasks = self.check(comp)
         self.assertTrue(rep.ok, rep.errors)
         rows = schedule.get("round_robin@1").plan(ctx_for(comp, self.cat))
         self.assertEqual(rows[0].seats, {"A1": "alpha", "A2": "alpha", "B1": "beta", "B2": "beta"})
+        team = tasks[comp.task_refs[0]["key"]]
+        self.assertEqual(schedule.seat_sharing(comp, team, rows[0].seats), [])
+        both = {"A1": "alpha", "A2": "alpha", "B1": "alpha", "B2": "alpha"}    # opposing sides the same Entry
+        self.assertTrue(any("never the same Entry" in p for p in schedule.seat_sharing(comp, team, both)))
+        mixed = {"A1": "alpha", "A2": "beta", "B1": "beta", "B2": "beta"}      # a mixed side
+        self.assertTrue(any("mix" in p for p in schedule.seat_sharing(comp, team, mixed)))
+
+    def test_persistent_needs_one_seat_per_side(self):
+        """Decided 10-21: persistent v1 only for formats with one seat per side (coach matches included)."""
+        from framework.competition import dryrun
+        base = dryrun.demo_competitions(dryrun.demo_tasks(), dryrun.demo_entries())["demo-duel-rrp"]
+        comp = H.comp(base, tasks=self.rec["tasks"], schedule__params__seeds=["hidden-pool/team-demo/1"])
+        rep, _ = self.check(comp)
+        self.assertTrue(any("one seat per side" in e for e in rep.errors), rep.errors)
+
+    def test_old_policy_values_are_errors(self):
+        comp = H.comp(self.rec, schedule__params__policy={"same_entry_multi_seat": "allow_within_side"})
+        rep, _ = self.check(comp)
+        self.assertTrue(any("decided 10-21" in e for e in rep.errors), rep.errors)
 
     def test_unknown_policy_is_an_error(self):
         comp = H.comp(self.rec, schedule__params__policy={"same_entry_multi_seat": "sometimes"})

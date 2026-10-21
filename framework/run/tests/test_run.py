@@ -152,6 +152,33 @@ class TaskAndFixture(Base):
         self.assertEqual(f["codes"]["A1"], f["codes"]["A2"])
         self.assertNotEqual(f["codes"]["A1"], f["codes"]["B1"])
 
+    def test_team_seating_decided_1021(self):
+        """Decided 10-21 (fwspec decision 13): one Entry may fill a side (one code); in an official fixture opposing
+        sides are never the same Entry and a side never mixes Entries; ad hoc may (self-play, unofficial)."""
+        tv = tasks.view(TEAM)
+        o, n = entries.resolve("oracle"), entries.resolve("nop")
+        hidden = {"kind": "hidden", "ref": f"hidden-pool/{tv.seed_cell or 'team'}/1"}
+        f = fx.make(tv, {"A1": o, "A2": o, "B1": n, "B2": n}, kind="official", seed=hidden, competition="C-x",
+                    fixture_id="TST-R1-F001")
+        self.assertEqual(fx.validate(f, tv), [])
+        self.assertEqual(f["codes"]["A1"], f["codes"]["A2"])                     # one entrant, one pseudonym
+        for seats, why in (({"A1": o, "A2": o, "B1": o, "B2": o}, "never the same Entry"),
+                           ({"A1": o, "A2": n, "B1": n, "B2": n}, "mixes Entries")):
+            with self.assertRaises(fx.FixtureError) as cm:
+                fx.make(tv, seats, kind="official", seed=hidden, competition="C-x", fixture_id="TST-R1-F002")
+            self.assertIn(why, str(cm.exception))
+        selfplay = fx.make(tv, {s: o for s in tv.seats})                          # ad hoc: self-play is allowed
+        self.assertEqual(fx.validate(selfplay, tv), [])
+
+    def test_persistent_only_one_seat_per_side(self):
+        tv = tasks.view(TEAM)
+        seats = {s: entries.resolve("oracle") for s in tv.seats}
+        ci = {s: {"line": f"l-{s}", "position": 1, "of": 2, "snapshot": "empty", "from_run": None} for s in seats}
+        tv.continuity = ("fresh", "persistent")
+        with self.assertRaises(fx.FixtureError) as cm:
+            fx.make(tv, seats, continuity="persistent", carry_in=ci)
+        self.assertIn("one seat per side", str(cm.exception))
+
     def test_persistent_carry_shape(self):
         tv = self.view(TT)
         seats = {s: entries.resolve("oracle") for s in tv.seats}

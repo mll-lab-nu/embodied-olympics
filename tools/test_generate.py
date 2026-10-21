@@ -188,6 +188,21 @@ class TaskSpecFiles(unittest.TestCase):
         self.assertFalse(g.legacy(hd, th))
 
 
+class PersistentSeating(unittest.TestCase):
+    def test_persistent_only_one_seat_per_side(self):
+        """Decided 10-21 (fwspec decision 13): persistent v1 only for formats with one seat per side; a coach match
+        (one seat commanding all of its side's robots) is one seat. A persistent team task fails the generation."""
+        d = sportlib.decl("soccer")
+        tid, t = next((i, x) for i, x in g.tasks_of("soccer") if x["format"] == "team")
+        with self.assertRaises(ValueError) as cm:
+            g.task_context(d, dict(t, _continuity="persistent"), tid)
+        self.assertIn("one seat per side", str(cm.exception))
+        d, t = tt(TT_HIGH)                                     # one seat per side: fine
+        g.persistent_seating(d, dict(t, _continuity="persistent"))
+        tid, t = next((i, x) for i, x in g.tasks_of("soccer") if x["format"] == "duel")   # a coach duel: one seat
+        g.persistent_seating(sportlib.decl("soccer"), dict(t, _continuity="persistent"))  # commands both robots
+
+
 class SolveSession(unittest.TestCase):
     def test_v5_solve_opens_the_session_first(self):
         """FWTEST 10-19: pilots/soccer_joint/make_v5_tasks.py rewrote solve.sh without the session line every generated

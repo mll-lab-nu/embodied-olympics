@@ -62,8 +62,8 @@ def line_name(entrant: str) -> str:
 
 
 def seats_for(task, by_side: dict) -> dict:
-    """{seat: entrant} filling every entrant seat of each side with that side's entrant (several seats of one side
-    with one entrant need the same_entry_multi_seat policy to allow it)."""
+    """{seat: entrant} filling every entrant seat of each side with that side's entrant (decided 10-21: one Entry may
+    fill a side; one entrant, one pseudonym)."""
     out = {}
     for s in task.entrant_sides:
         for seat in s.seats:
@@ -72,14 +72,21 @@ def seats_for(task, by_side: dict) -> dict:
 
 
 def seat_sharing(comp, task, seats: dict) -> list[str]:
-    """Policy problems of one fixture's seating."""
+    """Problems of one fixture's seating (decided 10-21, fwspec decision 13): an entrant on two sides, a side that
+    mixes entrants (policies.Policies.seat_sharing_problem, mixed_side_problem)."""
     side_of = task.seat_side
     by_entrant: dict = {}
+    by_side: dict = {}
     for seat, e in seats.items():
         by_entrant.setdefault(e, []).append(side_of.get(seat, seat))
+        by_side.setdefault(side_of.get(seat, seat), []).append(e)
     out = []
     for e, sides in by_entrant.items():
         p = comp.policies.seat_sharing_problem(comp.official, e, sides)
+        if p:
+            out.append(p)
+    for side, ents in by_side.items():
+        p = comp.policies.mixed_side_problem(comp.official, side, ents)
         if p:
             out.append(p)
     return out

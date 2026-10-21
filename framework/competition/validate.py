@@ -8,7 +8,8 @@ Rules checked here (with the Task releases and Entries when the catalog knows th
     seats agent Entries only (a built-in player is for ad-hoc fixtures) and asks for certified backends;
   - every Task release is known (official: an unknown release is an error), not withdrawn, and in the equivalence
     class the competition names; results merge only within one class, so several classes need ladder@1;
-  - continuity: persistent rules exactly when the mode is persistent, the schema's constants, and (policy
+  - continuity: persistent rules exactly when the mode is persistent, the schema's constants, every Task with one
+    seat per side (decided 10-21: persistent v1 only for such formats, coach matches included), and (policy
     persistent_release) a persistent Task release for a persistent competition, a fresh one for a fresh competition;
     the snapshot quota should be the Task's (its persistent TaskSpec's seat_resources.disk, which the Runner
     applies; a mismatch is a warning while the spec draft's example differs) and
@@ -169,6 +170,13 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
         if comp.persistent.get("over_quota") != "disk_limit":
             rep.error(f"continuity.persistent.over_quota {comp.persistent.get('over_quota')!r}: disk_limit, the one "
                       "rule (a valid Run over the cap carries nothing out; the line continues from its last commit)")
+        for t in comp.tasks:                          # decided 10-21: persistent v1 only for one seat per side
+            info = tasks.get((t.get("ref") or {}).get("key"))
+            multi = [s.id for s in (info.entrant_sides if info is not None else []) if len(s.seats) > 1]
+            if multi:
+                rep.error(f"task {info.key}: side(s) {multi} have several seats; persistent v1 is only for formats "
+                          "with one seat per side (a coach match, one seat commanding all of its side's robots, "
+                          "is one seat; decided 10-21, fwspec decision 13)")
         quota = comp.persistent.get("snapshot_quota")
         for t in comp.tasks:
             info = tasks.get((t.get("ref") or {}).get("key"))

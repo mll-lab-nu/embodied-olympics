@@ -96,10 +96,25 @@ class Definition(unittest.TestCase):
         pol, probs = policies.resolve(rec)
         self.assertEqual(len(probs), 2)
         self.assertEqual(pol.persistent_of, "shrink")                     # a bad value falls back to the default
-        p = policies.DEFAULTS
+        p = policies.DEFAULTS                    # decided 10-21 (fwspec decision 13): one Entry may fill one side,
+        self.assertEqual(p.same_entry_multi_seat, "one_side")
         self.assertIsNone(p.seat_sharing_problem(True, "x", ["A"]))
-        self.assertIsNotNone(p.seat_sharing_problem(True, "x", ["A", "A"]))
-        self.assertIsNone(p.seat_sharing_problem(False, "x", ["A", "B"]))   # ad-hoc fixtures may (self-play)
+        self.assertIsNone(p.seat_sharing_problem(True, "x", ["A", "A"]))     # every seat of side A: one entrant
+        self.assertIsNotNone(p.seat_sharing_problem(True, "x", ["A", "B"]))  # never both sides of an official one
+        self.assertIsNotNone(p.seat_sharing_problem(False, "x", ["A", "B"]))
+        self.assertIsNotNone(p.mixed_side_problem(True, "A", ["x", "y"]))   # a side never mixes Entries
+        self.assertIsNone(p.mixed_side_problem(True, "A", ["x", "x"]))
+        allow = policies.Policies(same_entry_multi_seat="allow")            # self-play, mixed: unofficial only
+        self.assertIsNone(allow.seat_sharing_problem(False, "x", ["A", "B"]))
+        self.assertIsNone(allow.mixed_side_problem(False, "A", ["x", "y"]))
+        self.assertIsNotNone(allow.seat_sharing_problem(True, "x", ["A", "B"]))
+        self.assertIsNotNone(allow.mixed_side_problem(True, "A", ["x", "y"]))
+        for old in ("forbid_official", "forbid", "allow_within_side"):     # the undecided options are gone
+            rec = H.comp(self.comps["demo-duel-rr"], schedule__params__policy={"same_entry_multi_seat": old}).rec
+            self.assertTrue(any("decided 10-21" in x for x in policies.resolve(rec)[1]), old)
+        rec = H.comp(self.comps["demo-duel-rr"], official=True,
+                     schedule__params__policy={"same_entry_multi_seat": "allow"}).rec
+        self.assertTrue(any("unofficial competitions only" in x for x in policies.resolve(rec)[1]))
 
     def test_budget_cap(self):
         from framework.competition import validate  # noqa: PLC0415
