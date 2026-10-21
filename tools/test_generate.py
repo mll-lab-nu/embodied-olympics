@@ -227,7 +227,7 @@ class RacePrompt(unittest.TestCase):
         tasks = dict(g.tasks_of("racing"))
         race = instruction_of(d, tasks["racing-race-wallclock-program-standard"], "racing-race-wallclock-program-standard")
         self.assertIn("You compete against three other agent systems, one per side.", race)
-        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Athlete · Single match", race)
+        self.assertIn(f"# {d['sport']['title']} · Field of 4 · Engineer · Single match", race)   # decided 10-21: racing is Engineer
         self.assertIn("Your opponents are three other agent systems, one per side; their pseudonyms", race)
         duel = instruction_of(d, tasks["racing-duel-wallclock-program-standard"], "racing-duel-wallclock-program-standard")
         self.assertIn("Your opponent is another agent system", duel)
