@@ -108,20 +108,39 @@ class ActionQueue:
     delayed effect also names its effect_step) and "images" (reply_job's job, immediate effects only) or "dropped"
     (why).
 
+    Planning ahead (core 0.4.1): a layer that has the attribute `lead_steps` gets D + L there (the queue sets it), so
+    its snapshot (taken under the lock at the receipt step r = match.k) can plan, in the layer's plan worker, for the
+    effect step r + lead_steps, and its lower() at that step is cheap (an act whose plan arrives later takes effect
+    late, and the layer re-times it from the state then). core/local.py and the practice worlds have no wall clock:
+    their acts take effect at their boundary (lead_steps = D), planned synchronously.
+
+    Platform commands (core 0.4.1, eo-world/1 optional hook Match.platform_commands(k, wait) -> [(side, low)]): the
+    commands of a platform side (a scripted opponent inside the world) that take effect at the boundary before step k,
+    e.g. a stroke its planner computed off the world thread from a snapshot of an earlier step. They are applied right
+    after the layer's ticks through apply(side, low, None, "platform"), so they are recorded as command rows and the
+    replay applies them at the same step (it never plans). `wait` = platform_wait: True where there is no wall clock
+    (core/local.py, the practice service's synchronous worlds: the plugin waits for every command due at k, so the
+    match is a function of its inputs), False in real time (the world never waits: a command whose planning is late
+    takes effect at a later boundary, the plugin reports it late and the Host counts it, core/realtime.py).
+
     The caller's hooks:
         apply(seat, low, item, when) -> info   apply one low-level command to the match (and record it); when =
-                                               "tick" (item None), "delayed" (the act's item) or "now"
+                                               "tick" (item None), "platform" (seat = the platform side, item None),
+                                               "delayed" (the act's item) or "now"
         seats() -> [seat, ...]                 the seats whose layer.tick runs (in order)
         reply_job(seat, low, info) -> job      optional: the reply images' job of an immediate effect
         on_effect(item, info)                  optional: item["result"] was just set (info: what took effect)
         on_drop(item, why)                     optional: the item will never take effect (or, for a scheduled
                                                item, its delayed command is cancelled)
+        on_platform(side, low, info)           optional: a platform command took effect (its timing: low's
+                                               "late_steps", the plugin's report)
     """
 
     def __init__(self, layer, react: int = 0, delay: int = 0, *, apply, seats, reply_job=None, on_effect=None,
-                 on_drop=None, tick_errors: str = "raise", clock=time.monotonic, plan: int = 0):
+                 on_drop=None, tick_errors: str = "raise", clock=time.monotonic, plan: int = 0,
+                 platform_wait: bool = True, on_platform=None):
         """react: D; delay: the layer's effect delay after lowering (ActionLayer.delay_steps, 0 in every sport);
-        plan: L, the layer's planning budget (TaskSpec action.layer_delay_steps)."""
+        plan: L, the layer's planning budget (TaskSpec action.layer_delay_steps); platform_wait: see the class text."""
         if tick_errors not in ("raise", "ignore"):
             raise ValueError("tick_errors must be raise or ignore")
         self.layer, self.react, self.delay = layer, int(react or 0), int(delay or 0)
@@ -129,8 +148,11 @@ class ActionQueue:
         self.apply, self.seats, self.reply_job = apply, seats, reply_job
         self.on_effect, self.on_drop = on_effect, on_drop
         self.tick_errors, self.clock = tick_errors, clock
+        self.platform_wait, self.on_platform = bool(platform_wait), on_platform
         self.pending: list[dict] = []            # acts waiting for their boundary, in arrival order
         self.scheduled: list[list] = []          # [effect_k, seat, low, item]: lowered acts with a delayed effect
+        if hasattr(layer, "lead_steps"):         # core 0.4.1: a layer that plans for the effect step
+            layer.lead_steps = self.lead()
 
     def lead(self) -> int:
         """D + L: the steps from an act's receipt to its effect."""
@@ -166,6 +188,12 @@ class ActionQueue:
                     low = None
                 if low is not None:
                     self.apply(seat, low, None, "tick")
+        plat = getattr(match, "platform_commands", None) if tick else None
+        if plat is not None:                         # core 0.4.1: the platform side's commands due at k
+            for side, low in plat(k, wait=self.platform_wait) or ():
+                info = self.apply(side, low, None, "platform") or {}
+                if self.on_platform is not None:
+                    self.on_platform(side, low, info)
         due = [x for x in self.scheduled if x[0] <= k] if delayed else []
         if delayed:
             self.scheduled = [x for x in self.scheduled if x[0] > k]

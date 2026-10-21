@@ -377,16 +377,22 @@ class TaskSpec:
         v = self.action.get("reaction_delay_steps")
         return None if v is None else int(v)
 
-    def layer_delay(self) -> int:
-        """The action layer's planning budget L (eo-taskspec/1 action.layer_delay_steps; UNDECIDED when not declared)."""
+    def layer_delay(self, default: int | None = None) -> int:
+        """The action layer's planning budget L (eo-taskspec/1 action.layer_delay_steps); not declared: `default` (core
+        0.4.1: the sport's declaration, sport.toml [timing] layer_delay_steps, core/spec.layer_delay), else UNDECIDED."""
         v = self.action.get("layer_delay_steps")
+        if v is None:
+            v = default
         return int(UNDECIDED["layer_delay_steps"] if v is None else v)
 
-    def in_flight_per_robot(self, react: int = 0) -> int:
+    def in_flight_per_robot(self, react: int = 0, layer: int | None = None) -> int:
         """K (eo-taskspec/1 action.in_flight_per_robot); not declared: D + L + UNDECIDED in_flight_extra (= D + L + 1),
-        with `react` = the D in force (the task's or the sport's declaration)."""
+        with `react` = the D in force (the task's or the sport's declaration) and `layer` = the L in force (default:
+        layer_delay())."""
         v = self.action.get("in_flight_per_robot")
-        return int(v) if v is not None else int(react) + self.layer_delay() + int(UNDECIDED["in_flight_extra"])
+        if v is not None:
+            return int(v)
+        return int(react) + (self.layer_delay() if layer is None else int(layer)) + int(UNDECIDED["in_flight_extra"])
 
     def safe_action(self) -> dict | None:
         """The task's safe action (eo-taskspec/1 action.safe_action), None: the sport's declaration."""

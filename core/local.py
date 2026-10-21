@@ -159,7 +159,7 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
             log("cmd", k=m.k, seat=seat, cmd=low)
             applied = m.apply(seat, low) or {}
             rej = "rejected" in applied
-            if rej and when != "delayed":
+            if rej and when not in ("delayed", "platform"):    # (core 0.4.1: a platform side's command, no seat's)
                 refused[seat] = refused.get(seat, 0) + 1
             if item is not None and item.get("act_id") is not None:
                 dlog("effect", seat=seat, act_id=item["act_id"], k=m.k, **({"rejected": True} if rej else {}))
@@ -170,7 +170,9 @@ def play(sport, cfg, players: dict, data: Path | str | None = None, render: bool
 
         # core 0.4.0: the boundary step is the live match's code (core/acts.py ActionQueue): the layer's tick for
         # every seat, the delayed commands due, then the acts due in arrival order; an act waits for its declared
-        # reaction delay D in the queue
+        # reaction delay D in the queue. Core 0.4.1: no wall clock here, so no planning budget L (an act is planned
+        # synchronously and takes effect at its boundary) and the platform side's commands are waited for
+        # (platform_wait, the default: Match.platform_commands), so the match is a function of its inputs
         queue = ActionQueue(layer, react, int(getattr(layer, "delay_steps", 0) or 0), apply=apply,
                             seats=lambda: cfg.seats, on_drop=dropped)
 
