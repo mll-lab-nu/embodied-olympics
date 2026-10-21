@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0c351d95a2bbd29fdd7ec98354467a519423bf300dd7d0a7833fca6bf9a6731f",
+   "digest": "sha256:b34c40a55cf6d316fee5d1a482f200b06a006c33d5c8420b4d64d8a99f0d8285",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:428721d1c63363acf1e4d6a44f06d3e014ff26c7a42d0c8fcfe18e66d369fddb",
+   "digest": "sha256:87105794a9bc61067682437fa23b888fc6f1e121c2b3315132b23a62e4c0e9f3",
    "ref": "beachvolleyball-judge@beachvolleyball-6"
   },
   "official_runtime": {
@@ -14,14 +14,14 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:b4c281a9f5aba3c843959fa5a3d85624d9ac13db828f5ff40508c4d5be5c3880",
+   "digest": "sha256:4fbb732765a9c87018f2f2c2a3eeaa50cf28833ff6c350fca78ff14e46c0e955",
    "in": "seat_runtime",
    "ref": "beachvolleyball-practice@beachvolleyball-6"
   },
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:dd103b7151a3e3055953bce3b09451d8cfd36044d9c70fbf149f358193edbf48",
@@ -34,7 +34,7 @@
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:7cfa2d9e3e8bf779ce878c4c3a4a124a179d522a07e04a63c72ebd8982516039",
+   "digest": "sha256:5340c6184d49888f37861c40a41da3edcb9c67619166365aafb32b7d20f90db6",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -84,6 +84,10 @@
    {
     "path": "slots.first.meaning",
     "why": "not declared by the sport: a generic sentence"
+   },
+   {
+    "path": "practice.sidecar.opponents",
+    "why": "the sport's practice world declares the official opponent L1 ([devworld]); decided 10-21: practice shows public content only (public practice opponents and self-play), so this Task needs a public practice opponent before it can be frozen"
    },
    {
     "path": "action.safe_action",
@@ -139,7 +143,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:fd5d2738cee8545fe81f461b840fdf9cc3491d3253ad690aca8ff79a93613c24",
+  "digest": "sha256:cf92e02994aafe77b787f0ca08abbd6c42f3eb00ecdbe1e7cb00a054cfa6355c",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:349432ec240079f5ffb811b8c622a82418fc6ff7133541992a6000d16a035c6f",
+   "digest": "sha256:db450bde8cbfbb74133a202069b8105d29c7527693ad968ba512ea9972a800c1",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:09013d0a4672c311e117d96b3a35035b6c9ec627cc4589633ffcbff491127817",
+   "digest": "sha256:17845d20694fd6e92b6c1428d906d02d4d0a83d01e321c96f9bc076fa4705f78",
    "ref": "racing_full-judge@racing-full-1+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -70,7 +70,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -134,7 +134,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "racing-full-time-trial-athlete",
  "taskspec": {
-  "digest": "sha256:b0eb58e20b12ea072350d8440ef6e126a3befb2492a384555fcdde67d3940243",
+  "digest": "sha256:9640138986fb690f57073f0d4360de3bca12fe68970f9b39c3e36c1a44594a69",
   "path": "taskspec.json"
  }
 }

@@ -295,8 +295,9 @@ def _practice_opponents(sandbox: list, sidecar: list) -> str:
             text.append("none")
         elif x == "self":
             text.append("your own program")
-        elif x[:1] == "L" and x[1:].isdigit():
-            text.append(f"a scripted {x} player (a black box, `game practice`)")
+        elif x[:1] == "L" and x[1:].isdigit():   # an official opponent level: never in practice (decided 10-21)
+            raise ValueError(f"practice opponent {x!r} is an official opponent level; practice shows public content "
+                             "only (framework/task/practice.py)")
         else:
             text.append(f"`{x}`")
     if len(text) > 1:

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:c338f2065c516b3f5a8c7a70baaa55e93eced3182c059e100d3404b9cbd8e701",
+   "digest": "sha256:67868dccb0d150f3d5887d3dd03ad0d0a2735e21b5a53d30357ca3634ad00a1f",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:3c413e2124b9902b6a551a119685baa3d1ff66d5432a56ac879345a1267f0d57",
+   "digest": "sha256:b167f6f8a4762e3df86ee0b525063f07e8510f24274bdd51db8f9c0b20b1a497",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -59,7 +59,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-batting-athlete",
  "taskspec": {
-  "digest": "sha256:af78c2a86e133f9182c0f593984cb57e611473adcf620af6659df30b8ffb3257",
+  "digest": "sha256:f59d983734033f2735935610b551773df896437800468fe88f86de74cb12ca30",
   "path": "taskspec.json"
  }
 }

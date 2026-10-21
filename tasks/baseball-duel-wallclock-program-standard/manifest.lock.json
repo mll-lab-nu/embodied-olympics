@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:477fbc64626f808fe5dd00fa03b1656f60a2106f570f9ad81e2fa7891ec5686c",
+   "digest": "sha256:14d3a78bb5e5e899feb575cfa644e222394e98371b7ff8998c03c47aac2ffeb6",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:95f9230f4e19b628576d0b514f79a61f46b3cfeb7dd1e6dec36d23a68dc0bc2d",
+   "digest": "sha256:d2aefd30dfde4edaf59d4c5fa382e93933be0f443f4d6ada7306a432a4bfc326",
    "ref": "baseball-judge@baseball-wallclock-3+duel-2+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -59,7 +59,7 @@
  },
  "private": {},
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -131,7 +131,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "baseball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:5380939230ae7cc9dc4bc6867fc6bb72d751af37d5b4fd56212abff45e6b7e52",
+  "digest": "sha256:0ab62248bfc37401676af3fb9e95914d4577b996271ee99723ce7841b1f7f156",
   "path": "taskspec.json"
  }
 }

@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:b97aadd3ba02052c4f7376c76832d22f05fd592c98be3978157c990c411e655c",
+   "digest": "sha256:4c231be9c12b722b024c394fe961af890e9996e7e987bf6adb921d0e36c9134e",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:3a3b5de9b3fe8adfb23b8c52ac07823067e7f8524dd7fe6ca556222b2f2d97b5",
+   "digest": "sha256:a3249cbbea8945a9b5f976b6951c70b93dbe4acf32c5f2cc936366c253efbb57",
    "ref": "javelin-judge@javelin-12"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:6dbb9889e4f8bae49769d66dc9f028103b2676789f9cb0434967185c15c1d71a",
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -147,7 +147,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "javelin-single-engineer",
  "taskspec": {
-  "digest": "sha256:9c504babcfb03b38452fd2bc1c676d83f4f90480cfbb999f61d11fc2de9cd9e1",
+  "digest": "sha256:464f33dfe54909a8133d4d1ab201c6c78c69ee9009fd4a40a63f844544aa2915",
   "path": "taskspec.json"
  }
 }

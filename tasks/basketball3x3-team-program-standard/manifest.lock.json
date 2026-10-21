@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:3daa1b9095831730475ab849bb7b26b4c87c3556cb76847b1dd075f41d5d3a44",
+   "digest": "sha256:2350092b3757f68a4759999d480573dba9435ee1194c22f4a6e5988a0ce1cee3",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:f703c56f793ae18e12970e37ebd910112b4686b149d3620f0185bd1e7a28b90c",
+   "digest": "sha256:9488b47f1de3a07d18cc9196d60b1b472233142eaf55066763f08c8b7878ea7e",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:569329e33a7bec13744cfeebf5085bb2c372b3417495c236328ae6f157bc156b",
@@ -75,7 +75,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-athlete",
  "taskspec": {
-  "digest": "sha256:0ed7106152d6c81890b665b129d09eb523be7cf37534bc349e51ed3a722bf64f",
+  "digest": "sha256:f229444d58bd7c7ca7abd02fb07df53cef2a514cd63775431cdc72bf6c905b1c",
   "path": "taskspec.json"
  }
 }

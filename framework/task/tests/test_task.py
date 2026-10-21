@@ -278,5 +278,64 @@ class Secrets(unittest.TestCase):
             self.assertIn(f'user = "{defaults.get("seat.user")}"', (out / "task.toml").read_text())
 
 
+class PracticePublicOnly(unittest.TestCase):
+    """Decided 10-21 (SIDECAR rule 1): practice shows public content only; the release check (framework/task/
+    practice.py) fails a Task whose practice exposes an official opponent, by name or by the content of its files."""
+
+    def test_marked_task_and_what_exposes(self):
+        from framework.task import practice
+        d, t = tt()
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task(TT, TT_LOW, t, Path(tmp))
+            ts = json.loads((out / "taskspec.json").read_text())
+            self.assertEqual(ts["practice"]["sidecar"]["exposes"], "public_only")
+            self.assertNotIn("L1", ts["practice"]["sidecar"]["opponents"])
+            # table tennis's practice world still declares L1: the generator marks the Task (a gap, not freezable)
+            self.assertEqual([v["kind"] for v in practice.violations(out)], ["declared"])
+            self.assertTrue(practice.marked(out))
+            with self.assertRaises(release.ReleaseError):
+                release.freeze(out, registry=Path(tmp) / "registry")
+            # by name: an official level in the TaskSpec's sidecar opponents or in the compose's practice opponents
+            ts2 = copy.deepcopy(ts)
+            ts2["practice"]["sidecar"]["opponents"].append("L1")
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertEqual([v["where"] for v in hits], ["taskspec practice.sidecar.opponents"])
+            with self.assertRaises(release.ReleaseError) as e:          # exposed: refused even with gaps allowed
+                release.freeze(out, registry=Path(tmp) / "registry", allow_gaps=True)
+            self.assertIn("practice", str(e.exception))
+            ts2["practice"]["sidecar"]["exposes"] = "black_box"
+            (out / "taskspec.json").write_text(json.dumps(ts2))
+            self.assertIn("taskspec practice.sidecar.exposes",
+                          [v["where"] for v in practice.violations(out) if v["kind"] == "exposed"])
+            (out / "taskspec.json").write_text(json.dumps(ts))
+            cf = out / "environment" / "docker-compose.yaml"
+            cf.write_text(cf.read_text().replace('PRACTICE_OPPONENTS: "none,self"', 'PRACTICE_OPPONENTS: "none,self,L2"'))
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertTrue(hits and all(v["where"].startswith("compose ") for v in hits), hits)
+            cf.write_text(cf.read_text().replace('"none,self,L2"', '"none,self"'))
+            self.assertEqual([v["kind"] for v in practice.violations(out)], ["declared"])
+            # by digest: an official opponent's file (committed in the lock as private.opponent) in the sidecar's mount
+            mount = secretset.sidecar_mounts(out)[0]
+            shutil.copy2(sportlib.SPORTS / TT / "sim" / "opp_serves.json", mount / "renamed.json")
+            hits = [v for v in practice.violations(out) if v["kind"] == "exposed"]
+            self.assertIn("practice sidecar practice_sandbox/renamed.json", [v["where"] for v in hits])
+            self.assertTrue(all("opp_serves.json" in v["what"] for v in hits), hits)
+
+    def test_public_task_passes(self):
+        from framework.task import practice
+        tid = "drone-racing-wallclock-program-standard"                # a practice service with public opponents only
+        t = dict(dict(g.tasks_of("drone"))[tid])
+        with tempfile.TemporaryDirectory() as tmp:
+            out = g.write_task("drone", tid, t, Path(tmp))
+            self.assertGreater(json.loads((out / "taskspec.json").read_text())["practice"]["sidecar"]["max_worlds"], 0)
+            self.assertEqual(practice.violations(out), [])
+            self.assertFalse(practice.marked(out))
+
+    def test_black_box_mount_is_gone(self):
+        self.assertEqual(secretset.sidecar_allowed("black_box"), ())
+        self.assertEqual(defaults.get("practice.sidecar_mount"), "public")
+
+
 if __name__ == "__main__":
     unittest.main()

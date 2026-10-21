@@ -197,8 +197,8 @@ class SolveSession(unittest.TestCase):
         if not any(g.has_sidecar(sd, t) for _, t in g.tasks_of("soccer")):
             # gen-2 (design review D5): a practice sidecar mounts only the public list and soccer's world is still in a
             # private file (soccer.py), so its tasks have no practice service; the v5 pilot builds on one
-            # (pilots/soccer_joint/make_pilot_tasks.py compose). Back with the soccer split, or with defaults.toml
-            # [practice] sidecar_mount = "black_box".
+            # (pilots/soccer_joint/make_pilot_tasks.py compose). Back with the soccer split (no black-box sidecar:
+            # decided 10-21, practice shows public content only).
             self.skipTest("soccer has no practice sidecar (public-only sidecars, soccer.py not split)")
         v5 = TOOLS.parent / "pilots" / "soccer_joint"
         with tempfile.TemporaryDirectory() as tmp:

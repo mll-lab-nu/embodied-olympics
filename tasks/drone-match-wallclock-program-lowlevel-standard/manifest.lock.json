@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:271122eaa44f31c9e74af8d02300731779d354af3b2575dbcdce9515c6ec0745",
+   "digest": "sha256:0f93f2f2980907737834ec308ebffc5ddb311b15191f784b10237e5b52ac2212",
    "in": "official_runtime",
-   "ref": "eo-host@0.4.1"
+   "ref": "eo-host@0.4.2"
   },
   "judge": {
-   "digest": "sha256:42acbab5be69d1137f1424991c0e16696fd936f9a8cc22f03ce7d861e07db6ee",
+   "digest": "sha256:01e2eb9754bd4768dd97271fb3b55d8bd63354265f1cd239dbccdd75889bb8a7",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -21,7 +21,7 @@
   "renderer": {
    "digest": "sha256:bf90414b51ae70ecdb5e0ca3a639fded41e5e34bc9121f25e6287c85c009a3ca",
    "in": "official_runtime",
-   "ref": "renderers@0.4.1"
+   "ref": "renderers@0.4.2"
   },
   "robot_assets": {
    "digest": "sha256:aae5a71db7cd42382ef749f87ca847684d9d4a517cc8235f53ea31bd492c3577",
@@ -79,7 +79,7 @@
   }
  },
  "provenance": {
-  "core": "0.4.1",
+  "core": "0.4.2",
   "gaps": [
    {
     "path": "track",
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:a667fc1425d74b0f7a7f832384b5f78b270964654a694e8dddad43efd742ad2d",
+  "digest": "sha256:38a0fd879769b5bbc811e40e8119e0b2dec6cb75ec67cf144f55bc2962fbd50b",
   "path": "taskspec.json"
  }
 }

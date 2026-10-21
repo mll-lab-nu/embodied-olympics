@@ -205,6 +205,9 @@ def build(ctx: dict) -> tuple[dict, list]:
     if realtime and track == "athlete" and L_decl is None:
         gaps.append({"path": "action.layer_delay_steps", "why": f"L = {L}, the action layer's delay, not calibrated "
                                                               "(decision 3; sport.toml [timing] layer_delay_steps)"})
+    if ctx.get("practice_official"):             # the sport's practice world declares an official opponent
+        from . import practice as practice_mod  # noqa: PLC0415   (framework/task/practice.py: the release check)
+        gaps.append(practice_mod.gap(ctx["practice_official"]))
     first_seat = next(s["seats"][0]["id"] for s in slots["sides"] if s["kind"] == "entrant")
     obs = d.get("observation") or {}
     fr = (d.get("timing") or {}).get("failure_rule")
@@ -268,7 +271,8 @@ def build(ctx: dict) -> tuple[dict, list]:
                      "package": opts.get("practice.package", defaults.get("practice.no_world_package")),
                      "sandbox": {"in_seat": bool(ctx.get("pkg_open")), "resettable_host": bool(ctx.get("pkg_open")),
                                  "truth": bool(ctx.get("pkg_open"))},
-                     "sidecar": {"opponents": list(ctx.get("sidecar_opponents") or []),
+                     "sidecar": {"exposes": "public_only",           # decided 10-21: practice shows public
+                                 "opponents": list(ctx.get("sidecar_opponents") or []),   # content only
                                  "max_worlds": int(dw["max_worlds"]) if dw else 0,
                                  "realtime_rehearsal": bool(dw) and realtime}},
         "tools": tools_of(d, t, track),
