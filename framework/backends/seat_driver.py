@@ -52,6 +52,13 @@ def load_class(import_path: str):
     return getattr(importlib.import_module(mod), cls)
 
 
+def _extra_env(agent) -> dict:
+    try:
+        return dict(getattr(agent, "extra_env", None) or {})
+    except Exception:  # noqa: BLE001
+        return {}
+
+
 def agent_info(agent) -> dict:
     try:
         info = agent.to_agent_info()
@@ -76,7 +83,8 @@ async def drive(spec: dict, stdin=None) -> int:
         agent = cls(logs_dir=logs_dir, model_name=spec.get("model_name") or None, logger=log,
                     **dict(spec.get("kwargs") or {}))
         agent.session_id = spec.get("session_id")
-        await asyncio.wait_for(agent.setup(environment=env), timeout=float(spec.get("setup_timeout_s") or 360))
+        with env.scoped_exec_env(_extra_env(agent)):       # as Harbor's trial: the agent's own env on its execs
+            await asyncio.wait_for(agent.setup(environment=env), timeout=float(spec.get("setup_timeout_s") or 360))
     except BaseException as e:  # noqa: BLE001  (a failed install, a timeout, an adapter that does not load)
         if isinstance(e, asyncio.TimeoutError):
             e = TimeoutError(f"seat {spec['seat']}: harness setup timed out after {spec.get('setup_timeout_s')} s")
@@ -105,7 +113,8 @@ async def drive(spec: dict, stdin=None) -> int:
     _write(status / "run.json", rec)
     code = 0
     try:
-        await agent.run(instruction=instruction, environment=env, context=ctx)
+        with env.scoped_exec_env(_extra_env(agent)):
+            await agent.run(instruction=instruction, environment=env, context=ctx)
         rec["ok"] = True
     except BaseException as e:  # noqa: BLE001  (the harness exited non-zero, or the adapter failed)
         rec.update(ok=False, exception=_exc(e))

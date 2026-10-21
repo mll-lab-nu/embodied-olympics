@@ -13,6 +13,7 @@ class StandIn:
         self.model_name, self.kw = model_name, kw
         self.setup_s, self.fail_setup, self.fail_run = float(setup_s), bool(fail_setup), bool(fail_run)
         self.session_id = None
+        self.extra_env = {"STANDIN_FLAG": "1"} if kw.get("with_env") else {}
 
     def to_agent_info(self) -> dict:
         return {"name": "stand-in", "version": "0.1", "model": self.model_name}
@@ -24,7 +25,8 @@ class StandIn:
             raise RuntimeError("install failed (stand-in)")
         (self.logs_dir / "setup.json").write_text(json.dumps({"container": environment.container,
                                                                "user": environment.default_user, "kw": self.kw,
-                                                               "holds_seat": environment.holds_seat}))
+                                                               "holds_seat": environment.holds_seat,
+                                                               "env": environment._merge_env({})}))
 
     async def run(self, instruction, environment, context) -> None:
         (self.logs_dir / "run.txt").write_text(instruction)

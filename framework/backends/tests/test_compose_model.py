@@ -139,6 +139,13 @@ class Driver(unittest.TestCase):
             ex = json.loads((d / "st" / "exit.json").read_text())
             self.assertTrue(ex["ok"] and ex["ran"] and ex["finished_t"])
 
+    def test_the_agents_own_env_reaches_its_execs(self):
+        """As Harbor's trial: setup and run inside scoped_exec_env(agent.extra_env)."""
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            self.assertEqual(asyncio.run(seat_driver.drive(self.spec(d, with_env=True), stdin=io.StringIO("run\n"))), 0)
+            self.assertEqual(json.loads((d / "host" / "setup.json").read_text())["env"], {"STANDIN_FLAG": "1"})
+
     def test_not_told_to_run(self):
         with tempfile.TemporaryDirectory() as d:
             d = Path(d)
