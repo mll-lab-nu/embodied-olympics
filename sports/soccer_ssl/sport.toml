@@ -94,7 +94,7 @@ affects_result = false
 [[deviations]]
 id = "S13"
 rule = "§3.2 (robots)"
-text = "the robots are our own model of TIGERs Mannheim's v2020 robot from its published dimensions (no team publishes a URDF; bodies/ssl_robot): the base is driven as a whole (no wheels) at the published speed and acceleration (3 m/s, 3 m/s^2), braking at the same 3 m/s^2 (the real robot brakes at up to 6: stricter), no coupling between turning and acceleration (looser); the kicker is an impulse on the ball when it blocks the break beam, with the real speed scatter (3 %) and an estimated 1 deg of direction scatter; the dribbler: S16"
+text = "the robots are our own model of TIGERs Mannheim's v2020 robot from its published dimensions (no team publishes a URDF; bodies/ssl_robot): the base is driven as a whole (no wheels) at the published speed and acceleration (3 m/s, 3 m/s^2), braking at the same 3 m/s^2 (the real robot brakes at up to 6: stricter), no coupling between turning and acceleration (looser); the kicker (robot ssl-2, PR #292) is a solenoid-driven plunger (0.06 kg, 30 mm stroke) and a 45 deg chip shovel (0.04 kg) that push the ball through contact (nothing sets the ball's velocity; the robot takes the reaction), the coil force calibrated so that a ball resting at the bar leaves at the commanded speed (flat within 0.1 %, chip within 0.5 %), with the real speed scatter (3 %) and about 1 deg of direction scatter; to keep MuJoCo's 1 ms contact from lifting the ball the coil pulls softly (at most 10 N) over the first 8.5 mm, so a held ball leaves 16-20 ms after the discharge (a real kicker: about 1 ms; ESTIMATE); masses, stroke and the force law are ESTIMATES (bodies/ssl_robot/body.toml [kicker_model]); the dribbler: S16"
 affects_result = true
 [[deviations]]
 id = "S14"
