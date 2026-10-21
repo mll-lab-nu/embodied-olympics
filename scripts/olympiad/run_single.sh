@@ -35,7 +35,7 @@ HARBOR=${HARBOR:-harbor}; export HARBOR
 harbor_guard     # the pinned multi-seat fork, or stop: upstream harbor would run the agent with internet (v02_run.sh)
 seat_codex A "$agent"     # *-sub: the ChatGPT subscription (and pinned model) for seat A's proxy only; else cleared
 seatenv=() envf=
-sol_dep=gpt-6.1-sol; [ "$agent" = luna ] && [ "${LUNA_ROUTE:-}" = azure_sol ] && sol_dep=gpt-6-luna
+sol_dep=gpt-6.1-sol; case $agent in luna|luna-minish) [ "${LUNA_ROUTE:-}" = azure_sol ] && sol_dep=gpt-6-luna;; esac
 if [ "$agent" = sol ] || [ "$sol_dep" = gpt-6-luna ]; then   # GPT-6.1 SOL on its Azure resource: credentials from $SOL_ENV_FILE to seat A's proxy only
   f=${SOL_ENV_FILE:-.env.sol}; vals=()
   [ -r "$f" ] || { echo "sol needs $f (AZURE_SOL_ENDPOINT, AZURE_SOL_API_KEY)" >&2; exit 2; }
@@ -45,7 +45,7 @@ if [ "$agent" = sol ] || [ "$sol_dep" = gpt-6-luna ]; then   # GPT-6.1 SOL on it
   seatenv+=(--seat-env A:THINK_OPENAI_ROUTE=azure_sol)
   unset vals v f
 fi
-if [ "$agent" = luna ] && [ "${LUNA_ROUTE:-openrouter}" = azure ]; then   # GPT-6 Luna on the Azure deployments of .env (AZURE_AI_*), failover pool
+if { [ "$agent" = luna ] || [ "$agent" = luna-minish ]; } && [ "${LUNA_ROUTE:-openrouter}" = azure ]; then   # GPT-6 Luna on the Azure deployments of .env (AZURE_AI_*), failover pool
   export AZURE_DEPLOYMENTS=${LUNA_DEPLOYMENTS:-gpt-6-luna,gpt-6-luna-2,gpt-6-luna-3}
   export AZURE_DEPLOYMENTS_A=$AZURE_DEPLOYMENTS
   seatenv+=(--seat-env A:THINK_OPENAI_ROUTE=azure)

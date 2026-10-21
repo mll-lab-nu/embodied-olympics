@@ -180,6 +180,21 @@ def keep(ev: EntryView, store: Path | None = None) -> Path:
     return p
 
 
+def source_row(rec: dict) -> dict | None:
+    """The players.toml row a frozen record was made from, when players.toml still defines that entrant identically
+    (record_of(row) has the record's digest); else None. A record keeps the bare model id, while the launch needs the
+    row's own fields (the adapter's provider-qualified model name, e.g. openrouter/<provider>/<model>): an entry read
+    back from the store (`eo run` keeps its entries there) launches exactly as the players.toml entry it is."""
+    try:
+        want = canon.digest(canon.without(rec, "entry_digest"))
+        for p in roster():
+            if p.get("id") == rec.get("entrant"):
+                return p if canon.digest(record_of(p)) == want else None
+    except Exception:  # noqa: BLE001  (a foreign record: launched from its own fields)
+        return None
+    return None
+
+
 def resolve(ref: str | dict, store: Path | None = None) -> EntryView:
     """An Entry from a players.toml id ("oracle"), an Entry ID ("oracle@v1": the version must match), an EntryRef
     ({"entry", "entry_digest"}: the digest must match; a stored frozen entry with that digest wins), or a JSON file of
@@ -188,7 +203,8 @@ def resolve(ref: str | dict, store: Path | None = None) -> EntryView:
         if ref.get("entry_digest"):
             p = Path(store or entry_store()) / (str(ref["entry_digest"]).split(":", 1)[-1] + ".json")
             if p.is_file():
-                ev = from_record(json.loads(p.read_text()))
+                rec = json.loads(p.read_text())
+                ev = from_record(rec, source_row(rec))
                 if ev.entry_id != ref["entry"]:
                     raise ValueError(f"stored entry {p.name} is {ev.entry_id}, the fixture names {ref['entry']}")
                 return ev
@@ -199,7 +215,8 @@ def resolve(ref: str | dict, store: Path | None = None) -> EntryView:
         return ev
     s = str(ref)
     if s.endswith(".json") and Path(s).is_file():
-        return from_record(json.loads(Path(s).read_text()))
+        rec = json.loads(Path(s).read_text())
+        return from_record(rec, source_row(rec))
     name, _, ver = s.partition("@v")
     found = [p for p in roster() if p.get("id") == name]
     if not found:

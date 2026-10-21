@@ -152,6 +152,8 @@ async def _reclaim(agent, environment, task, why: str, grace: float) -> None:
 
 async def run_seat(agent, environment, harness) -> None:
     """Run `harness` (the adapter's own harness coroutine) under the seat lifecycle above."""
+    if getattr(environment, "holds_seat", False):     # ComposeBackend holds the seat and reclaims it itself
+        return await harness_only(agent, environment, harness)
     grace = _f("RO_SEAT_GRACE_S", 60)
     task = asyncio.ensure_future(harness)
     watch = asyncio.ensure_future(wait_match_over(agent, environment))
@@ -226,3 +228,17 @@ async def carry_in(agent, environment, spec: dict) -> bool:
     if log:
         log.info("carry-in loaded into seat %s (%s)", seat, ", ".join(include))
     return True
+
+
+async def harness_only(agent, environment, harness) -> None:
+    """run_seat on a backend that holds the seat itself (its environment says `holds_seat`: ComposeBackend's
+    SeatEnvironment). The harness runs; its exit is noted as an event (/logs/agent/harness_exit.json, as above) and
+    the adapter returns. The backend keeps the seat container until match end + grace and reclaims a harness still
+    running then, so the adapter neither polls the world nor stops anything (decided rule 3, both ways, kept in one
+    place: the backend, which reads the match end from the world's own report)."""
+    try:
+        await harness
+    except Exception as exc:  # noqa: BLE001
+        await _note_exit(agent, environment, type(exc).__name__)
+        raise
+    await _note_exit(agent, environment, "ok")

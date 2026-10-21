@@ -153,6 +153,36 @@ account_env = ["OPENROUTER_API_KEY"]
 route = "openrouter"
 config_version = "1"
 
+# luna-minish / astra-minish: GPT-6 Luna and GPT-6 Astra in the minimal shell agent (players/harnesses/minish.py; FWTEST2
+# test branch, fw_pattern_1020.md §4 acceptance 2): the model and one `bash` tool in a loop, through the seat's metering
+# proxy (OpenAI Responses API) like every other harness. Same models, routes and credentials as luna / astra; Luna on
+# Azure: LUNA_ROUTE=azure with run_single.sh, as for luna.
+[[player]]
+id = "luna-minish"
+model = "openrouter/openai/gpt-6-luna"
+harness = "minish"
+harness_version = "1"
+agent_import_path = "players.harnesses.minish:Minish"
+play = ["program"]
+agent_kwargs = { version = "1", reasoning_effort = "medium" }
+disabled_tools = []
+account_env = ["OPENROUTER_API_KEY"]
+route = "openrouter"
+config_version = "1"
+
+[[player]]
+id = "astra-minish"
+model = "openrouter/openai/gpt-6-astra"
+harness = "minish"
+harness_version = "1"
+agent_import_path = "players.harnesses.minish:Minish"
+play = ["program"]
+agent_kwargs = { version = "1", reasoning_effort = "medium" }
+disabled_tools = []
+account_env = ["AZURE_AI_ENDPOINT", "AZURE_AI_API_KEY", "AZURE_DEPLOYMENTS"]
+route = "azure"
+config_version = "1"
+
 # Built-in players (no model): the sport's reference player (solution/) and a seat that never calls.
 [[player]]
 id = "oracle"

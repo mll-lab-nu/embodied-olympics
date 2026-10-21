@@ -5,16 +5,20 @@ One compose project per Run (eo-<run slug>), the task's docker-compose.yaml plus
 disabled, the seat images built from their context and tagged by content, every seat's containers pinned to the seat's
 reserved cpuset (the per-seat pool; the world to its own), the seats' anonymous codes passed to the Host
 (RO_SEAT_CODES). The compose variables (the seed among them) are passed in the process environment, never written to a
-file. Built-in entries only: this backend launches the reference player (solution/solve.sh, as Harbor's oracle agent
-does) or nothing (nop); model harnesses run on HarborBackend, and check() refuses them here.
+file. Entries: the built-in reference player (solution/solve.sh, as Harbor's oracle agent does) or nothing (nop), and
+every entry with one of our seat adapters (players/harnesses, listed in players/adapters.toml), each run by a
+seat driver under the pinned Harbor fork's interpreter with HarborBackend's seat contract (model_seats.py: non-root
+harness, install-time egress cut before the match, per-seat credentials by file, the metering proxy the only way out).
 
-Lifecycle: provision = images, `up` (network-lean: no egress, no internet), the carry-in snapshot loaded into each seat
-and verified by digest; start = each seat's entry launched detached (its exit is an event: the seat container lives on
-until the match is over plus the grace period); wait = the world's final.json (graded_ready), the world dying, or the
-wall cap (the Host's own, from t0; this backend's fallback a margin later ends the match through the management
-channel, SIGUSR2); collect = the world's /data, every seat's /app/output and harness logs, the carry-out snapshots
-from the stopped seats; release = delivered resources from
-`docker inspect`, then down -v by project name, leftovers removed, the pool reservation freed.
+Lifecycle: provision = images, `up` (built-in entries only: network-lean, no egress, no internet; with an adapter seat:
+the task's networks, the seats' credentials from their files), the carry-in snapshot loaded into each seat and verified
+by digest, the adapters' harnesses installed, the install-time egress cut and every seat checked to be on internal
+networks only; start = each seat's entry launched (its exit is an event: the seat container lives on until the match is
+over plus the grace period); wait = the world's final.json (graded_ready), the world dying, or the wall cap (the Host's
+own, from t0; this backend's fallback a margin later ends the match through the management channel, SIGUSR2), then
+the grace period, then every seat reclaimed whatever its harness does (a harness still running is an event); collect =
+the world's /data, every seat's /app/output and harness logs, the carry-out snapshots from the stopped seats; release =
+delivered resources from `docker inspect`, then down -v by project name, leftovers removed, the pool reservation freed.
 """
 from __future__ import annotations
 
@@ -30,6 +34,7 @@ from pathlib import Path
 from framework.run import alloc, canon, carry, entries as entmod, ids, stop
 from framework.run.tasks import size_text
 from . import docker as dk
+from . import model_seats as ms
 from .base import Backend, BackendError, EventLog, Plan
 
 FORBIDDEN_CLEAR = {"/", "/usr", "/bin", "/sbin", "/etc", "/lib", "/lib64", "/var", "/opt", "/srv", "/data", "/proc",
@@ -60,16 +65,28 @@ class ComposeHandle:
         self.inspected: dict = {}
         self.released = False
         self.numeric: dict = {}
+        self.adapters: dict = {}                  # seat -> EntryView of the seats run by a seat driver
+        self.drivers: dict = {}                   # seat -> model_seats.Driver
+        self.cred_sources: dict = {}              # seat -> [{"var", "to", "file", "from"}] (names and paths only)
+        self.cred_found: dict = {}                # exported name -> found
+        self.cut: dict = {}                       # seat -> [install networks cut]
+        self.reclaimed = False
 
 
 class ComposeBackend(Backend):
     kind = "compose"
-    version = "compose-backend 0.1.0"
+    version = "compose-backend 0.2.0"
 
     def __init__(self, backend_id: str | None = None, keep: bool = False, lean: bool = True, video: bool = False,
-                 log=None, certification: str | None = None):
+                 log=None, certification: str | None = None, env_file: str | None = None,
+                 credentials: list | None = None):
+        """env_file: the credentials file each adapter seat's declared variables are read from (seat-scoped);
+        credentials: [{"seat", "var", "file", "from"}] per seat (eo run --credential SEAT:VAR=FILE[:VARIABLE]).
+        Only paths and names are kept: docker compose gets the values from the files (docker.CRED_LOADER)."""
         super().__init__(backend_id=backend_id, certification=certification)
         self.keep, self.lean_net, self.video = keep, lean, video
+        self.env_file = env_file
+        self.credentials = list(credentials or [])
         self.log = log or (lambda *a: print("[compose]", *a, flush=True))
 
     # ------------------------------------------------------------------ capabilities and check
@@ -92,23 +109,58 @@ class ComposeBackend(Backend):
                     "cpu": {"whole_cores": True, "cpuset": True, "smt_share": False},
                     "memory": {"pool": "per_container"},
                     "gpu": {"exclusive_per_seat": True, "max_per_match": len(gpus)},
-                    "network": {"networks_per_match": "n+1 (built-in entries: no install egress)",
+                    "network": {"networks_per_match": "2n+1 with an adapter seat (each seat's install egress, the "
+                                                      "world's gateway route); n+1 for built-in entries only",
                                 "address_pool_free": nets if nets is not None else 0},
                     "snapshot": {"supported": True,
                                  "method": "docker cp of the stopped seat, deterministic tar; over the quota: "
                                            "carry_nothing (no disk limit on these hosts)",
                                  "max_size": size_text(carry.cap_bytes())},
                     "seat_auth": "address",
-                    "events": ["container_start", "container_exit", "oom_kill", "harness_start", "harness_exit",
-                               "carry_in_loaded", "match_start", "match_end", "seat_reclaimed", "fault_injected",
-                               "cleanup"],
+                    "events": ["container_start", "container_exit", "oom_kill", "harness_install", "egress_cut",
+                               "harness_start", "harness_exit", "harness_reclaimed", "carry_in_loaded", "match_start",
+                               "match_end", "seat_reclaimed", "fault_injected", "cleanup"],
                     "collect": True, "long_running_harness": True, "service_guarantees": []}}
 
     def launchable(self, entry) -> str | None:
         if entry.builtin and str(entry.player.get("agent_import_path") or
                                  (entry.record["harness"]["adapter"] or {}).get("ref")) in ("oracle", "nop"):
             return None
-        return "ComposeBackend launches built-in entries only (model harnesses: HarborBackend)"
+        if ms.is_adapter(entry):
+            return None                      # one of our seat adapters, in a seat driver (model_seats.py)
+        return "ComposeBackend launches the built-in entries and the seat adapters of players/harnesses only"
+
+    def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
+        """The base pre-start check, plus for the seats run by a seat driver: the adapters' runtime (the pinned Harbor
+        fork), the seat's declaration in task.toml, and its credentials (files readable, a per-seat slot in the
+        task's compose, at least one declared variable present; names only). None of these is waived in dev mode: a
+        seat that cannot install or reach its model cannot play."""
+        rows = []
+        adapters = {s: ev for s, ev in entries.items() if ms.is_adapter(ev)}
+        if adapters:
+            rows.append(ms.runtime_row())
+            seats = ms.task_seats(task.path) if task is not None else {}
+            comp = task.path / "environment" / "docker-compose.yaml" if task is not None else None
+            text = comp.read_text() if comp is not None and comp.is_file() else ""
+            for s, ev in adapters.items():
+                if task is not None:
+                    rows.append({"name": f"seat_spec.{s}", "need": "task.toml [[seats]] declares the seat",
+                                 "offer": "yes" if s in seats else "no [[seats]] entry", "ok": s in seats})
+                src = ms.credential_sources(s, ev, self.env_file, self.credentials)
+                rows.append(ms.credential_row(s, ev, text, src))
+        ok = all(r["ok"] for r in rows)
+        pre = super().check(run_id, request, entries, reserve=reserve and ok, task=task, mode=mode,
+                            carry_in=carry_in)
+        if adapters:                   # every network of the compose is needed (no lean variant with model seats);
+            for r in pre["checks"]:    # network capacity is never waived (decided 10-21): refuse, the Runner retries
+                if r["name"] == "networks" and not r["ok"] and r.pop("waived", False):
+                    r["offer"] = f"{r['offer']} (not waived: a match with adapter seats needs all its networks)"
+        pre["checks"] += rows
+        if not all(r["ok"] or r.get("waived") for r in pre["checks"]):
+            if pre.get("reservation"):
+                alloc.release(pre["reservation"]["key"])
+            pre["result"], pre["reservation"] = "refuse", None
+        return pre
 
     def free_networks(self) -> int | None:
         return dk.free_networks()
@@ -123,6 +175,7 @@ class ComposeBackend(Backend):
                                  task.path / "environment" / "docker-compose.yaml", pdir, env, env_file=False,
                                  log=self.log, image_prefix="eo-seat", task_name=task.key)
         h = ComposeHandle(plan, proj, events)
+        h.adapters = {s: ev for s, ev in plan.entries.items() if ms.is_adapter(ev)}
         try:
             proj.prepare(extra=self._extra(plan))
             for svc, tag in proj.built.items():
@@ -131,23 +184,85 @@ class ComposeBackend(Backend):
                 if s.get("image") and n not in proj.built:
                     h.images[n] = dk.image_identity(s["image"])
             self._check_lock(plan, h)
-            if self.lean_net:
+            if self.lean_net and not h.adapters:
                 proj.lean()
             self._watch_events(h)
-            proj.up()
+            h.cred_found = proj.up(lean_on_pool=not h.adapters, secrets=self._secrets(h)) or {}
             for c in dk.inspect(dk.project_containers(proj.project)):
                 events.add("container_start", service=_svc_of(c), id=c.get("Id", "")[:12])
+            if h.adapters:
+                self._credentials_found(h)
             for s in plan.entries:
                 h.homes[s] = self._home(h, s)
             h.numeric = self._world_probe(h)
             for s, c in plan.carry_in.items():
                 self._load_carry(h, s, c)
+            if h.adapters:
+                self._install(h)
+            self._cut(h)
             if plan.options.get("probe_isolation"):
                 self._probe(h)
             return h
-        except Exception:
-            self.release(h)
+        except BaseException:          # also an operator stop during the minutes of a harness install: never a stack
+            self.release(h)            # or a seat driver left behind (the Runner has no handle to release)
             raise
+
+    # ------------------------------------------------------------------ adapter seats (model_seats.py)
+    def _secrets(self, h: ComposeHandle) -> list:
+        """The adapter seats' credentials as [(file, variable, exported <VAR>_<seat>)] for `up` (names and paths)."""
+        env_file = self.env_file or h.plan.options.get("env_file")
+        h.cred_sources = {s: ms.credential_sources(s, ev, env_file, self.credentials) for s, ev in h.adapters.items()}
+        return ms.secrets_of(h.cred_sources)
+
+    def _credentials_found(self, h: ComposeHandle) -> None:
+        canon.write_json(h.plan.run_dir / "platform" / "credentials.json",
+                         ms.credentials_record(h.cred_sources, h.cred_found))
+        none = [s for s, rows in h.cred_sources.items() if rows and not any(h.cred_found.get(c["to"]) for c in rows)]
+        if none:
+            raise BackendError(f"seat(s) {', '.join(none)}: no declared credential was found in its file(s)")
+
+    def _install(self, h: ComposeHandle) -> None:
+        """Every adapter seat's harness installed at once (Harbor sets the seats up concurrently), each by its seat
+        driver while the seat still has its install-time egress: system packages as root, the harness as the task's
+        agent user. A failed install is a BackendError (the Run's provisioning failed)."""
+        plan, task = h.plan, h.plan.task
+        py = ms.adapter_python()
+        if not py:
+            raise BackendError("harness install: no interpreter of the pinned Harbor fork for the seat adapters "
+                               "(set HARBOR or EO_ADAPTER_PYTHON)")
+        seats, user = ms.task_seats(task.path), ms.agent_user(task.path)
+        extra = plan.options.get("seat_kwargs") or {}
+        for s, ev in h.adapters.items():
+            svc = h.seat_svc[s]
+            h.p.exec(svc, "mkdir -p /logs/agent && chmod 777 /logs/agent", timeout=120, user="root")
+            d = plan.run_dir / "platform" / "seats" / s
+            d.mkdir(parents=True, exist_ok=True)
+            (d / "instruction.md").write_text(ms.instruction(task.path, seats.get(s) or {}))
+            spec = {"seat": s, "container": h.p.cid(svc), "service": svc, "user": user,
+                    "import_path": ms.import_path(ev), "model_name": ev.player.get("model") or None,
+                    "kwargs": ms.adapter_kwargs(ev, seats.get(s) or {}, task.path, extra.get(s)),
+                    "instruction_file": str(d / "instruction.md"), "logs_dir": str(d / "agent_host"),
+                    "status_dir": str(d), "setup_timeout_s": ms.setup_timeout_s(),
+                    "session_id": f"{h.p.project}__seat_{s}"}
+            h.drivers[s] = ms.spawn(py, spec, d)
+        self.log(f"installing the harness of seat(s) {', '.join(h.drivers)} (install-time egress)")
+        setups = ms.await_setup(h.drivers, ms.setup_timeout_s() + 120, check=stop.check)
+        for s, st in setups.items():
+            agent = st.get("agent") or {}
+            h.events.add("harness_install", at=ids.epoch_of(st.get("finished_at")), seat=s,
+                         started=st.get("started_at"), finished=st.get("finished_at"), harness=agent.get("name"),
+                         version=agent.get("version"))
+
+    def _cut(self, h: ComposeHandle) -> None:
+        """Every seat off its install-time networks (event egress_cut); with an adapter seat, every container of every
+        seat group then checked to be on internal networks only (the world's metering proxy is the way out)."""
+        task = h.plan.task
+        nets = {s: (sp or {}).get("setup_networks") or [] for s, sp in ms.task_seats(task.path).items()}
+        seats = {s: h.p.cid(h.seat_svc[s]) for s in h.plan.entries}
+        groups = {s: [c for c in (h.p.cid(g) for g in _seat_group(task, s)) if c] for s in h.plan.entries} \
+            if h.adapters else {}
+        h.cut = ms.cut_setup_networks(h.p.project, {s: c for s, c in seats.items() if c}, groups,
+                                      {s: nets.get(s) or [] for s in h.plan.entries}, h.events)
 
     def _world_probe(self, h: ComposeHandle) -> dict:
         """The world's numeric stack as it runs (framework/run/fingerprint.py WORLD_PROBE): replay conditions."""
@@ -166,7 +281,8 @@ class ComposeBackend(Backend):
         def ex(seat, argv):
             r = dk.sh(["docker", "exec", h.p.cid(h.seat_svc[seat]), *argv], timeout=120)
             return r.stdout
-        res = isolation_probe(ex, {s: h.seat_svc[s] for s in h.plan.entries}, list(h.p.services))
+        res = isolation_probe(ex, {s: h.seat_svc[s] for s in h.plan.entries}, list(h.p.services),
+                              groups={s: _seat_group(h.plan.task, s) for s in h.plan.entries})
         canon.write_json(h.plan.run_dir / "platform" / "isolation.json", res)
         h.events.add("isolation_probe", ok=all(v.get("ok") for v in res.values()))
         return res
@@ -270,6 +386,10 @@ class ComposeBackend(Backend):
         sol = task.path / "solution"
         for s, ev in h.plan.entries.items():
             svc = h.seat_svc[s]
+            if s in h.drivers:                   # an adapter seat: its driver runs the harness now (installed, cut off)
+                ms.tell_run(h.drivers[s])
+                h.events.add("harness_start", seat=s, harness=ms.import_path(ev))
+                continue
             kind = str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
             if kind == "nop":
                 h.events.add("harness_start", seat=s, harness="none")
@@ -314,6 +434,16 @@ class ComposeBackend(Backend):
     def _poll_harness(self, h: ComposeHandle) -> None:
         for s in h.plan.entries:
             if h.harness_done.get(s):
+                continue
+            d = h.drivers.get(s)
+            if d is not None:                    # an adapter seat: its driver returns when the harness exits
+                if d.told is None or d.proc.poll() is None:
+                    continue
+                ex = ms.exit_record(d)
+                h.harness_done[s] = True
+                h.events.add("harness_exit", at=ex.get("finished_t"), seat=s, code=d.proc.returncode,
+                             exception=(ex.get("exception") or {}).get("type"))
+                self._session_event(h, s, d.proc.returncode)
                 continue
             txt = h.p.read(h.seat_svc[s], "/logs/agent/harness_exit.code")
             if txt and txt.strip().lstrip("-").isdigit():
@@ -395,7 +525,26 @@ class ComposeBackend(Backend):
             self._poll_harness(h)
             stop.pause(min(POLL_S, max(0.0, t_end - time.time())))
         self._poll_harness(h)
+        self._reclaim(h)
         return dict(h.ended or {})
+
+    def _reclaim(self, h: ComposeHandle) -> None:
+        """Match end + grace: every seat is reclaimed whatever its harness does (decided rule 3, the other way). A
+        harness still running is an event (harness_reclaimed: neither the agent's fault nor the platform's); the
+        seat drivers stop and every seat's containers stop (no compute after the match; collect reads them stopped)."""
+        self._note_reclaims(h)
+        for s in h.plan.entries:
+            if any(e.get("seat") == s for e in h.events.of("harness_reclaimed")):
+                h.harness_done[s] = True         # stopped by us, not an exit of its own
+        for d in h.drivers.values():
+            ms.stop(d)
+        h.events.tearing_down()
+        groups = [g for s in h.plan.entries for g in _seat_group(h.plan.task, s)]
+        if groups:
+            h.p.dc("stop", "-t", "10", *groups, timeout=300)
+        for s in h.plan.entries:
+            h.events.add("seat_reclaimed", seat=s)
+        h.reclaimed = True
 
     def world_exec(self, h: ComposeHandle, cmd: str, user: str = "root"):
         r = h.p.exec("sim", cmd, timeout=120, user=user)
@@ -451,21 +600,27 @@ class ComposeBackend(Backend):
                   "official_runtime_ref": (h.images.get("sim") or {}).get("repo_digests") or
                   [(h.images.get("sim") or {}).get("ref")],
                   "seat_runtime_ref": seat_img.get("ref")}
-        for k in [k for k in world_env if k.startswith(("RO_SEED", "DUEL_SEED", "RCB_SEED"))]:
-            world_env.pop(k)                        # the seed never enters a record
+        world_env = scrub_env(world_env, {c[k] for rows in h.cred_sources.values() for c in rows
+                                          for k in ("var", "to")})
         canon.write_json(run_dir / "platform" / "images.json", images)
+        runtime = {s: ms.seat_runtime(ev, h.drivers.get(s), h.cut.get(s),
+                                      [{**c, "found": h.cred_found.get(c["to"])} for c in h.cred_sources.get(s) or []],
+                                      None) for s, ev in h.plan.entries.items()}
+        canon.write_json(run_dir / "platform" / "seat_runtime.json", runtime)
         return {"missing": missing, "carry_out": carry_out, "world_env": world_env, "events": list(h.events.rows),
                 "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
-                "numeric": h.numeric}
+                "numeric": h.numeric, "seat_runtime": runtime}
 
     def _carry_out(self, h: ComposeHandle, seat: str, run_dir: Path) -> dict:
-        """Stop the seat (no compute between matches), then snapshot its persistent state."""
+        """Stop the seat (no compute between matches; already done when the seats were reclaimed at match end +
+        grace), then snapshot its persistent state."""
         from .base import snapshot_seat  # noqa: PLC0415
         include, exclude = self._paths(h, seat)
-        h.events.tearing_down()
-        for g in _seat_group(h.plan.task, seat):
-            h.p.dc("stop", "-t", "10", g, timeout=120)
-        h.events.add("seat_reclaimed", seat=seat)
+        if not h.reclaimed:
+            h.events.tearing_down()
+            for g in _seat_group(h.plan.task, seat):
+                h.p.dc("stop", "-t", "10", g, timeout=120)
+            h.events.add("seat_reclaimed", seat=seat)
         return snapshot_seat(h.plan, h.events, seat, h.p.cid(h.seat_svc[seat]), include, exclude, h.homes.get(seat),
                              run_dir)
 
@@ -473,6 +628,8 @@ class ComposeBackend(Backend):
         if h.released:
             return {}
         h.released = True
+        for d in h.drivers.values():                # a driver left (a failed provisioning, an operator stop)
+            ms.stop(d)
         h.events.tearing_down()
         delivered = {"world": {}, "seats": {}}
         try:
@@ -515,6 +672,19 @@ class ComposeBackend(Backend):
                                "containers": {(c.get("Config") or {}).get("Labels", {}).get(
                                    "com.docker.compose.service"): r for c, r in zip(group, res)}}
         return out
+
+
+SECRET_MARKS = ("KEY", "TOKEN", "SECRET", "ACCOUNT", "ENDPOINT", "PASSWORD")
+
+
+def scrub_env(env: dict, names=()) -> dict:
+    """A container environment fit for a record: no seed (RO_SEED*, DUEL_SEED, RCB_SEED*), no per-seat proxy setting
+    (RO_SEAT_ENV_*: the seats' credentials among them), none of `names` (the credential variables), nothing whose name
+    looks like a credential."""
+    names = set(names or ())
+    return {k: v for k, v in env.items()
+            if not (k.startswith(("RO_SEED", "DUEL_SEED", "RCB_SEED", "RO_SEAT_ENV_")) or k in names
+                    or any(m in k.upper() for m in SECRET_MARKS))}
 
 
 def _q(s: str) -> str:

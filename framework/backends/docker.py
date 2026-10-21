@@ -162,6 +162,60 @@ def free_networks() -> int | None:
     return None if n is None else max(0, network_pool_size() - n)
 
 
+# Credentials by pointing at their files: a bash wrapper sources each file in a subshell and exports one variable of
+# it under the name compose interpolates (e.g. OPENROUTER_API_KEY of FILE as OPENROUTER_API_KEY_A), then execs the
+# command (docker compose up). The values live only in that process tree (bash, docker compose, the container it
+# creates): never in the caller's Python process, a file or a log. It reports each target variable as found or absent
+# (names only) on stderr: "eo-cred: found NAME" / "eo-cred: none NAME". Without a command it only reports (a probe).
+CRED_LOADER = r'''
+n=${EO_CRED_N:-0}; i=0
+while [ "$i" -lt "$n" ]; do
+  fv="EO_CRED_${i}_FILE"; sv="EO_CRED_${i}_FROM"; dv="EO_CRED_${i}_TO"
+  f=${!fv}; s=${!sv}; d=${!dv}
+  v=$( set -a; . "$f" >/dev/null 2>&1 </dev/null; printenv -- "$s" ) || v=""
+  if [ -n "$v" ]; then export "$d=$v"; echo "eo-cred: found $d" >&2; else echo "eo-cred: none $d" >&2; fi
+  unset "$fv" "$sv" "$dv" v
+  i=$((i + 1))
+done
+unset EO_CRED_N n i f s d fv sv dv
+if [ "$#" -gt 0 ]; then exec "$@"; fi
+'''
+
+
+def secret_env(secrets) -> dict:
+    """The loader's own environment for [(file, variable in it, exported name)]: paths and names, never a value."""
+    out = {"EO_CRED_N": str(len(secrets or []))}
+    for i, (f, src, dst) in enumerate(secrets or []):
+        out.update({f"EO_CRED_{i}_FILE": str(f), f"EO_CRED_{i}_FROM": str(src), f"EO_CRED_{i}_TO": str(dst)})
+    return out
+
+
+def with_secrets(cmd: list, env: dict, secrets) -> tuple[list, dict]:
+    """(argv, env) of `cmd` run through CRED_LOADER with `secrets` exported (unchanged when there are none)."""
+    if not secrets:
+        return list(cmd), env
+    return ["bash", "-c", CRED_LOADER, "eo-cred", *[str(c) for c in cmd]], {**env, **secret_env(secrets)}
+
+
+def found_secrets(stderr: str) -> dict:
+    """{exported name: found} from the loader's report lines."""
+    out = {}
+    for line in (stderr or "").splitlines():
+        m = re.fullmatch(r"eo-cred: (found|none) ([A-Za-z_][A-Za-z0-9_]*)", line.strip())
+        if m:
+            out[m.group(2)] = m.group(1) == "found"
+    return out
+
+
+def probe_secrets(secrets) -> dict:
+    """Which of the target variables the files hold (names only; the values never leave the probe's subshells)."""
+    argv, env = with_secrets([], minimal_env(), secrets)
+    if not secrets:
+        return {}
+    r = sh(argv, timeout=60, env=env)
+    return found_secrets(r.stderr)
+
+
 class ComposeProject:
     """One compose project (a match's stack) by project name: the task's compose file plus an override, or a
     flattened network-lean file; `env` interpolates the compose variables (an env file, or the process environment
@@ -188,7 +242,9 @@ class ComposeProject:
         self.built: dict = {}                          # service -> image tag built from its context
 
     # -- compose calls
-    def dc(self, *args, timeout=600, check=False, input=None, files=True) -> subprocess.CompletedProcess:
+    def dc(self, *args, timeout=600, check=False, input=None, files=True, secrets=None) -> subprocess.CompletedProcess:
+        """docker compose on this project; `secrets` [(file, variable, exported name)]: credentials the command gets
+        from their files through CRED_LOADER (the `up` that creates the containers), never through this process."""
         cmd = ["docker", "compose", "-p", self.project, "--project-directory", str(self.env_dir)]
         if self.use_env_file:
             cmd += ["--env-file", str(self.env_file)]
@@ -197,7 +253,8 @@ class ComposeProject:
         elif files:
             cmd += ["-f", str(self.compose)] + (["-f", str(self.override)] if self.override.exists() else [])
         env = minimal_env() if self.use_env_file else minimal_env(self.env)
-        return sh(cmd + list(args), timeout=timeout, check=check, input=input, env=env)
+        argv, env = with_secrets(cmd + list(args), env, secrets)
+        return sh(argv, timeout=timeout, check=check, input=input, env=env)
 
     def config(self, interpolate: bool = True) -> dict:
         r = self.dc("config", "--format", "json", *([] if interpolate else ["--no-interpolate"]), check=True,
@@ -270,16 +327,20 @@ class ComposeProject:
         self.lean_dropped = sorted(drop)
         self.log(f"lean compose: dropped networks {sorted(drop)}")
 
-    def up(self, services=None, tries: int = 3, lean_on_pool: bool = True):
+    def up(self, services=None, tries: int = 3, lean_on_pool: bool = True, secrets=None) -> dict:
+        """Start the services. `secrets`: credentials from their files (dc); returns which exported names were found
+        ({name: bool}, names only). lean_on_pool: on an exhausted address pool, retry without the networks no
+        built-in match needs (never for a model match: its world needs the gateway route, its seats the install)."""
         services = list(services or self.services)
         self.log(f"compose up {self.project}: {', '.join(services)}")
         r = None
         for i in range(tries):            # a busy host may run out of network address pools for a moment: retry
-            r = self.dc("up", "-d", "--no-build", "--pull", "never", *services, timeout=600)
+            r = self.dc("up", "-d", "--no-build", "--pull", "never", *services, timeout=600, secrets=secrets)
             if r.returncode == 0:
                 self.up_ok = True
-                return
-            self.log(f"compose up failed (try {i + 1}/{tries}): {r.stderr.strip()[-400:]}")
+                return found_secrets(r.stderr)
+            self.log(f"compose up failed (try {i + 1}/{tries}): "
+                     f"{' '.join(x for x in r.stderr.strip().splitlines() if not x.startswith('eo-cred:'))[-400:]}")
             sh(["docker", "compose", "-p", self.project, "down", "-v", "--remove-orphans", "-t", "5"], timeout=300)
             if any(x in r.stderr for x in ADDRESS_POOL) and self.lean_file is None and lean_on_pool:
                 self.lean()                   # the host is out of network subnets: drop the networks no check needs

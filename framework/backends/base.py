@@ -300,13 +300,14 @@ print(json.dumps(out))
 """
 
 
-def isolation_probe(exec_in_seat, seat_services: dict, all_services) -> dict:
+def isolation_probe(exec_in_seat, seat_services: dict, all_services, groups: dict | None = None) -> dict:
     """The multi-seat isolation probe (certification suite multi_seat_isolation / network): from inside every seat,
     the other seats' services must not resolve, the official world must answer, the internet must not. exec_in_seat
-    (seat, argv) -> stdout. {seat: {"resolve_others", "world", "internet", "ok"}}."""
+    (seat, argv) -> stdout; groups: {seat: the services of its own pool} (a single seat's `practice` sidecar is its
+    own). {seat: {"resolve_others", "world", "internet", "ok"}}."""
     out = {}
     for seat, svc in seat_services.items():
-        mine = {svc} | {n for n in all_services if n.endswith("_" + seat.lower())}
+        mine = {svc} | {n for n in all_services if n.endswith("_" + seat.lower())} | set((groups or {}).get(seat) or [])
         others = sorted(n for n in all_services if n not in mine and n != "sim" and n != "main")
         try:
             raw = exec_in_seat(seat, ["python3", "-c", PROBE, ",".join(others)])
