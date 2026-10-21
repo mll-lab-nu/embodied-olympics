@@ -4,7 +4,7 @@ Every robot of the library sends its commands through this module, and nothing e
 actuators: a robot's `body.py` builds its servo here (`Servo`, `Actuators`, `PlanarBase`, `WalkCommand`) from its
 `body.toml`, and a sport drives the robot through the robot's rig (`rig.apply`, `rig.begin_step`) or, for the
 fixed-base arms of the library (bodies/franka_panda, franka_fr3, kuka_iiwa14), through `bodies/limits.py`'s
-`JerkLimiter` and `TorqueRateLimiter` (the primitives this module composes). `ci_checks/check-robot-limits.py` fails a
+`JerkLimiter` and `TorqueRateLimiter` (the primitives this module composes). `tools/ci/check-robot-limits.py` fails a
 sport that references a library robot without going through these (or that defines or patches its own limiter).
 
 The real limits are binding (user decision 2026-10-08, "B0"): the values the manufacturer's controller enforces (SDK)

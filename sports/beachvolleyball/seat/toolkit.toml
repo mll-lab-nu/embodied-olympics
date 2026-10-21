@@ -1,6 +1,6 @@
 # Toolkit manifest: beachvolleyball x the robot library's Unitree G1 (bodies/unitree_g1, no hand attachment: its rubber
 # hands with the sport's palm boxes), LOW level ("Agent as Robotics Engineer", docs/framework_zh.md §6.3, §9 robot and
-# mode rules 3-5, 10; schema: skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for
+# mode rules 3-5, 10; schema: framework/skilleval/toolkit.py). Everything the low-level seat gets is listed here, the same for
 # every player: the robot's model, the robot library's own code as the simulator runs it (file by file as
 # tools/sportlib.py copy_body ships it, plus the IK library and the open-control arbiter), FALCON (an optional walking
 # service), robot-only physics (lib/robot_sim.py) and the practice service's client (lib/practice.py: the match's world
@@ -123,7 +123,7 @@ name = "bodies_servo"
 kind = "library"
 file = "/opt/ro/bodies/servo.py"
 source = "../../bodies/servo.py"
-sha256 = "8fda6665e86e2d214e712013547b0e9235e7f585b6372f0a544eb23902e4613e"
+sha256 = "6cf6309a6a46da88c45896e52037cdd4bb812b2d3da6e5ac84e9fb8c7f604c8e"
 version = "g1-4"
 api = ["the one trusted servo path: setpoint limits, Unitree's motor torque-speed curves, the URDF effort (Actuators)"]
 [[tools]]
@@ -131,7 +131,7 @@ name = "bodies_sources"
 kind = "library"
 file = "/opt/ro/bodies/sources.py"
 source = "../../bodies/sources.py"
-sha256 = "1e9f1c022629da0652e35145ea221f8cf081d5a4854b59f00ec93137c91b54a5"
+sha256 = "842931c9c5da7aa578bd6459baa8d3e16699226d8bdfb2e0f6f334f49670fa52"
 version = "g1-4"
 api = ["the sources of the library's numbers"]
 [[tools]]

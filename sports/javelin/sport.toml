@@ -1,5 +1,5 @@
 # javelin: the javelin throw final by robots (docs/devlog/pingyue, "田径投掷"). The event is configuration of the
-# shared throwing kit (kit/throwing); this file holds the rules, the constants and the declarations.
+# shared throwing kit (sports/_kit/throwing); this file holds the rules, the constants and the declarations.
 
 [sport]
 name = "javelin"
@@ -64,19 +64,19 @@ seats = ["A"]
 opponent = true                       # success = winning the final against the 7 scripted robots (core/grading.py)
 levels = [1, 2, 3]                    # the scripted robots' level (RCB_LEVEL; default 1)
 
-[modes]                               # the two modes (docs/framework_zh.md §6.3; skilleval/README.md; CONTRIBUTING.md)
+[modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # low: the joint arbiter's plans, walk, handback (PlanLayer); high: throw (HighLayer)
 plays = ["program"]
 b9_test = "test_b9_valid_marks_and_every_request_feasible"   # robot and mode rule 2 (tests/test_javelin.py)
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["throw"]                    # the high level's act {type: throw, speed, angle, heading}
-contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (skilleval/contract.py)
+contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, tolerances, success (framework/skilleval/contract.py)
 implementation = "plugin.py:HighLayer"   # our implementation (kit.throwing.sport): the reference row of the API test
 
 [modes.low]                           # Agent as Robotics Engineer: the player implements the same skill API
 implements = ["throw"]
-toolkit = "seat/toolkit.toml"         # the manifest (skilleval/toolkit.py: sha256-checked)
+toolkit = "seat/toolkit.toml"         # the manifest (framework/skilleval/toolkit.py: sha256-checked)
 toolkit_path = "/opt/robot/toolkit.toml"
 tools = ["joint_interface", "robot_model", "thrower_model", "g1_model", "g1_body", "g1_declaration", "g1_falcon",
          "g1_agile", "g1_kick", "g1_package", "g1_license", "g1_meshes", "g1_meshes_25k", "g1_policy_license_falcon",
@@ -85,7 +85,7 @@ tools = ["joint_interface", "robot_model", "thrower_model", "g1_model", "g1_body
          "robot_library_init", "servo", "selfcollision", "limits", "sources", "assembly", "hands", "control_init",
          "arbiter", "ik_library"]
 forbidden = ["throw"]                 # the core skill: never given at the low level
-evaluator = "lowlevel/evaluator.py"   # hooks of skilleval/evaluate.py (API test, competition test)
+evaluator = "lowlevel/evaluator.py"   # hooks of framework/skilleval/evaluate.py (API test, competition test)
 reference = "lowlevel/reference"      # our throw from the toolkit only (rule 4)
 boundary = "lowlevel/boundary"        # the arm alone swung at full speed (rule 5)
 reference_results = "lowlevel/reference_results.json"   # platform / reference / boundary rows (tools/skill_eval.py --record)
@@ -97,12 +97,12 @@ optional = ["step(*, state, spec) -> a command or None (called every 20 ms after
 allowed = "numpy, mujoco, the toolkit under /opt/robot (the models, meshes, the IK library, the walking policies) and files inside /app/output/skill; module-level memory between calls of one request; state = the observe state (no images), spec = game spec at the low level; no network, no other files, no other processes"
 memory = "per_case"                   # a fresh process per request (the API test); one per match (the competition test)
 time_limits_s = { load = 30, throw = 5, step = 1 }
-[modes.low.cases]                     # skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
+[modes.low.cases]                     # framework/skilleval/cases.py; rebuilt by `python3 lowlevel/evaluator.py make-cases`
 hidden = "lowlevel/cases/hidden.jsonl"     # simulator side only: never in the seat, not in generated tasks
 public = "lowlevel/cases/public.jsonl"     # the practice subset (the requests)
 practice_path = "/opt/robot/throw_cases_public.jsonl"
 
-[modes.low.inloop]                    # the skill in the loop (skilleval/inloop.py; tools/generate.py: one skill container per seat)
+[modes.low.inloop]                    # the skill in the loop (framework/skilleval/inloop.py; tools/generate.py: one skill container per seat)
 skills = ["throw"]                    # the trial's throw is the player's own throw.py (and its step())
 step_every = 2                        # step() every 20 ms
 free = ["stance"]                     # where the robot stands ready (not a motion) at any time
@@ -220,7 +220,7 @@ test = "test_exploit_self_collision_blocks_and_is_recorded"
 
 [[exploits]]
 id = "E12"
-text = "skill in the loop (RCB_SKILL_INLOOP, skilleval/inloop.py): in the athlete's trial a plan, walk or handback sent directly is refused (409); a throw call is lowered by the seat's own throw.py; a call that fails lowers to noop, which changes nothing"
+text = "skill in the loop (RCB_SKILL_INLOOP, framework/skilleval/inloop.py): in the athlete's trial a plan, walk or handback sent directly is refused (409); a throw call is lowered by the seat's own throw.py; a call that fails lowers to noop, which changes nothing"
 test = "test_exploit_skill_in_the_loop"
 
 [players]
@@ -248,7 +248,7 @@ stage_timeout_s = 21600               # a G1 trial is ~0.4 s of physics: 800 fai
 [score]                               # the continuous score (core 0.2.14, core/score.py): larger is better
 name = "mark_vs_reference"
 text = "the best valid mark / the reference's mark in still air ([spec] reference_m); 0 without a valid mark"
-from = "hook"                         # Match.continuous_score() (kit/throwing/sport.py)
+from = "hook"                         # Match.continuous_score() (sports/_kit/throwing/sport.py)
 forfeit = 0.0                         # a side that forfeits (no_show, abandoned, clock) gets the worst value
 range = [0, 4]
 

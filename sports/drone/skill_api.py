@@ -1,4 +1,4 @@
-"""The drone's skill API (docs/construction_zh.md step 3; skilleval/README.md): one skill, `fly`, the same in both
+"""The drone's skill API (docs/construction_zh.md step 3; framework/skilleval/README.md): one skill, `fly`, the same in both
 modes.
 
   high  Agent as Athlete: the act {type: fly, vx, vy, vz, yaw_rate, duration} IS the skill; the platform implements
