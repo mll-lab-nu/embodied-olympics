@@ -39,7 +39,7 @@ def _bytes(v) -> int | None:
 
 
 PERSISTENT_CONSTS = {"start_empty": True, "advance_on": "valid_verdict", "between_fixtures": "no_compute",
-                     "seeds_unique_per_line": True, "one_seat_per_line": True, "lines": "per_entrant",
+                     "seeds_unique_per_line": True, "one_seat_per_side": True, "lines": "per_entrant",
                      "snapshot_at": "after_seat_stopped", "no_result": "keep_last_commit_retire_seed"}
 
 
@@ -161,6 +161,9 @@ def check(comp: model.Competition, tasks: dict, entries: dict, *, entrants: list
     if (mode == "persistent") != ("persistent" in comp.continuity):
         rep.error("continuity.persistent is given exactly when the mode is persistent")
     if comp.persistent:
+        if "one_seat_per_line" in comp.persistent:   # renamed 10-21 (fwspec section 15.10)
+            rep.error("continuity.persistent.one_seat_per_line is renamed one_seat_per_side (persistent v1 only for "
+                      "formats with one seat per side; decided 10-21)")
         for k, want in PERSISTENT_CONSTS.items():
             if comp.persistent.get(k) != want:
                 rep.error(f"continuity.persistent.{k} must be {want!r} (persistent invariant)")

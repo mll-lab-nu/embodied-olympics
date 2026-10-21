@@ -144,6 +144,22 @@ class Definition(unittest.TestCase):
         nothing = H.comp(self.comps[name], continuity__persistent__over_quota="carry_nothing")
         self.assertTrue([e for e in validate.check(nothing, tasks, ents, schema=False).errors if "over_quota" in e])
 
+    def test_one_seat_per_side(self):
+        """Decided 10-21: the persistent rule is one_seat_per_side (renamed from one_seat_per_line)."""
+        from framework.competition import validate  # noqa: PLC0415
+        name = next(k for k, c in self.comps.items() if (c.get("continuity") or {}).get("mode") == "persistent")
+        c = H.comp(self.comps[name])
+        tasks = {r["key"]: self.cat.task(r) for r in c.task_refs}
+        ents = {e["entrant"]: self.cat.entry(e["entry"]) for e in c.entrants}
+        self.assertIs(c.persistent["one_seat_per_side"], True)
+        self.assertFalse([e for e in validate.check(c, tasks, ents, schema=False).errors if "one_seat_per" in e])
+        rec = json.loads(json.dumps(self.comps[name]))
+        p = rec["continuity"]["persistent"]
+        p["one_seat_per_line"] = p.pop("one_seat_per_side")
+        errs = validate.check(H.comp(rec), tasks, ents, schema=False).errors
+        self.assertTrue([e for e in errs if "renamed one_seat_per_side" in e], errs)
+        self.assertTrue([e for e in errs if "one_seat_per_side must be True" in e], errs)
+
     def test_load_competition(self):
         with tempfile.TemporaryDirectory() as tmp:
             f = Path(tmp) / "c.json"

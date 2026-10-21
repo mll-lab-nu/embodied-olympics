@@ -191,7 +191,7 @@ class PersistentSchedule(unittest.TestCase):
             b = Counter(y for _, y in cyc)
             self.assertEqual(a, b)
 
-    def test_persistent_needs_one_seat_per_line_and_known_seeds(self):
+    def test_persistent_needs_one_seat_per_side_and_known_seeds(self):
         c = H.comp(self.comps["demo-duel-rrp"], schedule__params__seeds={"pool": "hidden", "cell": "duel-demo",
                                                                           "distinct": 12, "draw": "commit-reveal"})
         errs, _ = schedule.get("round_robin_serial@1").check(ctx_for(c, self.cat))

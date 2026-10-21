@@ -210,7 +210,7 @@ def demo_competitions(tasks: dict, entries: dict) -> dict:
     persistent_rules = {"lines": "per_entrant", "carry": ["workspace", "home"], "snapshot_quota": "20GiB",
                         "over_quota": "disk_limit", "snapshot_at": "after_seat_stopped", "start_empty": True,
                         "advance_on": "valid_verdict", "no_result": "keep_last_commit_retire_seed",
-                        "between_fixtures": "no_compute", "seeds_unique_per_line": True, "one_seat_per_line": True}
+                        "between_fixtures": "no_compute", "seeds_unique_per_line": True, "one_seat_per_side": True}
     out = {}
     out["demo-duel-rr"] = {**common, "competition_id": "demo-duel-rr", "code": "DRR", "title": "Demo duel round robin",
                            "season": "demo-season-1", "tasks": [_tref(tasks, "duel-demo-engineer")],
