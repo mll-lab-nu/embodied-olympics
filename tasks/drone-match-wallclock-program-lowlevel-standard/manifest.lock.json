@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:1b4933c62e1f43ff4e91eeee27007ec2731bca85e5001cdb884a6fed6a7d9e0f",
+   "digest": "sha256:2846f56fcd3daed5eabe8bba2345209761f3393284abff50ce048d03df413fd3",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:e1cb2e800595bdcfc6d5b4631cd1859d555d8b599c5f46e15cd1a993bf54635b",
+   "digest": "sha256:58243ffe96e9bf2d715caaa1f5143975e78b72d46dd6440ddb4db95aef60558c",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "drone-match-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:d02c262bc295d43960ce3d6381d39578622c0c39fbbbebe7e196e4488291dbec",
+   "digest": "sha256:d783c62a07d9cbe348739e49bc3f59488ec222148d6c43cc4846807eb2547cea",
    "ref": "build:environment"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:96199cd4870c9de9e4ee325544a2ab3afe916983006354b4028bda5a1c40324d",
+  "digest": "sha256:81aabe8f27283071c3d23f9c9de041dafe1fa41538827d25bda2e9e48ab070e8",
   "path": "instruction.md"
  },
  "private": {
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-match-engineer",
  "taskspec": {
-  "digest": "sha256:d5b7fe4e48e14c742c38503dbefacc1c223fe626391cb244eb49946a2894f2ce",
+  "digest": "sha256:a667fc1425d74b0f7a7f832384b5f78b270964654a694e8dddad43efd742ad2d",
   "path": "taskspec.json"
  }
 }

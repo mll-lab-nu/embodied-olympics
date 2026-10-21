@@ -55,7 +55,7 @@
   "early_resume": "all_due_ready",
   "on_timeout": "auto_resume",
   "plan_max_chars": 2000,
-  "submitter": "any_seat_process",
+  "submitter": "agent",
   "why_max_chars": 2000,
   "window_s": 300.0
  },

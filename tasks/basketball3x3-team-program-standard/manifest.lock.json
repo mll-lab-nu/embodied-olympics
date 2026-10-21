@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:409c47823033296e2cc5f447fca22fc1b0eeb7f09f2c6549a35e2ef5ba63c366",
+   "digest": "sha256:7827886cdae1ee6d408852425440ee249e2f36047d99ce012dac2666805c6cfd",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:c0947e452c092732ae841dda87ee660dc5655b0e6d1880de28361af816fec17b",
+   "digest": "sha256:858ef528d5f2229d31a271437b184fbce6fd11911229ad94f249fb2913a2bd03",
    "ref": "basketball3x3-judge@basketball3x3-low-8+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "basketball3x3-team-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:cfeabf07f918ca152bf776b9fa34f673806bfbfe4ef55f5122ab919b371bed4d",
+   "digest": "sha256:7ff5545e64eb91b405db9826d01718ccbbc3851302679867b60d67cb294af8c3",
    "ref": "build:environment/seat"
   },
   "toolkit": {
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:337b33b8177c6a0a4a6bb1bc2afc15ed1743e3595c6953477be3de3aadca5e29",
+  "digest": "sha256:16ad8db8c8ebfc9bfe8a156e2b1790a16e24736b8cc75a7c54f81ceb53d3f151",
   "path": "instruction.md"
  },
  "private": {
@@ -139,7 +139,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "basketball3x3-team-athlete",
  "taskspec": {
-  "digest": "sha256:c037fc31add5a5759449ed8bd79ccc79630ca4039be356b54ea278a36a1992e4",
+  "digest": "sha256:0ed7106152d6c81890b665b129d09eb523be7cf37534bc349e51ed3a722bf64f",
   "path": "taskspec.json"
  }
 }

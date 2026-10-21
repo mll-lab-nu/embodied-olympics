@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:82d09aa1f7b099eafb720e96d2455eec3278858ed0856c332bae34e51b943d09",
+   "digest": "sha256:ea38eaab518c99990b0df6e715e569b41258326be6f42b585ca3fb1c47442ef4",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:0c4430c4f474d0d343d928a5b6f0000b8c69f895a23b528e12f8072fb623d313",
+   "digest": "sha256:1d2d9344b78c9167646e1d58bf9acbc87bc8b9b43d087b249e8d3d6a5060ffdb",
    "ref": "drone-judge@drone-race-8+core-0.2"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "drone-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:ef5c15f9a9d88c70ab3846d180041c308d5aeb61fb9c3f399361549d82858075",
+   "digest": "sha256:a6a19fe692db965065a07717e9cd2fd3ebf4fe7f4f3bd5bfbea4a31ea135dd61",
    "ref": "build:environment/seat"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:91f58833ced1211dfccad37c22a087b38cbf1d5d698a9bb9ab4264c7442e8010",
+  "digest": "sha256:98e53160e8d3498b5be14859af918d28a5ad5bd74aab74c06c2beaab45c87823",
   "path": "instruction.md"
  },
  "private": {
@@ -130,7 +130,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "drone-duel-athlete",
  "taskspec": {
-  "digest": "sha256:aaedd5ff5438a64195bb3789a363391daae5c9806db39b89465f5955ce3bc572",
+  "digest": "sha256:23a5ee3b41c69f7cdd48f51955888c3108724648ac89ca6f1e5a62f507c447bf",
   "path": "taskspec.json"
  }
 }

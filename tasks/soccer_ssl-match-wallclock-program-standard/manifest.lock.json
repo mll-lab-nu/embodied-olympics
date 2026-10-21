@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:cc883f51037453710d22d670c40ce8dc1cf069c6d9696a654610c166a04be1c8",
+   "digest": "sha256:04e7c5650669c7be3d2c020e0e7a1e7b9a8891ba29be587c11dd23e67ad6999d",
    "in": "official_runtime",
    "ref": "eo-host@0.4.0"
   },
   "judge": {
-   "digest": "sha256:cbf60f4d594e7fc8e27f19f29733c74938c36a64f209da2f95ab6157d9941ddd",
+   "digest": "sha256:ab260e90cd5b84a3c9065899e9f78916a97ad9f3dc685e09b7900f72e6b2e622",
    "ref": "soccer_ssl-judge@soccer_ssl-1"
   },
   "official_runtime": {
@@ -34,7 +34,7 @@
    "ref": "soccer-ssl-match-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5281e538666cf11acd5b2386adab78ed4ee989563b246c2a8abf267dd7760f0d",
+   "digest": "sha256:4adbc47be59652daf75054ee60d8238783328f93a057df9356d7bc36b2f984fe",
    "ref": "build:environment"
   },
   "world_decl": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:ec4d6e7c92b4c7788ae4c23a7659d446d550d3eec0dc2c89571393c4f8bc7b09",
+  "digest": "sha256:066ab6fc37dc71debb3fa1fbf7699d329b9c5aeeeca5ed8681386aa8cc82c912",
   "path": "instruction.md"
  },
  "private": {
@@ -154,7 +154,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "soccer-ssl-match-athlete",
  "taskspec": {
-  "digest": "sha256:6cc1b7ba106029854a620e37a350ddc70bc84ca80575c23f7eebef04f39fd692",
+  "digest": "sha256:1644282f2b138d6b71eecf4c446883a384bc75f59515cee67df70e343318d1d2",
   "path": "taskspec.json"
  }
 }

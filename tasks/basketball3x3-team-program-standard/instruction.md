@@ -7,7 +7,7 @@ The winner: more points after 4 minutes (or 11 points in regulation) wins; if le
 ## How the match runs
 - Preparation: you have 30 minutes. Send `game start` when you are ready; the match begins when every seat has started. If you have not started when preparation ends, your side loses (no-show).
 - Play: the world runs on its own clock at 1/10 of real speed and never waits for you; an action takes effect at the next 20 ms control step after it arrives.
-- Reviews: after every scoring unit, the world freezes for up to 300 s. Send `game ready "WHY" "PLAN"` (why the scoring unit went as it did, what you will change). The world resumes when every seat has sent it, or at the deadline.
+- Reviews: after every scoring unit, the world freezes for up to 300 s. Think about why the scoring unit went as it did and write the review yourself with `game ready "WHY" "PLAN"` (PLAN: what you will change); reviews sent by your programs are refused, and each review must be new. The world resumes when every seat has sent it, or at the deadline.
 - End: the match ends when the sport's rules end it (see Rules); every match has a finite end. You may resign with `game resign` (your side loses).
 - Your seat stays in the match until it ends, whether or not your own session is still running: programs you started keep playing.
 
