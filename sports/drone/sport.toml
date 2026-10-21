@@ -8,8 +8,8 @@
 # duel, the new 4-drone race and the new match against a scripted pilot fly one shared airspace (the pilots see each
 # other; mid-air collisions with a referee's fault call, warnings and a restart before gate 1). Revision 8 (2026-10-18, the
 # user's decision: engineer mode = open robot control): the low level's official task is open control - the player's
-# program sends the acro commands at any time; the player's fly.py is an optional on-board controller (its step() next
-# to the simulator) and the fly contract an optional diagnostic. The high level and the world are unchanged.
+# program sends the acro commands at any time (since fw-v1, 10-19, the simulator runs no player code: no on-board
+# controller) and the fly contract is an optional diagnostic. The high level and the world are unchanged.
 
 [sport]
 name = "drone"
@@ -117,8 +117,8 @@ contract = "skill_api.py"             # CONTRACTS: request ranges, measurement, 
 implementation = "plugin.py:FlyLayer" # our implementation (flyskill.FlyController): the low level's API-test reference row
 
 [modes.low]                           # Agent as Robotics Engineer: open robot control (the user's decision of 2026-10-18)
-official = "open"                     # the player's program sends acro commands at any time; fly.py below is an optional
-                                      # on-board controller (the skill container) and the fly contract a diagnostic
+official = "open"                     # the player's program sends acro commands at any time; fly.py below is the optional
+                                      # diagnostic's deliverable (the fly contract, post-match), never an on-board controller
 oracle_class = "builtin_players:OpenReference"   # the camera reference's decisions lowered locally to acro commands
 open_note = "Latency: an acro command takes effect at the first control step at least 3 steps (30 ms) after the state it answers, and your program's own loop (observe, compute, act over the network) adds its time; the drone does not wait. Our reference program flies by the network path alone (an acro command every 30-60 ms, the drone's state first rolled forward over the delay with quad_model.py)."
 implements = ["fly"]                  # the optional diagnostic's skill (the fly contract, skill_api.py)
@@ -143,7 +143,7 @@ time_limits_s = { load = 30, fly = 1, step = 0.5 }
 hidden = "lowlevel/cases/hidden.jsonl.gz"   # simulator side only (the requests and their start states)
 public = "lowlevel/cases/public.jsonl"      # the practice subset (the request, the drone's state, our implementation's errors)
 practice_path = "/opt/drone/fly_cases_public.jsonl"
-[modes.low.inloop]                    # the optional on-board controller (framework/skilleval/inloop.py; one skill container per seat)
+[modes.low.inloop]                    # legacy tools only (framework/skilleval/inloop.py, the in-loop tests): no task wires an on-board controller since fw-v1
 skills = ["fly"]                      # a fly action is lowered by the player's own fly.py when it has one
 step_every = 2                        # step() every 20 ms
 free = []
@@ -167,7 +167,7 @@ failure_rule = "If your program stops sending commands, your last acro command r
 replay_timeout_s = 1800               # the fresh-process replay of a long event (3 x up to 180 s of world time)
 video_timeout_s = 1800                # the spectator video of such an event
 
-[pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat, its practice service and its on-board controller
+[pool]                                # D4 (pilots 10-18, Q5): one pool per seat for the seat and its practice service
 cpus = 6
 memory = "16g"
 
