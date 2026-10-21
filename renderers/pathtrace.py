@@ -62,7 +62,7 @@ class PathTracer(Renderer):
             if not ok:
                 raise RendererUnavailable(self.name, f"no {text}", self.requirements)
         if not os.path.isdir(SHOWCASE_TOOLS):
-            raise RendererUnavailable(self.name, "scripts/olympiad/showcase is missing", self.requirements)
+            raise RendererUnavailable(self.name, "tools/olympiad/showcase is missing", self.requirements)
 
     def render(self, state, cameras):
         cams = as_cameras(cameras)

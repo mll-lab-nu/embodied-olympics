@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests of the per-seat resource pool (D4): tools/generate.py pool / pool_lines and scripts/pool_alloc.py (no
+"""Unit tests of the per-seat resource pool (D4): tools/generate.py pool / pool_lines and tools/pool_alloc.py (no
 docker). python3.11+ tools/test_pool.py"""
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from pathlib import Path
 
 TOOLS = Path(__file__).resolve().parent
 sys.path.insert(0, str(TOOLS))
-sys.path.insert(0, str(TOOLS.parent / "scripts"))
+sys.path.insert(0, str(TOOLS))
 import generate as g  # noqa: E402
 import pool_alloc  # noqa: E402
 import sportlib  # noqa: E402

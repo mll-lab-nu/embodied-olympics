@@ -1,5 +1,5 @@
 """Resource limits for every container our tools start on a host (tools/check and its stages, tools/golden.py,
-tools/live.py, tools/arm_limits.py, tools/offline_eval.py, tools/screen/, scripts/olympiad/ runners): a runaway match
+tools/live.py, tools/arm_limits.py, tools/offline_eval.py, tools/screen/, tools/olympiad/ runners): a runaway match
 (a fork loop, a leak) must not take down a shared machine. Not for the Harbor task compose files (Harbor / the hub set
 those).
 

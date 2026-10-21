@@ -6,7 +6,8 @@ This repository was split out of robot_coding_bench (https://github.com/JamesKrW
 clean first commit without the earlier history. The license is unchanged (see LICENSE).
 
 Task names keep the `robot-coding-bench/` prefix and code ids keep "olympiad", so that branches of the original
-repository can still be ported by applying patches (same relative layout: scripts/olympiad/, tasks/, ci_checks/, ...).
+repository can still be ported by applying patches (same relative layout until the 2026-10-21 root tidy-up: scripts/olympiad/,
+tasks/, ci_checks/, ...; tools/repath.py maps those paths to tools/olympiad/, tools/ci/, ...).
 
 Third-party models of the presentation scenes (spectator renders only; renderers/presentation/). These files are NOT
 in this repository: they are fetched at build time from MuJoCo Menagerie (https://github.com/google-deepmind/

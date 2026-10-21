@@ -1,6 +1,6 @@
 """soccer's built-in players (same action interface as a model's program; core/client.py plays them over HTTP).
 
-  Reference  the Season-1 camera-only reference player (scripts/olympiad/soccer/*/solution/cam_player.py) as an
+  Reference  the Season-1 camera-only reference player (tools/olympiad/soccer/*/solution/cam_player.py) as an
              act(view) player, for any format and seat. It uses only what every player gets: the head-camera tiles
              of the observation, the own robots' state (pose from self-localization, IMU roll/pitch, trunk height),
              the referee's information and the camera model of /spec. Each call:

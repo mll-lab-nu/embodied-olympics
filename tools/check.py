@@ -6,7 +6,7 @@
   1 contract   sport.toml: schema, rule-book references and deviations, formats, modes, observation whitelist,
                tiebreaks, exploit list (each names a test that exists), players, fairness (only with a format of two or more sides), tasks; the sport's files
                (plugin, grader, tests; no module that would shadow the framework; a camera-only reference player);
-               the two modes when declared ([modes.high] / [modes.low], skilleval/declare.py: skill API and contract,
+               the two modes when declared ([modes.high] / [modes.low], framework/skilleval/declare.py: skill API and contract,
                toolkit manifest and its sha256, seat files, deliverable, evaluator hooks, references, hidden cases);
                core 0.2.14: [score] (the continuous score; WARN when missing, FAIL when missing in a sport with hidden
                official seeds) and [official.hidden_seeds] = sports/<sport>/seed_commitments.json
@@ -70,8 +70,8 @@ import sportlib  # noqa: E402
 from legacy import stage6_skill  # noqa: E402  (the skill evaluation of stage 6: tools/legacy/stage6_skill.py)
 from core import score as score_mod  # noqa: E402  (core/score.py: standard library only)
 
-sys.path.insert(0, str(sportlib.REPO / "skilleval"))
-import declare as skilleval_declare  # noqa: E402  (skilleval/declare.py: standard library only)
+sys.path.insert(0, str(sportlib.REPO / "framework" / "skilleval"))
+import declare as skilleval_declare  # noqa: E402  (framework/skilleval/declare.py: standard library only)
 
 FRAMEWORK_NAMES = {"core", "renderers", "players", "tools", "sports", "metering", "seasons", "skilleval", "bodies", "kit",
                    "mujoco", "numpy", "PIL", "scipy", "builtins"}
@@ -478,7 +478,7 @@ def opponent_levels(d: dict, fmt: str) -> list:
     """The format's official opponent levels ([formats.<f>] levels, else [official] levels; only those in [official]
     levels when the sport declares them), lowest first; [None] = the sport's default opponent only. A format level
     outside [official] levels is a warm-up level (soccer L1): listed and playable, but outside every official check
-    (not calibrated, no camera evidence required; as scripts/olympiad/plan.py levels_of)."""
+    (not calibrated, no camera evidence required; as tools/olympiad/plan.py levels_of)."""
     off = (d.get("official") or {}).get("levels")
     lv = d["formats"][fmt].get("levels") or off or [None]
     if off and None not in lv:
@@ -720,11 +720,11 @@ ONBOARD_TEXT = ("on-board controller next to the simulator", "The skill in the l
 def stage_open_control(sport, R: Report, d: dict, lo: dict, harbor=False):
     """Stage 6 under open robot control, the five checks of the new framework (framework_arch_zh.md "旧技能合同的迁移";
     fw-v1): (1) the physical interface: the low level's /spec actions for every seat of every low format (in the
-    sport's image) and the toolkit manifest's sha256 (skilleval/toolkit.py); (2) legal control: every generated low
+    sport's image) and the toolkit manifest's sha256 (framework/skilleval/toolkit.py); (2) legal control: every generated low
     task has no skill container, no RCB_SKILL_INLOOP_* and no on-board controller section, and is not legacy; (3) the
     real limits: stage 1's limit rows and the toolkit's [limits]; (4) solvable: the low task's oracle ([modes.low]
     oracle_class, only the platform's tools) plays a valid match to its end (as stage 5, tools/live.py); (5) isolation:
-    ci_checks/check-seat-isolation.sh on every generated low task, and the seat's compose environment and image context
+    tools/ci/check-seat-isolation.sh on every generated low task, and the seat's compose environment and image context
     hold no seed, salt, credential or private_official file (the live leak check, tools/pkg1_leakcheck.py, is
     tools/conformance.py's obs check)."""
     S = "6 engineer"
@@ -741,7 +741,7 @@ def stage_open_control(sport, R: Report, d: dict, lo: dict, harbor=False):
     tk = src / lo["toolkit"] if lo.get("toolkit") else None
     if tk is not None and tk.is_file():
         sys.path.insert(0, str(sportlib.REPO))
-        from skilleval import toolkit as tkmod  # noqa: PLC0415
+        from framework.skilleval import toolkit as tkmod  # noqa: PLC0415
         bad = tkmod.problems(tk, sport, "low")
         R.add(S, "physical interface: the toolkit manifest (schema, every file's sha256)", not bad, "; ".join(bad)[:600])
         lim = (tkmod.load(tk).get("limits") or {})
@@ -770,9 +770,9 @@ def stage_open_control(sport, R: Report, d: dict, lo: dict, harbor=False):
                   not skill_svc and "RCB_SKILL_INLOOP" not in compose and not hits and not meta.get("legacy")
                   and not (task / "environment" / "skill").exists(),
                   {"skill services": skill_svc, "onboard text": hits, "legacy": meta.get("legacy")})
-            iso = subprocess.run(["bash", str(sportlib.REPO / "ci_checks" / "check-seat-isolation.sh"), str(task)],
+            iso = subprocess.run(["bash", str(sportlib.REPO / "tools" / "ci" / "check-seat-isolation.sh"), str(task)],
                                  capture_output=True, text=True)
-            R.add(S, f"isolation: {tid}: ci_checks/check-seat-isolation.sh", iso.returncode == 0,
+            R.add(S, f"isolation: {tid}: tools/ci/check-seat-isolation.sh", iso.returncode == 0,
                   (iso.stdout + iso.stderr).strip()[-600:])
             leaks = static_leaks(d, task)
             R.add(S, f"isolation: {tid}: the seat's environment and image hold no seed, salt, credential or "
