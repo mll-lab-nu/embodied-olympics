@@ -369,6 +369,8 @@ class Runner:
             fp["images_built"] = built                       # the seat image built from the locked context
         if getattr(task, "verified", None):                  # the Task package's check at the start, whole (IMPL-TASK)
             fp["task_package"] = task.verified
+        if collected.get("seat_runtime"):                    # what ran each seat: adapter, harness version, install
+            fp["seat_runtime"] = collected["seat_runtime"]   # egress cut, credential names (ComposeBackend)
         canon.write_json(run_dir / "fingerprint.json", fp)
         rec.data["execution_fingerprint"] = fingerprint.schema_view(fp)
         t0 = final.get("t0") or {}
@@ -548,7 +550,7 @@ def _abort_code(e: Exception) -> str:
     for needle, code in (("address pool", "network_address_pool"), ("fully subnetted", "network_address_pool"),
                          ("no room", "capacity"), ("is not the carry-in snapshot", "carry_in_mismatch"),
                          ("not the locked one", "image_not_locked"), ("compose up failed", "environment_start"),
-                         ("carry-in", "carry_in_failed")):
+                         ("carry-in", "carry_in_failed"), ("harness install", "seat_setup")):
         if needle in text:
             return code
     return f"backend:{type(e).__name__}"

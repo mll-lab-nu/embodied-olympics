@@ -4,8 +4,10 @@ register(subparsers) is picked up here, so no package edits this file to add its
 
     eo run --task TASK --entry ENTRY [--entry ENTRY ...] [--backend compose|harbor] [--seed N] [--first SIDE]
            [--persistent [--carry-from RUN_ID]] [--max-runs N] [--grace S] [--level L] [--slowdown S]
-           [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE] [--json]
-    eo run --fixture FIXTURE.json [--backend compose|harbor] [--runs-dir DIR] [--env-file FILE] [--json]
+           [--inject-fault FAULT@SECONDS] [--runs-dir DIR] [--keep] [--video] [--env-file FILE]
+           [--credential SEAT:VAR=FILE[:VARIABLE] ...] [--seat-env SEAT:VAR=VALUE ...] [--json]
+    eo run --fixture FIXTURE.json [--backend compose|harbor] [--runs-dir DIR] [--env-file FILE] [--credential ...]
+           [--json]
                                      a sealed fixture as it is (an official one: hidden seed, official pre-start
                                      check, frozen release; nothing of it can be overridden)
     eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
@@ -74,7 +76,7 @@ def _sealed_fixture(a):
     except fx.FixtureError as e:
         raise SystemExit(f"eo run: {e}") from e
     if f.get("kind") == "official":
-        over = [n for n in ("grace", "wall_cap", "inject_fault") if getattr(a, n)]
+        over = [n for n in ("grace", "wall_cap", "inject_fault", "seat_env") if getattr(a, n)]
         if over:
             raise SystemExit(f"eo run: an official fixture runs under its Task's conditions; drop {', '.join(over)}")
     try:
@@ -146,9 +148,14 @@ def _execute(a, fixture: dict, task, ents) -> int:
     opts = {"keep": a.keep, "video": a.video}
     if a.backend == "harbor":
         backend = make("harbor", env_file=a.env_file)
+    elif a.backend == "compose":
+        backend = make("compose", **opts, env_file=a.env_file, credentials=_credentials(a.credential))
     else:
         backend = make(a.backend, **opts)
     ropts = {}
+    if a.seat_env:
+        from framework.run.legacy import seat_env_of  # noqa: PLC0415
+        ropts["seat_env"] = seat_env_of(a.seat_env)
     if a.grace is not None:
         ropts["grace_s"] = a.grace
     if a.wall_cap is not None:
@@ -197,6 +204,21 @@ def _execute(a, fixture: dict, task, ents) -> int:
                   f"faults={x['faults']} rerun={x['rerun']} "
                   f"{'official' if x['official'] else 'unofficial'}  {x['dir']}")
     return 0 if rows and rows[-1]["valid"] else 1
+
+
+def _credentials(specs) -> list:
+    """--credential SEAT:VAR=FILE[:VARIABLE] -> [{"seat", "var", "file", "from"}]: seat SEAT's metering proxy gets
+    VAR from FILE (its VARIABLE, default VAR). Only the path and the names are kept; docker compose reads the value."""
+    import re  # noqa: PLC0415
+    out = []
+    for spec in specs or []:
+        seat, _, rest = spec.partition(":")
+        var, _, fv = rest.partition("=")
+        m = re.fullmatch(r"(.+?)(?::([A-Za-z_][A-Za-z0-9_]*))?", fv)
+        if not (seat and re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", var or "") and m):
+            raise SystemExit(f"eo run: --credential {spec!r}: expected SEAT:VAR=FILE[:VARIABLE]")
+        out.append({"seat": seat, "var": var, "file": m.group(1), "from": m.group(2) or var})
+    return out
 
 
 def _load_run(ref: str, runs_dir: Path) -> dict:
@@ -255,7 +277,12 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--runs-dir", default=None)
     p.add_argument("--keep", action="store_true", help="compose: leave the stack up")
     p.add_argument("--video", action="store_true", help="render the spectator video")
-    p.add_argument("--env-file", default=None, help="harbor: the credentials file Harbor interpolates (model seats)")
+    p.add_argument("--env-file", default=None, help="the credentials file of the model seats: harbor interpolates it; "
+                   "compose reads each model seat's declared variables from it, each for that seat's proxy alone")
+    p.add_argument("--credential", action="append", default=None, metavar="SEAT:VAR=FILE[:VARIABLE]",
+                   help="compose: seat SEAT's credential VAR from FILE (its VARIABLE, default VAR); repeatable")
+    p.add_argument("--seat-env", action="append", default=None, metavar="SEAT:VAR=VALUE",
+                   help="a per-seat setting of the generated compose (no secret: e.g. A:AZURE_DEPLOYMENTS=...)")
     p.add_argument("--json", action="store_true")
     p.set_defaults(f=cmd_run)
     p = sub.add_parser("show", help="a Run's record, verdict and evidence check")
