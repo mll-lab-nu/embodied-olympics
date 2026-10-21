@@ -111,7 +111,7 @@ class AgentSide:
         self.next_obs = 0
         self.tv_hist = {}
         self.color = team
-        self.box = BP.Outbox()
+        self.box = BP.Outbox(getattr(self.team, "per_act", None))   # a low-level team sends more per batch
         self.inflight = None  # (k_effect, commands)
         self.BP = BP
         self.acts = 0

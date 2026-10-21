@@ -92,6 +92,7 @@ configure_field("A")
 
 # ------------------------------------------------------------------------------------------------ the robot (body.toml)
 V_MAX, A_MAX = 3.0, 3.0
+YAW_RATE_MAX, YAW_ACCEL_MAX = 20.0, 50.0   # [limits.base] yaw_rate_rad_s, yaw_accel_rad_s2 (the low level's BaseDriver)
 STOP_SPEED = 1.5            # §5.1.1 (agent's own duty, interfaces §0)
 KICK_MAX_LEGAL = 6.5        # §8.4.2.2; the kicker's speed error is 3 % (sigma), so aim below
 KICK_SAFE = 6.0
@@ -2496,10 +2497,88 @@ class Outbox:
 
 
 def make(name: str, team: str = "blue", seed: int = 0, **opts):
-    """a built-in team by name: reference, allchase, fixed, shootonly, random, idle."""
+    """a built-in team by name: reference, allchase, fixed, shootonly, random, idle; NAME_low: that team on the low
+    level (the Engineer track: its moves lowered to velocity commands by BaseDriver, class LowLevel)."""
+    if name.endswith("_low"):
+        drv = {k: opts.pop(k) for k in list(opts) if k in BaseDriver.OPTIONS}
+        return LowLevel(make(name[: -len("_low")], team=team, seed=seed, **opts), **drv)
     table = {"reference": Reference, "allchase": AllChase, "fixed": Fixed, "shootonly": ShootOnly,
              "random": Random, "idle": Idle}
     return table[name](team=team, seed=seed, **opts)
+
+
+# ==============================================================================================================
+# the low level (the Engineer track, lowlevel_api.py): the reference's moves as velocity commands
+# ==============================================================================================================
+class BaseDriver:
+    """The Engineer reference's thin base controller: what a team's own software does with the robots' velocity
+    interface (lowlevel_api.py `vel`). It keeps each robot's latest goal pose (a team's `move`) and, every time it is
+    called (each observation), sends a body-frame velocity towards it: a bang-bang law at the real limits (speed
+    min(3 m/s, KP d, sqrt(2 A_BRAKE d)): full speed, then braking at a share of the 3 m/s^2 so that the robot's own
+    jerk-limited setpoint and the next observation's delay do not overshoot), the heading likewise (yaw rate
+    min(20, KW e, sqrt(2 W_BRAKE e))). The robot's position and velocity are its own sensors' (observation robots);
+    the command is computed for where the robot will be when it takes effect (LEAD) and rotated into the robot's
+    frame at the heading it will have half-way through the next decision period. A goal at a time t or with an end
+    velocity is driven as a goal at rest (the reference does not use them). No obstacle avoidance: the team's moves
+    already detour (TeamBase.move). Each command holds HOLD seconds (longer than the decision period, so the robot
+    never times out between two observations; a program that stops leaves the robots braking to rest within HOLD)."""
+
+    OPTIONS = ("lead", "a_brake", "kp", "w_brake", "kw", "hold")
+
+    def __init__(self, lead=0.03, a_brake=0.75, kp=4.0, w_brake=0.6, kw=8.0, hold=0.25):
+        self.lead, self.kp, self.kw, self.hold = float(lead), float(kp), float(kw), float(hold)
+        self.a_brake = float(a_brake) * A_MAX
+        self.w_brake = float(w_brake) * YAW_ACCEL_MAX
+        self.goal: dict = {}
+
+    def set(self, n, args):
+        self.goal[n] = (float(args["x"]), float(args["y"]), float(args.get("theta", 0.0)))
+
+    def command(self, n, r: "Bot") -> dict:
+        """the velocity command for robot n (team frame goal, robot r as its sensors see it) -> vel args"""
+        gx, gy, gth = self.goal[n]
+        L = self.lead
+        px, py = r.p[0] + r.v[0] * L, r.p[1] + r.v[1] * L
+        yaw = r.yaw + r.w * L
+        ex, ey = gx - px, gy - py
+        d = math.hypot(ex, ey)
+        sp = min(V_MAX, self.kp * d, math.sqrt(2.0 * self.a_brake * d)) if d > 1e-4 else 0.0
+        vwx, vwy = (sp * ex / d, sp * ey / d) if d > 1e-4 else (0.0, 0.0)
+        e = wrap(gth - yaw)
+        om = math.copysign(min(YAW_RATE_MAX, self.kw * abs(e), math.sqrt(2.0 * self.w_brake * abs(e))), e)
+        ym = yaw + 0.5 * om * min(self.hold, 0.08)       # the heading half-way through the next decision period
+        c, s = math.cos(ym), math.sin(ym)
+        return dict(vx=round(c * vwx + s * vwy, 4), vy=round(-s * vwx + c * vwy, 4), omega=round(om, 4),
+                    hold_s=self.hold)
+
+
+class LowLevel:
+    """A built-in team on the low level (the Engineer track): the inner team decides as always (its moves, kicks,
+    dribbler speeds, substitutions) and its moves become goals of the BaseDriver, which sends every robot with a goal
+    a velocity command at every call; kick, dribble and substitute pass unchanged (they are low-level commands too).
+    Everything else (stats, log, ...) is the inner team's."""
+
+    def __init__(self, inner, **drv):
+        self.inner = inner
+        self.drv = BaseDriver(**drv)
+        self.per_act = 4 * N_TEAM                        # a batch: one command per robot and channel (lowlevel_api)
+
+    def __getattr__(self, k):
+        return getattr(self.__dict__["inner"], k)
+
+    def update(self, view: TeamView) -> list:
+        out = []
+        for n, skill, args in self.inner.update(view):
+            if skill == "move":
+                self.drv.set(n, args)
+            else:
+                out.append((n, skill, args))
+        for n, r in view.own.items():
+            if not r.on:
+                self.drv.goal.pop(n, None)
+            elif n in self.drv.goal:
+                out.append((n, "vel", self.drv.command(n, r)))
+        return out
 
 
 # ==============================================================================================================
@@ -2774,9 +2853,10 @@ class TeamPlayer:
         geom = self.spec.get("field_geometry") or m.get("division")
         if geom is not None:
             configure_field(geom, robots=m.get("robots_per_team"))
-        self.team = make(team, seed=seed, **opts)
+        self.low = self.spec.get("action_level") == "low"   # the Engineer track: velocity commands (LowLevel)
+        self.team = make(team + ("_low" if self.low and not team.endswith("_low") else ""), seed=seed, **opts)
         self.perception = perception
-        self.box = Outbox()
+        self.box = Outbox(getattr(self.team, "per_act", None))
         self.track = CameraTracker()
         cams = self.spec.get("cameras") or (self.spec.get("camera") or {}).get("cameras") or []
         self.cams = {c["name"]: c for c in cams if isinstance(c, dict) and "name" in c}
@@ -2867,7 +2947,7 @@ class TeamPlayer:
 
     def review(self, reply):
         self.track = CameraTracker()
-        self.box = Outbox()
+        self.box = Outbox(getattr(self.team, "per_act", None))
         return "review", "built-in player: same plan"
 
 
