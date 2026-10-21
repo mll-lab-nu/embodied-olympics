@@ -105,10 +105,59 @@ def test_no_push_off_no_release():
     assert r["fault"] == D.FAULT_NO_RELEASE and not r["released"] and r["vx"] == r["vy"] == r["w"] == 0.0
 
 
+def waist_twist_plan(n: int = 60) -> list:
+    """Waist yaw and roll towards their lower limits at 0.3 of their speed limits from row 0: the right forearm swings
+    into the stone's handle while the hand still holds it, and the robot falls about 0.65 s after a push-off of
+    2.45 m/s (k0 20)."""
+    pose, names, lo = dl().pose_row, D.ROW_JOINTS, dl().A.lo
+    goal, step, prev, out = pose.copy(), dl().robot.speed * D.ROW_DT * 0.3, pose.copy(), []
+    for j in ("waist_yaw_joint", "waist_roll_joint"):
+        goal[names.index(j)] = lo[names.index(j)]
+    for _ in range(n):
+        prev = prev + np.clip(goal - prev, -step, step)
+        out.append([round(float(v), 6) for v in prev])
+    return out
+
+
+def test_the_stone_is_solid_to_the_robot_while_held():
+    """Stress test, 2026-10-21: while held, the stone collides with every robot part (MuJoCo's contype / conaffinity
+    filter, at the geoms and their bodies) but the holding hand's link against the handle (post and grip), and from
+    the release on with the hand's link too; the kick's strike boxes (sensing volumes) touch nothing. A plan that
+    swings the right forearm into the handle while the hand holds it is stopped by it (soft contact: the old model,
+    with the stone's contacts off during the hold, let it 47 mm into the grip)."""
+    import mujoco
+    m, A = dl().m, dl().A
+    hits = lambda a, b, ca, cb: bool(m.geom_contype[a] & cb or m.geom_contype[b] & ca)       # noqa: E731
+    body = lambda g: m.geom_bodyid[g]                                                          # noqa: E731
+    granite = A.gid("stone_body")
+    hand = {g for g in range(m.ngeom) if body(g) == A.bid(D.HAND_LINK) and m.geom_contype[g]}
+    robot = [g for g in range(m.ngeom) if A.is_robot[g] and m.geom_contype[g] != 8]
+    assert hand and hand <= set(robot) and len(robot) > 30
+    for g in robot:
+        for h in [granite, *A.handle_geoms]:
+            held = int(m.geom_conaffinity[h])
+            free = D.FREE_AFF if h != granite else held
+            assert hits(g, h, int(m.geom_conaffinity[g]), free), (g, h)
+            assert hits(g, h, int(m.geom_conaffinity[g]), held) == (not (g in hand and h != granite)), (g, h)
+            assert m.body_contype[body(g)] & m.body_conaffinity[A.stone], g     # the broad phase passes the pair
+    assert not any(m.geom_contype[g] & D.FREE_AFF for g in range(m.ngeom) if m.geom_contype[g] == 8)
+    r = dl().run(2.45, 0.0, rows=waist_twist_plan(), k0=20, frames_every=0.005)
+    assert r["fault"] == D.FAULT_FALL and 0.5 < r["fell_t"] < 0.8, (r["fault"], r["fell_t"])
+    d2, f6, worst = mujoco.MjData(m), np.zeros(6), 0.0
+    for f in r["frames"]:
+        d2.qpos[A.robot_q], d2.qpos[A.sq:A.sq + 7] = f["robot"], f["stone"]
+        mujoco.mj_kinematics(m, d2)
+        for g in robot:
+            for h in [granite, *A.handle_geoms]:
+                if not (g in hand and h != granite):
+                    worst = min(worst, mujoco.mj_geomDistance(m, d2, g, h, 0.01, f6))
+    assert -0.02 < worst < -0.001, worst                  # in contact, not through it
+
+
 def test_sensor_log():
     """Every 20 ms from the push-off to log_s (Delivery.deliver: cut_s of the commanded push-off and angle, before the
     release): joints and joint speeds (29), the pelvis attitude in the delivery frame (the same at the start for every
-    delivery angle) and gyro, fallen, at SENSOR_DIGITS; nothing else (no linear velocities, no release time); the
+    delivery angle) and gyro, at SENSOR_DIGITS; nothing else (no linear velocities, no release time); the
     self-collision record given with it is the one at log_s."""
     cmd = K.command(3.2, -1.0, "cw")
     r = dl().deliver(cmd)
@@ -117,10 +166,9 @@ def test_sensor_log():
     assert log[-1]["t"] <= dl().cut_s(cmd["push_off"], cmd["angle"]) < log[-1]["t"] + 0.02 < r["t_release"]
     q = 10 ** -D.SENSOR_DIGITS
     for e in log:
-        assert set(e) == {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro", "fallen"}
+        assert set(e) == {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro"}
         assert len(e["joints"]) == len(e["joint_speeds"]) == len(D.LOG_JOINTS) == 29
         assert abs(np.linalg.norm(e["pelvis_quat"]) - 1.0) < 1e-3 and len(e["pelvis_gyro"]) == 3
-        assert e["fallen"] is False
         assert all(abs(round(x / q) * q - x) < 1e-9 for x in e["joints"] + e["pelvis_gyro"])
     assert log[0]["joints"][12:] == [round(float(v), D.SENSOR_DIGITS) for v in dl().q_start[dl().A.row_q]]
     assert dl().run(2.0, 4.0)["log"][0]["pelvis_quat"] == dl().run(2.0, -3.0)["log"][0]["pelvis_quat"]

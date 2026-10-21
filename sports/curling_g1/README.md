@@ -1,6 +1,6 @@
 # curling_g1
 
-Curling with a Unitree G1 delivering every stone (revision curling_g1-2; design:
+Curling with a Unitree G1 delivering every stone (revision curling_g1-3; design:
 `progress/reports/14-curling-g1-impl/design.md`). The game is `sports/curling` (curling-4, origin/main 73180bab0):
 same rules, formats, ends, stones, scripted levels, scoring, timing, cameras, hidden ice kd and fairness. What changed
 is the delivery. Not published (`publish = false`); no `golden/` or hidden seeds yet.

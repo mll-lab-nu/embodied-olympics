@@ -11,7 +11,7 @@
 
 [toolkit]
 id = "curling_g1-g1-low"
-version = "1.0.0"
+version = "1.1.0"                            # 1.1.0: the stone solid to the robot while held (the handle ignores only the holding hand's link: slide.json contacts); the sensor log without `fallen`; lib/slide.py check_plan refuses integers too large for a float
 sport = "curling_g1"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controller: servo): in the slide pose, the legs locked, the right hand on the stone's handle by a weld the sport opens at the release line (a floating grip on the stone), a palm pad in the left hand"
@@ -24,7 +24,7 @@ kind = "interface"
 api = ["act deliver {push_off, angle[, start_x][, plan: {k0, rows}]}: one delivery of the stone. push_off 0..3.45 m/s: robot and stone get this velocity along the delivery angle at t = 0 (the leg drive out of the hack is not simulated); angle -5..5 deg from +y (+ = right): robot and stone start turned about the hack point by it; start_x -0.05..0.05 m: both moved this far along the hack; plan: the upper body's joint targets (17: waist yaw, roll, pitch, left arm 7, right arm 7, slide.json row_joints), one row per 20 ms from step k0 after the push-off (1..300 rows; absent: the pose's targets held, no handle turn)",
        "the release: the grip opens when the stone's centre reaches y = 8.5 m; the stone's state there (x, speed, direction, its yaw rate) starts its path on the sheet; spin rule: |yaw rate| >= 0.5 rad/s at the release is a spin (ccw: +), the ice model then curls it (its rate pi/2 rad/s), else no curl; from the release on the right arm is the platform's (it lifts off the handle)",
        "faults (the stone is removed from play): the robot falls before the release (pelvis 0.10 m lower, the torso 15 deg off in roll or pitch, or a robot body other than the slider soles and the palm pad on the ice), touches the moving stone after it, or the stone never reaches the release line",
-       "observe: the original's (score, the throws heard, no coordinates) and the robot's sensors of your last delivery every 20 ms (joints, joint_speeds, pelvis_quat in the delivery frame, pelvis_gyro, fallen; with Gaussian sensor noise, slide.json sensor_noise_1sigma) up to sensors_until_s, when the stone is sensors_cut_m short of the release line by the declared slide from the COMMANDED push-off (lib/slide.py cut_s), plus its fell / fault / self-collisions; never the stone's or the pelvis's linear velocity"]
+       "observe: the original's (score, the throws heard, no coordinates) and the robot's sensors of your last delivery every 20 ms (joints, joint_speeds, pelvis_quat in the delivery frame, pelvis_gyro; with Gaussian sensor noise, slide.json sensor_noise_1sigma) up to sensors_until_s, when the stone is sensors_cut_m short of the release line by the declared slide from the COMMANDED push-off (lib/slide.py cut_s), plus its fell / fault / self-collisions; never the stone's or the pelvis's linear velocity"]
 rate = "one row per 20 ms (the servo interpolates linearly between rows, every 1 ms physics step)"
 checks = ["joint ranges (the model's)", "row to row within each joint's speed limit x 20 ms, the first row from the pose's targets (bodies/servo.py check_row through the sport's delivery.check_plan)", "1..300 rows of 17 finite numbers, an integer k0 0..1000", "push_off, angle and start_x within their ranges"]
 servo = "every 1 ms an upper-body joint's motor torque comes from bodies/servo.py Servo (setpoints at the joints' speed limits, body.toml [controller] gains, gravity, Coriolis and inertia feed-forward, the motor curves); the legs are locked at the pose: kp 1000 (q_pose - q) - kd 20 qd + a constant feed-forward (slide.json), through the rig's leg output stage (the motor curves)"
@@ -34,8 +34,8 @@ name = "delivery_model"
 kind = "model"
 file = "/opt/robot/delivery.xml"
 source = "seat/delivery.xml"                 # lowlevel/seat.py: the simulator's delivery model (delivery.model_xml)
-sha256 = "d6a158c341916b1f46752ea450d2882a2cb0e73e0c16758ba033a2013dbe1e22"
-api = ["MJCF of the delivery's world: the ice (frictionless contacts, condim 1: the friction is the ice law of lib/slide.py), the library's G1 with a palm pad in its left hand, the stone (19.96 kg, a running band of 12 spheres) with its floating grip (a vertical slide and two tilt hinges: the hand holds it horizontally and in yaw), the hold (weld `hold`, eq_active 0 lets go); keyframe `start`: robot and stone settled in the hack at rest (delivery angle 0, start_x 0); 1 ms steps; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
+sha256 = "b326141cdd5c61d3b000b121f315fda93601a8f7a23d8771b16c37b96284ca8e"
+api = ["MJCF of the delivery's world: the ice (frictionless contacts, condim 1: the friction is the ice law of lib/slide.py), the library's G1 with a palm pad in its left hand, the stone (19.96 kg, a running band of 12 spheres) with its floating grip (a vertical slide and two tilt hinges: the hand holds it horizontally and in yaw), the hold (weld `hold`, eq_active 0 lets go); the stone solid to the robot (while held the handle ignores the holding hand's link; slide.json contacts); keyframe `start`: robot and stone settled in the hack at rest (delivery angle 0, start_x 0); 1 ms steps; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 frame = "the curling frame: the hack is the origin, +y down the sheet, +x right, the ice at z = 0"
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
 
@@ -53,7 +53,7 @@ name = "delivery_numbers"
 kind = "data"
 file = "/opt/robot/slide.json"
 source = "seat/slide.json"                   # lowlevel/seat.py
-sha256 = "b5a6526926d69d13346b6f33139738e25eb1af02609ba44a63b29a54f95bc7af"
+sha256 = "4f19166e0dc9b1837bc75ff1c5852f15be2b625ce9a994daa7e983cbf85f61a3"
 api = ["the delivery's numbers beside delivery.xml: the pose's targets (17), the locked legs' targets, gains and feed-forward torques, the hold's relpose, the hand's lift after the release, the release line, the fall rule, the ice law's constants (mu of the slider soles, the palm pad and the stone's band; v_eps), the row interface's limits"]
 
 [[tools]]
@@ -61,8 +61,8 @@ name = "rehearsal"
 kind = "library"
 file = "/opt/robot/lib/slide.py"
 source = "seat/lib/slide.py"
-sha256 = "6f872716a6b700d7652a4077ce0fe7baa17965a24fa9cdec6fa10e6d414f0256"
-version = "curling_g1-low-1"
+sha256 = "1dca20f7d4eb61f614a78e3fb69e515d78212804fef4eb41eda9a00a53f0b74b"
+version = "curling_g1-low-2"
 module = "slide"
 needs = ["numpy", "mujoco==3.3.7"]
 api = ["Rehearsal().run(push_off, angle, rows=None, k0=0, start_x=0.0, after_s=None) -> {x, y, vx, vy, omega, spin, speed, direction_deg, t_release, released, fault, fell, touched_stone, log, self_collisions}: one deliver command in your own MuJoCo exactly as the match runs it (bit for bit: the model, the drive, the ice law, the release, the hand's lift, the faults)",

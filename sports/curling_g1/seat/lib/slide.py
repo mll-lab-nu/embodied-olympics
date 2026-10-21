@@ -22,11 +22,14 @@ the pose's targets hold, after the last row the last row's); the grip opens when
 line (y_release_m); from then on the right arm is the platform's: it keeps its targets at the release plus the lift
 of the nearest arm configuration of slide.json lift_table (minimum jerk over lift_s); after_s more of the robot (falls,
 touches of the moving stone). The sensor log (every 20 ms: joints, joint speeds, the pelvis attitude in the delivery
-frame and its gyro, fallen) ends at log_s: the match gives the player its log up to cut_s(push_off, angle), with
+frame and its gyro) ends at log_s: the match gives the player its log up to cut_s(push_off, angle), with
 Gaussian sensor noise added (slide.json sensor_noise_1sigma; this log is noiseless). Faults: a
 fall before the release (pelvis drop_m lower or the torso tilt_deg off in roll or pitch since the push-off, or a robot
 body other than the slider soles and the palm pad on the ice) or a touch of the moving stone after it, or no release.
 Spin: the stone's yaw rate omega at the release; |omega| >= spin_omega_rad_s is a spin (ccw: omega > 0).
+Contacts (slide.json contacts): the stone is solid to the robot throughout, but while held its handle ignores the
+holding hand's link (delivery.xml's conaffinity); from the release on the handle gets released_conaffinity (the hand
+too).
 numpy and mujoco only, besides the robot library; deterministic.
 """
 from __future__ import annotations
@@ -106,7 +109,7 @@ class Addr:
         self.is_robot = robot                               # every robot geom that can touch something
         self.is_bad_on_ice = robot & ~sole                  # a robot geom other than the slider soles and the pad
         self.is_stone = np.array([m.body_rootid[m.geom_bodyid[g]] == self.stone for g in range(m.ngeom)])
-        self.stone_hull = [gid(n) for n in ("stone_body", "handle_post", "handle_grip")]
+        self.handle_geoms = [gid(n) for n in K["contacts"]["handle_geoms"]]   # held: they ignore the hand's link
         self.sliders = np.array([g for g in range(m.ngeom) if m.geom_condim[g] == 1 and g != self.ice], int)
 
 
@@ -213,7 +216,7 @@ def check_plan(rows, k0, pose_row, lo, hi, speed) -> str | None:
         return f"k0 must be an integer 0..{K['max_k0']}"
     try:
         Q = np.asarray(rows, dtype=float)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):                 # OverflowError: an integer too large for a float
         return "rows must be a list of rows of 17 numbers"
     if Q.ndim != 2 or Q.shape[1] != 17:
         return f"rows must be a list of rows of 17 numbers ({', '.join(ROW_JOINTS)})"
@@ -244,8 +247,7 @@ class Rehearsal:
         mu = K["ice"]
         self.decel = float(-m.opt.gravity[2]) * (mu["mu_foot"] * mr + mu["mu_stone"] * ms) / (mr + ms)   # m/s^2: the
         # declared slide (robot and stone together)
-        self.hull_aff = {g: int(m.geom_conaffinity[g]) for g in A.stone_hull}
-        self.stone_body_aff = int(m.body_conaffinity[A.stone])
+        self.handle_aff = m.geom_conaffinity[A.handle_geoms].copy()   # held (the model as built)
         mujoco.mj_resetData(m, d)
         d.qpos[:] = m.key_qpos[0]
         self.q_start = d.qpos.copy()
@@ -300,9 +302,7 @@ class Rehearsal:
         try:
             return self._run(push_off, angle, plan, k0, start_x, log_s, after_s)
         finally:
-            for g, c in self.hull_aff.items():
-                m.geom_conaffinity[g] = c
-            m.body_conaffinity[A.stone] = self.stone_body_aff
+            m.geom_conaffinity[A.handle_geoms] = self.handle_aff    # the model as built (the release changes these)
 
     def _run(self, push_off, angle, plan, k0, start_x, log_s, after_s):
         m, d, A, rob, ice = self.m, self.d, self.A, self.drive, self.ice
@@ -346,15 +346,13 @@ class Rehearsal:
                 quat = np.zeros(4)                          # its gyro in the pelvis frame
                 mujoco.mju_mulQuat(quat, q_frame, d.qpos[A.fq + 3:A.fq + 7])
                 log.append((t, d.qpos[A.log_q].copy(), d.qvel[A.log_v].copy(), quat,
-                            d.qvel[A.fv + 3:A.fv + 6].copy(), fell_t is not None))
+                            d.qvel[A.fv + 3:A.fv + 6].copy()))
             if k_end is not None and k >= k_end:
                 break
             ys, vys = d.qpos[sq + 1], d.qvel[sv + 1]
             if not released and ys >= y_rel:                # the release: the weld off, the stone keeps its velocity
                 d.eq_active[A.eq] = 0
-                for g in A.stone_hull:                      # from now on the robot can hit the stone
-                    m.geom_conaffinity[g] = 5
-                m.body_conaffinity[A.stone] = self.stone_body_aff | 5
+                m.geom_conaffinity[A.handle_geoms] = K["contacts"]["released_conaffinity"]   # the hand's link too
                 released, t_rel = True, t
                 vx, vy = float(d.qvel[sv]), float(vys)
                 back = (ys - y_rel) / vy                    # the state at the line itself (under one step back)
@@ -426,5 +424,5 @@ class Rehearsal:
                 "released": released, "fault": fault, "fell": fell_t is not None, "fell_t": fell_t,
                 "touched_stone": touched_t is not None, "touched_t": touched_t,
                 "log": [{"t": round(float(t), 3), "joints": rd(q), "joint_speeds": rd(qd), "pelvis_quat": rd(qu),
-                         "pelvis_gyro": rd(gy), "fallen": bool(f)} for t, q, qd, qu, gy, f in log],
+                         "pelvis_gyro": rd(gy)} for t, q, qd, qu, gy in log],
                 "log_self_collisions": sc if sc_log is None else sc_log, "self_collisions": sc}

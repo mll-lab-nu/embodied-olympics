@@ -105,6 +105,13 @@ def slide_json(dl) -> str:
                        "contact's normal force of the last step, v_t: the point's velocity along the ice; mu: the "
                        "slider geom's friction[0] in delivery.xml), summed per body into xfrc_applied"},
         "faults": {"fall": D.FAULT_FALL, "touch": D.FAULT_TOUCH, "no_release": D.FAULT_NO_RELEASE},
+        "contacts": {"about": "the stone is solid to the robot: the granite collides with every robot part (conaffinity "
+                              "in delivery.xml), the handle with every robot part but the holding hand's link (its "
+                              "collision mesh has contype 16) while the stone is held; at the release the handle's "
+                              "conaffinity becomes released_conaffinity, so the hand's link hits it too (a robot touch "
+                              "of the moving stone removes the stone)",
+                     "hand_link": D.HAND_LINK, "handle_geoms": list(D.HANDLE_GEOMS),
+                     "released_conaffinity": D.FREE_AFF},
     }
     return json.dumps(out, indent=1) + "\n"
 

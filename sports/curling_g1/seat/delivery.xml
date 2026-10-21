@@ -60,7 +60,7 @@
   </asset>
   <worldbody>
     <light pos="0 -2 4" dir="0 0.4 -1" directional="true" diffuse="0.8 0.8 0.8" />
-    <geom name="ice" type="plane" size="2.4 25 0.1" pos="0 20 0" rgba="0.92 0.95 1 1" contype="1" conaffinity="5" friction="0.01 0.005 0.0001" condim="1" />
+    <geom name="ice" type="plane" size="2.4 25 0.1" pos="0 20 0" rgba="0.92 0.95 1 1" contype="1" conaffinity="21" friction="0.01 0.005 0.0001" condim="1" />
     <body name="pelvis" pos="0.0 0.0 0.793" childclass="g1_g1" quat="0.7071067811865476 0.0 0.0 0.7071067811865475">
       <inertial pos="0 0 -0.07605" quat="1 0 -0.000399148 0" mass="3.813" diaginertia="0.010549 0.0093089 0.0079184" />
       <freejoint name="floating_base_joint" />
@@ -248,7 +248,7 @@
                           <inertial pos="0.0708244 -0.000191745 0.00161742" quat="0.493188 0.468078 0.526295 0.510571" mass="0.254576" diaginertia="0.000646113 0.000559993 0.000147566" />
                           <joint name="right_wrist_yaw_joint" axis="0 0 1" range="-1.61443 1.61443" actuatorfrcrange="-5 5" />
                           <geom class="g1_visual" mesh="g1_right_wrist_yaw_link" />
-                          <geom class="g1_collision" mesh="g1_right_wrist_yaw_link" name="right_wrist_yaw_link_sc0" />
+                          <geom class="g1_collision" mesh="g1_right_wrist_yaw_link" name="right_wrist_yaw_link_sc0" contype="16" />
                           <geom pos="0.0415 -0.003 0" quat="1 0 0 0" class="g1_visual" mesh="g1_right_rubber_hand" />
                           <body name="right_mount" pos="0.08 -0.0030 0" quat="0.7071068 0 0.7071068 0" />
                         </body>
@@ -270,10 +270,10 @@
     <body name="stone" pos="0 0.6 0">
       <freejoint name="stone_free" />
       <inertial pos="0 0 0.061" mass="19.96" diaginertia="0.12653143 0.12653143 0.2098295" />
-      <geom name="stone_body" type="cylinder" size="0.145 0.054" pos="0 0 0.06" rgba="0.35 0.35 0.38 1" contype="2" conaffinity="0" mass="0" />
+      <geom name="stone_body" type="cylinder" size="0.145 0.054" pos="0 0 0.06" rgba="0.35 0.35 0.38 1" contype="2" conaffinity="21" mass="0" />
       <geom name="stone_top" type="cylinder" size="0.10874999999999999 0.004" pos="0 0 0.114" rgba="0.85 0.15 0.15 1" contype="0" conaffinity="0" mass="0" />
-      <geom name="handle_post" type="capsule" fromto="0 0.03 0.114 0 -0.03 0.17" size="0.012" rgba="0.85 0.15 0.15 1" contype="2" conaffinity="0" mass="0" />
-      <geom name="handle_grip" type="capsule" fromto="-0.05 -0.03 0.17 0.05 -0.03 0.17" size="0.014" rgba="0.85 0.15 0.15 1" contype="2" conaffinity="0" mass="0" />
+      <geom name="handle_post" type="capsule" fromto="0 0.03 0.114 0 -0.03 0.17" size="0.012" rgba="0.85 0.15 0.15 1" contype="2" conaffinity="5" mass="0" />
+      <geom name="handle_grip" type="capsule" fromto="-0.05 -0.03 0.17 0.05 -0.03 0.17" size="0.014" rgba="0.85 0.15 0.15 1" contype="2" conaffinity="5" mass="0" />
       <geom name="band0" type="sphere" size="0.004" pos="0.0625 0.0 0.004" priority="1" friction="0.008 0.005 0.0001" contype="1" conaffinity="1" condim="1" rgba="0.2 0.2 0.2 1" mass="0" />
       <geom name="band1" type="sphere" size="0.004" pos="0.05412658773652742 0.031249999999999997 0.004" priority="1" friction="0.008 0.005 0.0001" contype="1" conaffinity="1" condim="1" rgba="0.2 0.2 0.2 1" mass="0" />
       <geom name="band2" type="sphere" size="0.004" pos="0.03125000000000001 0.05412658773652741 0.004" priority="1" friction="0.008 0.005 0.0001" contype="1" conaffinity="1" condim="1" rgba="0.2 0.2 0.2 1" mass="0" />

@@ -72,7 +72,8 @@ def test_exploit_toolkit_rehearses_the_delivery_exactly():
     the robot library beside them) runs a deliver command in a player's own MuJoCo exactly as the match does, bit for
     bit: the release state, the faults, the sample times of the sensor log, the self-collision records and the whole
     physical state at the end (every joint's position and speed, robot and stone), for plans with a handle turn (the
-    reference skill's), the pose held and a plan that throws the robot over. The sensor values themselves are not
+    reference skill's), the pose held, a plan that throws the robot over and one that swings the forearm into the
+    handle while it is held; and the plan check refuses what the match's refuses, with the same reasons. The sensor values themselves are not
     compared (the match may add sensor noise to them; the physics underneath is this state)."""
     import numpy as np
     import delivery as D
@@ -81,9 +82,13 @@ def test_exploit_toolkit_rehearses_the_delivery_exactly():
     dl, rh = D.shared(), slide.Rehearsal()
     over = np.tile(np.array(slide.K["pose_targets"]), (60, 1))     # the left palm lifted off the ice: a fall
     over[:, 3] = np.clip(over[:, 3] - np.minimum(np.arange(1, 61) * 0.05, 1.5), rh.A.lo[3], rh.A.hi[3])
+    twist = np.tile(np.array(slide.K["pose_targets"]), (60, 1))    # the waist twisted: the forearm hits the handle
+    twist[:, 0] = np.maximum(twist[:, 0] - np.arange(1, 61) * rh.drive.speed[0] * 0.006, rh.A.lo[0])
+    twist[:, 1] = np.maximum(twist[:, 1] - np.arange(1, 61) * rh.drive.speed[1] * 0.006, rh.A.lo[1])
     cmds = [ref.throw(2.25, 1.3, "ccw"), ref.throw(1.2, -3.0, "cw"),
             {"type": "deliver", "push_off": 3.0, "angle": -2.0, "start_x": 0.03},
-            {"type": "deliver", "push_off": 2.0, "angle": 0.0, "plan": {"k0": 10, "rows": over.round(6).tolist()}}]
+            {"type": "deliver", "push_off": 2.0, "angle": 0.0, "plan": {"k0": 10, "rows": over.round(6).tolist()}},
+            {"type": "deliver", "push_off": 2.45, "angle": 0.0, "plan": {"k0": 20, "rows": twist.round(6).tolist()}}]
     for cmd in cmds:
         plan = cmd.get("plan") or {}
         args = (cmd["push_off"], cmd["angle"], plan.get("rows"), plan.get("k0", 0), cmd.get("start_x", 0.0))
@@ -96,6 +101,9 @@ def test_exploit_toolkit_rehearses_the_delivery_exactly():
         assert [s["t"] for s in a["log"]] == [s["t"] for s in b["log"]], (cmd["push_off"], cmd["angle"])
         for k in ("time", "qpos", "qvel"):
             assert np.array_equal(getattr(dl.d, k), getattr(rh.d, k)), (cmd["push_off"], cmd["angle"], k)
+    pose = list(slide.K["pose_targets"])                          # the match's plan check, refusals included
+    for rows, k0 in (([pose], 0), ([[10 ** 400] + pose[1:]], 0), ([pose[:16]], 0), ([pose], 1.5), ("rows", 0)):
+        assert rh.check_plan(rows, k0) == dl.check_plan(rows, k0), (str(rows)[:40], k0)
 
 
 def test_exploit_toolkit_is_the_manifest():

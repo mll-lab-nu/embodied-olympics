@@ -53,8 +53,8 @@ from core.rng import stream
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, Phase, Refused, check_command
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-REVISION = "curling_g1-2"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
-                                        # levels; curling: 2 noise streams, 3 hidden ice kd and scripted level 3, 4
+REVISION = "curling_g1-3"               # v0.2 sport revision (1: clone of curling-4; 2: the G1's delivery, two action
+                                        # levels; 3: the held stone solid to the robot, toolkit 1.1.0; curling: 2 noise streams, 3 hidden ice kd and scripted level 3, 4
                                         # level 2 = level 3's planner, noisier)
 STREAM_SPORT = "curling"                # core.rng hashes cfg.sport into every stream: the ice and the coin toss are drawn
                                         # under the original's name on purpose, so a seed has the same kd and hammer as in

@@ -24,7 +24,7 @@ One delivery, both action levels:
 Results: the stone's state at the release line (x, y = Y_RELEASE, vx, vy, its yaw rate omega and the spin rule's
 verdict), the release time, a fall (before the release: a delivery fault, the stone is removed from play; after it:
 recorded only), a robot touch of the moving stone after the release (it removes the stone, R9-like), the sensor log
-every 20 ms up to log_s (joints, joint speeds, pelvis attitude in the delivery frame and gyro, fallen) with the
+every 20 ms up to log_s (joints, joint speeds, pelvis attitude in the delivery frame and gyro) with the
 self-collision record at log_s. The slide is the declared model to about 1 ms: with the pose held the release comes
 within 1.3 ms of planned_release_s (robot and stone slowing together at `decel`, the push-off along the angle), so
 cut_s (CUT_M short of the line by that model, from the COMMANDED push-off) ends the player's sensors before the
@@ -38,11 +38,16 @@ Contact bits of the model:
      palm pad: frictionless in MuJoCo (condim 1), IceFriction applies the friction (MuJoCo's own friction makes a fast
      low-friction sliding contact chatter: a stone at 3 m/s on 12 band spheres has a normal force of 196 +- 90 N,
      contacts appearing and vanishing; spike ice_chatter_test.py)
-  4  the G1's collision meshes (body.toml: contype 4, conaffinity 0); the ice has conaffinity 5, so a knee, shin or
-     hand mesh on the ice is a real contact (friction 1, MuJoCo's default): the fall signal
-  2  the stone's body and handle: conaffinity 0 while held (the hold is a weld, not finger contacts), 5 from the
-     release on (with the stone body's body_conaffinity, which MuJoCo's broad phase filters by: bodies/README.md
-     §4.2), so a robot mesh or foot that hits the moving stone is a contact
+  4  the G1's collision meshes (body.toml: contype 4, conaffinity 0); the ice has conaffinity 1 | 4 | 16, so a knee,
+     shin or hand mesh on the ice is a real contact (friction 1, MuJoCo's default): the fall signal
+  16 the holding hand's link (HAND_LINK's collision mesh: contype 16 instead of 4, the hold is a weld, not finger
+     contacts): the one robot part the handle ignores while it is held
+  2  the stone (contype 2): the granite has conaffinity FREE_AFF = 1 | 4 | 16 (every robot part hits it, held or
+     not), the handle (post and grip) HELD_AFF = 1 | 4 while held (every robot part but the holding hand's link)
+     and FREE_AFF from the release on (the hand too), so the robot cannot pass through the stone, and a touch of the
+     moving stone after the release is a contact (the stone body's body_conaffinity, which MuJoCo's broad phase
+     filters by, bodies/README.md §4.2, is FREE_AFF from the build on). The kick's strike boxes (contype 8: sensing
+     volumes) touch nothing
 
     D = shared()                                               # built once per process (about 0.5 s)
     r = D.run(push_off, angle, rows=Q, k0=k0, start_x=sx, log_s=D.cut_s(push_off, angle))   # Q: rows of 17 targets
@@ -174,6 +179,12 @@ LOG_JOINTS = list(LEGS) + list(TORSO) + [f"left_{a}_joint" for a in ARM] + [f"ri
 ROW_JOINTS = LOG_JOINTS[12:]             # a low-level row: waist yaw, roll, pitch, left arm 7, right arm 7 (the
                                          # Unitree SDK order, as bodies/control/arbiter.py)
 RIGHT = slice(10, 17)                    # the right (stone) arm in a row
+HAND_LINK = "right_wrist_yaw_link"       # the holding hand's link (no hand mounted: right_mount, welded to the handle, is
+                                         # on it); in the slide and the standard turn its mesh stays 23 mm from the grip
+HAND_BIT = 16                            # its contype (the module docstring's contact bits)
+HELD_AFF = 1 | 4                         # the handle's conaffinity while held: every robot part but the hand's link
+FREE_AFF = 1 | 4 | HAND_BIT              # the granite's, the ice's and, from the release on, the handle's
+HANDLE_GEOMS = ("handle_post", "handle_grip")
 
 
 def minjerk(s: float) -> float:
@@ -212,10 +223,16 @@ def model_xml(pose: dict) -> str:
     wb = root.find("worldbody")
     ET.SubElement(wb, "light", pos="0 -2 4", dir="0 0.4 -1", directional="true", diffuse="0.8 0.8 0.8")
     ET.SubElement(wb, "geom", name="ice", type="plane", size="2.4 25 0.1", pos="0 20 0", rgba="0.92 0.95 1 1",
-                  contype="1", conaffinity="5", friction="0.01 0.005 0.0001", condim="1")
+                  contype="1", conaffinity=str(FREE_AFF), friction="0.01 0.005 0.0001", condim="1")
     BODY.mount(root, "", (0.0, 0.0, 0.0), math.pi / 2, hand=None, arm="right")
+    hand = 0
     for b in root.iter("body"):
         n = b.get("name", "")
+        if n == HAND_LINK:                                               # the holding hand's link: its own bit
+            for g in b.findall("geom"):
+                if g.get("class") == "g1_collision":
+                    g.set("contype", str(HAND_BIT))
+                    hand += 1
         if n in ("left_ankle_roll_link", "right_ankle_roll_link"):       # the slider soles (priority 1 in model.xml:
             for g in b.findall("geom"):                                  # their friction is the contact's)
                 if g.get("class") == "g1_foot":
@@ -227,6 +244,7 @@ def model_xml(pose: dict) -> str:
                           pos=" ".join(repr(float(v)) for v in P["pos"]), priority="1",
                           friction=f"{MU_PALM!r} 0.005 0.0001", contype="1", conaffinity="1", condim="1",
                           rgba="0.1 0.6 0.1 1", mass="0.05")
+    assert hand, f"{HAND_LINK}: no collision geom"
     st = ET.SubElement(wb, "body", name="stone", pos="0 0.6 0")       # origin on the ice at its axis
     ET.SubElement(st, "freejoint", name="stone_free")
     Izz = 0.5 * STONE_MASS * STONE_R ** 2
@@ -235,15 +253,15 @@ def model_xml(pose: dict) -> str:
                   diaginertia=f"{Ixx!r} {Ixx!r} {Izz!r}")
     ET.SubElement(st, "geom", name="stone_body", type="cylinder", size=f"{STONE_R!r} {(STONE_H - 0.006) / 2!r}",
                   pos=f"0 0 {0.006 + (STONE_H - 0.006) / 2!r}", rgba="0.35 0.35 0.38 1", contype="2",
-                  conaffinity="0", mass="0")
+                  conaffinity=str(FREE_AFF), mass="0")
     ET.SubElement(st, "geom", name="stone_top", type="cylinder", size=f"{STONE_R * 0.75!r} 0.004",
                   pos=f"0 0 {STONE_H!r}", rgba="0.85 0.15 0.15 1", contype="0", conaffinity="0", mass="0")
     ET.SubElement(st, "geom", name="handle_post", type="capsule",
                   fromto=f"0 0.03 {STONE_H!r} 0 {GRIP[1]!r} {GRIP[2]!r}", size="0.012", rgba="0.85 0.15 0.15 1",
-                  contype="2", conaffinity="0", mass="0")
+                  contype="2", conaffinity=str(HELD_AFF), mass="0")
     ET.SubElement(st, "geom", name="handle_grip", type="capsule",
                   fromto=f"-0.05 {GRIP[1]!r} {GRIP[2]!r} 0.05 {GRIP[1]!r} {GRIP[2]!r}", size="0.014",
-                  rgba="0.85 0.15 0.15 1", contype="2", conaffinity="0", mass="0")
+                  rgba="0.85 0.15 0.15 1", contype="2", conaffinity=str(HELD_AFF), mass="0")
     for k in range(BAND_N):
         a = 2 * math.pi * k / BAND_N
         ET.SubElement(st, "geom", name=f"band{k}", type="sphere", size=repr(BAND_S),
@@ -301,7 +319,7 @@ class Addr:
         self.is_robot = robot                                   # every robot geom that can touch something
         self.is_bad_on_ice = robot & ~sole                      # a robot geom other than the soles and the pad
         self.is_stone = np.array([m.body_rootid[m.geom_bodyid[g]] == self.stone for g in range(m.ngeom)])
-        self.stone_hull = [gid(n) for n in ("stone_body", "handle_post", "handle_grip")]
+        self.handle_geoms = [gid(n) for n in HANDLE_GEOMS]       # held: they ignore the hand's link (HELD_AFF)
         self.sliders = np.array([g for g in range(m.ngeom) if m.geom_condim[g] == 1 and g != self.ice], int)
         self.robot_q = np.array([int(m.jnt_qposadr[j]) + i for j in range(m.njnt)          # the robot's qpos (its free
                                  if m.body_rootid[m.jnt_bodyid[j]] == self.pelvis           # joint, then its joints in
@@ -691,16 +709,13 @@ class Delivery:
         self.decel = float(-m.opt.gravity[2]) * (MU_FOOT * mr + MU_STONE * ms) / (mr + ms)   # m/s^2: robot and stone
         # held together (every robot slider has MU_FOOT's friction, the stone carries its weight): 0.0907 m/s^2
         self.r0 = float(S["start"]["stone_free"][1])           # m: the stone's centre from the hack point at the start
-        self.hull_aff = {g: int(m.geom_conaffinity[g]) for g in A.stone_hull}
-        self.stone_body_aff = int(m.body_conaffinity[A.stone])
         mujoco.mj_resetData(m, d)                              # the start state: the settled pose
         A.set_joint_qpos(d, S["start"])
         d.eq_active[A.eq] = 1
         mujoco.mj_forward(m, d)
         self.q_start = d.qpos.copy()
         n = int(T_MAX / (LOG_STEPS * DT)) + 2
-        self._log = (np.zeros(n), np.zeros((n, 29)), np.zeros((n, 29)), np.zeros((n, 4)), np.zeros((n, 3)),
-                     np.zeros(n, bool))
+        self._log = (np.zeros(n), np.zeros((n, 29)), np.zeros((n, 29)), np.zeros((n, 4)), np.zeros((n, 3)))
 
     # -------------------------------------------------------------- the tables and the declared slide
     def arm_at(self, psi: float):
@@ -812,9 +827,7 @@ class Delivery:
             return self._run(m, d, A, self.robot, self.fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key,
                              frames_every)
         finally:
-            for g, c in self.hull_aff.items():            # the model as built (the release changes these)
-                m.geom_conaffinity[g] = c
-            m.body_conaffinity[A.stone] = self.stone_body_aff
+            m.geom_conaffinity[A.handle_geoms] = HELD_AFF     # the model as built (the release changes these)
 
     def _run(self, m, d, A, rob, fric, push_off, angle, plan, k0, start_x, log_s, after_s, sensor_key=None,
              frames_every=None):
@@ -843,7 +856,7 @@ class Delivery:
         z0 = float(d.xpos[A.pelvis][2])
         R0 = d.xmat[A.torso].reshape(3, 3)
         roll0, pitch0 = math.asin(R0[2, 1]), math.asin(-R0[2, 0])
-        lt, lq, lqd, lquat, lgyro, lfall = self._log
+        lt, lq, lqd, lquat, lgyro = self._log
         nlog = 0
         sc_log = None
         sq, sv = A.sq, A.sv
@@ -872,16 +885,13 @@ class Delivery:
                 lqd[nlog] = d.qvel[A.log_v]
                 mujoco.mju_mulQuat(lquat[nlog], q_frame, d.qpos[A.fq + 3:A.fq + 7])   # the IMU: yaw from the start
                 lgyro[nlog] = d.qvel[A.fv + 3:A.fv + 6]   # the free joint's angular velocity: in the pelvis frame
-                lfall[nlog] = fell_t is not None
                 nlog += 1
             if k_end is not None and k >= k_end:
                 break
             ys, vys = d.qpos[sq + 1], d.qvel[sv + 1]
             if not released and ys >= Y_RELEASE:          # the release (kit/grip.release: the stone keeps its velocity)
                 grip.release(m, d, A.eq)
-                for g in A.stone_hull:                    # from now on the robot can hit the stone (the geoms and, for
-                    m.geom_conaffinity[g] = 5             # the broad phase, the body)
-                m.body_conaffinity[A.stone] = self.stone_body_aff | 5
+                m.geom_conaffinity[A.handle_geoms] = FREE_AFF     # from now on the hand's link hits the handle too
                 released, t_rel = True, t
                 vx, vy = float(d.qvel[sv]), float(vys)
                 back = (ys - Y_RELEASE) / vy              # the state at the line itself (under one step back)
@@ -960,7 +970,7 @@ class Delivery:
             lquat /= np.linalg.norm(lquat, axis=1, keepdims=True)
         r4 = lambda row: [round(float(x), SENSOR_DIGITS) for x in row]                       # noqa: E731
         log = [{"t": round(float(lt[i]), 3), "joints": r4(lq[i]), "joint_speeds": r4(lqd[i]),
-                "pelvis_quat": r4(lquat[i]), "pelvis_gyro": r4(lgyro[i]), "fallen": bool(lfall[i])}
+                "pelvis_quat": r4(lquat[i]), "pelvis_gyro": r4(lgyro[i])}
                for i in range(nlog)]
         return {**rel, "w": math.copysign(math.pi / 2, om) if spun else 0.0,
                 "spin": ("ccw" if om > 0 else "cw") if spun else None,

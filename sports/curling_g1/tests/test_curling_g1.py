@@ -564,7 +564,7 @@ def test_exploit_sensors_never_give_the_release():
     Through the plugin: the same throw in two matches whose scatter differs replies with the same sensors_until_s and
     sample times, the samples differing by the sensors' noise only."""
     dl = DV.shared()
-    keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro", "fallen"}
+    keys = {"t", "joints", "joint_speeds", "pelvis_quat", "pelvis_gyro"}
     draws = ((0.0, 0.0), (0.008, 0.06), (-0.008, -0.06), (0.02, -0.1), (-0.02, 0.1))
     for cmd in (SK.command(2.13, 3.1, "cw"), SK.command(3.1, -1.0, "ccw"), {"type": "deliver", "push_off": 2.6,
                                                                            "angle": -2.0}):
@@ -578,7 +578,7 @@ def test_exploit_sensors_never_give_the_release():
             assert [e["t"] for e in log] == [e["t"] for e in logs[0]]
             for a, b in zip(logs[0], log):
                 assert set(a) == set(b) == keys
-                for k in keys - {"t", "fallen"}:
+                for k in keys - {"t"}:
                     assert max(abs(x - y) for x, y in zip(a[k], b[k])) <= 1e-4 + 1e-9, (k, a["t"])
     slow = SK.command(0.6, 2.0, "ccw")                                  # a 9 s slide: the scatter moves the release most
     until = dl.cut_s(slow["push_off"], slow["angle"])
@@ -588,7 +588,7 @@ def test_exploit_sensors_never_give_the_release():
     cmd, key = SK.command(2.13, 3.1, "cw"), [7, 1, 1, 2]
     clean, a, b = dl.deliver(cmd), dl.deliver(cmd, draws[1], sensor_key=key), dl.deliver(cmd, draws[2], sensor_key=key)
     for x, y, z in zip(a["log"], b["log"], clean["log"]):
-        for k in keys - {"t", "fallen"}:
+        for k in keys - {"t"}:
             assert max(abs(u - v) for u, v in zip(x[k], y[k])) <= 1e-4 + 1e-9, (k, x["t"])
             assert max(abs(u - v) for u, v in zip(x[k], z[k])) <= 6 * DV.SENSOR_NOISE[k] + 1e-4, (k, x["t"])
     other = dl.deliver(cmd, draws[1], sensor_key=[7, 1, 1, 3])
@@ -605,7 +605,7 @@ def test_exploit_sensors_never_give_the_release():
     assert n1 != n2 and a["sensors_until_s"] == b["sensors_until_s"] and len(a["sensors"]) == len(b["sensors"])
     for x, y in zip(a["sensors"], b["sensors"]):
         assert x["t"] == y["t"]
-        assert all(abs(u - v) <= 12 * DV.SENSOR_NOISE[k] + 1e-4 for k in keys - {"t", "fallen"}
+        assert all(abs(u - v) <= 12 * DV.SENSOR_NOISE[k] + 1e-4 for k in keys - {"t"}
                    for u, v in zip(x[k], y[k]))
 
 
