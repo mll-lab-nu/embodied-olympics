@@ -568,7 +568,8 @@ class World:
                                     [i for i in range(k + 1, n) if (kp[i] != kp[i - 1]).any()
                                      or (kd[i] != kd[i - 1]).any()]))
                 sent = k
-                out["replanned_at"] = k
+                out.setdefault("replanned_at", []).append(k)
+                k_re, fn = new.get("replan") or (None, None)   # a further look the last one chains
             if sent < n and (k == 0 or (k == sent - lead and sent not in change) or (k == sent and k in change)):
                 end = min(n, k + MAX_ROWS, next(c for c in change if c > k))
                 part = slice(k, end)

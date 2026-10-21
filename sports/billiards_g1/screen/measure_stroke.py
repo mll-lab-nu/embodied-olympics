@@ -545,10 +545,22 @@ def racks(shot, n=40):
     return sim
 
 
+def write_calibration(vmax: dict) -> dict:
+    """skill's speed calibration per posture (stroke_calibration.json) from vmax3's sweeps: commanded -> measured
+    (the strokes that met the ball), V_max."""
+    cal = {}
+    for post, k in (("rest", "rest"), ("extender", "rest+extender"), ("hand", "hand rail")):
+        ok = [r for r in vmax[k]["rows"] if r.get("contact")]
+        cal[post] = {"commanded": [r["V_cmd"] for r in ok], "measured": [round(r["V0"], 4) for r in ok],
+                     "v_max": vmax[k]["v_max"]}
+    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
+    return cal
+
+
 def round3():
     OUT3.mkdir(parents=True, exist_ok=True)
     log = lambda m: print(m, flush=True)
-    SK.calibration = lambda bridge: None              # the speeds as commanded (the calibration is written at the end)
+    SK.calibration = lambda: {}                       # the speeds as commanded (the calibration is written at the end)
     res = {"lands": LANDS}
     t = time.perf_counter()
     cov, rows = coverage3()
@@ -562,13 +574,7 @@ def round3():
     res["vmax"] = vmax3(log=log)
     log("(d) the break")
     res["break"] = break3(res["vmax"], log=log)
-    cal = {}
-    for br, k in (("rest", "rest"), ("hand", "hand rail")):
-        ok = [r for r in res["vmax"][k]["rows"] if r.get("contact")]
-        cal[br] = {"commanded": [r["V_cmd"] for r in ok], "measured": [round(r["V0"], 4) for r in ok],
-                   "v_max": res["vmax"][k]["v_max"]}
-    SK.CALIBRATION.write_text(json.dumps(cal, indent=1) + "\n")
-    res["calibration"] = cal
+    res["calibration"] = write_calibration(res["vmax"])
     (OUT3 / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
     fig3(OUT3, res, rows)
     (OUT3 / "summary.md").write_text(summary3(res))
@@ -654,7 +660,75 @@ def summary3(res):
     return "\n".join(lines) + "\n"
 
 
+# ---------------------------------------------------------------- phase 1: landing on match-like shots
+OUT_P1 = ROOT / "docs" / "screening" / "billiards_g1" / "phase1"
+STRICT = {"dphi_deg": 0.5, "dV_rel": 0.05, "ab": 0.15}   # a stroke lands: contact, no touch, no fall, within these
+
+
+def phase1(n=60, seed=2, log=print):
+    """Shots drawn as the matches draw them: the cue ball and the direction uniform, 15 scattered balls, a bridge
+    that feasible() accepts (the rest first), V uniform in [0.5, V_MAX of the posture plan would choose], spins
+    uniform in [-0.4, 0.4]; plan (timed) and stage.run: does it land (STRICT)?"""
+    rng = np.random.default_rng([seed, 1])
+    rows = []
+    while len(rows) < n:
+        cue = (float(rng.uniform(ST.R, ST.W - ST.R)), float(rng.uniform(ST.R, ST.L - ST.R)))
+        phi = float(rng.uniform(0.0, 360.0))
+        pos = dict(scatter(rng, 15, cue), cue=cue)
+        br = next((b for b in ("rest", "hand") if SK.feasible(pos, phi, b)), None)
+        if br is None:
+            continue
+        post = SK.posture(br, SK.candidates(pos, phi, br, first=True)[0])
+        V = float(rng.uniform(0.5, SK.V_MAX.get(post, 1.5)))
+        a, b = (float(v) for v in rng.uniform(-0.4, 0.4, 2))
+        r = {"cue": list(cue), "phi": phi, "V": V, "a": a, "b": b, "bridge": br, "posture": post,
+             "D": back_distance(*cue, phi)}
+        t = time.perf_counter()
+        try:
+            p = SK.plan(pos, phi, V, a, b, br)
+        except SK.Infeasible as e:
+            p, r["infeasible"] = None, str(e)
+        r["plan_s"] = round(time.perf_counter() - t, 3)
+        if p is not None:
+            t = time.perf_counter()
+            o = ST.run(pos, br, p["stance"], p["rows"], qd=p["qd"], kp=p["kp"], kd=p["kd"], tau=p["tau"],
+                       grip_m=p["grip_m"], ext_m=p["ext_m"], replan=p["replan"])
+            r.update(run_s=round(time.perf_counter() - t, 3), posture=p["posture"], template=p["template"],
+                     contact=o["contact"], fell=o["fell"], touched=[f"{e['by']}:{e['ball']}" for e in o["touched"]])
+            if o["contact"]:
+                r.update(dV_rel=(o["V0"] - V) / V, dphi_deg=wrap(o["phi"] - phi), da=o["a"] - a, db=o["b"] - b,
+                         theta=o["theta"])
+        r["lands"] = bool(r.get("contact") and not r.get("fell") and not r.get("touched")
+                          and abs(r["dphi_deg"]) <= STRICT["dphi_deg"] and abs(r["dV_rel"]) <= STRICT["dV_rel"]
+                          and abs(r["da"]) <= STRICT["ab"] and abs(r["db"]) <= STRICT["ab"])
+        rows.append(r)
+        log(f"  {r['posture']:9s} D {r['D']:.2f} V {V:.2f}: lands {r['lands']} dphi {fmt(r.get('dphi_deg'), 2)} "
+            f"da {fmt(r.get('da'), 2)} db {fmt(r.get('db'), 2)} {r.get('infeasible', '')}")
+    return rows
+
+
+def phase1_main():
+    OUT_P1.mkdir(parents=True, exist_ok=True)
+    rows = phase1(log=lambda m: print(m, flush=True))
+    st = {}
+    for k in ("rest", "extender", "hand", "all"):
+        sel = [r for r in rows if k in ("all", r["posture"])]
+        hit = [r for r in sel if r.get("contact")]
+        st[k] = {"n": len(sel), "planned": sum("infeasible" not in r for r in sel), "contact": len(hit),
+                 "lands": sum(r["lands"] for r in sel), "touched": sum(bool(r.get("touched")) for r in sel),
+                 **{f"{q}_mean_sd": [round(float(np.mean([r[q] for r in hit])), 3) if hit else None,
+                                     round(float(np.std([r[q] for r in hit])), 3) if hit else None]
+                    for q in ("dphi_deg", "da", "db", "dV_rel")},
+                 "plan_s": stats([r["plan_s"] for r in sel]), "run_s": stats([r["run_s"] for r in sel if "run_s" in r])}
+    res = {"strict": STRICT, "stats": st, "shots": rows}
+    (OUT_P1 / "results.json").write_text(json.dumps(res, indent=1, default=float) + "\n")
+    print(json.dumps({k: {q: v[q] for q in ("n", "planned", "contact", "lands")} for k, v in st.items()}))
+
+
 def main():
+    if "--phase1" in sys.argv:
+        phase1_main()
+        return
     if "--round3" in sys.argv:
         round3()
         return
