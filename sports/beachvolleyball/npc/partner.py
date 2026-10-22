@@ -113,16 +113,16 @@ class Partner:
         stand = spec["robot"]["stand"]
         self.rest = {"left": stand[15:22], "right": stand[22:29]}
         self.rally = None
+        self.last_walker = None
         self.log: list = []
-        self.serves_seen: list = []               # where the opponents' services came down through 1 m (our half's
-        self.serve_point = None                   # frame: x off the net, y times the half's sign); this one's
+        self.serve_seen = None                    # the opponents' last service's path (x, y times our half's sign)
+        self.serve_now = None                     # this one's (its estimate from the most frames)
         self._new_rally(None)
 
     # ------------------------------------------------------------------ bookkeeping
     def _new_rally(self, key):
-        if getattr(self, "serve_point", None) is not None:
-            self.serves_seen = (self.serves_seen + [self.serve_point])[-6:]
-            self.serve_point = None
+        if getattr(self, "serve_now", None) is not None:
+            self.serve_seen, self.serve_now = self.serve_now[1:], None
         self.rally = key
         self.track.reset()
         self.plan = None                          # the return under way: {robot, stroke, i, k_c, stance, yaw, sent}
@@ -176,11 +176,16 @@ class Partner:
         elif st.get("situation") == "rally":
             cmds += self._play(st, robots, k, k_eff, h)
         cmds += self._spots(st, robots, k, h)
-        for c in cmds:
-            if c is not None:
-                self.log = self.log[-200:] + [{"k": k, "cmd": c.get("type"), "e": c.get("entity")}]
-                return c
-        return None
+        cmds = [c for c in cmds if c is not None]
+        if len(cmds) > 1 and cmds[0].get("type") == "walk":      # walks take turns: the robot that walked last waits
+            cmds.sort(key=lambda c: c.get("type") == "walk" and c.get("entity") == self.last_walker)
+        if not cmds:
+            return None
+        c = cmds[0]
+        if c.get("type") == "walk":
+            self.last_walker = c.get("entity")
+        self.log = self.log[-200:] + [{"k": k, "cmd": c.get("type"), "e": c.get("entity")}]
+        return c
 
     # ------------------------------------------------------------------ perception
     def _see(self, view, k):
@@ -245,10 +250,10 @@ class Partner:
         t, P, V = path
         land = P[-1]
         ours = land[0] * h > -0.3                 # it comes down on our half (or at the net)
-        if ours and not st.get("serving") and int(st.get("your_hits") or 0) == 0 and self.track.est[5] >= 6:
-            down = np.flatnonzero((P[:, 2] < 1.0) & (np.arange(len(P)) > np.argmax(P[:, 2])))
-            if len(down) and self.hits == 0 and self.last_hitter is None:
-                self.serve_point = (float(P[down[0], 0] * h), float(P[down[0], 1] * h))
+        if ours and not st.get("serving") and self.hits == 0 and self.last_hitter is None and \
+                self.serve_now is None and self.track.est[5] >= 6:
+            flip = np.array([h, h, 1.0])          # the service's path once well seen (still high), in our half's frame
+            self.serve_now = (self.track.est[5], P * flip, V * flip)
         if not ours or int(st.get("your_hits") or 0) >= 3:
             self.plan = None
             return []
@@ -419,18 +424,18 @@ class Partner:
         if st.get("situation") == "service" and st.get("serving"):
             return out
         ents = sorted(robots)
-        if st.get("situation") == "service" and self.serves_seen and len(ents) == 2:   # receiving: one robot where
-            sx, sy = np.mean(self.serves_seen, axis=0)                                  # their services come down
-            pt = np.array([sx * h, sy * h])
-            near = min(ents, key=lambda e: math.hypot(robots[e]["x"] - pt[0], robots[e]["y"] - pt[1]))
-            for e in ents:
-                if e == near:                     # the ball at its right palm's reach: 0.35 m ahead, 0.25 m aside
-                    goal = pt + np.array([h * 0.35, -h * 0.25])
-                else:
-                    goal = np.array([h * BASE[0], -np.sign(pt[1] or 1.0) * BASE[1]])
-                goal = np.clip(goal, [-HALF_L + 0.3, -HALF_W + 0.3], [HALF_L - 0.3, HALF_W - 0.3])
-                out.append(self._walk(e, robots[e], goal, self._yaw0(h), k))
-            return out
+        if st.get("situation") == "service" and self.serve_seen is not None:   # receiving: where a swing would meet
+            flip = np.array([h, h, 1.0])                                      # their last service
+            P, V = self.serve_seen[0] * flip, self.serve_seen[1] * flip
+            pl = self._choose(robots, (np.arange(len(P)) * DT, P, V), 0, -1000, h, late=True)
+            if pl is not None:
+                for e in sorted(ents, key=lambda e: e != pl["robot"]):        # the receiver first
+                    if e == pl["robot"]:
+                        out.append(self._walk(e, robots[e], pl["stance"], pl["yaw"], k))
+                    else:
+                        side = -np.sign(pl["stance"][1] or 1.0)
+                        out.append(self._walk(e, robots[e], np.array([h * BASE[0], side * BASE[1]]), self._yaw0(h), k))
+                return out
         for e in ents:
             if e in busy or robots[e].get("fallen"):
                 continue
@@ -459,8 +464,8 @@ class Partner:
         vr[0] = float(np.clip(vr[0], -SPEED[0], SPEED[0]))
         vr[1] = float(np.clip(vr[1], -SPEED[1], SPEED[1]))
         dy = wrap(yaw - rob["yaw"] - float(rob.get("wz", 0.0)) * LAG)       # ahead of the turn's lag too
-        wz = 0.0 if abs(dy) < 0.03 else float(np.clip(2.5 * dy, -SPEED[2], SPEED[2]))
-        if abs(wz) < 0.3 and wz != 0.0:
+        wz = 0.0 if abs(dy) < 0.05 else float(np.clip(2.5 * dy, -SPEED[2], SPEED[2]))
+        if abs(wz) < 0.3 and abs(dy) > 0.1:      # (the walker ignores a slower turn while it stands)
             wz = math.copysign(0.3, wz)
         cmd = [round(float(vr[0]), 3), round(float(vr[1]), 3), round(wz, 3)]
         last = self.walks.get(e)
