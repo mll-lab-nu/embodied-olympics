@@ -212,7 +212,7 @@ player = "coach:Coach"                # module:class with core/local.py's player
 level = "high"                        # its action level: the skill level (move, kick, dribble, substitute, batch)
 every = 5                             # it observes every 5 control steps (50 ms) when it has no act in flight; its act takes effect D = 2 steps later
 resources = { cpus = 1, memory = "1g", pids = 64 }   # its container (compose practice_npc[_<seat>]); a decision with the image decode 13 ms mean, 19 ms p95 (screen/npcrun.py npc_cost_ms)
-strength = "screen/npcrun.py (2 x 120 s, D = 2, every 5). Since soccer_ssl-3 the main formats give it SSL-Vision packets: vs L1 0-0-2, goals 0-6 (2 seeds; to be re-measured and re-tuned). With the camera images (10-22, after the players' kicker re-tuning): vs L1 3-2-3, goals 5-5 (8 seeds); vs L2 0-1-7, 2-25; vs the reference (truth perception, duel) 0-0-6, 0-24; Division B vs L1 2-0-0, vs L2 0-1-1; level with L1, well below L2"
+strength = "screen/npcrun.py (2 x 120 s, D = 2, every 5; 10-22, SSL-Vision packets as the main formats give them): vs L1 3-2-3, goals 4-7 (8 seeds); vs L2 0-1-7, goals 3-20 (8 seeds): it wins now and then against the warm-up level and loses to the official level 2. With the camera images (previews; before soccer_ssl-3): vs L1 3-2-3, 5-5; vs L2 0-1-7, 2-25; vs the reference (truth perception, duel) 0-0-6, 0-24; Division B vs L1 2-0-0, vs L2 0-1-1"
 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric)
 seed = 3

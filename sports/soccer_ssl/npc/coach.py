@@ -5,10 +5,14 @@ reference player (builtin_players.py, opponents/: truth views, Hungarian role as
 ball paths); it shares no code or parameters with them. It runs in its own container next to a seat's practice
 service (core/npc.py serves it) and coaches one whole team of a practice world (opponent "npc"; eleven robots in
 Division A, five in B) through the player's interface only: the seat's observation (its robots' own state, the
-referee, its events, the four overhead camera tiles) and /spec; it acts at the skill level (move, kick, dribble,
+referee, its events, SSL-Vision's detections or, in the camera previews, the four overhead tiles) and /spec; it acts at the skill level (move, kick, dribble,
 substitute, one batch per decision). No ground truth, no simulator import: numpy and Pillow only.
 
-  perception  the PNG of the four overhead tiles (/spec cameras: straight down, image right = world +x, up = world
+  perception  SSL-Vision's packets (Division A's main formats): every capture of the window, oldest first; the ball
+              detection nearest to the track's prediction within a gate (a jump counts once the next capture
+              confirms it: a kick, a bounce); detections at a robot's dribbler (the vision's false balls) dropped; the
+              velocity from a 70 ms fit (it follows bounces); a ball unseen for 0.12 s is under the nearest robot of
+              the other team. The camera previews: the PNG of the four overhead tiles (/spec cameras: straight down, image right = world +x, up = world
               +y): two colour tests on every second pixel (orange ball: red, no blue, green well below red; the other
               team's centre dots: yellow or blue), each pixel mapped to the ground (the ball's centre height, the
               robots' top height) and merged across the tiles' overlap; the ball's velocity from the last detections
@@ -29,8 +33,8 @@ substitute, one batch per decision). No ground truth, no simulator import: numpy
 
     Coach(spec, seat, seed=0).act(view) -> an act body (a batch) or None     (core/local.py's player interface)
 
-Strength (sport.toml [devworld.npc] strength; screen/npcrun.py, camera, 2 x 120 s): level with the warm-up level L1
-(3-2-3, goals 5-5 in 8 matches), well below the official L2 (0-1-7) and the reference (0-0-6).
+Strength (sport.toml [devworld.npc] strength; screen/npcrun.py, SSL-Vision packets, 2 x 120 s): about the warm-up level
+L1 (3-2-3, goals 4-7 in 8 matches), below the official L2 (0-1-7, goals 3-20).
 """
 from __future__ import annotations
 
@@ -345,7 +349,7 @@ class Coach:
         x = max(-self.L + 0.1, min(self.L - 0.1, p[0])) if field else p[0]
         y = max(-self.W + 0.1, min(self.W - 0.1, p[1])) if field else p[1]
         q = self.out_of((x, y), self.own_da(R + 0.06))
-        q = self.out_of(q, self.opp_da(R + (0.32 if stop else 0.06)))
+        q = self.out_of(q, self.opp_da(R + (0.4 if stop else 0.06)))
         return q
 
     def spot(self, x, y):
@@ -438,7 +442,7 @@ class Coach:
             self.hidden(self.last_cap)
 
     # ------------------------------------------------------------------------------------- commands
-    def move(self, n, p, th, v=None, force=False):
+    def move(self, n, p, th, v=None, force=False, guard=True):
         """a move command (None when the robot already goes there); v: a speed cap through the arrival time."""
         r = self.rob.get(n)
         if r is None:
@@ -461,7 +465,7 @@ class Coach:
             x, y = rp[0] + vel[0] / sp * bd, rp[1] + vel[1] / sp * bd
             th = rp[2]
             cap = None
-        else:
+        elif guard:
             g = self.guard(n, rp, (x, y))
             if g is not None and (cap is None or g < cap):
                 cap = g                                 # robots ahead: slow enough that a contact is no crash
@@ -515,7 +519,7 @@ class Coach:
             dd = math.hypot(dx, dy)
             if dd > 0.9 or dx * u[0] + dy * u[1] < 0.4 * dd or dd > d + 0.25:
                 continue
-            c = (0.6 if dd < 0.36 else 1.0 if dd < 0.6 else 1.5) if n != self.winner else (1.1 if dd < 0.5 else 1.6)
+            c = (0.6 if dd < 0.36 else 1.0 if dd < 0.6 else 1.3) if n != self.winner else (1.0 if dd < 0.5 else 1.4)
             cap = c if cap is None else min(cap, c)
         return cap
 
@@ -680,7 +684,9 @@ class Coach:
         markers = self.marks()
         slots = [("def_c", self.guard_spot(0.0)), ("support", sup), ("def_l", self.guard_spot(0.42)),
                  ("fwd_a", (fwd_x, 0.55 * W)), ("mark_1", markers[0]), ("def_r", self.guard_spot(-0.42)),
-                 ("mark_2", markers[1]), ("fwd_b", (fwd_x, -0.55 * W)), ("mark_3", markers[2])]
+                 ("mark_2", markers[1]), ("fwd_b", (fwd_x, -0.55 * W)), ("mark_3", markers[2]),
+                 ("spare", (min(-1.0 * self.sx, b[0] - 2.0 * self.sx), -side * 1.0 * self.sy))]   # every field robot a
+                 # slot when nobody goes for the ball (stops, the other team's placement)
         return [(n, self.legal(p, stop=stop)) for n, p in slots]
 
     def marks(self):
@@ -1046,7 +1052,7 @@ class Coach:
             p = self.legal(self.keep_away(p), stop=True)
             p = self.keep_away(p)
             th = math.atan2(b[1] - p[1], b[0] - p[0])
-            out += [self.disarm(k), self.move(k, self.detour(k, p), th, STOP_V)]
+            out += [self.disarm(k), self.move(k, self.detour(k, p), th, STOP_V, guard=False)]
         return out
 
     def clear_of(self, want, a, c, r=KEEP_BALL + 0.1):
@@ -1086,7 +1092,7 @@ class Coach:
             want = p if seg_dist(cur, self.b, tgt) >= KEEP_BALL + 0.05 else cur
             p = self.clear_of(want, self.b, tgt)
             th = math.atan2(self.b[1] - p[1], self.b[0] - p[0])
-            out += [self.disarm(k), self.move(k, self.detour(k, p), th, 1.4)]
+            out += [self.disarm(k), self.move(k, self.detour(k, p), th, 1.4, guard=False)]
         return out
 
     def placing(self):
