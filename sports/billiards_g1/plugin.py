@@ -394,8 +394,6 @@ class BilliardsMatch(MatchBase):
             o["cue_placed"] = True
         if s["eight_respotted"]:
             o["eight_respotted"] = "the 8 was potted on the break and spotted again on the foot spot"
-        if s["rerack"]:
-            o["rerack"] = "illegal break: the balls were racked again and the other player breaks"
         if s["group_assigned"]:
             g = s["group_assigned"]
             o["groups_assigned"] = {self.who(s["player"], seat): g,

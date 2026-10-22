@@ -489,12 +489,10 @@ class Game:
         else:
             # 4.3(c): a ball pocketed on a legal break (the 8 included, spotted again) keeps the breaker at the table
             keep = (not foul and (bool(potted) or respotted_8)) if was_break else made
-        rerack = False
         if not self.done:
-            if was_break and illegal_break:
-                # 4.3(d)(2): the incoming player re-racks (the same rack: the seed) and breaks
-                self.pos = rack(self.seed)
-                self.ball_in_hand, rerack = "kitchen", True
+            if was_break and illegal_break and not scratch:
+                # D2, 4.3(d)(1): after an illegal break the incoming player takes the table as it lies
+                self.ball_in_hand = None
             elif foul:
                 # 4.3(g)(2)/(h)(2): a foul on the break: ball in hand above the head string; 4.9: otherwise anywhere
                 self.ball_in_hand = "kitchen" if was_break else "anywhere"
@@ -503,15 +501,13 @@ class Game:
             else:
                 self.ball_in_hand = None
             self.turn = p if keep else 1 - p
-        if not rerack:
-            self.break_done = True
+        self.break_done = True
         rec = {"k": self.k, "player": p, "break": was_break, "requested": logged(dec),
                "stroke": stroke_record(st, miscue),
                "cue_placed_at": None if placed is None else [round(placed[0], 4), round(placed[1], 4)],
                "first_hit": out["first_hit"], "potted": potted + (["8"] if respotted_8 else []),
                "pockets": {x: out["pocket_of"][x] for x in out["pocketed"] if x != "cue"},
                "cue_ball_pocketed": scratch, "off_table": off, "foul": foul, "eight_respotted": respotted_8,
-               "rerack": rerack,
                "call": None if was_break else ("safety" if call == "safety" else f"{called[0]}:{called[1]}"),
                "call_made": made, "group_assigned": assigned, "keeps_turn": bool(keep) and not self.done,
                "object_balls_to_cushion": len(out["object_balls_to_cushion"]),
@@ -536,7 +532,7 @@ class Game:
         rec = {"k": self.k, "player": p, "break": not self.break_done, "void": why,
                "requested": logged(dec), "stroke": None,
                "cue_placed_at": None, "first_hit": None, "potted": [], "pockets": {}, "cue_ball_pocketed": False,
-               "off_table": [], "foul": None, "eight_respotted": False, "rerack": False,
+               "off_table": [], "foul": None, "eight_respotted": False,
                "call": None if c is None else ("safety" if c == "safety" else f"{c[0]}:{c[1]}"), "call_made": False,
                "group_assigned": None, "keeps_turn": True, "object_balls_to_cushion": 0, "game_over": False,
                "result": None}
