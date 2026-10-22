@@ -120,6 +120,9 @@ class Defer(Exception):
 
 
 VOLATILE = ("m", "lead", "planning", "job", "ready", "done", "n_jobs", "pool", "timing", "outbox", "defer", "passed")
+ROLLBACK = ("wait", "serving", "seen", "aimed", "serve_err", "served_to", "planned", "attack", "ball_key", "block")
+                                                       # what a play may change before it meets a plan (and its random
+                                                       # stream): put back then (Team.act)
                                                        # (the pair's own bookkeeping: not part of a play's memory)
 
 
@@ -183,11 +186,13 @@ class Team:
             return self.play()
         if not self.planning or self.job is not None or m.k <= self.done:
             return
-        saved, self.outbox, self.defer = self.memory(eyes=False), [], True
+        saved = copy.deepcopy(({k: self.__dict__[k] for k in ROLLBACK if k in self.__dict__}, self.g.bit_generator.state))
+        self.outbox, self.defer = [], True
         try:
             self.play()
         except Defer as gate:                                    # (nothing was sent before a plan: play() sends only
-            self.__dict__.update(saved)                          # after its plans, or plans nothing)
+            self.__dict__.update(saved[0])                       # after its plans, or plans nothing)
+            self.g.bit_generator.state = saved[1]
             self.submit(self.memory(), gate.args[0] if gate.args else None)
         else:
             self.timing["inline"] += 1
@@ -196,10 +201,12 @@ class Team:
         finally:
             self.outbox, self.defer = None, False
 
-    def memory(self, eyes=True) -> dict:
-        """A copy of what the pair's plays read and change (not its bookkeeping, VOLATILE; its looks, which only the
-        world's thread changes, unless `eyes`)."""
-        return copy.deepcopy({k: v for k, v in self.__dict__.items() if k not in VOLATILE and (eyes or k != "eyes")})
+    def memory(self) -> dict:
+        """A copy of what the pair's plays read and change (not its bookkeeping, VOLATILE; its channels' rows are only
+        ever replaced, never changed: copied two levels deep)."""
+        out = copy.deepcopy({k: v for k, v in self.__dict__.items() if k not in VOLATILE and k != "ch"})
+        out["ch"] = {i: (placed, dict(ch)) for i, (placed, ch) in self.ch.items()}
+        return out
 
     def submit(self, saved, gate=None):
         """The play of step k + lead planned in the pair's thread from the match now (Ahead: its world copied here,

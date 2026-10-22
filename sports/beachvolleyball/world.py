@@ -69,6 +69,8 @@ POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the w
                 "falcon_legs": ("action", "history", "heading", "targets"),
                 "agile": ("action", "hist", "fresh", "targets"),
                 "runner": ("action", "hist", "targets")}
+WEIGHTS = ("layers", "lower", "upper", "mean", "std")   # a walking policy's weights (FALCON's, the runner's): never
+                                                         # written, so a copy of the world shares them
 RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
                                                  # the world gives only to the platform's own robots (give)
 GIVE = (RUNNER, "falcon_legs", "falcon")         # the walkers give() puts on a platform robot's legs: the runner,
@@ -313,6 +315,10 @@ class World:
         memo = {id(m): m for m in list(sys.modules.values()) if m is not None}
         memo[id(self.model)] = self.model
         memo[id(self.data)] = copy.copy(self.data)
+        for a in self.arbs:                              # (the walking policies' weights: read only, shared)
+            for w in (getattr(a.rig.policy, k, None) for k in WEIGHTS):
+                if w is not None:
+                    memo[id(w)] = w
         return copy.deepcopy(self, memo)
 
     def preview(self, i, cmd, steps: int, lead: int = 0, after: int = 0, ball=None, track=None) -> dict:
