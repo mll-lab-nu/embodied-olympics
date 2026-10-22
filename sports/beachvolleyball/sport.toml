@@ -400,18 +400,8 @@ range = [0, 1]
 [golden]
 episodes = "golden"
 
-[[tasks]]
-track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "single"
-action_level = "high"
-[[tasks]]
-track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "duel"
-action_level = "high"
-[[tasks]]
-track = "athlete"                 # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "team"
-action_level = "high"
+# no Athlete task in this release (10-22: Engineer only; the high level's code and [modes.high] stay, a task comes back
+# with a [[tasks]] track = "athlete", action_level = "high")
 [[tasks]]
 track = "engineer"                # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "single"

@@ -118,11 +118,18 @@
    "sports/beachvolleyball/lowlevel/evaluator.py",
    "sports/beachvolleyball/lowlevel/practice_world.py",
    "sports/beachvolleyball/lowlevel/reference/hit.py",
+   "sports/beachvolleyball/lowlevel/reference/strokes.npz",
+   "sports/beachvolleyball/lowlevel/reference/strokes.py",
    "sports/beachvolleyball/navigate.py",
    "sports/beachvolleyball/plan.py",
    "sports/beachvolleyball/reference_check.py",
    "sports/beachvolleyball/scripted.py",
    "sports/beachvolleyball/sensitivity.py",
+   "sports/beachvolleyball/serves.json",
+   "sports/beachvolleyball/strokefit.py",
+   "sports/beachvolleyball/strokes.npz",
+   "sports/beachvolleyball/strokes.py",
+   "sports/beachvolleyball/strokes_opt.json",
    "sports/beachvolleyball/tactics.py"
   ]
  },
