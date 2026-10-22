@@ -1,19 +1,24 @@
 """Camera renderer for the curling match: a MuJoCo scene used ONLY for drawing (the physics is curling.py and the
 delivery's own MuJoCo model, delivery.py).
 
-Stones are mocap bodies placed at the simulated positions; the sheet (ice, houses, lines) is static geometry.
-The robot: the delivery's Unitree G1 (bodies/unitree_g1 via G1Body.mount, the players' level of detail "25k", its own
-materials), drawn only (no physics here). Between throws it stands ready on the ice at the left side of the sheet,
-level with the near house (READY_QPOS), outside both cameras' fields of view: the players' images are the same as
-without it (tests). The replay videos also draw every delivery (Recorder: the robot's and the stone's poses from
+Stones are mocap bodies placed at the simulated positions; the sheet (its houses and lines) is static geometry on the
+rink's ice, in a World Curling hall (scenery.py: five sheets, dividers and end boards, the rink's boards, stands with
+spectators, the roof's lamp rows, a scoreboard; the only text is "CURLING").
+The robot: the delivery's Unitree G1 (bodies/unitree_g1 via G1Body.mount, the players' level of detail "25k"; its
+torso in the event's blue, pearl-white shells, graphite joints), drawn only (no physics here). Between throws it
+stands ready on the ice at the left side of the sheet, level with the near house (READY_QPOS), outside both cameras'
+fields of view (tests). The replay videos also draw every delivery (Recorder: the robot's and the stone's poses from
 delivery.Delivery.run's frames), the robot in its slide pose with the stone in its hand.
 Two pinhole cameras (world poses and intrinsics in CAMERAS, also served by `game spec`):
   house : straight down onto the far house from 20 m, image up = +y (towards the back line), image right = +x.
   hack  : an elevated end camera behind the hack looking down the sheet at the far house.
-The replay videos add a chase view of the delivery (Renderer.chase: a free camera following the robot).
-CPU rendering (osmesa)."""
+Two scenes: the match's (scene_xml(): the players' images and the core's replay video) and this module's replay
+videos' (scene_xml(spectators=True), Renderer: the same, the ice reflecting the hall; a CPU renderer draws the scene a
+second time for it). These videos add a chase view of the delivery and a travel view of the stone (Renderer.chase,
+Renderer.track: free cameras following the robot and the stone). CPU rendering (osmesa)."""
 from __future__ import annotations
 
+import functools
 import io
 import math
 import os
@@ -28,6 +33,7 @@ from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
 import curling as C  # noqa: E402
 import delivery as DV  # noqa: E402  (the robot: the delivery's G1 and its joints)
+import scenery as S  # noqa: E402  (the arena round the sheet)
 from bodies.unitree_g1.body import STAND_Z  # noqa: E402
 
 NSLOT = 2 * C.N_STONES
@@ -84,74 +90,91 @@ def _box(name, x, y, sx, sy, z, rgba):
             'contype="0" conaffinity="0"/>')
 
 
-def scene_xml(bare: bool = False) -> str:
-    """The scene's MJCF. bare: the scene before curling_g1's additions (the robot; the arena's side and end walls,
-    which only the replay videos' chase view sees): the players' images are the same with and without (tests)."""
+def _stone(i: int) -> str:
+    """Stone slot i (a mocap body): a granite body whose polished top (seen from above a bluish grey ring round the
+    coloured top: the camera-only reference finds it so) is lighter than its sides (out of that grey seen from above,
+    so a stone's side does not pull its ring's centre), a darker striking band, the dark running band, the team's
+    coloured top and handle on a dark stem (inside the top's radius seen from above)."""
+    col = YELLOW if i < C.N_STONES else RED
+    v = 'contype="0" conaffinity="0"'
+    return (f'<body name="stone{i}" mocap="true" pos="{20 + i} -20 0">'
+            f'<geom type="cylinder" pos="0 0 0.055" size="{C.R} 0.052" material="granite_side" {v}/>'
+            f'<geom type="cylinder" pos="0 0 0.1073" size="{C.R} 0.0005" material="granite" {v}/>'
+            f'<geom type="cylinder" pos="0 0 0.05" size="{C.R + 0.0008} 0.011" material="strike" {v}/>'
+            f'<geom type="cylinder" pos="0 0 0.0035" size="{C.R - 0.02} 0.0035" material="runner" {v}/>'
+            f'<geom type="cylinder" pos="0 0 0.109" size="0.105 0.003" rgba="{col}" material="handle" {v}/>'
+            f'<geom type="cylinder" pos="0 0 0.118" size="0.022 0.008" material="bolt" {v}/>'
+            f'<geom type="box" pos="0.0125 0 0.13" size="0.0675 0.018 0.016" rgba="{col}" material="handle" {v}/>'
+            f'<geom type="cylinder" pos="0.08 0 0.13" size="0.018 0.016" rgba="{col}" material="handle" {v}/>'
+            '</body>')
+
+
+@functools.lru_cache(maxsize=2)
+def scene_xml(spectators: bool = False) -> str:
+    """The scene's MJCF: the match's sheet (its houses and lines: named geoms) on the rink's ice, the stones (mocap
+    bodies), the two players' cameras, the arena round the sheet (scenery.py) and the robot for drawing.
+    spectators: this module's replay videos' scene (Renderer): the same, its ice reflecting the hall (a CPU renderer
+    draws the scene a second time for it: not in the players' images nor in the core's replay video, which has a
+    time limit)."""
     g = []
-    for tag, ty in (("far", C.TEE_Y), ("near", 3.658)):
-        for i, (r, rgba) in enumerate(((1.829, "0.15 0.35 0.85 1"), (1.219, "0.97 0.97 0.97 1"),
-                                       (0.610, "0.85 0.12 0.12 1"), (0.152, "0.97 0.97 0.97 1"))):
+    for tag, ty in (("far", C.TEE_Y), ("near", S.NEAR_TEE)):
+        for i, (r, rgba) in enumerate(((C.HOUSE_R, S.BLUE), (1.219, S.WHITE), (0.610, S.RED), (0.152, S.WHITE))):
             g.append(f'<geom name="{tag}_ring{i}" type="cylinder" pos="0 {ty} {0.0004 + 0.0004 * i}" size="{r} 0.0004" '
                      f'rgba="{rgba}" contype="0" conaffinity="0"/>')
     top = 0.0025
-    for tag, y, w, rgba in (("far_hog", C.HOG_Y, 0.051, "0.8 0.1 0.1 1"), ("near_hog", 10.058, 0.051, "0.8 0.1 0.1 1"),
-                            ("far_tee", C.TEE_Y, 0.010, "0.1 0.1 0.1 1"), ("far_back", C.BACK_Y, 0.010, "0.1 0.1 0.1 1"),
-                            ("near_tee", 3.658, 0.010, "0.1 0.1 0.1 1"), ("near_back", 1.829, 0.010, "0.1 0.1 0.1 1")):
-        g.append(_box(tag, 0, y, C.HALF_W, w, top, rgba))
-    g.append(_box("centre", 0, (1.829 + C.BACK_Y + 1.829) / 2, 0.010, (C.BACK_Y + 1.829 - 1.829) / 2, top, "0.1 0.1 0.1 1"))
-    for sx in (-1, 1):
-        g.append(f'<geom name="board{sx}" type="box" pos="{sx * (C.HALF_W + 0.05)} 20 0.06" size="0.05 24 0.06" '
-                 'rgba="0.30 0.22 0.15 1" contype="0" conaffinity="0"/>')
-    g.append('<geom name="backboard" type="box" pos="0 44.0 0.06" size="2.475 0.05 0.06" rgba="0.30 0.22 0.15 1" '
-             'contype="0" conaffinity="0"/>')
-    bodies = []
-    for i in range(NSLOT):
-        col = YELLOW if i < C.N_STONES else RED
-        bodies.append(
-            f'<body name="stone{i}" mocap="true" pos="{20 + i} -20 0">'
-            f'<geom type="cylinder" pos="0 0 0.055" size="{C.R} 0.052" rgba="0.42 0.42 0.45 1" contype="0" conaffinity="0"/>'
-            f'<geom type="cylinder" pos="0 0 0.0035" size="{C.R - 0.02} 0.0035" rgba="0.2 0.2 0.22 1" contype="0" conaffinity="0"/>'
-            f'<geom type="cylinder" pos="0 0 0.109" size="0.105 0.003" rgba="{col}" contype="0" conaffinity="0"/>'
-            f'<geom type="box" pos="0.02 0 0.13" size="0.075 0.018 0.016" rgba="{col}" contype="0" conaffinity="0"/>'
-            '</body>')
+    for tag, y, w, rgba in (("far_hog", C.HOG_Y, 0.051, S.RED), ("near_hog", 10.058, 0.051, S.RED),
+                            ("far_tee", C.TEE_Y, 0.010, S.LINE), ("far_back", C.BACK_Y, 0.010, S.LINE),
+                            ("near_tee", S.NEAR_TEE, 0.010, S.LINE), ("near_back", S.NEAR_BACK, 0.010, S.LINE),
+                            ("near_hack", 0.0, 0.010, S.LINE), ("far_hack", S.FAR_HACK, 0.010, S.LINE)):
+        g.append(_box(tag, 0, y, C.HALF_W if "hack" not in tag else 0.229, w, top, rgba))
+    g.append(_box("centre", 0, (S.NEAR_BACK + S.FAR_HACK) / 2, 0.010, (S.FAR_HACK - S.NEAR_BACK) / 2, top, S.LINE))
     cams = "".join(f'<camera name="{c["name"]}" pos="{" ".join(map(str, c["pos"]))}" xyaxes="{c["_xyaxes"]}" '
                    f'fovy="{c["fovy_deg"]}"/>' for c in CAMERAS)
     xml = f"""<mujoco model="curling_sheet">
-  <visual><global offwidth="1280" offheight="1280"/><quality shadowsize="0" numslices="96"/>
-    <headlight ambient="0.45 0.45 0.45" diffuse="0.45 0.45 0.45" specular="0.05 0.05 0.05"/></visual>
+  <compiler angle="radian" autolimits="true"/>
+  <visual><global offwidth="1280" offheight="1280" fovy="40"/><quality shadowsize="0" numslices="96"/>
+    <map znear="0.005"/>
+    <headlight ambient="0.34 0.34 0.34" diffuse="0.3 0.3 0.3" specular="0.05 0.05 0.05"/></visual>
+  <asset>
+    {S.assets(spectators)}
+    <material name="granite" rgba="0.575 0.575 0.607 1" specular="0.25" shininess="0.5"/>
+    <material name="granite_side" rgba="0.42 0.42 0.455 1" specular="0.3" shininess="0.5"/>
+    <material name="strike" rgba="0.33 0.33 0.35 1" specular="0.15" shininess="0.3"/>
+    <material name="runner" rgba="0.16 0.16 0.17 1" specular="0.1"/>
+    <material name="bolt" rgba="0.1 0.1 0.11 1" specular="0.5" shininess="0.6"/>
+    <material name="handle" specular="0.35" shininess="0.6"/>
+  </asset>
   <worldbody>
-    <light pos="0 20 30" dir="0 0 -1" directional="true" diffuse="0.5 0.5 0.5" castshadow="false"/>
-    <geom name="floor" type="plane" pos="0 20 -0.02" size="80 120 0.1" rgba="0.18 0.18 0.2 1" contype="0" conaffinity="0"/>
-    <geom name="wall" type="box" pos="0 49 4" size="30 0.1 4" rgba="0.24 0.26 0.32 1" contype="0" conaffinity="0"/>
-    <geom name="ice" type="box" pos="0 20.5 -0.01" size="{C.HALF_W} 23.5 0.01" rgba="0.90 0.94 0.98 1" contype="0" conaffinity="0"/>
+    {S.lights()}
+    {S.worldbody()}
     {''.join(g)}
-    {''.join(bodies)}
+    {''.join(_stone(i) for i in range(NSLOT))}
     {cams}
   </worldbody>
 </mujoco>"""
-    return xml if bare else _additions(xml)
+    return _robot(xml)
 
 
-def _additions(xml: str) -> str:
-    """The arena's side walls (8 m from the centre line), end wall (11 m behind the hack) and a dark sky over them,
-    outside both cameras' fields of view; the robot for drawing: the library's G1 as the delivery mounts it (no hand;
-    G1Body.mount), its pelvis free (render states pose it: READY_QPOS, or a delivery's frame); no motors, no
-    self-collision pairs."""
+ROBOT_LOOK = {"g1_m_metal": ("0.86 0.87 0.89 1", "0.55", "0.6"),          # pearl white shells
+              "g1_m_black": ("0.09 0.09 0.1 1", "0.4", "0.5")}           # graphite joints
+ROBOT_ACCENT = (0.05, 0.2, 0.55, 1.0)                                   # the torso: the event's blue (both teams'
+                                                                        # stones are thrown by the same robot)
+
+
+def _robot(xml: str) -> str:
+    """The robot for drawing: the library's G1 as the delivery mounts it (no hand; G1Body.mount), its torso in the
+    event's blue, the shells pearl white and the joints graphite with a satin sheen; its pelvis free (render states
+    pose it: READY_QPOS, or a delivery's frame); no motors, no self-collision pairs."""
     root = ET.fromstring(xml)
-    root.insert(0, ET.Element("compiler", angle="radian", autolimits="true"))   # the template's units
-    root.insert(1, ET.Element("default"))
-    asset = ET.Element("asset")
-    root.insert(2, asset)
-    ET.SubElement(asset, "texture", type="skybox", builtin="gradient", rgb1="0.26 0.28 0.34", rgb2="0.06 0.06 0.08",
-                  width="64", height="64")
-    wb = root.find("worldbody")
-    for name, pos, size in (("wall_left", "-8 19 4", "0.1 30 4"), ("wall_right", "8 19 4", "0.1 30 4"),
-                            ("wall_end", "0 -11 4", "8 0.1 4")):
-        ET.SubElement(wb, "geom", name=name, type="box", pos=pos, size=size, rgba="0.24 0.26 0.32 1", contype="0",
-                      conaffinity="0")
     DV.BODY.mount(root, "", (READY_XY[0], READY_XY[1], 0.0), READY_YAW, hand=None, arm="right", lod=ROBOT_LOD,
-                  self_collision=False)
+                  self_collision=False, accent=ROBOT_ACCENT)
     root.remove(root.find("actuator"))
+    for mt in root.iter("material"):
+        if mt.get("name") in ROBOT_LOOK:
+            rgba, spec, shine = ROBOT_LOOK[mt.get("name")]
+            mt.set("rgba", rgba)
+            mt.set("specular", spec)
+            mt.set("shininess", shine)
     return ET.tostring(root, encoding="unicode")
 
 
@@ -217,18 +240,21 @@ class Recorder:
         return out
 
 
-CHASE = {"width": 768, "height": 432, "ahead_m": 0.2, "lookat_z": 0.3, "distance_m": 2.8, "azimuth_deg": 205.0,
-         "elevation_deg": -13.0}                        # the replay videos' chase view (Renderer.chase): in front of
-                                                        # the robot, right of it, looking back at it and the stone
+VIEW = (768, 432)                                       # the replay videos' main view (width, height)
+CHASE = {"ahead_m": 0.5, "lookat_z": 0.32, "distance_m": 3.4, "azimuth_deg": 215.0, "elevation_deg": -7.0}
+                                                        # the chase view (Renderer.chase): low, in front of the robot
+                                                        # and right of it, looking back at it and the stone
+TRACK = {"ahead_m": 2.5, "y_range": (14.0, C.TEE_Y), "lookat_z": 0.15, "distance_m": 10.5, "azimuth_deg": 62.0,
+         "elevation_deg": -21.0}                        # the travel view (Renderer.track): high behind the stone and
+                                                        # left of it, looking down the sheet; it stops at the house
 
 
 class Renderer:
     def __init__(self):
-        self.m = mujoco.MjModel.from_xml_string(scene_xml())
+        self.m = mujoco.MjModel.from_xml_string(scene_xml(spectators=True))
         self.d = mujoco.MjData(self.m)
         self.r = {c["name"]: mujoco.Renderer(self.m, c["height_px"], c["width_px"]) for c in CAMERAS}
-        self._small = {}
-        self._chase = None
+        self._free = None
 
     def set_state(self, st: dict) -> None:
         """A render state (state(): the robot's qpos, the stones' mocap poses)."""
@@ -246,27 +272,46 @@ class Renderer:
         r.update_scene(self.d, camera=cam)
         return r.render()
 
-    def chase(self) -> np.ndarray:
-        """The chase view of a delivery (replay videos only): a free camera in front of the robot and right of it,
-        following its pelvis (the stone in its hand, the handle turn, the release, the hand lift)."""
-        if self._chase is None:
-            self._chase = (mujoco.Renderer(self.m, CHASE["height"], CHASE["width"]), mujoco.MjvCamera())
-        r, cam = self._chase
+    def free(self, lookat, distance: float, azimuth: float, elevation: float, size=VIEW) -> np.ndarray:
+        """A free camera's image (replay videos only): looking at `lookat` from `distance` m, azimuth and elevation
+        in degrees (MuJoCo's free camera), size (width, height) at most the scene's off-screen buffer."""
+        if self._free is None or self._free[2] != tuple(size):
+            if self._free is not None:
+                self._free[0].close()
+            self._free = (mujoco.Renderer(self.m, size[1], size[0]), mujoco.MjvCamera(), tuple(size))
+        r, cam, _ = self._free
         cam.type = mujoco.mjtCamera.mjCAMERA_FREE
-        cam.lookat[:] = [self.d.qpos[0], self.d.qpos[1] + CHASE["ahead_m"], CHASE["lookat_z"]]
-        cam.distance, cam.azimuth, cam.elevation = CHASE["distance_m"], CHASE["azimuth_deg"], CHASE["elevation_deg"]
+        cam.lookat[:] = lookat
+        cam.distance, cam.azimuth, cam.elevation = distance, azimuth, elevation
         r.update_scene(self.d, camera=cam)
         return r.render()
+
+    def chase(self) -> np.ndarray:
+        """The chase view of a delivery: low, in front of the robot and right of it, following its pelvis (the stone
+        in its hand, the handle turn, the release, the hand lift)."""
+        c = CHASE
+        return self.free([self.d.qpos[0], self.d.qpos[1] + c["ahead_m"], c["lookat_z"]], c["distance_m"],
+                         c["azimuth_deg"], c["elevation_deg"])
+
+    def track(self, sid: int) -> np.ndarray:
+        """The travel view: high behind stone `sid` and left of it, following it down the sheet until the house (a
+        stone off the sheet: the house)."""
+        c, (x, y, _z) = TRACK, self.d.mocap_pos[sid]
+        lo, hi = c["y_range"]
+        ty = hi if y < 0 else min(max(y + c["ahead_m"], lo), hi)
+        tx = 0.0 if y < 0 else 0.5 * x
+        return self.free([tx, ty, c["lookat_z"]], c["distance_m"], c["azimuth_deg"], c["elevation_deg"])
 
     def png(self, cam: str) -> bytes:
         b = io.BytesIO()
         Image.fromarray(self.image(cam)).save(b, format="PNG", optimize=True)
         return b.getvalue()
 
-    def video_frame(self, banner: str, chase: bool = False) -> np.ndarray:
-        """The replay videos' frame: the hack camera (chase: the chase view of the delivery) and the house camera."""
-        main = Image.fromarray(self.chase()) if chase else \
-            Image.fromarray(self.image("hack")).resize((768, 432), Image.BILINEAR)
+    def video_frame(self, banner: str, chase: bool = False, track: int | None = None) -> np.ndarray:
+        """The replay videos' frame: the main view (the hack camera; chase: the chase view of the delivery; track: the
+        travel view of that stone) and the house camera."""
+        main = Image.fromarray(self.chase() if chase else self.track(track) if track is not None else
+                               np.asarray(Image.fromarray(self.image("hack")).resize(VIEW, Image.BILINEAR)))
         house = Image.fromarray(self.image("house")).resize((260, 432), Image.BILINEAR)
         canvas = Image.new("RGB", (1028, 468), (20, 20, 24))
         canvas.paste(main, (0, 36)); canvas.paste(house, (768, 36))
@@ -279,21 +324,22 @@ class Renderer:
         return np.asarray(canvas)
 
     def close(self) -> None:
-        for r in list(self.r.values()) + ([self._chase[0]] if self._chase else []):
+        for r in list(self.r.values()) + ([self._free[0]] if self._free else []):
             r.close()
 
 
 def write_throw(w, rd: Renderer, items, banner, fps: int) -> None:
     """Append one throw's frames (Recorder.take()'s delivery and travel items) to the video writer `w`: the delivery
-    in the chase view, the travel in the hack view, the final position held half a second."""
+    in the chase view, the travel in the travel view of the thrown stone, the final position held half a second."""
     last = None
-    for kind, st, _info in items:
+    for kind, st, info in items:
         rd.set_state(st)
-        w.append_data(rd.video_frame(banner, chase=kind == "delivery"))
-        last = kind
+        last = {"chase": kind == "delivery", "track": info["sid"] if kind == "travel" else None}
+        w.append_data(rd.video_frame(banner, **last))
     if last is not None:
+        frame = rd.video_frame(banner, **last)
         for _ in range(fps // 2):
-            w.append_data(rd.video_frame(banner, chase=last == "delivery"))
+            w.append_data(frame)
 
 
 def render_match_video(level: int, seed: int, decisions: list[dict], path: str, deliver, kd: float, hammer: int,

@@ -651,17 +651,18 @@ def test_exploit_right_arm_is_the_platforms_after_the_release():
 
 
 # ------------------------------------------------------------------------------------------------ the robot drawn
-def test_robot_drawn_players_images_unchanged_and_within_budget():
+def test_robot_drawn_scene_deterministic_and_within_budget():
     """The robot is in the scene (render.scene_xml: the delivery's G1), posed by render_state (ready at the side of the
     sheet: the same state from every build, its feet on the ice, its joints in the delivery's order); the players'
-    images (house, hack) are pixel for pixel those of the scene without curling_g1's additions, and each camera and
-    the observation stay well inside [observation] frame_budget_ms."""
+    images (house, hack) are the same pixels from two renderers (the arena, scenery.py, is drawn the same every time)
+    and the same with the robot hidden (it waits outside both views); the replay videos' scene of render.Renderer
+    (the ice reflects) has the same bodies, joints and stone slots; each camera and the observation stay well inside
+    [observation] frame_budget_ms."""
     import mujoco
     import numpy as np
     import renderers
     import render
     from core import spec as spec_mod
-    from renderers.base import Scene
     decl = spec_mod.load(PLUGIN)
     budget = float(decl["observation"]["frame_budget_ms"])
     R = renderers.load(decl["observation"]["renderer"])
@@ -679,10 +680,14 @@ def test_robot_drawn_players_images_unchanged_and_within_budget():
     feet = [g for g in range(model.ngeom) if model.geom_type[g] == mujoco.mjtGeom.mjGEOM_SPHERE
             and model.body_rootid[model.geom_bodyid[g]] != 0]
     assert abs(min(d.geom_xpos[g][2] - model.geom_size[g][0] for g in feet)) < 1e-3
+    shown = mujoco.MjModel.from_xml_string(render.scene_xml(spectators=True))
+    assert (shown.nq, shown.nmocap, shown.nbody) == (model.nq, model.nmocap, model.nbody)
+    assert [shown.joint(j).name for j in range(shown.njnt)] == [model.joint(j).name for j in range(model.njnt)]
     cams = m.cameras("A")
     full = R(SPORT.scene(DUEL)).render(st, cams)
-    bare = R(Scene(xml=render.scene_xml(bare=True))).render(dict(st, qpos=[]), cams)
-    assert all(np.array_equal(a, b) for a, b in zip(full, bare))
+    again = R(SPORT.scene(DUEL)).render(st, cams)
+    hidden = R(SPORT.scene(DUEL)).render(dict(st, qpos=st["qpos"][:2] + [-50.0] + st["qpos"][3:]), cams)
+    assert all(np.array_equal(a, b) and np.array_equal(a, c) for a, b, c in zip(full, again, hidden))
     for cs in [[c] for c in cams] + [cams]:
         ms = _frame_ms(R, SPORT.scene(DUEL), st, cs, n=3)
         assert ms < budget / 3, (cs[0]["name"], ms)

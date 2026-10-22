@@ -165,7 +165,7 @@ start_timeout_s = 1800               # (the fresh-process replay after a match r
 fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",
           "end", "extra_end", "throw_in_end", "your_stone", "hammer", "stones_left_to_throw", "stones_in_play"]
 renderer = "mujoco"
-frame_budget_ms = 1500                # measured ~45 ms with the robot in the scene; house 600 x 1000 + hack 1024 x 576, CPU (osmesa)
+frame_budget_ms = 1500                # measured ~150 ms in the hall (scenery.py; ~100 ms on the bare sheet): house 600 x 1000 + hack 1024 x 576, 4 CPUs (osmesa), loaded host
 reply_images = "the reply to each of your throws shows the house camera (600 x 1000) right after your stone and every stone it moved came to rest, before the next stone (in the match format the scripted team's reply follows inside your action, so this is the only image of where your stone stopped if the reply moves it)"
 columns = 2
 
