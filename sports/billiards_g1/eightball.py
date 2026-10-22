@@ -85,9 +85,13 @@ LEVELS = {   # the scripted opponent (single player); who breaks is the seed's c
     3: {"aim_sigma_deg": 0.15, "speed_err": 0.03, "select": "plan", "search": "wide"},
     # billiards_g1: levels 1-3 are peers: they plan on the table they perceive in the player's own top camera image
     # (PERCEIVE) and the robot strokes at the table they perceive; level 4 is the BOSS, privileged: the true positions,
-    # the platform's stroke on the true table, the wide search, a finer aim, and its stroke rehearsed first (the
-    # platform's skill on the true table: the measured miss is taken off the request before the real stroke).
-    4: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "boss": True},
+    # the platform's stroke on the true table, the wide search, a finer aim, and trials: it strokes its planner's
+    # best few decisions for real (the platform's skill on the true table) and plays the one whose outcome scores
+    # best (boss_decision). "rehearse": each stroke corrected first by a dry run's measured miss (plugin.corrected);
+    # with the trials it no longer pays (16 positions: the best trial's value 0.71 without it, 0.67 with it, at twice
+    # the strokes), so it is off.
+    4: {"aim_sigma_deg": 0.05, "speed_err": 0.02, "select": "plan", "search": "wide", "boss": True, "trials": 6,
+        "rehearse": False},
 }
 PERCEIVE = None   # billiards_g1: f(true positions) -> the positions a peer perceives in its top camera image (plugin.py)
 
@@ -856,6 +860,21 @@ def _plan_pots(g, p, cue, balls, targets, sigma, opts=None, lv=None, rng=None):
     weight of the leave), position=False (the plain stroke only; a shot at the 8 still tries every stroke, to keep the
     cue ball out of the pockets), mistake (the chance of taking the second-best ball and pocket instead of the best;
     drawn from rng)."""
+    pos = dict(balls, cue=tuple(cue))
+    per, every = _pot_strokes(g, p, cue, balls, targets, sigma, opts, lv)
+    if not per:
+        return None
+    per.sort(key=lambda r: -r[0])
+    if (lv or {}).get("mistake", 0.0) > 0 and len(per) > 1 and per[1][0] > 0 and rng is not None \
+            and float(rng.random()) < lv["mistake"]:
+        return _robust(g, p, pos, [per[1]], lv, targets)
+    return _robust(g, p, pos, every, lv, targets)
+
+
+def _pot_strokes(g, p, cue, balls, targets, sigma, opts=None, lv=None):
+    """The pot strokes _plan_pots chooses from: the best few balls and pockets by their chance (PLAN["pots"]), each
+    with the strokes of PLAN_STROKES judged noise-free (_judge_pot). (per: the best stroke of each ball and pocket,
+    every: each stroke judged), as (value, p0, decision fields)."""
     lv = lv or {}
     gamma = lv.get("gamma", PLAN["gamma"])
     pos = dict(balls, cue=tuple(cue))
@@ -877,13 +896,7 @@ def _plan_pots(g, p, cue, balls, targets, sigma, opts=None, lv=None, rng=None):
             if not eight and best[0] >= p0 * (1.0 + gamma):
                 break
         per.append(best)
-    if not per:
-        return None
-    per.sort(key=lambda r: -r[0])
-    if lv.get("mistake", 0.0) > 0 and len(per) > 1 and per[1][0] > 0 and rng is not None \
-            and float(rng.random()) < lv["mistake"]:
-        return _robust(g, p, pos, [per[1]], lv, targets)
-    return _robust(g, p, pos, every, lv, targets)
+    return per, every
 
 
 def _placements(balls: dict, targets, kitchen: bool, sigma: float) -> list:
@@ -940,6 +953,17 @@ def _plan_safety(g, p, cue, balls, targets, sigma, wide: bool = False, lv=None):
     path, full and cut, soft and firm; only legal outcomes (_safety_value). wide (level 3): more cuts and speeds
     (WIDE), and the best few judged again with the aim off by +-WIDE["perturb_deg"] (the worst counts, a foul -0.5).
     Then the best few net of their execution risk (risk()). (value, decision fields) or None."""
+    cands = _safety_cands(g, p, cue, balls, targets, sigma, wide)
+    if not cands:
+        return None
+    pos = dict(balls, cue=(float(cue[0]), float(cue[1])))
+    return _robust(g, p, pos, [(val, {"aim_deg": phi, "speed": V, "spin_y": 0.0, "call": "safety"})
+                               for val, t, phi, V in cands], lv, targets)
+
+
+def _safety_cands(g, p, cue, balls, targets, sigma, wide: bool = False) -> list:
+    """_plan_safety's candidates before the risk: [(value, ball, phi, V)] (wide: the best few, judged again off the
+    aim)."""
     cue = np.asarray(cue, dtype=float)
     pos = dict(balls, cue=(float(cue[0]), float(cue[1])))
     obs = {k: np.asarray(v, dtype=float) for k, v in balls.items()}
@@ -960,20 +984,17 @@ def _plan_safety(g, p, cue, balls, targets, sigma, wide: bool = False, lv=None):
                 val = _safety_value(g, p, pos, t, phi, V, sigma)
                 if val is not None:
                     cands.append((val, t, phi, V))
-    if not cands:
-        return None
-    if wide:
+    if cands and wide:
         rob = []
         for val, t, phi, V in sorted(cands, key=lambda c: -c[0])[:WIDE["robust"]]:
             vals = [val] + [_safety_value(g, p, pos, t, phi + da, V, sigma) for da in (WIDE["perturb_deg"], -WIDE["perturb_deg"])]
             rob.append((min(-0.5 if x is None else x for x in vals), t, phi, V))
         cands = rob
-    best = _robust(g, p, pos, [(val, {"aim_deg": phi, "speed": V, "spin_y": 0.0, "call": "safety"})
-                                for val, t, phi, V in cands], lv, targets)
-    return best
+    return cands
 
 
-def kick_safety(g: Game, p: int, cue, balls: dict, targets, sigma: float, lv=None, kitchen: bool = False) -> dict:
+def kick_safety(g: Game, p: int, cue, balls: dict, targets, sigma: float, lv=None, kitchen: bool = False,
+                keep: list | None = None) -> dict:
     """No pot and no safety on a clear path (snookered): every direction (KICK["step_deg"]) at one speed, then the
     best legal ones at more speeds; the legal hit (verdict "ok") that leaves the other player the hardest best pot,
     net of its execution risk. With none legal, the least bad stroke: a foul that does not lose the rack (the one
@@ -1007,6 +1028,8 @@ def kick_safety(g: Game, p: int, cue, balls: dict, targets, sigma: float, lv=Non
                 if verdict(g, p, out, None, targets, pos if kitchen else None) == "ok":
                     more.append((_leave_value(g, p, out, sigma), phi, V))
         cands = [(val, {"aim_deg": phi, "speed": V, "spin_y": 0.0, "call": "safety"}) for val, phi, V in legal + more]
+        if keep is not None:                            # (the BOSS's candidates: every legal kick)
+            keep.extend(cands)
         best = _robust(g, p, pos, cands, lv, targets, limit=KICK["robust"])
         if best[0] > -RISK_COST["lose"] * 0.1:          # else every checked kick risks the rack: the safest foul below
             return dict(best[-1], plan="kick safety (legal)")
@@ -1042,8 +1065,9 @@ def _call_the_8(g: Game, p: int, pos: dict, dec: dict, lv: dict | None) -> str:
     return f"8:{pk}"
 
 
-def plan_decision(g: Game, p: int, lv: dict, rng: np.random.Generator) -> dict:
-    """The planning opponent (levels 1-3; everything but the break, which opponent_decision plays)."""
+def plan_decision(g: Game, p: int, lv: dict, rng: np.random.Generator, keep: list | None = None) -> dict:
+    """The planning opponent (levels 1-3; everything but the break, which opponent_decision plays). keep: a list that
+    gathers the legal kicks it weighs when it kicks (the BOSS's candidates)."""
     sigma = math.hypot(lv["aim_sigma_deg"], EXEC_AIM_DEG)
     balls = {k: v for k, v in g.pos.items() if k != "cue"}
     targets = g.targets(p)
@@ -1072,8 +1096,8 @@ def plan_decision(g: Game, p: int, lv: dict, rng: np.random.Generator) -> dict:
     if not targets:            # in hand above the head string with all its balls above it: a kick from the kitchen
         cue = kitchen_spot(balls)
         dec["cue_xy"] = cue
-        dec.update({k: v for k, v in kick_safety(g, p, cue, balls, g.targets(p), sigma, lv, kitchen=True).items()
-                    if k != "plan"})
+        dec.update({k: v for k, v in kick_safety(g, p, cue, balls, g.targets(p), sigma, lv, kitchen=True,
+                                                 keep=keep).items() if k != "plan"})
     elif pot is not None and pot[0] > 0 and (pot[1] >= pot_min or mode == "none"):
         dec.update(pot[2])
     else:
@@ -1087,12 +1111,124 @@ def plan_decision(g: Game, p: int, lv: dict, rng: np.random.Generator) -> dict:
             s0 = safety(cue, balls, targets)
             dec.update(aim_deg=s0["phi"], speed=s0["V"], call="safety")
         else:                   # snookered, or every pot and safety risks the rack: the kick search
-            dec.update({k: v for k, v in kick_safety(g, p, cue, balls, targets, sigma, lv).items() if k != "plan"})
+            dec.update({k: v for k, v in kick_safety(g, p, cue, balls, targets, sigma, lv, keep=keep).items()
+                        if k != "plan"})
     if dec.get("call") == "safety" and g.on_the_8(p) and "8" in g.pos:     # never a safety on the 8 (_call_the_8)
         dec["call"] = _call_the_8(g, p, dict(balls, cue=tuple(dec.get("cue_xy") or cue)), dec, lv)
     dec["aim_deg"] = (dec["aim_deg"] + float(rng.normal(0.0, lv["aim_sigma_deg"]))) % 360.0
     dec["speed"] = float(np.clip(dec["speed"] * (1.0 + rng.normal(0.0, lv["speed_err"])), *V_RANGE))
     return dec
+
+
+# ----------------------------------------------------------------------------- the BOSS: candidate trials
+# billiards_g1: the BOSS (LEVELS[4], "trials") does not trust its planner's noise-free prediction (no cue elevation,
+# no tip offset, the request met exactly): it takes the planner's best few decisions (boss_candidates), strokes each
+# for real on the true table (Game.execute: plugin.py's platform stroke with the rehearsal correction; deterministic,
+# so the stroke it then plays is the one it tried), plays the measured cue state on pooltool at a few fixed scatter
+# draws (TRIAL_SCATTER, in units of EXEC_SIGMA) and keeps the decision whose outcomes score best (trial_value: the
+# rules' verdict, a made call's continuation, a pass's leave).
+TRIAL_SCATTER = ((0.0, 0.0, 0.4), (1.0, 0.0, 0.15), (-1.0, 0.0, 0.15), (0.0, 1.0, 0.15), (0.0, -1.0, 0.15))
+TRIAL_SCORE = {"win": 10.0, "lose": -10.0, "foul": -1.0, "pass": 0.6}   # a pass: this times its leave value
+
+
+def boss_candidates(g: Game, p: int, lv: dict, rng: np.random.Generator) -> list[dict]:
+    """The planner's best few decisions for p: plan_decision's own first, then the best stroke of each pot it weighs
+    (from each of its placements with ball in hand), its best safeties, its legal kicks when it kicks, and the pots'
+    other strokes; each aimed with the level's error (rng), near-duplicates left out."""
+    kicks: list = []
+    first = plan_decision(g, p, lv, rng, keep=kicks)
+    sigma = math.hypot(lv["aim_sigma_deg"], EXEC_AIM_DEG)
+    balls = {k: v for k, v in g.pos.items() if k != "cue"}
+    targets = g.targets(p)
+    kitchen = g.ball_in_hand == "kitchen"
+    if kitchen:
+        targets = [t for t in targets if balls[t][1] >= HEAD_STRING_Y]
+    here = first.get("cue_xy") or g.pos.get("cue")
+    place = {"cue_xy": (float(here[0]), float(here[1]))} if g.ball_in_hand else {}
+    kicks = [(v, dict(d, **place)) for v, d in sorted(kicks, key=lambda c: -c[0])]
+    if not targets:                                 # the kick from the kitchen
+        return _distinct(g, p, lv, rng, first, kicks, here)
+    spots = ([(xy, o) for _, xy, o in _placements(balls, targets, kitchen, sigma)[:PLAN["places"]]]
+             if g.ball_in_hand else [(g.pos["cue"], None)])
+    pots, others = [], []
+    for xy, o in spots:
+        per, every = _pot_strokes(g, p, xy, balls, targets, sigma, None if o is None else [o], lv)
+        at = {"cue_xy": (float(xy[0]), float(xy[1]))} if g.ball_in_hand else {}
+        pots += [(u, dict(d, **at)) for u, _, d in per if u > 0]
+        others += [(u, dict(d, **at)) for u, _, d in every if u > 0]
+    safes = [(v, dict({"aim_deg": phi, "speed": V, "spin_y": 0.0, "call": "safety"}, **place))
+             for v, _, phi, V in _safety_cands(g, p, here, balls, targets, sigma, lv.get("search") == "wide")
+             if v > SAFETY_FLOOR]
+    pots, safes, others = (sorted(x, key=lambda c: -c[0]) for x in (pots, safes, others))
+    return _distinct(g, p, lv, rng, first, pots[:3] + safes[:2] + kicks[:3] + pots[3:] + safes[2:] + others, here)
+
+
+def _distinct(g: Game, p: int, lv: dict, rng: np.random.Generator, first: dict, cands: list, here) -> list[dict]:
+    """first, then the candidates ((value, decision fields)) that differ from those before them (the call, the
+    placement, the aim by 0.2 deg or the speed by 0.05 m/s), aimed with the level's error, up to lv["trials"]."""
+    out = [first]
+    for _, d in cands:
+        if len(out) >= lv["trials"]:
+            break
+        if any(d.get("call") == c.get("call") and tuple(d.get("cue_xy") or ()) == tuple(c.get("cue_xy") or ())
+               and abs((d["aim_deg"] - c["aim_deg"] + 180.0) % 360.0 - 180.0) < 0.2
+               and abs(d["speed"] - c["speed"]) < 0.05 for c in out):
+            continue
+        d = dict(d)
+        if d.get("call") == "safety" and g.on_the_8(p) and "8" in g.pos:
+            d["call"] = _call_the_8(g, p, dict({k: v for k, v in g.pos.items() if k != "cue"},
+                                               cue=tuple(d.get("cue_xy") or here)), d, lv)
+        out.append(dict(d, type="shoot", spin_x=0.0,
+                        aim_deg=(d["aim_deg"] + float(rng.normal(0.0, lv["aim_sigma_deg"]))) % 360.0,
+                        speed=float(np.clip(d["speed"] * (1.0 + rng.normal(0.0, lv["speed_err"])), *V_RANGE))))
+    return out
+
+
+def trial_value(g: Game, p: int, dec: dict, lv: dict) -> float:
+    """The BOSS's trial of a decision: the stroke made for real on the true table (Game.execute, rehearsed as the
+    BOSS strokes), its measured cue state on pooltool at the TRIAL_SCATTER draws, each outcome scored (TRIAL_SCORE;
+    a made call: 1 + gamma x its next pot's chance), weighted."""
+    pos = g.table_for(dec)
+    st = g.execute(p, pos, dict(dec, rehearse=lv.get("rehearse", True)))
+    if stroke_fault(st):
+        return TRIAL_SCORE["foul"]
+    sigma = math.hypot(lv["aim_sigma_deg"], EXEC_AIM_DEG)
+    kitchen = g.ball_in_hand == "kitchen"
+    c = parse_call(dec.get("call"))
+    call = None if c in (None, "safety") else c
+    a, b = st["a"], st["b"]
+    r = math.hypot(a, b)
+    if r > SPIN_MAX:
+        a, b = a * SPIN_MAX / r, b * SPIN_MAX / r
+    total = 0.0
+    for ka, kv, w in TRIAL_SCATTER:
+        try:
+            out = simulate(pos, st["phi"] + ka * EXEC_SIGMA["phi_deg"],
+                           float(np.clip(st["V0"] * (1.0 + kv * EXEC_SIGMA["speed_rel"]), 0.01, V_RANGE[1])),
+                           a, b, theta=st["theta"], head_check=kitchen)[1]
+        except Exception:  # noqa: BLE001  (an engine failure: judged a foul)
+            out = None
+        v = verdict(g, p, out, call, None, pos if kitchen else None)
+        if v != "ok":
+            score = TRIAL_SCORE[v]
+        elif call is not None and out["pocket_of"].get(call[0]) == call[1]:
+            newpos = {k: x for k, x in out["positions"].items() if k != "cue"}
+            score = 1.0 + PLAN["gamma"] * best_pot_prob(out["positions"].get("cue"), newpos,
+                                                        _next_targets(g, p, call[0], newpos) or [], sigma)
+        else:
+            score = TRIAL_SCORE["pass"] * _leave_value(g, p, out, sigma)
+        total += w * score
+    return total
+
+
+def boss_decision(g: Game, p: int, lv: dict, rng: np.random.Generator) -> dict:
+    """The BOSS's decision: the best of its candidates (boss_candidates, at most lv["trials"]) by trial_value; the
+    planner's own without a stroke to try (Game.execute None: the cue machine)."""
+    cands = boss_candidates(g, p, lv, rng)[:lv["trials"]]
+    if g.execute is None or len(cands) == 1:
+        return cands[0]
+    vals = [trial_value(g, p, d, lv) for d in cands]
+    return cands[int(np.argmax(vals))]
 
 
 def opponent_decision(g: Game, p: int, level: int, rng: np.random.Generator) -> dict:
@@ -1113,6 +1249,8 @@ def opponent_decision(g: Game, p: int, level: int, rng: np.random.Generator) -> 
         dec.update(cue_xy=cue, aim_deg=math.degrees(math.atan2(d[1], d[0])) % 360.0 + float(rng.normal(0, lv["aim_sigma_deg"])),
                    speed=V_RANGE[1])
         return dec
+    if lv.get("trials"):
+        return boss_decision(g, p, lv, rng)
     if lv["select"] == "plan":
         return plan_decision(g, p, lv, rng)
     kitchen = g.ball_in_hand == "kitchen"
@@ -1170,7 +1308,7 @@ class Match:
             if view is not self.g:                           # a peer: its stroke is planned on the table it sees,
                 d = self.legal(dict(d, view=dict(view.pos)))   # and a placement or call its eyes got wrong falls back
             elif LEVELS[self.level].get("boss"):
-                d = dict(d, rehearse=True)                   # the BOSS rehearses its stroke (plugin.execute)
+                d = dict(d, rehearse=LEVELS[self.level].get("rehearse", True))   # (plugin.execute)
             recs.append(self.g.shoot(1, d))
             voids = voids + 1 if recs[-1].get("void") else 0       # a void shot: a new draw next time (k advanced)
             if voids > self.MAX_VOIDS:

@@ -237,6 +237,7 @@ class BilliardsMatch(MatchBase):
             self.player = {"A": 0, "B": 1}
             self.sides = ["A", "B"]
         self._plans: OrderedDict = OrderedDict()             # (table, request) -> the skill's stroke (never state)
+        self._strokes: OrderedDict = OrderedDict()           # (table, request) -> the BOSS's measured stroke
         if self.single and self.mt is not None:
             self.mt.opening = self.mt.follow()               # the opponent breaks (and runs while it pots) if the toss says so
 
@@ -287,6 +288,12 @@ class BilliardsMatch(MatchBase):
             bridge, plan = dec["bridge"], dec["plan"]
             st = run_stroke(pos, bridge, plan, Loop(plan, updates=plan.get("updates") or ()))
             return dict(st, bridge=bridge, stance=plan["stance"])
+        key = None
+        if "rehearse" in dec:                                # the BOSS: its trials (eightball.trial_value) and its shot
+            key = (tuple(sorted((k, round(v[0], 9), round(v[1], 9)) for k, v in pos.items())), dec.get("bridge"),
+                   *(round(float(dec.get(f, 0.0)), 9) for f in ("aim_deg", "speed", "spin_x", "spin_y")))
+            if key in self._strokes:                         # are one deterministic stroke: made once
+                return dict(self._strokes[key])
         import skill                                         # the platform's stroke skill (private: [package])
         bridges = [dec["bridge"]] if dec.get("bridge") else list(skill.BRIDGES)
         seen = dec.get("view") or pos                        # a peer opponent strokes at the table it perceives
@@ -299,10 +306,16 @@ class BilliardsMatch(MatchBase):
             except skill.Infeasible as exc:
                 why = why or str(exc)
         if plan is None:
-            return {"contact": False, "bridge": bridge, "infeasible": why}
-        if dec.get("rehearse"):                              # the BOSS: its stroke rehearsed on the true table first,
-            plan = self.corrected(pos, d, bridge, plan)      # the measured miss taken off the request
-        return dict(platform_stroke(pos, bridge, plan), bridge=bridge, stance=plan["stance"])
+            st = {"contact": False, "bridge": bridge, "infeasible": why}
+        else:
+            if dec.get("rehearse"):                          # the BOSS: its stroke rehearsed on the true table first,
+                plan = self.corrected(pos, d, bridge, plan)  # the measured miss taken off the request
+            st = dict(platform_stroke(pos, bridge, plan), bridge=bridge, stance=plan["stance"])
+        if key is not None:
+            self._strokes[key] = st
+            while len(self._strokes) > 16:
+                self._strokes.popitem(last=False)
+        return dict(st)
 
     def corrected(self, pos: dict, d: dict, bridge: str, plan: dict) -> dict:
         """The BOSS's privilege: a dry run of the platform's stroke (a fresh plan, so the real one's controller is
@@ -901,7 +914,8 @@ class Billiards:
             boss = E8.LEVELS[m.mt.level].get("boss", False)
             match.update(opponent="scripted computer opponent", opponent_level=m.mt.level,
                          opponent_kind=("BOSS: privileged (the true positions, the platform's stroke on the true "
-                                        "table, a finer aim, the wide search)" if boss else
+                                        "table, a finer aim, the wide search, its best few candidates stroked for "
+                                        "real before it chooses)" if boss else
                                         "peer: it sees your top camera image and strokes at the table it perceives"),
                          breaker="you" if m.g.breaker == 0 else "opponent",
                          first_player_rule="a coin toss drawn from the seed decides who breaks (it replaces the lag of "

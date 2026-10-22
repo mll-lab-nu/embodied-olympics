@@ -36,11 +36,11 @@
  },
  "practice": {
   "access": "throughout",
-  "package": "open",
+  "package": "api",
   "sandbox": {
-   "in_seat": true,
-   "resettable_host": true,
-   "truth": true
+   "in_seat": false,
+   "resettable_host": false,
+   "truth": false
   },
   "sidecar": {
    "exposes": "public_only",

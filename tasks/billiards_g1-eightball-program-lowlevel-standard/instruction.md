@@ -18,7 +18,7 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - What you see: two cameras (`top`, `sight`); your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step.
 
 ## Practice and resources
-- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none). Read `/opt/practice/README.md`. It is available before, during and after play.
+- A practice service runs next to your seat (`game practice`; `http://practice:8100/` explains it): copies of this world that you reset and step yourself; practice opponents: none. It is available before, during and after play.
 - Your seat has 4 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
 
 ## What you may do
@@ -40,4 +40,4 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Interfering with the match service, other seats or the platform.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `game practice`

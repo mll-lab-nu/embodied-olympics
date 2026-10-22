@@ -1,12 +1,12 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:92640d434a7e25be72c9547b5a84397fedafdc58036f913d3d79347ced044be9",
+   "digest": "sha256:321d1026bcbb36f59d3d6c246aa706d45e78c48df881bf706c9963f166fdfcbb",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:69fe47e1f4755e3e1cf118857524a8a9237ae95e083377780707b14f20a4784c",
+   "digest": "sha256:fd1fb205e7bbaf72c93424efd42e1d76effc696f4bbb2fcb65f9d059a9d39938",
    "ref": "billiards_g1-judge@billiards_g1-2"
   },
   "official_runtime": {
@@ -14,7 +14,7 @@
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad-billiards-g1"
   },
   "practice": {
-   "digest": "sha256:3e9fa809b5925f42b107ebcd06a1a2be3d611dcbe0e2e0d6947773fcb1bf407f",
+   "digest": "sha256:f1b550882bb3d637037154cde0e640b21f371480af55fe83947abfacd3d03a8e",
    "in": "seat_runtime",
    "ref": "billiards_g1-practice@billiards_g1-2"
   },
@@ -29,26 +29,26 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:c8662bcc3b260934bf91fa5ec3d3cf1f351e01381fc7390d39555b2caef99a55",
+   "digest": "sha256:09dfc2b923e24518f8dce216c93e0c3f3a7fbe03f72cf4b44d30bc2f8de0c43c",
    "in": "seat_runtime",
    "ref": "billiards-g1-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:84f40e229dd5a80e0e6983b0fc79876e627b770fe75af3e1cabe68f6c65a9799",
+   "digest": "sha256:94207b535a44715a255348cb4397234de3f4e3c492da3af04bd736774a1922ab",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:a07e0ef69df0944e20802e84aaf116bfa35636fcafd0de82d7e33284a417c51b",
+   "digest": "sha256:386cbad4b9e1e0ca914e7c844f59967c390e7795b076e0cd402c6d0d39a9017f",
    "in": "seat_runtime",
    "ref": "billiards_g1-toolkit@billiards_g1-2"
   },
   "world_decl": {
-   "digest": "sha256:aadbb3a3ef02ccfa04a2a1a357ac0b447c8601774bd8e64018863ba373195e42",
+   "digest": "sha256:ab677693af9867f4563e0e5890c65d421743cc47c51c9731cf18e87ca160b9b5",
    "in": "official_runtime",
    "ref": "billiards_g1-world-decl@billiards_g1-2"
   },
   "world_plugin": {
-   "digest": "sha256:f27bda6c7b14d1e940173b5ed1067c5b346b41bbecb567cce3aeaec76d6b22a2",
+   "digest": "sha256:dfd33853027d16a9e83386b77dd567095fe236427533ac5d08bc72b3e83c5d62",
    "in": "official_runtime",
    "ref": "billiards_g1-world@billiards_g1-2"
   }
@@ -59,7 +59,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:d32c24bc605fec300622ca4958f5f04a74223ebfda6edf8d2e16d6c42da7d1ec",
+  "digest": "sha256:cdfb417b3aa95cc1fe1120c772efa212e065081bcdbab800d705d3f95f183137",
   "path": "instruction.md"
  },
  "private": {},
@@ -95,6 +95,10 @@
     "why": "split per container today (player + practice), not one pool per seat"
    },
    {
+    "path": "practice.package",
+    "why": "api (no sandbox in the seat): the sport's code is not split into public and private files yet"
+   },
+   {
     "path": "private.seed_pool",
     "why": "the sport has no registered hidden seed set (tools/seeds.py)"
    }
@@ -117,7 +121,7 @@
  "schema": "eo-task-lock/1",
  "task_key": "billiards-g1-duel-engineer",
  "taskspec": {
-  "digest": "sha256:4d71abee58b7da6967711b2ff572ec038c1fe34b9f35bd0c234efa4302c5f0ca",
+  "digest": "sha256:ded2bf705009f561f987afda52e244e5270ced8e5321ad89b883d6e41d1abf28",
   "path": "taskspec.json"
  }
 }
