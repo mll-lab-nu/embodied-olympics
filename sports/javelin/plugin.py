@@ -3,8 +3,8 @@
 The four groups of contract ② are kit.throwing.sport (world, actions, referee, observation); this file only builds
 the event from sport.toml [spec]: a 500 g javelin with the crossflow model of kit.aero.Slender (the centre of
 pressure behind the centre of mass turns the nose down), the runway with its 8 m arc and 28.96 deg sector, the
-Unitree G1 (bodies/unitree_g1) holding the javelin at its grip across its right palm, the rule that it is thrown over the
-shoulder (kit.throwing.style), and the scripted athletes' techniques (techniques.json). The Engineer track is open
+Unitree G1 (bodies/unitree_g1) holding the javelin at its grip in its right fist, the rules that it is thrown over the
+shoulder and along its axis (kit.throwing.style), and the scripted athletes' techniques (techniques.json). The Engineer track is open
 robot control (sport.toml [modes.low]): the low level's /spec has no library of throws, the walking policy is FALCON on
 the legs only, and each seat's use of it is recorded (final.json walker_usage, not scored).
 """
@@ -51,7 +51,8 @@ EVENT = throwing.ThrowEvent(
     reference_m=S["reference_m"],
     levels=S["field_levels"],
     techniques=technique.load(os.path.join(HERE, "techniques.json")),
-    style=style.OverShoulder(robot.HAND, robot.SHOULDERS[1]),
+    style=style.Rules((style.OverShoulder(robot.HAND, robot.SHOULDERS[1]),        # D6
+                       style.Aligned(S["release_axis_max_deg"]))),                # D10
     throws=library.load(os.path.join(HERE, "throws.json")),
     contract=THROW,
     rig=rig)

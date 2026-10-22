@@ -25,11 +25,12 @@ import math
 import multiprocessing as mp
 import os
 import re
+import time
 
 import mujoco
 import numpy as np
 
-from kit.throwing import library, robot as R, technique
+from kit.throwing import library, robot as R, style, technique
 from kit.throwing.sport import judge
 from kit.throwing.world import MAX_ROWS, RATE_HZ, World
 
@@ -98,6 +99,8 @@ NOSE_DOWN = 10.0                                          # credit for a javelin
 TAIL_FIRST = 10.0                                         # what a javelin landing tail first costs (m), else valid
 AIM_DEG = 10.0                                            # a valid score falls by 1/e per this many deg off
 LOW_HAND = 50.0                                           # score per m a hand let go below the shoulder (javelin)
+ALIGN_COST = 5.0                                          # a release off the javelin's axis beyond the event's rule
+ALIGN_PER_DEG = 0.5                                       # (kit.throwing.style.Aligned): this, plus this per deg beyond
 IK_STEPS = 6                                              # Gauss-Newton steps of a turn (Pose)
 LONGEST_S = MAX_ROWS / RATE_HZ / ROBUST[0][0] - 0.02      # a technique (at the slowest tempo searched) fits in one plan
 
@@ -224,6 +227,8 @@ class Search:
         self.keys, self.times, self.release = np.array([synergies(k) for k in keys]), np.array(times), release
         self.x0, self.xrange = STAND[ev.venue.kind]
         self.size = self.keys.size + len(self.times) + 3                        # + release, stance x, facing
+        rules = getattr(ev.style, "rules", (ev.style,))
+        self.align = next((r.max_deg for r in rules if isinstance(r, style.Aligned)), None)
 
     def technique(self, x) -> technique.Technique:
         nk = len(self.times)
@@ -267,6 +272,8 @@ class Search:
         throwing at all) the better."""
         if r["guard"][0] is not None:                             # beyond what a real G1 can do: below every
             return min(0.0, self.rate(tech, {**r, "guard": (None, 0.0)})) - 10.0 - r["guard"][1]   # valid one
+        if (off := self.off_axis(r)) > 0.0:                       # thrown off the javelin's axis: as if along it, less
+            return self.rate(tech, {**r, "style": {**r["style"], "axis_deg": 0.0}}) - ALIGN_COST - ALIGN_PER_DEG * off
         v = self.ev.venue
         L = r["landing"]
         reach = 0.0 if L is None else math.hypot(L["pos"][0] - v.centre[0], L["pos"][1] - v.centre[1])
@@ -299,6 +306,12 @@ class Search:
         w, x, y, z = r["implement"][3:7]
         return -2.0 * (x * z - w * y)                                  # minus the z of the body's +x (tail to tip)
 
+
+    def off_axis(self, r) -> float:
+        """For an event with the alignment rule (kit.throwing.style.Aligned): how far (deg) beyond it the javelin's axis
+        was off its velocity as the hand let go; else 0."""
+        axis = (r["style"] or {}).get("axis_deg")
+        return 0.0 if self.align is None or axis is None else max(0.0, axis - self.align)
 
     @staticmethod
     def below_shoulder(r) -> float:
@@ -466,6 +479,8 @@ def main():
     ap.add_argument("--way", help="also write every new best valid technique of the search to this file (techniques.json "
                                    "form, keyed w<i>_<metres>; rewritten every 50 generations)")
     ap.add_argument("--start", metavar="FILE:NAME", help="start the search from this technique (x_of) instead of START")
+    ap.add_argument("--hours", type=float, help="stop the search after this many hours (wall clock)")
+    ap.add_argument("--way-only", action="store_true", help="only write the way (--way): no techniques.json, no select")
     ap.add_argument("--from-way", metavar="WAY", help="only write techniques.json from a search's way (a search "
                                                      "stopped early): its last as standing, the levels as a search's")
     ap.add_argument("--bold", metavar="WAY", help="only pick the levels' bold techniques from a search's way (bold), "
@@ -492,10 +507,14 @@ def main():
               round(float(np.abs(np.asarray(_SEARCH.technique(x0).keys) - np.asarray(technique.load(path)[name].keys)).max()), 4),
               flush=True)
     es = CMA(x0, a.sigma, 60, a.seed)
+    stop = time.time() + 3600 * a.hours if a.hours else math.inf
     with mp.Pool(a.workers, initializer=_init, initargs=(a.plugin,)) as pool:
         s0, valid0 = pool.apply(_score, (x0,))
         way = [(s0, x0)] if valid0 else []                     # every new best valid technique: (score, x)
         for g in range(a.gens):
+            if time.time() > stop:
+                print(f"generation {g}: out of time", flush=True)
+                break
             X = es.ask()
             f = pool.map(_score, X)
             es.tell([s for s, _ in f])
@@ -511,6 +530,8 @@ def main():
                     dump_way(a.way, way)
     if a.way:
         dump_way(a.way, way)
+    if a.way_only:
+        return print(f"way: {len(way)} techniques, best {way[-1][0] if way else float('nan'):.2f}")
     if not way:
         raise SystemExit("no valid throw found: nothing written")
     best = way[-1][0]

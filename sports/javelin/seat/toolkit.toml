@@ -12,7 +12,7 @@
 
 [toolkit]
 id = "javelin-g1-low"
-version = "2.0.0"
+version = "2.1.0"
 sport = "javelin"
 level = "low"
 configuration = "unitree_g1 (bodies/unitree_g1, no hand mounted; controllers arbiter, kinematics): the javelin held at the right palm by a weld the sport lets go at the release"
@@ -37,7 +37,7 @@ name = "robot_model"
 kind = "model"
 file = "/opt/robot/robot_only.xml"
 source = "seat/robot_only.xml"               # sports/_kit/throwing/seat.py: the library's floating G1 + a site grip
-sha256 = "4ba5e099cfe5f78bec20c828a487c3f7357a2b72bd0fcf7436c35c69ecd48536"
+sha256 = "77a18b0f791ba96230f806daa24d8a1e45255e76b443488d65b0f128be560398"
 api = ["MJCF of the robot alone (the library's floating-base G1, no hand; its 29 joints in /spec robot.joints order; a site grip where the javelin is held, at the right palm): the IK library's model; its meshes from /opt/robot/bodies/unitree_g1/meshes"]
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"
 
@@ -46,7 +46,7 @@ name = "thrower_model"
 kind = "model"
 file = "/opt/robot/thrower.xml"
 source = "seat/thrower.xml"                  # sports/_kit/throwing/seat.py: the match's model without the scenery and the air
-sha256 = "b32fe0bb6e60ed18e17c569dfba358e0e8610824ef216997239d5e0e27f0b27d"
+sha256 = "7ab813f345af275df0c6fe8ea686634391a3ada890c033a0d3da40e8570585df"
 api = ["MJCF of the robot holding the javelin (weld grip; eq_active 0 lets go) on flat ground: the match's physics without the scenery and the air, for rehearsals (1 ms steps); drive its motors through the robot library's arbiter (robot_library, arbiter) as the match does: the same command sequence gives the same motion, bit for bit"]
 frame = "the match frame: the circle's centre on the ground, +x the middle of the sector, +y left, z up"
 license = "MuJoCo Menagerie unitree_g1, BSD-3-Clause (bodies/unitree_g1/LICENSE)"

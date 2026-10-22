@@ -181,7 +181,7 @@ class World:
         self.data = mujoco.MjData(m)
         self.rig = ev.rig(m)                                       # the sport's rig of the library's G1
         self.arb = Arbiter(self.rig)
-        self.home = R.stand()
+        self.home = np.asarray(ev.robot.home, float)                # the stand (R.stand(), but for the hold's own arm)
         self.qadr, self.vadr = self.arb.qadr, self.arb.vadr
         self.plans = {g: timeline.Plan(self.home[R.GROUPS[g]]) for g in GROUPS}   # each group's rows under way
         self.feed = {g: {"qd": None, "tau": None} for g in GROUPS}   # their speeds and torques, row for row

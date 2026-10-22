@@ -245,7 +245,7 @@
                           <geom class="g1_collision" mesh="g1_right_wrist_yaw_link" name="right_wrist_yaw_link_sc0" />
                           <geom pos="0.0415 -0.003 0" quat="1 0 0 0" class="g1_visual" mesh="g1_right_rubber_hand" />
                           <body name="right_mount" pos="0.08 -0.0030 0" quat="0.7071068 0 0.7071068 0" />
-                          <site name="grip" pos="0.1 0 0" quat="0.70711 0 0 0.70711" />
+                          <site name="grip" pos="0.1 0.02 0" quat="0.70711 0 -0.70711 0" />
                         </body>
                       </body>
                     </body>

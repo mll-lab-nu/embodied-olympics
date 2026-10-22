@@ -895,6 +895,6 @@
     <motor name="m_left_wrist_yaw_joint" joint="left_wrist_yaw_joint" ctrlrange="-5.0 5.0" />
   </actuator>
   <equality>
-    <weld name="grip" body1="right_wrist_yaw_link" body2="implement" relpose="0.1 0 0 0.70711 0 0 0.70711" solref="0.002 1" />
+    <weld name="grip" body1="right_wrist_yaw_link" body2="implement" relpose="0.1 0.02 0 0.70711 0 -0.70711 0" solref="0.002 1" />
   </equality>
 </mujoco>

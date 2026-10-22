@@ -23,11 +23,17 @@ BODY = load_body("unitree_g1")
 JOINTS, GROUPS, _ = layout(BODY)
 HAND = "right_wrist_yaw_link"                     # the throwing hand
 FALL_Z = 0.45                                     # m: a pelvis lower than this has fallen
-# the hold of each implement at the right palm (the frame of right_wrist_yaw_link: x along the hand)
+# the hold of each implement at the right palm (the frame of right_wrist_yaw_link: x along the hand, the palm facing
+# +y (its normal; the rubber hand is 4.6 cm thick along y), the thumb's side +z (the hand 10.7 cm wide along z)); the
+# javelin's: in a fist, the shaft across the palm's width on its face, the tip out at the thumb (2026-10-22: of the
+# holds compared, the farthest valid one with the throw along the axis; the tip along the palm's normal before)
 HOLDS = {"disc": ((0.10, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)),
-         "javelin": ((0.10, 0.0, 0.0), (0.70711, 0.0, 0.0, 0.70711)),
+         "javelin": ((0.10, 0.02, 0.0), (0.70711, 0.0, -0.70711, 0.0)),
          "ball": ((0.10, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0)),
          "hammer": ((0.10, 0.0, 0.0), (1.0, 0.0, 0.0, 0.0))}
+# the throwing arm's stand with an implement whose rest arm does not fit it (its 7 joints, shoulder to wrist): the
+# javelin 4 cm clear of the robot and 0.2 m of the ground, its tip ahead
+ARMS = {"javelin": (0.171, -0.224, -0.028, 1.237, -0.003, -0.017, -0.011)}
 CHIN = ("torso_link", (0.071, 0.0, 0.39))         # under the head, on the front of the torso's collision shell (2026-10-11)
 SHOULDERS = ("left_shoulder_pitch_link", "right_shoulder_pitch_link")
 
@@ -94,8 +100,11 @@ def home() -> tuple:
 
 
 def thrower(hold: str) -> Thrower:
-    """The G1 holding a `hold` implement (disc | javelin | ball | hammer) in its right hand."""
-    return Thrower(joints(), home(), HAND, *HOLDS[hold])
+    """The G1 holding a `hold` implement (disc | javelin | ball | hammer) in its right hand, standing with its right
+    arm at ARMS[hold] (else the body's rest arm)."""
+    arm = ARMS.get(hold)
+    stand = home() if arm is None else home()[:-7] + tuple(float(x) for x in arm)
+    return Thrower(joints(), stand, HAND, *HOLDS[hold])
 
 
 def stand() -> np.ndarray:
