@@ -16,6 +16,12 @@ the format's division (`[formats.*] division`).
 | `soccer_ssl-{match,duel}-wallclock-program-persistent-standard` | `match`, `duel` (A) | the Series releases (the seat carries over) |
 | `soccer_ssl-divb-{match,duel,team}-wallclock-program-standard` | `match_b`, `duel_b`, `team_b` (B, previews) | soccer_ssl-1's three tasks |
 
+Perception (soccer_ssl-3, Chi 10-22): Division A's main formats (match, duel; Athlete and Engineer) give the players
+what real SSL teams receive: SSL-Vision's detection packets (`sim/vision.py`: per camera and frame, ~66.7 Hz, 40 ms late,
+with the ER-Force simulator's RC2021 realism: noise, missed and false ball detections, occlusion, camera overlap), the
+automatic referee's tracker frame and the game controller's Referee message (deviation S2; `tests/test_vision.py`).
+The overhead camera images are previews (`match_cam`, `duel_cam`, Division B); the onboard camera stays a preview (S17).
+
 Practice world (`[devworld]`, core/practice.py): the match's world with public opponents only: `none` (the other
 team's robots stand still; place robots and the ball with /set) and, in the duels, `self`; the scripted levels are
 official and never offered. Package 1 (open): the import boundary holds (`[package]`).

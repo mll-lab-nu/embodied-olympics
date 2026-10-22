@@ -233,6 +233,7 @@ class World:
         vision_delay_steps: int = VISION_DELAY_STEPS,
         vision_period: int = 1,
         onboard: bool = False,
+        ssl_vision: bool = False,
     ):
         import mujoco
 
@@ -308,6 +309,14 @@ class World:
         # the onboard perception mode (formats *_onboard): each robot's wheel odometry and gyro (sim/odometry.py) and
         # the poses the robot handlers told it (start of each half, every move by the referee); none otherwise
         self.onboard = bool(onboard)
+        # SSL-Vision's detection frames for the players (the main perception of Division A, sim/vision.py); the noise
+        # comes from its own stream: the physics never depends on it
+        self.ssl_vision = None
+        if ssl_vision:
+            from .vision import Vision
+
+            self.ssl_vision = Vision(RNG.stream(cfg, "vision"))
+            self.ssl_vision.capture(self)
         self.odo, self.odo_vb, self.told = {}, {}, {}
         # teams whose move targets are true team-frame poses even in the onboard mode: a scripted team reads the
         # truth (World.truth_view) and has no odometry frame of its own (set by the plugin / the screening harness)
@@ -593,6 +602,8 @@ class World:
             self._ev_seen = len(ev)
         assert N == len(self.ids)
         self.qpos_hist.append((self.k, d.qpos.copy()))
+        if self.ssl_vision is not None:
+            self.ssl_vision.capture(self)
         if len(self.qpos_hist) > self.vision_delay + self.vision_period:
             del self.qpos_hist[0]
 

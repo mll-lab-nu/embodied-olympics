@@ -11,7 +11,7 @@ name = "soccer_ssl"
 title = "Wheeled robot soccer 11 v 11 (RoboCup SSL Division A)"
 summary = "wheeled robot soccer 11 v 11 under the RoboCup Small Size League rules (Division A): twenty-two omnidirectional SSL robots after TIGERs Mannheim's v2020 (kicker, chip kicker, dribbler; their real speed, acceleration, kick and dribbler limits) and an orange golf ball on the 12 x 9 m field, two halves of 300 s of playing time, a shoot-out when level, an automatic referee for every rule an SSL auto-referee judges, and the robots' own ball placement after every stoppage; you command your eleven robots with three skills (move to a pose, optionally by a time and at a speed; kick flat or chipped along the robot's heading, now or the moment the ball reaches it; spin the dribbler) and see the game through the four overhead cameras of the shared vision, 40 ms late; in the `match` format you command the blue team against a scripted team, in the `duel` format another player commands the yellow team (Division B 5 v 5 formats: previews)"
 protocol = "realtime"
-revision = "soccer_ssl-2"             # soccer_ssl-2: Division A 11 v 11 the main configuration (robot ball placement, goal
+revision = "soccer_ssl-3"             # soccer_ssl-3: SSL-Vision detections, the tracker and the GC message as the main perception (Chi 10-22; the camera images: previews); soccer_ssl-2: Division A 11 v 11 the main configuration (robot ball placement, goal
                                       # substitution area, 5 s timings, no aimless kick), the physical kicker (robot
                                       # ssl_robot ssl-2), world soccer_ssl-world-2; soccer_ssl-1: Division B 5 v 5
 physics = "MuJoCo 3.3.7 (1 ms physics steps, 10 ms control steps; twenty-two planar SSL robots (bodies/ssl_robot: the library's PlanarBase servo at the real limits, a solenoid plunger and a chip shovel behind a break beam that push the ball through contact, a contact dribbler with a capped grip); a golf ball sliding and rolling on carpet (condim 6, elliptic cone), chip bounces; robot-robot, robot-ball, wall and goal contacts)"
@@ -39,7 +39,7 @@ affects_result = true
 [[deviations]]
 id = "S2"
 rule = "§2.3.1 (shared vision)"
-text = "the players see the images of four overhead cameras (4.0 m above the carpet, one per quadrant, 800 x 600 each, like the shared SSL cameras; sim/camera.py; on the Division A field each covers 6.7 x 4.9 m, about 8.4 mm per pixel: the real Division A fields are covered by more or higher-resolution cameras, ESTIMATE) instead of the shared vision system's detections; the images show the world 40 ms (4 control steps) late, like SSL vision (about 45 ms); they are ideal: no noise, no lens distortion, no motion blur, even lighting (real SSL vision measures about 3.47 mm of robot position noise and occasional failed detections); both teams see the same images; the detections are a controlled-experiment condition only"
+text = "Division A's main formats (match, duel; Athlete and Engineer; soccer_ssl-3, Chi 10-22) give the players what real SSL teams receive: SSL-Vision's detections (observation.vision.packets: per camera and frame an SSL_WrapperPacket with frame_number, t_capture, t_sent, camera_id, balls [confidence, area, x, y, pixel_x, pixel_y], robots_blue / robots_yellow [confidence, robot_id, x, y, orientation, pixel_x, pixel_y, height] in millimetres in the vision frame; the geometry in /spec vision_geometry), the automatic referee's tracker output (observation.tracked, TrackedFrame-shaped) and the game controller's Referee message (observation.gc). The realism is the ER-Force simulator's RC2021 preset that the SSL uses for its simulated competitions (sim/vision.py; noise 1.0 mm ball, 1.3 mm robots, 0.01 rad; 5 % missed ball detections; a ball hidden by a robot below 0.4 visible is not seen; 0.02 false balls per second and robot at the dribbler; camera overlap 1 m; 66.7 Hz; delivered 35-45 ms after capture). What remains different from a real field: the four cameras are ideal pinholes at the quadrant centres 4.0 m up with exact calibration (real fields: calibration errors of a few mm, lens distortion; ER-Force RC2021 also sets camera_position_error 0); frames are captured on the platform's 10 ms control steps (alternately 10 and 20 ms apart, 66.7 Hz on average; real cameras run asynchronously at their own rate, about 60-75 Hz) and delivered after exactly 40 ms (real: 35-50 ms with jitter); no robot is ever missed (RC2021 missing_robot_detections 0; real SSL-Vision loses robots now and then) and no robot is detected rotated or with a wrong id; a chipped ball is reported where its camera ray meets the carpet, as SSL-Vision does, with no z; the tracker is the platform's simple alpha-beta filter (2-D, no kick or chip detection), not TIGERs' Kalman tracker; the game controller's message is rebuilt from the platform referee (no halt, timeouts, challenge flags or proposals: S4). The overhead camera images (soccer_ssl-2's perception: four 800 x 600 tiles 40 ms late, ideal images) remain as preview formats (match_cam, duel_cam, and Division B's *_b)"
 affects_result = true
 [[deviations]]
 id = "S3"
@@ -99,7 +99,7 @@ affects_result = true
 [[deviations]]
 id = "S14"
 rule = "§2.3.1, §3.2.6 (vision and robot data)"
-text = "each robot's own state (pose and velocity in your frame, dribbler speed, capacitor, armed kick, break beam, its target) comes from its own sensors without delay and exactly (real robots fuse onboard sensors with the delayed vision: millimetres of error); the ball and the other robots only through the camera images"
+text = "each robot's own state (pose and velocity in your frame, dribbler speed, capacitor, armed kick, break beam, its target; the Engineer's velocity command) comes from its own sensors without delay and exactly. A real SSL team gets its robots' poses from SSL-Vision only (the robots fuse wheel encoders and gyro with the vision their team sends them; the radio feedback carries the break beam, the capacitor and the dribbler) and runs its own state estimation; here the robots' own pose and velocity are given exactly (millimetres better than a good team filter) so that the comparison measures play, not filter design; the ball and the other team come only through SSL-Vision's detections (main formats), the camera images (camera previews) or the onboard camera (S17)"
 affects_result = true
 [[deviations]]
 id = "S15"
@@ -125,13 +125,29 @@ affects_result = true
 [formats.match]                       # one seat (blue, a coach: the whole team) against the scripted yellow team
 seats = ["A"]                         # inside the world (plugin.scripted_team)
 division = "A"
+perception = "vision"                 # SSL-Vision's detections, the tracker, the GC's message (sim/vision.py, S2)
 opponent = true                       # success = winning a valid match (core/grading.py)
 levels = [1, 2, 3]                    # RCB_LEVEL; 1 = warm-up, 2 and 3 official (proposal §10.5)
 default_level = 2
 [formats.duel]                        # one player (a coach) per team
 seats = ["A", "B"]
 division = "A"
+perception = "vision"
 first = ["A", "B"]                    # the team that kicks off first (and shoots first in a shoot-out)
+[formats.match_cam]                   # Division A, the overhead camera images as the perception (soccer_ssl-2's main
+seats = ["A"]                         # observation; since soccer_ssl-3 the main formats get SSL-Vision's detections,
+division = "A"                        # Chi 10-22). PREVIEW
+perception = "camera"
+preview = true
+opponent = true
+levels = [1, 2, 3]
+default_level = 2
+[formats.duel_cam]                    # Division A with the overhead camera images, one player per team. PREVIEW
+seats = ["A", "B"]
+division = "A"
+perception = "camera"
+preview = true
+first = ["A", "B"]
 [formats.match_b]                     # Division B 5 v 5 (soccer_ssl-1's match format). PREVIEW
 seats = ["A"]
 division = "B"
@@ -167,7 +183,7 @@ first = ["A", "B"]
 [[deviations]]
 id = "S17"
 rule = "§2.3.1 (shared vision), §3.2.6 (vision and robot data)"
-text = "second perception mode (formats *_onboard; the main mode is the overhead cameras of S2): no shared vision; every robot sees only through its own front camera (0.13 m above the carpet, 0.072 m ahead of the centre, 15 deg down, 90 deg wide, 640 x 480, a frame every 3 control steps = 33 Hz, 40 ms late; ESTIMATES after the KIKS, RobôCIn and TIGERs onboard cameras of the SSL 'Vision Blackout' challenges; ideal images: no pitch jitter, noise or blur) and knows its own wheel odometry and gyro with their drift (encoder and gyro numbers of TIGERs v2020, ICM-42688, ZJUNlict; wheel radius error and slip ESTIMATES; sim/odometry.py) and the poses the robot handlers tell it at the start of each half and whenever the referee moves it, not its global pose; a move target is taken in the robot's odometry frame when the command takes effect. Real SSL plays with the shared vision; onboard play exists only as the 2019-2022 Vision Blackout technical challenge. The two modes are ranked separately"
+text = "second preview perception (formats *_onboard, Division B; the main perception is SSL-Vision's detections, S2): no shared vision; every robot sees only through its own front camera (0.13 m above the carpet, 0.072 m ahead of the centre, 15 deg down, 90 deg wide, 640 x 480, a frame every 3 control steps = 33 Hz, 40 ms late; ESTIMATES after the KIKS, RobôCIn and TIGERs onboard cameras of the SSL 'Vision Blackout' challenges; ideal images: no pitch jitter, noise or blur) and knows its own wheel odometry and gyro with their drift (encoder and gyro numbers of TIGERs v2020, ICM-42688, ZJUNlict; wheel radius error and slip ESTIMATES; sim/odometry.py) and the poses the robot handlers tell it at the start of each half and whenever the referee moves it, not its global pose; a move target is taken in the robot's odometry frame when the command takes effect. Real SSL plays with the shared vision; onboard play exists only as the 2019-2022 Vision Blackout technical challenge. The perception modes are ranked separately"
 affects_result = true
 
 [devworld]                            # the practice world (core/practice.py; plugin practice_config / practice_set /
@@ -250,7 +266,7 @@ high = { move = ["entity", "x", "y", "theta"], kick = ["entity", "speed", "mode"
 low = { move = ["entity", "x", "y", "theta"], kick = ["entity", "speed", "mode", "armed_for"], dribble = ["entity", "rpm"], substitute = ["entity", "to"] }
 
 [observation]
-fields = ["team", "frame", "vision", "robots", "referee", "events", "stoppage", "result"]
+fields = ["team", "frame", "vision", "tracked", "gc", "robots", "referee", "events", "stoppage", "result"]
 renderer = "mujoco"
 frame_budget_ms = 300                 # four 800 x 600 tiles, no MSAA: 68 ms median, p90 about 130 ms at host load 60
                                       # (docs/screening/soccer_ssl/render/README.md); twice that
@@ -265,7 +281,7 @@ field = "Division A: field of play 12 x 9 m (lines 0.01 m wide, a line belongs t
 ball = "an orange golf ball, 0.043 m, 0.046 kg; kicked flat it slides at about 3.4 m/s^2 and rolls at about 5/7 of its speed after about 0.7 s, then slows by 0.45 m/s^2; a chipped ball bounces with a vertical restitution of about 0.54"
 robots = "eleven per team, numbers 0-10, robot 0 is the keeper; after TIGERs Mannheim's v2020: 0.178 m across, 0.148 m high, 2.62 kg, flat front 0.0715 m from the centre with the dribbler opening and the kicker; base: 3 m/s, 3 m/s^2 (also braking), jerk 150 m/s^3, 20 rad/s, 50 rad/s^2; kicker: a solenoid plunger (flat, up to 8.5 m/s) and a chip shovel (up to 5.5 m/s at 45 deg) that push the ball through contact, speed scatter 3 %, direction 1 deg (1 sigma) for a ball at rest in the opening (a ball rolling in or a moving robot changes the result), the capacitor full in 2 s (a kick at v needs (v / v_max)^2 of the full charge and uses a quarter of that); dribbler: up to 17000 rpm; WITH THE BALL (accelerating at 3 m/s^2) a robot loses it at about 2.3 m/s backwards (up to about 2.8 m/s with the bar above 8000 rpm), 2.6 m/s sideways and 9.3 rad/s turning (the move skill turns at up to 20 rad/s: turn in steps when you hold the ball); it receives balls up to about 4-5 m/s; a push of about 0.75 N takes a held ball (S16); on top the SSL pattern: a 50 mm blue or yellow centre dot and four 40 mm pink / green dots for the id (spec vision_pattern)"
 actions = "per robot (entity = its number as a string): move(x, y, theta[, t][, v_end]) the base to a pose in your frame, by game time t (state.t_sim; omit: as fast as possible), at velocity v_end (omit: at rest), planned at the real limits from where the robot is (no obstacle avoidance: it never looks at the ball or other robots); kick(speed, mode flat|chip, armed_for s) along the robot's heading, now (with the ball in the break beam) or the moment the ball blocks the beam within armed_for; dribble(rpm); substitute(to off|on) the robot handler; batch(commands) several robots at one boundary (up to 11 commands). A command takes effect at the next 10 ms control step and replaces the robot's previous command of the same skill; one act per robot in flight (429); a robot off the field: 409. The full contract: skill_contract in game spec"
-observation = "the four overhead camera tiles (2 x 2: top-left = world x < 0, y > 0; 800 x 600 each; calibration in game spec cameras: straight down from 4.0 m, image right = world +x, image up = world +y; the robots' tops at 0.148 m), showing the world vision.latency_s = 0.04 s ago (vision.t_capture; frame.age_s = the image's age now); team (your colour, robots, keeper); frame.attack_sign; robots: each of YOUR robots' own state (on_field, pose, vel, vel_body, dribbler_rpm, kicker_charge, kicker_wait_max_s, kicker_armed, ball_in_beam, target, eta); referee: the game controller's information (stage, half, command, for_team, next_command, play_time, time_left, score, fouls, yellow_cards_left_s, red_cards, allowed_robots, on_field, placement, placement_time_left, placement_failures, remove_robot_within_s, shootout); events of the current unit (the referee's calls with their locations; your robots' command results and kicker events); no ball or opponent coordinates"
+observation = "Division A (formats match, duel): what a real SSL team receives. vision.packets: SSL-Vision's SSL_WrapperPackets delivered in the last vision.window_s (0.1 s; query {vision_window_s: up to 1.0}), one per camera (camera_id 0-3: the four quadrants) and frame (66.7 Hz, t_capture / t_sent in game seconds, delivered 40 ms after capture), each {detection: {frame_number, t_capture, t_sent, camera_id, balls: [{confidence, area, x, y, pixel_x, pixel_y}], robots_blue / robots_yellow: [{confidence, robot_id, x, y, orientation, pixel_x, pixel_y, height}]}} in millimetres and radians in the vision (world) frame, with noise, missed and false detections (S2; geometry and calibration: game spec vision_geometry); tracked.tracked_frame: the automatic referee's tracker (frame_number, timestamp, balls [{pos {x, y, z}, vel, visibility}], robots [{robot_id {id, team}, pos, orientation, vel, vel_angular, visibility}], metres, vision frame); gc: the game controller's Referee message (stage, stage_time_left, command, command_counter, command_timestamp, next_command, designated_position (mm), blue_team_on_positive_half, current_action_time_remaining, yellow / blue team info: score, red_cards, yellow_card_times, yellow_cards, foul_counter, ball_placement_failures, can_place_ball, max_allowed_bots ...; times in microseconds); team (your colour, robots, keeper); frame.attack_sign (team (x, y) = attack_sign * vision (x, y) / 1000); robots: each of YOUR robots' own state (on_field, pose, vel, vel_body, dribbler_rpm, kicker_charge, kicker_wait_max_s, kicker_armed, ball_in_beam, target, eta; S14); referee: the game controller's information again in your team's frame (stage, half, command, for_team, next_command, play_time, time_left, score, fouls, yellow_cards_left_s, red_cards, allowed_robots, on_field, placement, placement_time_left, placement_failures, remove_robot_within_s, shootout); events of the current unit (the referee's calls; your robots' command results and kicker events); no ball or opponent coordinates other than the detections and the tracker. Preview formats match_cam / duel_cam and Division B: the four overhead camera tiles (2 x 2, 800 x 600 each, 4.0 m up, 40 ms late) instead of vision / tracked / gc"
 vision = { latency_s = 0.04, cameras = 4, tile_px = [800, 600], camera_height_m = 4.0, noise = "none (ideal images, S2)" }
 onboard = { height_m = 0.13, forward_m = 0.072, pitch_down_deg = 15.0, hfov_deg = 90.0, tile_px = [640, 480], frame_every_steps = 3, note = "formats *_onboard only (S17): each robot's front camera, its odometry (robots[N].odom, robots[N].odom_vel_body), the last pose it was told (robots[N].told); no global pose, no overhead images" }
 game = "two halves of 300 s of playing time; the clock stops whenever no team may play the ball (stop, ball placement, kick-off and penalty preparation); a half ends at the latest at game time 1500 s (first) / 3000 s (second) (S18); level after two halves: a shoot-out of 5 penalty kicks each, then sudden death (after 10 rounds, or at game time 3600 s, a seeded coin toss); a team with 10 goals and a lead of more than one wins at once"
@@ -314,11 +330,11 @@ text = "a command for a robot that is off the field (a card, a substitution) is 
 test = "test_exploit_off_field_robot_cannot_act"
 [[exploits]]
 id = "E3"
-text = "the observation holds no ball or opponent coordinates, no seed and nothing of the scripted team; the robots' own events do not reveal the kick's real speed or direction error or the ball's velocity"
+text = "the observation holds no ball or opponent coordinates other than SSL-Vision's noisy detections and the tracker built on them (Division A's main formats; the camera images in the previews), no seed and nothing of the scripted team; the robots' own events do not reveal the kick's real speed or direction error or the ball's velocity (tests/test_vision.py checks the fields: exactly SSL-Vision's, the tracker's and the GC message's)"
 test = "test_exploit_no_world_state_in_observation"
 [[exploits]]
 id = "E4"
-text = "the camera images show the world 4 control steps (40 ms) late, also right after a command, and the same images to both teams"
+text = "SSL-Vision's packets are delivered 40 ms after their capture and the camera images (previews) show the world 4 control steps (40 ms) late, also right after a command; both teams get the same"
 test = "test_exploit_images_are_delayed"
 [[exploits]]
 id = "E5"
