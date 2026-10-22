@@ -11,6 +11,8 @@ register(subparsers) is picked up here, so no package edits this file to add its
                                      a sealed fixture as it is (an official one: hidden seed, official pre-start
                                      check, frozen release; nothing of it can be overridden)
     eo show RUN_DIR|RUN_ID           the Run record, its verdict and its evidence check
+    eo analyze RUN_DIR [--compare RUN_DIR...]   post-match analysis (analysis.json + analysis.md; eo run writes it
+                                     after every Run unless --no-analysis)
     eo fixture FIXTURE.json          validate a fixture against its task (no run)
 
 Entries: a players/players.toml id (oracle, opus, ...), an Entry ID (oracle@v1) or an eo-entry/1 JSON file; one per
@@ -25,7 +27,7 @@ import json
 import sys
 from pathlib import Path
 
-PACKAGES = ("task", "entry", "world", "judge", "competition")
+PACKAGES = ("task", "entry", "world", "judge", "competition", "analyze")
 
 
 def _assign(task, specs: list[str], entries_mod) -> dict:
@@ -203,7 +205,24 @@ def _execute(a, fixture: dict, task, ents) -> int:
             print(f"{x['run_id']}: {x['state']} valid={x['valid']} winner={x['winner']} scores={x['scores']} "
                   f"faults={x['faults']} rerun={x['rerun']} "
                   f"{'official' if x['official'] else 'unofficial'}  {x['dir']}")
+    if not getattr(a, "no_analysis", False):
+        _analyze_runs([x["dir"] for x in rows])
     return 0 if rows and rows[-1]["valid"] else 1
+
+
+def _analyze_runs(dirs) -> None:
+    """After every Run: its post-match analysis (analysis.json + analysis.md, framework/analyze) next to it. An
+    analysis that fails never changes the Run or the exit code."""
+    try:
+        from framework.analyze.cli import run_one  # noqa: PLC0415
+    except ImportError:
+        return
+    for d in dirs:
+        try:
+            run_one(d)
+            print(f"analysis: {d}/analysis.md", file=sys.stderr, flush=True)
+        except Exception as e:  # noqa: BLE001
+            print(f"analysis: {d}: failed ({type(e).__name__}: {e})", file=sys.stderr)
 
 
 def _credentials(specs) -> list:
@@ -284,6 +303,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--seat-env", action="append", default=None, metavar="SEAT:VAR=VALUE",
                    help="a per-seat setting of the generated compose (no secret: e.g. A:AZURE_DEPLOYMENTS=...)")
     p.add_argument("--json", action="store_true")
+    p.add_argument("--no-analysis", action="store_true", help="skip the post-match analysis (eo analyze) of each Run")
     p.set_defaults(f=cmd_run)
     p = sub.add_parser("show", help="a Run's record, verdict and evidence check")
     p.add_argument("run")
