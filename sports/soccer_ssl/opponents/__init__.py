@@ -1,8 +1,11 @@
 """The scripted opponents of wheeled robot soccer (format `match`; interfaces §9, skill_api.py): Division A (11 v 11
 on the 12 x 9 m field, the main configuration) and the Division B preview (5 v 5, 9 x 6 m).
 
-A scripted team reads the truth (World.truth_view(team): team frame, no images, no robot sensors) with a reaction
-delay it applies itself (it buffers the truth), and plays through the same commands as the agent (move / kick /
+A scripted team sees what a player of its team sees (Chi 10-22): in Division A's main formats SSL-Vision's packets
+(its own noise stream, the same realism as the player's: plugin.SSLMatch.opponent_view) and its own robots' sensors,
+read through BP.VisionTrack (ScriptedTeam.vision_view); in the preview formats (camera images, Division B) it reads the
+truth (World.truth_view(team): team frame, no images, no robot sensors). Either way it adds the reaction delay of its
+level itself (it buffers what it saw), and plays through the same commands as the agent (move / kick /
 dribble, the same robot limits; a lower speed cap is a choice of arrival times, not a different robot): a PEER of the
 agent's team, never a privileged one. The plugin calls `ScriptedTeam(level, team, rng, field=F.geometry()).act(truth)`
 every control step and executes the returned commands through World.execute (check_act first); the team decides
