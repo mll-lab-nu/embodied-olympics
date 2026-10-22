@@ -9,9 +9,9 @@ from pathlib import Path
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(HERE.parent))
 
-from runner import Runner  # noqa: E402
+from runner.runner import Runner  # noqa: E402
 
 
 def test_parity_with_torch():
@@ -30,7 +30,7 @@ def test_api_shapes_and_cap():
 
 
 def test_stands_and_runs_in_the_match_stack():
-    import validate as V
+    from runner import validate as V
     s = V.Sim("runner", seed=0, accel=(3.0, 3.0, 6.0))
     assert s.run(2.0, lambda t: (0.0, 0.0, 0.0)) is None
     assert s.run(4.0, lambda t: (2.0, 0.0, 0.0)) is None

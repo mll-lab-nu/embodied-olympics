@@ -315,6 +315,25 @@ def test_exploit_spec_matches_the_simulator():
     assert (bp.NET_HALF, bp.HALF_L, bp.HALF_W) == (court.NET_HALF, court.HALF_L, court.HALF_W)
 
 
+def test_end_camera_frames_the_court():
+    """Each seat's end camera is the one behind its half's end line (/spec end_cameras by the observation's half; it
+    moves with the side switch); the court's corners and a ball 8 m over the half lie inside its image."""
+    from renderers.base import CameraDef
+    m = SPORT.build(DUEL)
+    for seat in ("A", "B"):
+        spec, h = SPORT.spec(DUEL, seat, m), m.observe(seat)["half"]
+        end = m.cameras(seat)[-1]
+        assert end["name"] == "end" and np.sign(end["pos"][0]) == h
+        assert {k: spec["end_cameras"][str(h)][k] for k in end} == end
+        c = CameraDef.from_dict(end)
+        for p in [(x, y, 0.0) for x in (-6.0, 6.0) for y in (-3.0, 3.0)] + [(3.0 * h, 0.0, 8.0)]:
+            u, v = c.project(p)
+            assert 0 <= u <= c.width and 0 <= v <= c.height, (seat, p)
+    for s in m.half:
+        m.half[s] = -m.half[s]                                           # the side switch
+    assert np.sign(m.cameras("A")[-1]["pos"][0]) == m.half["A"]
+
+
 def test_exploit_reference_carries_the_planner():
     """The reference player's copies of the planner (plan.py, navigate.py) and the ball geometry (tactics.py) are the
     high level's own: every function, class and constant it shares with them is the same code or value."""
@@ -573,6 +592,22 @@ def test_walk_goes_around_other_robots():
     st = W.robot_state(0)
     assert touched == 0 and math.hypot(st["x"] + 0.6, st["y"]) < 0.3, (touched, st["x"], st["y"])
 
+
+
+def test_runner_walks_only_the_platforms_robots():
+    """The running policy (runner/, private) is a walker the world gives only to the platform's own robots (never a
+    player's under open control); the navigator walks a robot given it 2 m in 2 s (FALCON: about 3.8 s)."""
+    import pytest
+    m = SPORT.build(DUEL)
+    with pytest.raises(ValueError):
+        m.W.give(0, world.RUNNER)
+    w = world.World(S, [0.0, 0.0, 0.0], [], looks=False, n=1)
+    w.give(0, world.RUNNER)
+    w.place(0, 0.0, 0.0, 0.0)
+    w.command(0, {"type": "walk_plan", "goal": [2.0, 0.0, None], "face": 0.0, "hold_face": True})
+    for _ in range(200):
+        w.step()
+    assert not w.fallen(0) and np.linalg.norm(w.ground_xy(0) - [2.0, 0.0]) < 0.2 and w.walkers[0] == "runner"
 
 
 def test_scene_variants_play_the_same_and_both_render(monkeypatch):

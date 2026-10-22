@@ -11,7 +11,8 @@
                5 points and the service order (FIVB 12.2); one set to 15 (2 ahead), capped at 21-all; and the falls
                (D11: a robot not up within 3 s of a fall is stood up where it lies)
   observation  observe: score, service, the side's hits, its half, its own robots' bodies; cameras: each own robot's
-               head camera (the G1's) + the sideline camera (the ball and the other robots only in the images)
+               head camera (the G1's) + the sideline camera + the end camera behind its half's end line (the ball and
+               the other robots only in the images)
 The side that serves first starts on the half x < 0 with robots 0 and 1; a seat commands its robots as entities
 "1" and "2" (team format: one robot, "1").
 """
@@ -66,6 +67,11 @@ REVISION = DECL["sport"]["revision"]
 WIND_POLES = [[-4.0, 5.5, 3.6], [4.0, 5.5, 3.6]]         # in the far free zone, the socks above the net
 SIDELINE = {"name": "sideline", "pos": [0.0, -10.0, 7.5], "lookat": [0.0, 1.0, 1.6], "fovy_deg": 56.0,
             "width": 480, "height": 270}
+END = {"back_m": 5.5, "up_m": 7.0, "aim_m": 5.8, "fovy_deg": 62.0, "width": 480, "height": 360}
+                                                             # the end camera: this far behind its half's end line
+                                                             # and up, aimed at the sand this far past the net (down
+                                                             # 22 deg): the whole court, the far end line just over
+                                                             # the net, a ball 8 m up over the half
 AREA = (9.5, 6.0)                                            # m: |x|, |y| within the boards (the free zone: 3.5 m
                                                              # beyond the end lines, 3 m beyond the sidelines)
 HEAD = {"width": 360, "height": 270}                         # the head camera's image (its optics: /spec robot)
@@ -335,7 +341,7 @@ class Volley(MatchBase):
     def cameras(self, seat, query=None):
         W = self.W
         return [head_camera(W.model, W.data, i, f"head{n + 1}")
-                for n, i in enumerate(self.robots_of(seat))] + [SIDELINE]
+                for n, i in enumerate(self.robots_of(seat))] + [SIDELINE, end_camera(self.half[self.cfg.side_of(seat)])]
 
     def render_state(self):
         d, W = self.W.data, self.W
@@ -396,6 +402,15 @@ def planner_body():
     imported only when the high level or the scripted pair plans."""
     import plan as P
     return P.Body(ROBOT)
+
+
+def end_camera(h: int) -> dict:
+    """The fixed camera behind the end line of the half of sign h (-1: x < 0), raised like a broadcast camera, looking
+    down the court's length (the ball's sideways position and the wind's drift: the sideline camera sees them
+    end-on)."""
+    return {"name": "end", "pos": [h * (HALF_L + END["back_m"]), 0.0, END["up_m"]],
+            "lookat": [-h * END["aim_m"], 0.0, 0.0], "fovy_deg": END["fovy_deg"], "width": END["width"],
+            "height": END["height"]}
 
 
 def head_camera(m, d, i, name):
@@ -691,7 +706,12 @@ class VolleySport:
                 "walker_service": "optional: FALCON on the legs only (walker above), by walk, walk_plan v or joints "
                                   "walk; its command clipped to the G1's joystick range (walker command_max, "
                                   "command_accel); its use recorded (walker_usage), not scored"}
-        return {**skill, "cameras": [dict(c, **CameraDef.from_dict(c).intrinsics()) for c in cams],
+        pinhole = lambda c: dict(c, **CameraDef.from_dict(c).intrinsics())          # noqa: E731
+        return {**skill, "cameras": [pinhole(c) for c in cams],
+                "end_cameras": {"-1": pinhole(end_camera(-1)), "1": pinhole(end_camera(1)),
+                                "looks": "the end tile is the camera behind your half's end line: the one of your "
+                                         "observation's half (-1: x < 0); the sides switch halves every switch_every "
+                                         "points and the end camera with them"},
                 "head_camera": {**match.robot_spec["head_camera"], **HEAD,
                                 "looks": "the G1's head camera (head_left, the D435i stand-in) on the trunk: pos, "
                                          "forward and up in the trunk's frame (torso_link: x forward, z up), so it "

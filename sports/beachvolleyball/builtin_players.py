@@ -1,9 +1,10 @@
 """beachvolleyball's built-in players (same action interface as a model's program; core/client.py plays them).
 
   Reference  camera images and /spec only. It finds the yellow ball (lit or in its own shade) in its tiles (its
-             robots' head cameras and the sideline camera), casts rays with the cameras' poses (a head camera's pose
-             follows its robot: /spec head_camera + observation robots); a fit of the last rays gives the ball's
-             position and velocity; it predicts the flight with the documented drag in the wind (read off the
+             robots' head cameras, the sideline camera and the end camera behind its half), casts rays with the
+             cameras' poses (a head camera's pose follows its robot: /spec head_camera + observation robots; the end
+             camera is the one of its half: /spec end_cameras + observation half); a fit of the last rays gives the
+             ball's position and velocity; it predicts the flight with the documented drag in the wind (read off the
              windsocks, then measured by the ball's own flights). The robot nearer the ball plays it straight back
              over the net, short and in the middle (every touch of a walking G1 errs, and the opponents wait deep),
              with both palms (overhead, or a bump if the ball comes low; one palm when both cannot reach), or walks
@@ -1039,7 +1040,7 @@ class WindReader:
                 miss = np.hypot(*(self.predict(cam, top, mouth, 2.0 * scale, others) - near.mean(0)).T) / scale
                 self.cost += np.minimum(np.nan_to_num(miss, nan=1.0) ** 2, 1.0)     # one odd view cannot rule
                 self.used += 1
-                self.heads += name != "sideline"
+                self.heads += name.startswith("head")
 
     def wind(self):
         if not self.used:
@@ -1222,6 +1223,7 @@ class Reference:
         self.tables = {"right": right, "left": left}
         self.lead_s = strokes.get("windup_s", 0.4) + strokes.get("hold_s", 0.1)    # a stroke's windup and hold
         self.side_cam = next(c for c in spec["cameras"] if c["name"] == "sideline")
+        self.end_cams = {int(h): c for h, c in (spec.get("end_cameras") or {}).items() if h != "looks"}   # by half
         self.wind = WindReader(spec)
         self.sock_wind, self.flights = np.zeros(3), {}                 # the windsocks' reading; the ball's flights:
         self.rallies = 0                                               # (rally, flight) -> (s seen, the wind they
@@ -1397,8 +1399,9 @@ class Reference:
         img, tiles = image_of(view)
         if img is None:
             return
-        cams = {name: (self.side_cam if name == "sideline" else head_camera(self.spec, st["robots"][name[4:]]))
-                for name in tiles if name == "sideline" or name[4:] in st["robots"]}
+        fixed = {"sideline": self.side_cam, "end": self.end_cams.get(st.get("half"))}     # the fixed cameras
+        cams = {name: fixed[name] if name in fixed else head_camera(self.spec, st["robots"][name[4:]])
+                for name in tiles if fixed.get(name) is not None or name[4:] in st["robots"]}
         if st["situation"] == "service" and (self.wind.used < 60 or self.wind.heads < 10):   # it holds all match
             self.wind.add(img, tiles, cams)
             self.sock_wind = np.array([*self.wind.wind(), 0.0])

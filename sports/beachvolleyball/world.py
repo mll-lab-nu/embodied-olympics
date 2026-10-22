@@ -67,7 +67,10 @@ ARBITER_STATE = ("owner", "plans", "q_a", "q_b", "qd_des", "ff", "wrist_ff", "kp
 OPEN_STATE = ("walker_q", "sat_counts", "saturated", "sat_on")   # and an OpenArbiter besides
 POLICY_STATE = {"falcon": ("action", "history", "heading", "targets"),   # the walking policy's memory (solo copies it)
                 "falcon_legs": ("action", "history", "heading", "targets"),
-                "agile": ("action", "hist", "fresh", "targets")}
+                "agile": ("action", "hist", "fresh", "targets"),
+                "runner": ("action", "hist", "targets")}
+RUNNER = "runner"                                # the platform's running policy (runner/runner.py, private): a walker
+                                                 # the world gives only to the platform's own robots (give)
 KINEMATICS = {"body": ("xpos", "xquat", "xmat", "xipos", "ximat", "subtree_com", "cinert", "cvel"),
               "geom": ("geom_xpos", "geom_xmat"), "site": ("site_xpos", "site_xmat"),
               "dof": ("cdof", "cdof_dot")}       # the last step's poses, read by the navigator, the arbiter and the
@@ -142,6 +145,8 @@ class World:
         self.rigs = [RB.B.rig(m, RB.prefix(i), hand=None, walker=w) for i, w in enumerate(self.walkers)]
         self.arbs = [OpenArbiter(r, gains="fixed", feedforward=False) if i in self.open else Arbiter(r)
                      for i, r in enumerate(self.rigs)]
+        self.walking = [spec["walking"]] * n              # each robot's walking table and lags for the navigator
+        self.lags = [None] * n                            # (None: navigate.LAG, FALCON's)
         self.arm_rest = self.arbs[0].rest[ARM].copy()
         self.pelvis = [r.base_body for r in self.rigs]
         self.torso = [m.body(f"{RB.prefix(i)}torso_link").id for i in range(n)]
@@ -170,6 +175,17 @@ class World:
         self.k = 0
 
     # ------------------------------------------------------------------ robots
+    def give(self, i, walker):
+        """Robot i's legs to the platform's running policy (walker RUNNER: runner/runner.py install, at its cap and
+        rate limit; the navigator then walks it by the runner's table and lags) instead of FALCON. Only a robot of the
+        platform's (the scripted pair, the upper-bound receivers): runner/ is private, imported only here, never a
+        player's walker. Place the robot afterwards (its policy starts fresh at the placement)."""
+        if walker != RUNNER or i in self.open:
+            raise ValueError(f"robot {i}: the world gives only the running policy, and only to the platform's robots")
+        from runner import runner as RN
+        RN.install(self.arbs[i], RN.Runner(), cap=RN.CAP, accel=RN.ACCEL)
+        self.walkers[i], self.walking[i], self.lags[i] = walker, RN.WALKING, RN.LAG
+
     def place(self, i, x, y, yaw, arms=None):
         """Put robot i standing at (x, y) facing yaw, its legs in the walking stance, arms at rest (or `arms`), FALCON
         fresh, no plan (between rallies, frozen)."""
@@ -270,7 +286,8 @@ class World:
             import navigate as NV
             x, y, speed = cmd["goal"]
             self.rows[i] = None
-            self.goals[i] = NV.Navigator(self.spec["walking"], x, y, speed, cmd.get("face"), cmd.get("hold_face", False))
+            self.goals[i] = NV.Navigator(self.walking[i], x, y, speed, cmd.get("face"), cmd.get("hold_face", False),
+                                         lag=self.lags[i] or NV.LAG)
         elif "v" in cmd:
             v = np.asarray(cmd["v"], float)
             self.goals[i] = None
@@ -359,13 +376,15 @@ class World:
         """A world of robot i alone (cached per thread: the practice simulator's kind), its state set to robot i's:
         the joints, the velocities, the solver's warm start and the bias forces, the last step's poses (KINEMATICS),
         the arbiter's state and FALCON's memory, the walk and the plan under way or waiting."""
-        is_open = i in self.open                         # (an open robot's solo world is open too)
+        is_open = i in self.open                         # (an open robot's solo world is open too, a runner's runs)
+        key = (is_open, self.walkers[i])
         if not hasattr(_SOLO, "w"):
             _SOLO.w = {}
-        if is_open not in _SOLO.w:
-            _SOLO.w[is_open] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1,
-                                     open_robots=(0,) if is_open else ())
-        w, d = _SOLO.w[is_open], self.data
+        if key not in _SOLO.w:
+            _SOLO.w[key] = World(self.spec, [0.0, 0.0, 0.0], [], looks=False, n=1, open_robots=(0,) if is_open else ())
+            if self.walkers[i] == RUNNER:
+                _SOLO.w[key].give(0, RUNNER)
+        w, d = _SOLO.w[key], self.data
         sd = w.data
         r, a, sr, sa = self.rigs[i], self.arbs[i], w.rigs[0], w.arbs[0]
         for src, dst in ((np.r_[r.fqadr:r.fqadr + 7], np.r_[sr.fqadr:sr.fqadr + 7]), (a.qadr, sa.qadr)):

@@ -42,7 +42,7 @@ import mujoco  # noqa: E402
 
 import robot as RB  # noqa: E402
 from bodies.control.arbiter import Arbiter  # noqa: E402
-from runner import Runner, install  # noqa: E402
+from runner.runner import Runner, install  # noqa: E402  (the package: SPORT is before HERE)
 
 SCENE = """<mujoco model="g1_runner_check">
   <compiler angle="radian" autolimits="true"/>
