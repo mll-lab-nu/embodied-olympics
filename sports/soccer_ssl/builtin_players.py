@@ -764,10 +764,11 @@ class TeamBase:
                     vmax = min(vmax, self.NEAR_V)
                     break
         last = self.sent_move.get(n)
-        if FAST and last is not None and self.v.t - last[4] < 0.15 and dist(r.p, self.v.ball) > 1.0 and \
+        capped = vmax < (self.vmax - 1e-6 if st == "RUNNING" else 1.0)  # slowed by the crash guard
+        if FAST and not capped and last is not None and self.v.t - last[4] < 0.15 and dist(r.p, self.v.ball) > 1.0 and \
                 dist(last[5] if len(last) > 5 else last[:2], p) < 0.3 and abs(wrap(last[2] - theta)) < 0.3:
             # 11 v 11: a robot away from the ball gets a new move at most every 0.15 s (each move costs the robot
-            # a trajectory plan, ~1 ms of the world's step)
+            # a trajectory plan, ~1 ms of the world's step); never when the crash guard slows it
             return
         if vmax < V_MAX - 1e-6:
             L = max(0.08, 0.9 * vmax * vmax / (2 * A_MAX))
@@ -960,7 +961,12 @@ class TeamBase:
                 break
         if holder is not None:
             ox, oy = unit(b[0] - holder.p[0], b[1] - holder.p[1])
-            tgt = (holder.p[0] + ox * 0.19, holder.p[1] + oy * 0.19)
+            reach = 0.19
+            if FAST and -(holder.v[0] * ox + holder.v[1] * oy) > 0.15:
+                # the holder pulls the ball back out of the squeeze: following it in contact (through the ball) is
+                # pushing (§8.4.1.2); wait a step off for the ball to come free
+                reach = 0.32
+            tgt = (holder.p[0] + ox * reach, holder.p[1] + oy * reach)
             if dist(r.p, tgt) > 0.45:
                 tgt = (holder.p[0] + ox * 0.4, holder.p[1] + oy * 0.4)
                 self.move(n, tgt, math.atan2(-oy, -ox), vmax=vmax)
