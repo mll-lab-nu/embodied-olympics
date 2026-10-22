@@ -245,6 +245,8 @@ class Coach:
         self.CR = float(g.get("center_radius", 0.5))
         self.sx, self.sy = self.L / 6.0, self.W / 4.5          # the spots below are for the 12 x 9 m field
         self.mine = [int(n) for n in (self.spec.get("your_robots") or range(11))]
+        bt = ((self.spec.get("skill_contract") or {}).get("batch") or {}).get("args", {}).get("commands", {})
+        self.batch_max = int(bt.get("max_items") or len(self.mine) or BATCH_MAX)
         self.colour = self.spec.get("team") or self.spec.get("team_color")
         act = self.spec.get("action") or {}
         self.D = int(act.get("reaction_delay_steps", 2)) + int(act.get("layer_delay_steps", 0)) if lead is None \
@@ -474,16 +476,20 @@ class Coach:
         return self.pack(cmds)
 
     def pack(self, cmds):
+        """one batch: every robot at most once per skill, at most the contract's batch size (the team size); a move
+        left out is forgotten (sent again at the next decision)."""
         cmds = [c for c in cmds if c]
         seen, out = set(), []
-        for c in cmds:                                  # every robot at most once per skill, at most BATCH_MAX
+        for c in cmds:
             k = (c["entity"], c["type"] if c["type"] != "substitute" else "move")
             if k in seen:
                 continue
+            if len(out) >= self.batch_max:
+                if c["type"] == "move":
+                    self.sent.pop(int(c["entity"]), None)
+                continue
             seen.add(k)
             out.append(c)
-            if len(out) >= BATCH_MAX:
-                break
         if not out:
             return None
         return out[0] if len(out) == 1 else {"type": "batch", "commands": out}

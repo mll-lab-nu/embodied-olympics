@@ -62,7 +62,8 @@ def record(m, hist, keep):
     hist.pop(w.k - keep, None)
 
 
-def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=None, log=False, log_every=1.0):
+def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=None, log=False, log_every=1.0,
+        division="A"):
     import numpy as np
     from core import local
     from core import spec as spec_mod
@@ -74,10 +75,11 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
     decl = spec_mod.load(PLUGIN)
     D = int((decl.get("timing") or {}).get("reaction_delay_steps") or 0)
     duel = not (opp.startswith("L") and opp[1:].isdigit())
+    sfx = "" if division.upper() == "A" else "_b"
     if duel:
-        seats, npc_seat, level, fmt = ("A", "B"), "B", None, "duel"
+        seats, npc_seat, level, fmt = ("A", "B"), "B", None, "duel" + sfx
     else:
-        seats, npc_seat, level, fmt = ("A",), "A", int(opp[1:]), "match"
+        seats, npc_seat, level, fmt = ("A",), "A", int(opp[1:]), "match" + sfx
     first = first or ("A" if seed % 2 else "B")
     cfg = MatchConfig(sport=sport.name, format=fmt, seats=seats, seed=int(seed), action_level="high", level=level,
                       first=first)
@@ -204,7 +206,7 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
     for e in ev:
         if e.get("foul") and e.get("team") in fouls:
             fouls[e["team"]][e["type"]] = fouls[e["team"]].get(e["type"], 0) + 1
-    res = dict(opp=opp, seed=seed, half=half, eyes=eyes, first=first, npc_team=npc_team,
+    res = dict(opp=opp, seed=seed, format=fmt, half=half, eyes=eyes, first=first, npc_team=npc_team,
                score={"npc": ref.score[npc_team], "opp": ref.score[other]},
                goal_diff=ref.score[npc_team] - ref.score[other], stage=ref.stage, k=int(m.k),
                wall_s=round(time.time() - t0, 1),
@@ -231,11 +233,12 @@ def main(argv=None):
     ap.add_argument("--every", type=int, default=5)
     ap.add_argument("--max-steps", type=int, default=None)
     ap.add_argument("--first", default=None)
+    ap.add_argument("--division", default="A", help="A (11 v 11) or B (5 v 5: formats match_b / duel_b)")
     ap.add_argument("--log", action="store_true")
     ap.add_argument("--log-every", type=float, default=1.0)
     ap.add_argument("--out", default=None)
     a = ap.parse_args(argv)
-    res = run(a.opp, a.seed, a.half, a.eyes, a.every, a.max_steps, a.first, a.log, a.log_every)
+    res = run(a.opp, a.seed, a.half, a.eyes, a.every, a.max_steps, a.first, a.log, a.log_every, a.division)
     s = json.dumps(res, default=str)
     if a.out:
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
