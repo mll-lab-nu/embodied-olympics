@@ -283,29 +283,29 @@ digest = "sha256:9f66d08518090caa84ba201b380e2aa3d2d1847f75a5aee6e3908b111ef382c
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-standard"
-digest = "sha256:1c2bbe35494e0f99c258b845383691ae6aea69b4cf75e92d9dda5f2149b10a7e"
+digest = "sha256:6a507979b27e626318fe629720d19e545986663fea57e7ab69c1ffde566b7cdc"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-match-wallclock-program-standard"
-digest = "sha256:eb518e2a62af40b6a0807c2b27c184443574b037ef22e2d933054fb16d6e9e14"
+digest = "sha256:7d07ddfa5d7d03c7dc521400d641b64cbda30860656707d39d847c1e5fbcfaac"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-team-match-wallclock-program-standard"
-digest = "sha256:5522d9454adbe8404f76f2712e84f545c6084c8b7e613c297e186d0514f04fd3"
+digest = "sha256:fd6dc9f171ede3d66bfd2c15df39d923e909946722005b655952ed7e6b3e68e4"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-team-wallclock-program-standard"
-digest = "sha256:0f50e7d0a4e78f1e9baada0e4f60b7545096ae2d518fd26697ec0da2e445d08f"
+digest = "sha256:e84cba8f56c50874f5604b22be6760c68b468240ad304bd759f14f05c4b40806"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-duel-wallclock-program-lowlevel-standard"
-digest = "sha256:d0dc4eedd88f362ab07a8ff12361029697ed0cdbcf20a68e759f4b4713f5dab1"
+digest = "sha256:cca1340b725140fc03490e99103d8b765b5285df9a69218c709d32c8011dcb40"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-match-wallclock-program-lowlevel-standard"
-digest = "sha256:8cb37512adebaf6e77c2ddda1e9155b225f1256c227cc9b64354ec9f77ae1f6f"
+digest = "sha256:4604fb2f44f38ae67017df98e033da602d23eb096b26b4dcaa5252db76b46ad9"
 
 [[tasks]]
 name = "robot-coding-bench/soccer_hsl-team-wallclock-program-lowlevel-standard"
-digest = "sha256:7b7db92b858a1ea6edc4c4ac786c984f8fba20757f334a7a85881f3627722a33"
+digest = "sha256:bd28308f4aec762d4bafa385b62c8a163580377fde34f62986d8f68868ad6116"
 
