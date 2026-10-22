@@ -93,7 +93,7 @@ def bridge_for(cue, phi: float, balls: dict) -> str | None:
     nearly every stroke), else the rest; None if neither, if another ball lies in that bridge's boxes (the shot's frame:
     the cue ball at the origin, x along the shot, y to its left) or if the service refused that stroke at this shot.
     Without a reach table: the rest."""
-    if cue is None:
+    if cue is None or not math.isfinite(phi):
         return None
     if _stroke_bin(cue, phi) in REFUSED:
         return None
@@ -115,8 +115,13 @@ def bridge_for(cue, phi: float, balls: dict) -> str | None:
 
 def robot_shot(dec: dict, cue, balls: dict) -> dict:
     """A decision the robot can play: its bridge, and the speed within that bridge's cap. A direction no bridge reaches
-    is turned to the nearest one that is reachable (a worse shot, but a stroke)."""
+    is turned to the nearest one that is reachable (a worse shot, but a stroke); a degenerate aim (not a number: the
+    planner's geometry at a coincidence) becomes the direction of the nearest ball, else up the table."""
     phi = float(dec["aim_deg"])
+    if not math.isfinite(phi):
+        near = min(balls.values(), key=lambda q: math.dist(q, cue), default=None) if cue is not None else None
+        phi = math.degrees(math.atan2(near[1] - cue[1], near[0] - cue[0])) if near is not None else 90.0
+        dec = dict(dec, aim_deg=phi)
     br = bridge_for(cue, phi, balls)
     step = ROBOT.get("reach", {}).get("dir_deg", 5.0)
     k = 1
