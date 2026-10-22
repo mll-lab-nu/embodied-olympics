@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:3dea9d9de75d70b29f61aff3a6bec2b590b69e93b1ebae18dc508ec5a29a5db5",
+ "source": "sha256:83388ae30141e795dd8f042dd36a53cda4d156214ffdb9a599a7f1b999852a24",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -11,7 +11,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-10",
+   "revision": "beachvolleyball-11",
    "seats": {
     "A": {
      "actions": [
@@ -42,6 +42,13 @@
        "height": 270,
        "name": "sideline",
        "width": 480
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "end",
+       "width": 480
       }
      ],
      "entities": [
@@ -59,6 +66,7 @@
       "cap_points",
       "court",
       "duel_format",
+      "end_cameras",
       "falls",
       "field",
       "flight",
@@ -128,6 +136,13 @@
        "height": 270,
        "name": "sideline",
        "width": 480
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "end",
+       "width": 480
       }
      ],
      "entities": [
@@ -145,6 +160,7 @@
       "cap_points",
       "court",
       "duel_format",
+      "end_cameras",
       "falls",
       "field",
       "flight",
@@ -194,7 +210,7 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-10",
+   "revision": "beachvolleyball-11",
    "seats": {
     "A": {
      "actions": [
@@ -225,6 +241,13 @@
        "height": 270,
        "name": "sideline",
        "width": 480
+      },
+      {
+       "focal_px": 299.57030682309323,
+       "fovy_deg": 62.0,
+       "height": 360,
+       "name": "end",
+       "width": 480
       }
      ],
      "entities": [
@@ -242,6 +265,7 @@
       "cap_points",
       "court",
       "duel_format",
+      "end_cameras",
       "falls",
       "field",
       "flight",

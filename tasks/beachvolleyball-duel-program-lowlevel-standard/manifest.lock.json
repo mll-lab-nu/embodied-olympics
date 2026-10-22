@@ -1,22 +1,27 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:0d241afaeaf932a41f1bc3d0669bfb1618bae54d7a96b8703b8b26803fa2c206",
+   "digest": "sha256:e68637a5d1c352981934a8063ad86a4eb6ab6dcc09d0b5d250838eabbdfa2696",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:3fc33b7145eef460d3f4378ac39140b36a2ab2e7f520dc9ab135bc45baa6a1d3",
-   "ref": "beachvolleyball-judge@beachvolleyball-10"
+   "digest": "sha256:c8efedae9d2e08fbb36298b41da818712dc8f9f59e9ad8629bf06ef2624b1862",
+   "ref": "beachvolleyball-judge@beachvolleyball-11"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
    "ref": "ghcr.io/mll-lab-nu/eai-olympiad"
   },
   "practice": {
-   "digest": "sha256:6d721cf2b0d556b47552fe112c0c9cd86175f69be54625a4168a2938bdf3a72e",
+   "digest": "sha256:5ff5938c74bbacd703c80dc3e37b61b6ab8f055ebf4ec8d15fc2c49d5d154cdd",
    "in": "seat_runtime",
-   "ref": "beachvolleyball-practice@beachvolleyball-10"
+   "ref": "beachvolleyball-practice@beachvolleyball-11"
+  },
+  "practice_npc": {
+   "digest": "sha256:c6bf5aeb666cdde872b714d36fa590f998aefcb2f035a3ef437831ecc4826663",
+   "in": "official_runtime",
+   "ref": "beachvolleyball-practice-npc@beachvolleyball-11"
   },
   "renderer": {
    "digest": "sha256:19b633eb448a8945d82537d3d8ded3d623fc063c047d428c7b1e55aee149944b",
@@ -29,28 +34,28 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:44d24a2aa61b960296e0688f82e133e4f1fe645dd840d0bfb06c66b8936ae30c",
+   "digest": "sha256:64788430cda2bdc12cf79e2ecc2a04d3b44844a183e2694a401ab6ecd5c4492b",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-engineer-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:4ee8f5fd5fce54ccc156ab471dc1ca864d2880308bbf90a99f1aaa0e15a1b021",
+   "digest": "sha256:6dd851144e57ba3c1ae274ef400544ff2913e7d7d9c7de31706becd648d68270",
    "ref": "build:environment/seat"
   },
   "toolkit": {
-   "digest": "sha256:1d4c3477dd3ea4e3dbe3fa5f2091afb4e8bb957340196c497facc60e10bd70a3",
+   "digest": "sha256:c6e00c2508495ebf36676774634d20c0548bdea6445fd5ad3c2b95361506e607",
    "in": "seat_runtime",
-   "ref": "beachvolleyball-toolkit@beachvolleyball-10"
+   "ref": "beachvolleyball-toolkit@beachvolleyball-11"
   },
   "world_decl": {
-   "digest": "sha256:e585c7983b9d61d56099b0bc688556e218176557d7a4685d1d150fa6ffc00674",
+   "digest": "sha256:87ee3a990c1f27fce34becaba1a7554bcb602ae57981e857245dd32b3d5f4119",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world-decl@beachvolleyball-10"
+   "ref": "beachvolleyball-world-decl@beachvolleyball-11"
   },
   "world_plugin": {
-   "digest": "sha256:40076ab4b6385b9a8804e45308278af38f41e4bd4584ff11004b82738cd7f28b",
+   "digest": "sha256:8f01150394bedb49547fc467c38c75d3e5f9cd587414ff34990bc01d75854879",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world@beachvolleyball-10"
+   "ref": "beachvolleyball-world@beachvolleyball-11"
   }
  },
  "compat": {
@@ -59,7 +64,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:22755228da8d6bc49a76baad74cf94e846eeb9f6727bf234233962517d186038",
+  "digest": "sha256:fa432cc20407572763291fbdaebdc1ae1911246f6a8b121f3481239abecf0098",
   "path": "instruction.md"
  },
  "private": {
@@ -82,28 +87,12 @@
     "why": "not declared by the sport: a generic sentence"
    },
    {
-    "path": "practice.sidecar.opponents",
-    "why": "the sport's practice world declares the official opponent L1 ([devworld]); decided 10-21: practice shows public content only (public practice opponents and self-play), so this Task needs a public practice opponent before it can be frozen"
-   },
-   {
     "path": "action.safe_action",
     "why": "the sport declares no safe action yet: defaults.toml [safe_action]; the text is its [timing] failure_rule"
    },
    {
     "path": "termination.max_units, max_unit_sim_s, max_sim_s, wall_bound_s",
     "why": "the sport declares no finite termination bound yet (sport.toml [termination]; decision 1 A): wall_cap_s is the agent time limit, not the worst case + 5 %; the Task cannot freeze"
-   },
-   {
-    "path": "sensors.cameras[head1].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[head2].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
-   },
-   {
-    "path": "sensors.cameras[sideline].latency_steps",
-    "why": "not declared (sport.toml [observation] latency_steps): 0, so the Host counts nearly every frame as a render miss"
    },
    {
     "path": "integrity.tolerance",
@@ -130,16 +119,16 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-lowlevel-standard",
   "plugin_facts": {
-   "source": "sha256:3dea9d9de75d70b29f61aff3a6bec2b590b69e93b1ebae18dc508ec5a29a5db5",
-   "stale": null
+   "source": "sha256:19184b3a3e2b0fe2d3ae77a3ba6fad79a91a2e5d35478702594e8347fe350009",
+   "stale": "the sport or the core changed since the probe"
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "beachvolleyball-10"
+  "sport_revision": "beachvolleyball-11"
  },
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-engineer",
  "taskspec": {
-  "digest": "sha256:dafdb8a1b247e915af8e22473532bf84cd3fcd5436f677ecd3f9953eb76ea7ad",
+  "digest": "sha256:67c38a82d1e9e0158464f054b26adc40f1ecae5ca7f5656662285e979abbf21b",
   "path": "taskspec.json"
  }
 }

@@ -13,6 +13,8 @@ half: a pass; or across the net inside the crossing space: a return).
 Each line also says how the receive went: the block planned last (who, arm), at its contact step how far the robot
 stood from its stance (arrive_m), how fast it still moved (sway_m_s), how far its trunk leant (tilt_deg), and what
 the ball met (part, the geom, its effective mass m_eff, the contact point on the palm's face from its heel: heel_m).
+2026-10-22 (100 services, seed 9): the runner 95 received (97 palm touches: effective mass p10/50/90 7.1/9.1/11.6
+kg, 1 cm from the heel p50); FALCON's legs 36 (36 not reached: 32 of 100 within 10 cm of their stance).
 """
 from __future__ import annotations
 

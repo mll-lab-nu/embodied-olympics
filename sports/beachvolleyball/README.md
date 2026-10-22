@@ -44,7 +44,7 @@ optional diagnostic, evaluated after the match on hidden requests and with our r
 scored). The oracle is `OpenReference` (it walks by its own navigation copy and hits by our reference skill). B9
 (`b9.py`): the upper-bound receivers against legal services (the scripted pair at its best on the platform's runner:
 each block chosen, aimed and corrected until 0.15 s before the contact by previews of the robot's own solo world, the
-waist turning the leaning trunk upright; 95 of 100 received on 12 x 6, with FALCON's legs see `b9.py`).
+waist turning the leaning trunk upright; 95 of 100 received on 12 x 6; on FALCON's legs 36, most not reached).
 
 | File | Part of contract ② | What it is |
 |---|---|---|
