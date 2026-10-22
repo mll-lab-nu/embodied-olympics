@@ -7,6 +7,8 @@
 # open robot control ([modes.low] official = "open": the program sends its own deliver commands; no skill in the loop).
 # curling_g1-6 (2026-10-21, scripted opponents and rules review): levels 2 and 3 play centre guards without the hammer (the takeout-only program won
 # ~46% of level 2), level 4 is the BOSS (boss.py, deviation D11); official levels 2-4.
+# 2026-10-22 (the user, via the coordinator): the duel's chess clock is 2400 s (D13); an Engineer-only release (no
+# Athlete task; the platform's throw skill, skill.py with its tables, is private: never in a seat or a practice tree).
 # Design: progress/reports/14-curling-g1-impl/design.md.
 # curling (docs/framework_zh.md §4.2, §10 stage 1): migrated from the legacy tree (tools/olympiad/curling/). Two
 # formats: `match` (one seat against the scripted red team, levels 1-3) and `duel` (seat A yellow against seat B red).
@@ -97,6 +99,11 @@ id = "D12"
 rule = "R5(g), R9(a)"
 text = "a delivery fault removes the delivered stone and moves nothing else: the robot fell before the release, touched the moving stone in the 1 s after it, or the stone never reached the release line (/spec in_play). Officially a stone that has not reached the tee line at the delivery end may be redelivered (R5(g)), and a double touch by the deliverer before the hog line at the delivery end is no violation (R9(a) I); here both remove the stone. The platform's skill made no delivery fault in its feasibility tests (tests/test_delivery.py, tests/test_feasibility.py); a low-level plan can make one"
 affects_result = true
+[[deviations]]
+id = "D13"
+rule = "C6 (game timing)"
+text = "each player's chess clock covers the whole match, extra ends included: 3600 s in the match format, 2400 s in the duel (official: 38 minutes of thinking time per team for a 10-end game, 30 minutes for 8 ends, 22 minutes in mixed doubles, and 4 min 30 s more per extra end). The clock is the program's own time on its turn (its computing, its reviews, its practice), so it is longer than the rule's thinking time. The duel's clock is shorter than the match's so that the duel's worst case fits the platform's time limit: the preparation (1800 s) + both clocks (2 x 2400 s) + the platform's work while no clock runs (1100 s, [termination.duel]) = 7700.2 s, its safety cap (+ 5 %) 8086 s, within the verifier's wait of 8100 s (the agent's 7200 s + 300 s + the replay's 600 s). With 3600 s each the duel's cap would be 11131 s (sports/curling's duel, 9451 s, is over the limit too)"
+affects_result = true
 
 [formats.match]
 seats = ["A"]
@@ -104,6 +111,9 @@ opponent = true                       # the scripted team of curling.py (RCB_LEV
 [formats.duel]
 seats = ["A", "B"]
 first = ["A", "B"]                    # the runner plays both first orders
+clock_s = 2400                        # the duel's chess clock per player (D13; the match format keeps [timing] clock_s):
+                                      # the duel's worst case, 1800 + 2 x 2400 + [termination.duel] max_platform_s 1100 =
+                                      # 7700.2 s (cap 8086 s), fits the verifier's wait of 8100 s (tools/generate.py)
 
 [tracks]                              # the one track mapping (decided 10-21, fwspec decision 5; eo-world-decl `tracks`):
                                       # the plugin's action level that serves each track; both action levels: the skill level serves Athlete, the joint level Engineer
@@ -116,7 +126,9 @@ plays = ["program"]
 b9_test = "test_b9_feasibility_rate"  # robot and mode rule 2 (tests/test_feasibility.py): the range corners
                                       # (test_delivery.test_b9_every_throw_request_is_feasible), then >= 90% of 60 legal
                                       # shot requests delivered as the ideal release would (300 shots: 300/300)
-[modes.high]                          # Agent as Athlete: the platform's delivery skill (skill.py)
+[modes.high]                          # Agent as Athlete: the platform's delivery skill (skill.py); no Athlete task in
+                                      # this release ([[tasks]]): the level serves the reference, the scripted team's
+                                      # delivery, the fairness check (stage 4) and the golden cases
 skills = ["throw"]                    # the high level's act; its answer is a deliver command (the low level's act)
 contract = "skill_api.py"             # CONTRACTS = {"throw": ...}, the source of the throw schema (plugin.SCHEMA)
 implementation = "plugin.py:ThrowLayer"
@@ -168,13 +180,14 @@ run = ["python -c \"import mujoco; m = mujoco.MjModel.from_xml_path('/opt/robot/
 note = "Your toolkit is /opt/robot/toolkit.toml: the delivery's own model, /opt/robot/delivery.xml (the ice, your G1 in the slide pose with the stone's handle in its right hand and a palm pad in its left, the stone with its floating grip; keyframe start: settled in the hack) with its numbers /opt/robot/slide.json, and /opt/robot/lib/slide.py, which runs a deliver command in your own MuJoCo exactly as the match does (the ice's friction law, the locked legs, the upper body on the robot library's servo, the release at y = 8.5 m, the faults); /opt/robot/robot_only.xml (the robot alone, a site grip at the handle) for the IK library /opt/robot/bodies/control/kinematics.py; MuJoCo at the simulator's version and the robot library as the simulator has it (/opt/robot/bodies). There is no throw skill and no calibration at this level: your program sends its own deliver commands (open robot control); a throw.py of the skill contract (game spec skill_contract) is an optional diagnostic, not scored"
 
 [timing]
-clock_s = 3600                        # each player's chess clock, running only on its own turn (its thinking, its reviews,
+clock_s = 3600                        # the match format's (the duel's: [formats.duel] clock_s, 2400 s, D13); each
+                                      # player's chess clock, running only on its own turn (its thinking, its reviews,
                                       # its practice on its turn); the service time of its calls is not on it (core/seats.py:
                                       # the act's G1 delivery and stone run, in the match format the scripted team's turn
                                       # inside the act, the images): [termination] max_platform_s bounds that time
 start_timeout_s = 1800               # (the fresh-process replay after a match runs every delivery again: about 40 s for
                                       # a match of 41 deliveries, within the 600 s default of replay_timeout_s)
-failure_rule = "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s, on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
+failure_rule = "If your program stops acting, nothing moves on the ice (no stone is thrown for you) and your chess clock (3600 s in the match format, 2400 s in the duel; on your turn and during your reviews) keeps running; when it runs out, or your session ends on your turn, you lose the match at once and the rest of the stones are not thrown (a forfeit: stone_share 0). A delivery that fails (the robot fell before the release, touched the moving stone after it, or the stone never reached the release line) removes only that stone and the match goes on (deviation D12)."
                                       # no reaction_delay_steps or layer_delay_steps: a turn sport declares none (tools/check);
                                       # an act takes effect inside the act ([spec] delays)
 
@@ -192,8 +205,10 @@ max_platform_s = 1400                 # match: the wall seconds of the platform'
                                       # <= 5.8 s), its reply image <= 2.1 s, a scripted throw <= 8.8 s (the BOSS <= 7.4 s),
                                       # the worst whole match 230 s; 35 x (8.8 + 2.1) + 35 x 8.8 = 696 s, x 2 margin
 [termination.duel]
-max_platform_s = 1600                 # duel: no platform side, but every act's service (the G1 delivery, the stone run, the
-                                      # reply image) is off both clocks: 70 x (8.8 + 2.1) = 765 s, x 2 margin
+max_platform_s = 1100                 # duel: no platform side, but every act's service (the G1 delivery, the stone run, the
+                                      # reply image) is off both clocks: 70 x (8.8 + 2.1) = 765 s at the worst measured act,
+                                      # x 1.44 margin: the most that fits the verifier's wait with the duel's 2400 s clocks
+                                      # (D13: 1800 + 2 x 2400 + 1100 = 7700.2 s, cap ceil(1.05 x 7700.2) = 8086 <= 8100 s)
 
 [observation]
 fields = ["score", "your_colour", "regulation_ends", "ends_so_far", "throws_since_your_last", "your_last_delivery",
@@ -313,7 +328,7 @@ text = "open robot control ([modes.low] official = \"open\", curling_g1-5; until
 test = "test_exploit_open_robot_control"
 [[exploits]]
 id = "E22"
-text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the match tasks: your stones only, the other team's turns pass) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own ice kd, never the match's); no scripted level (L1-L4) and never the BOSS: a practice world never imports curling_opponent.py or boss.py, which stay out of the practice sandbox ([package] private_official); /set places stones and replies {ok} only, no observation or reply holds a stone coordinate"
+text = "the practice world (sport.toml [devworld]) shows public content only (decided 10-21): opponents none (the match tasks: your stones only, the other team's turns pass) and self (the duel tasks: a duel world, both seats yours) on the practice seed 1 000 000 + S (its own ice kd, never the match's); no scripted level (L1-L4) and never the BOSS: a practice world never imports curling_opponent.py, boss.py or skill.py (the platform's throw skill) and never reads calibration.json or slide_pose.json, which all stay out of the practice sandbox ([package] private_official; a practice tree builds the G1's delivery from the low level's toolkit files, seat/); practice is for the Engineer tasks only ([devworld] levels); /set places stones and replies {ok} only, no observation or reply holds a stone coordinate"
 test = "test_exploit_practice_world_public_only"
 [[exploits]]
 id = "E23"
@@ -329,6 +344,8 @@ cpus = 6
 memory = "16g"
 
 [devworld]                            # the practice service (core/practice.py; sports/curling's practice world, the G1's delivery)
+levels = ["low"]                      # the Engineer tasks only (10-22): the high level lowers throws by the platform's skill
+                                      # (skill.py, calibration.json: private_official), which a practice tree does not hold
 opponents = ["none", "self"]          # public content only (decided 10-21): none = your stones only (the other team's turns
                                       # pass), self = a duel world, both seats yours. Never a scripted level (curling's L1 is
                                       # an official opponent's level) and never the BOSS. No [devworld.npc]: the black-box
@@ -343,24 +360,32 @@ note = "a practice world is the match's world (the same G1 delivery, ice, rules 
 [devworld.numeric]                    # the numeric consistency probe (core/practice.py numeric_run; tools/practice_check.py --numeric): one practice world, opponent none, driven by these calls
 seed = 3
 calls = [{ op = "set", body = { hammer = "you", stones = [{ team = "opponent", x = 0.1234, y = 38.3011 }, { team = "opponent", x = -0.6123, y = 36.0417 }] } },
-         { op = "step", body = { acts = [{ type = "throw", speed = 2.4, angle = 2.0, spin = "ccw" }] } },
-         { op = "step", body = { acts = [{ type = "throw", speed = 2.6, angle = -1.0, spin = "cw" }] } }]   # two G1 deliveries among two placed stones (the high level)
+         { op = "step", body = { acts = [{ type = "deliver", push_off = 2.6, angle = 2.0 }] } },
+         { op = "step", body = { acts = [{ type = "deliver", push_off = 2.8, angle = -1.0, start_x = 0.02, plan = { k0 = 100, rows = [
+           [0.144, -0.4, 0.408, -0.72, 0.728, -0.115, 1.148, 0.86, -0.231, 0.13, -1.174, -0.333, 1.136, 0.889, 0.028, -0.014, -0.021],
+           [0.144, -0.4, 0.408, -0.72, 0.728, -0.115, 1.148, 0.86, -0.231, 0.13, -1.174, -0.333, 1.136, 0.889, 0.028, -0.014, -0.12]] } }] } }]
+                                      # two G1 deliveries (the low level: the pose held; a plan near the pose that turns the
+                                      # right wrist) among two placed stones
 
 [options]                             # this sport's TaskSpec option defaults (core/taskspec.py)
 practice_package = "open"             # package 1, the fully open practice: the import boundary holds since the split of
                                       # curling_opponent.py (the scripted team, levels 1-4) out of curling.py
 
 [package]                             # the public module manifest (tools/gen_package.py): what a seat's practice sandbox holds; paths relative to this directory
-shared_physics = ["plugin.py", "sport.toml", "curling.py", "duel_core.py", "delivery.py", "skill.py", "skill_api.py",
-                  "calibration.json", "slide_pose.json", "render.py", "scenery*.py", "scene"]   # the world: rules, ice,
-                                      # the G1's delivery and the platform's throw skill (the high level's layer), cameras
+shared_physics = ["plugin.py", "sport.toml", "curling.py", "duel_core.py", "delivery.py", "skill_api.py", "render.py",
+                  "scenery*.py", "scene"]   # the world: rules, ice, the G1's delivery (a practice tree builds it from seat/:
+                                      # delivery.seat_pose), the throw contract (the optional diagnostic's), cameras
 public_practice = ["seat", "lowlevel/seat.py", "lowlevel/cases/public.jsonl"]   # the low level's toolkit and its public requests
-private_official = ["curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py", "HANDOFF.md",
+private_official = ["skill.py", "calibration.json", "slide_pose.json",
+                    "curling_opponent.py", "boss.py", "builtin_players.py", "grade.py", "refcheck.py", "HANDOFF.md",
                     "lowlevel/evaluator.py", "lowlevel/reference", "lowlevel/boundary", "lowlevel/reference_results.json",
-                    "lowlevel/cases/hidden.jsonl"]   # the official scripted team (levels 1-4) and the BOSS, the reference,
+                    "lowlevel/cases/hidden.jsonl"]   # the platform's throw skill (10-22, Engineer only: skill.py, its
+                                      # calibration and the slide pose with the skill's side table), the official
+                                      # scripted team (levels 1-4) and the BOSS, the reference,
                                       # the grader and the checks, the diagnostic's evaluator and hidden requests
-lazy_private = ["curling.py:curling_opponent", "plugin.py:builtin_players"]   # the red team (built only for a match with
-                                      # a level: Match(level, kd)), Sport.players()
+lazy_private = ["curling.py:curling_opponent", "plugin.py:builtin_players", "plugin.py:skill"]   # the red team (built
+                                      # only for a match with a level: Match(level, kd)), Sport.players(), the platform's
+                                      # skill (imported where a throw is lowered: the high level, the scripted team)
 transitional_cut = []
 
 [players]
@@ -399,22 +424,16 @@ match = "refcheck:reference_match"    # the built-in reference against the scrip
 seeds = 40                            # per official level (truth)
 camera_seeds = 40                     # the camera reference at the lowest official level
 
-[[tasks]]                             # curling-g1-match-athlete (directory curling_g1-match-program-standard)
-track = "athlete"                     # the skill layer (decided 10-21, fwspec decision 5: every Task declares its track)
-format = "match"
-action_level = "high"
 [[tasks]]                             # curling-g1-match-engineer (directory curling_g1-match-program-lowlevel-standard)
 track = "engineer"                    # the joint layer (decided 10-21, fwspec decision 5: every Task declares its track)
 format = "match"
 action_level = "low"
-[[tasks]]                             # curling-g1-duel-athlete (directory curling_g1-duel-program-standard)
-track = "athlete"
-format = "duel"
-action_level = "high"
 [[tasks]]                             # curling-g1-duel-engineer (directory curling_g1-duel-program-lowlevel-standard)
 track = "engineer"
 format = "duel"
 action_level = "low"
+# no Athlete task in this release (10-22: Engineer only, as sports/javelin; the high level's code and [modes.high] stay;
+# a task comes back with a [[tasks]] track = "athlete", action_level = "high", the skill's files public again)
 
 [broadcast]
 camera = { name = "broadcast", pos = [0.0, -4.0, 2.4], lookat = [0.0, 10.0, 0.3], fovy_deg = 32, width = 640, height = 360 }

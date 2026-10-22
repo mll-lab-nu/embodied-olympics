@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:2f1398ae7f3c42eb1a5d050e646eb10ba13a534cf1adb6cfe0c83e9445b772a6",
+ "source": "sha256:12fa7b48e8465b72e69f0a6ac76a10f7d729c4a4008e757cc5609cb54d278ab2",
  "sport": "curling_g1",
  "tasks": {
   "curling_g1-duel-program-lowlevel-standard": {
@@ -125,127 +125,6 @@
     }
    }
   },
-  "curling_g1-duel-program-standard": {
-   "camera_job": false,
-   "control_dt": null,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "turn",
-   "reply_views": true,
-   "revision": "curling_g1-6",
-   "seats": {
-    "A": {
-     "actions": [
-      "throw"
-     ],
-     "cameras": [
-      {
-       "focal_px": 1999.9990309478274,
-       "fovy_deg": 28.0725,
-       "height": 1000,
-       "name": "house",
-       "width": 600
-      },
-      {
-       "focal_px": 4118.591881933035,
-       "fovy_deg": 8.0,
-       "height": 576,
-       "name": "hack",
-       "width": 1024
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "cameras",
-      "collisions",
-      "delays",
-      "deliver",
-      "delivery",
-      "duel_format",
-      "execution_noise_1sigma",
-      "format",
-      "free_guard_zone",
-      "hammer",
-      "ice",
-      "in_play",
-      "match",
-      "match_format",
-      "observation",
-      "play",
-      "protocol",
-      "revision",
-      "robot",
-      "scoring",
-      "seat",
-      "sensors",
-      "sheet",
-      "side",
-      "skill_contract",
-      "throw",
-      "tiebreaks",
-      "world"
-     ]
-    },
-    "B": {
-     "actions": [
-      "throw"
-     ],
-     "cameras": [
-      {
-       "focal_px": 1999.9990309478274,
-       "fovy_deg": 28.0725,
-       "height": 1000,
-       "name": "house",
-       "width": 600
-      },
-      {
-       "focal_px": 4118.591881933035,
-       "fovy_deg": 8.0,
-       "height": 576,
-       "name": "hack",
-       "width": 1024
-      }
-     ],
-     "entities": [],
-     "side": "B",
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "cameras",
-      "collisions",
-      "delays",
-      "deliver",
-      "delivery",
-      "duel_format",
-      "execution_noise_1sigma",
-      "format",
-      "free_guard_zone",
-      "hammer",
-      "ice",
-      "in_play",
-      "match",
-      "match_format",
-      "observation",
-      "play",
-      "protocol",
-      "revision",
-      "robot",
-      "scoring",
-      "seat",
-      "sensors",
-      "sheet",
-      "side",
-      "skill_contract",
-      "throw",
-      "tiebreaks",
-      "world"
-     ]
-    }
-   }
-  },
   "curling_g1-match-program-lowlevel-standard": {
    "camera_job": false,
    "control_dt": null,
@@ -258,72 +137,6 @@
     "A": {
      "actions": [
       "deliver"
-     ],
-     "cameras": [
-      {
-       "focal_px": 1999.9990309478274,
-       "fovy_deg": 28.0725,
-       "height": 1000,
-       "name": "house",
-       "width": 600
-      },
-      {
-       "focal_px": 4118.591881933035,
-       "fovy_deg": 8.0,
-       "height": 576,
-       "name": "hack",
-       "width": 1024
-      }
-     ],
-     "entities": [],
-     "side": "A",
-     "spec_keys": [
-      "action_level",
-      "actions",
-      "cameras",
-      "collisions",
-      "delays",
-      "deliver",
-      "delivery",
-      "duel_format",
-      "execution_noise_1sigma",
-      "format",
-      "free_guard_zone",
-      "hammer",
-      "ice",
-      "in_play",
-      "match",
-      "match_format",
-      "observation",
-      "play",
-      "protocol",
-      "revision",
-      "robot",
-      "scoring",
-      "seat",
-      "sensors",
-      "sheet",
-      "side",
-      "skill_contract",
-      "throw",
-      "tiebreaks",
-      "world"
-     ]
-    }
-   }
-  },
-  "curling_g1-match-program-standard": {
-   "camera_job": false,
-   "control_dt": null,
-   "layer_delay_steps": 0,
-   "layer_level": "high",
-   "protocol": "turn",
-   "reply_views": true,
-   "revision": "curling_g1-6",
-   "seats": {
-    "A": {
-     "actions": [
-      "throw"
      ],
      "cameras": [
       {

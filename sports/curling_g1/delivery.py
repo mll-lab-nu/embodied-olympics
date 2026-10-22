@@ -99,7 +99,8 @@ from bodies import limits as AL, load_body, servo as SV  # noqa: E402
 from bodies.unitree_g1.body import ARM, LEGS, TORSO, short  # noqa: E402
 from kit import grip  # noqa: E402
 
-POSE_FILE = HERE / "slide_pose.json"
+POSE_FILE = HERE / "slide_pose.json"        # private_official (it holds the skill's side table); a practice tree has
+SEAT_DIR = HERE / "seat"                     # only the low level's toolkit made from it (seat_pose)
 BODY = load_body("unitree_g1")
 DECL = BODY.decl
 LL = DECL["lowlevel"]
@@ -548,6 +549,25 @@ def load_pose(path=POSE_FILE) -> dict:
     return json.loads(Path(path).read_text())
 
 
+def seat_pose() -> dict:
+    """The pose rebuilt from the low level's public toolkit files (seat/slide.json, seat/delivery.xml: lowlevel/seat.py
+    makes them from slide_pose.json, and tests/test_lowlevel.py checks that they have not drifted): the practice
+    tree's, which has no slide_pose.json (sport.toml [package] private_official). It holds what run() reads, bit for
+    bit: the pose's targets, the palm pad, the hold's relpose, the legs' feed-forward, the settled start (the keyframe)
+    and the turn table that the lift after the release reads; not the side table (the platform skill's)."""
+    K = json.loads((SEAT_DIR / "slide.json").read_text())
+    root = ET.parse(SEAT_DIR / "delivery.xml").getroot()
+    pad = next(g for g in root.iter("geom") if g.get("name") == "palm_pad")
+    T = K["lift_table"]
+    return {"pose": {"joints": {**dict(zip(K["leg_joints"], K["leg_targets"])),
+                                **dict(zip(K["row_joints"], K["pose_targets"]))}},
+            "palm_pad": {"radius_m": float(pad.get("size")), "pos": [float(v) for v in pad.get("pos").split()]},
+            "settled": {"relpose": K["relpose"], "leg_tau_ff_nm": K["leg_tau_ff_nm"],
+                        "start_qpos": [float(v) for v in root.find("keyframe/key").get("qpos").split()],
+                        "turn": {"psi": [math.radians(v) for v in T["psi_deg"]], "right_arm": T["right_arm"],
+                                 "lift": T["lift"]}}}
+
+
 def pose_key(pose: dict) -> str:
     """The settle's inputs (the pose, the model's constants, the robot's revision): the settled block is stale when
     this differs from the one it was made with."""
@@ -701,9 +721,11 @@ class Delivery:
     from the stored settled state."""
 
     def __init__(self, pose_file=POSE_FILE, pose: dict | None = None):
-        self.pose = pose = load_pose(pose_file) if pose is None else pose
+        if pose is None:                                       # a practice tree: from the seat's toolkit (seat_pose)
+            pose = load_pose(pose_file) if Path(pose_file).is_file() else seat_pose()
+        self.pose = pose
         S = pose.get("settled")
-        if not S or S.get("key") != pose_key(pose):
+        if not S or ("start_qpos" not in S and S.get("key") != pose_key(pose)):
             raise RuntimeError(f"{Path(pose_file).name}: the settled block is missing or stale "
                                "(run: python3 delivery.py pose)")
         self.m = m = mujoco.MjModel.from_xml_string(model_xml(pose))
@@ -720,13 +742,16 @@ class Delivery:
         self.dpsi = float(self.psi[1] - self.psi[0])
         self.turn = np.array(T["right_arm"])
         self.lift = np.array(T["lift"])
-        self.side = np.array(T["side"])
+        self.side = np.array(T["side"]) if "side" in T else None   # the skill's (skill.py): not in seat_pose
         mr, ms = float(m.body_subtreemass[A.pelvis]), float(m.body_subtreemass[A.stone])
         self.decel = float(-m.opt.gravity[2]) * (MU_FOOT * mr + MU_STONE * ms) / (mr + ms)   # m/s^2: robot and stone
         # held together (every robot slider has MU_FOOT's friction, the stone carries its weight): 0.0907 m/s^2
-        self.r0 = float(S["start"]["stone_free"][1])           # m: the stone's centre from the hack point at the start
         mujoco.mj_resetData(m, d)                              # the start state: the settled pose
-        A.set_joint_qpos(d, S["start"])
+        if "start_qpos" in S:
+            d.qpos[:] = S["start_qpos"]
+        else:
+            A.set_joint_qpos(d, S["start"])
+        self.r0 = float(d.qpos[A.sq + 1])                      # m: the stone's centre from the hack point at the start
         d.eq_active[A.eq] = 1
         mujoco.mj_forward(m, d)
         self.q_start = d.qpos.copy()

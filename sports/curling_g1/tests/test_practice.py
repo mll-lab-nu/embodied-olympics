@@ -47,8 +47,9 @@ def leaked(text, stones):
 def test_exploit_practice_world_public_only():
     """E22: the practice world offers public content only (decided 10-21): opponents none and self on the practice
     seed (its own ice); never a scripted level or the BOSS (refused; neither curling_opponent.py nor boss.py is
-    imported by a practice world, and both are private in the package); /set replies {ok} only and no reply or
-    observation holds a stone coordinate."""
+    imported by a practice world, and both are private in the package); the Engineer tasks only (10-22): the
+    platform's throw skill (skill.py, calibration.json, slide_pose.json) is private, and a low practice world plays
+    without it; /set replies {ok} only and no reply or observation holds a stone coordinate."""
     import re
     from core import spec as spec_mod
     from core.observe import filter_fields
@@ -58,8 +59,10 @@ def test_exploit_practice_world_public_only():
     assert dw["opponents"] == ["none", "self"] and "npc" not in dw
     assert dw["opponents_by_format"] == {"match": ["none"], "duel": ["self"]}   # each world has its task's shape
     assert not [x for x in dw["opponents"] if re.match(r"^L\d+$", x) or x in ("opponent", "boss", "reference")]
+    assert dw["levels"] == ["low"] and {t["action_level"] for t in DECL["tasks"]} == {"low"}   # Engineer only
     pk = DECL["package"]
-    for f in ("curling_opponent.py", "boss.py", "builtin_players.py", "lowlevel/cases/hidden.jsonl"):
+    for f in ("curling_opponent.py", "boss.py", "builtin_players.py", "lowlevel/cases/hidden.jsonl", "skill.py",
+              "calibration.json", "slide_pose.json"):
         assert f in pk["private_official"] and f not in pk["shared_physics"] + pk["public_practice"], f
     # config: the practice seed, no level; scripted levels, the BOSS and anything else refused
     for opp, fmt, seats in (("none", "match", ("A",)), ("self", "duel", ("A", "B"))):
@@ -76,18 +79,24 @@ def test_exploit_practice_world_public_only():
         except Refused:
             pass
     assert SPORT.practice_config(DUEL, "B", "none", 3, None).seats == ("B",)   # a duel seat: a one-seat world too
-    # a practice world never imports the scripted team or the BOSS (a fresh process: this one has imported them)
+    # a practice world never imports the scripted team, the BOSS or the platform's skill, and plays without the
+    # skill's files, as a practice tree has them (a fresh process: this one has imported them; `import skill` fails
+    # there, and the delivery is built from the seat's toolkit, delivery.seat_pose, as without slide_pose.json)
     code = ("import sys; sys.path[:0] = %r\n"
+            "sys.modules['skill'] = None\n"
+            "import delivery as DV\nDV._SHARED.append(DV.Delivery(pose=DV.seat_pose()))\n"
             "from core.episode import load_plugin\nfrom core.sport import MatchConfig\n"
             "S = load_plugin(%r)\n"
-            "c = MatchConfig(sport='curling_g1', format='match', seats=('A',), seed=7404, action_level='high', level=4)\n"
+            "c = MatchConfig(sport='curling_g1', format='match', seats=('A',), seed=7404, action_level='low', level=4)\n"
             "for opp in ('none', 'self'):\n"
             "    m = S.build(S.practice_config(c, 'A', opp, 9, None))\n"
-            "    lay = S.action_layer('high')\n"
+            "    lay = S.action_layer('low')\n"
             "    s = m.to_move()\n"
-            "    m.apply(s, lay.lower(s, lay.parse(s, %r, m, {'clock_left_s': {}}), None, m)[0])\n"
-            "print(sorted(x for x in sys.modules if x in ('curling_opponent', 'boss', 'builtin_players')))\n"
-            % ([str(HERE.parents[1]), str(HERE)], PLUGIN, DRAW))
+            "    info = m.apply(s, lay.lower(s, lay.parse(s, %r, m, {'clock_left_s': {}}), None, m)[0])\n"
+            "    assert 'fault' in info['rec']['release'] and info['rec']['release']['fault'] is None, info\n"
+            "print(sorted(x for x in sys.modules if x in ('curling_opponent', 'boss', 'builtin_players', 'skill')\n"
+            "             and sys.modules[x] is not None))\n"
+            % ([str(HERE.parents[1]), str(HERE)], PLUGIN, {"type": "deliver", "push_off": 2.6, "angle": 1.0}))
     r = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300)
     assert r.returncode == 0 and r.stdout.strip().splitlines()[-1] == "[]", (r.stdout[-500:], r.stderr[-2000:])
     # "none": only your own stones, the other team's turns pass; first: who throws the first stone of end 1

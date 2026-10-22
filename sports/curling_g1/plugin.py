@@ -50,7 +50,6 @@ import delivery as DV
 import duel_core as D
 import render
 import skill_api
-import skill as SK
 from core.rng import stream
 from core.sport import FINISHED, PLAYING, LowLayer, MatchBase, MatchConfig, Phase, Refused, check_command
 
@@ -137,6 +136,14 @@ def make_deliver(cfg):
     return deliver
 
 
+def _skill():
+    """The platform's delivery skill (skill.py with calibration.json and slide_pose.json: private_official, sport.toml
+    [package]), imported only where a throw is lowered (the high level, the scripted team): a practice tree (the
+    Engineer tasks' only) has none of them."""
+    import skill as SK  # noqa: PLC0415  (lazy_private plugin.py:skill)
+    return SK
+
+
 def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     """curling.Match.deliver: (team, command, (dv, da)) -> the release dict. A throw command (the scripted team's) is
     first lowered by the platform's skill (skill.command, the high level's lowering); the deliver command runs after
@@ -145,7 +152,7 @@ def deliver(team: int, cmd: dict, noise, key=None, frames_every=None) -> dict:
     touch and release times and the actual release (the match log only, never a player), the lowered command's
     scalars for a throw, and "robot": robot_record. key: the throw's sensor-noise stream (Match.sensor_key).
     frames_every (the replay videos only, render.Recorder): also "frames", the delivery's (delivery.Delivery.run)."""
-    low = SK.command(cmd["speed"], cmd["angle"], cmd["spin"]) if cmd["type"] == "throw" else cmd
+    low = _skill().command(cmd["speed"], cmd["angle"], cmd["spin"]) if cmd["type"] == "throw" else cmd
     r = DV.shared().deliver(low, noise, sensor_key=key, frames_every=frames_every)
     out = {k: r[k] for k in ("x", "y", "vx", "vy", "w", "spin", "fault", "fell", "fell_t", "touched_stone",
                              "t_release", "speed", "direction_deg", "omega")}
@@ -573,7 +580,7 @@ class ThrowLayer(LowLayer):
         return cmd
 
     def lower(self, seat, cmd, prepared, match):
-        low = SK.command(cmd["speed"], cmd["angle"], cmd["spin"])   # every throw in SCHEMA's ranges (tests: b9)
+        low = _skill().command(cmd["speed"], cmd["angle"], cmd["spin"])   # every throw in SCHEMA's ranges (tests: b9)
         low["clock_left_s"] = cmd.get("clock_left_s")
         return low, {}
 

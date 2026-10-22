@@ -67,6 +67,26 @@ def test_the_players_robot_model_is_the_sports():
         assert (HERE / "seat" / name).read_text() == text, name
 
 
+def test_the_practice_trees_delivery_is_the_matchs():
+    """A practice tree has no slide_pose.json (sport.toml [package] private_official: it holds the platform skill's
+    side table); its delivery is built from the seat's toolkit files (delivery.seat_pose) and runs a deliver command
+    bit for bit as the match's: the start state, the tables the lift after the release reads, whole deliveries with
+    the sensor noise (the pose held; the platform skill's handle turns, so the lift reads the turn table away from
+    its psi = 0 row)."""
+    import json
+    import numpy as np
+    import delivery as D
+    import skill as K
+    full, seat = D.shared(), D.Delivery(pose=D.seat_pose())
+    for a in ("q_start", "pose_row", "turn", "lift"):
+        assert np.array_equal(getattr(full, a), getattr(seat, a)), a
+    assert seat.side is None and full.r0 == seat.r0 and np.array_equal(full.m.eq_data, seat.m.eq_data)
+    dump = lambda r: json.dumps(r, sort_keys=True, default=lambda o: o.tolist() if hasattr(o, "tolist") else repr(o))
+    for cmd in ({"push_off": 2.6, "angle": 2.0}, K.command(2.2, 1.0, "ccw"), K.command(2.9, -2.0, "cw")):
+        assert dump(full.deliver(cmd, (0.003, -0.01), sensor_key=(7, 3))) == dump(
+            seat.deliver(cmd, (0.003, -0.01), sensor_key=(7, 3))), cmd
+
+
 def test_exploit_toolkit_rehearses_the_delivery_exactly():
     """The low level's toolkit holds the simulator's own delivery: lib/slide.py with delivery.xml and slide.json (and
     the robot library beside them) runs a deliver command in a player's own MuJoCo exactly as the match does, bit for
