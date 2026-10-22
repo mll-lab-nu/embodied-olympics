@@ -66,7 +66,7 @@ RELEASE_GAP = 3                               # control steps: the ball leaves t
 NOISE = 12
 TOSS_NOISE = (0.01, 0.08)                     # m, m/s: the released ball's scatter (sd per axis)
 KEEP = 3                                      # recipes a case keeps (its best ones)
-ALPHA = (1.0, 0.95, 0.9, 0.85, 0.8)           # the table's ramps slowed to these shares of their rates
+ALPHA = (1.0, 0.95, 0.9)                     # the table's ramps slowed to these shares of their rates
 TOUCH_AFTER = 6                               # control steps a rehearsal watches after the first touch (D3: one hit)
 _W: dict = {}
 
@@ -83,6 +83,12 @@ def settled(control: str) -> W.World:
             w.step()
         _W[control] = w
     return _W[control]
+
+
+def frame(control: str):
+    """The settled server's frame (its pelvis on the ground, the rotation to its heading): the recipes' frame."""
+    st = settled(control).robot_state(0)
+    return np.array([st["x"], st["y"], 0.0]), plan.rot_z(st["yaw"])
 
 
 def command(w, control: str, Q, QD) -> None:
@@ -299,9 +305,9 @@ def score(case: str, x, noise: int = NOISE, full: bool = False, seed: int = 0, c
     ok, margin = judge(np.array([b[0] for b in hit]), np.array([b[1] for b in hit]), wind, apex)
     legal = float(ok.sum()) / len(balls)
     m = float(np.mean(np.r_[np.clip(margin, -1.0, 0.5), [-1.0] * (len(balls) - len(hit))]))
-    o = np.array([*SERVER, 0.0])
+    o, R = frame(control)
     info = {"legal": round(legal, 4), "margin": round(m, 3), "k_c": int(k_c), "k_toss": int(k_toss),
-            "v_toss": np.round(v_toss, 4).tolist(), "ball_at": np.round(B - o, 4).tolist(),
+            "v_toss": np.round(R.T @ v_toss, 4).tolist(), "ball_at": np.round(R.T @ (B - o), 4).tolist(),
             "aim": np.round(aim, 4).tolist(), "control": control}
     if full:
         info["balls"] = [None if b is None else [b[0].round(4).tolist(), b[1].round(4).tolist()] for b in balls]
@@ -319,12 +325,12 @@ def _score(args):
 def opt(case: str, iters=30, pop=48, jobs=8, seed=0, start=None, control="arbiter", out=OPT):
     """The cross-entropy method over the stroke and the contact for a case (each iteration its own scatter of the
     toss: the best so far scored again with it); of the best, the mean and the last elite, the KEEP that score best
-    with 4 NOISE balls go into `out` (serves_opt.json: CASE, CASE.2, ...)."""
+    with 4 NOISE balls go into `out` (serves_opt.json: CASE, CASE#2, ...)."""
     lo, hi = SF.box(FAMILY)
     dim = 19 + len(AIM)
     g = np.random.default_rng(seed)
     have = json.loads(Path(out).read_text()) if Path(out).exists() else {}
-    seeds = [np.array(v["x"]) for k, v in have.items() if start and k.split(".")[0] == start]
+    seeds = [np.array(v["x"]) for k, v in have.items() if start and k.split("#")[0] == start]
     for name, v in json.loads(SF.OPT.read_text()).items():      # the fit study's strokes
         pv = np.array(v["params"])
         seeds.append(np.r_[np.clip((np.r_[[pv[k, i] for i in range(4) for k in range(4)], pv[0, 4:]] - lo) / (hi - lo),
@@ -356,7 +362,7 @@ def opt(case: str, iters=30, pop=48, jobs=8, seed=0, start=None, control="arbite
     have = json.loads(Path(out).read_text()) if Path(out).exists() else {}
     for rank, j in enumerate(sorted(range(len(last)), key=lambda j: -final[j][0])[:KEEP]):
         (f, info), x = final[j], last[j]
-        have[case if not rank else f"{case}.{rank + 1}"] = {
+        have[case if not rank else f"{case}#{rank + 1}"] = {
             "score": round(f, 4), "x": x.round(5).tolist(), "params": SF.decode(lo + x[:19] * (hi - lo)).round(4)
             .tolist(), **info}
         print(case, rank + 1, "score", round(f, 3), info, flush=True)
@@ -373,13 +379,13 @@ def _full(args):
 # ------------------------------------------------------------------------------------------------ table
 def entry(args):
     """A recipe of serves_opt.json (its case, x) under a control with its ramps slowed to alpha: its stroke, contact
-    step and toss found again, rehearsed with 4 NOISE scattered balls: a row of the table (the robot's frame at the
-    server's spot: ball_at the ball's centre at the contact step (where its toss brings it), point and v_out the
+    step and toss found again, rehearsed with 4 NOISE scattered balls: a row of the table (the settled server's frame,
+    frame: ball_at the ball's centre at the contact step (where its toss brings it), point and v_out the
     nominal ball TOUCH_AFTER steps after the contact; sd: the scattered balls' spread of speed, elevation and azimuth
     (m/s, deg, deg); clean: the share met by the right palm alone; legal: the share legal in the recipe's case), or
     None."""
     case, x, control, alpha = args
-    wind, apex = CASES[case.split(".")[0]]
+    wind, apex = CASES[case.split("#")[0]]
     lo, hi = SF.box(FAMILY)
     p = SF.variant(SF.decode(lo + np.asarray(x[:19]) * (hi - lo)), alpha, (0.0, 0.0))
     aim = [a + t * (b - a) for t, (a, b) in zip(x[19:22], AIM)]
@@ -399,13 +405,13 @@ def entry(args):
     if balls[0] is None or len(hit) < 0.8 * len(balls) or lim["self_force"] > plan.SELF_FORCE:
         return None
     ok, _ = judge(np.array([b[0] for b in hit]), np.array([b[1] for b in hit]), wind, apex)
-    o, V = np.array([*SERVER, 0.0]), np.array([b[1] for b in hit])
+    (o, R), V = frame(control), np.array([b[1] for b in hit]) @ frame(control)[1]   # (the robot's frame)
     sp, el = np.linalg.norm(V, axis=1), np.degrees(np.arcsin(V[:, 2] / np.linalg.norm(V, axis=1)))
     az = np.degrees(np.arctan2(V[:, 1], V[:, 0]))
     return {"case": case, "apex": apex, "alpha": alpha, "control": control, "params": p.round(4).tolist(),
             "n_windup": N_WINDUP, "n_hold": N_HOLD, "k_c": int(k_c), "k_toss": int(k_toss),
-            "v_toss": np.round(v_toss, 4).tolist(), "ball_at": np.round(at - o, 4).tolist(),
-            "point": np.round(balls[0][0] - o, 4).tolist(), "v_out": np.round(balls[0][1], 3).tolist(),
+            "v_toss": np.round(R.T @ v_toss, 4).tolist(), "ball_at": np.round(R.T @ (at - o), 4).tolist(),
+            "point": np.round(R.T @ (balls[0][0] - o), 4).tolist(), "v_out": np.round(R.T @ balls[0][1], 3).tolist(),
             "sd": [round(float(np.std(sp)), 3), round(float(np.std(el)), 2), round(float(np.std(az)), 2)],
             "clean": round(len(hit) / len(balls), 3), "legal": round(float(ok.sum()) / len(balls), 3)}
 

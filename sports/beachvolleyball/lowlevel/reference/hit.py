@@ -52,7 +52,9 @@ POSES = ((-1.5, 0.2, 0.0, 1.5, 0.0, 0.0, 0.0),      # other starts of the IK (th
          (-0.45, 0.24, -0.77, 0.65, 0.81, 0.05, 0.2))
 MIRROR = np.array([1, -1, -1, 1, -1, 1, -1])
 BLOCK_SPEED, STROKE_SPEED = 0.3, 5.0               # m/s: a still palm is a block; a faster hit than this a stroke
-ELBOW_STRAIGHT, BLOCK_EARLY = 1.394, 0.15          # rad: a block's elbow (the longest arm); s: there before the contact
+ELBOW_STRAIGHT, BLOCK_EARLY = 1.394, 0.4           # rad: a block's elbow (the longest arm); s: there before contact
+BLOCK_SHARE = 0.2                                  # a block's move within this share of the joints' speeds (a fast
+                                                   # swing of a straight arm turns the robot on its feet)
 BLOCK_SEEDS = ((-0.3, 0.2, 0.0, 1.4, 0.0, 0.0, 0.0), (-1.5, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0),   # the left arm's starts
                (-2.6, 0.3, 0.0, 1.4, 0.0, 0.0, 0.0), (-0.8, 1.0, 0.0, 1.4, 0.0, 0.0, 0.0))   # of a block posture
 STROKE_SHARE, HOLD_MIN = 0.4, 10                   # a stroke's windup within this share of the speed limits; its hold
@@ -287,7 +289,8 @@ def _block(state, spec, left, arm, p, n):
     """A block's arm plan (or None): the forearm along n, the palm's normal along n, the elbow straight, the wrist's
     yaw on its stop (the right arm's lower one, the left's upper one), on the trunk as it is now (Levenberg-Marquardt
     on the shoulder and the wrist's roll and pitch, from the arm sent now, else BLOCK_SEEDS); its palm's centre within
-    TOL of p; reached in a minimum-jerk move within half the joints' speeds BLOCK_EARLY s before the contact, held."""
+    TOL of p; reached in a minimum-jerk move within BLOCK_SHARE of the joints' speeds BLOCK_EARLY s before the contact,
+    held."""
     K, (lo, hi, vmax) = _kin(), _limits(spec)
     p, n = np.asarray(p, float), np.asarray(n, float) / np.linalg.norm(n)
     bp, bq = _base(K, state)
@@ -328,7 +331,7 @@ def _block(state, spec, left, arm, p, n):
     if np.linalg.norm(K.site_pose(f"{arm}_palm")[0] - p) > TOL[0]:
         return None
     a0, goal = np.asarray(state["arm_targets"], float), x[ARM]
-    t_move = max(0.2, float(np.max(1.875 * np.abs(goal - a0) / (0.5 * vmax[ARM]))))
+    t_move = max(0.2, float(np.max(1.875 * np.abs(goal - a0) / (BLOCK_SHARE * vmax[ARM]))))
     k_a = int(round((left - BLOCK_EARLY - t_move) / DT))
     if k_a < 0:
         return None

@@ -82,7 +82,9 @@ HOLD_MIN = 10                                    # control steps a stroke holds 
 STROKE_TRIES = 3                                 # strokes (nearest first) previewed for a hit; each timed again once
 BLOCK_SPEED = 0.3                                # m/s: a slower hit of one palm by a robot without the ball is a block
 ELBOW_STRAIGHT = 1.394                           # rad: the elbow of the longest arm (shoulder to wrist 0.292 m)
-BLOCK_EARLY = 0.15                               # s: the arm is in its block posture this long before the contact
+BLOCK_EARLY = 0.4                                # s: the arm is in its block posture this long before the contact
+BLOCK_SHARE = 0.2                                # its move within this share of the joints' speeds (a fast swing of a
+                                                 # straight arm turns the robot on its feet, its palm off the ball)
 BLOCK_YAW = (20.0, 0.5, 2.5)                     # the blocking wrist's yaw: kp, kd and the torque (N m) that presses it
                                                  # onto its stop (FALCON's wrist residual, at most 0.05 rad x kp, cannot
                                                  # lift it off)
@@ -471,13 +473,14 @@ def block_arm(body: Body, side: str, n, seed, p=None):
 
 
 def block_posture(body: Body, side: str, n_trunk, arms_now, p=None):
-    """block_arm from the arm now, else from BLOCK_SEEDS (the first that gets there), or None."""
+    """block_arm from the arm now, else from BLOCK_SEEDS (the first that gets there); with p, else the posture without
+    it (the palm where the straight arm puts it); or None."""
     mirror = body.mirror(side)
     for seed in [np.asarray(arms_now, float)[SIDE[side]]] + [np.array(s) * mirror for s in BLOCK_SEEDS]:
         q = block_arm(body, side, n_trunk, seed, p)
         if q is not None and body.clear(side, q):
             return q
-    return None
+    return None if p is None else block_posture(body, side, n_trunk, arms_now)
 
 
 def block_stance(body: Body, arm: str, n, stand_trunk: float):
@@ -522,9 +525,9 @@ def block_plan(body: Body, flight, path, h: int, arm: str, target, court, stand_
 def block(body: Body, state, arms_now, t_rel: float, arm: str, p, n, walk=None, trunk=None):
     """A block's arm rows (14 targets each) and the trunk's position it needs: the arm `arm` straight along n with its
     wrist's yaw on its stop (block_posture, on the trunk at the contact) moves there from where the arms are sent now
-    (a minimum-jerk move within half the joints' speeds), BLOCK_EARLY s before the contact, and holds it 0.3 s past;
-    the other arm held. (rows, None, where the trunk would put the palm at p) or (None, why, that): the palm's centre
-    there more than the hit contract's 5 cm off p, or the arm cannot point along n."""
+    (a minimum-jerk move within BLOCK_SHARE of the joints' speeds), BLOCK_EARLY s before the contact, and holds it 0.3 s
+    past; the other arm held. (rows, None, where the trunk would put the palm at p) or (None, why, that): the palm's
+    centre there more than the hit contract's 5 cm off p, or the arm cannot point along n."""
     tp, tR, _ = contact_frame(body, state, t_rel, walk, trunk)
     p, n = np.asarray(p, float), np.asarray(n, float) / np.linalg.norm(n)
     q = block_posture(body, arm, tR.T @ n, arms_now, tR.T @ (p - tp))
@@ -537,7 +540,7 @@ def block(body: Body, state, arms_now, t_rel: float, arm: str, p, n, walk=None, 
     goal = q0.copy()
     goal[SIDE[arm]] = q
     span = np.abs(goal - q0)
-    t_move = max(0.2, float(np.max(1.875 * span / (0.5 * body.vmax))))
+    t_move = max(0.2, float(np.max(1.875 * span / (BLOCK_SHARE * body.vmax))))
     k_a = int(round((t_rel - BLOCK_EARLY - t_move) * RATE))
     if k_a < 0:
         return None, "too soon", None
@@ -817,15 +820,15 @@ def swing(body: Body, world, i, cmd, walk=None) -> dict:
 
 def block_swing(body: Body, world, i, cmd, walk=None) -> dict:
     """A block for robot i (block, planned from the robot LEAD steps on), previewed: planned again once on the trunk
-    the preview had at the contact; refused if its arm meets the body harder than SELF_FORCE or a joint passes its
-    speed."""
+    the preview had at the contact (if it cannot be, the first plan); refused if its arm meets the body harder than
+    SELF_FORCE or a joint passes its speed."""
     st = world.ahead(i, LEAD)
     t_rel, k_c = cmd["in_s"] - LEAD / RATE, int(round(cmd["in_s"] * RATE)) - LEAD
-    walk, trunk = None if walk is None else walk[LEAD:], None
+    walk, trunk, c = None if walk is None else walk[LEAD:], None, None
     for _ in range(2):
         rows, why, _ = block(body, st, st["arm_targets"], t_rel, cmd["arm"], cmd["p"], cmd["n"], walk, trunk)
-        if why:
-            return {"cmd": None, "why": why}
+        if why:                                              # (planned again on the preview's trunk: the first one)
+            return {"cmd": c, "why": None if c else why}
         c = block_cmd(body, st, rows, cmd["arm"])
         seen = world.preview(i, c, k_c, LEAD, len(rows) - k_c + HOLD_STEPS)
         if not fits(seen):

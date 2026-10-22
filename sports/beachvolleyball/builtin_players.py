@@ -567,13 +567,14 @@ def block_arm(body: Body, side: str, n, seed, p=None):
 
 
 def block_posture(body: Body, side: str, n_trunk, arms_now, p=None):
-    """block_arm from the arm now, else from BLOCK_SEEDS (the first that gets there), or None."""
+    """block_arm from the arm now, else from BLOCK_SEEDS (the first that gets there); with p, else the posture without
+    it (the palm where the straight arm puts it); or None."""
     mirror = body.mirror(side)
     for seed in [np.asarray(arms_now, float)[SIDE[side]]] + [np.array(s) * mirror for s in BLOCK_SEEDS]:
         q = block_arm(body, side, n_trunk, seed, p)
         if q is not None and body.clear(side, q):
             return q
-    return None
+    return None if p is None else block_posture(body, side, n_trunk, arms_now)
 
 
 def block_stance(body: Body, arm: str, n, stand_trunk: float):
