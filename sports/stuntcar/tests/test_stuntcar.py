@@ -113,8 +113,14 @@ def test_exploit_contact_and_zone_rules():
     j.mt.update(touchdown_t=2.0, touchdown_x=row[-1]["x_max"] - 1.0, touchdown_y=0.0, touchdown_vn=-1.0, touchdown_pitch_deg=0.0,
                 touchdown_roll_deg=0.0, four_wheels_t=2.05, min_clearance=0.3, peak_g=2.0)
     assert run.judge_jump(j)["fail"]                               # landed on / before the row
-    j.mt.update(touchdown_x=ev.course["jumps"][0]["zone"]["x0"] + 5.0, touchdown_roll_deg=20.0)
-    assert "tilted" in run.judge_jump(j)["fail"]
+    j.mt.update(touchdown_x=ev.course["jumps"][0]["zone"]["x0"] + 5.0, touchdown_roll_deg=35.0)
+    assert "tilted" in run.judge_jump(j)["fail"]                   # gen-2: roll fails beyond 30 deg
+    j.mt.update(touchdown_roll_deg=20.0)
+    r20 = run.judge_jump(j)
+    assert not r20["fail"] and r20["deductions"]["attitude"] == 1.5  # 5-30 deg deducts 0.1 per degree
+    j.mt.update(touchdown_pitch_deg=16.0, touchdown_roll_deg=0.0)
+    assert "tilted" in run.judge_jump(j)["fail"]                   # pitch still fails beyond 15 deg
+    j.mt.update(touchdown_pitch_deg=0.0)
     j.mt.update(touchdown_roll_deg=0.0, min_clearance=-0.2)
     assert run.judge_jump(j)["fail"]                               # touched the row
     j.mt.update(min_clearance=0.4)
@@ -122,24 +128,95 @@ def test_exploit_contact_and_zone_rules():
     assert not ok["fail"] and ok["points"] > 0
 
 
-def test_b9_reference_skill_flies_every_case():
-    """Robot and mode rule 2 (B9) for the car: a sample of the API-test cases (hidden and public: runs of our reference
-    player's matches) is flown by our low-level reference controller (lowlevel/reference, from the toolkit only) within
-    the contract, with commands inside the thrust schema (no refusal)."""
-    import importlib.util
-    import tomllib
-    from skilleval import cases as C
-    from skilleval.sandbox import InProcessSkill
-    here = Path(__file__).resolve().parents[1]
-    spec = importlib.util.spec_from_file_location("stuntcar_evaluator", here / "lowlevel" / "evaluator.py")
-    ev = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(ev)
-    lo = tomllib.loads((here / "sport.toml").read_text())["modes"]["low"]["cases"]
-    rows = C.load(here / lo["hidden"])
-    assert rows, "no API-test cases (python3 lowlevel/evaluator.py make-cases)"
-    ref = ev.reference_module()
-    for case in rows[:: max(1, len(rows) // 6)]:
-        ref._ctl = None
-        m = ev.api_case(case, InProcessSkill(ref))
-        assert m["refused"] == 0, case["id"]
-        assert ev.CONTRACTS[case["skill"]].judge(m)["success"], (case["id"], m)
+def _flat_jump(ev, rot, airtime=4.0, rise=7.0, sink=-1.0, roll=0.0, pitch=0.0, liftoff_x=0.0, clearance=0.5, g=3.0):
+    j = S.Jump(0, 1.0)
+    z = ev.course["jumps"][0]["zone"]
+    j.mt.update(touchdown_t=1.0 + airtime, touchdown_x=z["x0"] + 5.0, touchdown_y=0.0, touchdown_vn=sink,
+                touchdown_pitch_deg=pitch, touchdown_roll_deg=roll, four_wheels_t=1.0 + airtime + 0.05, min_clearance=clearance,
+                peak_g=g, max_height=S.CAR["h_cg"] + rise, liftoff_x=liftoff_x, rot_deg=list(rot))
+    return j
+
+
+def test_exploit_trick_measured_and_diverse():
+    """E6: the trick show's difficulty is measured (completed units only, diminishing returns) and the total takes
+    the best run plus the best run of another signature."""
+    ev = S.Event(3, 1, "trick")
+    run = ev.run
+    one = run.judge_jump(_flat_jump(ev, [-362.0, 1.0, 2.0]))
+    part = run.judge_jump(_flat_jump(ev, [-300.0, 1.0, 2.0]))
+    yaw = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 170.0]))
+    six = run.judge_jump(_flat_jump(ev, [6 * 360.0, 0.0, 0.0]))
+    ten = run.judge_jump(_flat_jump(ev, [10 * 360.0, 0.0, 0.0]))
+    assert one["units"]["roll"] == 1 and one["trick"] == "roll_right_1" and one["dd_terms"]["roll"] == 0.6
+    assert part["units"]["roll"] == 0 and part["trick"] == "straight"          # 300 deg is no completed turn
+    assert yaw["units"]["yaw"] == 1 and yaw["dd_terms"]["yaw"] == 0.6           # an air 180 counts like one roll
+    assert six["dd_terms"]["roll"] == 0.6 * (2 + 0.5 * 4) and ten["dd_terms"]["roll"] == six["dd_terms"]["roll"]
+    assert abs(one["dd"] - (1.0 + sum(one["dd_terms"].values()))) < 1e-6
+    base = dict(run=0, practice=False, end="stopped", fail=None, execution=10.0, turns=0)
+    ev.results = [dict(base, run=3, points=20.0, trick="roll_right_1"), dict(base, run=4, points=19.0, trick="roll_right_1"),
+                  dict(base, run=5, points=12.0, trick="straight")]
+    assert ev.total() == 32.0                                                   # the same trick twice counts once
+    ev.results[2]["trick"] = "roll_left_1"
+    ev.results[2]["points"] = 18.0
+    assert ev.total() == 38.0                                                   # another direction: another trick
+
+
+def test_exploit_longjump_rules():
+    """E7: the long jump measures from the take-off line; a take-off past it or a hard landing scores 0."""
+    ev = S.Event(3, 1, "longjump")
+    run = ev.run
+    ok = run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=-1.0))
+    assert not ok["fail"] and ok["points"] == ok["distance_m"] == round(ev.course["jumps"][0]["zone"]["x0"] + 5.0, 3)
+    assert "take-off line" in run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=0.4))["fail"]
+    assert "hard landing" in run.judge_jump(_flat_jump(ev, [0.0, 0.0, 0.0], liftoff_x=-1.0, sink=-3.5))["fail"]
+
+
+def test_exploit_safe_state_after_silence():
+    """E8: a command that runs out leaves the valves closed, the motors off and the brakes on."""
+    m = SPORT.build(MatchConfig(sport="stuntcar", format="trick", seats=("A",), seed=5, first="A", action_level="low", level=1))
+    run = m.ev.run
+    m.apply("A", {"type": "thrust", "nozzles": [0.0] * 10, "wheels": [2500.0] * 4, "duration": 0.6})
+    for _ in range(60):
+        m.step()
+    v0 = float(run.d.qvel[0])
+    assert v0 > 2.0
+    for _ in range(150):
+        m.step()
+    assert run.cmd["brake"] == 1.0 and float(run.thr.F.sum()) == 0.0
+    assert abs(float(run.d.qvel[0])) < 0.05                                     # braked to a stop
+    fs = m.failsafe("A", "stop")
+    assert fs["brake"] == 1.0 and not any(fs["nozzles"])
+
+
+def test_b9_reference_flies_flat_cases():
+    """Robot and mode rule 2 (B9) under open control (gen-2): our reference program (builtin_players.FlatReference,
+    /spec and its INS only) flies sample events of both flat formats through the low level's parser with the match's
+    timing (an act takes effect 3 steps after the state it answers, one in flight, a decision every 5 steps): no
+    command is refused, and every event passes its format's success line."""
+    import builtin_players as bp
+    low = SPORT.action_layer("low")
+    for fmt, level, seed in (("trick", 1, 2), ("longjump", 3, 1)):
+        cfg = MatchConfig(sport="stuntcar", format=fmt, seats=("A",), seed=seed, first="A", action_level="low", level=level)
+        m = SPORT.build(cfg)
+        spec = SPORT.spec(cfg, "A", m)
+        spec["action_level"] = "low"
+        pl = bp.Oracle(spec, "A", seed)
+        assert isinstance(pl, bp.FlatReference)
+        pending = []
+        while not m.ev.over:
+            if m.review:
+                m.resume()
+                pending = []
+                continue
+            k = m.k
+            for c in [c for (kk, c) in pending if kk <= k]:
+                m.apply("A", low.lower("A", c, None, m)[0])
+            pending = [(kk, c) for (kk, c) in pending if kk > k]
+            if k % 5 == 0 and not pending:
+                st = m.observe("A")
+                st["world"] = "running"
+                a = pl.act({"state": st, "observation": {}})
+                if a is not None:
+                    pending = [(k + 3, low.parse("A", a, m, {}))]       # raises Refused on any bad command
+            m.step()
+        assert m.ev.success() == 1, (fmt, level, seed, m.ev.total())

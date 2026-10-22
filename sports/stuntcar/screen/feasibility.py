@@ -57,14 +57,7 @@ def gas_numbers():
         out[f"fill_{int(m)}kg"] = {c: dict(kg=round(tk.m, 1), bar=round(tk.p / 1e5, 1)) for c, tk in t.by.items()}
     full = S.Tanks.at_pressure(S.P_RATED / 1e5, 293.0)    # the rated 690 bar (a fill above it is refused since 10-18)
     out["fill_690bar"] = {c: dict(kg=round(tk.m, 1), bar=round(tk.p / 1e5, 1)) for c, tk in full.by.items()}
-        for _ in range(60):
-            mid = 0.5 * (lo + hi)
-            tk.m = tk.m0 = mid
-            if tk.p > S.P_RATED:
-                hi = mid
-            else:
-                lo = mid
-        out.setdefault("at_690bar_kg", {})[c] = round(lo, 1)
+    out["at_690bar_kg"] = {c: round(tk.m, 1) for c, tk in full.by.items()}
     # exhaust speed and flow at the regulated 100 bar, a full tank (Joule-Thomson cooling across the regulator)
     t = S.Tanks(250.0, 293.0)
     th = S.Thrusters(t, np.random.default_rng(0))

@@ -99,7 +99,7 @@ class Car:
         """The riding surface's height at x: kickers and landing hills (the floor elsewhere), parked vehicles excluded."""
         for j in self.course["jumps"]:
             kp = j["kicker"]["pts"]
-            if kp[0][0] < x < kp[-1][0]:
+            if kp and kp[0][0] < x < kp[-1][0]:
                 return float(np.interp(x, [p[0] for p in kp], [p[1] for p in kp]))
             hp = j["hill"]
             if hp and hp[0][0] <= x <= hp[-1][0]:

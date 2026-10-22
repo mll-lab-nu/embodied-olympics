@@ -34,17 +34,17 @@ affects_result = true
 [[deviations]]
 id = "D2"
 rule = "Big Air: 3 runs, best two different tricks"
-text = "format bigair: 2 practice runs (not scored) then 3 scored runs; the total is the best scored run plus the best scored run of a different trick (straight, roll_1, roll_2, ...)"
+text = "(ramp formats, no Task in this release) format bigair: 2 practice runs (not scored) then 3 scored runs; the total is the best scored run plus the best scored run of a different trick (straight, roll_1, roll_2, ...)"
 affects_result = true
 [[deviations]]
 id = "D3"
 rule = "Slopestyle: a run over several features"
-text = "format slopestyle: two jumps in one run (kicker + row + deck, then kicker + row + deck or hill) on one tank of air, every jump scored; 1 practice + 2 scored runs, the best run counts"
+text = "(ramp formats, no Task in this release) format slopestyle: two jumps in one run (kicker + row + deck, then kicker + row + deck or hill) on one tank of air, every jump scored; 1 practice + 2 scored runs, the best run counts"
 affects_result = true
 [[deviations]]
 id = "D4"
 rule = "-"
-text = "added formats precision (land on a seeded pad, a rocket-recovery style task) and standard (one run, pass / fail, the First Exam form)"
+text = "(ramp formats, no Task in this release) added formats precision (land on a seeded pad, a rocket-recovery style task) and standard (one run, pass / fail, the First Exam form)"
 affects_result = true
 [[deviations]]
 id = "D5"
@@ -119,16 +119,21 @@ on_silence = "brake_hold"             # a command runs out after its duration: v
 on_exit = "stop"                      # a side that leaves: the same command (plugin.Stunt.failsafe), the run ends by its rules
 text = "When your command's duration ends (at most 1 s) and no new one has arrived, every valve closes, the motors stop and the brakes go full on; a car in the air falls and is judged as it lands."
 
-[termination]                         # the finite termination bounds (eo-taskspec/1 Termination; worst case per Task)
-rule = { ref = "stuntcar/runs@1", text = "an event is a fixed number of runs (trick 2 practice + 3 scored, longjump 1 + 3); a run ends when the car has stood still 1.5 s after its jump, 1 s after a crash or a tip-over, when it leaves the corridor, or at 30 s" }
-max_units = { trick = 5, longjump = 4 }
+[termination]                         # the finite termination bounds (framework/task/spec.py termination_bounds; worst case
+                                      # per Task): a fixed number of runs; a run ends when the car has stood still 1.5 s after
+                                      # its jump, 1 s after a crash or a tip-over, when it leaves the corridor, or at 30 s
 max_unit_sim_s = 30.0
-max_sim_s = { trick = 150.0, longjump = 120.0 }
+[termination.trick]
+max_units = 5                         # 2 practice + 3 scored runs (each a review stop)
+max_sim_s = 150.0
+[termination.longjump]
+max_units = 4                         # 1 practice + 3 scored runs
+max_sim_s = 120.0
 
 [modes]                               # the two modes (docs/framework_zh.md §6.3; framework/skilleval/README.md; CONTRIBUTING.md)
 action_levels = ["high", "low"]       # high: the platform's skills (plugin.SkillLayer); low: the thrust command
 plays = ["program"]
-b9_test = "test_b9_reference_skill_flies_every_case"   # robot and mode rule 2 (tests/test_stuntcar.py)
+b9_test = "test_b9_reference_flies_flat_cases"   # robot and mode rule 2 under open control (tests/test_stuntcar.py; gen-2)
 
 [modes.high]                          # Agent as Athlete: the platform provides the skill API
 skills = ["drive", "boost", "attitude", "roll", "land", "line", "main", "cut"]   # the high level's acts

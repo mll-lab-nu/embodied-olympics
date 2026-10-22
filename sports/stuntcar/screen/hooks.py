@@ -40,7 +40,7 @@ SENSITIVITY = {"A2": ["a2_e13", "a2_e16"], "A4": ["a4_c20", "a4_c40"], "B2": ["b
 # level's reference (low_ref) that the NOISE_LOW impairments compare against
 CONTROLS = ["ref_oracle", "ref_p4", "low_ref"]
 PARAMS = {"ref_oracle": {"reveal_errors": 1}, "ref_p0": {"practice_runs": 0}, "ref_p4": {"practice_runs": 4}}
-ACTION_LEVELS = {"low_ref": "low", "low_nolat": "low", "low_nolead": "low"}
+ACTION_LEVELS = {"low_ref": "low", "low_nolat": "low", "low_nolead": "low", "flat_ref": "low", "reference_low": "low"}
 TRUTH: list = []
 VARIANTS = [REFERENCE] + REPLICAS + BASELINES + [v for vs in SENSITIVITY.values() for v in vs] + CONTROLS
 
@@ -137,6 +137,11 @@ class Fixed:
 
 
 def make_player(variant, spec, seat, seed, delay=0, opts=None):
+    flat = bool(((spec.get("stunt") or spec).get("course") or {}).get("flat"))
+    if variant in ("reference", "flat_ref") and flat:      # gen-2 flat formats: the open-control reference (thrust)
+        return bp.FlatReference(spec, seat, seed)
+    if variant.startswith("flat_") and flat:             # flat_<plan>: one trick every run (measurement)
+        return bp.FlatReference(spec, seat, seed, plan=variant[5:])
     if variant == "reference":
         return bp.Reference(spec, seat, seed)
     if variant == "ctrl":
