@@ -1200,6 +1200,8 @@ class Tracker:
                 A.append(np.hstack([np.zeros((2, 6)), self.W_WIND * np.eye(2)]))
                 B.append(self.W_WIND * (self.base.wind[:2] - wind[:2]))
             A, B = np.vstack(A), np.concatenate(B)
+            if not (np.isfinite(A).all() and np.isfinite(B).all()):     # (a path that ran away: no fit)
+                return None
             if np.linalg.svd(A[:, :6], compute_uv=False)[-1] < self.S_MIN:
                 return None
             sol = np.linalg.lstsq(A, B, rcond=None)[0]
