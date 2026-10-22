@@ -250,8 +250,12 @@ class Track:
                 reg = (ths[:, 6:8] - prior) * 0.002
                 R = np.hstack([R, reg])
             J = (R[1:] - R[0]).T / eps
+            if not (np.isfinite(J).all() and np.isfinite(R).all()):
+                return th, np.full(sum(len(r) for _, r in frames), np.inf)
             step = np.linalg.lstsq(J, -R[0], rcond=None)[0]
             th = th + np.pad(np.clip(step, -2.0, 2.0), (0, 8 - k))
+            if np.abs(th[:6]).max() > 60.0:            # a flight no ball flies: no fit
+                return th, np.full(sum(len(r) for _, r in frames), np.inf)
             if np.linalg.norm(step) < 1e-4:
                 break
         r = self._resid(th[None], frames)[0].reshape(-1, 3)

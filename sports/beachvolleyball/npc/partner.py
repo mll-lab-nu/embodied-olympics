@@ -11,11 +11,13 @@ arms, walk for FALCON on the legs). No ground truth, no simulator import.
   eyes      partner_eyes.py: the yellow ball in its tiles, a ray per camera, its own flight fit (drag, the wind)
   body      partner_body.py: its own kinematics of the G1's arms from /spec robot, the toss, the swings
   strokes   partner_strokes.json: its own swings (a windup posture, then each joint along a minimum-jerk curve of its
-            own duration and delay), each with the palm's fast moments measured once in the physics (partner_tables.py,
-            offline): where the palm's face is, its normal, its velocity and its effective mass, k steps after the
-            swing starts, in the robot's frame (x forward, y left from the pelvis, z up from the ground)
+            own duration and delay; found by its author's own search), each with the palm's fast moments measured once
+            in the physics (screen/npc_tables.py, offline): where the palm's face is, its normal, its velocity and its
+            effective mass, k steps after the swing starts, in the robot's frame (x forward, y left from the pelvis, z
+            up from the ground)
   return    one touch over the net, as a beginner plays: of the measured palm moments, the one that meets the ball's
-            predicted path (stance = the ball's point less the palm's offset, facing the net or 0.3 rad either side),
+            predicted path at a control step (stance = the ball's point less the palm's offset, facing the net or up
+            to 0.3 rad either side),
             whose ball (the finite-mass impact law) clears the net and lands in the far court, that the nearer robot
             can walk to in time; it walks there (its own law on FALCON's velocity command), winds up, swings on time;
             the other robot keeps clear; both then go back to their spots
@@ -41,11 +43,11 @@ import partner_eyes as eyes
 DT = 0.01
 HALF_L, HALF_W, NET_TOP = 6.0, 3.0, 2.24
 FACE = 0.026                                     # m: the palm box's half thickness (the face off its centre)
-BASE = (4.5, 0.75)                               # m: the spots it waits on (off the net, either side of the axis)
+BASE = (3.8, 0.75)                               # m: the spots it waits on (off the net, either side: where a service of 3-5 m is played)
 SPEED = (0.8, 0.5, 1.0)                          # its walking commands at most (vx, vy, wz; /spec walker command_max)
 LAG = 0.35                                       # s: FALCON's lag it walks ahead of (its stopping distance)
 STILL = 0.15                                     # s: it stands still this long before a swing (as measured)
-TURNS = tuple(np.round(np.arange(-0.4, 0.41, 0.1), 2))   # rad: its facings off the net when it plays a ball
+TURNS = tuple(np.round(np.arange(-0.3, 0.31, 0.1), 2))   # rad: its facings off the net when it plays a ball
 AIM = (3.5, 0.0)                                 # m: where its returns should land (from the net, across)
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as searched)
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
@@ -123,13 +125,20 @@ class Partner:
         self.last_hitter = None                   # our robot that touched the ball last (9.3.4)
         self.chasing = None                       # our robot walking towards the ball with no swing planned yet
         self.walks: dict = {}                     # robot -> (step, last walk command)
-        self.arms_busy: dict = {}                 # robot -> the step its arm rows end at
 
     def _yaw0(self, h):
         return math.pi if h > 0 else 0.0
 
     # ------------------------------------------------------------------ one decision
     def act(self, view):
+        try:
+            return self._act(view)
+        except (ArithmeticError, ValueError, np.linalg.LinAlgError) as exc:   # a bad estimate: no act this time
+            self.log.append({"error": repr(exc)})
+            self.track.reset()
+            return None
+
+    def _act(self, view):
         st, ob = view.get("state") or {}, view.get("observation") or {}
         robots = st.get("robots") or {}
         if st.get("world") not in (None, "running") or not robots:
@@ -175,7 +184,7 @@ class Partner:
         rays = self.eyes.look(view, near)
         self.track.add(k * DT, rays)
         if rays:
-            self.track.solve()
+            self.track.solve(least=3)
 
     def _path(self, k):
         """The ball's predicted path from now: (times from now, positions, velocities), or None."""
@@ -212,7 +221,6 @@ class Partner:
         Q = np.tile(q17, (len(Q7), 1))
         V = np.zeros_like(Q)
         Q[:, 10:], V[:, 10:] = Q7, V7
-        self.arms_busy[e] = k_eff + len(Q)
         return [self._joints(e, Q, V)]
 
     # ------------------------------------------------------------------ the rally
@@ -282,9 +290,9 @@ class Partner:
                     vout = Vc + (c * un)[:, None] * n_w
                     walk = np.linalg.norm(stance - here, axis=1)
                     d_r = (stance - here) @ rotz(rob["yaw"])[:2, :2]      # in the robot's frame: sideways is slow
-                    t_walk = np.maximum(np.abs(d_r[:, 0]) / 0.6, np.abs(d_r[:, 1]) / 0.3) + 0.35 * (walk > 0.04) + \
-                        abs(wrap(yaw - rob["yaw"])) / 0.8
-                    time_ok = (k_start - k_eff) * DT >= np.maximum(t_walk + STILL, (s.windup + s.hold) * DT * 0.6)
+                    t_walk = 0.3 + 3.5 * np.max(np.abs(d_r), axis=1) + abs(wrap(yaw - rob["yaw"])) / 0.8   # measured
+                    t_walk = np.where(walk < 0.06, abs(wrap(yaw - rob["yaw"])) / 0.8, t_walk + STILL)
+                    time_ok = (k_start - k_eff) * DT >= np.maximum(t_walk, (s.windup + s.hold) * DT * 0.6)
                     if at is not None:
                         time_ok = (walk < 0.10) & (k_start - k_eff >= 8)
                     elif late:
@@ -296,8 +304,8 @@ class Partner:
                         continue
                     land, net = self._flights(Bc[good], vout[good])
                     tx, ty = -h * AIM[0], AIM[1]
-                    inside = (land[:, 0] * h < -1.5) & (np.abs(land[:, 0]) < HALF_L - 0.8) & \
-                             (np.abs(land[:, 1]) < HALF_W - 0.6) & (net > NET_TOP + self.r + 0.4)
+                    inside = (land[:, 0] * h < -1.0) & (np.abs(land[:, 0]) < HALF_L - 0.5) & \
+                             (np.abs(land[:, 1]) < HALF_W - 0.4) & (net > NET_TOP + self.r + 0.25)
                     if not inside.any():
                         continue
                     gi = np.flatnonzero(good)[inside]
@@ -350,7 +358,6 @@ class Partner:
             V = np.zeros_like(Q)
             Q[:, sl], V[:, sl] = Q7, V7
             pl["sent"] = k_eff
-            self.arms_busy[e] = k_eff + len(Q)
             out.append(self._joints(e, Q, V))
         stand = (pl["k_start"] - k_eff) * DT < STILL
         out.append(self._walk(e, rob, pl["stance"], pl["yaw"], k, stop=stand))
@@ -400,10 +407,10 @@ class Partner:
         err = np.asarray(goal, float) - (p + v * LAG)
         d = float(np.linalg.norm(err))
         R = rotz(rob["yaw"])[:2, :2]
-        if stop or d < 0.05:
+        if stop or d < 0.04:
             vw = np.zeros(2)
         else:
-            vw = err / d * min(max(1.6 * d, 0.22), 0.8)
+            vw = err / d * min(max(3.0 * d, 0.3), 0.8)
         vr = R.T @ vw
         vr[0] = float(np.clip(vr[0], -SPEED[0], SPEED[0]))
         vr[1] = float(np.clip(vr[1], -SPEED[1], SPEED[1]))
