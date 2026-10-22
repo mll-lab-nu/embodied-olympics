@@ -27,13 +27,13 @@ Your robot, a legged humanoid (Unitree G1, 29 DOF), is held to the real robot's 
 - Talk to your teammates with `game say` (read with `game team`); only your side can read it.
 
 ## Rules
+- Before each rally the server stands 0.6 m behind its end line, its right palm forward and facing up, the ball resting on it (its centre r above the middle of the palm's face).
+- The server must toss and hit the ball within 5 s of the whistle (12.4.4); the robots settle on their feet in the first 0.3 s after their placement (a palm then shakes), standing in the service zone (behind the end line, between the sidelines' extensions) at the hit (12.4.3); the service rises at least 4 m and comes down beyond the receiving side's service line, 1.5 m from the net (D12)
 - Winner: rally scoring: the side that wins a rally scores; the set goes to 15 with a 2-point lead, and at 21-all the next point wins, so every match has a winner.
 - A rally longer than 60 s goes against the side holding the ball (anti-stalling, not from the rulebook)
 - A robot cannot pass the net (its body collides with it), so penetration into the opponent's court is not judged.
 - A ball crossing the net's plane outside the crossing space is out at once (no playing it back from the opponent's free zone)
 - One set to 15 points (2 ahead), sides switched every 5 points (the deciding set's way); at 21-all the next point wins; no best of three.
-- After every rally the world freezes for a debrief: each seat must send game ready within 300 s ([timing] ready_timeout_s), otherwise its side forfeits the match.
-- The sand is a flat rigid ground for the robots' feet (the ground the walking policy is made for; MuJoCo has no deformable sand, and fixed bumps would only trip the robots)
 - Full rules and every deviation from the FIVB Official Beach Volleyball Rules 2025-2028: `game rules`.
 
 ## Not allowed

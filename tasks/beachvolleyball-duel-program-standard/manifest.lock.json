@@ -1,13 +1,13 @@
 {
  "artifacts": {
   "host_runtime": {
-   "digest": "sha256:95d73a2b22bee7ec6833f61713dd8892eed9e5331ed2363d2549c0948f830e21",
+   "digest": "sha256:79e5a049f31108f422a21b74029de495f80430c6e4fa3438c4826407b04039a2",
    "in": "official_runtime",
    "ref": "eo-host@0.4.3"
   },
   "judge": {
-   "digest": "sha256:dcab6588eb8ba19fb93910513299789d22eeaa5a9cf745e5511015e46a6e04ef",
-   "ref": "beachvolleyball-judge@beachvolleyball-7"
+   "digest": "sha256:aaacb0869de803986279fa4cded48d1fdc3cd2c42dd2bc88101afcd089f48ea6",
+   "ref": "beachvolleyball-judge@beachvolleyball-8"
   },
   "official_runtime": {
    "digest": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
@@ -29,23 +29,23 @@
    "ref": "unitree_g1"
   },
   "rules": {
-   "digest": "sha256:253ff30c6c32ec06fb7b5841af51846cd93d52a7a4818965d6fe552448741dab",
+   "digest": "sha256:23a886a304a5713ed42d4fe699df13c43a2ecb4d90272b46ef7d8003c8c17401",
    "in": "seat_runtime",
    "ref": "beachvolleyball-duel-athlete-rules"
   },
   "seat_runtime": {
-   "digest": "sha256:5e0d94a7b593892a73c386c57bab80da37cbba0d2b69b141f2fd9fc7f393bdbe",
+   "digest": "sha256:cc55e13d3dc75d722de54db4ebe58a6f485c1f35c2c8a04e06ea2e85e6b7dd73",
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:754514130677e9f39fed9aefe5a9712e1c9117c6186a29a67ca77ef5e7fdac55",
+   "digest": "sha256:b4f4516d180190070f26561c1c9bdf497b46f20b374b6fb22c1de613a70d500c",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world-decl@beachvolleyball-7"
+   "ref": "beachvolleyball-world-decl@beachvolleyball-8"
   },
   "world_plugin": {
-   "digest": "sha256:c127c11370390e105127e26ffa49bc432555c8658c05c95ba82cdbe4c6c2bbcb",
+   "digest": "sha256:589ffc630fcf8216d6bb94e3b81e7db242b613a764ca86e152602ba06be96060",
    "in": "official_runtime",
-   "ref": "beachvolleyball-world@beachvolleyball-7"
+   "ref": "beachvolleyball-world@beachvolleyball-8"
   }
  },
  "compat": {
@@ -54,7 +54,7 @@
   "world_interface": "eo-world/1"
  },
  "instruction": {
-  "digest": "sha256:e7fd1d2bfee42885d0919fb271fd7882a65db7068d9da8ebdf1d941cd2b62d07",
+  "digest": "sha256:6a06d7389745d00f3db6665d85fff0b332c6459f1300b3484235c39b3f708796",
   "path": "instruction.md"
  },
  "private": {
@@ -125,16 +125,16 @@
   },
   "legacy_task_id": "beachvolleyball-duel-program-standard",
   "plugin_facts": {
-   "source": "sha256:07f9f9b93cdcb61c244ce45b30f8bbf76312a0861755ef494c890e01a65bca30",
+   "source": "sha256:d79f379d5876e466e0f36455c0251e8e758aaa5d4a1c835328dd7ab9bdfeca9a",
    "stale": null
   },
   "resolver": "framework.task.lock",
-  "sport_revision": "beachvolleyball-7"
+  "sport_revision": "beachvolleyball-8"
  },
  "schema": "eo-task-lock/1",
  "task_key": "beachvolleyball-duel-athlete",
  "taskspec": {
-  "digest": "sha256:221ed5c3a6131ccf4f841241412bc46640f8edd7cadb29f38f04da42545b5ef2",
+  "digest": "sha256:b46db206162c5173bc9c30a2e36d4fcf1e200cbd8fb6f86dfa4b2116c373d658",
   "path": "taskspec.json"
  }
 }

@@ -1,7 +1,7 @@
 {
  "image": "sha256:e863659cf719626589ff579f249ff75c833ad618646bc560a052c6a5c8fcac43",
  "schema": "eo-plugin-facts/1",
- "source": "sha256:07f9f9b93cdcb61c244ce45b30f8bbf76312a0861755ef494c890e01a65bca30",
+ "source": "sha256:d79f379d5876e466e0f36455c0251e8e758aaa5d4a1c835328dd7ab9bdfeca9a",
  "sport": "beachvolleyball",
  "tasks": {
   "beachvolleyball-duel-program-lowlevel-standard": {
@@ -11,14 +11,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-7",
+   "revision": "beachvolleyball-8",
    "seats": {
     "A": {
      "actions": [
       "joints",
       "plan",
       "release",
-      "toss",
       "walk",
       "walk_plan"
      ],
@@ -38,8 +37,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -104,7 +103,6 @@
       "joints",
       "plan",
       "release",
-      "toss",
       "walk",
       "walk_plan"
      ],
@@ -124,8 +122,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -194,7 +192,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-7",
+   "revision": "beachvolleyball-8",
    "seats": {
     "A": {
      "actions": [
@@ -218,8 +216,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -299,8 +297,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -367,14 +365,13 @@
    "layer_level": "low",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-7",
+   "revision": "beachvolleyball-8",
    "seats": {
     "A": {
      "actions": [
       "joints",
       "plan",
       "release",
-      "toss",
       "walk",
       "walk_plan"
      ],
@@ -394,8 +391,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -464,7 +461,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-7",
+   "revision": "beachvolleyball-8",
    "seats": {
     "A": {
      "actions": [
@@ -488,8 +485,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -556,7 +553,7 @@
    "layer_level": "high",
    "protocol": "realtime",
    "reply_views": false,
-   "revision": "beachvolleyball-7",
+   "revision": "beachvolleyball-8",
    "seats": {
     "A1": {
      "actions": [
@@ -573,8 +570,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -646,8 +643,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -719,8 +716,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
@@ -792,8 +789,8 @@
        "width": 360
       },
       {
-       "focal_px": 216.0451614205418,
-       "fovy_deg": 64.0,
+       "focal_px": 253.89807282175482,
+       "fovy_deg": 56.0,
        "height": 270,
        "name": "sideline",
        "width": 480
