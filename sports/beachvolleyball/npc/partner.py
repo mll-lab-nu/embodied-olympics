@@ -52,6 +52,8 @@ TURNS = (0.0, -0.15, 0.15, -0.3, 0.3)                # rad: its facings off the 
 AIM = ((2.5, 4.5), (-1.5, 1.5))                  # m: where its returns should land (off the net, across): one spot
                                                  # a rally, drawn from these ranges
 SETTLE_S = 1.5                                   # s: after the whistle before its serve (the robots settle; as found)
+SERVE_TURN = -0.15                               # rad: the server first turns this much (right) from facing the net:
+                                                 # its service drifts about 1.5 m to its left over 10 m
 TABLES = Path(__file__).resolve().with_name("partner_strokes.json")
 
 
@@ -223,8 +225,10 @@ class Partner:
             return []
         whistle = int(round((float(st["time_s"]) - (5.0 - float(clock))) / DT))
         n_wait = whistle + int(round(SETTLE_S / DT)) - k_eff
+        if n_wait > 60:                           # turned to aim, then still for 0.6 s
+            return [self._walk(e, rob, (rob["x"], rob["y"]), self._yaw0(h) + SERVE_TURN, k_eff, stop=True)]
         if n_wait > 12:                           # the next observation is still in time
-            return []
+            return [self._walk(e, rob, (rob["x"], rob["y"]), rob["yaw"], k_eff, stop=True)]
         self.served = True
         rec = self.serve_rec
         tp, tR = body.trunk(rob)
