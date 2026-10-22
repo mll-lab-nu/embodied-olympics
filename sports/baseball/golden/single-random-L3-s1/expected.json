@@ -1,0 +1,12 @@
+{
+ "expect": {
+  "state_sha": "752eaf4808a8e80526e27c63b6b4d7b3238829f015751a45d7d2ca2868786c51",
+  "scores": {
+   "A": 0,
+   "opponent": 4
+  },
+  "winner": "opponent",
+  "k": 68250
+ },
+ "source": "core/local.py, players {'A': 'random'}, cfg {'sport': 'baseball', 'format': 'single', 'seats': ['A'], 'seed': 1, 'first': 'A', 'action_level': 'high', 'sides': None, 'level': 3}"
+}
