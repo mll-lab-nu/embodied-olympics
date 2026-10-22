@@ -38,12 +38,12 @@
    "ref": "build:environment/seat"
   },
   "world_decl": {
-   "digest": "sha256:3d970dcfb221ecdb4182643bf52bd971441f318eaedfba06a4962f1d90549e6b",
+   "digest": "sha256:8f5b9920d3092cdf544c1f1a6db6831d52a526b700065be24c74fca9a350ebd0",
    "in": "official_runtime",
    "ref": "beachvolleyball-world-decl@beachvolleyball-8"
   },
   "world_plugin": {
-   "digest": "sha256:fec6057cd9eba6c695b6b6374041f79e46363f7df74e0e10250b8db0a49260c5",
+   "digest": "sha256:888d4d97ac374fde3e129d276b0ef1db29e022901560a02a70d5b0937ca7dda6",
    "in": "official_runtime",
    "ref": "beachvolleyball-world@beachvolleyball-8"
   }
@@ -121,7 +121,7 @@
   },
   "legacy_task_id": "beachvolleyball-team-program-standard",
   "plugin_facts": {
-   "source": "sha256:fbde371a06b4e941e6a617e9375c6cba8989ea67d99dd2e513c18566aa0bb659",
+   "source": "sha256:98214a302b483149382fbc96f39b597e52321fce0ad87a29a908363a215c810f",
    "stale": null
   },
   "resolver": "framework.task.lock",
