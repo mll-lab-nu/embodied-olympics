@@ -48,7 +48,7 @@ DELAY = 0
 TRUTH_OF = {"rule": "rule_truth", "hit": "hit_truth", "hit_cal": "hit_cal_truth", "greedy": "greedy_truth"}
                                       # the baselines that read the stones, and their true-position variants (fixed and
                                       # throwaway read nothing)
-LEVELS = [2, 3]                       # sport.toml [official] levels (level 1 is the warm-up level)
+LEVELS = [2, 3, 4]                    # sport.toml [official] levels (level 1 is the warm-up level; 4 the BOSS)
 REFERENCE = "reference"
 REPLICAS = ["replica"]                # aims 0.01 deg off
 BASELINES = ["fixed", "rule", "hit", "hit_cal", "greedy"]
