@@ -197,3 +197,82 @@ class SeatEnvironment:
 def _q(s: str) -> str:
     import shlex  # noqa: PLC0415
     return shlex.quote(s)
+
+
+class ExecChannelEnvironment(SeatEnvironment):
+    """The environment a seat adapter gets on ApptainerBackend: the seat's container reached through its exec channel
+    (a unix socket the seat's exec agent offers, apptainer_node/exec_agent.py), with SeatEnvironment's semantics:
+    exec merges stderr into stdout; uploads unpack a tar; downloads are `docker cp`-like tars. There is one user in
+    an apptainer seat (the job's): `user` is accepted and ignored (an install asking for root was done when the
+    harness was installed into the seat image, on the docker side)."""
+
+    def __init__(self, socket_path: str, service: str = "", default_user: str | int | None = None):
+        super().__init__(socket_path, service, default_user)
+        self.socket_path = socket_path[len("unix:"):] if socket_path.startswith("unix:") else socket_path
+
+    async def _call(self, req: dict, data: bytes = b"", timeout_sec: float | None = None) -> tuple[dict, bytes]:
+        import json  # noqa: PLC0415
+        reader, writer = await asyncio.open_unix_connection(self.socket_path, limit=1 << 26)
+        try:
+            writer.write(json.dumps({**req, "len": len(data)}).encode() + b"\n" + data)
+            await writer.drain()
+            wait = (timeout_sec + 30) if timeout_sec else None
+            line = await asyncio.wait_for(reader.readline(), timeout=wait)
+            head = json.loads(line or b"{}")
+            body = await reader.readexactly(int(head.get("len") or 0)) if head.get("len") else b""
+            return head, body
+        finally:
+            writer.close()
+
+    async def exec(self, command: str, cwd: str | None = None, env: dict | None = None,
+                   timeout_sec: int | float | None = None, user: str | int | None = None):
+        head, out = await self._call({"op": "exec", "command": command, "cwd": cwd, "env": self._merge_env(env) or {},
+                                      "timeout": timeout_sec}, timeout_sec=timeout_sec)
+        if head.get("timed_out"):
+            raise RuntimeError(f"Command timed out after {timeout_sec} seconds")
+        return exec_result(out.decode(errors="replace") if out else None, None, int(head.get("rc", 1)))
+
+    async def _extract(self, data: bytes, target_dir: str) -> None:
+        head, _ = await self._call({"op": "put", "dir": target_dir}, data)
+        if head.get("rc") != 0:
+            raise RuntimeError(f"upload to {target_dir} failed: {head.get('error')}")
+
+    async def upload_file(self, source_path: Path | str, target_path: str) -> None:
+        to_dir = target_path.endswith("/") or await self.is_dir(target_path)
+        if to_dir:
+            d, name = target_path.rstrip("/") or "/", Path(source_path).name
+        else:
+            t = PurePosixPath(target_path)
+            d, name = t.parent.as_posix(), t.name
+        await self._extract(tar_file(source_path, name), d)
+
+    async def _get(self, path: str) -> bytes:
+        head, data = await self._call({"op": "get", "path": path}, timeout_sec=1800)
+        if head.get("rc") != 0:
+            raise RuntimeError(f"download of {path} failed: {head.get('error')}")
+        return data
+
+    async def download_file(self, source_path: str, target_path: Path | str) -> None:
+        data = await self._get(source_path)
+        Path(target_path).parent.mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            m = next((m for m in t.getmembers() if m.isfile()), None)
+            if m is None:
+                raise RuntimeError(f"download of {source_path}: not a file")
+            Path(target_path).write_bytes(t.extractfile(m).read())
+
+    async def download_dir(self, source_dir: str, target_dir: Path | str) -> None:
+        data = await self._get(source_dir.rstrip("/") + "/.")
+        Path(target_dir).mkdir(parents=True, exist_ok=True)
+        with tarfile.open(fileobj=io.BytesIO(data)) as t:
+            for m in t.getmembers():
+                if m.name.startswith("/") or ".." in m.name.split("/"):
+                    continue
+                t.extract(m, str(target_dir), set_attrs=False)
+
+
+def environment_for(container: str, service: str = "", default_user=None):
+    """The seat driver's environment: the exec channel for `unix:<socket>` (ApptainerBackend), docker otherwise."""
+    if str(container).startswith("unix:"):
+        return ExecChannelEnvironment(container, service, default_user)
+    return SeatEnvironment(container, service, default_user=default_user)

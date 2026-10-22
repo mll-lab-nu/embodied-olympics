@@ -1,0 +1,450 @@
+#!/usr/bin/env python3
+"""The job controller of one apptainer match (ApptainerBackend, framework/backends/apptainer.py): runs on the node
+that holds the match (inside the Slurm job's batch step, or a detached process on this machine for the local
+scheduler), outside every container.
+
+    jobctl.py RUN_DIR
+
+RUN_DIR (shared between the submit side and the node) holds job.json (the plan ApptainerBackend wrote: steps, their
+resources, the egress allowlists; no credential, no seed), steps/*.sh (each step's script: its containers), ctl/
+(these files), and, for the time it takes to start the world, world.env (0600: the world's environment with the
+seed; moved to the node-local directory and deleted from RUN_DIR before anything else starts).
+
+What it does:
+  1. node-local directory NT=<node_tmp>/eo-<slug>: the socket directories that link the containers (one per pair
+     of services that may talk, mounted read-only into the caller), each container's scratch, the world's env file
+  2. the egress proxies (one unix socket per model seat, an allow-listed CONNECT proxy each: relay.py), the only
+     processes of the match with a route out; only the world mounts their directory
+  3. the steps, in order, each in its own resource container: Slurm `srun --exact` job steps (their own cgroup:
+     cpus, memory) or, locally, a systemd user scope (memory, pids) pinned with taskset to its reserved cpuset; a step
+     waits for the sockets the steps before it offer
+  4. the loop: status/summary.json every 2 s (each step alive / its exit, the world's final.json, the harness exits,
+     the seats' readiness), status/events.jsonl as things happen, the platform's commands from RUN_DIR/ctlq/
+     (kill_world, stall_world:<s>, reclaim, stop), the end of the job's time
+  5. the end: every step stopped (seats first, then the world), status/done
+
+Standard library only, Python >= 3.6 (a cluster node's system Python).
+"""
+import json
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+
+R = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else os.getcwd()
+sys.path.insert(0, os.path.join(R, "ctl"))
+import relay  # noqa: E402
+
+PLAN = json.load(open(os.path.join(R, "job.json")))
+STATUS = os.path.join(R, "status")
+CTLQ = os.path.join(R, "ctlq")
+JOB = os.environ.get("SLURM_JOB_ID") or ""
+LOCK = threading.Lock()
+
+
+def now():
+    return round(time.time(), 3)
+
+
+def event(ev, **kw):
+    kw.update(t=now(), ev=ev)
+    with LOCK:
+        with open(os.path.join(STATUS, "events.jsonl"), "a") as f:
+            f.write(json.dumps(kw, sort_keys=True) + "\n")
+
+
+def write_json(path, data):
+    tmp = path + ".tmp"
+    with open(tmp, "w") as f:
+        json.dump(data, f, sort_keys=True)
+    os.replace(tmp, path)
+
+
+def read_json(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, IOError, ValueError):
+        return None
+
+
+def sh(cmd, timeout=60):
+    try:
+        p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, universal_newlines=True,
+                           timeout=timeout)
+        return p.returncode, p.stdout
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return -1, str(e)
+
+
+NT = os.path.join(os.path.expandvars(PLAN.get("node_tmp") or "/tmp"), "eo-" + PLAN["slug"])
+
+
+class Step(object):
+    def __init__(self, spec):
+        self.spec = spec
+        self.name = spec["name"]
+        self.proc = None
+        self.started = None
+        self.ended = None
+        self.code = None
+        self.step_id = None
+        self.oom = False
+        self.log = os.path.join(R, "status", "step_%s.log" % self.name)
+
+    def argv(self):
+        script = os.path.join(R, self.spec["script"])
+        sched = PLAN["scheduler"]
+        if sched == "slurm":
+            a = ["srun", "--exact", "-N1", "-n1", "-c", str(self.spec["cpus"]), "-J", "eo-" + self.name,
+                 "--kill-on-bad-exit=0"]
+            if PLAN.get("srun_mem", True):
+                a.append("--mem=%dM" % self.spec["mem_mb"])
+            if PLAN.get("cpu_bind"):
+                a.append("--cpu-bind=" + PLAN["cpu_bind"])
+            if self.spec.get("gres"):
+                a.append("--gres=" + self.spec["gres"])
+            return a + list(PLAN.get("srun_extra") or []) + ["bash", script]
+        a = []
+        if PLAN.get("local_limits") == "systemd":
+            a = ["systemd-run", "--user", "--scope", "--quiet", "--unit", self.unit(),
+                 "-p", "MemoryMax=%dM" % self.spec["mem_mb"], "-p", "MemorySwapMax=0"]
+            if self.spec.get("pids"):
+                a += ["-p", "TasksMax=%d" % self.spec["pids"]]
+            a.append("--")
+        if self.spec.get("cpuset"):
+            a += ["taskset", "-c", self.spec["cpuset"]]
+        return a + ["bash", script]
+
+    def unit(self):
+        return "eo-%s-%s" % (PLAN["slug"][:40], self.name)
+
+    def start(self):
+        env = dict(os.environ, EO_R=R, EO_NT=NT, EO_STEP=self.name)
+        out = open(self.log, "ab")
+        self.proc = subprocess.Popen(self.argv(), stdout=out, stderr=subprocess.STDOUT, env=env, cwd=R,
+                                     start_new_session=True)
+        self.started = now()
+        event("step_start", step=self.name, kind=self.spec.get("kind"), seat=self.spec.get("seat"),
+              pid=self.proc.pid)
+
+    def alive(self):
+        return self.proc is not None and self.proc.poll() is None
+
+    def poll(self):
+        if self.proc is None or self.ended is not None:
+            return
+        rc = self.proc.poll()
+        if rc is None:
+            return
+        self.code, self.ended = rc, now()
+        try:
+            with open(self.log, "rb") as f:
+                f.seek(max(0, os.path.getsize(self.log) - 20000))
+                tail = f.read().decode("utf-8", "replace").lower()
+            self.oom = "oom" in tail and ("kill" in tail or "out of memory" in tail or "out_of_memory" in tail)
+        except (OSError, IOError):
+            pass
+        event("step_exit", step=self.name, kind=self.spec.get("kind"), seat=self.spec.get("seat"), code=rc,
+              oom=self.oom, by=("backend" if STOPPING.is_set() or self.name in RECLAIMED else None))
+
+    def find_step_id(self):
+        if PLAN["scheduler"] != "slurm" or self.step_id or not JOB:
+            return self.step_id
+        rc, out = sh(["squeue", "-s", "-h", "-j", JOB, "-o", "%i %j"], timeout=30)
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2 and parts[1] == "eo-" + self.name:
+                self.step_id = parts[0]
+        return self.step_id
+
+    def signal(self, sig):
+        """Deliver a signal to every process of the step (Slurm: the step's cgroup; local: its scope or group)."""
+        if not self.alive():
+            return False
+        if PLAN["scheduler"] == "slurm":
+            sid = self.find_step_id()
+            if sid:
+                rc, _ = sh(["scancel", "--signal=" + sig, sid], timeout=60)
+                return rc == 0
+        elif PLAN.get("local_limits") == "systemd":
+            rc, _ = sh(["systemctl", "--user", "kill", "--signal=" + sig, self.unit() + ".scope"], timeout=60)
+            if rc == 0:
+                return True
+        try:
+            os.killpg(self.proc.pid, getattr(signal, "SIG" + sig))
+            return True
+        except OSError:
+            return False
+
+    def stop(self, wait_s=20.0):
+        if not self.alive():
+            return
+        self.signal("TERM")
+        t = time.time()
+        while self.alive() and time.time() - t < wait_s:
+            time.sleep(0.5)
+        if self.alive():
+            self.signal("KILL")
+            if PLAN["scheduler"] == "slurm" and self.find_step_id():
+                sh(["scancel", self.find_step_id()], timeout=60)
+        t = time.time()
+        while self.alive() and time.time() - t < 30:
+            time.sleep(0.5)
+        if self.alive():
+            try:
+                os.killpg(self.proc.pid, signal.SIGKILL)
+            except OSError:
+                pass
+        self.poll()
+
+    def view(self):
+        return {"alive": self.alive(), "code": self.code, "started": self.started, "ended": self.ended,
+                "oom": self.oom, "step_id": self.step_id}
+
+
+STOPPING = threading.Event()
+RECLAIMED = set()
+STEPS = []
+
+
+def node_record():
+    rc, ver = sh([PLAN.get("apptainer") or "apptainer", "--version"], timeout=60)
+    topo = {}
+    base = "/sys/devices/system/cpu"
+    try:
+        for d in os.listdir(base):
+            if d.startswith("cpu") and d[3:].isdigit():
+                sib = relay_read(os.path.join(base, d, "topology", "thread_siblings_list"))
+                if sib:
+                    topo[d[3:]] = sib
+    except OSError:
+        pass
+    rcm, model = 0, ""
+    for line in (relay_read("/proc/cpuinfo") or "").splitlines():
+        if line.startswith("model name"):
+            model = line.split(":", 1)[1].strip()
+            break
+    return {"host": os.uname()[1], "job": JOB or None, "scheduler": PLAN["scheduler"], "node_tmp": NT,
+            "apptainer": ver.strip() if rc == 0 else None, "cpu_model": model, "thread_siblings": topo,
+            "python": sys.version.split()[0], "started": now()}
+
+
+def relay_read(path):
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except (OSError, IOError):
+        return None
+
+
+def harness_exits():
+    out = {}
+    for seat, h in (PLAN.get("harness") or {}).items():
+        p = os.path.join(R, h["exit_file"])
+        if not os.path.exists(p):
+            out[seat] = None
+            continue
+        if h.get("kind") == "adapter":
+            d = read_json(p) or {}
+            out[seat] = {"code": 0 if d.get("ok") else (1 if d.get("ran", True) else 3), "at": d.get("finished_t"),
+                         "exception": (d.get("exception") or {}).get("type")}
+        else:
+            txt = relay_read(p) or ""
+            if txt.lstrip("-").isdigit():
+                out[seat] = {"code": int(txt), "at": os.path.getmtime(p)}
+            else:
+                out[seat] = None
+    return out
+
+
+def summary():
+    fin = read_json(os.path.join(R, PLAN["world_final"]))
+    ready = {s: os.path.exists(os.path.join(R, p)) for s, p in (PLAN.get("seat_ready") or {}).items()}
+    write_json(os.path.join(STATUS, "summary.json"),
+               {"t": now(), "job": JOB or None, "steps": {s.name: s.view() for s in STEPS}, "final": fin,
+                "harness": harness_exits(), "seats_ready": ready, "stopping": STOPPING.is_set(),
+                "reclaimed": sorted(RECLAIMED)})
+
+
+def step_by(name):
+    for s in STEPS:
+        if s.name == name:
+            return s
+    return None
+
+
+def handle(cmd):
+    """One platform command from ctlq/: kill_world, stall_world:<seconds>, reclaim, stop."""
+    event("command", cmd=cmd)
+    world = step_by(PLAN.get("world_step") or "world")
+    if cmd == "kill_world" and world is not None:
+        world.signal("KILL")
+        event("world_killed", step=world.name)
+    elif cmd.startswith("stall_world") and world is not None:
+        secs = float(cmd.partition(":")[2] or 5)
+        world.signal("STOP")
+        event("world_stalled", step=world.name, seconds=secs)
+        time.sleep(secs)
+        world.signal("CONT")
+        event("world_resumed", step=world.name)
+    elif cmd == "reclaim":
+        for s in STEPS:
+            if s.spec.get("kind") in ("seat", "sidecar", "driver"):
+                RECLAIMED.add(s.name)
+        for s in reversed(STEPS):
+            if s.name in RECLAIMED:
+                s.stop(wait_s=10)
+        for seat in sorted({s.spec.get("seat") for s in STEPS if s.spec.get("seat")}):
+            event("seat_reclaimed", seat=seat)
+    elif cmd == "stop":
+        STOPPING.set()
+
+
+def take_commands():
+    try:
+        names = sorted(os.listdir(CTLQ))
+    except OSError:
+        return
+    for n in names:
+        if n.endswith(".tmp"):
+            continue
+        p = os.path.join(CTLQ, n)
+        cmd = (relay_read(p) or "").strip()
+        try:
+            os.unlink(p)
+        except OSError:
+            continue
+        if cmd:
+            handle(cmd)
+
+
+def wait_files(paths, timeout_s, why):
+    t = time.time()
+    while time.time() - t < timeout_s:
+        if all(os.path.exists(os.path.join(NT, p)) for p in paths):
+            return True
+        for s in STEPS:
+            s.poll()
+            if s.ended is not None:
+                event("wait_aborted", why=why, step_ended=s.name)
+                return False
+        take_commands()
+        if STOPPING.is_set():
+            return False
+        time.sleep(0.5)
+    event("wait_timeout", why=why, missing=[p for p in paths if not os.path.exists(os.path.join(NT, p))])
+    return False
+
+
+def job_end_epoch():
+    if PLAN["scheduler"] != "slurm" or not JOB:
+        return None
+    rc, out = sh(["squeue", "-h", "-j", JOB, "-o", "%e"], timeout=30)
+    try:
+        return time.mktime(time.strptime(out.strip(), "%Y-%m-%dT%H:%M:%S"))
+    except ValueError:
+        return None
+
+
+def main():
+    signal.signal(signal.SIGTERM, lambda *a: STOPPING.set())      # scancel / the job's end: stop cleanly
+    for d in (STATUS, CTLQ):
+        if not os.path.isdir(d):
+            os.makedirs(d)
+    os.umask(0o077)
+    for d in PLAN.get("nt_dirs") or []:
+        p = os.path.join(NT, d)
+        if not os.path.isdir(p):
+            os.makedirs(p)
+    node = node_record()
+    write_json(os.path.join(STATUS, "node.json"), node)
+    event("job_start", host=node["host"], job=JOB or None, node_tmp=NT)
+    secret = os.path.join(R, "world.env")              # the world's environment (the seed): node-local from now on
+    if os.path.exists(secret):
+        with open(secret) as f:
+            text = f.read()
+        fd = os.open(os.path.join(NT, "world.env"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(text)
+        os.unlink(secret)
+        del text
+    for e in PLAN.get("egress") or []:                 # the gateway's only ways out: one allow-listed proxy a seat
+        t = threading.Thread(target=relay.connect_proxy,
+                             args=(os.path.join(NT, e["sock"]), set(e["allow"]), e.get("upstream") or None))
+        t.daemon = True
+        t.start()
+        event("egress_proxy", seat=e.get("seat"), allow=sorted(e["allow"]), upstream=bool(e.get("upstream")))
+    env = dict(os.environ, EO_R=R, EO_NT=NT)
+    for cmd in PLAN.get("prepare") or []:              # e.g. each seat's writable home from its image
+        p = subprocess.run(["bash", "-c", cmd], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                           universal_newlines=True)
+        event("prepare", cmd=cmd[:160], code=p.returncode, out=p.stdout[-400:] if p.returncode else "")
+        if p.returncode != 0:
+            event("job_failed", why="prepare")
+            finish()
+            return 3
+    end_at = job_end_epoch()
+    margin = float(PLAN.get("job_end_margin_s") or 600)
+    for spec in PLAN["steps"]:
+        if not wait_files(spec.get("needs") or [], float(PLAN.get("ready_timeout_s") or 600), spec["name"]):
+            event("job_failed", why="sockets of %s never appeared" % spec["name"])
+            finish()
+            return 4
+        st = Step(spec)
+        STEPS.append(st)
+        st.start()
+        summary()
+    ready_at = None
+    last = 0.0
+    while True:
+        for s in STEPS:
+            s.poll()
+        take_commands()
+        if ready_at is None and all(os.path.exists(os.path.join(R, p)) for p in (PLAN.get("seat_ready") or {}).values()):
+            ready_at = now()
+            event("ready")
+        if time.time() - last >= 2:
+            summary()
+            last = time.time()
+        if STOPPING.is_set():
+            break
+        if end_at and time.time() > end_at - margin:
+            event("job_time_limit", end_at=end_at)
+            write_json(os.path.join(R, "mgmt", "cmd-9999-timelimit.json"),
+                       {"op": "abort", "reason": "job_time_limit", "where": "backend"})
+            time.sleep(min(240, max(0.0, end_at - time.time() - 60)))
+            break
+        world = step_by(PLAN.get("world_step") or "world")
+        if world is not None and not world.alive() and world.ended and time.time() - world.ended > \
+                float(PLAN.get("orphan_s") or 3600):
+            event("orphaned", why="the world ended and nobody stopped the job")
+            break
+        time.sleep(0.5)
+    finish()
+    return 0
+
+
+def finish():
+    STOPPING.set()
+    for s in reversed(STEPS):
+        if s.spec.get("kind") != "world":
+            s.stop(wait_s=10)
+    for s in STEPS:
+        s.stop(wait_s=20)
+    summary()
+    event("job_end")
+    if not PLAN.get("keep_node_tmp"):
+        subprocess.run(["rm", "-rf", NT])
+    write_json(os.path.join(STATUS, "done.json"), {"t": now()})
+
+
+if __name__ == "__main__":
+    try:
+        sys.exit(main())
+    except Exception as e:  # noqa: BLE001
+        event("controller_error", error=repr(e)[:400])
+        finish()
+        raise

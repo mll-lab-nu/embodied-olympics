@@ -1,0 +1,367 @@
+"""The site of an apptainer backend: where and how its matches run (framework/backends/apptainer.py).
+
+Nothing about a particular cluster lives in the repository: an operator describes their site in a TOML file
+(`eo run --backend apptainer --site FILE`, or $EO_APPTAINER_SITE) - the documented template is
+framework/backends/apptainer_site.example.toml. This module reads it and gives the backend three things:
+
+  Site        the settings, with their defaults (scheduler, the submit host, the work directory, the node-local
+              scratch, the apptainer binary and its setup lines, the Slurm account / partition / limits, the egress
+              allowlists per model route, ...)
+  Transport   commands and files on the submit side: this machine, or `ssh <dest>` (BatchMode: it never prompts;
+              an ssh master connection the operator opened is reused) - run, read, write (0600), put / get (rsync)
+  Scheduler   how a job starts, is watched and is cancelled: `slurm` (sbatch / squeue / scancel on the submit
+              host) or `local` (the job controller as a detached process of this machine)
+
+Standard library only.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shlex
+import subprocess
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+
+try:
+    import tomllib
+except ImportError:  # python 3.10
+    import tomli as tomllib  # type: ignore
+
+DEFAULT_ALLOW = {"anthropic": ["api.anthropic.com:443"], "chatgpt": ["chatgpt.com:443"],
+                 "openrouter": ["openrouter.ai:443"], "azure": [], "azure_sol": []}
+SSH_OPTS = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=30", "-o", "ServerAliveInterval=30"]
+
+
+class SiteError(RuntimeError):
+    pass
+
+
+@dataclass
+class Site:
+    name: str = "local"
+    scheduler: str = "local"                   # slurm | local
+    ssh: str = ""                              # ssh destination of the submit side ("" = this machine)
+    workdir: str = ""                          # on the submit side, shared with the nodes: runs/, images/
+    node_tmp: str = "/tmp"                     # node-local scratch ($VARS expanded on the node)
+    python: str = "python3"                    # Python >= 3.6 on the nodes (the job controller)
+    apptainer: str = "apptainer"
+    setup: list = field(default_factory=list)  # shell lines before apptainer / python / sbatch
+    keep_remote: bool = False
+    build_tmp: str = ""                        # APPTAINER_TMPDIR / CACHEDIR for SIF builds (default workdir/tmp)
+    images: str = ""                           # the SIF store (default workdir/images)
+    slurm: dict = field(default_factory=dict)
+    local: dict = field(default_factory=dict)
+    egress: dict = field(default_factory=dict)
+    path: str | None = None
+
+    # ---------------------------------------------------------------- reading
+    @classmethod
+    def load(cls, path: str | None = None, scheduler: str | None = None) -> "Site":
+        """The site file (path, else $EO_APPTAINER_SITE); without one: this machine, local scheduler, work directory
+        $EO_APPTAINER_WORKDIR or ~/.cache/eo-apptainer. `scheduler` (eo run --scheduler) overrides the file's."""
+        path = path or os.environ.get("EO_APPTAINER_SITE") or None
+        raw: dict = {}
+        if path:
+            p = Path(path).expanduser()
+            if not p.is_file():
+                raise SiteError(f"site file {p} not found")
+            raw = tomllib.loads(p.read_text())
+        s = dict(raw.get("site") or {})
+        site = cls(name=str(s.get("name") or ("local" if not path else Path(path).stem)),
+                   scheduler=str(scheduler or s.get("scheduler") or "local"),
+                   ssh=str(s.get("ssh") or ""),
+                   workdir=str(s.get("workdir") or os.environ.get("EO_APPTAINER_WORKDIR") or ""),
+                   node_tmp=str(s.get("node_tmp") or "/tmp"), python=str(s.get("python") or "python3"),
+                   apptainer=str(s.get("apptainer") or os.environ.get("EO_APPTAINER") or "apptainer"),
+                   setup=[str(x) for x in s.get("setup") or []], keep_remote=bool(s.get("keep_remote")),
+                   build_tmp=str(s.get("build_tmp") or ""), images=str(s.get("images") or ""),
+                   slurm=dict(raw.get("slurm") or {}), local=dict(raw.get("local") or {}),
+                   egress=dict(raw.get("egress") or {}), path=str(path) if path else None)
+        if site.scheduler not in ("slurm", "local"):
+            raise SiteError(f"scheduler {site.scheduler!r}: slurm or local")
+        if site.scheduler == "slurm" and not site.workdir:
+            raise SiteError("a slurm site needs [site] workdir (a directory the submit host and the nodes share)")
+        if not site.workdir:
+            site.workdir = str(Path.home() / ".cache" / "eo-apptainer")
+        return site
+
+    def describe(self) -> dict:
+        """What the Run records of the site (no account name: the scheduler and its shape only)."""
+        return {"name": self.name, "scheduler": self.scheduler, "remote": bool(self.ssh),
+                "partition": self.slurm.get("partition") or None, "cgroup": self.cgroup(),
+                "file": Path(self.path).name if self.path else None}
+
+    # ---------------------------------------------------------------- derived settings
+    def cgroup(self) -> bool:
+        """Whether each job step gets its own cgroup (cpuset + memory). Slurm: [slurm] cgroup (false when the
+        cluster's TaskPlugin lacks task/cgroup: CPUs pinned by affinity only, memory not enforced per step);
+        local: [local] limits = systemd (memory, pids; CPUs by taskset)."""
+        if self.scheduler == "slurm":
+            return bool(self.slurm.get("cgroup", True))
+        return self.local_limits() == "systemd"
+
+    def slurm_memory(self) -> bool:
+        """Whether jobs and steps ask Slurm for memory (--mem): false on a cluster whose nodes declare none."""
+        return bool(self.slurm.get("memory", True))
+
+    def local_limits(self) -> str:
+        return str(self.local.get("limits") or "systemd")
+
+    def allow(self, route: str) -> list[str]:
+        table = {**DEFAULT_ALLOW, **{k: list(v) for k, v in (self.egress.get("allow") or {}).items()}}
+        return list(table.get(route) or [])
+
+    def upstream(self) -> str:
+        return str(self.egress.get("upstream") or "")
+
+    def runs_dir(self) -> str:
+        return f"{self.workdir.rstrip('/')}/runs"
+
+    def images_dir(self) -> str:
+        return self.images or f"{self.workdir.rstrip('/')}/images"
+
+    def prelude(self) -> str:
+        """The site's setup lines, then the apptainer temporary and cache directories."""
+        tmp = self.build_tmp or f"{self.workdir.rstrip('/')}/tmp"
+        lines = list(self.setup) + [f"export APPTAINER_TMPDIR={shlex.quote(tmp)} APPTAINER_CACHEDIR="
+                                    f"{shlex.quote(tmp)}/cache SINGULARITY_TMPDIR={shlex.quote(tmp)}",
+                                    f"mkdir -p {shlex.quote(tmp)}/cache"]
+        return "\n".join(lines)
+
+
+# ------------------------------------------------------------------ the submit side: this machine or ssh
+class Transport:
+    """Commands and files on the submit side. Every remote command goes through `bash -c` (login shell with
+    `login=True`, for the site's `module` lines); credentials never pass through here as arguments."""
+
+    def __init__(self, site: Site, log=None):
+        self.site = site
+        self.log = log or (lambda *a: None)
+
+    @property
+    def remote(self) -> bool:
+        return bool(self.site.ssh)
+
+    def argv(self, cmd: str, login: bool = False) -> list[str]:
+        shell = ["bash", "-lc" if login else "-c", cmd]
+        if not self.remote:
+            return shell
+        return ["ssh", *SSH_OPTS, self.site.ssh, "--", " ".join(shlex.quote(x) for x in shell)]
+
+    def run(self, cmd: str, input: bytes | None = None, timeout: float = 120, login: bool = False,
+            check: bool = False) -> subprocess.CompletedProcess:
+        try:
+            r = subprocess.run(self.argv(cmd, login), input=input, capture_output=True, timeout=timeout)
+        except subprocess.TimeoutExpired as e:
+            raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'}: timed out after {timeout:g} s: "
+                            f"{cmd[:120]}") from e
+        if check and r.returncode != 0:
+            raise SiteError(f"{'ssh ' + self.site.ssh if self.remote else 'local'} (rc {r.returncode}): "
+                            f"{cmd[:160]}: {(r.stderr or r.stdout or b'').decode(errors='replace')[-600:]}")
+        return r
+
+    def text(self, cmd: str, **kw) -> str:
+        return (self.run(cmd, **kw).stdout or b"").decode(errors="replace")
+
+    def read(self, path: str, offset: int = 0) -> bytes | None:
+        q = shlex.quote(path)
+        r = self.run(f"[ -f {q} ] && tail -c +{int(offset) + 1} {q}", timeout=120)
+        return r.stdout if r.returncode == 0 else None
+
+    def read_json(self, path: str):
+        b = self.read(path)
+        try:
+            return json.loads(b) if b else None
+        except ValueError:
+            return None
+
+    def write(self, path: str, data: bytes | str, mode: str = "600") -> None:
+        if isinstance(data, str):
+            data = data.encode()
+        q = shlex.quote(path)
+        self.run(f"umask 077; mkdir -p $(dirname {q}) && cat > {q}.tmp && chmod {mode} {q}.tmp && mv -f {q}.tmp {q}",
+                 input=data, check=True)
+
+    def exists(self, path: str) -> bool:
+        return self.run(f"[ -e {shlex.quote(path)} ]").returncode == 0
+
+    def mkdir(self, *paths: str) -> None:
+        self.run("mkdir -p " + " ".join(shlex.quote(p) for p in paths), check=True)
+
+    def _rsync(self, src: str, dst: str, timeout: float, extra=()) -> None:
+        argv = ["rsync", "-a", "--delete", *extra]
+        if self.remote:
+            argv += ["-e", "ssh " + " ".join(SSH_OPTS)]
+        r = subprocess.run(argv + [src, dst], capture_output=True, timeout=timeout)
+        if r.returncode not in (0, 24):                # 24: files vanished while copying (a live run dir)
+            raise SiteError(f"rsync {src} -> {dst}: {r.stderr.decode(errors='replace')[-400:]}")
+
+    def put(self, local: str | Path, remote: str, timeout: float = 3600, extra=()) -> None:
+        """A local directory's contents (or a file) to the submit side."""
+        src = str(local) + ("/" if Path(local).is_dir() else "")
+        self._rsync(src, (f"{self.site.ssh}:" if self.remote else "") + remote, timeout, extra)
+
+    def get(self, remote: str, local: str | Path, timeout: float = 3600, extra=()) -> None:
+        Path(local).mkdir(parents=True, exist_ok=True)
+        self._rsync((f"{self.site.ssh}:" if self.remote else "") + remote.rstrip("/") + "/", str(local), timeout,
+                    extra)
+
+    def pipe_in(self, producer: list[str], remote_cmd: str, timeout: float = 3600, login: bool = False) -> None:
+        """`producer | <remote_cmd>`: bytes from a local command (docker save, a credential extraction) straight
+        into a command on the submit side; this process never holds them."""
+        p1 = subprocess.Popen(producer, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            r = subprocess.run(self.argv(remote_cmd, login), stdin=p1.stdout, capture_output=True, timeout=timeout)
+        finally:
+            p1.stdout.close()
+            err1 = p1.stderr.read().decode(errors="replace")
+            p1.wait(timeout=60)
+        if p1.returncode != 0 or r.returncode != 0:
+            raise SiteError(f"{producer[0]} | {remote_cmd[:80]}: rc {p1.returncode}/{r.returncode} "
+                            f"{(err1 + (r.stderr or b'').decode(errors='replace'))[-400:]}")
+
+
+# ------------------------------------------------------------------ schedulers
+def parse_time(s: str) -> int:
+    """Slurm time ("D-HH:MM:SS", "HH:MM:SS", "MM") -> seconds."""
+    s = str(s).strip()
+    days = 0
+    if "-" in s:
+        d, _, s = s.partition("-")
+        days = int(d)
+    parts = [int(x) for x in s.split(":")] if s else [0]
+    if len(parts) == 1:
+        h, m, sec = 0, parts[0], 0
+    elif len(parts) == 2:
+        h, m, sec = 0, parts[0], parts[1]
+    else:
+        h, m, sec = parts[-3:]
+    return days * 86400 + h * 3600 + m * 60 + sec
+
+
+def fmt_time(seconds: float) -> str:
+    s = int(max(60, seconds))
+    d, s = divmod(s, 86400)
+    h, s = divmod(s, 3600)
+    m, s = divmod(s, 60)
+    return (f"{d}-" if d else "") + f"{h:02d}:{m:02d}:{s:02d}"
+
+
+def size_mb(v) -> int:
+    m = re.fullmatch(r"\s*([0-9.]+)\s*([kKmMgGtT]?)i?[bB]?\s*", str(v or "0"))
+    if not m:
+        return 0
+    return int(float(m.group(1)) * {"": 1 / (1 << 20), "k": 1 / 1024, "m": 1, "g": 1024, "t": 1 << 20}[
+        m.group(2).lower()])
+
+
+class Scheduler:
+    """Start / watch / cancel the job of one Run. `slurm`: one sbatch job on one node (its steps are the match's
+    containers); `local`: the job controller as a detached process of this machine (its pid is the job id)."""
+
+    def __init__(self, site: Site, tr: Transport):
+        self.site, self.tr = site, tr
+        self.kind = site.scheduler
+
+    def batch_script(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float) -> str:
+        sl = self.site.slurm
+        head = ["#!/bin/bash", f"#SBATCH -J {name}", "#SBATCH -N 1", "#SBATCH -n 1", f"#SBATCH -c {cpus}",
+                f"#SBATCH -t {fmt_time(time_s)}", f"#SBATCH -o {rdir}/status/job.out", f"#SBATCH -D {rdir}"]
+        if self.site.slurm_memory():
+            head.append(f"#SBATCH --mem={mem_mb}M")
+        for k, flag in (("account", "-A"), ("partition", "-p"), ("qos", "-q")):
+            if sl.get(k):
+                head.append(f"#SBATCH {flag} {sl[k]}")
+        head += [f"#SBATCH {x}" for x in sl.get("sbatch_extra") or []]
+        return "\n".join(head + ["set -u", self.site.prelude(),
+                                 f"exec {self.site.python} {rdir}/ctl/jobctl.py {rdir}", ""])
+
+    def submit(self, rdir: str, name: str, cpus: int, mem_mb: int, time_s: float) -> str:
+        if self.kind == "slurm":
+            script = self.batch_script(rdir, name, cpus, mem_mb, time_s)
+            self.tr.write(f"{rdir}/job.sbatch", script, mode="700")
+            out = self.tr.text(f"sbatch --parsable {shlex.quote(rdir)}/job.sbatch", login=True, timeout=180).strip()
+            jid = out.splitlines()[-1].split(";")[0].strip() if out else ""
+            if not jid.isdigit():
+                raise SiteError(f"sbatch: no job id ({out[-300:]})")
+            return jid
+        cmd = (f"cd {shlex.quote(rdir)}\n{self.site.prelude()}\nsetsid nohup {self.site.python} ctl/jobctl.py "
+               f"{shlex.quote(rdir)} > status/job.out 2>&1 < /dev/null &\necho $!")
+        out = self.tr.text(cmd, login=bool(self.site.setup), timeout=120).strip()
+        pid = out.splitlines()[-1] if out else ""
+        if not pid.isdigit():
+            raise SiteError(f"local job controller did not start ({out[-300:]})")
+        return pid
+
+    def state(self, jid: str) -> str:
+        """PENDING | RUNNING | DONE (gone or finished) | UNKNOWN."""
+        if self.kind == "slurm":
+            r = self.tr.run(f"squeue -h -j {int(jid)} -o %T", timeout=60)
+            if r.returncode != 0:
+                return "UNKNOWN"
+            st = (r.stdout or b"").decode().strip()
+            if not st:
+                return "DONE"
+            return "RUNNING" if st in ("RUNNING", "COMPLETING") else ("PENDING" if st in ("PENDING", "CONFIGURING")
+                                                                    else st)
+        r = self.tr.run(f"kill -0 {int(jid)} 2>/dev/null", timeout=30)
+        return "RUNNING" if r.returncode == 0 else "DONE"
+
+    def start_estimate(self, jid: str) -> str | None:
+        if self.kind != "slurm":
+            return None
+        r = self.tr.text(f"squeue -h -j {int(jid)} --start -o %S", timeout=60).strip()
+        return r or None
+
+    def cancel(self, jid: str) -> None:
+        """The job and everything in it (Slurm: scancel by job id; local: SIGTERM to the controller, which stops its
+        steps; SIGKILL to its process group after 60 s)."""
+        if self.kind == "slurm":
+            self.tr.run(f"scancel {int(jid)}", timeout=60)
+            return
+        self.tr.run(f"kill -TERM {int(jid)} 2>/dev/null; for i in $(seq 60); do kill -0 {int(jid)} 2>/dev/null || "
+                    f"exit 0; sleep 1; done; kill -KILL -{int(jid)} 2>/dev/null; true", timeout=120)
+
+    def node_shape(self) -> dict:
+        """{"cores", "mem_mb", "max_time_s"} of one node of the site's partition (Slurm: sinfo, unless the site file
+        says; local: this machine)."""
+        sl = self.site.slurm
+        if self.kind == "local":
+            from framework.run import alloc  # noqa: PLC0415
+            mem = 0
+            try:
+                for line in Path("/proc/meminfo").read_text().splitlines():
+                    if line.startswith("MemTotal:"):
+                        mem = int(line.split()[1]) // 1024
+            except OSError:
+                pass
+            return {"cpus": len([t for c in alloc.PA.topology() for t in c["threads"]]), "mem_mb": mem,
+                    "max_time_s": None}
+        cpus, mem, tmax = int(sl.get("cpus_per_node") or 0), size_mb(sl.get("mem_per_node") or 0), \
+            parse_time(sl["max_time"]) if sl.get("max_time") else None
+        if not cpus or not mem or tmax is None:
+            part = f"-p {shlex.quote(sl['partition'])}" if sl.get("partition") else ""
+            out = self.tr.text(f"sinfo -h {part} -o '%c %m %l'", timeout=60).split()
+            if len(out) >= 3:
+                c, m, lim = out[:3]
+                cpus = cpus or int(re.sub(r"\D", "", c) or 0)
+                mem = mem or int(re.sub(r"\D", "", m) or 0)
+                if tmax is None and lim not in ("infinite", "UNLIMITED"):
+                    tmax = parse_time(lim)
+        return {"cpus": cpus, "mem_mb": mem, "max_time_s": tmax}
+
+
+def poll_until(fn, timeout_s: float, every_s: float = 3.0, check=None):
+    """fn() until it returns a truthy value or timeout_s passes (None)."""
+    t_end = time.time() + timeout_s
+    while time.time() < t_end:
+        if check is not None:
+            check()
+        v = fn()
+        if v:
+            return v
+        time.sleep(every_s)
+    return None
