@@ -232,6 +232,8 @@ def skill_lines(d, t) -> str:
     lo = (d.get("modes") or {}).get("low")
     if t.get("action_level", "high") != "low" or not isinstance(lo, dict):
         return ""
+    if open_control(d, t) and not lo.get("deliverable"):   # open control without a skill diagnostic
+        return '\nengineer_task = "open"\nskill_deliverable_required = false'
     if open_control(d, t):                         # open control: the deliverable is optional, its test a diagnostic
         return (f'\nengineer_task = "open"\nskill_deliverable = "{lo["deliverable"]["path"]}"\n'
                 f'skill_deliverable_required = false'
@@ -363,6 +365,8 @@ def modes_section(d, t) -> str:
                 "(`skill_contract`) says exactly what it delivers.")
     if level != "low" or not isinstance(lo, dict):
         return ""
+    if open_control(d, t) and not lo.get("deliverable"):
+        return open_section(d, lo, None)
     dl = lo["deliverable"]
     fn = "`, `".join(dl.get("functions") or [Path(dl["path"]).stem])
     tl = ", ".join(f"{k} {v} s" for k, v in dl.get("time_limits_s", {}).items())
@@ -375,11 +379,9 @@ def modes_section(d, t) -> str:
 def open_section(d, lo, fn) -> str:
     """The low task's engineering section under open robot control ([modes.low] official = "open"): the program drives
     the robot through /act (no on-board controller); the skill file is only an optional diagnostic."""
-    dl, cs = lo["deliverable"], lo["cases"]
     given = ", ".join(f"`{s}`" for s in (lo.get("forbidden") or lo.get("implements") or []))
     high = " and the Athlete track's controller" if isinstance((d.get("modes") or {}).get("high"), dict) else ""
     extra = f"\n- {lo['open_note']}" if lo.get("open_note") else ""
-    sdir, mod = str(Path(dl["path"]).parent), Path(dl["path"]).name
     out = f"""
 
 ## Your engineering task (Engineer track): open robot control
@@ -391,6 +393,10 @@ and controlling are all yours.
 - Toolkit: `{lo['toolkit_path']}` lists everything you are given ({', '.join(lo['tools'])}); every tool but the
   interface is optional, and how you use them is up to you.
 - The match result is your score; nothing has to be delivered. Keep your programs in `/app/output/`.{extra}"""
+    if not lo.get("deliverable"):                  # open control without a skill diagnostic
+        return out
+    dl, cs = lo["deliverable"], lo["cases"]
+    sdir, mod = str(Path(dl["path"]).parent), Path(dl["path"]).name
     out += f"""
 
 ### Optional diagnostic (not scored)
@@ -422,6 +428,10 @@ def score_note(d) -> str:
 
 def inloop_note(d, t) -> str:
     """The README's note on the low task's form: open robot control, or the legacy skill contract."""
+    if open_control(d, t) and not d["modes"]["low"].get("deliverable"):
+        return ("\n\nOpen robot control (`[modes.low] official = \"open\"`): the player's program drives the robot "
+                "through the joint-level actions at any time (every action through `/act`, no on-board controller); "
+                "nothing is delivered and there is no post-match skill test.")
     if open_control(d, t):
         return ("\n\nOpen robot control (`[modes.low] official = \"open\"`): the player's program drives the robot "
                 "through the joint-level actions at any time (every action through `/act`, no on-board controller); `"
@@ -974,6 +984,7 @@ def task_context(d, t, tid) -> dict:
         "skills": list(hi.get("skills") or []) or [a for a in (seat0.get("actions") or []) if a != "none"],
         "actions": list(seat0.get("actions") or []),
         "toolkit": list(lo.get("tools") or []) if track(d, t) == "engineer" else None,
+        "toolkit_path": lo.get("toolkit_path") if track(d, t) == "engineer" and lo.get("tools") else None,
         "robot_model": robot_model_path(d, t), "body_text": body_text(d),
         "public_allow": allow, "public_deny": deny,
         "opponent_digest": task_canon.digest_files(secret_rows),

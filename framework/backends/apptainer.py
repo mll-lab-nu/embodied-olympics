@@ -1,0 +1,919 @@
+"""ApptainerBackend: a match in apptainer (or singularity) containers, under Slurm or directly on one machine, for hosts
+without docker - HPC clusters among them. The same backend contract as ComposeBackend (base.py; the contract tests
+framework/backends/tests/test_contract.py), from the same Task package (its docker-compose.yaml says what runs).
+
+    ./eo run --backend apptainer --scheduler slurm|local --site SITE.toml --task ... --entry ...
+
+The site file (apptainer_site.example.toml; $EO_APPTAINER_SITE) holds everything about where the match runs: the
+submit host (this machine, or an ssh destination), the shared work directory, the node-local scratch, the apptainer
+binary and its setup lines, the Slurm account / partition / limits, the egress allowlists per model route. Nothing of
+a particular cluster is in the repository.
+
+One Run = one job on one node (apptainer_plan.py makes it from the compose file):
+  isolation      every container in its own network namespace with loopback only (`--net --network none`); the links
+                 are unix-socket relays, one directory per (server, caller) pair, mounted only into those two; a seat
+                 mounts nothing of another seat; the world tells its seats apart by the relay's source address, as on
+                 docker by the container's address (SEAT_HOSTS, THINK_CLIENT_HOST)
+  resources      the world, each seat's pool (its container and the sidecars the compose file pins to the seat's
+                 cpuset), each other sidecar and each seat driver: one job step each, with its own cgroup (Slurm
+                 `srun --exact`: cpus and memory; local: a systemd user scope for memory and pids, taskset to the
+                 cores the pool ledger reserved); each step records what it got (stepinfo.py) -> delivered.json
+  egress         none for the seats, ever (their harness is installed in their image beforehand: no install-time
+                 egress to cut); each model seat's metering proxy in the world reaches only its own model API, through
+                 an allow-listed CONNECT proxy of the job controller (the site's [egress.allow] per route)
+  credentials    by pointing at files only: per Run, each declared variable is extracted on the submit side straight
+                 into the world's 0600 env file (a pipe, never through this process or an argument), which the job
+                 controller moves to the node's local disk and deletes before anything starts; `remote:` files are
+                 read on the node itself
+  management     the Runner drops commands into the world's own management directory (abort, the session channel,
+                 the numeric probe) and the controller's queue (kill_world, stall_world, reclaim, stop)
+  evidence       the world's /data, each seat's /app/output and /logs/agent, the controller's events, the steps'
+                 resource readings, the images' provenance: collected into the Run directory, sealed and judged by the
+                 Runner exactly as for ComposeBackend (`eo judge` re-judges offline)
+
+Model seats: the seat image with the entry's harness installed by the adapter's own setup() (on this host, docker,
+with egress: apptainer_harness.py), converted to a SIF; on the node the adapter runs unchanged in its seat driver
+(the pinned Harbor fork, a driver image), in a step of its own, reaching its seat only through the exec channel.
+"""
+from __future__ import annotations
+
+import json
+import os
+import shlex
+import shutil
+import time
+from pathlib import Path
+
+from framework.run import alloc, canon, ids, stop
+from framework.run.tasks import size_text
+from . import base
+from . import docker as dk
+from . import model_seats as ms
+from .apptainer_images import SifStore
+from .apptainer_site import Scheduler, Site, SiteError, Transport, fmt_time, parse_time, size_mb
+from .base import Backend, BackendError, EventLog, Plan
+
+NODE_FILES = Path(__file__).resolve().parent / "apptainer_node"
+POLL_S = 3.0
+WALL_CAP_MARGIN_S = float(os.environ.get("EO_WALL_CAP_MARGIN_S", 300))
+CONTROLLER = {"cpus": 1, "mem_mb": 2048}              # the job controller and the egress proxies (the batch step)
+
+
+class ApptainerHandle:
+    def __init__(self, plan: Plan, events: EventLog, rdir: str):
+        self.plan, self.events, self.rdir = plan, events, rdir
+        self.jid: str | None = None
+        self.bundle = None
+        self.images: dict = {}
+        self.sifs: dict = {}
+        self.kinds: dict = {}
+        self.summary: dict = {}
+        self.summary_at = 0.0
+        self.ev_offset = 0
+        self.harness_done: dict = {}
+        self.started = None
+        self.ended = None
+        self.numeric: dict = {}
+        self.released = False
+        self.reclaimed = False
+        self.tail = None
+        self.cred_sources: dict = {}
+        self.cred_found: dict = {}
+        self.mgmt_seq = 0
+        self.seen_start = False
+        self.homes: dict = {}
+        self.harness_info: dict = {}
+
+
+class ApptainerBackend(Backend):
+    kind = "apptainer"
+    version = "apptainer-backend 0.1.0"
+
+    def __init__(self, site: str | Site | None = None, scheduler: str | None = None, backend_id: str | None = None,
+                 certification: str | None = None, log=None, video: bool = False, keep: bool = False,
+                 env_file: str | None = None, credentials: list | None = None):
+        self.site = site if isinstance(site, Site) else Site.load(site, scheduler)
+        super().__init__(backend_id=backend_id or f"apptainer-{self.site.name}-{self.site.scheduler}",
+                         certification=certification)
+        self.log = log or (lambda *a: print("[apptainer]", *a, flush=True))
+        self.tr = Transport(self.site, self.log)
+        self.sched = Scheduler(self.site, self.tr)
+        self.store = SifStore(self.tr, self.log)
+        self.video, self.keep = video, keep
+        self.env_file = env_file
+        self.credentials = list(credentials or [])
+        self._shape = None
+
+    def descriptor(self) -> dict:
+        d = super().descriptor()
+        d["site"] = self.site.describe()
+        return d
+
+    # ------------------------------------------------------------------ capabilities and check
+    def shape(self) -> dict:
+        if self._shape is None:
+            try:
+                self._shape = self.sched.node_shape()
+            except SiteError as e:
+                self._shape = {"cpus": 0, "mem_mb": 0, "max_time_s": None, "error": str(e)[:200]}
+        return self._shape
+
+    def capabilities(self) -> dict:
+        sh = self.shape()
+        cg = self.site.cgroup()
+        return {"schema": "eo-backend-capability/1", "backend_id": self.backend_id, "kind": "apptainer",
+                "version": self.version,
+                "hosts": [{"name": self.site.name, "physical_cores": int(sh.get("cpus") or 0), "reserved_cores": 0,
+                           "memory": size_text((sh.get("mem_mb") or 0) << 20) or "0GiB", "gpus": [],
+                           "cpu_model": None}],
+                "certification": {"id": self.certification, "suites": [], "passed_at": None},
+                "capabilities": {
+                    "max_seats": 16,
+                    "topology": {"world": 1, "gateway": "per_seat_identity", "practice_sidecar": "per_seat"},
+                    "isolation": {"seat_network": "isolated", "cross_seat": "deny", "egress_after_install": "cut"},
+                    "cpu": {"whole_cores": cg, "cpuset": True, "smt_share": False},
+                    "memory": {"pool": "per_step" if cg else "not_enforced"},
+                    "gpu": {"exclusive_per_seat": False, "max_per_match": 0},
+                    "network": {"networks_per_match": "none: loopback-only namespaces and unix-socket relays",
+                                "address_pool_free": 0},
+                    "snapshot": {"supported": False, "method": "not yet (persistent lines run on the docker backends)",
+                                 "max_size": "0B"},
+                    "seat_auth": "address",
+                    "events": ["job_submitted", "job_start", "step_start", "container_exit", "oom_kill",
+                               "harness_start", "harness_exit", "harness_reclaimed", "match_start", "match_end",
+                               "seat_reclaimed", "fault_injected", "cleanup"],
+                    "collect": True, "long_running_harness": True, "safeguards": dict(self.SAFEGUARDS),
+                    "service_guarantees": base.declared_service_guarantees("apptainer")}}
+
+    def launchable(self, entry) -> str | None:
+        if entry.builtin and _builtin_kind(entry) in ("oracle", "nop"):
+            return None
+        if ms.is_adapter(entry):
+            from . import apptainer_harness as ah  # noqa: PLC0415
+            return ah.why_not(entry)
+        return "ApptainerBackend launches the built-in entries and the seat adapters of players/harnesses only"
+
+    def free_networks(self) -> int | None:
+        return 0
+
+    def networks_needed(self, request: dict, entries: dict, task=None) -> int:
+        return 0                                          # no docker network: loopback-only namespaces
+
+    def check(self, run_id, request, entries, reserve=True, task=None, mode="official", carry_in=None) -> dict:
+        """The base pre-start check (local scheduler: the whole cores reserved in this machine's pool ledger, as
+        ComposeBackend; Slurm: the scheduler reserves them when the job starts), with the rows that differ on a site:
+        the site reachable and its apptainer able to run a container with no network; the node's shape (cpus, memory,
+        the job's time limit against the Task's bound) instead of this machine's; per-step resource enforcement
+        (cgroup) as a resource_shape row (a site whose steps get affinity only may run dev matches, recorded);
+        the images (their SIFs on the site, or the locked docker images here to convert); the model seats'
+        credentials and egress allowlists."""
+        local = self.site.scheduler == "local"
+        pre = super().check(run_id, request, entries, reserve=reserve and local, task=task, mode=mode,
+                            carry_in=carry_in)
+        rows = [r for r in pre["checks"] if r["name"] not in ("memory", "networks") and
+                not r["name"].startswith("image.")]
+        if not local:
+            rows = [r for r in rows if r["name"] != "whole_cores"]
+        add = []
+
+        def row(name, need, offer, ok):
+            add.append({"name": name, "need": need, "offer": offer, "ok": bool(ok)})
+        site_ok, why = self._site_ok()
+        row("site_reachable", f"{self.site.scheduler} site {self.site.name}: work directory, apptainer with "
+            "--network none", why, site_ok)
+        sh = self.shape()
+        need = self._job_size(request, entries)
+        if not local and not self.site.slurm_memory():   # the nodes declare no memory: nothing is reserved
+            row("memory", size_text(need["mem_mb"] << 20), "not managed by the site's scheduler (no --mem; the job "
+                "has the whole node, its steps no memory limit)", False)
+        else:
+            row("memory", size_text(need["mem_mb"] << 20), size_text((sh.get("mem_mb") or 0) << 20) or "unknown",
+                not sh.get("mem_mb") or need["mem_mb"] <= sh["mem_mb"])
+        if not local:
+            row("whole_cores", need["cpus"], int(sh.get("cpus") or 0), need["cpus"] <= int(sh.get("cpus") or 0))
+        cg = self.site.cgroup()
+        row("seat_cpuset", "each seat's pool in its own cgroup (cpuset, memory)",
+            "cgroup per step" if cg else "CPU affinity only, memory not enforced per step (the site's scheduler has "
+            "no per-step cgroup)", cg)
+        tmax = sh.get("max_time_s")
+        if task is not None and not local:
+            from framework.run.runner import outer_bound_s  # noqa: PLC0415
+            want = self._job_time(task, float(request.get("wall_cap_s") or task.wall_cap_s))
+            row("job_time_limit", fmt_time(outer_bound_s(task, float(request.get("wall_cap_s") or task.wall_cap_s))),
+                fmt_time(want) + (f" (the site's max {fmt_time(tmax)})" if tmax else ""),
+                want >= outer_bound_s(task, float(request.get("wall_cap_s") or task.wall_cap_s)))
+        if task is not None:
+            for name, want, have in self._image_rows(task):
+                row(f"image.{name}", want, have, have.startswith("ok"))
+        for s, ev in entries.items():
+            if ms.is_adapter(ev):
+                src = ms.credential_sources(s, ev, self.env_file, self.credentials)
+                text = (task.path / "environment" / "docker-compose.yaml").read_text() if task is not None else ""
+                add.append(_credential_row(s, ev, text, src, self.tr))
+                route = _route(ev)
+                allow = self.site.allow(route)
+                row(f"egress.{s}", f"the seat's model API ({route})", "none needed" if route == "none" else
+                    (", ".join(allow) or "no allowlist for this route in the site file ([egress.allow])"),
+                    route == "none" or bool(allow))
+        pre["checks"] = rows + add
+        if base.verdict_of(pre["checks"], mode) == "refuse":
+            if pre.get("reservation"):
+                alloc.release(pre["reservation"]["key"])
+            pre["result"], pre["reservation"] = "refuse", None
+        else:
+            pre["result"] = "accept"
+            if not local:
+                pre["reservation"] = {"host": self.site.name, "cpusets": None, "gpu": None, "networks": 0,
+                                      "until": "release", "key": None, "env": {},
+                                      "scheduler": "slurm: the job's steps get their cpusets when it starts"}
+        return pre
+
+    def _site_ok(self) -> tuple[bool, str]:
+        try:
+            out = self.tr.text(f"mkdir -p {shlex.quote(self.site.runs_dir())} && [ -w {shlex.quote(self.site.runs_dir())} ]"
+                               f" && echo workdir-ok\n{self.site.prelude()}\n{self.site.apptainer} --version",
+                               timeout=120, login=bool(self.site.setup))
+        except SiteError as e:
+            return False, str(e)[:200]
+        lines = [x for x in out.strip().splitlines() if x.strip()]
+        ok = "workdir-ok" in lines and any(("apptainer" in x or "singularity" in x) and "version" in x for x in lines)
+        return ok, (lines[-1] if lines else "no answer")[:160]
+
+    def _job_size(self, request: dict, entries: dict) -> dict:
+        n = int(request["seats"])
+        side = 1 + 2                                       # a practice NPC per seat (1 cpu), its driver (model seats)
+        cpus = int(request["world"]["cpus"]) + n * (int(request["per_seat"]["cpus"]) + side) + CONTROLLER["cpus"]
+        mem = size_mb(request["world"]["memory"]) + n * (size_mb(request["per_seat"]["memory"]) + 3072) + \
+            CONTROLLER["mem_mb"]
+        return {"cpus": cpus, "mem_mb": mem}
+
+    def _job_time(self, task, wall_cap_s: float) -> float:
+        from framework.run.runner import outer_bound_s  # noqa: PLC0415
+        sl = self.site.slurm
+        if sl.get("time"):
+            return parse_time(sl["time"])
+        want = outer_bound_s(task, wall_cap_s) + 1800       # + provisioning, collection
+        tmax = self.shape().get("max_time_s")
+        return min(want, tmax) if tmax else want
+
+    def _image_rows(self, task) -> list:
+        """(name, the locked digest, "ok: ..." | why not) for the official image: its SIF in the site's store with a
+        provenance naming the locked image, or the locked image on this host (converted at provisioning)."""
+        out = []
+        for name, want, have in base.lock_images(task):
+            if want and self.store.present(want):
+                out.append((name, want, f"ok: SIF on the site ({self.store.path(want)})"))
+            elif have and base.digest_matches(want, have):
+                out.append((name, want, "ok: on this host, converted at provisioning"))
+            else:
+                out.append((name, want, f"absent: neither its SIF on the site nor the image here ({have})"))
+        return out
+
+    # ------------------------------------------------------------------ provision
+    def provision(self, plan: Plan) -> ApptainerHandle:
+        from . import apptainer_plan as ap  # noqa: PLC0415
+        task = plan.task
+        events = EventLog(plan.run_dir / "platform" / "events.jsonl")
+        slug = ids.slug(plan.run_id)
+        h = ApptainerHandle(plan, events, f"{self.site.runs_dir()}/{slug}")
+        try:
+            h.kinds = {s: ("adapter" if ms.is_adapter(ev) else _builtin_kind(ev)) for s, ev in plan.entries.items()}
+            sifs, adapters = self._images(h)
+            egress = {s: self.site.allow(_route(ev)) for s, ev in plan.entries.items()
+                      if h.kinds[s] == "adapter" and _route(ev) != "none"}
+            b = ap.build(task, plan, sifs=sifs, entry_kinds=h.kinds, egress=egress, site=self.site,
+                         video=self.video, adapters=adapters)
+            b.job["slug"] = slug
+            b.job["keep_node_tmp"] = bool(self.keep)
+            h.bundle = b
+            self._stage(h)
+            self._credentials(h)
+            need_cpus = sum(st["cpus"] for st in b.steps) + CONTROLLER["cpus"]
+            need_mem = sum(st["mem_mb"] for st in b.steps) + CONTROLLER["mem_mb"]
+            from framework.run.runner import outer_bound_s  # noqa: PLC0415
+            tlim = self._job_time(task, plan.wall_cap_s)
+            h.jid = self.sched.submit(h.rdir, f"eo-{slug[:40]}", need_cpus, need_mem, tlim)
+            events.add("job_submitted", job=h.jid, scheduler=self.site.scheduler, cpus=need_cpus,
+                       memory=size_text(need_mem << 20), time_limit=fmt_time(tlim),
+                       outer_bound=fmt_time(outer_bound_s(task, plan.wall_cap_s)))
+            self.log(f"job {h.jid} submitted ({self.site.scheduler}, {need_cpus} cpus, {need_mem} MiB, "
+                     f"{fmt_time(tlim)})")
+            self._await_start(h)
+            self._await_ready(h)
+            if getattr(h, "node_creds", None):
+                self._credentials_check(h)
+            self._probe(h)
+            h.numeric = self._world_probe(h)
+            return h
+        except BaseException:
+            self.release(h)
+            raise
+
+    def _images(self, h: ApptainerHandle) -> tuple[dict, dict]:
+        """{key: SIF path} for the plan (world, seat, seat:<S>, driver) and the model seats' driver specs."""
+        task, plan = h.plan.task, h.plan
+        ref = (task.images or {}).get("official_runtime")
+        if not ref:
+            raise BackendError("the task names no official runtime image")
+        w = self.store.ensure(ref)
+        sifs = {"world": w["sif"]}
+        h.images["sim"] = {"id": w["docker_id"], "repo_digests": w["repo_digests"], "ref": ref,
+                           "sif": w["sif"], "sif_sha256": w["sif_sha256"]}
+        ctx = Path(task.path) / "environment" / "seat"
+        tag = f"eo-seat/{dk.slug(task.key, 40)}-{dk.slug(ctx.name, 12)}:{dk.tree_hash(ctx)}"
+        if not ctx.is_dir():
+            raise BackendError("the task has no seat build context (environment/seat)")
+        dk.build_image(ctx, tag, log=self.log)
+        s = self.store.ensure(tag)
+        sifs["seat"] = s["sif"]
+        seat_ident = {"id": s["docker_id"], "repo_digests": s["repo_digests"], "ref": tag, "sif": s["sif"],
+                      "sif_sha256": s["sif_sha256"]}
+        adapters = {}
+        for seat, ev in plan.entries.items():
+            svc = task.services[seat]
+            if h.kinds[seat] != "adapter":
+                sifs[f"seat:{seat}"] = s["sif"]
+                h.images[svc] = seat_ident
+                continue
+            from . import apptainer_harness as ah  # noqa: PLC0415
+            inst = ah.installed_image(task, ev, seat, tag, h.plan.run_dir, log=self.log)
+            si = self.store.ensure(inst["tag"])
+            sifs[f"seat:{seat}"] = si["sif"]
+            h.images[svc] = {**seat_ident, "installed": {"id": si["docker_id"], "ref": inst["tag"], "sif": si["sif"],
+                                                          "sif_sha256": si["sif_sha256"], **inst["record"]}}
+            h.harness_info[seat] = inst["record"]
+            if "driver" not in sifs:
+                drv = self.store.ensure(ah.driver_image(log=self.log))
+                sifs["driver"] = drv["sif"]
+                h.images["driver"] = {"id": drv["docker_id"], "sif": drv["sif"], "sif_sha256": drv["sif_sha256"]}
+            adapters[seat] = ah.driver_spec(task, ev, seat, plan)
+        self._check_lock(h)
+        return sifs, adapters
+
+    def _check_lock(self, h: ApptainerHandle) -> None:
+        from .compose import ComposeBackend  # noqa: PLC0415
+        ComposeBackend._check_lock(self, h.plan, h)       # the same rule: the world's image is the locked one
+
+    def _stage(self, h: ApptainerHandle) -> None:
+        """The Run's directory on the submit side: the controller and entries, the generated files, the Task's
+        directories the containers bind, the seats' writable directories, the world's env file (0600)."""
+        b, plan = h.bundle, h.plan
+        stage = plan.run_dir / "platform" / "apptainer" / "bundle"
+        if stage.exists():
+            shutil.rmtree(stage)
+        (stage / "ctl").mkdir(parents=True)
+        for f in NODE_FILES.iterdir():
+            if f.is_file() and f.suffix in (".py", ".sh"):
+                shutil.copy2(f, stage / "ctl" / f.name)
+        for rel, text in b.files.items():
+            p = stage / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(text)
+        canon.write_json(stage / "job.json", b.job)
+        dirs = ["status", "ctlq", "mgmt", "world_data"] + [f"logs/{n}" for n in b.containers] + \
+            [f"vol/{v}" for v in b.job.get("vol_dirs") or []]
+        for s in plan.entries:
+            dirs += [f"gate/{s}", f"seats/{s}/fs/app/output", f"seats/{s}/fs/logs/agent",
+                     f"seats/{s}/fs/var/log/ro_practice", f"seats/{s}/home", f"seats/{s}/driver",
+                     f"seats/{s}/agent_host"]
+        for d in dirs:
+            (stage / d).mkdir(parents=True, exist_ok=True)
+        if any(k == "adapter" for k in h.kinds.values()):
+            for pkg in ("framework", "players"):          # the seat driver's code (the adapters, seat_env, ...)
+                shutil.copytree(Path(base.__file__).resolve().parents[2] / pkg, stage / "repo" / pkg,
+                                ignore=shutil.ignore_patterns("__pycache__", "tests", "*.pyc"))
+        self.tr.mkdir(h.rdir)
+        self.tr.put(stage, h.rdir, extra=("--exclude", "world.env"))
+        for rel, local in b.uploads.items():
+            self.tr.mkdir(f"{h.rdir}/{rel}")
+            self.tr.put(local, f"{h.rdir}/{rel}")
+        self.tr.write(f"{h.rdir}/world.env", b.world_env)
+        h.events.add("staged", dir=h.rdir, files=len(b.files), uploads=sorted(b.uploads))
+
+    def _credentials(self, h: ApptainerHandle) -> None:
+        """Each model seat's declared credentials for its metering proxy alone (RO_SEAT_ENV_<VAR>_<seat> in the
+        world's env, core/launch.py). A `remote:PATH` file (kept on the site) is read on the node by the job
+        controller (credentials.json: names and paths only). A local file goes through a pipe: `bash` sources it and
+        prints the one variable into ssh's stdin, appended to the world's 0600 env file, which the controller moves
+        to the node's disk before anything starts; this process never holds a value. Recorded: names and paths."""
+        plan = h.plan
+        node = []
+        for s, ev in plan.entries.items():
+            if h.kinds[s] != "adapter":
+                continue
+            rows = ms.credential_sources(s, ev, self.env_file or plan.options.get("env_file"), self.credentials)
+            h.cred_sources[s] = rows
+            for c in rows:
+                to = f"RO_SEAT_ENV_{c['var']}_{s}"
+                if c["file"].startswith("remote:"):
+                    node.append({"seat": s, "var": c["var"], "to": to, "file": c["file"].split(":", 1)[1],
+                                 "from": c["from"], "key": c["to"]})
+                    continue
+                emit = (f"set -a; . {shlex.quote(c['file'])} >/dev/null 2>&1 </dev/null; "
+                        f"v=$(printenv -- {shlex.quote(c['from'])}); "
+                        f"[ -n \"$v\" ] && printf \"%s='%s'\\n\" {shlex.quote(to)} \"$v\"; true")
+                self.tr.pipe_in(["bash", "-c", emit], f"umask 077; cat >> {shlex.quote(h.rdir)}/world.env",
+                                timeout=120)
+                got = self.tr.run(f"grep -c '^{to}=' {shlex.quote(h.rdir)}/world.env").stdout.decode().strip()
+                h.cred_found[c["to"]] = got not in ("", "0")
+        h.node_creds = node
+        if node:
+            self.tr.write(f"{h.rdir}/credentials.json", json.dumps(node, sort_keys=True))
+        self._credentials_check(h, final=not node)
+
+    def _credentials_check(self, h: ApptainerHandle, final: bool = True) -> None:
+        """After the node read the remote ones (its `credential` events): every model seat has at least one."""
+        for e in h.events.of("job.credential"):
+            key = next((c["key"] for c in getattr(h, "node_creds", []) if c["seat"] == e.get("seat")
+                        and c["var"] == e.get("var")), None)
+            if key:
+                h.cred_found[key] = bool(e.get("found"))
+        canon.write_json(h.plan.run_dir / "platform" / "credentials.json",
+                         ms.credentials_record(h.cred_sources, h.cred_found))
+        if not final:
+            return
+        none = [s for s, rows in h.cred_sources.items() if rows and not any(h.cred_found.get(c["to"]) for c in rows)]
+        if none:
+            raise BackendError(f"seat(s) {', '.join(none)}: no declared credential was found in its file(s)")
+
+    def _await_start(self, h: ApptainerHandle) -> None:
+        wait_s = float(self.site.slurm.get("queue_wait_s") or 21600) if self.site.scheduler == "slurm" else 300
+        t_end, last = time.time() + wait_s, 0.0
+        while True:
+            stop.check()
+            st = self.sched.state(h.jid)
+            if st == "RUNNING":
+                h.events.add("job_start", job=h.jid)
+                return
+            if st == "DONE":
+                raise BackendError(f"job {h.jid} ended before it ran ({self._tail(h, 'status/job.out')})")
+            if time.time() > t_end:
+                raise BackendError(f"job {h.jid} did not start within {wait_s:g} s (queue)")
+            if time.time() - last > 600:
+                est = self.sched.start_estimate(h.jid)
+                self.log(f"job {h.jid}: {st}" + (f", estimated start {est}" if est else ""))
+                h.events.add("job_queued", job=h.jid, state=st, estimated_start=est)
+                last = time.time()
+            time.sleep(10)
+
+    def _poll(self, h: ApptainerHandle, force: bool = False) -> dict:
+        """The controller's summary and its new events (one round trip), every event into the Run's EventLog."""
+        if not force and time.time() - h.summary_at < 1.0:
+            return h.summary
+        sep = "\n@@EO-EVENTS@@\n"
+        q = shlex.quote(h.rdir)
+        r = self.tr.run(f"cat {q}/status/summary.json 2>/dev/null; printf '{sep.strip()}\\n'; "
+                        f"tail -c +{h.ev_offset + 1} {q}/status/events.jsonl 2>/dev/null", timeout=120)
+        text = (r.stdout or b"").decode(errors="replace")
+        head, _, evs = text.partition(sep.strip() + "\n")
+        try:
+            h.summary = json.loads(head) if head.strip() else h.summary
+        except ValueError:
+            pass
+        h.summary_at = time.time()
+        whole = evs[:evs.rfind("\n") + 1]
+        h.ev_offset += len(whole.encode())
+        for line in whole.splitlines():
+            try:
+                e = json.loads(line)
+            except ValueError:
+                continue
+            self._event(h, e)
+        return h.summary
+
+    def _event(self, h: ApptainerHandle, e: dict) -> None:
+        """A controller event as a platform event: a step's exit is the exit of each of its containers."""
+        kind, t = e.pop("ev", None), e.pop("t", None)
+        if kind == "step_exit":
+            st = next((x for x in (h.bundle.steps if h.bundle else []) if x["name"] == e.get("step")), {})
+            for m in st.get("members") or [e.get("step")]:
+                kw = {"service": m, "code": e.get("code"), "step": e.get("step")}
+                if e.get("by"):
+                    kw["by"] = e["by"]
+                h.events.add("oom_kill" if e.get("oom") else "container_exit", at=t, **kw)
+        elif kind == "step_start":
+            st = next((x for x in (h.bundle.steps if h.bundle else []) if x["name"] == e.get("step")), {})
+            for m in st.get("members") or [e.get("step")]:
+                h.events.add("container_start", at=t, service=m, step=e.get("step"))
+        elif kind == "seat_reclaimed":
+            h.events.add("seat_reclaimed", at=t, seat=e.get("seat"))
+        elif kind:
+            h.events.add(f"job.{kind}", at=t, **e)
+
+    def _await_ready(self, h: ApptainerHandle) -> None:
+        t_end = time.time() + float(os.environ.get("EO_APPTAINER_READY_S") or 1800)
+        while True:
+            stop.check()
+            sm = self._poll(h, force=True)
+            if sm.get("seats_ready") and all(sm["seats_ready"].get(s) for s in h.plan.entries):
+                h.events.add("ready", seats=sorted(h.plan.entries))
+                return
+            dead = [n for n, v in (sm.get("steps") or {}).items() if v.get("ended")]
+            if dead:
+                raise BackendError(f"step(s) {', '.join(dead)} ended before the seats were ready: "
+                                   + "; ".join(self._tail(h, f"status/step_{n}.log", 300) for n in dead))
+            if self.sched.state(h.jid) == "DONE" or self.tr.exists(f"{h.rdir}/status/done.json"):
+                raise BackendError(f"job {h.jid} ended during provisioning: {self._tail(h, 'status/job.out')} "
+                                   f"{self._tail(h, 'status/events.jsonl', 600)}")
+            if time.time() > t_end:
+                raise BackendError("the seats were not ready within the provisioning window")
+            time.sleep(POLL_S)
+
+    def _tail(self, h: ApptainerHandle, rel: str, n: int = 400) -> str:
+        b = self.tr.read(f"{h.rdir}/{rel}") or b""
+        return b.decode(errors="replace")[-n:].replace("\n", " | ")
+
+    def _probe(self, h: ApptainerHandle) -> dict:
+        """Each seat's isolation probe (run by its entry before anything of the entrant): the world answers, no other
+        seat's service resolves, no other seat's gateway answers, no internet, no DNS."""
+        res = {}
+        for s in h.plan.entries:
+            svc = h.plan.task.services[s]
+            r = self.tr.read_json(f"{h.rdir}/logs/{svc}/probe.json") or {"error": "no probe result"}
+            r["ok"] = (r.get("world") is True and r.get("internet") is False and r.get("dns") is not True
+                       and not any((r.get("resolve_others") or {}).values())
+                       and not any((r.get("other_ports") or {}).values()))
+            res[s] = r
+        canon.write_json(h.plan.run_dir / "platform" / "isolation.json", res)
+        h.events.add("isolation_probe", ok=all(v.get("ok") for v in res.values()))
+        if not all(v.get("ok") for v in res.values()):
+            raise BackendError(f"isolation probe failed: {json.dumps(res)[:600]}")
+        return res
+
+    def _world_probe(self, h: ApptainerHandle) -> dict:
+        from framework.run import fingerprint  # noqa: PLC0415
+        r = self.world_exec(h, "python3 -c " + shlex.quote(fingerprint.WORLD_PROBE), record=False)
+        try:
+            out = json.loads((r.stdout or "").strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            out = {"error": (r.stderr or r.stdout or "")[-300:]}
+        canon.write_json(h.plan.run_dir / "platform" / "world_runtime.json", out)
+        return out
+
+    # ------------------------------------------------------------------ management
+    def _mgmt(self, h: ApptainerHandle, cmd: dict) -> str:
+        h.mgmt_seq += 1
+        name = f"cmd-{int(time.time() * 1000):013d}-{h.mgmt_seq:04d}.json"
+        self.tr.write(f"{h.rdir}/mgmt/{name}", json.dumps(cmd), mode="600")
+        return name
+
+    def _ctl(self, h: ApptainerHandle, cmd: str) -> None:
+        h.mgmt_seq += 1
+        self.tr.write(f"{h.rdir}/ctlq/{int(time.time() * 1000):013d}-{h.mgmt_seq:04d}", cmd + "\n")
+
+    def world_exec(self, h: ApptainerHandle, cmd: str, user: str = "root", record: bool = True, timeout: float = 180):
+        """A command in the world container (the management side), through its management directory."""
+        import subprocess  # noqa: PLC0415
+        rid = f"{int(time.time() * 1000)}-{h.mgmt_seq + 1}"
+        self._mgmt(h, {"op": "exec", "cmd": cmd, "id": rid, "timeout": timeout})
+        out = base_poll(lambda: self.tr.read_json(f"{h.rdir}/mgmt/out-{rid}.json"), timeout + 30)
+        if record:
+            h.events.add("management", cmd=cmd[:120], code=(out or {}).get("code"))
+        return subprocess.CompletedProcess(cmd, (out or {}).get("code", 1), (out or {}).get("stdout", ""),
+                                           (out or {}).get("stderr", "no answer from the world"))
+
+    def abort(self, h: ApptainerHandle, reason: str = "platform_fault", where: str = "") -> dict:
+        self._mgmt(h, {"op": "abort", "reason": reason, "where": where or "platform", "at": ids.utc_now(),
+                       "by": "runner"})
+        h.events.add("management", cmd=f"abort {reason}")
+        return {"abort": reason, "where": where}
+
+    def force_end(self, h: ApptainerHandle, why: str = "") -> dict:
+        self._ctl(h, "kill_world")
+        h.events.add("world_stopped", service="sim", by="runner", why=why)
+        return {"stopped": "world"}
+
+    def inject(self, h: ApptainerHandle, fault: str) -> dict:
+        """kill_world: the world's step killed; stall_world:<s>: the world's step stopped for s seconds (SIGSTOP /
+        SIGCONT to every process of the step), then it goes on."""
+        if fault != "kill_world" and not fault.startswith("stall_world"):
+            raise NotImplementedError(fault)
+        self._ctl(h, fault)
+        h.events.add("fault_injected", fault=fault, service="sim")
+        return {"queued": fault}
+
+    def live_metrics(self, h: ApptainerHandle) -> dict:
+        from .base import GatewayTail, heartbeat_of, integrity_of, model_seats  # noqa: PLC0415
+        final = (self._poll(h) or {}).get("final")
+        out = integrity_of(final)
+        if (final or {}).get("phase") == "over":
+            return {**out, "over": True}
+        hb = heartbeat_of(final)
+        if hb:
+            out["heartbeat"] = hb
+        if h.tail is None:
+            h.tail = GatewayTail(model_seats(h.plan), lambda s, off: (self.tr.read(
+                f"{h.rdir}/world_data/think_calls_{s}.jsonl", off) or b"").decode(errors="replace"))
+        access = h.tail.access()
+        if access:
+            out["model_access"] = access
+        return out
+
+    # ------------------------------------------------------------------ start, events, wait
+    def start(self, h: ApptainerHandle) -> None:
+        for s, ev in h.plan.entries.items():
+            self.tr.write(f"{h.rdir}/gate/{s}/go", ids.utc_now() + "\n", mode="644")
+            k = h.kinds[s]
+            h.events.add("harness_start", seat=s, harness=ms.import_path(ev) if k == "adapter" else
+                         ("none" if k == "nop" else k))
+            if k == "nop":
+                h.harness_done[s] = True
+        h.started = time.time()
+
+    def events(self, h: ApptainerHandle) -> list[dict]:
+        return list(h.events.rows)
+
+    def _poll_harness(self, h: ApptainerHandle) -> None:
+        sm = self._poll(h)
+        for s, x in (sm.get("harness") or {}).items():
+            if not x or h.harness_done.get(s):
+                continue
+            h.harness_done[s] = True
+            h.events.add("harness_exit", at=x.get("at"), seat=s, code=x.get("code"),
+                         **({"exception": x["exception"]} if x.get("exception") else {}))
+            self._session_event(h, s, x.get("code"))
+
+    def _session_event(self, h: ApptainerHandle, seat: str, code) -> None:
+        try:
+            rt = canon.read_json(Path(h.plan.task.path) / "environment" / "sim" / "taskspec.json", {}) or {}
+            if tuple(int(x) for x in str(rt.get("core") or "0").split(".")[:2]) < (0, 4):
+                return
+            self._mgmt(h, {"op": "session_event", "line": {"seat": seat, "event": "harness_exit", "code": code,
+                                                          "at": ids.utc_now()}})
+        except Exception:  # noqa: BLE001
+            pass
+
+    def wait(self, h: ApptainerHandle, deadline: float) -> dict:
+        t0 = None
+        while True:
+            stop.check()
+            sm = self._poll(h, force=True)
+            self._poll_harness(h)
+            fin = sm.get("final") or {}
+            if not h.seen_start and (fin.get("t0") or {}).get("epoch"):
+                h.seen_start = True
+                h.events.add("match_start")
+            t0 = t0 or (fin.get("t0") or {}).get("epoch")
+            if fin.get("graded_ready") and fin.get("reason"):
+                h.ended = {"ended": "world", "reason": fin.get("reason")}
+                h.events.add("match_end", reason=fin.get("reason"))
+                break
+            world = (sm.get("steps") or {}).get("world") or {}
+            if world.get("ended") or sm.get("stopping") or self.sched.state(h.jid) == "DONE":
+                h.ended = {"ended": "world_exited", "reason": None}
+                h.events.add("match_end", reason="world_exited")
+                break
+            cap = float(t0) + h.plan.wall_cap_s + WALL_CAP_MARGIN_S if t0 else deadline
+            if time.time() > min(cap, deadline):
+                h.events.add("wall_cap", wall_cap_s=h.plan.wall_cap_s, t0=t0, fallback=True)
+                self.abort(h, reason="wall_cap_exceeded", where="runner")
+                t = time.time()
+                while time.time() - t < 900:
+                    fin = (self._poll(h, force=True).get("final") or {})
+                    if fin.get("graded_ready") or ((h.summary.get("steps") or {}).get("world") or {}).get("ended"):
+                        break
+                    time.sleep(POLL_S)
+                h.ended = {"ended": "wall_cap", "reason": fin.get("reason")}
+                h.events.add("match_end", reason="wall_cap")
+                break
+            time.sleep(POLL_S)
+        t_end = time.time() + max(0.0, h.plan.grace_s)
+        while time.time() < t_end:
+            self._poll_harness(h)
+            stop.pause(min(POLL_S, max(0.0, t_end - time.time())))
+        self._poll_harness(h)
+        self._reclaim(h)
+        return dict(h.ended or {})
+
+    def _note_reclaims(self, h: ApptainerHandle) -> None:
+        started = {e.get("seat") for e in h.events.of("harness_start")}
+        for s in h.plan.entries:
+            if s in started and not h.harness_done.get(s) and \
+                    not any(e.get("seat") == s for e in h.events.of("harness_reclaimed")):
+                h.events.add("harness_reclaimed", seat=s, why=f"match over + grace {h.plan.grace_s:g} s",
+                             during_match=False, by="backend")
+
+    def _reclaim(self, h: ApptainerHandle) -> None:
+        """Match end + grace: every seat's steps (its pool, its sidecars, its driver) stopped by the controller."""
+        if h.reclaimed or not h.jid:
+            return
+        self._note_reclaims(h)
+        h.events.tearing_down()
+        self._ctl(h, "reclaim")
+        names = [st["name"] for st in h.bundle.steps if st["kind"] != "world"]
+
+        def gone():
+            sm = self._poll(h, force=True)
+            steps = sm.get("steps") or {}
+            return all(not (steps.get(n) or {}).get("alive") for n in names) or sm.get("stopping")
+        base_poll(gone, 180)
+        if not any(e.get("ev") == "seat_reclaimed" for e in h.events.rows):
+            for s in h.plan.entries:
+                h.events.add("seat_reclaimed", seat=s)
+        h.reclaimed = True
+
+    # ------------------------------------------------------------------ collect and release
+    def collect(self, h: ApptainerHandle, run_dir: Path) -> dict:
+        run_dir = Path(run_dir)
+        self._note_reclaims(h)
+        missing = []
+        world = run_dir / "world"
+        try:
+            self.tr.get(f"{h.rdir}/world_data", world, extra=("--exclude", "server.pid"))
+        except SiteError as e:
+            missing.append({"name": "world_report", "reason": f"the world's /data could not be copied ({e})"[:300]})
+        (world / "server.pid").unlink(missing_ok=True)
+        for s in h.plan.entries:
+            sd = run_dir / "seats" / s
+            try:
+                self.tr.get(f"{h.rdir}/seats/{s}/fs/app/output", sd / "output")
+            except SiteError:
+                missing.append({"name": f"snapshots.{s}", "reason": "the seat's /app/output could not be copied"})
+            try:
+                self.tr.get(f"{h.rdir}/seats/{s}/fs/logs/agent", sd / "agent")
+            except SiteError:
+                pass
+            if h.kinds.get(s) == "adapter":
+                try:
+                    self.tr.get(f"{h.rdir}/seats/{s}/driver", run_dir / "platform" / "seats" / s,
+                                extra=("--exclude", "spec.json"))
+                except SiteError:
+                    pass
+        try:
+            self._poll(h, force=True)
+            self.tr.get(f"{h.rdir}/status", run_dir / "platform" / "apptainer" / "status")
+            self.tr.get(f"{h.rdir}/logs", run_dir / "platform" / "apptainer" / "logs")
+        except SiteError:
+            pass
+        images = {"official_runtime": (h.images.get("sim") or {}).get("id"),
+                  "seat_runtime": next((v.get("id") for k, v in h.images.items()
+                                        if k in h.plan.task.services.values()), None),
+                  "official_runtime_ref": (h.images.get("sim") or {}).get("repo_digests") or
+                  [(h.images.get("sim") or {}).get("ref")],
+                  "seat_runtime_ref": next((v.get("ref") for k, v in h.images.items()
+                                            if k in h.plan.task.services.values()), None),
+                  "sif": {k: {"sif": v.get("sif"), "sif_sha256": v.get("sif_sha256"),
+                              **({"installed": v["installed"]} if v.get("installed") else {})}
+                          for k, v in h.images.items()}}
+        canon.write_json(run_dir / "platform" / "images.json", images)
+        from .compose import scrub_env  # noqa: PLC0415
+        wenv = dict(h.bundle.containers["sim"].env) if h.bundle else {}
+        wenv = scrub_env(wenv, {c[k] for rows in h.cred_sources.values() for c in rows for k in ("var", "to")})
+        runtime = {s: {**ms.seat_runtime(ev, None, [], [{**c, "found": h.cred_found.get(c["to"])}
+                                                          for c in h.cred_sources.get(s) or []], None),
+                       "runner": "seat_driver (apptainer step)" if h.kinds.get(s) == "adapter" else "builtin",
+                       **({"installed_image": h.harness_info[s]} if s in h.harness_info else {})}
+                   for s, ev in h.plan.entries.items()}
+        canon.write_json(run_dir / "platform" / "seat_runtime.json", runtime)
+        return {"missing": missing, "carry_out": {}, "world_env": wenv, "events": list(h.events.rows),
+                "images": {"official_runtime": images["official_runtime"], "seat_runtime": images["seat_runtime"]},
+                "numeric": h.numeric, "seat_runtime": runtime}
+
+    def release(self, h: ApptainerHandle) -> dict:
+        if h.released:
+            return {}
+        h.released = True
+        h.events.tearing_down()
+        delivered: dict = {"world": {}, "seats": {}}
+        left = []
+        if h.jid:
+            try:
+                for s in h.plan.entries:                 # a driver still waiting at its gate: told not to run
+                    self.tr.run(f"touch {shlex.quote(h.rdir)}/gate/{s}/no", timeout=60)
+                self._ctl(h, "stop")
+                done = self.sched.state(h.jid) in ("PENDING", "DONE") or base_poll(
+                    lambda: self.tr.exists(f"{h.rdir}/status/done.json") or self.sched.state(h.jid) == "DONE",
+                    150, every=3)
+                if not done:
+                    h.events.add("job_cancel", job=h.jid, why="the controller did not stop in time")
+                if self.sched.state(h.jid) != "DONE":
+                    self.sched.cancel(h.jid)
+                base_poll(lambda: self.sched.state(h.jid) == "DONE", 120, every=5)
+                if self.sched.state(h.jid) != "DONE":
+                    left.append(f"job {h.jid}")
+                self._poll(h, force=True)
+                left += [n for n, v in (h.summary.get("steps") or {}).items() if v.get("alive")]
+                delivered = self._delivered(h)
+            except Exception as e:  # noqa: BLE001
+                delivered["error"] = str(e)[:300]
+            try:
+                self.tr.get(f"{h.rdir}/status", h.plan.run_dir / "platform" / "apptainer" / "status")
+            except SiteError:
+                pass
+        for s in h.plan.entries:
+            if s not in {e.get("seat") for e in h.events.of("seat_reclaimed")}:
+                h.events.add("seat_reclaimed", seat=s)
+        try:
+            self.tr.run(f"rm -f {shlex.quote(h.rdir)}/world.env", timeout=60)
+            if not (self.site.keep_remote or self.keep):
+                self.tr.run(f"rm -rf {shlex.quote(h.rdir)}", timeout=600)
+        except SiteError as e:
+            h.events.add("cleanup_failed", error=str(e)[:200])
+        key = (h.plan.reservation or {}).get("key")
+        if key:
+            alloc.release(key)
+        h.events.add("cleanup", leftovers=left, reservation_released=bool(key), job=h.jid)
+        delivered["released_at"] = ids.utc_now()
+        delivered["leftovers"] = left
+        delivered["removed"] = {"at": delivered["released_at"], "count": len(h.bundle.steps) if h.bundle else 0,
+                                "leftover": len(left)}
+        canon.write_json(h.plan.run_dir / "platform" / "delivered.json", delivered)
+        return delivered
+
+    def _delivered(self, h: ApptainerHandle) -> dict:
+        """What each step really got (its stepinfo.py reading): cpuset, whole cores (by the node's topology),
+        memory, pids; a seat = its pool's step plus its other sidecars' steps."""
+        node = self.tr.read_json(f"{h.rdir}/status/node.json") or {}
+        sib = node.get("thread_siblings") or {}
+
+        def res(name):
+            return self.tr.read_json(f"{h.rdir}/status/res_{name}.json") or {}
+
+        def view(r, st):
+            cpus = r.get("cpus_allowed") or ""
+            lim = r.get("memory_bytes")
+            mem = lim or r.get("mem_total_bytes")       # no limit (a site whose steps get none): the node's memory
+            return {"cpuset": cpus, "whole_cores": _whole_cores(cpus, sib), "memory_bytes": mem or 0,
+                    "memory": size_text(mem or 0) if mem else "0MiB", "pids": r.get("pids_max") or 0,
+                    "cgroup_cpuset": r.get("cpuset"), "requested": {"cpus": st["cpus"], "mem_mb": st["mem_mb"]},
+                    "memory_limited": bool(lim), "cpuset_by": "cgroup" if (r.get("cpuset") or "") == cpus
+                    else "affinity", "host": r.get("host")}
+        steps = {st["name"]: st for st in h.bundle.steps}
+        w = view(res("world"), steps["world"])
+        out = {"world": {**w, "host": node.get("host")}, "seats": {}, "node": {k: node.get(k) for k in (
+            "host", "job", "scheduler", "apptainer", "cpu_model", "python")}}
+        for s in h.plan.entries:
+            pool = view(res(f"seat_{s}"), steps[f"seat_{s}"])
+            others = {n: view(res(n), st) for n, st in steps.items() if st.get("seat") == s and n != f"seat_{s}"}
+            mem = (pool.get("memory_bytes") or 0) + sum(v.get("memory_bytes") or 0 for n, v in others.items()
+                                                       if steps[n]["kind"] == "sidecar")
+            out["seats"][s] = {"cpuset": pool["cpuset"], "whole_cores": pool["whole_cores"],
+                               "memory": size_text(mem) if mem else "0MiB", "gpu": None, "pids": pool["pids"],
+                               "network": "isolated: own network namespace (loopback only), unix-socket relays to "
+                                          "the world, its gateway and its practice",
+                               "memory_layout": "parent_cgroup",      # one step (cgroup) holds the seat's pool
+                               "containers": {**{m: pool for m in steps[f"seat_{s}"]["members"]},
+                                              **{n: v for n, v in others.items()}}}
+        return out
+
+
+def base_poll(fn, timeout_s: float, every: float = 2.0):
+    t_end = time.time() + timeout_s
+    while True:
+        v = fn()
+        if v or time.time() > t_end:
+            return v
+        time.sleep(every)
+
+
+def _whole_cores(cpuset: str, siblings: dict) -> int:
+    cpus = set(alloc.parse(cpuset))
+    if not cpus:
+        return 0
+    if not siblings:
+        return len(cpus)
+    cores = {tuple(sorted(alloc.parse(v))) for v in siblings.values()}
+    return sum(1 for c in cores if c and set(c) <= cpus)
+
+
+def _builtin_kind(ev) -> str:
+    return str(ev.player.get("agent_import_path") or (ev.record["harness"]["adapter"] or {}).get("ref"))
+
+
+def _route(ev) -> str:
+    """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
+    provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
+    m = ev.record.get("model") or {}
+    route = str(ev.player.get("route") or (m.get("route") or {}).get("gateway_route") or "default")
+    if route == "default":
+        return "anthropic" if (m.get("provider") or str(ev.player.get("model") or "").split("/")[0]) == "anthropic" \
+            else "openrouter"
+    return route
+
+
+def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport) -> dict:
+    """A model seat's credentials: declared, a source for each, the compose slot; files exist (a local file
+    readable here, a `remote:` file on the submit side). Names and paths only."""
+    refs = list((ev.record.get("credentials") or {}).get("refs") or [])
+    name, need = f"credentials.{seat}", f"seat-scoped: {', '.join(refs) or 'none'}"
+    if not refs:
+        return {"name": name, "need": need, "offer": "none declared", "ok": True}
+    if not rows:
+        return {"name": name, "need": need, "offer": "no credentials file for this seat (--env-file FILE, or "
+                "--credential SEAT:VAR=FILE[:VARIABLE]; FILE may be remote:PATH on the submit side)", "ok": False}
+    bad = []
+    for c in rows:
+        f = c["file"]
+        if f.startswith("remote:"):
+            if not tr.exists(f.split(":", 1)[1]):
+                bad.append(f)
+        elif not os.access(f, os.R_OK):
+            bad.append(f)
+    if bad:
+        return {"name": name, "need": need, "offer": f"not readable: {', '.join(sorted(set(bad)))}", "ok": False}
+    slots = [c["var"] for c in rows if "${" + c["to"] not in compose_text]
+    if slots:
+        return {"name": name, "need": need, "offer": f"the task's compose has no per-seat slot for {', '.join(slots)}",
+                "ok": False}
+    return {"name": name, "need": need, "offer": "; ".join(f"{c['var']} from {c['file']}" for c in rows)[:400],
+            "ok": True}

@@ -7,6 +7,8 @@ so they run only when EO_CONTRACT_BACKENDS names the backends (CI's unit job ski
 
     EO_CONTRACT_BACKENDS=compose,harbor HARBOR=<the pinned fork> python3 framework/backends/tests/test_contract.py
         [--spec FWSPEC_DIR]          also validate every record against the spec's schemas
+    EO_CONTRACT_BACKENDS=apptainer EO_APPTAINER_SITE=<site file> [EO_CONTRACT_SCHEDULER=local|slurm] python3 ...
+                                     ApptainerBackend on a site (a local site: this machine's apptainer)
 
 Per backend:
   match       a normal match: the Run is judged valid; the multi-seat isolation probe passes from inside every seat
@@ -21,7 +23,7 @@ Per backend:
               seed valid; both cleaned up
   refusal     an official-mode fixture on an uncertified backend is refused before anything starts
   cleanup     a provisioning failure (compose: a carry-in snapshot whose content does not match its digest, found
-              after the stack is up; harbor: an entry whose agent class does not exist) leaves no container, no
+              after the stack is up; harbor, apptainer: an entry whose agent class does not exist) leaves no container, no
               network and no reservation, and the Run is aborted, judged void (platform) and rerun
 """
 from __future__ import annotations
@@ -64,7 +66,10 @@ def ensure_task():
 
 
 def new_runner(kind: str, runs: Path, **opts):
-    be = make("compose", log=lambda *a: None) if kind == "compose" else make("harbor", log=lambda *a: None)
+    if kind == "apptainer":            # the site file and scheduler: $EO_APPTAINER_SITE, $EO_CONTRACT_SCHEDULER
+        be = make("apptainer", log=lambda *a: None, scheduler=os.environ.get("EO_CONTRACT_SCHEDULER") or None)
+    else:
+        be = make("compose", log=lambda *a: None) if kind == "compose" else make("harbor", log=lambda *a: None)
     wait = float(os.environ.get("EO_CONTRACT_WAIT_S", 60))      # a busy host: wait for room (refusals are free)
     return be, runner.Runner(be, runs_dir=runs, refused_wait_s=wait, max_refusals=30 if wait else 0,
                              log=lambda *a: None, options={"grace_s": 3, "probe_isolation": True, **opts})
@@ -202,8 +207,8 @@ def test_cleanup(kind: str, runs: Path):
                               for s in tv.seats})
         real = tasks.resolve
         tasks.resolve = lambda ref: tv if str(ref).split("@", 1)[0] == tv.key else real(ref)
-    else:
-        rec = dict(entries.resolve("oracle").record)
+    else:                              # harbor, apptainer: an entry whose adapter class does not exist (its harness
+        rec = dict(entries.resolve("oracle").record)          # install fails while the Run is provisioned)
         rec["harness"] = dict(rec["harness"], adapter={"ref": "players.harnesses.nowhere:Nothing",
                                                        "digest": canon.digest("nothing")}, name="broken")
         rec["kind"] = "agent"
