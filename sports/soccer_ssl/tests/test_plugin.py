@@ -337,7 +337,7 @@ def test_exploit_scripted_team_uses_the_same_checks():
 
     class Bad:
         def act(self, truth):
-            assert truth["team"] == "yellow" and "ball" in truth
+            assert truth["team"] == "yellow" and ("ball" in truth or "vision" in truth)
             return [
                 {"type": "move", "entity": "1", "x": 99, "y": 0, "theta": 0},
                 {"type": "move", "entity": str(P.N + 2), "x": 0, "y": 0, "theta": 0},

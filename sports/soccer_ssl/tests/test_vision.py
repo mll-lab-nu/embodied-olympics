@@ -277,6 +277,27 @@ def test_gc_message_follows_the_referee():
     assert m.observe("A")["gc"]["designated_position"] == {"x": 1250.0, "y": -500.0}
 
 
+def test_scripted_levels_see_ssl_vision_as_peers():
+    """S20: in the main formats the scripted level gets what a player of its team gets: its own robots (sensors), the
+    referee and SSL-Vision's packets from its own noise stream (one per level) - no ball, no opponent truth."""
+    m = build("match", level=2)
+    for _ in range(60):
+        m.step()
+    ov = m.opponent_view()
+    assert set(ov) == {"t", "step", "team", "sign", "us", "referee", "vision"}, set(ov)
+    assert ov["team"] == "yellow" and ov["vision"] and "ball" not in ov and "them" not in ov
+    for p in ov["vision"]:
+        assert set(p["detection"]) == DETECTION_KEYS
+    mine = m.observe("A")["vision"]["packets"]
+    assert [p["detection"]["frame_number"] for p in mine] == [p["detection"]["frame_number"] for p in ov["vision"]]
+    assert mine != ov["vision"]  # the same frames, another noise stream
+    m3 = build("match", level=3)
+    for _ in range(60):
+        m3.step()
+    assert m3.opponent_view()["vision"] != ov  # each level its own stream
+    assert all("ball_in_beam" in r for r in ov["us"].values())
+
+
 def test_camera_preview_formats_keep_the_images():
     """match_cam / duel_cam (Division A) and Division B keep the overhead camera images (previews)."""
     for fmt in ("duel_cam", "match_cam", "duel_b"):
