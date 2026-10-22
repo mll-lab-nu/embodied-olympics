@@ -1,5 +1,5 @@
-"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 8 (race.py drone-race/7.0;
-revision 8 = open robot control at the low level, the world unchanged):
+"""drone: drone racing after FAI F9U on the v0.2 core (docs/framework_zh.md §4.2), revision 9 (race.py drone-race/8.0;
+revision 8 = open robot control at the low level; 9 = the match's peer pilot, practice duels):
 a 5-inch racing quadrotor with a Betaflight-like acro flight controller on an F9U-sized closed circuit (3 laps).
 The four groups of contract ② (core/sport.py):
 
@@ -28,6 +28,7 @@ The four groups of contract ② (core/sport.py):
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 from pathlib import Path
@@ -40,6 +41,14 @@ from core.sport import FINISHED, PLAYING, UNIT_OVER, MatchBase, Phase, Refused, 
 from skill_api import CONTRACTS, FLY
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def _jd(o):
+    if isinstance(o, np.ndarray):
+        return o.tolist()
+    if isinstance(o, np.generic):
+        return o.item()
+    return str(o)
 NUM = {"type": "number"}
 RMAX = R.FC["rate_max_rad_s"]
 SCHEMA = {
@@ -97,9 +106,11 @@ class Drone(MatchBase):
         self.shared = self.kind != "single"
         self.level = level_of(cfg)
         npc = None
+        self.D = int(((_decl().get("timing") or {}).get("reaction_delay_steps")) or 0)
         if self.kind == "match":
             import npc as NPCMOD
-            npc = NPCMOD.ScriptedPilot(self.level)
+            npc = (NPCMOD.PeerPilot(self.level, cfg.action_level, int(cfg.seed)) if self.level in NPCMOD.PEER
+                   else NPCMOD.ScriptedPilot(self.level))
         self.drill = os.environ.get("RCB_DRILL") or None   # a training-ground drill (drill.py), never a match
         if self.drill:
             import drill
@@ -155,12 +166,30 @@ class Drone(MatchBase):
         heat = self.ev.heat
         if self.review or self.ev.over:
             return {"rejected": "the world is frozen"}
+        if seat == R.NPC:                                 # the peer pilot's command (Match.platform_commands)
+            return heat.npc.apply(heat.world, cmd) if getattr(heat.npc, "peer", False) else {"ignored": "no peer"}
         if cmd.get("type") == "noop":
             return {"noop": True, "heat": heat.number}
         if seat not in heat.races or heat.races[seat].done:
             return {"ignored": "your flight of this unit is over", "heat": heat.number}
         heat.act(seat, low_action(cmd))
         return {"applied_tick": heat.k, "heat": heat.number}
+
+    def platform_commands(self, k, wait=True):
+        """Core 0.4.1: the peer pilot's commands due at the boundary before step k (format match, npc.PeerPilot),
+        planned in its own process from its own observation and camera; recorded, so a replay applies them."""
+        npc = self.ev.npc
+        if not getattr(npc, "peer", False) or self.review or self.ev.over:
+            return []
+        return npc.due(self, int(k), bool(wait))
+
+    def peer_init(self) -> dict:
+        """What the peer pilot's process needs: the players' scene (its camera draws it as a player's does) and its
+        /spec (the public geometry, vehicle, camera, start and other drones)."""
+        from core.observe import players_scene
+        return {"scene": players_scene(SPORT, str(Path(HERE) / "plugin.py"), self.cfg),
+                "renderer": os.environ.get("RCB_RENDERER") or None,
+                "spec": json.loads(json.dumps(SPORT.spec(self.cfg, R.NPC, self), default=_jd))}
 
     # ------------------------------------------------------------------ referee
     def phase(self):
@@ -488,9 +517,14 @@ def inloop_skill_spec() -> dict:
             "camera": sp["camera"], "action": sp["action"], "skill_contract": FLY.describe()}
 
 
+_DECL: list = []
+
+
 def _decl() -> dict:
-    import tomllib
-    return tomllib.loads((Path(HERE) / "sport.toml").read_text())
+    if not _DECL:
+        import tomllib
+        _DECL.append(tomllib.loads((Path(HERE) / "sport.toml").read_text()))
+    return _DECL[0]
 
 
 def course_scene_xml(seed: int, level: int, sides=None) -> str:
@@ -521,7 +555,7 @@ def sides_of(cfg):
 
 
 class DroneSport:
-    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-8+core-0.2", [HERE], ("render",)
+    name, protocol, revision, source_dirs, workers = "drone", "realtime", "drone-race-9+core-0.2", [HERE], ("render",)
 
     def build(self, cfg):
         return Drone(cfg)
@@ -572,9 +606,19 @@ class DroneSport:
                                    "start_slots": "heat 1 in seat order (A leftmost), heat 2 swapped, then a seeded lot",
                                    "airspace": shared}
             if match.kind == "match":
-                out["event_format"]["opponent"] = ("the scripted pilot (seat 'opponent', yellow LEDs) of this level: "
-                                                   "it flies the racing line at a level-set pace, keeps its distance, "
-                                                   "passes and gives way")
+                lv = {"level": match.level}
+                try:
+                    import npc as NPCMOD
+                    lv.update(NPCMOD.PEER.get(match.level, {}))
+                except ImportError:                       # (the practice sandbox has no npc.py)
+                    pass
+                out["event_format"]["opponent"] = (
+                    "the peer pilot (seat 'opponent', yellow LEDs) of this level: the platform's camera reference "
+                    "program with your observation (its own telemetry and FPV image), your action level and your "
+                    "reaction delay, no course or drone position; it maps the circuit on lap 1 and flies a racing "
+                    "line at a level-set pace; it keeps clear of the drones it sees ahead; level 3 (BOSS) knows "
+                    "the true course instead of mapping it (sport.toml D11)")
+                out["event_format"]["opponent_level"] = lv
         elif match.kind == "race":
             out["event_format"] = {"kind": "race", "heats": R.RACE_HEATS, "points": "F9U C.6.5.3: 1, 2, 3, 4 per "
                                    "place in each heat, fewer is better; ties by the last heat's placing, then a seeded "

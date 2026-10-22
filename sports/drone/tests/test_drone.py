@@ -690,3 +690,43 @@ def test_practice_partner_flies_from_its_own_view():
                 sent += 1
         m.step()
     assert sent >= 5
+
+
+def test_peer_pilot_sees_what_a_player_sees():
+    """Format match (revision 9): the opponent is a peer (npc.PeerPilot): its process gets only its own drone's
+    observation (the match's whitelisted fields) and its camera's render job, decides at most every D steps with
+    nothing in flight, and its command takes effect D steps after the state it answers (Match.platform_commands)."""
+    import npc
+    from core.sport import MatchConfig as MC
+    old = npc.PEER_PROCESS
+    npc.PEER_PROCESS = False                           # a thread: the same work, quicker in a test
+    try:
+        cfg = MC(sport="drone", format="match", seats=("A",), seed=2, first="A", action_level="low", level=1)
+        m = SPORT.build(cfg)
+        peer = m.ev.npc
+        assert isinstance(peer, npc.PeerPilot)
+        seen, applied = [], []
+        orig = npc._PeerWorker.submit
+
+        def spy(self, job):
+            seen.append(job)
+            return orig(self, job)
+        npc._PeerWorker.submit = spy
+        try:
+            for k in range(400):
+                for side, cmd in m.platform_commands(m.k, wait=True):
+                    applied.append((m.k, cmd))
+                    m.apply(side, cmd)
+                m.step()
+        finally:
+            npc._PeerWorker.submit = orig
+            peer.close()
+    finally:
+        npc.PEER_PROCESS = old
+    fields = set(_toml()["observation"]["fields"]) | {"step", "world", "seat"}
+    assert seen and all(set(j["state"]) <= fields for j in seen)
+    assert all(set(j["render"]) == {"state", "cams"} for j in seen)
+    steps = [j["state"]["step"] for j in seen]
+    assert all(b - a >= m.D for a, b in zip(steps, steps[1:]))
+    assert applied and all(cmd["type"] == "acro" for _, cmd in applied)
+    assert {k for k, _ in applied} <= {s + m.D for s in steps}
