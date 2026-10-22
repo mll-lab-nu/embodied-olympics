@@ -12,6 +12,9 @@ Each is measured on the robot ([deviation] in the sport's sport.toml):
                 shoulders. One hand: the shot is held in the right hand and touches nothing else of the robot.
   OverShoulder  TR 38.1 (javelin): thrown over the shoulder or the upper part of the throwing arm, not slung or hurled:
                 as the hand lets go, the throwing hand (its wrist) is at least as high as the throwing shoulder.
+  Aligned       TR 38.1 (javelin): non-orthodox styles are not permitted, measured: as the hand lets go, the angle
+                between the javelin's axis (tail to tip) and its velocity is at most max_deg (not thrown sideways).
+  Rules         several rules at once (their facts side by side; the first one broken is the reason).
 """
 from __future__ import annotations
 
@@ -101,3 +104,62 @@ class _OverWatch:
 
     def release(self, data, f: dict) -> None:
         f["above"] = round(float(data.xpos[self.hand][2] - data.xpos[self.shoulder][2]), 4)
+
+
+@dataclass(frozen=True)
+class Aligned:
+    max_deg: float                # the largest angle between the javelin's axis and its velocity as the hand lets go
+
+    def facts(self) -> dict:
+        """The angle (deg) between the implement's axis (its body +x, tail to tip) and its velocity as the hand lets
+        go (None: no release)."""
+        return {"axis_deg": None}
+
+    def watch(self, model, implement: int):
+        return _AlignedWatch(model, implement)
+
+    def judge(self, f: dict) -> str | None:
+        if f["axis_deg"] is not None and f["axis_deg"] > self.max_deg:
+            return f"the javelin was not thrown along its axis ({f['axis_deg']:.0f} deg off its flight)"
+        return None
+
+
+class _AlignedWatch:
+    def __init__(self, model, implement: int):
+        self.body, self.dof = implement, model.jnt_dofadr[model.body_jntadr[implement]]
+
+    def step(self, data, f: dict) -> None:
+        pass
+
+    def release(self, data, f: dict) -> None:
+        v = data.qvel[self.dof:self.dof + 3]                         # a free body: its velocity in the world frame
+        axis = data.xmat[self.body].reshape(3, 3)[:, 0]
+        c = float(axis @ v) / max(float(np.linalg.norm(v)), 1e-9)
+        f["axis_deg"] = round(math.degrees(math.acos(max(-1.0, min(1.0, c)))), 2)
+
+
+@dataclass(frozen=True)
+class Rules:
+    rules: tuple                  # rules whose facts have different keys
+
+    def facts(self) -> dict:
+        return {k: v for r in self.rules for k, v in r.facts().items()}
+
+    def watch(self, model, implement: int):
+        return _RulesWatch([r.watch(model, implement) for r in self.rules])
+
+    def judge(self, f: dict) -> str | None:
+        return next((why for r in self.rules if (why := r.judge(f))), None)
+
+
+class _RulesWatch:
+    def __init__(self, watches: list):
+        self.watches = watches
+
+    def step(self, data, f: dict) -> None:
+        for w in self.watches:
+            w.step(data, f)
+
+    def release(self, data, f: dict) -> None:
+        for w in self.watches:
+            w.release(data, f)
