@@ -37,10 +37,13 @@ COACH_LEVELS[3] = dict(COACH_LEVELS["ref"], style="chase")
 for _k in (1, 2, 3):                        # soccer-rc-1: every team size (soccer-2v2-9: 2 v 2)
     COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], step=True)
 COACH_LEVELS["reference"] = dict(COACH_LEVELS["ref"], style="chase", step=True)
-# the levels as camera peers (screening 2026-10-21, not official): the same plans on what the team's cameras give
-# (CamView); "1c", "2c", "3c"
+# soccer-rc-2 (Chi 2026-10-22): the official levels L1-L3 are peers on camera observation: the same plans on what
+# the team's own head cameras give (CamView: the players' field of view, range, detector hit rates, range error, camera
+# latency, memory; own poses exact as the coach format's D14). The true-state levels of soccer-rc-1 stay as "1t",
+# "2t", "3t" for screening only (retired from the official ladder; a higher level L4 that may read the truth or be trained long comes later, its asymmetry in its description)
 for _k in (1, 2, 3):
-    COACH_LEVELS[f"{_k}c"] = dict(COACH_LEVELS[_k], obs="camera")
+    COACH_LEVELS[f"{_k}t"] = dict(COACH_LEVELS[_k])
+    COACH_LEVELS[_k] = dict(COACH_LEVELS[_k], obs="camera")
 # level 4 (L-RL, not official; RCB_LEVEL=4): the RL-trained opponent of rl_opponent.py (a fixed-weight policy that
 # chooses skills per robot); levels 1-3 unchanged
 # level 5 (not official; RCB_LEVEL=5): the joint-level RL opponent of rl_joint.py (our own walking policy trained with

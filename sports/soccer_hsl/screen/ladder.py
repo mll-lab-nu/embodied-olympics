@@ -1,8 +1,8 @@
 """World-level matches between scripted teams (no cameras drawn, the true world): the opponent ladder's screening
-(L1-L3 on the true state, "1c"-"3c" the same plans on the camera observation model coach.CamView, "reference" the
-truth reference). Team A plays `--a`, team B `--b`.
+(L1-L3: the official levels, on the camera observation model coach.CamView since soccer-rc-2; "1t"-"3t" the same
+plans on the true state, the retired levels of soccer-rc-1; "reference" the truth reference). Team A plays `--a`, team B `--b`.
 
-    python3 screen/ladder.py --a 1c --b 1 --seed 1 [--first A] [--half-s 600] [--json OUT]
+    python3 screen/ladder.py --a 1 --b 1t --seed 1 [--first A] [--half-s 600] [--json OUT]
 Run in the simulator image from the sport directory (PYTHONPATH=.:<repo>). Prints one JSON line.
 """
 from __future__ import annotations

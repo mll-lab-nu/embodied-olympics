@@ -1136,7 +1136,7 @@ def test_exploit_decentralized_observation_has_no_pose():
     o2 = m.observe("A2")["robots"]["2"]["odometry"]
     assert abs(o2["x"] - o1["x"]) < 0.05 and abs(o2["y"] - o1["y"]) < 0.05
 def test_camera_peer_levels_see_only_what_cameras_see():
-    """The camera observation model of the peer levels (coach.CamView, levels 1c-3c): a ball behind every robot of
+    """The camera observation model of the peer levels (coach.CamView, the official levels L1-L3 since soccer-rc-2): a ball behind every robot of
     the team is not seen (the team keeps its last estimate), a ball ahead within range is seen after the camera latency
     with a small error, unseen opponents are not planned with; deterministic for a seed."""
     import coach as C
@@ -1153,6 +1153,8 @@ def test_camera_peer_levels_see_only_what_cameras_see():
             out = cv(w, w.truth("B"))
             w.k += 1
         return out
+    assert all(C.COACH_LEVELS[k].get("obs") == "camera" for k in (1, 2, 3))          # the official levels: peers
+    assert all(C.COACH_LEVELS[f"{k}t"].get("obs") is None for k in (1, 2, 3))      # soccer-rc-1's, screening only
     behind = view((5.5, 0.0), 10)                   # behind team B's robots (they look towards x = -7)
     assert np.allclose(behind["ball"], [0.0, 0.0])  # never seen: the restart spot is all it knows
     ahead = view((0.0, 0.0), 10)
