@@ -49,6 +49,7 @@ step and available step. Without a declared latency the image is delivered when 
 from __future__ import annotations
 
 import base64
+import gc
 import json
 import math
 import threading
@@ -77,6 +78,7 @@ def query_of(body) -> dict | None:
 
 WAIT_FROZEN_MAX_S = 30.0       # D2: a wait while the world is frozen returns after at most this (wall seconds)
 REPORT_EVERY_S = 1.0           # core 0.4.0: the mid-match final.json, from the reporter thread (wall seconds)
+GC_FREEZE_EVERY_S = 10.0       # the reporter freezes the heap's long-lived objects this often (gc.freeze)
 HEAVY_EVERY_S = 30.0           # the mid-match final.json's percentiles (integrity, sim_lag, the seats' summaries) are
                                # recomputed at most this often; maxima and counts are current at every write
 
@@ -767,11 +769,19 @@ class RealtimeService(Service):
         """The mid-match final.json (core 0.4.0): written by this thread every REPORT_EVERY_S and at once when the
         world loop asks (a review, the end), never by the world thread (it hashed and serialized the whole record
         under the lock every 50 steps); the finalizer writes the graded one."""
+        last_freeze = time.monotonic()
         while not self.finalized:
             self.report_now.wait(REPORT_EVERY_S)
             self.report_now.clear()
             if self.finalized:
                 return
+            if time.monotonic() - last_freeze >= GC_FREEZE_EVERY_S:
+                # the match's long-lived records (the episode's command rows, the step costs) grow all match long:
+                # Python's full collections walked them all and stopped every thread, the world's too (an 11 v 11
+                # match: world_lag_max up 0.13 -> 0.47 s from step 13k to 40k). Freezing moves what exists now out of
+                # the collector's reach (cyclic garbage made before it is no longer collected: bounded per match)
+                gc.freeze()
+                last_freeze = time.monotonic()
             try:
                 self.write_final()
             except Exception as exc:  # noqa: BLE001  (a sport's final_fields: a technical failure, as before)
