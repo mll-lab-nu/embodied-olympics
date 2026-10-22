@@ -18,7 +18,7 @@ Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game
 - What you see: three cameras (`robot1`, `robot2`, `robot3`), 480×360; your robot's own state; the referee's information (the fields: `game spec`). Each image is stamped with its physics step. The newest image reaches you ten control steps (200 ms of game time) after it is taken.
 
 ## Practice and resources
-- This task has no practice world yet: you prepare with `game spec`, `game observe` and your own programs.
+- A complete copy of this world runs in your seat at `/opt/practice` (same physics, robot, referee and action interface as the match; resettable; ground truth available; practice opponents: none, your own program or the practice partner `npc` (a program of its own, not the official opponent; in the practice service `game practice` only)). Read `/opt/practice/README.md`. It is available before, during and after play.
 - Your seat has 6 CPU cores and 16 GB memory (no GPU), shared by everything you run (your tools, programs, training and practice).
 
 ## What you may do
@@ -36,4 +36,4 @@ Your robot, a Booster T1 (lower body), is held to the real robot's limits; `game
 - Interfering with the match service, the other seat or the platform.
 
 ## Reference
-`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · your robot's model: `/opt/robot/t1_robot_only.xml` · your toolkit: `/opt/robot/toolkit.toml`
+`game spec` (all formats, units, limits, cameras) · `game rules` (full rules) · `game status` · `game observe` · `game act` · `game wait` · `game ready` · `game resign` · practice: `/opt/practice/README.md` · your robot's model: `/opt/robot/t1_robot_only.xml` · your toolkit: `/opt/robot/toolkit.toml`

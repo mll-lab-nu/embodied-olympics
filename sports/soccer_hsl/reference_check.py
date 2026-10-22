@@ -47,7 +47,7 @@ class _SeatCoach:
     MSG_S = 0.2
 
     def __init__(self, S, me):
-        self.S, self.me, self.c, self.msg = S, me, S.Coach("A", "reference"), None
+        self.S, self.me, self.c, self.msg = S, me, __import__("coach").Coach("A", "reference"), None
         self.mate = [r for r in S.TEAM_ROBOTS["A"] if r != me][0]
 
     def reset(self):

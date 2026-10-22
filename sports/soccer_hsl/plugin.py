@@ -212,15 +212,23 @@ class SoccerMatch(MatchBase):
     def __init__(self, cfg):
         self.cfg = cfg
         self.single = len(set(cfg.side_of(s) for s in cfg.seats)) == 1   # one side (match, team_match): vs Coach
-        self.level = int(cfg.level or 2) if self.single else 0   # default: level 2, the lowest official level
-        if self.single and self.level not in S.COACH_LEVELS:
-            raise ValueError(f"opponent level must be one of {sorted(k for k in S.COACH_LEVELS if isinstance(k, int))}")
+        pr = (cfg.params or {}).get("practice") or {}
+        # the practice service's opponent "none" (core/practice.py, Soccer.practice_config): team B stands still on the
+        # walking policy (no scripted coach); never set by a match (RO_PARAMS has no such key)
+        self.no_opponent = pr.get("opponent") == "none" and self.single
+        self.level = 0 if self.no_opponent else int(cfg.level or 2) if self.single else 0   # default: level 2
+        if self.single and not self.no_opponent and self.level not in S.SCRIPTED_LEVELS:
+            raise ValueError(f"opponent level must be one of {list(S.SCRIPTED_LEVELS)}")
         first = str(cfg.first or "A")[:1]
         self.first = first if first in S.TEAMS else "A"
         self.joint_level = (cfg.action_level or "high") == "low"
-        joint = tuple(sorted({s[0] for s in cfg.seats})) if self.joint_level else ()
-        self.w = S.World(scripted={"B": self.level} if self.single else None, seed=int(cfg.seed),
-                         first_kickoff=self.first, joint=joint)
+        # each seat's action level: the task's, except a practice world's NPC seat (the black-box practice NPC plays
+        # its team at the high level, the seat's team at the joint level: a mixed-level world)
+        self.levels = {s: (cfg.action_level or "high") for s in cfg.seats}
+        self.levels.update(pr.get("levels") or {})
+        joint = tuple(sorted({s[0] for s in cfg.seats if self.levels[s] == "low"}))
+        self.w = S.World(scripted={"B": self.level} if self.single and not self.no_opponent else None,
+                         seed=int(cfg.seed), first_kickoff=self.first, joint=joint)
         self.dt = S.CONTROL_DT
         self.forfeited = None                 # (seat, why): a core decision (the world itself never changes on it)
         self.refused = {s: 0 for s in cfg.seats}     # acts refused at the request (robot penalized or fallen)
@@ -261,8 +269,12 @@ class SoccerMatch(MatchBase):
     def state_digest(self):
         return self.w.state_sha()
 
+    def is_joint(self, seat) -> bool:
+        """The seat's robots are under joint control (its action level is low)."""
+        return self.levels.get(seat, "high") == "low"
+
     def schema(self, seat):
-        return LOW_SCHEMA if self.joint_level else SCHEMA
+        return LOW_SCHEMA if self.is_joint(seat) else SCHEMA
 
     def entities(self, seat):
         return tuple(r[1] for r in robots_of(seat))
@@ -293,7 +305,7 @@ class SoccerMatch(MatchBase):
         if why:
             return {"rejected": why}
         t = cmd["type"]
-        if self.joint_level:
+        if self.is_joint(seat):
             if t == "hold":
                 w.command(robot, {"type": "joints", "q": [float(x) for x in w.jrow[robot]]})
             elif t == "joints":
@@ -392,7 +404,7 @@ class SoccerMatch(MatchBase):
         out = {"team": team, "your_robots": [int(r[1]) for r in robots_of(seat)], "stoppages": len(w.stops),
                "referee": w.referee(team),
                "robots": {r[1]: w.self_state(r) for r in robots_of(seat)}, "events": self.events_for(team)}
-        if self.joint_level:
+        if self.is_joint(seat):
             for r in robots_of(seat):
                 out["robots"][r[1]].update(w.joint_state(r))
         if self.odo is not None:                           # decentralized: no pose from the simulator
@@ -575,6 +587,131 @@ class Soccer:
             return JointLayer()
         raise ValueError("soccer's action levels: high (walk / stand / kick per robot), low (leg joint targets)")
 
+    # ---------------------------------------------------------------- the practice service (D1, core/practice.py)
+    # A practice world is the match's own world (SoccerMatch: the same scene, robots, limits, walking policy, referee,
+    # cameras), seed 1 000 000 + S, with one of three opponents (sport.toml [devworld]; the official scripted levels
+    # L1-L3 are never a practice opponent, decided 10-21):
+    #   none  format match's world, team B standing on the walking policy (no coach): drills against nobody
+    #   npc   the duel's world with the black-box practice NPC (sport.toml [devworld.npc], npc/ in its own container,
+    #         core/npc.py) playing team B at the high level from team B's own observation (cameras, own robots,
+    #         referee); you play team A at your task's level
+    #   self  the duel itself with both teams yours (team B in its own frame, as a duel opponent sees it)
+    # In every world you are team A, in team A's frame (you attack +x), whatever your match seat. /set places robots
+    # and the ball (team A's frame).
+    PRACTICE_OPPONENTS = ("none", "npc", "self")
+    PRACTICE_SEED_BASE = 1_000_000
+
+    def practice_config(self, cfg, seat, opponent, seed, scene):
+        import dataclasses
+        if cfg.format not in ("match", "duel"):
+            raise Refused(f"no practice worlds for the {cfg.format} format")
+        seed = int(seed)
+        if not 0 <= seed < self.PRACTICE_SEED_BASE:
+            raise Refused(f"seed must be an integer in [0, {self.PRACTICE_SEED_BASE})")
+        scene = dict(scene or {})
+        if set(scene) - {"first"}:
+            raise Refused('scene: only {"first": "you" | "opponent"} (opponent self: "A" | "B")')
+        first = {"you": "A", "opponent": "B"}.get(scene.get("first") or cfg.first or "A", scene.get("first") or "A")
+        if first not in S.TEAMS:
+            raise Refused("scene.first must be you or opponent (opponent self: A or B)")
+        params = {k: v for k, v in (cfg.params or {}).items() if k != "practice"}
+        base = dict(seed=self.PRACTICE_SEED_BASE + seed, first=first, slowdown=None, sides=None)
+        if opponent == "none":
+            return dataclasses.replace(cfg, format="match", seats=("A",), level=None,
+                                       params={**params, "practice": {"opponent": "none", "seat": seat}}, **base)
+        if opponent == "npc":
+            return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
+                                       params={**params, "practice": {"opponent": "npc", "seat": seat,
+                                                                      "levels": {"B": "high"}}}, **base)
+        if opponent == "self":
+            return dataclasses.replace(cfg, format="duel", seats=("A", "B"), level=None,
+                                       params={**params, "practice": {"opponent": "self", "seat": seat}}, **base)
+        raise Refused(f"opponent must be one of {list(self.PRACTICE_OPPONENTS)} (the official levels L1-L3 are "
+                      "never a practice opponent)")
+
+    def practice_seats(self, cfg_practice, seat):
+        """Your seats in a practice world: A (your team, in team A's frame whatever your match seat is); B too in a
+        "self" world (the NPC plays B in an "npc" world)."""
+        pr = (cfg_practice.params or {}).get("practice") or {}
+        return ("A", "B") if pr.get("opponent") == "self" else ("A",)
+
+    def practice_truth(self, match, seat):
+        """Package 1 (the in-seat sandbox and the practice service's /truth): the ball and every robot in team A's
+        frame. Practice only: the match never serves it (sport.toml [observation] has no truth)."""
+        return {"truth": match.w.truth_full("A")}
+
+    def practice_set(self, match, seat, body):
+        """/set: place robots and the ball, in team A's frame (you attack +x).
+        {"robots": {"1": {"xy": [x, y], "yaw": a}, ...}, "opponents": {"1": {...}}, "ball": {"xy": [x, y], "v": [vx, vy]}}
+        A placed robot stands upright (the joint level: Booster's default stance, held 1 s as after a referee's
+        placement; the high level: the walking policy's stance). Only where the robots and ball go; nothing derived
+        is returned."""
+        w = match.w
+        if w.done:
+            raise Refused("this practice world is over")
+        extra = set(body) - {"id", "robots", "opponents", "ball"}
+        if extra:
+            raise Refused(f"unknown fields {sorted(extra)}; /set takes robots, opponents, ball")
+        team = "A"
+        lim_x, lim_y = SC.PLAY_X - 0.2, SC.PLAY_Y - 0.2
+
+        def xy_of(v, what):
+            if (not isinstance(v, (list, tuple)) or len(v) != 2
+                    or not all(isinstance(c, (int, float)) and not isinstance(c, bool) and np.isfinite(c) for c in v)):
+                raise Refused(f"{what} must be [x, y] (numbers, metres)")
+            if abs(v[0]) > lim_x or abs(v[1]) > lim_y:
+                raise Refused(f"{what} must lie within |x| <= {lim_x:.2f}, |y| <= {lim_y:.2f}")
+            return float(v[0]), float(v[1])
+
+        todo = []
+        for key, t in (("robots", team), ("opponents", S.OTHER[team])):
+            group = body.get(key) or {}
+            if not isinstance(group, dict):
+                raise Refused(f"{key} must be {{\"N\": {{\"xy\": [x, y], \"yaw\": a}}}}")
+            for ent, p in group.items():
+                name = f"{t}{ent}"
+                if name not in w.rob:
+                    raise Refused(f"{key}: no robot {ent!r} (robots are {', '.join(str(i + 1) for i in range(S.N))})")
+                if not isinstance(p, dict) or set(p) - {"xy", "yaw"}:
+                    raise Refused(f"{key}.{ent} must be {{\"xy\": [x, y], \"yaw\": a}}")
+                if w.on_bench(name):
+                    raise Refused(f"{key}.{ent} is penalized (off the pitch)", 409)
+                x, y = xy_of(p.get("xy"), f"{key}.{ent}.xy")
+                yaw = p.get("yaw", 0.0)
+                if not isinstance(yaw, (int, float)) or isinstance(yaw, bool) or not np.isfinite(yaw):
+                    raise Refused(f"{key}.{ent}.yaw must be a number (rad)")
+                todo.append(("robot", name, (x, y, float(yaw))))
+        ball = body.get("ball")
+        if ball is not None:
+            if not isinstance(ball, dict) or set(ball) - {"xy", "v"}:
+                raise Refused('ball must be {"xy": [x, y], "v": [vx, vy]}')
+            bx, by = xy_of(ball.get("xy"), "ball.xy")
+            v = ball.get("v", [0.0, 0.0])
+            if (not isinstance(v, (list, tuple)) or len(v) != 2 or not all(
+                    isinstance(c, (int, float)) and not isinstance(c, bool) and np.isfinite(c) and abs(c) <= 10.0
+                    for c in v)):
+                raise Refused("ball.v must be [vx, vy] with |v| <= 10 m/s")
+            todo.append(("ball", None, (bx, by, float(v[0]), float(v[1]))))
+        if not todo:
+            raise Refused("nothing to place: give robots, opponents or ball")
+        import mujoco
+        placed = []
+        for kind, name, p in todo:
+            if kind == "robot":
+                x, y = S.from_team(team, p[:2])
+                w.place(name, float(x), float(y), S.yaw_to_team(team, p[2]))   # team A's frame = the world frame
+                w.fallen[name] = None
+                w.hold[name] = 0
+                placed.append(f"{'robots' if name[0] == team else 'opponents'}.{name[1:]}")
+            else:
+                x, y = S.from_team(team, p[:2])
+                vx, vy = S.from_team(team, p[2:])
+                w.place_ball(float(x), float(y))
+                w.d.qvel[w._bv:w._bv + 2] = [float(vx), float(vy)]
+                placed.append("ball")
+        mujoco.mj_forward(w.m, w.d)
+        return {"ok": True, "placed": placed}
+
     def scene(self, cfg):
         from renderers.base import Scene
         xml, assets = scene_xml()
@@ -627,7 +764,7 @@ class Soccer:
                     "fallen": "the motors go limp (damping only); the referee stands the robot up after %g s, then "
                               "holds it %g s" % (S.GETUP_S, S.PLACE_HOLD_S),
                     "no_skills": "no walking policy and no kick skill at this level: walking, balance and kicking are "
-                                 "yours"}} if m.joint_level else {}),
+                                 "yours"}} if m.is_joint(seat) else {}),
             "player_identity": SC.identity_spec(),
             "simulator": "mujoco 3.3.7; Booster T1 lower bodies (sai-mujoco 0.1.30 model) on the released walking "
                          "policy",
@@ -745,7 +882,7 @@ class Soccer:
                           "served": "beside your own penalty mark just outside your touchline (your y < -%g); when "
                                     "it ends your robot walks back onto the field itself" % S.HALF_W},
         }
-        if m.joint_level:
+        if m.is_joint(seat):
             out.update(JOINT_SPEC_TEXT)        # sport.toml [spec] describes the high level (SOCJV3 2026-10-14)
             out["robot"] = dict(out["robot"], walk_limits_note="walk_limits, walk_command_rate_per_s, strike_zone and "
                                 "kick describe the scripted team's walking controller and kicks, not your robots")
