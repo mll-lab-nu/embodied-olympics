@@ -70,6 +70,10 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
     from core.episode import load_plugin
     from core.sport import FINISHED, UNIT_OVER, MatchConfig, Refused, parse_action
     import coach as C
+    for kv in (os.environ.get("NPC_SET") or "").split(","):       # screening variants: NAME=VALUE of coach.py
+        if "=" in kv:
+            k, v = kv.split("=", 1)
+            setattr(C, k, float(v))
 
     sport = load_plugin(PLUGIN)
     decl = spec_mod.load(PLUGIN)

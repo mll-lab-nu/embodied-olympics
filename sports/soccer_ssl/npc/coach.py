@@ -53,7 +53,7 @@ STOP_V = 1.0                   # its speed in a stop (the rule: 1.5 m/s)
 KEEP_BALL = 0.8                # its distance to the ball when it must keep away (the rule: 0.5 m + radius)
 SHOOT_RANGE = 4.2              # shots from within this distance of the goal centre
 SHOT_V, PASS_V_MAX, CLEAR_V = 5.0, 4.2, 3.8
-VMAX, VMAX_BALL = 2.0, 2.3     # its robots' speed cap: the slots, the ball-winner
+VMAX, VMAX_BALL = 2.5, 2.8     # its robots' speed cap: the slots, the ball-winner (screened: 2.0 / 2.3 weaker)
 BATCH_MAX = 11
 
 
@@ -709,8 +709,9 @@ class Coach:
             return aim, CLEAR_V, "chip"
         return aim, CLEAR_V, "flat"
 
-    def strike(self, n, p, tgt, speed, mode, vcap=VMAX_BALL, stop=False, quick=False):
+    def strike(self, n, p, tgt, speed, mode, vcap=None, stop=False, quick=False):
         """behind the ball on the line to tgt, then through it with an armed kick."""
+        vcap = VMAX_BALL if vcap is None else vcap
         r = self.rob[n]
         rp = r["pose"]
         u = unit(tgt[0] - p[0], tgt[1] - p[1])
