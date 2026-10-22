@@ -132,8 +132,8 @@ def _skill_spec():
 # Match.platform_commands: its commands are recorded rows, the replay applies them and never plans). The level sets
 # only its pace and start: PEER[level].
 
-PEER = {1: dict(pace=0.3, vmax=5.0, give_s=3.0),       # 0.3 x the reference's cornering speed, 5 m/s, 3 s late
-        2: dict(pace=0.75, vmax=10.0, give_s=1.5),     # 0.75 x, 10 m/s, 1.5 s late
+PEER = {1: dict(pace=0.3, vmax=5.0, give_s=10.0),      # 0.3 x the reference's cornering speed, 5 m/s, 10 s late
+        2: dict(pace=0.9, vmax=15.0, give_s=0.0),      # 0.9 x, 15 m/s, at once
         3: dict(pace=1.0, vmax=25.0, give_s=0.5, boss=True)}   # BOSS: the reference's own pace, 0.5 s late, and
                                                        # the true course (declared asymmetry, sport.toml D11)
 PEER_EVERY = 3                                         # control steps between its decision points (= D)
@@ -204,10 +204,10 @@ def course_truth(seed, level):
     return f
 
 
-def _peer_player(spec, level, action_level, seed):
+def _peer_player(spec, level, action_level, seed, lv=None):
     """The reference at the level's pace (a new pilot every heat, as the reference makes one); the BOSS level with
     the true course."""
-    lv = PEER[int(level)]
+    lv = dict(lv or PEER[int(level)])
     base = bp.OpenReference if action_level == "low" else bp.Reference
     truth = course_truth(int(seed), int(level)) if lv.get("boss") else None
 
@@ -244,7 +244,7 @@ class _PeerBrain:
     def __init__(self, init):
         from core.observe import CameraWorker
         self.cam = CameraWorker(init["scene"], init.get("renderer"))
-        self.player = _peer_player(init["spec"], init["level"], init["action_level"], init["seed"])
+        self.player = _peer_player(init["spec"], init["level"], init["action_level"], init["seed"], init.get("peer"))
 
     def decide(self, job):
         st = job["state"]
@@ -457,7 +457,8 @@ class PeerPilot:
         return out
 
     def _start(self, match):
-        init = {**match.peer_init(), "level": self.level, "action_level": self.action_level, "seed": self.seed}
+        init = {**match.peer_init(), "level": self.level, "action_level": self.action_level, "seed": self.seed,
+                "peer": dict(PEER[self.level])}            # the level's parameters as this process has them
         return _PeerWorker(init, PEER_PROCESS)
 
     def close(self):
