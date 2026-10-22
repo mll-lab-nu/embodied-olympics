@@ -1814,11 +1814,13 @@ class Reference:
             if not got:
                 return
             self.key, self.serving = "turn", {"aim": aim, "yaw": got[0][1], "rec": got[0][0]}
-            self.send(st, e, {"type": "move", "x": rob["x"], "y": rob["y"], "yaw": got[0][1]})
-            return
+            return                                                     # (no move: its stance stays the rehearsed one)
         s = self.serving
-        if abs((rob["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) > 0.03 or abs(rob["wz"]) > 0.1:
-            return                                                     # turning
+        if abs(rob["wz"]) > 0.1:
+            return                                                     # (turning)
+        if abs((rob["yaw"] - s["yaw"] + math.pi) % (2 * math.pi) - math.pi) > 0.03:
+            self.key = None                                            # (it has turned since: aimed again)
+            return
         rec, R = self.serves[s["rec"]], rot_z(rob["yaw"])
         v, T = R @ np.array(rec["v_toss"]), (rec["k_c"] - rec["k_toss"]) / RATE - 0.1
         p0 = self.held(rob)[1] + [0.0, 0.0, 0.1]                       # (about where and when the ball leaves)
