@@ -177,7 +177,7 @@ class Team:
         while no play is being planned, its play if it plans nothing (its commands into rows due at k + 1), or the
         play of step k + lead planned in the pair's thread from a snapshot now (think)."""
         m = self.m
-        if self.eyes is not None and not m.k % peer.EVERY and (self.planning or not self.lead):
+        if self.peer() and not m.k % peer.EVERY and (self.planning or not self.lead):
             self.look()
         if not self.lead:
             return self.play()
@@ -221,7 +221,7 @@ class Team:
         other = object.__new__(type(self))
         other.__dict__.update(saved)
         other.m, other.lead, other.outbox, other.defer, other.passed = ahead, self.lead, [], False, gate
-        if other.eyes is not None:                      # (its previews fly a ball in its own reading of the wind)
+        if other.peer():                                # (its previews fly a ball in its own reading of the wind)
             ahead.W.wind = other.flight.wind.copy()
         other.play()
         return ({k: v for k, v in other.__dict__.items() if k not in VOLATILE}, other.outbox,
@@ -298,7 +298,7 @@ class Team:
     def play(self):
         m = self.m
         r = m.rally
-        if self.eyes is not None and any(n > self.wind_seen for n, _ in self.eyes.done):
+        if self.peer() and any(n > self.wind_seen for n, _ in self.eyes.done):
             self.plans()                                 # a flight seen long enough: the wind it measured
             self.measure_wind()
         if not r.served:                                 # the service is the server's own timing, not a reaction
@@ -332,7 +332,7 @@ class Team:
     def see(self):
         """The ball as the pair judges it now: (position, velocity) by its sight (a peer), or the truth off by read_m
         (per look); None if it has not seen this flight yet."""
-        if self.eyes is not None:
+        if self.peer():
             return self.eyes.state(self.flight, float(self.m.W.data.time))
         b, e = self.m.W.ball, self.tech["read_m"]
         return b.p + self.g.normal(0, e, 3), b.v + self.g.normal(0, 4 * e, 3)
@@ -348,6 +348,10 @@ class Team:
                 self.wind_seen = n
         self.flight.wind = np.r_[np.mean(self.winds, axis=0), 0.0]
 
+    def peer(self) -> bool:
+        """Whether the pair sees as a peer (its level's eyes; the upper bound, b9.py BEST, and the BOSS read the truth)."""
+        return bool(self.tech.get("eyes")) and self.eyes is not None
+
     def look(self):
         """(The world's thread, every peer.EVERY steps.) A peer's look at the ball in flight (peer.Eyes.look)."""
         m, b = self.m, self.m.W.ball
@@ -360,7 +364,7 @@ class Team:
         """The other side's robots and where they stand: a peer's, where the rules put them at the service (plugin
         RECEIVERS_X, RECEIVERS_Y); else their true places."""
         them = [k for k in range(4) if self.m.team[k] != self.m.team[i]]
-        if self.eyes is None:
+        if not self.peer():
             return [(k, self.pos(k)) for k in them]
         h = -self.m.side_of_robot(i)
         return [(k, (h * RECEIVERS[0], y)) for k, y in zip(them, (-RECEIVERS[1], RECEIVERS[1]))]
