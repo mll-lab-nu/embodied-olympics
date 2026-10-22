@@ -111,7 +111,8 @@ class Scripted(BP.Reference):
             self.hist.popleft()
         t_seen, b, bv, opp = self.hist[0]
         lag = view.t - t_seen
-        if any(r.on and BP.dist(r.p, view.ball) < 0.25 for r in view.own.values()):
+        if any(r.on and (r.beam if getattr(self, "sensors", False) else BP.dist(r.p, view.ball) < 0.25)
+               for r in view.own.values()):
             b, bv = view.ball, view.ball_v  # a ball at an own robot's dribbler is felt at once (its own sensors)
         elif lag > 0 and math.hypot(*bv) > 0.3:
             # what it saw, carried forward over its own latency with the rolling model: a ball that keeps rolling
@@ -123,9 +124,10 @@ class Scripted(BP.Reference):
             opp = {k: replace(o, p=(o.p[0] + o.v[0] * lag, o.p[1] + o.v[1] * lag)) if o.on else o
                    for k, o in opp.items()}
         v2 = replace(view, ball=b, ball_v=bv, opp=opp)
-        for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
-            if r.on:
-                r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
+        if not getattr(self, "sensors", False):
+            for r in v2.own.values():  # no sensors in the truth: the beam from (delayed) positions
+                if r.on:
+                    r.beam = BP.geometric_beam(r, b) or BP.geometric_beam(r, view.ball)
         return super().update(v2)
 
     def play(self):
@@ -487,8 +489,35 @@ class ScriptedTeam:
         self.calls += 1
         if (self.calls - 1) % self.every:
             return []
+        if "vision" in truth:  # Division A's main formats: SSL-Vision's packets, as the player sees them
+            view = self.vision_view(truth)
+            if view is None:
+                return []
+            return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
         view = BP.view_from_truth(truth)
         return [BP.to_act(n, skill, args) for n, skill, args in self.team.update(view)]
+
+    def vision_view(self, obs: dict):
+        """the level's TeamView from what a player of its team gets (plugin.SSLMatch.opponent_view): its own robots
+        (pose, velocity and break beam from their own sensors, S14), the referee, and the ball and the other team
+        from SSL-Vision's packets (BP.VisionTrack)."""
+        if not hasattr(self, "vt"):
+            self.vt = BP.VisionTrack()
+            self.team.sensors = True  # the own robots' break beams come from their sensors
+        own = {}
+        for n, r in obs["us"].items():
+            if not r.get("on_field", True) or "pose" not in r:
+                own[int(n)] = BP.Bot((9.0, 9.0), 0.0, on=False)
+                continue
+            x, y, yaw = r["pose"]
+            vx, vy, w = r["vel"]
+            own[int(n)] = BP.Bot((x, y), yaw, (vx, vy), w, True, beam=bool(r.get("ball_in_beam")))
+        res = self.vt.update(float(obs["t"]), int(obs["sign"]), obs["vision"], own, obs["team"])
+        if res is None:
+            return None
+        ball, bv, opp = res
+        return BP.TeamView(t=float(obs["t"]), team=obs["team"], sign=int(obs["sign"]), ball=ball, ball_v=bv,
+                           own=own, opp=opp, ref=BP.ref_from_view(obs["referee"]))
 
     @property
     def stats(self):

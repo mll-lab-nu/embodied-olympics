@@ -2862,6 +2862,125 @@ def vision_frames(packets, after_t):
     return out
 
 
+class VisionTrack:
+    """The scripted levels' perception since soccer_ssl-3 (Chi 10-22: L1-L3 are peers that see SSL-Vision as the
+    player does): the ball and the other team from SSL-Vision's packets, team frame. The ball: every new capture, the
+    detection nearest to the track's prediction within a gate; a detection outside the gate (a kick, a deflection, or
+    a false ball at a dribbler) counts only when the next capture confirms it; a detection at one of its own robots'
+    dribblers without the ball in that robot's beam is the break beam's light (dropped); a ball in an own robot's
+    break beam (its own sensor) sits at that robot's front; a ball unseen for 0.12 s is under the front of the other
+    team's robot nearest to where it was. Velocity: a least-squares fit over the last 70 ms (follows bounces). The
+    other team: the newest capture, velocities from differences. (The practice NPC's tracking, npc/coach.py, as an
+    own implementation: the official files never import practice files.)"""
+
+    WINDOW, GATE, HIDDEN_S, DRIB_FALSE = 0.07, 0.3, 0.12, 0.08
+
+    def __init__(self):
+        self.hist = []                      # (t, x, y)
+        self.p, self.v, self.t = None, (0.0, 0.0), None
+        self.pending = None
+        self.last_cap = -1.0
+        self.t_seen = -1.0
+        self.opp = {}
+        self.opp_prev = {}
+
+    def predict(self, t):
+        if self.p is None:
+            return None, (0.0, 0.0)
+        dt = max(0.0, t - self.t)
+        sp = math.hypot(*self.v)
+        if sp < 1e-6:
+            return self.p, (0.0, 0.0)
+        tau = min(dt, sp / ROLL_DEC)
+        d = sp * tau - 0.5 * ROLL_DEC * tau * tau
+        ux, uy = self.v[0] / sp, self.v[1] / sp
+        s2 = max(0.0, sp - ROLL_DEC * tau)
+        x = max(-WALL_X, min(WALL_X, self.p[0] + ux * d))
+        y = max(-WALL_Y, min(WALL_Y, self.p[1] + uy * d))
+        return (x, y), (ux * s2, uy * s2)
+
+    def _seen(self, t, q, reset=False):
+        if reset:
+            self.hist = []
+        self.hist.append((t, q[0], q[1]))
+        self.hist = [h for h in self.hist if t - h[0] <= self.WINDOW + 1e-9]
+        if len(self.hist) >= 3:
+            T = np.array([h[0] for h in self.hist]) - t
+            A = np.vstack([T, np.ones_like(T)]).T
+            sx = np.linalg.lstsq(A, np.array([h[1] for h in self.hist]), rcond=None)[0]
+            sy = np.linalg.lstsq(A, np.array([h[2] for h in self.hist]), rcond=None)[0]
+            self.v = (float(sx[0]), float(sy[0]))
+            if math.hypot(*self.v) > 0.15:
+                q = (float(sx[1]), float(sy[1]))
+        elif len(self.hist) == 2:
+            dt = self.hist[1][0] - self.hist[0][0]
+            self.v = ((self.hist[1][1] - self.hist[0][1]) / dt, (self.hist[1][2] - self.hist[0][2]) / dt) \
+                if dt > 1e-6 else (0.0, 0.0)
+        else:
+            self.v = (0.0, 0.0)
+        if math.hypot(*self.v) < 0.12:
+            self.v = (0.0, 0.0)
+        self.p, self.t, self.t_seen = q, t, t
+
+    def update(self, t_now, sign, packets, own, my_color):
+        """-> (ball, ball_v, opp {id: Bot}) in the team frame, or None before the first capture."""
+        them = "yellow" if my_color == "blue" else "blue"
+        frames = vision_frames(packets, self.last_cap)
+        for t, robots, balls in frames:
+            self.last_cap = t
+            opp = {}
+            for r in robots:
+                if r["team"] != them:
+                    continue
+                p = (sign * r["x"], sign * r["y"])
+                yaw = wrap(r["yaw"] if sign > 0 else r["yaw"] + math.pi)
+                prev = self.opp_prev.get(r["id"])
+                v = (0.0, 0.0)
+                if prev is not None and 0.0 < t - prev[0] < 0.3:
+                    v = ((p[0] - prev[1][0]) / (t - prev[0]), (p[1] - prev[1][1]) / (t - prev[0]))
+                self.opp_prev[r["id"]] = (t, p)
+                opp[int(r["id"])] = Bot(p, yaw, v, 0.0, True)
+            self.opp = opp
+            held = [r for r in own.values() if r.on and r.beam]
+            if held:
+                r = held[0]
+                self.p = (r.p[0] + KICK_REACH * math.cos(r.yaw), r.p[1] + KICK_REACH * math.sin(r.yaw))
+                self.v, self.t, self.t_seen, self.hist, self.pending = r.v, t, t, [], None
+                continue
+            ago = max(0.0, t_now - t)
+            spots = [(r.p[0] - r.v[0] * ago + self.DRIB_FALSE * math.cos(r.yaw),
+                      r.p[1] - r.v[1] * ago + self.DRIB_FALSE * math.sin(r.yaw)) for r in own.values() if r.on]
+            cands = [(sign * b["x"], sign * b["y"]) for b in balls]
+            cands = [c for c in cands if all(dist(c, sp) > 0.03 for sp in spots)]
+            if not cands:
+                if self.p is not None and t - self.t_seen > self.HIDDEN_S and self.opp:
+                    q, _ = self.predict(t)
+                    o = min(self.opp.values(), key=lambda o: dist(o.p, q))
+                    if dist(o.p, q) < 0.25:
+                        u = unit(q[0] - o.p[0], q[1] - o.p[1])
+                        self.p, self.v, self.t = (o.p[0] + KICK_REACH * u[0], o.p[1] + KICK_REACH * u[1]), (0.0, 0.0), t
+                continue
+            if self.p is None:
+                self._seen(t, cands[0], reset=True)
+                continue
+            q, _ = self.predict(t)
+            best = min(cands, key=lambda c: dist(c, q))
+            if dist(best, q) <= self.GATE:
+                self.pending = None
+                self._seen(t, best)
+            elif self.pending is not None and min(dist(c, self.pending) for c in cands) < 0.15:
+                self._seen(t, min(cands, key=lambda c: dist(c, self.pending)), reset=True)
+                self.pending = None
+            else:
+                self.pending = best
+        if self.p is None:
+            return None
+        b, bv = self.predict(t_now)
+        age = max(0.0, t_now - self.last_cap)
+        opp = {k: replace(o, p=(o.p[0] + o.v[0] * age, o.p[1] + o.v[1] * age)) for k, o in self.opp.items()}
+        return b, bv, opp
+
+
 class CameraTracker:
     """the ball and the opponents from successive camera frames (team frame): positions from the detector, the
     ball's velocity from a least-squares line over the last ~0.12 s of detections (reset when the ball jumps: a
