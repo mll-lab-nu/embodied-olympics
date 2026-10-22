@@ -25,7 +25,7 @@ Planning off the world thread (core 0.4.1, Match.platform_commands): in a match 
 an attack, a stroke, a service: searches over previews) never run inside Match.step. A control step's play runs there
 only if it plans nothing (the commands it sends take effect at the next step); a play that would plan is made instead
 in the pair's own thread from a snapshot (Ahead: the world copied at step k and stepped on PLAN_LEAD steps, SERVE_LEAD
-for a service, with the commands in force), as the play of step k + lead, and its commands take effect at that step,
+for a service's stroke, with the commands in force), as the play of step k + lead, and its commands take effect then,
 handed to the Host by due() and recorded as command rows (the replay applies them and never plans); meanwhile the pair
 plays nothing more. Without a wall clock (core/local.py, the screening, golden) due() waits for the plan: the match is
 a function of its inputs; in real time a plan that comes late takes effect at a later boundary (late_steps: a plan
@@ -205,12 +205,12 @@ class Team:
         """The play of step k + lead planned in the pair's thread from the match now (Ahead: its world copied here,
         under the world's lock), from the pair's memory `saved`, passing `gate` (the one it passed now)."""
         m = self.m
-        lead = self.lead if m.rally.served else SERVE_LEAD
+        lead = SERVE_LEAD if gate == "serve" else self.lead
         self.n_jobs += 1
         if self.pool is None:
             self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="scripted")
             sys.setswitchinterval(min(sys.getswitchinterval(), SWITCH_S))
-        self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": not m.rally.served}
+        self.job = {"id": self.n_jobs, "k": m.k, "k_eff": m.k + lead, "serve": gate == "serve"}
         self.job["fut"] = self.pool.submit(self.think, saved, Ahead(m), lead, gate)
 
     def think(self, saved, ahead, lead, gate=None):
@@ -691,7 +691,11 @@ class Team:
             self.serving = {"step": "settle", "until": m.k + SETTLE, "tried": set()}
         s = self.serving
         if s["step"] == "settle":
-            if m.k < s["until"] or (plan := self.serve_plan(i, s["tried"])) is None:
+            if m.k < s["until"]:
+                return
+            plan = self.serve_plan(i, s["tried"])
+            if plan is None:                                      # (none: looked for again 0.1 s later)
+                s["until"] = m.k + 10
                 return
             self.serving = s = dict(plan, tried=s["tried"])
             self.intent(i, {"type": "move", "x": st["x"], "y": st["y"], "yaw": s["yaw"]})

@@ -1809,9 +1809,8 @@ class Reference:
         if self.key is None:                                           # where to aim, the heading
             g = np.random.default_rng([self.seed, *self.points, 0])
             aim = np.array([-h * float(g.uniform(3.8, 5.0)), float(g.uniform(-1.5, 1.5))])
-            face = 0.0 if h < 0 else math.pi
             got = recipe_aim(self.flight, self.serves, (rob["x"], rob["y"]), aim - self.serve_err.get(h, 0.0), judge,
-                             face, SERVE_TURN, face, SERVE_TOL)
+                             0.0 if h < 0 else math.pi, SERVE_TURN, rob["yaw"], SERVE_TOL)   # (as it faces now)
             if not got:
                 return
             self.key, self.serving = "turn", {"aim": aim, "yaw": got[0][1], "rec": got[0][0]}

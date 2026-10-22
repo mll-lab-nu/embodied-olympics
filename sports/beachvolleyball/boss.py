@@ -30,6 +30,7 @@ GOING_S = 1.0                                          # s: where their robots a
 SPOTS = [(SERVICE_LINE + 0.6, y) for y in (-1.8, 0.0, 1.8)] + [(HALF_L - 0.6, s * (HALF_W - 0.6)) for s in (-1, 1)]
                                                        # (m from the net, y): its services' spots (the receivers'
                                                        # weak spots: b9's services, 12 x 6 m)
+BACKUP = [(x, y) for x in (4.2, 5.0) for y in (-1.5, 0.0, 1.5)]   # (m from the net, y): where no spot can be reached
 OPEN = [(x, y) for x in np.arange(1.5, HALF_L - 0.45, 0.5) for y in np.arange(-HALF_W + 0.5, HALF_W - 0.45, 0.5)]
                                                        # (m from the net, y): the points its attacks may aim at
 
@@ -71,13 +72,22 @@ class Boss(S.Team):
                 return [(t + (k + 1) / S.P.RATE, p, v) for t, p, v in self.flight.path(b.p, b.v)]
         return None
 
-    def serve_aim(self, i, h) -> np.ndarray:
-        """Of SPOTS, the one farthest from both receivers (where they truly stand)."""
-        them = self.them()
-        aims = [np.array([-h * x, y]) for x, y in SPOTS]
-        aim = max(aims, key=lambda a: min(math.dist(a, self.pos(j)) for j in them))
-        self.served_to = min(them, key=lambda j: math.dist(aim, self.pos(j)))
-        return aim
+    def serve_plan(self, i, tried=()):
+        """Our service's aim: of SPOTS, then the levels' depths across the court (BACKUP), the first a recipe reaches as
+        a legal service, the ones farthest from both receivers (where they truly stand) first; a search, so planned off
+        the world thread. As the levels' (scripted.py serve_plan), or None."""
+        self.plans()
+        h, them = self.m.side_of_robot(i), self.them()
+        apex = S.SERVICE_APEX + self.tech["serve_high"]
+        aims = sorted((np.array([-h * x, y]) for x, y in SPOTS + BACKUP),
+                      key=lambda a: -min(math.dist(a, self.pos(j)) for j in them))
+        for aim in aims:
+            target = aim - self.serve_err.get(h, np.zeros(2))
+            got = [x for x in self.serve_recipes(i, target, h, apex) if x[0] not in tried]
+            if got:
+                self.served_to = min(them, key=lambda j: math.dist(aim, self.pos(j)))
+                return {"step": "turn", "h": h, "aim": aim, "target": target, "yaw": got[0][1], "apex": apex}
+        return None
 
     def target(self, h) -> np.ndarray:
         """Our attack's aim: of OPEN, the point farthest from where their robots are going (their true positions
