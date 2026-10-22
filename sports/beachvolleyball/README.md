@@ -22,7 +22,7 @@ crossing space, in and out, the 5 s service from the service zone (a second serv
 order; a service rises at least 4 m and comes down past the service line, 3 m from the net (D12). One set to 15 (2
 ahead), sides switched every 5 points, at 21-all the next point wins. Falls (D11): no fault; a robot not up within
 3 s is stood up where it lies. Single: you command both robots against a scripted pair (levels
-1-3). Duel: two coaches. Team: one seat per robot with a team channel.
+1-3, peers: sport.toml `peer_text`; level 4 the BOSS, non-peer: `boss_text`). Duel: two coaches. Team: one seat per robot with a team channel.
 
 **Two modes** (skill API `hit`, `skill_api.py`). High (Agent as Athlete): `move`, `hit`, `toss`; the platform walks
 the robot (`navigate.py`) and swings the arms (`plan.py`: previewed on a copy of its robot, then sent as one arm plan,
@@ -59,8 +59,8 @@ waist turning the leaning trunk upright; 95 of 100 received on 12 x 6; on FALCON
 | `strokes.py`, `strokes.npz`, `strokefit.py`, `strokes_opt.json`, `serves.json` | actions (high) | the stroke library (rows, contacts measured on the arbiter and under open control), its regeneration (optimisation, map) and the scripted server's recipes (private) |
 | `skill_api.py` | modes | the hit contract (request, measurement, tolerances) |
 | `plugin.py` | all four | the match (rallies, score, service order, falls, the high level's snapshot / prepare / lower), observation, cameras, action layers |
-| `runner/` | world (platform) | the platform's running policy for the G1's legs (`runner.py`, numpy; `README.md`: its training and numbers): a walker the world gives only to the platform's robots (`world.py` `World.give`; `scripted.py` `RUNNER`, off), with the navigator's calibrated model of it (`navcal.py`); private |
-| `tactics.py`, `scripted.py` | world (single) | the players' helpers (flight, launch, palm, stance, block, stroke choice); the scripted pairs L1-L3 (both private) |
+| `runner/` | world (platform) | the platform's running policy for the G1's legs (`runner.py`, numpy; `README.md`: its training and numbers): a walker the world gives only to the platform's robots (`world.py` `World.give`; `scripted.py` `LEGS`: the levels' and the BOSS's legs, the server on FALCON), with the navigator's calibrated model of it (`navcal.py`); private |
+| `tactics.py`, `scripted.py`, `peer.py`, `boss.py` | world (single) | the players' helpers (flight, launch, palm, stance, block, stroke choice); the scripted pairs L1-L3 (peers: `peer.py` their sight, fitted by `fit_eyes.py`) and the BOSS (level 4, non-peer), planned off the world thread (all private) |
 | `scenery.py`, `scene/` | world (looks) | the venue's looks (nothing collides) |
 | `seat/` | modes | the toolkit manifest, the robot model, robot-only physics, the practice service's client |
 | `lowlevel/` | modes | the evaluator hooks, the reference and boundary skills, the API test's cases |
