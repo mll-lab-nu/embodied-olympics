@@ -424,9 +424,11 @@ class Helpers(unittest.TestCase):
     def test_routes(self):
         ev = SimpleNamespace(player={"route": "chatgpt"}, record={})
         self.assertEqual(ab._route(ev), "chatgpt")
-        ev = SimpleNamespace(player={"model": "anthropic/claude-x", "harness": "claude-code"},
-                             record={"harness": {"name": "claude-code"}})
+        ev = SimpleNamespace(player={}, record={"model": {"provider": "anthropic",
+                                                          "route": {"gateway_route": "default"}}})
         self.assertEqual(ab._route(ev), "anthropic")
+        ev = SimpleNamespace(player={}, record={"model": {"provider": "none", "route": {"gateway_route": "none"}}})
+        self.assertEqual(ab._route(ev), "none")
 
 
 if __name__ == "__main__":

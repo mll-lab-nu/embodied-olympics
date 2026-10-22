@@ -881,13 +881,14 @@ def _builtin_kind(ev) -> str:
 
 
 def _route(ev) -> str:
-    """The model API a seat's gateway calls: the entry's route (players.toml), Anthropic for Claude Code."""
-    if ev.player.get("route"):
-        return str(ev.player["route"])
-    h = str((ev.record.get("harness") or {}).get("name") or ev.player.get("harness") or "")
-    if "claude" in h or str(ev.player.get("model") or "").startswith("anthropic/"):
-        return "anthropic"
-    return "openrouter"
+    """The model API a seat's gateway calls: the Entry's gateway route (players.toml `route`); `default` is the
+    provider's own API (the metering proxy routes Anthropic-style requests to Anthropic, the rest to OpenRouter)."""
+    m = ev.record.get("model") or {}
+    route = str(ev.player.get("route") or (m.get("route") or {}).get("gateway_route") or "default")
+    if route == "default":
+        return "anthropic" if (m.get("provider") or str(ev.player.get("model") or "").split("/")[0]) == "anthropic" \
+            else "openrouter"
+    return route
 
 
 def _credential_row(seat: str, ev, compose_text: str, rows: list, tr: Transport) -> dict:
