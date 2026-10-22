@@ -297,3 +297,10 @@ digest = "sha256:085b5b1fed683315fc91da311d1ba65a0b692270e5fbb8dfca33c75da0e17bb
 name = "robot-coding-bench/soccer_hsl-team-wallclock-program-standard"
 digest = "sha256:f73dc717550c8fb702d5e269854bd387cd2c6c94a54d9853ec93191e179aa89a"
 
+[[tasks]]
+name = "robot-coding-bench/sim3d-duel-program-standard"
+digest = "sha256:8c9504fa676b210ca5f43f866494ff256843330968a122823b3fbdd850582c29"
+
+[[tasks]]
+name = "robot-coding-bench/sim3d-match-program-standard"
+digest = "sha256:b574f8dcf8c1de4f226eb0bc576ecc878e711b312e0b32991591eaa9e8888cfb"
