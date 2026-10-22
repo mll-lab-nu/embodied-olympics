@@ -42,7 +42,7 @@ from PIL import Image
 
 DT = 0.01                      # control step (s)
 ACC = 3.0                      # base acceleration (/spec skill_contract move limits)
-APLAN = 1.8                    # the arrival-time plans' acceleration it assumes (the base plans timed moves at
+APLAN = 2.2                    # the arrival-time plans' acceleration it assumes (the base plans timed moves at
                                # 0.8 x the limit, split over two axes): a tighter time is 'late' and runs at the limits
 R = 0.09                       # robot radius
 FRONT = 0.093                  # robot centre to the centre of a ball at its front (0.0715 + 0.0215)
@@ -264,6 +264,7 @@ class Coach:
         self.cost: list = []
         self.dbg: dict = {}
         self.stats: dict = {}
+        self.kick_plan = None
         self.kind = None
 
     # ------------------------------------------------------------------------------------- geometry helpers
@@ -360,24 +361,35 @@ class Coach:
 
     @staticmethod
     def arrive(rp, vel, p, cap):
-        """an arrival time (s from now) that the planner can meet without going faster than cap: an earlier one
-        would be 'late' (then it runs at the limits). Per axis (the planner's), each axis with its share of the cap:
-        the current velocity's braking and overshoot count."""
+        """an arrival time (s from now) at which the planner's profile stays at or below cap: per axis (the planner
+        splits the speed and acceleration limits over the two axes), from the current velocity: braking first when
+        it moves away or too fast, then a trapezoid at the axis' share of cap. An earlier time would be 'late' (the
+        planner then runs at the limits); a later one only slows it."""
         d = dist(rp, p)
+        if d < 1e-6:
+            return 0.0
         t = 0.0
         for k in (0, 1):
             dx = p[k] - rp[k]
-            ck = max(0.35, cap * abs(dx) / d) if d > 1e-6 else cap
+            sh = max(0.25, abs(dx) / d)
+            ck, ak = cap * sh, APLAN * sh
             sgn = 1.0 if dx >= 0 else -1.0
             x, v0 = abs(dx), vel[k] * sgn
-            if v0 < 0:                                   # moving away: brake, then the way back from rest
-                tk = -v0 / APLAN + (x + v0 * v0 / (2 * APLAN)) / ck + ck / APLAN
-            elif v0 * v0 / (2 * APLAN) > x:                # too fast to stop there: overshoot and come back
-                tk = v0 / APLAN + (v0 * v0 / (2 * APLAN) - x) / ck + ck / APLAN
-            else:
-                tk = x / ck + ck / APLAN
+            tk = 0.0
+            if v0 < 0:                                   # moving away: brake to rest first
+                tk += -v0 / ak
+                x += v0 * v0 / (2 * ak)
+                v0 = 0.0
+            if v0 * v0 / (2 * ak) > x:                   # too fast to stop there: overshoot, come back from rest
+                o = v0 * v0 / (2 * ak) - x
+                tk += v0 / ak
+                x, v0 = o, 0.0
+            vc = min(ck, max(v0, math.sqrt(ak * x + v0 * v0 / 2)))     # the cruise (or the triangle's peak)
+            d1 = abs(vc * vc - v0 * v0) / (2 * ak)
+            d3 = vc * vc / (2 * ak)
+            tk += abs(vc - v0) / ak + max(0.0, x - d1 - d3) / max(vc, 1e-3) + vc / ak
             t = max(t, tk)
-        return t * 1.15
+        return t * 1.05
 
     def guard(self, n, rp, p):
         """the speed cap for robot n going from rp to p with other robots near its way (None: no cap)."""
@@ -391,7 +403,7 @@ class Coach:
             dd = math.hypot(dx, dy)
             if dd > 0.9 or dx * u[0] + dy * u[1] < 0.4 * dd or dd > d + 0.25:
                 continue
-            c = 0.6 if dd < 0.36 else 1.0 if dd < 0.6 else 1.5
+            c = (0.6 if dd < 0.36 else 1.0 if dd < 0.6 else 1.5) if n != self.winner else (1.1 if dd < 0.5 else 1.6)
             cap = c if cap is None else min(cap, c)
         return cap
 
@@ -603,12 +615,46 @@ class Coach:
         return n, times[n][1]
 
     def lane_clear(self, a, b, margin, skip=None):
+        """no robot of the other team within margin of the ball's way from a to b (ahead of a: a robot right at the
+        ball in that direction blocks it too)."""
+        u = unit(b[0] - a[0], b[1] - a[1])
         for o in self.opp:
             if skip is not None and dist(o, skip) < 0.15:
                 continue
-            if seg_dist(o, a, b) < margin and dist(o, a) > 0.15:
+            if (o[0] - a[0]) * u[0] + (o[1] - a[1]) * u[1] > 0.0 and seg_dist(o, a, b) < margin + R:
                 return False
         return True
+
+    def dodge(self, p, tgt):
+        """a target beside the robot of the other team standing right in front of the ball on the way to tgt (the
+        kick would hit it): the way 55 deg to the more open side, forward when possible; else tgt."""
+        u = unit(tgt[0] - p[0], tgt[1] - p[1])
+        block = [o for o in self.opp if 0.0 < (o[0] - p[0]) * u[0] + (o[1] - p[1]) * u[1] < 0.6 and
+                 seg_dist(o, p, (p[0] + u[0] * 0.6, p[1] + u[1] * 0.6)) < R + 0.05]
+        if not block:
+            return None
+        best, score = None, -1e9
+        for a in (0.95, -0.95, 1.4, -1.4):
+            c, s_ = math.cos(a), math.sin(a)
+            v = (u[0] * c - u[1] * s_, u[0] * s_ + u[1] * c)
+            q = (p[0] + v[0] * 2.5, p[1] + v[1] * 2.5)
+            if abs(q[1]) > self.W - 0.2 or q[0] > self.L + 0.3 or q[0] < -self.L + self.DD + 0.5:
+                continue
+            sc = v[0] + (1.0 if self.lane_clear(p, q, 0.15) else 0.0)
+            if sc > score:
+                best, score = q, sc
+        return best
+
+    def target_for(self, n, p):
+        """choose_target, held for 0.6 s while the same robot goes for a ball that stays put (a target that
+        changes every decision moves the point behind the ball, and the robot never lines up)."""
+        k = self.kick_plan
+        if k is not None and k[0] == n and self.t - k[1] < 0.6 and dist(k[2], p) < 0.3:
+            self.kind = k[4]
+            return k[3]
+        out = self.choose_target(n, p)
+        self.kick_plan = (n, self.t, p, out, self.kind)
+        return out
 
     def choose_target(self, n, p, restart=False):
         """(target point, speed, mode) for robot n kicking the ball at p."""
@@ -635,7 +681,7 @@ class Coach:
         for k in mates:
             q = self.rob[k]["pose"]
             d = dist(p, q)
-            if not 1.0 < d < 5.0 or q[0] < p[0] - 0.8:
+            if not 1.0 < d < 5.0 or q[0] < p[0] + 0.3 or q[0] < -self.L + self.DD + 0.6:
                 continue
             if self.in_rect(q, self.opp_da(R)):
                 continue
@@ -644,7 +690,7 @@ class Coach:
             free = min((dist(o, q) for o in self.opp), default=3.0)
             if free < 0.45:
                 continue
-            sc = (q[0] - p[0]) * 0.5 + min(free, 1.5) - 0.1 * d
+            sc = (q[0] - p[0]) * 0.6 + min(free, 1.5) - 0.1 * d
             if sc > score:
                 best, score = q, sc
         if best is not None:
@@ -657,7 +703,7 @@ class Coach:
             return aim, CLEAR_V, "chip"
         return aim, CLEAR_V, "flat"
 
-    def strike(self, n, p, tgt, speed, mode, vcap=VMAX_BALL, stop=False):
+    def strike(self, n, p, tgt, speed, mode, vcap=VMAX_BALL, stop=False, quick=False):
         """behind the ball on the line to tgt, then through it with an armed kick."""
         r = self.rob[n]
         rp = r["pose"]
@@ -684,6 +730,32 @@ class Coach:
                     if charged:
                         out.append(self.kick(n, min(speed, 4.5), mode, 0.6))
                     return out
+        dd = dist(rp, p)
+        self.sdbg = dict(al=round(along, 2), ac=round(across, 2), he=round(wrap(rp[2] - th), 2), dd=round(dd, 2),
+                         ch=charged)
+        if quick and 0.1 < dd < 1.0 and dist(p, (self.L, 0.0)) > SHOOT_RANGE + 0.5:
+            # a first-time kick: straight through the ball the way it comes, when that way is useful (forward, not
+            # back across its own goal) and the aimed line would need a walk around the ball
+            d0 = unit(p[0] - rp[0], p[1] - rp[1])
+            if d0[0] * u[0] + d0[1] * u[1] < 0.9 and d0[0] > 0.35 and abs(p[1] + d0[1] / max(d0[0], 1e-3) *
+                                                                             (self.L - p[0])) < self.W:
+                th0 = math.atan2(d0[1], d0[0])
+                q = (p[0] + 0.12 * d0[0], p[1] + 0.12 * d0[1])
+                out.append(self.move(n, q, th0, min(vcap, 1.8), force=True))
+                if charged and dd < 0.45 and abs(wrap(rp[2] - th0)) < 0.35:
+                    out.append(self.kick(n, CLEAR_V, "flat", 0.3))
+                else:
+                    out.append(self.disarm(n))
+                return out
+        shot = speed >= SHOT_V - 0.01
+        tol_h, tol_c = (0.05, 0.02) if shot else (0.12, 0.04) if speed < CLEAR_V else (0.2, 0.05)
+        if along > 0.05 and across < 0.05 + 0.25 * along and along < 0.45 and abs(wrap(rp[2] - th)) < 0.25 and \
+                (abs(wrap(rp[2] - th)) > tol_h or across > tol_c + 0.1 * along) and along > 0.13:
+            # nearly lined up: settle on the line behind the ball (turning, sliding across) before going through
+            q = (p[0] - max(0.13, along - 0.03) * u[0], p[1] - max(0.13, along - 0.03) * u[1])
+            out.append(self.disarm(n))
+            out.append(self.move(n, q, th, min(vcap, 1.0), force=True))
+            return out
         if along > 0.05 and across < 0.05 + 0.25 * along and along < 0.45 and abs(wrap(rp[2] - th)) < 0.25:
             q = (p[0] + 0.12 * u[0], p[1] + 0.12 * u[1])  # through the ball
             out.append(self.move(n, q, th, min(vcap, 1.5), force=True))
@@ -694,14 +766,24 @@ class Coach:
             return out
         out.append(self.disarm(n))
         back = (p[0] - 0.24 * u[0], p[1] - 0.24 * u[1])
-        if along < 0.12 and dist(rp, p) < 0.5:          # on the wrong side: around the ball
-            perp = (-u[1], u[0])
-            sd = 1.0 if (w[0] * perp[0] + w[1] * perp[1]) >= 0 else -1.0
-            back = (p[0] + perp[0] * sd * 0.3 - 0.12 * u[0], p[1] + perp[1] * sd * 0.3 - 0.12 * u[1])
+        if dist(rp, p) < 0.6:                            # beside or in front of the ball: around it
+            back = self.orbit(p, rp, u, back)
         if not stop:
-            back = self.legal(back) if not self.in_rect(p, self.own_da(R)) else back
-        out.append(self.move(n, self.detour(n, back), th, vcap if not stop else STOP_V))
+            back = self.legal(back, field=False) if not self.in_rect(p, self.own_da(R)) else back
+        out.append(self.move(n, self.detour(n, back, ball=dist(rp, p) >= 0.6), th, vcap if not stop else STOP_V))
         return out
+
+    @staticmethod
+    def orbit(p, rp, u, back, r=0.3):
+        """the next waypoint around the ball at p towards the point behind it (along -u): at most 1 rad of the way
+        round per decision, at r from the ball; the point behind it itself once the robot is within 0.5 rad."""
+        a_r = math.atan2(rp[1] - p[1], rp[0] - p[0])
+        a_b = math.atan2(-u[1], -u[0])
+        diff = wrap(a_b - a_r)
+        if abs(diff) < 0.5:
+            return back
+        a = a_r + max(-1.0, min(1.0, diff))
+        return (p[0] + r * math.cos(a), p[1] + r * math.sin(a))
 
     # ------------------------------------------------------------------------------------- avoidance
     def detour(self, n, p, ball=True):
@@ -792,10 +874,13 @@ class Coach:
                 q = self.legal(p)
                 out += [self.disarm(n), self.move(n, q, math.atan2(p[1] - q[1], p[0] - q[0]), VMAX_BALL)]
             else:
-                tgt, sp, mode = self.choose_target(n, p)
-                out += self.strike(n, p, tgt, sp, mode)
+                tgt, sp, mode = self.target_for(n, p)
+                dg = self.dodge(p, tgt)
+                if dg is not None:
+                    tgt, sp, mode = dg, CLEAR_V, "flat"
+                out += self.strike(n, p, tgt, sp, mode, quick=restart is None)
                 self.dbg = dict(win=n, at=[round(c, 2) for c in self.rob[n]["pose"][:2]], p=[round(c, 2) for c in p],
-                                tgt=[round(c, 2) for c in tgt], sp=sp, mode=mode, lock=self.locked, rs=restart)
+                                tgt=[round(c, 2) for c in tgt], sp=round(sp, 1), mode=mode, **getattr(self, "sdbg", {}))
         for k, (name, p) in jobs.items():
             if restart == "them" and dist(p, b) < KEEP_BALL:
                 u = unit(p[0] - b[0], p[1] - b[1])
@@ -847,6 +932,32 @@ class Coach:
             out += [self.disarm(k), self.move(k, self.detour(k, p), th, STOP_V)]
         return out
 
+    def clear_of(self, want, a, c, r=KEEP_BALL + 0.1):
+        """the legal stop spot nearest to `want` at least r from the segment a-c (the ball and the placement
+        position): the spot itself, else candidates beside the segment and beyond its ends."""
+        q = self.legal(want, stop=True)
+        if seg_dist(q, a, c) >= r:
+            return q
+        u = unit(c[0] - a[0], c[1] - a[1])
+        perp = (-u[1], u[0])
+        L = dist(a, c)
+        cands = []
+        for f in (0.0, 0.25, 0.5, 0.75, 1.0):
+            base = (a[0] + u[0] * L * f, a[1] + u[1] * L * f)
+            for d in (r + 0.05, r + 0.5, r + 1.0):
+                for sd in (1.0, -1.0):
+                    cands.append((base[0] + perp[0] * sd * d, base[1] + perp[1] * sd * d))
+        for d in (r + 0.1, r + 0.6):
+            cands += [(a[0] - u[0] * d, a[1] - u[1] * d), (c[0] + u[0] * d, c[1] + u[1] * d)]
+        best = None
+        for p in cands:
+            p = self.legal(p, stop=True)
+            if seg_dist(p, a, c) < r:
+                continue
+            if best is None or dist(p, want) < dist(best, want):
+                best = p
+        return best if best is not None else q
+
     def avoid_placement(self, ref):
         """the other team places: every robot 0.8 m from the ball, the position and the line between them."""
         tgt = tuple(ref.get("placement") or self.b)
@@ -855,13 +966,8 @@ class Coach:
         jobs = self.assign(self.slot_list(stop=True), field)
         for k, (name, p) in jobs.items():
             cur = self.rob[k]["pose"]
-            if seg_dist(cur, self.b, tgt) < KEEP_BALL + 0.05:      # in the way now: straight out of it
-                p = self.keep_away(cur, KEEP_BALL + 0.1, (self.b, tgt))
-            else:
-                p = self.keep_away(p, KEEP_BALL, (self.b, tgt))
-                if seg_dist(p, self.b, tgt) < KEEP_BALL:
-                    p = self.keep_away(p, KEEP_BALL, (self.b, tgt))
-            p = self.legal(p, stop=True)
+            want = p if seg_dist(cur, self.b, tgt) >= KEEP_BALL + 0.05 else cur
+            p = self.clear_of(want, self.b, tgt)
             th = math.atan2(self.b[1] - p[1], self.b[0] - p[0])
             out += [self.disarm(k), self.move(k, self.detour(k, p), th, 1.4)]
         return out
@@ -911,11 +1017,9 @@ class Coach:
             if along > 0.05 and across < 0.05 and abs(wrap(rp[2] - th)) < 0.15:
                 out.append(self.move(n, (b[0] - 0.06 * u[0], b[1] - 0.06 * u[1]), th, 0.5, force=True))
             else:
-                if along < 0.1 and dist(rp, b) < 0.4:
-                    perp = (-u[1], u[0])
-                    sd = 1.0 if (w[0] * perp[0] + w[1] * perp[1]) >= 0 else -1.0
-                    a = (b[0] + perp[0] * sd * 0.3 - 0.1 * u[0], b[1] + perp[1] * sd * 0.3 - 0.1 * u[1])
-                out.append(self.move(n, self.detour(n, a), th, 2.0 if dist(rp, a) > 0.5 else 1.0))
+                if dist(rp, b) < 0.6:
+                    a = self.orbit(b, rp, u, a)
+                out.append(self.move(n, self.detour(n, a, ball=dist(rp, b) >= 0.6), th, 2.0 if dist(rp, a) > 0.5 else 1.0))
             return out + self.others_clear(n, P)
         u = pl["u"]
         th = math.atan2(u[1], u[0])
@@ -923,6 +1027,9 @@ class Coach:
             out.append({"type": "dribble", "entity": str(n), "rpm": 0.0})
             if self.t - pl["t_rel"] > 0.35:
                 pl["phase"] = "back"
+            return out + self.others_clear(n, P)
+        if pl["phase"] == "back" and dist(b, P) > 0.1 and math.hypot(*self.bv) < 0.1 and dist(rp, b) > 0.2:
+            pl["phase"] = "fetch"                       # it rolled off the position: fetch it again
             return out + self.others_clear(n, P)
         own_fk = (self.ref.get("next_command") or [None, None]) == ["FREE_KICK", "us"]
         back = 0.25 if own_fk else 0.75

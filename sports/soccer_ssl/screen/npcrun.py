@@ -8,6 +8,7 @@ later; the camera tiles drawn by the task's renderer from the plugin's scene, as
   --opp reference      format duel: the coach on seat B, the reference player (builtin_players, screen/hooks.py
                        "reference") on seat A at the same timing; the reference reads the truth (perception "truth",
                        as plugin.reference_match: no images drawn for it)
+  --opp idle           format duel: the other team never moves (a check of the coach's own attack)
   --eyes truth         development only: the coach's perception replaced by the world's state of the camera frame
                        (40 ms old: what a perfect detector reads), no images drawn
   --half S             the halves' playing time (default 120 s); level after two halves: a draw here (no shoot-out)
@@ -89,14 +90,16 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
     hist: dict = {}
     vd = int(m.w.vision_delay)
     players = {npc_seat: C.Coach(spec, npc_seat, seed, eyes=TruthEyes(hist) if eyes == "truth" else None)}
-    if duel:
+    if duel and opp != "idle":               # idle: the other team never moves (a check of the coach's attack)
         import hooks
         ospec = local.seat_spec(sport, cfg, "A", m, PLUGIN)
-        players["A"] = hooks.make_player("reference", ospec, "A", seed, D, {})
+        players["A"] = hooks.make_player(opp, ospec, "A", seed, D, {})
     team_of = {s: m.team_of_seat(s) for s in seats}
     npc_team = team_of[npc_seat]
     pending: dict = {}
-    zone = [0, 0, 0]                          # the ball's third while running (NPC frame: own, middle, attacking)
+    zone = [0, 0, 0]
+    kick_watch: list = []
+    kicks = {"n": 0, "fwd": 0, "side": 0, "back": 0, "speed": 0.0}                          # the ball's third while running (NPC frame: own, middle, attacking)
     refused = {s: 0 for s in players}
     acts = {s: 0 for s in players}
     t0 = time.time()
@@ -124,6 +127,9 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
             if s != npc_seat:
                 v["state"]["truth"] = m.w.truth_view(team_of[s])
             body = pl.act(v)
+            if log and os.environ.get("NPC_BODY_AT") and abs(m.k * m.dt - float(os.environ["NPC_BODY_AT"])) < 0.03 \
+                    and s == npc_seat:
+                print("BODY", json.dumps(body), flush=True)
             if body is None:
                 continue
             acts[s] += 1
@@ -140,6 +146,18 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
             zone[0 if bx < -2 else 1 if bx < 2 else 2] += 1
         n_ev, n_wev = len(m.w.referee.events), len(m.w.events)
         m.step()
+        for e in m.w.events[n_wev:]:
+            if e.get("type") == "robot_event" and e.get("event") == "kicked" and e.get("ball") and \
+                    str(e.get("robot", "")).startswith(npc_team):
+                kick_watch.append(m.k + 10)
+        while kick_watch and kick_watch[0] <= m.k:
+            kick_watch.pop(0)
+            bv = m.w.ball.vel
+            sp = math.hypot(float(bv[0]), float(bv[1]))
+            vx = float(bv[0]) * m.w.sign(npc_team)
+            kicks["n"] += 1
+            kicks["fwd" if vx > 0.3 * sp else "back" if vx < -0.3 * sp else "side"] += 1
+            kicks["speed"] += sp
         if log:
             for e in m.w.referee.events[n_ev:]:
                 if e.get("type") not in ("BALL_IN_PLAY",):
@@ -195,7 +213,8 @@ def run(opp, seed, half=120.0, eyes="camera", every=5, max_steps=None, first=Non
                cards={"npc": dict(ref.cards_given[npc_team]), "opp": dict(ref.cards_given[other])},
                placements={"npc": plc[npc_team], "opp": plc[other]},
                refused=refused, acts=acts, ball_thirds=[round(z / max(1, sum(zone)), 3) for z in zone],
-               npc_kicks=dict(getattr(players[npc_seat], "stats", {})),
+               npc_arms=dict(getattr(players[npc_seat], "stats", {})),
+               npc_kicks=dict(kicks, speed=round(kicks["speed"] / max(1, kicks["n"]), 2)),
                npc_cost_ms=dict(n=int(len(cost)), mean=round(float(cost.mean()), 2) if len(cost) else None,
                                 p50=round(float(np.median(cost)), 2) if len(cost) else None,
                                 p95=round(float(np.percentile(cost, 95)), 2) if len(cost) else None,
